@@ -1,15 +1,16 @@
 #ifndef GPUI_UI_PLOT_H_
 #define GPUI_UI_PLOT_H_
-/* Plotting for the charts — crates/ui/src/plot
+/* Plotting for the charts 閳?crates/ui/src/plot
 
-   The unstyled primitives — scales, shapes, axes, grids, labels and hover
-   tracking — live in Base (base/plot.h) and are re-exported here, as Rust's
+   The unstyled primitives 閳?scales, shapes, axes, grids, labels and hover
+   tracking 閳?live in Base (base/plot.h) and are re-exported here, as Rust's
    `pub use gpui_base::plot::*` does. This module adds the styled tooltip
    overlay (plot/tooltip.rs) and the chart helpers the runtime's chart
    renderer shares. */
 
 #include "ui/chart.h"
 #include "base/plot.h"
+#include "ui/chart_api.h"
 
 namespace gpui {
 
@@ -19,7 +20,7 @@ namespace component {
 
 // The primitives moved to Base (crates/base/src/plot); Rust's component
 // plot module re-exports them with `pub use gpui_base::plot::*`. The chart
-// façade here names the scales and caches from `component`, as it did
+// fa鑾絘de here names the scales and caches from `component`, as it did
 // before the move.
 using ::gpui::plot::kPlotAxisGap;
 using ::gpui::plot::kPlotTextGap;
@@ -106,7 +107,7 @@ struct TooltipRow {
     bool hasValueColor = false;
 };
 
-// tooltip.rs has_swatches: whether the rows keep a swatch slot — when any
+// tooltip.rs has_swatches: whether the rows keep a swatch slot 閳?when any
 // has a swatch, so a plain row's label lines up with the series labels, and
 // not when every row is plain.
 bool TooltipHasSwatches(const ArenaVec<TooltipRow>& rows);
@@ -138,8 +139,8 @@ struct Tooltip {
     // draws, such as a total or a ratio. Among series rows its label lines
     // up with theirs; without any, the labels sit at the start.
     Tooltip* PlainRow(Str label, Str value);
-    // value_color: colour the value of the row added last — by Row or
-    // PlainRow — such as green or red by its sign. Before any row it does
+    // value_color: colour the value of the row added last 閳?by Row or
+    // PlainRow 閳?such as green or red by its sign. Before any row it does
     // nothing.
     Tooltip* ValueColor(Rgba color);
     Tooltip* Gap(float value);
@@ -147,7 +148,7 @@ struct Tooltip {
     Tooltip* Dots(const Dot* values, int count);
     Tooltip* Appearance(bool value);
     Tooltip* Child(El* value);
-    // Fade the whole overlay — crosshair, dots and box — to `value` (0..1).
+    // Fade the whole overlay 閳?crosshair, dots and box 閳?to `value` (0..1).
     // A tooltip rendered by a chart already follows the plot's hover, easing
     // in when the cursor lands on a datum and out after it leaves
     // (PlotHover::Progress); set this to override that, or to fade a tooltip
@@ -165,7 +166,7 @@ struct Tooltip {
 
 // PlotElement's `overlay.prepaint_as_root(bounds.origin, bounds.size)` for a
 // plot the runtime paints (a chart's customPaint, or DrawChart): lay
-// `overlay` — what Plot::tooltip returned, Tooltip::IntoEl — out over
+// `overlay` 閳?what Plot::tooltip returned, Tooltip::IntoEl 閳?out over
 // `bounds` and hand it to `plot` as its last child, so the paint walk
 // draws it after the plot's marks and the children it already has (a radar's
 // element labels). Its box is deferred and paints above sibling content.
@@ -176,86 +177,21 @@ void PlotOverlayAttach(PaintCtx* ctx, El* plot, Bounds bounds, El* overlay);
 
 } // namespace plot
 
-// chart/mod.rs axis_point_count: how many points the x axis of a point chart
-// (LineChart, AreaChart) is laid out for — `pointCount`, or the data's own
-// length when that is unset (0) or smaller.
-int ChartAxisPointCount(int pointCount, int dataLen);
-
-// chart/mod.rs point_range: the x range a point scale spreads `dataLen`
-// points over, when the axis is laid out for `pointCount` of them across
-// `width` from `start`. The data takes the leading points, so each keeps its
-// place as the data grows.
-void ChartPointRange(float start, float width, int dataLen, int pointCount,
-                     float out[2]);
-
-// chart/mod.rs ValueExtent: the value range a y scale spans and the pixel
-// range it maps onto, in double so a tick label can read the value at any
-// height of the plot.
-struct ChartValueExtent {
-    double lo = 0;
-    double hi = 0;
-    float bottom = 0;
-    float top = 0;
-
-    // The value the scale puts at pixel `y`.
-    double ValueAt(float y) const;
-    // The pixel the scale puts `value` at; false for a scale with no extent.
-    bool PositionOf(double value, float* out) const;
-};
-
-// chart/mod.rs point_value_scale: the y scale of a point chart, from
-// `height` less the bottom y_padding up to the top one. A pinned domain
-// (y_domain) maps its ends onto that range; otherwise the scale fits every
-// series from zero. Rust takes the values as an iterator; here they are the
-// ChartSeries the chart built. The extent is written when asked for.
-ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
-                                 ChartValueExtent* extent = nullptr);
-
-// VALUE_AXIS_GAP: the least space kept beside the plot for value-axis tick
-// labels drawn outside it; wider labels widen it (value_axis_gap).
-const float kChartValueAxisGap = 32;
-
-// format_tick: whole numbers bare, the rest to one decimal. In `a`.
-Str ChartFormatTick(Arena* a, double value);
-// The chart's own format for a tick value: its tick format, or format_tick.
-Str ChartTickLabel(Arena* a, const ChartSeries& chart, double value);
-
-// labeled_items: which of `len` items carry a category label — `labelCount`
-// of them spread evenly from the first to the last, or every `tickMargin`-th
-// when it is -1 (None). Writes `len` flags.
-void ChartLabeledItems(int len, int labelCount, int tickMargin, bool* out);
-
-// PointAxes::tick_positions: `count` (at least 2) y ticks evenly spaced in
-// pixels from the top edge (0) to the baseline (`height`), both included.
-// Writes at most `cap`; returns how many there are.
-int ChartTickPositions(int count, float height, float* out, int cap);
-
-// BarChart::value_tick_labels: the value-axis tick label text, from the
-// domain maximum at the far end down to the minimum at the baseline.
-int ChartBarValueTickLabels(Arena* a, const ChartSeries& chart, Str* out,
-                            int cap);
-
-// BarChart::value_axis_gap: the gutter the value-axis labels take along the
-// band axis — none unless they are shown outside the plot, a line of text
-// below horizontal bars, and `measured` (value_axis_gap) beside vertical ones.
-float ChartBarValueAxisGap(const ChartSeries& chart, float measured);
-
-// build_point_x_labels' alignment: a label on the first point is
-// left-aligned, one on the axis's last point right-aligned, and the rest —
-// including the last datum of data laid out for more points — centered.
-plot::PlotTextAlign ChartPointLabelAlign(int index, int pointCount);
-
-// bar_chart.rs extend_to_min_length: push a bar's value end (`tick`, in
-// pixels) away from `zero` until the bar is `min` long, in the direction its
-// value grows for `alignment` — toward the origin for Bottom and Right.
-float BarExtendToMinLength(float tick, float zero, bool negative,
-                           BarAlign alignment, float min);
-
-// bar_chart.rs value_tick_positions: `count` (at least 2) evenly spaced tick
-// positions from `far` through `baseline`, both included. Writes at most
-// `cap` and returns how many there are.
-int ChartValueTickPositions(float farEdge, float baseline, int count,
-                            float* out, int cap);
+// Moved to base/plot.h (gpui::plot); re-exported for component callers.
+using ::gpui::plot::ChartAxisPointCount;
+using ::gpui::plot::ChartPointRange;
+using ::gpui::plot::ChartValueExtent;
+using ::gpui::plot::ChartPointValueScale;
+using ::gpui::plot::ChartFormatTick;
+using ::gpui::plot::ChartTickLabel;
+using ::gpui::plot::ChartLabeledItems;
+using ::gpui::plot::ChartTickPositions;
+using ::gpui::plot::ChartBarValueTickLabels;
+using ::gpui::plot::ChartBarValueAxisGap;
+using ::gpui::plot::ChartPointLabelAlign;
+using ::gpui::plot::BarExtendToMinLength;
+using ::gpui::plot::ChartValueTickPositions;
+using ::gpui::plot::kChartValueAxisGap;
 
 } // namespace component
 } // namespace gpui
