@@ -36,10 +36,10 @@ plot::Tooltip* ChartTooltipApply(const ChartTooltipContent& content,
 // a band; the charts do.
 const float kChartMaxBandWidth = 30;
 // The size of the dot marking the hovered data point.
-const float kChartHoverDotSize = 8;
+using ::gpui::plot::kChartHoverDotSize;
 // HOVER_HALO_SIZE: the ring behind the hovered dot at full focus; the hover
 // grows it out of the dot as it fades in.
-const float kChartHoverHaloSize = 20;
+using ::gpui::plot::kChartHoverHaloSize;
 
 // chart/mod.rs caller_id: the ElementId a chart carries when the caller names
 // none — the source location it was constructed at (Rust's
@@ -820,6 +820,14 @@ struct SankeyChart : ChartBuilder<SankeyChart> {
 // non-linear scale. Writes one per node.
 void SankeyChartThroughput(const SankeyLink* links, int nLinks, double* out,
                            int n);
+
+// The hover overlay painter installed into the runtime by Init().
+void ChartHoverPaint(PaintCtx* ctx, El* e, const ChartHoverInput* in);
+El* ChartEl(Arena* a, const float* ys, int n, Rgba stroke, Rgba fillTop,
+            Rgba fillBot, int tickMargin);
+ChartSeries* ChartOf(El* e);
+void ChartHoverInit();
+void ChartPaintInit();
 
 } // namespace component
 } // namespace gpui
