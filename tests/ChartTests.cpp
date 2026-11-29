@@ -334,7 +334,7 @@ static void AChartsIdDefaultsToItsConstructionSite() {
     float ys[3] = {1, 2, 3};
     utassert(PieAtOneSite(&cx)->id != 0);
     El* line = LineChart::New(&cx, ys, 3)->IntoEl();
-    utassert(line->Chart()->tooltip && line->Chart()->id != 0);
+    utassert(ChartOf(line)->tooltip && ChartOf(line)->id != 0);
 
     uint32_t first = PieChart::New(&cx)->id;
     uint32_t second = PieChart::New(&cx)->id;
@@ -378,7 +378,7 @@ static void AChartTurnedOffKeepsItsIdButNotItsHitbox() {
     // Standing down takes the hitbox, and with it the crosshair and tooltip.
     float ys[3] = {1, 2, 3};
     El* line = LineChart::New(&cx, ys, 3)->Interactive(false)->IntoEl();
-    utassert(!line->Chart()->tooltip && line->Chart()->id != 0);
+    utassert(!ChartOf(line)->tooltip && ChartOf(line)->id != 0);
 
     // The row's name is the slice's own, and reaching it does not put labels
     // on the ring: `Label` is what draws the leader lines.
@@ -428,9 +428,9 @@ static void AnAppearKeyReplaysTheAppear() {
     // The runtime-painted charts carry it to the paint.
     float ys[3] = {1, 2, 3};
     El* line = LineChart::New(&cx, ys, 3)->AppearKey(StrL("AAPL.US"))->IntoEl();
-    utassert(line->Chart()->appear && line->Chart()->appearGeneration == aapl);
+    utassert(ChartOf(line)->appear && ChartOf(line)->appearGeneration == aapl);
     El* still = BarChart::New(&cx, ys, 3)->Appear(false)->IntoEl();
-    utassert(!still->Chart()->appear);
+    utassert(!ChartOf(still)->appear);
     AppGlobalClear(&app);
     ArenaDelete(a);
 }
@@ -463,19 +463,19 @@ static void YDomainReplacesTheFitFromZero() {
     cx.app = &app;
     float ys[2] = {10, 20};
     El* pinned = AreaChart::New(&cx, ys, 2)->YDomain(10, 20)->IntoEl();
-    ScaleLinear y = ChartPointValueScale(*pinned->Chart(), 50.f);
+    ScaleLinear y = ChartPointValueScale(*ChartOf(pinned), 50.f);
     float at = -1;
     utassert(y.Tick(10, &at) && at == 50.f);
     utassert(y.Tick(20, &at) && at == 10.f);
 
     El* fitted = AreaChart::New(&cx, ys, 2)->IntoEl();
-    y = ChartPointValueScale(*fitted->Chart(), 50.f);
+    y = ChartPointValueScale(*ChartOf(fitted), 50.f);
     utassert(y.Tick(0, &at) && at == 50.f);
     utassert(y.Tick(20, &at) && at == 10.f);
 
     // LineChart pins the same way.
     El* line = LineChart::New(&cx, ys, 2)->YDomain(10, 20)->IntoEl();
-    y = ChartPointValueScale(*line->Chart(), 50.f);
+    y = ChartPointValueScale(*ChartOf(line), 50.f);
     utassert(y.Tick(10, &at) && at == 50.f);
     AppGlobalClear(&app);
     ArenaDelete(a);
@@ -600,7 +600,7 @@ static void ValueTickLabelsWalkTheDomainFromTheFarEnd() {
     float ys[2] = {10, 20};
     El* bar = BarChart::New(&cx, ys, 2)->ValueTickCount(3)->IntoEl();
     Str labels[4] = {};
-    utassert(ChartBarValueTickLabels(a, *bar->Chart(), labels, 4) == 3);
+    utassert(ChartBarValueTickLabels(a, *ChartOf(bar), labels, 4) == 3);
     utassert(base::StrEq(labels[0], StrL("20")) &&
              base::StrEq(labels[1], StrL("10")) &&
              base::StrEq(labels[2], StrL("0")));
@@ -608,7 +608,7 @@ static void ValueTickLabelsWalkTheDomainFromTheFarEnd() {
                     ->ValueTickCount(3)
                     ->ValueTickFormat(&DollarTick)
                     ->IntoEl();
-    ChartBarValueTickLabels(a, *money->Chart(), labels, 4);
+    ChartBarValueTickLabels(a, *ChartOf(money), labels, 4);
     utassert(base::StrEq(labels[0], StrL("$20")) &&
              base::StrEq(labels[2], StrL("$0")));
     AppGlobalClear(&app);
@@ -749,7 +749,7 @@ static void AChartGivenDoublesWritesThemOutAsDoubles() {
     utassert(bar->exact == values);
     utassert(bar->ys && bar->ys[0] == (float)values[0]);
     El* e = bar->IntoEl();
-    utassert(e && e->Chart() && e->Chart()->exact == values);
+    utassert(e && ChartOf(e) && ChartOf(e)->exact == values);
     LineChart* line = LineChart::New(&cx, values, 2);
     utassert(line->exact == values);
     ArenaDelete(a);
@@ -796,7 +796,9 @@ static El* FindChartEl(El* e) {
     if (!e) {
         return nullptr;
     }
-    if (e->kind == ElKind::Chart) {
+    if (e->lifecycle && e->lifecycle->afterPaint) {
+        // The chart element is a Div whose painter the component library
+        // installed (ChartPaintThunk); that is what identifies it now.
         return e;
     }
     for (El* c = e->first; c; c = c->next) {
@@ -991,7 +993,7 @@ static void RadarChartBuilder() {
     plain->Fill(th.chart3)->Stroke(th.chart4);
     utassert(ChartColorEq(plain->more[0].fillTop, th.chart3));
     El* e = plain->IntoEl();
-    utassert(e->Chart()->nMore == 1 && e->Chart()->more[0].ys == bs);
+    utassert(ChartOf(e)->nMore == 1 && ChartOf(e)->more[0].ys == bs);
     utassert(e->customPaint != nullptr && plain->el == e);
 
     AppGlobalClear(&app);

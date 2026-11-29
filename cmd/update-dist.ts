@@ -294,6 +294,7 @@ function topoHeaders(headers: string[]): string[] {
   };
   const preferred = [
     "src/base.h",
+    "src/ui/chart_api.h",
     "src/gpui/gpui.h",
     "src/gpui/assets.h",
     "src/gpui/svg.h",
