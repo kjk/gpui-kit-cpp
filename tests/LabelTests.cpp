@@ -2,6 +2,8 @@
 
 #include "Test.h"
 
+#include <math.h>
+
 using namespace gpui::component;
 
 static bool LabelColorEq(Rgba a, Rgba b) {
@@ -195,6 +197,30 @@ static void MatchRangesFindEveryCaseInsensitiveOccurrence() {
     utassert(LabelQueryMatches(StrL("Caf\xc3\xa9"), StrL("CAF\xc3\x89")));
 }
 
+// label.rs render sets no width: in an items_center column the box is the
+// text's own width, centered, rather than the column's (issue #2).
+static Bounds gLabelBounds;
+struct CenteredLabelView {
+    static El* Render(CenteredLabelView*, Ctx* cx) {
+        return Div(cx->a)->FlexCol()->SizeFull()->ItemsCenter()->Child(
+            Label::New(cx, StrL("Hello, World!"))
+                ->IntoEl()
+                ->BoundsOut(&gLabelBounds));
+    }
+};
+
+static void ALabelInACenteredColumnIsItsTextsWidth() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win =
+        TestWindowOpen(app, EntityNew<CenteredLabelView>(app), 400, 200);
+    gLabelBounds = {};
+    TestDraw(win);
+    utassert(gLabelBounds.w > 0 && gLabelBounds.w < 200);
+    utassert(fabsf(gLabelBounds.x + gLabelBounds.w * 0.5f - 200) <= 1);
+    TestAppFree(app);
+}
+
 void TestLabel() {
     MatchRangesFindEveryCaseInsensitiveOccurrence();
     TestSuite("label");
@@ -202,4 +228,5 @@ void TestLabel() {
     PrefixAndSecondaryRangesMatchRust();
     RenderUsesOneStyledRunAndRealBullets();
     MaskedSecondaryTextAndHighlightsRender();
+    ALabelInACenteredColumnIsItsTextsWidth();
 }

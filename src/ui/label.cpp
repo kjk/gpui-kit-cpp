@@ -417,7 +417,6 @@ El* Label::IntoEl() {
                    ->Id(id)
                    ->FlexRow()
                    ->ItemsCenter()
-                   ->W(kFill)
                    ->LineHeight(lineHeight)
                    ->Fg(th.foreground);
     if (!masked && len(full)) {
