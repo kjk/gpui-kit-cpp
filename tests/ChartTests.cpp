@@ -334,7 +334,7 @@ static void AChartsIdDefaultsToItsConstructionSite() {
     float ys[3] = {1, 2, 3};
     utassert(PieAtOneSite(&cx)->id != 0);
     El* line = LineChart::New(&cx, ys, 3)->IntoEl();
-    utassert(line->Chart()->tooltip && line->Chart()->id != 0);
+    utassert(ChartOf(line)->tooltip && ChartOf(line)->id != 0);
 
     uint32_t first = PieChart::New(&cx)->id;
     uint32_t second = PieChart::New(&cx)->id;
@@ -378,7 +378,7 @@ static void AChartTurnedOffKeepsItsIdButNotItsHitbox() {
     // Standing down takes the hitbox, and with it the crosshair and tooltip.
     float ys[3] = {1, 2, 3};
     El* line = LineChart::New(&cx, ys, 3)->Interactive(false)->IntoEl();
-    utassert(!line->Chart()->tooltip && line->Chart()->id != 0);
+    utassert(!ChartOf(line)->tooltip && ChartOf(line)->id != 0);
 
     // The row's name is the slice's own, and reaching it does not put labels
     // on the ring: `Label` is what draws the leader lines.
@@ -428,9 +428,9 @@ static void AnAppearKeyReplaysTheAppear() {
     // The runtime-painted charts carry it to the paint.
     float ys[3] = {1, 2, 3};
     El* line = LineChart::New(&cx, ys, 3)->AppearKey(StrL("AAPL.US"))->IntoEl();
-    utassert(line->Chart()->appear && line->Chart()->appearGeneration == aapl);
+    utassert(ChartOf(line)->appear && ChartOf(line)->appearGeneration == aapl);
     El* still = BarChart::New(&cx, ys, 3)->Appear(false)->IntoEl();
-    utassert(!still->Chart()->appear);
+    utassert(!ChartOf(still)->appear);
     AppGlobalClear(&app);
     ArenaDelete(a);
 }
@@ -463,19 +463,19 @@ static void YDomainReplacesTheFitFromZero() {
     cx.app = &app;
     float ys[2] = {10, 20};
     El* pinned = AreaChart::New(&cx, ys, 2)->YDomain(10, 20)->IntoEl();
-    ScaleLinear y = ChartPointValueScale(*pinned->Chart(), 50.f);
+    ScaleLinear y = ChartPointValueScale(*ChartOf(pinned), 50.f);
     float at = -1;
     utassert(y.Tick(10, &at) && at == 50.f);
     utassert(y.Tick(20, &at) && at == 10.f);
 
     El* fitted = AreaChart::New(&cx, ys, 2)->IntoEl();
-    y = ChartPointValueScale(*fitted->Chart(), 50.f);
+    y = ChartPointValueScale(*ChartOf(fitted), 50.f);
     utassert(y.Tick(0, &at) && at == 50.f);
     utassert(y.Tick(20, &at) && at == 10.f);
 
     // LineChart pins the same way.
     El* line = LineChart::New(&cx, ys, 2)->YDomain(10, 20)->IntoEl();
-    y = ChartPointValueScale(*line->Chart(), 50.f);
+    y = ChartPointValueScale(*ChartOf(line), 50.f);
     utassert(y.Tick(10, &at) && at == 50.f);
     AppGlobalClear(&app);
     ArenaDelete(a);
@@ -600,7 +600,7 @@ static void ValueTickLabelsWalkTheDomainFromTheFarEnd() {
     float ys[2] = {10, 20};
     El* bar = BarChart::New(&cx, ys, 2)->ValueTickCount(3)->IntoEl();
     Str labels[4] = {};
-    utassert(ChartBarValueTickLabels(a, *bar->Chart(), labels, 4) == 3);
+    utassert(ChartBarValueTickLabels(a, *ChartOf(bar), labels, 4) == 3);
     utassert(base::StrEq(labels[0], StrL("20")) &&
              base::StrEq(labels[1], StrL("10")) &&
              base::StrEq(labels[2], StrL("0")));
@@ -608,7 +608,7 @@ static void ValueTickLabelsWalkTheDomainFromTheFarEnd() {
                     ->ValueTickCount(3)
                     ->ValueTickFormat(&DollarTick)
                     ->IntoEl();
-    ChartBarValueTickLabels(a, *money->Chart(), labels, 4);
+    ChartBarValueTickLabels(a, *ChartOf(money), labels, 4);
     utassert(base::StrEq(labels[0], StrL("$20")) &&
              base::StrEq(labels[2], StrL("$0")));
     AppGlobalClear(&app);
@@ -749,7 +749,7 @@ static void AChartGivenDoublesWritesThemOutAsDoubles() {
     utassert(bar->exact == values);
     utassert(bar->ys && bar->ys[0] == (float)values[0]);
     El* e = bar->IntoEl();
-    utassert(e && e->Chart() && e->Chart()->exact == values);
+    utassert(e && ChartOf(e) && ChartOf(e)->exact == values);
     LineChart* line = LineChart::New(&cx, values, 2);
     utassert(line->exact == values);
     ArenaDelete(a);
@@ -796,7 +796,7 @@ static El* FindChartEl(El* e) {
     if (!e) {
         return nullptr;
     }
-    if (e->kind == ElKind::Chart) {
+    if (ChartOf(e)) {
         return e;
     }
     for (El* c = e->first; c; c = c->next) {
@@ -920,6 +920,114 @@ static void TooltipFillRendersTheCallerContentWithoutBuildingRows() {
     ArenaDelete(a);
 }
 
+// A local runtime contract, not a Rust test. A series chart is a gpui canvas
+// (CanvasEl), which paints where an element kind paints its own content:
+// before the element's customPaint and before its children. A radar's labels
+// (its customPaint) and every chart's hover overlay (hung on the chart as its
+// last child while the chart paints) land over the marks because of it.
+static int gCanvasLog[8] = {};
+static int gCanvasLogCount = 0;
+static int gCanvasData = 7;
+static void LogCanvasPaint(int who) {
+    if (gCanvasLogCount < 8) {
+        gCanvasLog[gCanvasLogCount++] = who;
+    }
+}
+static void PaintLoggedCanvas(PaintCtx*, El*, void* data) {
+    LogCanvasPaint(data == &gCanvasData ? 1 : -1);
+}
+static void PaintLoggedCustom(PaintCtx*, El*, void*) {
+    LogCanvasPaint(2);
+}
+static void PaintLoggedChild(PaintCtx*, El*, void*) {
+    LogCanvasPaint(3);
+}
+static void PaintOtherCanvas(PaintCtx*, El*, void*) {}
+
+struct CanvasOrderView {
+    static El* Render(CanvasOrderView*, Ctx* cx) {
+        El* child = Div(cx->a)->W(10)->H(10);
+        child->customPaint = &PaintLoggedChild;
+        El* canvas = CanvasEl(cx->a, &PaintLoggedCanvas, &gCanvasData)
+                         ->W(100)
+                         ->H(50)
+                         ->Child(child);
+        canvas->customPaint = &PaintLoggedCustom;
+        return Div(cx->a)->SizeFull()->Child(canvas);
+    }
+};
+
+static void ACanvasPaintsBeforeItsCustomPaintAndItsChildren() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win =
+        TestWindowOpen(app, EntityNew<CanvasOrderView>(app), 300, 200);
+    gCanvasLogCount = 0;
+    TestDraw(win);
+    utassert(gCanvasLogCount == 3 && gCanvasLog[0] == 1 && gCanvasLog[1] == 2 &&
+             gCanvasLog[2] == 3);
+
+    // A canvas hands its data only to the painter it was made with, which is
+    // how ChartOf tells a chart from every other element.
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = app;
+    El* canvas = CanvasEl(a, &PaintLoggedCanvas, &gCanvasData);
+    utassert(canvas->kind == ElKind::Canvas);
+    utassert(CanvasData(canvas, &PaintLoggedCanvas) == &gCanvasData);
+    utassert(CanvasData(canvas, &PaintOtherCanvas) == nullptr);
+    utassert(CanvasData(Div(a), &PaintLoggedCanvas) == nullptr);
+    utassert(ChartOf(canvas) == nullptr && ChartOf(Div(a)) == nullptr);
+    float ys[3] = {1, 2, 3};
+    El* line = LineChart::New(&cx, ys, 3)->IntoEl();
+    utassert(line->kind == ElKind::Canvas && ChartOf(line) != nullptr);
+    ArenaDelete(a);
+    TestAppFree(app);
+}
+
+static int gHoverContentPainted = 0;
+static void NoteHoverContentPainted(PaintCtx*, El*, void*) {
+    gHoverContentPainted++;
+}
+static El* PaintedContent(Ctx* cx, const void*, void*) {
+    El* content = Div(cx->a)->W(20)->H(20);
+    content->customPaint = &NoteHoverContentPainted;
+    return content;
+}
+
+struct HoveredContentView {
+    static El* Render(HoveredContentView*, Ctx* cx) {
+        static const float sales[] = {10, 20, 30};
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(LineChart::New(cx, sales, 3)
+                        ->TooltipContent(&PaintedContent)
+                        ->Id(StrL("hovered-content"))
+                        ->Appear(false)
+                        ->IntoEl()
+                        ->W(300)
+                        ->H(200));
+    }
+};
+
+// PlotElement paints the overlay Plot::tooltip returned after the plot. The
+// overlay here is built while the chart paints, so it is only drawn if the
+// chart paints before its children: building it is not enough.
+static void AHoveredSeriesChartPaintsItsTooltip() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win =
+        TestWindowOpen(app, EntityNew<HoveredContentView>(app), 300, 200);
+    TestDraw(win);
+    TestSimulateMouseMove(win, {150, 80});
+    TestAdvanceClock(app, 500);
+    gHoverContentPainted = 0;
+    TestDraw(win);
+    utassert(gHoverContentPainted > 0);
+    TestAppFree(app);
+}
+
 // radar_chart.rs: test_radar_chart_hovered_index. Bounds 200x200 => center
 // (100, 100), default outer radius 80, hover region 80 + 10 (label gap).
 static void RadarChartHoveredIndex() {
@@ -991,7 +1099,7 @@ static void RadarChartBuilder() {
     plain->Fill(th.chart3)->Stroke(th.chart4);
     utassert(ChartColorEq(plain->more[0].fillTop, th.chart3));
     El* e = plain->IntoEl();
-    utassert(e->Chart()->nMore == 1 && e->Chart()->more[0].ys == bs);
+    utassert(ChartOf(e)->nMore == 1 && ChartOf(e)->more[0].ys == bs);
     utassert(e->customPaint != nullptr && plain->el == e);
 
     AppGlobalClear(&app);
@@ -1058,6 +1166,8 @@ void TestChart() {
     TooltipFillWritesEachRowWithTheValueColor();
     TheTooltipSwatchFollowsTheBarColor();
     TooltipFillRendersTheCallerContentWithoutBuildingRows();
+    ACanvasPaintsBeforeItsCustomPaintAndItsChildren();
+    AHoveredSeriesChartPaintsItsTooltip();
     RadarChartHoveredIndex();
     RadarChartBuilder();
     ALabelledChartIsAnImageNamedByItsLabel();

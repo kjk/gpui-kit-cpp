@@ -5,8 +5,8 @@
    The unstyled primitives — scales, shapes, axes, grids, labels and hover
    tracking — live in Base (base/plot.h) and are re-exported here, as Rust's
    `pub use gpui_base::plot::*` does. This module adds the styled tooltip
-   overlay (plot/tooltip.rs) and the chart helpers the runtime's chart
-   renderer shares. */
+   overlay (plot/tooltip.rs) and the chart helpers the series charts' painter
+   (ui/chart_paint.cpp) shares. */
 
 #include "ui/chart.h"
 #include "base/plot.h"
@@ -164,7 +164,7 @@ struct Tooltip {
 };
 
 // PlotElement's `overlay.prepaint_as_root(bounds.origin, bounds.size)` for a
-// plot the runtime paints (a chart's customPaint, or DrawChart): lay
+// plot painted in the paint walk (a chart's customPaint, or DrawChart): lay
 // `overlay` — what Plot::tooltip returned, Tooltip::IntoEl — out over
 // `bounds` and hand it to `plot` as its last child, so the paint walk
 // draws it after the plot's marks and the children it already has (a radar's

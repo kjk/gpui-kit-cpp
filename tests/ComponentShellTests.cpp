@@ -6522,9 +6522,10 @@ void CatalogContainsOnlyConcreteConstructibleCharts() {
 }
 
 // The chart series in the tree, in tree order.
-int CollectCharts(El* element, const ChartSeries** out, int count, int cap) {
+int CollectCharts(El* element, const component::ChartSeries** out, int count,
+                  int cap) {
     if (!element) return count;
-    if (const ChartSeries* chart = element->Chart()) {
+    if (const component::ChartSeries* chart = component::ChartOf(element)) {
         if (count < cap) out[count++] = chart;
     }
     for (El* child = element->first; child; child = child->next)
@@ -6535,7 +6536,7 @@ int CollectCharts(El* element, const ChartSeries** out, int count, int cap) {
 // A pie is painted by its own hook rather than carried as a ChartSeries.
 int CountCustomPainted(El* element) {
     if (!element) return 0;
-    int count = element->customPaint && !element->Chart() ? 1 : 0;
+    int count = element->customPaint && !component::ChartOf(element) ? 1 : 0;
     for (El* child = element->first; child; child = child->next)
         count += CountCustomPainted(child);
     return count;
@@ -6574,21 +6575,24 @@ void ConcreteChartsConsumePlainImmutableRows() {
     utassert(root && !host.error.IsSet() && len(host.ViewError()) == 0);
     utassert(len(host.runtime->LastComponentFailure()) == 0);
     utassert(FindTextPrefix(root, StrL("Failed to")) == nullptr);
-    const ChartSeries* charts[8] = {};
+    const component::ChartSeries* charts[8] = {};
     int count = CollectCharts(root, charts, 0, 8);
     utassert(count == 4);
     if (count == 4) {
-        utassert(charts[0]->kind == ChartKind::Bar && !charts[0]->grid &&
-                 charts[0]->valueAxis && charts[0]->barLabels &&
-                 charts[0]->n == 2 && charts[0]->ys[1] == 5.f &&
+        utassert(charts[0]->kind == component::ChartKind::Bar &&
+                 !charts[0]->grid && charts[0]->valueAxis &&
+                 charts[0]->barLabels && charts[0]->n == 2 &&
+                 charts[0]->ys[1] == 5.f &&
                  strcmp(charts[0]->labels[0], "Jan") == 0);
-        utassert(charts[1]->kind == ChartKind::Line && !charts[1]->grid &&
-                 charts[1]->dot &&
-                 charts[1]->strokeStyle == ChartStroke::Linear);
-        utassert(charts[2]->kind == ChartKind::Area && !charts[2]->grid &&
-                 charts[2]->strokeStyle == ChartStroke::StepAfter);
-        utassert(charts[3]->kind == ChartKind::Radar && charts[3]->grid &&
-                 charts[3]->dot && charts[3]->gridLevels == 3);
+        utassert(charts[1]->kind == component::ChartKind::Line &&
+                 !charts[1]->grid && charts[1]->dot &&
+                 charts[1]->strokeStyle == component::ChartStroke::Linear);
+        utassert(charts[2]->kind == component::ChartKind::Area &&
+                 !charts[2]->grid &&
+                 charts[2]->strokeStyle == component::ChartStroke::StepAfter);
+        utassert(charts[3]->kind == component::ChartKind::Radar &&
+                 charts[3]->grid && charts[3]->dot &&
+                 charts[3]->gridLevels == 3);
     }
     utassert(CountCustomPainted(root) == 1);
 }

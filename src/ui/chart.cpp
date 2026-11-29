@@ -5,6 +5,8 @@
 
 namespace gpui {
 
+namespace component {
+
 const void* ChartTooltipContent::Datum(int index, const float* own) const {
     if (data) {
         return (const uint8_t*)data + (size_t)index * (size_t)dataStride;
@@ -52,8 +54,6 @@ Str ChartFormatValue(Arena* a, double value, bool f64) {
     }
     return StrDup(a, Str(buf));
 }
-
-namespace component {
 
 plot::Tooltip* ChartTooltipApply(const ChartTooltipContent& content,
                                  plot::Tooltip* tooltip, const void* d,
@@ -121,7 +121,7 @@ static C* SeriesChartNewExact(Ctx* cx, const double* ys, int n,
 
 // What every chart builder hands its element alike: the id its hover and
 // springs key on, the appear generation, the tooltip's name and content, and
-// whether the runtime's own hover and tooltip run (`tooltip`).
+// whether DrawChart's own hover and tooltip run (`tooltip`).
 template <typename B>
 static void ChartApplyIdentity(ChartSeries* chart, const B& b, bool tooltip) {
     chart->tooltip = tooltip;
@@ -199,7 +199,7 @@ AreaChart* AreaChart::Tooltip(Str name) {
 El* AreaChart::IntoEl() {
     El* e = ApplyPlotAccessibility(
         ChartEl(a, ys, n, stroke, fill, fillBottom, tickMargin));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->exact = exact;
     chart->labels = labels;
     chart->strokeStyle = strokeStyle;
@@ -249,7 +249,7 @@ El* LineChart::IntoEl() {
     Rgba none = {0, 0, 0, 0};
     El* e = ApplyPlotAccessibility(
         ChartEl(a, ys, n, stroke, none, none, tickMargin));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->exact = exact;
     chart->kind = ChartKind::Line;
     chart->labels = labels;
@@ -350,7 +350,7 @@ El* BarChart::IntoEl() {
     Rgba none = {0, 0, 0, 0};
     El* e =
         ApplyPlotAccessibility(ChartEl(a, ys, n, fill, none, none, tickMargin));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->exact = exact;
     chart->kind = ChartKind::Bar;
     chart->labels = labels;
@@ -474,7 +474,7 @@ El* CandlestickChart::IntoEl() {
     // The closes are the series; the other three ride along beside them.
     El* e = ApplyPlotAccessibility(
         ChartEl(a, closes, n, up, none, none, tickMargin));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->kind = ChartKind::Candlestick;
     chart->labels = labels;
     chart->opens = opens;
@@ -615,7 +615,7 @@ static void PaintRadarLabels(PaintCtx* ctx, El* e, RadarChart* c) {
 // box with the dimension's text label as the title and a row per series),
 // which is laid out over the chart and painted after its labels.
 static void PaintRadarHover(PaintCtx* ctx, El* e, RadarChart* c) {
-    const ChartSeries* chart = e->Chart();
+    const ChartSeries* chart = ChartOf(e);
     if (!c->interactive || !chart || !ctx->window || !ctx->app ||
         !ctx->window->frameArena || !c->values || c->n < 3) {
         return;
@@ -839,7 +839,7 @@ RadarChart* RadarChart::Tooltip(Str name) {
 El* RadarChart::IntoEl() {
     El* e =
         ApplyPlotAccessibility(ChartEl(a, values, n, stroke, fill, fill, 1));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->kind = ChartKind::Radar;
     chart->dot = dot;
     chart->radarRadius = outerRadius;
@@ -850,7 +850,7 @@ El* RadarChart::IntoEl() {
     chart->more = more.Flatten(a);
     chart->nMore = len(more);
     // The labels and the hover are this builder's (PaintRadarChart); the
-    // runtime's own hover is for the cartesian charts.
+    // series painter's own hover is for the cartesian charts.
     ChartApplyIdentity(chart, *this, false);
     el = e;
     e->customPaint = PaintRadarChart;

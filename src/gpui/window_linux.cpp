@@ -13,8 +13,6 @@
 #include "gpui/window_loop.h"
 #include "sys/clock.h"
 #include "sys/executor.h"
-#include "ui/theme.h"
-#include "ui/window_border.h"
 #include "wry/wry.h"
 
 #include <X11/Xlib.h>
@@ -1353,18 +1351,18 @@ static int ResizeEdge(Window* win, int x, int y) {
     // resizable never starts a resize, which is window_border.rs's prepaint
     // returning before resize_edge.
     if (!pw || win->maximized ||
-        !component::WindowBorderOffersResize(
-            ClientDecorated(win), win->opts.resizable, win->tiling)) {
+        !WindowBorderOffersResize(ClientDecorated(win), win->opts.resizable,
+                                  win->tiling)) {
         return -1;
     }
     // No shadow padding here: the frame is the window, so the inner frame is
     // its whole box and the band straddles the edge.
     Tiling tiling = win->tiling;
     float inset = win->clientInset >= 0 ? win->clientInset : 0;
-    Edges insets = component::WindowBorderInsets(inset, tiling);
-    return (int)component::WindowResizeEdge((float)x, (float)y, (float)pw->pxW,
-                                            (float)pw->pxH, insets, tiling,
-                                            win->resizeHitSize);
+    Edges insets = WindowBorderInsets(inset, tiling);
+    return (int)WindowResizeEdge((float)x, (float)y, (float)pw->pxW,
+                                 (float)pw->pxH, insets, tiling,
+                                 win->resizeHitSize);
 }
 
 static void SetEdgeCursor(Window* win, int dir) {

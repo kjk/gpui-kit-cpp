@@ -507,9 +507,10 @@ static void PaintStackedBars(PaintCtx* ctx, El* e, void* user) {
                           : 0.f;
         total += value;
         tooltip->Row(colors[s.index % 4], s.key,
-                     ChartFormatValue(buildCx.a, value));
+                     component::ChartFormatValue(buildCx.a, value));
     }
-    tooltip->PlainRow(StrL("total"), ChartFormatValue(buildCx.a, total));
+    tooltip->PlainRow(StrL("total"),
+                      component::ChartFormatValue(buildCx.a, total));
     component::plot::PlotOverlayAttach(ctx, e, bounds, tooltip->IntoEl());
 }
 
@@ -949,13 +950,13 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             // end.
             struct AlignCard {
                 const char* title;
-                BarAlign align;
+                component::BarAlign align;
             };
             static const AlignCard kAligns[] = {
-                {"Bar Chart - Bottom aligned", BarAlign::Bottom},
-                {"Bar Chart - Top aligned", BarAlign::Top},
-                {"Bar Chart - Left aligned", BarAlign::Left},
-                {"Bar Chart - Right aligned", BarAlign::Right},
+                {"Bar Chart - Bottom aligned", component::BarAlign::Bottom},
+                {"Bar Chart - Top aligned", component::BarAlign::Top},
+                {"Bar Chart - Left aligned", component::BarAlign::Left},
+                {"Bar Chart - Right aligned", component::BarAlign::Right},
             };
             const AlignCard& ac = kAligns[index - 13];
             {
@@ -985,15 +986,19 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             // slice of it — so it is built below rather than in this table.
             struct GradCard {
                 const char* title;
-                BarAlign align;
+                component::BarAlign align;
                 bool perBar;
             };
             static const GradCard kGrads[] = {
-                {"Bar Chart - Gradient (Bottom)", BarAlign::Bottom, false},
-                {"Bar Chart - Gradient (Top)", BarAlign::Top, false},
-                {"Bar Chart - Gradient (Left)", BarAlign::Left, false},
-                {"Bar Chart - Gradient (Right)", BarAlign::Right, false},
-                {"Bar Chart - Gradient (Per-bar)", BarAlign::Bottom, true},
+                {"Bar Chart - Gradient (Bottom)", component::BarAlign::Bottom,
+                 false},
+                {"Bar Chart - Gradient (Top)", component::BarAlign::Top, false},
+                {"Bar Chart - Gradient (Left)", component::BarAlign::Left,
+                 false},
+                {"Bar Chart - Gradient (Right)", component::BarAlign::Right,
+                 false},
+                {"Bar Chart - Gradient (Per-bar)", component::BarAlign::Bottom,
+                 true},
             };
             const GradCard& gc = kGrads[index - 18];
             {

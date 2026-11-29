@@ -32,10 +32,6 @@ Corners WindowCornerRadii(float radius, bool clientDecorated,
                           WindowTiling tiling);
 Corners WindowCornerRadii(Window* window, const App* app);
 
-// client_frame_insets: how far the visible frame sits inside the window, per
-// side.
-Edges WindowBorderInsets(float shadowSize, WindowTiling tiling);
-
 // window_paddings: visible-frame insets for fixed overlays. Server-decorated
 // windows have none; client decorations use the stable inset WindowBorder
 // installed, or the platform default before its first render.
@@ -53,34 +49,13 @@ Edges WindowContentInsets(Window* window);
 // Zero on desktop.
 Edges WindowSafeInsets(Window* window);
 
-// ResizeEdge, numbered as _NET_WM_MOVERESIZE numbers its directions —
-// clockwise from the top-left corner — because that is what the X11 window
-// sends when one of them is grabbed. None is -1.
-enum class WindowEdge : int8_t {
-    None = -1,
-    TopLeft = 0,
-    Top = 1,
-    TopRight = 2,
-    Right = 3,
-    BottomRight = 4,
-    Bottom = 5,
-    BottomLeft = 6,
-    Left = 7
-};
-
-// resize_edge: which edge a press at (x, y) grabs, or None. Each edge only
-// counts along its own segment of the inner frame — it does not run on down
-// the shadow padding past the corner — and a tiled side is never grabbed.
-WindowEdge WindowResizeEdge(float x, float y, float w, float h, Edges insets,
-                            WindowTiling tiling, float hitSize);
-
-// window_border.rs returns before it starts a resize, and omits the hit
-// zones, when the window is not resizable or every side is tiled. The edge
-// grab here is the platform hit-test, which asks this before it looks.
-inline bool WindowBorderOffersResize(bool clientDecorated, bool resizable,
-                                     WindowTiling tiling) {
-    return clientDecorated && resizable && !tiling.AllTiled();
-}
+// client_frame_insets, resize_edge and its ResizeEdge are the runtime's
+// (gpui.h, beside gpui::Tiling): the platform window hit-tests its frame with
+// them. These keep the component spellings.
+using ::gpui::WindowBorderInsets;
+using ::gpui::WindowBorderOffersResize;
+using ::gpui::WindowEdge;
+using ::gpui::WindowResizeEdge;
 
 struct WindowBorder {
     Arena* a = nullptr;

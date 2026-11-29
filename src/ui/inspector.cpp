@@ -35,8 +35,8 @@ static Str KindName(int kind) {
     switch ((ElKind)kind) {
         case ElKind::Text:
             return StrL("Text");
-        case ElKind::Chart:
-            return StrL("Chart");
+        case ElKind::Canvas:
+            return StrL("Canvas");
         case ElKind::Progress:
             return StrL("Progress");
         case ElKind::Icon:

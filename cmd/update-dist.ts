@@ -655,6 +655,36 @@ function checkIsolation(files: string[]): void {
   }
 }
 
+// The themed components (src/ui, `gpui::component`) sit above the runtime
+// and the unstyled primitives, as crates/ui sits above gpui and crates/base.
+// The amalgam is one translation unit with every header in it, so a runtime
+// source that called up into a component would compile; this is what notices.
+const belowUiDirs = ["src/gpui/", "src/sys/", "src/base/"];
+
+function checkBelowUi(files: string[]): void {
+  const bad: string[] = [];
+  for (const rel of files) {
+    if (!belowUiDirs.some((d) => rel.startsWith(d))) {
+      continue;
+    }
+    const text = readLf(rel);
+    const lines = text.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const inc = quotedIncRe.exec(lines[i]);
+      if (inc && inc[1].startsWith("ui/")) {
+        bad.push(`${rel}:${i + 1}: includes "${inc[1]}"`);
+      }
+    }
+    // A comment may name a component; code may not.
+    if (/\bcomponent\s*::/.test(stripComments(text))) {
+      bad.push(`${rel}: names component::`);
+    }
+  }
+  if (bad.length > 0) {
+    throw new Error("src/gpui, src/sys and src/base may not use src/ui:\n  " + bad.join("\n  "));
+  }
+}
+
 export function buildDist(opts: BuildDistOpts): BuildDistResult {
   const outDir = opts.outDir;
   const markdown = opts.markdown;
@@ -668,6 +698,7 @@ export function buildDist(opts: BuildDistOpts): BuildDistResult {
   const allHeaders = listSrc(".h").filter((rel) => !rel.startsWith("src/quickjs/"));
   const allFoundCpps = preferredCppOrder(listSrc(".cpp"));
   checkIsolation([...allHeaders, ...allFoundCpps]);
+  checkBelowUi([...allHeaders, ...allFoundCpps]);
   const acHeaders = allHeaders.filter((rel) => rel.startsWith("src/autocorrect/"));
   const acCpps = allFoundCpps.filter((rel) => rel.startsWith("src/autocorrect/"));
   const headers = allHeaders.filter((rel) => !rel.startsWith("src/autocorrect/"));

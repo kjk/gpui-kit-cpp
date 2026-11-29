@@ -589,7 +589,13 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   numbers rather than mapping a `data: Vec<T>`, so the datum the tooltip
   closures receive is an item of what `Data(..)` gave the chart, or the
   chart's own number for the point (`ChartTooltipContent::Datum`,
-  `src/gpui/gpui.h`).
+  `src/ui/chart.h`).
+- **The series charts share one canvas.** Rust's area, line, bar, candlestick
+  and radar charts are each a `Plot` painted by `PlotElement` over gpui's
+  `canvas()`. Here they build one element, a gpui canvas (`CanvasEl`,
+  `src/gpui/gpui.h`) carrying a `ChartSeries`, which one painter draws
+  (`src/ui/chart_paint.cpp`). `CanvasEl` takes the paint callback and its
+  data; a canvas that needs `canvas()`'s prepaint half uses `El::prePaint`.
 - **Base plot values are float.** The scales take `float` domains, so
   Rust's `PlotValue` bound (f32, f64, Decimal) has no counterpart, and a
   range is a pointer and count read as its first two entries. There is no

@@ -494,7 +494,7 @@ const declarationMappings: Record<string, DeclarationMapping> = {
   },
   "base/plot/element.rs::struct PlotElement": {
     collapse:
-      "the element behind every plot is the runtime's chart element (a ChartSeries painted by src/gpui) or an El with customPaint; hover tracking is TrackHover called under the chart's id scope",
+      "the element behind every plot is a gpui canvas (CanvasEl) carrying a ChartSeries that ui/chart_paint.cpp paints, or an El with customPaint; hover tracking is TrackHover called under the chart's id scope",
   },
   "base/plot/scale.rs::trait Scale": {
     collapse:

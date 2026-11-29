@@ -6956,4 +6956,66 @@ bool WindowStartDragOut(Window* win, const DragOutData& data, Listener onEnd) {
     return false;
 }
 
+Edges WindowBorderInsets(float shadowSize, Tiling tiling) {
+    Edges e = {shadowSize, shadowSize, shadowSize, shadowSize};
+    if (tiling.top) {
+        e.top = 0;
+    }
+    if (tiling.bottom) {
+        e.bottom = 0;
+    }
+    if (tiling.left) {
+        e.left = 0;
+    }
+    if (tiling.right) {
+        e.right = 0;
+    }
+    return e;
+}
+
+WindowEdge WindowResizeEdge(float x, float y, float w, float h, Edges insets,
+                            Tiling tiling, float hitSize) {
+    float innerLeft = insets.left;
+    float innerRight = w - insets.right;
+    float innerTop = insets.top;
+    float innerBottom = h - insets.bottom;
+
+    // Each edge only counts along its own segment of the inner frame: it does
+    // not run on down the extension lines of the shadow padding.
+    bool onLeft = x >= innerLeft - hitSize && x <= innerLeft + hitSize &&
+                  y >= innerTop - hitSize && y <= innerBottom + hitSize;
+    bool onRight = x >= innerRight - hitSize && x <= innerRight + hitSize &&
+                   y >= innerTop - hitSize && y <= innerBottom + hitSize;
+    bool onTop = y >= innerTop - hitSize && y <= innerTop + hitSize &&
+                 x >= innerLeft - hitSize && x <= innerRight + hitSize;
+    bool onBottom = y >= innerBottom - hitSize && y <= innerBottom + hitSize &&
+                    x >= innerLeft - hitSize && x <= innerRight + hitSize;
+
+    if (!tiling.top && !tiling.left && onTop && onLeft) {
+        return WindowEdge::TopLeft;
+    }
+    if (!tiling.top && !tiling.right && onTop && onRight) {
+        return WindowEdge::TopRight;
+    }
+    if (!tiling.bottom && !tiling.left && onBottom && onLeft) {
+        return WindowEdge::BottomLeft;
+    }
+    if (!tiling.bottom && !tiling.right && onBottom && onRight) {
+        return WindowEdge::BottomRight;
+    }
+    if (!tiling.top && onTop) {
+        return WindowEdge::Top;
+    }
+    if (!tiling.bottom && onBottom) {
+        return WindowEdge::Bottom;
+    }
+    if (!tiling.left && onLeft) {
+        return WindowEdge::Left;
+    }
+    if (!tiling.right && onRight) {
+        return WindowEdge::Right;
+    }
+    return WindowEdge::None;
+}
+
 } // namespace gpui

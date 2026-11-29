@@ -190,11 +190,23 @@ inline float AxisGutter(float fontSize) {
 }
 
 // mod.rs Curve: how a Line or Area connects its points, like d3's curve
-// factories (curveNatural, curveLinear, curveStepAfter). The runtime's chart
-// series already carries the same three as ChartStroke, so this is that
-// type rather than a second one.
-using Curve = ChartStroke;
-using ::gpui::AxisLabelPlacement;
+// factories (curveNatural, curveLinear, curveStepAfter): the Catmull-Rom
+// curve GPUI draws by default, straight segments, or a stair that steps
+// after each point. The charts' series name the same type as ChartStroke.
+enum class Curve : uint8_t {
+    Natural,
+    Linear,
+    StepAfter
+};
+
+// plot::AxisLabelPlacement: where a chart draws the tick labels of its value
+// axis — in a gutter beside the plot, which the plot shrinks to make room
+// for (the default), or over the plot's edge beside the grid line each label
+// reads, so the plot keeps its full size.
+enum class AxisLabelPlacement : uint8_t {
+    Outside,
+    Inside
+};
 
 inline Point OriginPoint(float x, float y, Point origin) {
     return Point{x + origin.x, y + origin.y};
