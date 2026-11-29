@@ -418,16 +418,6 @@ El* Div(Arena* a, const char* file, int line, int column) {
     return e;
 }
 
-
-// Installed by gpui-component. Only the hover overlay is themed; everything
-// else a chart paints uses gpui's own canvas helpers.
-Rgba ChartBarTooltipColor(const ChartSeries& c, int index) {
-    if (c.barGradient) {
-        return c.barGradientDiagonal ? c.stroke : c.barFillFrom;
-    }
-    return c.barFills ? c.barFills[index] : c.stroke;
-}
-
 static ChartPaintFn gChartPaint = nullptr;
 void SetChartPaint(ChartPaintFn fn) { gChartPaint = fn; }
 
@@ -2084,12 +2074,6 @@ ElStyleStates* El::EnsureStyleStates() {
         styleStates = ArenaPtrOf(arena, states);
     }
     return states;
-}
-ChartSeries* El::Chart() {
-    return ArenaPtrGet(arena, chart);
-}
-const ChartSeries* El::Chart() const {
-    return ArenaPtrGet(arena, chart);
 }
 El* El::Hover(const StateStyle& s) {
     if (s.set) {
@@ -6742,53 +6726,6 @@ void DrawTextBaseline(PaintCtx* ctx, Str s, float x, float baselineY,
     TextLayoutRelease(layout);
 }
 
-// The value domain a chart's y axis is scaled to: what the caller named, or
-// the extent of the data — which is what a ScaleLinear over it comes to.
-void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
-    if (c.domainMin != 0 || c.domainMax != 0) {
-        *outMin = c.domainMin;
-        *outMax = c.domainMax;
-        return;
-    }
-    float lo = 0;
-    float hi = 0;
-    bool seen = false;
-    for (int i = 0; i < c.n; i++) {
-        const float* series[4] = {c.ys, c.opens, c.highs, c.lows};
-        for (int k = 0; k < 4 + c.nMore; k++) {
-            const float* ys = k < 4 ? series[k] : c.more[k - 4].ys;
-            if (!ys) {
-                continue;
-            }
-            float v = ys[i];
-            if (!seen || v < lo) {
-                lo = v;
-            }
-            if (!seen || v > hi) {
-                hi = v;
-            }
-            seen = true;
-        }
-    }
-    if (!seen || hi <= lo) {
-        *outMin = 0;
-        *outMax = hi > 0 ? hi : 1;
-        return;
-    }
-    // A bar and a radar are read against a baseline, so their domain starts
-    // at zero unless the data goes below it. A candle is read against itself,
-    // so it keeps the extent of its own values with a little air either side.
-    // A line and an area take ChartPointValueScale instead.
-    if (c.kind == ChartKind::Candlestick) {
-        float pad = (hi - lo) * 0.1f;
-        *outMin = lo - pad;
-        *outMax = hi + pad;
-        return;
-    }
-    *outMin = lo > 0 ? 0 : lo;
-    *outMax = hi;
-}
-
 static Bounds* TextRangeRectsFull(TextLayout* layout, Str text, int lo, int hi,
                                   Bounds (&stack)[32], int* count) {
     Bounds* rects = stack;
@@ -11178,23 +11115,6 @@ WindowEdge WindowResizeEdge(float x, float y, float w, float h, Edges insets,
     if (!tiling.left && onLeft) return WindowEdge::Left;
     if (!tiling.right && onRight) return WindowEdge::Right;
     return WindowEdge::None;
-}
-
-
-// Radar scale domain and its 0..1 fraction: chart math the painter needs.
-void ChartRadarDomain(const ChartSeries& c, float* outMin, float* outMax) {
-    float lo = 0;
-    float hi = 0;
-    ChartValueDomain(c, &lo, &hi);
-    // "The domain includes zero so non-negative data starts at the center"
-    // — radar_chart.rs chains a zero into the scale's domain, so the
-    // smallest value is a short spoke rather than a point on the hub.
-    *outMin = lo > 0 ? 0 : lo;
-    *outMax = hi < 0 ? 0 : hi;
-}
-float ChartRadarFraction(float lo, float hi, float v) {
-    float t = hi > lo ? (v - lo) / (hi - lo) : 0.f;
-    return t < 0 ? 0 : (t > 1 ? 1 : t);
 }
 
 } // namespace gpui

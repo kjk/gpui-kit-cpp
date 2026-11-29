@@ -14,7 +14,81 @@
 
 namespace gpui {
 
+// Chart data math: the domain helpers the painter and the hover overlay use.
+Rgba ChartBarTooltipColor(const ChartSeries& c, int index) {
+    if (c.barGradient) {
+        return c.barGradientDiagonal ? c.stroke : c.barFillFrom;
+    }
+    return c.barFills ? c.barFills[index] : c.stroke;
+}
+
+void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
+    if (c.domainMin != 0 || c.domainMax != 0) {
+        *outMin = c.domainMin;
+        *outMax = c.domainMax;
+        return;
+    }
+    float lo = 0;
+    float hi = 0;
+    bool seen = false;
+    for (int i = 0; i < c.n; i++) {
+        const float* series[4] = {c.ys, c.opens, c.highs, c.lows};
+        for (int k = 0; k < 4 + c.nMore; k++) {
+            const float* ys = k < 4 ? series[k] : c.more[k - 4].ys;
+            if (!ys) {
+                continue;
+            }
+            float v = ys[i];
+            if (!seen || v < lo) {
+                lo = v;
+            }
+            if (!seen || v > hi) {
+                hi = v;
+            }
+            seen = true;
+        }
+    }
+    if (!seen || hi <= lo) {
+        *outMin = 0;
+        *outMax = hi > 0 ? hi : 1;
+        return;
+    }
+    // A bar and a radar are read against a baseline, so their domain starts
+    // at zero unless the data goes below it. A candle is read against itself,
+    // so it keeps the extent of its own values with a little air either side.
+    // A line and an area take ChartPointValueScale instead.
+    if (c.kind == ChartKind::Candlestick) {
+        float pad = (hi - lo) * 0.1f;
+        *outMin = lo - pad;
+        *outMax = hi + pad;
+        return;
+    }
+    *outMin = lo > 0 ? 0 : lo;
+    *outMax = hi;
+}
+
+void ChartRadarDomain(const ChartSeries& c, float* outMin, float* outMax) {
+    float lo = 0;
+    float hi = 0;
+    ChartValueDomain(c, &lo, &hi);
+    // "The domain includes zero so non-negative data starts at the center"
+    // — radar_chart.rs chains a zero into the scale's domain, so the
+    // smallest value is a short spoke rather than a point on the hub.
+    *outMin = lo > 0 ? 0 : lo;
+    *outMax = hi < 0 ? 0 : hi;
+}
+
+float ChartRadarFraction(float lo, float hi, float v) {
+    float t = hi > lo ? (v - lo) / (hi - lo) : 0.f;
+    return t < 0 ? 0 : (t > 1 ? 1 : t);
+}
+
 namespace component {
+
+// The series a chart element carries: ChartEl stashes it on the lifecycle.
+ChartSeries* ChartOf(El* e) {
+    return e && e->lifecycle ? (ChartSeries*)e->lifecycle->user : nullptr;
+}
 
 void ChartPaint(PaintCtx* ctx, El* e);
 static void ChartPaintThunk(PaintCtx* ctx, El* e, void* user);
@@ -243,7 +317,6 @@ El* ChartEl(Arena* a, const float* ys, int n, Rgba stroke, Rgba fillTop,
             Rgba fillBot, int tickMargin) {
     El* e = Div(a);
     ChartSeries* chart = ArenaNew<ChartSeries>(a);
-    e->chart = ArenaPtrOf(a, chart);
     chart->ys = ys;
     chart->n = n;
     chart->stroke = stroke;
@@ -256,6 +329,7 @@ El* ChartEl(Arena* a, const float* ys, int n, Rgba stroke, Rgba fillTop,
     if (ElLifecycle* lc = (ElLifecycle*)Alloc(a, (int)sizeof(ElLifecycle))) {
         *lc = ElLifecycle{};
         lc->afterPaint = ChartPaintThunk;
+        lc->user = chart;
         e->lifecycle = lc;
     }
     return e;
@@ -269,7 +343,7 @@ static void DrawChart(PaintCtx* ctx, El* e) {
     float y = e->y;
     float w = e->w;
     float h = e->h;
-    const ChartSeries* chart = e->Chart();
+    const ChartSeries* chart = ChartOf(e);
     if (!chart) {
         return;
     }
