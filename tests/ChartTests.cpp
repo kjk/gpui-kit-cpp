@@ -796,7 +796,9 @@ static El* FindChartEl(El* e) {
     if (!e) {
         return nullptr;
     }
-    if (e->kind == ElKind::Chart) {
+    if (e->lifecycle && e->lifecycle->afterPaint) {
+        // The chart element is a Div whose painter the component library
+        // installed (ChartPaintThunk); that is what identifies it now.
         return e;
     }
     for (El* c = e->first; c; c = c->next) {
