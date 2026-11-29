@@ -1353,7 +1353,7 @@ static int ResizeEdge(Window* win, int x, int y) {
     // resizable never starts a resize, which is window_border.rs's prepaint
     // returning before resize_edge.
     if (!pw || win->maximized ||
-        !component::WindowBorderOffersResize(
+        !WindowBorderOffersResize(
             ClientDecorated(win), win->opts.resizable, win->tiling)) {
         return -1;
     }
@@ -1361,8 +1361,8 @@ static int ResizeEdge(Window* win, int x, int y) {
     // its whole box and the band straddles the edge.
     Tiling tiling = win->tiling;
     float inset = win->clientInset >= 0 ? win->clientInset : 0;
-    Edges insets = component::WindowBorderInsets(inset, tiling);
-    return (int)component::WindowResizeEdge((float)x, (float)y, (float)pw->pxW,
+    Edges insets = WindowBorderInsets(inset, tiling);
+    return (int)WindowResizeEdge((float)x, (float)y, (float)pw->pxW,
                                             (float)pw->pxH, insets, tiling,
                                             win->resizeHitSize);
 }
