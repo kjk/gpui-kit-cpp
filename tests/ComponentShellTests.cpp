@@ -6521,10 +6521,16 @@ void CatalogContainsOnlyConcreteConstructibleCharts() {
     utassert(catalog.Documented());
 }
 
+// The chart element carries its series on the lifecycle (the component
+// library installs the painter there); El has no chart accessor any more.
+static const ChartSeries* ChartOf(El* e) {
+    return e && e->lifecycle ? (const ChartSeries*)e->lifecycle->user : nullptr;
+}
+
 // The chart series in the tree, in tree order.
 int CollectCharts(El* element, const ChartSeries** out, int count, int cap) {
     if (!element) return count;
-    if (const ChartSeries* chart = element->Chart()) {
+    if (const ChartSeries* chart = ChartOf(element)) {
         if (count < cap) out[count++] = chart;
     }
     for (El* child = element->first; child; child = child->next)
@@ -6535,7 +6541,7 @@ int CollectCharts(El* element, const ChartSeries** out, int count, int cap) {
 // A pie is painted by its own hook rather than carried as a ChartSeries.
 int CountCustomPainted(El* element) {
     if (!element) return 0;
-    int count = element->customPaint && !element->Chart() ? 1 : 0;
+    int count = element->customPaint && !ChartOf(element) ? 1 : 0;
     for (El* child = element->first; child; child = child->next)
         count += CountCustomPainted(child);
     return count;

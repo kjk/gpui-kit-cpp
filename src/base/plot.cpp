@@ -1756,6 +1756,5 @@ float PlotHover::Glide(Ctx* cx, motion::TransitionId id, float target) const {
     Spring policy = PointerSpring(cx->app).WithTravel(!IsEntering());
     return motion::spring(cx, id, target, policy);
 }
-
 } // namespace plot
 } // namespace gpui

@@ -199,7 +199,7 @@ AreaChart* AreaChart::Tooltip(Str name) {
 El* AreaChart::IntoEl() {
     El* e = ApplyPlotAccessibility(
         ChartEl(a, ys, n, stroke, fill, fillBottom, tickMargin));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->exact = exact;
     chart->labels = labels;
     chart->strokeStyle = strokeStyle;
@@ -249,7 +249,7 @@ El* LineChart::IntoEl() {
     Rgba none = {0, 0, 0, 0};
     El* e = ApplyPlotAccessibility(
         ChartEl(a, ys, n, stroke, none, none, tickMargin));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->exact = exact;
     chart->kind = ChartKind::Line;
     chart->labels = labels;
@@ -350,7 +350,7 @@ El* BarChart::IntoEl() {
     Rgba none = {0, 0, 0, 0};
     El* e =
         ApplyPlotAccessibility(ChartEl(a, ys, n, fill, none, none, tickMargin));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->exact = exact;
     chart->kind = ChartKind::Bar;
     chart->labels = labels;
@@ -474,7 +474,7 @@ El* CandlestickChart::IntoEl() {
     // The closes are the series; the other three ride along beside them.
     El* e = ApplyPlotAccessibility(
         ChartEl(a, closes, n, up, none, none, tickMargin));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->kind = ChartKind::Candlestick;
     chart->labels = labels;
     chart->opens = opens;
@@ -615,7 +615,7 @@ static void PaintRadarLabels(PaintCtx* ctx, El* e, RadarChart* c) {
 // box with the dimension's text label as the title and a row per series),
 // which is laid out over the chart and painted after its labels.
 static void PaintRadarHover(PaintCtx* ctx, El* e, RadarChart* c) {
-    const ChartSeries* chart = e->Chart();
+    const ChartSeries* chart = ChartOf(e);
     if (!c->interactive || !chart || !ctx->window || !ctx->app ||
         !ctx->window->frameArena || !c->values || c->n < 3) {
         return;
@@ -839,7 +839,7 @@ RadarChart* RadarChart::Tooltip(Str name) {
 El* RadarChart::IntoEl() {
     El* e =
         ApplyPlotAccessibility(ChartEl(a, values, n, stroke, fill, fill, 1));
-    ChartSeries* chart = e->Chart();
+    ChartSeries* chart = ChartOf(e);
     chart->kind = ChartKind::Radar;
     chart->dot = dot;
     chart->radarRadius = outerRadius;

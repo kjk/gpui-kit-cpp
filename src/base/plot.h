@@ -19,7 +19,40 @@
 
 namespace gpui {
 
+
 struct Path;
+
+// plot::AxisLabelPlacement: where a chart draws the tick labels of its value
+// axis — in a gutter beside the plot, which the plot shrinks to make room
+// for (the default), or over the plot's edge beside the grid line each label
+// reads, so the plot keeps its full size.
+enum class AxisLabelPlacement : uint8_t {
+    Outside,
+    Inside
+};
+
+// ChartKind (crates/ui/src/chart): the shape a series draws. The plot layer
+// names it because Line/Area need the stroke enum below; the series type that
+// carries it lives in the component library.
+enum class ChartKind : uint8_t {
+    Area,
+    Line,
+    Bar,
+    Candlestick,
+    Radar
+};
+
+// plot::Curve. How a run of points is joined: the Catmull-Rom curve
+// GPUI draws by default, straight segments, or a stair that steps after each
+// point.
+enum class ChartStroke : uint8_t {
+    Natural,
+    Linear,
+    StepAfter
+};
+
+// y_tick_format / value_tick_format: a caller's tick label text for a value.
+// The text lives in `a`, the frame's scratch arena.
 
 namespace plot {
 
@@ -752,6 +785,10 @@ float HoverProgress(Ctx* cx);
 // cursor is on a datum; false outside a plot.
 bool IsHoverEntering(Ctx* cx);
 
+
+// chart/mod.rs axis point count: the points the axis is laid out for,
+// never fewer than the data has.
+int ChartAxisPointCount(int pointCount, int dataLen);
 } // namespace plot
 } // namespace gpui
 #endif // GPUI_BASE_PLOT_H_
