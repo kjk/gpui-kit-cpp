@@ -19,6 +19,10 @@
 
 namespace gpui {
 
+
+struct Path;
+
+// Chart data model (crates/ui/src/chart).
 // Chart data model (crates/ui/src/chart). gpui itself has no charts -- only
 // canvas() -- so the series a chart is built from live beside the plot
 // primitives this layer already owns.
@@ -256,8 +260,11 @@ struct ChartSeries : ChartAxisOptions {
     ChartTooltipContent tooltipContent = {};
 };
 
-
-struct Path;
+// The scale math the painter and the hover overlay share.
+void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax);
+void ChartRadarDomain(const ChartSeries& c, float* outMin, float* outMax);
+float ChartRadarFraction(float lo, float hi, float v);
+Rgba ChartBarTooltipColor(const ChartSeries& c, int index);
 
 namespace plot {
 
