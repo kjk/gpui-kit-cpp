@@ -167,6 +167,7 @@ export function hostPlatform(): Platform | null {
 /** One .cpp under examples/, built as one binary. */
 export const simpleExamples = [
   "hello_world",
+  "primitives_only",
   "window_title",
   "dialog_overlay",
   "focus_trap",
