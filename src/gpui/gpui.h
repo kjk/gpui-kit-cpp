@@ -7600,6 +7600,25 @@ struct Tiling {
     bool AllTiled() const { return top && bottom && left && right; }
 };
 
+// ResizeEdge, numbered as _NET_WM_MOVERESIZE numbers its directions --
+// clockwise from the top-left corner. None is -1.
+enum class WindowEdge : int8_t {
+    None = -1, TopLeft = 0, Top = 1, TopRight = 2, Right = 3, BottomRight = 4,
+    Bottom = 5, BottomLeft = 6, Left = 7
+};
+// resize_edge: which edge a press at (x, y) grabs, or None. Each edge counts
+// only along its own segment of the inner frame, and a tiled side is never
+// grabbed.
+WindowEdge WindowResizeEdge(float x, float y, float w, float h, Edges insets,
+                            Tiling tiling, float hitSize);
+// window_border.rs returns before it starts a resize, and omits the hit
+// zones, when the window is not resizable or every side is tiled.
+bool WindowBorderOffersResize(bool clientDecorated, bool resizable,
+                              Tiling tiling);
+// window_border insets: the shadow padding on each side, zero on a tiled side.
+Edges WindowBorderInsets(float shadowSize, Tiling tiling);
+
+
 // gpui::WindowKind, without AnchoredPopup and LayerShell.
 enum class WindowKind : uint8_t {
     Normal,

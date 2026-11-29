@@ -12012,4 +12012,48 @@ int FocusNextFrom(const Window* win, int fromId, int trapId, bool backward) {
     }
     return next;
 }
+// Window border geometry: shadow padding, tiled sides and the resize edge a
+// press grabs. Was ui/window_border.cpp, but the window layer needs it and ui
+// sits above that.
+Edges WindowBorderInsets(float shadowSize, Tiling tiling) {
+    Edges e = {shadowSize, shadowSize, shadowSize, shadowSize};
+    if (tiling.top) e.top = 0;
+    if (tiling.bottom) e.bottom = 0;
+    if (tiling.left) e.left = 0;
+    if (tiling.right) e.right = 0;
+    return e;
+}
+
+bool WindowBorderOffersResize(bool clientDecorated, bool resizable,
+                              Tiling tiling) {
+    return clientDecorated && resizable && !tiling.AllTiled();
+}
+
+WindowEdge WindowResizeEdge(float x, float y, float w, float h, Edges insets,
+                            Tiling tiling, float hitSize) {
+    const float innerLeft = insets.left;
+    const float innerRight = w - insets.right;
+    const float innerTop = insets.top;
+    const float innerBottom = h - insets.bottom;
+    const bool onLeft = x >= innerLeft - hitSize && x <= innerLeft + hitSize &&
+                        y >= innerTop - hitSize && y <= innerBottom + hitSize;
+    const bool onRight = x >= innerRight - hitSize && x <= innerRight + hitSize &&
+                         y >= innerTop - hitSize && y <= innerBottom + hitSize;
+    const bool onTop = y >= innerTop - hitSize && y <= innerTop + hitSize &&
+                       x >= innerLeft - hitSize && x <= innerRight + hitSize;
+    const bool onBottom =
+        y >= innerBottom - hitSize && y <= innerBottom + hitSize &&
+        x >= innerLeft - hitSize && x <= innerRight + hitSize;
+    if (!tiling.top && !tiling.left && onTop && onLeft) return WindowEdge::TopLeft;
+    if (!tiling.top && !tiling.right && onTop && onRight) return WindowEdge::TopRight;
+    if (!tiling.bottom && !tiling.left && onBottom && onLeft) return WindowEdge::BottomLeft;
+    if (!tiling.bottom && !tiling.right && onBottom && onRight) return WindowEdge::BottomRight;
+    if (!tiling.top && onTop) return WindowEdge::Top;
+    if (!tiling.bottom && onBottom) return WindowEdge::Bottom;
+    if (!tiling.left && onLeft) return WindowEdge::Left;
+    if (!tiling.right && onRight) return WindowEdge::Right;
+    return WindowEdge::None;
+}
+
 } // namespace gpui
+
