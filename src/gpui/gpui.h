@@ -3860,6 +3860,49 @@ El* Div(Arena* a, const char* file = __builtin_FILE(),
         int line = __builtin_LINE(), int column = GPUI_CALLER_COLUMN());
 El* TextEl(Arena* a, Str s);
 
+// gpui::canvas(): a box whose paint is a caller callback rather than an
+// element kind. Charts, sparklines and anything else an immediate-mode
+// painter draws live above this seam -- gpui itself knows none of them.
+// The callback runs after layout, with the element box in e->x/y/w/h and the
+// drawing helpers in gpui/paint.h (CanvasFillRect, CanvasFillRound, ...).
+using CanvasPaint = void (*)(PaintCtx* ctx, El* e, void* user);
+El* CanvasEl(Arena* a, float w, float h, CanvasPaint paint, void* user);
+
+// The hover overlay of a chart -- crosshair, dots and tooltip -- is themed, so
+// it lives in gpui-component. The runtime hands it these bounds and data; with
+// no painter installed (a primitives-only build) a chart simply has no hover.
+struct ChartHoverInput {
+    const ChartSeries* chart = nullptr;
+    int n = 0;
+    float x = 0, y = 0, w = 0, plotH = 0;
+    // Width the point x scale spans, for point charts (ChartPointRange).
+    float pointRange1 = 0;
+    const float* ys = nullptr;
+    Rgba background = {};
+    bool appearing = false;
+    Ctx* idCtx = nullptr;
+};
+using ChartHoverPaintFn = void (*)(PaintCtx*, El*, const ChartHoverInput*);
+void SetChartHoverPaint(ChartHoverPaintFn fn);
+
+
+// The immediate-mode drawing calls a canvas callback uses, the public half of
+// gpui/paint.h (Rust: Window::paint_quad and friends). Declared here so an
+// example or a component can paint without including paint.h.
+void CanvasFillRect(PaintCtx* ctx, float x, float y, float w, float h, Rgba c);
+void CanvasFillRound(PaintCtx* ctx, float x, float y, float w, float h, float r,
+                     Rgba c);
+void CanvasStrokeRound(PaintCtx* ctx, float x, float y, float w, float h,
+                       float r, float stroke, Rgba c, const float* dash);
+void CanvasLine(PaintCtx* ctx, float x1, float y1, float x2, float y2,
+                float stroke, Rgba c, const float* dash);
+void CanvasEllipse(PaintCtx* ctx, float cx, float cy, float rx, float ry,
+                   float stroke, Rgba c);
+void CanvasPushClip(PaintCtx* ctx, float x, float y, float w, float h);
+void CanvasPopClip(PaintCtx* ctx);
+
+
+
 // ElementId::NamedInteger(name, ix) and ElementId::Integer(ix), as this
 // tree spells every id: a name, here `name-ix` and `ix`, their Display
 // forms, in `a`. A debug build remembers which strings were made so for

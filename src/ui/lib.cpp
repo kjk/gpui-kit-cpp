@@ -1,4 +1,5 @@
 #include "ui/lib.h"
+#include "ui/chart.h"
 
 namespace gpui {
 namespace component {
@@ -10,6 +11,8 @@ void Init(App* app) {
     ThemeRegistryInit(app);
     UiGlobalStateInit(app);
     BaseInit(app);
+    // The runtime knows no charts; the themed hover overlay registers here.
+    ChartHoverInit();
     ThemeSyncBase(app);
     ThemeSyncScrollbarAppearance(app);
     InputLanguageInit(app);

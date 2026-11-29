@@ -1,6 +1,6 @@
 #ifndef GPUI_BASE_PLOT_H_
 #define GPUI_BASE_PLOT_H_
-/* Unstyled plotting — crates/base/src/plot
+/* Unstyled plotting 鈥?crates/base/src/plot
 
    Scales, shapes, axes, grids, labels and the hover tracking behind every
    plot. Colors are always handed in by the caller; a styled layer supplies
@@ -8,7 +8,7 @@
    the ui theme projects onto the Base theme).
 
    Rust's scales are generic over the domain and range types. Here the domain
-   is always float — that is what a chart axis carries — and ScaleOrdinal maps
+   is always float 鈥?that is what a chart axis carries 鈥?and ScaleOrdinal maps
    indexes rather than values, since what it is for is picking one of N series
    colors by position. Domains are borrowed (pointer + length), so nothing
    here allocates. */
@@ -61,7 +61,7 @@ struct ShapeKey {
     uint64_t Finish() const { return value; }
 };
 
-// ScaleLinear — https://d3js.org/d3-scale/linear
+// ScaleLinear 鈥?https://d3js.org/d3-scale/linear
 //
 // The extent of the domain maps onto the range: the smallest value to
 // range[0] and the largest to range[1], so a reversed range such as
@@ -77,11 +77,11 @@ struct ScaleLinear {
     static ScaleLinear New(const float* domain, int domainN, const float* range,
                            int rangeN);
     // The range position of `value`, or false when the domain has no extent to
-    // divide by — Rust's `Option<f32>`.
+    // divide by 鈥?Rust's `Option<f32>`.
     bool Tick(float value, float* out) const;
 };
 
-// ScalePoint — https://d3js.org/d3-scale/point
+// ScalePoint 鈥?https://d3js.org/d3-scale/point
 //
 // Discrete domain values spread evenly from range[0] to range[1], the first
 // and last landing on its ends, in that order even when the range is
@@ -97,18 +97,18 @@ struct ScalePoint {
     // False when `value` is not in the domain.
     bool Tick(float value, float* out) const;
     // tick_at: the position of the domain value at `index`, without searching
-    // the domain — Tick on domain[index] for a domain of unique values. False
+    // the domain 鈥?Tick on domain[index] for a domain of unique values. False
     // past the end.
     bool TickAt(int index, float* out) const;
     // nearest_index: the domain index nearest `tick`.
     int NearestIndex(float tick) const;
 };
 
-// ScaleBand — https://d3js.org/d3-scale/band
+// ScaleBand 鈥?https://d3js.org/d3-scale/band
 //
 // A bar chart's x axis: the domain's entries each take a band of the range,
 // with padding between them and at the ends. Rust's domain is a vector of
-// values; here it is a count, since a band is picked by index — which is what
+// values; here it is a count, since a band is picked by index 鈥?which is what
 // a caller walking its data already has.
 //
 // That is also why upstream's two domain fixes have no code here. Rust kept
@@ -155,7 +155,7 @@ struct ScaleBand {
     int NearestIndex(float tick) const;
 };
 
-// ScaleOrdinal — https://d3js.org/d3-scale/ordinal
+// ScaleOrdinal 鈥?https://d3js.org/d3-scale/ordinal
 //
 // Rust maps a domain value to a range value; this maps the domain *index*,
 // which is what the caller already has when it is handing out per-series
@@ -171,7 +171,7 @@ struct ScaleOrdinal {
     int Map(int domainIndex) const;
 };
 
-// label.rs: TEXT_SIZE, TEXT_GAP and TEXT_HEIGHT — the default label font
+// label.rs: TEXT_SIZE, TEXT_GAP and TEXT_HEIGHT 鈥?the default label font
 // size, the gap between a label and what it labels, and the height a label
 // line takes. Defaults, not rules: a styled layer passes its own size and
 // reserves axis space with AxisGutter for it.
@@ -183,7 +183,7 @@ const float kPlotTextHeight = kPlotTextSize + kPlotTextGap;
 const float kPlotAxisGap = 18;
 
 // axis_gutter: the space below (or above) an x-axis line that tick labels of
-// `fontSize` need — the gap PlotAxis leaves between the line and the labels,
+// `fontSize` need 鈥?the gap PlotAxis leaves between the line and the labels,
 // the labels themselves, and a trailing gap. 18 at the default size.
 inline float AxisGutter(float fontSize) {
     return fontSize + kPlotTextGap * 4.f;
@@ -628,7 +628,7 @@ struct PlotHover {
     float Glide(Ctx* cx, motion::TransitionId id, float target) const;
 };
 
-// mod.rs PlotMotion: the timing of a plot's motion — how its data marks
+// mod.rs PlotMotion: the timing of a plot's motion 鈥?how its data marks
 // appear when it is first painted, how its hover progress fades in and out,
 // and the spring a pointer follows the hovered datum with. Base installs no
 // motion of its own: every duration defaults to zero, so the data is whole
@@ -696,8 +696,8 @@ struct PlotAppear {
 };
 
 // plot/appear.rs PlotAppearScope: remembers which plots inside it have
-// finished appearing, so a plot that is painted again after a gap — a row a
-// virtual list scrolled out of view and back — shows its data whole instead
+// finished appearing, so a plot that is painted again after a gap 鈥?a row a
+// virtual list scrolled out of view and back 鈥?shows its data whole instead
 // of drawing in again. Wrap the list, or whatever region repaints its plots
 // on and off, in one.
 //
@@ -706,7 +706,7 @@ struct PlotAppear {
 // new generation still replays it, and one taken away mid-appear draws in
 // again from the start. The memory lasts while the scope is painted every
 // frame and goes with it, so a scope that stops being painted, or whose id
-// changes — name it after the content — draws its plots in afresh. The
+// changes 鈥?name it after the content 鈥?draws its plots in afresh. The
 // innermost scope wins. Without one, every plot draws in each time it is
 // painted anew.
 //
@@ -727,8 +727,8 @@ struct PlotAppearScope {
 // plot, so a remounted plot appears again unless a scope remembers it.
 PlotAppear TrackAppear(Ctx* cx, uint64_t generation);
 
-// pointer_spring: the spring a hover pointer — the crosshair, highlight band
-// or hover dot — follows the hovered datum with: the active PlotMotion's
+// pointer_spring: the spring a hover pointer 鈥?the crosshair, highlight band
+// or hover dot 鈥?follows the hovered datum with: the active PlotMotion's
 // pointer, which snaps unless a styled layer projects one.
 Spring PointerSpring(const App* app);
 
@@ -751,6 +751,95 @@ float HoverProgress(Ctx* cx);
 // is_hover_entering: whether this frame is the first the enclosing plot's
 // cursor is on a datum; false outside a plot.
 bool IsHoverEntering(Ctx* cx);
+
+
+// chart/mod.rs axis point count: the points the axis is laid out for,
+// never fewer than the data has.
+int ChartAxisPointCount(int pointCount, int dataLen);
+
+// Chart math helpers shared with the runtime (was ui/plot.h).
+
+// chart/mod.rs point_range: the x range a point scale spreads `dataLen`
+// points over, when the axis is laid out for `pointCount` of them across
+// `width` from `start`. The data takes the leading points, so each keeps its
+// place as the data grows.
+void ChartPointRange(float start, float width, int dataLen, int pointCount,
+                     float out[2]);
+
+// chart/mod.rs ValueExtent: the value range a y scale spans and the pixel
+// range it maps onto, in double so a tick label can read the value at any
+// height of the plot.
+struct ChartValueExtent {
+    double lo = 0;
+    double hi = 0;
+    float bottom = 0;
+    float top = 0;
+
+    // The value the scale puts at pixel `y`.
+    double ValueAt(float y) const;
+    // The pixel the scale puts `value` at; false for a scale with no extent.
+    bool PositionOf(double value, float* out) const;
+};
+
+// chart/mod.rs point_value_scale: the y scale of a point chart, from
+// `height` less the bottom y_padding up to the top one. A pinned domain
+// (y_domain) maps its ends onto that range; otherwise the scale fits every
+// series from zero. Rust takes the values as an iterator; here they are the
+// ChartSeries the chart built. The extent is written when asked for.
+ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
+                                 ChartValueExtent* extent = nullptr);
+
+// VALUE_AXIS_GAP: the least space kept beside the plot for value-axis tick
+// labels drawn outside it; wider labels widen it (value_axis_gap).
+const float kChartValueAxisGap = 32;
+
+// format_tick: whole numbers bare, the rest to one decimal. In `a`.
+Str ChartFormatTick(Arena* a, double value);
+// The chart's own format for a tick value: its tick format, or format_tick.
+Str ChartTickLabel(Arena* a, const ChartSeries& chart, double value);
+
+// labeled_items: which of `len` items carry a category label 鈥?`labelCount`
+// of them spread evenly from the first to the last, or every `tickMargin`-th
+// when it is -1 (None). Writes `len` flags.
+void ChartLabeledItems(int len, int labelCount, int tickMargin, bool* out);
+
+// PointAxes::tick_positions: `count` (at least 2) y ticks evenly spaced in
+// pixels from the top edge (0) to the baseline (`height`), both included.
+// Writes at most `cap`; returns how many there are.
+int ChartTickPositions(int count, float height, float* out, int cap);
+
+// BarChart::value_tick_labels: the value-axis tick label text, from the
+// domain maximum at the far end down to the minimum at the baseline.
+int ChartBarValueTickLabels(Arena* a, const ChartSeries& chart, Str* out,
+                            int cap);
+
+// BarChart::value_axis_gap: the gutter the value-axis labels take along the
+// band axis 鈥?none unless they are shown outside the plot, a line of text
+// below horizontal bars, and `measured` (value_axis_gap) beside vertical ones.
+float ChartBarValueAxisGap(const ChartSeries& chart, float measured);
+
+// build_point_x_labels' alignment: a label on the first point is
+// left-aligned, one on the axis's last point right-aligned, and the rest 鈥?// including the last datum of data laid out for more points 鈥?centered.
+plot::PlotTextAlign ChartPointLabelAlign(int index, int pointCount);
+
+// bar_chart.rs extend_to_min_length: push a bar's value end (`tick`, in
+// pixels) away from `zero` until the bar is `min` long, in the direction its
+// value grows for `alignment` 鈥?toward the origin for Bottom and Right.
+float BarExtendToMinLength(float tick, float zero, bool negative,
+                           BarAlign alignment, float min);
+
+// bar_chart.rs value_tick_positions: `count` (at least 2) evenly spaced tick
+// positions from `far` through `baseline`, both included. Writes at most
+// `cap` and returns how many there are.
+int ChartValueTickPositions(float farEdge, float baseline, int count,
+                            float* out, int cap);
+
+
+// The size of the dot marking the hovered data point and the ring behind it
+// at full focus (was ui/chart.h; the runtime paints the dot, the themed hover
+// overlay draws the ring).
+const float kChartHoverDotSize = 8;
+const float kChartHoverHaloSize = 20;
 
 } // namespace plot
 } // namespace gpui

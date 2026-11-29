@@ -1,4 +1,4 @@
-// Build a gpui example with the toolchain this machine has: MSVC (or
+﻿// Build a gpui example with the toolchain this machine has: MSVC (or
 // clang-cl, with -clang) on Windows, g++/clang++ on Linux, clang++ on macOS,
 // or emscripten with -wasm, which builds a page from any of the three.
 //
@@ -167,6 +167,7 @@ export function hostPlatform(): Platform | null {
 /** One .cpp under examples/, built as one binary. */
 export const simpleExamples = [
   "hello_world",
+  "primitives_only",
   "window_title",
   "dialog_overlay",
   "focus_trap",

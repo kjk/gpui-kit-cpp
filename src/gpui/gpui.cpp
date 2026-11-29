@@ -418,6 +418,36 @@ El* Div(Arena* a, const char* file, int line, int column) {
     return e;
 }
 
+
+// Installed by gpui-component. Only the hover overlay is themed; everything
+// else a chart paints uses gpui's own canvas helpers.
+Rgba ChartBarTooltipColor(const ChartSeries& c, int index) {
+    if (c.barGradient) {
+        return c.barGradientDiagonal ? c.stroke : c.barFillFrom;
+    }
+    return c.barFills ? c.barFills[index] : c.stroke;
+}
+
+static ChartHoverPaintFn gChartHoverPaint = nullptr;
+void SetChartHoverPaint(ChartHoverPaintFn fn) { gChartHoverPaint = fn; }
+
+El* CanvasEl(Arena* a, float w, float h, CanvasPaint paint, void* user) {
+    El* e = NewEl(a, ElKind::Div);
+    e->w = w;
+    e->h = h;
+    if (paint) {
+        ElLifecycle* lc = (ElLifecycle*)Alloc(a, (int)sizeof(ElLifecycle));
+        if (lc) {
+            *lc = ElLifecycle{};
+            lc->afterPaint = paint;
+            lc->user = user;
+            e->lifecycle = lc;
+        }
+    }
+    return e;
+}
+
+
 namespace {
 struct ElementIdRec {
     const char* s = nullptr;
@@ -6834,10 +6864,10 @@ const float kBarRowValueGap = 36.f;
 // ScaleBand: every one of n points takes a band of the width w, with the
 // padding between them coming off each one. A bar or candle chart lays its
 // marks, its tooltip and its labels out on it.
-static component::ScaleBand ChartBandScale(const ChartSeries& c, int n,
+static plot::ScaleBand ChartBandScale(const ChartSeries& c, int n,
                                            float w) {
     const float range[2] = {0.f, w};
-    component::ScaleBand band = component::ScaleBand::New(n, range, 2)
+    plot::ScaleBand band = plot::ScaleBand::New(n, range, 2)
                                     .BandCount(c.bandCount)
                                     .MaxBandWidth(c.maxBandWidth);
     band.paddingInner = c.bandPadding;
@@ -6878,7 +6908,7 @@ static void DrawBar(PaintCtx* ctx, const ChartSeries& c, int i, float bx,
         horizontal ? w - kBarRowBandGap - kBarRowValueGap : plotH - farGap;
     if (c.barMinLength > 0 && valueSpan > 0) {
         float base = c.bases ? c.bases[i] : 0.f;
-        t = component::BarExtendToMinLength(t * valueSpan, t0 * valueSpan,
+        t = plot::BarExtendToMinLength(t * valueSpan, t0 * valueSpan,
                                             c.ys[i] < base, BarAlign::Top,
                                             c.barMinLength) /
             valueSpan;
@@ -7194,64 +7224,6 @@ static void PaintTextSpans(PaintCtx* ctx, El* e, float font, Rgba base) {
     TextLayoutRelease(layout);
 }
 
-// plot/tooltip.rs, as a series chart paints it over its plot: the title
-// (semibold), then one row per series — a swatch, the name in the muted
-// colour, the value at the far end in the row's value colour — in a
-// popover box at the compact text size, at least 150 wide, padded 8. The
-// rows and the title are TooltipContent::apply's: the caller's text where
-// tooltip_title / tooltip_value / tooltip_value_color set it, the chart's
-// own otherwise.
-Rgba ChartBarTooltipColor(const ChartSeries& c, int index) {
-    if (c.barGradient) {
-        return c.barGradientDiagonal ? c.stroke : c.barFillFrom;
-    }
-    return c.barFills ? c.barFills[index] : c.stroke;
-}
-
-// The rows TooltipContent::apply writes for a series chart's point `index`:
-// open, high, low and close for a candle, the bar for a bar chart, and one
-// per series otherwise, in the order the chart added them.
-static int ChartSeriesTooltipRows(const ChartSeries& c, int index,
-                                  component::ChartTooltipSeriesRow* rows,
-                                  int cap) {
-    int nRows = 0;
-    auto addRow = [&](Rgba swatch, Str name, double value) {
-        if (nRows < cap) {
-            rows[nRows++] = {swatch, name, value};
-        }
-    };
-    // The first series' row, from the caller's doubles when it gave some.
-    auto exactFirst = [&]() {
-        if (c.exact && nRows > 0) {
-            rows[0].value = c.exact[index];
-            rows[0].f64 = true;
-        }
-    };
-    if (c.kind == ChartKind::Candlestick) {
-        double open = c.opens ? c.opens[index] : c.ys[index];
-        double close = c.ys[index];
-        Rgba color = close > open ? c.up : c.down;
-        addRow(color, component::Tr("Chart.open"), open);
-        addRow(color, component::Tr("Chart.high"),
-               c.highs ? c.highs[index] : close);
-        addRow(color, component::Tr("Chart.low"),
-               c.lows ? c.lows[index] : close);
-        addRow(color, component::Tr("Chart.close"), close);
-    } else if (c.kind == ChartKind::Bar) {
-        addRow(ChartBarTooltipColor(c, index), c.name, c.ys[index]);
-        exactFirst();
-    } else {
-        addRow(c.stroke, c.name, c.ys[index]);
-        exactFirst();
-        for (int k = 0; k < c.nMore; k++) {
-            if (c.more[k].ys) {
-                addRow(c.more[k].stroke, c.more[k].name, c.more[k].ys[index]);
-            }
-        }
-    }
-    return nRows;
-}
-
 Str PaintIdChainDebug(Arena* a, const PaintIdLink* chain) {
     const PaintIdLink* ids[64];
     int n = 0;
@@ -7376,7 +7348,7 @@ static void DrawChart(PaintCtx* ctx, El* e) {
     // bleeds by half a hover dot, so a dot on the first point shows whole as
     // soon as the reveal passes it, and there is no clip once the appear is
     // done.
-    float revealBleed = component::kChartHoverDotSize / 2.f;
+    float revealBleed = plot::kChartHoverDotSize / 2.f;
     auto pushReveal = [&](float left) {
         if (appearProgress >= 1.f) {
             return false;
@@ -7397,7 +7369,7 @@ static void DrawChart(PaintCtx* ctx, El* e) {
     // than VALUE_AXIS_GAP. Rust measures it in prepaint so hit-testing and
     // paint share it; both happen here, so it is measured here.
     auto measuredGap = [&](const Str* labels, int count) {
-        float gap = component::kChartValueAxisGap;
+        float gap = plot::kChartValueAxisGap;
         for (int i = 0; i < count; i++) {
             float lw = MeasureText(ctx, labels[i], 10, 0, false, 0, 0).w + 4.f;
             gap = lw > gap ? lw : gap;
@@ -7406,17 +7378,17 @@ static void DrawChart(PaintCtx* ctx, El* e) {
     };
     // PointAxes: the y ticks, and the extent their labels and the reference
     // lines read values off.
-    component::ChartValueExtent pointExtent = {};
+    plot::ChartValueExtent pointExtent = {};
     if (pointChart) {
-        component::ChartPointValueScale(c, plotH, &pointExtent);
+        plot::ChartPointValueScale(c, plotH, &pointExtent);
     }
     float yTicks[64];
     int nYTicks =
-        component::ChartTickPositions(c.yTickCount, plotH, yTicks, 64);
+        plot::ChartTickPositions(c.yTickCount, plotH, yTicks, 64);
     Str yLabels[64];
     bool yLabelsOn = pointChart && c.yAxis;
     for (int i = 0; yLabelsOn && i < nYTicks; i++) {
-        yLabels[i] = component::ChartTickLabel(scratch, c,
+        yLabels[i] = plot::ChartTickLabel(scratch, c,
                                                pointExtent.ValueAt(yTicks[i]));
     }
     // plot_left: a point chart's plot starts past the gutter its y labels
@@ -7437,11 +7409,11 @@ static void DrawChart(PaintCtx* ctx, El* e) {
     int nValueLabels = 0;
     if (valueAxis) {
         nValueLabels =
-            component::ChartBarValueTickLabels(scratch, c, valueLabels, 64);
+            plot::ChartBarValueTickLabels(scratch, c, valueLabels, 64);
     }
     float valueGap = 0;
     if (valueAxisSide) {
-        valueGap = component::ChartBarValueAxisGap(
+        valueGap = plot::ChartBarValueAxisGap(
             c, measuredGap(valueLabels, nValueLabels));
         x += valueGap;
         w -= valueGap;
@@ -7573,7 +7545,7 @@ static void DrawChart(PaintCtx* ctx, El* e) {
             }
         }
         // The hover is the themed RadarChart's, painted over its labels
-        // (component::RadarChart); a hand-built radar stays still.
+        // (plot::RadarChart); a hand-built radar stays still.
         return;
     }
 
@@ -7599,7 +7571,7 @@ static void DrawChart(PaintCtx* ctx, El* e) {
     auto valueTickY = [&](float f) { return barFar + (plotH - barFar) * f; };
     auto drawValueLabels = [&]() {
         float fractions[64];
-        int ticks = component::ChartValueTickPositions(0.f, 1.f, intervals + 1,
+        int ticks = plot::ChartValueTickPositions(0.f, 1.f, intervals + 1,
                                                        fractions, 64);
         for (int i = 0; i < ticks && i < nValueLabels; i++) {
             float f = fractions[i];
@@ -7682,10 +7654,10 @@ static void DrawChart(PaintCtx* ctx, El* e) {
     // A line and an area are point charts: the x axis is laid out for
     // point_count points with the data on the leading ones, and the y axis is
     // point_value_scale — from zero, or pinned by y_domain.
-    int pointCount = component::ChartAxisPointCount(c.pointCount, n);
+    int pointCount = plot::ChartAxisPointCount(c.pointCount, n);
     float pointRange[2] = {0.f, w};
-    component::ChartPointRange(0.f, w, n, pointCount, pointRange);
-    component::ScaleLinear pointY = component::ChartPointValueScale(c, plotH);
+    plot::ChartPointRange(0.f, w, n, pointCount, pointRange);
+    plot::ScaleLinear pointY = plot::ChartPointValueScale(c, plotH);
     // A pinned domain with no extent draws nothing, as Rust's scale answers
     // None for every value.
     float probe = 0;
@@ -7710,7 +7682,7 @@ static void DrawChart(PaintCtx* ctx, El* e) {
     };
 
     if (c.kind == ChartKind::Bar || c.kind == ChartKind::Candlestick) {
-        component::ScaleBand band = ChartBandScale(c, n, w);
+        plot::ScaleBand band = ChartBandScale(c, n, w);
         float bw = band.BandWidth();
         if (bw < 1) {
             bw = 1;
@@ -7808,7 +7780,7 @@ static void DrawChart(PaintCtx* ctx, El* e) {
         // labels. It bleeds by half a hover dot, keeping strokes and dots on
         // the plot's edges whole.
         if (c.pinnedDomain) {
-            float bleed = component::kChartHoverDotSize / 2.f;
+            float bleed = plot::kChartHoverDotSize / 2.f;
             CanvasPushClip(ctx, x - bleed, y - bleed, w + bleed * 2.f,
                            plotH + bleed * 2.f);
         }
@@ -7867,163 +7839,20 @@ static void DrawChart(PaintCtx* ctx, El* e) {
     // The crosshair and the tooltip: a chart that asked for them shows what
     // the pointer is over. PlotHover lingers after the cursor leaves so the
     // overlay can fade out over the last datum.
-    if (c.tooltip) {
-        // No tooltip while the marks draw in: its dots would land on data
-        // not painted yet.
-        bool overPlot = !appear.IsAppearing() && ctx->mouseX >= x &&
-                        ctx->mouseX <= x + w && ctx->mouseY >= y &&
-                        ctx->mouseY <= y + plotH;
-        int index = 0;
-        float lineX = ctx->mouseX;
-        if (overPlot) {
-            if (c.kind == ChartKind::Bar || c.kind == ChartKind::Candlestick) {
-                component::ScaleBand band = ChartBandScale(c, n, w);
-                index = band.NearestIndex(ctx->mouseX - x);
-                float bx = 0;
-                if (index >= n) {
-                    // An empty band, laid out by band_count, has no datum
-                    // and so no tooltip.
-                    overPlot = false;
-                    index = 0;
-                } else if (band.Tick(index, &bx)) {
-                    lineX = x + bx + band.BandWidth() * 0.5f;
-                }
-            } else {
-                float step = pointRange[1] / (float)(n - 1);
-                float t = n > 1 && step > 0 ? (ctx->mouseX - x) / step : 0.f;
-                index = (int)lroundf(t);
-                index = ClampI(index, 0, n - 1);
-                lineX = Xat(index);
-            }
-        }
-        Point dotsBuf[5] = {};
-        int nDots = 0;
-        if (overPlot && ys) {
-            dotsBuf[nDots++] = {lineX - x, Yat(ys[index]) - y};
-            for (int k = 0; k < c.nMore && nDots < 5; k++) {
-                if (c.more[k].ys) {
-                    dotsBuf[nDots++] = {lineX - x,
-                                        Yat(c.more[k].ys[index]) - y};
-                }
-            }
-        }
-        component::plot::TooltipState live = {};
-        const component::plot::TooltipState* livePtr = nullptr;
-        Point cursor = {ctx->mouseX - x, ctx->mouseY - y};
-        if (overPlot) {
-            live = component::plot::TooltipState::New(
-                index, {lineX - x, cursor.y}, dotsBuf, nDots);
-            livePtr = &live;
-        }
-        component::plot::PlotHover hover = {};
-        Point lingerCursor = cursor;
-        bool show = overPlot;
-        float focus = 1.f;
-        Ctx& hoverCx = idCx;
-        if (ctx->window && ctx->app) {
-            show = component::plot::TrackHover(&hoverCx, livePtr,
-                                               overPlot ? &cursor : nullptr,
-                                               &hover, &lingerCursor);
-            if (show) {
-                focus = hover.Progress();
-                index = hover.State().index;
-                index = ClampI(index, 0, n - 1);
-                lineX = x + hover.State().crossLine.x;
-                if (hover.State().dotCount > 0 && hover.State().dots) {
-                    lineX = x + hover.State().dots[0].x;
-                }
-            }
-        }
-        if (show && focus > 0.f && ys && index >= 0 && index < n) {
-            bool bandHover =
-                c.kind == ChartKind::Bar || c.kind == ChartKind::Candlestick;
-            const component::plot::TooltipState& held = hover.State();
-            float targetX = lineX;
-            if (held.dotCount > 0 && held.dots) {
-                targetX = x + held.dots[0].x;
-            }
-            // The datum's dots, one per series in the order the hover state
-            // recorded them, with the colour of the series each marks.
-            Point dotAt[5] = {};
-            Rgba dotInk[5] = {};
-            int nDotAt = 0;
-            dotInk[nDotAt] = c.stroke;
-            dotAt[nDotAt++] = {targetX, Yat(ys[index])};
-            for (int k = 0; k < c.nMore && nDotAt < 5; k++) {
-                if (c.more[k].ys) {
-                    dotInk[nDotAt] = c.more[k].stroke;
-                    dotAt[nDotAt++] = {targetX, Yat(c.more[k].ys[index])};
-                }
-            }
-            for (int k = 0; held.dots && k < held.dotCount && k < nDotAt; k++) {
-                dotAt[k] = {x + held.dots[k].x, y + held.dots[k].y};
-            }
-            if (ctx->window && ctx->window->frameArena) {
-                // Plot::tooltip: a plot::Tooltip with the crosshair -- a
-                // band the width of the slot for a bar or a candle -- and a
-                // dot per series, built here, laid out over the plot and
-                // painted after it, as PlotElement does with the overlay
-                // Plot::tooltip returns. Positions are the plot's.
-                Ctx buildCx = hoverCx;
-                buildCx.a = ctx->window->frameArena;
-                component::plot::Tooltip* overlay =
-                    component::plot::Tooltip::New(&buildCx, lingerCursor,
-                                                  {w, plotH})
-                        ->Gap(8)
-                        ->Progress(focus);
-                if (bandHover) {
-                    component::ScaleBand band = ChartBandScale(c, n, w);
-                    float bandX = targetX - x;
-                    if (c.kind == ChartKind::Bar) {
-                        // bar_chart.rs: the band sits where PlotHover::glide
-                        // has taken it, which the tooltip must not glide
-                        // again (`.glide(false)`).
-                        Spring policy = plot::PointerSpring(ctx->app)
-                                            .WithTravel(!hover.IsEntering());
-                        bandX = motion::spring(
-                                    &hoverCx,
-                                    motion::TransitionId(StrL("__plot-hover"),
-                                                         StrL("band")),
-                                    targetX, policy) -
-                                x;
-                        overlay->Glide(false);
-                    }
-                    component::plot::CrossLine cross =
-                        component::plot::CrossLine::New({bandX, 0});
-                    cross.Span(0, plotH)->Band(band.BandWidth());
-                    overlay->Cross(cross);
-                } else {
-                    // area_chart.rs / line_chart.rs: the crosshair confined
-                    // to the plot, and each series' dot with its halo.
-                    component::plot::CrossLine cross =
-                        component::plot::CrossLine::New(
-                            {targetX - x, held.crossLine.y});
-                    cross.Height(plotH);
-                    overlay->Cross(cross);
-                    component::plot::Dot dots[5];
-                    for (int k = 0; k < nDotAt; k++) {
-                        dots[k] = component::plot::Dot::New(
-                            {dotAt[k].x - x, dotAt[k].y - y});
-                        dots[k]
-                            .Size(component::kChartHoverDotSize)
-                            ->Halo(component::kChartHoverHaloSize)
-                            ->Stroke(th.background)
-                            ->Fill(dotInk[k]);
-                    }
-                    overlay->Dots(dots, nDotAt);
-                }
-                component::ChartTooltipSeriesRow rows[5] = {};
-                int nRows = ChartSeriesTooltipRows(c, index, rows, 5);
-                Str own = c.labels ? Str(c.labels[index])
-                                   : StrDup(buildCx.a, Str(fmt("%d", index)));
-                component::ChartTooltipApply(c.tooltipContent, overlay,
-                                             c.tooltipContent
-                                                 .Datum(index, c.ys),
-                                             own, true, rows, nRows);
-                component::plot::PlotOverlayAttach(ctx, e, {x, y, w, plotH},
-                                                   overlay->IntoEl());
-            }
-        }
+    if (c.tooltip && gChartHoverPaint) {
+        ChartHoverInput in;
+        in.chart = &c;
+        in.n = n;
+        in.x = x;
+        in.y = y;
+        in.w = w;
+        in.plotH = plotH;
+        in.pointRange1 = pointRange[1];
+        in.ys = ys;
+        in.background = th.background;
+        in.appearing = appear.IsAppearing();
+        in.idCtx = &idCx;
+        gChartHoverPaint(ctx, e, &in);
     }
 
     // x labels every tickMargin
@@ -8044,7 +7873,7 @@ static void DrawChart(PaintCtx* ctx, El* e) {
                 : c.kind == ChartKind::Bar ? (c.bandCount > n ? c.bandCount : n)
                                            : n;
     bool* labeled = (bool*)Alloc(scratch, slots > 0 ? slots : 1);
-    component::ChartLabeledItems(
+    plot::ChartLabeledItems(
         slots, c.kind == ChartKind::Candlestick ? -1 : c.xTickCount, step,
         labeled);
     for (int i = 0; i < n; i++) {
@@ -8061,7 +7890,7 @@ static void DrawChart(PaintCtx* ctx, El* e) {
         if (c.kind == ChartKind::Bar || c.kind == ChartKind::Candlestick) {
             // A band's name sits under the band, not under a point — or in
             // the gutter beside it, when the bands run down the side.
-            component::ScaleBand band = ChartBandScale(c, n, w);
+            plot::ScaleBand band = ChartBandScale(c, n, w);
             float bx = 0;
             if (band.Tick(i, &bx)) {
                 if (barRow) {
@@ -8093,10 +7922,10 @@ static void DrawChart(PaintCtx* ctx, El* e) {
             // width the name actually takes.
             Size ls = MeasureText(ctx, label, 10, 0, false, 0, 0);
             float tick = Xat(i);
-            component::plot::PlotTextAlign align =
-                component::ChartPointLabelAlign(i, pointCount);
-            lx = align == component::plot::PlotTextAlign::Left ? tick
-                 : align == component::plot::PlotTextAlign::Right
+            plot::PlotTextAlign align =
+                plot::ChartPointLabelAlign(i, pointCount);
+            lx = align == plot::PlotTextAlign::Left ? tick
+                 : align == plot::PlotTextAlign::Right
                      ? tick - ls.w
                      : tick - ls.w * 0.5f;
             lw = ls.w;
@@ -11040,7 +10869,7 @@ void AppOnAction(uint32_t action, ActionFn fn) {
     gNAppActions++;
 }
 
-// inspector::init. Rust registers this from `gpui_component::init(cx)`, which
+// inspector::init. Rust registers this from `gpui_plot::init(cx)`, which
 // an application calls once; there is no such call here, so the framework's
 // own bindings go in the first time a keystroke looks for one.
 static void ToggleInspectorAction(Window* win, ActionEvent*) {
