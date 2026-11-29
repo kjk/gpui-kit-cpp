@@ -1115,7 +1115,6 @@ struct TimerSub {
 enum class ElKind : uint8_t {
     Div,
     Text,
-    Chart,
     Progress,
     Icon,
     // gpui's img(..): a decoded bitmap, sized by its own pixels unless the
@@ -3882,6 +3881,10 @@ struct ChartHoverInput {
     bool appearing = false;
     Ctx* idCtx = nullptr;
 };
+// Chart painting is gpui-component's: the runtime's chart element is data and
+// this is the painter it calls (Rust: canvas() in gpui, charts in crates/ui).
+using ChartPaintFn = void (*)(PaintCtx*, El*);
+void SetChartPaint(ChartPaintFn fn);
 using ChartHoverPaintFn = void (*)(PaintCtx*, El*, const ChartHoverInput*);
 void SetChartHoverPaint(ChartHoverPaintFn fn);
 
@@ -3948,8 +3951,6 @@ void ChartRadarDomain(const ChartSeries& c, float* outMin, float* outMax);
 // clamped to the rings.
 float ChartRadarFraction(float lo, float hi, float v);
 
-El* ChartEl(Arena* a, const float* ys, int n, Rgba stroke, Rgba fillTop,
-            Rgba fillBot, int tickMargin);
 
 // ─── paint / window ───────────────────────────────────────────────────────
 

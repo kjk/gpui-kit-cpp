@@ -13,6 +13,7 @@ void Init(App* app) {
     BaseInit(app);
     // The runtime knows no charts; the themed hover overlay registers here.
     ChartHoverInit();
+    ChartPaintInit();
     ThemeSyncBase(app);
     ThemeSyncScrollbarAppearance(app);
     InputLanguageInit(app);

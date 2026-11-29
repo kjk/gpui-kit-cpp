@@ -823,7 +823,10 @@ void SankeyChartThroughput(const SankeyLink* links, int nLinks, double* out,
 
 // The hover overlay painter installed into the runtime by Init().
 void ChartHoverPaint(PaintCtx* ctx, El* e, const ChartHoverInput* in);
+El* ChartEl(Arena* a, const float* ys, int n, Rgba stroke, Rgba fillTop,
+            Rgba fillBot, int tickMargin);
 void ChartHoverInit();
+void ChartPaintInit();
 
 } // namespace component
 } // namespace gpui
