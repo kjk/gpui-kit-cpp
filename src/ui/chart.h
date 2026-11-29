@@ -825,6 +825,7 @@ void SankeyChartThroughput(const SankeyLink* links, int nLinks, double* out,
 void ChartHoverPaint(PaintCtx* ctx, El* e, const ChartHoverInput* in);
 El* ChartEl(Arena* a, const float* ys, int n, Rgba stroke, Rgba fillTop,
             Rgba fillBot, int tickMargin);
+ChartSeries* ChartOf(El* e);
 void ChartHoverInit();
 void ChartPaintInit();
 

@@ -118,7 +118,7 @@ void ChartHoverPaint(PaintCtx* ctx, El* e, const ChartHoverInput* in) {
     if (!in || !in->chart || !in->idCtx) {
         return;
     }
-    const ChartSeries& c = *in->chart;
+    const ChartSeries& c = *(const ChartSeries*)in->chart;
     const int n = in->n;
     const float x = in->x;
     const float y = in->y;
