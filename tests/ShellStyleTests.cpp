@@ -834,10 +834,13 @@ static void ANegativeSizeLaysOutAsZero() {
 static void GridPlacementApplies() {
     Arena* arena = ArenaNew();
     El* e = Styled(arena, "col_span_full row_span_full row_end_auto");
-    utassert(e->style.gridColStartLine && e->style.gridColEndLine);
-    utassert(e->style.gridRowStartLine && !e->style.gridRowEndLine);
+    utassert(e->style.gridColumnStart == GridLine::Line(1) &&
+             e->style.gridColumnEnd == GridLine::Line(-1));
+    utassert(e->style.gridRowStart == GridLine::Line(1) &&
+             e->style.gridRowEnd.GetKind() == GridLine::Kind::Auto);
     e = Styled(arena, "col_span_full col_start_auto");
-    utassert(!e->style.gridColStartLine && e->style.gridColEndLine);
+    utassert(e->style.gridColumnStart.GetKind() == GridLine::Kind::Auto &&
+             e->style.gridColumnEnd == GridLine::Line(-1));
 
     El* grid = Styled(arena, "grid w_32");
     El* a = Div(arena)->H(10);
@@ -848,6 +851,36 @@ static void GridPlacementApplies() {
     utassertnear(b->x, 0);
     utassertnear(b->y, 10);
     utassertnear(b->h, 20);
+    ArenaDelete(arena);
+}
+
+// styled.rs's GridTemplate: grid_cols / grid_rows are a repeat() of one
+// minmax() track, and col_span is Span(n) at both ends. A three-column grid
+// with a one-track item and a three-track item puts the wide one alone on the
+// second row, across the whole width.
+static void GridTemplateTracks() {
+    Arena* arena = ArenaNew();
+    El* e = Div(arena)->GridColsMaxContent(3);
+    utassert(e->style.gridColumns.repeat == 3);
+    utassert(e->style.gridColumns.minSize == GridTemplateMinSize::MaxContent);
+    El* spanned = Div(arena)->ColSpan(3);
+    utassert(spanned->style.gridColumnStart == GridLine::Span(3) &&
+             spanned->style.gridColumnEnd == GridLine::Span(3));
+
+    El* grid = Div(arena)->Grid()->GridCols(3)->W(300);
+    grid->Child(Div(arena)->H(10));
+    grid->Child(Div(arena)->H(10)->ColSpan(3));
+    El* root = Div(arena)->Child(grid);
+    LayoutEl(nullptr, root, 0, 0, 400, 200, 14, Rgba{});
+    // 300 DIPs over three equal tracks, and the spanned item crosses all of
+    // them on the row below the first. (Auto rows, so the grid is 20 tall;
+    // a definite height would stretch them, since align-content defaults to
+    // stretch in a grid, exactly as it does in Rust.)
+    El* first = grid->first;
+    El* second = first->next;
+    utassertnear(first->w, 100);
+    utassertnear(second->w, 300);
+    utassertnear(second->y - first->y, 10);
     ArenaDelete(arena);
 }
 
@@ -1107,6 +1140,7 @@ void TestShellStyle() {
     shell_style_tests::FractionsOfMinMaxPaddingMarginAndGapApply();
     shell_style_tests::ANegativeSizeLaysOutAsZero();
     shell_style_tests::GridPlacementApplies();
+    shell_style_tests::GridTemplateTracks();
     shell_style_tests::TextDecorationAndEllipsisApply();
     shell_style_tests::AnUnknownStyleMethodSuggestsTheClosestName();
     shell_style_tests::DebugOutlinesOnlyInADebugBuild();

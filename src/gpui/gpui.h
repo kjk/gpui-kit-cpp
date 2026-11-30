@@ -218,16 +218,28 @@ struct Background {
     ColorStop to = {};
     // CSS degrees: 0 points at the top of the box and turns clockwise, so 90
     // is `to right` and 180 — the default, and what a two-argument
-    // `linear-gradient` means — is `to bottom`.
+    // `linear-gradient` means — is `to bottom`. A pattern keeps its stripe
+    // width and interval packed into this float, the way Rust's
+    // `gradient_angle_or_pattern_height` holds either.
     float angle = 180.f;
     bool gradient = false;
+    // pattern_slash: 45-degree bands of `color`, `patternWidth` DIPs thick
+    // across and one every width + interval DIPs. The numbers are in `angle`,
+    // packed as Rust packs them (`width * 255 * 0xFFFF + interval * 255`), so
+    // a Background is the same size it was before patterns existed.
+    bool pattern = false;
 
     Background() = default;
     // Implicit, so the several hundred `->Bg(theme.foo)` calls that mean one
     // colour go on saying so. Rust gets the same from `impl From<Hsla> for
-    // Background`.
+// ─── background ───────────────────────────────────────────────────────────
     Background(Rgba c) : color(c) {}
 };
+
+// gpui::pattern_slash(color, width, interval): "a hash pattern background" —
+// diagonal stripes of `color`, `width` DIPs thick, one every width + interval
+// DIPs, anchored at the box's top-left so two boxes of the same height line up.
+Background BackgroundPatternSlash(Rgba color, float width, float interval);
 
 // gpui::BoxShadow. The source style owns a Vec of these; a frame element
 // borrows an arena copy through Style::shadows below. Keeping the primitive
@@ -255,7 +267,7 @@ Background BackgroundOpacity(Background b, float factor);
 // push the rendered highlight past the cap.
 Background BackgroundClampAlpha(Background b, float max);
 inline bool BackgroundIsSolid(const Background& b) {
-    return !b.gradient;
+    return !b.gradient && !b.pattern;
 }
 
 // The text-field engine, in the input section below. El and HitRect name one
@@ -591,6 +603,35 @@ struct MouseDownEvent : MouseButtonEvent {
 
 struct MouseUpEvent : MouseButtonEvent {};
 
+// interactive.rs::PressureStage — where a force-sensitive press is.
+enum class PressureStage : uint8_t {
+    // No pressure.
+    Zero,
+    // Normal click pressure.
+    Normal,
+    // High pressure, enough to trigger a force click.
+    Force
+};
+
+// interactive.rs::MousePressureEvent: a Force Touch trackpad pressed harder.
+// Rust's platforms report it from one source only — macOS's pressure change
+// events — so the same is true here: `window_mac.cpp` builds one from an
+// NSEvent's pressure and stage, and the other windows never send one.
+struct MousePressureEvent {
+    // The current stage's pressure, 0..1.
+    float pressure = 0;
+    PressureStage stage = PressureStage::Zero;
+    // The pointer's position, as every mouse event carries it.
+    float x = 0;
+    float y = 0;
+    Modifiers modifiers = {};
+    // Filled for an element-level listener, like MouseButtonEvent::el: the box
+    // that heard the event. The chain writes it as the event walks.
+    Bounds el = {};
+    // Which pass of the chain this is.
+    DispatchPhase phase = DispatchPhase::Bubble;
+};
+
 struct MouseMoveEvent {
     float x = 0;
     float y = 0;
@@ -814,7 +855,10 @@ enum class PlatformInputKind : uint8_t {
     FileDrop,
     Pinch,
     Gesture,
-    Touch
+    Touch,
+    // A pressure change from a Force Touch trackpad. Last, so the values a
+    // platform already hands over keep theirs.
+    MousePressure
 };
 
 struct PlatformInput {
@@ -831,6 +875,7 @@ struct PlatformInput {
         PinchEvent pinch;
         GestureEvent gesture;
         TouchEvent touch;
+        MousePressureEvent mousePressure;
     };
 };
 
@@ -839,7 +884,7 @@ struct PlatformInput {
 // is flat: it fires from the release, like Rust's, and carries the position
 // the release landed at with the count and the modifiers the press had. It
 // also carries what our hit rect knows and a Rust hitbox does not have to —
-// which element this was, and where it is.
+
 struct ClickEvent {
     float x = 0;
     float y = 0;
@@ -1185,14 +1230,95 @@ Bounds ObjectFitBounds(ObjectFit fit, Bounds bounds, Size imageSize);
 // element is: children stack down the page at the container's full width, and
 // nothing is stretched or shrunk to make them fit. `flex()` — or either of the
 // h_flex/v_flex helpers that call it — is what turns on the flex model.
-// `grid()` is taffy's grid with no template (this Style carries none), and
-// `hidden()` is display: none — no box, and nothing painted.
+// `grid()` lays the children out in the tracks `grid_cols` / `grid_rows`
+// name — taffy's grid — and `hidden()` is display: none: no box, and nothing
+// painted.
 enum class Display : uint8_t {
     Block,
     Flex,
     Grid,
     None
 };
+
+// styled.rs::GridTemplateMinSize — what the minimum of a track's
+// `minmax(<min>, <max>)` pair is.
+enum class GridTemplateMinSize : uint8_t {
+    // repeat(<n>, minmax(0, 1fr)): a track may be 0 wide, which is what
+    // `grid-cols-<n>` means in Tailwind.
+    Zero,
+    // repeat(<n>, minmax(min-content, 1fr)): never narrower than the widest
+    // word below it, which keeps a track from vanishing under
+    // AvailableSpace::MinContent.
+    MinContent,
+    // repeat(<n>, minmax(0, max-content)): as wide as the content wants.
+    MaxContent
+};
+
+// styled.rs::GridTemplate: the simplified `grid-template-columns` /
+// `grid-template-rows` gpui can name — a repeat() of one track sizing
+// function. `repeat` 0 means the element named no template, which is what a
+// bare `grid()` leaves behind: every child becomes an auto track in the first
+// row.
+struct GridTemplate {
+    uint16_t repeat = 0;
+    GridTemplateMinSize minSize = GridTemplateMinSize::Zero;
+};
+
+// taffy::GridPlacement for the placements a style can name — auto, a line
+// index or a span — packed into sixteen bits, because Style is laid out to
+// the byte (see the static_assert at its end). Zero is auto, the top bit
+// marks a span, and what is left is a fifteen-bit two's-complement line
+// index. Grid line 0 is not a line; it reads back as auto, which is how taffy
+// treats it too.
+struct GridLine {
+    int16_t raw = 0;
+
+    enum class Kind : uint8_t {
+        Auto,
+        Line,
+        Span
+    };
+
+    static GridLine Auto() { return {}; }
+    static GridLine Line(int16_t index) {
+        GridLine l;
+        l.raw = (int16_t)(uint16_t)((uint16_t)index & 0x7fffu);
+        return l;
+    }
+    static GridLine Span(uint16_t count) {
+        GridLine l;
+        l.raw = (int16_t)(uint16_t)(0x8000u | (uint16_t)(count & 0x7fffu));
+        return l;
+    }
+
+    Kind GetKind() const {
+        if (raw == 0) {
+            return Kind::Auto;
+        }
+        return ((uint16_t)raw & 0x8000u) ? Kind::Span : Kind::Line;
+    }
+    // The line index, sign-extended from the fifteen bits it was stored in.
+    int16_t LineIndex() const {
+        return (int16_t)((int16_t)(uint16_t)((uint16_t)raw << 1) >> 1);
+    }
+    uint16_t SpanCount() const { return (uint16_t)((uint16_t)raw & 0x7fffu); }
+};
+
+inline bool operator==(GridLine a, GridLine b) {
+    return a.raw == b.raw;
+}
+
+inline bool operator!=(GridLine a, GridLine b) {
+    return a.raw != b.raw;
+}
+
+inline bool operator==(const GridTemplate& a, const GridTemplate& b) {
+    return a.repeat == b.repeat && a.minSize == b.minSize;
+}
+
+inline bool operator!=(const GridTemplate& a, const GridTemplate& b) {
+    return !(a == b);
+}
 
 enum class FlexDir : uint8_t {
     Row,
@@ -1241,7 +1367,7 @@ enum class Overflow : uint8_t {
 };
 
 // ScrollbarMode, crates/base/src/scrollbar.rs. Rust's default is Scrolling —
-// the bar is up while the offset moves, holds for FADE_OUT_DELAY idle seconds
+
 // and then fades over the rest of FADE_OUT_DURATION. It needs a clock per
 // scroll area, which is keyed off `El::ScrollId` the way Rust keys its state
 // off the element id; an area with no id of its own has nowhere to keep the
@@ -1413,6 +1539,9 @@ void WindowScrollFadeFree(Window* win);
 
 enum class IconName : uint8_t {
     None = 0,
+    // Not a real icon: the element carries `svg().external_path(..)`, whose
+    // path is opened as given instead of being handed to the resolver.
+    ExternalPath,
     ALargeSmall,
     ArrowDown,
     ArrowLeft,
@@ -1937,6 +2066,9 @@ struct Style {
     uint32_t hasGroupHoverBg : 1 = false;
     // El::PathId supplies focusId after the tree path is known.
     uint32_t focusFromPath : 1 = false;
+    // div().tab_group(): the element is one Tab stop on behalf of the stops
+    // inside it, entered at the child that had the focus last time.
+    uint32_t tabGroup : 1 = false;
 
     uint16_t fontWeight = 0;
     Display display = Display::Block;
@@ -2026,16 +2158,19 @@ struct Style {
     // the line is being measured (shrink-to-fit, max-content). Set, the
     // basis is flexBasisFrac as a fraction even when that is zero.
     uint8_t flexBasisPercent : 1 = false;
-    // Grid placement: whether the column's and the row's start is line 1
-    // and its end line -1 rather than auto. `col_span_full` is both of the
-    // column's; `col_start_auto` takes the start back and keeps the end.
-    // Line 1 and line -1 are all the placement a script can name, since
-    // grid_cols and col_start(n) take arguments the shell does not bind.
-    // The four bits that were left in this byte.
-    uint8_t gridColStartLine : 1 = false;
-    uint8_t gridColEndLine : 1 = false;
-    uint8_t gridRowStartLine : 1 = false;
-    uint8_t gridRowEndLine : 1 = false;
+    // Grid: styled.rs's GridTemplate and GridLocation. `gridColumns` and
+    // `gridRows` are the container's tracks; `repeat` 0 is "none named".
+    // The four GridLine placements are this item's `grid-column` /
+    // `grid-row`, auto unless set. Together they are what a `grid()` box
+    // needs from its style — the rest of taffy's grid surface (line names,
+    // template areas, auto flow) has no gpui spelling, just as upstream
+    // gpui names none of it.
+    GridTemplate gridColumns;
+    GridTemplate gridRows;
+    GridLine gridColumnStart;
+    GridLine gridColumnEnd;
+    GridLine gridRowStart;
+    GridLine gridRowEnd;
     // Which of minW, minH, maxH and the pad, margin and gap edges hold a
     // fraction rather than DIPs — Rust's relative(f), which a script writes
     // as `p_1_2` or `min_h("25%")` — one kRel* bit each. Padding, margin
@@ -2118,9 +2253,11 @@ enum : uint16_t {
 // byte it had to spare, leaving three bits. FocusLine::Inside's colour took
 // the four bytes zIndex gave up going to sixteen bits, and one of those bits
 // says it is set, leaving two. tooltipShowDelayMs opened the next unit and
-// left four bytes. Grow this only for a member that has nowhere else to go,
-// never to absorb padding.
-static_assert(sizeof(Style) <= 440, "keep Style members packed by alignment");
+// left four bytes; the grid surface — two GridTemplates and the four
+// GridLines a grid() box and its items name — took those and one more unit,
+// because none of it had anywhere else to go either. Grow this only for a
+// member that has nowhere else to go, never to absorb padding.
+static_assert(sizeof(Style) <= 456, "keep Style members packed by alignment");
 
 // One `on_action` handler. The tree is frame-arena, so a handful of these
 // chained off an element costs a pointer each and dies with the frame.
@@ -2136,7 +2273,7 @@ struct ActionSlot {
 struct ActionEvent {
     uint32_t action = 0;
     // What the action carries. Rust puts fields on the action type —
-    // `Confirm { secondary }`, `SelectScrollbarMode(mode)`,
+
     // `MenuClick(name)` — and matches the whole value; an action here is the
     // hash of its name, and this is the rest of it. A number, a bool or an
     // enum is itself; anything larger is a pointer to something that outlives
@@ -2147,8 +2284,23 @@ struct ActionEvent {
     bool propagate = false;
 };
 
-// text/state.rs SelectionFormat: what a copy of the window's selection says.
-// Plain is the rendered text, which is all a run knows by itself. Source
+// `actions!` and `KeyBinding`, which Rust keeps in gpui's keymap module and
+// every application names. An action is its namespaced name hashed —
+// `ActionOf("example::CloseWindow")` — the same fold an element id takes, and
+// a binding ties a chord spec ("cmd-w", "ctrl-k ctrl-o", a key context) to it.
+// The keymap is process-wide, like the theme, so `cx.bind_keys` is
+// `KeymapBind`; keymap.h has the matcher and the rest of the machinery.
+uint32_t ActionOf(Str name);
+struct KeyBinding {
+    const char* stroke = nullptr;
+    uint32_t action = 0;
+    const char* context = nullptr;
+    // What the action carries; `ActionEvent::arg` on the way out.
+    int64_t arg = 0;
+};
+void KeymapBind(const KeyBinding* bindings, int n);
+
+// text/state.rs SelectionFormat: what a copy of the window's selection says.// Plain is the rendered text, which is all a run knows by itself. Source
 // rebuilds the Markdown the run was rendered from, out of the affixes below.
 // SourceAcrossStyles is Plain while the selection stays in one style — one
 // block and one mark group, with no inline object — and Source as soon as
@@ -2167,7 +2319,7 @@ enum class SelectionFormat : uint8_t {
 // crossed into another one.
 struct SelBlock {
     // Emitted when the selection first enters the block and when it leaves —
-    // a code fence, a heading's `## `, a table row's leading `| `. `pre`
+
     // already carries `linePre`, so entering a block emits `pre` alone.
     Str pre;
     Str post;
@@ -2562,6 +2714,9 @@ struct ElStyleStates {
     Style hover = {};
     Style active = {};
     Style focus = {};
+    // The same refinement, held back to keyboard focus: CSS's :focus-visible,
+    // which a click does not show and a Tab does.
+    Style focusVisible = {};
     Style dragOver = {};
     // group_hover(name): one refinement, replaced by a later call. The name
     // is the group's, not a style field. Kept off Style so a named group
@@ -2571,6 +2726,7 @@ struct ElStyleStates {
     uint32_t hoverSet = 0;
     uint32_t activeSet = 0;
     uint32_t focusSet = 0;
+    uint32_t focusVisibleSet = 0;
     uint32_t dragOverSet = 0;
     uint32_t groupHoverSet = 0;
     ArenaStr dragOverKind = kArenaStrNone;
@@ -2776,6 +2932,10 @@ struct El {
     // listener above; unlike the click, it carries the full MouseDownEvent.
     Listener onMouseDown;
     Listener onMouseUp;
+    // div().on_mouse_pressure: the same single listener plus the pass it was
+    // registered for, like the press pair above — Rust's
+    // `capture_mouse_pressure` is the Capture form of it.
+    Listener onMousePressure;
     // on_long_press. A touch hold. The context menu opens from it; a field
     // claims the gesture first, and selectable text does not open the menu.
     Listener onLongPress;
@@ -3091,6 +3251,7 @@ struct El {
     CursorKind cursor = CursorKind::Arrow;
     DispatchPhase mouseDownPhase = DispatchPhase::Bubble;
     DispatchPhase mouseUpPhase = DispatchPhase::Bubble;
+    DispatchPhase mousePressurePhase = DispatchPhase::Bubble;
     Axis sliderAxis = Axis::Horizontal;
     // ImageStyle defaults to Contain in Rust.
     ObjectFit objectFit = ObjectFit::Contain;
@@ -3115,6 +3276,38 @@ struct El {
     El* FlexRowDir(const App* app);
     El* FlexColReverse();
     El* FlexWrap();
+    // display: grid — taffy lays the children out in the tracks the
+    // element's grid_cols / grid_rows name, and in auto tracks when it names
+    // none.
+    El* Grid();
+    // grid_cols / grid_rows: repeat(<n>, minmax(0, 1fr)) — the equal tracks
+    // Tailwind's grid-cols-<n> makes. The _min_content and _max_content
+    // forms change the minimum of that minmax, as styled.rs does, so a track
+    // does not shrink to nothing (or grows to its content).
+    El* GridCols(uint16_t cols);
+    El* GridColsMinContent(uint16_t cols);
+    El* GridColsMaxContent(uint16_t cols);
+    El* GridRows(uint16_t rows);
+    El* GridRowsMinContent(uint16_t rows);
+    El* GridRowsMaxContent(uint16_t rows);
+    // col_start / col_end / row_start / row_end: the grid line this item
+    // starts or ends at. The _auto forms put that end back to auto, which is
+    // what a GridPlacement::Auto names.
+    El* ColStart(int16_t line);
+    El* ColStartAuto();
+    El* ColEnd(int16_t line);
+    El* ColEndAuto();
+    El* RowStart(int16_t line);
+    El* RowStartAuto();
+    El* RowEnd(int16_t line);
+    El* RowEndAuto();
+    // col_span / row_span: styled.rs sets both ends to Span(n), a span of n
+    // tracks from wherever the item lands. `col_span_full` / `row_span_full`
+    // are Line(1)..Line(-1): every track on that axis, whatever the count.
+    El* ColSpan(uint16_t span);
+    El* ColSpanFull();
+    El* RowSpan(uint16_t span);
+    El* RowSpanFull();
     El* Grow(float g = 1);
     El* Shrink0();
     // flex_1(): grow 1, shrink 1, basis 0. The three together are what makes
@@ -3152,7 +3345,7 @@ struct El {
     // Scroll without a bar: the box still takes the wheel and still clips.
     El* HideScrollbar();
     // The bar down one axis only, for a box that scrolls both ways —
-    // ScrollbarAxis::Vertical hides the horizontal one and the other way
+
     // round.
     El* HideScrollbarX();
     El* HideScrollbarY();
@@ -3215,6 +3408,16 @@ struct El {
     El* JustifyBetween();
     El* JustifyAround();
     El* JustifyCenter();
+    // align_content, for a wrapping flex line: where the lines sit inside the
+    // box. Rust's content_normal/start/end/center/between/around/stretch.
+    El* ContentNormal();
+    El* ContentStart();
+    El* ContentEnd();
+    El* ContentCenter();
+    El* ContentStretch();
+    El* ContentBetween();
+    El* ContentAround();
+    El* ContentEvenly();
     El* JustifyEnd();
     El* JustifyStart();
     El* JustifyFlexStart();
@@ -3228,6 +3431,17 @@ struct El {
     El* BorderS(float width, Rgba c, const App* app);
     El* BorderE(float width, Rgba c, const App* app);
     El* Shadows(const BoxShadow* values, int count);
+    // gpui's Styled::shadow_2xs .. shadow_2xl: tailwind's shadow scale, which
+    // is one BoxShadow (two for sm..xl) each. The values are the ones zed's
+    // presets carry: `0 1px rgb(0 0 0 / .05)` up to
+    // `0 25px 50px -12px rgb(0 0 0 / .25)`.
+    El* Shadow2xs();
+    El* ShadowXs();
+    El* ShadowSm();
+    El* ShadowMd();
+    El* ShadowLg();
+    El* ShadowXl();
+    El* Shadow2xl();
     El* Radius(float r);
     // rounded_tl / rounded_tr / rounded_br / rounded_bl, as one call. A corner
     // left at 0 is square, which is what `rounded_none` does to all four.
@@ -3320,6 +3534,11 @@ struct El {
     El* OnMouseDown(Listener l, DispatchPhase phase = DispatchPhase::Bubble);
     El* OnLongPress(Listener l);
     El* OnMouseUp(Listener l, DispatchPhase phase = DispatchPhase::Bubble);
+    // div().on_mouse_pressure(..). The event reaches the capture pass first
+    // and the bubble pass second, like a press; `DispatchPhase::Capture` is
+    // Rust's `capture_mouse_pressure`.
+    El* OnMousePressure(Listener l,
+                        DispatchPhase phase = DispatchPhase::Bubble);
     El* OnDragMove(Listener l);
     El* OnDrag(Str dragKind, int ix = 0, void* data = nullptr);
     El* OnMouseDownOut(Listener l);
@@ -3344,6 +3563,15 @@ struct El {
     El* Hover(const struct StateStyle& s);
     El* Active(const struct StateStyle& s);
     El* Focus(const struct StateStyle& s);
+    // div().focus_visible(|style| ..): the same refinement, applied only while
+    // the window's last input was the keyboard — CSS's :focus-visible. A click
+    // focuses the element too, but clears that flag, so a pointer focus shows
+    // no ring and a Tab shows one.
+    El* FocusVisible(const struct StateStyle& s);
+    // The two refinements for callers with nothing but gpui.h, which has no
+    // StateStyle: `FocusBorder(4, c)` is `focus(|s| s.border_4().border_color(c))`.
+    El* FocusBorder(float width, Rgba c);
+    El* FocusVisibleBorder(float width, Rgba c);
     // `div().drag_over::<T>(..)`, where `kind` is the drag payload's kind the
     // way `OnDrop` names it.
     El* DragOver(Str dragKind, const struct StateStyle& s);
@@ -3429,6 +3657,26 @@ struct El {
     El* SelSrc(const SelSource* s, bool join);
     El* SelMap(const SelSourceMap* m);
     El* Wrap();
+    // styled.rs's white_space. `Wrap()` above only marks this element; these
+    // two are the text style, so they cascade to the text below the way Rust's
+    // do — `WhitespaceNormal()` is `white_space: normal` (wrapping), which is
+    // Rust's default and this tree's opt-in. A script's whitespace_normal /
+    // whitespace_nowrap are the same two.
+    El* WhitespaceNormal();
+    El* WhitespaceNowrap();
+    // styled.rs's overflow_hidden(): clip on both axes, which is what
+    // `truncate()` composes with the ellipsis and nowrap below.
+    El* OverflowHidden();
+    // styled.rs's text_ellipsis(): one line, an ellipsis at its end. The
+    // port's ellipsis is always the end one, which is also what
+    // `El::Truncate()` sets on its own; this names the white_space too, so it
+    // holds for the text below it.
+    El* TextEllipsis();
+    // styled.rs's line_clamp(<lines>): keep that many lines of the text and
+    // clip the rest. `El::LineClamp` takes the height in DIPs, which is what
+    // the text views need; this is the line count, turned into the same height
+    // through this element's font size and line height.
+    El* LineClampLines(int lines);
     El* Dashed();
     El* DashArray(float on, float off);
     El* Absolute();
@@ -3443,6 +3691,11 @@ struct El {
     El* AnchorFlip(bool on = true);
     El* AnchorAbove(float gap = 0);
     El* AnchorCenterX();
+    // anchored().snap_to_window_with_margin(px(8)): the margin the anchored
+    // box keeps from the window's edge when it would otherwise hang past it.
+    // The clamp itself is always on; 4 is the default margin, as in
+    // Positioner::snap_to_window.
+    El* AnchorMargin(float v);
     // `offset` is Popup::offset, outward from the trigger's edge. A Top() or
     // Bottom() on the same element is the surface's own relative top_1 /
     // bottom_1, applied on top of where the anchor put it.
@@ -3516,7 +3769,7 @@ struct El {
     El* OnKeyDown(Listener fn);
     // div().capture_key_down(..): the same keystroke in GPUI's Capture phase,
     // offered outermost first and before the focused field edits with it —
-    // how a container keeps a keyboard contract over the controls inside it.
+
     // Clearing `propagate` is `window.prevent_default()` plus the stop: the
     // key goes no further.
     El* CaptureKeyDown(Listener fn);
@@ -3542,6 +3795,11 @@ struct El {
     El* OnTouch(Listener fn);
     El* TabIndex(int v);
     El* TabStop(bool v);
+    // div().tab_group(): the stops inside this element are one stop of the
+    // Tab walk, entered at whichever of them had the focus last time and left
+    // from its last one. The element needs an id (`Id`/`Click`) for the group
+    // to be named, and its `TabIndex` orders the group among the other stops.
+    El* TabGroup(bool v = true);
     // Opt into the component focus appearance. FocusId / TrackFocus alone do
     // not paint anything, matching GPUI's separation between focus routing
     // and the UI layer's explicit focus_ring_style.
@@ -3574,12 +3832,14 @@ static_assert(sizeof(unsigned int) == 4,
               "El flags require a four-byte unsigned int");
 // Style plus the optional lifecycle pointer. A debug build adds the
 // source location div() records. on_long_press is one Listener (24 bytes
-// on this ABI) beside the other pointer-sized handlers.
+// on this ABI) beside the other pointer-sized handlers; the grid surface
+// widened Style by two units, and on_mouse_pressure added one more Listener
+// beside on_mouse_down and on_mouse_up.
 #ifdef NDEBUG
-static_assert(sizeof(El) <= 1920,
+static_assert(sizeof(El) <= 1968,
               "keep El flags packed and members alignment-ordered");
 #else
-static_assert(sizeof(El) <= 1936,
+static_assert(sizeof(El) <= 1984,
               "keep El flags packed and members alignment-ordered");
 #endif
 
@@ -3603,6 +3863,59 @@ El* ButtonSmall(Arena* a, int clickId, Str label, BtnKind kind, bool selected);
 El* Div(Arena* a, const char* file = __builtin_FILE(),
         int line = __builtin_LINE(), int column = GPUI_CALLER_COLUMN());
 El* TextEl(Arena* a, Str s);
+
+// elements/container_query.rs: `container_query(|size, window, cx| ..)`. The
+// element's own size comes from its style and the space its parent offers —
+// size_full, the way the Rust one starts — and its contents are built at
+// prepaint from the size it was laid out at, so they cannot influence that
+// size. A box laid out at another size builds them again in the same frame.
+// Chain any style method onto the returned element to size it differently.
+//
+// Rust's closure captures what it needs; `user` is that capture, handed back
+// to `render`, and the context's arena is the frame's, so the contents are
+// ordinary arena elements.
+using ContainerQueryRender = El* (*)(void* user, Ctx* cx, Size size);
+El* ContainerQueryEl(Ctx* cx, ContainerQueryRender render, void* user);
+
+// elements/uniform_list.rs: `uniform_list(<id>, <count>, |range| rows)`. A
+// virtualized list whose items are all one height — item 0's, measured from
+// the item itself the way Rust measures its sample item — so only the rows
+// the viewport shows are built: fifty rows and a million cost the same
+// screenful. The list fills its parent, as Rust's `size_full` base style
+// does, and keeps its own scroll position, as Rust's element state does —
+// there is no handle to pass.
+//
+// `row` builds one item; that is this tree's form of Rust's range callback,
+// which takes a closure and cannot be spelled without one. It runs with
+// `cx->self` set to the view that rendered the list, so a row's listener is
+// bound to that view. `id` names the location of the state and the scroll
+// region, and must be unique among the lists in one view.
+using UniformListRowFn = El* (*)(void* user, Ctx* cx, int ix);
+El* UniformListEl(Ctx* cx, Str id, int count, UniformListRowFn row,
+                  void* user);
+
+// elements/list.rs: `list(state, |ix| row)`. A virtualized list whose items may
+// differ in height, with the scroll position reported back to the caller
+// instead of kept in the element — `ListState`'s place, which is what a
+// hand-drawn scrollbar needs to know: the offset, the whole content's height
+// and the viewport's. Only the visible rows are built, as in Rust.
+//
+// `sizes` is one height per item (null for a list whose rows are all `rowH`
+// tall). `scroll` is written after each layout with what the list measured,
+// and read once when the list is first built, so a caller that starts it
+// scrolled to the bottom seeds `scroll->offset` with a large value and the
+// first layout clamps it into place. `id` names the state and the scroll
+// region, as `UniformListEl`'s does.
+struct ListScroll {
+    // DIPs from the top; the wheel moves it and it is clamped to what fits.
+    float offset = 0;
+    // The whole column's height, and how much of it the viewport shows.
+    float contentSize = 0;
+    float viewport = 0;
+};
+using ListRowFn = El* (*)(void* user, Ctx* cx, int ix);
+El* ListEl(Ctx* cx, Str id, int count, const float* sizes, float rowH,
+           ListScroll* scroll, ListRowFn row, void* user);
 
 // ElementId::NamedInteger(name, ix) and ElementId::Integer(ix), as this
 // tree spells every id: a name, here `name-ix` and `ix`, their Display
@@ -3631,6 +3944,20 @@ using IconPathResolveFn = bool (*)(Str path, const App* app, void* user,
                                    Str* out);
 void IconPathResolverSet(App* app, IconPathResolveFn fn, void* user);
 Str IconPathResolve(Str path, const App* app, Arena* a);
+// gpui's `svg(assetPath)`: an SVG drawn from the asset source at the box
+// layout gives it, or at `size` square. It paints through the same path
+// resolver and bytecode cache a compiled icon uses, so an application's own
+// `.svg` costs what an icon does.
+El* SvgEl(Arena* a, Str path, float size);
+El* SvgEl(Arena* a, Str path);
+// gpui's svg().external_path(..): the path is opened itself, not looked for
+// under an asset root and not handed to the icon path resolver.
+El* SvgElExternal(Arena* a, Str path, float size);
+El* SvgElExternal(Arena* a, Str path);
+// gpui's svg().data(&[u8]): the SVG source itself, not an asset path, so no
+// asset root or path resolver is asked. Converted once and cached by bytes.
+El* SvgElData(Arena* a, Str xml, float size);
+El* SvgElData(Arena* a, Str xml);
 // gpui's img(src): `alt` is what paints when the source will not decode.
 // The size is the image's own unless W() / H() overrides it, and it is
 // scaled down to fit the width it is given — object_fit(Contain) with
@@ -3645,6 +3972,103 @@ El* ProgressEl(Arena* a, float value01to100, float barW, float barH);
 // crates/ui are canvases, and the runtime knows none of them.
 using CanvasPaintFn = void (*)(PaintCtx* ctx, El* e, void* data);
 El* CanvasEl(Arena* a, CanvasPaintFn paint, void* data);
+
+// GPUI's StrokeOptions, the cap/join/miter a stroked path is drawn with. The
+// values start from tiny-skia's defaults, which is what Rust's StrokeOptions
+// starts from; PathStroke's older bool is the round-cap case only.
+enum class LineCap : uint8_t { Butt, Round, Square };
+
+enum class LineJoin : uint8_t { Miter, MiterClip, Round, Bevel };
+
+struct StrokeStyle {
+    LineCap cap = LineCap::Butt;
+    LineJoin join = LineJoin::Miter;
+    // Past this ratio a miter join is clipped; tiny-skia's default is 4.
+    float miterLimit = 4.f;
+};
+// ─── paths ───────────────────────────────────────────────────────────────
+//
+// gpui's PathBuilder: a path is described now and built when it is painted,
+// because a Path is recorded into the paint context that draws it. The
+// segments live in the arena the builder was made with, so a view that builds
+// a path once (in its constructor) can paint it every frame.
+struct Path;
+struct PathBuilder;
+struct Background;
+// `fill` for a shape to fill, `stroke` for one to stroke at `width` DIPs.
+PathBuilder* PathBuilderNew(Arena* a);
+PathBuilder* PathBuilderNewStroke(Arena* a, float width);
+PathBuilder* PathBuilderMoveTo(PathBuilder* b, Point p);
+PathBuilder* PathBuilderLineTo(PathBuilder* b, Point p);
+PathBuilder* PathBuilderCurveTo(PathBuilder* b, Point c1, Point c2, Point p);
+// The quadratic form: upstream's curve_to(to, control) is one control point.
+// Stored as the equivalent cubic, which is what the backends draw.
+PathBuilder* PathBuilderQuadTo(PathBuilder* b, Point control, Point to);
+// The fill rule a builder's path is filled with. Upstream's default is
+// even-odd (FillOptions::default); a stroke outline is nonzero either way.
+PathBuilder* PathBuilderFillRule(PathBuilder* b, bool evenOdd);
+// SVG's elliptical arc: from the current point to `to`, the ellipse having
+// `radii`, turned by `rotation` (radians), taking the large arc when
+// `largeArc` and sweeping clockwise when `sweep`. Equal radii take the
+// circle path exactly; unequal ones are cubic-approximated (one cubic per
+// quarter turn at most).
+PathBuilder* PathBuilderArcTo(PathBuilder* b, Point radii, float rotation,
+                              bool largeArc, bool sweep, Point to);
+PathBuilder* PathBuilderAddPolygon(PathBuilder* b, const Point* points, int n,
+                                   bool closed);
+PathBuilder* PathBuilderClose(PathBuilder* b);
+// A dash pattern for a stroke builder: on and off lengths in DIPs. Zero
+// clears it. The backend path stroke has no dash array, so a dashed stroke is
+// drawn as dashed lines between the recorded points.
+PathBuilder* PathBuilderDash(PathBuilder* b, float on, float off);
+// A dash pattern of any length, in DIPs, walked along the outline: an odd
+// length repeats as SVG does. The array must outlive the builder.
+PathBuilder* PathBuilderDashArray(PathBuilder* b, const float* dashes, int n);
+// The cap/join/miter a stroke builder draws with (GPUI's StrokeOptions).
+PathBuilder* PathBuilderStrokeStyle(PathBuilder* b, LineCap cap,
+                                    LineJoin join, float miterLimit);
+// Move every point recorded so far and every one after it.
+PathBuilder* PathBuilderTranslate(PathBuilder* b, Point d);
+PathBuilder* PathBuilderScale(PathBuilder* b, float factor);
+// Rotate every point so far, and every one after it, clockwise about
+// the origin by degrees (upstream PathBuilder::rotate takes degrees).
+PathBuilder* PathBuilderRotate(PathBuilder* b, float degrees);
+// Fill or stroke the path with `bg` (a solid colour or a gradient across the
+// path's bounds), then release the backend path.
+void PathBuilderPaint(PaintCtx* ctx, const PathBuilder* b, Background bg);
+// The backend path for a caller that wants to paint it itself; free it with
+// PathFree.
+Path* PathBuilderBuild(PaintCtx* ctx, const PathBuilder* b);
+// How many segments were recorded, and what they cover. Not in Rust: the
+// numbers a test or a caller laying out around a path reads.
+int PathBuilderSegments(const PathBuilder* b);
+Bounds PathBuilderBounds(const PathBuilder* b);
+// The paint API a canvas callback needs, declared here so a view that only
+// includes gpui.h can draw. paint.h is the backend's own header.
+Path* PathNew(PaintCtx* ctx, bool winding);
+void PathFree(Path* p);
+void PathMoveTo(Path* p, float x, float y);
+void PathLineTo(Path* p, float x, float y);
+void PathCubicTo(Path* p, float x1, float y1, float x2, float y2, float x,
+                 float y);
+void PathArcTo(Path* p, float cx, float cy, float r, float a0, float a1,
+               bool clockwise);
+void PathClose(Path* p);
+void PathFill(PaintCtx* ctx, Path* p, Rgba c, float dx, float dy);
+void PathFillGradient(PaintCtx* ctx, Path* p, float x0, float y0, float x1,
+                      float y1, Rgba from, Rgba to, float dx, float dy);
+void PathStroke(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                bool roundCaps, float dx, float dy);
+void PathStrokeGradient(PaintCtx* ctx, Path* p, float stroke, float x0,
+                        float y0, float x1, float y1, Rgba from, Rgba to,
+                        bool roundCaps, float dx, float dy);
+// The two canvas fills a path builder's caller needs: a plain rectangle (a
+// background under translucent paths) and a dashed line (a stroke the dash
+// toggle in the painting example turns on). The dash pattern is on/off in
+// stroke widths.
+void CanvasFillRect(PaintCtx* ctx, float x, float y, float w, float h, Rgba c);
+void CanvasLine(PaintCtx* ctx, float x1, float y1, float x2, float y2,
+                float stroke, Rgba c, const float* dash);
 // The data of a canvas made with `paint`, and null for any other element:
 // how the code that made a canvas knows one of its own.
 void* CanvasData(const El* e, CanvasPaintFn paint);
@@ -3676,10 +4100,12 @@ struct HitRect {
     Listener onMouseMove;
     Listener onMouseDown;
     Listener onMouseUp;
+    Listener onMousePressure;
     Listener onLongPress;
     // Which pass of the chain each of the two was registered for.
     DispatchPhase mouseDownPhase = DispatchPhase::Bubble;
     DispatchPhase mouseUpPhase = DispatchPhase::Bubble;
+    DispatchPhase mousePressurePhase = DispatchPhase::Bubble;
     // The enclosing element that also recorded a hit rect, by index, or -1.
     // The chain a mouse event walks is this, not every box that happens to
     // contain the pointer — two absolutely placed siblings can overlap
@@ -3719,7 +4145,7 @@ struct HitRect {
     int clickActionFocusId = 0;
     // El::StopClick: the click stops here rather than carrying on outwards.
     // `cx.stop_propagation()` in a handler, said on the element instead —
-    // which is where a port whose listeners cannot wrap one another can say
+
     // it. A field's clear button is the case: pressing the × must not also be
     // a press on the trigger it sits in.
     bool stopClick = false;
@@ -4277,8 +4703,10 @@ bool LineSafeClipBottom(const LineSpan* spans, int count, float boxBottom,
 struct FocusRect {
     int id = 0;
     int trapId = 0;
-    int tabIndex = 0;
-    bool tabStop = true;
+    // The tab group this element is one stop of, or 0: the group's id, from
+    // the nearest `tab_group` ancestor.
+    int groupId = 0;
+    int tabIndex = 0;    bool tabStop = true;
     bool focusOnPress = false;
     // The text field whose handle this is: the element tracks its state's
     // handle and is bound to the state, which is upstream's InputState
@@ -4296,6 +4724,14 @@ struct FocusRect {
     Listener accessibilityDecrement = {};
     Func0 accessibilityIncrementDirect = {};
     Func0 accessibilityDecrementDirect = {};
+};
+
+// The child a tab group had the focus in, kept for as long as the window: a
+// Tab that comes back to the group lands there instead of on its first stop,
+// which is Rust's `last_focused_child` on the group's element state.
+struct TabGroupFocus {
+    int groupId = 0;
+    int focusId = 0;
 };
 
 // One key context or one action handler, recorded in tree order. `subtreeEnd`
@@ -4543,9 +4979,9 @@ const UndoTransaction* UndoPopRedo(UndoManager* m);
 // mask_pattern.rs MaskToken. `Sep` carries its character, which the pattern
 // string holds, so this is the tag alone.
 enum class MaskToken : uint8_t {
-    Digit,         // 9  — [0-9]
-    Letter,        // A  — [a-zA-Z]
-    LetterOrDigit, // # — [a-zA-Z0-9]
+    Digit,         // 9  —[0-9]
+    Letter,        // A  —[a-zA-Z]
+    LetterOrDigit, // # —[a-zA-Z0-9]
     Any,           // *  — any character
     Sep            // anything else, matching only itself
 };
@@ -5290,7 +5726,7 @@ struct CodeActionSession {
 // HoverProvider::hover, without the task: the provider is handed the document
 // and the offset the pointer is over, and answers the markdown to show, or an
 // empty string for nothing to say. What it answers has to outlive the frame —
-// a provider answers out of its own store, not off the stack.
+
 using HoverFn = Str (*)(void* data, Str text, int offset);
 
 // CompletionProvider::is_completion_trigger: whether what was just typed at
@@ -5501,7 +5937,7 @@ using OverlayActionFn = bool (*)(void* data, InputOverlayKind kind,
 
 // tree_sitter::InputEdit: where an edit began and where the old and new text
 // end, in bytes and in points. `oldEndByte` of -1 is Rust's `edit: None` —
-// the edit could not be tracked (several splices piled up, or the whole
+
 // value was replaced) and an incremental implementation should re-scan the
 // document. The text funnels fill only the byte half; `New` computes the
 // points from the old text for an implementation that wants them.
@@ -5911,7 +6347,7 @@ struct InputState {
     float hoverDiagnosticX = 0;
     float hoverDiagnosticY = 0;
     // The symbol the pointer is resting on, and who is asked about it —
-    // `hover_popover` in Rust. The range is the word it was asked for, which
+
     // is what keeps it from asking again while the pointer stays inside it.
     HoverFn hoverProvider = nullptr;
     void* hoverData = nullptr;
@@ -7401,6 +7837,17 @@ struct WinOpts {
     // not grow a thick frame, and a client-decorated one does not start a
     // resize from its edge band. The default matches GPUI: resizable.
     bool resizable = true;
+    // GPUI's WindowOptions::is_movable: the window can be dragged by its
+    // caption, native or client-drawn. False: the caption is still drawn, but
+    // a drag on it does nothing and AppDrag refuses — the "unmovable" window.
+    bool movable = true;
+    // GPUI's WindowOptions::app_owns_titlebar_drag: the view draws its own
+    // titlebar and starts the drag itself with AppDrag, so the platform must
+    // not treat the caption area as a drag region of its own. Upstream calls
+    // this macOS-only, but a Windows window with `clientTitleBar` only has a
+    // drag band when the platform provides one: false leaves the top band to
+    // the platform (it reports HTCAPTION there), true hands it to the view.
+    bool appOwnsTitlebarDrag = false;
     // GPUI's WindowBackgroundAppearance::Transparent: the window is cleared
     // to nothing each frame and keeps the alpha of what is drawn, so a root
     // with a translucent background, or none, lets what is behind the window
@@ -7974,6 +8421,10 @@ struct Window {
     InspectorState inspector = {};
     MenuState menu = {};
     Vec<FocusRect> focusEls;
+    // The child each tab group was last focused in, so Tab returns to it:
+    // TabGroupFocus in window_common.cpp. Rust keeps it on the group's element
+    // state, which is the same per-window lifetime.
+    Vec<TabGroupFocus> tabGroupFocus;
     // The focus trap a container asked to hold focus this frame, settled
     // after the focusables are collected. 0 when nothing asked.
     int pendingTrap = 0;
@@ -8511,6 +8962,10 @@ const InspectorState* WindowInspector(Ctx* cx);
 // itself at all, the way Rust's `drag_over::<T>` only exists for a drag of
 // that type.
 const DragPayload* WindowActiveDrag(Ctx* cx);
+// window.mouse_position(): where the pointer last was, in window coordinates.
+// That is what a drag preview follows — the port has no per-drag view, so the
+// view that started a drag draws the preview itself, from this point.
+Point WindowPointerPosition(Ctx* cx);
 // window.is_window_active().
 bool WindowIsActive(Ctx* cx);
 // Whether the current/last synthesized mouse press began as a touch.
@@ -8773,7 +9228,7 @@ bool ClipboardHasPaths(Window* win);
 void ClipboardClear(Window* win);
 // cx.read_from_clipboard_async(): the real read, for a platform whose
 // ClipboardGetItem cannot see the system clipboard outside a paste event —
-// the web, where the read is a permission-gated promise. Starts it and
+
 // returns true; `done` runs later on the main thread with what was read,
 // empty when the read failed or was refused. Returns false, and never calls
 // `done`, where ClipboardGetItem is already the real read.
@@ -8994,6 +9449,227 @@ void AppRequestAnim(Window* win, bool on);
 // One more frame, rather than every frame. Safe to call from inside a
 // render.
 void WindowRequestAnimationFrame(Window* win);
+
+// ─── animation ───────────────────────────────────────────────────────────
+//
+// crates/gpui/src/animation.rs and elements/animation.rs: an `Animation` is a
+// duration and an easing curve, and `with_animation` restyles an element with
+// the progress it has reached. Both are gpui's, not the base crate's: the
+// components above use them through `EffectTransition`, which is where the
+// base crate's own animation.rs sits.
+//
+// An easing curve takes 0..1 and answers 0..1; a curve that overshoots is
+// allowed to leave the range, which is why none of these clamp their output.
+using EaseFn = float (*)(float);
+// The identity, which a Motion with no curve samples through.
+float EaseLinear(float t);
+// GPUI's own curves, from crates/gpui/src/elements/animation.rs.
+float EaseQuadratic(float t);
+// gpui's ease_in_out: the quadratic pair, slow at both ends.
+float EaseInOutQuad(float t);
+float EaseOutQuint(float t);
+// bounce(easing): the curve forwards over the first half and backwards over
+// the second, which is what turns a loop into a pulse.
+float EaseBounce(EaseFn e, float t);
+// bounce(ease_in_out), which a skeleton's loop is.
+float EaseBounceInOut(float t);
+
+struct Animation {
+    float durationMs = 0;
+    // The curve the progress runs through; null is linear.
+    EaseFn easing = nullptr;
+    // Passes after the first. 0 runs once, -1 runs forever.
+    int repeat = 0;
+    // Every other pass runs backwards, which is what a pulsing loop wants.
+    bool alternate = false;
+
+    // Animation::new(duration).
+    static Animation New(float durationMs);
+    // Animation::with_easing(f).
+    Animation WithEasing(EaseFn ease) const;
+    // Animation::repeat() / ::repeat().alternate().
+    Animation Repeat(int extra = -1, bool alternate = false) const;
+};
+
+// `element.with_animation(id, animation, |el, delta| ..)`: while the animation
+// runs, `apply(user, el, delta)` restyles the element for that frame, and the
+// window asks for another frame. Progress is keyed by `id` under the view that
+// rendered the element, so the animation starts when the element first asks
+// for it and keeps its place across frames — Rust's element state.
+//
+// `apply` must not replace the element; it edits it, as
+// `|el, delta| el.opacity(delta)` does.
+using WithAnimationFn = void (*)(void* user, El* el, float delta);
+El* WithAnimation(Ctx* cx, El* el, Str id, const Animation& animation,
+                  WithAnimationFn apply, void* user);
+
+// ─── springs ─────────────────────────────────────────────────────────────
+//
+// gpui's SpringConfig / SpringState / SpringTarget: a damped harmonic
+// oscillator whose state the caller carries and advances with its own clock.
+// crates/base's motion.rs builds its `spring` policy on these — the maths is
+// gpui's, the reduced-motion policy and the window-keyed slot are base's.
+//
+// The port keeps Rust's `Result<T, E>` for the checked builders as one POD
+// pair, since there are no exceptions here: `ok` says which field is read.
+template <typename T, typename E>
+struct MotionResult {
+    bool ok = false;
+    T value = {};
+    E error = {};
+
+    bool IsOk() const { return ok; }
+    bool IsErr() const { return !ok; }
+    // `.unwrap()` / `.expect(..)`: the value, which a static configuration
+    // has already been checked to hold.
+    const T& Unwrap() const { return value; }
+    // `.unwrap_err()`.
+    E UnwrapErr() const { return error; }
+};
+
+// The settling tolerance GPUI's own default spring uses.
+constexpr float kDefaultSpringEpsilon = 0.001f;
+
+// Invalid physical or settling parameters for a Spring.
+enum class SpringError : uint8_t {
+    InvalidDamping,
+    InvalidEpsilon,
+};
+
+// `impl Display for SpringError`.
+const char* SpringErrorMessage(SpringError e);
+
+struct Spring;
+using SpringResult = MotionResult<Spring, SpringError>;
+
+struct Spring {
+    // The period one full undamped oscillation would take, which is the scale
+    // the motion is felt at rather than the moment it stops. A spring has no
+    // end to schedule: it settles once it is within `epsilon` of its target.
+    // Zero adopts the target on the spot, as a zero duration does.
+    float responseMs = 0;
+    // The damping ratio. 1 is critical — it never passes its target — below
+    // that it overshoots and comes back, above it crawls in. A value bounded
+    // by the geometry around it (a thumb inside a track) keeps 1.
+    float damping = 1.f;
+    // How close counts as arrived, in the target's own units. The default
+    // suits a 0..1 value; a spring over pixels settles perceptibly sooner
+    // with a coarser one, and stops asking for frames it has nothing to draw
+// with.
+    float epsilon = kDefaultSpringEpsilon;
+    // Whether the spring travels at all. A value the pointer is already
+    // moving — a panel being dragged by its handle — must not lag behind it,
+    // so travel is off for as long as the drag lasts; the state stays pinned
+    // to the target meanwhile, so travel resumes from where the drag left it
+    // rather than from where the spring had got to before it started.
+    bool travel = true;
+
+    static Spring New(float responseMs) {
+        Spring s;
+        s.responseMs = responseMs;
+        return s;
+    }
+    // Spring::with_damping. Rust panics on a negative or non-finite ratio;
+    // there is no panic here, so an invalid one leaves the spring as it was.
+    // Use TryWithDamping when the value is not a trusted constant.
+    Spring WithDamping(float ratio) const;
+    SpringResult TryWithDamping(float ratio) const;
+    Spring WithTravel(bool v) const {
+        Spring s = *this;
+        s.travel = v;
+        return s;
+    }
+    // Spring::with_epsilon, on the same terms as WithDamping.
+    Spring WithEpsilon(float eps) const;
+    SpringResult TryWithEpsilon(float eps) const;
+    float Epsilon() const { return epsilon; }
+};
+
+inline Spring SpringNew(float responseMs) {
+    return Spring::New(responseMs);
+}
+
+// Where a sprung value is and how fast it is going. `target` is what it was
+// travelling to over the frame that just elapsed; a new one is adopted for
+// the frame to come, keeping both.
+struct SpringState {
+    float position = 0;
+    float velocity = 0;
+    float target = 0;
+    double updatedAt = 0;
+    bool init = false;
+};
+
+struct SpringStep {
+    float value = 0;
+    bool running = false;
+};
+
+// The whole rule with the state and the clock passed in, which is what makes
+// it testable without a window.
+SpringStep SpringAdvance(SpringState* st, float target, const Spring& s,
+                         double now, bool reduced);
+
+// gpui's SpringConfig: the physical parameters of the oscillator, from which
+// `canonical()` reads the natural angular frequency and the damping ratio.
+// `Spring` above carries the same spring the other way round (response time
+// and ratio); SpringFromConfig turns one into the other.
+struct SpringConfig {
+    // The spring stiffness, conventionally k.
+    float stiffness = 0;
+    // The viscous damping coefficient, conventionally c.
+    float damping = 0;
+    // The moving mass, conventionally m.
+    float mass = 1;
+
+    static SpringConfig New(float stiffness, float damping, float mass) {
+        SpringConfig c;
+        c.stiffness = stiffness;
+        c.damping = damping;
+        c.mass = mass;
+        return c;
+    }
+    // The natural angular frequency and the damping ratio: (omega0, zeta).
+    // Rust answers a tuple; the pair travels as two out-pointers here.
+    void Canonical(float* omega0, float* zeta) const;
+};
+// The same spring as a `Spring` (response time in ms, damping ratio).
+Spring SpringFromConfig(const SpringConfig& c);
+
+// gpui's SpringAnimation: a spring, the value it is going to, and how close
+// counts as arrived. `.to(value)` and `.with_epsilon(eps)` return a copy.
+struct SpringAnimation {
+    SpringConfig config = {};
+    // The value the spring is travelling to, in the target's own units.
+    float target = 0;
+    // How close counts as arrived. 0.25 for a position in pixels, small for a
+    // 0..1 fraction.
+    float epsilon = kDefaultSpringEpsilon;
+
+    static SpringAnimation New(const SpringConfig& config) {
+        SpringAnimation a;
+        a.config = config;
+        return a;
+    }
+    SpringAnimation To(float value) const {
+        SpringAnimation a = *this;
+        a.target = value;
+        return a;
+    }
+    SpringAnimation WithEpsilon(float eps) const {
+        SpringAnimation a = *this;
+        a.epsilon = eps;
+        return a;
+    }
+};
+
+// `element.with_spring(id, spring_animation, |el, value| ..)`: apply the value
+// the spring has reached to the element, and ask for another frame while it is
+// still moving. Keyed by `id` under the view, like `with_animation`, so the
+// state carries across frames and a retarget keeps the velocity.
+using WithSpringFn = void (*)(void* user, El* el, float value);
+El* WithSpring(Ctx* cx, El* el, Str id, const SpringAnimation& animation,
+               WithSpringFn apply, void* user);
 // invalidate_character_coordinates: the caret moved, so the next frame
 // tells the platform where the IME panel goes. WindowFlushImeCoordinates
 // runs the ones still waiting and answers how many, which is
@@ -9179,7 +9855,7 @@ bool WindowBindingForActionAtFocus(Window* win, uint32_t action,
                                    FocusHandle focus, KeyChord* out);
 // The action a keystroke resolves to for whatever has focus, and the
 // handlers it is then offered to. Answers true when one of them kept it —
-// Rust's `dispatch_action` plus the `cx.propagate()` that decides how far
+
 // it goes.
 bool WindowDispatchKeyAction(Window* win, int vk, bool shift, bool ctrl,
                              bool alt, bool platform = false,
@@ -9252,7 +9928,7 @@ void AppHostSetTheme(App* app, bool dark);
 // cx.on_open_urls: the platform asks the application to open URLs, a file
 // as a file:// URL. On macOS that is Finder's Open With, `open -a` and a
 // drop on the Dock icon. `urls` is borrowed for the call. Only macOS calls
-// it.
+    // it.
 using OpenUrlsFn = void (*)(App* app, const Str* urls, int n);
 void AppOnOpenUrls(App* app, OpenUrlsFn fn);
 // cx.window_appearance(). macOS and Windows answer; Linux and the web
@@ -9404,6 +10080,14 @@ void AppMenuClear(App* app);
 // and the application with it, restoring it if it was minimized. What a
 // click on a system notification asks for.
 void AppActivate(Window* win);
+// window.resize(size): the content box becomes w by h DIPs, keeping the
+// window's position and style.
+void WindowResize(Window* win, float w, float h);
+// cx.hide() / cx.activate(false): hide every window of this app, and show
+// them again. Windows and X11 have no notion of a hidden application — the
+// windows are what is hidden and shown.
+void AppHide(App* app);
+void AppUnhide(App* app);
 
 // ─── window frame and placement
 // ─────────────────────────────────────────── Native windows on Windows,
@@ -9428,6 +10112,12 @@ ScreenBounds WindowFrameForContent(Window* nearby, const WinOpts& opts,
 // display for null.
 ScreenBounds WindowDisplayBounds(Window* win);
 ScreenBounds WindowDisplayVisibleBounds(Window* win);
+// cx.displays(): how many displays the machine has, and each one's bounds in
+// the screen units WindowFrameBounds and WinOpts::bounds take. Rust's DisplayId
+// is not carried: a window's bounds alone put it on a display.
+int AppDisplayCount(App* app);
+ScreenBounds AppDisplayBoundsAt(App* app, int ix);
+
 // Not in Rust: the window of `win`'s app on top at `pt`, a point of `win` in
 // DIPs as mouse events give it (outside `win` too), and in `*out` that point
 // in the found window's DIPs (on its frame, it is outside the client area).

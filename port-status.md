@@ -783,6 +783,283 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   mismatch contributes no names and the tracks are still counted
   (`compute_grid.cpp`).
 
+- **A grid template's tracks live on the layout node, not in the frame.**
+  gpui's Style carries the same simplified `GridTemplate` upstream's Styled
+  names — a `repeat(<n>, minmax(<min>, 1fr))` per axis, never an arbitrary
+  track list — plus four `GridLine` placements (auto, a line or a span).
+  taffy keeps grid-template-* as a Slice, and the style it holds lives in the
+  node across frames, so the one track and the repeat() that names it are
+  stored on the node's record: a Slice into the frame arena would dangle one
+  frame later. A changed template is spotted by value and forces the restyle
+  itself, since the node's stored style shares the storage that was just
+  rewritten (`src/gpui/gpui.cpp`, ToTaffyStyle and LayoutNode).
+
+- **`container_query`'s contents are laid out in the scratch layout.** Rust
+  renders them at prepaint and lays them out with `layout_as_root`, a real
+  layout of a tree that did not exist when the frame was measured. Here the
+  contents are built at prepaint from the box's laid-out size and laid out by
+  `LayoutEl` in the measure cache, the way `uniform_list` builds and lays out
+  its rows; the box is built once per frame, so a resize switches contents on
+  the same frame. A `container_query` inside another one's contents is
+  therefore measured only and paints empty: its prepaint is a scratch pass and
+  has no real tree to build into (`El::prePaint`, ContainerQueryEl).
+
+- **MousePressure is one platform's event, as upstream.** `PressureStage`,
+  `MousePressureEvent`, `El::OnMousePressure` and the capture/bubble dispatch
+  are platform-free; the macOS window builds the event from a Force Touch
+  trackpad's `pressureChangeWithEvent:` (NSEvent's stage 0/1/2 and pressure
+  0..1), which is the only source Rust has. The Windows, Linux and wasm
+  windows never send one, so an example that displays the stage stays at Zero
+  on those platforms — Rust's do too. Only one listener per element is kept,
+  with the pass it was registered for, the way `on_mouse_down` works here;
+  Rust allows a bubble and a capture listener on the same element
+  (`src/gpui/window_common.cpp`, `tests/MousePressureTests.cpp`).
+
+- **Text wraps only where white_space names it.** Rust's `TextStyle` defaults
+  to `WhiteSpace::Normal`, so a string in a narrow box wraps; here an element
+  wraps only through `El::Wrap()` or the cascading `WhitespaceNormal()`, and
+  the default is nowrap. That keeps every existing screen where it was
+  measured, and it means a port of a Rust example must name
+  `WhitespaceNormal()` where the Rust source leans on the default. The
+  ellipsis has the same shape: this tree has one truncation — one line, an
+  ellipsis at the end — where Rust has `TextOverflow::Ellipsis` and
+  `Truncate(<string>)` per line. `TextEllipsis()` and `Truncate()` draw the
+  fixed end ellipsis; a custom truncation string (Rust's `Truncate("")`) has
+  no port, so a box that needs one wraps and clips at its edge instead.
+  `LineClamp` clamps a box height, so `LineClampLines(n)` — styled.rs's
+  `line_clamp(lines)` — turns the count into line height times n plus the
+  padding and border the text is framed by. Text decoration cascades from the
+  box that names it, as upstream (`src/gpui/gpui.cpp`, PrepareEl).
+
+- **`uniform_list` keeps its scroll position in element state.** Rust's
+  UniformList owns a `UniformListScrollHandle` unless the caller tracks one,
+  and the element state carries the offset either way; here the offset and
+  the row height live in an entity keyed by the list's id under the view that
+  rendered it (`ElementStateEntity`), and the wheel reports into it through
+  `VirtualList`'s `onScroll`. The rows come from one row builder rather than
+  Rust's range closure — the port has no closures — and the row height is
+  item 0's, measured on every prepaint with the list's inherited text style,
+  exactly as `measure_item(None, ..)` measures it upstream. The element draws
+  no scrollbar, as upstream (`src/base/virtual_list.cpp`, UniformListEl).
+
+- **A pattern background is drawn as bands, not in a shader.** Rust's
+  `pattern_slash` packs its stripe width and interval into the float a
+  gradient keeps its angle in — here `Background::angle` carries the same
+  packed number, so a Background keeps its layout — and the renderer's quad
+  shader paints the stripes. This tree's painter has no shader: `FillBackground`
+  walks one 45-degree band per period inside the box's clip, anchored at the
+  box's top-left, which is what makes two boxes of the same height line up.
+  The stripes are exact only for a clip rectangle — a rounded pattern box is
+  clipped square, where the shader follows the corners — and the band edges
+  are antialiased by the path fill rather than the shader's step
+  (`src/gpui/gpui.cpp`, FillBackground).
+
+- **Actions and the keymap are on the public surface.** Rust's `KeyBinding`,
+  `actions!` and `cx.bind_keys` are gpui's own API; here `ActionOf`,
+  `KeyBinding` and `KeymapBind` are declared in gpui.h so an example or an
+  application can reach them with nothing but `#include "gpui.h"`, while
+  keymap.h keeps the matcher and the rest (`src/gpui/keymap.h`).
+
+- **A window closes with `AppQuit`, and the last one ends the loop.** Rust's
+  `window.remove_window()` and `cx.quit()` are one call here for closing a
+  window (`AppQuit`) and no call for quitting: `AppRun` returns once no window
+  is open, so an `on_window_closed` observer that calls `cx.quit()` has
+  nothing extra to do. `AppOnWindowClosed` still reports every closure, and
+  the window a hook sees is not yet marked closed (`src/gpui/window_common.cpp`,
+  WindowClosed).
+
+- **`:focus-visible` is `El::FocusVisible`.** The refinement is kept beside
+  the plain focus one and applied in PrepareEl only while the window's last
+  input was the keyboard — the same `lastInputKeyboard` that
+  `WindowLastInputWasKeyboard` reports, cleared by a press. The example-facing
+  spellings are `FocusBorder` / `FocusVisibleBorder`, since gpui.h alone has no
+  `StateStyle`; `Focus` / `FocusVisible` take one for callers inside the port.
+  Tab order is read from the elements (`TabIndex`, `TabStop`), where Rust keeps
+  it on the `FocusHandle` — the walk (`FocusNext`) is the same
+  (`src/gpui/gpui.cpp`, PrepareEl).
+
+- **`snap_to_window_with_margin` is `El::AnchorMargin`.** An anchored box
+  keeps 4 DIPs from the window edge by default, which is
+  `Positioner::snap_to_window`'s own margin; the setter moves it to the
+  example's 8. Deferred priority is `DeferredLayer(n)`, and a nested deferred
+  inside a higher layer paints above its parent (`src/gpui/gpui.cpp`,
+  PlaceAnchored).
+
+- **A corner anchor is `AnchorCorner`, and the anchor example is flex, not
+  grid.** `AnchorCorner(anchor, margin, offset)` puts the popup's named corner
+  on the opposite edge of its *parent* box — the port's reading of
+  `anchored().anchor(corner)`, matching `AnchorPosition`'s "opposite edge"
+  rule — so a top-left button's label is anchored by its bottom-left and sits
+  above it. Rust computes a `position` by hand and passes it; the corner choice
+  replaces that. `anchor.cpp` arranges its nine buttons in a flex column of
+  three rows rather than `grid().grid_cols(3)`, so the example is the same 3x3
+  whatever the grid's auto-placement does with nine definite-width items in a
+  128-DIP box (`src/gpui/gpui.cpp`, PlaceAnchored).
+
+- **A menu row with no rows under it is a row, not a submenu.** Rust's
+  `MenuItem::submenu(Menu::new(label).disabled(true))` with an empty menu has
+  no rows to open, so the port draws it as a disabled row carrying the label;
+  every other row kind (`separator`, `checked`, `disabled`, `os_submenu`'s
+  `MenuRole`) maps one to one. The bar itself is installed with `AppSetMenus`
+  and only reaches the screen where the platform has one
+  (`src/gpui/window_common.cpp`, AppSetMenus).
+
+- **`ListState` is `ListEl` plus a `ListScroll` the view owns.** Rust's list
+  element keeps `ListState` (offset, content size, viewport, per-item heights)
+  in an `Rc` the caller clones; here `ListEl` builds the visible rows out of a
+  size per item and writes the three numbers back into the caller's
+  `ListScroll` after each layout, which is what a hand-drawn scrollbar reads.
+  A caller that starts the list scrolled to the bottom seeds a large offset and
+  the first layout clamps it — `ListAlignment::Bottom`'s effect — and
+  `measure_all()` is not needed because the sizes are handed in. The list is
+  gpui's own engine, in `src/gpui/elements_list.cpp`, the way Rust's list is
+  gpui's: `UniformListEl` and `ListEl` were first built on crates/base's
+  `VirtualList`, which made a gpui element depend on the base crate, and were
+  moved out of it. base keeps its own `VirtualList` for the components that use
+  it, and the two share no rows or state.
+
+- **A tab group is one stop the walk enters where it left.** `El::TabGroup`
+  marks an element; its stops are collected with the group's id and the
+  group's tab index, so the group sorts where its own index puts it, and
+  `FocusNext` enters at the child `WindowSetFocusId` last focused in it
+  (`WinOpts`-independent window state, pruned when the group is not in the
+  frame) — Rust's `last_focused_child` on the group's element state. The tab
+  index and the stop flag live on the element here, where Rust keeps them on
+  the `FocusHandle` (`src/gpui/gpui.cpp`, CollectFocus / FocusNext).
+
+- **A drag has no view of its own.** Rust's `on_drag(payload, render)` returns
+  a view that gpui paints under the pointer for the life of the drag; an
+  element here carries a payload (`OnDrag`) and no view, so the view that
+  started the drag draws the preview itself while `WindowActiveDrag` is
+  non-null, from `WindowPointerPosition`. A drag start invalidates the window
+  so that frame happens, and the drag's payload is picked up from the
+  innermost box on the hit chain, so `on_drag` on a row still works when the
+  press lands on the row's label (`src/gpui/window_common.cpp`,
+  DispatchMouseDown). Because the shot harness's synthetic press has no real
+  button state, the preview is covered by `tests/DragDropTests.cpp` rather than
+  by a screenshot.
+
+- **Easings, `Animation`, `WithAnimation` and the spring are gpui's.**
+  crates/gpui owns `ease_in_out`, `bounce`, `percentage`, the
+  `Animation`/`with_animation` combinator and `SpringConfig`/`SpringState`/
+  `SpringTarget`; here `EaseFn`, `EaseLinear`, `EaseQuadratic`, `EaseInOutQuad`,
+  `EaseOutQuint`, `EaseBounce`, `EaseBounceInOut`, `Animation`,
+  `WithAnimation`, `MotionResult`, `kDefaultSpringEpsilon`, `Spring`,
+  `SpringState`, `SpringStep` and `SpringAdvance` are declared in gpui.h and
+  implemented in `src/gpui/window_common.cpp`. base keeps what is base's own:
+  `cubic_bezier`, the cubic easings, `Lerp`, `EffectTransition`, the motion
+  timeline/keyframes/stagger, and the *policy* around a spring
+  (`SpringValue`/`SpringSeed`, which add the window-keyed slot and the
+  reduced-motion check). `src/base/motion.h` aliases the gpui names into
+  `motion::`, so the components built on the base crate are unchanged.
+
+- **Still to go up into gpui for the zed examples (Batch 4).** With the list
+  elements, the easings, `Animation`/`WithAnimation` and the spring now gpui's,
+  what the remaining zed examples still want and this tree spells differently
+  or not at all: `PathBuilder`/`PathStyle`/`StrokeOptions`/`LineJoin` (the port
+  has `Path` + `PathStroke(width, colour, roundCaps)`), `ColorSpace` (sRGB vs
+  Oklab gradient interpolation), an `svg(path)` element (Base's `Icon` draws a
+  path icon, `src/gpui/svg.h` has the painter), and
+  `HitboxBehavior`/`WindowDecorations`/`TitlebarOptions` (the window border and
+  `WinOpts` cover the parts the port draws).
+
+- **`svg(assetPath)` is `SvgEl`, and the shadow scale is on `El`.** gpui's
+  `svg(..)` draws an asset from the source at the box layout gives it; here
+  `SvgEl(a, path)` / `SvgEl(a, path, size)` is the same element a compiled
+  `IconEl` is, so the path resolver and the bytecode cache are shared. gpui's
+  `Styled::shadow_2xs` .. `shadow_2xl` are `El::Shadow2xs()` .. `Shadow2xl()`,
+  carrying tailwind's values (two BoxShadows for sm..xl); `rounded_full` is
+  `Radius(kRadiusFull)`, which the painter clamps to half the box
+  (`src/gpui/gpui.cpp`).
+
+- **An SVG has no `Transformation` beyond a turn and an alpha.** GPUI's
+  `svg().with_transformation(Transformation { scale, translate, rotate, alpha })`
+  maps here to `El::Rotate` (turns, icon/SVG painters only) and `El::Opacity`
+  (alpha, the same cascade every element has). `scale` and `translate` are not
+  ported: they need a non-layout field on `El`, whose size the header asserts,
+  and no gpui-kit crate asks for them. A caller that needs the drawing shifted
+  or scaled inside its box moves the box or uses the size the element already
+  has; `port-status.md` records the gap rather than paying the element size for
+  it. `SvgElExternal` covers `svg().external_path(..)`; `SvgElData` covers
+  `svg().data(..)`.
+
+- **`with_spring` and `SpringConfig`/`SpringAnimation` are gpui's, and rotation
+  is an icon property.** `SpringConfig` (stiffness/damping/mass) and
+  `SpringAnimation` (`To`, `WithEpsilon`) are declared in gpui.h, and
+  `WithSpring(cx, el, id, animation, apply, user)` runs the port's
+  `SpringAdvance` on a keyed state, applies the value and asks for a frame
+  while it moves — Rust's `element.with_spring`. `SpringFromConfig` maps
+  stiffness/mass to the `Spring`'s response time, and the damping ratio is the
+  same number `canonical()` reports. gpui's `Transformation` has no port: a
+  rotate is `Style::rotate`, which only the icon painter reads, so an SVG (an
+  icon element) turns and an arbitrary subtree cannot (`src/gpui/gpui.h`,
+  `src/base/motion.h`'s `SpringValue` is the reduced-motion policy over the
+  same spring).
+
+- **`is_movable` and `app_owns_titlebar_drag` are `WinOpts::movable` and
+  `WinOpts::appOwnsTitlebarDrag`.** A caption the platform must not drag is
+  reported as client area on Windows (`HTCLIENT` from `WM_NCHITTEST`), macOS
+  gets `[window setMovable:NO]`, and `AppDrag` — the port's
+  `window.start_window_move()` — refuses on every platform. X11 has no way to
+  turn off the window manager's caption drag, so there only `AppDrag` is
+  affected. `WinOpts::clientTitleBar` is the `TitlebarOptions` that makes the
+  view draw the caption; it is also how `titlebar: None` is spelled, since
+  dropping the native caption is what the two share — a view that draws no
+  titlebar leaves it bare (`window_positioning.cpp`)
+  (`src/gpui/window_win.cpp`, `window_mac.cpp`, `window_linux.cpp`, AppDrag).
+
+- **`PathBuilder` records segments and builds the path when it paints.** A
+  `Path` here is recorded into the paint context that draws it, so the builder
+  cannot hold one: `src/gpui/path_builder.cpp` keeps the segments in the
+  builder's arena (which is why a view builds a path once and paints it every
+  frame) and `PathBuilderBuild` turns them into a backend path at paint time.
+  `PathBuilderArcTo` takes SVG's elliptical-arc parameters; equal radii are a
+  circle (the port's `PathArcTo`), unequal ones are cubic-approximated.
+  `PathBuilderBounds` is the control-point/centre hull, not the tight curve —
+  a gradient across a path is a couple of pixels wider than the shape. gpui.h
+  declares the path and canvas paint calls a view needs, because an example
+  includes nothing but gpui.h (`src/gpui/gpui.h`, paths section). A dashed
+  stroke is flattened into lines and dash-walked, because the backends take no
+  dash array of their own (`PathBuilderDash`, `PathBuilderDashArray`). The
+  `StrokeStyle` type (cap, join, miter limit) lives in gpui.h and travels
+  through the scene; all four backends set it — Direct2D through
+  `ID2D1StrokeStyle`, cairo through `cairo_set_line_cap/join/miter_limit`, Core
+  Graphics through `CGContextSetLineCap/Join/MiterLimit`, Canvas2D through the
+  context's `lineCap`/`lineJoin`/`miterLimit`. The painting example leaves out
+  the lyon rust logo it draws from
+  `lyon_extra::rust_logo`, which is a lyon path and not a gpui one.
+
+- **The opacity example substitutes assets and its underline style.**
+  `opacity.cpp` has no `app-icon.png` or `black-cat-typing.gif` to load, so two
+  compiled icons stand in; the wavy 2-DIP red text decoration becomes the
+  port's plain `Underline()` (the decoration wave, width and colour are not
+  element properties here); and the emoji row's hover fade is left out, as
+  there is no per-element hover opacity on text. The opacity cascade and
+  click animation are gpui's own (`examples/gpui/opacity.cpp`).
+
+- **`window.resize` and `cx.hide()` are `WindowResize` and `AppHide`/`AppUnhide`.**
+  Windows resizes by `AdjustWindowRectExForDpi` around the content box;
+  macOS uses `setContentSize`, X11 `XResizeWindow`, wasm the canvas. Neither
+  Win32 nor X11 has a hidden application, so hiding is the app's windows
+  (`ShowWindow(SW_HIDE)` / `XUnmapWindow`); macOS uses `[NSApp hide:]`, wasm
+  does nothing (`window.cpp` uses both).
+
+- **`cx.displays()` is `AppDisplayCount` + `AppDisplayBoundsAt`.** Each
+  platform answers in the screen units `WindowFrameBounds` and
+  `WinOpts::bounds` take: Windows walks `EnumDisplayMonitors`, macOS reads
+  `[NSScreen screens]` (turned top-left by `FromMac`), X11 reports its one
+  screen, and wasm the canvas. Rust's `DisplayId` is not carried — a
+  window's bounds name the display it goes on, which is what
+  `window_positioning.cpp` uses. Screen units are whole numbers, so the
+  example rounds its placements (`src/gpui/window_win.cpp`, `window_mac.cpp`,
+  `window_linux.cpp`, `window_wasm.cpp`).
+
+- **Gradient interpolation is sRGB.** gpui's `ColorSpace` picks sRGB or Oklab
+  per gradient; the paint backends here interpolate in sRGB, which is the
+  default Rust uses. Oklab needs a multi-stop gradient in each backend
+  (D2D, cairo, Core Graphics, Canvas2D), so `gradient.cpp` draws the same
+  matrix without the toggle.
+
 ## Not ported, on purpose
 
 Per-crate exclusion lists live with the crate: `src/taffy/readme.md`,

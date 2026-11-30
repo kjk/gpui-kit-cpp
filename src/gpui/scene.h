@@ -148,7 +148,13 @@ void RecPathStroke(PaintCtx* ctx, Path* p, float stroke, Rgba c,
                    bool roundCaps);
 void RecPathStrokeGradient(PaintCtx* ctx, Path* p, float stroke, float x0,
                            float y0, float x1, float y1, Rgba from, Rgba to,
-                           bool roundCaps);
+                           bool roundCaps);// The same two, carrying the cap/join/miter a StrokeStyle asks for; the
+// replay decodes them back into a StrokeStyle.
+void RecPathStrokeStyled(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                         const StrokeStyle& style);
+void RecPathStrokeGradientStyled(PaintCtx* ctx, Path* p, float stroke, float x0,
+                                 float y0, float x1, float y1, Rgba from,
+                                 Rgba to, const StrokeStyle& style);
 
 void RecImageDraw(PaintCtx* ctx, RenderImage* img, Bounds bounds,
                   Bounds imageBounds, int frameIndex, float radius,

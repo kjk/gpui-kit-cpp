@@ -105,6 +105,10 @@ void TestSimulateScrollWheel(Window* win, Point position, Point delta,
 void TestSimulatePinch(Window* win, Point position, float delta,
                        TouchPhase phase = TouchPhase::Moved,
                        Modifiers modifiers = {});
+// cx.simulate_event(MousePressureEvent { .. }): the pressure change a Force
+// Touch trackpad reports. `pressure` is 0..1.
+void TestSimulateMousePressure(Window* win, Point position, float pressure,
+                               PressureStage stage, Modifiers modifiers = {});
 // A GestureEvent, which has no Rust twin.
 void TestSimulateGesture(Window* win, const GestureEvent& ev);
 // A TouchEvent, which has no Rust twin.

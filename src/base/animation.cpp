@@ -68,9 +68,6 @@ float CubicBezier(float x1, float y1, float x2, float y2, float t) {
     return ClampF01(UnclampedCubicBezier(x1, y1, x2, y2, t));
 }
 
-float EaseLinear(float t) {
-    return ClampF(t, 0.f, 1.f);
-}
 
 float EaseOutCubic(float t) {
     t = ClampF(t, 0.f, 1.f);
@@ -98,33 +95,10 @@ float ClampF01(float t) {
     return ClampF(t, 0.f, 1.f);
 }
 
-float EaseQuadratic(float t) {
-    return t * t;
-}
 
-float EaseInOutQuad(float t) {
-    if (t < 0.5f) {
-        return 2.f * t * t;
-    }
-    float x = -2.f * t + 2.f;
-    return 1.f - x * x / 2.f;
-}
 
-float EaseOutQuint(float t) {
-    float u = 1.f - t;
-    return 1.f - u * u * u * u * u;
-}
 
-float EaseBounce(EaseFn e, float t) {
-    if (!e) {
-        e = EaseLinear;
-    }
-    return t < 0.5f ? e(t * 2.f) : e((1.f - t) * 2.f);
-}
 
-float EaseBounceInOut(float t) {
-    return EaseBounce(EaseInOutQuad, t);
-}
 
 float Lerp(float a, float b, float t) {
     return a + (b - a) * t;

@@ -572,6 +572,12 @@ void TestSimulatePinch(Window* win, Point position, float delta,
     Simulate(win, InputPinch(position.x, position.y, delta, modifiers, phase));
 }
 
+void TestSimulateMousePressure(Window* win, Point position, float pressure,
+                               PressureStage stage, Modifiers modifiers) {
+    Simulate(win, InputMousePressure(position.x, position.y, pressure, stage,
+                                     modifiers));
+}
+
 void TestSimulateGesture(Window* win, const GestureEvent& ev) {
     Simulate(win, InputGesture(ev));
 }

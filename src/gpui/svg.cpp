@@ -1490,6 +1490,13 @@ bool SvgDraw(PaintCtx* ctx, Str assetPath, float x, float y, float size,
     return SvgDrawOps(ctx, ops, len, x, y, size, size, color, turns);
 }
 
+bool SvgDrawWH(PaintCtx* ctx, Str assetPath, float x, float y, float w,
+               float h, Rgba color, float turns) {
+    int len = 0;
+    const uint8_t* ops = SvgDrawOpsFor(assetPath, &len);
+    return SvgDrawOps(ctx, ops, len, x, y, w, h, color, turns);
+}
+
 // The source-backed half of the cache: `Icon::data` icons, kept by a hash of
 // their bytes rather than by name. Smaller than the path cache — an
 // application embeds a handful of icons, not a set — and it wraps the same
@@ -1555,6 +1562,13 @@ bool SvgDrawXml(PaintCtx* ctx, Str xml, float x, float y, float size,
     int len = 0;
     const uint8_t* ops = SvgDrawOpsForXml(xml, &len);
     return SvgDrawOps(ctx, ops, len, x, y, size, size, color, turns);
+}
+
+bool SvgDrawXmlWH(PaintCtx* ctx, Str xml, float x, float y, float w,
+                  float h, Rgba color, float turns) {
+    int len = 0;
+    const uint8_t* ops = SvgDrawOpsForXml(xml, &len);
+    return SvgDrawOps(ctx, ops, len, x, y, w, h, color, turns);
 }
 
 static void XmlCacheClear() {

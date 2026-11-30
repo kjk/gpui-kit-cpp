@@ -861,4 +861,5 @@ El* v_virtual_list(Ctx* cx, Str id, const VirtualListOpts& opts) {
 El* h_virtual_list(Ctx* cx, Str id, const VirtualListOpts& opts) {
     return virtual_list(cx, id, Axis::Horizontal, opts);
 }
+
 } // namespace gpui

@@ -3606,6 +3606,19 @@ ScreenBounds WindowDisplayBounds(Window* win) {
     return {0, 0, DisplayWidth(gDpy, gScreen), DisplayHeight(gDpy, gScreen)};
 }
 
+// cx.displays(): X11 has one screen; a multi-head setup is several monitors on
+// one screen, and the port reports the whole of it.
+int AppDisplayCount(App*) {
+    return 1;
+}
+
+ScreenBounds AppDisplayBoundsAt(App*, int ix) {
+    if (ix != 0 || !gDpy) {
+        return {};
+    }
+    int screen = DefaultScreen(gDpy);
+    return {0, 0, DisplayWidth(gDpy, screen), DisplayHeight(gDpy, screen)};
+}
 ScreenBounds WindowDisplayVisibleBounds(Window* win) {
     (void)win;
     if (!gDpy) {
@@ -3876,7 +3889,7 @@ void AppWindowSetClickThrough(Window* win, bool on) {
 }
 
 void AppDrag(Window* win) {
-    if (!win || !win->plat) {
+    if (!win || !win->plat || !win->opts.movable) {
         return;
     }
     XWindow child = 0;
@@ -3888,6 +3901,35 @@ void AppDrag(Window* win) {
     StartMoveDrag(win, rx, ry);
 }
 
+void WindowResize(Window* win, float w, float h) {
+    if (!win || !win->plat || !gDpy || w <= 0 || h <= 0) {
+        return;
+    }
+    XResizeWindow(gDpy, win->plat->xwin, (unsigned)w, (unsigned)h);
+}
+
+// X11 has no hidden application: the windows are what hides.
+void AppHide(App* app) {
+    if (!app || !gDpy) {
+        return;
+    }
+    for (Window* win = gFirstWindow; win; win = win->plat->next) {
+        if (win->app == app) {
+            XUnmapWindow(gDpy, win->plat->xwin);
+        }
+    }
+}
+
+void AppUnhide(App* app) {
+    if (!app || !gDpy) {
+        return;
+    }
+    for (Window* win = gFirstWindow; win; win = win->plat->next) {
+        if (win->app == app) {
+            XMapWindow(gDpy, win->plat->xwin);
+        }
+    }
+}
 void AppSetTitle(Window* win, Str title) {
     if (!win || !win->plat || !title.s) {
         return;
