@@ -536,4 +536,30 @@ void PaintBackendPathClose(Path* p) {
 
 #endif // GPUI_PAINT_DIRECT
 
+// Paint.h entry points, so the same guard as the ones above: a host adapter on
+// iOS and Android supplies Paint.h itself and takes none of these.
+#if GPUI_PAINT_IN_TREE
+
+void PathStrokeStyled(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                      const StrokeStyle& style, float dx, float dy) {
+    if (scene::Recording()) {
+        scene::RecPathStrokeStyled(ctx, p, stroke, c, style);
+        return;
+    }
+    PaintBackendPathStrokeStyled(ctx, p, stroke, c, style, dx, dy);
+}
+
+void PathStrokeGradientStyled(PaintCtx* ctx, Path* p, float stroke, float x0,
+                              float y0, float x1, float y1, Rgba from, Rgba to,
+                              const StrokeStyle& style, float dx, float dy) {
+    if (scene::Recording()) {
+        scene::RecPathStrokeGradientStyled(ctx, p, stroke, x0, y0, x1, y1, from,
+                                           to, style);
+        return;
+    }
+    PaintBackendPathStrokeGradientStyled(ctx, p, stroke, x0, y0, x1, y1, from,
+                                         to, style, dx, dy);
+}
+
+#endif // GPUI_PAINT_IN_TREE
 } // namespace gpui

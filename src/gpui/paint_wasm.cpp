@@ -149,11 +149,17 @@ EM_JS(void, GpJsInit, (), {
     // Stroke path `p` (the current path when it is null) with `style`, round
     // caps and joins or butt and miter ones, and leave the context's caps
     // and joins at their defaults again.
-    G.strokeWith = function(c, p, style, stroke, roundCaps) {
+    G.strokeWith = function(c, p, style, stroke, roundCaps, cap, join,
+                            miter) {
         c.strokeStyle = style;
         c.lineWidth = stroke;
-        c.lineCap = roundCaps ? "round" : "butt";
-        c.lineJoin = roundCaps ? "round" : "miter";
+        // A caller with a StrokeStyle passes the cap/join names and the miter
+        // limit; the older callers pass only roundCaps.
+        c.lineCap = cap ? cap : (roundCaps ? "round" : "butt");
+        c.lineJoin = join ? join : (roundCaps ? "round" : "miter");
+        if (miter) {
+            c.miterLimit = miter;
+        }
         if (p) {
             c.stroke(p);
         } else {
@@ -161,6 +167,7 @@ EM_JS(void, GpJsInit, (), {
         }
         c.lineCap = "butt";
         c.lineJoin = "miter";
+        c.miterLimit = 10;
     };
     // The UTF-8 length of a JavaScript string, which is the unit every offset
     // crossing this boundary is measured in: Str carries UTF-8 bytes.
@@ -868,6 +875,22 @@ EM_JS(void, GpJsPathStroke,
     c.restore();
 });
 
+EM_JS(void, GpJsPathStrokeStyled,
+      (int id, float stroke, int color, int cap, int join, float miter,
+       float dx, float dy), {
+    const G = globalThis.__gpui;
+    const c = G.cur, e = G.paths[id];
+    if (!c || !e) {
+        return;
+    }
+    const caps = ["butt", "round", "square"];
+    const joins = ["miter", "miter", "round", "bevel"];
+    c.save();
+    c.translate(dx, dy);
+    G.strokeWith(c, e.p, G.color(color), stroke, cap == 1, caps[cap],
+                 joins[join], miter);
+    c.restore();
+});
 EM_JS(void, GpJsPathStrokeGradient,
       (int id, float stroke, float x0, float y0, float x1, float y1, int from,
        int to, int roundCaps, float dx, float dy), {
@@ -2077,4 +2100,25 @@ bool TextLayoutCaretPoint(TextLayout* tl, Str, int offset, bool trailing,
     return true;
 }
 
+void PaintBackendPathStrokeStyled(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                                  const StrokeStyle& style, float dx, float dy) {
+    if (!ctx || !ctx->rt) {
+        return;
+    }
+    int id = JsPath(p);
+    if (!id) {
+        return;
+    }
+    GpJsPathStrokeStyled(id, stroke, (int)Packed(ctx, c), (int)style.cap,
+                         (int)style.join, style.miterLimit, dx, dy);
+}
+
+void PaintBackendPathStrokeGradientStyled(PaintCtx* ctx, Path* p, float stroke,
+                                          float x0, float y0, float x1,
+                                          float y1, Rgba from, Rgba to,
+                                          const StrokeStyle& style, float dx,
+                                          float dy) {
+    PaintBackendPathStrokeGradient(ctx, p, stroke, x0, y0, x1, y1, from, to,
+                                   style.cap == LineCap::Round, dx, dy);
+}
 } // namespace gpui

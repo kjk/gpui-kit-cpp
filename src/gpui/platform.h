@@ -250,6 +250,10 @@ PlatformInput InputTextDrop(FileDropPhase phase, float x, float y, Str text,
                             Str url);
 PlatformInput InputPinch(float x, float y, float delta, Modifiers modifiers,
                          TouchPhase phase);
+// PlatformInput::MousePressure, which only the macOS window builds: an
+// NSEvent's pressure change.
+PlatformInput InputMousePressure(float x, float y, float pressure,
+                                 PressureStage stage, Modifiers modifiers);
 #if GPUI_OS_WINDOWS
 // Transform updates from the Windows precision-touchpad viewport, in DIPs.
 struct WinTouchpadTransform {

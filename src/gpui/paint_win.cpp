@@ -950,6 +950,48 @@ static ID2D1StrokeStyle* DashStyle(PaintCtx* ctx, const float* dash,
     return ss;
 }
 
+// The style object a StrokeStyle asks for, created on demand: D2D wants the
+// miter limit at 1 or more, and the default (butt cap, miter join, limit 4) is
+// the null style DrawGeometry takes.
+static ID2D1StrokeStyle* StrokeStyleFor(PaintCtx* ctx, const float* dash,
+                                        int dashN, const StrokeStyle& st) {
+    if (!ctx || !ctx->pa) {
+        return nullptr;
+    }
+    bool custom = dash && dashN >= 2;
+    bool plain = !custom && st.cap == LineCap::Butt &&
+                 st.join == LineJoin::Miter && st.miterLimit == 4.f;
+    if (plain) {
+        return nullptr;
+    }
+    D2D1_STROKE_STYLE_PROPERTIES sp = D2D1::StrokeStyleProperties();
+    if (st.cap == LineCap::Round) {
+        sp.startCap = D2D1_CAP_STYLE_ROUND;
+        sp.endCap = D2D1_CAP_STYLE_ROUND;
+        sp.dashCap = D2D1_CAP_STYLE_ROUND;
+    } else if (st.cap == LineCap::Square) {
+        sp.startCap = D2D1_CAP_STYLE_SQUARE;
+        sp.endCap = D2D1_CAP_STYLE_SQUARE;
+        sp.dashCap = D2D1_CAP_STYLE_SQUARE;
+    }
+    if (st.join == LineJoin::Round) {
+        sp.lineJoin = D2D1_LINE_JOIN_ROUND;
+    } else if (st.join == LineJoin::Bevel) {
+        sp.lineJoin = D2D1_LINE_JOIN_BEVEL;
+    } else if (st.join == LineJoin::MiterClip) {
+        // D2D's miter-or-bevel is the miter clipped to the limit.
+        sp.lineJoin = D2D1_LINE_JOIN_MITER_OR_BEVEL;
+    }
+    sp.miterLimit = st.miterLimit >= 1.f ? st.miterLimit : 1.f;
+    ID2D1StrokeStyle* ss = nullptr;
+    if (custom) {
+        sp.dashStyle = D2D1_DASH_STYLE_CUSTOM;
+        ctx->pa->d2d->CreateStrokeStyle(sp, dash, (UINT32)dashN, &ss);
+    } else {
+        ctx->pa->d2d->CreateStrokeStyle(sp, nullptr, 0, &ss);
+    }
+    return ss;
+}
 void PaintBackendCanvasClear(PaintCtx* ctx, Rgba c) {
     if (ctx && ctx->rt) {
         ctx->rt->rt->Clear(ToD2D(c));
@@ -2504,4 +2546,39 @@ int TextLayoutRangeRects(TextLayout* tl, Str s, int u8a, int u8b, Bounds* out,
     return n;
 }
 
+void PaintBackendPathStrokeStyled(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                                  const StrokeStyle& style, float dx, float dy) {
+    ID2D1PathGeometry* g = PathSeal(p);
+    ID2D1SolidColorBrush* b = Brush(ctx, c);
+    if (!g || !b) {
+        return;
+    }
+    ID2D1StrokeStyle* ss = StrokeStyleFor(ctx, nullptr, 0, style);
+    bool offset = PathOffsetBegin(ctx, dx, dy);
+    ctx->rt->rt->DrawGeometry(g, b, stroke, ss);
+    PathOffsetEnd(ctx, offset);
+    Rel(&ss);
+}
+
+void PaintBackendPathStrokeGradientStyled(PaintCtx* ctx, Path* p, float stroke,
+                                          float x0, float y0, float x1,
+                                          float y1, Rgba from, Rgba to,
+                                          const StrokeStyle& style, float dx,
+                                          float dy) {
+    ID2D1PathGeometry* g = PathSeal(p);
+    if (!g || !ctx || !ctx->rt) {
+        return;
+    }
+    ID2D1LinearGradientBrush* gb = LinearBrush(ctx, x0, y0, x1, y1, from, to);
+    if (!gb) {
+        PathStrokeStyled(ctx, p, stroke, from, style, dx, dy);
+        return;
+    }
+    ID2D1StrokeStyle* ss = StrokeStyleFor(ctx, nullptr, 0, style);
+    bool offset = PathOffsetBegin(ctx, dx, dy);
+    ctx->rt->rt->DrawGeometry(g, gb, stroke, ss);
+    PathOffsetEnd(ctx, offset);
+    Rel(&ss);
+    gb->Release();
+}
 } // namespace gpui

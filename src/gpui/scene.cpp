@@ -71,7 +71,13 @@ enum PrimKind : uint8_t {
 enum PrimFlag : uint8_t {
     kFDash = 1,      // e2 / e3 hold the dash pattern
     kFRoundCaps = 2, // PathStroke's round caps
-    kFClip = 4       // TextLayoutDraw's clip-to-layout-box
+    kFClip = 4,      // TextLayoutDraw's clip-to-layout-box
+    // A PathStroke's StrokeStyle: cap, join and the miter limit in e3.
+    kFCapRound = 8,
+    kFCapSquare = 16,
+    kFJoinRound = 32,
+    kFJoinBevel = 64,
+    kFJoinMiterClip = 128
 };
 
 // One thing to draw. GPUI's primitives are a struct per kind in a vector per
@@ -2174,8 +2180,22 @@ void Replay(PaintCtx* ctx, const Bounds* damage, ReplayLayers layers) {
                                        p.e2 - dx, p.e3 - dy, p.color, p.color2,
                                        (p.flags & kFRoundCaps) != 0, dx, dy);
                 } else {
-                    PathStroke(ctx, path, p.e1, p.color,
-                               (p.flags & kFRoundCaps) != 0, dx, dy);
+                    // The recorded style: cap, join and the miter limit.
+                    StrokeStyle style = {};
+                    if ((p.flags & kFRoundCaps) != 0) {
+                        style.cap = LineCap::Round;
+                    } else if ((p.flags & kFCapSquare) != 0) {
+                        style.cap = LineCap::Square;
+                    }
+                    if ((p.flags & kFJoinRound) != 0) {
+                        style.join = LineJoin::Round;
+                    } else if ((p.flags & kFJoinBevel) != 0) {
+                        style.join = LineJoin::Bevel;
+                    } else if ((p.flags & kFJoinMiterClip) != 0) {
+                        style.join = LineJoin::MiterClip;
+                    }
+                    style.miterLimit = p.e3 > 0 ? p.e3 : 4.f;
+                    PathStrokeStyled(ctx, path, p.e1, p.color, style, dx, dy);
                 }
                 if (owned) {
                     PathFree(path);
@@ -2297,6 +2317,47 @@ bool ReplayScroll(PaintCtx* ctx) {
     gStats.scrollBlits++;
     ScrollVerify(ctx, plan.clip);
     return true;
+}
+
+
+static void ApplyStrokeStyle(Prim* prim, const StrokeStyle& style) {
+    prim->e3 = style.miterLimit;
+    if (style.cap == LineCap::Round) {
+        prim->flags |= kFCapRound;
+    } else if (style.cap == LineCap::Square) {
+        prim->flags |= kFCapSquare;
+    }
+    if (style.join == LineJoin::Round) {
+        prim->flags |= kFJoinRound;
+    } else if (style.join == LineJoin::Bevel) {
+        prim->flags |= kFJoinBevel;
+    } else if (style.join == LineJoin::MiterClip) {
+        prim->flags |= kFJoinMiterClip;
+    }
+}
+
+void RecPathStrokeStyled(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                         const StrokeStyle& style) {
+    Prim* prim = EmitPath(ctx, p, kPPathStroke, stroke > 0 ? stroke : 1);
+    if (!prim) {
+        return;
+    }
+    prim->e1 = stroke;
+    prim->color = PaintFade(ctx, c);
+    ApplyStrokeStyle(prim, style);
+}
+
+void RecPathStrokeGradientStyled(PaintCtx* ctx, Path* p, float stroke, float x0,
+                                 float y0, float x1, float y1, Rgba from,
+                                 Rgba to, const StrokeStyle& style) {
+    Prim* prim =
+        EmitPath(ctx, p, kPPathStrokeGradient, stroke > 0 ? stroke : 1);
+    if (!prim) {
+        return;
+    }
+    prim->g0 = stroke;
+    GradientSet(ctx, prim, x0, y0, x1, y1, from, to);
+    ApplyStrokeStyle(prim, style);
 }
 
 } // namespace scene

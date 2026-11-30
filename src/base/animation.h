@@ -25,32 +25,18 @@ float CubicBezier(float x1, float y1, float x2, float y2, float t);
 // is still clamped.
 float UnclampedCubicBezier(float x1, float y1, float x2, float y2, float t);
 
-// An easing curve. Rust takes `impl Fn(f32) -> f32`; the same thing here is a
-// function pointer, which is what lets a Motion be a POD.
-using EaseFn = float (*)(float);
+// EaseFn and the easings the crates/gpui side owns (EaseLinear, EaseQuadratic,
+// EaseInOutQuad, EaseOutQuint, EaseBounce, EaseBounceInOut) are declared in
+// gpui.h: they are gpui's curves, and base only builds on them.
 
-// The identity, which is what Rust's tests ease with.
-float EaseLinear(float t);
-// Fast start, slow end. What a Motion defaults to, and what an entrance wants.
+// The cubics are base's own, from crates/base/src/animation.rs: a Motion
+// defaults to EaseOutCubic, and an entrance or an exit picks the one it wants.
+// Fast start, slow end.
 float EaseOutCubic(float t);
-// Slow start, fast end. For an exit.
+// Slow start, fast end.
 float EaseInCubic(float t);
-// Slow at both ends. For something moving from one place to another.
+// Slow at both ends.
 float EaseInOutCubic(float t);
-
-// GPUI's own easings, from crates/gpui/src/elements/animation.rs, which are
-// what the components that loop are written against rather than the cubics
-// above. Rust does not clamp these — the doc comment says so, to leave room
-// for a curve that overshoots — so neither do these.
-float EaseQuadratic(float t);
-// gpui's ease_in_out: the quadratic pair, not the cubic one above it.
-float EaseInOutQuad(float t);
-float EaseOutQuint(float t);
-// bounce(easing): the curve forwards over the first half and backwards over
-// the second, which is what turns a loop into a pulse.
-float EaseBounce(EaseFn e, float t);
-// bounce(ease_in_out), which is the skeleton's.
-float EaseBounceInOut(float t);
 
 // 0..1, which is what an easing's parameter has to be. Rust spells it
 // `.clamp(0., 1.)` at each site.

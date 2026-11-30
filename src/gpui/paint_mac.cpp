@@ -1418,4 +1418,46 @@ int TextLayoutRangeRects(TextLayout* tl, Str s, int u8a, int u8b, Bounds* out,
     return n;
 }
 
+void PaintBackendPathStrokeStyled(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                                  const StrokeStyle& style, float dx, float dy) {
+    CGContextRef cg = PathCg(ctx, p);
+    if (!cg) {
+        return;
+    }
+    CGContextSaveGState(cg);
+    CGContextTranslateCTM(cg, dx, dy);
+    SetStroke(ctx, cg, c);
+    CGContextSetLineWidth(cg, stroke);
+    if (style.cap == LineCap::Round) {
+        CGContextSetLineCap(cg, kCGLineCapRound);
+    } else if (style.cap == LineCap::Square) {
+        CGContextSetLineCap(cg, kCGLineCapSquare);
+    } else {
+        CGContextSetLineCap(cg, kCGLineCapButt);
+    }
+    if (style.join == LineJoin::Round) {
+        CGContextSetLineJoin(cg, kCGLineJoinRound);
+    } else if (style.join == LineJoin::Bevel) {
+        CGContextSetLineJoin(cg, kCGLineJoinBevel);
+    } else {
+        // Core Graphics has one miter join; the limit below is the clip.
+        CGContextSetLineJoin(cg, kCGLineJoinMiter);
+    }
+    CGContextSetMiterLimit(cg, style.miterLimit >= 1.f ? style.miterLimit : 1.f);
+    CGContextAddPath(cg, p->path);
+    CGContextStrokePath(cg);
+    CGContextSetLineCap(cg, kCGLineCapButt);
+    CGContextSetLineJoin(cg, kCGLineJoinMiter);
+    CGContextSetMiterLimit(cg, 10.0);
+    CGContextRestoreGState(cg);
+}
+
+void PaintBackendPathStrokeGradientStyled(PaintCtx* ctx, Path* p, float stroke,
+                                          float x0, float y0, float x1,
+                                          float y1, Rgba from, Rgba to,
+                                          const StrokeStyle& style, float dx,
+                                          float dy) {
+    PaintBackendPathStrokeGradient(ctx, p, stroke, x0, y0, x1, y1, from, to,
+                                   style.cap == LineCap::Round, dx, dy);
+}
 } // namespace gpui

@@ -2382,6 +2382,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
         }
         case WM_NCHITTEST: {
             LRESULT hit = DefWindowProcW(hwnd, msg, wParam, lParam);
+            // A caption the platform must not move is reported as client
+            // area, so the press reaches the view (which may drag it itself
+            // through AppDrag). is_movable is the only switch: GPUI's
+            // app_owns_titlebar_drag has an effect on macOS only.
+            if (hit == HTCAPTION && !win->opts.movable) {
+                return HTCLIENT;
+            }
             if (hit != HTCLIENT) {
                 return hit;
             }
@@ -2406,14 +2413,35 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
             }
             float dipX = PxToDip(&win->paint, pt.x);
             float dipY = PxToDip(&win->paint, pt.y);
+            // A window that draws its own titlebar and does not own the drag
+            // leaves the caption band to the platform: GPUI's
+            // app_owns_titlebar_drag = false means exactly "let the platform
+            // drag it". The view's own chrome hits are answered first.
+            if (ClientDecorated(win) && win->opts.movable &&
+                !win->opts.appOwnsTitlebarDrag && dipY < 32.f &&
+                WindowChromeHit(win, dipX, dipY) == 0) {
+                return HTCAPTION;
+            }
             switch (WindowChromeHit(win, dipX, dipY)) {
                 case ClickWinMin:
+                    if (!win->opts.minimizable) {
+                        return win->opts.movable ? HTCAPTION : HTNOWHERE;
+                    }
                     return HTMINBUTTON;
                 case ClickWinMax:
+                    // Upstream keeps the cell a maximize button only while
+                    // the window can be resized; otherwise it is caption or
+                    // nothing (events.rs hit_test_window_control).
+                    if (!win->opts.resizable) {
+                        return win->opts.movable ? HTCAPTION : HTNOWHERE;
+                    }
                     return HTMAXBUTTON;
                 case ClickWinClose:
                     return HTCLOSE;
                 case ClickWinCaption:
+                    if (!win->opts.movable || win->opts.appOwnsTitlebarDrag) {
+                        return HTCLIENT;
+                    }
                     return HTCAPTION;
                 default:
                     return HTCLIENT;
@@ -2563,6 +2591,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
             }
             return 0;
         case WM_NCLBUTTONDOWN:
+            // is_movable: a caption press must not start a move. Windows sends
+            // this for the native caption even when WM_NCHITTEST answered
+            // HTCLIENT, so the guard lives here too. app_owns_titlebar_drag is
+            // macOS-only in GPUI (see WindowOptions), so it has no effect here.
+            if (wParam == HTCAPTION && !win->opts.movable) {
+                return 0;
+            }
             if (wParam == HTMINBUTTON) {
                 AppMinimize(win);
                 return 0;
@@ -2575,6 +2610,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
                 AppClose(win);
                 return 0;
             }
+            break;
             break;
         // Both wheels report in WHEEL_DELTA detents; a notch is
         // WheelNotchPixels(), which is GPUI's three lines of the window's own
@@ -2884,6 +2920,62 @@ TempStr WindowCapturePngTemp(Window* win, Str path, bool allWindows) {
     return WindowCaptureOkTemp(w, h, WindowScaleFactor(win), captured, 0);
 }
 
+void WindowResize(Window* win, float w, float h) {
+    HWND hwnd = Hwnd(win);
+    if (!hwnd || w <= 0 || h <= 0) {
+        return;
+    }
+    // The size is the content box, so the frame the style needs around it at
+    // this window's DPI is added: AdjustWindowRectExForDpi of an empty client
+    // rect answers exactly those borders.
+    DWORD style = (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE);
+    DWORD exStyle = (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    UINT dpi = GetDpiForWindow(hwnd);
+    RECT rc = {0, 0, 0, 0};
+    long frameW = 0;
+    long frameH = 0;
+    if (AdjustWindowRectExForDpi(&rc, style, FALSE, exStyle, dpi)) {
+        frameW = rc.right - rc.left;
+        frameH = rc.bottom - rc.top;
+    }
+    int pxW = (int)(w * (float)dpi / 96.f + 0.5f);
+    int pxH = (int)(h * (float)dpi / 96.f + 0.5f);
+    SetWindowPos(hwnd, nullptr, 0, 0, pxW + (int)frameW, pxH + (int)frameH,
+                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+// cx.hide() has no Win32 equivalent: the windows are what hides. Every window
+// of this app carries its Window in GWLP_USERDATA, so the app's windows are
+// the ones whose user data points back at it.
+struct ShowAppWindows {
+    App* app;
+    bool show;
+};
+
+static BOOL CALLBACK ShowAppWindowsProc(HWND hwnd, LPARAM data) {
+    auto* ctx = (ShowAppWindows*)data;
+    auto* win = (Window*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+    if (win && win->app == ctx->app) {
+        ShowWindow(hwnd, ctx->show ? SW_SHOW : SW_HIDE);
+    }
+    return TRUE;
+}
+
+void AppHide(App* app) {
+    if (!app) {
+        return;
+    }
+    ShowAppWindows ctx = {app, false};
+    EnumThreadWindows(GetCurrentThreadId(), ShowAppWindowsProc, (LPARAM)&ctx);
+}
+
+void AppUnhide(App* app) {
+    if (!app) {
+        return;
+    }
+    ShowAppWindows ctx = {app, true};
+    EnumThreadWindows(GetCurrentThreadId(), ShowAppWindowsProc, (LPARAM)&ctx);
+}
 void AppActivate(Window* win) {
     HWND hwnd = Hwnd(win);
     if (!hwnd) {
@@ -2951,6 +3043,51 @@ static bool MonitorRects(Window* win, RECT* monitor, RECT* work) {
     return true;
 }
 
+// cx.displays(): every monitor, in the same screen units WindowFrameBounds
+// takes. EnumDisplayMonitors walks them without a window to ask.
+static BOOL CALLBACK CountMonitorProc(HMONITOR, HDC, LPRECT, LPARAM data) {
+    (*(int*)data)++;
+    return TRUE;
+}
+
+struct MonitorPick {
+    int want;
+    int seen;
+    ScreenBounds out;
+    bool found;
+};
+
+static BOOL CALLBACK PickMonitorProc(HMONITOR mon, HDC, LPRECT, LPARAM data) {
+    auto* p = (MonitorPick*)data;
+    if (p->seen++ != p->want) {
+        return TRUE;
+    }
+    MONITORINFO info = {sizeof(info)};
+    if (GetMonitorInfoW(mon, &info)) {
+        p->out = FromRECT(info.rcMonitor);
+        p->found = true;
+    }
+    return FALSE;
+}
+
+int AppDisplayCount(App*) {
+    int n = 0;
+    EnumDisplayMonitors(nullptr, nullptr, CountMonitorProc, (LPARAM)&n);
+    return n > 0 ? n : 1;
+}
+ScreenBounds AppDisplayBoundsAt(App*, int ix) {
+    if (ix < 0) {
+        return {};
+    }
+    MonitorPick pick = {ix, 0, {}, false};
+    EnumDisplayMonitors(nullptr, nullptr, PickMonitorProc, (LPARAM)&pick);
+    if (!pick.found) {
+        return ix == 0 ? ScreenBounds{0, 0, GetSystemMetrics(SM_CXSCREEN),
+                                      GetSystemMetrics(SM_CYSCREEN)}
+                       : ScreenBounds{};
+    }
+    return pick.out;
+}
 ScreenBounds WindowDisplayBounds(Window* win) {
     RECT monitor = {}, work = {};
     if (!MonitorRects(win, &monitor, &work)) {
@@ -3180,6 +3317,9 @@ void AppWindowSetClickThrough(Window* win, bool on) {
 }
 
 void AppDrag(Window* win) {
+    if (!win || !win->opts.movable) {
+        return;
+    }
     HWND hwnd = Hwnd(win);
     if (hwnd) {
         ReleaseCapture();

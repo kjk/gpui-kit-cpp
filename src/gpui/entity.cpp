@@ -443,6 +443,15 @@ const DragPayload* WindowActiveDrag(Ctx* cx) {
     return &cx->win->activeDrag;
 }
 
+Point WindowPointerPosition(Ctx* cx) {
+    Point p = {};
+    if (cx && cx->win) {
+        p.x = cx->win->mouseX;
+        p.y = cx->win->mouseY;
+    }
+    return p;
+}
+
 bool WindowIsActive(Ctx* cx) {
     return (cx && cx->win) ? cx->win->active : true;
 }

@@ -175,6 +175,14 @@ int GpuiMain(int argc, char** argv) {
     TestFileDrop();
     TestDragOut();
     TestPinch();
+    TestMousePressure();
+    TestTextStyle();
+    TestUniformList();
+    TestFocusVisible();
+    TestTabStop();
+    TestDragDrop();
+    TestAnimation();
+    TestPathBuilder();
     TestGesture();
     TestCursorImage();
     TestPrompts();
