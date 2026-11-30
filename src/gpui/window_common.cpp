@@ -1924,7 +1924,7 @@ bool WindowAccessibilityTextSelection(const AccessibilityNode& node,
             !node.document.selection(node.document.data, &start, &end)) {
             return false;
         }
-        *out = {start, end};
+    *out = {start, end};
         return true;
     }
     if (!WindowAccessibilityTextValue(node).s) return false;
@@ -3375,13 +3375,29 @@ static void DispatchMouseDown(Window* win, const MouseDownEvent& in) {
     SetMouseDown(win, true);
     win->pressedId = id;
     // window.active_drag: a press on an element with a payload starts the
-    // drag, and it lasts until the button comes back up.
-    win->activeDrag = hit ? hit->drag : DragPayload{};
+    // drag, and it lasts until the button comes back up. The payload comes
+    // from the innermost box on the chain that carries one, so `on_drag` on a
+    // row still picks up a press that landed on the row's label — the same
+    // walk a click takes.
+    const HitRect* dragSource = nullptr;
+    for (int i = HitLeafAt(win->paint, x, y); i >= 0 && !dragSource;
+         i = win->paint.hits[i].parent) {
+        if (win->paint.hits[i].drag.IsValid()) {
+            dragSource = &win->paint.hits[i];
+        }
+    }
+    win->activeDrag = dragSource ? dragSource->drag : DragPayload{};
+    // A drag starting is a state the view may draw from — a preview following
+    // the pointer, a target lighting up — so the frame that follows it is
+    // asked for. Rust gets the same from the drag view's own first render.
+    if (win->activeDrag.IsValid()) {
+        AppInvalidate(win);
+    }
     win->dragOverId = 0;
     // cursor_offset, which GPUI takes as the drag starts: how far into the
     // element the press was.
-    win->dragOffX = hit ? x - hit->bounds.x : 0;
-    win->dragOffY = hit ? y - hit->bounds.y : 0;
+    win->dragOffX = dragSource ? x - dragSource->bounds.x : 0;
+    win->dragOffY = dragSource ? y - dragSource->bounds.y : 0;
     // A press takes focus only where the element asked for it. Rust gives a
     // disabled widget its element id all the same — `div().id(id)` is what
     // makes it hit-testable and hoverable — and hangs `track_focus` off
@@ -4086,7 +4102,7 @@ static void DispatchTouch(Window* win, const TouchEvent& in) {
     }
     // a Started for a contact still held means its end went missing
     if (held) {
-        *held = {};
+            *held = {};
     }
     Vec<int> chain;
     HitChain(win, in.x, in.y, &chain);
@@ -4249,6 +4265,41 @@ bool PenContactCore(Window* win, PenContact* pc, TouchPhase phase,
     return true;
 }
 
+// div().on_mouse_pressure over the hit chain at the event's position, capture
+// then bubble — the two passes Rust's on_mouse_pressure and
+// capture_mouse_pressure register for. A bubble listener in Rust also wants
+// `hitbox.is_hovered(window)`; the chain is built under the pointer, so every
+// box on it is hovered by construction.
+static void DispatchMousePressure(Window* win, const MousePressureEvent& in) {
+    Vec<int> chain;
+    HitChain(win, in.x, in.y, &chain);
+    MousePressureEvent ev = in;
+    win->stopPropagation = false;
+    for (int k = len(chain) - 1; k >= 0 && !win->stopPropagation; k--) {
+        const HitRect& hr = win->paint.hits[chain[k]];
+        if (!hr.onMousePressure.IsValid() ||
+            hr.mousePressurePhase != DispatchPhase::Capture) {
+            continue;
+        }
+        ev.phase = DispatchPhase::Capture;
+        ev.el = hr.bounds;
+        ListenerCall(win->app, win, hr.onMousePressure, &ev);
+    }
+    for (int k = 0; k < len(chain) && !win->stopPropagation; k++) {
+        const HitRect& hr = win->paint.hits[chain[k]];
+        if (!hr.onMousePressure.IsValid() ||
+            hr.mousePressurePhase != DispatchPhase::Bubble) {
+            continue;
+        }
+        ev.phase = DispatchPhase::Bubble;
+        ev.el = hr.bounds;
+        ListenerCall(win->app, win, hr.onMousePressure, &ev);
+    }
+    win->stopPropagation = false;
+    VecReset(chain);
+    AppInvalidate(win);
+}
+
 void WindowDispatchInput(Window* win, const PlatformInput* input) {
     if (!win || !input) {
         return;
@@ -4265,6 +4316,9 @@ void WindowDispatchInput(Window* win, const PlatformInput* input) {
             break;
         case PlatformInputKind::MouseExited:
             DispatchMouseExited(win, input->mouseExited);
+            break;
+        case PlatformInputKind::MousePressure:
+            DispatchMousePressure(win, input->mousePressure);
             break;
         case PlatformInputKind::ScrollWheel:
             DispatchScrollWheel(win, input->scrollWheel);
@@ -4545,6 +4599,18 @@ PlatformInput InputPinch(float x, float y, float delta, Modifiers modifiers,
     in.pinch.delta = delta;
     in.pinch.modifiers = modifiers;
     in.pinch.phase = phase;
+    return in;
+}
+
+PlatformInput InputMousePressure(float x, float y, float pressure,
+                                 PressureStage stage, Modifiers modifiers) {
+    PlatformInput in = {};
+    in.kind = PlatformInputKind::MousePressure;
+    in.mousePressure.x = x;
+    in.mousePressure.y = y;
+    in.mousePressure.pressure = pressure;
+    in.mousePressure.stage = stage;
+    in.mousePressure.modifiers = modifiers;
     return in;
 }
 
@@ -5921,8 +5987,344 @@ void WindowRequestAnimationFrame(Window* win) {
     PlatSetTimer(win, WindowTimerMs(win));
 }
 
+// ─── springs ─────────────────────────────────────────────────────────────
+
+const char* SpringErrorMessage(SpringError e) {
+    switch (e) {
+        case SpringError::InvalidDamping:
+            return "spring damping must be finite and non-negative";
+        case SpringError::InvalidEpsilon:
+            return "spring epsilon must be finite and greater than zero";
+    }
+    return "";
+}
+
+SpringResult Spring::TryWithDamping(float ratio) const {
+    SpringResult r;
+    if (!(ratio - ratio == 0.f) || ratio < 0.f) {
+        r.error = SpringError::InvalidDamping;
+        return r;
+    }
+    r.ok = true;
+    r.value = *this;
+    r.value.damping = ratio;
+    return r;
+}
+
+Spring Spring::WithDamping(float ratio) const {
+    // Rust panics here; there are no exceptions in this tree, so an invalid
+    // ratio leaves the spring as it was rather than taking the process down.
+    // TryWithDamping is the checked form for a value that is not a constant.
+    SpringResult r = TryWithDamping(ratio);
+    return r.ok ? r.value : *this;
+}
+
+SpringResult Spring::TryWithEpsilon(float eps) const {
+    SpringResult r;
+    if (!(eps - eps == 0.f) || eps <= 0.f) {
+        r.error = SpringError::InvalidEpsilon;
+        return r;
+    }
+    r.ok = true;
+    r.value = *this;
+    r.value.epsilon = eps;
+    return r;
+}
+
+Spring Spring::WithEpsilon(float eps) const {
+    SpringResult r = TryWithEpsilon(eps);
+    return r.ok ? r.value : *this;
+}
+
+// The damped harmonic oscillator, stepped exactly rather than integrated: at
+// these frame times an Euler step visibly changes the motion with the frame
+// rate, and the closed form does not. Mass is 1, so the stiffness is w0 * w0
+// and the damping coefficient 2 * zeta * w0.
+//
+// x is the displacement from the target, v the velocity. Each case is the
+// standard solution of x'' + 2*zeta*w0*x' + w0^2*x = 0 for the initial
+// conditions (x, v).
+static void SpringStepExact(float w0, float zeta, float dt, float* x,
+                            float* v) {
+    float x0 = *x;
+    float v0 = *v;
+    if (dt <= 0 || w0 <= 0) {
+        return;
+    }
+    if (zeta < 1.f - 1e-4f) {
+        // Underdamped: it passes the target and comes back.
+        float wd = w0 * sqrtf(1.f - zeta * zeta);
+        float e = expf(-zeta * w0 * dt);
+        float c1 = x0;
+        float c2 = (v0 + zeta * w0 * x0) / wd;
+        float cosd = cosf(wd * dt);
+        float sind = sinf(wd * dt);
+        *x = e * (c1 * cosd + c2 * sind);
+        *v = e * ((c2 * wd - zeta * w0 * c1) * cosd -
+                  (c1 * wd + zeta * w0 * c2) * sind);
+        return;
+    }
+    if (zeta > 1.f + 1e-4f) {
+        // Overdamped: two real rates, and it crawls in on the slower one.
+        float r = w0 * sqrtf(zeta * zeta - 1.f);
+        float r1 = -zeta * w0 + r;
+        float r2 = -zeta * w0 - r;
+        float c2 = (v0 - r1 * x0) / (r2 - r1);
+        float c1 = x0 - c2;
+        float e1 = expf(r1 * dt);
+        float e2 = expf(r2 * dt);
+        *x = c1 * e1 + c2 * e2;
+        *v = c1 * r1 * e1 + c2 * r2 * e2;
+        return;
+    }
+    // Critically damped, which is the default: the fastest approach that
+    // never passes the target.
+    float e = expf(-w0 * dt);
+    float c = v0 + w0 * x0;
+    *x = (x0 + c * dt) * e;
+    *v = (v0 - c * w0 * dt) * e;
+}
+
+SpringStep SpringAdvance(SpringState* st, float target, const Spring& s,
+                         double now, bool reduced) {
+    SpringStep out;
+    out.value = target;
+    if (!st->init) {
+        st->init = true;
+        st->position = target;
+        st->velocity = 0;
+        st->target = target;
+        st->updatedAt = now;
+        return out;
+    }
+    // The common case by far: a spring nothing is moving. It has no state to
+    // advance and no frame to ask for.
+    if (st->position == target && st->velocity == 0) {
+        st->target = target;
+        st->updatedAt = now;
+        return out;
+    }
+    if (reduced || !s.travel || s.responseMs <= 0) {
+        st->position = target;
+        st->velocity = 0;
+        st->target = target;
+        st->updatedAt = now;
+        return out;
+    }
+    // Over the frame that just elapsed, which the *previous* target governed,
+    // before adopting the new one for the frame to come. That is what carries
+    // the velocity through a reversal.
+    float dt = (float)(now - st->updatedAt);
+    if (dt < 0) {
+        dt = 0;
+    }
+    // A tab out and back is not a frame's worth of motion to catch up on.
+    // No cap on the step: the closed form is stable for any dt, and after a
+    // stall (a tab out, a paused debugger) upstream advances straight to where
+    // the spring belongs instead of crawling there at 0.1 s a frame.
+    float w0 = 6.2831853f / (s.responseMs / 1000.f);
+    float x = st->position - st->target;
+    float v = st->velocity;
+    SpringStepExact(w0, s.damping, dt, &x, &v);
+    float position = st->target + x;
+    st->target = target;
+    st->updatedAt = now;
+    // Settled: within epsilon of the target, and slow enough that what is
+    // left to travel is inside it too. Upstream compares the velocity with
+    // epsilon * natural frequency (spring.rs is_settled), which in this
+    // parameterisation is epsilon * w0; dividing by the period instead is
+    // 2*pi stricter and keeps the spring asking for frames long after it has
+    // visibly stopped.
+    float rest = position - target;
+    float restAbs = rest < 0 ? -rest : rest;
+    float speed = v < 0 ? -v : v;
+    if (restAbs <= s.epsilon && speed <= s.epsilon * w0) {
+        st->position = target;
+        st->velocity = 0;
+        out.value = target;
+        return out;
+    }
+    st->position = position;
+    st->velocity = v;
+    out.value = position;
+    out.running = true;
+    return out;
+}
+// ─── spring config and animation ─────────────────────────────────────────
+
+void SpringConfig::Canonical(float* omega0, float* zeta) const {
+    float k = stiffness > 0 ? stiffness : 0;
+    float m = mass > 0 ? mass : 1;
+    float w0 = sqrtf(k / m);
+    if (omega0) {
+        *omega0 = w0;
+    }
+    if (zeta) {
+        float denom = 2.f * sqrtf(k * m);
+        *zeta = denom > 0 ? damping / denom : 0.f;
+    }
+}
+
+Spring SpringFromConfig(const SpringConfig& c) {
+    Spring s;
+    float w0 = 0;
+    float zeta = 0;
+    c.Canonical(&w0, &zeta);
+    // A spring has no end to schedule: its response time is one full undamped
+    // oscillation, and the ratio is what `canonical()` reports.
+    s.responseMs = w0 > 0 ? 1000.f * 6.2831853f / w0 : 0.f;
+    s.damping = zeta > 0 ? zeta : 0.f;
+    return s;
+}
+
+El* WithSpring(Ctx* cx, El* el, Str id, const SpringAnimation& animation,
+               WithSpringFn apply, void* user) {
+    if (!el || !apply) {
+        return el;
+    }
+    // A typed slot, like Rust's with_element_state: a spring and an
+    // animation that happen to share a local id must not read each other's
+    // memory.
+    uint32_t key = KeyedKey(KeyedName(cx, id),
+                            HashClickId(StrL("gpui::WithSpring")));
+    SpringState* st = KeyedState<SpringState>(cx, key);
+    if (!st) {
+        apply(user, el, animation.target);
+        return el;
+    }
+    Spring spring = SpringFromConfig(animation.config).WithEpsilon(
+        animation.epsilon);
+    double now = cx->win && cx->win->frameNow > 0 ? cx->win->frameNow
+                                                  : TimeNow();
+    SpringStep step = SpringAdvance(st, animation.target, spring, now,
+                                     PlatReduceMotion());
+    apply(user, el, step.value);
+    if (step.running) {
+        WindowRequestAnimationFrame(cx->win);
+    }
+    return el;
+}
 float WindowRemSize(const Window* win) {
     return win && win->remSize > 0 ? win->remSize : 16.f;
+}
+
+// ─── animation ───────────────────────────────────────────────────────────
+
+float EaseLinear(float t) {
+    return ClampF(t, 0.f, 1.f);
+}
+
+float EaseQuadratic(float t) {
+    return t * t;
+}
+
+float EaseInOutQuad(float t) {
+    if (t < 0.5f) {
+        return 2.f * t * t;
+    }
+    float x = -2.f * t + 2.f;
+    return 1.f - x * x / 2.f;
+}
+
+float EaseOutQuint(float t) {
+    float u = 1.f - t;
+    return 1.f - u * u * u * u * u;
+}
+
+float EaseBounce(EaseFn e, float t) {
+    if (!e) {
+        e = EaseLinear;
+    }
+    return t < 0.5f ? e(t * 2.f) : e((1.f - t) * 2.f);
+}
+
+float EaseBounceInOut(float t) {
+    return EaseBounce(EaseInOutQuad, t);
+}
+
+Animation Animation::New(float durationMs) {
+    Animation a;
+    a.durationMs = durationMs;
+    return a;
+}
+
+Animation Animation::WithEasing(EaseFn ease) const {
+    Animation a = *this;
+    a.easing = ease;
+    return a;
+}
+
+Animation Animation::Repeat(int extra, bool alternateThis) const {
+    Animation a = *this;
+    a.repeat = extra;
+    a.alternate = alternateThis;
+    return a;
+}
+
+// One element's animation as it nears its end: when it started, and the
+// policy it was given then. Keyed state by id, so a rebuilt element picks the
+// animation up rather than restarting it.
+struct AnimState {
+    bool init = false;
+    double startedAt = 0;
+    float durationMs = 0;
+    int repeat = 0;
+    bool alternate = false;
+};
+
+El* WithAnimation(Ctx* cx, El* el, Str id, const Animation& animation,
+                  WithAnimationFn apply, void* user) {
+    if (!el || !apply || animation.durationMs <= 0) {
+        if (el && apply) {
+            apply(user, el, 1.f);
+        }
+        return el;
+    }
+    uint32_t key = HashClickId(id);
+    AnimState* st = KeyedState<AnimState>(cx, key);
+    if (!st) {
+        apply(user, el, 1.f);
+        return el;
+    }
+    // The frame's own instant, which WindowDrawFrame stamps before it renders;
+    // the first call starts the animation there.
+    double now = cx->win && cx->win->frameNow > 0 ? cx->win->frameNow
+                                                  : TimeNow();
+    if (!st->init) {
+        st->init = true;
+        st->startedAt = now;
+        st->durationMs = animation.durationMs;
+        st->repeat = animation.repeat;
+        st->alternate = animation.alternate;
+    }
+    float elapsedMs = (float)((now - st->startedAt) * 1000.0);
+    float passes = st->durationMs > 0 ? elapsedMs / st->durationMs : 1.f;
+    if (passes < 0) {
+        passes = 0;
+    }
+    float progress;
+    if (st->repeat < 0) {
+        // Forever: the pass wraps, and every second one runs backwards when
+        // the animation alternates.
+        int pass = (int)passes;
+        progress = passes - (float)pass;
+        if (st->alternate && (pass & 1)) {
+            progress = 1.f - progress;
+        }
+        WindowRequestAnimationFrame(cx->win);
+    } else if (passes >= (float)(st->repeat + 1)) {
+        progress = 1.f;
+    } else {
+        int pass = (int)passes;
+        progress = passes - (float)pass;
+        if (st->alternate && (pass & 1)) {
+            progress = 1.f - progress;
+        }
+        WindowRequestAnimationFrame(cx->win);
+    }
+    float delta = animation.easing ? animation.easing(progress) : progress;
+    apply(user, el, delta);
+    return el;
 }
 
 void WindowSetRemSize(Window* win, float size) {

@@ -1130,6 +1130,24 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
     gpui::WindowDispatchInput(win, &in);
 }
 
+// The one platform that reports MousePressure. A Force Touch trackpad sends
+// pressureChangeWithEvent: as the press deepens; NSEvent's stage is 0, 1 or 2
+// and its pressure is 0..1, which is gpui's PressureStage::Zero / Normal /
+// Force and MousePressureEvent::pressure. Upstream's macOS window registers
+// the same selector and maps the same two values (`events.rs`).
+- (void)pressureChangeWithEvent:(NSEvent*)event {
+    NSPoint p = [self gpuiPoint:event];
+    NSInteger stage = [event stage];
+    gpui::PressureStage pressureStage = stage == 1 ? gpui::PressureStage::Normal
+                                        : stage == 2
+                                            ? gpui::PressureStage::Force
+                                            : gpui::PressureStage::Zero;
+    gpui::PlatformInput in = gpui::InputMousePressure(
+        (float)p.x, (float)p.y, (float)[event pressure], pressureStage,
+        gpui::ModsOf(event));
+    gpui::WindowDispatchInput(win, &in);
+}
+
 - (void)mouseDown:(NSEvent*)event {
     NSPoint p = [self gpuiPoint:event];
     float x = (float)p.x;
@@ -2308,6 +2326,19 @@ ScreenBounds WindowFrameForContent(Window* nearby, const WinOpts& opts,
     return {content.x - dw / 2, content.y - dh, content.w + dw, content.h + dh};
 }
 
+// cx.displays(): the screens in AppKit's own order, in the same screen units
+// WindowFrameBounds takes. FromMac does the bottom-left to top-left turn.
+int AppDisplayCount(App*) {
+    return (int)[[NSScreen screens] count];
+}
+
+ScreenBounds AppDisplayBoundsAt(App*, int ix) {
+    NSArray* screens = [NSScreen screens];
+    if (ix < 0 || ix >= (int)[screens count]) {
+        return {};
+    }
+    return FromMac([[screens objectAtIndex:(NSUInteger)ix] frame]);
+}
 ScreenBounds WindowDisplayBounds(Window* win) {
     NSScreen* screen = ScreenOf(win);
     return screen ? FromMac(screen.frame) : ScreenBounds{};
@@ -2549,7 +2580,7 @@ void AppWindowSetClickThrough(Window* win, bool on) {
 }
 
 void AppDrag(Window* win) {
-    if (!win || !win->plat) {
+    if (!win || !win->plat || !win->opts.movable) {
         return;
     }
     NSEvent* ev = [NSApp currentEvent];
@@ -2558,6 +2589,23 @@ void AppDrag(Window* win) {
     }
 }
 
+void WindowResize(Window* win, float w, float h) {
+    if (!win || !win->plat || w <= 0 || h <= 0) {
+        return;
+    }
+    [win->plat->window setContentSize:NSMakeSize(w, h)];
+}
+
+void AppHide(App* app) {
+    (void)app;
+    [NSApp hide:nil];
+}
+
+void AppUnhide(App* app) {
+    (void)app;
+    [NSApp unhide:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+}
 void AppSetTitle(Window* win, Str title) {
     if (!win || !win->plat || !title.s) {
         return;
@@ -4301,6 +4349,10 @@ Window* WindowOpen(App* app, Str title, int dipW, int dipH, WinOpts opts) {
             // Set after init, the way it is accepted on an NSWindow.
             [window setStyleMask:(style & ~NSWindowStyleMaskMiniaturizable) |
                                  NSWindowStyleMaskUtilityWindow];
+        }
+        if (!opts.movable) {
+            // is_movable: AppKit keeps the caption but refuses to drag it.
+            [window setMovable:NO];
         }
         if (frameless) {
             [window setHasShadow:YES];

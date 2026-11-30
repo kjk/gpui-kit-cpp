@@ -28,20 +28,8 @@ namespace gpui {
 // Rust's `Result<T, E>` for the checked builders below: `Keyframes::try_new`,
 // `Easing::steps`, `Discrete::switch_at`, `Spring::try_with_damping`. There
 // are no exceptions here, so the pair travels together and the caller asks.
-template <typename T, typename E>
-struct MotionResult {
-    bool ok = false;
-    T value = {};
-    E error = {};
-
-    bool IsOk() const { return ok; }
-    bool IsErr() const { return !ok; }
-    // `.unwrap()` / `.expect(..)`: the value, which a static configuration
-    // has already been checked to hold.
-    const T& Unwrap() const { return value; }
-    // `.unwrap_err()`.
-    E UnwrapErr() const { return error; }
-};
+// MotionResult lives in gpui.h: it is the port's `Result<T, E>` for the
+// checked builders, and gpui's spring needs it first.
 
 // ─── motion/easing.rs ─────────────────────────────────────────────────────
 
@@ -286,7 +274,7 @@ struct Stagger {
 // ─── motion.rs ────────────────────────────────────────────────────────────
 
 // Matches GPUI's own default spring settling tolerance.
-constexpr float kDefaultSpringEpsilon = 0.001f;
+// kDefaultSpringEpsilon lives in gpui.h with the Spring it belongs to.
 
 // A presentation-neutral bundle for coordinated paint transforms.
 struct MotionTransform {
@@ -826,85 +814,11 @@ void MotionSeed(Ctx* cx, uint32_t key, T from) {
 // indicator chasing the pointer, a dock being dragged — and transition where
 // a target is set once and runs to its end.
 
-// Invalid physical or settling parameters for a Spring.
-enum class SpringError : uint8_t {
-    InvalidDamping,
-    InvalidEpsilon,
-};
-
-// `impl Display for SpringError`.
-const char* SpringErrorMessage(SpringError e);
-
-struct Spring;
-using SpringResult = MotionResult<Spring, SpringError>;
-
-struct Spring {
-    // The period one full undamped oscillation would take, which is the scale
-    // the motion is felt at rather than the moment it stops. A spring has no
-    // end to schedule: it settles once it is within `epsilon` of its target.
-    // Zero adopts the target on the spot, as a zero duration does.
-    float responseMs = 0;
-    // The damping ratio. 1 is critical — it never passes its target — below
-    // that it overshoots and comes back, above it crawls in. A value bounded
-    // by the geometry around it (a thumb inside a track) keeps 1.
-    float damping = 1.f;
-    // How close counts as arrived, in the target's own units. The default
-    // suits a 0..1 value; a spring over pixels settles perceptibly sooner
-    // with a coarser one, and stops asking for frames it has nothing to draw
-    // with.
-    float epsilon = kDefaultSpringEpsilon;
-    // Whether the spring travels at all. A value the pointer is already
-    // moving — a panel being dragged by its handle — must not lag behind it,
-    // so travel is off for as long as the drag lasts; the state stays pinned
-    // to the target meanwhile, so travel resumes from where the drag left it
-    // rather than from where the spring had got to before it started.
-    bool travel = true;
-
-    static Spring New(float responseMs) {
-        Spring s;
-        s.responseMs = responseMs;
-        return s;
-    }
-    // Spring::with_damping. Rust panics on a negative or non-finite ratio;
-    // there is no panic here, so an invalid one leaves the spring as it was.
-    // Use TryWithDamping when the value is not a trusted constant.
-    Spring WithDamping(float ratio) const;
-    SpringResult TryWithDamping(float ratio) const;
-    Spring WithTravel(bool v) const {
-        Spring s = *this;
-        s.travel = v;
-        return s;
-    }
-    // Spring::with_epsilon, on the same terms as WithDamping.
-    Spring WithEpsilon(float eps) const;
-    SpringResult TryWithEpsilon(float eps) const;
-    float Epsilon() const { return epsilon; }
-};
-
-inline Spring SpringNew(float responseMs) {
-    return Spring::New(responseMs);
-}
-
-// Where a sprung value is and how fast it is going. `target` is what it was
-// travelling to over the frame that just elapsed; a new one is adopted for
-// the frame to come, keeping both.
-struct SpringState {
-    float position = 0;
-    float velocity = 0;
-    float target = 0;
-    double updatedAt = 0;
-    bool init = false;
-};
-
-struct SpringStep {
-    float value = 0;
-    bool running = false;
-};
-
-// The whole rule with the state and the clock passed in, which is what makes
-// it testable without a window.
-SpringStep SpringAdvance(SpringState* st, float target, const Spring& s,
-                         double now, bool reduced);
+// Spring / SpringState / SpringStep / SpringAdvance / SpringResult live in
+// gpui.h: they are gpui's (SpringConfig, SpringState, SpringTarget), and
+// crates/base/src/motion.rs only builds its `spring` policy on them. What
+// stays here is that policy: the window-keyed slot, the frame request and
+// the reduced-motion check, in `SpringValue` and `SpringSeed`.
 
 // motion::spring: the value to draw now, on its way to `target`.
 float SpringValue(Ctx* cx, uint32_t key, float target, const Spring& s);

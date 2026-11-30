@@ -213,6 +213,30 @@ Background BackgroundOpacity(Background b, float factor) {
     return b;
 }
 
+Background BackgroundPatternSlash(Rgba color, float width, float interval) {
+    Background b;
+    b.color = color;
+    b.pattern = true;
+    // Rust's packing, to the number: `(width * 255) * 0xFFFF + interval * 255`,
+    // kept in the float a gradient would use for its angle. The f32 holds it
+    // for the sizes a pattern is drawn at, which is what the Rust one assumes.
+    b.angle = (float)((uint32_t)(width * 255.f) * 0xFFFFu +
+                      (uint32_t)(interval * 255.f));
+    return b;
+}
+
+// pattern_slash's two numbers, out of the packed float.
+static void PatternSlashSize(const Background& bg, float* width,
+                             float* interval) {
+    float packed = bg.angle;
+    float widthScaled = packed > 0 ? floorf(packed / 65535.f) : 0.f;
+    *width = widthScaled / 255.f;
+    *interval = (packed - widthScaled * 65535.f) / 255.f;
+    if (*interval < 0) {
+        *interval = 0;
+    }
+}
+
 // Hsla::alpha(a.min(max)): a ceiling, not a scale.
 static Rgba CapAlpha(Rgba c, float max) {
     uint8_t cap = ToByte(max);
@@ -511,6 +535,55 @@ El* IconEl(Arena* a, IconName name, float size) {
     return e;
 }
 
+// gpui's `svg(path)`: an SVG from the asset source, drawn at the box layout
+// gives it. It is the same element an Icon is — the painter resolves the path
+// the same way, so an application's own `.svg` and a compiled icon share the
+// bytecode cache — with no compiled name behind it.
+El* SvgEl(Arena* a, Str path, float size) {
+    El* e = NewEl(a, ElKind::Icon);
+    e->icon = IconName::None;
+    e->iconPath = path;
+    e->style.flexShrink = 0;
+    e->style.width = size;
+    e->style.height = size;
+    return e;
+}
+
+// gpui's `svg(path)` at the size the caller asks for through its own style:
+// the box it lands in is the box it is drawn in.
+// gpui's svg().data(&[u8]): the source in hand. The painter already takes it
+// through iconSvg (Icon::data), so this is the same element with that set and
+// no path to resolve.
+El* SvgElData(Arena* a, Str xml, float size) {
+    El* e = SvgEl(a, Str{}, size);
+    e->iconSvg = xml;
+    return e;
+}
+
+El* SvgElData(Arena* a, Str xml) {
+    El* e = SvgEl(a, Str{});
+    e->iconSvg = xml;
+    return e;
+}
+El* SvgElExternal(Arena* a, Str path, float size) {
+    El* e = SvgEl(a, path, size);
+    e->icon = IconName::ExternalPath;
+    return e;
+}
+
+El* SvgElExternal(Arena* a, Str path) {
+    El* e = SvgEl(a, path);
+    e->icon = IconName::ExternalPath;
+    return e;
+}
+El* SvgEl(Arena* a, Str path) {
+    El* e = NewEl(a, ElKind::Icon);
+    e->icon = IconName::None;
+    e->iconPath = path;
+    e->style.flexShrink = 0;
+    return e;
+}
+
 // Private, the way IconResolver is: the public surface is the setter and
 // the lookup. One hook per App, replaced wholesale by the next set.
 struct IconPathHook {
@@ -713,6 +786,86 @@ El* El::FlexColReverse() {
 El* El::FlexWrap() {
     style.display = Display::Flex;
     style.flexWrap = true;
+    return this;
+}
+El* El::Grid() {
+    style.display = Display::Grid;
+    return this;
+}
+El* El::GridCols(uint16_t cols) {
+    style.gridColumns = {cols, GridTemplateMinSize::Zero};
+    return this;
+}
+El* El::GridColsMinContent(uint16_t cols) {
+    style.gridColumns = {cols, GridTemplateMinSize::MinContent};
+    return this;
+}
+El* El::GridColsMaxContent(uint16_t cols) {
+    style.gridColumns = {cols, GridTemplateMinSize::MaxContent};
+    return this;
+}
+El* El::GridRows(uint16_t rows) {
+    style.gridRows = {rows, GridTemplateMinSize::Zero};
+    return this;
+}
+El* El::GridRowsMinContent(uint16_t rows) {
+    style.gridRows = {rows, GridTemplateMinSize::MinContent};
+    return this;
+}
+El* El::GridRowsMaxContent(uint16_t rows) {
+    style.gridRows = {rows, GridTemplateMinSize::MaxContent};
+    return this;
+}
+El* El::ColStart(int16_t line) {
+    style.gridColumnStart = GridLine::Line(line);
+    return this;
+}
+El* El::ColStartAuto() {
+    style.gridColumnStart = GridLine::Auto();
+    return this;
+}
+El* El::ColEnd(int16_t line) {
+    style.gridColumnEnd = GridLine::Line(line);
+    return this;
+}
+El* El::ColEndAuto() {
+    style.gridColumnEnd = GridLine::Auto();
+    return this;
+}
+El* El::RowStart(int16_t line) {
+    style.gridRowStart = GridLine::Line(line);
+    return this;
+}
+El* El::RowStartAuto() {
+    style.gridRowStart = GridLine::Auto();
+    return this;
+}
+El* El::RowEnd(int16_t line) {
+    style.gridRowEnd = GridLine::Line(line);
+    return this;
+}
+El* El::RowEndAuto() {
+    style.gridRowEnd = GridLine::Auto();
+    return this;
+}
+El* El::ColSpan(uint16_t span) {
+    style.gridColumnStart = GridLine::Span(span);
+    style.gridColumnEnd = GridLine::Span(span);
+    return this;
+}
+El* El::ColSpanFull() {
+    style.gridColumnStart = GridLine::Line(1);
+    style.gridColumnEnd = GridLine::Line(-1);
+    return this;
+}
+El* El::RowSpan(uint16_t span) {
+    style.gridRowStart = GridLine::Span(span);
+    style.gridRowEnd = GridLine::Span(span);
+    return this;
+}
+El* El::RowSpanFull() {
+    style.gridRowStart = GridLine::Line(1);
+    style.gridRowEnd = GridLine::Line(-1);
     return this;
 }
 El* El::Grow(float g) {
@@ -959,6 +1112,54 @@ El* El::JustifyAround() {
     style.justify = Justify::SpaceAround;
     return this;
 }
+// ─── align_content ────────────────────────────────────────────────────────
+//
+// Rust's content_* helpers. `alignContent` stores 0 for the layout mode's
+// default and 1 + the taffy keyword otherwise, which is what the translation
+// to taffy reads.
+
+El* El::ContentNormal() {
+    style.alignContent = 0;
+    return this;
+}
+
+El* El::ContentStart() {
+    // Upstream's content_start() is AlignContent::FlexStart, not Start: taffy
+    // packs `Start` at the far end when the line layout is reversed.
+    style.alignContent = 1 + (uint8_t)taffy::AlignContentKeyword::FlexStart;
+    return this;
+}
+
+El* El::ContentEnd() {
+    style.alignContent = 1 + (uint8_t)taffy::AlignContentKeyword::FlexEnd;
+    return this;
+}
+
+El* El::ContentCenter() {
+    style.alignContent = 1 + (uint8_t)taffy::AlignContentKeyword::Center;
+    return this;
+}
+
+El* El::ContentStretch() {
+    style.alignContent = 1 + (uint8_t)taffy::AlignContentKeyword::Stretch;
+    return this;
+}
+
+El* El::ContentBetween() {
+    style.alignContent =
+        1 + (uint8_t)taffy::AlignContentKeyword::SpaceBetween;
+    return this;
+}
+
+El* El::ContentAround() {
+    style.alignContent = 1 + (uint8_t)taffy::AlignContentKeyword::SpaceAround;
+    return this;
+}
+
+El* El::ContentEvenly() {
+    style.alignContent = 1 + (uint8_t)taffy::AlignContentKeyword::SpaceEvenly;
+    return this;
+}
 El* El::JustifyCenter() {
     style.display = Display::Flex;
     style.justify = Justify::Center;
@@ -1029,6 +1230,57 @@ El* El::Shadows(const BoxShadow* values, int count) {
     style.shadows = copy;
     style.shadowCount = count;
     return this;
+}
+
+// Tailwind's shadow scale, from gpui's Styled::shadow_2xs .. shadow_2xl.
+// Colour alpha is 5%, 10% and 25% as the scale gives it (13, 26 and 64 of
+// 255).
+static BoxShadow MakeShadow(float y, float blur, float spread, uint8_t alpha) {
+    BoxShadow s = {};
+    s.y = y;
+    s.blur = blur;
+    s.spread = spread;
+    s.color = Rgba8(0, 0, 0, alpha);
+    return s;
+}
+static BoxShadow MakeShadowXy(float x, float y, float blur, float spread,
+                              uint8_t alpha) {
+    BoxShadow s = MakeShadow(y, blur, spread, alpha);
+    s.x = x;
+    return s;
+}
+
+El* El::Shadow2xs() {
+    static const BoxShadow kShadows[] = {MakeShadow(1, 0, 0, 13)};
+    return Shadows(kShadows, 1);
+}
+El* El::ShadowXs() {
+    static const BoxShadow kShadows[] = {MakeShadowXy(0, 1, 2, 0, 13)};
+    return Shadows(kShadows, 1);
+}
+El* El::ShadowSm() {
+    static const BoxShadow kShadows[] = {MakeShadowXy(0, 1, 3, 0, 26),
+                                         MakeShadowXy(0, 1, 2, -1, 26)};
+    return Shadows(kShadows, 2);
+}
+El* El::ShadowMd() {
+    static const BoxShadow kShadows[] = {MakeShadowXy(0, 4, 6, -1, 26),
+                                         MakeShadowXy(0, 2, 4, -2, 26)};
+    return Shadows(kShadows, 2);
+}
+El* El::ShadowLg() {
+    static const BoxShadow kShadows[] = {MakeShadowXy(0, 10, 15, -3, 26),
+                                         MakeShadowXy(0, 4, 6, -4, 26)};
+    return Shadows(kShadows, 2);
+}
+El* El::ShadowXl() {
+    static const BoxShadow kShadows[] = {MakeShadowXy(0, 20, 25, -5, 26),
+                                         MakeShadowXy(0, 8, 10, -6, 26)};
+    return Shadows(kShadows, 2);
+}
+El* El::Shadow2xl() {
+    static const BoxShadow kShadows[] = {MakeShadowXy(0, 25, 50, -12, 64)};
+    return Shadows(kShadows, 1);
 }
 El* El::DashArray(float on, float off) {
     style.dashOn = on;
@@ -2015,6 +2267,11 @@ El* El::OnMouseUp(Listener l, DispatchPhase phase) {
     mouseUpPhase = phase;
     return this;
 }
+El* El::OnMousePressure(Listener l, DispatchPhase phase) {
+    onMousePressure = l;
+    mousePressurePhase = phase;
+    return this;
+}
 El* El::OnDragMove(Listener l) {
     onDragMove = l;
     return this;
@@ -2092,6 +2349,28 @@ El* El::Focus(const StateStyle& s) {
         StyleApplyFields(&states->focus, s.style, s.set);
         states->focusSet |= s.set;
     }
+    return this;
+}
+El* El::FocusVisible(const StateStyle& s) {
+    if (s.set) {
+        ElStyleStates* states = EnsureStyleStates();
+        StyleApplyFields(&states->focusVisible, s.style, s.set);
+        states->focusVisibleSet |= s.set;
+    }
+    return this;
+}
+El* El::FocusBorder(float width, Rgba c) {
+    ElStyleStates* states = EnsureStyleStates();
+    states->focus.border = width;
+    states->focus.borderColor = c;
+    states->focusSet |= StyleFieldBorder | StyleFieldBorderColor;
+    return this;
+}
+El* El::FocusVisibleBorder(float width, Rgba c) {
+    ElStyleStates* states = EnsureStyleStates();
+    states->focusVisible.border = width;
+    states->focusVisible.borderColor = c;
+    states->focusVisibleSet |= StyleFieldBorder | StyleFieldBorderColor;
     return this;
 }
 El* El::DragOver(Str dragKind, const StateStyle& s) {
@@ -2521,6 +2800,42 @@ El* El::Wrap() {
     style.wrap = true;
     return this;
 }
+El* El::WhitespaceNormal() {
+    style.wrap = true;
+    style.whiteSpaceSet = true;
+    return this;
+}
+El* El::WhitespaceNowrap() {
+    style.wrap = false;
+    style.whiteSpaceSet = true;
+    return this;
+}
+El* El::OverflowHidden() {
+    style.overflowX = Overflow::Hidden;
+    style.overflowY = Overflow::Hidden;
+    return this;
+}
+El* El::TextEllipsis() {
+    // text_ellipsis is text_overflow: Ellipsis, and this tree's ellipsis is
+    // the end-of-line one: the run is measured as one line and cut to fit.
+    style.wrap = false;
+    style.truncate = true;
+    style.whiteSpaceSet = true;
+    return this;
+}
+El* El::LineClampLines(int lines) {
+    // The clamp is a height: a line is this element's font size times its
+    // line height, and an element that named neither uses the 14 DIP fallback
+    // the text layout does and the default kLineHeight. Rust clamps the text,
+    // so the padding and border around it stay on top of those lines — the
+    // box is as tall as the lines plus the chrome that frames them.
+    float font = style.fontSize > 0 ? style.fontSize : 14.f;
+    float mult = style.lineHeight > 0 ? style.lineHeight : kLineHeight;
+    float linesHeight = lines > 0 ? (float)lines * font * mult : 0.f;
+    float bt = style.border > style.borderT ? style.border : style.borderT;
+    float bb = style.border > style.borderB ? style.border : style.borderB;
+    return LineClamp(linesHeight + style.pad.top + style.pad.bottom + bt + bb);
+}
 El* El::Dashed() {
     style.borderDashed = true;
     return this;
@@ -2565,8 +2880,11 @@ El* El::AnchorCenterX() {
     return this;
 }
 
-El* El::AnchorCorner(Anchor anchor, float margin, float offset) {
-    style.absolute = true;
+El* El::AnchorMargin(float v) {
+    style.anchorMargin = v > 0 ? v : 0;
+    return this;
+}
+El* El::AnchorCorner(Anchor anchor, float margin, float offset) {    style.absolute = true;
     style.fixed = true;
     style.anchorCorner = true;
     style.anchor = anchor;
@@ -2754,6 +3072,10 @@ El* El::TabIndex(int v) {
 }
 El* El::TabStop(bool v) {
     style.tabStop = v;
+    return this;
+}
+El* El::TabGroup(bool v) {
+    style.tabGroup = v;
     return this;
 }
 El* El::FocusRing(bool v) {
@@ -4059,6 +4381,19 @@ struct LayoutNode {
     // that is not a measured leaf.
     uint64_t measKey = 0;
     uint8_t kind = 0;
+    // The grid template this node's taffy style holds, by value. taffy keeps
+    // the tracks as a Slice, and the style lives in the node for as long as
+    // the node does — longer than the frame the element was built in — so the
+    // one track and the repeat() that names it sit here rather than in the
+    // frame arena. `gridColumnsBuilt` is what the storage holds, so a changed
+    // template can be told apart from an unchanged one without reading the
+    // style's own slices (which point at the storage we would overwrite).
+    GridTemplate gridColumnsBuilt;
+    GridTemplate gridRowsBuilt;
+    taffy::TrackSizingFunction gridColumnTrack;
+    taffy::GridTemplateComponent gridColumnComponent;
+    taffy::TrackSizingFunction gridRowTrack;
+    taffy::GridTemplateComponent gridRowComponent;
     // Every distinct question answered since the node was last dirtied:
     // whatever taffy cached for it, and for the nodes above it, was built
     // from these answers and no others. When the content changes, the new
@@ -4354,8 +4689,47 @@ static taffy::AlignContent ToTaffyJustify(Justify j) {
     }
 }
 
+// styled.rs's GridTemplate as taffy's repeat(): one track sizing function,
+// repeated. `track` and `component` are the caller's storage — the Slices in
+// the component point at the track — and must outlive the style.
+static void GridTemplateToTaffy(const GridTemplate& tpl,
+                                taffy::TrackSizingFunction* track,
+                                taffy::GridTemplateComponent* component) {
+    switch (tpl.minSize) {
+        case GridTemplateMinSize::MinContent:
+            // repeat(<n>, minmax(min-content, 1fr)).
+            *track = taffy::TrackSizingFunction::MinMax(
+                taffy::MinTrackSizingFunction::MinContent(),
+                taffy::MaxTrackSizingFunction::Fr(1));
+            break;
+        case GridTemplateMinSize::MaxContent:
+            // repeat(<n>, minmax(0, max-content)).
+            *track = taffy::TrackSizingFunction::MinMax(
+                taffy::MinTrackSizingFunction::Length(0),
+                taffy::MaxTrackSizingFunction::MaxContent());
+            break;
+        default:
+            // repeat(<n>, minmax(0, 1fr)): grid-cols-<n>.
+            *track = taffy::TrackSizingFunction::MinMax(
+                taffy::MinTrackSizingFunction::Length(0),
+                taffy::MaxTrackSizingFunction::Fr(1));
+            break;
+    }
+    taffy::GridTemplateRepetition rep;
+    rep.count = taffy::RepetitionCount::Exactly(tpl.repeat);
+    rep.tracks = taffy::Slice<taffy::TrackSizingFunction>{track, 1};
+    *component = taffy::GridTemplateComponent::Repeat(rep);
+}
+
 // Rust's `Style::to_taffy`, for the subset of CSS this tree's Style carries.
-static taffy::Style ToTaffyStyle(const El* e) {
+// `rec` is the node the style is about to live in: a grid template's tracks
+// are kept there, because taffy keeps them as a Slice and the style outlives
+// the frame the element was built in. `gridChanged` says the template is not
+// the one that node's style already held, so the caller has to restyle even
+// though the two styles now compare equal — they share the storage that was
+// just overwritten.
+static taffy::Style ToTaffyStyle(const El* e, LayoutNode* rec,
+                                 bool* gridChanged) {
     const Style& s = e->style;
     taffy::Style t;
     switch (s.display) {
@@ -4386,13 +4760,52 @@ static taffy::Style ToTaffyStyle(const El* e) {
     }
     t.justifyContent = ToTaffyJustify(s.justify);
     t.overflow = {ToTaffyOverflow(s.overflowX), ToTaffyOverflow(s.overflowY)};
-    // col_span_full and its kin: grid lines 1 and -1, or auto.
-    auto line = [](bool set, int16_t index) {
-        return set ? taffy::GridPlacement::FromLineIndex(index)
-                   : taffy::GridPlacement::Auto();
+    // grid_location: the column's and the row's ends, each auto, a line or a
+    // span. styled.rs's `to_grid_line` maps the two ends on their own.
+    auto line = [](GridLine l) {
+        switch (l.GetKind()) {
+            case GridLine::Kind::Line:
+                return taffy::GridPlacement::FromLineIndex(l.LineIndex());
+            case GridLine::Kind::Span:
+                return taffy::GridPlacement::FromSpan(l.SpanCount());
+            default:
+                return taffy::GridPlacement::Auto();
+        }
     };
-    t.gridColumn = {line(s.gridColStartLine, 1), line(s.gridColEndLine, -1)};
-    t.gridRow = {line(s.gridRowStartLine, 1), line(s.gridRowEndLine, -1)};
+    t.gridColumn = {line(s.gridColumnStart), line(s.gridColumnEnd)};
+    t.gridRow = {line(s.gridRowStart), line(s.gridRowEnd)};
+    // grid-template-columns / grid-template-rows: styled.rs's GridTemplate is
+    // always `repeat(<n>, minmax(<min>, <max>))`, so one track and one repeat
+    // describe a whole axis. The Slices point into `rec`, whose storage is
+    // only rewritten when the template really changed.
+    if (rec) {
+        if (s.gridColumns.repeat > 0) {
+            if (!(rec->gridColumnsBuilt == s.gridColumns)) {
+                GridTemplateToTaffy(s.gridColumns, &rec->gridColumnTrack,
+                                    &rec->gridColumnComponent);
+                rec->gridColumnsBuilt = s.gridColumns;
+                *gridChanged = true;
+            }
+            t.gridTemplateColumns = taffy::Slice<taffy::GridTemplateComponent>{
+                &rec->gridColumnComponent, 1};
+        } else if (rec->gridColumnsBuilt.repeat > 0) {
+            rec->gridColumnsBuilt = {};
+            *gridChanged = true;
+        }
+        if (s.gridRows.repeat > 0) {
+            if (!(rec->gridRowsBuilt == s.gridRows)) {
+                GridTemplateToTaffy(s.gridRows, &rec->gridRowTrack,
+                                    &rec->gridRowComponent);
+                rec->gridRowsBuilt = s.gridRows;
+                *gridChanged = true;
+            }
+            t.gridTemplateRows = taffy::Slice<taffy::GridTemplateComponent>{
+                &rec->gridRowComponent, 1};
+        } else if (rec->gridRowsBuilt.repeat > 0) {
+            rec->gridRowsBuilt = {};
+            *gridChanged = true;
+        }
+    }
 
     t.size = {ToDim(s.width, s.widthFrac), ToDim(s.height, s.heightFrac)};
     if (s.aspect > 0) {
@@ -4936,6 +5349,15 @@ static void PrepareEl(PaintCtx* ctx, El* e, float inheritFont, Rgba inheritFg,
         e->style.focusId == ctx->focusId) {
         StyleApplyFields(&e->style, states->focus, states->focusSet);
     }
+    // :focus-visible — the same focus, held back to keyboard input. The
+    // window's flag is cleared by a press (WindowDispatchInput), so clicking a
+    // button shows the plain focus refinement and Tab shows this one.
+    if (states && states->focusVisibleSet && e->style.focusId && ctx &&
+        e->style.focusId == ctx->focusId && ctx->window &&
+        ctx->window->lastInputKeyboard) {
+        StyleApplyFields(&e->style, states->focusVisible,
+                         states->focusVisibleSet);
+    }
     if (states && states->dragOverSet && e->clickId && ctx &&
         e->clickId == ctx->dragOverId &&
         base::StrEq(ArenaStrGet(e->arena, states->dragOverKind),
@@ -5124,6 +5546,24 @@ static void PrepareEl(PaintCtx* ctx, El* e, float inheritFont, Rgba inheritFg,
             c->style.underlineSet = true;
         }
     }
+    // text_decoration_1() / line_through() are text style too, and a box
+    // around a string is where they are named: `div().line_through().child(..)`
+    // strikes the text below it. El::Underline() is the font's own rule rather
+    // than a script UnderlineStyle (underlineSet), so it carries no thickness
+    // or wave of its own; the child that takes it keeps painting it with the
+    // font, which is what it looked like on the element itself.
+    if (e->style.underline && !e->style.underlineSet) {
+        for (El* c = e->first; c; c = c->next) {
+            if (!c->style.underlineSet) c->style.underline = true;
+        }
+    }
+    // There is no "not struck" in Styled — text_decoration_none names the
+    // underline — so this one cascades outright.
+    if (e->style.strike) {
+        for (El* c = e->first; c; c = c->next) {
+            c->style.strike = true;
+        }
+    }
     // font_family names a face rather than the flag fontMono is, and
     // cascades the same way.
     if (e->style.fontFamily || e->style.fontFallbacks) {
@@ -5224,6 +5664,10 @@ static LayoutNode* LayoutNodeTake(LayoutCache* lc, El* e) {
     n->el = e;
     n->measKey = 0;
     n->kind = (uint8_t)e->kind;
+    // A recycled record starts with no template, so a grid style built on it
+    // writes its tracks and asks for the restyle a new node gets anyway.
+    n->gridColumnsBuilt = {};
+    n->gridRowsBuilt = {};
     LayoutMeasureLogReset(n);
     return n;
 }
@@ -5361,11 +5805,14 @@ static void LayoutShrink(LayoutSyncCtx* sc, El* e, taffy::NodeId prev,
 // A node and its subtree, made from nothing.
 static taffy::NodeId LayoutBuild(LayoutSyncCtx* sc, El* e, bool isRoot) {
     LayoutCache* lc = sc->lc;
-    taffy::Style ts = ToTaffyStyle(e);
+    // The record first: a grid template's tracks live in it, and the style
+    // about to be built points at them.
+    LayoutNode* rec = LayoutNodeTake(lc, e);
+    bool gridChanged = false;
+    taffy::Style ts = ToTaffyStyle(e, rec, &gridChanged);
     if (isRoot) {
         StretchRootStyle(&ts, sc->availW, sc->availH);
     }
-    LayoutNode* rec = LayoutNodeTake(lc, e);
     taffy::NodeId id = lc->tree.NewLeafWithContext(ts, rec);
     rec->measKey = LayoutMeasureKey(sc->ctx, e);
     e->layoutNode = id.raw;
@@ -5411,12 +5858,16 @@ static taffy::NodeId LayoutSync(LayoutSyncCtx* sc, El* e, taffy::NodeId prev,
     rec->el = e;
     e->layoutNode = prev.raw;
 
-    taffy::Style ts = ToTaffyStyle(e);
+    bool gridChanged = false;
+    taffy::Style ts = ToTaffyStyle(e, rec, &gridChanged);
     if (isRoot) {
         StretchRootStyle(&ts, sc->availW, sc->availH);
     }
     bool restyled = false;
-    if (!(ts == lc->tree.GetStyle(prev))) {
+    // A changed grid template was written into the node's own storage, so the
+    // style that node holds now compares equal to this one even though taffy
+    // has to lay it out again; `gridChanged` is that difference.
+    if (gridChanged || !(ts == lc->tree.GetStyle(prev))) {
         lc->tree.SetStyle(prev, ts);
         lc->stats.restyled++;
         restyled = true;
@@ -6308,6 +6759,62 @@ void LayoutEl(PaintCtx* ctx, El* e, float x, float y, float availW,
     gMeasureDepth -= scratch ? 1 : 0;
 }
 
+// elements/container_query.rs: the box's own size is its style's, and its
+// contents are built at prepaint from the size layout gave it, laid out
+// inside it and painted with it.
+struct ContainerQueryState {
+    ContainerQueryRender render = nullptr;
+    void* user = nullptr;
+    // The contents are built once per box per frame. The prepaint runs twice
+    // for one box — once from the frame's own layout, and once from the
+    // second layout below, which is what gives the contents their geometry —
+    // and only the first one builds.
+    bool built = false;
+    // The context the contents are built with: the view that rendered the
+    // element, so a listener inside them still resolves to it.
+    Ctx cx = {};
+};
+
+static void ContainerQueryPrePaint(PaintCtx* ctx, El* e, void* user) {
+    auto* st = (ContainerQueryState*)user;
+    if (!st || !st->render || st->built) {
+        return;
+    }
+    // A measure asks the box for its size before there are contents to lay
+    // out — which is the point of the element: they cannot influence it.
+    if (LayoutInScratchPass()) {
+        return;
+    }
+    st->built = true;
+    Ctx cx = st->cx;
+    El* child = st->render(st->user, &cx, Size{e->w, e->h});
+    if (!child) {
+        return;
+    }
+    e->Child(child);
+    IdsCollectChildren(e);
+    // Rust lays the contents out as a root at the box's size —
+    // `layout_as_root(bounds.size)` — and prepaints them at its origin. The
+    // frame's own layout ran before they existed, so this second layout is
+    // what gives them their boxes; the paint walk reaches them afterwards.
+    LayoutEl(ctx, e, e->x, e->y, e->w, e->h, e->laidFont, e->style.color);
+}
+
+El* ContainerQueryEl(Ctx* cx, ContainerQueryRender render, void* user) {
+    if (!cx || !cx->a) {
+        return nullptr;
+    }
+    // styled.rs's `container_query` starts from size_full.
+    El* e = Div(cx->a)->SizeFull();
+    auto* st = ArenaNew<ContainerQueryState>(cx->a);
+    st->render = render;
+    st->user = user;
+    st->cx = *cx;
+    e->prePaint = &ContainerQueryPrePaint;
+    e->customUser = st;
+    return e;
+}
+
 Size MeasureEl(PaintCtx* ctx, El* e, float inheritFont, Rgba inheritFg) {
     if (!e) {
         return Size{0, 0};
@@ -6515,6 +7022,37 @@ static void FillCorners(PaintCtx* ctx, float x, float y, float w, float h,
 static void FillBackground(PaintCtx* ctx, float x, float y, float w, float h,
                            float r, const Corners* c, const Background& bg) {
     if (w <= 0 || h <= 0) {
+        return;
+    }
+    if (bg.pattern) {
+        // pattern_slash: 45-degree bands of `color` down-right, each
+        // `patternWidth` DIPs across and one every `patternWidth +
+        // patternInterval`, anchored at the box's top-left — so two boxes of
+        // the same height start their stripes in the same place. Rust runs
+        // this in the quad's shader; a band per period is the same picture
+        // here, and the box's rect is its clip.
+        CanvasPushClip(ctx, x, y, w, h);
+        float band = 0;
+        float interval = 0;
+        PatternSlashSize(bg, &band, &interval);
+        float period = band + interval;
+        if (period < 1.f) {
+            period = 1.f;
+        }
+        for (float k = -h; k < w; k += period) {
+            Path* p = PathNew(ctx, true);
+            if (!p) {
+                break;
+            }
+            PathMoveTo(p, x + k, y);
+            PathLineTo(p, x + k + band, y);
+            PathLineTo(p, x + k + band + h, y + h);
+            PathLineTo(p, x + k + h, y + h);
+            PathClose(p);
+            PathFill(ctx, p, bg.color);
+            PathFree(p);
+        }
+        CanvasPopClip(ctx);
         return;
     }
     if (!bg.gradient) {
@@ -8017,9 +8555,9 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         e->clickId || e->onClick.IsValid() || e->listener.IsValid() ||
         e->clickAction || e->onHover.IsValid() || e->onMouseMove.IsValid() ||
         e->onMouseDown.IsValid() || e->onMouseUp.IsValid() ||
-        e->onLongPress.IsValid() || e->onDragMove.IsValid() ||
-        e->onMouseDownOut.IsValid() || e->onMouseUpOut.IsValid() ||
-        e->onScrollWheel.IsValid() ||
+        e->onMousePressure.IsValid() || e->onLongPress.IsValid() ||
+        e->onDragMove.IsValid() || e->onMouseDownOut.IsValid() ||
+        e->onMouseUpOut.IsValid() || e->onScrollWheel.IsValid() ||
         (e->lifecycle &&
          (e->lifecycle->onPinch.IsValid() ||
           e->lifecycle->onGesture.IsValid() ||
@@ -8052,9 +8590,11 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         ctx->hasLinkTooltipHits |= hr.linkTooltip != nullptr;
         hr.onMouseDown = e->onMouseDown;
         hr.onMouseUp = e->onMouseUp;
+        hr.onMousePressure = e->onMousePressure;
         hr.onLongPress = e->onLongPress;
         hr.mouseDownPhase = e->mouseDownPhase;
         hr.mouseUpPhase = e->mouseUpPhase;
+        hr.mousePressurePhase = e->mousePressurePhase;
         // StopMouseDown is the occluding hitbox: the pointer is on this box,
         // so nothing behind it, its own container included, stays hovered.
         hr.parent = e->stopMouseDown ? -1 : ctx->hitParent;
@@ -8638,6 +9178,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         Rgba c = e->style.hasColor ? e->style.color
                                    : RuntimeStyleNow(ctx->app).foreground;
         float s = e->w > 0 ? e->w : 16;
+        // An SVG element fills its box: upstream draws into bounds.size,
+        // not into a square of the width.
+        float sw = e->w > 0 ? e->w : s;
+        float sh = e->h > 0 ? e->h : sw;
         // Every lucide icon is compiled in as draw-op bytecode
         // (asset_icons.cpp), so this reads no file; an application's own
         // `.svg` is converted to the same bytecode the first time it is
@@ -8645,7 +9189,8 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         if (e->iconSvg.s) {
             // `Icon::data`: the SVG source itself, converted once and kept.
             // It is not an asset path, so the resolver is not asked.
-            SvgDrawXml(ctx, e->iconSvg, e->x, e->y, s, c, e->style.rotate);
+            SvgDrawXmlWH(ctx, e->iconSvg, e->x, e->y, sw, sh, c,
+                         e->style.rotate);
         } else {
             Str path = e->iconPath.s ? e->iconPath : IconNamePath(e->icon);
             // Every path icon, including a checkbox, radio or questionnaire
@@ -8653,8 +9198,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
             // may already have stored a resolved path; a hook that only
             // rewrites its own paths leaves that one alone. A native menu
             // does not come through here.
-            path = IconPathResolve(path, ctx->app, e->arena);
-            SvgDraw(ctx, path, e->x, e->y, s, c, e->style.rotate);
+            if (e->icon != IconName::ExternalPath) {
+                path = IconPathResolve(path, ctx->app, e->arena);
+            }
+            SvgDrawWH(ctx, path, e->x, e->y, sw, sh, c, e->style.rotate);
         }
     } else if (e->kind == ElKind::Progress) {
         const RuntimeStyle& th = RuntimeStyleNow(ctx->app);
@@ -9808,7 +10355,8 @@ int CopyTextHitsInEntity(PaintCtx* ctx, int a, int b, int scope, EntityId owner,
 // focus handle the dialog tracks, so it reaches every focusable below it. The
 // resolved id is written back onto the element: the focus ring paints from it,
 // and nothing else has the tree to work it out again.
-static void CollectFocus(El* e, Window* win, int trap, Listener increment,
+static void CollectFocus(El* e, Window* win, int trap, int tabGroup,
+                         int tabGroupIndex, Listener increment,
                          Listener decrement, Func0 incrementDirect,
                          Func0 decrementDirect, int depth) {
     if (!e) {
@@ -9816,6 +10364,16 @@ static void CollectFocus(El* e, Window* win, int trap, Listener increment,
     }
     if (e->style.trapId) {
         trap = e->style.trapId;
+    }
+    // A tab group covers the subtree it wraps: its stops are collected with
+    // the group's id, and with the group's tab index so they sort where the
+    // group does rather than where their own index would put them. The group
+    // element itself is not one of its own group's stops.
+    int myGroup = tabGroup;
+    int myGroupIndex = tabGroupIndex;
+    if (e->style.tabGroup && e->clickId) {
+        tabGroup = e->clickId;
+        tabGroupIndex = e->style.tabIndex;
     }
     // text_selection_scope covers the subtree it wraps, so a selectable run
     // anywhere under a trap is in that trap's TextSelectionScopeId — the
@@ -9858,7 +10416,8 @@ static void CollectFocus(El* e, Window* win, int trap, Listener increment,
         FocusRect fr;
         fr.id = e->style.focusId;
         fr.trapId = trap;
-        fr.tabIndex = e->style.tabIndex;
+        fr.groupId = myGroup;
+        fr.tabIndex = myGroup ? myGroupIndex : e->style.tabIndex;
         fr.tabStop = e->style.tabStop;
         fr.focusOnPress = e->style.focusOnPress;
         if (e->input && e->input->focus.id == e->style.focusId) {
@@ -9880,8 +10439,8 @@ static void CollectFocus(El* e, Window* win, int trap, Listener increment,
         VecAppend(win->focusEls, fr);
     }
     for (El* c = e->first; c; c = c->next) {
-        CollectFocus(c, win, trap, increment, decrement, incrementDirect,
-                     decrementDirect, depth + 1);
+        CollectFocus(c, win, trap, tabGroup, tabGroupIndex, increment,
+                     decrement, incrementDirect, decrementDirect, depth + 1);
     }
     // The subtree is closed: everything from here down was written between
     // `first` and now, so anything focused in it sits inside this span.
@@ -10800,7 +11359,25 @@ void FocusCollect(Window* win, El* root) {
     }
     VecClear(win->focusEls);
     VecClear(win->dispatch);
-    CollectFocus(root, win, 0, {}, {}, {}, {}, 0);
+    CollectFocus(root, win, 0, 0, 0, {}, {}, {}, {}, 0);
+    // A group that is not in this frame has nothing to come back to; keeping
+    // its memory would outlive the elements it names.
+    for (int m = 0; m < len(win->tabGroupFocus);) {
+        int groupId = win->tabGroupFocus[m].groupId;
+        bool present = false;
+        for (int i = 0; i < len(win->focusEls); i++) {
+            if (win->focusEls[i].groupId == groupId) {
+                present = true;
+                break;
+            }
+        }
+        if (present) {
+            m++;
+        } else {
+            win->tabGroupFocus[m] = win->tabGroupFocus[len(win->tabGroupFocus) - 1];
+            win->tabGroupFocus.len = len(win->tabGroupFocus) - 1;
+        }
+    }
     // The traversal order is the tab index first and the paint order within
     // it, so the sort has to be a stable one: an insertion sort over a list
     // this size, where almost every element is already index zero and nothing
@@ -10883,6 +11460,28 @@ void WindowSetFocusId(Window* win, int id) {
     }
     int was = win->focusId;
     win->focusId = id;
+    // A tab group remembers the child the focus left it from, so the next Tab
+    // into the group lands there: Rust's last_focused_child on the group's
+    // element state.
+    for (int i = 0; i < len(win->focusEls); i++) {
+        if (win->focusEls[i].id != id || !win->focusEls[i].groupId) {
+            continue;
+        }
+        int groupId = win->focusEls[i].groupId;
+        bool found = false;
+        for (int m = 0; m < len(win->tabGroupFocus); m++) {
+            if (win->tabGroupFocus[m].groupId == groupId) {
+                win->tabGroupFocus[m].focusId = id;
+                found = true;
+            }
+        }
+        if (!found) {
+            TabGroupFocus g;
+            g.groupId = groupId;
+            g.focusId = id;
+            VecAppend(win->tabGroupFocus, g);
+        }
+    }
     // focus_generation: what a pending keystroke is stamped with, so the move
     // is what tells it the element under it changed.
     win->focusGen++;
@@ -11019,6 +11618,30 @@ bool WindowRestoreFocus(Window* win, int id) {
 // (sorted by tab index), and the walk starts at the node the handle last
 // inserted -- `by_id` keeps the latest -- so a handle tracked by one element
 // is one stop, as the input's state element is.
+// The focus id a tab group is entered at: the child that had it last time if
+// that child is still one of the group's stops, else the group's first stop.
+static int TabGroupEntry(const Window* win, int groupId) {
+    for (int m = 0; m < len(win->tabGroupFocus); m++) {
+        if (win->tabGroupFocus[m].groupId != groupId) {
+            continue;
+        }
+        int want = win->tabGroupFocus[m].focusId;
+        for (int i = 0; i < len(win->focusEls); i++) {
+            if (win->focusEls[i].id == want &&
+                win->focusEls[i].groupId == groupId &&
+                win->focusEls[i].tabStop) {
+                return want;
+            }
+        }
+    }
+    for (int i = 0; i < len(win->focusEls); i++) {
+        if (win->focusEls[i].groupId == groupId && win->focusEls[i].tabStop) {
+            return win->focusEls[i].id;
+        }
+    }
+    return 0;
+}
+
 static bool FocusNextStop(const Window* win, int fromId, int trapId,
                           bool backward, int* out) {
     int n = len(win->focusEls);
@@ -11032,23 +11655,34 @@ static bool FocusNextStop(const Window* win, int fromId, int trapId,
     int i = cur < 0 && backward ? 0 : cur;
     for (int k = 0; k < n; k++) {
         i = (i + step + n) % n;
-        if (!win->focusEls[i].tabStop) {
+        const FocusRect& stop = win->focusEls[i];
+        if (!stop.tabStop) {
             // Focusable, but not somewhere Tab stops.
             continue;
         }
-        if (trapId && win->focusEls[i].trapId != trapId) {
+        if (trapId && stop.trapId != trapId) {
             continue;
         }
-        if (!trapId && win->focusEls[i].trapId) {
+        if (!trapId && stop.trapId) {
             // stay out of traps unless already inside
             if (cur < 0 || win->focusEls[cur].trapId == 0) {
                 continue;
             }
-            if (win->focusEls[i].trapId != win->focusEls[cur].trapId) {
+            if (stop.trapId != win->focusEls[cur].trapId) {
                 continue;
             }
         }
-        *out = win->focusEls[i].id;
+        // Entering a group lands on the child it remembers, not on whichever
+        // of its stops the walk happened to reach. Staying inside one cycles
+        // its stops in order.
+        if (stop.groupId && (cur < 0 || win->focusEls[cur].groupId != stop.groupId)) {
+            int entry = TabGroupEntry(win, stop.groupId);
+            if (entry) {
+                *out = entry;
+                return true;
+            }
+        }
+        *out = stop.id;
         return true;
     }
     return false;

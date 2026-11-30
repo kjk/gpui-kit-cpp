@@ -639,7 +639,7 @@ static bool TextBackgroundEq(const Background& a, const Background& b) {
            a.from.percentage == b.from.percentage &&
            TextRgbaEq(a.to.color, b.to.color) &&
            a.to.percentage == b.to.percentage && a.angle == b.angle &&
-           a.gradient == b.gradient;
+           a.gradient == b.gradient && a.pattern == b.pattern;
 }
 
 static bool TextEdgesEq(Edges a, Edges b) {

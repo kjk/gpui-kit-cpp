@@ -18,6 +18,13 @@ namespace gpui {
 // built rather than by the backend.
 bool SvgDraw(PaintCtx* ctx, Str assetPath, float x, float y, float size,
              Rgba color, float turns = 0);
+
+// The same, stretched to the box layout gave the element: an SVG element
+// draws into its bounds, not into a square of its width (window.rs svg).
+bool SvgDrawWH(PaintCtx* ctx, Str assetPath, float x, float y, float w,
+               float h, Rgba color, float turns = 0);
+bool SvgDrawXmlWH(PaintCtx* ctx, Str xml, float x, float y, float w,
+                  float h, Rgba color, float turns = 0);
 // The same for SVG source in hand rather than an asset path — `Icon::data`,
 // an icon embedded in the binary without registering an asset. Converted
 // once and kept by content, the way a path's file is kept by name.

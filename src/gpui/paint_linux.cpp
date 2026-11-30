@@ -1283,4 +1283,44 @@ int TextLayoutRangeRects(TextLayout* tl, Str s, int u8a, int u8b, Bounds* out,
     return n;
 }
 
+void PaintBackendPathStrokeStyled(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                                  const StrokeStyle& style, float dx, float dy) {
+    cairo_t* cr = Cr(ctx);
+    if (!cr || !BeginPathDraw(cr, p, dx, dy)) {
+        return;
+    }
+    SetColor(ctx, cr, c);
+    cairo_set_line_width(cr, stroke);
+    if (style.cap == LineCap::Round) {
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    } else if (style.cap == LineCap::Square) {
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_SQUARE);
+    } else {
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
+    }
+    if (style.join == LineJoin::Round) {
+        cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+    } else if (style.join == LineJoin::Bevel) {
+        cairo_set_line_join(cr, CAIRO_LINE_JOIN_BEVEL);
+    } else {
+        // cairo has no separate miter-clip: the miter limit is the clip.
+        cairo_set_line_join(cr, CAIRO_LINE_JOIN_MITER);
+    }
+    cairo_set_miter_limit(cr, style.miterLimit >= 1.f ? style.miterLimit : 1.f);
+    cairo_stroke(cr);
+    cairo_restore(cr);
+    // Back to cairo's own defaults, which the next stroke does not ask for.
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_MITER);
+    cairo_set_miter_limit(cr, 10.0);
+}
+
+void PaintBackendPathStrokeGradientStyled(PaintCtx* ctx, Path* p, float stroke,
+                                          float x0, float y0, float x1,
+                                          float y1, Rgba from, Rgba to,
+                                          const StrokeStyle& style, float dx,
+                                          float dy) {
+    PaintBackendPathStrokeGradient(ctx, p, stroke, x0, y0, x1, y1, from, to,
+                                   style.cap == LineCap::Round, dx, dy);
+}
 } // namespace gpui

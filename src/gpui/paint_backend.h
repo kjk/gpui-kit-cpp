@@ -253,7 +253,13 @@ void PaintBackendPathStroke(PaintCtx* ctx, Path* p, float stroke, Rgba c,
 void PaintBackendPathStrokeGradient(PaintCtx* ctx, Path* p, float stroke,
                                     float x0, float y0, float x1, float y1,
                                     Rgba from, Rgba to, bool roundCaps,
-                                    float dx, float dy);
+                                    float dx, float dy);void PaintBackendPathStrokeStyled(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                                  const StrokeStyle& style, float dx, float dy);
+void PaintBackendPathStrokeGradientStyled(PaintCtx* ctx, Path* p, float stroke,
+                                          float x0, float y0, float x1,
+                                          float y1, Rgba from, Rgba to,
+                                          const StrokeStyle& style, float dx,
+                                          float dy);
 void PaintBackendRenderImageDraw(PaintCtx* ctx, RenderImage* img, Bounds bounds,
                                  Bounds imageBounds, int frameIndex,
                                  float radius, bool grayscale);

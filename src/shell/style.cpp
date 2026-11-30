@@ -1041,21 +1041,26 @@ static const Keyword kKeywords[] = {
     {"content_stretch",
      [](El* e) { SetAlignContent(e, taffy::AlignContentKeyword::Stretch); }, 0},
     // Grid placement: styled.rs col_span_full is `Line(1)..Line(-1)`, and
-    // the _auto forms put one end back to auto.
-    {"col_start_auto", [](El* e) { e->style.gridColStartLine = false; }, 0},
-    {"col_end_auto", [](El* e) { e->style.gridColEndLine = false; }, 0},
+    // the _auto forms put one end back to auto. Only the zero-argument forms
+    // are bound; grid_cols(n) and col_span(n) take a track count the script
+    // style table has no argument kind for.
+    {"col_start_auto",
+     [](El* e) { e->style.gridColumnStart = GridLine::Auto(); }, 0},
+    {"col_end_auto", [](El* e) { e->style.gridColumnEnd = GridLine::Auto(); },
+     0},
     {"col_span_full",
      [](El* e) {
-         e->style.gridColStartLine = true;
-         e->style.gridColEndLine = true;
+         e->style.gridColumnStart = GridLine::Line(1);
+         e->style.gridColumnEnd = GridLine::Line(-1);
      },
      0},
-    {"row_start_auto", [](El* e) { e->style.gridRowStartLine = false; }, 0},
-    {"row_end_auto", [](El* e) { e->style.gridRowEndLine = false; }, 0},
+    {"row_start_auto", [](El* e) { e->style.gridRowStart = GridLine::Auto(); },
+     0},
+    {"row_end_auto", [](El* e) { e->style.gridRowEnd = GridLine::Auto(); }, 0},
     {"row_span_full",
      [](El* e) {
-         e->style.gridRowStartLine = true;
-         e->style.gridRowEndLine = true;
+         e->style.gridRowStart = GridLine::Line(1);
+         e->style.gridRowEnd = GridLine::Line(-1);
      },
      0},
     // Box.

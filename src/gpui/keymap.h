@@ -78,8 +78,8 @@ const int kMaxStrokes = 3;
 int KeyChordsParse(Str spec, KeyChord* out, int maxChords);
 
 // An action, which is its name hashed. Rust writes `actions!(root, [Tab])` and
-// gets a type; this is the same name, spelled out.
-uint32_t ActionOf(Str name);
+// gets a type; this is the same name, spelled out. gpui.h declares it with
+// `KeyBinding` and `KeymapBind`, since an application names them.
 
 // KeyContext::parse. A context is a set of identifiers and `key=value` pairs,
 // space separated: "Editor", or "Editor mode=full". The id it answers is the
@@ -89,9 +89,9 @@ uint32_t ActionOf(Str name);
 // its own every frame out of the same literal.
 uint32_t KeyContextOf(Str name);
 
-// `KeyBinding::new(stroke, action, context)`. A null context is Rust's `None`:
-// the binding applies wherever focus is. The context is a
-// KeyBindingContextPredicate, not just a name:
+// `KeyBinding::new(stroke, action, context)` is `KeyBinding`, declared in
+// gpui.h with `ActionOf` and `KeymapBind` because an application names them.
+// The context it takes is a KeyBindingContextPredicate, not just a name:
 //
 //   "Editor"                  the innermost context declares it
 //   "Editor && mode == full"  and carries mode=full
@@ -103,23 +103,12 @@ uint32_t KeyContextOf(Str name);
 // `>` binds loosest, then `||`, then `&&`, then `==` / `!=`, then `!`;
 // parentheses group. That is Rust's precedence, so "Workspace > Editor &&
 // mode == full" reads the way it does there.
-struct KeyBinding {
-    const char* stroke = nullptr;
-    uint32_t action = 0;
-    const char* context = nullptr;
-    // What the action carries, for the actions that carry something:
-    // `KeyBinding::new("secondary-enter", Confirm { secondary: true }, ..)`
-    // is `{"secondary-enter", action::Confirm(), ctx, 1}`. It reaches the
-    // handler as `ActionEvent::arg`.
-    int64_t arg = 0;
-};
 
 // cx.bind_keys. The keymap is process-wide, the way the theme and the
 // scrollbar mode are: Rust keeps one per App, and an App here is not a
 // container for globals. Later bindings win over earlier ones for the same
 // chord and context, which is what a keymap layered on top of a default one
-// has to do.
-void KeymapBind(const KeyBinding* bindings, int n);
+// has to do. (`KeymapBind` itself is declared in gpui.h.)
 void KeymapClear();
 
 // Which keymap this is. A component binds its own keys once and then leaves

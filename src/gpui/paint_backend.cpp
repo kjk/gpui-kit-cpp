@@ -536,4 +536,24 @@ void PaintBackendPathClose(Path* p) {
 
 #endif // GPUI_PAINT_DIRECT
 
+void PathStrokeStyled(PaintCtx* ctx, Path* p, float stroke, Rgba c,
+                      const StrokeStyle& style, float dx, float dy) {
+    if (scene::Recording()) {
+        scene::RecPathStrokeStyled(ctx, p, stroke, c, style);
+        return;
+    }
+    PaintBackendPathStrokeStyled(ctx, p, stroke, c, style, dx, dy);
+}
+
+void PathStrokeGradientStyled(PaintCtx* ctx, Path* p, float stroke, float x0,
+                              float y0, float x1, float y1, Rgba from, Rgba to,
+                              const StrokeStyle& style, float dx, float dy) {
+    if (scene::Recording()) {
+        scene::RecPathStrokeGradientStyled(ctx, p, stroke, x0, y0, x1, y1, from,
+                                           to, style);
+        return;
+    }
+    PaintBackendPathStrokeGradientStyled(ctx, p, stroke, x0, y0, x1, y1, from,
+                                         to, style, dx, dy);
+}
 } // namespace gpui
