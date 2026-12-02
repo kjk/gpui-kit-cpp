@@ -7450,6 +7450,10 @@ struct WinOpts {
     // unbounded.
     Size minSize = {};
     Size maxSize = {};
+    // Desktop launcher ID and PNG window icon, consumed during window open.
+    // X11 uses them for WM_CLASS and _NET_WM_ICON.
+    Str appId;
+    Str iconPng;
 };
 
 // gpui::FrameTiming. One drawn frame, as measured by the window itself, so the

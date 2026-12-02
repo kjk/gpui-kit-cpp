@@ -5442,6 +5442,8 @@ Window* WindowAlloc(App* app, WinOpts opts) {
     Window* win = new Window();
     win->app = app;
     win->opts = opts;
+    win->opts.appId = {};
+    win->opts.iconPng = {};
     win->paint.transparent = opts.transparent && PlatWindowCanBeTransparent();
     win->anim = opts.anim;
     // The factories and the font cache live on App; each window borrows them.
