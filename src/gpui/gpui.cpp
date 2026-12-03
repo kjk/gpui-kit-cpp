@@ -5818,8 +5818,12 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
         if (mostX < 0) mostX = 0;
         float offY = e->scrollY;
         float offX = e->scrollX;
-        if (e->style.overflowY == Overflow::Scroll && offY > mostY) offY = mostY;
-        if (e->style.overflowX == Overflow::Scroll && offX > mostX) offX = mostX;
+        if (e->style.overflowY == Overflow::Scroll && offY > mostY) {
+            offY = mostY;
+        }
+        if (e->style.overflowX == Overflow::Scroll && offX > mostX) {
+            offX = mostX;
+        }
         if (offY < 0) offY = 0;
         if (offX < 0) offX = 0;
         if (offY != e->scrollY || offX != e->scrollX) {
@@ -5836,7 +5840,8 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
                 }
                 if (!note) {
                     VecAppend(win->scrollClampNotes, Window::ScrollClampNote{});
-                    note = &win->scrollClampNotes[len(win->scrollClampNotes) - 1];
+                    note = &win->scrollClampNotes
+                                [len(win->scrollClampNotes) - 1];
                     note->id = e->scrollId;
                 }
                 note->listener = e->onScroll;
