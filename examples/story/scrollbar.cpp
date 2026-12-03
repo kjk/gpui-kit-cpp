@@ -118,7 +118,14 @@ El* ScrollbarStory::Render(ScrollbarStory* self, Ctx* cx) {
     VirtualRange range =
         VirtualListVisibleRows(count, kItemHeight, self->scrollY, frameH);
     if (range.first > 0) {
-        frame->Child(Div(a)->W(kFill)->H((float)range.first * kItemHeight));
+        // A spacer stands in for the rows above the window and, like them,
+        // must not shrink: the frame is shorter than the list, and a spacer
+        // that gave back its height would make the scroll extent depend on
+        // the offset.
+        frame->Child(Div(a)
+                         ->W(kFill)
+                         ->H((float)range.first * kItemHeight)
+                         ->Shrink0());
     }
     for (int i = range.first; i < range.end; i++) {
         frame->Child(
@@ -142,8 +149,10 @@ El* ScrollbarStory::Render(ScrollbarStory* self, Ctx* cx) {
                                              th.foreground))));
     }
     if (range.end < count) {
-        frame->Child(
-            Div(a)->W(kFill)->H((float)(count - range.end) * kItemHeight));
+        frame->Child(Div(a)
+                         ->W(kFill)
+                         ->H((float)(count - range.end) * kItemHeight)
+                         ->Shrink0());
     }
     page->Child(frame);
 
