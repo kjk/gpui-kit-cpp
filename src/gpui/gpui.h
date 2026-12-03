@@ -4338,11 +4338,16 @@ struct PaintCtx {
     const PaintDismissScope* dismissScope = nullptr;
     const PaintDismissScope* popupDismissScope = nullptr;
     Vec<ScrollRect> scrolls;
+    // Scroll boxes whose extent the widget computes itself (a virtual list, a
+    // text document, a mask over someone else's scroller): taffy's overflow
+    // rect covers only what they drew, so layout must not clamp their offset
+    // to it. Marked while the frame is built; cleared with scrolls.
     Vec<TextHit> texts;
     Vec<TextHit> textSourceHits;
     Vec<PaintedTextSourceView> textSourceViews;
     int textSourceView = -1;
     Vec<SelectionSourceBlock> selectionSourceBlocks;
+    Vec<const El*> ownScrollExtent;
     const El* selectionParagraph = nullptr;
     // Markdown table cells painted this frame, innermost last while painting.
     Vec<Bounds> tableCells;
@@ -7354,6 +7359,11 @@ void LayoutEl(PaintCtx* ctx, El* e, float x, float y, float availW,
 void LayoutSetScrollY(El* e, float offset);
 // Move a laid-out box and its in-flow subtree before hit testing and paint.
 void LayoutMoveEl(El* e, float x, float y);
+
+// The scroll range of e comes from its widget, not from taffy's overflow
+// rect: virtual rows, a text document, a mask over someone else's scroller.
+void LayoutMarkOwnScrollExtent(PaintCtx* ctx, const El* e);
+bool LayoutOwnsScrollExtent(PaintCtx* ctx, const El* e);
 Bounds BoundsIntersect(Bounds a, Bounds b);
 // AnyElement::layout_as_root(size(MinContent, MinContent)): what one element
 // wants to be, laid out on its own and away from the tree it will go into.
@@ -8178,6 +8188,16 @@ struct Window {
     double scrollDragNotifyDue = 0;
     Listener scrollDragNotifyListener = {};
     ScrollEvent scrollDragNotifyEvent = {};
+    // Offsets layout clamped because the box grew past its content
+    // (`clamp_scroll_position`). Each is reported to the view that owns it
+    // after the frame paints, so its state does not keep a value the box no
+    // longer scrolls to.
+    struct ScrollClampNote {
+        int id = 0;
+        Listener listener = {};
+        ScrollEvent ev = {};
+    };
+    Vec<ScrollClampNote> scrollClampNotes;
     bool longPressSelection = false;
     // The field that claimed the long press in progress (touch.rs
     // on_long_press) and so takes its moves and its release. Only good while

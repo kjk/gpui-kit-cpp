@@ -177,6 +177,7 @@ export const simpleExamples = [
   "link_tooltip",
   "table_in_scrollable",
   "data_table_workflows",
+  "scroll_clamp",
   "text_selection",
   "touch_selection",
   "text_max_lines",

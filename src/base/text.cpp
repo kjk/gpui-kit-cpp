@@ -10635,6 +10635,10 @@ El* TextView::IntoEl() {
                                       ->ScrollId((int)key)
                                       ->OnScroll(onScroll)
                                       ->Child(element);
+        // The document lays out only the lines it drew, so taffy's overflow
+        // rect is not this box's scroll extent: layout must not clamp its
+        // offset to it.
+        if (cx->win) LayoutMarkOwnScrollExtent(&cx->win->paint, scrollBox);
         element = scrollBox;
         Entity<ScrollBounceMetrics> met =
             ScrollBounceMetricsEntity(cx, StrL("text-view-bounce"), true);

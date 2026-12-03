@@ -1192,10 +1192,41 @@ static void PlacedTracksAndThumbsFollowTheirEdges() {
     }
 }
 
+// gpui clamps a scroll offset in `clamp_scroll_position` while the box is laid
+// out: the bounds may have grown past the content since the offset was set,
+// and a stale offset would leave the first rows out of view with no bar left
+// to scroll them back. This is the story page scroller with a window that was
+// made taller, without the window.
+static void AnOffsetTheBoxGrewPastIsDropped() {
+    LayoutCache* lc = LayoutCacheNew();
+    Arena* a = ArenaNew();
+
+    // 600 of rows in a 200-tall box: 400 is the most it can scroll, so a
+    // 300 offset stands as it is.
+    El* shortBox = Div(a)->FlexCol()->W(300)->H(200)->ScrollY(300);
+    shortBox->Child(Div(a)->W(kFill)->H(600)->Shrink0());
+    LayoutEl(nullptr, shortBox, 0, 0, 300, 200, 14, Rgba{}, lc);
+    utassertnear(shortBox->contentH, 600.f);
+    utassertnear(shortBox->scrollY, 300.f);
+
+    // The same box in a window tall enough for the rows: nothing is left to
+    // scroll, so layout drops the offset rather than painting the middle.
+    a->Reset();
+    El* tallBox = Div(a)->FlexCol()->W(300)->H(800)->ScrollY(300);
+    tallBox->Child(Div(a)->W(kFill)->H(600)->Shrink0());
+    LayoutEl(nullptr, tallBox, 0, 0, 300, 800, 14, Rgba{}, lc);
+    utassertnear(tallBox->contentH, 600.f);
+    utassertnear(tallBox->scrollY, 0.f);
+
+    ArenaDelete(a);
+    LayoutCacheFree(lc);
+}
+
 void TestScrollbar() {
     OnlyThePrimaryButtonDragsOrJumps();
     TestSuite("scrollbar");
     AScrollableFlexItemShrinksBelowItsContent();
+    AnOffsetTheBoxGrewPastIsDropped();
     max_height_scrollable_scrolls_to_its_last_row();
     max_width_scrollable_scrolls_what_overflows_it();
     overflow_scrollbar_scrolls_both_axes();

@@ -516,6 +516,20 @@ The current update target is
   the chosen tab's menu. While the popup is visible, the builder supplies
   its frame-owned items. Rust retains the menu it built on open
   (`src/ui/tab.cpp`).
+- **A clamped scroll offset is reported to the view.** Rust's scroll offset
+  lives in GPUI's `ScrollHandle`/element state, so `clamp_scroll_position`
+  clamps the one copy the next frame reads. Here the view owns the offset and
+  passes it in with `ScrollY(..)`, so layout clamps its copy for the frame and
+  then reports the corrected value through the `ScrollEvent` the view already
+  handles for drags, after that frame paints (`src/gpui/gpui.cpp`,
+  `src/gpui/window_common.cpp`). Without it a page scrolled to the bottom kept
+  its offset after the window grew, and with no scrollbar left to drag the top
+  could not be reached again. Widgets whose extent they compute themselves (a
+  text document, a virtual list) mark their scroller with
+  `LayoutMarkOwnScrollExtent`, because taffy's overflow rect there covers only
+  the rows they drew. `examples/scroll_clamp.cpp` is the smallest case, and
+  `tests/ScrollbarTests.cpp` pins the clamp; Rust has the same example as
+  `examples/scroll_clamp` in the reference tree.
 - **Replacing an owned context menu handler cancels its queued requests.**
   Rust retains a clone of the old handler through dispatch. C++ releases
   the handler's data when it is replaced (`src/base/input.cpp`).
