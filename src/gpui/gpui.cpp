@@ -1815,6 +1815,21 @@ El* El::ScrollFromPath() {
     scrollFromPath = true;
     return this;
 }
+void LayoutMarkOwnScrollExtent(PaintCtx* ctx, const El* e) {
+    if (!ctx || !e) return;
+    for (int i = 0; i < len(ctx->ownScrollExtent); i++) {
+        if (ctx->ownScrollExtent[i] == e) return;
+    }
+    VecAppend(ctx->ownScrollExtent, e);
+}
+
+bool LayoutOwnsScrollExtent(PaintCtx* ctx, const El* e) {
+    if (!ctx || !e) return false;
+    for (int i = 0; i < len(ctx->ownScrollExtent); i++) {
+        if (ctx->ownScrollExtent[i] == e) return true;
+    }
+    return false;
+}
 El* El::Click(int v) {
     clickId = v;
     clickFromPath = false;
@@ -5785,6 +5800,48 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
         e->laidLayout = cached ? tl : nullptr;
         if (tl) {
             TextLayoutRelease(tl);
+        }
+    }
+
+    // GPUI clamps the offset on the scroll handle while laying its box out
+    // (`clamp_scroll_position`): the bounds may have grown past the content
+    // since the offset was set, and a stale offset would show the middle of a
+    // box that no longer scrolls, with no bar left to get back to the top.
+    // The view that owns the offset hears the corrected value after this frame
+    // paints, the same way a scrollbar drag reports its offset.
+    if (!e->input && !LayoutOwnsScrollExtent(ctx, e) &&
+        (e->style.overflowX == Overflow::Scroll ||
+         e->style.overflowY == Overflow::Scroll)) {
+        float mostY = e->contentH - e->h;
+        float mostX = e->contentW - e->w;
+        if (mostY < 0) mostY = 0;
+        if (mostX < 0) mostX = 0;
+        float offY = e->scrollY;
+        float offX = e->scrollX;
+        if (e->style.overflowY == Overflow::Scroll && offY > mostY) offY = mostY;
+        if (e->style.overflowX == Overflow::Scroll && offX > mostX) offX = mostX;
+        if (offY < 0) offY = 0;
+        if (offX < 0) offX = 0;
+        if (offY != e->scrollY || offX != e->scrollX) {
+            e->scrollY = offY;
+            e->scrollX = offX;
+            Window* win = ctx ? ctx->window : nullptr;
+            if (win && !LayoutInScratchPass() && e->onScroll.IsValid()) {
+                Window::ScrollClampNote* note = nullptr;
+                for (int i = 0; i < len(win->scrollClampNotes); i++) {
+                    if (win->scrollClampNotes[i].id == e->scrollId) {
+                        note = &win->scrollClampNotes[i];
+                        break;
+                    }
+                }
+                if (!note) {
+                    VecAppend(win->scrollClampNotes, Window::ScrollClampNote{});
+                    note = &win->scrollClampNotes[len(win->scrollClampNotes) - 1];
+                    note->id = e->scrollId;
+                }
+                note->listener = e->onScroll;
+                note->ev = {e->scrollId, offY, offX};
+            }
         }
     }
 

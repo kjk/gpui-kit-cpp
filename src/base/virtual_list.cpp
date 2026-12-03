@@ -804,6 +804,9 @@ El* VirtualList::New(Ctx* cx, Str id, const VirtualListOpts& o) {
         paint->layoutKey = h;
     }
     El* e = New(cx, id)->ClipY()->ClipX();
+    // Only the visible rows exist, so taffy's overflow rect is not this box's
+    // scroll extent: layout must not clamp its offset to it.
+    if (cx->win) LayoutMarkOwnScrollExtent(&cx->win->paint, e);
     // A definite viewport keeps the padding the constructor always folded
     // into it. An inferred content size does not: padding is the element's
     // own inset, added below.
