@@ -1158,6 +1158,18 @@ void ThemeSetRadius(App* app, float radius) {
     ThemeDidChange(app, state);
 }
 
+void ThemeSetWindowRadius(App* app, float radius) {
+    AppThemeState* state = ThemeStateOf(app);
+    if (!state) {
+        return;
+    }
+    float value = radius > 0 ? radius : 0.f;
+    for (int i = 0; i < 2; i++) {
+        state->active[i].windowRadius = value;
+    }
+    ThemeDidChange(app, state);
+}
+
 float ThemeFontSize(const App* app) {
     return app ? ThemeNow(app).fontSize : kDefaultFontSize;
 }
