@@ -381,6 +381,78 @@ void DockGroupOpenMenu(const DockTabGroup* g, bool open) {
 }
 
 // ---------------------------------------------------------------------------
+// Floating panels
+
+// A float's title strip: the box it is picked up and moved by. It is also a
+// panel drag source, so the drop targets a tab answers to answer to this too —
+// releasing the title over a dock puts the whole float back there.
+El* DockBindFloatTitle(const DockFloatCtx* f, El* e) {
+    if (!f || !e) {
+        return e;
+    }
+    DockState* s = f->state.Get(f->cx);
+    if (!s || f->ix < 0 || f->ix >= len(s->floats)) {
+        return e;
+    }
+    BindId(e, DockElId(f->cx, "floattitle", f->ix, 0), true);
+    int panelIx = -1;
+    {
+        int group = DockFirstTabs(s, s->floats[f->ix].node);
+        if (group >= 0) {
+            int active = DockActiveIx(s, group);
+            if (active >= 0 && active < len(s->nodes[group].panel)) {
+                panelIx = s->nodes[group].panel[active];
+            }
+        }
+    }
+    e->Cursor(CursorKind::OpenHand);
+    e->OnMouseDown(
+        ListenTo(f->state, &DockState::OnFloatTitleDown, (int64_t)f->ix));
+    e->OnDragMove(
+        ListenTo(f->state, &DockState::OnFloatTitleDrag, (int64_t)f->ix));
+    e->OnMouseUp(
+        ListenTo(f->state, &DockState::OnFloatTitleUp, (int64_t)f->ix));
+    e->OnMouseUpOut(
+        ListenTo(f->state, &DockState::OnFloatTitleUp, (int64_t)f->ix));
+    if (panelIx >= 0) {
+        e->OnDrag(kDockPanelDrag, panelIx, s);
+    }
+    return e;
+}
+
+// The corner a float is resized by. Its own drag kind, so resizing never
+// looks like moving the window to the rest of the dock.
+El* DockBindFloatResize(const DockFloatCtx* f, El* e) {
+    if (!f || !e) {
+        return e;
+    }
+    BindId(e, DockElId(f->cx, "floatresize", f->ix, 0), true);
+    e->Cursor(CursorKind::ResizeUpLeftDownRight);
+    e->OnMouseDown(
+        ListenTo(f->state, &DockState::OnFloatResizeDown, (int64_t)f->ix));
+    e->OnDragMove(
+        ListenTo(f->state, &DockState::OnFloatResizeDrag, (int64_t)f->ix));
+    e->OnMouseUp(
+        ListenTo(f->state, &DockState::OnFloatResizeUp, (int64_t)f->ix));
+    e->OnMouseUpOut(
+        ListenTo(f->state, &DockState::OnFloatResizeUp, (int64_t)f->ix));
+    return e;
+}
+
+// The float's own "dock it back" button, for a pointer that would rather click
+// than drag.
+El* DockBindFloatDock(const DockFloatCtx* f, El* e) {
+    if (!f || !e) {
+        return e;
+    }
+    BindId(e, DockElId(f->cx, "floatdock", f->ix, 0), true);
+    e->TabStop(false)->StopClick();
+    e->OnClick(
+        ListenTo(f->state, &DockState::OnFloatDockClick, (int64_t)f->ix));
+    return e;
+}
+
+// ---------------------------------------------------------------------------
 // The area
 
 namespace {
@@ -682,6 +754,51 @@ El* RenderDragPreview(const AreaCtx& ac) {
         ->Deferred();
 }
 
+// One floated panel: the chrome the skin draws, the group it holds inside it,
+// and the box base puts the whole thing in. A float is a child of the area's
+// frame, positioned absolutely in the area's own coordinates, the same space
+// its record is kept in.
+void RenderFloats(const AreaCtx& ac, El* box) {
+    Ctx* cx = ac.cx;
+    DockState* s = ac.s;
+    // A float whose group lost its last panel is gone, wherever the panel went
+    // — closing it, docking it, or a drop that moved it. Asking here means
+    // every path that can empty a float is covered by the one place that draws
+    // them.
+    DockFloatPrune(s);
+    for (int i = 0; i < len(s->floats); i++) {
+        const DockFloat& f = s->floats[i];
+        if (!f.used) {
+            continue;
+        }
+        int group = DockFirstTabs(s, f.node);
+        if (group < 0 || len(s->nodes[group].panel) <= 0) {
+            continue;
+        }
+        DockFloatCtx fc;
+        fc.cx = cx;
+        fc.state = ac.state;
+        fc.id = ac.id;
+        fc.ix = i;
+        fc.bounds = f.bounds;
+        fc.dragging = s->floatDrag == i;
+        fc.resizing = s->floatResize == i;
+        El* content = RenderNode(ac, f.node);
+        El* frame = ac.r->floatFrame
+                        ? ac.r->floatFrame(cx, ac.r->data, &fc, content)
+                        : nullptr;
+        if (!frame) {
+            frame = content;
+        }
+        box->Child(frame->Absolute()
+                       ->Left(f.bounds.x)
+                       ->Top(f.bounds.y)
+                       ->W(f.bounds.w)
+                       ->H(f.bounds.h)
+                       ->Deferred());
+    }
+}
+
 // One Dock: its box, and the skin's chrome inside it. Null when there is no
 // dock on that side at all, which is Rust's `None`.
 El* RenderDock(const AreaCtx& ac, DockPlacement p, const DockSide& side) {
@@ -813,6 +930,9 @@ El* DockArea::New(Ctx* cx, Str id, Entity<DockState> state,
     if (El* right = RenderDock(ac, DockPlacement::Right, s->right)) {
         box->Child(right);
     }
+    // Floated panels go over the docks, and under the dragged tab's preview:
+    // a float is part of the area, and a drag in flight is over everything.
+    RenderFloats(ac, box);
     // The dragged tab's preview goes over everything, which is what a
     // deferred child is for.
     if (El* preview = RenderDragPreview(ac)) {

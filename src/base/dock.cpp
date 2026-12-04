@@ -1418,9 +1418,8 @@ void DockState::OnToggleSide(DockState* self, Ctx* cx, const ClickEvent*,
     DockReportUserToggle(self, cx, p, wasOpen);
 }
 
-void DockState::OnTabDragMove(DockState* self, Ctx* cx,
-                              const DragMoveEvent* ev) {
-    if (!base::StrEq(ev->drag.kind, kDockPanelDrag) || self->locked) {
+void DockTrackDropZone(DockState* self, Ctx* cx, float x, float y) {
+    if (!self || !cx) {
         return;
     }
     // The tab group under the pointer, and which of its five zones. Last
@@ -1432,14 +1431,14 @@ void DockState::OnTabDragMove(DockState* self, Ctx* cx,
         if (!n.used || n.split) {
             continue;
         }
-        if (n.bounds.Contains({ev->event.x, ev->event.y})) {
+        if (n.bounds.Contains({x, y})) {
             found = i;
             break;
         }
     }
     DockDrop at = DockDrop::Center;
     if (found >= 0) {
-        at = DockDropAt(self->nodes[found].bounds, ev->event.x, ev->event.y);
+        at = DockDropAt(self->nodes[found].bounds, x, y);
     }
     if (self->dropNode == found && self->dropAt == at) {
         return;
@@ -1458,6 +1457,19 @@ void DockState::OnTabDragMove(DockState* self, Ctx* cx,
     Notify(cx);
 }
 
+void DockState::OnTabDragMove(DockState* self, Ctx* cx,
+                              const DragMoveEvent* ev) {
+    if (!base::StrEq(ev->drag.kind, kDockPanelDrag) || self->locked) {
+        return;
+    }
+    // A press that has moved is the only thing that can end as a float, and
+    // the release is delivered twice when it lands off the tab — once to the
+    // chain and once to the on_mouse_up_out walk. This is what OnTabDragEnd
+    // reads to float once and not twice.
+    self->tabDragActive = true;
+    DockTrackDropZone(self, cx, ev->event.x, ev->event.y);
+}
+
 // The drag has left its target, dropped or not. The placeholder's fly-in
 // origin goes with it: left pending, the next drag's placeholder would spring
 // in from where this one's tab was picked up.
@@ -1466,12 +1478,24 @@ static void DockDropEnd(DockState* self) {
     self->dropFromPending = false;
 }
 
-void DockState::OnTabDragEnd(DockState* self, Ctx* cx, const MouseUpEvent*) {
-    if (self->dropNode < 0) {
+void DockState::OnTabDragEnd(DockState* self, Ctx* cx, const MouseUpEvent* ev) {
+    if (!self) {
         return;
     }
+    bool hadDrop = self->dropNode >= 0;
     DockDropEnd(self);
-    Notify(cx);
+    if (self->tabDragActive) {
+        self->tabDragActive = false;
+        // Let go over nothing the dock owns: a workspace that floats panels
+        // takes that as "put it out on its own", which is what dragging a tool
+        // window off Visual Studio's edge does.
+        if (!hadDrop && ev) {
+            DockFloatFromDragEnd(self, cx, ev->x, ev->y);
+        }
+    }
+    if (hadDrop) {
+        Notify(cx);
+    }
 }
 
 // DockArea::move_panel's `self.panel(panel).is_none()`: a panel this area
@@ -1489,6 +1513,12 @@ void DockState::OnDropPanel(DockState* self, Ctx* cx, const DropEvent* ev,
     }
     DockDrop at = DockDropAt(ev->el, ev->x, ev->y);
     DockDropEnd(self);
+    // A floating panel let go over a dock takes its whole float there: what
+    // was being dragged is the window, not one tab of it.
+    if (int fx = DockFloatOfPanel(self, ev->drag.ix); fx >= 0) {
+        DockUnfloat(self, cx, fx, DockPlacementOfNode(self, (int)node));
+        return;
+    }
     DockMovePanel(self, cx, ev->drag.ix, (int)node, at);
 }
 
@@ -1500,6 +1530,13 @@ void DockState::OnDropTab(DockState* self, Ctx* cx, const DropEvent* ev,
     // `will_split_placement = None`: a drop on a tab is always a move into
     // that row, whatever zone of the body the pointer had been over.
     DockDropEnd(self);
+    // A float let go on a tab joins that tab's dock, whole, for the same
+    // reason a body drop does.
+    if (int fx = DockFloatOfPanel(self, ev->drag.ix); fx >= 0) {
+        DockUnfloat(self, cx, fx,
+                    DockPlacementOfNode(self, DockUnpackNode(nodeAndIx)));
+        return;
+    }
     DockMovePanel(self, cx, ev->drag.ix, DockUnpackNode(nodeAndIx),
                   DockDrop::Center, DockUnpackIx(nodeAndIx));
 }

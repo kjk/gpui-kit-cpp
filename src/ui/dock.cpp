@@ -609,8 +609,10 @@ static El* SkinDock(Ctx* cx, void*, const DockCtx* d, El* content) {
 }
 
 static El* SkinDropIndicator(Ctx* cx, void*, Bounds) {
-    return Div(cx->a)
-        ->Bg(BackgroundOpacity(ThemeNow(cx->app).tokens.primary, 0.2f));
+    // The same token the dock's tab-rest drop target uses, and the one the
+    // showcase example paints with its Accent@0x33 drop colour. Reading it
+    // from the theme keeps VS's drop indicator in step with a custom theme.
+    return Div(cx->a)->Bg(ThemeNow(cx->app).tokens.dropTarget);
 }
 
 // TabPanel::render_drag_panel: w_24, py_1, px_3, a border, the active tab's
@@ -627,13 +629,97 @@ static float SkinClosedDockExtent(void*, const DockCtx* dock) {
                : 0;
 }
 
+// render_float: a floating panel's chrome. The title strip is what picks the
+// float up (and also a panel drag source, so dropping it on a dock puts the
+// whole float back), the button docks it again, and the corner resizes it.
+// Base owns the box, the position and the drag; every element here is handed
+// back to a DockBindFloat* call, which is what wires the gesture onto it.
+static El* SkinFloatFrame(Ctx* cx, void*, const DockFloatCtx* f, El* content) {
+    Arena* a = cx->a;
+    const Theme& th = ThemeNow(cx->app);
+    DockState* s = f->state.Get(cx);
+    Str title = {};
+    if (s && f->ix >= 0 && f->ix < len(s->floats)) {
+        int group = DockFirstTabs(s, s->floats[f->ix].node);
+        int active = group >= 0 ? DockActiveIx(s, group) : -1;
+        if (group >= 0 && active >= 0 && active < len(s->nodes[group].panel)) {
+            int panelIx = s->nodes[group].panel[active];
+            if (panelIx >= 0 && panelIx < len(s->panels)) {
+                const DockPanelDef& p = s->panels[panelIx];
+                title = len(p.title) > 0 ? p.title : p.name;
+            }
+        }
+    }
+    El* box = Div(a)
+                  ->FlexCol()
+                  ->SizeFull()
+                  ->ClipX()
+                  ->ClipY()
+                  ->Bg(th.tokens.background)
+                  ->Border(1, th.border)
+                  ->Radius(th.radiusLg);
+    // The shadow is what makes it read as a window over the workspace rather
+    // than a hole in it; the same one a dialog uses, for the same reason.
+    if (BoxShadow* sh = ArenaNew<BoxShadow>(a)) {
+        sh->y = 6;
+        sh->blur = 18;
+        sh->spread = 0;
+        sh->color = Rgba{0, 0, 0, 70};
+        box->Shadows(sh, 1);
+    }
+
+    El* strip = Div(a)
+                    ->FlexRow()
+                    ->W(kFill)
+                    ->H(28)
+                    ->Shrink0()
+                    ->ItemsCenter()
+                    ->Gap(6)
+                    ->PadX(8)
+                    ->Bg(th.tokens.tabBar)
+                    ->BorderB(1, th.border);
+    strip->Child(IconEl(a, IconName::SquareTerminal, 13)->Fg(th.mutedFg));
+    strip->Child(TextEl(a, title)->Font(12)->Medium()->Fg(th.foreground));
+    strip->Child(Div(a)->Flex1());
+    El* back = Div(a)
+                   ->W(18)
+                   ->H(18)
+                   ->ItemsCenter()
+                   ->JustifyCenter()
+                   ->Radius(3)
+                   ->Cursor(CursorKind::Pointer)
+                   ->HoverBg(RgbaMix(th.tokens.tabBar.color, th.foreground,
+                                     0.12f))
+                   ->Child(
+                       IconEl(a, IconName::PanelLeftClose, 13)->Fg(th.mutedFg));
+    strip->Child(DockBindFloatDock(f, back));
+    DockBindFloatTitle(f, strip);
+
+    El* corner = Div(a)
+                     ->Absolute()
+                     ->Right(2)
+                     ->Bottom(2)
+                     ->W(14)
+                     ->H(14)
+                     ->ItemsCenter()
+                     ->JustifyCenter()
+                     ->Child(
+                         IconEl(a, IconName::ResizeCorner, 12)->Fg(th.mutedFg));
+
+    box->Child(strip);
+    box->Child(Div(a)->Flex1()->MinH(0)->W(kFill)->Child(content));
+    box->Child(DockBindFloatResize(f, corner));
+    return box;
+}
+
 static const DockRenderer& ThemedRenderer() {
     static const DockRenderer r = {
         nullptr, SkinFrame, nullptr, nullptr, SkinSplitHandle, SkinDock,
         nullptr, SkinTabContent, SkinTabBar,
         // render_empty: the themed skin draws nothing for a group with
         // nothing to show, which is what base's own default did.
-        nullptr, SkinDropIndicator, SkinDragPreview, SkinClosedDockExtent};
+        nullptr, SkinDropIndicator, SkinDragPreview, SkinClosedDockExtent,
+        SkinFloatFrame};
     return r;
 }
 
