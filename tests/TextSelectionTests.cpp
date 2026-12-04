@@ -82,10 +82,24 @@ static void AddRun(Window* win, float y, const char* text, int scope) {
     h.maxW = 100;
     h.docOff = win->paint.textDocLen;
     h.scope = scope;
+    // The clip a paint pass records: here the whole window.
+    h.contentMask = {0, 0, 10000, 10000};
     VecAppend(win->paint.texts, h);
     // The gap of one, which is where CopyTextHits puts the newline between
     // two runs.
     win->paint.textDocLen += len(h.text) + 1;
+}
+
+// A run scrolled out of its clip, such as a chat line under a title bar, is
+// not under the pointer there, so the pointer gets no text cursor.
+static void TextOutsideItsClipIsNotHit() {
+    Window win;
+    AddRun(&win, 0, "hidden", 0);
+    win.paint.texts[0].contentMask = {0, 30, 10000, 10000};
+    utassert(TextHitOffsetIn(&win.paint, 30, 5, false, -1, nullptr) < 0);
+    win.paint.texts[0].contentMask = {0, 0, 10000, 10000};
+    utassert(TextHitOffsetIn(&win.paint, 30, 5, false, -1, nullptr) >= 0);
+    WindowSelectionFree(&win);
 }
 
 static void AWindowWithNoTextSelectsNothing() {
@@ -3090,6 +3104,7 @@ void TestTextSelection() {
     ClearingDropsBoth();
     AWindowWithNoTextSelectsNothing();
     APressOffTextClearsIt();
+    TextOutsideItsClipIsNotHit();
     ADragAcrossTwoRunsCopiesBoth();
     ADragOutOfAScopeStaysInIt();
     AMarginOnlyDragPublishesNothing();

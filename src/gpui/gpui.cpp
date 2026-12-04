@@ -9138,7 +9138,8 @@ static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
         if (!TextHitInCell(h, cell)) {
             continue;
         }
-        if (h.bounds.Contains({x, y})) {
+        // A run scrolled out of its clip is not under the pointer.
+        if (h.bounds.Contains({x, y}) && h.contentMask.Contains({x, y})) {
             best = &h;
             nearest = false;
             break;

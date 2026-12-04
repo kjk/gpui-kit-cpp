@@ -9789,7 +9789,7 @@ static void SelectionStartsInAnIdleVirtualizedTextView() {
 static void DragAfterViewportShrinksRestoresItsAnchor() {
     Arena* a = ArenaNew();
     TswView view = TswOpen(TswParagraphs(a, 120).s, TswContainer::Scrollable);
-    const TextHit* hit = HitContaining(view.win, "paragraph 3");
+    const TextHit* hit = HitContaining(view.win, "paragraph 2");
     utassert(hit);
     if (hit) {
         Point start = TextHitCaretPoint(&view.win->paint, *hit, 2, false);
@@ -9800,7 +9800,7 @@ static void DragAfterViewportShrinksRestoresItsAnchor() {
         RawMouse(view.win, PlatformInputKind::MouseMove, end, true);
         view.Root()->scrollHeight = 24;
         TestDraw(view.win);
-        utassert(!HitContaining(view.win, "paragraph 3"));
+        utassert(!HitContaining(view.win, "paragraph 2"));
         utassert(StrEq(StrTrimAscii(TswCopy(a, view)), StrL("ragraph")));
         hit = HitContaining(view.win, "paragraph 0");
         utassert(hit);
@@ -9811,9 +9811,9 @@ static void DragAfterViewportShrinksRestoresItsAnchor() {
             RawMouse(view.win, PlatformInputKind::MouseUp, cursor, false);
             TestDraw(view.win);
             TestDraw(view.win);
-            utassert(!HitContaining(view.win, "paragraph 3"));
+            utassert(!HitContaining(view.win, "paragraph 2"));
             utassert(StrEq(StrTrimAscii(TswCopy(a, view)),
-                           StrL("paragraph 0\nparagraph 1\nparagraph 2\npa")));
+                           StrL("paragraph 0\nparagraph 1\npa")));
         }
     }
     TswClose(&view);
