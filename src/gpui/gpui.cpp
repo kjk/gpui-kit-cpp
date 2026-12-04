@@ -8312,6 +8312,9 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
                 ctx->scrolls[scrollSlot].viewportH = e->input->viewH;
             }
             VecAppend(ctx->inputs, e->input);
+            if (ctx->window && ctx == &ctx->window->paint) {
+                e->input->paintWin = ctx->window;
+            }
         }
     }
     // An inline image takes a place in the document order without taking any

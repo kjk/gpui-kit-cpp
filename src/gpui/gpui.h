@@ -1410,6 +1410,8 @@ float ScrollbarSlideOffset(float trackWidth, float position);
 // bar no frame has painted for a while; the free is the window's teardown.
 void WindowScrollFadeSweep(Window* win);
 void WindowScrollFadeFree(Window* win);
+// Empties paint.inputs and clears paintWin on the fields it listed.
+void WindowForgetPaintedInputs(Window* win);
 
 enum class IconName : uint8_t {
     None = 0,
@@ -5740,6 +5742,9 @@ struct InputState {
     // — which needs a handle that outlives the view; here the state *is* the
     // registration, so it clears itself when it goes.
     Window* focusWin = nullptr;
+    // The window whose last frame lists this field in paint.inputs, which the
+    // mouse reads between frames: a field freed in between leaves that list.
+    Window* paintWin = nullptr;
     bool disabled = false;
     bool readonly = false;
     // enable_context_menu: whether a right-click opens the context menu. On

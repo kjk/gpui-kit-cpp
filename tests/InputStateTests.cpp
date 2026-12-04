@@ -15764,7 +15764,40 @@ static void EditorHoverScrollsInsideTheWindow() {
     TestAppFree(app);
 }
 
+// A field freed between frames: the mouse reads paint.inputs before the next
+// frame rebuilds it, so the field must leave the list it was painted into.
+namespace {
+struct FreedFieldRoot {
+    InputState* input = nullptr;
+
+    static El* Render(FreedFieldRoot* self, Ctx* cx) {
+        El* root = Div(cx->a)->SizeFull();
+        if (self->input) {
+            root->Child(component::Input::New(cx, StrL("field"), self->input)
+                            ->IntoEl());
+        }
+        return root;
+    }
+};
+} // namespace
+
+static void AFreedFieldLeavesThePaintedInputs() {
+    App* app = TestAppNew();
+    Entity<FreedFieldRoot> root = EntityNew<FreedFieldRoot>(app);
+    FreedFieldRoot* r = root.Get(app);
+    r->input = new InputState();
+    Window* win = TestWindowOpen(app, root, 200, 60);
+    TestDraw(win);
+    utassert(len(win->paint.inputs) == 1);
+    utassert(r->input->paintWin == win);
+    delete r->input;
+    r->input = nullptr;
+    utassert(len(win->paint.inputs) == 0);
+    TestAppFree(app);
+}
+
 void TestInputState() {
+    AFreedFieldLeavesThePaintedInputs();
     EditorGutterOverridesApplyOnlyToTheNumberLane();
     LaterHighlightLayerWinsOverEarlierOne();
     DecorationColorIsStableAcrossCompositions();

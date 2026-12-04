@@ -680,7 +680,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     VecClear(win->paint.selectionSourceBlocks);
     VecClear(win->paint.tableCells);
     win->paint.tableCellDepth = 0;
-    VecClear(win->paint.inputs);
+    WindowForgetPaintedInputs(win);
     win->paint.textDocLen = 0;
     win->paint.selA = -1;
     win->paint.selB = -1;
@@ -5494,7 +5494,17 @@ Window* AppFirstOpenWindow(App* app) {
 // other window's to clear, not ours.
 static void ReapForget(Window* w);
 
+void WindowForgetPaintedInputs(Window* win) {
+    for (InputState* input : win->paint.inputs) {
+        if (input->paintWin == win) {
+            input->paintWin = nullptr;
+        }
+    }
+    VecClear(win->paint.inputs);
+}
+
 Window::~Window() {
+    WindowForgetPaintedInputs(this);
     if (input && input->focusWin == this) {
         input->focusWin = nullptr;
         input->focused = false;
