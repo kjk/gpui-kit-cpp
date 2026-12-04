@@ -1336,6 +1336,17 @@ static void ConfigureDwmDarkMode(HWND hwnd) {
     BOOL dark = isDark ? TRUE : FALSE;
     DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark,
                           sizeof(dark));
+    // WM_NCCALCSIZE hands the whole window to the client for decorated
+    // windows, so there is no native frame left for DWM to round. Ask DWM to
+    // round the top-level window itself, restoring the system corner the
+    // frame used to give us. Drawing stays in the client, so a hover fill
+    // still reaches the physical edge; DWM only clips the outside corner.
+    // 33 = DWMWA_WINDOW_CORNER_PREFERENCE, 2 = DWMWCP_ROUND (kept literal so
+    // older SDKs without dwmapi's enum still compile).
+    if (win && ClientDecorated(win)) {
+        int preference = 2;
+        DwmSetWindowAttribute(hwnd, 33, &preference, sizeof(preference));
+    }
 }
 
 static Str ClipboardReadPaths(Arena* a, HANDLE handle);
@@ -2357,21 +2368,27 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
                     lParam);
             return TRUE;
         case WM_NCCALCSIZE: {
-            // The client title bar owns the top edge: keep the frame the
-            // default handler puts on the other three sides but hand the
-            // caption band back, so the view paints from y = 0. Maximized,
-            // Windows sizes the window past the work area by the frame
-            // thickness, so that much of the top inset has to come back or
-            // the title bar lands under the screen edge.
+            // The view draws its own frame (WindowBorder) as well as its own
+            // title bar, so give the whole window to the client: the native
+            // caption band and the three resize borders would otherwise be
+            // non-client area that no element can paint over — which is why
+            // a close button's hover fill stopped a pixel or two short of
+            // the visible edge. Resize is kept by WM_NCHITTEST below.
+            // Maximized windows are placed past the work area by the frame
+            // thickness; inset those edges again so the client stays on the
+            // monitor, the same correction the old code applied to top.
             if (!ClientDecorated(win) || wParam == 0) {
                 break;
             }
             auto* p = (NCCALCSIZE_PARAMS*)lParam;
-            LONG top = p->rgrc[0].top;
+            RECT proposed = p->rgrc[0];
             DefWindowProcW(hwnd, msg, wParam, lParam);
-            p->rgrc[0].top = top;
+            p->rgrc[0] = proposed;
             if (IsZoomed(hwnd)) {
+                p->rgrc[0].left += BorderPx();
+                p->rgrc[0].right -= BorderPx();
                 p->rgrc[0].top += BorderYPx();
+                p->rgrc[0].bottom -= BorderYPx();
             }
             // DefWindowProc answers WVR_VALIDRECTS and copies the old client
             // into the new one. With the caption inset removed, that copy is
@@ -2382,27 +2399,39 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
         }
         case WM_NCHITTEST: {
             LRESULT hit = DefWindowProcW(hwnd, msg, wParam, lParam);
-            if (hit != HTCLIENT) {
+            // The default handler still answers with the native frame's
+            // border hits even though WM_NCCALCSIZE has given those pixels to
+            // the client. Taking those hits here would swallow the pointer
+            // over a title-bar cell at the corner (the close button is one)
+            // and leave it without hover or click. For a client-decorated
+            // window our own bands and WindowChromeHit are authoritative.
+            if (hit != HTCLIENT && !ClientDecorated(win)) {
                 return hit;
             }
             POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
             ScreenToClient(hwnd, &pt);
-            // WM_NCCALCSIZE gave the top frame to the client, so the resize
-            // band along it is ours to report. The other three sides are
-            // still the default handler's, which answered above.
-            // The top band is client-drawn. A window that is not resizable
-            // does not offer it, matching window_border.rs.
+            // WM_NCCALCSIZE handed all four frame bands to the client, so all
+            // resize edges are ours to report now. A window that is not
+            // resizable, or one that is maximized, offers none of them —
+            // matching window_border.rs and the old top-band behaviour.
             if (ClientDecorated(win) && win->opts.resizable &&
-                !IsZoomed(hwnd) && pt.y < BorderYPx()) {
+                !IsZoomed(hwnd)) {
                 RECT rc = {};
                 GetClientRect(hwnd, &rc);
-                if (pt.x < BorderPx()) {
-                    return HTTOPLEFT;
+                bool left = pt.x < BorderPx();
+                bool right = pt.x >= rc.right - BorderPx();
+                bool top = pt.y < BorderYPx();
+                bool bottom = pt.y >= rc.bottom - BorderYPx();
+                if (left || right || top || bottom) {
+                    if (left && top) return HTTOPLEFT;
+                    if (right && top) return HTTOPRIGHT;
+                    if (left && bottom) return HTBOTTOMLEFT;
+                    if (right && bottom) return HTBOTTOMRIGHT;
+                    if (left) return HTLEFT;
+                    if (right) return HTRIGHT;
+                    if (top) return HTTOP;
+                    return HTBOTTOM;
                 }
-                if (pt.x >= rc.right - BorderPx()) {
-                    return HTTOPRIGHT;
-                }
-                return HTTOP;
             }
             float dipX = PxToDip(&win->paint, pt.x);
             float dipY = PxToDip(&win->paint, pt.y);

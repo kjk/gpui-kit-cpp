@@ -75,7 +75,9 @@
 #define GPUI_HAVE_MACH_TASK_INFO (GPUI_OS_MAC || GPUI_OS_IOS)
 
 #if GPUI_OS_WINDOWS
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #include <windowsx.h>
 // ComQueryInterface below spells __uuidof(IUnknown). windows.h brings
