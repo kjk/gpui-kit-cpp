@@ -1273,6 +1273,10 @@ El* AppMenuBar::IntoEl() {
         bar->ScrollX(s->scrollX)
             ->ScrollFromPath()
             ->OnScroll(ListenTo(state, &AppMenuBarState::OnScroll));
+        // An open menu is a deferred child of a title, so it counts towards
+        // the scroll content width. The thumb then appears under the titles
+        // as soon as a menu opens, which a menu bar must never show.
+        bar->HideScrollbarX();
         ScrollableMask::ApplyVerticalWheel(bar);
     }
     if (s) {
@@ -1282,6 +1286,40 @@ El* AppMenuBar::IntoEl() {
             ->OnAction(action::Cancel(), actionListener)
             ->OnAction(action::SelectLeft(), actionListener)
             ->OnAction(action::SelectRight(), actionListener);
+    }
+    // Keep the bar's `selected` and the popup's own `open` flag in step.
+    // Rendering keys on `selected`, while every dismissal path in
+    // PopupMenuState keys on `open`; without this the outside press closes
+    // the popup state but the title still mounts it on the next frame.
+    if (s) {
+        PopupMenuState* up =
+            (s->opened >= 0 && s->opened < len(items) && items[s->opened].menu)
+                ? items[s->opened].menu->state.Get(cx)
+                : nullptr;
+        if (s->selected != s->opened) {
+            // A different title, or none: the one that was up goes first,
+            // so a bar only ever has one menu open.
+            if (up) {
+                PopupMenuDismiss(up, cx);
+            }
+            s->opened = -1;
+            s->openedMenu = {};
+            if (s->selected >= 0 && s->selected < len(items) &&
+                items[s->selected].menu) {
+                if (PopupMenuState* ms =
+                        items[s->selected].menu->state.Get(cx)) {
+                    PopupMenuOpen(ms, cx);
+                    s->opened = s->selected;
+                    s->openedMenu = items[s->selected].menu->state;
+                }
+            }
+        } else if (up && !up->open) {
+            // The menu dismissed itself: a row ran, Escape, or a press
+            // outside it. Stop showing the title's menu as well.
+            s->selected = -1;
+            s->opened = -1;
+            s->openedMenu = {};
+        }
     }
     Listener click = ListenTo(state, &AppMenuBarState::OnMenuClick, 0);
     Listener hover = ListenTo(state, &AppMenuBarState::OnMenuHover, 0);

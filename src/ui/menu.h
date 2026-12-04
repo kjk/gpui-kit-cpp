@@ -233,6 +233,13 @@ struct ContextMenuExt {
 struct AppMenuBarState {
     int selected = -1;
     int count = 0;
+    // `selected` says which title shows a menu; `opened` says which menu the
+    // bar has told to open. A menu that dismissed itself (outside press,
+    // Escape, a row) has selected == opened but open == false, and only that
+    // case clears the title. Without the distinction every dismissal leaves
+    // the menu mounted because rendering keys on `selected`.
+    int opened = -1;
+    Entity<PopupMenuState> openedMenu = {};
     float scrollX = 0;
     FocusHandle focus = {};
     FocusHandle previousFocus = {};
