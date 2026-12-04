@@ -262,8 +262,48 @@ static void HeapAndBorrowedGrowWithTheSamePolicy() {
     utassert(borrowed[0] == 1 && borrowed[1] == 2);
 }
 
+static Vec<int> MakeVec(int n) {
+    Vec<int> v;
+    for (int i = 0; i < n; i++) {
+        VecAppend(v, i);
+    }
+    return v;
+}
+
+static void AMoveTakesTheHeapBufferAndEmptiesTheSource() {
+    Vec<int> a;
+    VecAppend(a, 1);
+    VecAppend(a, 2);
+    int* els = a.els;
+    Vec<int> b(std::move(a));
+    utassert(b.els == els && len(b) == 2 && b[1] == 2);
+    utassert(a.els == nullptr && len(a) == 0 && a.cap == 0);
+
+    Vec<int> c;
+    VecAppend(c, 9);
+    c = std::move(b);
+    utassert(c.els == els && len(c) == 2 && c[0] == 1);
+    utassert(b.els == nullptr && len(b) == 0);
+
+    Vec<int> d = MakeVec(3);
+    utassert(len(d) == 3 && d[2] == 2);
+}
+
+static void AMoveOfABorrowedVecCopiesTheElements() {
+    int buf[4] = {};
+    Vec<int> a;
+    VecUseExternalBuffer(a, buf);
+    VecAppend(a, 5);
+    VecAppend(a, 6);
+    Vec<int> b(std::move(a));
+    utassert(b.els != buf && b.cap > 0 && len(b) == 2 && b[1] == 6);
+    utassert(a.els == buf && len(a) == 0);
+}
+
 void TestVec() {
     TestSuite("vec");
+    AMoveTakesTheHeapBufferAndEmptiesTheSource();
+    AMoveOfABorrowedVecCopiesTheElements();
     AnInlineVecStartsInTheBufferAndDoesNotAllocate();
     TheAppendPastTheBufferMovesToTheHeapWithTheElements();
     AReserveStraightPastTheBufferAlsoCarries();

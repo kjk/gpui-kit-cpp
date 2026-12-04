@@ -763,6 +763,19 @@ struct Vec {
         return *this;
     }
 
+    // Leaves other empty. Borrowed storage is copied: it belongs to other.
+    Vec(Vec&& other GPUI_VEC_DBG_ARGS) noexcept GPUI_VEC_DBG_INIT('V') {
+        MoveFrom(other);
+    }
+
+    Vec& operator=(Vec&& other) noexcept {
+        if (this != &other) {
+            VecReset(*this);
+            MoveFrom(other);
+        }
+        return *this;
+    }
+
     ~Vec() {
 #if defined(DEBUG)
         VecDbgDeath(dbgId, len, VecAbsCap(cap));
@@ -778,6 +791,21 @@ struct Vec {
     const_iterator begin() const { return els; }
     iterator end() { return els ? els + len : nullptr; }
     const_iterator end() const { return els ? els + len : nullptr; }
+
+    void MoveFrom(Vec& other) noexcept {
+        if (other.cap < 0) {
+            VecCopyFromNT(VecNT(*this), (int)sizeof(T), other.len,
+                          (const void*)other.els, false);
+            other.len = 0;
+            return;
+        }
+        len = other.len;
+        cap = other.cap;
+        els = other.els;
+        other.len = 0;
+        other.cap = 0;
+        other.els = nullptr;
+    }
 };
 
 // The erased view is a cast, not a copy. Debug Vec adds one field after these
