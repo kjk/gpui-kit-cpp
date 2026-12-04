@@ -8311,9 +8311,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
                 ctx->scrolls[scrollSlot].scrollY = (float)e->input->scrollY;
                 ctx->scrolls[scrollSlot].viewportH = e->input->viewH;
             }
-            VecAppend(ctx->inputs, e->input);
             if (ctx->window && ctx == &ctx->window->paint) {
-                e->input->paintWin = ctx->window;
+                WindowListPaintedInput(ctx->window, e->input);
+            } else {
+                VecAppend(ctx->inputs, e->input);
             }
         }
     }

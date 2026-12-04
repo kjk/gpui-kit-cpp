@@ -5357,14 +5357,7 @@ InputState::~InputState() {
         scrollbarRendererDrop(scrollbarRendererUser);
     }
     InputSyntaxCacheFree(this);
-    if (paintWin) {
-        Vec<InputState*>& painted = paintWin->paint.inputs;
-        for (int i = len(painted) - 1; i >= 0; i--) {
-            if (painted[i] == this) {
-                VecRemoveAt(painted, i);
-            }
-        }
-    }
+    WindowsForgetInput(this);
     // A field removed from the tree while it had the keyboard: the window
     // still points at it, and nothing would ever render it again to say
     // otherwise. Rust drops that registration the next time it is read; here

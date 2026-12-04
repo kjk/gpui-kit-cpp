@@ -15789,15 +15789,37 @@ static void AFreedFieldLeavesThePaintedInputs() {
     Window* win = TestWindowOpen(app, root, 200, 60);
     TestDraw(win);
     utassert(len(win->paint.inputs) == 1);
-    utassert(r->input->paintWin == win);
     delete r->input;
     r->input = nullptr;
     utassert(len(win->paint.inputs) == 0);
     TestAppFree(app);
 }
 
+// The same field painted in two windows is in both lists and leaves both.
+static void AFieldPaintedInTwoWindowsLeavesBoth() {
+    App* app = TestAppNew();
+    Entity<FreedFieldRoot> first = EntityNew<FreedFieldRoot>(app);
+    Entity<FreedFieldRoot> second = EntityNew<FreedFieldRoot>(app);
+    InputState* input = new InputState();
+    first.Get(app)->input = input;
+    second.Get(app)->input = input;
+    Window* a = TestWindowOpen(app, first, 200, 60);
+    Window* b = TestWindowOpen(app, second, 200, 60);
+    TestDraw(a);
+    TestDraw(b);
+    utassert(len(a->paint.inputs) == 1);
+    utassert(len(b->paint.inputs) == 1);
+    delete input;
+    first.Get(app)->input = nullptr;
+    second.Get(app)->input = nullptr;
+    utassert(len(a->paint.inputs) == 0);
+    utassert(len(b->paint.inputs) == 0);
+    TestAppFree(app);
+}
+
 void TestInputState() {
     AFreedFieldLeavesThePaintedInputs();
+    AFieldPaintedInTwoWindowsLeavesBoth();
     EditorGutterOverridesApplyOnlyToTheNumberLane();
     LaterHighlightLayerWinsOverEarlierOne();
     DecorationColorIsStableAcrossCompositions();
