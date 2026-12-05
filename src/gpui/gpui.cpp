@@ -7266,7 +7266,8 @@ Bounds ElTextContentBounds(const El* e) {
         const Style& s = e->style;
         float left = s.pad.left + std::max(s.border, s.borderL);
         float right = s.pad.right + std::max(s.border, s.borderR);
-        float top = s.pad.top + std::max(s.border, s.borderT);
+        float top = s.pad.top + std::max(s.border, s.borderT) +
+                    e->lifecycle->inlineCodeDrop;
         float bottom = s.pad.bottom + std::max(s.border, s.borderB);
         box.x += left;
         box.y += top;

@@ -3335,7 +3335,10 @@ static void ClosingMarkAndSpaceStayWithInlineCode() {
         }
         utassert(code && closing && following);
         if (code && closing && following) {
-            utassertnear(code->bounds.y, closing->bounds.y);
+            // The code drops to the shared baseline, inside the line's box.
+            utassert(code->bounds.y >= closing->bounds.y - 0.5f);
+            utassert(code->bounds.y + code->bounds.h <=
+                     closing->bounds.y + closing->bounds.h + 0.5f);
             utassert(following->bounds.y > closing->bounds.y);
         }
     };
