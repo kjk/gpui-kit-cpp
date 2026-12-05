@@ -1757,6 +1757,83 @@ struct FilterMenuView {
     }
 };
 
+// Not in Rust: with no filter text, Space on a checkable row of a Filterable
+// menu runs it and leaves the menu open.
+struct CheckMenuView {
+    bool wrap = false;
+    int plain = 0;
+    Entity<PopupMenuState> menu;
+
+    static void OnWrap(CheckMenuView* self, Ctx* cx, const ClickEvent*) {
+        self->wrap = !self->wrap;
+        Notify(cx);
+    }
+    static void OnPlain(CheckMenuView* self, Ctx* cx, const ClickEvent*) {
+        self->plain++;
+        Notify(cx);
+    }
+
+    static El* Render(CheckMenuView* self, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("check-menu"))
+                              ->Filterable()
+                              ->MenuWithCheck(StrL("Word wrap"), self->wrap)
+                              ->OnClick(Listen(cx, &OnWrap))
+                              ->Menu(StrL("Reload"))
+                              ->OnClick(Listen(cx, &OnPlain));
+        self->menu = menu->state;
+        El* area = Div(cx->a)->Id(StrL("check-area"))->W(300)->H(200);
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(ContextMenu::New(cx, StrL("check-ctx"))
+                        ->Child(area)
+                        ->Menu(menu)
+                        ->IntoEl());
+    }
+};
+
+static void SpaceTogglesACheckableRowInAFilterableMenu() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<CheckMenuView> view = EntityNew<CheckMenuView>(app);
+    Window* win = TestWindowOpen(app, view, 640, 480);
+    TestDraw(win);
+    CheckMenuView* self = view.Get(app);
+    Point at = {40, 40};
+
+    RightClickAt(win, at);
+    PopupMenuState* m = self->menu.Get(app);
+    utassert(m->open);
+    TestSimulateKeystrokes(win, "down");
+    TestDraw(win);
+    utassert(m->selected == 0 && m->rows[0].checkable);
+    TestSimulateKeystrokes(win, "space");
+    TestDraw(win);
+    utassert(self->wrap && m->open && len(PopupMenuFilter(m)) == 0);
+    TestSimulateKeystrokes(win, "space");
+    TestDraw(win);
+    utassert(!self->wrap && m->open);
+
+    // Nothing is bound to Space, so a plain row ignores it.
+    TestSimulateKeystrokes(win, "down");
+    TestDraw(win);
+    utassert(m->selected == 1 && !m->rows[1].checkable);
+    TestSimulateKeystrokes(win, "space");
+    TestDraw(win);
+    utassert(self->plain == 0 && m->open);
+    TestSimulateKeystrokes(win, "escape");
+    TestDraw(win);
+    utassert(!m->open);
+
+    // With filter text Space types into the filter.
+    RightClickAt(win, at);
+    TestSimulateInput(win, StrL("word "));
+    TestDraw(win);
+    utassert(StrEq(PopupMenuFilter(m), "word "));
+    utassert(!self->wrap && m->open);
+
+    TestAppFree(app);
+}
+
 static void AFilterableMenuNarrowsToTheTypedText() {
     App* app = TestAppNew();
     component::Init(app);
@@ -1866,4 +1943,5 @@ void TestPopupMenu() {
     CustomMenuItemPreservesMouseEvent();
     ActivatingASubmenuEntersItWithoutDismissingItsParent();
     AFilterableMenuNarrowsToTheTypedText();
+    SpaceTogglesACheckableRowInAFilterableMenu();
 }

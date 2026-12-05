@@ -423,7 +423,9 @@ The current update target is
   keeping submenu rows with a matching row inside. Arrows and Enter act on
   what is left; Backspace edits and Escape clears before closing. A key
   handler sets `KeyEvent::keepChar` to stop the keymap but still receive the
-  character (`src/ui/menu.cpp`, `src/base/popup_menu.cpp`).
+  character (`src/ui/menu.cpp`, `src/base/popup_menu.cpp`). With no filter
+  text, Space on a `MenuWithCheck` row runs it and keeps the menu open, so
+  it toggles in place.
 - **Replacing an owned context menu handler cancels its queued requests.**
   Rust retains a clone of the old handler through dispatch. C++ releases
   the handler's data when it is replaced (`src/base/input.cpp`).

@@ -590,6 +590,7 @@ El* PopupMenu::IntoEl() {
             firstShown = ri;
         }
         row.submenu = it.submenu != nullptr;
+        row.checkable = it.checkable && !it.submenu;
         if (it.submenu) {
             row.submenuState = it.submenu->state;
             row.submenuSelect = -1;

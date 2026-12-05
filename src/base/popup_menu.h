@@ -56,6 +56,9 @@ struct PopupMenuState;
 struct PopupMenuRow {
     bool clickable = false;
     bool submenu = false;
+    // A checkbox or radio row. Not in Rust: in a Filterable menu with no
+    // filter text, Space runs it and leaves the menu open.
+    bool checkable = false;
     bool link = false;
     Str href = {};
     // The row's own handler, PopupMenuItem::on_click, which confirm runs

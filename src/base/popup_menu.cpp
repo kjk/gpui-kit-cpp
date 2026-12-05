@@ -162,8 +162,9 @@ void PopupMenuDismissAll(PopupMenuState* s, Ctx* cx) {
     }
 }
 
-void PopupMenuConfirm(PopupMenuState* s, Ctx* cx, int ix,
-                      const ClickEvent* ev) {
+// The row's handler, onConfirm and action, leaving the menu open.
+static void PopupMenuRunRow(PopupMenuState* s, Ctx* cx, int ix,
+                            const ClickEvent* ev) {
     // Copied out first. Dismiss clears the focus a context names, and the
     // handler below can rebuild the rows before the action is sent.
     PopupMenuRow row = {};
@@ -194,6 +195,11 @@ void PopupMenuConfirm(PopupMenuState* s, Ctx* cx, int ix,
             WindowDispatchAction(cx->win, row.action, row.actionArg);
         }
     }
+}
+
+void PopupMenuConfirm(PopupMenuState* s, Ctx* cx, int ix,
+                      const ClickEvent* ev) {
+    PopupMenuRunRow(s, cx, ix, ev);
     // The item ran, so this menu and every parent go. Rust spells this
     // dismiss_all; without it, choosing a nested item leaves the top-level
     // dropdown behind.
@@ -521,6 +527,11 @@ void PopupMenuState::OnFilterKey(PopupMenuState* self, Ctx* cx,
         if (ev->ch < 32 || ev->ch == 127) {
             return;
         }
+        // The key-down below leaves a leading Space alone; so does its
+        // character, or an empty filter would start with a space.
+        if (ev->ch == ' ' && self->filterLen == 0) {
+            return;
+        }
         char buf[8];
         int n = Utf8Encode(buf, ev->ch);
         if (n > 0 && self->filterLen + n < (int)sizeof(self->filter)) {
@@ -560,8 +571,26 @@ void PopupMenuState::OnFilterKey(PopupMenuState* self, Ctx* cx,
         !KeyIsPrintable(ev->vk)) {
         return;
     }
-    // Space only once there is something to separate.
+    // Space only once there is something to separate. Before that it
+    // toggles a selected checkable row in place, in the innermost submenu the
+    // keyboard entered.
     if (ev->vk == KeySpace && self->filterLen == 0) {
+        PopupMenuState* t = self;
+        while (t->openSubmenu >= 0 && t->openSubmenu < len(t->rows)) {
+            PopupMenuState* child = t->rows[t->openSubmenu]
+                                        .submenuState.Get(cx);
+            if (!child || !child->open || child->selected < 0) {
+                break;
+            }
+            t = child;
+        }
+        int sel = t->selected;
+        if (sel >= 0 && sel < len(t->rows) && t->rows[sel].clickable &&
+            t->rows[sel].checkable) {
+            PopupMenuRunRow(t, cx, sel, nullptr);
+            e->propagate = false;
+            Notify(cx);
+        }
         return;
     }
     // A printable key: the keymap does not get it, the character does.
