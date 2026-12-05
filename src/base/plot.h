@@ -48,7 +48,7 @@ struct PathCaches {
 };
 
 struct ShapeKey {
-    uint64_t value = 1469598103934665603ull;
+    uint64_t value = 14695981039346656037ull;
 
     static ShapeKey New(uint64_t extra = 0) {
         ShapeKey key;

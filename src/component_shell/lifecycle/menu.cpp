@@ -218,7 +218,7 @@ static void HashBool(uint64_t* h, bool v) {
 }
 
 static TempStr RevisionTemp(MenuSpec* const* specs, int count) {
-    uint64_t h = 14695981039346656037ull;
+    uint64_t h = kFnv1aBasis64;
     uint64_t n = (uint64_t)count;
     HashBytes(&h, &n, sizeof(n));
     for (int i = 0; i < count; i++) {

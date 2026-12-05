@@ -687,7 +687,7 @@ static uint64_t HashPixbuf(GdkPixbuf* pix) {
     int h = gdk_pixbuf_get_height(pix);
     int stride = gdk_pixbuf_get_rowstride(pix);
     const guint8* src = gdk_pixbuf_get_pixels(pix);
-    uint64_t hash = 1469598103934665603ull;
+    uint64_t hash = kFnv1aBasis64;
     hash ^= (uint64_t)w;
     hash *= 1099511628211ull;
     hash ^= (uint64_t)h;

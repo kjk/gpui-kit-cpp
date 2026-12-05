@@ -216,7 +216,7 @@ static El* MaterializeItem(MaterializeRequest* request) {
 // fields with the std DefaultHasher; the value is only ever compared with
 // the last one this process computed.
 struct Hasher {
-    uint64_t h = 1469598103934665603ull;
+    uint64_t h = kFnv1aBasis64;
 
     void Bytes(const void* data, size_t n) { h = Fnv1a64(h, data, n); }
     void U64(uint64_t v) { Bytes(&v, sizeof(v)); }

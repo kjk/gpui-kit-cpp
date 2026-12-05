@@ -7237,7 +7237,7 @@ int HashClickId(Str s);
 // Each continues from h over n bytes at p; a fresh hash starts from the offset
 // basis.
 const uint32_t kFnv1aBasis32 = 2166136261u;
-const uint64_t kFnv1aBasis64 = 1469598103934665603ull;
+const uint64_t kFnv1aBasis64 = 14695981039346656037ull;
 uint32_t Fnv1a32(uint32_t h, const void* p, size_t n);
 uint64_t Fnv1a64(uint64_t h, const void* p, size_t n);
 

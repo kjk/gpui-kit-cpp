@@ -82,7 +82,7 @@ plot::Tooltip* ChartTooltipApply(const ChartTooltipContent& content,
 }
 
 void ChartAppear::SetKey(Str key) {
-    generation = Fnv1a64(14695981039346656037ull, key.s, (size_t)len(key));
+    generation = Fnv1a64(kFnv1aBasis64, key.s, (size_t)len(key));
 }
 
 uint32_t ChartCallerId(const Ctx* cx, const char* file, int line) {

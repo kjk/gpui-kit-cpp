@@ -2596,7 +2596,7 @@ int InputLayoutGutterMarks(const InputState* s, float originX, double originY,
 }
 
 static uint64_t FoldSignature(const InputState* s) {
-    uint64_t hash = 1469598103934665603ull;
+    uint64_t hash = 14695981039346656037ull;
     if (!s) {
         return hash;
     }

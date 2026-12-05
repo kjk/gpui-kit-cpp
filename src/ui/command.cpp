@@ -197,7 +197,7 @@ static bool LayoutHashItem(uint64_t* h, const CommandItem& it) {
 // before it.
 static uint64_t ModelLayoutKey(const CommandEntry* entries, int n,
                                bool searchable, bool filterable) {
-    uint64_t h = 14695981039346656037ull;
+    uint64_t h = kFnv1aBasis64;
     uint8_t flags = (uint8_t)((searchable ? 1 : 0) | (filterable ? 2 : 0));
     LayoutHashBytes(&h, &flags, 1);
     LayoutHashBytes(&h, &n, (int)sizeof(n));
