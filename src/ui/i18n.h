@@ -63,6 +63,14 @@ int LocaleIndex(Str name);
 int LocaleRowCount();
 const LocaleRow* LocaleRowAt(int i);
 
+// An extra catalogue, e.g. one an example loads from its own resource files.
+// Tr() checks it first and falls back to the generated catalogue. Rows are in
+// the same shape as LocaleRowAt: one value per LocaleAt index, null where a
+// locale has no translation. The caller keeps `rows` and every string it
+// points at alive for as long as the catalogue is registered; passing null
+// clears it.
+void LocaleCatalogueSet(const LocaleRow* rows, int count);
+
 } // namespace component
 } // namespace gpui
 #endif // GPUI_UI_I18N_H_

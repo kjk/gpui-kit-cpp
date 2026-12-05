@@ -108,6 +108,31 @@ static void PlaceholdersAreFilledInTheLocaleInForce() {
     utassert(LocaleSet(StrL("en")));
 }
 
+// An app can register rows of its own, e.g. loaded from resource files. They
+// win over the generated catalogue, fall back to their English value, and
+// disappear again when the catalogue is cleared.
+static void AnAppCatalogueShadowsAndFallsBack() {
+    const char* values[16] = {};
+    int zh = LocaleIndex(StrL("zh-CN"));
+    if (zh >= 0 && zh < 16) {
+        values[zh] = "App zh";
+    }
+    values[0] = "App en";
+    LocaleRow rows[] = {{"vs.test.key", values}};
+    LocaleCatalogueSet(rows, 1);
+
+    LocaleSet(StrL("en"));
+    utassert(StrEq(Tr("vs.test.key"), StrL("App en")));
+    LocaleSet(StrL("zh-CN"));
+    utassert(StrEq(Tr("vs.test.key"), StrL("App zh")));
+    LocaleSet(StrL("fr"));
+    utassert(StrEq(Tr("vs.test.key"), StrL("App en")));
+
+    LocaleCatalogueSet(nullptr, 0);
+    utassert(StrEq(Tr("vs.test.key"), StrL("vs.test.key")));
+    LocaleSet(StrL("en"));
+}
+
 void TestI18n() {
     TestSuite("i18n");
     TheCatalogueLeadsWithEnglish();
@@ -116,4 +141,5 @@ void TestI18n() {
     AnUnknownKeyAnswersWithItself();
     TheRowsAreSorted();
     PlaceholdersAreFilledInTheLocaleInForce();
+    AnAppCatalogueShadowsAndFallsBack();
 }

@@ -15,6 +15,18 @@ extern const int kLocaleRowCount;
 // inside rust_i18n, and an App here is not a container for globals.
 static int gLocale = 0;
 
+// An example's own catalogue, registered at startup from resource files.
+// Component keys stay in the generated table; an app key can shadow one if it
+// really wants to, which is the same precedence a caller's own dictionary
+// has in rust_i18n.
+static const LocaleRow* gExtraRows = nullptr;
+static int gExtraCount = 0;
+
+void LocaleCatalogueSet(const LocaleRow* rows, int count) {
+    gExtraRows = rows;
+    gExtraCount = rows ? (count > 0 ? count : 0) : 0;
+}
+
 int LocaleCount() {
     return kLocaleCount;
 }
@@ -83,6 +95,19 @@ static const LocaleRow* FindRow(Str key) {
 Str Tr(const char* key) {
     if (!key || !key[0]) {
         return {};
+    }
+    // An application catalogue is small (a few hundred rows at most) and is
+    // looked up per label, so a linear walk is fine here; the generated one
+    // is much larger and stays a binary search below.
+    for (int i = 0; i < gExtraCount; i++) {
+        if (!StrEq(Str(gExtraRows[i].key), Str(key))) {
+            continue;
+        }
+        const char* v = gExtraRows[i].values[gLocale];
+        if (!v) {
+            v = gExtraRows[i].values[0];
+        }
+        return v ? Str(v) : Str(key);
     }
     const LocaleRow* row = FindRow(Str(key));
     if (!row) {
