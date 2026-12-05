@@ -3943,6 +3943,27 @@ static bool UpdateAutoGrowRows(InputState* s) {
     return s->mode.rows != before;
 }
 
+// Rust's TextWrapper rewraps on every edit. This port wraps in prepaint, so
+// without catching up here an edited auto-grow field would size itself to its
+// logical lines for a frame and then jump back to its wrapped rows. The
+// content height follows too, so revealing the caret as the field grows is not
+// clamped to last frame's height.
+void InputAutoGrowCatchUp(InputState* s, PaintCtx* ctx) {
+    if (!s || !s->softWrap || s->mode.kind != LayoutModeKind::AutoGrow) {
+        return;
+    }
+    const InputWrapMap& wrap = s->wrap;
+    if (!wrap.valid || wrap.width <= 0 ||
+        (wrap.docVersion == s->docVersion && len(wrap.dirtyLines) == 0)) {
+        return;
+    }
+    WrapMapOf(s, ctx);
+    UpdateAutoGrowRows(s);
+    if (s->lastLineH > 0) {
+        s->contentH = DisplayRowDocY(s, InputLinesLen(s), s->lastLineH);
+    }
+}
+
 // The multi-line editor. Rust lays every visible row out through the display
 // map; without one, each logical line is its own run and the selection is
 // clipped to it — which is the same picture as long as nothing soft-wraps.
@@ -8520,6 +8541,10 @@ bool InputReplaceTextInRange(InputState* s, App* app, Window* win,
     InputUpdateSearch(s);
     InputDismissTouchSelection(s, app, win);
     UpdateAutoGrowRows(s);
+    // The caret reveal below needs this edit's wrapped rows and height.
+    if (win) {
+        InputAutoGrowCatchUp(s, &win->paint);
+    }
     // The colours the document names may have moved or changed, and so may
     // what a language server said about it, so the row builder asks both
     // again next frame — `Lsp::update`, which is the pair together.

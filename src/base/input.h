@@ -310,6 +310,7 @@ InputDisplayMapRef InputDisplayMap(const InputState* s);
 // laid-out editor whose soft wrap never built the map still has one row
 // per logical line.
 int InputWrapRowCount(InputDisplayMapRef map);
+void InputAutoGrowCatchUp(InputState* s, PaintCtx* ctx);
 // Compare versions for equality on the same map. Edits, rewrapping and
 // folding invalidate cached row mappings. Scrolling and ghost lines do not.
 uint64_t InputDisplayMapVersion(InputDisplayMapRef map);

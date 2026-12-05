@@ -1571,6 +1571,9 @@ El* Textarea::IntoEl() {
         if (rows > 0 && state->mode.kind != LayoutModeKind::AutoGrow) {
             LayoutModeSetRows(&state->mode, rows);
         }
+        if (cx->win && !LayoutInScratchPass()) {
+            InputAutoGrowCatchUp(state, &cx->win->paint);
+        }
     }
     // A row is one 1.25rem line box, like the single-line input; the border
     // sits outside the padded content, as in GPUI.

@@ -7368,6 +7368,70 @@ static void AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit() {
     TestAppFree(app);
 }
 
+// state.rs replace_text_in_range updates the TextWrapper, so the frame after a
+// keystroke already has the wrapped rows; it never drops to the logical line
+// count and grows back.
+static void AutoGrowTextareaKeepsWrappedRowsInTheFrameAfterAnEdit() {
+    struct Host {
+        InputState input;
+        bool track = false;
+        int fewestRows = 0;
+        static El* Render(Host* self, Ctx* cx) {
+            El* textarea =
+                component::Textarea::New(cx, StrL("textarea"), &self->input)
+                    ->IntoEl();
+            int laidOut = LayoutModeRows(self->input.mode);
+            if (self->track && laidOut < self->fewestRows) {
+                self->fewestRows = laidOut;
+            }
+            return Div(cx->a)->W(160)->FlexCol()->Child(textarea);
+        }
+    };
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<Host>(app);
+    Host* host = view.Get(app);
+    InputState* s = &host->input;
+    s->kind = InputKind::Textarea;
+    TextareaSetAutoGrow(s, 1, 6);
+    InputDefaultValue(s, StrL("One logical line can grow to several rows."));
+    Window* win = TestWindowOpen(app, view, 560, 360);
+    TestDraw(win);
+    TestDraw(win);
+    int wrapped = LayoutModeRows(s->mode);
+    utassert(wrapped > 1);
+    InputFocus(s, app, win);
+    InputSetSelectedRange(s, app, win, len(InputValue(s)), len(InputValue(s)));
+    TestDraw(win);
+    host->track = true;
+    host->fewestRows = wrapped;
+    TestSimulateInput(win, StrL("xy"));
+    TestDraw(win);
+    utassert(host->fewestRows == wrapped);
+    utassert(LayoutModeRows(s->mode) >= wrapped);
+
+    // One paste that wraps past max_rows grows to the cap and shows the caret.
+    InputInsert(s, app, win,
+                StrL(" A pasted sentence wraps over more rows "
+                     "than the field is allowed to grow to."));
+    TestDraw(win);
+    TestDraw(win);
+    utassert(LayoutModeRows(s->mode) == 6);
+    utassert(host->fewestRows == wrapped);
+    utassert(s->contentH > s->viewH);
+    utassertnear((float)s->scrollY, (float)s->contentH - s->viewH);
+
+    // At the cap the height stays, so only the edit itself can follow the
+    // caret.
+    double before = s->contentH;
+    InputInsert(s, app, win, StrL(" And a second paste adds several more."));
+    TestDraw(win);
+    TestDraw(win);
+    utassert(s->contentH > before);
+    utassertnear((float)s->scrollY, (float)s->contentH - s->viewH);
+    TestAppFree(app);
+}
+
 // element.rs ceil_to_device_pixel and fit_content_height.
 static void TextareaDevicePixelHeights() {
     utassertnear(InputCeilToDevicePixel(20, 96), 20);
@@ -10640,6 +10704,7 @@ static void RunWindowTestsC() {
     CustomContextMenuCanAppendTheDefaultItems();
     SetAutoGrowKeepsRowsFitted();
     AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit();
+    AutoGrowTextareaKeepsWrappedRowsInTheFrameAfterAnEdit();
     TextareaDevicePixelHeights();
     AutoGrowTextareaScrollsOnlyPastItsCapAtFractionalScale();
     EditorDecorationsFollowTyping();
