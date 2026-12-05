@@ -1594,6 +1594,19 @@ function buildOne(name: string, tc: Toolchain, f: BuildFlags, fail: (msg: string
   if (tc.plat !== "wasm") {
     copyAssets(dir);
   }
+  // The VS example reads its strings from locale files next to the exe.
+  if (name === "vs") {
+    const src = join(root, "examples", "vs", "locales");
+    const dst = join(root, dir, "locales");
+    if (existsSync(src)) {
+      mkdirSync(dst, { recursive: true });
+      for (const file of readdirSync(src)) {
+        if (file.endsWith(".txt")) {
+          cpSync(join(src, file), join(dst, file));
+        }
+      }
+    }
+  }
   // What it cost and what it came to, on the line that says it is done: the
   // size table below is the same numbers, but it only shows up once at the
   // end, and under -all that is 26 builds away from the one you were watching.

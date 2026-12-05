@@ -33,22 +33,224 @@
    and docs/vs_demo_changelog_cn.md for what this pass changed. */
 
 #include "gpui.h"
+// PlatPreferredLocaleTemp is already in the amalgamated header; the source
+// build keeps it in its own platform header.
+#ifndef GPUI_AMALGAM
+#include "gpui/platform.h"
+#endif
 
 using namespace gpui;
 
 // ─── language ─────────────────────────────────────────────────────────────
-// The demo ships in Chinese and English. Chrome strings stay next to the
-// code that uses them: VsTrS feeds the Str-taking APIs, VsTr the const char*
-// ones. Language changes rebuild the whole window, so every menu, pane title
-// and document is rebuilt from these pairs rather than patched in place.
-static int gVsLang = 0; // 0 = 中文, 1 = English
+// All display strings live in examples/vs/locales/<locale>.txt as UTF-8
+// `key=value` lines. They are registered with the tree's own i18n catalogue,
+// so Tr() and LocaleSet() are the same calls a component makes; only the
+// source of the rows differs (resource files instead of generated C++).
+enum { kVsMaxLangs = 16, kVsMaxRows = 256 };
 
-static const char* VsTr(const char* zh, const char* en) {
-    return gVsLang == 0 ? zh : en;
+struct VsResRow {
+    const char* key;
+    const char* values[kVsMaxLangs];
+};
+
+static VsResRow gVsRows[kVsMaxRows];
+// LocaleRow is the i18n module's public shape; the pointer table above is
+// filled once per row and handed to it after the last file is read.
+static component::LocaleRow gVsCatalogue[kVsMaxRows];
+static int gVsRowCount = 0;
+static char gVsLocaleDir[600] = {};
+
+static Str VsTrS(const char* key) {
+    return component::Tr(key);
 }
 
-static Str VsTrS(const char* zh, const char* en) {
-    return Str(VsTr(zh, en));
+static const char* VsTrC(const char* key) {
+    return component::Tr(key).s;
+}
+
+// Unescape \n and \t into a copy that lives as long as the process. Keys and
+// values both point into storage that is never freed: the catalogue is
+// installed once and read for the rest of the run.
+static const char* VsResValue(const char* s, int n) {
+    char buf[8192];
+    int k = 0;
+    for (int i = 0; i < n && k < (int)sizeof(buf) - 1; i++) {
+        char c = s[i];
+        if (c == '\\' && i + 1 < n) {
+            char d = s[++i];
+            c = d == 'n' ? '\n' : d == 't' ? '\t' : d;
+        }
+        buf[k++] = c;
+    }
+    buf[k] = 0;
+    return StrDup(Str(buf, k)).s;
+}
+
+static bool VsReadText(const char* path, char** bufOut, int* lenOut) {
+    FILE* f = PlatFileOpen(Str(path), "rb");
+    if (!f) {
+        return false;
+    }
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return false;
+    }
+    long n = ftell(f);
+    if (n <= 0 || n > (1 << 22) || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return false;
+    }
+    char* buf = (char*)Alloc(nullptr, (int)n + 1);
+    if (!buf) {
+        fclose(f);
+        return false;
+    }
+    size_t got = fread(buf, 1, (size_t)n, f);
+    fclose(f);
+    buf[got] = 0;
+    *bufOut = buf;
+    *lenOut = (int)got;
+    return true;
+}
+
+static bool VsHasLocale(Str locale) {
+    char path[600];
+    if (len(locale) <= 0 || len(locale) > 64) {
+        return false;
+    }
+    snprintf(path, sizeof(path), "%s%c%s.txt", gVsLocaleDir, PlatPathSep(),
+             locale.s);
+    return PlatFileExists(path);
+}
+
+static bool VsLoadLocale(Str locale) {
+    int ix = component::LocaleIndex(locale);
+    if (ix < 0 || ix >= kVsMaxLangs || !VsHasLocale(locale)) {
+        return false;
+    }
+    char path[600];
+    snprintf(path, sizeof(path), "%s%c%s.txt", gVsLocaleDir, PlatPathSep(),
+             locale.s);
+    char* buf = nullptr;
+    int len = 0;
+    if (!VsReadText(path, &buf, &len)) {
+        return false;
+    }
+    char* p = buf;
+    char* end = buf + len;
+    while (p < end) {
+        char* line = p;
+        char* nl = (char*)memchr(p, '\n', (size_t)(end - p));
+        p = nl ? nl + 1 : end;
+        int lineLen = (int)((nl ? nl : end) - line);
+        if (lineLen > 0 && line[lineLen - 1] == '\r') {
+            lineLen--;
+        }
+        char* s = line;
+        while (s < line + lineLen && (*s == ' ' || *s == '\t')) {
+            s++;
+        }
+        if (s >= line + lineLen || *s == '#') {
+            continue;
+        }
+        char* e = line + lineLen;
+        while (e > s && (e[-1] == ' ' || e[-1] == '\t')) {
+            e--;
+        }
+        char* eq = (char*)memchr(s, '=', (size_t)(e - s));
+        if (!eq) {
+            continue;
+        }
+        char* ke = eq;
+        while (ke > s && (ke[-1] == ' ' || ke[-1] == '\t')) {
+            ke--;
+        }
+        char* vs = eq + 1;
+        while (vs < e && (*vs == ' ' || *vs == '\t')) {
+            vs++;
+        }
+        if (ke == s || vs == e) {
+            continue;
+        }
+        int row = -1;
+        for (int i = 0; i < gVsRowCount; i++) {
+            if (StrEq(Str(gVsRows[i].key, (int)strlen(gVsRows[i].key)),
+                      Str(s, (int)(ke - s)))) {
+                row = i;
+                break;
+            }
+        }
+        if (row < 0) {
+            if (gVsRowCount >= kVsMaxRows) {
+                break;
+            }
+            row = gVsRowCount++;
+            gVsRows[row].key = StrDup(Str(s, (int)(ke - s))).s;
+            for (int i = 0; i < kVsMaxLangs; i++) {
+                gVsRows[row].values[i] = nullptr;
+            }
+            gVsCatalogue[row].key = gVsRows[row].key;
+            gVsCatalogue[row].values = gVsRows[row].values;
+        }
+        gVsRows[row].values[ix] = VsResValue(vs, (int)(e - vs));
+    }
+    return true;
+}
+
+// The bundle may sit beside the exe, in a cwd `locales`, or in the source
+// tree when the example is run from the repository root. English is the
+// required fallback: without it there is nothing to show for unknown keys.
+static bool VsFindLocaleDir() {
+    char exe[600] = {};
+    char cwd[600] = {};
+    PlatGetExeDir(exe, (int)sizeof(exe));
+    PlatGetCwd(cwd, (int)sizeof(cwd));
+    const char* bases[] = {exe, cwd};
+    for (int i = 0; i < (int)dimof(bases); i++) {
+        char path[600];
+        snprintf(path, sizeof(path), "%s%clocales", bases[i], PlatPathSep());
+        snprintf(gVsLocaleDir, sizeof(gVsLocaleDir), "%s", path);
+        if (VsHasLocale(StrL("en"))) {
+            return true;
+        }
+    }
+    snprintf(gVsLocaleDir, sizeof(gVsLocaleDir), "%s%cexamples%cvs%clocales",
+             cwd, PlatPathSep(), PlatPathSep(), PlatPathSep());
+    return VsHasLocale(StrL("en"));
+}
+
+static bool VsLocaleInit() {
+    if (!VsFindLocaleDir()) {
+        return false;
+    }
+    // Load every shipped locale up front: switching only has to set the
+    // locale, and a key absent from one file falls back to English in Tr().
+    for (int i = 0; i < component::LocaleCount(); i++) {
+        VsLoadLocale(component::LocaleAt(i));
+    }
+    Str sys = PlatPreferredLocaleTemp();
+    Str chosen = base::StrStartsWith(sys, StrL("zh")) ? StrL("zh-CN")
+                                                      : StrL("en");
+    if (!VsHasLocale(chosen)) {
+        chosen = StrL("en");
+    }
+    component::LocaleSet(chosen);
+    component::LocaleCatalogueSet(gVsCatalogue, gVsRowCount);
+    return true;
+}
+
+// Only a locale with a resource file can be selected. The generated catalogue
+// supplies the candidate order, so an unshipped language is skipped.
+static bool VsNextLocale() {
+    int cur = component::LocaleIndex(component::LocaleNow());
+    int n = component::LocaleCount();
+    for (int step = 1; step <= n; step++) {
+        Str loc = component::LocaleAt((cur + step) % n);
+        if (VsHasLocale(loc)) {
+            return component::LocaleSet(loc);
+        }
+    }
+    return false;
 }
 
 // ─── actions ───────────────────────────────────────────────────────────────
@@ -114,351 +316,50 @@ struct VsRow {
     bool folder;
     int8_t parent;
     uint8_t doc;
-    const char* body;
-    const char* bodyEn;
+    const char* bodyKey;
 };
 
-static const char* kReadmeZh = R"(# gpui-kit VS 模拟器
 
-这是一个用 **gpui-kit** 自己的组件搭出来的 Visual Studio 风格工作区，
-用来演示这套 C++ 移植里已经有的东西：
 
-- `component::DockArea` —— 可拖拽、可停靠、可缩放的标签页工作区
-- `component::AppMenuBar` —— 打开一个菜单后，鼠标移到相邻标题即切换
-- `component::Toolbar` —— 按语义分组的命令条
-- `component::StatusBar` —— 底部状态栏
-- `component::Highlighter` —— 真正可输入的代码编辑器（支持中文输入法）
-- `TextView` —— Markdown 与 HTML 文档渲染
 
-## 试一下
 
-1. 在左侧 **解决方案资源管理器** 里点一个文件。
-2. 把 **Markdown** 标签拖到中间区域的边缘，看看停靠的落点提示。
-3. 拖动面板之间的分隔条改变大小，或者用「视图」菜单收起面板。
-4. 切到「代码」标签页，用输入法输入中文。
 
-> 所有命令都会出现在底部「输出」面板里，并弹出一条通知。
 
-## 与 gmark 对齐的语法
 
-下面这几样是从 gmark（pulldown-cmark 的扩展集）搬过来的，C++ 这边直接
-长在原有的 micromark 移植上：
-
-> [!NOTE]
-> 值得留意的信息。`[!NOTE]` 会被从正文里摘掉，只留下卡片本身。
 
-> [!TIP]
-> 建议与捷径。
-
-> [!IMPORTANT]
-> 关键的成功要素。
-
-> [!WARNING]
-> 需要立刻注意的风险。
-
-> [!CAUTION]
-> 这么做可能的负面后果。
-
-行内还有下标 H~2~O 与上标 x^2^ —— 也就是 `~x~` 与 `^x^`；`~~删除线~~`
-照旧是两个波浪号。
-
-```cpp
-int main() {
-    App* app = AppNew();
-    component::Init(app);
-    return KitRunView(StrL("gpui-kit"), 1280, 860,
-                      EntityNew<VsApp>(app).id, app, WinOpts{});
-}
-```
-)";
-
-static const char* kReadmeEn = R"(# gpui-kit VS simulator
-
-A Visual Studio shaped workspace built entirely out of gpui-kit's own
-components, showing what this C++ port already has:
-
-- `component::DockArea` — draggable, dockable, resizable tabbed workspace
-- `component::AppMenuBar` — with one menu open, move the pointer to a neighbour to switch
-- `component::Toolbar` — commands grouped by meaning
-- `component::StatusBar` — the bar at the bottom
-- `component::Highlighter` — a real code editor, with IME support
-- `TextView` — Markdown and HTML document rendering
-
-## Try it
-
-1. Click a file in **Solution Explorer** on the left.
-2. Drag the **Markdown** tab to the edge of the middle area to see the drop hint.
-3. Drag a splitter to resize panels, or hide them from the **View** menu.
-4. Switch to the **Code** tab and type with an input method.
-
-> Every command shows up in the **Output** pane at the bottom and raises a notification.
-
-## gmark-compatible syntax
-
-These come from gmark (pulldown-cmark's extension set) and grow directly out
-of this tree's micromark port:
-
-> [!NOTE]
-> Information worth noting. `[!NOTE]` is stripped from the body, leaving only the card.
-
-> [!TIP]
-> A suggestion or shortcut.
-
-> [!IMPORTANT]
-> The key to getting it right.
-
-> [!WARNING]
-> A risk that needs attention now.
-
-> [!CAUTION]
-> What could go wrong if you do this.
-
-Inline subscript H~2~O and superscript x^2^ — `~x~` and `^x^`; `~~strikethrough~~`
-still uses two tildes.
-
-```cpp
-int main() {
-    App* app = AppNew();
-    component::Init(app);
-    return KitRunView(StrL("gpui-kit"), 1280, 860,
-                      EntityNew<VsApp>(app).id, app, WinOpts{});
-}
-```
-)";
-
-static const char* kCssZh = R"(<h1>HTML 文档</h1>
-<p>这个标签页由 <b>TextView::NewHtml</b> 渲染：<b>加粗</b>、<i>斜体</i>、
-<code>行内代码</code>，以及一个 <a href="https://github.com/longbridge/gpui-kit">链接</a>，
-点击它会在界面上提示。</p>
-<ul>
-  <li>列表项一</li>
-  <li>列表项二</li>
-  <li>列表项三</li>
-</ul>
-<pre>:root {
-  --surface: #f5f5f5;
-}
-
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
-}</pre>
-<blockquote>引用块：HTML 与中文排版由同一个排版引擎处理。</blockquote>
-)";
-
-static const char* kCssEn = R"(<h1>HTML document</h1>
-<p>This tab is rendered by <b>TextView::NewHtml</b>: <b>bold</b>, <i>italic</i>,
-<code>inline code</code>, and a <a href="https://github.com/longbridge/gpui-kit">link</a>
-that reports a click in the UI.</p>
-<ul>
-  <li>First item</li>
-  <li>Second item</li>
-  <li>Third item</li>
-</ul>
-<pre>:root {
-  --surface: #f5f5f5;
-}
-
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
-}</pre>
-<blockquote>Block quote: HTML and CJK text go through the same layout engine.</blockquote>
-)";
-
-static const char* kMainCppZh = R"(#include "gpui.h"
-
-using namespace gpui;
-
-// 一个最小的 gpui 应用：状态在实体里，Render 每帧重建元素树。
-struct Counter {
-    int value = 0;
-
-    static void OnAdd(Counter* self, Ctx* cx, const ClickEvent*) {
-        self->value++;
-        Notify(cx);
-    }
-
-    static El* Render(Counter* self, Ctx* cx) {
-        const Theme& th = ThemeNow(cx->app);
-        return Div(cx->a)
-            ->FlexCol()
-            ->SizeFull()
-            ->ItemsCenter()
-            ->JustifyCenter()
-            ->Gap(12)
-            ->Bg(th.tokens.background)
-            ->Child(TextEl(cx->a, fmt("value = %d", self->value))
-                        ->Font(20)
-                        ->Fg(th.foreground))
-            ->Child(component::Button::New(cx, StrL("add"))
-                        ->Label(StrL("加一"))
-                        ->OnClick(Listen(cx, &Counter::OnAdd))
-                        ->IntoEl());
-    }
-};
-
-int GpuiMain(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
-    App* app = AppNew();
-    component::Init(app);
-    ThemeSet(app, ThemeMode::Light);
-    return KitRunView(StrL("Counter"), 480, 320,
-                      EntityNew<Counter>(app).id, app, WinOpts{});
-}
-)";
-
-static const char* kMainCppEn = R"(#include "gpui.h"
-
-using namespace gpui;
-
-// A minimal gpui app: state lives in an entity, Render rebuilds the tree each frame.
-struct Counter {
-    int value = 0;
-
-    static void OnAdd(Counter* self, Ctx* cx, const ClickEvent*) {
-        self->value++;
-        Notify(cx);
-    }
-
-    static El* Render(Counter* self, Ctx* cx) {
-        const Theme& th = ThemeNow(cx->app);
-        return Div(cx->a)
-            ->FlexCol()
-            ->SizeFull()
-            ->ItemsCenter()
-            ->JustifyCenter()
-            ->Gap(12)
-            ->Bg(th.tokens.background)
-            ->Child(TextEl(cx->a, fmt("value = %d", self->value))
-                        ->Font(20)
-                        ->Fg(th.foreground))
-            ->Child(component::Button::New(cx, StrL("add"))
-                        ->Label(StrL("Add one"))
-                        ->OnClick(Listen(cx, &Counter::OnAdd))
-                        ->IntoEl());
-    }
-};
-
-int GpuiMain(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
-    App* app = AppNew();
-    component::Init(app);
-    ThemeSet(app, ThemeMode::Light);
-    return KitRunView(StrL("Counter"), 480, 320,
-                      EntityNew<Counter>(app).id, app, WinOpts{});
-}
-)";
-
-static const char* kAppHZh = R"(#ifndef VS_APP_H_
-#define VS_APP_H_
-
-#include "gpui.h"
-
-// 窗口的根视图。状态全部放在实体里，Render 只读它。
-struct VsApp {
-    int clicks = 0;
-
-    static El* Render(VsApp* self, Ctx* cx);
-};
-
-#endif // VS_APP_H_
-)";
-
-static const char* kAppHEn = R"(#ifndef VS_APP_H_
-#define VS_APP_H_
-
-#include "gpui.h"
-
-// The window's root view. All state lives in the entity; Render only reads it.
-struct VsApp {
-    int clicks = 0;
-
-    static El* Render(VsApp* self, Ctx* cx);
-};
-
-#endif // VS_APP_H_
-)";
-
-static const char* kUiCppZh = R"(#include "app.h"
-
-using namespace gpui;
-
-// 状态栏左半边显示的那句话，由每个动作调用者写。
-void VsSay(VsApp* self, Ctx* cx, Str what);
-
-El* VsApp::Render(VsApp* self, Ctx* cx) {
-    Arena* a = cx->a;
-    const Theme& th = ThemeNow(cx->app);
-    return Div(a)
-        ->FlexCol()
-        ->SizeFull()
-        ->Bg(th.tokens.background)
-        ->Child(TextEl(a, StrL("VS simulator"))->Font(14)->Fg(th.foreground));
-}
-)";
-
-static const char* kUiCppEn = R"(#include "app.h"
-
-using namespace gpui;
-
-// The sentence on the left half of the status bar, written by each action's caller.
-void VsSay(VsApp* self, Ctx* cx, Str what);
-
-El* VsApp::Render(VsApp* self, Ctx* cx) {
-    Arena* a = cx->a;
-    const Theme& th = ThemeNow(cx->app);
-    return Div(a)
-        ->FlexCol()
-        ->SizeFull()
-        ->Bg(th.tokens.background)
-        ->Child(TextEl(a, StrL("VS simulator"))->Font(14)->Fg(th.foreground));
-}
-)";
-
-static const char* kCMakeZh = R"(# gpui-kit 的 CMake 构建也编译这个示例：
-#   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-#   cmake --build build
-cmake_minimum_required(VERSION 3.20)
-
-project(gpui-kit CXX C)
-
-add_library(gpui-kit STATIC ${GPUI_SOURCES})
-target_compile_features(gpui-kit PUBLIC cxx_std_20)
-)";
-
-static const char* kCMakeEn = R"(# gpui-kit's CMake build compiles this example too:
-#   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-#   cmake --build build
-cmake_minimum_required(VERSION 3.20)
-
-project(gpui-kit CXX C)
-
-add_library(gpui-kit STATIC ${GPUI_SOURCES})
-target_compile_features(gpui-kit PUBLIC cxx_std_20)
-)";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 static const VsRow kRows[] = {
-    {"gpui-kit", IconName::FolderOpen, 0, true, -1, VsDocCode, nullptr, nullptr},
-    {"src", IconName::FolderClosed, 1, true, 0, VsDocCode, nullptr, nullptr},
-    {"main.cpp", IconName::File, 2, false, 1, VsDocCode, kMainCppZh, kMainCppEn},
-    {"app.h", IconName::File, 2, false, 1, VsDocCode, kAppHZh, kAppHEn},
-    {"ui.cpp", IconName::File, 2, false, 1, VsDocCode, kUiCppZh, kUiCppEn},
-    {"assets", IconName::FolderClosed, 1, true, 0, VsDocCode, nullptr, nullptr},
-    {"style.css", IconName::FileText, 2, false, 5, VsDocHtml, kCssZh, kCssEn},
-    {"README.md", IconName::FileText, 1, false, 0, VsDocMarkdown, kReadmeZh, kReadmeEn},
-    {"CMakeLists.txt", IconName::File, 1, false, 0, VsDocCode, kCMakeZh, kCMakeEn},
+    {"gpui-kit", IconName::FolderOpen, 0, true, -1, VsDocCode, nullptr},
+    {"src", IconName::FolderClosed, 1, true, 0, VsDocCode, nullptr},
+    {"main.cpp", IconName::File, 2, false, 1, VsDocCode, "vs.doc.maincpp"},
+    {"app.h", IconName::File, 2, false, 1, VsDocCode, "vs.doc.apph"},
+    {"ui.cpp", IconName::File, 2, false, 1, VsDocCode, "vs.doc.uicpp"},
+    {"assets", IconName::FolderClosed, 1, true, 0, VsDocCode, nullptr},
+    {"style.css", IconName::FileText, 2, false, 5, VsDocHtml, "vs.doc.css"},
+    {"README.md", IconName::FileText, 1, false, 0, VsDocMarkdown, "vs.doc.readme"},
+    {"CMakeLists.txt", IconName::File, 1, false, 0, VsDocCode, "vs.doc.cmake"},
 };
 static const int kRowCount = (int)dimof(kRows);
 
-// A document body follows the language. File names stay the same in both.
+// A document body is just another resource key. File names stay the same in
+// both languages, and a row without a document has no key.
 static const char* VsBody(const VsRow& row) {
-    if (gVsLang == 0 || !row.bodyEn) {
-        return row.body;
-    }
-    return row.bodyEn;
+    return row.bodyKey ? VsTrC(row.bodyKey) : "";
 }
 
 // The folders open on the first frame: rows 0, 1 and 5.
@@ -612,8 +513,8 @@ static void VsOpenRow(VsApp* self, Ctx* cx, int i) {
         self->openFolders ^= 1u << i;
         char buf[128];
         snprintf(buf, sizeof(buf), "%s %s",
-                 self->openFolders & (1u << i) ? VsTr("展开", "Expanded")
-                                              : VsTr("折叠", "Collapsed"),
+                 self->openFolders & (1u << i) ? VsTrC("vs.expanded")
+                                              : VsTrC("vs.collapsed"),
                  row.name);
         VsInfo(self, cx, Str(buf));
         return;
@@ -633,7 +534,7 @@ static void VsOpenRow(VsApp* self, Ctx* cx, int i) {
     }
     snprintf(self->codeTitle, sizeof(self->codeTitle), "%s", row.name);
     char buf[160];
-    snprintf(buf, sizeof(buf), VsTr("已打开 %s", "Opened %s"), row.name);
+    snprintf(buf, sizeof(buf), VsTrC("vs.opened"), row.name);
     VsInfo(self, cx, Str(buf));
 }
 
@@ -649,22 +550,20 @@ static void VsDispatch(VsApp* self, Ctx* cx, uint32_t action) {
     switch (action) {
         case VsActNew:
             VsInfo(self, cx,
-                   VsTrS("新建文件：示例未接入文件系统",
-                         "New file: this example has no file system"));
+                   VsTrS("vs.new_file_this_example_has_no_file_system"));
             break;
         case VsActOpen:
             VsInfo(self, cx,
-                   VsTrS("打开文件：在左侧资源管理器里点一个文件",
-                         "Open file: click a file in Solution Explorer"));
+                   VsTrS("vs.open_file_click_a_file_in_solution_explorer"));
             break;
         case VsActSave:
-            snprintf(buf, sizeof(buf), VsTr("已保存 %s", "Saved %s"),
+            snprintf(buf, sizeof(buf), VsTrC("vs.saved"),
                      self->codeTitle);
             VsSay(self, cx, Str(buf), component::NotificationType::Success,
                   true);
             break;
         case VsActSaveAs:
-            VsInfo(self, cx, VsTrS("另存为…", "Save As…"));
+            VsInfo(self, cx, VsTrS("vs.save_as"));
             break;
         case VsActRecentMain:
             VsOpenRow(self, cx, 2);
@@ -673,58 +572,57 @@ static void VsDispatch(VsApp* self, Ctx* cx, uint32_t action) {
             VsOpenRow(self, cx, 7);
             break;
         case VsActExit:
-            VsInfo(self, cx, VsTrS("退出：关闭窗口", "Exit: close the window"));
+            VsInfo(self, cx, VsTrS("vs.exit_close_the_window"));
             AppClose(cx->win);
             return;
         case VsActUndo:
-            VsInfo(self, cx, VsTrS("撤销", "Undo"));
+            VsInfo(self, cx, VsTrS("vs.undo"));
             break;
         case VsActRedo:
-            VsInfo(self, cx, VsTrS("重做", "Redo"));
+            VsInfo(self, cx, VsTrS("vs.redo"));
             break;
         case VsActCut:
-            VsInfo(self, cx, VsTrS("剪切", "Cut"));
+            VsInfo(self, cx, VsTrS("vs.cut"));
             break;
         case VsActCopy:
-            VsInfo(self, cx, VsTrS("复制", "Copy"));
+            VsInfo(self, cx, VsTrS("vs.copy"));
             break;
         case VsActPaste:
-            VsInfo(self, cx, VsTrS("粘贴", "Paste"));
+            VsInfo(self, cx, VsTrS("vs.paste"));
             break;
         case VsActSelectAll:
-            VsInfo(self, cx, VsTrS("全选", "Select All"));
+            VsInfo(self, cx, VsTrS("vs.select_all"));
             break;
         case VsActFind:
-            VsInfo(self, cx, VsTrS("查找", "Find"));
+            VsInfo(self, cx, VsTrS("vs.find"));
             break;
         case VsActExplorer:
             if (s) {
                 DockToggleSide(s, cx, DockPlacement::Left);
             }
             VsInfo(self, cx,
-                   VsTrS("显示 / 隐藏解决方案资源管理器",
-                         "Show / hide Solution Explorer"));
+                   VsTrS("vs.show_hide_solution_explorer"));
             break;
         case VsActOutput:
             if (s) {
                 DockToggleSide(s, cx, DockPlacement::Bottom);
             }
             VsInfo(self, cx,
-                   VsTrS("显示 / 隐藏输出面板", "Show / hide Output"));
+                   VsTrS("vs.show_hide_output"));
             break;
         case VsActProperties:
             if (s) {
                 DockToggleSide(s, cx, DockPlacement::Right);
             }
             VsInfo(self, cx,
-                   VsTrS("显示 / 隐藏属性面板", "Show / hide Properties"));
+                   VsTrS("vs.show_hide_properties"));
             break;
         case VsActTheme:
             self->dark = !self->dark;
             ThemeSet(cx->app, self->dark ? ThemeMode::Dark : ThemeMode::Light);
             VsInfo(self, cx,
-                   self->dark ? VsTrS("已切换到暗色主题", "Switched to dark theme")
-                              : VsTrS("已切换到亮色主题", "Switched to light theme"));
+                   self->dark ? VsTrS("vs.switched_to_dark_theme")
+                              : VsTrS("vs.switched_to_light_theme"));
             break;
         case VsActRounded: {
             self->rounded = !self->rounded;
@@ -733,15 +631,19 @@ static void VsDispatch(VsApp* self, Ctx* cx, uint32_t action) {
             // frame. 0 squares them all again.
             ThemeSetWindowRadius(cx->app, self->rounded ? 10.f : 0.f);
             VsInfo(self, cx,
-                   self->rounded ? VsTrS("已启用圆角窗口", "Rounded window enabled")
-                                 : VsTrS("已切换为方角窗口", "Switched to square corners"));
+                   self->rounded ? VsTrS("vs.rounded_window_enabled")
+                                 : VsTrS("vs.switched_to_square_corners"));
             break;
         }
         case VsActLang: {
             // Chrome and document bodies are chosen when a window is built,
             // so switching languages rebuilds the window. Open the new one
             // first: closing the last window would quit the app.
-            gVsLang = gVsLang == 0 ? 1 : 0;
+            if (!VsNextLocale()) {
+                VsInfo(self, cx,
+                       VsTrS("vs.no_other_language_resource_available"));
+                break;
+            }
             App* app = cx->app;
             bool dark = self->dark;
             bool rounded = self->rounded;
@@ -753,15 +655,14 @@ static void VsDispatch(VsApp* self, Ctx* cx, uint32_t action) {
             WinOpts opts = {};
             opts.clientTitleBar = true;
             KitOpenWindow(app,
-                          VsTrS("gpui-kit — VS 模拟器", "gpui-kit — VS Simulator"),
+                          VsTrS("vs.gpui_kit_vs_simulator"),
                           1360, 880, nextView.id, opts);
             AppClose(cx->win);
             return;
         }
         case VsActCloseAllDocs:
             VsInfo(self, cx,
-                   VsTrS("关闭所有文档：示例里文档标签是固定的",
-                         "Close all documents: tabs are fixed in this example"));
+                   VsTrS("vs.close_all_documents_tabs_are_fixed_in_this_example"));
             break;
         case VsActFloatDoc: {
             DockState* ds = self->dock.Get(cx);
@@ -777,8 +678,7 @@ static void VsDispatch(VsApp* self, Ctx* cx, uint32_t action) {
                     box.y = 70.f + 26.f * (float)len(ds->floats);
                     if (DockFloatPanel(ds, cx, panelIx, box) >= 0) {
                         VsInfo(self, cx,
-                               VsTrS("当前文档已浮动，拖动标题栏可以移动",
-                                     "Document floated; drag its title bar to move it"));
+                               VsTrS("vs.document_floated_drag_its_title_bar_to_move_it"));
                     }
                 }
             }
@@ -794,54 +694,45 @@ static void VsDispatch(VsApp* self, Ctx* cx, uint32_t action) {
                 }
             }
             char buf[96];
-            snprintf(buf, sizeof(buf), VsTr("已停靠 %d 个浮动面板",
-                                            "Docked %d floating panel(s)"), n);
+            snprintf(buf, sizeof(buf), VsTrC("vs.docked_floating_panel_s"), n);
             VsInfo(self, cx, Str(buf));
             break;
         }
         case VsActRefresh:
             VsInfo(self, cx,
-                   VsTrS("已刷新解决方案资源管理器",
-                         "Solution Explorer refreshed"));
+                   VsTrS("vs.solution_explorer_refreshed"));
             break;
         case VsActCollapseAll:
             self->openFolders = 0;
-            VsInfo(self, cx, VsTrS("已折叠全部节点", "All nodes collapsed"));
+            VsInfo(self, cx, VsTrS("vs.all_nodes_collapsed"));
             break;
         case VsActBuild:
             VsInfo(self, cx,
-                   VsTrS("------ 生成开始：gpui-kit ------",
-                         "------ Build started: gpui-kit ------"));
+                   VsTrS("vs.build_started_gpui_kit"));
             break;
         case VsActRebuild:
             VsInfo(self, cx,
-                   VsTrS("------ 重新生成全部 ------",
-                         "------ Rebuild all ------"));
+                   VsTrS("vs.rebuild_all"));
             break;
         case VsActClean:
             VsInfo(self, cx,
-                   VsTrS("------ 清理解决方案 ------",
-                         "------ Clean solution ------"));
+                   VsTrS("vs.clean_solution"));
             break;
         case VsActRun:
             VsInfo(self, cx,
-                   VsTrS("正在运行 gpui-kit（示例未启动子进程）",
-                         "Running gpui-kit (no child process in this example)"));
+                   VsTrS("vs.running_gpui_kit_no_child_process_in_this_example"));
             break;
         case VsActDebug:
             VsInfo(self, cx,
-                   VsTrS("开始调试 gpui-kit（示例未附加调试器）",
-                         "Debugging gpui-kit (no debugger attached in this example)"));
+                   VsTrS("vs.debugging_gpui_kit_no_debugger_attached_in_this_example"));
             break;
         case VsActAbout:
             VsInfo(self, cx,
-                   VsTrS("gpui-kit VS 模拟器 — Rust gpui 的 C++ 移植",
-                         "gpui-kit VS simulator — a C++ port of Rust gpui"));
+                   VsTrS("vs.gpui_kit_vs_simulator_a_c_port_of_rust_gpui"));
             break;
         case VsActDocs:
             VsInfo(self, cx,
-                   VsTrS("文档：docs/ 目录下的中文说明",
-                         "Docs: see the .md files under docs/"));
+                   VsTrS("vs.docs_see_the_md_files_under_docs"));
             break;
         case VsActMinimize:
             AppMinimize(cx->win);
@@ -868,7 +759,7 @@ static void OnVsTool(VsApp* self, Ctx* cx, const ClickEvent*, int64_t action) {
 
 static void OnVsLink(VsApp* self, Ctx* cx, const ClickEvent*, int64_t href) {
     char buf[256];
-    snprintf(buf, sizeof(buf), VsTr("点击链接：%s", "Clicked link: %s"),
+    snprintf(buf, sizeof(buf), VsTrC("vs.clicked_link"),
              href ? (const char*)href : "");
     VsInfo(self, cx, Str(buf));
 }
@@ -896,7 +787,7 @@ static void OnDockEvent(VsApp* self, Ctx* cx, const DockEvent*) {
     // line and nothing else: a toast or an Output line per pixel of drag would
     // bury both.
     snprintf(self->status, sizeof(self->status), "%s",
-             VsTr("工作区布局已更改", "Workspace layout changed"));
+             VsTrC("vs.workspace_layout_changed"));
     Notify(cx);
 }
 
@@ -910,14 +801,14 @@ static component::PopupMenu* VsFileMenu(Ctx* cx) {
 
     component::PopupMenu* m =
         component::PopupMenu::New(cx, StrL("vs-menu-file"));
-    m->MenuWithAction(VsTrS("新建", "New"), VsActNew, 0)->Kbd(StrL("Ctrl+N"));
-    m->MenuWithAction(VsTrS("打开…", "Open…"), VsActOpen, 0)->Kbd(StrL("Ctrl+O"));
+    m->MenuWithAction(VsTrS("vs.new"), VsActNew, 0)->Kbd(StrL("Ctrl+N"));
+    m->MenuWithAction(VsTrS("vs.open"), VsActOpen, 0)->Kbd(StrL("Ctrl+O"));
     m->Separator();
-    m->Submenu(VsTrS("最近打开", "Recent"), recent);
-    m->MenuWithAction(VsTrS("保存", "Save"), VsActSave, 0)->Kbd(StrL("Ctrl+S"));
-    m->MenuWithAction(VsTrS("另存为…", "Save As…"), VsActSaveAs);
+    m->Submenu(VsTrS("vs.recent"), recent);
+    m->MenuWithAction(VsTrS("vs.save"), VsActSave, 0)->Kbd(StrL("Ctrl+S"));
+    m->MenuWithAction(VsTrS("vs.save_as"), VsActSaveAs);
     m->Separator();
-    m->MenuWithAction(VsTrS("退出", "Exit"), VsActExit);
+    m->MenuWithAction(VsTrS("vs.exit"), VsActExit);
     m->MinW(220);
     return m;
 }
@@ -925,15 +816,15 @@ static component::PopupMenu* VsFileMenu(Ctx* cx) {
 static component::PopupMenu* VsEditMenu(Ctx* cx) {
     component::PopupMenu* m =
         component::PopupMenu::New(cx, StrL("vs-menu-edit"));
-    m->MenuWithAction(VsTrS("撤销", "Undo"), VsActUndo, 0)->Kbd(StrL("Ctrl+Z"));
-    m->MenuWithAction(VsTrS("重做", "Redo"), VsActRedo, 0)->Kbd(StrL("Ctrl+Y"));
+    m->MenuWithAction(VsTrS("vs.undo"), VsActUndo, 0)->Kbd(StrL("Ctrl+Z"));
+    m->MenuWithAction(VsTrS("vs.redo"), VsActRedo, 0)->Kbd(StrL("Ctrl+Y"));
     m->Separator();
-    m->MenuWithAction(VsTrS("剪切", "Cut"), VsActCut, 0)->Kbd(StrL("Ctrl+X"));
-    m->MenuWithAction(VsTrS("复制", "Copy"), VsActCopy, 0)->Kbd(StrL("Ctrl+C"));
-    m->MenuWithAction(VsTrS("粘贴", "Paste"), VsActPaste, 0)->Kbd(StrL("Ctrl+V"));
+    m->MenuWithAction(VsTrS("vs.cut"), VsActCut, 0)->Kbd(StrL("Ctrl+X"));
+    m->MenuWithAction(VsTrS("vs.copy"), VsActCopy, 0)->Kbd(StrL("Ctrl+C"));
+    m->MenuWithAction(VsTrS("vs.paste"), VsActPaste, 0)->Kbd(StrL("Ctrl+V"));
     m->Separator();
-    m->MenuWithAction(VsTrS("全选", "Select All"), VsActSelectAll, 0)->Kbd(StrL("Ctrl+A"));
-    m->MenuWithAction(VsTrS("查找…", "Find…"), VsActFind, 0)->Kbd(StrL("Ctrl+F"));
+    m->MenuWithAction(VsTrS("vs.select_all"), VsActSelectAll, 0)->Kbd(StrL("Ctrl+A"));
+    m->MenuWithAction(VsTrS("vs.find_2"), VsActFind, 0)->Kbd(StrL("Ctrl+F"));
     m->MinW(220);
     return m;
 }
@@ -941,18 +832,18 @@ static component::PopupMenu* VsEditMenu(Ctx* cx) {
 static component::PopupMenu* VsViewMenu(Ctx* cx) {
     component::PopupMenu* m =
         component::PopupMenu::New(cx, StrL("vs-menu-view"));
-    m->MenuWithAction(VsTrS("解决方案资源管理器", "Solution Explorer"), VsActExplorer);
-    m->MenuWithAction(VsTrS("输出", "Output"), VsActOutput);
-    m->MenuWithAction(VsTrS("属性", "Properties"), VsActProperties);
+    m->MenuWithAction(VsTrS("vs.solution_explorer"), VsActExplorer);
+    m->MenuWithAction(VsTrS("vs.output"), VsActOutput);
+    m->MenuWithAction(VsTrS("vs.properties"), VsActProperties);
     m->Separator();
-    m->MenuWithAction(VsTrS("浮动当前文档", "Float current document"), VsActFloatDoc);
-    m->MenuWithAction(VsTrS("停靠所有浮动面板", "Dock all floating panels"), VsActDockAll);
+    m->MenuWithAction(VsTrS("vs.float_current_document"), VsActFloatDoc);
+    m->MenuWithAction(VsTrS("vs.dock_all_floating_panels"), VsActDockAll);
     m->Separator();
-    m->MenuWithAction(VsTrS("切换主题", "Toggle theme"), VsActTheme);
-    m->MenuWithAction(VsTrS("切换圆角/方角窗口", "Toggle rounded / square corners"), VsActRounded);
-    m->MenuWithAction(VsTrS("关闭所有文档", "Close all documents"), VsActCloseAllDocs);
+    m->MenuWithAction(VsTrS("vs.toggle_theme"), VsActTheme);
+    m->MenuWithAction(VsTrS("vs.toggle_rounded_square_corners"), VsActRounded);
+    m->MenuWithAction(VsTrS("vs.close_all_documents"), VsActCloseAllDocs);
     m->Separator();
-    m->MenuWithAction(VsTrS("切换语言 (English)", "Switch Language (中文)"), VsActLang);
+    m->MenuWithAction(VsTrS("vs.switch_language"), VsActLang);
     m->MinW(260);
     return m;
 }
@@ -960,12 +851,12 @@ static component::PopupMenu* VsViewMenu(Ctx* cx) {
 static component::PopupMenu* VsBuildMenu(Ctx* cx) {
     component::PopupMenu* m =
         component::PopupMenu::New(cx, StrL("vs-menu-build"));
-    m->MenuWithAction(VsTrS("生成解决方案", "Build Solution"), VsActBuild, 0)->Kbd(StrL("F7"));
-    m->MenuWithAction(VsTrS("重新生成解决方案", "Rebuild Solution"), VsActRebuild);
-    m->MenuWithAction(VsTrS("清理解决方案", "Clean Solution"), VsActClean);
+    m->MenuWithAction(VsTrS("vs.build_solution"), VsActBuild, 0)->Kbd(StrL("F7"));
+    m->MenuWithAction(VsTrS("vs.rebuild_solution"), VsActRebuild);
+    m->MenuWithAction(VsTrS("vs.clean_solution_2"), VsActClean);
     m->Separator();
-    m->MenuWithAction(VsTrS("开始执行(不调试)", "Start Without Debugging"), VsActRun, 0)->Kbd(StrL("F5"));
-    m->MenuWithAction(VsTrS("开始调试", "Start Debugging"), VsActDebug, 0)->Kbd(StrL("F11"));
+    m->MenuWithAction(VsTrS("vs.start_without_debugging"), VsActRun, 0)->Kbd(StrL("F5"));
+    m->MenuWithAction(VsTrS("vs.start_debugging"), VsActDebug, 0)->Kbd(StrL("F11"));
     m->MinW(240);
     return m;
 }
@@ -973,8 +864,8 @@ static component::PopupMenu* VsBuildMenu(Ctx* cx) {
 static component::PopupMenu* VsHelpMenu(Ctx* cx) {
     component::PopupMenu* m =
         component::PopupMenu::New(cx, StrL("vs-menu-help"));
-    m->MenuWithAction(VsTrS("关于 gpui-kit", "About gpui-kit"), VsActAbout);
-    m->MenuWithAction(VsTrS("文档", "Docs"), VsActDocs);
+    m->MenuWithAction(VsTrS("vs.about_gpui_kit"), VsActAbout);
+    m->MenuWithAction(VsTrS("vs.docs"), VsActDocs);
     m->MinW(200);
     return m;
 }
@@ -983,10 +874,10 @@ static component::PopupMenu* VsHelpMenu(Ctx* cx) {
 static component::PopupMenu* VsSystemMenu(Ctx* cx) {
     component::PopupMenu* m =
         component::PopupMenu::New(cx, StrL("vs-menu-system"));
-    m->Menu(VsTrS("最小化", "Minimize"), IconName::WindowMinimize)->Action(VsActMinimize);
-    m->Menu(VsTrS("最大化", "Maximize"), IconName::WindowMaximize)->Action(VsActMaximize);
+    m->Menu(VsTrS("vs.minimize"), IconName::WindowMinimize)->Action(VsActMinimize);
+    m->Menu(VsTrS("vs.maximize"), IconName::WindowMaximize)->Action(VsActMaximize);
     m->Separator();
-    m->Menu(VsTrS("关闭", "Close"), IconName::WindowClose)->Action(VsActCloseWindow);
+    m->Menu(VsTrS("vs.close"), IconName::WindowClose)->Action(VsActCloseWindow);
     m->MinW(180);
     return m;
 }
@@ -1027,11 +918,11 @@ static El* VsTitleBar(Ctx* cx, VsApp* self) {
         KeyedEntity<component::AppMenuBarState>(cx, KeyedName(cx, barKey));
     component::AppMenuBar* bar =
         component::AppMenuBar::New(cx, barKey, barState);
-    bar->Menu(VsTrS("文件", "File"), VsFileMenu(cx));
-    bar->Menu(VsTrS("编辑", "Edit"), VsEditMenu(cx));
-    bar->Menu(VsTrS("视图", "View"), VsViewMenu(cx));
-    bar->Menu(VsTrS("生成", "Build"), VsBuildMenu(cx));
-    bar->Menu(VsTrS("帮助", "Help"), VsHelpMenu(cx));
+    bar->Menu(VsTrS("vs.file"), VsFileMenu(cx));
+    bar->Menu(VsTrS("vs.edit"), VsEditMenu(cx));
+    bar->Menu(VsTrS("vs.view"), VsViewMenu(cx));
+    bar->Menu(VsTrS("vs.build"), VsBuildMenu(cx));
+    bar->Menu(VsTrS("vs.help"), VsHelpMenu(cx));
 
     // The application icon is the system menu's trigger, the way a window's
     // own icon is. It is a component Button, so it takes the theme's hover and
@@ -1056,7 +947,7 @@ static El* VsTitleBar(Ctx* cx, VsApp* self) {
     const Theme& th = ThemeNow(cx->app);
     char caption[192];
     snprintf(caption, sizeof(caption),
-             VsTr("%s  —  gpui-kit VS 模拟器", "%s  —  gpui-kit VS Simulator"),
+             VsTrC("vs.gpui_kit_vs_simulator_2"),
              kRows[self->selected].name);
     // Flex1 is what makes "centred" mean the middle of the bar and not the
     // middle of whatever the two groups beside it leave.
@@ -1110,47 +1001,47 @@ static El* VsToolbar(Ctx* cx) {
     component::ToolbarGroup* file =
         component::ToolbarGroup::New(cx, StrL("vs-tb-file"))->Gap(1);
     file->Child(VsToolButton(cx, "vs-tb-new", IconName::File,
-                             VsTr("新建 (Ctrl+N)", "New (Ctrl+N)"), VsActNew));
+                             VsTrC("vs.new_ctrl_n"), VsActNew));
     file->Child(VsToolButton(cx, "vs-tb-open", IconName::FolderOpen,
-                             VsTr("打开 (Ctrl+O)", "Open (Ctrl+O)"), VsActOpen));
+                             VsTrC("vs.open_ctrl_o"), VsActOpen));
     file->Child(VsToolButton(cx, "vs-tb-save", IconName::FileText,
-                             VsTr("保存 (Ctrl+S)", "Save (Ctrl+S)"), VsActSave));
+                             VsTrC("vs.save_ctrl_s"), VsActSave));
 
     component::ToolbarGroup* edit =
         component::ToolbarGroup::New(cx, StrL("vs-tb-edit"))->Gap(1);
     edit->Child(VsToolButton(cx, "vs-tb-undo", IconName::Undo,
-                             VsTr("撤销 (Ctrl+Z)", "Undo (Ctrl+Z)"), VsActUndo));
+                             VsTrC("vs.undo_ctrl_z"), VsActUndo));
     edit->Child(VsToolButton(cx, "vs-tb-redo", IconName::Redo,
-                             VsTr("重做 (Ctrl+Y)", "Redo (Ctrl+Y)"), VsActRedo));
+                             VsTrC("vs.redo_ctrl_y"), VsActRedo));
 
     component::ToolbarGroup* build =
         component::ToolbarGroup::New(cx, StrL("vs-tb-build"))->Gap(1);
     build->Child(VsToolButton(cx, "vs-tb-build", IconName::Settings,
-                              VsTr("生成解决方案 (F7)", "Build Solution (F7)"),
+                              VsTrC("vs.build_solution_f7"),
                               VsActBuild));
     build->Child(VsToolButton(cx, "vs-tb-rebuild", IconName::RefreshCw,
-                              VsTr("重新生成", "Rebuild"), VsActRebuild));
+                              VsTrC("vs.rebuild"), VsActRebuild));
     build->Child(VsToolButton(cx, "vs-tb-clean", IconName::Delete,
-                              VsTr("清理解决方案", "Clean Solution"), VsActClean));
+                              VsTrC("vs.clean_solution_2"), VsActClean));
 
     component::ToolbarGroup* run =
         component::ToolbarGroup::New(cx, StrL("vs-tb-run"))->Gap(1);
     run->Child(VsToolButton(cx, "vs-tb-run", IconName::Play,
-                            VsTr("开始执行 (F5)", "Start Without Debugging (F5)"),
+                            VsTrC("vs.start_without_debugging_f5"),
                             VsActRun));
     run->Child(VsToolButton(cx, "vs-tb-debug", IconName::SquareTerminal,
-                            VsTr("开始调试 (F11)", "Start Debugging (F11)"),
+                            VsTrC("vs.start_debugging_f11"),
                             VsActDebug));
 
     component::ToolbarGroup* view =
         component::ToolbarGroup::New(cx, StrL("vs-tb-view"))->Gap(1);
     view->Child(VsToolButton(cx, "vs-tb-explorer", IconName::PanelLeft,
-                             VsTr("解决方案资源管理器", "Solution Explorer"),
+                             VsTrC("vs.solution_explorer"),
                              VsActExplorer));
     view->Child(VsToolButton(cx, "vs-tb-output", IconName::PanelBottom,
-                             VsTr("输出", "Output"), VsActOutput));
+                             VsTrC("vs.output"), VsActOutput));
     view->Child(VsToolButton(cx, "vs-tb-theme", IconName::Moon,
-                             VsTr("切换主题", "Toggle Theme"), VsActTheme));
+                             VsTrC("vs.toggle_theme_2"), VsActTheme));
 
     bar->Child(file)
         ->Content(VsToolDivider(cx, th))
@@ -1187,10 +1078,10 @@ static El* VsExplorerBar(Ctx* cx) {
     };
     // Built per frame: the tips follow the language after a window rebuild.
     const Item kItems[] = {
-        {"vs-ex-new", IconName::Plus, VsTr("新建项", "New Item"), VsActNew},
-        {"vs-ex-refresh", IconName::RefreshCw, VsTr("刷新", "Refresh"), VsActRefresh},
+        {"vs-ex-new", IconName::Plus, VsTrC("vs.new_item"), VsActNew},
+        {"vs-ex-refresh", IconName::RefreshCw, VsTrC("vs.refresh"), VsActRefresh},
         {"vs-ex-collapse", IconName::ChevronsUpDown,
-         VsTr("全部折叠", "Collapse All"), VsActCollapseAll},
+         VsTrC("vs.collapse_all"), VsActCollapseAll},
     };
     El* bar = Div(cx->a)
                   ->FlexRow()
@@ -1324,7 +1215,7 @@ static El* VsRenderErrors(Ctx* cx, void* data) {
         ->JustifyCenter()
         ->Bg(th.tokens.background)
         ->Child(TextEl(cx->a,
-                       VsTrS("没有错误，也没有警告。", "No errors and no warnings."))
+                       VsTrS("vs.no_errors_and_no_warnings"))
                     ->Font(12)
                     ->Fg(th.mutedFg));
 }
@@ -1340,11 +1231,11 @@ static El* VsRenderProperties(Ctx* cx, void* data) {
         const char* v;
     };
     Pair pairs[] = {
-        {VsTr("文件", "File"), row.name},
-        {VsTr("路径", "Path"), row.folder ? "gpui-kit" : "gpui-kit/…"},
-        {VsTr("工具链", "Toolchain"), "clang-cl 22 / MSVC 14.5"},
-        {VsTr("标准", "Standard"), "C++20"},
-        {VsTr("目标", "Target"), "Windows x64"},
+        {VsTrC("vs.file"), row.name},
+        {VsTrC("vs.path"), row.folder ? "gpui-kit" : "gpui-kit/…"},
+        {VsTrC("vs.toolchain"), "clang-cl 22 / MSVC 14.5"},
+        {VsTrC("vs.standard"), "C++20"},
+        {VsTrC("vs.target"), "Windows x64"},
     };
     for (int i = 0; i < (int)dimof(pairs); i++) {
         El* line = Div(a)->FlexRow()->W(kFill)->Gap(8)->ItemsCenter();
@@ -1477,7 +1368,7 @@ static void VsSeedDock(VsApp* self, Ctx* cx) {
 
     DockPanelDef def = {};
     def.name = StrL("explorer");
-    def.title = VsTrS("解决方案资源管理器", "Solution Explorer");
+    def.title = VsTrS("vs.solution_explorer");
     def.render = VsRenderExplorer;
     def.data = (void*)self;
     def.closable = false;
@@ -1485,7 +1376,7 @@ static void VsSeedDock(VsApp* self, Ctx* cx) {
 
     def = {};
     def.name = StrL("output");
-    def.title = VsTrS("输出", "Output");
+    def.title = VsTrS("vs.output");
     def.render = VsRenderOutput;
     def.data = (void*)self;
     def.closable = false;
@@ -1493,7 +1384,7 @@ static void VsSeedDock(VsApp* self, Ctx* cx) {
 
     def = {};
     def.name = StrL("errors");
-    def.title = VsTrS("错误列表", "Error List");
+    def.title = VsTrS("vs.error_list");
     def.render = VsRenderErrors;
     def.data = (void*)self;
     def.closable = false;
@@ -1501,7 +1392,7 @@ static void VsSeedDock(VsApp* self, Ctx* cx) {
 
     def = {};
     def.name = StrL("properties");
-    def.title = VsTrS("属性", "Properties");
+    def.title = VsTrS("vs.properties");
     def.render = VsRenderProperties;
     def.data = (void*)self;
     def.closable = false;
@@ -1533,7 +1424,7 @@ static void VsSeedDock(VsApp* self, Ctx* cx) {
 
     def = {};
     def.name = StrL("preview");
-    def.title = VsTrS("预览", "Preview");
+    def.title = VsTrS("vs.preview");
     def.render = VsRenderPreview;
     def.data = (void*)self;
     def.closable = false;
@@ -1684,17 +1575,13 @@ El* VsApp::Render(VsApp* self, Ctx* cx) {
         VsSeedDock(self, cx);
         // A build's worth of lines, so the Output pane opens on something and
         // the pane's tail following can be seen to work.
-        VsWrite(self, VsTrS("gpui-kit Visual Studio 模拟器已启动。",
-                            "gpui-kit Visual Studio simulator started."));
-        VsWrite(self, VsTrS("------ 生成开始: 项目 gpui-kit, 配置 Release x64 ------",
-                            "------ Build started: project gpui-kit, configuration Release x64 ------"));
+        VsWrite(self, VsTrS("vs.gpui_kit_visual_studio_simulator_started"));
+        VsWrite(self, VsTrS("vs.build_started_project_gpui_kit_configuration_release_x64"));
         VsWrite(self, StrL("1>gpui.cpp"));
-        VsWrite(self, VsTrS("1>已用时间 00:00:12.48", "1>Time elapsed 00:00:12.48"));
+        VsWrite(self, VsTrS("vs.1_time_elapsed_00_00_12_48"));
         VsWrite(self, StrL("1>gpui-kit.lib -> build\\Release\\gpui-kit.lib"));
-        VsWrite(self, VsTrS("========== 生成: 成功 1 个，失败 0 个，已跳过 0 个 ==========",
-                            "========== Build: 1 succeeded, 0 failed, 0 skipped =========="));
-        VsWrite(self, VsTrS("提示: 点击左侧文件、拖动标签页，或打开「视图」菜单。",
-                            "Tip: click a file on the left, drag a tab, or open the View menu."));
+        VsWrite(self, VsTrS("vs.build_1_succeeded_0_failed_0_skipped"));
+        VsWrite(self, VsTrS("vs.tip_click_a_file_on_the_left_drag_a_tab_or_open_the_view_menu"));
     }
 
     // The search box owns the keyboard while it has focus; otherwise the
@@ -1749,16 +1636,13 @@ El* VsApp::Render(VsApp* self, Ctx* cx) {
     if (doc) {
         RopePoint at = InputCursorPosition(doc);
         snprintf(right, sizeof(right),
-                 VsTr("行 %d，列 %d    %s    UTF-8    %s    %s",
-                      "Ln %d, Col %d    %s    UTF-8    %s    %s"),
+                 VsTrC("vs.ln_col_utf_8"),
                  at.row + 1, at.column + 1, kRows[self->selected].name,
-                 VsTr(self->dark ? "暗色" : "亮色",
-                      self->dark ? "Dark" : "Light"), lang);
+                 VsTrC(self->dark ? "vs.dark" : "vs.light"), lang);
     } else {
         snprintf(right, sizeof(right), "%s    UTF-8    %s",
                  kRows[self->selected].name,
-                 VsTr(self->dark ? "暗色" : "亮色",
-                      self->dark ? "Dark" : "Light"));
+                 VsTrC(self->dark ? "vs.dark" : "vs.light"));
     }
     status->Right(StrDup(a, Str(right)));
 
@@ -1838,13 +1722,12 @@ static void VsInitState(App* app, VsApp* self) {
     self->code.mode.tabSize = 4;
     self->code.mode.lineNumber = true;
     InputSetPlaceholder(&self->code,
-                        VsTrS("在这里输入代码，支持中文输入法…",
-                              "Type code here; IME input is supported…"));
+                        VsTrS("vs.type_code_here_ime_input_is_supported"));
     InputSetValue(&self->code, Str(VsBody(mainCpp)));
     self->search.kind = InputKind::Input;
     InputSetPlaceholder(&self->search,
-                        VsTrS("搜索 (Ctrl+Q)", "Search (Ctrl+Q)"));
-    snprintf(self->status, sizeof(self->status), "%s", VsTr("就绪", "Ready"));
+                        VsTrS("vs.search_ctrl_q"));
+    snprintf(self->status, sizeof(self->status), "%s", VsTrC("vs.ready"));
 }
 
 int GpuiMain(int argc, char** argv) {
@@ -1853,6 +1736,10 @@ int GpuiMain(int argc, char** argv) {
     App* app = AppNew();
     component::Init(app);
     ThemeSet(app, ThemeMode::Light);
+    // Resource files decide which language the first window starts in. The
+    // system's preferred locale is only a request: a locale without a file
+    // is skipped and English remains the fallback.
+    VsLocaleInit();
 
     Entity<VsApp> view = EntityNew<VsApp>(app);
     VsInitState(app, view.Get(app));
@@ -1862,7 +1749,7 @@ int GpuiMain(int argc, char** argv) {
     // tool bar, and the runtime fills it with the window's own buttons.
     opts.clientTitleBar = true;
     Window* win = KitOpenWindow(
-        app, VsTrS("gpui-kit — VS 模拟器", "gpui-kit — VS Simulator"), 1360,
+        app, VsTrS("vs.gpui_kit_vs_simulator"), 1360,
         880, view.id, opts);
     (void)win;
 
