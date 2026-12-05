@@ -969,6 +969,10 @@ struct KeyEvent {
     // window-level `WindowOnKey` is last; clearing this there tells Windows
     // not to perform default handling for a WM_SYSKEYDOWN Alt chord.
     bool propagate = true;
+    // Set with `propagate` cleared on a key down: the keymap does not see the
+    // key, but the character it types still reaches the focused element's
+    // OnKeyDown. A popup menu's type-to-filter takes letters this way.
+    bool keepChar = false;
 };
 
 // The pointer shape the window asks the OS for: GPUI's CursorStyle. The

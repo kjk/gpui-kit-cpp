@@ -1468,7 +1468,7 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
         if (WindowDispatchKeyEvent(win, &kd)) {
             // The character it also arrives as belongs to the handler that
             // took the key, not to whatever is under it.
-            win->eatChar = true;
+            win->eatChar = !kd.keepChar;
             AppInvalidate(win);
             return true;
         }

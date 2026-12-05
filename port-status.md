@@ -418,6 +418,12 @@ The current update target is
 - **Scrollbar track clicks follow Windows.** A click pages; Shift+click jumps
   the thumb to the pointer. Rust jumps on every click
   (`src/gpui/window_common.cpp`).
+- **PopupMenu can filter by typing.** Not in Rust. `Filterable()` adds a
+  compact filter row; typed text hides rows whose label does not match,
+  keeping submenu rows with a matching row inside. Arrows and Enter act on
+  what is left; Backspace edits and Escape clears before closing. A key
+  handler sets `KeyEvent::keepChar` to stop the keymap but still receive the
+  character (`src/ui/menu.cpp`, `src/base/popup_menu.cpp`).
 - **Replacing an owned context menu handler cancels its queued requests.**
   Rust retains a clone of the old handler through dispatch. C++ releases
   the handler's data when it is replaced (`src/base/input.cpp`).

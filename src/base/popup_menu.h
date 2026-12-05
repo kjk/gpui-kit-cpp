@@ -130,6 +130,10 @@ struct PopupMenuState {
     // The rows as the last frame built them, as many as it built. Rust's
     // PopupMenu holds a Vec of menu items.
     Vec<PopupMenuRow> rows;
+    // Type-to-filter, for a menu built with Filterable: the text typed while
+    // it is open, UTF-8. Opening and closing the menu clear it.
+    char filter[64] = {};
+    int filterLen = 0;
 
     // The six actions, all through one handler. Rust has a method per action
     // because it dispatches on the type; there is one id to switch on here,
@@ -145,6 +149,9 @@ struct PopupMenuState {
     static void OnSubmenuHover(PopupMenuState* self, Ctx* cx,
                                const HoverEvent* ev, int64_t ix);
     static void OnScroll(PopupMenuState* self, Ctx* cx, const ScrollEvent* ev);
+    // Characters typed into a filterable menu, and Backspace and Escape over
+    // them. The arrows and Enter stay with the menu's actions.
+    static void OnFilterKey(PopupMenuState* self, Ctx* cx, const KeyEvent* ev);
     // A trigger that opens and closes the menu, and a right press that opens
     // it where the pointer is — the two ways Rust puts a PopupMenu on screen
     // (DropdownMenu and ContextMenu).
@@ -196,6 +203,11 @@ void PopupMenuEnterSubmenu(PopupMenuState* s, Ctx* cx, int ix);
 // items; this is the copy the keyboard reads.
 void PopupMenuBeginRows(PopupMenuState* s);
 void PopupMenuAddRow(PopupMenuState* s, const PopupMenuRow& row);
+
+Str PopupMenuFilter(const PopupMenuState* s);
+// Replaces the filter text. The open submenu closes, focus comes back to `s`
+// and the next frame selects the first row that matches.
+void PopupMenuSetFilter(PopupMenuState* s, Ctx* cx, Str filter);
 
 // confirm: run the item and dismiss the menu. A pointer click passes the
 // event that hit the row. Enter passes null, which is ClickEvent::default().

@@ -99,6 +99,12 @@ struct PopupMenu {
     // up in, so a menu over a text field shows the field's own chords. Null
     // asks only about the bindings that named no context.
     const char* actionContext = nullptr;
+    // Not in Rust: typing while the menu is open filters its rows by label,
+    // shown in a compact row at the top. A submenu row stays while its label
+    // or one of its own rows matches. `filter` is what a parent hands an
+    // open submenu.
+    bool filterable = false;
+    Str filter = {};
 
     // The state behind one menu id. Rust's `window.use_keyed_state(id)`, so a
     // page gets a menu's selection and submenu without declaring a field; a
@@ -136,6 +142,7 @@ struct PopupMenu {
     PopupMenu* CheckSide(Side s);
     PopupMenu* ActionContext(const char* ctx);
     PopupMenu* ExternalLinkIcon(bool v);
+    PopupMenu* Filterable(bool v = true);
     El* IntoEl();
 };
 

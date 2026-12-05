@@ -127,6 +127,8 @@ void PopupMenuOpen(PopupMenuState* s, Ctx* cx) {
     }
     s->open = true;
     s->selected = -1;
+    s->filterLen = 0;
+    s->filter[0] = 0;
     PopupMenuCloseSubmenu(s, cx);
     Notify(cx);
 }
@@ -141,6 +143,8 @@ void PopupMenuDismiss(PopupMenuState* s, Ctx* cx) {
     s->previousFocus = {};
     s->open = false;
     s->selected = -1;
+    s->filterLen = 0;
+    s->filter[0] = 0;
     PopupMenuCloseSubmenu(s, cx);
     Notify(cx);
 }
@@ -469,6 +473,100 @@ void PopupMenuState::OnSubmenuHover(PopupMenuState* self, Ctx* cx,
         self->openSubmenu = (int)ix;
         Notify(cx);
     }
+}
+
+Str PopupMenuFilter(const PopupMenuState* s) {
+    if (!s || s->filterLen <= 0) {
+        return {};
+    }
+    return Str(s->filter, s->filterLen);
+}
+
+void PopupMenuSetFilter(PopupMenuState* s, Ctx* cx, Str filter) {
+    if (!s) {
+        return;
+    }
+    int n = len(filter);
+    int cap = (int)sizeof(s->filter) - 1;
+    if (n > cap) {
+        // Cut at a code point boundary.
+        n = cap;
+        while (n > 0 && ((uint8_t)filter.s[n] & 0xC0) == 0x80) {
+            n--;
+        }
+    }
+    if (n > 0) {
+        memcpy(s->filter, filter.s, n);
+    }
+    s->filter[n] = 0;
+    s->filterLen = n;
+    // The element picks the first matching row once it knows which match.
+    s->selected = -1;
+    s->scrollY = 0;
+    s->scrollToCheckedFrames = 0;
+    PopupMenuCloseSubmenu(s, cx);
+    if (cx && cx->win && s->focus.IsValid()) {
+        FocusHandleFocus(cx->win, s->focus);
+    }
+    Notify(cx);
+}
+
+void PopupMenuState::OnFilterKey(PopupMenuState* self, Ctx* cx,
+                                 const KeyEvent* ev) {
+    KeyEvent* e = const_cast<KeyEvent*>(ev);
+    if (!self || !self->open || !ev->down) {
+        return;
+    }
+    if (ev->ch) {
+        if (ev->ch < 32 || ev->ch == 127) {
+            return;
+        }
+        char buf[8];
+        int n = Utf8Encode(buf, ev->ch);
+        if (n > 0 && self->filterLen + n < (int)sizeof(self->filter)) {
+            char tmp[sizeof(self->filter)];
+            memcpy(tmp, self->filter, self->filterLen);
+            memcpy(tmp + self->filterLen, buf, n);
+            PopupMenuSetFilter(self, cx, Str(tmp, self->filterLen + n));
+        }
+        e->propagate = false;
+        return;
+    }
+    bool chord = (ev->ctrl || ev->alt || ev->platform || ev->function) &&
+                 !ev->preferCharacterInput;
+    if (chord) {
+        return;
+    }
+    if (ev->vk == KeyBack) {
+        if (self->filterLen > 0) {
+            int n = self->filterLen - 1;
+            while (n > 0 && ((uint8_t)self->filter[n] & 0xC0) == 0x80) {
+                n--;
+            }
+            PopupMenuSetFilter(self, cx, Str(self->filter, n));
+        }
+        e->propagate = false;
+        return;
+    }
+    if (ev->vk == KeyEscape) {
+        // Escape clears the filter first, and closes the menu once empty.
+        if (self->filterLen > 0) {
+            PopupMenuSetFilter(self, cx, {});
+            e->propagate = false;
+        }
+        return;
+    }
+    if (ev->vk == KeyReturn || ev->vk == KeyTab || ev->vk == KeyApps ||
+        !KeyIsPrintable(ev->vk)) {
+        return;
+    }
+    // Space only once there is something to separate.
+    if (ev->vk == KeySpace && self->filterLen == 0) {
+        return;
+    }
+    // A printable key: the keymap does not get it, the character does.
+    e->propagate = false;
+    e->keepChar = true;
 }
 
 void PopupMenuState::OnScroll(PopupMenuState* self, Ctx* cx,

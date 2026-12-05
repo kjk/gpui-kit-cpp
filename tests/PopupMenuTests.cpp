@@ -1715,6 +1715,116 @@ static void AnEmptyContextMenuLeavesFocusWhereItWas() {
     TestAppFree(app);
 }
 
+// Not in Rust: a Filterable menu narrows its rows to the typed text. The
+// arrows, Enter and Escape keep working over the rows that are left, and a
+// submenu row stays while one of its own rows matches.
+struct FilterMenuView {
+    int chosen = -1;
+    Entity<PopupMenuState> menu;
+    Entity<PopupMenuState> sendTo;
+
+    static void OnPick(FilterMenuView* self, Ctx* cx, const ClickEvent*,
+                       int64_t ix) {
+        self->chosen = (int)ix;
+        Notify(cx);
+    }
+
+    static El* Render(FilterMenuView* self, Ctx* cx) {
+        PopupMenu* sub = PopupMenu::New(cx, StrL("filter-send-to"))
+                             ->Menu(StrL("Desktop"))
+                             ->OnClick(Listen(cx, &OnPick, 10))
+                             ->Menu(StrL("Mail recipient"))
+                             ->OnClick(Listen(cx, &OnPick, 11));
+        self->sendTo = sub->state;
+        PopupMenu* menu = PopupMenu::New(cx, StrL("filter-menu"))
+                              ->Filterable()
+                              ->Menu(StrL("Copy"))
+                              ->OnClick(Listen(cx, &OnPick, 0))
+                              ->Menu(StrL("Cut"))
+                              ->OnClick(Listen(cx, &OnPick, 1))
+                              ->Menu(StrL("Paste"))
+                              ->OnClick(Listen(cx, &OnPick, 2))
+                              ->Separator()
+                              ->Submenu(StrL("Send to"), sub);
+        self->menu = menu->state;
+        El* area = Div(cx->a)->Id(StrL("filter-area"))->W(300)->H(200);
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(ContextMenu::New(cx, StrL("filter-ctx"))
+                        ->Child(area)
+                        ->Menu(menu)
+                        ->IntoEl());
+    }
+};
+
+static void AFilterableMenuNarrowsToTheTypedText() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<FilterMenuView> view = EntityNew<FilterMenuView>(app);
+    Window* win = TestWindowOpen(app, view, 640, 480);
+    TestDraw(win);
+    FilterMenuView* self = view.Get(app);
+    Point at = {40, 40};
+
+    RightClickAt(win, at);
+    PopupMenuState* m = self->menu.Get(app);
+    utassert(m->open);
+    TestSimulateInput(win, StrL("pa"));
+    TestDraw(win);
+    utassert(StrEq(PopupMenuFilter(m), "pa"));
+    utassert(m->selected == 2);
+    utassert(!m->rows[0].clickable && !m->rows[1].clickable);
+    TestSimulateKeystrokes(win, "enter");
+    TestDraw(win);
+    utassert(self->chosen == 2);
+    utassert(!m->open && len(PopupMenuFilter(m)) == 0);
+
+    // "C" keeps Copy, Cut and Send to, for its "Mail recipient"; down walks
+    // over Paste.
+    RightClickAt(win, at);
+    TestSimulateInput(win, StrL("C"));
+    TestDraw(win);
+    utassert(m->selected == 0);
+    TestSimulateKeystrokes(win, "down");
+    TestDraw(win);
+    utassert(m->selected == 1);
+    TestSimulateKeystrokes(win, "down");
+    TestDraw(win);
+    utassert(m->selected == 4);
+    TestSimulateKeystrokes(win, "down");
+    TestDraw(win);
+    utassert(m->selected == 0);
+    // Backspace and Escape edit the filter before Escape closes.
+    TestSimulateKeystrokes(win, "backspace");
+    TestDraw(win);
+    utassert(len(PopupMenuFilter(m)) == 0);
+    TestSimulateInput(win, StrL("zz"));
+    TestDraw(win);
+    utassert(m->selected == -1);
+    TestSimulateKeystrokes(win, "escape");
+    TestDraw(win);
+    utassert(m->open && len(PopupMenuFilter(m)) == 0);
+    TestSimulateKeystrokes(win, "escape");
+    TestDraw(win);
+    utassert(!m->open);
+
+    // A row inside a submenu keeps the submenu row, and right enters it.
+    RightClickAt(win, at);
+    TestSimulateInput(win, StrL("desk"));
+    TestDraw(win);
+    utassert(m->selected == 4);
+    TestSimulateKeystrokes(win, "right");
+    TestDraw(win);
+    PopupMenuState* sub = self->sendTo.Get(app);
+    utassert(sub->open && sub->selected == 0);
+    utassert(!sub->rows[1].clickable);
+    TestSimulateKeystrokes(win, "enter");
+    TestDraw(win);
+    utassert(self->chosen == 10);
+    utassert(!m->open);
+    TestAppFree(app);
+}
+
 void TestPopupMenu() {
     AnItemIconKeepsTheSizeItWasGiven();
     TheBindingsAreTheOnesRustBinds();
@@ -1755,4 +1865,5 @@ void TestPopupMenu() {
     OpenWithoutDismissReleasesTheMenu();
     CustomMenuItemPreservesMouseEvent();
     ActivatingASubmenuEntersItWithoutDismissingItsParent();
+    AFilterableMenuNarrowsToTheTypedText();
 }
