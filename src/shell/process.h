@@ -50,8 +50,9 @@ bool ProcessRunBounded(Str command, const Str* args, int count,
                        ProcessCancellation* cancellation, ProcessOutput* out,
                        Str* error, const ProcessOptions* options = nullptr);
 
-// The longest line a line-mode child may write before it is stopped. Total
-// output is not bounded: a long-running child streams for as long as it runs.
+// The default longest line a line-mode child may write before it is stopped.
+// Total output is not bounded: a long-running child streams for as long as it
+// runs.
 constexpr int kProcessMaxLineBytes = 8 * 1024 * 1024;
 
 // UTF-8 decoding that survives a character split across two reads. An
@@ -66,14 +67,20 @@ Str Utf8CarryDecode(Utf8Carry* carry, const uint8_t* bytes, int count);
 Str Utf8CarryFinish(Utf8Carry* carry);
 
 // Joins a line that spans several reads. The strings in `lines` are owned
-// by the caller. False means a line passed kProcessMaxLineBytes.
+// by the caller. LineCarryPush returns -1 for a line longer than maxBytes.
+// With skipLong it drops such a line up to its newline instead and returns
+// how many lines it dropped.
 struct LineCarry {
     StrBuilder partial;
+    int maxBytes = kProcessMaxLineBytes;
+    bool skipLong = false;
+    bool skipping = false;
 };
 
-void LineCarryInit(LineCarry* carry);
+// maxBytes <= 0 keeps kProcessMaxLineBytes.
+void LineCarryInit(LineCarry* carry, int maxBytes = 0, bool skipLong = false);
 void LineCarryFree(LineCarry* carry);
-bool LineCarryPush(LineCarry* carry, Str text, Vec<Str>* lines, Str* error);
+int LineCarryPush(LineCarry* carry, Str text, Vec<Str>* lines);
 Str LineCarryFinish(LineCarry* carry);
 
 // What a streaming child was asked to do. `timeoutSeconds <= 0` is no
@@ -83,6 +90,10 @@ struct ProcessSpawnOptions {
     bool stdinPipe = false;
     bool lines = false;
     double timeoutSeconds = 0;
+    // Host-only overrides. Zero keeps kProcessMaxLineBytes. skipLongLines
+    // drops a longer line with a notice on Err instead of stopping the child.
+    int maxLineBytes = 0;
+    bool skipLongLines = false;
 };
 
 struct ProcessStreamEvent {
@@ -155,7 +166,8 @@ void ProcessStdinFail(ProcessEventBox* box);
 // Copies queued bytes into `out`. False when the writer should exit.
 bool ProcessStdinTake(ProcessEventBox* box, Vec<char>* out, bool* ended);
 
-void ProcessDecodeInit(ProcessDecodeState* state, bool lines);
+void ProcessDecodeInit(ProcessDecodeState* state, bool lines,
+                       int maxLineBytes = 0, bool skipLongLines = false);
 void ProcessDecodeFree(ProcessDecodeState* state);
 bool ProcessDecodeFeed(ProcessDecodeState* state, ProcessEventBox* box,
                        ProcessStreamEvent::Kind kind, const uint8_t* bytes,

@@ -90,50 +90,69 @@ Str Utf8CarryFinish(Utf8Carry* carry) {
     return DecodeBytes(carry, nullptr, 0, true);
 }
 
-void LineCarryInit(LineCarry* carry) {
-    (void)carry;
+void LineCarryInit(LineCarry* carry, int maxBytes, bool skipLong) {
+    if (!carry) return;
+    carry->maxBytes = maxBytes > 0 ? maxBytes : kProcessMaxLineBytes;
+    carry->skipLong = skipLong;
+    carry->skipping = false;
 }
 
 void LineCarryFree(LineCarry* carry) {
     if (carry) VecReset(carry->partial);
 }
 
-bool LineCarryPush(LineCarry* carry, Str text, Vec<Str>* lines, Str* error) {
-    if (!carry) return false;
+int LineCarryPush(LineCarry* carry, Str text, Vec<Str>* lines) {
+    if (!carry) return 0;
+    int maxBytes = carry->maxBytes > 0 ? carry->maxBytes : kProcessMaxLineBytes;
+    int skipped = 0;
     int at = 0;
     while (at < len(text)) {
         int newline = at;
         while (newline < len(text) && text.s[newline] != '\n') newline++;
         if (newline >= len(text)) break;
-        carry->partial.Append(Str(text.s + at, newline - at));
-        if (len(carry->partial) > 0 &&
-            carry->partial.els[len(carry->partial) - 1] == '\r') {
+        int n = newline - at;
+        if (n > 0 && text.s[newline - 1] == '\r') {
+            n--;
+        } else if (n == 0 && len(carry->partial) > 0 &&
+                   carry->partial.els[len(carry->partial) - 1] == '\r') {
             carry->partial.len--;
         }
-        Str line = carry->partial.TakeStr();
-        if (lines) {
-            if (!VecAppend(*lines, line)) StrFree(line);
+        if (carry->skipping) {
+            carry->skipping = false;
+        } else if (len(carry->partial) + n > maxBytes) {
+            if (!carry->skipLong) return -1;
+            VecReset(carry->partial);
+            skipped++;
         } else {
-            StrFree(line);
+            carry->partial.Append(Str(text.s + at, n));
+            Str line = carry->partial.TakeStr();
+            if (lines) {
+                if (!VecAppend(*lines, line)) StrFree(line);
+            } else {
+                StrFree(line);
+            }
         }
         at = newline + 1;
     }
-    if (at < len(text)) carry->partial.Append(Str(text.s + at, len(text) - at));
-    if (len(carry->partial) > kProcessMaxLineBytes) {
-        if (error) {
-            StrFree(*error);
-            *error =
-                StrDup(fmt("a line of output exceeded %d MiB without a "
-                           "newline",
-                           kProcessMaxLineBytes >> 20));
+    if (at < len(text) && !carry->skipping) {
+        int rest = len(text) - at;
+        // One extra byte leaves room for a '\r' before the newline.
+        if (len(carry->partial) + rest > maxBytes + 1) {
+            if (!carry->skipLong) return -1;
+            VecReset(carry->partial);
+            carry->skipping = true;
+            skipped++;
+        } else {
+            carry->partial.Append(Str(text.s + at, rest));
         }
-        return false;
     }
-    return true;
+    return skipped;
 }
 
 Str LineCarryFinish(LineCarry* carry) {
-    if (!carry || len(carry->partial) <= 0) return {};
+    if (!carry) return {};
+    carry->skipping = false;
+    if (len(carry->partial) <= 0) return {};
     return carry->partial.TakeStr();
 }
 
@@ -299,10 +318,11 @@ bool ProcessStdinTake(ProcessEventBox* box, Vec<char>* out, bool* ended) {
     return false;
 }
 
-void ProcessDecodeInit(ProcessDecodeState* state, bool lines) {
+void ProcessDecodeInit(ProcessDecodeState* state, bool lines, int maxLineBytes,
+                       bool skipLongLines) {
     if (!state) return;
     Utf8CarryInit(&state->utf8);
-    LineCarryInit(&state->lines);
+    LineCarryInit(&state->lines, maxLineBytes, skipLongLines);
     state->lineMode = lines;
 }
 
@@ -319,6 +339,20 @@ static void PushText(ProcessEventBox* box, ProcessStreamEvent::Kind kind,
     ProcessEventPush(box, event);
 }
 
+static Str LineLimitText(const LineCarry* carry) {
+    int maxBytes = carry->maxBytes;
+    if (maxBytes % (1 << 20) == 0) return fmt("%d MiB", maxBytes >> 20);
+    return fmt("%d bytes", maxBytes);
+}
+
+static void PushSkippedLines(ProcessDecodeState* state, ProcessEventBox* box,
+                             int skipped) {
+    if (skipped <= 0) return;
+    Str text = StrDup(fmt("dropped %d line(s) of output longer than %s",
+                          skipped, LineLimitText(&state->lines)));
+    PushText(box, ProcessStreamEvent::Kind::Err, text);
+}
+
 bool ProcessDecodeFeed(ProcessDecodeState* state, ProcessEventBox* box,
                        ProcessStreamEvent::Kind kind, const uint8_t* bytes,
                        int count, Str* error) {
@@ -329,16 +363,26 @@ bool ProcessDecodeFeed(ProcessDecodeState* state, ProcessEventBox* box,
         return true;
     }
     Vec<Str> lines;
-    bool ok = LineCarryPush(&state->lines, text, &lines, error);
+    int skipped = LineCarryPush(&state->lines, text, &lines);
     StrFree(text);
     for (int i = 0; i < len(lines); i++) {
-        if (ok)
+        if (skipped >= 0)
             PushText(box, kind, lines[i]);
         else
             StrFree(lines[i]);
     }
     VecReset(lines);
-    return ok;
+    if (skipped < 0) {
+        if (error) {
+            StrFree(*error);
+            *error =
+                StrDup(fmt("a line of output exceeded %s without a newline",
+                           LineLimitText(&state->lines)));
+        }
+        return false;
+    }
+    PushSkippedLines(state, box, skipped);
+    return true;
 }
 
 void ProcessDecodeFinish(ProcessDecodeState* state, ProcessEventBox* box,
@@ -350,12 +394,11 @@ void ProcessDecodeFinish(ProcessDecodeState* state, ProcessEventBox* box,
         return;
     }
     Vec<Str> lines;
-    Str ignored;
-    LineCarryPush(&state->lines, rest, &lines, &ignored);
+    int skipped = LineCarryPush(&state->lines, rest, &lines);
     StrFree(rest);
-    StrFree(ignored);
     for (int i = 0; i < len(lines); i++) PushText(box, kind, lines[i]);
     VecReset(lines);
+    PushSkippedLines(state, box, skipped);
     Str tail = LineCarryFinish(&state->lines);
     PushText(box, kind, tail);
 }
@@ -367,8 +410,10 @@ void ProcessStreamCoreInit(ProcessStreamCore* stream, Str command,
     stream->timeoutSeconds = options ? options->timeoutSeconds : 0;
     if (options && options->cwd) stream->cwd = StrDup(options->cwd);
     bool lines = options && options->lines;
-    ProcessDecodeInit(&stream->outDecode, lines);
-    ProcessDecodeInit(&stream->errDecode, lines);
+    int maxLineBytes = options ? options->maxLineBytes : 0;
+    bool skipLong = options && options->skipLongLines;
+    ProcessDecodeInit(&stream->outDecode, lines, maxLineBytes, skipLong);
+    ProcessDecodeInit(&stream->errDecode, lines, maxLineBytes, skipLong);
 }
 
 void ProcessStreamCoreFree(ProcessStreamCore* stream) {

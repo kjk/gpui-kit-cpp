@@ -6412,10 +6412,9 @@ static void ShellProcessCarriesSplitUtf8AndLines() {
     LineCarry lines;
     LineCarryInit(&lines);
     Vec<Str> out;
-    Str lineError;
-    utassert(LineCarryPush(&lines, StrL("a"), &out, &lineError));
-    utassert(LineCarryPush(&lines, StrL("b\nc"), &out, &lineError));
-    utassert(LineCarryPush(&lines, StrL("\r\nd"), &out, &lineError));
+    utassert(LineCarryPush(&lines, StrL("a"), &out) == 0);
+    utassert(LineCarryPush(&lines, StrL("b\nc"), &out) == 0);
+    utassert(LineCarryPush(&lines, StrL("\r\nd"), &out) == 0);
     Str tail = LineCarryFinish(&lines);
     if (tail.s) VecAppend(out, tail);
     utassert(len(out) == 3);
@@ -6426,8 +6425,32 @@ static void ShellProcessCarriesSplitUtf8AndLines() {
     }
     for (int i = 0; i < len(out); i++) StrFree(out[i]);
     VecReset(out);
-    StrFree(lineError);
     LineCarryFree(&lines);
+
+    LineCarry strict;
+    LineCarryInit(&strict, 4);
+    utassert(LineCarryPush(&strict, StrL("abcd\n"), &out) == 0);
+    utassert(LineCarryPush(&strict, StrL("abcde\n"), &out) == -1);
+    LineCarryFree(&strict);
+    for (int i = 0; i < len(out); i++) StrFree(out[i]);
+    VecReset(out);
+
+    LineCarry capped;
+    LineCarryInit(&capped, 4, true);
+    utassert(LineCarryPush(&capped, StrL("abcd\r\nabc"), &out) == 0);
+    utassert(LineCarryPush(&capped, StrL("def"), &out) == 1);
+    utassert(LineCarryPush(&capped, StrL("fg\nxy\n123456\nok"), &out) == 1);
+    utassert(LineCarryPush(&capped, StrL("\r"), &out) == 0);
+    utassert(LineCarryPush(&capped, StrL("\n"), &out) == 0);
+    utassert(len(out) == 3);
+    if (len(out) == 3) {
+        utassert(StrEq(out[0], StrL("abcd")));
+        utassert(StrEq(out[1], StrL("xy")));
+        utassert(StrEq(out[2], StrL("ok")));
+    }
+    for (int i = 0; i < len(out); i++) StrFree(out[i]);
+    VecReset(out);
+    LineCarryFree(&capped);
 }
 
 static void ARowRegistersItsOwnHandlerWithoutAccumulating() {
