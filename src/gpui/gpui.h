@@ -6477,6 +6477,10 @@ enum class InputAction : uint8_t {
     SelectRight,
     SelectUp,
     SelectDown,
+    // shift-pageup / shift-pagedown: the same extension as SelectUp /
+    // SelectDown, by a viewport of rows instead of one.
+    SelectPageUp,
+    SelectPageDown,
     SelectAll,
     SelectToStart,
     SelectToEnd,

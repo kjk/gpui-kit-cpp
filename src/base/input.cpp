@@ -11944,6 +11944,18 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
         case InputAction::SelectDown:
             SelectVertical(s, app, win, 1);
             return InputIsMultiLine(s);
+        case InputAction::SelectPageUp:
+            if (InputIsSingleLine(s)) {
+                return false;
+            }
+            SelectVertical(s, app, win, -InputPageLines(s));
+            return true;
+        case InputAction::SelectPageDown:
+            if (InputIsSingleLine(s)) {
+                return false;
+            }
+            SelectVertical(s, app, win, InputPageLines(s));
+            return true;
         case InputAction::SelectAll:
             InputSelectAll(s, app, win);
             return true;

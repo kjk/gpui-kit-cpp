@@ -62,6 +62,8 @@ GPUI_INPUT_ACTION(ReplaceNext, "input::ReplaceNext")
 GPUI_INPUT_ACTION(Search, "input::Search")
 GPUI_INPUT_ACTION(SelectAll, "input::SelectAll")
 GPUI_INPUT_ACTION(SelectDown, "input::SelectDown")
+GPUI_INPUT_ACTION(SelectPageDown, "input::SelectPageDown")
+GPUI_INPUT_ACTION(SelectPageUp, "input::SelectPageUp")
 GPUI_INPUT_ACTION(SelectLeft, "input::SelectLeft")
 GPUI_INPUT_ACTION(SelectRight, "input::SelectRight")
 GPUI_INPUT_ACTION(SelectToEnd, "input::SelectToEnd")
@@ -155,6 +157,10 @@ void InputInitKeys() {
         {"shift-right", input::SelectRight(), ctx},
         {"shift-up", input::SelectUp(), ctx},
         {"shift-down", input::SelectDown(), ctx},
+        // Rust's init does not bind these. They extend the selection by a
+        // page, the way shift-up and shift-down do by a line.
+        {"shift-pageup", input::SelectPageUp(), ctx},
+        {"shift-pagedown", input::SelectPageDown(), ctx},
         {"home", input::MoveHome(), ctx},
         {"end", input::MoveEnd(), ctx},
         {"shift-home", input::SelectToStartOfLine(), ctx},
@@ -273,6 +279,12 @@ InputAction InputActionOf(uint32_t id, int64_t arg) {
     }
     if (id == input::SelectDown()) {
         return InputAction::SelectDown;
+    }
+    if (id == input::SelectPageDown()) {
+        return InputAction::SelectPageDown;
+    }
+    if (id == input::SelectPageUp()) {
+        return InputAction::SelectPageUp;
     }
     if (id == input::SelectLeft()) {
         return InputAction::SelectLeft;

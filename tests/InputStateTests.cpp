@@ -1514,9 +1514,28 @@ static void PageMovesByTheViewport() {
     utassert(InputOffsetToPoint(&s, InputCursor(&s)).row == 10);
     Act(&s, InputAction::MovePageUp);
     utassert(InputOffsetToPoint(&s, InputCursor(&s)).row == 0);
+    // shift-pageup / shift-pagedown extend the selection by that same page
+    // and leave the anchor where the caret was.
+    Act(&s, InputAction::SelectPageDown);
+    utassert(InputOffsetToPoint(&s, InputCursor(&s)).row == 10);
+    utassert(RangeIs(s, 0, InputCursor(&s)));
+    Act(&s, InputAction::SelectPageUp);
+    utassert(InputCursor(&s) == 0);
+    utassert(RangeIs(s, 0, 0));
+    int row15 = InputLineStartOffset(&s, 15);
+    InputSetSelectedRange(&s, nullptr, nullptr, row15, row15);
+    Act(&s, InputAction::SelectPageUp);
+    utassert(InputOffsetToPoint(&s, InputCursor(&s)).row == 5);
+    utassert(RangeIs(s, InputLineStartOffset(&s, 5), row15));
+    utassert(InputActionForKey(&s, KeyPageDown, true, false, false) ==
+             InputAction::SelectPageDown);
+    utassert(InputActionForKey(&s, KeyPageUp, true, false, false) ==
+             InputAction::SelectPageUp);
     // A single-line field leaves the key for whatever is around it.
     InputState one;
     utassert(!InputPerform(&one, nullptr, nullptr, InputAction::MovePageDown,
+                           false));
+    utassert(!InputPerform(&one, nullptr, nullptr, InputAction::SelectPageDown,
                            false));
 }
 
