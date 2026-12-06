@@ -12650,9 +12650,51 @@ static void LinkedImagesSharePrimaryAndAuxiliaryActivation() {
     }
 }
 
+// A view under a font family of its own: the run's weight bits carry that
+// family, and a click measured without them landed against the default face's
+// glyphs, words further along the line than the one under the pointer.
+struct FamilyTextViewRoot {
+    Entity<gpui::TextViewState> state = {};
+    static El* Render(FamilyTextViewRoot* self, Ctx* cx) {
+        El* view = gpui::TextView::New(cx, self->state)->IntoEl()->W(kFill);
+        return Div(cx->a)
+            ->SizeFull()
+            ->FontFamily(StrL("Consolas"))
+            ->Child(view);
+    }
+};
+
+static void AClickLandsOnTheGlyphsOfTheRunsFontFamily() {
+    App* app = TestAppNew();
+    Entity<FamilyTextViewRoot> root = EntityNew<FamilyTextViewRoot>(app);
+    root.Get(app)->state = gpui::TextViewState::Markdown(
+        app, StrL("Audit all unstructured agent-facing text in this repo"));
+    Window* win = TestWindowOpen(app, root);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    const TextHit* hit = HitContaining(win, "agent-facing");
+    utassert(hit);
+    if (hit) {
+        uint16_t family = FontFamilyBits(FontFamilyIntern(StrL("Consolas")));
+        utassert(hit->weight == family);
+        int want = 23;
+        utassert(
+            base::StrStartsWith(Str(hit->text.s + want, len(hit->text) - want),
+                                StrL("agent-facing")));
+        float x = 0, y = 0, h = 0;
+        utassert(TextPointAt(&win->paint, hit->text, hit->font, hit->maxW,
+                             hit->wrap, want, &x, &y, &h, family, hit->lineH));
+        int got = TextHitOffsetAt(&win->paint, hit->bounds.x + x + 1,
+                                  hit->bounds.y + y + h * 0.5f, true);
+        utassert(got == hit->docOff + want);
+    }
+    TestAppFree(app);
+}
+
 void TestTextView() {
     LinkedImagesSharePrimaryAndAuxiliaryActivation();
     TestSuite("TextView");
+    AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();
     KeyedLeavesReportGeometryAndUnkeyedLeavesDoNot();
     WrappedLeafMapsIndicesAndPositions();

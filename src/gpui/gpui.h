@@ -3884,6 +3884,11 @@ struct TextHit {
     Bounds contentMask = {};
     Str text;
     float font = 14;
+    // ElTextWeight (weight, mono and font family bits) and style.lineHeight:
+    // what the run was laid out with. A hit measured without them lands
+    // against the default face's glyphs, words away under another family.
+    uint16_t weight = 0;
+    float lineH = 0;
     float maxW = 0;
     bool wrap = false;
     // The run's text_align, so a click lands where its lines were put.
