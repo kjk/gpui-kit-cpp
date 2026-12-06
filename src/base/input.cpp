@@ -4138,8 +4138,10 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         // test and the caret walk them as fragments of their own width.
         MeasureTokenWidths(cx, state, style, font, lineH, textW);
         if (state->softWrap) {
+            // Rows break where paint will run out of room: measured with the
+            // word paint uses, which includes a Mono() set on an ancestor.
             InputUpdateWrapMap(state, cx->win ? &cx->win->paint : nullptr,
-                               textW, font, InputFontWord(style));
+                               textW, font, bodyWord);
             state->wrap.measuredWidth = colW;
             wrap = WrapMapOf(state, cx->win ? &cx->win->paint : nullptr) !=
                    nullptr;
