@@ -12821,6 +12821,27 @@ static bool CornersEqual(const Vec<RangeCorners>& a,
     return true;
 }
 
+// element.rs lays out the gutter and first row even for an empty document.
+static void EmptyEditorShowsItsFirstLine() {
+    for (bool wrap : {false, true}) {
+        DecorationEditor d = DecorationEditorOpen("", wrap);
+        InputState* s = d.editor;
+        float width = s->gutterBox.w;
+        utassert(width > 0);
+        Selection row;
+        utassert(InputLastPaintedRows(s, d.win, &row, 1) == 1);
+        utassert(row.start == 0 && row.end == 0);
+
+        InputSetValue(s, StrL("x"));
+        TestDraw(d.win);
+        utassertnear(s->gutterBox.w, width);
+        InputSetValue(s, StrL(""));
+        TestDraw(d.win);
+        utassertnear(s->gutterBox.w, width);
+        TestAppFree(d.app);
+    }
+}
+
 // element.rs editor_line_number_gutter_resizes_with_document_lines.
 static void EditorLineNumberGutterResizesWithDocumentLines() {
     Arena* a = ArenaNew();
@@ -13940,6 +13961,7 @@ static void RunElementWindowTests() {
     HorizontalScrollExtentExcludesPlaceholder();
     HorizontalScrollClampsInTheFrameThatShortensTheLine();
     HorizontalScrollExtentCoversTheWidestLaidOutLine();
+    EmptyEditorShowsItsFirstLine();
     EditorLineNumberGutterResizesWithDocumentLines();
     AFoldedLineShowsItsPlaceholderRightAfterTheTextAndUnfoldsOnClick();
     GeometricDecorationsClipScrolledViewportAndCullOffscreenRanges();

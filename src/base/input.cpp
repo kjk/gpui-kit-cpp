@@ -4001,7 +4001,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     bool showPreview = state->focused && InputHasInlineCompletion(state);
     bool layoutSpacers = state->spacers && (state->spacers->provider.query ||
                                             state->spacers->total > 0);
-    if (len(text) == 0 && !layoutSpacers && !showPreview) {
+    // Code editors lay out the first row and gutter even without text.
+    if (state->mode.kind != LayoutModeKind::CodeEditor && len(text) == 0 &&
+        !layoutSpacers && !showPreview) {
         state->inlineCompletion.layoutRows = 0;
         if (UpdateAutoGrowRows(state) && cx->win && !LayoutInScratchPass()) {
             AppInvalidate(cx->win);
