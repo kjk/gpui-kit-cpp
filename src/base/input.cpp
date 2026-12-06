@@ -11901,6 +11901,17 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             }
             MoveVertical(s, app, win, InputPageLines(s), false);
             return true;
+        case InputAction::ScrollLineUp:
+        case InputAction::ScrollLineDown: {
+            if (InputIsSingleLine(s)) {
+                return false;
+            }
+            double lineH = s->lastLineH > 0 ? s->lastLineH : kInputLineH;
+            InputScrollByYF64(
+                s, app, win,
+                action == InputAction::ScrollLineUp ? -lineH : lineH);
+            return true;
+        }
         case InputAction::MoveHome:
             PauseBlink(s, app, win);
             AllCursorsWith(s, app, win, false,
@@ -12203,6 +12214,29 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             s->undo.pendingIntent = EditIntent::Atomic;
             InputReplaceTextInRange(s, app, win, nullptr, Str{});
             return true;
+        case InputAction::CutOrDelete:
+            return InputPerform(
+                s, app, win,
+                InputHasSelection(s) ? InputAction::Cut : InputAction::Delete,
+                shift, secondary);
+        case InputAction::ShowContextMenu: {
+            if (!win || s->disabled || !s->enableContextMenu ||
+                !s->contextMenuHandler) {
+                return false;
+            }
+            // The menu opens below the caret, and a selection stays: the
+            // offset is its start, which the menu treats as inside it.
+            int offset = s->selectedRange.IsEmpty() ? InputCursor(s)
+                                                    : s->selectedRange.start;
+            Point at = {};
+            if (InputLastCaretPoint(s, win, InputCursor(s), &at)) {
+                at.y += s->lastLineH > 0 ? s->lastLineH : kInputLineH;
+            } else {
+                at = {s->inputBounds.x, s->inputBounds.y};
+            }
+            InputHandleRightClickMenu(s, app, win, at, offset, nullptr);
+            return true;
+        }
         case InputAction::Paste: {
             if (!win || !InputIsEditable(s)) {
                 return true;

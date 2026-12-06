@@ -77,6 +77,11 @@ GPUI_INPUT_ACTION(Undo, "input::Undo")
 GPUI_INPUT_ACTION(Enter, "input::Enter")
 GPUI_INPUT_ACTION(ToggleCodeActions, "input::ToggleCodeActions")
 GPUI_INPUT_ACTION(ShowCompletions, "input::ShowCompletions")
+// Not in Rust: the Windows editor chords InputBindKeysNonMac adds.
+GPUI_INPUT_ACTION(CutOrDelete, "input::CutOrDelete")
+GPUI_INPUT_ACTION(ScrollLineDown, "input::ScrollLineDown")
+GPUI_INPUT_ACTION(ScrollLineUp, "input::ScrollLineUp")
+GPUI_INPUT_ACTION(ShowContextMenu, "input::ShowContextMenu")
 #undef GPUI_INPUT_ACTION
 
 } // namespace input
@@ -90,6 +95,21 @@ void InputBindKeysNonMac(const char* ctx, const KeyBinding* extra, int nExtra) {
         KeymapBind(extra, nExtra);
     }
     KeyBinding bindings[] = {
+        // The rest of the common Windows editor keyboard, which state.rs
+        // does not bind: the CUA clipboard chords (ctrl-insert, shift-insert,
+        // shift-delete), scrolling by a line without moving the caret, the
+        // line-boundary deletes, and the keyboard's context menu keys. They
+        // come first so that ctrl-c and ctrl-v, bound later, stay the chords
+        // a menu shows for Copy and Paste: the last binding wins.
+        {"ctrl-insert", input::Copy(), ctx},
+        {"shift-insert", input::Paste(), ctx},
+        {"shift-delete", input::CutOrDelete(), ctx},
+        {"ctrl-up", input::ScrollLineUp(), ctx},
+        {"ctrl-down", input::ScrollLineDown(), ctx},
+        {"ctrl-shift-backspace", input::DeleteToBeginningOfLine(), ctx},
+        {"ctrl-shift-delete", input::DeleteToEndOfLine(), ctx},
+        {"shift-f10", input::ShowContextMenu(), ctx},
+        {"menu", input::ShowContextMenu(), ctx},
         {"ctrl-backspace", input::DeleteToPreviousWordStart(), ctx},
         {"ctrl-delete", input::DeleteToNextWordEnd(), ctx},
         {"ctrl-]", input::Indent(), ctx},
@@ -324,6 +344,18 @@ InputAction InputActionOf(uint32_t id, int64_t arg) {
     }
     if (id == input::Enter()) {
         return InputAction::Enter;
+    }
+    if (id == input::CutOrDelete()) {
+        return InputAction::CutOrDelete;
+    }
+    if (id == input::ScrollLineDown()) {
+        return InputAction::ScrollLineDown;
+    }
+    if (id == input::ScrollLineUp()) {
+        return InputAction::ScrollLineUp;
+    }
+    if (id == input::ShowContextMenu()) {
+        return InputAction::ShowContextMenu;
     }
     return InputAction::None;
 }

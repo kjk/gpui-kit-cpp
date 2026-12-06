@@ -6478,6 +6478,10 @@ enum class InputAction : uint8_t {
     MoveToNextWord,
     MovePageUp,
     MovePageDown,
+    // ctrl-up / ctrl-down off macOS: the view moves a line and the caret
+    // stays where it is, the way Windows editors scroll. Not in Rust.
+    ScrollLineUp,
+    ScrollLineDown,
     SelectLeft,
     SelectRight,
     SelectUp,
@@ -6519,9 +6523,15 @@ enum class InputAction : uint8_t {
     Outdent,
     Copy,
     Cut,
+    // shift-delete off macOS: the Windows cut chord when there is a
+    // selection, and still a forward delete when there is only a caret.
+    CutOrDelete,
     Paste,
     Undo,
     Redo,
+    // shift-f10 and the menu key off macOS: the right-click menu, opened at
+    // the caret. A field without a menu handler leaves the key alone.
+    ShowContextMenu,
     // ctrl-f and ctrl-h, which open the find bar over the field — the second
     // with its replace row already out. Rust binds both in the input's key
     // context. An input that is not searchable leaves the shortcut to its

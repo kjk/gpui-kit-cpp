@@ -1539,6 +1539,69 @@ static void PageMovesByTheViewport() {
                            false));
 }
 
+// Not in Rust: the rest of the Windows editor keyboard. ctrl-up / ctrl-down
+// scroll a line and leave the caret, shift-delete cuts a selection and
+// deletes forward from a caret, and the CUA clipboard chords are bound.
+static void WindowsEditorChords() {
+    InputState s;
+    s.kind = InputKind::Editor;
+    s.mode.kind = LayoutModeKind::CodeEditor;
+    InputSetValue(&s, StrL("0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n"
+                           "10\n11\n12\n13\n14\n15\n16\n17\n18\n19"));
+    s.lastLineH = 20;
+    s.viewH = 200;
+    s.contentH = 400;
+    s.inputBounds = {0, 0, 400, 200};
+    InputSetSelectedRange(&s, nullptr, nullptr, 2, 2);
+    Act(&s, InputAction::ScrollLineDown);
+    Act(&s, InputAction::ScrollLineDown);
+    utassert(s.scrollY == 40);
+    utassert(RangeIs(s, 2, 2));
+    Act(&s, InputAction::ScrollLineUp);
+    utassert(s.scrollY == 20);
+    Act(&s, InputAction::ScrollLineUp);
+    Act(&s, InputAction::ScrollLineUp);
+    utassert(s.scrollY == 0);
+    utassert(RangeIs(s, 2, 2));
+
+    // shift-delete with only a caret is still a forward delete.
+    InputSetValue(&s, StrL("abc"));
+    InputSetSelectedRange(&s, nullptr, nullptr, 1, 1);
+    Act(&s, InputAction::CutOrDelete);
+    utassert(StrEq(InputValue(&s), StrL("ac")));
+    // With a selection it is a cut, which takes the selection away.
+    InputSetSelectedRange(&s, nullptr, nullptr, 0, 2);
+    Act(&s, InputAction::CutOrDelete);
+    utassert(len(InputValue(&s)) == 0);
+
+    // A single-line field leaves ctrl-up / ctrl-down to what is around it.
+    InputState one;
+    utassert(!InputPerform(&one, nullptr, nullptr, InputAction::ScrollLineUp,
+                           false));
+
+#if !GPUI_OS_MAC
+    auto key = [&](int vk, bool shift, bool ctrl, bool alt) {
+        return InputActionForKey(&s, vk, shift, ctrl, alt);
+    };
+    utassert(key(KeyInsert, false, true, false) == InputAction::Copy);
+    utassert(key(KeyInsert, true, false, false) == InputAction::Paste);
+    utassert(key(KeyDelete, true, false, false) == InputAction::CutOrDelete);
+    utassert(key(KeyUp, false, true, false) == InputAction::ScrollLineUp);
+    utassert(key(KeyDown, false, true, false) == InputAction::ScrollLineDown);
+    utassert(key(KeyBack, true, true, false) ==
+             InputAction::DeleteToBeginningOfLine);
+    utassert(key(KeyDelete, true, true, false) ==
+             InputAction::DeleteToEndOfLine);
+    utassert(key(KeyF1 + 9, true, false, false) ==
+             InputAction::ShowContextMenu);
+    utassert(key(KeyApps, false, false, false) == InputAction::ShowContextMenu);
+#endif
+#if GPUI_OS_WINDOWS
+    utassert(key(KeyBack, false, false, true) == InputAction::Undo);
+    utassert(key(KeyBack, true, false, true) == InputAction::Redo);
+#endif
+}
+
 // Boundaries step whole characters, not bytes.
 static void BoundariesStepCharacters() {
     InputState s;
@@ -7106,6 +7169,37 @@ static void ContextMenuHandlerIsDeferredAndRespectsDisabled() {
     InputViewFree(&view);
 }
 
+// Not in Rust: shift-f10 and the menu key open the same menu at the caret,
+// off macOS. A field without a handler leaves the chord to its ancestors.
+static void TheKeyboardOpensTheContextMenuAtTheCaret() {
+#if !GPUI_OS_MAC
+    InputView view = InputViewNew();
+    InputSetValue(view.input, StrL("hello world"));
+    Flush(view);
+    TestDraw(view.win);
+    utassert(!InputPerform(view.input, view.app, view.win,
+                           InputAction::ShowContextMenu, false));
+    gContextMenuCalls = 0;
+    InputOnContextMenu(view.input, &CountContextMenu, nullptr);
+    InputFocus(view.input, view.app, view.win);
+    InputSetSelectedRange(view.input, view.app, view.win, 6, 11);
+    TestSimulateKeystrokes(view.win, "shift-f10");
+    TestRunUntilParked(view.app);
+    utassert(gContextMenuCalls == 1);
+    Point caret = {};
+    utassert(InputLastCaretPoint(view.input, view.win, 11, &caret));
+    utassert(gContextMenuAt.x == caret.x && gContextMenuAt.y > caret.y);
+    // The selection the menu acts on is still there.
+    utassert(view.input->selectedRange.start == 6 && view.input->selectedRange
+                                                             .end == 11);
+    utassert(InputContextMenuOffset(view.input) == 6);
+    TestSimulateKeystrokes(view.win, "menu");
+    TestRunUntilParked(view.app);
+    utassert(gContextMenuCalls == 2);
+    InputViewFree(&view);
+#endif
+}
+
 // state.rs defers the request through the live input entity.
 static void DeferredContextMenusExpireWithTheirFieldOrOwnedHandler() {
     struct Handler {
@@ -10716,6 +10810,7 @@ static void RunWindowTestsC() {
     BlurKeepsDecorations();
     TextareaHasNoDecorationExtras();
     ContextMenuHandlerIsDeferredAndRespectsDisabled();
+    TheKeyboardOpensTheContextMenuAtTheCaret();
     DeferredContextMenusExpireWithTheirFieldOrOwnedHandler();
     ContextMenuHandlerCanReadItsInput();
     ContextMenuReadsThePointerOffsetInsideASelection();
@@ -15995,6 +16090,7 @@ void TestInputState() {
     DeleteToWordAndLineBoundaries();
     LineBoundaries();
     PageMovesByTheViewport();
+    WindowsEditorChords();
     EveryProviderIsAsked();
     CodeActionCollectionsGrowToTheirAnswers();
     ResetDropsWhatTheLayerHeld();
