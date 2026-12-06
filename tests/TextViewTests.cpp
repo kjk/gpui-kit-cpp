@@ -5982,6 +5982,19 @@ static void AnAppendAddingBlocksKeepsTheScrollPosition() {
 // (gpui/test_app.h) whose root renders it, and an update's flush runs until
 // parked (TswFlush), so the parse has landed and the frame after it drawn.
 
+// The painted text run containing text, or null. Outside the guard below:
+// tests that need no full-markdown feature use it too.
+static const TextHit* HitContaining(Window* win, const char* text) {
+    Str want = Str(text);
+    for (int i = 0; i < len(win->paint.texts); i++) {
+        const TextHit& hit = win->paint.texts[i];
+        if (StrContains(hit.text, want)) {
+            return &hit;
+        }
+    }
+    return nullptr;
+}
+
 #if GPUI_MARKDOWN_FULL
 
 // Where the view sits: state.rs reveal_range's Container.
@@ -6772,7 +6785,6 @@ static bool TswSelectedTextIs(const TswView& v, const char* want) {
 
 // state.rs select_all_returns_rendered_text
 static Str Trimmed(char* buf, int n);
-static const TextHit* HitContaining(Window* win, const char* text);
 
 static void RichTextTouchHandlesUseShapedCarets() {
     TswView v = TswOpen("**quick** select value", TswContainer::Window);
@@ -8491,17 +8503,6 @@ static void InlineObjectsConvertWholeAndStayUnpainted() {
     utassert(TswPainted(v, TextLeafKey::Block(0), around, 2));
     TswClose(&v);
     ArenaDelete(ext);
-}
-
-static const TextHit* HitContaining(Window* win, const char* text) {
-    Str want = Str(text);
-    for (int i = 0; i < len(win->paint.texts); i++) {
-        const TextHit& hit = win->paint.texts[i];
-        if (StrContains(hit.text, want)) {
-            return &hit;
-        }
-    }
-    return nullptr;
 }
 
 static Str Trimmed(char* buf, int n) {
