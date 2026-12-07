@@ -1150,8 +1150,18 @@ TextLayout* TextLayoutShape(PaintCtx* ctx, Str s, float fontSize, float maxW,
                     count = fits;
                 }
             }
-            CTLineRef line =
-                CTTypesetterCreateLine(ts, CFRangeMake(lineStart, count));
+            // A range of length 0 asks the typesetter for everything up to
+            // the end of the text, so an empty paragraph ("a\n\nb") gets a
+            // line of its own with nothing in it.
+            CTLineRef line = nullptr;
+            if (count > 0) {
+                line =
+                    CTTypesetterCreateLine(ts, CFRangeMake(lineStart, count));
+            } else if (CFAttributedStringRef empty = CFAttributedStringCreate(
+                           nullptr, CFSTR(""), nullptr)) {
+                line = CTLineCreateWithAttributedString(empty);
+                CFRelease(empty);
+            }
             if (line) {
                 CGFloat asc = 0, desc = 0, lead = 0;
                 double w = CTLineGetTypographicBounds(line, &asc, &desc, &lead);
@@ -1282,6 +1292,10 @@ int TextLayoutHitPoint(TextLayout* tl, Str s, float relX, float relY) {
         row = tl->nLines - 1;
     }
     const MacLine& ml = tl->lines[row];
+    // an empty line's CTLine indexes its own empty string, not ours
+    if (ml.len == 0) {
+        return Utf16OffsetToUtf8(s, ml.start);
+    }
     CFIndex idx =
         CTLineGetStringIndexForPosition(ml.line, CGPointMake(relX - ml.dx, 0));
     if (idx == kCFNotFound) {

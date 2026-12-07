@@ -341,6 +341,40 @@ static void AnAlignedRunCoversWhereItIsDrawn() {
     PaintAppFree(pa);
 }
 
+// An empty paragraph is a line of its own with nothing on it. Core Text read
+// the zero-length range it was given as "to the end", which drew the next
+// paragraph a second time, unwrapped, in the empty line's place.
+static void AnEmptyParagraphIsAnEmptyLine() {
+    PaintApp* pa = PaintAppNew();
+    utassert(pa);
+    if (!pa) {
+        return;
+    }
+    PaintCtx paint = {};
+    paint.pa = pa;
+    Str one = StrL("a");
+    Str s = StrL("a\n\nthe second paragraph, long enough to wrap");
+    Size lineSize = {};
+    TextLayout* line =
+        TextLayoutNew(&paint, one, 14, 0, false, 0, 0, &lineSize);
+    float maxW = 120;
+    Size size = {};
+    TextLayout* tl = TextLayoutNew(&paint, s, 14, maxW, true, 0, 0, &size);
+    utassert(line && tl);
+    if (line && tl) {
+        utassert(size.w <= maxW);
+        // "a", the empty line, then the wrapped paragraph on 2+ lines
+        utassert(size.h > lineSize.h * 3.5f);
+        utassert(TextLayoutHitPoint(tl, s, 50, lineSize.h * 1.5f) == 2);
+        Bounds r = {};
+        utassert(TextLayoutRangeRects(tl, s, 3, 6, &r, 1) == 1);
+        utassert(r.y > lineSize.h * 1.5f);
+    }
+    TextLayoutRelease(line);
+    TextLayoutRelease(tl);
+    PaintAppFree(pa);
+}
+
 void TestMarker() {
     TestSuite("marker");
     TheBuilderCarriesVariantLoadingAndSlots();
@@ -348,4 +382,5 @@ void TestMarker() {
     TheResolvedAlignmentFollowsTheVariantUnlessSet();
     AWrappedLabelAlignsEveryLine();
     AnAlignedRunCoversWhereItIsDrawn();
+    AnEmptyParagraphIsAnEmptyLine();
 }
