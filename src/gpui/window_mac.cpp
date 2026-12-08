@@ -3338,9 +3338,12 @@ static NSMenuItem* RoleMenuItem(const PlatMenuItem& it) {
 static NSMenu* BuildMenu(Window* win, const PlatMenuItem* items, int n,
                          id target, SEL sel) {
     NSMenu* menu = [[NSMenu alloc] init];
-    // Without this AppKit greys every row whose target does not answer
-    // validateMenuItem:, which is all of them.
+    // Keep the explicit disabled state. The app menu delegate updates its
+    // actionable rows from the focused GPUI dispatch path.
     [menu setAutoenablesItems:NO];
+    if ([target conformsToProtocol:@protocol(NSMenuDelegate)]) {
+        [menu setDelegate:target];
+    }
     for (int i = 0; i < n; i++) {
         const PlatMenuItem& it = items[i];
         if (it.separator) {
@@ -3410,12 +3413,19 @@ int PlatShowMenu(Window* win, const PlatMenuItem* items, int n, float x,
 // The object every row of the application menu bar sends its action to. The
 // popup menus have one per menu, made and dropped inside the tracking loop;
 // this one is the application's and lives as long as the bar does.
-@interface GpuiAppMenuTarget : NSObject
+@interface GpuiAppMenuTarget : NSObject <NSMenuDelegate>
 @end
 
 @implementation GpuiAppMenuTarget
 - (void)gpuiAppMenuItemChosen:(id)sender {
     gpui::AppMenuChosen((int)[(NSMenuItem*)sender tag]);
+}
+- (void)menuNeedsUpdate:(NSMenu*)menu {
+    for (NSMenuItem* row in [menu itemArray]) {
+        if ([row target] == self) {
+            [row setEnabled:gpui::AppMenuActionAvailable((int)[row tag])];
+        }
+    }
 }
 @end
 

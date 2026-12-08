@@ -739,6 +739,7 @@ inline void PlatSetOsFullScreenMenuItem(bool shown) {
 // Implemented in WindowCommon.cpp: the id is looked up in the table the last
 // AppSetMenus built and the row's action is dispatched to the front window.
 void AppMenuChosen(int id);
+bool AppMenuActionAvailable(int id);
 
 // ─── path prompts (PathFilter, NewPathPrompt) ──────────────────────────────
 

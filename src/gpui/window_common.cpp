@@ -6556,29 +6556,28 @@ void AppMenuClear(App* app) {
     AppGlobalRemove<AppMenuState>(app);
 }
 
-void AppMenuChosen(int id) {
-    uint32_t action = 0;
-    int64_t arg = 0;
-    if (!gAppMenuApp || !AppMenuRowForId(gAppMenuApp, id, &action, &arg) ||
-        !action) {
-        return;
-    }
-    // The window the menu bar was over. GPUI dispatches a menu action to the
-    // key window, and falls back to the application's own handlers when there
-    // is none — which is what WindowDispatchAction ends with anyway.
-    Window* win = nullptr;
+static Window* AppMenuWindow() {
+    if (!gAppMenuApp) return nullptr;
     for (int i = 0; i < len(gAppMenuApp->windows); i++) {
         Window* w = gAppMenuApp->windows[i];
         if (w && w->active) {
-            win = w;
-            break;
+            return w;
         }
     }
-    if (!win) {
-        // Not a closed one kept in the list.
-        win = AppFirstOpenWindow(gAppMenuApp);
-    }
-    if (!win) {
+    return AppFirstOpenWindow(gAppMenuApp);
+}
+
+bool AppMenuActionAvailable(int id) {
+    uint32_t action = 0;
+    return AppMenuRowForId(id, &action, nullptr) &&
+           WindowIsActionAvailable(AppMenuWindow(), action);
+}
+
+void AppMenuChosen(int id) {
+    uint32_t action = 0;
+    int64_t arg = 0;
+    Window* win = AppMenuWindow();
+    if (!win || !AppMenuRowForId(id, &action, &arg) || !action) {
         return;
     }
     WindowDispatchAction(win, action, arg);

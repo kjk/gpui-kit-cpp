@@ -200,6 +200,44 @@ static void AMenuRowFindsAChordBoundInsideAContext() {
     KeymapClear();
 }
 
+struct MenuActionScope {
+    static void Handle(MenuActionScope*, Ctx*, const ActionEvent*) {}
+};
+
+static void MenuRowsFollowTheFocusedAndGlobalActions() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    win->active = true;
+    VecAppend(app.windows, win);
+    Arena* a = ArenaNew();
+    auto entity = EntityNewState<MenuActionScope>(&app);
+    uint32_t scoped = Act("test::ScopedMenuRow");
+    uint32_t global = Act("test::GlobalMenuRow");
+    El* child = Div(a)->FocusId(1)->OnAction(
+        scoped, ListenTo(entity, &MenuActionScope::Handle));
+    FocusCollect(win, Div(a)->Child(child)->Child(Div(a)->FocusId(2)));
+
+    MenuRow rows[] = {{StrL("Scoped"), scoped}, {StrL("Global"), global}};
+    MenuDef menu = {StrL("Actions"), rows, 2};
+    AppSetMenus(&app, &menu, 1);
+    win->focusId = 1;
+    utassert(AppMenuActionAvailable(1));
+    utassert(!AppMenuActionAvailable(2));
+    AppOnAction(global, [](Window*, ActionEvent*) {});
+    utassert(AppMenuActionAvailable(2));
+
+    win->focusId = 2;
+    utassert(!AppMenuActionAvailable(1));
+    utassert(AppMenuActionAvailable(2));
+    utassert(!AppMenuActionAvailable(3));
+
+    AppMenuClear(&app);
+    VecReset(app.windows);
+    delete win;
+    ArenaDelete(a);
+}
+
 void TestAppMenu() {
     TestSuite("app_menu");
     OnlyTheRowsThatCanBeChosenAreNumbered();
@@ -207,5 +245,6 @@ void TestAppMenu() {
     NoMenusClearsTheOnesThere();
     MenusAreAppOwnedAndUnbounded();
     AMenuRowFindsAChordBoundInsideAContext();
+    MenuRowsFollowTheFocusedAndGlobalActions();
     AppMenuClear(kApp);
 }
