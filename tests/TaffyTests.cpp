@@ -2207,6 +2207,101 @@ static void TestFlexNegativeMarginIntrinsic() {
     tree.Free();
 }
 
+// Taffy ea07c4c, intrinsic_sizing_main_size_*_negative_margin_*.xml.
+static void TestFlexIntrinsicSizeWithNegativeMarginsAndNoContent() {
+    TestSuite("taffy flex intrinsic size with negative margins and no content");
+    struct Item {
+        Optf size;
+        float margin;
+        float padding;
+        float border;
+        float ltr;
+        float rtl;
+        float extent;
+    };
+    Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            auto verify = [&](FlexDirection flex, FlexWrap wrap,
+                              const Item* items, int count, float extent) {
+                TaffyTree tree;
+                tree.Init();
+                TaffyNodeId children[3];
+                bool row = flex == FlexDirection::Row;
+                for (int i = 0; i < count; i++) {
+                    const Item& item = items[i];
+                    taffy::Style style;
+                    style.display = taffy::Display::Block;
+                    style.direction = direction;
+                    style.boxSizing = box;
+                    Dimension size = IsSome(item.size)
+                                         ? Dimension::Length(item.size)
+                                         : Dimension::Auto();
+                    LengthPercentageAuto margin =
+                        LengthPercentageAuto::Length(item.margin);
+                    LengthPercentage padding =
+                        LengthPercentage::Length(item.padding);
+                    LengthPercentage border =
+                        LengthPercentage::Length(item.border);
+                    if (row) {
+                        style.size.width = size;
+                        style.margin.left = margin;
+                        style.padding.left = padding;
+                        style.border.right = border;
+                    } else {
+                        style.size.height = size;
+                        style.margin.top = margin;
+                        style.padding.top = padding;
+                        style.border.bottom = border;
+                    }
+                    children[i] = tree.NewLeaf(style);
+                }
+                taffy::Style style;
+                style.display = taffy::Display::Flex;
+                style.position = taffy::Position::Absolute;
+                style.direction = direction;
+                style.boxSizing = box;
+                style.flexDirection = flex;
+                style.flexWrap = wrap;
+                auto parent = tree.NewWithChildren(style, children, count);
+                tree.ComputeLayout(parent, SizeAvail::MaxContent());
+                AssertBox(tree.GetLayout(parent), 0, 0, row ? extent : 0,
+                          row ? 0 : extent);
+                for (int i = 0; i < count; i++) {
+                    const Item& item = items[i];
+                    float offset =
+                        direction == Direction::Rtl ? item.rtl : item.ltr;
+                    AssertBox(tree.GetLayout(children[i]), row ? offset : 0,
+                              row ? 0 : offset, row ? item.extent : 0,
+                              row ? 0 : item.extent);
+                }
+                tree.Free();
+            };
+
+            Item fractional[] = {{None(), -1, 0.3f, 1, -1, -1, 1}};
+            Item padded[] = {{None(), -2, 5, 1, -2, -2, 6}};
+            FlexDirection flexDirections[] = {FlexDirection::Row,
+                                              FlexDirection::Column};
+            for (FlexDirection flex : flexDirections) {
+                verify(flex, FlexWrap::NoWrap, fractional, 1, 0);
+                verify(flex, FlexWrap::NoWrap, padded, 1, 4);
+            }
+            Item column[] = {{100, 0, 0, 0, 0, 0, 100},
+                             {0, -10, 0, 0, 90, 90, 0}};
+            verify(FlexDirection::Column, FlexWrap::Wrap, column, 2, 90);
+            Item row[] = {{100, 0, 0, 0, 0, -14, 100},
+                          {0, -10, 0, 0, 90, -14, 0},
+                          {None(), -10, 5, 1, 80, -10, 6}};
+            verify(FlexDirection::Row, FlexWrap::NoWrap, row, 3, 86);
+            Item wrappingRow[] = {{100, 0, 0, 0, 0, 40, 100},
+                                  {0, -10, 0, 0, 90, 40, 0},
+                                  {50, 0, 0, 0, 90, 0, 50}};
+            verify(FlexDirection::Row, FlexWrap::Wrap, wrappingRow, 3, 140);
+        }
+    }
+}
+
 // ─── flex-wrap: balance (1bade665) ───────────────────────────────────────
 
 static void TestFlexBalanceCounts() {
@@ -10716,6 +10811,7 @@ void TestTaffy() {
     TestFlexboxLayout();
     TestIndefinitePercentageFlexBasis();
     TestFlexNegativeMarginIntrinsic();
+    TestFlexIntrinsicSizeWithNegativeMarginsAndNoContent();
     TestFlexAspectRatioStretch();
     TestFlexMarginAfterBasisFloor();
     TestFlexColumnWrapIgnoresAncestorHeight();

@@ -593,9 +593,7 @@ void DetermineFlexBaseSize(TaffyTree* tree, const AlgoConstants& c,
             MainAxisSum(child.padding, dir) + MainAxisSum(child.border, dir);
         child.flexBasis = F32Max(child.flexBasis, paddingBorderSum);
 
-        child.innerFlexBasis = child.flexBasis -
-                               MainAxisSum(child.padding, dir) -
-                               MainAxisSum(child.border, dir);
+        child.innerFlexBasis = child.flexBasis - paddingBorderSum;
 
         SizeFOpt paddingBorderAxesSums =
             AsOptional((child.padding + child.border).SumAxes());
@@ -912,8 +910,8 @@ void DetermineContainerMainSize(TaffyTree* tree, SizeAvail availableSpace,
                     // container is its max-content size" — but it was found
                     // by matching Webkit/Firefox output rather than by
                     // reading the spec.
+                    float marginSum = MainAxisSum(item.margin, dir);
                     auto contributionOf = [&](float innerMainSize) {
-                        float marginSum = MainAxisSum(item.margin, dir);
                         float outer =
                             c->isRow ? innerMainSize + marginSum
                                      : F32Max(innerMainSize, item.flexBasis) +
@@ -930,13 +928,11 @@ void DetermineContainerMainSize(TaffyTree* tree, SizeAvail availableSpace,
                         contentContribution =
                             F32Max(F32Min(stylePreferred, maxMainSize),
                                    minMainSize) +
-                            MainAxisSum(item.margin, dir);
+                            marginSum;
                     } else if (maxMainSize <= minMainSize) {
-                        contentContribution =
-                            minMainSize + MainAxisSum(item.margin, dir);
+                        contentContribution = minMainSize + marginSum;
                     } else if (item.IsScroll()) {
-                        contentContribution =
-                            item.flexBasis + MainAxisSum(item.margin, dir);
+                        contentContribution = item.flexBasis + marginSum;
                     } else if (IsSome(stylePreferred)) {
                         // A definite preferred main size is the content
                         // contribution an inherent-size measure would return,
@@ -1009,7 +1005,8 @@ void DetermineContainerMainSize(TaffyTree* tree, SizeAvail availableSpace,
                         contentContribution = contributionOf(innerMainSize);
                     }
 
-                    float diff = contentContribution - item.flexBasis;
+                    float diff =
+                        contentContribution - marginSum - item.flexBasis;
                     if (diff > 0.0f) {
                         item.contentFlexFraction =
                             diff / F32Max(1.0f, item.flexGrow);
@@ -1029,6 +1026,10 @@ void DetermineContainerMainSize(TaffyTree* tree, SizeAvail availableSpace,
                 // Add each item's flex base size to the product of its flex
                 // grow factor (or scaled shrink factor, if the fraction was
                 // negative) and that fraction.
+                // A wrapping row must fit its largest item, even if another
+                // item's negative margin makes the sum smaller.
+                bool floorByLargestItem = c->isWrap && c->isRow;
+                float largestItemSize = 0.0f;
                 float itemMainSizeSum = 0.0f;
                 for (int ii = 0; ii < line.count; ii++) {
                     FlexItem& item = line.items[ii];
@@ -1045,14 +1046,17 @@ void DetermineContainerMainSize(TaffyTree* tree, SizeAvail availableSpace,
                                 ? 0.0f
                                 : scaledShrinkFactor * flexFraction;
                     }
-                    float size = item.flexBasis + flexContribution;
-                    SetMain(&item.outerTargetSize, dir, size);
-                    SetMain(&item.targetSize, dir, size);
+                    float size = item.flexBasis + flexContribution +
+                                 MainAxisSum(item.margin, dir);
+                    if (floorByLargestItem) {
+                        largestItemSize = F32Max(largestItemSize, size);
+                    }
                     itemMainSizeSum += size;
                 }
 
                 float gapSum = SumAxisGaps(Main(c->gap, dir), line.count);
-                mainSize = F32Max(mainSize, itemMainSizeSum + gapSum);
+                mainSize = F32Max(mainSize, F32Max(largestItemSize,
+                                                   itemMainSizeSum + gapSum));
             }
             outerMainSize = mainSize + mainContentBoxInset;
         }
