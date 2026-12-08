@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "84de6d16b5ca85c33832225a12d8ca5e5c0b4cd3";
+const pinnedGpuiComponent = "60f32158ca3bfa5df0677a2ad7ba48f4e8d14591";
 
 const baseModules = `
 accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar button
@@ -469,6 +469,10 @@ const declarationMappings: Record<string, DeclarationMapping> = {
     spellings: ["SliderEvent"],
     targets: ["src/gpui/gpui.h", "src/gpui/window_common.cpp"],
   },
+  "base/input/editor/lsp/inlay_hints.rs::struct Inlay": {
+    spellings: ["InputInlay"],
+    targets: ["src/base/input.h"],
+  },
   "ui/lib.rs::fn init": { spellings: ["Init"] },
   "ui/lib.rs::fn locale": {
     spellings: ["LocaleNow"],
@@ -679,13 +683,13 @@ function declarationSourceText(targets: string[]): string {
 // hash and forces this ledger to be reviewed with the pin update.
 const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256: string }>> = {
   base: {
-    declaration: { count: 634, sha256: "234e7d205bc8eaf100ad84cf4e7b8a3bbc499dd2a34cc752bbd4107c2534b38c" },
-    "pub-use": { count: 183, sha256: "30fea847aab3d3e515c9231aa49ffc279d8350b5de76dc053e491eb467f0c747" },
-    test: { count: 1926, sha256: "bc6e880323db5ed5eebb175d7aa627707d64b4f56420c52cdd62fed756eb989d" },
+    declaration: { count: 636, sha256: "40c7452ef1c10f88843661defd019ffab5e90ce2276cfc270a6847bdd9e24f09" },
+    "pub-use": { count: 184, sha256: "1a2873e332e392ac10c47a5ad3fe62b1af27fe5e3f3a58afa1dc72987f696864" },
+    test: { count: 1929, sha256: "ba21801c1174513836b4f052a65d67713e858e6604a52421285e875bba8fa8aa" },
   },
   ui: {
     declaration: { count: 490, sha256: "b677cc0d8a5d0cec050f6478e8a5c97d37c8e075899941368a63bd8c980e5cfe" },
-    "pub-use": { count: 176, sha256: "307877498870b6ee95e1cb147c329ef37453722981c374723162ded8a2437123" },
+    "pub-use": { count: 176, sha256: "23d8188c0464669405f1e79b8eefe6c086f14cf865155282dc22913a2d67b650" },
     test: { count: 1017, sha256: "b4ee3947995ea4b71e0ce284f6deaaeb6e598f5fea2561398182b4e42c78673e" },
   },
 };

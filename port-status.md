@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `84de6d16b5ca85c33832225a12d8ca5e5c0b4cd3` (2026-12-04,
-diff: Choose when the horizontal scrollbar shows (#4311)).
-Diff can set the horizontal scrollbar mode while preserving theme defaults and soft-wrap behavior.
+Processed through `60f32158ca3bfa5df0677a2ad7ba48f4e8d14591` (2026-12-04,
+editor: Add InlayHintProvider for read-only inlay hints (#4320)).
+Editors render non-editable inlay hints at byte offsets with a debounced provider. Hints participate in wrapping and caret hit testing and follow edits. C++ uses the existing synchronous provider callback interface.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

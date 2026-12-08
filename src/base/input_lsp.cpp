@@ -1,6 +1,6 @@
 /* crates/base/src/input/editor/lsp provider and overlay facades. */
 
-#include "base/input_lsp.h"
+#include "base/input.h"
 #include "base/text_boundary.h"
 
 namespace gpui {
@@ -57,6 +57,10 @@ void DocumentRangeSemanticTokensProvider::Install(InputState* state) const {
         state->nSemanticLegend = std::max(0, nLegend);
         state->semanticTokensDirty = true;
     }
+}
+
+void InlayHintProvider::Install(InputState* state) const {
+    InputInstallInlayHints(state, inlayHints, data);
 }
 
 bool ShowDocumentHandler::Show(Str uri, bool external,
@@ -142,6 +146,11 @@ Lsp& Lsp::SemanticTokens(const DocumentRangeSemanticTokensProvider& provider) {
     return *this;
 }
 
+Lsp& Lsp::InlayHints(const InlayHintProvider& provider) {
+    inlayHintProvider = provider;
+    return *this;
+}
+
 Lsp& Lsp::ShowDocuments(const ShowDocumentHandler& handler) {
     showDocument = handler;
     return *this;
@@ -186,6 +195,7 @@ void Lsp::Install(InputState* input) {
     definitionProvider.Install(state);
     documentColorProvider.Install(state);
     semanticTokensProvider.Install(state);
+    inlayHintProvider.Install(state);
     showDocument.Install(state);
     for (int i = 0; i < len(codeActionProviders); i++) {
         codeActionProviders[i].Install(state);

@@ -7,6 +7,7 @@
 #include "ui/icon.h"
 #include "base/input_tokens.h"
 #include "base/input_editor.h"
+#include "base/input_lsp.h"
 #include "base/input_core.h"
 
 namespace gpui {
@@ -24,6 +25,7 @@ struct Tree {};
 using CursorBlink = ::gpui::CursorBlink;
 using gpui::CorrectSpelling;
 using gpui::GutterColumn;
+using gpui::InlayHintProvider;
 using gpui::InputHit;
 using gpui::InputHitArea;
 using gpui::LineDecoration;

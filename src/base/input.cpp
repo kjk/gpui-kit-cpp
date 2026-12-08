@@ -658,6 +658,82 @@ void InputWrapTree::Remove(int index, int count) {
     while (count-- > 0) root = WrapRemove(root, index);
 }
 
+InputInlayHints::~InputInlayHints() {
+    if (labels) ArenaDelete(labels);
+}
+
+struct InlayRange {
+    const InputInlay* items = nullptr;
+    int count = 0;
+};
+
+static int InlayLowerBound(const InputInlay* items, int count, int offset,
+                           bool includeEnd = false) {
+    int lo = 0;
+    int hi = count;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (items[mid].offset < offset ||
+            (includeEnd && items[mid].offset == offset)) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo;
+}
+
+static InlayRange InlaysIn(const InputState* s, int start, int end,
+                           bool includeEnd) {
+    if (!s->inlayHints || s->kind != InputKind::Editor ||
+        len(s->inlayHints->items) == 0) {
+        return {};
+    }
+    const Vec<InputInlay>& items = s->inlayHints->items;
+    int first = InlayLowerBound(items.els, len(items), start);
+    int count =
+        InlayLowerBound(items.els + first, len(items) - first, end, includeEnd);
+    return {items.els + first, count};
+}
+
+static void OrderInlays(Vec<InputInlay>& items) {
+    if (len(items) < 2) return;
+    // Keep source order within each side of the caret at a shared offset.
+    qsort(items.els, (size_t)len(items), sizeof(InputInlay),
+          [](const void* a, const void* b) {
+              const auto& left = *(const InputInlay*)a;
+              const auto& right = *(const InputInlay*)b;
+              if (left.offset != right.offset)
+                  return left.offset < right.offset ? -1 : 1;
+              if (left.caretBefore != right.caretBefore)
+                  return left.caretBefore ? 1 : -1;
+              return left.order - right.order;
+          });
+}
+
+static void ScheduleInlays(InputInlayHints* hints) {
+    if (!hints || !hints->provider) return;
+    hints->pending = true;
+    hints->dueAt = TimeNow() + 0.1;
+}
+
+static void AdjustInlays(InputInlayHints* hints, int start, int end,
+                         int newLength) {
+    if (!hints) return;
+    int n = 0;
+    for (InputInlay item : hints->items) {
+        if (start < item.offset && item.offset < end) continue;
+        if (item.offset >= end && (item.offset > start || item.caretBefore)) {
+            item.offset += newLength - (end - start);
+        }
+        item.order = n;
+        hints->items[n++] = item;
+    }
+    hints->items.len = n;
+    if (end > start) OrderInlays(hints->items);
+    ScheduleInlays(hints);
+}
+
 struct WrapMonoFont;
 
 struct WrapMeasure {
@@ -766,6 +842,7 @@ struct WrapLineUser {
     const InlineTokenSpan* spans = nullptr;
     const float* widths = nullptr;
     int nSpans = 0;
+    InlayRange inlays;
     TextFontRanges fonts;
     // Intersected by every slice this line wraps. Inline chips force Empty.
     WidthRange* valid = nullptr;
@@ -1071,6 +1148,43 @@ struct StyledWrapSlice {
         const InputWrapMap* m = slice->measure->map;
         return TabExpandedWidth(text, m->spaceWidth * m->tabSize,
                                 &StyledWrapSlice::Advance, slice);
+    }
+};
+
+struct InlayWrapSlice {
+    StyledWrapSlice styled;
+    InlayRange inlays;
+    int lineEnd = 0;
+
+    static float Width(void* user, Str text) {
+        auto* slice = (InlayWrapSlice*)user;
+        int start =
+            slice->styled.docStart + (int)(text.s - slice->styled.textStart);
+        int end = start + len(text);
+        int first =
+            InlayLowerBound(slice->inlays.items, slice->inlays.count, start);
+        float width = 0;
+        int at = start;
+        auto advance = [&](int until) {
+            Str piece(text.s + at - start, until - at);
+            return slice->styled.fonts.count > 0
+                       ? StyledWrapSlice::Width(&slice->styled, piece)
+                       : WrapShapedWidth(slice->styled.measure, piece);
+        };
+        for (int i = first; i < slice->inlays.count; i++) {
+            const InputInlay& hint = slice->inlays.items[i];
+            // A hint on a soft break begins the next row. One at the end of
+            // the logical line stays with its last row.
+            if (hint.offset > end ||
+                (hint.offset == end && end < slice->lineEnd)) {
+                break;
+            }
+            if (hint.offset > at) width += advance(hint.offset);
+            width += hint.width;
+            at = hint.offset;
+        }
+        if (at < end) width += advance(end);
+        return width;
     }
 };
 
@@ -1576,6 +1690,18 @@ static void WrapLineFragments(void* user, Str slice, int base,
         if (len(slice) == 0) return;
         WrapMeasure* wm = u->measure;
         int start = u->lineStart + base;
+        if (u->inlays.count > 0) {
+            InlayWrapSlice measured = {
+                {wm, slice.s, start, u->fonts, Vec<TextFontRange>()},
+                u->inlays,
+                start + len(slice)};
+            WidthRange range;
+            MeasuredWrap(slice, u->width, u->wrappingIndent,
+                         &InlayWrapSlice::Width, &measured, out, &range,
+                         &wm->scratch);
+            u->valid->Intersect(range);
+            return;
+        }
         if (u->fonts.count > 0) {
             // The plain-width cache and monospace shortcuts only know the
             // wrapper's base font. Measure styled candidates as drawn.
@@ -1656,6 +1782,7 @@ static WidthRange WrapOneLine(InputState* s, WrapMeasure* wm, int line,
     u.measure = wm;
     u.width = m->width;
     u.lineStart = start;
+    u.inlays = InlaysIn(s, start, end, true);
     const auto& fonts = m->fontSpans;
     if (len(str) <= kMaxInputHighlightLineLen) {
         u.fonts = WrapFontsIn({fonts.els, len(fonts)}, start, end);
@@ -1708,7 +1835,13 @@ static WidthRange WrapOneLine(InputState* s, WrapMeasure* wm, int line,
         }
         float x = 0;
         Str leading = Str(str.s, bytes);
-        if (u.fonts.count > 0 && u.nSpans == 0) {
+        if (u.inlays.count > 0) {
+            InlayWrapSlice measured = {
+                {wm, str.s, start, u.fonts, Vec<TextFontRange>()},
+                u.inlays,
+                end};
+            x = InlayWrapSlice::Width(&measured, leading);
+        } else if (u.fonts.count > 0 && u.nSpans == 0) {
             StyledWrapSlice styled = {wm, str.s, start, u.fonts,
                                       Vec<TextFontRange>()};
             x = StyledWrapSlice::Width(&styled, leading);
@@ -1775,6 +1908,157 @@ static int WrapLineOfOffset(const Vec<int>& lineStarts, int offset) {
         }
     }
     return lo;
+}
+
+static void MarkInlayLines(InputState* state, const Vec<InputInlay>& items) {
+    if ((!state->softWrap && !state->wrap.valid) || len(items) == 0) return;
+    const Vec<int>& starts = InputLineStarts(state);
+    int last = -1;
+    for (const InputInlay& item : items) {
+        int line = WrapLineOfOffset(starts, item.offset);
+        if (line != last) {
+            VecAppend(state->wrap.dirtyLines, line);
+            last = line;
+        }
+    }
+}
+
+static void ClearInlays(InputState* state, bool invalidateWrap) {
+    InputInlayHints* hints = state->inlayHints;
+    if (!hints) return;
+    if (invalidateWrap) MarkInlayLines(state, hints->items);
+    if (len(hints->items) > 0) state->longestLineSet = false;
+    VecClear(hints->items);
+    if (hints->labels) ArenaDelete(hints->labels);
+    hints->labels = nullptr;
+    hints->pending = false;
+    hints->generation++;
+}
+
+void InputInstallInlayHints(InputState* state, InlayHintsFn provider,
+                            void* data) {
+    if (!state) return;
+    if (!state->inlayHints && provider) {
+        state->inlayHints = new InputInlayHints();
+    }
+    InputInlayHints* hints = state->inlayHints;
+    if (!hints || (hints->provider == provider && hints->data == data)) return;
+    ClearInlays(state, true);
+    hints->provider = provider;
+    hints->data = data;
+    ScheduleInlays(hints);
+    AppInvalidate(state->focusWin);
+}
+
+static InputInlay InputInlayFromHint(InputState* state, Arena* arena,
+                                     const InlayHint& hint, int order) {
+    StrBuilder label(arena);
+    if (hint.paddingLeft) label.AppendChar(' ');
+    if (hint.labelParts) {
+        for (int i = 0; i < hint.nLabelParts; i++)
+            label.Append(hint.labelParts[i]);
+    } else {
+        label.Append(hint.label);
+    }
+    if (hint.paddingRight) label.AppendChar(' ');
+    Str text = label.TakeStr();
+    for (int i = 0; i < len(text); i++) {
+        if (text.s[i] == '\r' || text.s[i] == '\n') text.s[i] = ' ';
+    }
+    int row = ClampI(hint.position.row, 0, InputLinesLen(state));
+    int offset = InputLineStartOffset(state, row);
+    if (row < InputLinesLen(state)) {
+        Str line = InputSliceLine(state, row);
+        offset +=
+            RopeCharIndexToOffset(line, std::max(0, hint.position.column));
+    }
+    return {offset, text, 0, order, hint.kind != InlayHintKind::Parameter};
+}
+
+static void UpdateInlays(InputState* state, Window* win) {
+    InputInlayHints* hints = state->inlayHints;
+    if (!hints || !hints->provider || !hints->pending ||
+        state->kind != InputKind::Editor) {
+        return;
+    }
+    if (TimeNow() < hints->dueAt) {
+        WindowRequestAnimationFrameAt(win, hints->dueAt);
+        return;
+    }
+    hints->pending = false;
+    uint64_t generation = hints->generation;
+    uint64_t docVersion = state->docVersion;
+    Str text = InputValue(state);
+    Vec<InlayHint> response;
+    int cap = 64;
+    int count = 0;
+    for (;;) {
+        if (!VecReserve(response, cap)) return;
+        count = hints->provider(hints->data, text, {0, len(text)}, response.els,
+                                cap);
+        if (count < 0 || state->docVersion != docVersion ||
+            hints->generation != generation) {
+            return;
+        }
+        if (count <= cap) break;
+        cap = count;
+    }
+    response.len = count;
+
+    Arena* labels = ArenaNew();
+    if (!labels) return;
+    Vec<InputInlay> next;
+    if (count > 0 && !VecReserve(next, count)) {
+        ArenaDelete(labels);
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        VecAppend(next, InputInlayFromHint(state, labels, response[i], i));
+    }
+    OrderInlays(next);
+    bool changed = len(next) != len(hints->items);
+    for (int i = 0; !changed && i < len(next); i++) {
+        const InputInlay& a = next[i];
+        const InputInlay& b = hints->items[i];
+        changed = a.offset != b.offset || a.caretBefore != b.caretBefore ||
+                  !StrEq(a.label, b.label);
+    }
+    if (!changed) {
+        ArenaDelete(labels);
+        return;
+    }
+    MarkInlayLines(state, hints->items);
+    MarkInlayLines(state, next);
+    if (hints->labels) ArenaDelete(hints->labels);
+    hints->labels = labels;
+    hints->items = std::move(next);
+    hints->measuredFont = 0;
+    state->longestLineSet = false;
+}
+
+static void MeasureInlayWidths(InputState* state, PaintCtx* ctx, float font,
+                               uint16_t word) {
+    InputInlayHints* hints = state->inlayHints;
+    if (!hints || len(hints->items) == 0) return;
+    float dpi = ctx ? ctx->dpi : 0;
+    if (font == hints->measuredFont && word == hints->measuredWord &&
+        dpi == hints->measuredDpi) {
+        return;
+    }
+    hints->measuredFont = font;
+    hints->measuredWord = word;
+    hints->measuredDpi = dpi;
+    MarkInlayLines(state, hints->items);
+    for (InputInlay& hint : hints->items) {
+        hint.width = 0;
+        if (len(hint.label) > 0 &&
+            (!ctx ||
+             !TextMeasureAdvance(ctx, hint.label, font, word, &hint.width))) {
+            hint.width =
+                (float)RopeOffsetToCharIndex(hint.label, len(hint.label)) *
+                font * 0.6f;
+        }
+    }
 }
 
 static void MarkFontSpanLines(InputState* s, const TextFontRange& span,
@@ -1877,13 +2161,13 @@ static void WrapMapReflowWidth(InputState* s, PaintCtx* ctx) {
 static void WrapMapCatchUp(InputState* s, PaintCtx* ctx) {
     InputWrapMap* m = &s->wrap;
     bool edited = m->docVersion != s->docVersion;
-    bool dropWidths = edited || len(m->dirtyLines) > 0;
     SyncFontSpans(s, ctx);
     if (!edited && len(m->dirtyLines) == 0) {
         return;
     }
-    // Edits and changed inline metrics drop the measured plain slices.
-    if (dropWidths) WidthCacheDrop(m);
+    // Inlay widths affect rows, while cached plain slice measurements still
+    // describe the same text and font.
+    if (edited) WidthCacheDrop(m);
     if (edited && (!m->hasEdit || m->editWhole)) {
         WrapMapRebuild(s, ctx);
         return;
@@ -1912,10 +2196,18 @@ static void WrapMapCatchUp(InputState* s, PaintCtx* ctx) {
         lastEdited = lastNew;
         WrapMapCaughtUp(s);
     }
+    if (len(m->dirtyLines) > 1) {
+        qsort(m->dirtyLines.els, (size_t)len(m->dirtyLines), sizeof(int),
+              [](const void* a, const void* b) {
+                  return *(const int*)a - *(const int*)b;
+              });
+    }
+    int last = -1;
     for (int line : m->dirtyLines) {
-        if (line >= 0 && line < nNew &&
+        if (line >= 0 && line < nNew && line != last &&
             (line < firstEdited || line > lastEdited)) {
             WrapMapReplaceLines(s, &wm, line, 1, 1);
+            last = line;
         }
     }
     VecClear(m->dirtyLines);
@@ -1974,6 +2266,7 @@ void InputUpdateWrapMap(InputState* s, PaintCtx* ctx, float width,
     if (width < 0) {
         width = 0;
     }
+    MeasureInlayWidths(s, ctx, fontSize, fontWord);
     // set_font and set_wrapping_indent re-wrap every line. set_wrap_width
     // reuses lines whose measured breaks still hold. An edit or a chip
     // re-measured re-wraps the lines it touched.
@@ -2886,11 +3179,47 @@ struct InputTokenPiece {
     int start;
     int end;
     bool chip;
+    bool caretBefore = false;
+    int* tabMap = nullptr;
+
+    int DisplayOffset(int offset) const {
+        return MapTabOff(tabMap, end - start, offset - start);
+    }
+
+    TabShown Shown() const { return {el->text, tabMap, end - start}; }
 };
+
+static int SourceOffsetForTab(const int* tabMap, int length, int display) {
+    if (!tabMap) return display;
+    int lo = 0;
+    int hi = length;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (tabMap[mid] < display)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    if (lo > 0 && display - tabMap[lo - 1] < tabMap[lo] - display) --lo;
+    return lo;
+}
+
+static const InputTokenPiece* InputPieceAtCaret(const InputTokenPiece* pieces,
+                                                int count, int offset) {
+    for (int i = 0; i < count; i++) {
+        const InputTokenPiece& piece = pieces[i];
+        if (offset < piece.end ||
+            (piece.caretBefore && offset == piece.start) || i + 1 == count) {
+            return &piece;
+        }
+    }
+    return nullptr;
+}
 
 static El* EmitTokenTextRun(El* row, Arena* a, const InputEditorStyle& style,
                             float font, float lineMult, Str slice, int docStart,
-                            const Selection& sel, bool caret, int cursor) {
+                            const Selection& sel, bool caret, int cursor,
+                            const TabShown* shown = nullptr) {
     if (!row || len(slice) == 0) {
         return nullptr;
     }
@@ -2907,17 +3236,20 @@ static El* EmitTokenTextRun(El* row, Arena* a, const InputEditorStyle& style,
     InputFace(piece, style);
     int lo = sel.start - docStart;
     int hi = sel.end - docStart;
+    int length = shown ? shown->srcLen : len(slice);
+    const int* tabMap = shown ? shown->map : nullptr;
     if (lo < 0) {
         lo = 0;
     }
-    if (hi > len(slice)) {
-        hi = len(slice);
+    if (hi > length) {
+        hi = length;
     }
     if (!sel.IsEmpty() && lo < hi) {
-        piece->SelRange(lo, hi, style.selection);
+        piece->SelRange(MapTabOff(tabMap, length, lo),
+                        MapTabOff(tabMap, length, hi), style.selection);
     }
-    if (caret && cursor >= docStart && cursor <= docStart + len(slice)) {
-        piece->Caret(cursor - docStart, style.caret);
+    if (caret && cursor >= docStart && cursor <= docStart + length) {
+        piece->Caret(MapTabOff(tabMap, length, cursor - docStart), style.caret);
     }
     row->Child(piece);
     return piece;
@@ -2962,6 +3294,102 @@ static void AppendTokenPieces(El* row, Ctx* cx, InputState* state,
         }
     }
     if (at < end) text(at, end);
+}
+
+static bool InputInlaySelected(Selection range, int offset, bool caretBefore) {
+    if (range.IsEmpty()) return false;
+    return (range.start < offset || (range.start == offset && caretBefore)) &&
+           (offset < range.end || (offset == range.end && !caretBefore));
+}
+
+static void AppendInlayPieces(El* row, Ctx* cx, InputState* state,
+                              const InputEditorStyle& style, float font,
+                              float lineMult, Str run, int start,
+                              Selection selection, InlayRange hints,
+                              ArenaVec<InputTokenPiece>& pieces) {
+    int at = start;
+    auto text = [&](int end) {
+        if (at >= end) return;
+        TabShown shown = ShowTabs(cx->a, cx->win ? &cx->win->paint : nullptr,
+                                  state, Str(run.s + at - start, end - at));
+        El* el = EmitTokenTextRun(row, cx->a, style, font, lineMult, shown.text,
+                                  at, selection, false, 0, &shown);
+        if (el) pieces.Append(cx->a, {el, at, end, false, false, shown.map});
+        at = end;
+    };
+    Rgba color = state->disabled ? RgbaOpacity(style.mutedForeground, 0.5f)
+                                 : style.mutedForeground;
+    for (int i = 0; i < hints.count; i++) {
+        const InputInlay& hint = hints.items[i];
+        text(hint.offset);
+        El* el = TextEl(cx->a, StrDup(cx->a, hint.label))
+                     ->Font(font)
+                     ->LineHeight(lineMult)
+                     ->Fg(color)
+                     ->Shrink0();
+        InputFace(el, style);
+        if (InputInlaySelected(selection, hint.offset, hint.caretBefore)) {
+            el->SelRange(0, len(hint.label), style.selection);
+        }
+        row->Child(el);
+        pieces.Append(cx->a,
+                      {el, hint.offset, hint.offset, true, hint.caretBefore});
+    }
+    text(start + len(run));
+}
+
+static int InputPieceCaretIndex(const InputTokenPiece& piece, int offset) {
+    if (!piece.chip) return piece.DisplayOffset(offset);
+    return piece.caretBefore ? 0 : len(piece.el->text);
+}
+
+static void ApplyInlayCarets(Arena* a, const InputTokenPiece* pieces, int count,
+                             InputState* state, const InputEditorStyle& style,
+                             int start, int end, bool last, bool showSelection,
+                             bool showCaret, bool primaryHere, int cursor) {
+    if (primaryHere) {
+        if (const InputTokenPiece* piece =
+                InputPieceAtCaret(pieces, count, cursor)) {
+            Rgba color = showCaret ? style.caret : Rgba{0, 0, 0, 0};
+            piece->el
+                ->Caret(InputPieceCaretIndex(*piece, cursor), color,
+                        base::PlatCaretWidth(), state->cursorLineEndAffinity)
+                ->CaretOut(&state->caretWinX, &state->caretWinY);
+        }
+    }
+    int n = len(state->extraCursors);
+    if (n == 0) return;
+    for (int i = 0; i < count; i++) {
+        const InputTokenPiece& piece = pieces[i];
+        ArenaVec<Selection> selections;
+        ArenaVec<int> carets;
+        for (const CursorSelection& extra : state->extraCursors) {
+            int lo = std::max(piece.start, extra.range.start);
+            int hi = std::min(piece.end, extra.range.end);
+            if (showSelection && !extra.IsEmpty()) {
+                if (piece.chip && InputInlaySelected(extra.range, piece.start,
+                                                     piece.caretBefore)) {
+                    selections.Append(a, {0, len(piece.el->text)});
+                } else if (lo < hi) {
+                    selections.Append(
+                        a, {piece.DisplayOffset(lo), piece.DisplayOffset(hi)});
+                }
+            }
+            int at = extra.Cursor();
+            if (showCaret && at >= start && (at < end || (last && at == end)) &&
+                InputPieceAtCaret(pieces, count, at) == &piece) {
+                carets.Append(a, InputPieceCaretIndex(piece, at));
+            }
+        }
+        if (len(selections) > 0) {
+            if (piece.el->selLo < 0)
+                piece.el->SelRange(-1, -1, style.selection);
+            piece.el->ExtraSelRanges(selections.Flatten(a), len(selections));
+        }
+        if (len(carets) > 0) {
+            piece.el->ExtraCarets(carets.Flatten(a), len(carets), style.caret);
+        }
+    }
 }
 
 static float SingleLineTokenCaretX(PaintCtx* ctx, const InputState* s,
@@ -3489,18 +3917,7 @@ struct RangeDecorationRow {
     }
 
     int SourceOffset(int display) const {
-        if (!tabMap) return display;
-        int lo = 0;
-        int hi = len;
-        while (lo < hi) {
-            int mid = lo + (hi - lo) / 2;
-            if (tabMap[mid] < display)
-                lo = mid + 1;
-            else
-                hi = mid;
-        }
-        if (lo > 0 && display - tabMap[lo - 1] < tabMap[lo] - display) --lo;
-        return lo;
+        return SourceOffsetForTab(tabMap, len, display);
     }
 
     bool HasShapedPieces() const {
@@ -3531,7 +3948,11 @@ static int ShapedInputRowHit(PaintCtx* ctx, const RangeDecorationRow& row,
                                                      : piece.end) -
                    row.start;
         int local = InputPieceHit(ctx, piece.el, x, piece.el->h * 0.5f);
-        return local < 0 ? -1 : piece.start - row.start + local;
+        return local < 0
+                   ? -1
+                   : piece.start - row.start +
+                         SourceOffsetForTab(piece.tabMap,
+                                            piece.end - piece.start, local);
     }
     return row.len;
 }
@@ -3543,16 +3964,16 @@ static Point ShapedInputRowCaretPoint(PaintCtx* ctx,
         return ElTextCaretPoint(
             ctx, row.text, row.DisplayOffset(offset - row.start), affinity);
     }
-    for (int i = 0; i < row.pieceCount; i++) {
-        const InputTokenPiece& piece = row.pieces[i];
-        if (offset >= piece.end && i + 1 < row.pieceCount) continue;
-        if (piece.chip) {
-            float x =
-                offset < piece.end ? piece.el->x : piece.el->Bounds().Right();
+    if (const InputTokenPiece* piece =
+            InputPieceAtCaret(row.pieces, row.pieceCount, offset)) {
+        if (piece->chip) {
+            float x = (piece->caretBefore || offset < piece->end)
+                          ? piece->el->x
+                          : piece->el->Bounds().Right();
             return {x, row.text->y};
         }
-        Point caret =
-            ElTextCaretPoint(ctx, piece.el, offset - piece.start, affinity);
+        Point caret = ElTextCaretPoint(ctx, piece->el,
+                                       piece->DisplayOffset(offset), affinity);
         return {caret.x, row.text->y};
     }
     return {row.text->x, row.text->y};
@@ -3582,8 +4003,9 @@ static bool InputTokenRangeEdges(PaintCtx* ctx, const RangeDecorationRow& row,
         int hi = std::min(end, piece.end);
         if (lo >= hi) continue;
         Bounds box = piece.el->Bounds();
-        if (!piece.chip && ElTextRangeRects(ctx, piece.el, lo - piece.start,
-                                            hi - piece.start, &box, 1) == 0) {
+        if (!piece.chip &&
+            ElTextRangeRects(ctx, piece.el, piece.DisplayOffset(lo),
+                             piece.DisplayOffset(hi), &box, 1) == 0) {
             continue;
         }
         *left = found ? std::min(*left, box.x) : box.x;
@@ -4265,19 +4687,30 @@ static void NoteUnwrappedExtent(InputState* state, PaintCtx* paint,
     };
     float space = slice(&em, StrL(" "));
     float stop = space * (float)tab;
-    auto widened = [&](Str line) -> float {
-        if (len(line) <= 0) {
-            return 0;
+    auto widened = [&](Str line, int start) -> float {
+        InlayRange hints = InlaysIn(state, start, start + len(line), true);
+        float width = 0;
+        int at = 0;
+        for (int i = 0; i < hints.count; i++) {
+            const InputInlay& hint = hints.items[i];
+            int offset = hint.offset - start;
+            if (at < offset) {
+                width += TabExpandedWidth(Str(line.s + at, offset - at), stop,
+                                          slice, &em);
+            }
+            width += hint.width;
+            at = offset;
         }
-        return TabExpandedWidth(line, stop, slice, &em);
+        return at < len(line)
+                   ? width + TabExpandedWidth(Str(line.s + at, len(line) - at),
+                                              stop, slice, &em)
+                   : width;
     };
     float width = 0;
-    if (len(state->text) == 0) {
-        width = 0;
-    } else if (same) {
+    if (same) {
         width = state->longestLineW;
-    } else if (len(longest) > 0) {
-        width = widened(longest);
+    } else if (n > 0) {
+        width = widened(longest, starts[row]);
     }
     if (len(state->text) > 0) {
         int lo = firstRow < 0 ? 0 : firstRow;
@@ -4288,10 +4721,7 @@ static void NoteUnwrappedExtent(InputState* state, PaintCtx* paint,
                 continue;
             }
             Str line = InputSliceLine(state, i);
-            if (len(line) <= 0) {
-                continue;
-            }
-            float w = widened(line);
+            float w = widened(line, starts[i]);
             if (w > width) {
                 width = w;
             }
@@ -4597,6 +5027,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     }
     if (state->kind == InputKind::Editor && !LayoutInScratchPass()) {
         InputBindDecorationOwner(state, cx);
+        UpdateInlays(state, cx->win);
     }
     InputRenderBasics basics = InputRenderBegin(cx, state, projected, true);
     const InputEditorStyle& style = basics.style;
@@ -4792,6 +5223,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             if (wrap) {
                 state->contentH = DisplayRowDocY(state, rows, lineH);
             }
+        } else {
+            MeasureInlayWidths(state, cx->win ? &cx->win->paint : nullptr, font,
+                               bodyWord);
         }
     }
     if (UpdateAutoGrowRows(state) && cx->win && !LayoutInScratchPass()) {
@@ -5365,8 +5799,11 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             shown.srcLen = len(line);
             bool firstSeg = vis == 0;
             bool lastSeg = vis == nVis - 1;
-            bool tokenLine =
-                LineHasVisibleTokens(state, start, start + len(line));
+            InlayRange hints =
+                InlaysIn(state, start, start + len(line), lastSeg);
+            bool hintLine = hints.count > 0;
+            bool tokenLine = hintLine || LineHasVisibleTokens(
+                                             state, start, start + len(line));
             El* el = nullptr;
             RangeDecorationRow* paintedRow = nullptr;
             if (painted && painted->geometry.rows &&
@@ -5389,9 +5826,14 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                 // what size the text is drawn at.
                 state->lastFont = font;
                 el = Div(a)->FlexRow()->ItemsCenter()->H(lineH);
-                AppendTokenPieces(el, cx, state, style, font, lineMult, lineH,
-                                  line, start, sel, caret, cursor,
-                                  &tokenPieces);
+                if (hintLine) {
+                    AppendInlayPieces(el, cx, state, style, font, lineMult,
+                                      line, start, sel, hints, tokenPieces);
+                } else {
+                    AppendTokenPieces(el, cx, state, style, font, lineMult,
+                                      lineH, line, start, sel, caret, cursor,
+                                      &tokenPieces);
+                }
             } else {
                 shown = ShowTabs(a, cx->win ? &cx->win->paint : nullptr, state,
                                  line);
@@ -5403,12 +5845,13 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                                           : style.foreground);
                 InputFace(el, style);
             }
+            const InputTokenPiece* flatPieces = tokenPieces.Flatten(a);
+            int pieceCount = flatPieces ? len(tokenPieces) : 0;
             if (paintedRow) {
                 paintedRow->text = el;
                 paintedRow->tabMap = shown.map;
-                paintedRow->pieces = tokenPieces.Flatten(a);
-                if (paintedRow->pieces)
-                    paintedRow->pieceCount = len(tokenPieces);
+                paintedRow->pieces = flatPieces;
+                paintedRow->pieceCount = pieceCount;
             }
             // element.rs MAX_HIGHLIGHT_LINE_LENGTH: a line longer than this --
             // minified output, generated code -- draws in the default style
@@ -5422,10 +5865,21 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                     len(lineText) <= kMaxInputHighlightLineLen ? nDocSpans : 0;
                 if (tokenLine) {
                     for (const InputTokenPiece& piece : tokenPieces) {
-                        if (!piece.chip && rowSpanCount > 0) {
-                            ApplyInputDocumentSpans(piece.el, docSpans,
-                                                    rowSpanCount, piece.start,
-                                                    piece.end, {}, &spanAt);
+                        if (!piece.chip) {
+                            int nDiagnosticRuns = 0;
+                            const TextSpan* diagnostics = nullptr;
+                            if (hintLine && len(state->diagnostics) > 0) {
+                                diagnostics = InputDiagnosticSpans(
+                                    a, state->diagnostics, piece.start,
+                                    Str(text.s + piece.start,
+                                        piece.end - piece.start),
+                                    piece.Shown(), style.diagnostics,
+                                    &nDiagnosticRuns);
+                            }
+                            ApplyInputDocumentSpans(
+                                piece.el, docSpans, rowSpanCount, piece.start,
+                                piece.end, piece.Shown(), &spanAt, diagnostics,
+                                nDiagnosticRuns);
                         }
                     }
                 } else {
@@ -5448,9 +5902,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                 if (tokenLine) {
                     for (const InputTokenPiece& piece : tokenPieces) {
                         if (!piece.chip)
-                            ApplySpellingUnderlines(piece.el, misspellings,
-                                                    piece.start, piece.end, {},
-                                                    style.diagnostics.error);
+                            ApplySpellingUnderlines(
+                                piece.el, misspellings, piece.start, piece.end,
+                                piece.Shown(), style.diagnostics.error);
                     }
                 } else {
                     ApplySpellingUnderlines(el, misspellings, start,
@@ -5458,38 +5912,47 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                                             style.diagnostics.error);
                 }
             }
+            auto eachTextRun = [&](auto&& apply) {
+                if (!tokenLine) {
+                    apply(el, start, start + len(line), shown);
+                } else if (hintLine) {
+                    for (const InputTokenPiece& piece : tokenPieces) {
+                        if (!piece.chip)
+                            apply(piece.el, piece.start, piece.end,
+                                  piece.Shown());
+                    }
+                }
+            };
             // hover_definition_style: the symbol a secondary-hover found is
             // underlined in the link colour, one hairline and not a wavy one.
             // Rust pushes it as another highlight style over the row.
-            if (!tokenLine && len(state->hoverDef.locations) > 0 &&
-                style.linkText.a != 0) {
+            if (len(state->hoverDef.locations) > 0 && style.linkText.a != 0) {
                 Selection sym = state->hoverDef.symbolRange;
-                int lo = sym.start - start;
-                int hi = sym.end - start;
-                if (lo < 0) {
-                    lo = 0;
-                }
-                if (hi > len(line)) {
-                    hi = len(line);
-                }
-                if (hi > lo) {
+                bool anchored = false;
+                eachTextRun([&](El* target, int from, int to,
+                                const TabShown& runText) {
+                    int lo = std::max(sym.start, from) - from;
+                    int hi = std::min(sym.end, to) - from;
+                    if (hi <= lo) return;
                     auto* run = (TextSpan*)Alloc(a, (int)sizeof(TextSpan));
                     if (run) {
-                        run->lo = MapTab(shown, lo);
-                        run->hi = MapTab(shown, hi);
+                        run->lo = MapTab(runText, lo);
+                        run->hi = MapTab(runText, hi);
                         run->color = style.linkText;
                         run->bg = Rgba{0, 0, 0, 0};
                         run->underline = true;
                         run->wavy = false;
-                        el->Underlines(run, 1);
+                        target->Underlines(run, 1);
                     }
                     // Where it landed, for the hand cursor: measured on the
                     // row the symbol starts in.
-                    if (sym.start >= start || firstSeg) {
-                        el->RangeOut(MapTab(shown, lo), MapTab(shown, hi),
-                                     &state->hoverDef.bounds);
+                    if (!anchored && (sym.start >= start || firstSeg)) {
+                        target
+                            ->RangeOut(MapTab(runText, lo), MapTab(runText, hi),
+                                       &state->hoverDef.bounds);
+                        anchored = true;
                     }
-                }
+                });
             }
             // input/popovers::Popover::trigger_bounds: use the exact shaped
             // range, not the pointer that happened to ask for it, on the row
@@ -5500,24 +5963,39 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                 state->hoverDiagnostic < len(state->diagnostics)) {
                 popoverRange = state->diagnostics[state->hoverDiagnostic].range;
             }
-            int popoverLo = popoverRange.start - start;
-            int popoverHi = popoverRange.end - start;
             bool popoverHere = popoverRange.start >= start || firstSeg;
-            if (popoverLo < 0) popoverLo = 0;
-            if (popoverHi > len(line)) popoverHi = len(line);
-            if (!tokenLine && popoverHere && popoverHi > popoverLo) {
-                if (state->popoverTriggerRange.start != popoverRange.start ||
-                    state->popoverTriggerRange.end != popoverRange.end) {
-                    state->popoverTriggerRange = popoverRange;
-                    state->popoverTriggerBounds = {};
-                    WindowRequestAnimationFrame(cx->win);
-                }
-                el->RangeOut(MapTab(shown, popoverLo), MapTab(shown, popoverHi),
-                             &state->popoverTriggerBounds);
+            if (popoverHere && !popoverRange.IsEmpty()) {
+                bool anchored = false;
+                eachTextRun([&](El* target, int from, int to,
+                                const TabShown& runText) {
+                    int lo = std::max(popoverRange.start, from) - from;
+                    int hi = std::min(popoverRange.end, to) - from;
+                    if (anchored || hi <= lo) return;
+                    if (state->popoverTriggerRange.start != popoverRange
+                                                                .start ||
+                        state->popoverTriggerRange.end != popoverRange.end) {
+                        state->popoverTriggerRange = popoverRange;
+                        state->popoverTriggerBounds = {};
+                        WindowRequestAnimationFrame(cx->win);
+                    }
+                    target->RangeOut(MapTab(runText, lo), MapTab(runText, hi),
+                                     &state->popoverTriggerBounds);
+                    anchored = true;
+                });
             }
             if (!tokenLine) {
                 RowMatchWashes(a, el, style, state, start, len(line), &matchAt,
                                shown.map);
+            } else if (hintLine) {
+                for (const InputTokenPiece& piece : tokenPieces) {
+                    if (!piece.chip) {
+                        RowMatchWashes(a, piece.el, style, state, piece.start,
+                                       piece.end - piece.start, &matchAt,
+                                       piece.tabMap);
+                        if (state->showWhitespaces)
+                            piece.el->Whitespaces(style.mutedForeground);
+                    }
+                }
             }
             // The first line's first row is the one the state measures
             // against; every row below it is a whole lastLineH further down.
@@ -5556,7 +6034,13 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             if (caretHere && row == preview.layoutLine) {
                 previewRow = paintedRow;
             }
-            if (!tokenLine && caretFolded) {
+            if (hintLine) {
+                bool foldedHere = caretFolded && row == caretRow && firstSeg;
+                ApplyInlayCarets(a, flatPieces, pieceCount, state, style, start,
+                                 start + len(line), lastSeg, showSel, caret,
+                                 caretFolded ? foldedHere : caretHere,
+                                 foldedHere ? start : cursor);
+            } else if (!tokenLine && caretFolded) {
                 if (row == caretRow && firstSeg) {
                     el->Caret(0, style.caret);
                 }
@@ -5589,10 +6073,11 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                     indent = TabSize{style.indentWidth}.IndentCount(lineText);
                     lastIndent = indent;
                 }
-                if (!tokenLine) {
-                    el->IndentGuides(style.indentGuide, indent,
-                                     style.indentWidth);
-                }
+                eachTextRun([&](El* target, int from, int, const TabShown&) {
+                    if (from == start && (!hintLine || target == el->first))
+                        target->IndentGuides(style.indentGuide, indent,
+                                             style.indentWidth);
+                });
             }
             // show_whitespaces: the row's own run paints a mark over each
             // space and tab, measured against the glyphs it shaped (the same
@@ -6000,6 +6485,7 @@ static struct {
 static void CancelInputContextMenuJobs(InputState* s);
 
 InputState::~InputState() {
+    delete inlayHints;
     CancelInputContextMenuJobs(this);
     // A Paste still waiting on the clipboard must not land in freed memory;
     // Rust's weak handle simply fails to upgrade.
@@ -6211,6 +6697,7 @@ static void TextSplice(InputState* s, int a, int b, Str ins) {
     s->text.len = out;
     s->text.els[out] = 0;
     s->docVersion++;
+    AdjustInlays(s->inlayHints, a, b, insLen);
     WrapMapNoteEdit(&s->wrap, a, b, insLen);
     s->hasPendingEdit = true;
 }
@@ -6229,6 +6716,8 @@ static void TextSet(InputState* s, Str v) {
     s->text.els[n] = 0;
     s->docVersion++;
     s->wrap.editWhole = true;
+    ClearInlays(s, false);
+    ScheduleInlays(s->inlayHints);
     HighlightLogWhole(s);
     s->hasPendingEdit = true;
 }
@@ -10658,6 +11147,7 @@ void InputLspReset(InputState* s) {
     s->documentColorsDirty = true;
     VecClear(s->semanticTokens);
     s->semanticTokensDirty = true;
+    ClearInlays(s, true);
     InputClearInlineCompletion(s);
     InputDismissLspOverlays(s);
 }
@@ -11356,12 +11846,29 @@ struct WrapFragment {
     int hi = 0;
     bool chip = false;
     float width = 0; // a chip's
+    bool caretBefore = false;
 };
 
-static int WrapRowFragments(const InputState* s, Str line, WrapRowSpan r,
-                            WrapFragment* out, int cap) {
+static InlayRange WrapRowInlays(const InputState* s, Str line, WrapRowSpan r) {
+    return InlaysIn(s, r.lineStart + r.lo, r.lineStart + r.hi,
+                    r.hi == len(line));
+}
+
+static int WrapRowFragments(const InputState* s, WrapRowSpan r,
+                            WrapFragment* out, int cap, InlayRange hints) {
     int n = 0;
     int at = r.lo;
+    if (hints.count > 0) {
+        for (int i = 0; i < hints.count && n + 2 < cap; i++) {
+            const InputInlay& hint = hints.items[i];
+            int offset = hint.offset - r.lineStart;
+            if (at < offset) out[n++] = {at, offset, false, 0};
+            out[n++] = {offset, offset, true, hint.width, hint.caretBefore};
+            at = offset;
+        }
+        if (at < r.hi) out[n++] = {at, r.hi, false, 0};
+        return n;
+    }
     const Vec<InlineTokenSpan>* spans =
         InputTokensVisible(s) ? InputTokens(s) : nullptr;
     int nSpans = spans ? len(spans) : 0;
@@ -11383,8 +11890,22 @@ static int WrapRowFragments(const InputState* s, Str line, WrapRowSpan r,
     if (at < r.hi || n == 0) {
         out[n++] = {at, r.hi, false, 0};
     }
-    (void)line;
     return n;
+}
+
+static int WrapGeometryPieces(const InputState* state, Str line, WrapRowSpan r,
+                              WrapFragment** pieces, int cap) {
+    InlayRange hints = WrapRowInlays(state, line, r);
+    if (hints.count > cap / 2 - 1) {
+        int size = 2 * hints.count + 1;
+        auto* all = (WrapFragment*)Alloc(GetTempArena(),
+                                         size * (int)sizeof(WrapFragment));
+        if (all) {
+            *pieces = all;
+            cap = size;
+        }
+    }
+    return WrapRowFragments(state, r, *pieces, cap, hints);
 }
 
 // x_for_index within the row, from the text column's left edge. An offset
@@ -11397,11 +11918,17 @@ static float WrapRowX(PaintCtx* ctx, const InputState* s, Str line,
             ctx, *row, r.lineStart + ClampI(local, r.lo, r.hi), true);
         return r.x + caret.x - row->text->x;
     }
-    WrapFragment frags[64];
-    int n = WrapRowFragments(s, line, r, frags, dimofi(frags));
+    WrapFragment scratch[64];
+    WrapFragment* frags = scratch;
+    int n = WrapGeometryPieces(s, line, r, &frags, dimofi(scratch));
     float x = r.x;
     for (int i = 0; i < n; i++) {
         const WrapFragment& f = frags[i];
+        if (f.chip && f.lo == f.hi) {
+            if (local < f.lo || (local == f.lo && f.caretBefore)) break;
+            x += f.width;
+            continue;
+        }
         if (local <= f.lo) {
             break;
         }
@@ -11472,8 +11999,9 @@ static int WrapRowIndexAt(PaintCtx* ctx, const InputState* s, Str line,
                                        row->text->h * 0.5f);
         if (offset >= 0) return r.lo + offset;
     }
-    WrapFragment frags[64];
-    int n = WrapRowFragments(s, line, r, frags, dimofi(frags));
+    WrapFragment scratch[64];
+    WrapFragment* frags = scratch;
+    int n = WrapGeometryPieces(s, line, r, &frags, dimofi(scratch));
     float at = r.x;
     float font = WrapFontOf(s);
     for (int i = 0; i < n; i++) {

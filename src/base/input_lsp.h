@@ -75,6 +75,16 @@ struct DocumentRangeSemanticTokensProvider {
     void Install(InputState* state) const;
 };
 
+// Read-only labels placed between the editor's characters. The provider is
+// asked for the whole document after a 100 ms debounce.
+struct InlayHintProvider {
+    void* data = nullptr;
+    InlayHintsFn inlayHints = nullptr;
+
+    bool IsValid() const { return inlayHints != nullptr; }
+    void Install(InputState* state) const;
+};
+
 // Rc<dyn Fn> in Rust: function plus explicit capture here.
 struct ShowDocumentHandler {
     void* data = nullptr;
@@ -132,6 +142,7 @@ struct Lsp {
     DefinitionProvider definitionProvider = {};
     DocumentColorProvider documentColorProvider = {};
     DocumentRangeSemanticTokensProvider semanticTokensProvider = {};
+    InlayHintProvider inlayHintProvider = {};
     ShowDocumentHandler showDocument = {};
     CompletionMenuOptions completionMenu = {};
     // completion_highlighter. Private in Rust; the three methods below are
@@ -148,6 +159,7 @@ struct Lsp {
     Lsp& Definition(const DefinitionProvider& provider);
     Lsp& DocumentColors(const DocumentColorProvider& provider);
     Lsp& SemanticTokens(const DocumentRangeSemanticTokensProvider& provider);
+    Lsp& InlayHints(const InlayHintProvider& provider);
     Lsp& ShowDocuments(const ShowDocumentHandler& handler);
     Lsp& CompletionMenu(const CompletionMenuOptions& options);
     // with_completion_highlighter / set_completion_highlighter /

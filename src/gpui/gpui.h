@@ -273,6 +273,7 @@ struct DecorationCollectionsState;
 struct GutterDecorationsState;
 struct EditorSpacers;
 struct OverviewRulerDecorationsState;
+struct InputInlayHints;
 // An editor's retained syntax context provider (base/input_editor.cpp).
 struct InputSyntaxCache;
 
@@ -5472,6 +5473,28 @@ struct SemanticRange {
 using SemanticTokensFn = int (*)(void* data, Str text, Selection range,
                                  SemanticToken* out, int cap);
 
+enum class InlayHintKind : uint8_t {
+    Other,
+    Type,
+    Parameter
+};
+
+struct InlayHint {
+    // Zero-based line and Unicode scalar column, as Rope::position_to_offset.
+    RopePoint position = {};
+    Str label = {};
+    const Str* labelParts = nullptr;
+    int nLabelParts = 0;
+    InlayHintKind kind = InlayHintKind::Other;
+    bool paddingLeft = false;
+    bool paddingRight = false;
+};
+
+// Returns the total hint count, writing at most cap results. The editor
+// copies labels and joins label parts after the provider returns.
+using InlayHintsFn = int (*)(void* data, Str text, Selection range,
+                             InlayHint* out, int cap);
+
 // decode_semantic_tokens: the delta encoding unpacked into absolute
 // positions, in document order. A token whose type is not in the legend is
 // skipped, which is what an out-of-range index means.
@@ -6023,6 +6046,7 @@ struct InputState {
     void* documentColorData = nullptr;
     Vec<DocumentColor> documentColors;
     bool documentColorsDirty = true;
+    InputInlayHints* inlayHints = nullptr;
     // EditorExtras::range_decorations: the geometric range decorations
     // (base/input_editor.h), made on the first
     // InputCreateRangeDecorationsCollection and dropped with the state.

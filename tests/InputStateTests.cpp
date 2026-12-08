@@ -6396,6 +6396,277 @@ static void InputTokenLabelRendersLikeTheDefaultToken() {
     TestAppFree(app);
 }
 
+struct TestInlayAnswer {
+    const InlayHint* hints = nullptr;
+    int count = 0;
+    int requests = 0;
+
+    static int Fetch(void* data, Str text, Selection range, InlayHint* out,
+                     int cap) {
+        auto* answer = (TestInlayAnswer*)data;
+        answer->requests++;
+        utassert(range.start == 0 && range.end == len(text));
+        for (int i = 0; i < cap && i < answer->count; i++)
+            out[i] = answer->hints[i];
+        return answer->count;
+    }
+};
+
+static InlayHint TestHint(int offset, Str label,
+                          InlayHintKind kind = InlayHintKind::Type) {
+    InlayHint hint;
+    hint.position.column = offset;
+    hint.label = label;
+    hint.kind = kind;
+    return hint;
+}
+
+struct ThemedInlayEditor {
+    InputState state;
+
+    static El* Render(ThemedInlayEditor* self, Ctx* cx) {
+        return Div(cx->a)->SizeFull()->Pad(16)->Child(
+            component::Editor::New(cx, StrL("editor"), &self->state)->IntoEl());
+    }
+};
+
+static InputView InlayView(Str text, TestInlayAnswer* answer = nullptr,
+                           bool wrap = false) {
+    InputView view;
+    view.app = TestAppNew();
+    component::Init(view.app);
+    auto entity = EntityNew<ThemedInlayEditor>(view.app);
+    view.input = &entity.Get(view.app)->state;
+    MakeCodeEditor(view.input);
+    view.input->softWrap = wrap;
+    view.input->mode.tabSize = 4;
+    InputSetValue(view.input, text);
+    if (answer) {
+        // Exercise the same Lsp facade which hosts install on an editor.
+        Lsp lsp;
+        lsp.InlayHints({answer, &TestInlayAnswer::Fetch}).Install(view.input);
+    }
+    view.win = TestWindowOpen(view.app, entity, 800, 480);
+    InputFocus(view.input, view.app, view.win);
+    TestDraw(view.win);
+    if (answer) {
+        int requests = answer->requests;
+        TestAdvanceClock(view.app, 99);
+        utassert(answer->requests == requests);
+        TestAdvanceClock(view.app, 2);
+        TestDraw(view.win);
+        utassert(answer->requests == requests + 1);
+    }
+    return view;
+}
+
+static Point InlayCaret(const InputView& view, int offset) {
+    Point point = {};
+    utassert(InputLastCaretPoint(view.input, view.win, offset, &point));
+    return point;
+}
+
+// inlay_hints.rs test_inlays_from_response, including scalar columns.
+static void InlayResponseNormalizesLabels() {
+    const Str parts[] = {StrL(": "), StrL("i32")};
+    InlayHint hints[] = {
+        TestHint(5, StrL("x:"), InlayHintKind::Parameter),
+        TestHint(9, StrL("y:"), InlayHintKind::Parameter),
+        TestHint(5, {}),
+        TestHint(5, StrL("line\nbreak"), InlayHintKind::Other),
+        TestHint(5, StrL("p:"), InlayHintKind::Parameter),
+        TestHint(1, StrL("type")),
+    };
+    hints[0].position.row = 1;
+    hints[0].paddingRight = true;
+    hints[1].position.row = 1;
+    hints[2].labelParts = parts;
+    hints[2].nLabelParts = dimofi(parts);
+    hints[5].position.row = 2;
+    hints[5].paddingLeft = true;
+    TestInlayAnswer answer = {hints, dimofi(hints)};
+    InputView view =
+        InlayView(StrL("let x = 1;\ndraw(10, 20)\n\xC3\xA9!"), &answer);
+    const Vec<InputInlay>& items = view.input->inlayHints->items;
+    const int offsets[] = {5, 5, 5, 16, 20, 26};
+    const Str labels[] = {StrL("p:"),  StrL(": i32"), StrL("line break"),
+                          StrL("x: "), StrL("y:"),    StrL(" type")};
+    utassert(len(items) == dimofi(labels));
+    for (int i = 0; i < len(items) && i < dimofi(labels); i++) {
+        utassert(items[i].offset == offsets[i]);
+        utassert(StrEq(items[i].label, labels[i]));
+    }
+    InputViewFree(&view);
+}
+
+// inlay_hints.rs test_adjust_moves_hints_with_their_side and
+// test_adjust_keeps_hints_sorted.
+static void InlayOffsetsTrackEdits() {
+    InlayHint hints[] = {TestHint(5, StrL(": i32")),
+                         TestHint(5, StrL("x:"), InlayHintKind::Parameter)};
+    hints[1].position.row = 1;
+    TestInlayAnswer answer = {hints, dimofi(hints)};
+    InputView view = InlayView(StrL("let x = 1;\ndraw(10, 20)"), &answer);
+    auto replace = [&](int start, int end, Str text) {
+        Selection range = {start, end};
+        utassert(InputReplaceTextInRange(view.input, view.app, view.win, &range,
+                                         text));
+    };
+    const Vec<InputInlay>& items = view.input->inlayHints->items;
+    replace(5, 5, StrL("a"));
+    replace(17, 17, StrL("b"));
+    utassert(len(items) == 2 && items[0].offset == 6 && items[1].offset == 17);
+    replace(2, 6, StrL("xx"));
+    replace(17, 19, {});
+    utassert(len(items) == 2 && items[0].offset == 4 && items[1].offset == 15);
+    replace(3, 5, {});
+    utassert(len(items) == 1 && items[0].offset == 13);
+    InputViewFree(&view);
+
+    hints[0].position.column = 3;
+    hints[1].position.row = 0;
+    view = InlayView(StrL("let x = 1;"), &answer);
+    replace(3, 5, {});
+    const Vec<InputInlay>& joined = view.input->inlayHints->items;
+    utassert(len(joined) == 2 && joined[0].offset == 3 &&
+             joined[1].offset == 3);
+    utassert(!joined[0].caretBefore && joined[1].caretBefore);
+    InputViewFree(&view);
+}
+
+// Kit inlay_hints: shifts, arrow keys, selection/clipboard, click and typing.
+static void InlayHintsStayOutOfEditableText() {
+    constexpr int typeAt = 9;
+    constexpr int parameterAt = 16;
+    const Str text = StrL("let total = len(items);");
+    float plain[24] = {};
+    InputView view = InlayView(text);
+    for (int i = 0; i <= len(text); i++) plain[i] = InlayCaret(view, i).x;
+    InputViewFree(&view);
+
+    InlayHint hints[] = {
+        TestHint(typeAt, StrL(": usize")),
+        TestHint(parameterAt, StrL("list:"), InlayHintKind::Parameter)};
+    hints[1].paddingRight = true;
+    TestInlayAnswer answer = {hints, dimofi(hints)};
+    view = InlayView(text, &answer);
+    float typeWidth = InlayCaret(view, typeAt + 1).x - plain[typeAt + 1];
+    Point parameter = InlayCaret(view, parameterAt);
+    float both = parameter.x - plain[parameterAt];
+    float parameterWidth = both - typeWidth;
+    utassert(typeWidth > 0 && parameterWidth > 0);
+    for (int i = 0; i <= len(text); i++) {
+        float shift = i <= typeAt ? 0 : (i < parameterAt ? typeWidth : both);
+        utassert(fabsf(InlayCaret(view, i).x - plain[i] - shift) < 0.1f);
+    }
+    InputSetSelectedRange(view.input, view.app, view.win, 0, 0);
+    for (int i = 1; i <= len(text); i++) {
+        ViewAct(view, InputAction::MoveRight);
+        utassert(InputCursor(view.input) == i);
+    }
+    for (int i = len(text) - 1; i >= 0; i--) {
+        ViewAct(view, InputAction::MoveLeft);
+        utassert(InputCursor(view.input) == i);
+    }
+    Point type = InlayCaret(view, typeAt);
+    for (float fraction : {0.1f, 0.9f}) {
+        TestSimulateClick(view.win,
+                          {type.x + typeWidth * fraction, type.y + 8});
+        utassert(InputCursor(view.input) == typeAt);
+        TestSimulateClick(view.win, {parameter.x - parameterWidth * fraction,
+                                     parameter.y + 8});
+        utassert(InputCursor(view.input) == parameterAt);
+    }
+    InputSetSelectedRange(view.input, view.app, view.win, typeAt - 1,
+                          typeAt - 1);
+    for (int i = 0; i < 10; i++) ViewAct(view, InputAction::SelectRight);
+    utassert(ViewRangeIs(view, typeAt - 1, parameterAt + 2));
+    ViewAct(view, InputAction::Copy);
+    utassert(StrEq(TestReadFromClipboard(GetTempArena()),
+                   Str(text.s + typeAt - 1, 10)));
+    ViewAct(view, InputAction::SelectAll);
+    ViewAct(view, InputAction::Copy);
+    utassert(StrEq(TestReadFromClipboard(GetTempArena()), text));
+    InputSetSelectedRange(view.input, view.app, view.win, typeAt - 1,
+                          parameterAt + 2);
+    ViewAct(view, InputAction::Cut);
+    utassert(ViewValueIs(view, "let totaems);"));
+    InputViewFree(&view);
+
+    view = InlayView(text, &answer);
+    InputSetSelectedRange(view.input, view.app, view.win, typeAt, typeAt);
+    TestSimulateInput(view.win, StrL("s"));
+    utassert(ViewValueIs(view, "let totals = len(items);"));
+    InputSetSelectedRange(view.input, view.app, view.win, parameterAt + 1,
+                          parameterAt + 1);
+    TestSimulateInput(view.win, StrL("&"));
+    utassert(ViewValueIs(view, "let totals = len(&items);"));
+    const Vec<InputInlay>& edited = view.input->inlayHints->items;
+    utassert(len(edited) == 2 && edited[0].offset == typeAt + 1 &&
+             edited[1].offset == parameterAt + 1);
+    InputSetSelectedRange(view.input, view.app, view.win, typeAt, typeAt + 2);
+    TestSimulateInput(view.win, StrL("S"));
+    utassert(ViewValueIs(view, "let totalS= len(&items);"));
+    utassert(len(edited) == 1 && edited[0].offset == parameterAt);
+    InputViewFree(&view);
+}
+
+// Kit inlay_hints soft_wrap_makes_room_for_hints and wrapped_rows_line_up_...
+static void InlayHintsUseTheWrappedRowGeometry() {
+    char xs[600];
+    memset(xs, 'x', sizeof(xs));
+    InputView view = InlayView(Str(xs, dimofi(xs)), nullptr, true);
+    const int* starts = nullptr;
+    utassert(InputWrapRows(view.input, 0, &starts, nullptr) > 1);
+    int width = starts[1];
+    InputViewFree(&view);
+    auto rowCount = [&](Str text, TestInlayAnswer* answer = nullptr,
+                        float* indent = nullptr) {
+        InputView sample = InlayView(text, answer, true);
+        int rows = InputWrapRows(sample.input, 0, nullptr, indent);
+        InputViewFree(&sample);
+        return rows;
+    };
+    InlayHint type = TestHint(0, StrL("abc"));
+    TestInlayAnswer answer = {&type, 1};
+    Str full(xs, width);
+    utassert(rowCount(full) == 1);
+    utassert(rowCount(full, &answer) == 2);
+    type.position.column = width;
+    utassert(rowCount(full, &answer) == 2);
+
+    // Measure the tab in a shaped piece, which has the expanded byte map.
+    InlayHint empty = TestHint(2, {});
+    TestInlayAnswer tabProbe = {&empty, 1};
+    view = InlayView(StrL("\tx"), &tabProbe, true);
+    float caret0 = InlayCaret(view, 0).x;
+    float caret1 = InlayCaret(view, 1).x;
+    float caret2 = InlayCaret(view, 2).x;
+    int tab = (int)roundf((caret1 - caret0) / (caret2 - caret1));
+    utassert(tab > 1);
+    InputViewFree(&view);
+    xs[0] = '\t';
+    Str indented(xs, width - tab - 1);
+    type.position.column = 1;
+    utassert(rowCount(indented) == 1);
+    utassert(rowCount(indented, &answer) == 2);
+    xs[0] = 'x';
+    xs[1] = '\t';
+    utassert(rowCount(Str(xs, width - tab - 1), &answer) == 2);
+
+    xs[0] = ' ';
+    xs[1] = ' ';
+    for (int i = 4; i < dimofi(xs); i += 3) xs[i] = ' ';
+    float plainIndent = 0;
+    float hintedIndent = 0;
+    InlayHint parameter = TestHint(2, StrL("list:"), InlayHintKind::Parameter);
+    parameter.paddingRight = true;
+    TestInlayAnswer paramAnswer = {&parameter, 1};
+    utassert(rowCount(Str(xs, dimofi(xs)), nullptr, &plainIndent) > 1);
+    utassert(rowCount(Str(xs, dimofi(xs)), &paramAnswer, &hintedIndent) > 1);
+    utassertnear(plainIndent, hintedIndent);
+}
+
 // test_inline_token_hover_bounds_stay_single_row_at_wrap_boundary
 static void InlineTokenHoverBoundsStaySingleRowAtWrapBoundary() {
     InputView view =
@@ -13710,6 +13981,10 @@ static void RunWindowTests() {
     InputTokenBuilder();
     InputTokenLabelRendersOutsideAnInput();
     InputTokenLabelRendersLikeTheDefaultToken();
+    InlayResponseNormalizesLabels();
+    InlayOffsetsTrackEdits();
+    InlayHintsStayOutOfEditableText();
+    InlayHintsUseTheWrappedRowGeometry();
     InlineTokenHoverSameOffsetReplacementExitsPredecessor();
     InlineTokenHoverOlderExitKeepsNewerSnapshot();
     InlineTokenHoverLateExitMatchesReplacedToken();
