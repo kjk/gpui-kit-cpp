@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6ff80efecaa4aca989c0b5e46089ba4b7753631e` (2026-11-27,
-kit: Add a default gpui-pre feature so GPUI Fast builds skip upstream GPUI (#4164)).
-Track the split between the Rust GPUI backends and refresh the Introduction story with the upstream README. The C++ build already has its own engine.
+Processed through `0e6605d289df803a4ae444e45b17e55b2e57b178` (2026-11-27,
+webview: Clip the native view to GPUI Fast's surface clip (#4176)).
+The Rust fix limits native WebView placement during GPUI Fast content-layer overscan. The C++ native surface already intersects the actual viewport hit mask during paint before the scene plans any scroll replay.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

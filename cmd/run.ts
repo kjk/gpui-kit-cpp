@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6ff80efecaa4aca989c0b5e46089ba4b7753631e",
+  sha: "0e6605d289df803a4ae444e45b17e55b2e57b178",
   date: "2026-11-27",
-  subject: "kit: Add a default gpui-pre feature so GPUI Fast builds skip upstream GPUI (#4164)",
+  subject: "webview: Clip the native view to GPUI Fast's surface clip (#4176)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",
