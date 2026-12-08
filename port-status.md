@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dc3e006055a478c2cf2b9eb7ab8958d332915051` (2026-11-30,
-input: expose InputBaseState::is_composing() (#4222)).
-InputIsComposing exposes the same marked-text state for Input, Textarea and Editor. The headless lifecycle covers commit, unmark and replacement with empty text. Windows release passed 587,305 checks, Story built and Input and Textarea each rendered 32 frames.
+Processed through `c3c056fba579d4c388fb34f8baab8a954d82abb4` (2026-11-30,
+input: forward padding clicks to inner InputState focus (#4223)).
+Themed Input padding forwards primary presses to the editor while preserving the caret, addon focus, suffix actions and disabled behavior. Windows release passed 587,191 checks including the editor search and replace fixture. Release Story built and Input story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

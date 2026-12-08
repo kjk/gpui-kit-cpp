@@ -185,12 +185,9 @@ FocusHandle AnyInputState::FocusHandleOf(const Window* window, App* app) const {
                                                      : FocusHandle{};
 }
 
-// input.rs: the frame tracks a handle of its own, not the editor's, and
-// reads as focused while the editor has the focus or anything else inside
-// it does. The frame here also stays the element bound to the state, since
-// its box is the field's geometry and accessibility node, but the handle it
-// tracks is this one: a press on its padding no longer focuses the editor
-// (Rust's frame has no press handler) and Tab stops only at the editor.
+// input.rs: the frame tracks a handle of its own and reads as focused
+// while either the editor or one of its addons has focus. Tab stops at the
+// editor and at focusable addons.
 static FocusHandle InputFrameFocus(Ctx* cx, InputState* state) {
     if (!state) return {};
     if (!state->frameFocus.IsValid()) state->frameFocus = FocusHandleNew(cx);
@@ -1353,6 +1350,33 @@ static El* AttachInputList(Ctx* cx, Str fieldId, El* field, InputState* input,
     return popup->IntoEl()->W(field->style.width);
 }
 
+struct InputPaddingPress {
+    InputState* state = nullptr;
+
+    static void OnDown(InputPaddingPress* self, Ctx* cx,
+                       const MouseDownEvent* ev) {
+        InputState* input = self->state;
+        Window* win = cx->win;
+        if (!win || ev->button != MouseButton::Left || !input ||
+            input->disabled ||
+            InputAtPosition(&win->paint, ev->x, ev->y) == input) {
+            return;
+        }
+        // The text box uses the editor's ordinary pointer handling. For a
+        // press in the frame, honor a control's consumed press or focus.
+        // Focus offered by an ancestor before bubbling is outside the frame.
+        if (win->defaultPrevented ||
+            (win->pressTookFocus &&
+             FocusHandleContainsFocused(win, input->frameFocus))) {
+            return;
+        }
+        if (!FocusHandleIsFocused(win, input->focus)) {
+            InputFocus(input, cx->app, win);
+        }
+        WindowPreventDefault(cx);
+    }
+};
+
 El* Input::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     // Rust's Input is the field and nothing else — `.flex().size_full()` — and
@@ -1413,7 +1437,6 @@ El* Input::IntoEl() {
     // The frame is presentational. The editor owns the text role and the
     // one focus registration.
     El* field = InputBase::New(cx, id, !disabled, AccessibilityRole::None)
-                    ->BindInput(disabled ? nullptr : state)
                     ->FlexRowDir(cx->app)
                     ->W(col ? kFill : width)
                     ->H(h)
@@ -1434,7 +1457,15 @@ El* Input::IntoEl() {
                     // a value wider than the field scrolls under it rather
                     // than spilling out past whatever is next to it.
                     ->ClipX();
-    if (!disabled) InputTrackFrameFocus(cx, field, state);
+    if (!disabled && state) {
+        InputTrackFrameFocus(cx, field, state);
+        auto press = ElementStateEntity<InputPaddingPress>(
+            cx, id, StrL("component::InputPaddingPress"));
+        if (InputPaddingPress* handler = press.Get(cx)) {
+            handler->state = state;
+            field->OnMouseDown(ListenTo(press, &InputPaddingPress::OnDown));
+        }
+    }
     // input.rs gates the whole focus appearance on `appearance`: a field with
     // none of its own is one somebody else has framed — a NumberInput's
     // editor, sitting inside a frame that shows the focus for it — and a ring
@@ -1459,12 +1490,14 @@ El* Input::IntoEl() {
     }
     bool hasValue = state && len(InputValue(state)) > 0;
     bool trailing = suffix || (cleanable && hasValue) || maskToggle;
-    if (prefix || trailing) {
-        field->Child(
-            Div(a)->Flex1()->Child(gpui::Input::New(cx, state, editor)));
-    } else {
-        field->Child(gpui::Input::New(cx, state, editor));
+    El* text = gpui::Input::New(cx, state, editor);
+    if (disabled) {
+        text->BindInputText(nullptr)
+            ->FocusId(0)
+            ->FocusOnPress(false)
+            ->AriaDisabled(true);
     }
+    field->Child(prefix || trailing ? Div(a)->Flex1()->Child(text) : text);
     if (maskToggle) {
         // Icon-only. The name is the action: show while the value is masked,
         // hide once it is revealed.

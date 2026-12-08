@@ -6469,7 +6469,8 @@ static void ReplaceActionsUseTheReplaceField() {
         if (mode >= 0) InputOpenSearch(editor, app, win, mode == 1);
         TestDraw(win);
         if (mode == 1) {
-            El* field = FindNamedEl(view->root, "r");
+            El* frame = FindNamedEl(view->root, "r");
+            El* field = frame ? FindNamedEl(frame, "input-state") : nullptr;
             utassert(field && field->input);
             if (field && field->input) InputSetValue(field->input, StrL("baz"));
             SearchMatcherSetIndex(&editor->search.matcher, 0);
@@ -14661,6 +14662,96 @@ static void InputTextTakesTheThemeForegroundWithoutRoot() {
     TestAppFree(app);
 }
 
+struct PaddingClickInput {
+    InputState input;
+    FocusHandle prefixFocus;
+    Bounds field = {};
+    Bounds prefix = {};
+    Bounds suffix = {};
+    bool disabled = false;
+    int suffixClicks = 0;
+
+    static void OnSuffixClick(PaddingClickInput* self, Ctx*,
+                              const ClickEvent*) {
+        self->suffixClicks++;
+    }
+
+    static El* Render(PaddingClickInput* self, Ctx* cx) {
+        El* prefix = Div(cx->a)
+                         ->PathClick(StrL("prefix-addon"))
+                         ->TrackFocus(self->prefixFocus)
+                         ->FocusOnPress()
+                         ->W(20)
+                         ->H(20)
+                         ->BoundsOut(&self->prefix);
+        El* suffix =
+            component::Button::New(cx, StrL("suffix-addon"))
+                ->Label(StrL("Go"))
+                ->Icon(IconName::Search)
+                ->WithSize(UiSize::XSmall)
+                ->OnClick(Listen(cx, &PaddingClickInput::OnSuffixClick))
+                ->IntoEl()
+                ->BoundsOut(&self->suffix);
+        El* input =
+            component::Input::New(cx, StrL("padded-input"), &self->input)
+                ->Disabled(self->disabled)
+                ->Prefix(prefix)
+                ->Suffix(suffix)
+                ->IntoEl()
+                ->PadX(24)
+                ->BoundsOut(&self->field);
+        return Div(cx->a)->FlexCol()->W(320)->Pad(16)->Child(input);
+    }
+};
+
+// crates/component/src/input/input.rs:
+// clicking_input_padding_focuses_text_state_without_blocking_addons.
+static void ClickingInputPaddingFocusesTextStateWithoutBlockingAddons() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<PaddingClickInput>(app);
+    auto* view = entity.Get(app);
+    view->prefixFocus = FocusHandleNew(app);
+    InputSetValue(&view->input, StrL("abcd"));
+    Window* win = TestWindowOpen(app, entity, 400, 100, 1);
+    TestDraw(win);
+    InputMoveTo(&view->input, app, win, 2);
+
+    Point padding = {view->field.x + 4, view->field.CenterY()};
+    utassert(padding.x < view->prefix.x);
+    TestSimulateClick(win, padding);
+    TestDraw(win);
+    utassert(FocusHandleIsFocused(win, view->input.focus));
+    utassert(InputCursor(&view->input) == 2);
+    TestSimulateInput(win, StrL("X"));
+    utassert(StrEq(InputValue(&view->input), StrL("abXcd")));
+
+    TestSimulateClick(win, {view->prefix.CenterX(), view->prefix.CenterY()});
+    TestDraw(win);
+    utassert(FocusHandleIsFocused(win, view->prefixFocus));
+    utassert(!FocusHandleIsFocused(win, view->input.focus));
+
+    TestSimulateClick(win, {view->suffix.CenterX(), view->suffix.CenterY()});
+    TestDraw(win);
+    utassert(view->suffixClicks == 1);
+    utassert(InputCursor(&view->input) == 3);
+
+    Point text = {view->input.lastBounds.x + 1, view->field.CenterY()};
+    TestSimulateClick(win, text);
+    TestDraw(win);
+    utassert(FocusHandleIsFocused(win, view->input.focus));
+    utassert(InputCursor(&view->input) == 0);
+
+    view->disabled = true;
+    WindowSetFocusId(win, 0);
+    TestDraw(win);
+    TestSimulateClick(win, padding);
+    utassert(!FocusHandleIsFocused(win, view->input.focus));
+    TestSimulateClick(win, text);
+    utassert(!FocusHandleIsFocused(win, view->input.focus));
+    TestAppFree(app);
+}
+
 // touch.rs open_input: a single-line input holding `value`, painted.
 static InputView OpenTouchInput(const char* value) {
     InputView view = InputViewBuild();
@@ -14943,6 +15034,7 @@ static void RunTouchWindowTests() {
     ThemedInputDrawsTouchHandlesAndEditMenu();
     NativeTouchSelectionLeavesTheHandlesAndMenuToThePlatform();
     InputTextTakesTheThemeForegroundWithoutRoot();
+    ClickingInputPaddingFocusesTextStateWithoutBlockingAddons();
     DoubleTapSelectsWordWithHandlesAndMenu();
     LongPressOnEmptyInputPlacesCaretWithMenu();
     DraggingAHandleMovesThatEndOnly();
