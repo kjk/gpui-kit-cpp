@@ -38,6 +38,10 @@ El* AvatarImage::New(Ctx* cx) {
     return Div(a);
 }
 
+El* AvatarImage::New(Ctx* cx, ImageSource source) {
+    return ImageEl(cx->a, source);
+}
+
 El* AvatarFallback::New(Ctx* cx) {
     Arena* a = cx->a;
     return Div(a);

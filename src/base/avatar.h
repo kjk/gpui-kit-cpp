@@ -23,6 +23,8 @@ struct Avatar {
 
 struct AvatarImage {
     static El* New(Ctx* cx);
+    // The image element itself, so callers can style its object fit.
+    static El* New(Ctx* cx, ImageSource source);
 };
 struct AvatarFallback {
     static El* New(Ctx* cx);

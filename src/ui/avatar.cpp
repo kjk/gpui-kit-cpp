@@ -195,6 +195,14 @@ static AvatarIdentityColors AvatarIdentity(const Theme& th, Str initials) {
 
 Avatar* Avatar::Src(Str url) {
     src = url;
+    source = {};
+    return this;
+}
+
+Avatar* Avatar::Src(ImageSource value) {
+    if (value.kind == ImageSourceKind::Resource) return Src(value.resource);
+    src = {};
+    source = value;
     return this;
 }
 
@@ -236,21 +244,22 @@ El* Avatar::IntoEl() {
     // The base is opaque (bg tokens.secondary) and the fallback tint sits on
     // top, so overlapping group avatars do not show through each other.
     gpui::Avatar* base = gpui::Avatar::New(cx)->Size(size)->Fallback(fb);
-    if (src.s && len(src) > 0) {
-        // AvatarImage::new(src).size_full().rounded_full(): the picture takes
-        // the whole of the base and the fallback is not drawn at all.
-        base->Image(
-            AvatarImage::New(cx)
-                ->W(innerSize)
-                ->H(innerSize)
-                ->Radius(r - inset)
-                ->Child(ImageEl(a, src)->W(innerSize)->H(innerSize)->Radius(
-                    r - inset)));
+    bool hasImage = source.kind != ImageSourceKind::Resource || len(src) > 0;
+    if (hasImage) {
+        ImageSource picture = source.kind == ImageSourceKind::Resource
+                                  ? ImageSource::FromResource(src)
+                                  : source;
+        // The layout is square; the cover fit clips the source at its center.
+        base->Image(AvatarImage::New(cx, picture)
+                        ->W(innerSize)
+                        ->H(innerSize)
+                        ->Aspect(1.f)
+                        ->Radius(r - inset)
+                        ->ObjectFitMode(ObjectFit::Cover));
     }
     El* el = base->IntoEl()->Radius(r)->Bg(th.tokens.secondary);
     Rgba bd = hasBorderC ? borderC
-                         : (named && !(src.s && len(src) > 0) ? identityBorder
-                                                              : th.border);
+                         : (named && !hasImage ? identityBorder : th.border);
     if (borderW > 0) {
         el->Pad(inset)->Border(borderW, bd);
     }

@@ -4785,32 +4785,30 @@ static bool ElIsMeasured(const El* e) {
 // `fallback` element.
 static void ResolveImageStyle(PaintCtx* ctx, El* e) {
     Size px = ImageNaturalSize(ctx, e);
+    Style& s = e->style;
     // The size is the measure's answer: the picture's own pixels, narrowed
     // to the wrap. Writing them here would freeze the unwrapped size, and
     // max-width would then clip the width without the height.
-    if (e->imageUnsized && e->style.width == kAuto &&
-        e->style.height == kAuto) {
-        if (px.w > 0 && px.h > 0) {
-            e->style.aspect = px.w / px.h;
-        }
+    if (e->imageUnsized && s.width == kAuto && s.height == kAuto) {
+        if (s.aspect <= 0 && px.w > 0 && px.h > 0) s.aspect = px.w / px.h;
         return;
     }
     if (px.w <= 0 || px.h <= 0) {
         return;
     }
-    Style& s = e->style;
-    s.aspect = px.w / px.h;
+    // The intrinsic ratio is a default. A caller can lay out a square
+    // viewport around a portrait source and cover it during paint.
+    if (s.aspect <= 0) s.aspect = px.w / px.h;
     // An absolute length is the only thing the other axis can be derived
     // from; kFill and the fractional widths are a share of a box that is not
     // settled yet.
     auto absolute = [](float v) { return v != kAuto && v != kFill && v >= 0; };
     if (s.width == kAuto) {
-        s.width = absolute(s.height) ? px.w * s.height / px.h : px.w;
+        s.width = absolute(s.height) ? s.height * s.aspect : px.w;
     }
     if (s.height == kAuto) {
-        s.height = (absolute(s.width) && s.widthFrac == 0)
-                       ? px.h * s.width / px.w
-                       : px.h;
+        s.height =
+            (absolute(s.width) && s.widthFrac == 0) ? s.width / s.aspect : px.h;
     }
 }
 

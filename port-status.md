@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6b808cef7265e459b5aea075a5956c93d1d8b817` (2026-12-07,
-input: Add opt-in undo grouping interval (#4380)).
-Input can cap the pause between compatible undo transactions. Zero separates transactions and the default keeps unlimited grouping.
+Processed through `e8cb41f29a86f78643fbbea79ac0872ed0bb7cb3` (2026-12-07,
+avatar: Crop a picture that is not square to fill the avatar (#4386)).
+Avatar sources use an actual square image viewport with centered cover cropping, including decoded images whose intrinsic aspect differs. Existing image-free Avatar content remains supported.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

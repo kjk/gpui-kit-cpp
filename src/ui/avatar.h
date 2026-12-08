@@ -38,12 +38,15 @@ struct Avatar {
     // is given — Rust does not fall back when a load fails either, since
     // `img()` simply draws nothing until the bytes land.
     Str src = {};
+    ImageSource source = {};
 
     static Avatar* New(Ctx* cx);
     // Avatar::name: the whole name, of which the fallback shows the initials
     // and off which its color is picked.
     Avatar* Name(Str s);
+    // A picture covers the avatar and crops from its center.
     Avatar* Src(Str url);
+    Avatar* Src(ImageSource value);
     Avatar* Initials(Str s);
     Avatar* Bg(Background c);
     Avatar* Size(float v);

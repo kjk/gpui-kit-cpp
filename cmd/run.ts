@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6b808cef7265e459b5aea075a5956c93d1d8b817",
+  sha: "e8cb41f29a86f78643fbbea79ac0872ed0bb7cb3",
   date: "2026-12-07",
-  subject: "input: Add opt-in undo grouping interval (#4380)",
+  subject: "avatar: Crop a picture that is not square to fill the avatar (#4386)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
