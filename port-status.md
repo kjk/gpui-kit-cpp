@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `aa1af8a8acd74f364726043e90417f0412c84026` (2026-11-28,
-chore: Bump notify to 9.0.0 (#4210)).
-Track Rust notify 9 for theme watching. The C++ registry uses the native directory-watch adapters.
+Processed through `1c59d661e04f95ffa6afa7f751675118689bec63` (2026-11-28,
+docs: Get to a running window first in Getting Started (#4211)).
+Review the English and Chinese website guides. The working example and settings recipe are substantively unchanged.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
