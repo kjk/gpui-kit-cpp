@@ -191,6 +191,60 @@ static void SidebarGroupShowsTheSuffixBesideAnEllipsizedLabel() {
     TestAppFree(app);
 }
 
+struct MenuLabelView {
+    Str label = StrL("A sidebar item name long enough to need an ellipsis");
+    bool showSuffix = true;
+    El* row = nullptr;
+    El* text = nullptr;
+    Bounds suffix = {};
+
+    static El* Render(MenuLabelView* self, Ctx* cx) {
+        auto* item = SidebarMenuItem::New(cx, self->label);
+        if (self->showSuffix) {
+            item->Suffix(Div(cx->a)->W(24)->H(16)->BoundsOut(&self->suffix));
+        }
+        El* el = item->IntoEl(StrL("menu-label"))->W(132);
+        self->row = el->first;
+        self->text = self->row->first->first->first;
+        return el;
+    }
+};
+
+// sidebar/menu.rs: constrain the text to the space left by the suffix and
+// keep the complete label available to assistive technology.
+static void SidebarMenuLabelsEllipsizeAtTheAvailableWidth() {
+    for (bool rtl : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        if (rtl) {
+            LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+        }
+        auto view = EntityNew<MenuLabelView>(app);
+        Window* win = TestWindowOpen(app, view, 300, 180, 1);
+        auto* self = view.Get(app);
+        for (Str label : {self->label, StrL("Short")}) {
+            self->label = label;
+            TestDraw(win);
+            El* text = self->text;
+            utassert(text->style.truncate && !text->style.wrap);
+            utassert(text->style.textAlign ==
+                     1 + (int)(rtl ? TextAlign::Right : TextAlign::Left));
+            utassertnear(self->suffix.w, 24.f);
+            utassertnear(text->w, 132.f - 16.f - 8.f - 24.f);
+            if (rtl) {
+                utassertnear(text->x, self->suffix.Right() + 8.f);
+            } else {
+                utassertnear(text->Bounds().Right(), self->suffix.x - 8.f);
+            }
+            utassert(StrEq(self->row->accessibility.label, label));
+        }
+        self->showSuffix = false;
+        TestDraw(win);
+        utassertnear(self->text->w, 132.f - 16.f);
+        TestAppFree(app);
+    }
+}
+
 // sidebar/group.rs the_group_label_names_its_menus.
 static void TheGroupLabelNamesItsMenus() {
     App* app = TestAppNew();
@@ -675,6 +729,7 @@ void TestSidebar() {
     SidebarItemAllowsGenericNestedContent();
     HeaderFooterAndMenuRetainTheirBuilderSurface();
     SidebarGroupShowsTheSuffixBesideAnEllipsizedLabel();
+    SidebarMenuLabelsEllipsizeAtTheAvailableWidth();
     TheGroupLabelNamesItsMenus();
     CollapsedTooltipRequiresAnIconAndContentScrolls();
     ItemsCarryTheirAccessibleNames();

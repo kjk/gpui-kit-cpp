@@ -423,14 +423,17 @@ El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
                       ->FlexRowDir(cx->app)
                       ->Flex1()
                       ->Gap(Rems(cx, 0.5f))
-                      ->JustifyBetween();
+                      ->JustifyBetween()
+                      ->ClipX();
         // refine_style(&self.label_style) on the label's own box. The text
         // takes the row's colour unless the refinement names one.
-        El* labelBox = Div(a)->FlexRowDir(cx->app)->Flex1();
+        El* labelBox = Div(a)->FlexCol()->Flex1()->MinW(0);
         StyleApplyFields(&labelBox->style, labelStyle, labelStyleSet);
         Rgba labelFg =
             (labelStyleSet & StyleFieldColor) ? labelStyle.color : fg;
-        mid->Child(labelBox->Child(TextEl(a, label)->Font(14)->Fg(labelFg)));
+        mid->Child(labelBox->Child(
+            TextEl(a, label)->W(kFill)->Truncate()->TextStart(cx->app)->Fg(
+                labelFg)));
         if (suffix) {
             mid->Child(suffix);
         }

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ea70a4a0bfbfca6704f1c426e47ec61e25eec587",
-  date: "2026-12-03",
-  subject: "text: Line up `InlineFlow` rows by `text_align` (#4340)",
+  sha: "5e6d0b7b68253659e6e290ae46a4d50d1624e075",
+  date: "2026-12-04",
+  subject: "sidebar: End a long menu item label with an ellipsis (#4343)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

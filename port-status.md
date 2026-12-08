@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ea70a4a0bfbfca6704f1c426e47ec61e25eec587` (2026-12-03,
-text: Line up `InlineFlow` rows by `text_align` (#4340)).
-A mixed rich-text flow aligns text, inline code and objects together on each visual row. Paint, hit testing and editor geometry use the shifted fragments. Overflow starts at the left edge.
+Processed through `5e6d0b7b68253659e6e290ae46a4d50d1624e075` (2026-12-04,
+sidebar: End a long menu item label with an ellipsis (#4343)).
+Sidebar menu labels ellipsize at the space available beside their suffix. The label starts on the appropriate edge in either direction and its accessible name stays complete.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
