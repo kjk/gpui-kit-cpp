@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `347922e77a77959c73ea39fc9d5d789dea2fa532` (2026-11-30,
-sidebar: Add keyboard navigation to SidebarMenu (#4235)).
-SidebarMenu has one Tab stop for keyboard row navigation, reveals the focused row, and reports it as the active descendant. Windows release passed 587,489 checks, release Story built and native keyboard navigation and activation were verified.
+Processed through `ae1551f29f254d98b385ee7555914473116b58c6` (2026-11-30,
+docs: Say that component tooltips need Root (#4245)).
+The upstream website documents the Root tooltip overlay. The C++ window owns the tooltip overlay it draws for themed components.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
