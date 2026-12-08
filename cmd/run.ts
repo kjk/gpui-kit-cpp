@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "94a7616413948f34cf3e8ccc491e49ee5097f034",
+  sha: "c74878ee5175dbcd2d64aab08e5ae22ad333f24a",
   date: "2026-12-08",
-  subject: "input: Make InputBase presentational by default when semantic_owner is set (#4432)",
+  subject: "popup: Add set_popups_beyond_window to keep popups in their window (#4417)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

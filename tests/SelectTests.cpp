@@ -893,8 +893,10 @@ struct ShortDropdownView {
     }
 };
 
-static void ShortDropdownFitsBesideItsTrigger(bool combobox) {
+static void ShortDropdownFitsBesideItsTrigger(bool combobox,
+                                              bool beyondWindow = true) {
     App* app = TestAppNew();
+    SetPopupsBeyondWindow(beyondWindow, app);
     component::Init(app);
     auto view = EntityNew<ShortDropdownView>(app);
     auto* host = view.Get(app);
@@ -952,6 +954,11 @@ static void AListWithoutRoomOnEitherSideIsShortenedBesideItsTrigger() {
 // combobox.rs a_list_without_room_on_either_side_is_shortened_beside_the_field.
 static void AListWithoutRoomOnEitherSideIsShortenedBesideTheField() {
     ShortDropdownFitsBesideItsTrigger(true);
+}
+
+// select.rs a_list_kept_in_its_window_is_shortened_to_the_window.
+static void AListKeptInItsWindowIsShortenedToTheWindow() {
+    ShortDropdownFitsBesideItsTrigger(false, false);
 }
 
 // A delegate's items are flattened for the open list. SearchableListSearch
@@ -1139,6 +1146,7 @@ static void ThePopupClipsItsRows() {
 void TestSelect() {
     SelectMenuKeepsItsOpeningSideAndHoldsHeightAbove();
     AListWithoutRoomOnEitherSideIsShortenedBesideItsTrigger();
+    AListKeptInItsWindowIsShortenedToTheWindow();
     AListWithoutRoomOnEitherSideIsShortenedBesideTheField();
     ADelegateSelectKeepsItsItemsAcrossFrames();
     TestSuite("select");

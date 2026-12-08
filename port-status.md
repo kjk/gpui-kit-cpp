@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `94a7616413948f34cf3e8ccc491e49ee5097f034` (2026-12-08,
-input: Make InputBase presentational by default when semantic_owner is set (#4432)).
-Base inputs with a semantic owner are presentational unless an explicit role was supplied. The themed input exposes its role and value through the owner.
+Processed through `c74878ee5175dbcd2d64aab08e5ae22ad333f24a` (2026-12-08,
+popup: Add set_popups_beyond_window to keep popups in their window (#4417)).
+The app can keep popups inside their window. The preference is shared by the default renderer and persists across subsequent popups.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

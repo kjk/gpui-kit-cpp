@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "94a7616413948f34cf3e8ccc491e49ee5097f034";
+const pinnedGpuiComponent = "c74878ee5175dbcd2d64aab08e5ae22ad333f24a";
 
 const baseModules = `
 accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -89,7 +89,13 @@ const declarationReviewReason =
   "public-declaration spelling review has unresolved items; each needs a C++ mapping or deliberate-collapse record";
 
 const baseOverrides: Record<string, string[]> = {
-  beyond_window: ["src/base/positioner.h", "src/base/positioner.cpp", "src/base/popup.cpp"],
+  beyond_window: [
+    "src/base/beyond_window.h",
+    "src/base/beyond_window.cpp",
+    "src/base/positioner.h",
+    "src/base/positioner.cpp",
+    "src/base/popup.cpp",
+  ],
   async_util: [],
   // The doc-hidden extension and its wrapper share El::AriaDisabled here.
   a11y_disabled: ["src/gpui/gpui.h", "src/gpui/gpui.cpp", "src/base/time_field.cpp"],
@@ -698,14 +704,14 @@ function declarationSourceText(targets: string[]): string {
 // hash and forces this ledger to be reviewed with the pin update.
 const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256: string }>> = {
   base: {
-    declaration: { count: 639, sha256: "e4f86c5e92701b36c00de7ab1be6c9d0d17caaf8470a3b9188483bfd40607d52" },
-    "pub-use": { count: 186, sha256: "99becf9c3052f83ec98f02f4d76ad9d58140fb0910e4a8495fa07004eb7e1353" },
-    test: { count: 1990, sha256: "e6277e1b8bd70ee00de7d7d9d30fef1aeab21afffd5b05785a057d89a68b7fca" },
+    declaration: { count: 641, sha256: "ecf9c204a1659b602a445d2424379946c632fdf812b5556a03d4ecaa832fc881" },
+    "pub-use": { count: 188, sha256: "a112d97d5c6566ea332ce98685db71d13ef4b35e9e47d0d6757e0ad3c4c4c974" },
+    test: { count: 1992, sha256: "427ab2b306626fc2570c1704c2b9f875fcd9b64e8d428ccca45d5921a9c92b2f" },
   },
   ui: {
     declaration: { count: 490, sha256: "b677cc0d8a5d0cec050f6478e8a5c97d37c8e075899941368a63bd8c980e5cfe" },
     "pub-use": { count: 176, sha256: "2cc9abe5a97cd65bf0055c450968827d7055c53f21637a950d12617ee0a86acb" },
-    test: { count: 1077, sha256: "89d75098dad98ff2c126385d84c94c2d11b3ee0d4889748d41dfdd2082980809" },
+    test: { count: 1078, sha256: "1675846b9a06e11b8f9fdec97befff63af4fe6c24fec7cd85cca35c5809abb6d" },
   },
 };
 

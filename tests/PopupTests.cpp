@@ -96,6 +96,62 @@ static void AClosedPopupAsksForNoFrameAndOpensAtOnce() {
     ArenaDelete(b);
 }
 
+// popup.rs popups_extend_beyond_their_window_unless_turned_off.
+static void PopupsExtendBeyondTheirWindowUnlessTurnedOff() {
+    App app;
+    App other;
+    utassert(PopupsBeyondWindow(&app));
+    SetPopupsBeyondWindow(false, &app);
+    utassert(!PopupsBeyondWindow(&app));
+    utassert(PopupsBeyondWindow(&other));
+    SetPopupsBeyondWindow(true, &app);
+    utassert(PopupsBeyondWindow(&app));
+    AppGlobalClear(&app);
+}
+
+struct PopupPreferenceWindow {
+    Bounds content;
+
+    static El* Render(PopupPreferenceWindow* self, Ctx* cx) {
+        return Div(cx->a)->SizeFull()->Child(
+            Popup::New(cx, StrL("popup"), Div(cx->a)->W(100)->H(100))
+                ->Content(Div(cx->a)->W(20)->H(80)->BoundsOut(&self->content))
+                ->IntoEl());
+    }
+};
+
+// popup.rs
+// a_popup_stays_in_its_window_when_the_application_turns_extending_off.
+static void APopupStaysInItsWindowWhenTheApplicationTurnsExtendingOff() {
+    App* app = TestAppNew();
+    SetPopupsBeyondWindow(false, app);
+    auto view = EntityNew<PopupPreferenceWindow>(app);
+    auto otherView = EntityNew<PopupPreferenceWindow>(app);
+    Window* win = TestWindowOpen(app, view, 300, 150);
+    Window* other = TestWindowOpen(app, otherView, 300, 150);
+    TestDraw(win);
+    TestDraw(other);
+    float clampedTop = 150.f - kPopupWindowMargin - 80.f;
+    utassertnear(view.Get(app)->content.y, clampedTop);
+
+    auto invalidations = win->invalidations;
+    auto otherInvalidations = other->invalidations;
+    SetPopupsBeyondWindow(false, app);
+    utassert(win->invalidations == invalidations);
+    utassert(other->invalidations == otherInvalidations);
+    SetPopupsBeyondWindow(true, app);
+    utassert(win->invalidations == invalidations + 1);
+    utassert(other->invalidations == otherInvalidations + 1);
+    TestDraw(win);
+    TestDraw(other);
+    // The preference changes independently of the current in-window host.
+    utassertnear(view.Get(app)->content.y, clampedTop);
+    SetPopupsBeyondWindow(false, app);
+    TestDraw(win);
+    utassertnear(view.Get(app)->content.y, clampedTop);
+    TestAppFree(app);
+}
+
 static void TriggerCaptureEnablesContentOnTheNextFrame() {
     App app;
     Window* win = new Window();
@@ -1424,6 +1480,8 @@ void TestPopup() {
     ArrowsPointTowardTheTriggerOnEveryResolvedSide();
     ArrowJoinCoversBothSidesOfTheSurfaceEdge();
     AClosedPopupAsksForNoFrameAndOpensAtOnce();
+    PopupsExtendBeyondTheirWindowUnlessTurnedOff();
+    APopupStaysInItsWindowWhenTheApplicationTurnsExtendingOff();
     TriggerCaptureEnablesContentOnTheNextFrame();
     PopoverOpenStateOwnsItsDeferredRegistration();
     ClosingAPopoverBlursWhenNothingWasFocused();
