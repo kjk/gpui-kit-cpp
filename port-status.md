@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d11f4c07c6ca452d5e1c5649a36466c2d06b6150` (2026-12-02,
-text: Prevent hanging_len from splitting inline element fragments (#4309)).
-Hanging punctuation stops at an inline code box, which wraps through its own shaper. The new fixture preserves both the code box and complete CJK text. Windows release passed 588,442 checks, release Story built and exact upstream text matched.
+Processed through `79d4a33ea06085bae3862a3c3e991b98c5206ee7` (2026-12-02,
+slider: Center the thumb at any rem size (#4315)).
+C++ slider geometry already centers the thumb at variable rem sizes. The headless regression covers fixed-width LTR, fill-width RTL and vertical tracks at 16 and 24 DIP per rem. Windows release passed 588,522 checks, release Story built and Slider story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

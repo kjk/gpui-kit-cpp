@@ -239,6 +239,71 @@ static void ADroppedThumbStandsAtItsValue() {
     utassertnear(s.pctHi, 0.5f);
 }
 
+// component/slider.rs centers a 1rem thumb on the 0.375rem rail.
+static void SliderThumbsStayCenteredAtDifferentRemSizes() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.headless = true;
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    SliderState state = SliderStateNew(0, 100, SliderRange(25, 100), 1);
+    struct Case {
+        Axis axis;
+        float length;
+        LayoutDirection direction;
+    };
+    const Case cases[] = {
+        {Axis::Horizontal, 120, LayoutDirection::Ltr},
+        {Axis::Horizontal, kFill, LayoutDirection::Rtl},
+        {Axis::Vertical, 120, LayoutDirection::Ltr},
+    };
+    for (float rem : {16.f, 24.f}) {
+        WindowSetRemSize(win, rem);
+        for (const Case& test : cases) {
+            LayoutDirectionSetGlobal(&app, test.direction);
+            El* slider = component::Slider::New(&cx, StrL("centered"), &state)
+                             ->WithAxis(test.axis)
+                             ->W(test.length)
+                             ->IntoEl();
+            El* root = Div(a)->Child(slider);
+            LayoutEl(&win->paint, root, 0, 0, 180, 180, 14, {});
+            El* track = slider->first;
+            El* rail = track->first;
+            bool vertical = test.axis == Axis::Vertical;
+            utassertnear(vertical ? rail->w : rail->h, 0.375f * rem);
+            El* thumb = rail->next->next;
+            for (float value : {0.25f, 1.f}) {
+                utassert(thumb);
+                if (!thumb) break;
+                utassertnear(thumb->w, rem);
+                utassertnear(thumb->h, rem);
+                Point center = {thumb->x + thumb->w * 0.5f,
+                                thumb->y + thumb->h * 0.5f};
+                Point expected = {rail->x + rail->w * 0.5f,
+                                  rail->y + rail->h * 0.5f};
+                if (vertical) {
+                    expected.y = track->y + track->h * (1.f - value);
+                } else {
+                    float at = test.direction == LayoutDirection::Rtl
+                                   ? 1.f - value
+                                   : value;
+                    expected.x = track->x + track->w * at;
+                }
+                utassertnear(center.x, expected.x);
+                utassertnear(center.y, expected.y);
+                thumb = thumb->next;
+            }
+        }
+    }
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+}
+
 // a_zero_step_drags_continuously. 0, negative, NaN and infinity stay at 30.
 static void AZeroStepDragsContinuously() {
     float steps[4] = {0.f, -5.f, NAN, INFINITY};
@@ -800,6 +865,7 @@ void TestSlider() {
     DraggingSnapsFromMin();
     ADragSnapsToStepsCountedFromMin();
     ADroppedThumbStandsAtItsValue();
+    SliderThumbsStayCenteredAtDifferentRemSizes();
     AZeroStepDragsContinuously();
     ValueSnapsToTheStep();
     RangeEndsKeepTheirOrder();
