@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "26f923893d6297ce09b53d8b6f1eff8b1ed42920",
-  date: "2026-11-29",
-  subject: "editor: Add ShowHover action to open the hover popover at the caret (#4218)",
+  sha: "b65991d73f2ed90dea2072d1a2ee15f464c61a6c",
+  date: "2026-11-30",
+  subject: "dock: Accept a dropped tab on the empty part of a tab strip (#4214)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

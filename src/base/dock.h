@@ -332,7 +332,7 @@ struct DockNode {
     // Where the node was last painted. The drop zone under the pointer can
     // only be worked out against boxes, and the boxes are last frame's.
     Bounds bounds = {};
-    Bounds titleDropBounds = {};
+    Bounds tabBarMergeBounds = {};
     // The tab bar's own scroll, for a row of tabs wider than the bar, and the
     // tab it has been asked to bring into view — Rust's `tab_bar_scroll_handle`
     // and `pending_scroll_to_ix`. The two boxes are last frame's, which is
@@ -569,9 +569,10 @@ int DockNewSplit(DockState* s, Axis axis);
 // Add a panel to a tab group, or a child to a split. A child's size is its
 // extent along the split's axis.
 void DockTabsAdd(DockState* s, int node, int panelIx);
-// insert_panel_at: the same, at a place in the row rather than at the end,
-// and the inserted panel becomes the active one.
-void DockTabsInsert(DockState* s, int node, int panelIx, int at);
+// insert_panel_at: insert at the given slot, or append for a negative slot.
+// A background insertion keeps the displayed tab.
+void DockTabsInsert(DockState* s, int node, int panelIx, int at,
+                    bool activate = true);
 void DockSplitAdd(DockState* s, int node, int childNode, float size);
 // The active tab of a group.
 void DockSetActive(DockState* s, Ctx* cx, int node, int ix);
@@ -591,12 +592,12 @@ void DockClosePanel(DockState* s, Ctx* cx, int node, int ix);
 // a tab of the group the panel is already in is a reorder, which is the one
 // case a same-group drop is not a no-op.
 void DockMovePanel(DockState* s, Ctx* cx, int panelIx, int to, DockDrop drop,
-                   int atIx = -1);
+                   int atIx = -1, bool activate = true);
 // The tree half of those two, with no window to notify: the listeners call
 // these and then emit, and a test drives them on their own.
 bool DockClosePanelAt(DockState* s, int node, int ix);
 bool DockMovePanelTo(DockState* s, int panelIx, int to, DockDrop drop,
-                     int atIx = -1);
+                     int atIx = -1, bool activate = true);
 // ScrollHandle::scroll_to_item: the sideways offset that brings `tab` inside
 // `strip`, from where the strip is scrolled now. A tab already inside asks for
 // nothing; one off either end is brought just inside that edge.

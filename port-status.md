@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `26f923893d6297ce09b53d8b6f1eff8b1ed42920` (2026-11-29,
-editor: Add ShowHover action to open the hover popover at the caret (#4218)).
-Open the editor hover at the caret through the focused ShowHover action. Deduplicate requests and discard a response invalidated by edits, caret movement or focus changes.
+Processed through `b65991d73f2ed90dea2072d1a2ee15f464c61a6c` (2026-11-30,
+dock: Accept a dropped tab on the empty part of a tab strip (#4214)).
+Dock tab strips now accept drops on their empty tail without activating the arriving panel, preserve focus, and keep the hit area clipped to the scroll viewport in both directions. Windows release passed 587,060 checks, release Story built, and Dock and Tab story parity matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

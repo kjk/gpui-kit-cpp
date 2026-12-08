@@ -269,7 +269,8 @@ void DockTabsAdd(DockState* s, int node, int panelIx) {
     VecAppend(n.panel, panelIx);
 }
 
-void DockTabsInsert(DockState* s, int node, int panelIx, int at) {
+void DockTabsInsert(DockState* s, int node, int panelIx, int at,
+                    bool activate) {
     if (node < 0 || node >= len(s->nodes) || panelIx < 0) {
         return;
     }
@@ -281,10 +282,15 @@ void DockTabsInsert(DockState* s, int node, int panelIx, int at) {
         at = len(n.panel);
     }
     VecInsertAt(n.panel, at, panelIx);
-    // insert_panel_at ends with set_active_ix(ix): what was dropped is what
-    // the group shows.
-    n.activeIx = at;
-    n.pendingScrollIx = at;
+    if (activate) {
+        n.activeIx = at;
+        n.pendingScrollIx = at;
+    } else {
+        if (at <= n.activeIx && len(n.panel) > 1) {
+            n.activeIx = std::min(n.activeIx + 1, len(n.panel) - 1);
+        }
+        if (n.pendingScrollIx >= 0) n.pendingScrollIx = n.activeIx;
+    }
 }
 
 void DockSplitAdd(DockState* s, int node, int childNode, float size) {
@@ -781,8 +787,8 @@ void DockClosePanel(DockState* s, Ctx* cx, int node, int ix) {
     VecReset(candidates);
 }
 
-bool DockMovePanelTo(DockState* s, int panelIx, int to, DockDrop drop,
-                     int atIx) {
+bool DockMovePanelTo(DockState* s, int panelIx, int to, DockDrop drop, int atIx,
+                     bool activate) {
     if (s->locked || to < 0 || to >= len(s->nodes) || !s->nodes[to].used) {
         return false;
     }
@@ -812,15 +818,26 @@ bool DockMovePanelTo(DockState* s, int panelIx, int to, DockDrop drop,
     if (at < 0) {
         return false;
     }
+    int sourceActive = s->nodes[from].activeIx;
     DockDetach(s, from, at);
 
     if (drop == DockDrop::Center) {
-        if (atIx >= 0) {
+        if (!activate) {
+            // Detaching before the active tab shifts its index. For a
+            // reorder, allow insertion to repair the index before clamping.
+            DockNode& source = s->nodes[from];
+            int active = sourceActive - (at < sourceActive);
+            source.activeIx =
+                from == to
+                    ? active
+                    : std::min(active, std::max(len(source.panel) - 1, 0));
+        }
+        if (atIx >= 0 || !activate) {
             // Rust inserts at the index the drop named, worked out before the
             // panel was detached — so dragging a tab rightwards inside its own
             // group lands it one place short of where it was let go, and this
             // does the same.
-            DockTabsInsert(s, to, panelIx, atIx);
+            DockTabsInsert(s, to, panelIx, atIx, activate);
         } else {
             DockTabsAdd(s, to, panelIx);
             s->nodes[to].activeIx = len(s->nodes[to].panel) - 1;
@@ -893,8 +910,8 @@ bool DockMovePanelTo(DockState* s, int panelIx, int to, DockDrop drop,
 }
 
 void DockMovePanel(DockState* s, Ctx* cx, int panelIx, int to, DockDrop drop,
-                   int atIx) {
-    if (DockMovePanelTo(s, panelIx, to, drop, atIx)) {
+                   int atIx, bool activate) {
+    if (DockMovePanelTo(s, panelIx, to, drop, atIx, activate)) {
         int group = DockNodeOfPanel(s, panelIx);
         if (panelIx >= 0 && panelIx < len(s->panels) &&
             s->panels[panelIx].onAddedTo) {
@@ -1434,9 +1451,9 @@ void DockState::OnTabDragMove(DockState* self, Ctx* cx,
         }
         Point pointer = {ev->event.x, ev->event.y};
         if (n.bounds.Contains(pointer)) {
-            // The one-panel title row highlights itself and merges a drop.
-            // Only the content uses the split placeholder.
-            if (!n.titleDropBounds.Contains(pointer)) found = i;
+            // The title row and the empty strip have their own merge
+            // highlight. Keep the split placeholder off those targets.
+            if (!n.tabBarMergeBounds.Contains(pointer)) found = i;
             break;
         }
     }
@@ -1530,7 +1547,7 @@ void DockState::OnDropTabBar(DockState* self, Ctx* cx, const DropEvent* ev,
     if (DockNodeOfPanel(self, ev->drag.ix) == to) {
         at = len(self->nodes[to].panel) - 1;
     }
-    DockMovePanel(self, cx, ev->drag.ix, to, DockDrop::Center, at);
+    DockMovePanel(self, cx, ev->drag.ix, to, DockDrop::Center, at, false);
 }
 
 void DockState::OnMenuItem(DockState* self, Ctx* cx, const ClickEvent*,

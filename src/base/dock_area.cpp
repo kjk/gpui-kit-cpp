@@ -214,12 +214,20 @@ El* DockBindTab(const DockTabGroup* g, int ix, El* tab) {
     return tab;
 }
 
+static void RecordDockBarDropBounds(PaintCtx* paint, El* el, void* dst) {
+    Bounds bounds = el->Bounds();
+    *(Bounds*)dst =
+        paint->hasHitMask ? BoundsIntersect(bounds, paint->hitMask) : bounds;
+}
+
 El* DockBindTabRest(const DockTabGroup* g, El* rest) {
     DockState* s = GroupState(g);
     if (!s || !rest || g->collapsed || !DockNodeDroppable(s, g->node)) {
         return rest;
     }
     BindId(rest, DockElId(g->cx, "tabrest", g->node, 0));
+    rest->customPaint = &RecordDockBarDropBounds;
+    rest->customUser = &s->nodes[g->node].tabBarMergeBounds;
     rest->OnDrop(kDockPanelDrag, ListenTo(g->state, &DockState::OnDropTabBar,
                                           (int64_t)g->node));
     return rest;
@@ -303,9 +311,10 @@ El* DockBindTitleDrop(const DockTabGroup* g, El* row) {
     row->Id(id);
     if (DockGroupDroppable(g)) {
         BindId(row, id);
-        row->BoundsOut(&s->nodes[g->node].titleDropBounds)
-            ->OnDrop(kDockPanelDrag,
-                     ListenTo(g->state, &DockState::OnDropTitle, g->node));
+        row->customPaint = &RecordDockBarDropBounds;
+        row->customUser = &s->nodes[g->node].tabBarMergeBounds;
+        row->OnDrop(kDockPanelDrag,
+                    ListenTo(g->state, &DockState::OnDropTitle, g->node));
     }
     return row;
 }
@@ -495,7 +504,7 @@ El* RenderTabs(const AreaCtx& ac, int node) {
     box->OnDrop(kDockPanelDrag,
                 ListenTo(ac.state, &DockState::OnDropPanel, (int64_t)node));
 
-    n.titleDropBounds = {};
+    n.tabBarMergeBounds = {};
     if (ac.r->tabBar) {
         if (El* bar = ac.r->tabBar(cx, ac.r->data, &g)) {
             box->Child(bar->Shrink0());

@@ -423,16 +423,26 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
     }
     // TabBar::track_scroll: a row of tabs wider than the bar scrolls sideways
     // rather than being squeezed, and the wheel over it moves it.
+    bool rtl = LayoutIsRtl(cx->app);
     El* strip = DockBindTabStrip(g, Div(a)
-                                        ->FlexRowDir(cx->app)
+                                        ->FlexRow()
                                         ->ItemsCenter()
                                         ->Flex1()
                                         ->H(kFill)
                                         ->MinW(0)
                                         ->ClipX()
                                         ->HideScrollbar());
+    // ScrollX uses a physical left origin in both directions. Keep the
+    // empty space at the logical end, and record tab boxes left to right.
+    El* rest =
+        DockBindTabRest(g, Div(a)->Flex1()->H(kFill)->MinW(Rems(cx, 4.f)));
+    if (DockGroupDroppable(g)) {
+        rest->DragOver(kDockPanelDrag, StateStyle().Bg(th.tokens.dropTarget));
+    }
+    if (rtl) strip->Child(rest);
     int count = DockGroupCount(g);
-    for (int i = 0; i < count; i++) {
+    for (int order = 0; order < count; order++) {
+        int i = rtl ? count - 1 - order : order;
         const DockPanelDef* def = DockGroupPanel(g, i);
         // A hidden panel has no tab at all.
         if (!def->visible) {
@@ -506,14 +516,7 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
         }
         strip->Child(tab);
     }
-    // last_empty_space: the run of bar past the last tab, which takes a drop
-    // as "put it at the end" and lights up while a panel is over it.
-    El* rest =
-        DockBindTabRest(g, Div(a)->Flex1()->H(kFill)->MinW(Rems(cx, 4.f)));
-    if (DockGroupDroppable(g)) {
-        rest->DragOver(kDockPanelDrag, StateStyle().Bg(th.tokens.dropTarget));
-    }
-    strip->Child(rest);
+    if (!rtl) strip->Child(rest);
     bar->Child(strip);
     // `.when(!self.collapsed, |this| this.suffix(..))`: the active panel's own
     // bar content, then the group's tools, then the right dock's toggle.

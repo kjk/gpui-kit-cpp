@@ -1127,7 +1127,13 @@ El* TabBar::IntoEl() {
     // Keep the physical strip left-to-right so ScrollX uses the same origin.
     // The paint callbacks already record bounds by logical tab index.
     if (rtl && hasEnd && lastEmptySpace) {
-        strip->Child(Div(a)->Shrink0()->MlAuto()->Child(lastEmptySpace));
+        // The auto margin pushes the tabs to the right while keeping the
+        // empty space at the height of the strip.
+        El* space =
+            Div(a)->FlexRow()->Shrink0()->MlAuto()->Child(lastEmptySpace);
+        space->style.alignSelf = FlexAlign::Stretch;
+        space->style.hasAlignSelf = true;
+        strip->Child(space);
     }
     for (int order = 0; order < len(items); ++order) {
         int i = rtl ? len(items) - 1 - order : order;

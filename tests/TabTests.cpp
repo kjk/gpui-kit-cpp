@@ -313,6 +313,45 @@ static void TabBarRetainsStyleSpacingScrollAndUnboundedChildren() {
     EntityDropAll(&app);
 }
 
+static void TabBarEmptySpaceKeepsTheStripHeight() {
+    for (bool rtl : {false, true}) {
+        App app;
+        if (rtl) LayoutDirectionSetGlobal(&app, LayoutDirection::Rtl);
+        Window win;
+        win.app = &app;
+        win.paint.app = &app;
+        Arena* a = ArenaNew();
+        Ctx cx = {&app, &win, a, {}};
+        El* empty = Div(a)->Flex1()->H(kFill)->MinW(64);
+        El* root = TabBar::New(&cx, StrL("empty-space"))
+                       ->W(300)
+                       ->Tab(StrL("One"))
+                       ->Tab(StrL("Two"))
+                       ->Suffix(Div(a)->W(24)->H(24))
+                       ->LastEmptySpace(empty)
+                       ->IntoEl();
+        const RuntimeStyle& theme = RuntimeStyleNow(&app);
+        LayoutEl(&win.paint, root, 0, 0, 300, 40, theme.fontSize,
+                 theme.foreground);
+        El* strip = FindNamedTab(root, "tabs-inner");
+        El* lastTab = FindNamedTab(root, "1");
+        utassert(strip && lastTab);
+        utassertnear(empty->h, strip->h);
+        if (rtl) {
+            utassertnear(empty->x + empty->w, lastTab->x);
+        } else {
+            utassert(empty->w > 64);
+            utassertnear(empty->x + empty->w, strip->x + strip->w);
+        }
+
+        WindowMotionFree(&win);
+        WindowKeyedFree(&win);
+        ArenaDelete(a);
+        EntityDropAll(&app);
+        AppGlobalClear(&app);
+    }
+}
+
 static void SegmentedShadowFitsInsideExpandedClips() {
     App app;
     ThemeSet(&app, ThemeMode::Light);
@@ -1119,6 +1158,7 @@ void TestTab() {
     SourceNamedTabAndTabBarKeepContentAndCallbackRules();
     TabBarRetainsStyleSpacingScrollAndUnboundedChildren();
     SegmentedShadowFitsInsideExpandedClips();
+    TabBarEmptySpaceKeepsTheStripHeight();
     FlexTabsGrowForEveryVariant();
     IconOnlyTabsKeepTheirWidth();
     FolderTabPaintsItsShapeAndTheNextSeparator();

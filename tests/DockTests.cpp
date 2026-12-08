@@ -1371,6 +1371,99 @@ static void ATabDroppedOnAOnePanelTitleRowJoinsThatGroup() {
     TestAppFree(app);
 }
 
+// crates/component/src/dock/tab_panel.rs:
+// a_tab_dropped_on_the_empty_part_of_a_tab_strip_joins_that_group.
+static void ATabDroppedOnTheEmptyPartOfATabStripJoinsThatGroup() {
+    for (bool rtl : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        if (rtl) LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+        auto view = EntityNew<CollapsedDockView>(app);
+        auto state = EntityNewState<DockState>(app);
+        view.Get(app)->state = state;
+        DockState* dock = state.Get(app);
+        int left = 0, right = 0;
+        Seed(dock, &left, &right);
+
+        FocusHandle focus = FocusHandleNew(app);
+        dock->panels[1].focus = focus;
+        dock->panels[1]
+            .render = [](Ctx* cx, void*) { return Div(cx->a)->SizeFull(); };
+        dock->nodes[left].activeIx = 1;
+        if (rtl) {
+            // The reversed tabs still overflow in the positive scroll
+            // direction. The empty space enters and leaves the same clip.
+            Str longTab =
+                StrL("A long tab title that keeps the Dock strip scrollable");
+            dock->panels[0].title = longTab;
+            dock->panels[1].title = longTab;
+        }
+
+        Window* win = TestWindowOpen(app, view, 800, 600, 1);
+        TestRunUntilParked(app);
+        TestDraw(win);
+        FocusHandleFocus(win, focus);
+        utassert(DockNodeOfPanel(dock, 0) != DockNodeOfPanel(dock, 2));
+        Bounds strip = dock->tabGeom[left].strip;
+        Point from = {440, 15};
+        Point to = {300, 15};
+        if (rtl) {
+            utassert(dock->tabGeom[left].contentW > strip.w);
+            from.x = dock->nodes[right].bounds.CenterX();
+            to.x = strip.x + 20;
+        }
+        const HitRect* rest =
+            HitTestDrop(&win->paint, to.x, to.y, kDockPanelDrag);
+        utassert(rest && rest->id != 0);
+        int restId = rest->id;
+        utassertnear(rest->bounds.y, strip.y);
+        utassertnear(rest->bounds.h, strip.h);
+        if (rtl) {
+            TestSimulateScrollWheel(win, to, {-10000, 0});
+            TestDraw(win);
+            utassert(dock->tabGeom[left].scrollX > 0);
+            utassert(dock->nodes[left].tabBarMergeBounds.w == 0.f);
+            const HitRect* overTab =
+                HitTestDrop(&win->paint, to.x, to.y, kDockPanelDrag);
+            utassert(overTab && overTab->id != restId);
+            TestSimulateScrollWheel(win, to, {10000, 0});
+            TestDraw(win);
+            utassertnear(dock->tabGeom[left].scrollX, 0.f);
+        }
+
+        if (!rtl) {
+            // Reorder while the group is still in the split. Dropping the
+            // last panel from the neighbor will turn it into the root group.
+            Bounds firstTab = dock->tabGeom[left].tabs[0];
+            Point first = {firstTab.CenterX(), firstTab.CenterY()};
+            TestSimulateMouseDown(win, first);
+            TestSimulateMouseMove(win, to, true);
+            utassert(win->dragOverId == restId && dock->dropNode == -1);
+            TestSimulateMouseUp(win, to);
+            TestRunUntilParked(app);
+            const DockNode& reordered = dock->nodes[left];
+            utassert(reordered.panel[1] == 0 &&
+                     reordered.panel[reordered.activeIx] == 1);
+            FocusHandleFocus(win, focus);
+        }
+
+        TestSimulateMouseDown(win, from);
+        TestSimulateMouseMove(win, {from.x - 20, from.y}, true);
+        TestSimulateMouseMove(win, to, true);
+        utassert(win->dragOverId == restId);
+        TestSimulateMouseUp(win, to);
+        TestRunUntilParked(app);
+
+        utassert(DockNodeOfPanel(dock, 2) == left);
+        const DockNode& merged = dock->nodes[left];
+        utassert(len(merged.panel) == 3 && merged.panel[2] == 2);
+        utassert(merged.panel[merged.activeIx] == 1);
+        utassert(FocusHandleIsFocused(win, focus));
+
+        TestAppFree(app);
+    }
+}
+
 // dock.rs: a_closed_bottom_dock_takes_no_space_without_its_tab_bar.
 static void AClosedBottomDockTakesNoSpaceWithoutItsTabBar() {
     App* app = TestAppNew();
@@ -1692,6 +1785,7 @@ void TestDock() {
     DraggingTheBottomHandleBelowTheMinimumSnapsToTheNearerEnd();
     AClosedBottomDockTakesNoSpaceWithoutItsTabBar();
     ATabDroppedOnAOnePanelTitleRowJoinsThatGroup();
+    ATabDroppedOnTheEmptyPartOfATabStripJoinsThatGroup();
     DraggingTheLeftHandleResizesOnlyTheLeftDock();
     SelectingAPanelByIdentityDoesNotMoveIt();
     TheFiveDropZones();
