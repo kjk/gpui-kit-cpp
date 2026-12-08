@@ -903,6 +903,68 @@ static void ADisabledControlMarksItsNodeDisabled() {
     FreeAccessibilityFrame(&f);
 }
 
+struct DisabledBreadcrumbView {
+    bool clickable = false;
+    int clicks = 0;
+    Rgba colors[2] = {};
+
+    static void OnClick(DisabledBreadcrumbView* self, Ctx*, const ClickEvent*) {
+        self->clicks++;
+    }
+
+    static El* Render(DisabledBreadcrumbView* self, Ctx* cx) {
+        El* root = Div(cx->a)->FlexCol();
+        for (bool disabled : {false, true}) {
+            auto* item = component::BreadcrumbItem::New(cx, StrL("Crumb"))
+                             ->Disabled(disabled);
+            if (self->clickable) item->OnClick(Listen(cx, &OnClick));
+            El* trail = component::Breadcrumb::New(cx)->Child(item)->IntoEl();
+            self->colors[disabled] = trail->first->first->style.color;
+            root->Child(trail);
+        }
+        return root;
+    }
+};
+
+// breadcrumb.rs a_disabled_breadcrumb_item_marks_its_node_disabled.
+static void ADisabledBreadcrumbItemMarksItsNodeDisabled() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<DisabledBreadcrumbView>(app);
+    auto* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 400, 300, 1);
+    const auto& nodes = win->accessibility;
+    const auto* enabled = RoleNode(nodes, AccessibilityRole::ListItem, 0);
+    const auto* disabled = RoleNode(nodes, AccessibilityRole::ListItem, 1);
+    utassert(enabled && StrEq(enabled->info.label, StrL("Crumb")) &&
+             !enabled->info.disabled);
+    utassert(disabled && StrEq(disabled->info.label, StrL("Crumb")) &&
+             disabled->info.disabled);
+    utassert(!RoleNode(nodes, AccessibilityRole::ListItem, 2));
+    utassert(RgbaEq(self->colors[0], ThemeNow(app).foreground));
+    utassert(RgbaEq(self->colors[1], ThemeNow(app).mutedFg));
+
+    self->clickable = true;
+    TestDraw(win);
+    enabled = RoleNode(nodes, AccessibilityRole::Link);
+    disabled = RoleNode(nodes, AccessibilityRole::ListItem);
+    utassert(enabled && !enabled->info.disabled &&
+             (enabled->actions & AccessibilityActionDefault));
+    utassert(disabled && disabled->info.disabled &&
+             !(disabled->actions & AccessibilityActionDefault));
+    if (enabled && disabled) {
+        Bounds enabledBounds = enabled->bounds;
+        Bounds disabledBounds = disabled->bounds;
+        TestSimulateClick(win,
+                          {disabledBounds.CenterX(), disabledBounds.CenterY()});
+        utassert(self->clicks == 0);
+        TestSimulateClick(win,
+                          {enabledBounds.CenterX(), enabledBounds.CenterY()});
+        utassert(self->clicks == 1);
+    }
+    TestAppFree(app);
+}
+
 static void BaseControlsProjectTheirControlledState() {
     AccessibilityFrame f = NewAccessibilityFrame();
     El* root = Div(f.arena)
@@ -1941,6 +2003,7 @@ void TestAccessibility() {
     ExplicitOnlyNamesReachTheAnnouncedControl();
     ExplicitAriaFieldsSurviveCollection();
     ADisabledControlMarksItsNodeDisabled();
+    ADisabledBreadcrumbItemMarksItsNodeDisabled();
     BaseControlsProjectTheirControlledState();
     TablesKeepCountsAndOneBasedIndices();
     SliderActionsUseTheSlidersOwnStep();
