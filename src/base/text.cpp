@@ -3937,7 +3937,7 @@ static float FontLen(const Ctx* cx, float v) {
 }
 
 // inline_flow.rs: a landscape in a crossed-out frame, in the flow's ink.
-static void PaintBrokenInlineImageIcon(PaintCtx* ctx, El* icon, void*) {
+static void PaintBrokenImageIcon(PaintCtx* ctx, El* icon, void*) {
     float side = std::min(icon->w, icon->h);
     float inset = side * 0.125f;
     float inner = side - 2 * inset;
@@ -3975,8 +3975,7 @@ static void PaintBrokenInlineImageIcon(PaintCtx* ctx, El* icon, void*) {
 // PrepareEl mounts the fallback only after the load fails. Size the image
 // with its resolved typography before the tree enters layout, including when
 // the table uses the same element to measure intrinsic column widths.
-static void PrepareBrokenInlineImage(PaintCtx* ctx, El* fallback, Rgba,
-                                     void* user) {
+static void PrepareBrokenImage(PaintCtx* ctx, El* fallback, Rgba, void* user) {
     auto* image = static_cast<El*>(user);
     float font = image->laidFont;
     float icon = std::max(1.f, font);
@@ -3987,7 +3986,7 @@ static void PrepareBrokenInlineImage(PaintCtx* ctx, El* fallback, Rgba,
     float height = image->style.height;
     fallback->first->W(icon)->H(icon);
     fallback->Gap(gap);
-    if (image->imageUnsized) {
+    if (image->imageUnsized || (width == kAuto && height == kAuto)) {
         width = icon;
         if (len(image->text)) {
             width += gap + MeasureText(ctx, image->text, font, 0, false,
@@ -4018,21 +4017,19 @@ static El* InlineImageElement(TextView* view, const MdRun* r, float font,
     if (!inFlow || color.a) {
         e->Fg(color);
     }
-    if (inFlow) {
-        Arena* a = view->a;
-        El* fallback =
-            Div(a)->FlexRow()->ItemsCenter()->SizeFull()->ClipX()->ClipY();
-        fallback->Child(CanvasEl(a, &PaintBrokenInlineImageIcon, nullptr)
-                            ->Shrink0());
-        if (len(r->text)) {
-            fallback->Child(TextEl(a, r->text)->Shrink0());
-        }
-        ApplyWeight(fallback, weight);
-        fallback->lifecycle = ArenaNew<ElLifecycle>(a);
-        fallback->lifecycle->prepareStyle = &PrepareBrokenInlineImage;
-        fallback->lifecycle->user = e;
-        e->WithFallback(fallback);
+    Arena* a = view->a;
+    El* fallback =
+        Div(a)->FlexRow()->ItemsCenter()->SizeFull()->ClipX()->ClipY();
+    fallback->Child(CanvasEl(a, &PaintBrokenImageIcon, nullptr)->Shrink0());
+    if (len(r->text)) {
+        fallback->Child(TextEl(a, r->text)->Shrink0());
     }
+    ApplyWeight(fallback, weight);
+    fallback->lifecycle = ArenaNew<ElLifecycle>(a);
+    fallback->lifecycle->prepareStyle = &PrepareBrokenImage;
+    fallback->lifecycle->user = e;
+    e->WithFallback(fallback);
+
     float w = r->imgW;
     float h = r->imgH;
     // inline_flow.rs image_size: a picture in a run of words that names

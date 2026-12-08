@@ -5189,14 +5189,6 @@ static void FailedInlineImagesHaveTheExpectedFallbackGeometry() {
         }
     }
 
-    auto state = TextViewState::Markdown(&host.app, StrL("![alone](failure)"));
-    El* view = TextView::New(&host.cx, state)
-                   ->ImageSource(InlineTestImageSource, &status)
-                   ->IntoEl();
-    LayoutEl(&host.win->paint, view, 0, 0, 400, 400, font, Rgba{});
-    El* image = FindImageEl(view);
-    utassert(image && !image->imageReplacement);
-
     // a_flow_draws_a_broken_image_with_its_alt_text: intrinsic table
     // measurement and the rendered image consume the same fallback width.
     auto table = TextViewState::Html(
@@ -5219,6 +5211,96 @@ static void FailedInlineImagesHaveTheExpectedFallbackGeometry() {
         utassertnear(cell->style.maxW, ceilf(24 + surrounding + tableImage->w));
     }
 
+    InlineImageClose(&host);
+}
+
+// node.rs image_only_paragraph_that_fails_to_load_shows_its_alt_text.
+static void FailedImageOnlyParagraphShowsItsAltText() {
+    InlineImageHost host;
+    if (!InlineImageOpen(&host)) {
+        InlineImageClose(&host);
+        utassert(false);
+        return;
+    }
+    const Str alt = StrL("The build graph");
+    const Str markdown = StrL("![The build graph](missing.png)");
+    constexpr float font = 10;
+    constexpr float lineHeight = 2;
+    float expected =
+        ceilf(font * 1.25f + MeasureText(&host.win->paint, alt, font, 0).w);
+    auto status = ImageLoadState::Loading;
+    auto draw = [&](Entity<TextViewState> state, float availableWidth = 300.f) {
+        El* view = TextView::New(&host.cx, state)
+                       ->Font(font)
+                       ->Selectable()
+                       ->ImageSource(InlineTestImageSource, &status)
+                       ->IntoEl();
+        El* root = Div(host.a)->LineHeight(lineHeight)->Child(view);
+        LayoutEl(&host.win->paint, root, 0, 0, availableWidth, 400, font, {});
+        return FindImageEl(view);
+    };
+    auto state = TextViewState::Markdown(&host.app, markdown);
+    El* image = draw(state);
+    utassert(image && image->imageLoadState == ImageLoadState::Loading &&
+             !image->imageReplacement && !image->imageUnsized);
+
+    status = ImageLoadState::Failed;
+    image = draw(state);
+    utassert(image && image->imageLoadState == ImageLoadState::Failed &&
+             !image->imageUnsized && image->imageReplacement);
+    if (image && image->imageReplacement) {
+        El* fallback = image->imageReplacement;
+        utassertnear(image->w, expected);
+        utassertnear(image->h, font * lineHeight);
+        utassert(fallback->first->kind == ElKind::Canvas);
+        utassertnear(fallback->first->w, font);
+        utassertnear(fallback->last->x - fallback->first->Bounds().Right(),
+                     font * 0.25f);
+        utassert(StrEq(fallback->last->text, alt));
+        utassert(image->selectable && image->selSrc &&
+                 StrEq(image->selSrc->pre, markdown));
+        utassert(!fallback->last->selectable);
+    }
+
+    El* narrow = draw(state, 40);
+    utassert(narrow && narrow->imageReplacement);
+    if (narrow && narrow->imageReplacement) {
+        utassertnear(narrow->w, 40.f);
+        utassertnear(narrow->h, font * lineHeight);
+    }
+
+    El* noAlt =
+        draw(TextViewState::Markdown(&host.app, StrL("![](empty.png)")));
+    utassert(noAlt && noAlt->imageReplacement);
+    if (noAlt && noAlt->imageReplacement) {
+        utassertnear(noAlt->w, font);
+        utassert(noAlt->imageReplacement->first == noAlt->imageReplacement
+                                                       ->last);
+    }
+
+    El* sized = draw(TextViewState::Html(
+        &host.app, StrL("<p><img src='missing.png' alt='The build graph' "
+                        "width='48' height='25'></p>")));
+    utassert(sized && sized->imageReplacement);
+    if (sized && sized->imageReplacement) {
+        utassertnear(sized->w, 48.f);
+        utassertnear(sized->h, 25.f);
+    }
+    El* heading = draw(TextViewState::Markdown(
+        &host.app, StrL("# ![The build graph](missing.png)")));
+    utassert(heading && !heading->imageUnsized && heading->imageReplacement);
+    if (heading && heading->imageReplacement) {
+        utassert(StrEq(heading->imageReplacement->last->text, alt));
+        utassertnear(heading->imageReplacement->first->w, heading->laidFont);
+    }
+
+    El* cell = draw(TextViewState::Html(
+        &host.app, StrL("<table><tr><td><img src='missing.png' "
+                        "alt='The build graph'></td></tr></table>")));
+    utassert(cell && !cell->imageUnsized && cell->imageReplacement);
+    if (cell && cell->imageReplacement) {
+        utassert(StrEq(cell->imageReplacement->last->text, alt));
+    }
     InlineImageClose(&host);
 }
 
@@ -13272,6 +13354,7 @@ void TestTextView() {
 #endif
     FirstFrameShapesTextAroundTheDecodedInlineImage();
     FailedInlineImagesHaveTheExpectedFallbackGeometry();
+    FailedImageOnlyParagraphShowsItsAltText();
 #if !GPUI_MARKDOWN_MINI
     InlineImageBeforeItLoadsKeepsACompactSquare();
 #endif

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `79d4a33ea06085bae3862a3c3e991b98c5206ee7` (2026-12-02,
-slider: Center the thumb at any rem size (#4315)).
-C++ slider geometry already centers the thumb at variable rem sizes. The headless regression covers fixed-width LTR, fill-width RTL and vertical tracks at 16 and 24 DIP per rem. Windows release passed 588,522 checks, release Story built and Slider story text matched.
+Processed through `bafd1e74bb05447af04aa850fbfbdc057c0a13bd` (2026-12-02,
+text: Show a broken image placeholder for a failed image-only paragraph (#4317)).
+Failed image-only paragraphs, headings and cells reuse the broken-image icon and alt text. Declared dimensions and atomic selection behavior are retained. Windows release passed 588,479 checks, including 24 focused checks, and release Story built and rendered.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
