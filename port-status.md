@@ -246,6 +246,10 @@ The current update target is
 - **The table frame benchmark measures arena use.** Its memory column
   reports bytes used to build the frame in C++ (`bench/TableFrameBench.cpp`).
   The Rust benchmark reports total allocation calls and bytes.
+- **Table scroll requests use logical column IDs.** `TableScrollToCol`
+  follows the same column after reorder. The visible range is relative to
+  the scrolling pane. An element tree built without a window or rendered
+  root still builds all columns (`src/base/data_table.cpp`, `src/ui/table.cpp`).
 - **Link tooltips build frame-local elements.** Rust retains its tooltip
   view entity. C++ invokes the builder on each visible frame and passes it
   the owning view context and URL (`src/base/tooltip.cpp`).
