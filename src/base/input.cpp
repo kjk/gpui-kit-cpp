@@ -53,9 +53,7 @@ InputEditorStyle InputEditorStyleResolve(const InputEditorStyle& projected,
     }
     if (out.background.a == 0) out.background = colors.surface;
     if (out.border.a == 0) out.border = colors.border;
-    if (out.selection.a == 0) {
-        out.selection = RgbaOpacity(colors.accent, 0.4f);
-    }
+    if (out.selection.a == 0) out.selection = colors.selection;
     if (out.caret.a == 0) out.caret = out.foreground;
     if (out.diagnostics.error.a == 0)
         out.diagnostics.error = colors.destructive;

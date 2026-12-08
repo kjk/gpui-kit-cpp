@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c5913c234fc3144bc60e3dd2fa26b978ad166ec2` (2026-12-08,
-virtual_list: Resolve scroll_to_bottom on the next frame and snap item sizes to device pixels (#4439)).
-Virtual lists resolve a tail request in the next frame and snap item sizes and the gap to the current device scale. The logical ListState adapter retains its caller-owned offsets and extents.
+Processed through `8d3fdf64ada8a552725b956d617771f05c60d224` (2026-12-08,
+input: Use the palette selection token for unset editor selection (#4440)).
+Editors with no explicit selection fill use the palette token.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

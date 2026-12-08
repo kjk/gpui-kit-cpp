@@ -138,6 +138,7 @@ static void UnprojectedBaseVisualsResolveFromSemanticTokens() {
     tokens.colors.border = Rgb(0x26, 0x26, 0x26);
     tokens.colors.ring = Rgb(0x60, 0xa5, 0xfa);
     tokens.colors.accent = Rgb(0x4a, 0xde, 0x80);
+    tokens.colors.selection = Rgba8(0x4f, 0x8c, 0xd8, 77);
 
     InputEditorStyle projected;
     InputEditorStyle resolved = InputEditorStyleResolve(projected, tokens);
@@ -147,13 +148,15 @@ static void UnprojectedBaseVisualsResolveFromSemanticTokens() {
         SameColor(resolved.mutedForeground, tokens.colors.mutedForeground));
     utassert(SameColor(resolved.background, tokens.colors.surface));
     utassert(SameColor(resolved.border, tokens.colors.border));
-    utassert(resolved.selection.a == 102);
+    utassert(SameColor(resolved.selection, tokens.colors.selection));
 
     Rgba chosen = Rgb(1, 2, 3);
     projected.foreground = chosen;
+    projected.selection = Rgba8(0x10, 0x60, 0x91, 128);
     resolved = InputEditorStyleResolve(projected, tokens);
     utassert(SameColor(resolved.foreground, chosen));
     utassert(SameColor(resolved.caret, chosen));
+    utassert(SameColor(resolved.selection, projected.selection));
 
     BaseTheme base;
     base.tokens = tokens;
