@@ -1229,6 +1229,11 @@ static void ShellTypeDeclarationsMatchRuntimeAndRefreshImportDirectories() {
              StrContains(text, StrL("declare module \"gpui-base\"")) &&
              StrContains(text, StrL("declare module \"gpui-shell\"")) &&
              StrContains(text, StrL("declare module \"gpui-fps\"")));
+    utassert(StrContains(text, StrL("export interface LoopPolicy {")));
+    utassert(StrContains(
+        text, StrL("loop<Self extends Element>(this: Self, property: "
+                   "import(\"gpui-shell\").MotionProperty, policy: "
+                   "import(\"gpui-shell\").LoopPolicy): Self;")));
     utassert(
         StrContains(text, StrL("declare module \"workspace\"")) &&
         StrContains(
@@ -2423,6 +2428,129 @@ static void ScriptViewsReuseSnapshotsUntilNotified() {
     ArenaDelete(frame);
     runtime->Release();
     ShellErrorClear(&error);
+    AppGlobalClear(&app);
+}
+
+struct ShellLoopHost {
+    Entity<ScriptView> view;
+    El* sampling = nullptr;
+    bool visible = true;
+
+    static El* Render(ShellLoopHost* self, Ctx* cx) {
+        self->sampling =
+            self->visible ? EntityRender(cx->app, cx->win, cx->a, self->view.id)
+                          : Div(cx->a);
+        return self->sampling;
+    }
+};
+
+// shell materialize.rs: a_loop_swings_between_its_values_without_the_script.
+// The same headless view exercises the render.rs snapshot declaration test.
+static void ALoopSwingsBetweenItsValuesWithoutTheScript() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(false, app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    Str source = StrL(
+        "import { View, div } from 'gpui';\n"
+        "export default class Pulse extends View { render() {\n"
+        "  return div().id('pulse').opacity(0.5).transition('opacity', 50)\n"
+        "    .loop('opacity', {from: 0.2, to: 1, duration: 100, easing: "
+        "'linear'})\n"
+        "    .child(div().id('other').loop('opacity', {from: 0.4, to: 1, "
+        "duration: 600}));\n"
+        "} }\n");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("loop-motion.js"), source, &error)
+                : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        auto host = EntityNew<ShellLoopHost>(app);
+        ShellLoopHost* state = host.Get(app);
+        state->view = ScriptView::New(app, runtime, type);
+        Window* win = TestWindowOpen(app, host, 100, 100, 1);
+        TestRunUntilParked(app);
+        ScriptView* view = state->view.Get(app);
+        const RenderSnapshot* snapshot = view ? view->snapshot : nullptr;
+        utassert(snapshot != nullptr);
+        if (snapshot) {
+            Str tree = snapshot->DebugTree(win->frameArena);
+            utassert(StrContains(
+                tree, StrL(":loop(opacity, 0.4..1, 600ms, ease-in-out)")));
+        }
+
+        utassertnear(state->sampling->style.opacity, 0.2f);
+        auto checkStep = [&](int ms, float opacity) {
+            TestAdvanceClock(app, ms);
+            TestDraw(win);
+            utassertnear(state->sampling->style.opacity, opacity);
+            utassert(win->animFrame);
+        };
+        checkStep(50, 0.6f);
+        checkStep(40, 0.92f);
+        checkStep(60, 0.6f);
+        checkStep(1000, 0.6f);
+        utassert(runtime->ReadMetrics().scriptRenders == 1);
+        MotionSetReduced(true, app);
+        TestDraw(win);
+        utassertnear(state->sampling->style.opacity, 1.f);
+        utassert(!win->animFrame);
+        MotionSetReduced(false, app);
+        state->visible = false;
+        TestDraw(win);
+        utassert(!win->animFrame);
+    }
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+}
+
+// shell tests/render.rs:
+// motion_rejects_non_finite_or_physically_invalid_policies.
+static void LoopsRejectMissingValuesOrNonpositiveDuration() {
+    App app;
+    Window window;
+    window.app = &app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    utassert(runtime != nullptr);
+    if (!runtime) {
+        ShellErrorClear(&error);
+        return;
+    }
+    struct InvalidLoop {
+        Str policy;
+        Str message;
+    };
+    const InvalidLoop cases[] = {
+        {StrL("{duration: 600}"), StrL("needs finite numbers for from and to")},
+        {StrL("{from: 0.4, to: 1, duration: 0}"),
+         StrL("loop duration must be a finite positive number")},
+    };
+    for (const InvalidLoop& entry : cases) {
+        Str source =
+            fmt("import { View, div } from 'gpui'; "
+                "export default class Pulse extends View { render() { "
+                "return div().loop('opacity', %s); } }",
+                entry.policy);
+        ViewType* type =
+            runtime->LoadSource(StrL("invalid-loop.js"), source, &error);
+        ViewObject* object =
+            type ? runtime->Instantiate(type, &window, &app, nullptr, &error)
+                 : nullptr;
+        RenderSnapshot* snapshot =
+            object ? runtime->BuildSnapshot(object, &window, &app, {}, nullptr,
+                                            &error)
+                   : nullptr;
+        utassert(!snapshot && StrContains(error.message, entry.message));
+        if (snapshot) snapshot->Release();
+        ViewObjectRelease(object);
+        ViewTypeRelease(type);
+        ShellErrorClear(&error);
+    }
+    runtime->Release();
     AppGlobalClear(&app);
 }
 
@@ -7447,6 +7575,8 @@ void TestShellCore() {
     ShellHostsInlineTokenOperationsAndRenderers();
     ShellRootHostsDialogsSheetsAndToasts();
     ScriptViewsReuseSnapshotsUntilNotified();
+    ALoopSwingsBetweenItsValuesWithoutTheScript();
+    LoopsRejectMissingValuesOrNonpositiveDuration();
     RetainedScriptStateSurvivesFramesAndDispatchesEvents();
     NestedScriptViewsRetainUpdateRollbackAndRelease();
     VirtualListsRenderOneVisibleBatch();

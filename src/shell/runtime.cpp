@@ -2664,7 +2664,7 @@ static bool IsBehavior(Str name) {
         "panel_visible\0panel_size\0size_range\0set_position\0pressed\0"
         "start\0value\0indeterminate\0axis\0row_count\0column_count\0"
         "open\0default_open\0overlay_closable\0anchor\0mouse_button\0"
-        "open_delay\0close_delay\0transition\0spring\0selectable\0"
+        "open_delay\0close_delay\0transition\0spring\0loop\0selectable\0"
         "scrollable\0"
         "with_item_to_measure_index\0with_follow_mode\0close\0"
         "key_context\0aria_level\0keep_mounted\0"
@@ -9785,6 +9785,23 @@ globalThis.__gpui = (() => {
     const easing = String(policy.easing ?? "ease-out");
     if (!["linear", "ease-in", "ease-out", "ease-in-out"].includes(easing)) throw new TypeError("transition easing must be linear, ease-in, ease-out or ease-in-out");
     __apply(this.__id, "transition", [property, duration, delay, easing]);
+    return this;
+  };
+  explicit.loop = function (property, options) {
+    property = String(property);
+    if (!["opacity", "width", "height", "left", "top"].includes(property)) {
+      throw new TypeError("loop(property, policy) supports opacity, width, height, left or top; got " + JSON.stringify(property));
+    }
+    const policy = options ?? {};
+    if (!Number.isFinite(policy.from) || !Number.isFinite(policy.to)) {
+      throw new TypeError("loop(property, policy) needs finite numbers for from and to");
+    }
+    const duration = finitePositive(policy.duration, "loop duration");
+    const easing = policy.easing ?? "ease-in-out";
+    if (!["linear", "ease-in", "ease-out", "ease-in-out"].includes(easing)) {
+      throw new TypeError("loop easing must be linear, ease-in, ease-out or ease-in-out; got " + JSON.stringify(easing));
+    }
+    __apply(this.__id, "loop", [property, policy.from, policy.to, duration, easing]);
     return this;
   };
   explicit.spring = function (property, options = {}) {

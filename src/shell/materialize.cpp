@@ -811,7 +811,8 @@ static const shell::SpecOp* MotionFor(const shell::SpecNode* node,
     if (!node) return nullptr;
     for (const shell::SpecOp& op : node->ops) {
         if ((!StrEq(op.name, StrL("transition")) &&
-             !StrEq(op.name, StrL("spring"))) ||
+             !StrEq(op.name, StrL("spring")) &&
+             !StrEq(op.name, StrL("loop"))) ||
             !StrEq(AsString(op, 0), property))
             continue;
         found = &op;
@@ -928,6 +929,34 @@ static Str MotionIdentity(Ctx* cx, const shell::SpecNode* node,
     return StrDup(cx->a, fmt("gpui-shell-spec-%u", specId));
 }
 
+static float SampleShellLoop(Ctx* cx, uint32_t key, const shell::SpecOp& op) {
+    float from = AsNumber(op, 1);
+    float to = AsNumber(op, 2);
+    float duration = AsNumber(op, 3);
+    // Rust converts the duration to whole nanoseconds.
+    if (!isfinite(from) || !isfinite(to) || !isfinite(duration) ||
+        duration < 0.0000005f) {
+        return isfinite(to) ? to : 0.f;
+    }
+    Str value = AsString(op, 4);
+    Easing easing = Easing::EaseInOut();
+    if (StrEq(value, StrL("linear")))
+        easing = Easing::Linear();
+    else if (StrEq(value, StrL("ease-in")))
+        easing = Easing::EaseIn();
+    else if (StrEq(value, StrL("ease-out")))
+        easing = Easing::EaseOut();
+
+    Keyframe<float> frames[] = {Keyframe<float>::New(0, from),
+                                Keyframe<float>::New(1, to)};
+    auto track = Keyframes<float>::TryNew(frames, dimof(frames)).Unwrap();
+    auto timing = Timing::New(duration)
+                      .Iterations(IterationCount::Infinite())
+                      .Direction(PlaybackDirection::Alternate)
+                      .Ease(easing);
+    return AnimateKeyframes(cx, key, track, timing).value;
+}
+
 static void ApplyMotions(Ctx* cx, const shell::SpecNode* node,
                          shell::SpecId specId, const MaterialBehavior& behavior,
                          El* element) {
@@ -936,9 +965,30 @@ static void ApplyMotions(Ctx* cx, const shell::SpecNode* node,
     Str identity = MotionIdentity(cx, node, specId, behavior);
     for (Str property : properties) {
         const shell::SpecOp* op = MotionFor(node, property);
-        float target = 0;
-        if (!op || !MotionTarget(node, property, element->style, &target))
+        if (!op) continue;
+        if (StrEq(op->name, StrL("loop"))) {
+            uint32_t key = IdFoldName(KeyedName(cx, identity), property);
+            if (cx->self.IsValid())
+                key = KeyedKey(KeyedKey(key, (uint32_t)cx->self.index),
+                               cx->self.gen);
+            // Value transitions have a different retained state type.
+            float value =
+                SampleShellLoop(cx, IdFoldName(key, StrL("shell-loop")), *op);
+            if (StrEq(property, StrL("opacity")))
+                element->style.opacity = ClampF(value, 0.f, 1.f);
+            else if (StrEq(property, StrL("width")))
+                element->WFrac(0)->W(std::max(value, 0.f));
+            else if (StrEq(property, StrL("height"))) {
+                element->style.heightFrac = 0;
+                element->H(std::max(value, 0.f));
+            } else if (StrEq(property, StrL("left")))
+                element->LeftRel(0)->Left(value);
+            else
+                element->TopRel(0)->Top(value);
             continue;
+        }
+        float target = 0;
+        if (!MotionTarget(node, property, element->style, &target)) continue;
         uint32_t key = MotionId(identity, property);
         float sampled = target;
         if (StrEq(op->name, StrL("spring"))) {

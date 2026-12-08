@@ -813,11 +813,15 @@ void AppendComponentDeclarations(StrBuilder* out,
         // Two reasons a name leaves `Element`: a declared method is declared
         // again below with the descriptor's own signature, and an undeclared
         // common behavior is refused at run time for a registered component.
-        const char* withheld[5] = {};
+        const char* candidates[] = {kRegisteredCommonBehaviors[0],
+                                    kRegisteredCommonBehaviors[1],
+                                    kRegisteredCommonBehaviors[2],
+                                    "role",
+                                    "transition",
+                                    "spring",
+                                    "loop"};
+        const char* withheld[dimof(candidates)] = {};
         int withheldCount = 0;
-        const char* candidates[5] = {
-            kRegisteredCommonBehaviors[0], kRegisteredCommonBehaviors[1],
-            kRegisteredCommonBehaviors[2], "role", "transition"};
         for (const char* behavior : candidates) {
             bool declared = false;
             for (const MethodDescriptor& method : d->methods) {

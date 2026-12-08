@@ -880,7 +880,18 @@ void SpecArena::WriteTree(StrBuilder* out, SpecId id, int depth) const {
         } else if (op.kind == SpecOpKind::Method) {
             out->Append(StrL(" :"));
             out->Append(op.name);
-            AppendArgs(out, op);
+            if (StrEq(op.name, StrL("loop")) && op.argCount == 5 &&
+                op.args[0].kind == BridgedKind::String &&
+                op.args[1].kind == BridgedKind::Number &&
+                op.args[2].kind == BridgedKind::Number &&
+                op.args[3].kind == BridgedKind::Number &&
+                op.args[4].kind == BridgedKind::String) {
+                out->Append(fmt("(%s, %g..%g, %gms, %s)", op.args[0].string,
+                                op.args[1].number, op.args[2].number,
+                                op.args[3].number, op.args[4].string));
+            } else {
+                AppendArgs(out, op);
+            }
         } else if (op.kind == SpecOpKind::RegisteredMethod) {
             out->Append(StrL(" :"));
             out->Append(op.name);

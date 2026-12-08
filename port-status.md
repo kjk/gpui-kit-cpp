@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d9b93ffaf78e847d02b55b3c671d92f23f2fe5f8` (2026-12-08,
-scroll_bounce: Chain the wheel to the area around a scroll area at its edge (#4441)).
-A fresh wheel gesture at the edge reaches a surrounding area. A bouncing area keeps a gesture after it has started moving.
+Processed through `d5b225f62f491f7e827cf41b8eeac41c33d032e4` (2026-12-08,
+shell: Add a native loop() motion (#4442)).
+Shell elements can loop native keyframes without re-running the script. Repeat motion honors the reduced-motion preference.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
