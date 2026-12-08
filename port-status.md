@@ -271,6 +271,9 @@ The current update target is
   The overlay retains the formatted shortcut through its show delay. As with
   C++ `Kbd::ForAction`, an omitted context looks up unscoped bindings
   (`src/ui/button.cpp`, `src/base/tooltip.cpp`).
+- **Keyboard-only control rings resolve at paint.** They use the final
+  path-derived focus ID and the window's last input modality. A focused text
+  input draws its own focus indicator (`src/gpui/gpui.cpp`, `src/ui/styled.h`).
 - **Client corner radii shape the painted window.** The frame, root and
   title bar use `window.radius`. Rust also supplies the corner radii to
   its Wayland compositor integration. This port uses X11 on Linux
@@ -646,6 +649,12 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   Under `-markdown=mini` the parser
   keeps no positions, so source mapping is unavailable (`src/base/text.cpp`,
   `CopyTextHitsFiltered` in `src/gpui/gpui.cpp`).
+- **Markdown inline HTML uses the existing run marks.** The full parser's
+  inline projection stores link attributes with the run. The mini parser
+  displays the tags as literal text (`src/base/text.cpp`).
+- **Failed inline images stay single selection targets.** The image fallback
+  displays the icon and alt text inside the original image bounds and keeps
+  the image's link target (`src/base/text.cpp`).
 - **The window's selection of painted text needs no layer.** A participant
   registers only while a `TextSelectionLayer` is rendering, as Rust's
   `WindowSelectionState::existing` asks, but the selection of the runs the
