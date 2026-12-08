@@ -8458,6 +8458,51 @@ static void NumberInputClampOnBlur() {
     InputViewFree(&view);
 }
 
+// state.rs test_number_input_cursor_counts_digits_across_separators.
+static void NumberInputCursorCountsDigitsAcrossSeparators() {
+    const struct {
+        uint32_t separator;
+        Str initial;
+        Selection utf16;
+        Str replacement;
+        Str expected;
+        int cursor;
+    } cases[] = {
+        {0x2019, StrL("1’234’567"), {2, 3}, {}, StrL("134’567"), 1},
+        {0x2019, StrL("1’234’567"), {2, 4}, StrL("9"), StrL("194’567"), 2},
+        {0x2019, StrL("1’234’567"), {3, 4}, {}, StrL("124’567"), 2},
+        {0xA0, StrL("1 234 567"), {2, 4}, {}, StrL("14 567"), 1},
+        {0xA0, StrL("1 234 567"), {3, 5}, StrL("9"), StrL("129 567"), 3},
+        {',', StrL("1,234,567"), {2, 3}, {}, StrL("134,567"), 1},
+        {',', StrL("234"), {0, 0}, StrL("9"), StrL("9,234"), 1},
+    };
+    InputView view = InputViewBuild();
+    InputState* input = view.input;
+    for (const auto& test : cases) {
+        InputSetMaskPattern(input, MaskPatternNumber(test.separator));
+        InputSetValue(input, test.initial);
+        utassert(StrEq(InputValue(input), test.initial));
+        InputSetSelectedTextRangeUtf16(input, view.app, view.win,
+                                       test.utf16.start, test.utf16.end);
+        utassert(InputReplaceTextInRange(input, view.app, view.win, nullptr,
+                                         test.replacement));
+        utassert(StrEq(InputValue(input), test.expected));
+        utassert(ViewRangeIs(view, test.cursor, test.cursor));
+        utassert(Utf8IsCharBoundary(InputValue(input), InputCursor(input)));
+    }
+
+    InputSetMaskPattern(input, MaskPatternNumber(','));
+    InputSetValue(input, StrL("1,234"));
+    InputSetSelectedRange(input, view.app, view.win, 2, 2);
+    ViewAct(view, InputAction::Backspace);
+    utassert(ViewValueIs(view, "1,234"));
+    utassert(ViewRangeIs(view, 1, 1));
+    ViewAct(view, InputAction::Backspace);
+    utassert(ViewValueIs(view, "234"));
+    utassert(ViewRangeIs(view, 0, 0));
+    InputViewFree(&view);
+}
+
 // state.rs test_number_input_undo_with_mask: when the mask changes the text
 // (regrouping separators), a whole-document change is recorded, so undo and
 // redo restore it.
@@ -8714,6 +8759,7 @@ static void RunWindowTestsA() {
     NumberInputNormalization();
     NumberInputNormalizationWithSeparator();
     NumberInputClampOnBlur();
+    NumberInputCursorCountsDigitsAcrossSeparators();
     NumberInputUndoWithMask();
     CursorLayoutConsumerUpdatesAfterSelection();
     CompletionPopupFollowsCaretOnFirstFrame();

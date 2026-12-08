@@ -25,6 +25,8 @@ namespace gpui {
 
 static void Notify(App* app, Window* win);
 
+Str MaskApplyWithCursor(Arena* a, const MaskPattern& p, Str text, int* cursor);
+
 static TextAlign InputRowAlignment(const InputState* state, Str line,
                                    const int* starts, int rows) {
     if (state->kind != InputKind::Textarea ||
@@ -9130,17 +9132,10 @@ bool InputReplaceTextInRange(InputState* s, App* app, Window* win,
             return false;
         }
         if (!MaskIsNone(s->maskPattern)) {
-            Str maskText = MaskApply(tmp, s->maskPattern, pending);
+            Str maskText =
+                MaskApplyWithCursor(tmp, s->maskPattern, pending, &newOffset);
             maskChanged = !base::StrEq(maskText, pending);
-            int grown = len(text) + len(maskText) - len(pending);
-            if (grown < 0) {
-                grown = 0;
-            }
             TextSet(s, maskText);
-            newOffset = r.start + grown;
-            if (newOffset > len(maskText)) {
-                newOffset = len(maskText);
-            }
         }
     }
 
@@ -9171,10 +9166,10 @@ bool InputReplaceTextInRange(InputState* s, App* app, Window* win,
         PushHistory(s, oldAll, Selection{0, len(oldAll)}, InputValue(s), true,
                     EditIntent::Atomic, selBefore, &after);
     } else {
-        Selection after = pairedCaret >= 0 ? SelectionAt(pairedCaret)
-                                           : SelectionAt(r.start + len(text));
+        Selection after =
+            SelectionAt(pairedCaret >= 0 ? pairedCaret : newOffset);
         PushHistory(s, oldAll, r, text, hasIntent, requested, selBefore,
-                    pairedCaret >= 0 ? &after : nullptr);
+                    after.end == r.start + len(text) ? nullptr : &after);
     }
     if (!UndoIsIgnoring(&s->undo)) {
         UndoRecordAutoClosedPairs(&s->undo, pairsBefore, nPairsBefore,
@@ -14069,54 +14064,54 @@ bool MaskIsValidAt(const MaskPattern& p, uint32_t ch, int pos) {
 
 // The Number arm of mask(): regroup the integer part in threes, keep at most
 // `fraction` decimals, and put the sign back on the front.
-static Str MaskNumber(Arena* a, const MaskPattern& p, Str text) {
+static Str MaskNumber(Arena* a, const MaskPattern& p, Str text, int* cursor) {
     if (!p.separator) {
         return StrDup(a, text);
     }
-    // Remove the existing group separator, then split on the dot.
+    // Remove group separators and count the input characters before the caret.
     StrBuilder bare;
     int dot = -1;
+    int sign = -1;
+    int integerChars = 0;
+    int charsBefore = 0;
     for (int i = 0; i < len(text);) {
         uint32_t c = 0;
         int n = Utf8At(text, i, &c);
         if (c != p.separator) {
-            if (c == '.' && dot < 0) {
-                dot = len(bare);
+            if (dot < 0) {
+                if (c == '.') {
+                    dot = len(bare);
+                } else {
+                    if (IsSign(c)) sign = len(bare);
+                    integerChars++;
+                }
             }
-            for (int k = 0; k < n; k++) {
-                bare.AppendChar(text.s[i + k]);
-            }
+            if (cursor && i < *cursor) charsBefore++;
+            bare.Append(Str(text.s + i, n));
         }
         i += n;
     }
-    Str flat = Str(bare.els, len(bare));
+    Str flat(bare.els, len(bare));
     int intEnd = dot < 0 ? len(flat) : dot;
 
-    // Reverse the integer part for easier grouping, taking the sign out first
-    // so the result cannot come out as `-,123`.
-    uint32_t sign = 0;
-    StrBuilder digits;
-    for (int i = intEnd - 1; i >= 0; i--) {
-        char c = flat.s[i];
-        if (IsSign((uint32_t)(unsigned char)c) && !sign) {
-            sign = (uint32_t)(unsigned char)c;
-            continue;
-        }
-        digits.AppendChar(c);
-    }
-    StrBuilder grouped;
-    for (int i = 0; i < len(digits); i++) {
-        if (i > 0 && i % 3 == 0) {
-            grouped.AppendUtf8(p.separator);
-        }
-        grouped.AppendChar(digits.els[i]);
-    }
+    // Emit groups of three characters from the right without reversing bytes.
+    // The last sign in the integer part goes in front, outside the groups.
     StrBuilder out;
-    if (sign) {
-        out.AppendUtf8(sign);
+    if (sign >= 0) {
+        out.AppendChar(flat.s[sign]);
+        integerChars--;
     }
-    for (int i = len(grouped) - 1; i >= 0; i--) {
-        out.AppendChar(grouped.els[i]);
+    for (int i = 0, written = 0; i < intEnd;) {
+        uint32_t c = 0;
+        int n = Utf8At(flat, i, &c);
+        if (i != sign) {
+            if (written > 0 && (integerChars - written) % 3 == 0) {
+                out.AppendUtf8(p.separator);
+            }
+            out.Append(Str(flat.s + i, n));
+            written++;
+        }
+        i += n;
     }
     if (dot >= 0 && p.fraction != 0) {
         out.AppendChar('.');
@@ -14132,18 +14127,32 @@ static Str MaskNumber(Arena* a, const MaskPattern& p, Str text) {
             i += n;
         }
     }
-    return StrDup(a, Str(out.els, len(out)));
+    Str result(out.els, len(out));
+    if (cursor) {
+        int i = 0;
+        while (i < len(result) && charsBefore > 0) {
+            uint32_t c = 0;
+            i += Utf8At(result, i, &c);
+            if (c != p.separator) charsBefore--;
+        }
+        *cursor = i;
+    }
+    return StrDup(a, result);
 }
 
-Str MaskApply(Arena* a, const MaskPattern& p, Str text) {
+// Map the edit's UTF-8 byte offset by counting the input characters that
+// the mask keeps before it, without including newly inserted separators.
+Str MaskApplyWithCursor(Arena* a, const MaskPattern& p, Str text, int* cursor) {
+    if (cursor) *cursor = RopeClipOffset(text, *cursor, Bias::Right);
     if (MaskIsNone(p)) {
         return StrDup(a, text);
     }
     if (p.kind == MaskKind::Number) {
-        return MaskNumber(a, p, text);
+        return MaskNumber(a, p, text, cursor);
     }
     StrBuilder out;
     int ti = 0;
+    int maskedCursor = cursor && *cursor == 0 ? 0 : -1;
     int tokens = RopeOffsetToCharIndex(p.pattern, len(p.pattern));
     for (int pos = 0; pos < tokens; pos++) {
         if (ti >= len(text)) {
@@ -14164,9 +14173,15 @@ Str MaskApply(Arena* a, const MaskPattern& p, Str text) {
         // anything, so the next token sees the same character.
         if (ch == masked) {
             ti += n;
+            if (cursor && ti == *cursor) maskedCursor = len(out);
         }
     }
+    if (cursor) *cursor = maskedCursor < 0 ? len(out) : maskedCursor;
     return StrDup(a, Str(out.els, len(out)));
+}
+
+Str MaskApply(Arena* a, const MaskPattern& p, Str text) {
+    return MaskApplyWithCursor(a, p, text, nullptr);
 }
 
 Str MaskUnapply(Arena* a, const MaskPattern& p, Str maskText) {

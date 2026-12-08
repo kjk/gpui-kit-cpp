@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bdf3987dc049b4350616a61ff94f8905d7fed22a` (2026-12-03,
-dock: Hide the menu button when its menu has nothing to choose (#4336)).
-Dock groups show their overflow menu when Close, menu Zoom or an enabled panel entry is available. The dropdown omits actions disallowed by the panel while focused dock groups still dispatch their own Zoom and Close actions.
+Processed through `059331d943e69c46ce6c9b3fd27828eb94640c01` (2026-12-03,
+input: Keep the cursor after the same digits when a number mask regroups (#4338)).
+Number and pattern masks keep the caret after the same input characters when separators change. Group separators are written as complete UTF-8 characters and restored separators remain traversable with Backspace.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

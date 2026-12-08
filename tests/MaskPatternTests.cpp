@@ -277,8 +277,48 @@ static void Placeholder() {
     MaskPatternFree(&mask);
 }
 
+namespace gpui {
+Str MaskApplyWithCursor(Arena* a, const MaskPattern& p, Str text, int* cursor);
+}
+
+// mask_pattern.rs test_mask_with_cursor.
+static void MaskWithCursor() {
+    auto check = [](const MaskPattern& mask, Str text, int cursor, Str expected,
+                    int expectedCursor) {
+        Str output = MaskApplyWithCursor(Tmp(), mask, text, &cursor);
+        utassert(StrEq(output, expected));
+        utassert(StrEq(MaskApply(Tmp(), mask, text), expected));
+        utassert(cursor == expectedCursor);
+        utassert(Utf8IsCharBoundary(output, cursor));
+    };
+    MaskPattern phone = MaskPatternNew(StrL("(999)999-999"));
+    check(phone, StrL("1234"), 4, StrL("(123)4"), 6);
+    check(phone, StrL("1234"), 3, StrL("(123)4"), 4);
+    check(phone, StrL("(123)4"), 3, StrL("(123)4"), 3);
+    check(phone, StrL("1234"), 0, StrL("(123)4"), 0);
+    check(phone, StrL("12a4"), 4, StrL("(12"), 3);
+    MaskPatternFree(&phone);
+
+    MaskPattern date = MaskPatternNew(StrL("9999年99月"));
+    check(date, StrL("202412"), 6, StrL("2024年12"), 9);
+    check(date, StrL("2024年12"), 5, StrL("2024年12"), 7);
+    MaskPatternFree(&date);
+
+    MaskPattern number = MaskPatternNumber(0x2019);
+    check(number, StrL("1’34’567"), 4, StrL("134’567"), 1);
+    check(number, StrL("1’34’567"), 2, StrL("134’567"), 1);
+    check(number, StrL("9234"), 1, StrL("9’234"), 1);
+    check(number, StrL("-1234"), 1, StrL("-1’234"), 1);
+    number = MaskPatternNumber(',');
+    number.fraction = 2;
+    check(number, StrL("1.2345"), 6, StrL("1.23"), 4);
+    check(MaskPatternNumber(0), StrL("1234"), 2, StrL("1234"), 2);
+    check({}, StrL("abc"), 9, StrL("abc"), 3);
+}
+
 void TestMaskPattern() {
     TestSuite("mask_pattern");
+    MaskWithCursor();
     MaskNone();
     Pattern1();
     Pattern2();
