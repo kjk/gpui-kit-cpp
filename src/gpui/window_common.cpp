@@ -23,6 +23,7 @@
 #include "base/scrollable_mask.h"
 #include "base/text_selection.h"
 #include "base/tabs.h"
+#include "base/radio_group.h"
 #include "base/tooltip.h"
 
 namespace gpui {
@@ -804,6 +805,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->rendered.len = 0;
     VecClear(win->debugViewRoots);
     win->hasRovingTabs = false;
+    win->hasRovingRadios = false;
     win->hasLiveRegions = false;
     El* root = EntityRender(win->app, win, win->frameArena, win->root);
     // Rust draws the prompt in place of a drag or a tooltip.
@@ -835,6 +837,9 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     IdsCollect(root);
     if (win->hasRovingTabs) {
         TabsPrepareFocus(win, root);
+    }
+    if (win->hasRovingRadios) {
+        RadiosPrepareFocus(win, root);
     }
 
     win->paint.app = win->app;
@@ -1660,6 +1665,8 @@ bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
     if (!win) {
         return false;
     }
+    // Let capture handlers prevent the default for this keystroke.
+    win->defaultPrevented = false;
     WindowTrackModifiers(win, key, true, shift, ctrl, alt, platform, function);
     // Window::dispatch_event: a KeyDown puts the window in keyboard modality
     // before anything handles it. `Hitbox::is_hovered` answers false from

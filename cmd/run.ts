@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c751b7c649a88fe3779ab46013959d26a4ed0e73",
+  sha: "3bc930a4264d9802ecb4ae13b10d0a6205e089bd",
   date: "2026-11-27",
-  subject: "slider: Add a value mapping for non-linear scales (#4158)",
+  subject: "base: Add arrow-key roving focus to RadioGroup (#4165)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

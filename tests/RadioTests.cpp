@@ -78,7 +78,195 @@ static void RadioGroupKeepsADisabledItemDisabled() {
     TestAppFree(app);
 }
 
+// Keyboard fixtures from crates/base/src/radio_group.rs.
+struct RadioKeyboardView {
+    Axis axis = Axis::Vertical;
+    int checked = -1;
+    int changed = -1;
+    int changeCount = 0;
+    bool acceptChange = true;
+    bool preventArrows = false;
+    FocusHandle before;
+    FocusHandle after;
+    FocusHandle radio[4];
+
+    template <int Index>
+    static void OnChange(RadioKeyboardView* self, Ctx* cx,
+                         const ClickEvent* event, int64_t checked) {
+        utassert(checked == 1 && event->keyboard);
+        self->changed = Index;
+        ++self->changeCount;
+        if (self->acceptChange) {
+            self->checked = Index;
+            Notify(cx);
+        }
+    }
+
+    static void Capture(RadioKeyboardView* self, Ctx* cx,
+                        const KeyEvent* event) {
+        if (self->preventArrows && event->vk == KeyRight) {
+            WindowPreventDefault(cx);
+        }
+    }
+
+    static El* Render(RadioKeyboardView* self, Ctx* cx) {
+        El* group = gpui::RadioGroup::New(cx, StrL("group"), self->axis);
+        const Listener changes[] = {
+            Listen(cx, &OnChange<0>),
+            Listen(cx, &OnChange<1>),
+            Listen(cx, &OnChange<2>),
+            Listen(cx, &OnChange<3>),
+        };
+        for (int i = 0; i < 4; ++i) {
+            El* radio =
+                gpui::Radio::New(cx, StrDup(cx->a, fmt("radio-%d", i)),
+                                 self->checked == i, i == 2, changes[i],
+                                 nullptr, nullptr, 5, true, self->radio[i])
+                    ->W(20)
+                    ->H(20);
+            group->Child(radio);
+        }
+        return Div(cx->a)
+            ->FlexCol()
+            ->CaptureKeyDown(Listen(cx, &Capture))
+            ->Child(Div(cx->a)->W(10)->H(10)->TrackFocus(self->before))
+            ->Child(group)
+            ->Child(Div(cx->a)->W(10)->H(10)->TrackFocus(self->after));
+    }
+};
+
+struct RadioKeyboardFixture {
+    App* app = nullptr;
+    Window* win = nullptr;
+    RadioKeyboardView* view = nullptr;
+
+    ~RadioKeyboardFixture() { TestAppFree(app); }
+
+    void Open(Axis axis, int checked) {
+        app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<RadioKeyboardView>(app);
+        view = entity.Get(app);
+        view->axis = axis;
+        view->checked = checked;
+        view->before = FocusHandleNew(app);
+        view->after = FocusHandleNew(app);
+        for (FocusHandle& focus : view->radio) {
+            focus = FocusHandleNew(app);
+        }
+        win = TestWindowOpen(app, entity, 320, 240);
+        TestFocus(win, view->before);
+        TestDraw(win);
+        Press("tab");
+    }
+
+    void Press(const char* keys) { TestSimulateKeystrokes(win, keys); }
+
+    int ActivateFocusedRadio() {
+        view->checked = -1;
+        view->changed = -1;
+        TestDraw(win);
+        Press("space");
+        WindowKeyUp(win, KeySpace, false, false, false);
+        return view->changed;
+    }
+};
+
+static void TabEntersOnTheCheckedRadioAndLeavesWithOnePress() {
+    RadioKeyboardFixture f;
+    f.Open(Axis::Vertical, 1);
+    utassert(f.ActivateFocusedRadio() == 1);
+    f.Press("tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
+}
+
+static void WithoutACheckedRadioTheFirstEnabledRadioIsTheStop() {
+    RadioKeyboardFixture f;
+    f.Open(Axis::Vertical, -1);
+    utassert(f.ActivateFocusedRadio() == 0);
+}
+
+static void ArrowsMoveCheckSkipDisabledRadiosAndWrap() {
+    RadioKeyboardFixture f;
+    f.Open(Axis::Vertical, 0);
+    f.Press("down");
+    utassert(f.view->changeCount == 1 && f.view->changed == 1);
+    utassert(f.view->checked == 1);
+    TestDraw(f.win);
+    f.Press("down");
+    utassert(f.view->checked == 3);
+    TestDraw(f.win);
+    f.Press("right");
+    utassert(f.view->checked == 0);
+    TestDraw(f.win);
+    f.Press("left");
+    utassert(f.view->checked == 3);
+    TestDraw(f.win);
+    f.Press("up");
+    utassert(f.view->checked == 1);
+    utassert(f.ActivateFocusedRadio() == 1);
+    f.Press("tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
+}
+
+static void AHorizontalGroupUsesAllFourArrows() {
+    RadioKeyboardFixture f;
+    f.Open(Axis::Horizontal, 0);
+    f.Press("right");
+    utassert(f.view->checked == 1);
+    TestDraw(f.win);
+    f.Press("up");
+    utassert(f.view->checked == 0);
+}
+
+static void LeftAndRightFollowTheGlobalRtlDirection() {
+    RadioKeyboardFixture f;
+    f.Open(Axis::Horizontal, 0);
+    LayoutDirectionSetGlobal(f.app, LayoutDirection::Rtl);
+    f.Press("left");
+    utassert(f.view->checked == 1);
+    TestDraw(f.win);
+    f.Press("right");
+    utassert(f.view->checked == 0);
+}
+
+static void OnlyOneRadioIsATabStop() {
+    RadioKeyboardFixture f;
+    f.Open(Axis::Vertical, 3);
+    f.Press("tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
+    f.Press("shift-tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->radio[3]));
+    f.Press("shift-tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->before));
+}
+
+static void RadioFocusMovesWithoutChangingTheCallersSelection() {
+    RadioKeyboardFixture f;
+    f.Open(Axis::Vertical, 0);
+    f.view->acceptChange = false;
+    f.view->preventArrows = true;
+    f.Press("right ctrl-down");
+    utassert(f.view->changeCount == 0);
+    utassert(FocusHandleIsFocused(f.win, f.view->radio[0]));
+    f.Press("down");
+    utassert(f.view->changed == 1 && f.view->checked == 0);
+    utassert(FocusHandleIsFocused(f.win, f.view->radio[1]));
+    f.Press("tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
+    TestDraw(f.win);
+    f.Press("shift-tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->radio[0]));
+}
+
 void TestRadio() {
     TestSuite("radio");
     RadioGroupKeepsADisabledItemDisabled();
+    TabEntersOnTheCheckedRadioAndLeavesWithOnePress();
+    WithoutACheckedRadioTheFirstEnabledRadioIsTheStop();
+    ArrowsMoveCheckSkipDisabledRadiosAndWrap();
+    AHorizontalGroupUsesAllFourArrows();
+    LeftAndRightFollowTheGlobalRtlDirection();
+    OnlyOneRadioIsATabStop();
+    RadioFocusMovesWithoutChangingTheCallersSelection();
 }

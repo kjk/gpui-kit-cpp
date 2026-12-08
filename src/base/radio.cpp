@@ -24,6 +24,7 @@ El* Radio::New(Ctx* cx, Str id, bool checked, bool disabled, Listener onChange,
                                       : AccessibilityToggled::False)
                 ->AriaSelected(checked)
                 ->AriaDisabled(disabled);
+    e->isRadioControl = true;
     if (styles || instance) {
         StateStyle base = instance ? *instance : StateStyle{};
         const StateStyle* states[2] = {

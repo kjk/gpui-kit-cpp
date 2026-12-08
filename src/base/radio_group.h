@@ -6,11 +6,14 @@
 
 namespace gpui {
 
-// A container for a set of radios. As with ToggleGroup, Rust's `axis` states
-// the group's orientation to assistive technology and lays nothing out, so the
-// caller picks the direction here too.
+// The group has one tab stop. Arrows focus and activate enabled radios
+// in tree order, with wraparound. The caller owns selection and layout.
+// The axis sets the orientation announced by assistive technology.
 struct RadioGroup {
     static El* New(Ctx* cx, Str id, Axis axis = Axis::Horizontal);
 };
+
+// Resolve grouped radio tab stops after element IDs are assigned.
+void RadiosPrepareFocus(Window* win, El* root);
 } // namespace gpui
 #endif // GPUI_BASE_RADIO_GROUP_H_

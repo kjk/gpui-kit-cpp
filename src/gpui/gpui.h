@@ -3119,7 +3119,9 @@ struct El {
     // ScrollableMask axes: horizontal is bit 0, vertical bit 1. Bit 2 is
     // ScrollableMask::vertical_wheel (a plain vertical line wheel moves this
     // horizontal scroller and chains at the edge).
-    uint8_t scrollMaskAxes = 0;
+    uint8_t scrollMaskAxes : 3 = 0;
+    uint8_t managesRadioFocus : 1 = false;
+    uint8_t isRadioControl : 1 = false;
     uint8_t measCount = 0;
     uint8_t measNext = 0;
 
@@ -7809,6 +7811,7 @@ struct Window {
     // GPUI reads it as ModifiersChanged.
     bool lastInputKeyboard = false;
     bool hasRovingTabs = false;
+    bool hasRovingRadios = false;
     // Window::rem_size: what one rem is, in DIPs -- GPUI's default 16 until
     // something (Component's WindowState, every frame) sets it. It is the
     // font size the window's text starts at, and what an explicit font size,

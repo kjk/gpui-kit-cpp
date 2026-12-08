@@ -16,10 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c751b7c649a88fe3779ab46013959d26a4ed0e73` (2026-11-27,
-slider: Add a value mapping for non-linear scales (#4158)).
-Port custom value mappings through Base, the themed slider, and the story. Existing linear and logarithmic scales use the same path.
-The port keeps its existing bounds normalization for invalid logarithmic ranges. The caller owns custom callback data.
+Processed through `3bc930a4264d9802ecb4ae13b10d0a6205e089bd` (2026-11-27,
+base: Add arrow-key roving focus to RadioGroup (#4165)).
+Port one Tab stop per radio group and arrow navigation that wraps, skips disabled radios, and follows horizontal direction. Port the six upstream focus cases.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
