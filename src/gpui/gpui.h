@@ -7065,8 +7065,12 @@ SliderState SliderStateNew(float min, float max, SliderValue value, float step,
 // exceptions here, so the limits are pushed to the nearest usable pair
 // instead — a widget that draws itself wrong is better than one that exits.
 void SliderSetLimits(SliderState* s, float min, float max);
-// `.step()`, the quantum a value snaps to.
-void SliderSetStep(SliderState* s, float step);
+// Change one limit, keeping the value and clamping its drawn position.
+// Passing the owning context triggers a redraw without a slider event.
+void SliderSetMin(SliderState* s, float min, Ctx* cx = nullptr);
+void SliderSetMax(SliderState* s, float max, Ctx* cx = nullptr);
+// Change the quantum used by the next drag or key, keeping the current value.
+void SliderSetStep(SliderState* s, float step, Ctx* cx = nullptr);
 // `.mapping()` uses the same logarithmic limits as SliderSetLimits.
 void SliderSetMapping(SliderState* s, ValueMapping mapping);
 // Legacy `.scale()`.

@@ -74,8 +74,19 @@ void SliderSetLimits(SliderState* s, float min, float max) {
     SliderUpdateThumbPos(s);
 }
 
-void SliderSetStep(SliderState* s, float step) {
+void SliderSetMin(SliderState* s, float min, Ctx* cx) {
+    SliderSetLimits(s, min, s->max);
+    if (cx) Notify(cx);
+}
+
+void SliderSetMax(SliderState* s, float max, Ctx* cx) {
+    SliderSetLimits(s, s->min, max);
+    if (cx) Notify(cx);
+}
+
+void SliderSetStep(SliderState* s, float step, Ctx* cx) {
     s->step = step;
+    if (cx) Notify(cx);
 }
 
 void SliderSetMapping(SliderState* s, ValueMapping mapping) {

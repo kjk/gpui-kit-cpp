@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fc11af318ff8d6fca54345ce5d7b642c2cdb7a5c` (2026-12-05,
-text: Stop handing a TextView's shaped text across frames under gpui-pre (#4370)).
-Ported the rich-text layout regression for ordinary and virtual rows with width and DPI changes. C++ already keys its shaped runs by measurement width and resets both text and row layout caches on DPI changes.
+Processed through `d5aed2985932f6062e7f47ca9adea3e4d9ddc13e` (2026-12-06,
+slider: Add `set_min`, `set_max` and `set_step` to change the range after construction (#4371)).
+Sliders accept separate runtime minimum, maximum, and step changes. The value stays intact, the thumb is clamped visually, and the next input uses the new step. C++ retains the existing logarithmic range repair.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

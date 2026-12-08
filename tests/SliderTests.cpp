@@ -35,6 +35,26 @@ static void LinearStateKeepsPercentageAndRangeOrdering() {
     utassertnear(s.pctHi, 0.75f);
 }
 
+// slider.rs a_range_and_step_set_after_construction_drive_the_thumb.
+static void RuntimeRangeAndStepMoveTheThumb() {
+    SliderState slider = SliderStateNew(0, 100, SliderSingle(50));
+    SliderSetMax(&slider, 200);
+    SliderSetMin(&slider, -50);
+    SliderSetStep(&slider, 25);
+    utassertnear(slider.value.End(), 50.f);
+    utassertnear(slider.pctLo, 0.f);
+    utassertnear(slider.pctHi, .4f);
+
+    SliderSetBounds(&slider, {0, 0, 100, 20});
+    utassert(
+        SliderUpdateByPosition(&slider, Axis::Horizontal, {32, 10}, false));
+    utassertnear(slider.value.End(), 25.f);
+    SliderSetMax(&slider, 0);
+    utassertnear(slider.value.End(), 25.f);
+    utassertnear(slider.pctLo, 0.f);
+    utassertnear(slider.pctHi, 1.f);
+}
+
 static void LogarithmicStateKeepsMapping() {
     SliderState s = {};
     SliderSetLimits(&s, 1.f, 1000.f);
@@ -850,6 +870,7 @@ void TestSlider() {
     TestSuite("slider");
     ValueConversionsAndClampingArePreserved();
     LinearStateKeepsPercentageAndRangeOrdering();
+    RuntimeRangeAndStepMoveTheThumb();
     MinCanBeSetAboveTheDefaultMaxBeforeMax();
     LogarithmicStateKeepsMapping();
     LogarithmicLimitsAreNudgedInsteadOfPanicking();

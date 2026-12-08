@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "fc11af318ff8d6fca54345ce5d7b642c2cdb7a5c",
-  date: "2026-12-05",
-  subject: "text: Stop handing a TextView's shaped text across frames under gpui-pre (#4370)",
+  sha: "d5aed2985932f6062e7f47ca9adea3e4d9ddc13e",
+  date: "2026-12-06",
+  subject: "slider: Add `set_min`, `set_max` and `set_step` to change the range after construction (#4371)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
