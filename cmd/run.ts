@@ -532,35 +532,35 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "34fcb9dbdd343b0336f1d0db118a72bf6dfcd6e7",
+  sha: "24bbe05a8345e463355792e6d070f2269aec2e7a",
   date: "2026-12-07",
-  subject: "release: Dispatch publication to the publisher repository (#4408)",
+  subject: "chore: Bump v0.13.0 (#4409)",
   crates: {
-    "gpui-kit": "0.12.0",
-    "gpui-base": "0.12.0",
-    "gpui-component": "0.12.0",
-    "gpui-component-story": "0.12.0",
-    "gpui-webview": "0.12.0",
-    "gpui-shell": "0.12.0",
+    "gpui-kit": "0.13.0",
+    "gpui-base": "0.13.0",
+    "gpui-component": "0.13.0",
+    "gpui-component-story": "0.13.0",
+    "gpui-webview": "0.13.0",
+    "gpui-shell": "0.13.0",
   },
   dir: ".work/gpui-component",
 } as const;
 
 /**
- * Zed reference snapshot recorded in gpui-pre 0.3.15's package metadata.
+ * Zed reference snapshot recorded in gpui-pre 0.3.16's package metadata.
  * Cargo.lock now resolves registry packages rather than a Zed git source.
  */
 export const zedGpui = {
   repo: "https://github.com/zed-industries/zed",
-  sha: "a36d4850f3c087bfef8a3552e2e15d72d97efdf4",
-  date: "2026-11-29",
-  subject: "Relabel mounts for podman/buildkit cases, to account for SELinux (#58500)",
+  sha: "344bcda06a42124147911e689684d48a8853ef6b",
+  date: "2026-12-06",
+  subject: "context_server: Send notifications/cancelled when request times out (#67919)",
   crates: {
-    "gpui-pre": "0.3.15",
-    "gpui-pre-platform": "0.3.15",
-    "gpui-pre-macros": "0.3.15",
+    "gpui-pre": "0.3.16",
+    "gpui-pre-platform": "0.3.16",
+    "gpui-pre-macros": "0.3.16",
   },
-  lock: "registry+https://github.com/rust-lang/crates.io-index#gpui-pre@0.3.15",
+  lock: "registry+https://github.com/rust-lang/crates.io-index#gpui-pre@0.3.16",
 } as const;
 
 /**
@@ -571,8 +571,8 @@ export const zedGpui = {
  */
 export const taffy = {
   repo: "https://github.com/DioxusLabs/taffy",
-  version: "0.15.0",
-  crateSha256: "3c8480887e8803986d96a7173729565520d4bbb721ad6b7ad6941a22897207aa",
+  version: "0.16.1",
+  crateSha256: "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b",
   dir: "src/taffy",
 } as const;
 

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `34fcb9dbdd343b0336f1d0db118a72bf6dfcd6e7` (2026-12-07,
-release: Dispatch publication to the publisher repository (#4408)).
-Reviewed the Rust release workflow dispatch to the publisher repository. The C++ distributed amalgam uses the existing manual publication command.
+Processed through `24bbe05a8345e463355792e6d070f2269aec2e7a` (2026-12-07,
+chore: Bump v0.13.0 (#4409)).
+GPUI Kit 0.13.0 uses gpui-pre 0.3.16 (Zed 344bcda06a42) and Taffy 0.16.1. The native application menu now resolves action availability on the focused dispatch path. C++ keeps its established synchronous window-open contract.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
@@ -472,14 +472,20 @@ The current update target is
   `volumedown` and `volumeup`, with the Win32 codes. X11 maps the XF86 audio
   keysyms, macOS the system-defined media key events, and Windows and the
   browser deliver the codes as they are.
-- **One engine.** Upstream selects GPUI Fast with the `gpui-fast` Cargo
-  feature. This tree is that engine's C++ port and has no second backend
-  to switch.
+- **Deferred popups stay in their window.** The C++ runtime follows default
+  GPUI placement and draws deferred surfaces in the window scene. GPUI Fast
+  can host them in detached surfaces on supported desktops. C++ shares the
+  area geometry and in-window fallback (`src/base/positioner.cpp`,
+  `src/gpui/gpui.cpp`).
+- **Window opening is synchronous in C++.** `WindowOpenView` and the Shell
+  host return the window directly. Rust 0.13 moves its opener to an owned
+  asynchronous task. The C++ runtime has no result-bearing task
+  (`src/gpui/gpui.h`, `src/sys/task.h`).
 - **Upstream package names.** `crates/component` remains `src/ui/` here;
   `gpui.h` and `AppNew`/`ThemeSet` provide the Kit facade and initialization.
   Rust procedural macros and Cargo publishing have no C++ runtime counterpart.
-  The GPUI reference is `gpui-pre` 0.3.15 (Zed `a36d4850f3c0`). Layout is
-  taffy 0.15.0. The other ported dependency versions are unchanged.
+  The GPUI reference is `gpui-pre` 0.3.16 (Zed `344bcda06a42`). Layout is
+  taffy 0.16.1. The other ported dependency versions are unchanged.
 - **Compressed SVG uses the shared gzip decoder.** Asset loading and
   `DrawOps` decode `.svgz` before parsing. SVG displacement filters remain
   an open renderer gap (`src/gpui/svg.cpp`).
