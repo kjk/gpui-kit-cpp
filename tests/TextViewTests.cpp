@@ -4998,6 +4998,14 @@ static void InlineImageWithoutExplicitSizeIsDrawnAtItsIntrinsicSize() {
     InlineImageClose(&host);
 }
 
+static ImageSource InlineTestImageSource(Str, void* data) {
+    return ImageSource::FromCustom(
+        [](PaintApp*, void* status, RenderImage**) {
+            return *static_cast<ImageLoadState*>(status);
+        },
+        data);
+}
+
 // inline_flow.rs inline_image_before_it_loads_keeps_a_compact_square.
 // image_size(None, None, None, line 20) is a 15px square.
 static void InlineImageBeforeItLoadsKeepsACompactSquare() {
@@ -5010,13 +5018,18 @@ static void InlineImageBeforeItLoadsKeepsACompactSquare() {
         utassert(false);
         return;
     }
+    auto status = ImageLoadState::Loading;
     Entity<TextViewState> state = TextViewState::Markdown(
-        &host.app, StrL("see ![cat](missing.png) here"));
-    El* view = TextView::New(&host.cx, state)->IntoEl();
+        &host.app, StrL("see ![The build graph](pending.png) here"));
+    El* view = TextView::New(&host.cx, state)
+                   ->ImageSource(InlineTestImageSource, &status)
+                   ->IntoEl();
     LayoutEl(&host.win->paint, view, 0, 0, 400, 400, 16, Rgba{});
     El* image = FindImageEl(view);
     utassert(image != nullptr && image->imageUnsized);
     if (image) {
+        utassert(image->imageLoadState == ImageLoadState::Loading &&
+                 !image->imageReplacement);
         float side = 16.f * kLineHeight * 0.75f;
         if (side < 1.f) {
             side = 1.f;
@@ -5024,6 +5037,99 @@ static void InlineImageBeforeItLoadsKeepsACompactSquare() {
         utassert(fabsf(image->w - side) < 0.01f);
         utassert(fabsf(image->h - side) < 0.01f);
     }
+    InlineImageClose(&host);
+}
+
+// inline_flow.rs: failed images with alt, without alt, and with an explicit
+// size.
+static void FailedInlineImagesHaveTheExpectedFallbackGeometry() {
+    InlineImageHost host;
+    if (!InlineImageOpen(&host)) {
+        InlineImageClose(&host);
+        utassert(false);
+        return;
+    }
+    const Str alt = StrL("The build graph");
+    constexpr float font = 16;
+    float expected =
+        ceilf(font * 1.25f + MeasureText(&host.win->paint, alt, font, 0).w);
+    auto status = ImageLoadState::Failed;
+    const struct {
+        Str html;
+        float width;
+        float height;
+        Str alt;
+    } cases[] = {
+        {StrL("<p>Before <img src='failure' alt='The build graph'> after</p>"),
+         expected, font * kLineHeight, alt},
+        {StrL("<p>Before <img src='failure' alt=''> after</p>"),
+         font,
+         font * kLineHeight,
+         {}},
+        {StrL("<p>Before <img src='failure' alt='The build graph' width='40'> "
+              "after</p>"),
+         40, font * kLineHeight, alt},
+        {StrL("<p>Before <img src='failure' alt='The build graph' height='20'> "
+              "after</p>"),
+         20, 20, alt},
+    };
+    for (const auto& test : cases) {
+        Entity<TextViewState> state = TextViewState::Html(&host.app, test.html);
+        El* view = TextView::New(&host.cx, state)
+                       ->Font(font)
+                       ->ImageSource(InlineTestImageSource, &status)
+                       ->IntoEl();
+        LayoutEl(&host.win->paint, view, 0, 0, 400, 400, font, Rgba{});
+        El* image = FindImageEl(view);
+        utassert(image && image->imageLoadState == ImageLoadState::Failed &&
+                 image->imageReplacement);
+        if (!image || !image->imageReplacement) {
+            continue;
+        }
+        El* fallback = image->imageReplacement;
+        utassertnear(image->w, test.width);
+        utassertnear(image->h, test.height);
+        utassert(fallback->first->kind == ElKind::Canvas);
+        utassertnear(fallback->first->w, font);
+        if (len(test.alt)) {
+            utassert(StrEq(fallback->last->text, test.alt));
+            utassertnear(fallback->last->x - fallback->first->Bounds().Right(),
+                         font * 0.25f);
+        } else {
+            utassert(fallback->first == fallback->last);
+        }
+    }
+
+    auto state = TextViewState::Markdown(&host.app, StrL("![alone](failure)"));
+    El* view = TextView::New(&host.cx, state)
+                   ->ImageSource(InlineTestImageSource, &status)
+                   ->IntoEl();
+    LayoutEl(&host.win->paint, view, 0, 0, 400, 400, font, Rgba{});
+    El* image = FindImageEl(view);
+    utassert(image && !image->imageReplacement);
+
+    // a_flow_draws_a_broken_image_with_its_alt_text: intrinsic table
+    // measurement and the rendered image consume the same fallback width.
+    auto table = TextViewState::Html(
+        &host.app,
+        StrL("<table><tr><td>X<img src='failure' alt='The build graph'>Y"
+             "</td></tr></table>"));
+    El* tableView = TextView::New(&host.cx, table)
+                        ->Font(font)
+                        ->ImageSource(InlineTestImageSource, &status)
+                        ->IntoEl();
+    El* cell = FindTableCell(tableView);
+    LayoutEl(&host.win->paint, tableView, 0, 0, 400, 400, font, Rgba{});
+    El* tableImage = FindImageEl(tableView);
+    utassert(cell && tableImage && tableImage->imageReplacement);
+    if (cell && tableImage) {
+        float cellFont = tableImage->laidFont;
+        float surrounding =
+            MeasureText(&host.win->paint, StrL("X"), cellFont, 0).w +
+            MeasureText(&host.win->paint, StrL("Y"), cellFont, 0).w;
+        utassertnear(cell->style.maxW, ceilf(24 + surrounding + tableImage->w));
+    }
+
     InlineImageClose(&host);
 }
 
@@ -12699,14 +12805,18 @@ static void LinkedImagesSharePrimaryAndAuxiliaryActivation() {
     const Str docs[] = {
         StrL("[![dot](test://dot)](https://example.test)"),
         StrL("Before [![dot](test://dot)](https://example.test) after"),
+        StrL("Before [![The build graph](test://dot)](https://example.test) "
+             "after"),
     };
-    for (Str doc : docs) {
+    for (int caseIndex = 0; caseIndex < dimofi(docs); caseIndex++) {
+        Str doc = docs[caseIndex];
         App* app = TestAppNew();
         component::Init(app);
         auto root = EntityNew<View>(app);
         View* view = root.Get(app);
         view->text = TextViewState::Markdown(app, doc);
-        RenderImage* image = TestMakeSizedImage(app->paint, 100, 40);
+        RenderImage* image =
+            caseIndex < 2 ? TestMakeSizedImage(app->paint, 100, 40) : nullptr;
         view->image = image;
         Window* win = TestWindowOpen(app, root, 480, 240, 1);
         Bounds target = {};
@@ -12717,6 +12827,18 @@ static void LinkedImagesSharePrimaryAndAuxiliaryActivation() {
             }
         }
         utassert(target.w > 0 && target.h > 0);
+        if (caseIndex == 2) {
+            int atoms = 0;
+            for (const TextHit& hit : win->paint.texts) {
+                if (hit.atom) {
+                    atoms++;
+                    utassertnear(hit.bounds.w, target.w);
+                    utassertnear(hit.bounds.h, target.h);
+                }
+            }
+            utassert(atoms == 1 && target.w > 90);
+            utassert(!ExactLabel(win, "The build graph"));
+        }
         Point at = {target.CenterX(), target.CenterY()};
         const MouseButton buttons[] = {
             MouseButton::Left,
@@ -13001,6 +13123,7 @@ void TestTextView() {
     InlineImageWithoutExplicitSizeIsDrawnAtItsIntrinsicSize();
 #endif
     FirstFrameShapesTextAroundTheDecodedInlineImage();
+    FailedInlineImagesHaveTheExpectedFallbackGeometry();
 #if !GPUI_MARKDOWN_MINI
     InlineImageBeforeItLoadsKeepsACompactSquare();
 #endif

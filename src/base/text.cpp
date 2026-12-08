@@ -3936,17 +3936,103 @@ static float FontLen(const Ctx* cx, float v) {
     return Rems(cx, v / 16.f);
 }
 
+// inline_flow.rs: a landscape in a crossed-out frame, in the flow's ink.
+static void PaintBrokenInlineImageIcon(PaintCtx* ctx, El* icon, void*) {
+    float side = std::min(icon->w, icon->h);
+    float inset = side * 0.125f;
+    float inner = side - 2 * inset;
+    auto at = [&](float x, float y) {
+        return Point{icon->x + inset + inner * x, icon->y + inset + inner * y};
+    };
+    Path* path = PathNew(ctx, true);
+    if (!path) {
+        return;
+    }
+    auto move = [&](float x, float y) {
+        Point p = at(x, y);
+        PathMoveTo(path, p.x, p.y);
+    };
+    auto line = [&](float x, float y) {
+        Point p = at(x, y);
+        PathLineTo(path, p.x, p.y);
+    };
+    move(0, 0);
+    line(1, 0);
+    line(1, 1);
+    line(0, 1);
+    PathClose(path);
+    move(0, 0.8f);
+    line(0.35f, 0.45f);
+    line(0.6f, 0.7f);
+    line(1, 0.4f);
+    move(-0.1f, -0.1f);
+    line(1.1f, 1.1f);
+    PathStroke(ctx, path, std::max(1.f, side / 12.f),
+               RgbaOpacity(icon->style.color, 0.75f));
+    PathFree(path);
+}
+
+// PrepareEl mounts the fallback only after the load fails. Size the image
+// with its resolved typography before the tree enters layout, including when
+// the table uses the same element to measure intrinsic column widths.
+static void PrepareBrokenInlineImage(PaintCtx* ctx, El* fallback, Rgba,
+                                     void* user) {
+    auto* image = static_cast<El*>(user);
+    float font = image->laidFont;
+    float icon = std::max(1.f, font);
+    float gap = font * 0.25f;
+    float lineRatio = fallback->style.lineHeight;
+    float lineH = font * (lineRatio > 0 ? lineRatio : kLineHeight);
+    float width = image->style.width;
+    float height = image->style.height;
+    fallback->first->W(icon)->H(icon);
+    fallback->Gap(gap);
+    if (image->imageUnsized) {
+        width = icon;
+        if (len(image->text)) {
+            width += gap + MeasureText(ctx, image->text, font, 0, false,
+                                       ElTextWeight(fallback), lineRatio)
+                               .w;
+        }
+        height = std::max(lineH, icon);
+        image->W(ceilf(width))->H(height);
+    } else if (height == kAuto) {
+        image->H(lineH);
+    } else if (width == kAuto) {
+        image->W(height);
+    }
+    image->SelfCenter();
+}
+
 // node.rs puts an img() element in the flow beside the words: its own size
 // unless the document gave one, never wider than the space it has, and — for
 // an image inside a link — the hand and the click the link's words get.
 static El* InlineImageElement(TextView* view, const MdRun* r, float font,
-                              Rgba color, bool inFlow) {
+                              Rgba color, bool inFlow, int weight = 0) {
     // node.rs NodeContext::image_source: the view's override when it has
     // one, the document's own URL otherwise.
     gpui::ImageSource imgSource =
         view->imageSource ? view->imageSource(r->imgSrc, view->imageSourceData)
                           : gpui::ImageSource::FromResource(r->imgSrc);
-    El* e = ImageEl(view->a, imgSource, r->text)->Font(font)->Fg(color);
+    El* e = ImageEl(view->a, imgSource, r->text)->Font(font);
+    if (!inFlow || color.a) {
+        e->Fg(color);
+    }
+    if (inFlow) {
+        Arena* a = view->a;
+        El* fallback =
+            Div(a)->FlexRow()->ItemsCenter()->SizeFull()->ClipX()->ClipY();
+        fallback->Child(CanvasEl(a, &PaintBrokenInlineImageIcon, nullptr)
+                            ->Shrink0());
+        if (len(r->text)) {
+            fallback->Child(TextEl(a, r->text)->Shrink0());
+        }
+        ApplyWeight(fallback, weight);
+        fallback->lifecycle = ArenaNew<ElLifecycle>(a);
+        fallback->lifecycle->prepareStyle = &PrepareBrokenInlineImage;
+        fallback->lifecycle->user = e;
+        e->WithFallback(fallback);
+    }
     float w = r->imgW;
     float h = r->imgH;
     // inline_flow.rs image_size: a picture in a run of words that names
@@ -5742,8 +5828,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         }
         if (len(r->imgSrc) > 0) {
             appendPending();
-            El* image =
-                SrcImage(InlineImageElement(this, r, font, color, inFlow), r);
+            El* image = SrcImage(
+                InlineImageElement(this, r, font, color, inFlow, weight), r);
             BindLinkedImage(image, href);
             reportPiece(image, leafAt, leafAt + 3, true);
             row->Child(image);

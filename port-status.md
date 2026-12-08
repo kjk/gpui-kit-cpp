@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `58eefcded991eb63a0a756441c5d1c77f3161c0e` (2026-12-01,
-markdown: Mark inline code, kbd, link, ins and var HTML tags (#4263)).
-Full Markdown projects paired inline code, kbd, link, ins and var HTML tags into existing text marks. The focused mini-parser probe preserves readable literal tags. Windows release passed 588,126 checks, Story built and the native DescriptionList rendered.
+Processed through `22961bedffd2dcb2b16576ad40def5327549a24e` (2026-12-01,
+text: Show a broken image icon and alt text when an inline image fails (#4264)).
+Failed inline images draw the broken-image icon and alt text. The fallback retains explicit dimensions, linked-image actions and one selection atom. Pending images keep their normal path. Windows release passed 588,151 checks, Story built and the native fallback probe verified clipping.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
