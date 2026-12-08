@@ -1408,6 +1408,83 @@ static void ASecondaryClickFollowsTheDefinition() {
     utassert(RangeIs(s, 0, 8));
 }
 
+struct StationaryDefinitionView {
+    InputState editor;
+    int requests = 0;
+
+    static int Definitions(void* data, Arena*, Str, int offset,
+                           DefinitionLink* out, int cap) {
+        auto* self = (StationaryDefinitionView*)data;
+        self->requests++;
+        if (offset < 0 || offset >= 6) return 0;
+        if (cap > 0) {
+            out[0].origin = {0, 6};
+            out[0].target = {7, 13};
+        }
+        return 1;
+    }
+
+    static El* Render(StationaryDefinitionView* self, Ctx* cx) {
+        return component::Editor::New(cx, StrL("definition"), &self->editor)
+            ->H(200)
+            ->IntoEl();
+    }
+};
+
+// kit/tests/integration/input/completions.rs:
+// secondary_click_follows_definition_when_modifier_is_pressed_after_the_pointer_rests.
+static void SecondaryClickFollowsDefinitionAfterThePointerRests() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<StationaryDefinitionView>(app);
+    auto* view = entity.Get(app);
+    InputState* editor = &view->editor;
+    editor->kind = InputKind::Editor;
+    InputSetValue(editor, StrL("source target"));
+    editor->definitionProvider = &StationaryDefinitionView::Definitions;
+    editor->definitionData = view;
+    Window* win = TestWindowOpen(app, entity, 400, 240, 1);
+    TestFocus(win, editor->focus);
+
+    Bounds symbol = {};
+    utassert(InputRangeToBounds(editor, win, {2, 3}, &symbol));
+    Point at = {symbol.CenterX(), symbol.CenterY()};
+    TestSimulateMouseMove(win, at);
+    utassert(view->requests == 0);
+
+    Modifiers secondary;
+    if (PlatSecondaryIsCommand()) {
+        secondary.platform = true;
+    } else {
+        secondary.control = true;
+    }
+    Modifiers altSecondary = secondary;
+    altSecondary.alt = true;
+    TestSimulateModifiersChange(win, altSecondary);
+    utassert(view->requests == 0);
+
+    TestSimulateModifiersChange(win, secondary);
+    utassert(view->requests == 1);
+    utassert(len(editor->hoverDef.locations) == 1);
+    TestSimulateModifiersChange(win, {});
+    utassert(view->requests == 1);
+    utassert(len(editor->hoverDef.locations) == 0);
+    WindowModifiersChanged(win, secondary);
+    utassert(view->requests == 2);
+    TestSimulateClick(win, at, secondary);
+    utassert(RangeIs(*editor, 7, 13));
+
+    TestSimulateModifiersChange(win, {});
+    TestSimulateMouseDown(win, at);
+    utassert(editor->selecting);
+    TestSimulateModifiersChange(win, secondary);
+    utassert(view->requests == 2);
+    utassert(len(editor->hoverDef.locations) == 0);
+    TestSimulateModifiersChange(win, {});
+    TestSimulateMouseUp(win, at);
+    TestAppFree(app);
+}
+
 // definitions.rs on_action_go_to_definition (#3256): the keyboard action
 // asks the provider about the caret, with no hover before it.
 static void TheActionAsksAboutTheCaretWithoutAHover() {
@@ -17369,6 +17446,7 @@ void TestInputState() {
     SemanticTokenResponsesGrowPastTheOldBuffer();
     AHoveredSymbolIsAskedAboutOnce();
     ASecondaryClickFollowsTheDefinition();
+    SecondaryClickFollowsDefinitionAfterThePointerRests();
     TheActionAsksAboutTheCaretWithoutAHover();
     VerticalSelectionReachesDocumentEdges();
     EditsAndEscapeDropStaleProviderResponses();

@@ -4539,6 +4539,27 @@ static void DispatchEditorShowHover(void*, Ctx* cx, const void* event) {
     }
 }
 
+// state.rs on_modifiers_changed: a stationary pointer can arm the same
+// definition link as a mouse move. The focused input is resolved at dispatch.
+static void DispatchInputModifiersChanged(void*, Ctx* cx, const void* event) {
+    Window* win = cx->win;
+    InputState* input = win->input;
+    if (!input || input->disabled || !InputIsMultiLine(input)) {
+        return;
+    }
+    AppInvalidate(win);
+    Modifiers mods = static_cast<const ModifiersChangedEvent*>(event)
+                         ->modifiers;
+    Point at = {win->mouseX, win->mouseY};
+    if (input->kind == InputKind::Editor && input->definitionProvider &&
+        !input->selecting && !win->activeDrag.IsValid() &&
+        win->pointerInWindow && mods.Secondary() && !mods.alt &&
+        input->inputBounds.Contains(at)) {
+        InputHoverDefinition(
+            input, InputIndexForPosition(input, &win->paint, at.x, at.y));
+    }
+}
+
 // The multi-line editor. Rust lays every visible row out through the display
 // map; without one, each logical line is its own run and the selection is
 // clipped to it — which is the same picture as long as nothing soft-wraps.
@@ -4563,6 +4584,12 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     Selection sel = showSel ? state->selectedRange : Selection{};
 
     El* col = Div(a)->FlexCol()->W(kFill)->BindInput(state);
+    if (!state->disabled) {
+        Listener modifiersChanged;
+        modifiersChanged.view = cx->self;
+        modifiersChanged.SetFn(&DispatchInputModifiersChanged);
+        col->OnModifiersChanged(modifiersChanged);
+    }
     if (state->kind == InputKind::Editor) {
         Listener showHover;
         showHover.view = cx->self;
@@ -4971,9 +4998,16 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         // the symbol *is*, which is the hover popover below. The two are
         // exclusive, and a pointer outside the field clears both.
         // Alt is the multi-cursor modifier, so alt+secondary asks nothing.
-        bool secondary = inside && !state->selecting &&
-                         cx->win->mouseModifiers.Secondary() &&
-                         !cx->win->mouseModifiers.alt;
+        // The focused editor also hears keyboard modifier changes without a
+        // new pointer event. Other inputs still use the last mouse packet.
+        Modifiers hoverMods =
+            state->kind == InputKind::Editor && cx->win->input == state
+                ? cx->win->modifiers
+                : cx->win->mouseModifiers;
+        bool secondary = inside && cx->win->pointerInWindow &&
+                         !state->disabled && !state->selecting &&
+                         !cx->win->activeDrag.IsValid() &&
+                         hoverMods.Secondary() && !hoverMods.alt;
         if (secondary && state->definitionProvider) {
             InputHoverDefinition(state, at);
         } else {

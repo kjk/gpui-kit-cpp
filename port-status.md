@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2092e1c24b8102203af92643f17c15a9798e2819` (2026-12-03,
-input: Give AccessKit text runs a text direction (#4321)).
-Desktop single-line accessibility ranges already use shaped caret points. The Windows UI Automation regression verifies the first grapheme rectangle in screen coordinates. Windows release passed 588,564 checks, release Story built and Input gallery text matched.
+Processed through `3c6043a5e2fef9896e972f4d3062043d6f4b4365` (2026-12-03,
+input: Arm go-to-definition when the secondary modifier is pressed (#4319)).
+The focused editor now arms a definition link when Ctrl or Command changes under a stationary pointer. Releasing the modifier clears the link and existing active selection and drag handling remains in control.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
