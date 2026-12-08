@@ -20,6 +20,42 @@ static bool Parse(const char* patch, Vec<DiffFile*>* out) {
     return ok;
 }
 
+// parser_tests.rs source_lines_come_in_unified_order_with_their_positions.
+static void SourceLinesComeInUnifiedOrderWithTheirPositions() {
+    Vec<DiffFile*> files;
+    const char* patch =
+        "--- a/src/a.rs\n+++ b/src/a.rs\n"
+        "@@ -10,3 +20,3 @@ fn first\n"
+        " keep\n-old\n+new\n tail\n";
+    utassert(Parse(patch, &files));
+    utassert(len(files) == 1);
+    struct Expected {
+        DiffSide side;
+        size_t number;
+        const char* text;
+    };
+    const Expected lines[] = {
+        {DiffSide::Modified, 20, "keep"},
+        {DiffSide::Original, 11, "old"},
+        {DiffSide::Modified, 21, "new"},
+        {DiffSide::Modified, 22, "tail"},
+    };
+    int index = 0;
+    if (len(files) == 1) {
+        files[0]->SourceLines([&](DiffLinePosition position, Str text) {
+            utassert(StrEq(position.Path(), StrL("src/a.rs")));
+            utassert(index < dimofi(lines));
+            if (index >= dimofi(lines)) return;
+            const Expected& expected = lines[index++];
+            utassert(position.Side() == expected.side);
+            utassert(position.Line() == expected.number);
+            utassert(StrEq(text, expected.text));
+        });
+    }
+    utassert(index == dimofi(lines));
+    FreeFiles(files);
+}
+
 static bool ParseErr(const char* patch) {
     Vec<DiffFile*> files;
     DiffParseError error;
@@ -3237,6 +3273,7 @@ static void ReplacingTheVisibleDiffFileKeepsTheReleasedFileAlive() {
 void TestDiff() {
     TestParser();
     SparseHunksKeepPlatformSizedLineNumbers();
+    SourceLinesComeInUnifiedOrderWithTheirPositions();
     TestTruncatedHunks();
     TestConflictsAndLanguage();
     ExcerptsKeepEachPartsLineNumbers();

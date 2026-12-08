@@ -133,6 +133,7 @@ struct DiffStory {
 
     StoryToolbarState toolbar;
     Entity<component::DiffState> state;
+    InputState find;
     EntityId owner = {};
     bool loaded = false;
     int example = 0;
@@ -162,6 +163,9 @@ struct DiffStory {
         return self->state.Get(cx);
     }
     static void LoadExample(DiffStory* self, Ctx* cx);
+    static void OnFindChanged(DiffStory*, Ctx* cx, const InputEvent*) {
+        Notify(cx);
+    }
     static void OnUnified(DiffStory* self, Ctx* cx, const ClickEvent*) {
         if (component::DiffState* st = State(self, cx)) {
             st->SetMode(component::DiffMode::Unified, cx);
@@ -456,9 +460,54 @@ static component::PopupMenu* CheckedMenu(
     return menu;
 }
 
+static Str LowerDiffFindText(Str text, StrBuilder* out) {
+    out->Reset();
+    for (int at = 0; at < len(text);) {
+        uint32_t cp = 0;
+        at += Utf8At(text, at, &cp);
+        // U+0130 lowercases to i followed by a combining dot.
+        bool appended = cp == 0x0130 ? out->Append(StrL("i\xcc\x87"))
+                                     : out->AppendUtf8(CharLowerSimple(cp));
+        if (!appended) return {};
+    }
+    return Str(out->els, len(*out));
+}
+
+static ArenaVec<component::DiffSpanHighlight> DiffFindHighlights(
+    Ctx* cx, component::DiffState* state, Str query) {
+    ArenaVec<component::DiffSpanHighlight> highlights;
+    if (!state || !len(query)) return highlights;
+    StrBuilder foldedQuery;
+    Str words = LowerDiffFindText(query, &foldedQuery);
+    if (!len(words)) return highlights;
+    StrBuilder storage;
+    int count = 0;
+    component::DiffFile** files = state->Files(&count);
+    for (int i = 0; i < count; i++) {
+        files[i]
+            ->SourceLines([&](component::DiffLinePosition position, Str text) {
+                Str lower = LowerDiffFindText(text, &storage);
+                // The highlight range indexes the actual line's UTF-8 bytes.
+                if (len(lower) != len(text)) return;
+                for (int at = 0; at < len(lower);) {
+                    int found =
+                        StrFind(Str(lower.s + at, len(lower) - at), words);
+                    if (found < 0) break;
+                    int start = at + found;
+                    at = start + len(words);
+                    highlights.Append(cx->a, component::DiffSpanHighlight::New(
+                                                 position, {start, at}));
+                }
+            });
+    }
+    return highlights;
+}
+
 El* DiffStory::Render(DiffStory* self, Ctx* cx) {
     if (!self->loaded) {
         self->owner = cx->self;
+        InputSetPlaceholder(&self->find, StrL("Find in the diff"));
+        self->find.onChange = Listen(cx, &DiffStory::OnFindChanged);
         self->state = EntityNew<component::DiffState>(cx->app);
         component::DiffState* st = self->state.Get(cx);
         st->Bind(cx->app, self->state);
@@ -550,6 +599,12 @@ El* DiffStory::Render(DiffStory* self, Ctx* cx) {
     row->Child(modes);
     row->Child(nav);
     row->Child(Div(cx->a)->Flex1());
+    row->Child(
+        Div(cx->a)
+            ->W(Rems(cx, 14.f))
+            ->Child(component::Input::New(cx, StrL("diff-find"), &self->find)
+                        ->WithSize(UiSize::Small)
+                        ->IntoEl()));
     row->Child(component::DropdownMenu::New(cx, StrL("diff-options-dropdown"))
                    ->AnchorRight()
                    ->Trigger(component::Button::New(cx, StrL("diff-options"))
@@ -565,6 +620,7 @@ El* DiffStory::Render(DiffStory* self, Ctx* cx) {
     if (self->indicator == 1) mark = component::DiffChangeIndicator::Bars;
     if (self->indicator == 2) mark = component::DiffChangeIndicator::None;
 
+    auto found = DiffFindHighlights(cx, st, InputValue(&self->find));
     component::Diff* diff =
         component::Diff::New(cx, self->state)
             ->HunkSeparator(sep)
@@ -572,7 +628,8 @@ El* DiffStory::Render(DiffStory* self, Ctx* cx) {
             ->ChangeBackground(self->background)
             ->HoverHighlight(self->hover ? component::DiffHoverHighlight::Both
                                          : component::DiffHoverHighlight::None)
-            ->SoftWrap(self->wrap);
+            ->SoftWrap(self->wrap)
+            ->SpanHighlights(found.Flatten(cx->a), len(found));
     if (self->example == 0) {
         if (!self->diagnosticReady) {
             component::DiffLinePosition at = component::DiffLinePosition::New(

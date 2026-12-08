@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "96a5a9420e7765e43565352ea999bc359f64de34",
+  sha: "6e88eb6b05ca84dc8838c7f1db7d7ab7453944a8",
   date: "2026-11-27",
-  subject: "tab: Add a context menu to the tabs of a TabBar (#4138)",
+  subject: "diff: Add DiffFile::source_lines to read the text of a file's lines (#4139)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

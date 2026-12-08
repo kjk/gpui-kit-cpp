@@ -401,6 +401,22 @@ struct DiffFile {
     int LinesCount(DiffSide side) const;
     Str Source(DiffSide side) const;
     const DiffSourceLine* Lines(DiffSide side) const;
+    // The lines supplied by the patch in unified order, as (position, text).
+    // Visit unchanged lines once on the modified side and deleted lines
+    // before additions. The position has the file path and one-based source
+    // number. Path and text (without the line ending) borrow from the file.
+    template <typename Visit>
+    void SourceLines(Visit visit) const {
+        for (const DiffPatchLine& line : patchLines) {
+            DiffSide side =
+                line.modified >= 0 ? DiffSide::Modified : DiffSide::Original;
+            int ix = line.Line(side);
+            if (ix < 0) continue;
+            const DiffSourceLine& source = Lines(side)[ix];
+            visit(DiffLinePosition::New(Path(), side, source.lineNumber),
+                  source.text);
+        }
+    }
     // Inclusive one-based line numbers. Unavailable context is omitted.
     Str TextForLines(Arena* a, DiffSide side, size_t start, size_t end) const;
     size_t LineNumber(DiffSide side, int index) const;

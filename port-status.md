@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `96a5a9420e7765e43565352ea999bc359f64de34` (2026-11-27,
-tab: Add a context menu to the tabs of a TabBar (#4138)).
-TabBar builds a context menu for the chosen tab. The Dynamic Tabs story
-can close a tab, the other tabs, or the tabs to its right.
+Processed through `6e88eb6b05ca84dc8838c7f1db7d7ab7453944a8` (2026-11-27,
+diff: Add DiffFile::source_lines to read the text of a file's lines (#4139)).
+DiffFile exposes the patch text in unified order with a source position
+for every line. The Diff story uses those positions to highlight matches.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
