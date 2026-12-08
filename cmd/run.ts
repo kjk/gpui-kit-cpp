@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "9fb4b2a64eb43b4c92829a12822627078d2d1931",
+  sha: "87db56f32b63d2052ed0fa536f78765507108891",
   date: "2026-11-27",
-  subject: "website: Add NsMetry page analytics (#4190)",
+  subject: "kit: Add a default `web-threads` feature so wasm builds can use stable Rust (#4185)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

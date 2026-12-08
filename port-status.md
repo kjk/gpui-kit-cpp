@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9fb4b2a64eb43b4c92829a12822627078d2d1931` (2026-11-27,
-website: Add NsMetry page analytics (#4190)).
-The upstream site adds analytics. Website code is outside the port.
+Processed through `87db56f32b63d2052ed0fa536f78765507108891` (2026-11-27,
+kit: Add a default `web-threads` feature so wasm builds can use stable Rust (#4185)).
+Track the Rust Cargo feature for Web Worker threads. The C++ browser target continues to use the main thread through Emscripten.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
