@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `627b1b7e4789b77e623357b701ad2f9e1b109a47` (2026-11-28,
-accordion: Mark disabled triggers disabled for assistive technology (#4195)).
-Verify enabled and disabled AccordionTrigger button nodes through the existing accessibility projection.
+Processed through `9b65285a00aed2c9d0e6382cca0c218c0ad8f3a0` (2026-11-28,
+docs: Sync zh-CN Notification examples with the English guide (#4192)).
+Review the Chinese Notification website guide translations. This checkin changes no Rust source or story assets.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
