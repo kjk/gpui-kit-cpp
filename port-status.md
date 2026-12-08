@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9122811cebd6a33c857940b2eb9ab7bdad816b8d` (2026-12-07,
-input: keep the clicked line selected when dragging after a triple click (#4342)).
-Dragging after a triple click keeps the entire clicked line selected while extending in either direction and resets the line anchor on a new ordinary click.
+Processed through `6b808cef7265e459b5aea075a5956c93d1d8b817` (2026-12-07,
+input: Add opt-in undo grouping interval (#4380)).
+Input can cap the pause between compatible undo transactions. Zero separates transactions and the default keeps unlimited grouping.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

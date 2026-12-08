@@ -10175,6 +10175,10 @@ static void InstallTokens(InputState* s, const InputContent& content) {
     }
 }
 
+void InputSetUndoGroupInterval(InputState* s, double milliseconds) {
+    UndoSetGroupInterval(&s->undo, milliseconds);
+}
+
 void InputSetValue(InputState* s, Str value) {
     App* app = nullptr;
     Window* win = nullptr;
@@ -15215,8 +15219,14 @@ static void PushBatch(UndoManager* m, UndoTransaction batch,
         return;
     }
     StackClear(m->redos);
+    bool timed = m->groupIntervalMs >= 0;
+    double changedAt = timed ? TimeNow() : -1;
+    bool expired = timed && m->lastChangedAt >= 0 &&
+                   (m->groupIntervalMs == 0 ||
+                    changedAt - m->lastChangedAt > m->groupIntervalMs / 1000.0);
+    m->lastChangedAt = changedAt;
     bool canCoalesce = false;
-    if (!m->coalescingBoundary && intent != EditIntent::Atomic &&
+    if (!m->coalescingBoundary && !expired && intent != EditIntent::Atomic &&
         len(m->undos) > 0) {
         UndoTransaction& prev = m->undos[len(m->undos) - 1];
         canCoalesce =
@@ -15440,6 +15450,10 @@ void UndoBreakCoalescing(UndoManager* m) {
     m->coalescingBoundary = true;
 }
 
+void UndoSetGroupInterval(UndoManager* m, double milliseconds) {
+    m->groupIntervalMs = milliseconds;
+}
+
 bool UndoIsIgnoring(const UndoManager* m) {
     return m->ignoring;
 }
@@ -15458,6 +15472,7 @@ void UndoClear(UndoManager* m) {
     TransactionFree(&m->pending);
     m->hasPendingIntent = false;
     m->coalescingBoundary = false;
+    m->lastChangedAt = -1;
 }
 
 const UndoTransaction* UndoPopUndo(UndoManager* m) {
@@ -15469,6 +15484,7 @@ const UndoTransaction* UndoPopUndo(UndoManager* m) {
     m->undos.len--;
     VecAppend(m->redos, t);
     m->coalescingBoundary = true;
+    m->lastChangedAt = -1;
     // The caller applies the changes in reverse, which is what Rust's
     // `.iter().rev()` hands it.
     return &m->redos[len(m->redos) - 1];
@@ -15483,6 +15499,7 @@ const UndoTransaction* UndoPopRedo(UndoManager* m) {
     m->redos.len--;
     VecAppend(m->undos, t);
     m->coalescingBoundary = true;
+    m->lastChangedAt = -1;
     return &m->undos[len(m->undos) - 1];
 }
 

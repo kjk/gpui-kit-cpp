@@ -4600,6 +4600,8 @@ struct UndoManager {
     bool hasPendingIntent = false;
     EditIntent pendingIntent = EditIntent::Atomic;
     bool coalescingBoundary = false;
+    double groupIntervalMs = -1;
+    double lastChangedAt = -1;
 
     ~UndoManager();
 };
@@ -4617,6 +4619,9 @@ void UndoRecordSelections(UndoManager* m, const CursorSelection* before,
                           int nBefore, const CursorSelection* after,
                           int nAfter);
 void UndoCommitTransaction(UndoManager* m);
+// The maximum pause between compatible transactions. A negative interval
+// keeps the default unlimited grouping; zero keeps transactions separate.
+void UndoSetGroupInterval(UndoManager* m, double milliseconds);
 void UndoBreakCoalescing(UndoManager* m);
 void UndoSetIgnoring(UndoManager* m, bool ignoring);
 bool UndoIsIgnoring(const UndoManager* m);
@@ -6453,6 +6458,7 @@ RopePoint InputCursorPosition(const InputState* s);
 // set_value(): replaces the text, resets the selection to the end, and clears
 // the undo history — the programmatic write, not an edit.
 void InputSetValue(InputState* s, Str value);
+void InputSetUndoGroupInterval(InputState* s, double milliseconds);
 // default_value(): the builder's initial text, put in as it is — normalized
 // the way typed input is, but not validated, so a value a mask would refuse
 // is still shown and the user can edit their way out of it. Not an edit:

@@ -9356,6 +9356,20 @@ static void UndoManagerCoalescesAdjacentTypingTransactions() {
     InputViewFree(&view);
 }
 
+// state.rs test_undo_manager_group_interval_splits_typing.
+static void ZeroUndoGroupIntervalSplitsTyping() {
+    InputView view = InputViewBuild();
+    InputSetUndoGroupInterval(view.input, 0);
+    ViewTypeText(view, "a");
+    ViewTypeText(view, "b");
+    utassert(ViewValueIs(view, "ab"));
+    UndoB(view);
+    utassert(ViewValueIs(view, "a"));
+    UndoB(view);
+    utassert(ViewValueIs(view, ""));
+    InputViewFree(&view);
+}
+
 // state.rs test_undo_manager_cursor_movement_splits_typing.
 static void UndoManagerCursorMovementSplitsTyping() {
     InputView view = InputViewBuild();
@@ -11283,6 +11297,7 @@ static void UndoManagerMaskedRedoRestoresActualCursor() {
 
 static void RunWindowTestsB() {
     UndoManagerCoalescesAdjacentTypingTransactions();
+    ZeroUndoGroupIntervalSplitsTyping();
     UndoManagerCursorMovementSplitsTyping();
     UndoManagerSplitsBackwardAndForwardDelete();
     UndoManagerCoalescesDirectionalCharacterDeletes();

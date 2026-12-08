@@ -38,6 +38,32 @@ static void AdjacentTypingTransactionsCoalesce() {
     utassert(UndoPopUndo(&m) == nullptr);
 }
 
+// undo_manager.rs group_interval_coalesces_typing_within_the_interval and
+// typing_after_the_group_interval_starts_a_new_transaction.
+static void AdjacentTypingRespectsTheGroupInterval() {
+    for (bool expired : {false, true}) {
+        App* app = TestAppNew();
+        UndoManager manager;
+        UndoSetGroupInterval(&manager, 1000);
+        UndoRecordTransaction(&manager, TypingChange(0, "a"),
+                              EditIntent::Typing);
+        TestAdvanceClock(app, expired ? 2000 : 500);
+        UndoRecordTransaction(&manager, TypingChange(1, "b"),
+                              EditIntent::Typing);
+
+        const UndoTransaction* latest = UndoPopUndo(&manager);
+        utassert(latest && latest->len == 1 &&
+                 StrEq(latest->changes[0].newText, expired ? "b" : "ab"));
+        if (expired) {
+            const UndoTransaction* first = UndoPopUndo(&manager);
+            utassert(first && first->len == 1 &&
+                     StrEq(first->changes[0].newText, "a"));
+        }
+        utassert(UndoPopUndo(&manager) == nullptr);
+        TestAppFree(app);
+    }
+}
+
 static bool IsRunOfA(const UndoTransaction* t, int offset, int n) {
     if (!t || t->len != 1) {
         return false;
@@ -129,6 +155,7 @@ static void NoopEditBreaksCoalescingWithoutClearingHistory() {
 void TestUndoManager() {
     TestSuite("undo_manager");
     AdjacentTypingTransactionsCoalesce();
+    AdjacentTypingRespectsTheGroupInterval();
     ExplicitTransactionCollectsMultipleChanges();
     LimitsTheNumberOfRetainedTransactions();
     SplitsACoalescedTransactionBeforeItGrowsTooLarge();

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "9122811cebd6a33c857940b2eb9ab7bdad816b8d",
+  sha: "6b808cef7265e459b5aea075a5956c93d1d8b817",
   date: "2026-12-07",
-  subject: "input: keep the clicked line selected when dragging after a triple click (#4342)",
+  subject: "input: Add opt-in undo grouping interval (#4380)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
