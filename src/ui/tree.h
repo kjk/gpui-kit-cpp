@@ -14,6 +14,7 @@ namespace gpui {
 namespace component {
 
 struct PopupMenu;
+struct ContextMenuState;
 
 // Tree::context_menu's builder: handed the row's index and entry and a
 // fresh menu, it answers the menu to show on a right press. Disabled rows
@@ -35,6 +36,8 @@ struct Tree {
     int scrollBounce = -1;
     TreeContextMenuFn contextMenu = nullptr;
     void* contextMenuUser = nullptr;
+    Entity<ContextMenuState> selectedMenu = {};
+    Str selectedMenuItem = {};
 
     static Tree* New(Ctx* cx, Str id, Entity<TreeState> state);
     Tree* H(float v);

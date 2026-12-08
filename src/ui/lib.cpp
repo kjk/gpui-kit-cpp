@@ -20,6 +20,7 @@ void Init(App* app) {
     ListInitKeys();
     CommandInitKeys();
     NotificationInitSystem(app);
+    ContextMenuInitKeys();
     PopupMenuInitKeys();
     TableInitKeys();
     TextViewInitKeys();

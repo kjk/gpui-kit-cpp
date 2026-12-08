@@ -1902,7 +1902,61 @@ static void AFilterableMenuNarrowsToTheTypedText() {
     TestAppFree(app);
 }
 
+// menu/context_menu.rs shift_f10_opens_the_menu_of_the_focused_element.
+struct KeyboardContextMenuRoot {
+    FocusHandle field = {};
+    Entity<ContextMenuState> context = {};
+    bool received = false;
+
+    static void RemoveTab(KeyboardContextMenuRoot* self, Ctx*,
+                          const ActionEvent*) {
+        self->received = true;
+    }
+
+    static El* Render(KeyboardContextMenuRoot* self, Ctx* cx) {
+        uint32_t removeTab = ActionOf(StrL("test::RemoveTab"));
+        auto* menu = PopupMenu::New(cx, StrL("close-menu"))
+                         ->MenuWithAction(StrL("Close"), removeTab);
+        auto* trigger = ContextMenu::New(cx, StrL("tab"))
+                            ->Child(Div(cx->a)->W(100)->H(30)->Child(
+                                Div(cx->a)
+                                    ->Id(StrL("field"))
+                                    ->SizeFull()
+                                    ->TrackFocus(self->field)))
+                            ->Menu(menu);
+        self->context = trigger->state;
+        return Div(cx->a)
+            ->SizeFull()
+            ->OnAction(removeTab,
+                       Listen(cx, &KeyboardContextMenuRoot::RemoveTab))
+            ->Child(trigger->IntoEl());
+    }
+};
+
+static void ShiftF10OpensTheMenuOfTheFocusedElement() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<KeyboardContextMenuRoot>(app);
+    auto* self = entity.Get(app);
+    self->field = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, entity, 640, 480);
+    TestFocus(win, self->field);
+
+    TestSimulateKeystrokes(win, "shift-f10");
+    auto* context = self->context.Get(app);
+    utassert(context && context->open);
+    if (context) {
+        utassertnear(context->position.x, 0.f);
+        utassertnear(context->position.y, 29.f);
+    }
+    TestSimulateKeystrokes(win, "down enter");
+    utassert(self->received);
+    utassert(FocusHandleIsFocused(win, self->field));
+    TestAppFree(app);
+}
+
 void TestPopupMenu() {
+    ShiftF10OpensTheMenuOfTheFocusedElement();
     AnItemIconKeepsTheSizeItWasGiven();
     TheBindingsAreTheOnesRustBinds();
     AScrollableMenuOpensOnItsCheckedItem();

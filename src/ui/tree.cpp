@@ -91,13 +91,29 @@ static El* TreeRow(void* user, Ctx* cx, int ix, const TreeEntry& entry,
             cx, StrDup(a, fmt("%s-context-menu-%d", self->id, ix)));
         menu = self->contextMenu(self->contextMenuUser, cx, ix, entry, menu);
         if (menu) {
-            return ContextMenuExt::Wrap(
-                       cx, StrDup(a, fmt("%s-context-%d", self->id, ix)), row,
-                       menu)
-                ->IntoEl();
+            auto* contextMenu = ContextMenuExt::Wrap(
+                cx, StrDup(a, fmt("%s-context-%d", self->id, ix)), row, menu);
+            if (entryState.IsSelected()) {
+                self->selectedMenu = contextMenu->state;
+                self->selectedMenuItem = StrDup(a, it->id);
+            }
+            return contextMenu->IntoEl();
         }
     }
     return row;
+}
+
+static void TreeShowContextMenu(TreeState* state, Ctx* cx,
+                                const ActionEvent* ev, int64_t frame) {
+    const auto* tree = reinterpret_cast<const Tree*>((intptr_t)frame);
+    TreeEntry entry = TreeEntryAt(state, state->selected);
+    // Focus lives on the tree, not on its rows. Delegate to the selected
+    // row's trigger from this rendering, if that entry is still selected.
+    if (!entry.item || entry.IsDisabled() ||
+        !StrEq(entry.item->id, tree->selectedMenuItem) ||
+        !ContextMenuOpenFromKeyboard(cx, tree->selectedMenu)) {
+        const_cast<ActionEvent*>(ev)->propagate = true;
+    }
 }
 
 El* Tree::IntoEl() {
@@ -106,6 +122,10 @@ El* Tree::IntoEl() {
         return Div(a)->W(kFill)->H(h > 0 ? h : kFill);
     }
     El* list = TreeList::New(cx, id, state, h, &TreeRow, this);
+    if (contextMenu) {
+        list->OnAction(menu::ShowContextMenu(),
+                       ListenTo(state, &TreeShowContextMenu, (intptr_t)this));
+    }
     s->contentH = (float)len(s->entries) * s->rowH;
     s->bounce.offset = &s->scrollY;
     s->bounce.viewport = &s->viewportH;

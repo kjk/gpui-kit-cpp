@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "69ed44aae0175921e62846f012a39dfee1c33d72",
+  sha: "3578f24057be3b0e6b6018c4dbbd649e94d4cfe8",
   date: "2026-11-27",
-  subject: "speech: Add SystemRecognizer::supported_locales to list its languages (#4144)",
+  subject: "menu: Open a context menu from the keyboard with Shift+F10 (#4133)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

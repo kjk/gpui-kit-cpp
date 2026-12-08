@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `69ed44aae0175921e62846f012a39dfee1c33d72` (2026-11-27,
-speech: Add SystemRecognizer::supported_locales to list its languages (#4144)).
-The system recognizer lists installed dictation languages on Windows and
-on-device recognition locales on macOS, with localized names. The speech
-example uses those locales in its picker and diagnostic command.
+Processed through `3578f24057be3b0e6b6018c4dbbd649e94d4cfe8` (2026-11-27,
+menu: Open a context menu from the keyboard with Shift+F10 (#4133)).
+Shift+F10 opens the focused control or selected tree row context menu.
+The menu uses the painted trigger bounds and restores focus on dismissal.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

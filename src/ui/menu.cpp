@@ -1015,6 +1015,7 @@ DropdownMenuPopover* DropdownMenuPopover::Anchor(gpui::Anchor value) {
 }
 
 ContextMenu* ContextMenu::New(Ctx* cx, Str id) {
+    ContextMenuInitKeys();
     Arena* a = cx->a;
     ContextMenu* c = ArenaNew<ContextMenu>(a);
     c->a = a;
@@ -1076,6 +1077,59 @@ static bool ContextMenuOpenAt(ContextMenuState* self, Ctx* cx, float x, float y,
     // application moved it off the open menu.
     FocusHandleFocus(cx->win, menu->focus);
     return true;
+}
+
+namespace menu {
+uint32_t ShowContextMenu() {
+    return ActionOf(StrL("menu::ShowContextMenu"));
+}
+} // namespace menu
+
+void ContextMenuInitKeys() {
+    static uint32_t bound = 0;
+    if (bound == KeymapGeneration()) return;
+    bound = KeymapGeneration();
+    KeyBinding binding = {"shift-f10", menu::ShowContextMenu(), nullptr};
+    KeymapBind(&binding, 1);
+}
+
+bool ContextMenuOpenFromKeyboard(Ctx* cx, Entity<ContextMenuState> state) {
+    ContextMenuState* context = state.Get(cx);
+    if (!context || !cx->win || !WindowFocused(cx->win).IsValid()) return false;
+    // The trigger must have painted in this window. This also keeps an
+    // unpainted virtual row from opening a menu at its previous position.
+    const Listener trigger = ListenTo(state, &ContextMenuState::OnMouseDown);
+    const auto& hits = cx->win->paint.hits;
+    for (int i = len(hits) - 1; i >= 0; i--) {
+        const HitRect& hit = hits[i];
+        if (hit.onMouseDown.view != state.id ||
+            hit.onMouseDown.Fn() != trigger.Fn() || hit.bounds.w <= 0 ||
+            hit.bounds.h <= 0) {
+            continue;
+        }
+        Bounds bounds = hit.bounds;
+        // The hit can be clipped by a scrolling viewport. Position the menu
+        // relative to the trigger's full layout box, including that clip.
+        for (const FocusRect& focus : cx->win->focusEls) {
+            if (focus.id == hit.focusId) {
+                bounds = focus.bounds;
+                break;
+            }
+        }
+        Ctx menuCx = *cx;
+        menuCx.self = state.id;
+        return ContextMenuOpenAt(context, &menuCx, bounds.x,
+                                 std::max(bounds.y, bounds.Bottom() - 1.f),
+                                 bounds);
+    }
+    return false;
+}
+
+void ContextMenuState::OnShowContextMenu(ContextMenuState*, Ctx* cx,
+                                         const ActionEvent* ev) {
+    if (!ContextMenuOpenFromKeyboard(cx, {cx->self})) {
+        const_cast<ActionEvent*>(ev)->propagate = true;
+    }
 }
 
 void ContextMenuState::OnMouseDown(ContextMenuState* self, Ctx* cx,
@@ -1142,11 +1196,14 @@ El* ContextMenu::IntoEl() {
     if (!context->triggerFocus.IsValid()) {
         context->triggerFocus = FocusHandleNew(cx);
     }
-    st->triggerFocus = context->triggerFocus;
     // The element needs identity for the press to reach it.
-    box->PathClick(id)
-        ->TrackFocus(context->triggerFocus)
-        ->TabStop(false)
+    if (!box->style.focusId && !box->style.focusFromPath) {
+        box->TrackFocus(context->triggerFocus)->TabStop(false);
+    }
+    st->triggerFocus = {box->style.focusId};
+    box->PathClick(box->style.focusFromPath ? box->id : id)
+        ->OnAction(menu::ShowContextMenu(),
+                   ListenTo(state, &ContextMenuState::OnShowContextMenu))
         ->OnMouseDown(ListenTo(state, &ContextMenuState::OnMouseDown))
         ->OnLongPress(ListenTo(state, &ContextMenuState::OnLongPress));
     if (st->open) {

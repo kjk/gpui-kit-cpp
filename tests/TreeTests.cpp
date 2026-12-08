@@ -432,6 +432,59 @@ static void ClickingADisabledEntryDoesNothing() {
     TestAppFree(app);
 }
 
+// crates/component/src/tree.rs shift_f10_opens_the_selected_rows_menu.
+struct TreeKeyboardMenuRoot {
+    Entity<TreeState> tree = {};
+    int menuRuns = 0;
+    int openedRow = -1;
+
+    static void Open(TreeKeyboardMenuRoot* self, Ctx*, const ClickEvent*,
+                     int64_t row) {
+        self->menuRuns++;
+        self->openedRow = (int)row;
+    }
+
+    static component::PopupMenu* BuildMenu(void*, Ctx* cx, int row,
+                                           const TreeEntry&,
+                                           component::PopupMenu* menu) {
+        return menu->Menu(StrL("Open"))
+            ->OnClick(Listen(cx, &TreeKeyboardMenuRoot::Open, row));
+    }
+
+    static El* Render(TreeKeyboardMenuRoot* self, Ctx* cx) {
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(component::Tree::New(cx, StrL("tree"), self->tree)
+                        ->ContextMenu(&TreeKeyboardMenuRoot::BuildMenu)
+                        ->IntoEl());
+    }
+};
+
+static void ShiftF10OpensTheSelectedRowsMenu() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto tree = EntityNewState<TreeState>(app);
+    TreeState* state = tree.Get(app);
+    TreeAddItem(state, StrL("a"), StrL("a"), -1);
+    TreeAddItem(state, StrL("b"), StrL("b"), -1);
+    TreeRebuild(state);
+    TreeSetSelected(state, nullptr, 1);
+    auto entity = EntityNew<TreeKeyboardMenuRoot>(app);
+    auto* self = entity.Get(app);
+    self->tree = tree;
+    Window* win = TestWindowOpen(app, entity, 320, 240);
+    FocusHandle focus = state->FocusHandleOf(app);
+    TestFocus(win, focus);
+
+    TestSimulateKeystrokes(win, "shift-f10");
+    TestSimulateKeystrokes(win, "down enter");
+    utassert(self->menuRuns == 1);
+    utassert(self->openedRow == 1);
+    utassert(state->selected == 1 && state->rightClicked == -1);
+    utassert(FocusHandleIsFocused(win, focus));
+    TestAppFree(app);
+}
+
 void TestTree() {
     TestSuite("tree");
     TheKeyTable();
@@ -450,6 +503,7 @@ void TestTree() {
     SelectingHiddenItemExpandsItsAncestors();
     ATreeWithoutAHeightFillsItsBox();
     TheFocusHandleTellsWhetherTheTreeHasFocus();
+    ShiftF10OpensTheSelectedRowsMenu();
     EntriesSelectAndToggleOnClickNotMouseDown();
     DraggingAnEntryDoesNotSelectOrToggleIt();
     RightClickNeitherSelectsNorToggles();

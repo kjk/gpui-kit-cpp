@@ -208,7 +208,16 @@ struct ContextMenuState {
                             const LongPressEvent* ev);
     static void OnMouseUpOut(ContextMenuState* self, Ctx* cx,
                              const MouseUpEvent* ev);
+    static void OnShowContextMenu(ContextMenuState* self, Ctx* cx,
+                                  const ActionEvent* ev);
 };
+
+namespace menu {
+uint32_t ShowContextMenu();
+}
+
+void ContextMenuInitKeys();
+bool ContextMenuOpenFromKeyboard(Ctx* cx, Entity<ContextMenuState> state);
 
 // context_menu.rs: an element whose right press opens a menu where the
 // pointer is.
