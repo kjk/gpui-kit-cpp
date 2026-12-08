@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9ebbddb58eda0d8ca76f2f5dccec85e4a7125737` (2026-12-07,
-sidebar: Mark disabled menu items disabled for assistive technology (#4398)).
-Sidebar menu tree items expose their disabled state to assistive technology while preserving the enabled and disabled interaction states.
+Processed through `c6e85879eef64d3c33cc803a3e4a39bb33668242` (2026-12-07,
+ci: Publish the crates on the self-hosted runner first, with GitHub's as fallback (#4407)).
+Reviewed Rust crate publication on the self-hosted runner with a GitHub runner fallback. C++ source builds and distributed snapshots use the existing Bun workflow.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
