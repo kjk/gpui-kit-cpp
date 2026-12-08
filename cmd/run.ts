@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "676b139b02b75713596859f2455e93e154b1beef",
+  sha: "8a8c7a9d327ba50ba8fc73af62df823067cf36cd",
   date: "2026-12-04",
-  subject: "settings: Let an observer follow the search query of SettingsState (#4273)",
+  subject: "input: Add indent_with_tab mode for the Tab key (#4241)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

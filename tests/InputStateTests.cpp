@@ -1167,6 +1167,7 @@ static void TabAcceptsAndEscapeDeclines() {
     s.inlineCompletion.dueAt = 0;
     InputUpdateInlineCompletion(&s, false);
     utassert(InputHasInlineCompletion(&s));
+    InputSetIndentWithTab(&s, false, nullptr);
     utassert(
         InputPerform(&s, nullptr, nullptr, InputAction::IndentInline, false));
     utassert(ValueIs(s, "hello! world"));
@@ -1860,6 +1861,10 @@ static void TabIndentsOnlyWhereThereIsSomethingToIndent() {
     grow.mode.kind = LayoutModeKind::AutoGrow;
     utassert(!InputPerform(&grow, nullptr, nullptr, InputAction::IndentInline,
                            false));
+    InputSetIndentWithTab(&grow, false, nullptr);
+    utassert(InputPerform(&grow, nullptr, nullptr, InputAction::IndentInline,
+                          false));
+    utassert(ValueIs(grow, "\t"));
 
     // No selection: one tab at the caret, which the caret then sits after.
     InputState s;
@@ -5345,6 +5350,11 @@ static void TabLeavesTheFieldThePressFocused() {
     utassert(!v->first.focused && v->second.focused);
     TestSimulateInput(win, StrL("x"));
     utassert(StrEq(InputValue(&v->second), StrL("x")));
+    InputSetIndentWithTab(&v->first, false, app, win);
+    TestSimulateKeystrokes(win, "shift-tab");
+    utassert(v->first.focused && !v->second.focused);
+    TestSimulateKeystrokes(win, "tab");
+    utassert(!v->first.focused && v->second.focused);
     utassert(len(InputValue(&v->first)) == 0);
     TestAppFree(app);
 }
@@ -13208,6 +13218,25 @@ static void MultiCursorIndentIsOneUndo() {
     InputViewFree(&view);
 }
 
+// state.rs test_tab_inserts_literal_when_indent_with_tab_is_off.
+static void TabInsertsLiteralWhenIndentWithTabIsOff() {
+    InputView view = MultiLineD();
+    SetupCursorsD(view, "|abc");
+    InputSetIndentWithTab(view.input, false, view.app, view.win);
+    ViewAct(view, InputAction::IndentInline);
+    utassert(CursorsAreD(view, "\t|abc"));
+    ViewAct(view, InputAction::Undo);
+    utassert(CursorsAreD(view, "|abc"));
+
+    SetupCursorsD(view, "  |abc");
+    InputFocus(view.input, view.app, view.win);
+    TestSimulateKeystrokes(view.win, "shift-tab");
+    utassert(CursorsAreD(view, "|abc"));
+    TestSimulateKeystrokes(view.win, "tab");
+    utassert(CursorsAreD(view, "\t|abc"));
+    InputViewFree(&view);
+}
+
 // state.rs test_multi_cursor_indent_then_outdent_roundtrips: cursors at line
 // starts.
 static void MultiCursorIndentThenOutdentRoundtrips() {
@@ -13512,6 +13541,7 @@ static void RunWindowTestsD() {
     MultiCursorBackspaceRunIsOneUndo();
     AddingACursorSplitsTheTypingGesture();
     MultiCursorIndentIsOneUndo();
+    TabInsertsLiteralWhenIndentWithTabIsOff();
     MultiCursorIndentThenOutdentRoundtrips();
     InlineOutdentOnlyRemovesLineIndentation();
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();

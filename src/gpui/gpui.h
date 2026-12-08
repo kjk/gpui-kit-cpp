@@ -5888,6 +5888,8 @@ struct InputState {
     // changes; the active LanguageConfig is resolved at each edit.
     bool autoClose = true;
     bool smartIndent = true;
+    // In multiline input, false makes Tab insert a literal tab at the caret.
+    bool indentWithTab = true;
     // Delimiters this editor inserted, retained across edits and undo.
     Vec<AutoClosedPairRange> autoClosed;
     // searchable / replaceable: whether the built-in search panel and its
@@ -6819,6 +6821,9 @@ void InputSetAutoClose(InputState* s, bool enabled, App* app,
                        Window* win = nullptr);
 void InputSetSmartIndent(InputState* s, bool enabled, App* app,
                          Window* win = nullptr);
+// Set the multiline Tab preference and invalidate the window when it changes.
+void InputSetIndentWithTab(InputState* s, bool enabled, App* app,
+                           Window* win = nullptr);
 // set_line_number. A code editor whose gutter is already as asked says
 // nothing. Any other layout mode still notifies, and changes nothing.
 void InputSetLineNumber(InputState* s, bool lineNumber, App* app,

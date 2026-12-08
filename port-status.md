@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `676b139b02b75713596859f2455e93e154b1beef` (2026-12-04,
-settings: Let an observer follow the search query of SettingsState (#4273)).
-Settings observers now receive search edits and can read the current query through SettingsState::Query.
+Processed through `8a8c7a9d327ba50ba8fc73af62df823067cf36cd` (2026-12-04,
+input: Add indent_with_tab mode for the Tab key (#4241)).
+Editable multiline fields can insert a literal Tab while retaining inline completion, Shift-Tab outdent and single-line focus navigation.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

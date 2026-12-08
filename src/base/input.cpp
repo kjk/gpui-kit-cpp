@@ -9301,6 +9301,14 @@ void InputSetSmartIndent(InputState* s, bool enabled, App* app, Window* win) {
     Notify(app, win);
 }
 
+void InputSetIndentWithTab(InputState* s, bool enabled, App* app, Window* win) {
+    if (!s || s->indentWithTab == enabled) {
+        return;
+    }
+    s->indentWithTab = enabled;
+    Notify(app, win);
+}
+
 void InputSetLineNumber(InputState* s, bool lineNumber, App* app, Window* win) {
     // set_line_number: a code editor whose gutter is already as asked says
     // nothing, so an observer that sets it from the notify stops. Any other
@@ -12930,9 +12938,16 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             return handled;
         }
         case InputAction::IndentInline:
-            // indent_inline tries the suggestion first: Tab is what accepts
-            // one, and only indents when there is none.
+            // Tab accepts a suggestion before running the indentation action.
             if (InputAcceptInlineCompletion(s, app, win)) {
+                return true;
+            }
+            if (!s->indentWithTab && InputIsMultiLine(s) &&
+                InputIsEditable(s)) {
+                bool wasSilent = s->silentReplace;
+                s->silentReplace = true;
+                InputInsert(s, app, win, StrL("\t"));
+                s->silentReplace = wasSilent;
                 return true;
             }
             return ApplyIndent(s, app, win, IndentDirection::Indent, false);
