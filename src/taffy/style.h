@@ -93,6 +93,10 @@ struct CompactLength {
         uint64_t t = Tag();
         return t == kLengthTag || t == kPercentTag;
     }
+    bool IsLengthPercentageOrCalc() const {
+        uint64_t t = Tag();
+        return t == kLengthTag || t == kPercentTag || t == kCalcTag;
+    }
     bool IsAuto() const { return Tag() == kAutoTag; }
     bool IsMinContent() const { return Tag() == kMinContentTag; }
     bool IsMaxContent() const { return Tag() == kMaxContentTag; }
@@ -1456,9 +1460,10 @@ struct TrackSizingFunction {
 
     MinTrackSizingFunction MinSizingFunction() const { return min; }
     MaxTrackSizingFunction MaxSizingFunction() const { return max; }
-    // At least one of the two halves is a length or a percentage.
+    // A fixed sizing function includes calc() but excludes fit-content().
     bool HasFixedComponent() const {
-        return min.raw.IsLengthOrPercentage() || max.raw.IsLengthOrPercentage();
+        return min.raw.IsLengthPercentageOrCalc() ||
+               max.raw.IsLengthPercentageOrCalc();
     }
 };
 

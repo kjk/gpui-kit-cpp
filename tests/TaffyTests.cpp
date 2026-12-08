@@ -6033,6 +6033,44 @@ static void TestExplicitGridSizing() {
     const bool kMin = false;
 
     {
+        // taffy 63779e5: explicit_grid_sizing_auto_fit_calc_min_track
+        alignas(8) static const uint64_t cap = 300;
+        CalcResolver calc{
+            [](const void* handle, float parentSize, void*) {
+                utassert(handle == &cap);
+                return F32Min(parentSize, float(cap));
+            },
+        };
+        TrackSizingFunction col = TrackSizingFunction::MinMax(
+            MinTrackSizingFunction::From(LengthPercentage::Calc(&cap)),
+            MaxTrackSizingFunction::Fr(1.0f));
+        auto fitContent =
+            TrackSizingFunction::FitContent(LengthPercentage::Calc(&cap));
+        utassert(!fitContent.HasFixedComponent());
+
+        RepetitionCount counts[] = {RepetitionCount::AutoFill(),
+                                    RepetitionCount::AutoFit()};
+        for (auto count : counts) {
+            taffy::Style style;
+            style.display = taffy::Display::Grid;
+            style.size.width = Dimension::Length(800.0f);
+            style.gap.width = LengthPercentage::Length(8.0f);
+            GridTemplateComponent repeat = GridRepeat(count, &col, 1);
+            style.gridTemplateColumns = GridTemplateOf(&repeat, 1);
+            uint16_t repetitions = 0;
+            uint16_t tracks = 0;
+            GridExplicitSizeForTest(style, 800.0f, kMax,
+                                    AbsoluteAxis::Horizontal, calc,
+                                    &repetitions, &tracks);
+            utassert(repetitions == 2 && tracks == 2);
+            GridExplicitSizeForTest(style, 250.0f, kMax,
+                                    AbsoluteAxis::Horizontal, calc,
+                                    &repetitions, &tracks);
+            utassert(repetitions == 1 && tracks == 1);
+        }
+    }
+
+    {
         // explicit_grid_sizing_no_repeats
         taffy::Style s = GridParent(600.0f, 600.0f, 2, 4);
         ExplicitSizeResult r = RunExplicitSize(s, PreferredSize(s), kMax);
