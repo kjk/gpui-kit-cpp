@@ -1594,10 +1594,12 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
     res.lastChildBottomMarginSet = activeMarginSetHasClearance
                                        ? CollapsibleMarginSet{}
                                        : activeCollapsibleMarginSet;
-    float bottomYMarginOffset = activeMarginSetHasClearance
-                                    ? activeCollapsibleMarginSet.Resolve()
-                                : ownMarginsCollapseWithChildren.end
-                                    ? 0.0f
+    bool marginCollapsesOutside = ownMarginsCollapseWithChildren.end ||
+                                  (isCollapsingWithFirstMarginSet &&
+                                   ownMarginsCollapseWithChildren.start);
+    float bottomYMarginOffset =
+        activeMarginSetHasClearance ? activeCollapsibleMarginSet.Resolve()
+        : marginCollapsesOutside    ? 0.0f
                                     : res.lastChildBottomMarginSet.Resolve();
     committedYOffset += resolvedContentBoxInset.bottom + bottomYMarginOffset;
     res.intrinsicOuterHeight = F32Max(0.0f, committedYOffset);

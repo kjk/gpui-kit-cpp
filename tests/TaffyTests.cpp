@@ -3273,6 +3273,38 @@ static void TestBlockOwnVerticalMargin() {
 // A margin that can collapse through a container edge is zero when that
 // child's height is stretch. A border, padding, or new BFC on that edge
 // keeps the margin. A float's margins never collapse.
+// taffy/test_fixtures/block/block_margin_y_first_child_collapse_through_with_border_bottom.html
+static void TestBlockFirstChildMarginCollapsesThrough() {
+    TestSuite("taffy collapsed first-child margin above a bottom border");
+    const Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    const BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            TaffyTree tree;
+            tree.Init();
+            taffy::Style style;
+            style.display = taffy::Display::Block;
+            style.direction = direction;
+            style.boxSizing = box;
+            taffy::Style child = style;
+            child.margin.top = child.margin.bottom =
+                LengthPercentageAuto::Length(10.0f);
+            TaffyNodeId first = tree.NewLeaf(child);
+            taffy::Style border = style;
+            border.border.bottom = LengthPercentage::Length(10.0f);
+            auto parent = tree.NewWithChildren(border, &first, 1);
+            style.position = taffy::Position::Absolute;
+            style.size.width = Dimension::Length(50.0f);
+            auto root = tree.NewWithChildren(style, &parent, 1);
+            tree.ComputeLayout(root, SizeAvail::MaxContent());
+            AssertBox(tree.GetLayout(root), 0, 0, 50, 20);
+            AssertBox(tree.GetLayout(parent), 0, 10, 50, 10);
+            AssertBox(tree.GetLayout(first), 0, 0, 50, 0);
+            tree.Free();
+        }
+    }
+}
+
 static void TestBlockStretchIgnoresCollapsibleMargin() {
     TestSuite("taffy block stretch collapsible margin");
 
@@ -11355,6 +11387,7 @@ void TestTaffy() {
     TestFlexBalanceLayout();
     TestBlockLayout();
     TestBlockOwnVerticalMargin();
+    TestBlockFirstChildMarginCollapsesThrough();
     TestBlockStretchIgnoresCollapsibleMargin();
     TestFloatClearIntrinsicWidth();
     TestFloatChildPaddingBorderMinimum();
