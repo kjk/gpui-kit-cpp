@@ -35,12 +35,10 @@
  *     the parent itself, which here is the gpui window: GDK would select
  *     ButtonPress on a window gpui already selects it on, which X refuses.
  *
- * The X focus. X delivers keys to the focus window, not to the GTK widget
- * that has GTK's focus, so `WebViewFocus` (and a click on the page, which is
- * what WebView2 and WKWebView do of their own accord) moves the X focus to the
- * plug, and `WebViewFocusParent` gives it back — only if the page had it, so
- * that a hidden or dropped webview never steals the focus from another
- * application.
+ * The GTK plug takes X11 input focus on click. If the host has focus, X11
+ * can deliver keys to its child under the pointer. The GTK plug forwards
+ * those keys before GTK needs a focused widget inside the page.
+ * WebViewFocusParent returns X input focus to the host when the page owns it.
  */
 #include "wry/wry.h"
 
@@ -394,12 +392,35 @@ static ::Window PlugXid(WebView* wv) {
     return window ? gdk_x11_window_get_xid(window) : 0;
 }
 
-static bool OwnsXFocus(WebView* wv) {
+static ::Window XInputFocus(WebView* wv) {
     ::Window focus = 0;
     int revert = 0;
     XGetInputFocus(wv->xdisplay, &focus, &revert);
+    return focus;
+}
+
+static bool OwnsXFocus(WebView* wv) {
+    ::Window focus = XInputFocus(wv);
     return focus != 0 && (focus == PlugXid(wv) || focus == wv->x11Window ||
                           focus == wv->x11Document);
+}
+
+static bool XFocusWithinHost(WebView* wv, ::Window focus) {
+    XTrap trap(wv->display);
+    // None and PointerRoot are not window IDs.
+    while (focus > PointerRoot) {
+        if (focus == wv->parentWindow) return true;
+        ::Window root = 0;
+        ::Window parent = 0;
+        ::Window* children = nullptr;
+        unsigned int count = 0;
+        Status ok =
+            XQueryTree(wv->xdisplay, focus, &root, &parent, &children, &count);
+        if (children) XFree(children);
+        if (!ok || parent == root) return false;
+        focus = parent;
+    }
+    return false;
 }
 
 static void GiveXFocus(WebView* wv, Time time) {
@@ -413,6 +434,31 @@ static void GiveXFocus(WebView* wv, Time time) {
     XTrap trap(wv->display);
     XSetInputFocus(wv->xdisplay, plug, RevertToParent, time);
     XFlush(wv->xdisplay);
+}
+
+static gboolean OnPageKey(GtkWidget*, GdkEventKey* event, gpointer data) {
+    auto* wv = (WebView*)data;
+    if (!wv->hasX11) return FALSE;
+    ::Window plug = PlugXid(wv);
+    if (!plug || XInputFocus(wv) == plug) return FALSE;
+
+    XEvent forward = {};
+    XKeyEvent& key = forward.xkey;
+    key.type = event->type == GDK_KEY_PRESS ? KeyPress : KeyRelease;
+    key.send_event = True;
+    key.display = wv->xdisplay;
+    key.window = wv->parentWindow;
+    key.root = DefaultRootWindow(wv->xdisplay);
+    key.time = event->time;
+    // GDK shares X11's modifier and button bits. XKB stores the group above
+    // them in the core event state.
+    key.state = (event->state & 0x1fff) | ((event->group & 3u) << 13);
+    key.keycode = event->hardware_keycode;
+    key.same_screen = True;
+    XTrap trap(wv->display);
+    XSendEvent(wv->xdisplay, key.window, False, NoEventMask, &forward);
+    XFlush(wv->xdisplay);
+    return TRUE;
 }
 
 // ─── signal handlers ─────────────────────────────────────────────────────
@@ -561,8 +607,7 @@ static void DispatchSyntheticMouse(WebView* wv, GdkEventButton* event,
 static gboolean OnButtonPress(GtkWidget*, GdkEventButton* event,
                               gpointer data) {
     WebView* wv = (WebView*)data;
-    // Not in the Rust: a click on the page takes the keyboard there, which
-    // WebView2 and WKWebView do of their own accord and X11 does not.
+    // The GTK plug takes the keyboard when the page is clicked.
     if (wv->hasX11) {
         GiveXFocus(wv, event->time);
         gtk_widget_grab_focus(GTK_WIDGET(wv->webview));
@@ -1398,6 +1443,8 @@ WebView* WebViewNew(void* parentWindow, const WebViewAttributes* attrs,
     // Set before the hide below: WebViewSetVisible unmaps the X window and
     // hides the plug only for a webview that knows it has them.
     wv->hasX11 = true;
+    g_signal_connect(plug, "key-press-event", Cb(OnPageKey), wv);
+    g_signal_connect(plug, "key-release-event", Cb(OnPageKey), wv);
     wv->nextX11 = gX11Views;
     gX11Views = wv;
     PlaceMappedPlug(wv);
@@ -1816,17 +1863,14 @@ bool WebViewFocus(WebView* wv) {
     if (!wv) {
         return false;
     }
-    // The X focus moves only within this application: from the parent
-    // window, or already somewhere in the webview.
+    gtk_widget_grab_focus(GTK_WIDGET(wv->webview));
+    // Transfer the keyboard from the host or any of its native children.
     if (wv->hasX11) {
-        ::Window focus = 0;
-        int revert = 0;
-        XGetInputFocus(wv->xdisplay, &focus, &revert);
-        if (focus == wv->parentWindow || OwnsXFocus(wv)) {
+        ::Window focus = XInputFocus(wv);
+        if (focus != PlugXid(wv) && XFocusWithinHost(wv, focus)) {
             GiveXFocus(wv, CurrentTime);
         }
     }
-    gtk_widget_grab_focus(GTK_WIDGET(wv->webview));
     return true;
 }
 

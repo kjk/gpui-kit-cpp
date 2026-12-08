@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4c6fe548eb36fd70d4fdfe0da8f9aaaf8da6de16` (2026-11-27,
-message_scroller: Add `with_uniform_item_height` to size unrendered rows (#4182)).
-Allow MessageScrollerState to estimate unrendered row heights and keep the estimate on reset. Port the 1000-row regression.
+Processed through `f6806143900875290734145b8cfbe32ea2bcdb19` (2026-11-27,
+webview: Give the page the X11 keyboard focus on click (#4183)).
+Route X11 keyboard input by focus across GPUI and native webviews. Forward misdirected keys through the GTK view and return X focus when GPUI moves focus away.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
@@ -806,6 +806,9 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   as upstream: the window is X11, which is the backend WebKitGTK can
   embed into. A failed create whose reason names X11 tells the script
   to start the shell with `WAYLAND_DISPLAY=` empty.
+  The GtkPlug forwards keys to the host before GTK chooses a focused inner
+  widget. This also covers a page that has yet to receive focus
+  (`src/wry/wry_linux.cpp`).
 - **macOS webview drag positions account for the child view.** The pinned
   Wry backend flips a window-relative point using the view's height; this
   port first converts it into the child view, then normalizes the top-left

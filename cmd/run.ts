@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4c6fe548eb36fd70d4fdfe0da8f9aaaf8da6de16",
+  sha: "f6806143900875290734145b8cfbe32ea2bcdb19",
   date: "2026-11-27",
-  subject: "message_scroller: Add `with_uniform_item_height` to size unrendered rows (#4182)",
+  subject: "webview: Give the page the X11 keyboard focus on click (#4183)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

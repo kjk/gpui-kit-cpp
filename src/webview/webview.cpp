@@ -107,6 +107,7 @@ WebView::~WebView() {
     // The last frame can still contain the webview's focus entry or
     // native mouse blocker.
     if (AppHasWindow(app, window)) {
+        if (keyboardBlur.IsValid()) WindowUnsubscribeBlur(window, keyboardBlur);
         AppInvalidate(window);
     }
 }
@@ -178,6 +179,7 @@ void WebView::AttachNative(wry::WebView* raw) {
     // Linux forwards presses on the page and compensates for the difference
     // between the GPUI and GTK scale. Other backends use the parent scale.
     wry::WebViewSetPageClick(raw, &WebView::OnPageClick, this);
+    InstallKeyboardBlur();
     MatchWebViewScale(this, raw, WebViewScale(&window->paint));
 }
 
@@ -332,7 +334,8 @@ static bool AppHasWindow(App* app, Window* win) {
 }
 
 static void RunPageClick(PageClickJob* job) {
-    WebView* view = Entity<WebView>{job->id}.Get(job->app);
+    Entity<WebView> owner = {job->id};
+    WebView* view = owner.Get(job->app);
     if (view && view->nativeShown && AppHasWindow(job->app, job->win)) {
         PlatformInput down = {};
         down.kind = PlatformInputKind::MouseDown;
@@ -349,6 +352,11 @@ static void RunPageClick(PageClickJob* job) {
         up.mouseUp.y = job->y;
         up.mouseUp.clickCount = 1;
         WindowDispatchInput(job->win, &up);
+        // A later GPUI focus change must also release the page's keyboard.
+        view = owner.Get(job->app);
+        if (view && view->nativeShown && AppHasWindow(job->app, job->win)) {
+            FocusHandleFocus(job->win, view->focus);
+        }
     }
     delete job;
 }
@@ -392,6 +400,11 @@ wry::WebView* WebViewRaw(const WebView* self) {
 
 FocusHandle WebViewFocusHandle(const WebView* self) {
     return self ? self->focus : FocusHandle{};
+}
+
+bool WebViewFocus(WebView* self) {
+    wry::WebView* raw = WebViewRaw(self);
+    return raw && wry::WebViewFocus(raw);
 }
 
 WebViewHandle WebViewGetHandle(const WebView* self) {

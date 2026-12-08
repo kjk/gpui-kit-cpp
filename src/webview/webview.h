@@ -126,7 +126,14 @@ struct WebView {
                             float gdkScale);
 
   private:
+    Subscription keyboardBlur = {};
     void AttachNative(wry::WebView* raw);
+#if GPUI_OS_LINUX
+    void InstallKeyboardBlur();
+    static void OnKeyboardBlur(WebView* self, Ctx* cx, const FocusHandle*);
+#else
+    void InstallKeyboardBlur() {}
+#endif
     friend Entity<WebView> WebViewNew(Ctx*, const wry::WebViewAttributes*);
     friend Entity<WebView> WebViewAdopt(Ctx*, wry::WebView*);
 };
@@ -172,9 +179,11 @@ bool WebViewSetBounds(WebView* self, wry::Rect bounds);
     without changing the requested visibility or unloading the page.
     A later WebViewEl paint uses the element's own geometry. */
 bool WebViewSetGeometry(WebView* self, Bounds document, Bounds clip);
-/** `Focusable::focus_handle`: the webview's handle in the GPUI focus tree.
-    Native keyboard focus is controlled through the raw wry webview. */
+/** `Focusable::focus_handle`: the webview's handle in the GPUI focus tree. */
 FocusHandle WebViewFocusHandle(const WebView* self);
+/** Give the native page the keyboard. On X11 the host or one of its
+    children must already have the X input focus. */
+bool WebViewFocus(WebView* self);
 /** `WebView::load_url`. */
 void WebViewLoadUrl(WebView* self, Str url);
 /** `WebView::back`: returns whether the engine accepted the request to
