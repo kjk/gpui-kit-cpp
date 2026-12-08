@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6ff81ad543a068c69be9118b4192309e6cf7c5c5",
+  sha: "8089985d28de28ab966e1cf9eb40d75624dcbd57",
   date: "2026-12-03",
-  subject: "text: Honor align on HTML blocks and Markdown inside an aligned div, make dt/dd blocks (#4305)",
+  subject: "docs: Require Rust 1.100 for the current dependency graph (#4332)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6ff81ad543a068c69be9118b4192309e6cf7c5c5` (2026-12-03,
-text: Honor align on HTML blocks and Markdown inside an aligned div, make dt/dd blocks (#4305)).
-Rich text honors HTML block align attributes, including Markdown in scoped divs, and keeps explicit descendant alignment. Definition terms and descriptions are separate blocks. An append reparses from the beginning when an enclosing alignment would otherwise be lost.
+Processed through `8089985d28de28ab966e1cf9eb40d75624dcbd57` (2026-12-03,
+docs: Require Rust 1.100 for the current dependency graph (#4332)).
+The English and Chinese installation guides now specify Rust 1.100 for the GPUI macro dependency. The C++ build keeps its existing toolchains.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
