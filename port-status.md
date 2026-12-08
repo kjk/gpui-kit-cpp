@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2748d5c189e61ab809c606374bc800e05339c6c9` (2026-11-26,
-diff: Pin the top file's header while its content scrolls (#4142)).
-Pin the active file header, push it away when the next header arrives, and make line reveal and collapse account for the pinned bar.
+Processed through `12edfd65f1b9b0afe215d0b61885b2c61d078e99` (2026-11-26,
+input: Test that `set_value` clears the undo and redo history (#4127)).
+Port the headless input regression for clearing both undo and redo when replacing the whole value. The existing implementation already clears both branches.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

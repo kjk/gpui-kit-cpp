@@ -9490,6 +9490,39 @@ static void SetValueSingleLineCaretAtEndViewAtStart() {
     InputViewFree(&view);
 }
 
+// crates/kit/tests/integration/input/history.rs:
+// set_value_clears_undo_and_redo_so_old_edits_cannot_replay.
+static void SetValueClearsUndoAndRedo() {
+    InputView view = InputViewBuild();
+    Bounds bounds = view.input->inputBounds;
+    TestSimulateClick(view.win,
+                      {bounds.x + bounds.w / 2, bounds.y + bounds.h / 2});
+
+    TestSimulateInput(view.win, StrL("secret"));
+    utassert(ViewValueIs(view, "secret"));
+    InputSetValue(view.input, StrL("loaded"));
+    Flush(view);
+    TestSimulateKeystrokes(view.win, "secondary-z");
+    utassert(ViewValueIs(view, "loaded"));
+
+    TestSimulateInput(view.win, StrL("x"));
+    utassert(ViewValueIs(view, "loadedx"));
+    TestSimulateKeystrokes(view.win, "secondary-z");
+    utassert(ViewValueIs(view, "loaded"));
+    InputSetValue(view.input, StrL("other"));
+    Flush(view);
+    TestSimulateKeystrokes(view.win, "secondary-shift-z");
+    utassert(ViewValueIs(view, "other"));
+
+    TestSimulateInput(view.win, StrL("!"));
+    utassert(ViewValueIs(view, "other!"));
+    TestSimulateKeystrokes(view.win, "secondary-z");
+    utassert(ViewValueIs(view, "other"));
+    TestSimulateKeystrokes(view.win, "secondary-shift-z");
+    utassert(ViewValueIs(view, "other!"));
+    InputViewFree(&view);
+}
+
 // state.rs test_replace_all_single_line: replace_all on a single-line input
 // replaces the text, puts the caret at the end, and — like set_value — snaps
 // the view back to the start. The deferred offset Rust also checks has no
@@ -10202,6 +10235,7 @@ static void RunWindowTestsB() {
     NumberInputLeadingDotEditable();
     NumberInputEscapeInvalidText();
     SetValueSingleLineCaretAtEndViewAtStart();
+    SetValueClearsUndoAndRedo();
     ReplaceAllSingleLine();
     SingleLineRemovesNewlines();
     SingleLineRemovesTabs();
