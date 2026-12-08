@@ -8720,6 +8720,26 @@ static void AssertLoc(const TaffyTree& tree, TaffyNodeId node, float x,
 
 // tests/hand_written/oof_hoisting.rs. Absolute and fixed boxes are laid out
 // by their containing block, and the location is relative to that block.
+// Taffy 802e497b uses an empty positioning area to clear stale hoists.
+static void TestEmptyFlexContainerClearsHoistedChildren() {
+    TestSuite("taffy empty flex container clears hoists");
+    TaffyTree tree;
+    tree.Init();
+    taffy::Style childStyle = OofLeaf(30, 30);
+    childStyle.position = taffy::Position::Absolute;
+    auto child = tree.NewLeaf(childStyle);
+    taffy::Style style = OofLeaf(100, 100);
+    style.display = taffy::Display::Flex;
+    auto parent = tree.NewWithChildren(style, &child, 1);
+    tree.ComputeLayout(parent, SizeAvail::MaxContent());
+    utassert(tree.HoistedChildCount(parent) == 1);
+    tree.RemoveChild(parent, child);
+    tree.ComputeLayout(parent, SizeAvail::MaxContent());
+    AssertBox(tree.GetLayout(parent), 0, 0, 100, 100);
+    utassert(tree.HoistedChildCount(parent) == 0);
+    tree.Free();
+}
+
 static void TestOofHoisting() {
     TestSuite("taffy out-of-flow hoisting");
     taffy::Display displays[] = {taffy::Display::Block, taffy::Display::Flex,
@@ -10832,6 +10852,7 @@ void TestTaffy() {
     TestTaffyTreeLayout();
     TestHiddenLayout();
     TestFlexboxLayout();
+    TestEmptyFlexContainerClearsHoistedChildren();
     TestIndefinitePercentageFlexBasis();
     TestFlexNegativeMarginIntrinsic();
     TestFlexIntrinsicSizeWithNegativeMarginsAndNoContent();

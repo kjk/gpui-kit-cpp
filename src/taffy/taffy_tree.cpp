@@ -633,6 +633,11 @@ LayoutOutput TaffyTree::ComputeBlockChildLayout(NodeId node, LayoutInput inputs,
     if (displayMode == Display::None) {
         out = ComputeHiddenLayout(this, node);
     } else if (!hasChildren) {
+        // A node that lost its last child no longer reaches a container's
+        // out-of-flow pass. Discard its previous hoists during full layout.
+        if (inputs.runMode == RunMode::PerformLayout && len(d->hoisted)) {
+            VecReset(d->hoisted);
+        }
         // The measure function returns the layout itself. A null measure is
         // the zero-size leaf ComputeLayout uses, still run through
         // ComputeLeafLayout so style size, padding and min/max apply.

@@ -321,12 +321,11 @@ static SizeF ResolveRelativeInset(RectFOpt inset, const AlgoConstants& c) {
     return out;
 }
 
-void GenerateAnonymousFlexItems(TaffyTree* tree, NodeId node,
+void GenerateAnonymousFlexItems(TaffyTree* tree, NodeId node, int childCount,
                                 const AlgoConstants& c,
                                 Vec<FlexItem>* flexItems) {
     CalcResolver calc = tree->calc;
-    int n = tree->ChildCount(node);
-    for (int index = 0; index < n; index++) {
+    for (int index = 0; index < childCount; index++) {
         NodeId child = tree->GetChildId(node, index);
         const Style& cs = tree->GetStyle(child);
         if (IsOutOfFlow(cs.position) ||
@@ -336,7 +335,7 @@ void GenerateAnonymousFlexItems(TaffyTree* tree, NodeId node,
         // Reserve once for the largest possible list. When every child is
         // hidden or out of flow the list stays empty without an allocation.
         if (len(*flexItems) == 0) {
-            VecReserve(*flexItems, n);
+            VecReserve(*flexItems, childCount);
         }
 
         Optf aspectRatio = cs.aspectRatio;
@@ -2114,6 +2113,36 @@ void CollectOofCandidates(TaffyTree* tree, NodeId node, const AlgoConstants& c,
 
 // ─── compute_preliminary ─────────────────────────────────────────────────
 
+static LayoutOutput ComputeEmptyContainerLayout(TaffyTree* tree,
+                                                const LayoutInput& inputs,
+                                                AlgoConstants constants) {
+    FlexDirection dir = constants.dir;
+    Vec<FlexLine> noLines;
+    Optf innerMain = Main(constants.nodeInnerSize, dir);
+    if (IsSome(innerMain)) {
+        float outerMain =
+            innerMain + MainAxisSum(constants.contentBoxInset, dir);
+        SetMain(&constants.innerContainerSize, dir, innerMain);
+        SetMain(&constants.containerSize, dir, outerMain);
+    } else {
+        SizeAvail space = DetermineAvailableSpace(
+            inputs.knownDimensions, inputs.availableSpace, constants);
+        DetermineContainerMainSize(tree, space, &noLines, &constants);
+    }
+    if (inputs.runMode == RunMode::ComputeSize &&
+        inputs.axis == ToRequestedAxis(MainAxis(dir))) {
+        SizeF size = SizeF::Zero();
+        SetMain(&size, dir, Main(constants.containerSize, dir));
+        return LayoutOutput::FromOuterSize(size);
+    }
+    DetermineContainerCrossSize(&noLines, inputs.knownDimensions, &constants);
+
+    auto output = LayoutOutput::FromOuterSize(constants.containerSize);
+    // The empty area still asks the out-of-flow pass to clear stale hoists.
+    output.hasOofPositioningArea = true;
+    return output;
+}
+
 LayoutOutput ComputePreliminary(TaffyTree* tree, NodeId node,
                                 const LayoutInput& inputs) {
     SizeFOpt knownDimensions = inputs.knownDimensions;
@@ -2124,6 +2153,11 @@ LayoutOutput ComputePreliminary(TaffyTree* tree, NodeId node,
         tree, tree->GetStyle(node), knownDimensions,
         inputs.knownDimensionsAreDefiniteW, inputs.knownDimensionsAreDefiniteH,
         parentSize, inputs.availableSpace);
+
+    int childCount = tree->ChildCount(node);
+    if (childCount == 0) {
+        return ComputeEmptyContainerLayout(tree, inputs, constants);
+    }
 
     Vec<FlexItem> flexItems;
     // A container that does not wrap has exactly one flex line, and nothing
@@ -2147,7 +2181,7 @@ LayoutOutput ComputePreliminary(TaffyTree* tree, NodeId node,
 
     // 9.1. Initial Setup
     // 1. Generate anonymous flex items.
-    GenerateAnonymousFlexItems(tree, node, constants, &flexItems);
+    GenerateAnonymousFlexItems(tree, node, childCount, constants, &flexItems);
 
     // 9.2. Line Length Determination
     // 2. Determine the available main and cross space for the flex items.
@@ -2199,18 +2233,14 @@ LayoutOutput ComputePreliminary(TaffyTree* tree, NodeId node,
 
     // Only the container's main size was requested. Nothing below changes
     // it, and the cross-size pass is what measures every item's other axis.
-    if (runMode == RunMode::ComputeSize) {
-        bool mainIsRequested =
-            (inputs.axis == RequestedAxis::Horizontal && constants.isRow) ||
-            (inputs.axis == RequestedAxis::Vertical && !constants.isRow);
-        if (mainIsRequested) {
-            SizeF size = SizeF::Zero();
-            SetMain(&size, constants.dir,
-                    Main(constants.containerSize, constants.dir));
-            VecReset(flexItems);
-            VecReset(flexLines);
-            return LayoutOutput::FromOuterSize(size);
-        }
+    if (runMode == RunMode::ComputeSize &&
+        inputs.axis == ToRequestedAxis(MainAxis(constants.dir))) {
+        SizeF size = SizeF::Zero();
+        SetMain(&size, constants.dir,
+                Main(constants.containerSize, constants.dir));
+        VecReset(flexItems);
+        VecReset(flexLines);
+        return LayoutOutput::FromOuterSize(size);
     }
 
     // 6. Resolve the flexible lengths of all the flex items.
