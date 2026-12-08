@@ -54,6 +54,18 @@ Edges RootNotificationInsets(bool hasSheet, SheetPlacement placement,
     return e;
 }
 
+static void FocusFirstDialogControl(Root*, Ctx* cx, const ClickEvent*,
+                                    int64_t layerId) {
+    const WindowLayers* layers = WindowLayersOf(cx->win);
+    if (!layers) return;
+    for (const WindowLayer& layer : layers->dialogs) {
+        if (layer.id != (uint32_t)layerId || layer.closing) continue;
+        if (layer.trapFocus && WindowFocusedId(cx->win) == layer.trapFocus)
+            FocusNext(cx->win, layer.trapFocus, false);
+        return;
+    }
+}
+
 El* WindowStateLayers(Ctx* cx) {
     gpui::WindowLayers* wl = WindowLayersOf(cx->win);
     if (!wl) {
@@ -163,6 +175,21 @@ El* WindowStateLayers(Ctx* cx) {
             continue;
         }
         if (dialog) {
+            WindowLayer& layer = wl->dialogs[i];
+            if (!mount.closing && mount.trapFocus &&
+                layer.initialFocusPending) {
+                layer.initialFocusPending = false;
+                // The trap will collect this frame's focus order. If the
+                // application chose focus since opening, leave it there.
+                if (cx->win->pendingTrap == mount.trapFocus) {
+                    cx->win->pendingTrapEntry =
+                        WindowFocused(cx->win) == layer.previousFocus
+                            ? FocusTrapEntry::Initial
+                            : FocusTrapEntry::Preserve;
+                }
+                WindowPost(cx->win,
+                           Listen(cx, &FocusFirstDialogControl, layer.id));
+            }
             add(dialog->Deferred());
         }
     }

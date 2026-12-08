@@ -99,18 +99,20 @@ void FocusTrapArm(Window* win, int trapId, int hostFocusId) {
     if (win) {
         win->pendingTrap = trapId;
         win->pendingTrapHost = hostFocusId;
+        win->pendingTrapEntry = FocusTrapEntry::Default;
     }
 }
 
 void FocusTrapApplyPending(Window* win) {
     int trap = win->pendingTrap;
     int host = win->pendingTrapHost;
-    if (!trap) {
+    if (!trap || win->pendingTrapEntry == FocusTrapEntry::Preserve) {
         return;
     }
     // The open transition owns focus; later renders do not. This matches the
     // reverted dialog focus-reclaim change at upstream d5821f27.
-    if (trap == win->previousTrap) {
+    if (trap == win->previousTrap &&
+        win->pendingTrapEntry != FocusTrapEntry::Initial) {
         return;
     }
     // Focus that is already inside stays where it is — the trap keeps focus
@@ -118,11 +120,8 @@ void FocusTrapApplyPending(Window* win) {
     if (FocusTrapActive(win) == trap) {
         return;
     }
-    // The trap's own container first, which is where Rust puts it:
-    // `track_focus(&self.focus).focus_trap(.., &self.focus)` on the dialog
-    // root, and nothing focuses a control inside it. Focusing the first
-    // control instead put a focus ring on a dialog's Cancel button the
-    // moment it opened, which the Rust window never shows.
+    // Start at the container. A dialog layer can then take its first tab
+    // stop after the frame has registered the controls it rendered.
     if (host) {
         for (int i = 0; i < len(win->focusEls); i++) {
             if (win->focusEls[i].id == host) {

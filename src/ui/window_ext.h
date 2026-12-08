@@ -45,6 +45,7 @@ struct WindowLayer {
     bool exitEnabled = false;
     // Retained until the exit transition finishes.
     bool closing = false;
+    bool initialFocusPending = true;
     // What had the focus before this dialog opened. Close puts it back.
     FocusHandle previousFocus = {};
     // The focus trap sampled last frame, so a closing dialog can refuse focus.

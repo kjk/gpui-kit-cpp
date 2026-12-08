@@ -4330,6 +4330,15 @@ struct FocusRect {
     Func0 accessibilityDecrementDirect = {};
 };
 
+// Width of the ring drawn outside a focused element's border.
+inline constexpr float kFocusRingWidth = 3.f;
+
+enum class FocusTrapEntry : uint8_t {
+    Default,
+    Initial,
+    Preserve,
+};
+
 // One key context or one action handler, recorded in tree order. `subtreeEnd`
 // is one past the last node of the element's whole subtree, so a node is
 // above position `p` exactly when it was written before `p` and its subtree
@@ -8048,6 +8057,7 @@ struct Window {
     int previousTrap = 0;
     // The trap container's own focus id, for a trap that holds no tab stop.
     int pendingTrapHost = 0;
+    FocusTrapEntry pendingTrapEntry = FocusTrapEntry::Default;
     Vec<KeyedSlot> keyed;
     // The frame's key contexts and action handlers, in tree order.
     Vec<DispatchNode> dispatch;

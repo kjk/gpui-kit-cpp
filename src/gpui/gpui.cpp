@@ -6595,7 +6595,6 @@ static void StrokeCorners(PaintCtx* ctx, float x, float y, float w, float h,
 }
 
 // styled.rs FOCUS_RING_WIDTH and FOCUS_RING_OPACITY.
-static const float kFocusRingWidth = 3.f;
 static const float kFocusRingOpacity = 0.5f;
 
 // GPUI's renderer blurs an alpha mask for a box shadow. The portable paint

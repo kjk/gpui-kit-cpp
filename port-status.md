@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4e5a92aba7c9f8ba14c8e903eeaa89f0d39f6c05` (2026-11-27,
-button_group: Disable every child of a disabled group (#4188)).
-Disable every ButtonGroup child at render time and keep individual disabled buttons disabled inside an enabled group. Port the click and accessibility regression.
+Processed through `5a819e2828934019361b4cddf2cd2860681fe587` (2026-11-27,
+dialog: Focus the first control when a dialog opens (#4180)).
+Focus the first eligible control after the dialog is drawn. Preserve explicit focus and the container fallback, and leave room for the visible focus ring.
 The current update target is
-`704b5b85a1536385296a4ec264bd9444251c61ef`.
+`4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
 ## Known gaps vs Rust
 

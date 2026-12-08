@@ -843,14 +843,16 @@ namespace {
 
 struct ExitPage {
     int clicks = 0;
+    FocusHandle focus;
     static void OnClick(ExitPage* self, Ctx*, const ClickEvent*) {
         self->clicks++;
     }
     static El* Render(ExitPage* self, Ctx* cx) {
-        (void)self;
-        return Div(cx->a)->SizeFull()->Child(
+        El* page = Div(cx->a)->SizeFull()->Child(
             Div(cx->a)->Absolute()->Top(0)->Left(0)->W(kFill)->H(200)->OnClick(
                 Listen(cx, &ExitPage::OnClick)));
+        if (self->focus.IsValid()) page->TrackFocus(self->focus);
+        return page;
     }
 };
 
@@ -908,6 +910,172 @@ static Window* OpenExitWindow(App* app, Entity<ExitPage> page) {
     win->root = root.id;
     TestDraw(win);
     return win;
+}
+
+struct InitialFocusDialog {
+    InputState input;
+    FocusHandle first = {};
+    FocusHandle second = {};
+    FocusHandle focusInRender = {};
+    bool hasInput = false;
+    bool closeButton = false;
+    Bounds fieldBounds = {};
+    Bounds fieldMask = {};
+
+    static void CaptureFieldMask(PaintCtx* paint, El* body, void* data) {
+        auto* self = (InitialFocusDialog*)data;
+        self->fieldBounds = body->first->Bounds();
+        self->fieldMask = paint->hasHitMask
+                              ? paint->hitMask
+                              : Bounds{0, 0, paint->viewW, paint->viewH};
+    }
+
+    static El* Render(InitialFocusDialog* self, Ctx* cx) {
+        if (self->focusInRender.IsValid()) {
+            FocusHandleFocus(cx->win, self->focusInRender);
+            self->focusInRender = {};
+        }
+        El* footer = Div(cx->a)->FlexRow();
+        if (self->first.IsValid()) {
+            footer->Child(component::Button::New(cx, StrL("first"))
+                              ->Label(StrL("Cancel"))
+                              ->TrackFocus(self->first)
+                              ->IntoEl());
+        }
+        if (self->second.IsValid()) {
+            footer->Child(component::Button::New(cx, StrL("second"))
+                              ->Label(StrL("Save"))
+                              ->TrackFocus(self->second)
+                              ->IntoEl());
+        }
+        auto* dialog = component::Dialog::New(cx)
+                           ->Open(true)
+                           ->Title(StrL("Rename"))
+                           ->Entrance(component::DialogEntrance::None)
+                           ->CloseButton(self->closeButton)
+                           ->Footer(footer);
+        if (self->hasInput) {
+            El* field = component::Input::New(cx, StrL("rename"), &self->input)
+                            ->IntoEl();
+            // The ring is painted after the field has popped its own clip.
+            // Measure the ancestor mask that still applies at that point.
+            El* body = Div(cx->a)->FlexCol()->W(kFill)->Child(field);
+            body->customPaint = &CaptureFieldMask;
+            body->customUser = self;
+            dialog->Body(body);
+        } else {
+            dialog->Body(TextEl(cx->a, StrL("Read only")));
+        }
+        return dialog->IntoEl(WindowSize(cx->win));
+    }
+};
+
+struct DialogFocusFixture {
+    App* app;
+    Window* win;
+    Entity<InitialFocusDialog> entity;
+    InitialFocusDialog* dialog;
+    FocusHandle background;
+    Ctx cx;
+
+    DialogFocusFixture() {
+        app = TestAppNew();
+        component::Init(app);
+        auto page = EntityNew<ExitPage>(app);
+        background = FocusHandleNew(app);
+        page.Get(app)->focus = background;
+        win = OpenExitWindow(app, page);
+        entity = EntityNew<InitialFocusDialog>(app);
+        dialog = entity.Get(app);
+        cx = {app, win};
+    }
+    ~DialogFocusFixture() { TestAppFree(app); }
+
+    void Open(FocusHandle chosen = {}) {
+        WindowOpenDialog(&cx, entity);
+        if (chosen.IsValid()) FocusHandleFocus(win, chosen);
+        TestDraw(win);
+        TestRunUntilParked(app);
+        TestDraw(win);
+    }
+};
+
+// crates/component/src/dialog/dialog.rs opening_focuses_the_first_input.
+static void OpeningFocusesTheFirstInput() {
+    DialogFocusFixture fixture;
+    fixture.dialog->hasInput = true;
+    fixture.dialog->second = FocusHandleNew(fixture.app);
+    fixture.Open();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->input.focus));
+    TestSimulateInput(fixture.win, StrL("draft"));
+    utassert(StrEq(InputValue(&fixture.dialog->input), "draft"));
+}
+
+// crates/component/src/dialog/dialog.rs focus_ring_is_not_clipped_by_the_body.
+static void FocusRingIsNotClippedByTheBody() {
+    DialogFocusFixture fixture;
+    fixture.dialog->hasInput = true;
+    fixture.dialog->second = FocusHandleNew(fixture.app);
+    fixture.Open();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->input.focus));
+    Bounds field = fixture.dialog->fieldBounds;
+    Bounds mask = fixture.dialog->fieldMask;
+    utassert(field.h > 0.f && mask.y <= field.y - kFocusRingWidth + 0.5f &&
+             mask.Bottom() >= field.Bottom() + kFocusRingWidth - 0.5f);
+}
+
+// crates/component/src/dialog/dialog.rs opening_focuses_the_first_button.
+static void OpeningFocusesTheFirstButton() {
+    DialogFocusFixture fixture;
+    fixture.dialog->first = FocusHandleNew(fixture.app);
+    fixture.dialog->second = FocusHandleNew(fixture.app);
+    fixture.dialog->closeButton = true;
+    fixture.Open();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->first));
+    utassert(!FocusHandleIsFocused(fixture.win, fixture.dialog->second));
+}
+
+// crates/component/src/dialog/dialog.rs
+// opening_keeps_focus_the_application_chose.
+static void OpeningKeepsFocusTheApplicationChose() {
+    for (bool duringRender : {false, true}) {
+        DialogFocusFixture fixture;
+        fixture.dialog->first = FocusHandleNew(fixture.app);
+        fixture.dialog->second = FocusHandleNew(fixture.app);
+        FocusHandle chosen = fixture.dialog->second;
+        if (duringRender) fixture.dialog->focusInRender = chosen;
+        fixture.Open(duringRender ? FocusHandle{} : chosen);
+        utassert(FocusHandleIsFocused(fixture.win, chosen));
+        utassert(!FocusHandleIsFocused(fixture.win, fixture.dialog->first));
+    }
+    DialogFocusFixture fixture;
+    fixture.dialog->first = FocusHandleNew(fixture.app);
+    fixture.Open(fixture.background);
+    utassert(FocusHandleIsFocused(fixture.win, fixture.background));
+}
+
+// crates/component/src/dialog/dialog.rs
+// opening_without_controls_keeps_the_dialog_focused.
+static void OpeningWithoutControlsKeepsTheDialogFocused() {
+    DialogFocusFixture fixture;
+    fixture.Open();
+    const WindowLayers* layers = WindowLayersOf(fixture.win);
+    utassert(layers && len(layers->dialogs) == 1 &&
+             WindowFocusedId(fixture.win) == layers->dialogs[0].trapFocus);
+}
+
+// crates/component/src/dialog/dialog.rs
+// closing_restores_focus_after_initial_focus.
+static void ClosingRestoresFocusAfterInitialFocus() {
+    DialogFocusFixture fixture;
+    FocusHandleFocus(fixture.win, fixture.background);
+    fixture.dialog->hasInput = true;
+    fixture.Open();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->input.focus));
+    WindowCloseDialog(&fixture.cx);
+    TestRunUntilParked(fixture.app);
+    TestDraw(fixture.win);
+    utassert(FocusHandleIsFocused(fixture.win, fixture.background));
 }
 
 static bool HitCenter(Window* win, int id, Point* out) {
@@ -1146,13 +1314,17 @@ static void AClosingDialogDoesNotDisplaceItsReplacement() {
         second->entrance = component::DialogEntrance::None;
         WindowOpenDialog(&cx, next);
         TestDraw(win);
+        TestRunUntilParked(app);
         utassert(WindowDialogCount(&cx) == 2);
+        WindowLayers* layers = WindowLayersOf(win);
+        utassert(WindowFocusWithin(win, layers->dialogs[1].trapFocus));
         Bounds duringExit = second->surface;
         utassert(duringExit.w > 0 && duringExit.h > 0);
         TestAdvanceClock(app, 260);
         TestDraw(win);
         TestDraw(win);
         utassert(WindowDialogCount(&cx) == 1);
+        utassert(WindowFocusWithin(win, layers->dialogs[0].trapFocus));
         utassert(!first.Get(app));
         utassertnear(second->surface.x, duringExit.x);
         utassertnear(second->surface.y, duringExit.y);
@@ -1405,6 +1577,12 @@ void TestDialog() {
     ADialogTakesAnAccessibleName();
     ADialogIsNamedByItsTitle();
     OnlyPlainTextNamesADialog();
+    OpeningFocusesTheFirstInput();
+    FocusRingIsNotClippedByTheBody();
+    OpeningFocusesTheFirstButton();
+    OpeningKeepsFocusTheApplicationChose();
+    OpeningWithoutControlsKeepsTheDialogFocused();
+    ClosingRestoresFocusAfterInitialFocus();
     ButtonPropsMergeWithWhatTheDialogAlreadyCarries();
     CloseTriggerSuppliesAnAccessibleButtonThatActivatesOnce();
     OversizedDialogsAreClampedToTheViewport();

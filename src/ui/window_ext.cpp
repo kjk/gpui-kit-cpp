@@ -58,6 +58,7 @@ void WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
         }
         if (l->dialogs[i].closing) {
             l->dialogs[i].closing = false;
+            l->dialogs[i].initialFocusPending = true;
             l->dialogs[i].previousFocus = WindowFocused(cx->win);
             Notify(cx);
         }

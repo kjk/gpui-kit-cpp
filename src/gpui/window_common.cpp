@@ -732,6 +732,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->previousTrap = win->pendingTrap;
     win->pendingTrap = 0;
     win->pendingTrapHost = 0;
+    win->pendingTrapEntry = FocusTrapEntry::Default;
 
     // Whatever the view pointed win->input at is the focused field. Start its
     // caret and stop the one that lost focus, so no app has to. Rust hangs

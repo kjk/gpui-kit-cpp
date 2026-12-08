@@ -552,7 +552,17 @@ El* Dialog::Header() {
                         ->IntoEl());
     }
     if (body) {
-        head->Child(body);
+        // A body clips its content. Give the focus ring room at its edges
+        // while keeping the body itself in the same place.
+        El* bodyClip = Div(a)
+                           ->FlexCol()
+                           ->W(kFill)
+                           ->PadY(kFocusRingWidth)
+                           ->MarginY(-kFocusRingWidth)
+                           ->ClipY()
+                           ->Child(body);
+        if (headerCentered) bodyClip->ItemsCenter();
+        head->Child(bodyClip);
     }
     return head;
 }
@@ -821,6 +831,7 @@ El* Dialog::IntoEl(WinSize size) {
     Str trap = StrDup(a, fmt("dialog-%d", layerIx));
     if (mounted) {
         mount->trapFocus = FocusTrapId(trap);
+        if (!closing) popup->FocusId(mount->trapFocus)->TabStop(false);
     }
     // The escape and enter bindings, on the popup that traps the focus. They
     // run the same two handlers the Cancel and OK buttons carry, which is
@@ -851,6 +862,8 @@ El* Dialog::IntoEl(WinSize size) {
                    ->Popup(popup)
                    ->IntoEl();
     }
+    if (mounted && !closing)
+        FocusTrapArm(cx->win, mount->trapFocus, mount->trapFocus);
     // The host shares the visible frame with its fixed backdrop and popup.
     // The area reserved for shadows stays outside the dialog layer.
     host->Top(windowPadding.top)->Left(windowPadding.left)->W(viewW)->H(viewH);
