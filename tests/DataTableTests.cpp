@@ -1208,9 +1208,9 @@ static void ATableWithoutAHeightFillsItsBox() {
     EntityDropAll(&app);
 }
 
-// collections.rs table_sort_icon_is_a_labelled_button_that_cycles_the_sort.
 struct HeaderBackgroundTable {
     Entity<TableState> table;
+    bool bordered = true;
 
     static int Columns(Ctx*, void*) { return 3; }
     static int Rows(Ctx*, void*) { return 1; }
@@ -1248,6 +1248,7 @@ struct HeaderBackgroundTable {
         return Div(cx->a)->W(380)->H(140)->Child(
             component::DataTable::New(cx, StrL("headers"), self->table)
                 ->Delegate(delegate)
+                ->Bordered(self->bordered)
                 ->IntoEl());
     }
 };
@@ -1301,6 +1302,10 @@ static void ThBgPaintsTheFullHeaderCell() {
     expectFills();
     utassert(TableMoveColumn(table, 1, 3));
     utassert(TableDisplayOfCol(table, 1) == 2);
+    expectFills();
+    // Rust's GPUI Fast fixture reads the unrounded header. The C++ scene
+    // visitor can also verify the bordered case exercised above.
+    self->bordered = false;
     expectFills();
     TestAppFree(app);
 }
@@ -1460,6 +1465,7 @@ static void MultiSortSeedsAndReconcilesColumnKeys() {
     TestAppFree(app);
 }
 
+// collections.rs table_sort_icon_is_a_labelled_button_that_cycles_the_sort.
 struct SortableRecords {
     Entity<TableState> table;
     int nsorts = 0;

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ab339f52a31385b5b8f687189a806e4665406f1d` (2026-12-04,
-table: Keep leading data rows frozen (#4250)).
-Data Table can freeze leading rows across pinned and scrolling columns, keep them out of vertical range calculations, and reveal ordinary rows by table index.
+Processed through `f4be3b0a309e26699b65eba2196de68ec502c933` (2026-12-04,
+table: Test `th_bg` without the rounded header clip GPUI Fast hides (#4351)).
+The full-cell background fixture now exercises the plain header as well as the rounded bordered header.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

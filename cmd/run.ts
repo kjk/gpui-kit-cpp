@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ab339f52a31385b5b8f687189a806e4665406f1d",
+  sha: "f4be3b0a309e26699b65eba2196de68ec502c933",
   date: "2026-12-04",
-  subject: "table: Keep leading data rows frozen (#4250)",
+  subject: "table: Test `th_bg` without the rounded header clip GPUI Fast hides (#4351)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
