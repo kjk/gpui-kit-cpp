@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ba3572eed0e335a399ed655d7cb083f1cedd4e92",
+  sha: "5423b2ac552dbcec21a4d0a8d6bd189a7646e46a",
   date: "2026-12-07",
-  subject: "highlighter: Register the highlight queries Swift, C#, Protocol Buffers and CMake ship (#4390)",
+  subject: "docs: Explain test-support lockfile entries (#4392)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

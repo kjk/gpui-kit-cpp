@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ba3572eed0e335a399ed655d7cb083f1cedd4e92` (2026-12-07,
-highlighter: Register the highlight queries Swift, C#, Protocol Buffers and CMake ship (#4390)).
-Added Swift, Protocol Buffers and CMake to the C++ syntax scanner. C# was already available. Highlighting uses the existing lexical scanner and editor palette.
+Processed through `5423b2ac552dbcec21a4d0a8d6bd189a7646e46a` (2026-12-07,
+docs: Explain test-support lockfile entries (#4392)).
+Reviewed the bilingual explanation of Cargo test-support lockfile entries for base-only Rust consumers. C++ headless tests use the existing test application and Bun build path.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
