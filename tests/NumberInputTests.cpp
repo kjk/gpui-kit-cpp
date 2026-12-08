@@ -190,7 +190,7 @@ static void ApplyStepValidatesAndFallsBackToTheStepEvent() {
                                    onStep));
     utassert(StrEqI(InputValue(&state), "2"));
 
-    InputSetValue(&state, {});
+    InputSetValue(&state, Str{});
     utassert(!NumberInputApplyStep(target, &app, nullptr, StepAction::Decrement,
                                    onStep));
     utassert(len(InputValue(&state)) == 0);
@@ -554,7 +554,7 @@ static void EmptyValueWithMinCannotBeDecremented() {
     utassert(StrEqI(InputValue(&probe->input), "1"));
     CheckNumberStepButton(win, dec, false);
 
-    InputSetValue(&probe->input, {});
+    InputSetValue(&probe->input, Str{});
     TestDraw(win);
     CheckNumberStepButton(win, dec, true);
 
