@@ -95,6 +95,14 @@ struct FlexItem {
         return IsScrollContainer(overflow.x) || IsScrollContainer(overflow.y);
     }
 
+    bool IsStretched(FlexDirection dir) const {
+        Dimension crossSize = sizeStyle.Cross(dir);
+        return !marginIsAuto.CrossStart(dir) && !marginIsAuto.CrossEnd(dir) &&
+               (crossSize.IsStretch() ||
+                (alignSelf.keyword == AlignItemsKeyword::Stretch &&
+                 crossSize.IsAuto()));
+    }
+
     // An item participates when it is baseline-aligned and neither cross-axis
     // margin is auto.
     // https://www.w3.org/TR/css-flexbox-1/#baseline-participation
@@ -1276,11 +1284,18 @@ LayoutInput ItemLayoutInput(const AlgoConstants& c, const FlexItem& item,
 // https://www.w3.org/TR/css-flexbox-1/#algo-cross-item
 
 void DetermineHypotheticalCrossSize(TaffyTree* tree, FlexLine* line,
-                                    const AlgoConstants& c,
+                                    const AlgoConstants& c, SizeFOpt nodeSize,
                                     SizeAvail availableSpace) {
     FlexDirection dir = c.dir;
+    bool lineCrossSizeIsKnown = !c.isWrap && IsSome(Cross(nodeSize, dir));
     for (int i = 0; i < line->count; i++) {
         FlexItem& child = line->items[i];
+        // A stretched item uses the line's known cross size. Baseline
+        // participants still need their own hypothetical size.
+        if (lineCrossSizeIsKnown && child.IsStretched(dir) &&
+            !child.ParticipatesInBaselineAlignment(dir)) {
+            continue;
+        }
         float paddingBorderSum =
             CrossAxisSum(child.padding + child.border, dir);
 
@@ -1519,16 +1534,9 @@ void DetermineUsedCrossSize(TaffyTree* tree, Vec<FlexLine>* lines,
 
         for (int i = 0; i < line.count; i++) {
             FlexItem& child = line.items[i];
-            const Style& cs = tree->GetStyle(child.node);
-            // `height: stretch` stretches to the flex line whatever align-self
-            // says. An auto cross size still stretches only for align-self.
-            bool crossIsStretch = child.sizeStyle.Cross(dir).IsStretch();
             float used;
-            if (!child.marginIsAuto.CrossStart(dir) &&
-                !child.marginIsAuto.CrossEnd(dir) &&
-                (crossIsStretch ||
-                 (child.alignSelf.keyword == AlignItemsKeyword::Stretch &&
-                  cs.size.Cross(dir).IsAuto()))) {
+            if (child.IsStretched(dir)) {
+                const Style& cs = tree->GetStyle(child.node);
                 // This use of max_size is an exception to the rule that
                 // max_size transfers through the aspect ratio. Chrome and
                 // Firefox agree, and it is a reasonable reading of the spec.
@@ -2220,7 +2228,7 @@ LayoutOutput ComputePreliminary(TaffyTree* tree, NodeId node,
     // 7. Determine the hypothetical cross size of each item.
     for (int i = 0; i < len(flexLines); i++) {
         DetermineHypotheticalCrossSize(tree, &flexLines[i], constants,
-                                       availableSpace);
+                                       knownDimensions, availableSpace);
     }
 
     // Child baselines, computed only where they are needed.

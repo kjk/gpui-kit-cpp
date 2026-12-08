@@ -9549,15 +9549,14 @@ static void TestGridSkipsRowsWhenOnlyWidthRequested() {
     tree.Free();
 }
 
-// taffy 391e383c. A grid that sizes a flex item asks that flex container
-// only for its main size. The leaf is measured 10 times in a row and 11
-// times in a column (13 and 12 without the short-circuit) and lays out
-// at 50x20 inside a 50px-wide grid.
+// Taffy 391e383c and 1cb4b02a. Main-axis-only flex queries skip cross sizing,
+// and a stretched item skips one more sizing query once the line size is known.
+// The leaf still lays out at 50x20 inside a 50px-wide grid.
 static void TestFlexSkipsCrossSizeWhenOnlyMainRequested() {
     TestSuite("taffy flex main-only skips cross");
     taffy::FlexDirection dirs[2] = {taffy::FlexDirection::Row,
                                     taffy::FlexDirection::Column};
-    int expected[2] = {10, 11};
+    int expected[2] = {9, 10};
     for (int i = 0; i < 2; i++) {
         TaffyTree tree;
         tree.Init();
