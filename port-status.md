@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `16f035cb799c07fe849d911f78ca38f1db2ab05f` (2026-12-02,
-scroll: Let overflow_scrollbar scroll vertically (#4304)).
-Both-axis overflow now preserves the horizontal offset during vertical wheel scrolling. The headless test exercises vertical, horizontal and reverse-order wheel routing. Windows release passed 588,317 checks, release Story built and Scrollbar story text matched.
+Processed through `ade8ec3bd88d1f967a83504a207beae1fc90aef0` (2026-12-02,
+docs: fix popup menu check-side examples (#4295)).
+The English and Chinese website examples correct the Rust popup-menu check-side method spelling. The C++ setter is PopupMenu::CheckSide.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
