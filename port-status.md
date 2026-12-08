@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ba4bec19e75e736adaf30111a39d588bb214b61a` (2026-12-04,
-sidebar: Add `SidebarMenuItem::id` so an item keeps its focus when items are inserted (#4344)).
-Explicit Sidebar menu item IDs preserve its keyboard focus and open submenus through insertion and reorder. Numeric IDs, text IDs and fallback positions are distinct within the current menu or parent.
+Processed through `72168cb5715cb57f7a6561c2064e5f6e348f9d76` (2026-12-04,
+calendar: Mark disabled items disabled for assistive technology (#4196)).
+Calendar days disabled by the date matcher appear as disabled accessibility buttons. Enabled days retain their activation action in both base and themed calendars.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

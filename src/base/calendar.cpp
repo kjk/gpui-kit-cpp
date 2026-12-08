@@ -594,13 +594,32 @@ static bool CalAtOrBefore(LocalDate a, LocalDate b) {
 static El* CalSlot(Ctx* cx, const CalendarOpts& o, Str id,
                    const CalendarItemState& st, Listener onClick,
                    Str ariaLabel = {}) {
-    El* item = CalendarItem::New(cx, id, onClick);
+    // The disabled flag must be on a semantic node even when the item has
+    // no click handler, such as a date excluded by the matcher.
+    AccessibilityRole role = AccessibilityRole::Label;
+    if (st.kind == CalendarItemKind::Weekday) {
+        role = AccessibilityRole::ColumnHeader;
+    } else if (id.s || st.disabled) {
+        role = AccessibilityRole::Button;
+    }
+    El* item = CalendarItem::New(cx, id, onClick)
+                   ->Role(role)
+                   ->AriaDisabled(st.disabled);
     if (o.label) {
         Str label = o.label(o.labelUser, cx, st.kind, st.value);
         if (label.s) {
-            item->AriaLabel(ariaLabel.s ? ariaLabel : label)
-                ->Child(TextEl(cx->a, label));
+            item->Child(TextEl(cx->a, label));
+            if (!ariaLabel.s) {
+                ariaLabel = label;
+            }
         }
+    } else if (st.kind == CalendarItemKind::Previous ||
+               st.kind == CalendarItemKind::Next) {
+        // The themed arrows display icons in place of the default glyphs.
+        ariaLabel = DefaultCalendarLabel(nullptr, cx, st.kind, st.value);
+    }
+    if (ariaLabel.s) {
+        item->AriaLabel(ariaLabel);
     }
     if (!o.item) {
         return item;

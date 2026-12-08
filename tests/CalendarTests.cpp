@@ -246,6 +246,40 @@ static void RetainedStateOwnsSelectionEventsAndRendering() {
     EntityDropAll(&app);
 }
 
+// calendar.rs a_disabled_calendar_item_marks_its_node_disabled.
+static void ADisabledCalendarItemMarksItsNodeDisabled() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<CalendarTestView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    auto calendar = CalendarStateNew(&cx, Date::Single(CalDate(2026, 1, 1)));
+    CalendarStateSetDisabledMatcher(calendar.Get(app),
+                                    DateMatcherCustom(&BlocksFourth));
+    auto* view = entity.Get(app);
+    view->calendar = calendar;
+    Window* win = TestWindowOpen(app, entity, 400, 320);
+
+    for (bool themed : {false, true}) {
+        view->themed = themed;
+        TestDraw(win);
+        for (bool disabled : {false, true}) {
+            Str date = disabled ? StrL("2026-01-04") : StrL("2026-01-05");
+            const AccessibilityNode* match = nullptr;
+            for (const AccessibilityNode& node : win->accessibility) {
+                if (StrEq(node.info.label, date)) {
+                    match = &node;
+                    break;
+                }
+            }
+            utassert(match && match->info.role == AccessibilityRole::Button);
+            utassert(match && match->info.disabled == disabled);
+            utassert(match && !!(match->actions & AccessibilityActionDefault) ==
+                                  !disabled);
+        }
+    }
+    TestAppFree(app);
+}
+
 void TestCalendar() {
     TestSuite("calendar");
     SteppingAMonthCarriesIntoTheYear();
@@ -255,4 +289,5 @@ void TestCalendar() {
     CalendarKeyboardMovesPagesAndSelects();
     DateAndMatcherRetainTheirPayloadSemantics();
     RetainedStateOwnsSelectionEventsAndRendering();
+    ADisabledCalendarItemMarksItsNodeDisabled();
 }
