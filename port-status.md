@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5b815c4017655f3109f09d7005cbdf7250c62501` (2026-12-04,
-input: Add `InputToken::label` to draw a token outside an input (#4303)).
-Standalone InputToken labels reuse the themed chip renderer for size, width, selection, and disabled state. The Input and Textarea stories show the resulting token labels.
+Processed through `84de6d16b5ca85c33832225a12d8ca5e5c0b4cd3` (2026-12-04,
+diff: Choose when the horizontal scrollbar shows (#4311)).
+Diff can set the horizontal scrollbar mode while preserving theme defaults and soft-wrap behavior.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

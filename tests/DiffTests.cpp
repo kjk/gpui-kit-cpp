@@ -1033,6 +1033,7 @@ struct WideSplitView {
     Bounds header;
     DiffAnnotation annotation;
     Bounds card;
+    bool alwaysShowHorizontalScrollbar = false;
 
     static El* Annotation(Ctx* cx, const DiffAnnotation*, void* data) {
         auto* self = (WideSplitView*)data;
@@ -1056,8 +1057,11 @@ struct WideSplitView {
     }
 
     static El* Render(WideSplitView* self, Ctx* cx) {
-        return Diff::New(cx, self->state)
-            ->GutterMarkers(self->markers, 2)
+        Diff* diff = Diff::New(cx, self->state);
+        if (self->alwaysShowHorizontalScrollbar) {
+            diff->HorizontalScrollbarMode(ScrollbarMode::Always);
+        }
+        return diff->GutterMarkers(self->markers, 2)
             ->RenderGutterMarker(&Marker, self)
             ->RenderHeader(&Header, self)
             ->Annotations(&self->annotation,
@@ -1150,6 +1154,25 @@ static void ReplacingFilesResetsHorizontalScroll() {
     TestDraw(win);
     utassert(state->horizontalScrollMax > 200.f);
     utassertnear(state->horizontalScrollX, 0.f);
+    TestAppFree(app);
+}
+
+// diff/scroll_tests.rs
+// an_always_shown_split_scrollbar_takes_a_press_without_a_hover.
+static void AnAlwaysShownSplitScrollbarTakesAPressWithoutAHover() {
+    App* app = TestAppNew();
+    Init(app);
+    auto view = LongLineDiff(app, DiffMode::Split);
+    auto* self = view.Get(app);
+    self->alwaysShowHorizontalScrollbar = true;
+    Window* win = TestWindowOpen(app, view, 400, 200, 1);
+    for (int i = 0; i < 3; i++) {
+        TestDraw(win);
+    }
+    auto* state = self->state.Get(app);
+    utassert(state->horizontalScrollX == 0);
+    TestSimulateClick(win, {380, 195});
+    utassert(state->horizontalScrollX > 0);
     TestAppFree(app);
 }
 
@@ -3426,6 +3449,7 @@ void TestDiff() {
     SplitColumnsKeepTheirGuttersWhileCodeScrolls();
     PaintedDiffLineGrowsTheHorizontalRange();
     ReplacingFilesResetsHorizontalScroll();
+    AnAlwaysShownSplitScrollbarTakesAPressWithoutAHover();
     DiffWidthCandidatesUseDisplayCells();
     TheFileHeaderStaysInsideTheScrollingViewport();
     UnifiedAnnotationsStayInTheViewportWhileCodeScrolls();

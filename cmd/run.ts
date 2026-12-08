@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5b815c4017655f3109f09d7005cbdf7250c62501",
+  sha: "84de6d16b5ca85c33832225a12d8ca5e5c0b4cd3",
   date: "2026-12-04",
-  subject: "input: Add `InputToken::label` to draw a token outside an input (#4303)",
+  subject: "diff: Choose when the horizontal scrollbar shows (#4311)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

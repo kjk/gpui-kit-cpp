@@ -5510,6 +5510,12 @@ Diff* Diff::SoftWrap(bool v) {
     softWrap = v;
     return this;
 }
+
+Diff* Diff::HorizontalScrollbarMode(ScrollbarMode mode) {
+    horizontalScrollbarMode = mode;
+    hasHorizontalScrollbarMode = true;
+    return this;
+}
 Diff* Diff::SplitRatio(float ratio) {
     splitRatio = isfinite(ratio) ? std::min(std::max(ratio, 0.1f), 0.9f) : 0.5f;
     return this;
@@ -5933,6 +5939,9 @@ El* Diff::IntoEl() {
         Scrollbar::Apply(
             cx, root, StrL("diff-horizontal"), 0, st->horizontalScrollX,
             ListenTo(state, &OnDiffHorizontalScroll), ScrollAxis::Horizontal);
+        if (hasHorizontalScrollbarMode) {
+            root->ScrollMode(horizontalScrollbarMode);
+        }
         // The widest code line overflows the narrower column in split
         // mode and the full viewport in unified mode.
         float base = st->mode == DiffMode::Split

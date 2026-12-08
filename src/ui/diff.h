@@ -718,6 +718,8 @@ struct Diff {
     DiffChangeIndicator changeIndicator = DiffChangeIndicator::Signs;
     bool changeBackground = true;
     bool softWrap = false;
+    bool hasHorizontalScrollbarMode = false;
+    ScrollbarMode horizontalScrollbarMode = ScrollbarMode::Hover;
     float splitRatio = 0.5f;
     // Application slots. A null function leaves the default header or no
     // annotation. `user` is the closure environment for the frame.
@@ -766,6 +768,8 @@ struct Diff {
     Diff* ChangeIndicator(DiffChangeIndicator v);
     Diff* ChangeBackground(bool v);
     Diff* SoftWrap(bool v);
+    // The horizontal scrollbar follows the theme unless this is set.
+    Diff* HorizontalScrollbarMode(ScrollbarMode mode);
     // Share of the viewport used by the original column in split mode.
     Diff* SplitRatio(float ratio);
     Diff* Annotations(const DiffAnnotation* items, int count);
