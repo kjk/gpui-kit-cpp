@@ -7564,6 +7564,103 @@ static void TestContainerBaselinesIgnoreRelativeOffsetsAndClampScroll() {
     }
 }
 
+// Taffy e90751fd, grid_minimum_contribution_baseline_shim_*.xml.
+static void TestGridMinimumContributionFitsBaselineMarginBox() {
+    TestSuite("taffy grid minimum fits the baseline margin box");
+    struct Fixture {
+        bool text;
+        float trackLimit;
+        float secondTopMargin;
+        float expectedTrack;
+    };
+    Fixture fixtures[] = {
+        {false, 60, 0, 60}, {false, 30, 0, 50}, {false, 60, 10, 60},
+        {true, 55, 0, 55},  {true, 40, 0, 50},  {true, 55, 10, 55},
+    };
+    Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            for (const Fixture& fixture : fixtures) {
+                bool rtl = direction == Direction::Rtl;
+                taffy::Style style;
+                style.direction = direction;
+                style.boxSizing = box;
+                style.position = taffy::Position::Relative;
+
+                TaffyTree tree;
+                tree.Init();
+                auto first = style;
+                first.padding.top = LengthPercentage::Length(25);
+                auto second = style;
+                second.padding.bottom = LengthPercentage::Length(25);
+                second.margin.top =
+                    LengthPercentageAuto::Length(fixture.secondTopMargin);
+
+                TaffyNodeId cell[2];
+                TaffyNodeId inner[2];
+                SizeF glyph = {10, 10};
+                if (fixture.text) {
+                    cell[0] = tree.NewLeafWithContext(first, &glyph);
+                    cell[1] = tree.NewLeafWithContext(second, &glyph);
+                } else {
+                    auto child = style;
+                    child.display = taffy::Display::Block;
+                    child.size = SizeDim::FromLengths(25, 25);
+                    inner[0] = tree.NewLeaf(child);
+                    inner[1] = tree.NewLeaf(child);
+                    first.display = second.display = taffy::Display::Grid;
+                    cell[0] = tree.NewWithChildren(first, &inner[0], 1);
+                    cell[1] = tree.NewWithChildren(second, &inner[1], 1);
+                }
+
+                auto probeStyle = style;
+                probeStyle.position = taffy::Position::Absolute;
+                probeStyle.inset = {};
+                probeStyle.gridRow = {GLine(1), GLine(2)};
+                probeStyle.gridColumn = {GLine(1), GLine(3)};
+                auto probe = tree.NewLeaf(probeStyle);
+                auto container = style;
+                container.display = taffy::Display::Grid;
+                container.alignItems = AlignItems{AlignItemsKeyword::Baseline};
+                container.size = SizeDim::FromLengths(0, 0);
+                GridTemplateComponent cols[] = {
+                    GridTemplateComponent::Single(
+                        TrackSizingFunction::Length(50)),
+                    GridTemplateComponent::Single(
+                        TrackSizingFunction::Length(50)),
+                };
+                auto row =
+                    GridTemplateComponent::Single(TrackSizingFunction::MinMax(
+                        MinTrackSizingFunction::Auto(),
+                        MaxTrackSizingFunction::Length(fixture.trackLimit)));
+                container.gridTemplateColumns = GridTemplateOf(cols, 2);
+                container.gridTemplateRows = GridTemplateOf(&row, 1);
+                TaffyNodeId children[] = {cell[0], cell[1], probe};
+                auto root = tree.NewWithChildren(container, children, 3);
+                tree.ComputeLayoutWithMeasure(root, SizeAvail::MaxContent(),
+                                              AhemGlyphMeasure, nullptr);
+
+                float height = fixture.text ? 35.0f : 50.0f;
+                AssertBox(tree.GetLayout(root), 0, 0, 0, 0);
+                AssertBox(tree.GetLayout(cell[0]), rtl ? -50.0f : 0.0f, 0, 50,
+                          height);
+                AssertBox(tree.GetLayout(cell[1]), rtl ? -100.0f : 50.0f, 25,
+                          50, height);
+                if (!fixture.text) {
+                    AssertBox(tree.GetLayout(inner[0]), rtl ? 25.0f : 0.0f, 25,
+                              25, 25);
+                    AssertBox(tree.GetLayout(inner[1]), rtl ? 25.0f : 0.0f, 0,
+                              25, 25);
+                }
+                AssertBox(tree.GetLayout(probe), rtl ? -100.0f : 0.0f, 0, 100,
+                          fixture.expectedTrack);
+                tree.Free();
+            }
+        }
+    }
+}
+
 static void TestGridAutoMarginBaseline() {
     TestSuite("taffy grid auto margin baseline");
 
@@ -11035,6 +11132,7 @@ void TestTaffy() {
     TestGridFrContentProportion();
     TestGridBaselineUsesFinalItemLayout();
     TestContainerBaselinesIgnoreRelativeOffsetsAndClampScroll();
+    TestGridMinimumContributionFitsBaselineMarginBox();
     TestGridAutoMarginBaseline();
     TestGridRepetitionLineNames();
     TestGridAreaEdges();
