@@ -64,7 +64,7 @@ inline SizingKeywordResolution ResolveSizingKeyword(Dimension style,
                 out.isSome = true;
                 out.kind = SizingKeywordKind::Measure;
                 out.measure = AvailableSpace::Definite(
-                    calc.Resolve(style.raw.CalcValue(), percentBasis));
+                    calc.Resolve(style.raw.CalcHandleValue(), percentBasis));
             }
             break;
         case CompactLength::kFitContentKeywordTag:

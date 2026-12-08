@@ -37,6 +37,25 @@ namespace taffy {
 // for fit-content(calc()). Numeric tags stay the distinct bytes they have
 // always been.
 
+// A caller-owned calc() expression ID or an aligned pointer. The compact
+// length reserves the low three bits for its tag on every target.
+struct CalcHandle {
+    static CalcHandle FromPtr(const void* ptr) {
+        return FromBits((uint64_t)(uintptr_t)ptr);
+    }
+
+    static constexpr CalcHandle FromBits(uint64_t bits) {
+        return CalcHandle(bits);
+    }
+
+    constexpr uint64_t Bits() const { return bits; }
+    const void* Ptr() const { return (const void*)(uintptr_t)bits; }
+
+  private:
+    uint64_t bits;
+    explicit constexpr CalcHandle(uint64_t bits) : bits(bits) {}
+};
+
 struct CompactLength {
     uint64_t bits = 0;
 
@@ -78,9 +97,10 @@ struct CompactLength {
         return __builtin_bit_cast(float, (uint32_t)(bits >> 32));
     }
     // Clears the low 3 tag bits. A plain calc pointer already has them zero.
-    const void* CalcValue() const {
-        return (const void*)(uintptr_t)(bits & ~kCalcTagMask);
+    CalcHandle CalcHandleValue() const {
+        return CalcHandle::FromBits(bits & ~kCalcTagMask);
     }
+    const void* CalcValue() const { return CalcHandleValue().Ptr(); }
 
     // A plain calc(), not fit-content(calc()). Length resolution uses this.
     bool IsCalc() const { return (bits & kCalcTagMask) == 0; }
@@ -180,11 +200,17 @@ struct CompactLength {
     static CompactLength Zero() { return Length(0.0f); }
     // The low 3 bits are the tag and must be zero; callers align their calc
     // nodes. Rust asserts the same thing.
-    static CompactLength Calc(const void* p) { return FromPtr(p); }
+    static CompactLength Calc(CalcHandle handle) { return {handle.Bits()}; }
+    static CompactLength Calc(const void* p) {
+        return Calc(CalcHandle::FromPtr(p));
+    }
     // fit-content(calc()). The pointer's low 3 bits must be zero; they hold
     // the tag on the way out and CalcValue clears them.
+    static CompactLength FitContentCalc(CalcHandle handle) {
+        return CompactLength{handle.Bits() | kFitContentCalcTag};
+    }
     static CompactLength FitContentCalc(const void* p) {
-        return CompactLength{(uint64_t)(uintptr_t)p | kFitContentCalcTag};
+        return FitContentCalc(CalcHandle::FromPtr(p));
     }
 };
 
@@ -200,13 +226,24 @@ inline bool operator!=(CompactLength a, CompactLength b) {
 // down, which is Rust's `impl Fn(*const (), f32) -> f32`.
 using CalcResolverFn = float (*)(const void* handle, float parentSize,
                                  void* ctx);
+using CalcHandleResolverFn = float (*)(CalcHandle handle, float parentSize,
+                                       void* ctx);
 
 struct CalcResolver {
     CalcResolverFn fn = nullptr;
     void* ctx = nullptr;
+    CalcHandleResolverFn handleFn = nullptr;
+
+    float Resolve(CalcHandle handle, float parentSize) const {
+        if (handleFn) {
+            return handleFn(handle, parentSize, ctx);
+        }
+        bool fitsPointer = handle.Bits() == (uint64_t)(uintptr_t)handle.Bits();
+        return fn && fitsPointer ? fn(handle.Ptr(), parentSize, ctx) : 0.0f;
+    }
 
     float Resolve(const void* handle, float parentSize) const {
-        return fn ? fn(handle, parentSize, ctx) : 0.0f;
+        return Resolve(CalcHandle::FromPtr(handle), parentSize);
     }
 };
 
@@ -218,7 +255,7 @@ inline Optf ResolvedPercentageSize(CompactLength cl, float parentSize,
         return Some(cl.Value() * parentSize);
     }
     if (cl.IsCalc()) {
-        return Some(calc.Resolve(cl.CalcValue(), parentSize));
+        return Some(calc.Resolve(cl.CalcHandleValue(), parentSize));
     }
     return None();
 }
@@ -236,8 +273,11 @@ struct LengthPercentage {
     static LengthPercentage Percent(float v) {
         return {CompactLength::Percent(v)};
     }
+    static LengthPercentage Calc(CalcHandle handle) {
+        return {CompactLength::Calc(handle)};
+    }
     static LengthPercentage Calc(const void* p) {
-        return {CompactLength::Calc(p)};
+        return Calc(CalcHandle::FromPtr(p));
     }
     static LengthPercentage Zero() { return {CompactLength::Zero()}; }
 };
@@ -252,8 +292,11 @@ struct LengthPercentageAuto {
         return {CompactLength::Percent(v)};
     }
     static LengthPercentageAuto Auto() { return {CompactLength::Auto()}; }
+    static LengthPercentageAuto Calc(CalcHandle handle) {
+        return {CompactLength::Calc(handle)};
+    }
     static LengthPercentageAuto Calc(const void* p) {
-        return {CompactLength::Calc(p)};
+        return Calc(CalcHandle::FromPtr(p));
     }
     static LengthPercentageAuto Zero() { return {CompactLength::Zero()}; }
     static LengthPercentageAuto From(LengthPercentage lp) { return {lp.raw}; }
@@ -285,14 +328,22 @@ struct Dimension {
     static Dimension FitContentPercent(float limit) {
         return {CompactLength::FitContentPercent(limit)};
     }
+    static Dimension FitContentCalc(CalcHandle handle) {
+        return {CompactLength::FitContentCalc(handle)};
+    }
     static Dimension FitContentCalc(const void* p) {
-        return {CompactLength::FitContentCalc(p)};
+        return FitContentCalc(CalcHandle::FromPtr(p));
     }
     static Dimension Stretch() { return {CompactLength::Stretch()}; }
     // Automatic size from the box's content. Only flex-basis honors it;
     // everywhere else this resolves as auto.
     static Dimension Content() { return {CompactLength::Content()}; }
-    static Dimension Calc(const void* p) { return {CompactLength::Calc(p)}; }
+    static Dimension Calc(CalcHandle handle) {
+        return {CompactLength::Calc(handle)};
+    }
+    static Dimension Calc(const void* p) {
+        return Calc(CalcHandle::FromPtr(p));
+    }
     static Dimension Zero() { return {CompactLength::Zero()}; }
     static Dimension From(LengthPercentage lp) { return {lp.raw}; }
     static Dimension From(LengthPercentageAuto lp) { return {lp.raw}; }
@@ -1300,15 +1351,18 @@ struct MaxTrackSizingFunction {
     static MaxTrackSizingFunction FitContentPercent(float v) {
         return {CompactLength::FitContentPercent(v)};
     }
+    static MaxTrackSizingFunction FitContentCalc(CalcHandle handle) {
+        return {CompactLength::FitContentCalc(handle)};
+    }
     static MaxTrackSizingFunction FitContentCalc(const void* p) {
-        return {CompactLength::FitContentCalc(p)};
+        return FitContentCalc(CalcHandle::FromPtr(p));
     }
     static MaxTrackSizingFunction FitContent(LengthPercentage lp) {
         if (lp.raw.Tag() == CompactLength::kPercentTag) {
             return FitContentPercent(lp.raw.Value());
         }
         if (lp.raw.IsCalc()) {
-            return FitContentCalc(lp.raw.CalcValue());
+            return FitContentCalc(lp.raw.CalcHandleValue());
         }
         return FitContentPx(lp.raw.Value());
     }
@@ -1353,7 +1407,7 @@ struct MaxTrackSizingFunction {
                 break;
         }
         if (raw.IsFitContentCalc() && IsSome(parentSize)) {
-            return Some(calc.Resolve(raw.CalcValue(), parentSize));
+            return Some(calc.Resolve(raw.CalcHandleValue(), parentSize));
         }
         return None();
     }

@@ -36,7 +36,7 @@ static Optf MaybeResolveRaw(CompactLength raw, Optf context,
             break;
     }
     if (raw.IsCalc() && IsSome(context)) {
-        return Some(calc.Resolve(raw.CalcValue(), context));
+        return Some(calc.Resolve(raw.CalcHandleValue(), context));
     }
     return None();
 }
@@ -313,7 +313,7 @@ static Optf TrackSizingDefiniteValue(CompactLength raw, Optf parentSize,
             break;
     }
     if (raw.IsCalc() && IsSome(parentSize)) {
-        return Some(calc.Resolve(raw.CalcValue(), parentSize));
+        return Some(calc.Resolve(raw.CalcHandleValue(), parentSize));
     }
     return None();
 }
@@ -335,7 +335,7 @@ Optf MaxTrackSizingFunction::DefiniteLimit(Optf parentSize,
     }
     if (raw.IsFitContentCalc()) {
         return IsSome(parentSize)
-                   ? Some(calc.Resolve(raw.CalcValue(), parentSize))
+                   ? Some(calc.Resolve(raw.CalcHandleValue(), parentSize))
                    : None();
     }
     return DefiniteValue(parentSize, calc);

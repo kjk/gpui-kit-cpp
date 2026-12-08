@@ -10613,6 +10613,25 @@ static taffy::LayoutOutput FitLeafMeasure(const taffy::LayoutInput& inputs,
 
 // taffy 49152ca2 tests/hand_written/fit_content_calc.rs.
 static void TestFitContentCalc() {
+    // Rust CalcHandle retains bits above pointer width on 32-bit targets.
+    {
+        constexpr uint64_t bits = 0xeedcba9876543210ull;
+        auto handle = CalcHandle::FromBits(bits);
+        const auto plain = Dimension::Calc(handle);
+        const auto fit =
+            MaxTrackSizingFunction::FitContent(LengthPercentage::Calc(handle));
+        utassert(plain.raw.CalcHandleValue().Bits() == bits);
+        utassert(plain.raw.IsCalc());
+        utassert(fit.raw.CalcHandleValue().Bits() == bits);
+        utassert(fit.raw.IsFitContentCalc());
+        taffy::CalcResolver resolver;
+        resolver.handleFn = [](CalcHandle input, float basis, void*) {
+            return input.Bits() == bits ? basis / 2.0f : 0.0f;
+        };
+        utassertnear(plain.MaybeResolve(Some(100.0f), resolver), 50.0f);
+        utassertnear(fit.FitContentLimit(Some(100.0f), resolver), 50.0f);
+    }
+
     TestSuite("taffy fit-content calc");
     bool ownArena = gGridArena == nullptr;
     if (ownArena) {
