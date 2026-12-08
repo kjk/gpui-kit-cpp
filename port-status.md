@@ -699,6 +699,11 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   semantic tokens, go-to-definition — but there is no JSON-RPC, no child
   process and no `lsp_types` (hard rule 3). A provider is a function pointer
   an application fills.
+- **Editor hover uses a synchronous provider and a caret word range.**
+  `HoverProvider` returns Markdown immediately. The editor anchors it to
+  the word at the caret and invalidates a response if the provider moved
+  the caret or changed the document while running. Rust's provider can
+  return asynchronously with its own range (`src/base/input.cpp`).
 - **Syntax colouring uses a scanner.** `src/ui/syntax.cpp` in
   tree-sitter's place: comments, strings, numbers, keywords, type names, and
   what position alone settles. Nothing that needs a tree (rename, semantic
