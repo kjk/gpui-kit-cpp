@@ -9065,6 +9065,38 @@ static void TestOofHoisting() {
     }
 }
 
+// Taffy dd94ef76, hiding_an_ancestor_zeroes_out_of_flow_layout.
+static void TestHidingAnAncestorZeroesOutOfFlowLayout() {
+    TestSuite("taffy hidden ancestor clears out-of-flow layout");
+    taffy::Position positions[] = {taffy::Position::Absolute,
+                                   taffy::Position::Fixed};
+    taffy::Position parentPositions[] = {taffy::Position::Static,
+                                         taffy::Position::Relative};
+    for (taffy::Position position : positions) {
+        for (taffy::Position parentPosition : parentPositions) {
+            TaffyTree tree;
+            tree.Init();
+            tree.EnableRounding();
+            taffy::Style style = OofLeaf(30, 30);
+            style.position = position;
+            auto child = tree.NewLeaf(style);
+            taffy::Style parentStyle = OofLeaf(50, 50);
+            parentStyle.position = parentPosition;
+            auto parent = tree.NewWithChildren(parentStyle, &child, 1);
+            auto root = tree.NewWithChildren(OofLeaf(200, 200), &parent, 1);
+            tree.ComputeLayout(root, SizeAvail::MaxContent());
+            AssertBox(tree.GetLayout(child), 0, 0, 30, 30);
+
+            parentStyle.display = taffy::Display::None;
+            tree.SetStyle(parent, parentStyle);
+            tree.ComputeLayout(root, SizeAvail::MaxContent());
+            AssertBox(tree.GetUnroundedLayout(child), 0, 0, 0, 0);
+            AssertBox(tree.GetLayout(child), 0, 0, 0, 0);
+            tree.Free();
+        }
+    }
+}
+
 // taffy 3307c7e0. An auto margin on an absolute box absorbs free space
 // only when both insets on that axis are set. One inset leaves it at 0.
 static void TestAbsposAutoMarginNeedsBothInsets() {
@@ -10825,6 +10857,7 @@ void TestTaffy() {
     TestPositionStaticSticky();
     TestResolveStaticOffset();
     TestOofHoisting();
+    TestHidingAnAncestorZeroesOutOfFlowLayout();
     TestAbsposAutoMarginNeedsBothInsets();
     TestAbsoluteReplacedDoesNotStretch();
     TestCompressibleReplaced();

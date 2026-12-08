@@ -173,7 +173,11 @@ void ComputeRootLayout(TaffyTree* tree, NodeId root, SizeAvail availableSpace) {
 
 LayoutOutput ComputeHiddenLayout(TaffyTree* tree, NodeId node) {
     tree->CacheClear(node);
-    tree->SetUnroundedLayout(node, Layout::WithOrder(0));
+    Layout hidden = Layout::WithOrder(0);
+    tree->SetUnroundedLayout(node, hidden);
+    // Out-of-flow descendants in a hidden subtree are outside the containing
+    // block's rounding pass, so discard their previously rounded boxes here.
+    tree->SetFinalLayout(node, hidden);
 
     int n = tree->ChildCount(node);
     for (int i = 0; i < n; i++) {
