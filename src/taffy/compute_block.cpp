@@ -393,11 +393,6 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
     out.y = startY;
     out.xInset = placedInset;
 
-    // A zero-width float still obstructs an independent formatting context.
-    if (floatedBox.h == 0.0f) {
-        return out;
-    }
-
     // Placed after every existing segment.
     if (!haveStart) {
         // The first float can start above the formatting context. Leave an
@@ -435,6 +430,17 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
         if (haveEnd) {
             foundEnd++;
         }
+    }
+
+    // A zero-height float narrows content whose vertical extent crosses it.
+    // Its separate segment leaves later floats starting at that y untouched.
+    if (floatedBox.h == 0.0f) {
+        Segment point = segments[si];
+        point.yStart = startY;
+        point.yEnd = startY;
+        VecInsertAt(segments, si, point);
+        haveEnd = true;
+        foundEnd = si;
     }
 
     int ei;

@@ -11145,6 +11145,65 @@ static void TestBlockFloatWithNegativeTopMargin() {
     }
 }
 
+// taffy/test_fixtures/float/float_zero_height_*.html
+static void TestBlockZeroHeightFloat() {
+    TestSuite("taffy zero-height floats");
+    const Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    const BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            for (float width : {50.0f, 350.0f, 450.0f}) {
+                TaffyTree tree;
+                tree.Init();
+                taffy::Style style;
+                style.display = taffy::Display::Block;
+                style.direction = direction;
+                style.boxSizing = box;
+
+                taffy::Style floated = style;
+                floated.floatMode = taffy::Float::Left;
+                floated.size = SizeDim::FromLengths(10, 30);
+                taffy::Style zero = floated;
+                zero.clear = taffy::Clear::Left;
+                zero.size = SizeDim::FromLengths(100, 0);
+                taffy::Style next = style;
+                float x;
+                float y;
+                float height;
+                if (width == 50.0f) {
+                    next.floatMode = taffy::Float::Left;
+                    x = 0.0f;
+                    y = 30.0f;
+                    height = 20.0f;
+                } else {
+                    next.overflow = {taffy::Overflow::Hidden,
+                                     taffy::Overflow::Hidden};
+                    next.scrollbarWidth = 15.0f;
+                    bool fits = width == 350.0f;
+                    x = IsRtl(direction) ? 500.0f - width
+                        : fits           ? 100.0f
+                                         : 0.0f;
+                    y = fits ? 0.0f : 30.0f;
+                    height = 40.0f;
+                }
+                next.size = SizeDim::FromLengths(width, height);
+                const TaffyNodeId children[] = {tree.NewLeaf(floated),
+                                                tree.NewLeaf(zero),
+                                                tree.NewLeaf(next)};
+                style.position = taffy::Position::Absolute;
+                style.size.width = Dimension::Length(500.0f);
+                auto parent = tree.NewWithChildren(style, children, 3);
+                tree.ComputeLayout(parent, SizeAvail::MaxContent());
+                AssertBox(tree.GetLayout(parent), 0, 0, 500, y + height);
+                AssertBox(tree.GetLayout(children[0]), 0, 0, 10, 30);
+                AssertBox(tree.GetLayout(children[1]), 0, 30, 100, 0);
+                AssertBox(tree.GetLayout(children[2]), x, y, width, height);
+                tree.Free();
+            }
+        }
+    }
+}
+
 static void TestBlockFloatBottomPaddingAndBorder() {
     TestSuite("taffy float bottom padding and border");
     Direction directions[] = {Direction::Ltr, Direction::Rtl};
@@ -11238,6 +11297,7 @@ void TestTaffy() {
     TestBlockFloatSegmentExtents();
     TestBlockFloatBottomPaddingAndBorder();
     TestBlockFloatWithNegativeTopMargin();
+    TestBlockZeroHeightFloat();
     TestScrollColumnDoesNotShrink();
     TestMaybeMathOptOpt();
     TestMaybeMathOptFloat();
