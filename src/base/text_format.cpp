@@ -256,13 +256,13 @@ static const char kBlockNames[] =
     "tr\0td\0th\0div\0section\0article\0main\0header\0footer\0aside\0nav\0"
     "figure\0details\0form\0fieldset\0address\0dl\0body\0html\0center\0";
 static const MdKind kBlockKinds[] = {
-    MdKind::Paragraph, MdKind::Paragraph, MdKind::Paragraph, MdKind::Paragraph,
-    MdKind::Paragraph, MdKind::Quote,     MdKind::List,      MdKind::List,
-    MdKind::Item,      MdKind::Table,     MdKind::Row,       MdKind::Cell,
-    MdKind::Cell,      MdKind::Group,     MdKind::Group,     MdKind::Group,
-    MdKind::Group,     MdKind::Group,     MdKind::Group,     MdKind::Group,
-    MdKind::Group,     MdKind::Group,     MdKind::Group,     MdKind::Group,
-    MdKind::Group,     MdKind::Group,     MdKind::Group,     MdKind::Group,
+    MdKind::Paragraph, MdKind::Paragraph, MdKind::Group, MdKind::Paragraph,
+    MdKind::Paragraph, MdKind::Quote,     MdKind::List,  MdKind::List,
+    MdKind::Item,      MdKind::Table,     MdKind::Row,   MdKind::Cell,
+    MdKind::Cell,      MdKind::Group,     MdKind::Group, MdKind::Group,
+    MdKind::Group,     MdKind::Group,     MdKind::Group, MdKind::Group,
+    MdKind::Group,     MdKind::Group,     MdKind::Group, MdKind::Group,
+    MdKind::Group,     MdKind::Group,     MdKind::Group, MdKind::Group,
     MdKind::Group,     MdKind::Group,
 };
 
@@ -671,6 +671,7 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
         p->cur = node;
         ProjectChildren(p, source);
         FlushBreak(p);
+        node->indent = node->first && StrEqI(name, "dd");
         p->cur = parent;
         p->para = nullptr;
         p->raw = oldRaw;

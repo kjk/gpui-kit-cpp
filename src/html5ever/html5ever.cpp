@@ -779,7 +779,9 @@ static void CloseImplied(Builder* b, Str name) {
         int dt = OpenIndex(b, StrL("dt"));
         int dd = OpenIndex(b, StrL("dd"));
         int at = dt > dd ? dt : dd;
-        if (at >= 0) b->open.Truncate(at);
+        // A nested definition list is a special element in the in-body
+        // rule. Starting one of its items must not close an outer item.
+        if (at > OpenIndex(b, StrL("dl"))) b->open.Truncate(at);
     }
     if (StrEq(name, StrL("tr"))) {
         int at = OpenIndex(b, StrL("tr"));

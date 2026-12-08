@@ -395,6 +395,8 @@ struct MdNode {
     // Cell: column alignment. Other blocks inherit the enclosing HTML
     // block alignment when this is MdAlignDefault.
     uint8_t align = 0;
+    // Group: indent the children of an HTML definition description.
+    bool indent = false;
     bool ordered = false;
     // Row: this row is the table head.
     bool head = false;

@@ -9364,6 +9364,10 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
                 return nullptr;
             }
             El* box = Div(a)->FlexCol()->W(kFill)->PadB(mb);
+            if (n->indent) {
+                // HTML definition descriptions use physical left padding.
+                box->PadL(FontLen(cx, baseFont * 1.4f));
+            }
             return Blocks(box, n, depth, inList);
         }
         case MdKind::Doc:

@@ -657,14 +657,16 @@ static void TestHtmlBreak(Arena* a) {
 struct AlignedBlockText {
     const char* text;
     uint8_t align;
+    int indentation = 0;
 };
 
 static void ExpectAlignedBlocks(Arena* a, const MdNode* doc,
                                 const AlignedBlockText* expected, int count) {
     int index = 0;
-    auto visit = [&](auto& visit, const MdNode* node,
-                     uint8_t inherited) -> void {
+    auto visit = [&](auto& visit, const MdNode* node, uint8_t inherited,
+                     int indentation) -> void {
         uint8_t align = node->align ? node->align : inherited;
+        indentation += node->indent;
         if (node->kind == MdKind::Paragraph || node->kind == MdKind::Heading) {
             Str content = StrTrim(NodeText(a, node));
             if (!len(content)) return;
@@ -672,16 +674,17 @@ static void ExpectAlignedBlocks(Arena* a, const MdNode* doc,
             if (index < count) {
                 utassert(StrEq(content, expected[index].text));
                 utassert(align == expected[index].align);
+                utassert(indentation == expected[index].indentation);
             }
             index++;
             return;
         }
         for (const MdNode* child = node->first; child; child = child->next) {
-            visit(visit, child, align);
+            visit(visit, child, align, indentation);
         }
     };
     utassert(doc);
-    if (doc) visit(visit, doc, MdAlignDefault);
+    if (doc) visit(visit, doc, MdAlignDefault, 0);
     utassert(index == count);
 }
 
@@ -708,11 +711,72 @@ static void TestHtmlBlockAlign(Arena* a) {
 static void TestHtmlDefinitionListBlocks(Arena* a) {
     const AlignedBlockText expected[] = {
         {"Term", MdAlignDefault},
-        {"Its description", MdAlignDefault},
+        {"Its description", MdAlignDefault, 1},
     };
     MdNode* doc =
         HtmlParse(a, StrL("<dl><dt>Term</dt><dd>Its description</dd></dl>"));
     ExpectAlignedBlocks(a, doc, expected, (int)dimof(expected));
+}
+
+// html.rs test_dd_is_indented.
+static void TestHtmlDefinitionDescriptionIndent(Arena* a) {
+    const AlignedBlockText expected[] = {
+        {"Alone", MdAlignDefault, 1},    {"A", MdAlignDefault},
+        {"B", MdAlignDefault, 1},        {"C", MdAlignDefault, 1},
+        {"D", MdAlignDefault, 2},        {"T", MdAlignCenter},
+        {"Inherited", MdAlignCenter, 1}, {"Right", MdAlignRight, 1},
+    };
+    MdNode* doc = HtmlParse(
+        a, StrL("<dd>Alone</dd>"
+                "<dl><dt>A</dt><dd>B<dl><dt>C</dt><dd>D</dd></dl></dd></dl>"
+                "<div align=\"center\"><dl><dt>T</dt><dd>Inherited</dd>"
+                "<dd align=\"right\">Right</dd></dl></div>"));
+    ExpectAlignedBlocks(a, doc, expected, (int)dimof(expected));
+#if GPUI_HTML5EVER_FULL
+    // Omitted end tags still close the preceding item in the same list.
+    MdNode* implicit =
+        HtmlParse(a, StrL("<dl><dt>A<dd>B<dl><dt>C<dd>D</dl></dl>"));
+    ExpectAlignedBlocks(a, implicit, expected + 1, 4);
+#endif
+}
+
+static void DefinitionDescriptionIndentUsesTheBodyFontOnTheLeft() {
+    struct Host {
+        static El* Render(Host*, Ctx* cx) {
+            return gpui::TextView::NewHtml(
+                       cx, StrL("<dl align=\"left\"><dt>A</dt><dd>B"
+                                "<dl><dt>C</dt><dd>D</dd></dl></dd></dl>"))
+                ->Font(15)
+                ->IntoEl();
+        }
+    };
+    App* app = TestAppNew();
+    auto entity = EntityNew<Host>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 240);
+    for (LayoutDirection direction :
+         {LayoutDirection::Ltr, LayoutDirection::Rtl}) {
+        LayoutDirectionSetGlobal(app, direction);
+        for (float rem : {16.f, 32.f}) {
+            WindowSetRemSize(win, rem);
+            TestDraw(win);
+            const TextHit* hits[4] = {};
+            for (const TextHit& hit : win->paint.texts) {
+                if (len(hit.text) == 1 && hit.text.s[0] >= 'A' &&
+                    hit.text.s[0] <= 'D') {
+                    hits[hit.text.s[0] - 'A'] = &hit;
+                }
+            }
+            utassert(hits[0] && hits[1] && hits[2] && hits[3]);
+            if (hits[0] && hits[1] && hits[2] && hits[3]) {
+                float origin = hits[0]->bounds.x;
+                float indent = 15.f * 1.4f * rem / 16.f;
+                utassertnear(hits[1]->bounds.x - origin, indent);
+                utassertnear(hits[2]->bounds.x - origin, indent);
+                utassertnear(hits[3]->bounds.x - origin, 2.f * indent);
+            }
+        }
+    }
+    TestAppFree(app);
 }
 
 // markdown.rs test_markdown_inside_an_aligned_div.
@@ -13506,6 +13570,8 @@ void TestTextView() {
     TestHtmlBlocks(a);
     TestHtmlBlockAlign(a);
     TestHtmlDefinitionListBlocks(a);
+    TestHtmlDefinitionDescriptionIndent(a);
+    DefinitionDescriptionIndentUsesTheBodyFontOnTheLeft();
     if (TestMarkdownIsFull()) TestMarkdownAlignedDiv(a);
     HtmlBlockAlignmentMovesTheGlyphs();
     TestHtmlInlineMarks(a);

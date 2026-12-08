@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9d3d707bfe4eb9a879576c7d1fa48621ee81f090` (2026-12-03,
-input: Select whole Arabic and Hebrew words on double-click (#4337)).
-Double-click selects complete Arabic and Hebrew words and their combining marks in inputs and text views. Punctuation still separates words, and a click at the end of the document selects the final word.
+Processed through `0de874fb9127bd27b12a79b75a783077afe9b783` (2026-12-03,
+text: Indent `<dd>` under its term (#4339)).
+HTML definition descriptions indent by 1.4 times the body font size on the physical left. Nested descriptions accumulate their indentation, and implicit term and description closures stay within the nearest definition list.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
