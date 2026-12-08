@@ -4869,9 +4869,125 @@ static void TestSourceRangeInlineCodeAndFootnote() {
 
     const char* note = "before[^note] after\n\n[^note]: body";
     utassert(RangeIs(note, 0, 6, "0..6"));
-    utassert(RangeIs(note, 6, 12, "6..13"));
-    utassert(RangeIs(note, 13, 18, "14..19"));
-    utassert(RangeIs(note, 4, 15, "4..16"));
+    if (TestMarkdownIsFull()) {
+        utassert(RangeIs(note, 6, 7, "6..13"));
+        utassert(RangeIs(note, 7, 13, "13..19"));
+        utassert(RangeIs(note, 4, 9, "4..15"));
+    }
+}
+
+static void AppendBlockText(StrBuilder& text, const MdNode* node) {
+    for (const MdRun* run = node->runFirst; run; run = run->next)
+        text.Append(run->text);
+    for (const MdNode* child = node->first; child; child = child->next)
+        AppendBlockText(text, child);
+}
+
+static Str BlockTreeText(Arena* a, const MdNode* node) {
+    StrBuilder text(a);
+    if (node) AppendBlockText(text, node);
+    return text.TakeStr();
+}
+
+static int CheckFootnoteLinks(const MdNode* paragraph, const Str* labels,
+                              const Str* hrefs, int count) {
+    int linked = 0;
+    for (const MdRun* r = paragraph->runFirst; r; r = r->next) {
+        if (!(r->marks & MdLink)) continue;
+        if (linked < count) {
+            utassert(StrEq(r->text, labels[linked]));
+            utassert(StrEq(r->href, hrefs[linked]));
+        }
+        linked++;
+    }
+    return linked;
+}
+
+// markdown.rs footnote conversion, source targets and back links.
+static void TestNumberedMarkdownFootnotes(Arena* a) {
+    MdNode* doc = MdParse(
+        a, StrL("A sentence with a footnote[^note], another one[^2], and the "
+                "first again[^note].\n\n[^note]: The first footnote.\n"
+                "[^2]: The second footnote.\n\n"
+                "The text goes on after the definitions."));
+    if (!TestMarkdownIsFull()) {
+        utassert(!doc->footnotes);
+        utassert(StrContains(BlockTreeText(a, doc), StrL("footnote[^note]")));
+        return;
+    }
+    utassert(doc->footnotes && doc->footnotes->count == 5);
+    const MdNode* list = doc->last;
+    utassert(list && list->kind == MdKind::List && list->ordered &&
+             list->start == 1 && list->blockStart < 0);
+    if (!list || !list->first || !list->last || !list->first->first) return;
+    const Str callLabels[] = {StrL("1"), StrL("2"), StrL("1")};
+    const Str callHrefs[] = {StrL("#fn-1"), StrL("#fn-2"), StrL("#fn-1")};
+    utassert(CheckFootnoteLinks(doc->first, callLabels, callHrefs, 3) == 3);
+    int raised = 0;
+    for (const MdRun* run = doc->first->runFirst; run; run = run->next)
+        if (run->script == TextScript::Super) raised++;
+    utassert(raised == 3);
+    utassert(StrContains(MdToMarkdown(a, doc->first),
+                         StrL("[<sup>1</sup>](#fn-1)")));
+    const Str backLabels[] = {StrL("\xE2\x86\xA9"), StrL("\xE2\x86\xA9"),
+                              StrL("2")};
+    const Str backHrefs[] = {StrL("#fnref-1"), StrL("#fnref-1-2"),
+                             StrL("#fnref-1-2")};
+    utassert(CheckFootnoteLinks(list->first->first, backLabels, backHrefs, 3) ==
+             3);
+    utassert(list->first->first->runLast->script == TextScript::Super);
+    utassert(doc->first->next && doc->first->next->next == list);
+    utassert(StrEq(NodeText(a, doc->first->next),
+                   StrL("The text goes on after the definitions.")));
+
+    doc = MdParse(a, StrL("Defined[^a] and undefined[^x].\n\n[^a]: Used.\n\n"
+                          "[^b]: Never referenced."));
+    utassert(StrContains(BlockTreeText(a, doc),
+                         StrL("Defined1 and undefined[^x].")));
+    utassert(!StrContains(BlockTreeText(a, doc), StrL("Never referenced.")));
+    utassert(doc->last->first == doc->last->last);
+
+    doc = MdParse(a, StrL("First[^a], then[^b].\n\n[^b]: B cites[^c].\n\n"
+                          "[^a]: A.\n\n[^c]: C."));
+    utassert(StrContains(BlockTreeText(a, doc), StrL("B cites3.")));
+    utassert(doc->last->first->next->next == doc->last->last);
+    utassert(StrContains(BlockTreeText(a, doc->last->first), StrL("A.")));
+    utassert(StrContains(BlockTreeText(a, doc->last->last), StrL("C.")));
+
+    doc =
+        MdParse(a, StrL("Text[^a] and[^b].\n\n[^a]: A.\n\n[^b]: B, see[^a]."));
+    utassert(CheckFootnoteLinks(doc->last->first->first, backLabels, backHrefs,
+                                3) == 3);
+
+    doc =
+        MdParse(a, StrL("Quoted[^q] and listed[^l].\n\n> [^q]: In a quote.\n\n"
+                        "- item\n\n  [^l]: In a list."));
+    utassert(doc->last->first->next == doc->last->last);
+    utassert(
+        StrContains(BlockTreeText(a, doc->last->first), StrL("In a quote.")));
+    utassert(
+        StrContains(BlockTreeText(a, doc->last->last), StrL("In a list.")));
+
+    doc = MdParse(a, StrL("Run it[^run].\n\n[^run]: Like this:\n\n"
+                          "    ```\n    cargo run\n    ```"));
+    const MdNode* item = doc->last->first;
+    utassert(item && item->first && item->first->next &&
+             item->first->next->kind == MdKind::Code);
+    utassert(item && item->last->kind == MdKind::Paragraph &&
+             StrEq(NodeText(a, item->last), backLabels[0]));
+
+    doc = MdParse(a, StrL("One[^n] two[^n].\n\n[^n]: Note."));
+    utassert(doc->footnotes && doc->footnotes->count == 3);
+    if (doc->footnotes && doc->footnotes->count == 3) {
+        const MdFootnoteTarget* targets = doc->footnotes->targets;
+        utassert(StrEq(targets[0].href, StrL("#fn-1")) &&
+                 targets[0].source.start == 18 && targets[0].source.end == 29);
+        utassert(StrEq(targets[1].href, StrL("#fnref-1")) &&
+                 targets[1].source.start == 3 && targets[1].source.end == 7);
+        utassert(StrEq(targets[2].href, StrL("#fnref-1-2")) &&
+                 targets[2].source.start == 11 && targets[2].source.end == 15);
+    }
+    utassert(!MdParse(a, StrL("No footnotes[^here]."))->footnotes);
 }
 
 // selected_source_range_maps_math_block_body,
@@ -6787,10 +6903,13 @@ struct TswRoot {
     float scrollHeight = 100;
     bool listenForLinks = false;
     int linkClicks = 0;
+    int otherLinkClicks = 0;
 
     static void OnLink(TswRoot* self, Ctx*, const ClickEvent*, int64_t href) {
         if (StrEq(Str((const char*)(intptr_t)href), "https://example.test")) {
             self->linkClicks++;
+        } else {
+            self->otherLinkClicks++;
         }
     }
 
@@ -9710,6 +9829,99 @@ static bool TswUnmoved(const TswView& v, TswScrollTop top) {
            now.offsetInItem == top.offsetInItem;
 }
 
+// state.rs streaming_footnotes_matches_a_full_parse.
+static void StreamingFootnotesMatchAFullParse() {
+    TswView v = TswOpen("Intro", TswContainer::Window);
+    uint64_t full = v.State()->fullUpdateRevision;
+    const char* chunks[] = {" with a note[^a",
+                            "] and another[^b].\n\nA paragraph",
+                            ".\n\n[^",
+                            "a]: The first",
+                            " note.\n\n[^b]: The second note.\n\n",
+                            "After the notes[^a]."};
+    for (const char* chunk : chunks) TswPushStr(v, chunk);
+    utassert(v.State()->fullUpdateRevision == full);
+    Arena* a = ArenaNew();
+    Str source = v.State()->Source();
+    const MdNode* parsed = MdParse(a, source);
+    const MdNode* streamed = v.State()->ParsedDocument();
+    RenderedIndex* index = RenderedIndexNew(parsed, source);
+    utassert(
+        StrEq(v.State()->RenderedText().AsStr(), RenderedIndexText(index)));
+    utassert(StrContains(RenderedIndexText(index), StrL("After the notes1.")));
+    utassert(streamed->footnotes && parsed->footnotes);
+    if (streamed->footnotes && parsed->footnotes) {
+        utassert(streamed->footnotes->count == parsed->footnotes->count);
+        for (int i = 0;
+             i < std::min(streamed->footnotes->count, parsed->footnotes->count);
+             i++) {
+            const auto& left = streamed->footnotes->targets[i];
+            const auto& right = parsed->footnotes->targets[i];
+            utassert(StrEq(left.href, right.href) &&
+                     left.source.start == right.source.start &&
+                     left.source.end == right.source.end);
+        }
+    }
+    RenderedIndexFree(index);
+    ArenaDelete(a);
+    TswClose(&v);
+}
+
+// state.rs an_append_to_footnotes_keeps_the_scroll_position.
+static void AppendingFootnotesKeepsTheScrollPosition() {
+    Arena* a = ArenaNew();
+    StrBuilder text(a);
+    text.Append(TswParagraphs(a, 200));
+    text.Append(StrL("\n\nnoted[^a] and[^b]\n\n[^a]: First."));
+    TswView v = TswOpen(text.TakeStr().s, TswContainer::Scrollable);
+    TswReveal(v, "paragraph 100");
+    TswScrollTop top = TswScrollTopOf(v);
+    int before = TswBlockCount(v);
+    utassert(before == 202 && top.itemIx > 0);
+    TswPushStr(v, "\n\n[^");
+    TswDraws(v);
+    utassert(TswBlockCount(v) == before + 1);
+    utassert(TswUnmoved(v, top));
+    TswPushStr(v, "b]: Second.");
+    TswDraws(v);
+    utassert(TswBlockCount(v) == before && TswUnmoved(v, top));
+    utassert(
+        StrContains(v.State()->RenderedText().AsStr(), StrL("noted1 and2")));
+    TswClose(&v);
+    ArenaDelete(a);
+}
+
+// state.rs click interception and the reference-to-definition round trip.
+static void FootnoteClicksRevealTheirTargetAndReturn() {
+    Arena* a = ArenaNew();
+    StrBuilder text(a);
+    text.Append(StrL("Intro.\n\nNoted[^n].\n\n"));
+    text.Append(TswParagraphs(a, 200));
+    text.Append(StrL("\n\n[^n]: The note."));
+    TswView v = TswOpen(text.TakeStr().s, TswContainer::Scrollable);
+    v.Root()->listenForLinks = true;
+    TestDraw(v.win);
+    auto clickLink = [&]() {
+        for (const HitRect& hit : v.win->paint.hits) {
+            if (hit.cursor == CursorKind::Pointer && hit.listener.IsValid()) {
+                TestSimulateClick(v.win,
+                                  {hit.bounds.CenterX(), hit.bounds.CenterY()});
+                return true;
+            }
+        }
+        return false;
+    };
+    utassert(clickLink());
+    TswDraws(v);
+    utassert(!TswPending(v) && TswScrollTopOf(v).itemIx > 190);
+    utassert(clickLink());
+    TswDraws(v);
+    utassert(!TswPending(v) && TswScrollTopOf(v).itemIx <= 1);
+    utassert(v.Root()->linkClicks == 0 && v.Root()->otherLinkClicks == 0);
+    TswClose(&v);
+    ArenaDelete(a);
+}
+
 // state.rs a_scrollable_view_scrolls_to_an_offscreen_block
 static void AScrollableViewScrollsToAnOffscreenBlock() {
     Arena* a = ArenaNew();
@@ -11114,6 +11326,11 @@ static void TestTextStateWindow() {
     ARevealIsDroppedWhenItsTextBeforeItChanges();
     AClampedViewDoesNotRevealInAWindow();
     TextOutsideEveryBlockRevealsItsBlock();
+    if (TestMarkdownIsFull()) {
+        StreamingFootnotesMatchAFullParse();
+        AppendingFootnotesKeepsTheScrollPosition();
+        FootnoteClicksRevealTheirTargetAndReturn();
+    }
     ARevealFollowsItsTextPastAnEditBeforeIt();
     MalformedRangesAndHtmlViewsAreRejectedInAWindow();
 }
@@ -13878,6 +14095,7 @@ void TestTextView() {
     TestSuite("TextView");
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();
+    TestNumberedMarkdownFootnotes(a);
     KeyedLeavesReportGeometryAndUnkeyedLeavesDoNot();
     EditorHostReportsScriptCaretGeometry();
     WrappedLeafMapsIndicesAndPositions();

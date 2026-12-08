@@ -1298,6 +1298,22 @@ struct MdDef {
     Str title;
 };
 
+struct MdFootnoteReference {
+    Span source = {};
+    MdFootnoteReference* next = nullptr;
+    bool hasSource = false;
+};
+
+struct MdFootnote {
+    Str identifier = {};
+    const md::Node* definition = nullptr;
+    MdNode* item = nullptr;
+    MdFootnoteReference* first = nullptr;
+    MdFootnoteReference* last = nullptr;
+    int number = 0;
+    int order = 0;
+};
+
 // Arena::Alloc takes an int byte count. Reject only a shape that cannot be
 // represented by that allocator; this is an overflow guard, not a content
 // limit like the old 32-column/8,192-cell tables.
@@ -1341,6 +1357,8 @@ struct MdBuild {
     Str href = {};
     Str linkTitle = {};
     ArenaVec<MdDef> defs{};
+    Vec<MdFootnote> footnotes;
+    Vec<int> numberedFootnotes;
 };
 
 // ─── source segments ──────────────────────────────────────────────────────
@@ -2334,6 +2352,74 @@ static const MdDef* MdDefFind(MdBuild* b, Str identifier) {
     return nullptr;
 }
 
+static MdFootnote* MdFootnoteFind(MdBuild* b, Str identifier) {
+    int lo = 0;
+    int hi = len(b->footnotes);
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (StrCmp(b->footnotes[mid].identifier, identifier) < 0)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < len(b->footnotes) &&
+                   StrEq(b->footnotes[lo].identifier, identifier)
+               ? &b->footnotes[lo]
+               : nullptr;
+}
+
+static Str MdFootnoteLink(Arena* a, int number, int reference = 0) {
+    if (reference == 0) return StrDup(a, fmt("#fn-%d", number));
+    if (reference == 1) return StrDup(a, fmt("#fnref-%d", number));
+    return StrDup(a, fmt("#fnref-%d-%d", number, reference));
+}
+
+static void MdFootnoteCall(MdBuild* b, const md::Node* n) {
+    Str identifier = V(b, n, md::NodeStrKind::Identifier);
+    MdFootnote* note = MdFootnoteFind(b, identifier);
+    Span span;
+    bool hasSpan = MdNodeSpan(b, n, &span);
+    if (!note) {
+        Str literal;
+        if (!hasSpan || !MdSourceSlice(b, span, &literal))
+            literal = StrDup(b->a, fmt("[^%s]", identifier));
+        Vec<SourceSegment> segments;
+        MdSourceSegments(b, n, literal, false, segments);
+        AddText(b, literal, &segments);
+        return;
+    }
+    if (!note->number) {
+        VecAppend(b->numberedFootnotes, (int)(note - b->footnotes.els));
+        note->number = len(b->numberedFootnotes);
+    }
+    auto* ref = ArenaNew<MdFootnoteReference>(b->a);
+    ref->source = span;
+    ref->hasSource = hasSpan;
+    if (note->last)
+        note->last->next = ref;
+    else
+        note->first = ref;
+    note->last = ref;
+    Str label = StrDup(b->a, fmt("%d", note->number));
+    Vec<SourceSegment> segments;
+    if (hasSpan)
+        VecAppend(segments,
+                  SourceSegment{0, len(label), span.start, span.end, false});
+    uint8_t marks = b->marks;
+    TextScript script = b->script;
+    Str href = b->href;
+    Str title = b->linkTitle;
+    b->marks |= MdLink;
+    b->script = TextScript::Super;
+    b->href = MdFootnoteLink(b->a, note->number);
+    b->linkTitle = {};
+    AddText(b, label, &segments);
+    b->marks = marks;
+    b->script = script;
+    b->href = href;
+    b->linkTitle = title;
+}
+
 // Whether an inline plugin claims `n`, and what it made of it.
 static bool MdClaimedInline(MdBuild* b, const md::Node* n, MarkdownNode* out) {
     if (!b->extensions) {
@@ -2517,22 +2603,9 @@ static void MdInlineNode(MdBuild* b, const md::Node* n) {
             }
             break;
         }
-        case md::NodeKind::FootnoteReference: {
-            // markdown.rs renders the call as an italic `[id]`, mapped onto
-            // its `[^id]`.
-            uint8_t saved = b->marks;
-            b->marks = (uint8_t)(b->marks | MdItalic);
-            StrBuilder call(b->a);
-            call.AppendChar('[');
-            call.Append(V(b, n, md::NodeStrKind::Identifier));
-            call.AppendChar(']');
-            Str rendered = call.TakeStr();
-            Vec<SourceSegment> segments;
-            MdSourceSegments(b, n, rendered, false, segments);
-            AddText(b, rendered, &segments);
-            b->marks = saved;
+        case md::NodeKind::FootnoteReference:
+            MdFootnoteCall(b, n);
             break;
-        }
         case md::NodeKind::Html:
             MdInlineHtml(b, V(b, n, md::NodeStrKind::Value));
             break;
@@ -2641,6 +2714,7 @@ static void MdBlockChildren(MdBuild* b, const md::Node* n) {
     bool top = parent && parent->kind == MdKind::Doc;
     ArenaVec<uint8_t> divAligns;
     for (const md::Node* child : md::NodeKids(b->a, n)) {
+        if (child->kind == md::NodeKind::FootnoteDefinition) continue;
         MdNode* before = top ? parent->last : nullptr;
         uint8_t inherited = len(divAligns) ? divAligns[len(divAligns) - 1]
                                            : (uint8_t)MdAlignDefault;
@@ -3084,28 +3158,6 @@ static void MdBlockNode(MdBuild* b, const md::Node* n) {
             AddText(b, StrL("\n"));
             Pop(b);
             break;
-        case md::NodeKind::FootnoteDefinition: {
-            // markdown.rs renders the definition as a paragraph opening with
-            // an italic `[id]: `.
-            MdSetLeaf(b, Push(b, MdKind::Paragraph), n);
-            uint8_t saved = b->marks;
-            b->marks = (uint8_t)(b->marks | MdItalic);
-            AddText(b, StrL("["));
-            AddText(b, V(b, n, md::NodeStrKind::Identifier));
-            AddText(b, StrL("]: "));
-            b->marks = saved;
-            for (const md::Node* c : md::NodeKids(b->a, n)) {
-                // Its children are blocks; their inline content joins the one
-                // paragraph, which is what Rust's parse_paragraph does.
-                if (md::NodeHasChildren(c->kind)) {
-                    MdInline(b, c);
-                } else {
-                    AddText(b, V(b, c, md::NodeStrKind::Value));
-                }
-            }
-            Pop(b);
-            break;
-        }
         case md::NodeKind::Definition: {
             // Still collected for reference links. The node stays in the
             // block list (BlockNode::Definition) and renders nothing.
@@ -3117,6 +3169,87 @@ static void MdBlockNode(MdBuild* b, const md::Node* n) {
         default:
             break;
     }
+}
+
+static void MdAppendFootnotes(MdBuild* b, MdNode* doc) {
+    if (len(b->footnotes) == 0) return;
+    doc->footnotes = ArenaNew<MdFootnotes>(b->a);
+    if (len(b->numberedFootnotes) == 0) return;
+    Vec<MdFootnoteTarget> targets;
+    MdNode* list = Push(b, MdKind::List);
+    list->ordered = true;
+    // Converting an item can discover another numbered footnote.
+    for (int i = 0; i < len(b->numberedFootnotes); i++) {
+        MdFootnote& note = b->footnotes[b->numberedFootnotes[i]];
+        note.item = Push(b, MdKind::Item);
+        Span span;
+        if (MdNodeSpan(b, note.definition, &span)) {
+            note.item->itemStart = span.start;
+            note.item->itemEnd = span.end;
+            VecAppend(targets, MdFootnoteTarget{
+                                   MdFootnoteLink(b->a, note.number), span});
+        }
+        MdBlockChildren(b, note.definition);
+        Pop(b);
+    }
+    // Later definitions can add backlinks to earlier items.
+    for (int index : b->numberedFootnotes) {
+        const MdFootnote& note = b->footnotes[index];
+        b->cur = note.item;
+        bool append = b->cur->last && b->cur->last->kind == MdKind::Paragraph;
+        b->cur = append ? b->cur->last : Push(b, MdKind::Paragraph);
+        int nth = 0;
+        for (auto* ref = note.first; ref; ref = ref->next) {
+            if (append || nth > 0) AddText(b, StrL(" "));
+            nth++;
+            b->href = MdFootnoteLink(b->a, note.number, nth);
+            if (ref->hasSource)
+                VecAppend(targets, MdFootnoteTarget{b->href, ref->source});
+            b->marks = MdLink;
+            AddText(b, StrL("\xE2\x86\xA9"));
+            if (nth > 1) {
+                b->script = TextScript::Super;
+                AddText(b, StrDup(b->a, fmt("%d", nth)));
+                b->script = TextScript::None;
+            }
+            b->marks = 0;
+            b->href = {};
+        }
+    }
+    b->cur = doc;
+    if (len(targets) > 1) {
+        qsort(targets.els, (size_t)len(targets), sizeof(MdFootnoteTarget),
+              [](const void* a, const void* b) {
+                  return StrCmp(((const MdFootnoteTarget*)a)->href,
+                                ((const MdFootnoteTarget*)b)->href);
+              });
+    }
+    MdFootnoteTarget* copy =
+        TextArenaArray<MdFootnoteTarget>(b->a, len(targets));
+    if (copy) {
+        memcpy(copy, targets.els, len(targets) * sizeof(*copy));
+        doc->footnotes->targets = copy;
+        doc->footnotes->count = len(targets);
+    }
+}
+
+static const MdFootnoteTarget* MdFindFootnoteTarget(const MdNode* doc,
+                                                    Str href) {
+    if (!doc || !doc->footnotes || len(href) == 0 || href.s[0] != '#')
+        return nullptr;
+    const MdFootnotes& notes = *doc->footnotes;
+    int lo = 0;
+    int hi = notes.count;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (StrCmp(notes.targets[mid].href, href) < 0)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < notes.count && StrEq(notes.targets[lo].href, href)
+               ? &notes.targets[lo]
+               : nullptr;
 }
 
 // Every link reference definition in the tree, wherever it sits.
@@ -3132,6 +3265,12 @@ static void MdCollectDefs(MdBuild* b, const md::Node* n) {
             def.title = V(b, n, md::NodeStrKind::Title);
             b->defs.Append(b->a, def);
         }
+    } else if (n->kind == md::NodeKind::FootnoteDefinition) {
+        MdFootnote note;
+        note.identifier = V(b, n, md::NodeStrKind::Identifier);
+        note.definition = n;
+        note.order = len(b->footnotes);
+        VecAppend(b->footnotes, note);
     }
     for (const md::Node* child : md::NodeKids(b->a, n)) {
         MdCollectDefs(b, child);
@@ -3221,7 +3360,17 @@ static MdNode* MdParseWithExtensions(Arena* a, Str source,
         return doc;
     }
     MdCollectDefs(&b, root);
+    if (len(b.footnotes) > 1) {
+        qsort(b.footnotes.els, (size_t)len(b.footnotes), sizeof(MdFootnote),
+              [](const void* a, const void* b) {
+                  const auto& left = *(const MdFootnote*)a;
+                  const auto& right = *(const MdFootnote*)b;
+                  int diff = StrCmp(left.identifier, right.identifier);
+                  return diff ? diff : left.order - right.order;
+              });
+    }
     MdBlockChildren(&b, root);
+    MdAppendFootnotes(&b, doc);
     MdExpandHtml(a, doc);
     return doc;
 }
@@ -8164,6 +8313,9 @@ struct TextViewParse {
     bool html = false;
     TextViewFormat format = TextViewFormat::Markdown;
     uint64_t fingerprint = 0;
+    // A whole append can still reuse the prefix's measured row geometry.
+    uint64_t previousRevision = 0;
+    int reusablePrefix = -1;
 };
 
 static void TextViewParseFree(TextViewParse* p) {
@@ -8245,13 +8397,18 @@ static MarkdownExtensions CopyParserExtensions(Arena* a,
 // parse_content: markdown from `from` on with its spans measured in all of
 // `source`, or the HTML from `from` on (HTML blocks carry no spans, so an
 // append parses only the new text).
-static MdNode* TextViewParseSource(Arena* a, Str source, int from,
+static MdNode* TextViewParseSource(Arena* a, Str source, int& from,
                                    TextViewFormat format,
                                    const MarkdownExtensions* extensions) {
     if (format == TextViewFormat::Html) {
         return HtmlParse(a, Str(source.s + from, len(source) - from));
     }
-    return MdParseWithExtensions(a, source, extensions, from);
+    MdNode* doc = MdParseWithExtensions(a, source, extensions, from);
+    if (from && doc->footnotes) {
+        from = 0;
+        doc = MdParseWithExtensions(a, source, extensions);
+    }
+    return doc;
 }
 
 static void TextViewParseDetach(TextViewParseJob* job) {
@@ -8277,11 +8434,16 @@ static bool TextViewParseAppend(const TextViewState* s, uint64_t fingerprint,
     const TextViewParse* p = s->parsed;
     bool html = s->format == TextViewFormat::Html;
     if (!p || p->fingerprint != fingerprint || p->html != html ||
-        p->format != s->format || (p->doc && p->doc->needsBlockAlignContext) ||
+        p->format != s->format ||
+        (p->doc && p->doc->needsBlockAlignContext && !p->doc->footnotes) ||
         s->fullUpdateRevision > s->committedRevision || s->baselinePending ||
         len(s->text) <= len(p->source) || !StrStartsWith(s->text, p->source)) {
         *from = 0;
         return false;
+    }
+    if (p->doc && p->doc->footnotes) {
+        *from = 0;
+        return true;
     }
     // The last block parses again with the appended text, so a block the
     // new text continues (an unclosed list, a fence) is not split in two.
@@ -8291,6 +8453,69 @@ static bool TextViewParseAppend(const TextViewState* s, uint64_t fingerprint,
     return true;
 }
 
+static bool SameMdCustom(const MarkdownNode& a, const MarkdownNode& b) {
+    return StrEq(a.name, b.name) && StrEq(a.text, b.text) &&
+           StrEq(a.markdown, b.markdown) && a.data == b.data &&
+           a.hasSpan == b.hasSpan && a.span.start == b.span.start &&
+           a.span.end == b.span.end;
+}
+
+static bool SameMdRuns(const MdRun* a, const MdRun* b) {
+    for (; a && b; a = a->next, b = b->next) {
+        if (!StrEq(a->text, b->text) || a->marks != b->marks ||
+            a->script != b->script || !StrEq(a->href, b->href) ||
+            !StrEq(a->linkTitle, b->linkTitle) ||
+            a->hasHighlight != b->hasHighlight ||
+            !RgbaEq(a->highlight, b->highlight) ||
+            !StrEq(a->imgSrc, b->imgSrc) || !StrEq(a->imgTitle, b->imgTitle) ||
+            a->imgW != b->imgW || a->imgH != b->imgH ||
+            a->hasImgSpan != b->hasImgSpan ||
+            a->imgSpan.start != b->imgSpan.start ||
+            a->imgSpan.end != b->imgSpan.end || a->hasCustom != b->hasCustom ||
+            (a->hasCustom && !SameMdCustom(a->custom, b->custom)) ||
+            a->segmentCount != b->segmentCount) {
+            return false;
+        }
+        for (int i = 0; i < a->segmentCount; i++) {
+            const SourceSegment& x = a->segments[i];
+            const SourceSegment& y = b->segments[i];
+            if (x.renderedStart != y.renderedStart ||
+                x.renderedEnd != y.renderedEnd ||
+                x.sourceStart != y.sourceStart || x.sourceEnd != y.sourceEnd ||
+                x.linear != y.linear) {
+                return false;
+            }
+        }
+    }
+    return !a && !b;
+}
+
+static bool SameMdBlock(const MdNode* a, const MdNode* b) {
+    if (a->kind != b->kind || a->blockStart != b->blockStart ||
+        a->blockEnd != b->blockEnd || a->leafStart != b->leafStart ||
+        a->leafOrdinal != b->leafOrdinal || a->itemStart != b->itemStart ||
+        a->itemEnd != b->itemEnd || a->markerStart != b->markerStart ||
+        a->markerEnd != b->markerEnd || a->hasCheck != b->hasCheck ||
+        a->checked != b->checked || a->start != b->start ||
+        a->level != b->level || a->align != b->align ||
+        a->indent != b->indent || a->ordered != b->ordered ||
+        a->head != b->head || a->hasEditorKey != b->hasEditorKey ||
+        a->editorKey != b->editorKey || !StrEq(a->lang, b->lang) ||
+        !StrEq(a->meta, b->meta) || !StrEq(a->raw, b->raw) ||
+        !StrEq(a->surfaceName, b->surfaceName) ||
+        (a->kind == MdKind::Custom && !SameMdCustom(a->custom, b->custom)) ||
+        !SameMdRuns(a->runFirst, b->runFirst)) {
+        return false;
+    }
+    a = a->first;
+    b = b->first;
+    while (a && b && SameMdBlock(a, b)) {
+        a = a->next;
+        b = b->next;
+    }
+    return !a && !b;
+}
+
 // The parse of `revision` lands: `doc`, in `arena`, parsed from `source`
 // (handed over) from `from` on. An append replaces the committed parse's
 // last block, if it parsed it again, and keeps the ones before it.
@@ -8298,9 +8523,12 @@ static void TextViewCommit(TextViewState* s, App* app, Arena* arena,
                            MdNode* doc, Str source, bool append, int from,
                            uint64_t revision, uint64_t fingerprint,
                            double now) {
-    bool tailOnly = append && s->fullUpdateRevision <= s->committedRevision;
     TextViewParse* p = s->parsed;
-    if (append && p && p->doc) {
+    bool wholeAppend = append && from == 0 && p && p->doc &&
+                       (p->doc->footnotes || (doc && doc->footnotes));
+    bool tailOnly =
+        append && !wholeAppend && s->fullUpdateRevision <= s->committedRevision;
+    if (append && !wholeAppend && p && p->doc) {
         if (p->doc->last && from < len(p->source)) {
             // The last block was parsed again; drop the old one.
             MdNode* prev = nullptr;
@@ -8328,6 +8556,7 @@ static void TextViewCommit(TextViewState* s, App* app, Arena* arena,
             c = next;
         }
         p->doc->needsBlockAlignContext = doc && doc->needsBlockAlignContext;
+        p->reusablePrefix = -1;
         VecAppend(p->arenas, arena);
         // The runs last painted point into the old source: retire it.
         TextViewParse* old = new TextViewParse();
@@ -8339,6 +8568,20 @@ static void TextViewCommit(TextViewState* s, App* app, Arena* arena,
         VecAppend(next->arenas, arena);
         next->doc = doc;
         next->source = source;
+        if (wholeAppend && doc) {
+            next->previousRevision = s->committedRevision;
+            int prefix = 0;
+            const MdNode* old = p->doc->first;
+            const MdNode* fresh = doc->first;
+            // The final kept row may gain or lose its bottom spacing.
+            while (old && fresh && old->next && fresh->next &&
+                   SameMdBlock(old, fresh)) {
+                ++prefix;
+                old = old->next;
+                fresh = fresh->next;
+            }
+            next->reusablePrefix = prefix;
+        }
         TextViewParseRetire(s, p);
         s->parsed = next;
         p = next;
@@ -9721,10 +9964,17 @@ El* TextView::VirtualBlocks(TextViewState* managed, MdNode* doc, uint32_t key,
             measured->dirty[i] = 1;
     }
     float rem = WindowRemSize(cx->win);
-    if (measured->revision != managed->committedRevision ||
-        measured->styleRevision != managed->selectionRevision ||
-        measured->rem != rem || measured->font != baseFont) {
-        measured->width = -1;
+    bool sameStyle = measured->styleRevision == managed->selectionRevision &&
+                     measured->rem == rem && measured->font == baseFont;
+    if (measured->revision != managed->committedRevision || !sameStyle) {
+        const TextViewParse* parsed = managed->parsed;
+        if (sameStyle && parsed && parsed->reusablePrefix >= 0 &&
+            measured->revision == parsed->previousRevision) {
+            for (int i = parsed->reusablePrefix; i < count; i++)
+                measured->dirty[i] = 1;
+        } else {
+            measured->width = -1;
+        }
         measured->revision = managed->committedRevision;
         measured->styleRevision = managed->selectionRevision;
         measured->rem = rem;
@@ -10210,10 +10460,24 @@ TextView* TextView::Plugin(Str name, MdPluginParseFn parse,
     return this;
 }
 
+static void RevealFootnote(TextViewState* state, Ctx* cx, const ClickEvent*,
+                           int64_t rawHref) {
+    auto* target = MdFindFootnoteTarget(state->ParsedDocument(),
+                                        Str((const char*)(intptr_t)rawHref));
+    Span range;
+    if (target && state->RenderedText()
+                      .RangeForSource(target->source, &range)) {
+        state->RevealRange({range.start, range.start}, cx->app, cx->win);
+    }
+}
+
 void TextView::BindViewLink(El* element, Str href, bool textLink) {
     if (len(href) == 0) return;
     element->Cursor(CursorKind::Pointer);
-    if (onLink.IsValid()) {
+    TextViewState* managed = state.Get(cx);
+    if (managed && MdFindFootnoteTarget(managed->ParsedDocument(), href)) {
+        element->OnClick(ListenTo(state, &RevealFootnote, (int64_t)href.s));
+    } else if (onLink.IsValid()) {
         element->OnClick(LinkListener(href));
     } else {
         element->OnClick(MkFunc0(MdOpenHref, href.s));

@@ -377,6 +377,16 @@ enum MdAlign : uint8_t {
     MdAlignRight = 3,
 };
 
+struct MdFootnoteTarget {
+    Str href = {};
+    Span source = {};
+};
+
+struct MdFootnotes {
+    const MdFootnoteTarget* targets = nullptr;
+    int count = 0;
+};
+
 struct MdNode {
     MdKind kind = MdKind::Doc;
     MdNode* parent = nullptr;
@@ -442,6 +452,8 @@ struct MdNode {
     int blockEnd = -1;
     // Document: reparsing just the last block would lose an aligned div.
     bool needsBlockAlignContext = false;
+    // Present on documents that define a footnote, even if none was used.
+    MdFootnotes* footnotes = nullptr;
     MarkdownNode custom = {};
 };
 

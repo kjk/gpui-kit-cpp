@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5423b2ac552dbcec21a4d0a8d6bd189a7646e46a",
+  sha: "136c07f957c017f6d1f566c034aa44f1efeca636",
   date: "2026-12-07",
-  subject: "docs: Explain test-support lockfile entries (#4392)",
+  subject: "text: Number Markdown footnotes and list them at the end of the document (#4393)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
