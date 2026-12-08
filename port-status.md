@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f883770de720e42650ba6c9ef972b210daeda632` (2026-12-05,
-message_scroller: Hand no height hint to rows put in view at the end of a bottom-aligned list (#4358)).
-MessageScroller measures inserted rows that can already fit in its bottom-aligned viewport without imposing a height hint. C++ retains its ordinary provisional estimate for an unhinted row.
+Processed through `bf6172111df81a66d7570b39b7ab68ca57b813ad` (2026-12-05,
+input: Support Ctrl-F, Ctrl-B, Ctrl-H and Ctrl-K on macOS (#4355)).
+macOS text input supports Control-B, Control-F, Control-H and Control-K through its existing character-movement, backspace and line-delete actions.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

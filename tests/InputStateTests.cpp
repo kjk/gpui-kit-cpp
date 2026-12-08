@@ -7198,6 +7198,36 @@ struct SearchHost {
     }
 };
 
+#if GPUI_OS_MAC
+// input/base/state.rs test_control_editing_keys_dispatch.
+static void MacControlEditingKeysDispatch() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<SearchHost>(app);
+    auto* host = entity.Get(app);
+    InputState* input = &host->editor;
+    MakeCodeEditor(input);
+    InputSetValue(input, StrL("abc\nde"));
+    Window* win = TestWindowOpen(app, entity);
+    InputFocus(input, app, win);
+    InputSetSelectedRange(input, app, win, 1, 1);
+    TestRunUntilParked(app);
+    TestSimulateKeystrokes(win, "ctrl-f");
+    utassert(InputCursor(input) == 2);
+    TestSimulateKeystrokes(win, "ctrl-b");
+    utassert(InputCursor(input) == 1);
+    TestSimulateKeystrokes(win, "ctrl-h");
+    utassert(ValueIs(*input, "bc\nde") && InputCursor(input) == 0);
+    TestSimulateKeystrokes(win, "ctrl-f ctrl-k");
+    utassert(ValueIs(*input, "b\nde") && InputCursor(input) == 1);
+    TestSimulateKeystrokes(win, "ctrl-k");
+    utassert(ValueIs(*input, "bde") && InputCursor(input) == 1);
+    InputSetSelectedRange(input, app, win, 0, 2);
+    TestSimulateKeystrokes(win, "ctrl-k");
+    utassert(ValueIs(*input, "e") && InputCursor(input) == 0);
+    TestAppFree(app);
+}
+#endif
+
 static void PressSearchShortcut(bool searchable,
                                 void (*check)(SearchHost* host)) {
     App* app = TestAppNew();
@@ -14000,6 +14030,9 @@ static void RunWindowTests() {
     ReadonlyRejectsUserEditsOnlyInAWindow();
     SearchShortcutReachesTheHostWhenNotSearchable();
     SearchShortcutOpensThePanelWhenSearchable();
+#if GPUI_OS_MAC
+    MacControlEditingKeysDispatch();
+#endif
     UndoAndRedoReachTheParentOnlyWithoutAStepToReplay();
     ReplaceActionsUseTheReplaceField();
     RunWindowTestsA();

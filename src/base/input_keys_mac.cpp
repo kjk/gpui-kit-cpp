@@ -4,8 +4,12 @@ namespace gpui {
 
 void InputBindPlatformKeys(const char* ctx) {
     KeyBinding bindings[] = {
+        {"ctrl-b", input::MoveLeft(), ctx},
+        {"ctrl-f", input::MoveRight(), ctx},
+        {"ctrl-h", input::Backspace(), ctx},
         {"ctrl-backspace", input::Backspace(), ctx},
         {"cmd-backspace", input::DeleteToBeginningOfLine(), ctx},
+        {"ctrl-k", input::DeleteToEndOfLine(), ctx},
         {"cmd-delete", input::DeleteToEndOfLine(), ctx},
         {"alt-backspace", input::DeleteToPreviousWordStart(), ctx},
         {"alt-delete", input::DeleteToNextWordEnd(), ctx},

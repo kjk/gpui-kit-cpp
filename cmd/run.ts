@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f883770de720e42650ba6c9ef972b210daeda632",
+  sha: "bf6172111df81a66d7570b39b7ab68ca57b813ad",
   date: "2026-12-05",
-  subject: "message_scroller: Hand no height hint to rows put in view at the end of a bottom-aligned list (#4358)",
+  subject: "input: Support Ctrl-F, Ctrl-B, Ctrl-H and Ctrl-K on macOS (#4355)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
