@@ -322,9 +322,65 @@ Str JsonString(const JsonValue* v, Str fallback) {
 
 // ─── the writer ──────────────────────────────────────────────────────────
 
+static int64_t WriteJsonString(StrBuilder* out, Str value) {
+    static constexpr char hex[] = "0123456789abcdef";
+    int64_t bytes = (int64_t)len(value) + 2;
+    int start = 0;
+    if (out) out->AppendChar('"');
+    for (int i = 0; i < len(value); i++) {
+        uint8_t c = (uint8_t)value.s[i];
+        if (c >= 0x20 && c != '"' && c != '\\') continue;
+        char escape[] = {'\\', 'u', '0', '0', hex[c >> 4], hex[c & 15]};
+        int count = 2;
+        switch (c) {
+            case '"':
+                escape[1] = '"';
+                break;
+            case '\\':
+                escape[1] = '\\';
+                break;
+            case '\b':
+                escape[1] = 'b';
+                break;
+            case '\f':
+                escape[1] = 'f';
+                break;
+            case '\n':
+                escape[1] = 'n';
+                break;
+            case '\r':
+                escape[1] = 'r';
+                break;
+            case '\t':
+                escape[1] = 't';
+                break;
+            default:
+                count = 6;
+                break;
+        }
+        bytes += count - 1;
+        if (out) {
+            out->Append(Str(value.s + start, i - start));
+            out->Append(Str(escape, count));
+        }
+        start = i + 1;
+    }
+    if (out) {
+        if (start < len(value)) {
+            out->Append(Str(value.s + start, len(value) - start));
+        }
+        out->AppendChar('"');
+    }
+    return bytes;
+}
+
+int64_t JsonStringEncodedSize(Str value) {
+    return WriteJsonString(nullptr, value);
+}
+
 // The comma before anything but the first thing at this depth, and the key
 // when there is one.
-static void Prefix(JsonWriter* w, const char* key) {
+static void Prefix(JsonWriter* w, Str key) {
     if (!w->out) {
         return;
     }
@@ -334,12 +390,15 @@ static void Prefix(JsonWriter* w, const char* key) {
     if (w->depth >= 0 && w->depth < 32) {
         w->wrote[w->depth] = true;
     }
-    if (!key) {
+    if (!key.s) {
         return;
     }
-    w->out->AppendChar('"');
-    w->out->Append(Str(key));
-    w->out->Append(StrL("\":"));
+    WriteJsonString(w->out, key);
+    w->out->AppendChar(':');
+}
+
+static void Prefix(JsonWriter* w, const char* key) {
+    Prefix(w, Str(key));
 }
 
 static void Push(JsonWriter* w) {
@@ -401,27 +460,12 @@ void JsonWriter::Bool(const char* key, bool v) {
     }
 }
 void JsonWriter::String(const char* key, Str v) {
+    String(Str(key), v);
+}
+
+void JsonWriter::String(Str key, Str v) {
     Prefix(this, key);
-    if (!out) {
-        return;
-    }
-    out->AppendChar('"');
-    for (int i = 0; i < len(v); i++) {
-        char c = v.s[i];
-        if (c == '"' || c == '\\') {
-            out->AppendChar('\\');
-            out->AppendChar(c);
-        } else if (c == '\n') {
-            out->Append(StrL("\\n"));
-        } else if (c == '\t') {
-            out->Append(StrL("\\t"));
-        } else if (c == '\r') {
-            out->Append(StrL("\\r"));
-        } else {
-            out->AppendChar(c);
-        }
-    }
-    out->AppendChar('"');
+    if (out) WriteJsonString(out, v);
 }
 void JsonWriter::Null(const char* key) {
     Prefix(this, key);

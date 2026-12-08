@@ -887,6 +887,119 @@ static bool WriteTestModule(const char* name, const char* source) {
     return ok;
 }
 
+// runtime.rs
+// callback_arena_generation_index_skips_empty_commits_and_stays_in_sync_with_retain.
+static void CallbackArenaRetiresOnlyIndexedGenerations() {
+    App app;
+    Window window;
+    window.app = &app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    utassert(runtime != nullptr && !error.IsSet());
+    if (!runtime) return;
+
+    Str source = StrL(
+        "import { View, div } from 'gpui'; "
+        "export default class Main extends View { render() { "
+        "  const root = div(); "
+        "  for (let i = 0; i < (globalThis.handlerCount || 0); ++i) "
+        "    root.child(div().on_click(() => { globalThis.lastSlot = i; })); "
+        "  return root; "
+        "} }");
+    Str filename = StrL("shell_callback_generation_owner.js");
+    FILE* file = PlatFileOpen(filename, "wb");
+    utassert(file != nullptr);
+    bool written = false;
+    if (file) {
+        size_t size = (size_t)len(source);
+        written = fwrite(source.s, 1, size, file) == size;
+        utassert(fclose(file) == 0 && written);
+        if (!written) PlatFileRemove(filename);
+    }
+    ViewType* ownedType =
+        written ? runtime->LoadApp(StrL("."), filename, &error) : nullptr;
+    ViewType* otherType =
+        runtime->LoadSource(StrL("callback-index-other.js"), source, &error);
+    ViewObject* owned = ownedType ? runtime->Instantiate(ownedType, &window,
+                                                         &app, nullptr, &error)
+                                  : nullptr;
+    ViewObject* other = otherType ? runtime->Instantiate(otherType, &window,
+                                                         &app, nullptr, &error)
+                                  : nullptr;
+    utassert(owned && other && !error.IsSet());
+    if (owned && other) {
+        auto build = [&](ViewObject* object) {
+            return runtime
+                ->BuildSnapshot(object, &window, &app, {}, nullptr, &error);
+        };
+        RenderSnapshot* empty = build(other);
+        utassert(empty && runtime->LiveCallbacks() == 0 &&
+                 runtime->LiveCallbackGenerations() == 0);
+        utassert(runtime
+                     ->Eval(StrL("globalThis.handlerCount = 2"), {}, &error));
+        RenderSnapshot* first = build(owned);
+        utassert(runtime
+                     ->Eval(StrL("globalThis.handlerCount = 1"), {}, &error));
+        RenderSnapshot* second = build(other);
+        utassert(first && second && runtime->LiveCallbacks() == 3 &&
+                 runtime->LiveCallbackGenerations() == 2);
+        if (first && second) {
+            shell::CallbackId retired = FirstCallback(first);
+            shell::CallbackId live = FirstCallback(second);
+            runtime->ReleaseApplicationState(owned);
+            utassert(runtime->LiveCallbacks() == 1 &&
+                     runtime->LiveCallbackGenerations() == 1);
+            delete first;
+            first = nullptr;
+            utassert(runtime->LiveCallbacks() == 1 &&
+                     runtime->LiveCallbackGenerations() == 1);
+            ClickEvent event = {};
+            runtime->DispatchClick(retired, event, &window, &app);
+            utassert(runtime->Eval(
+                StrL("if ('lastSlot' in globalThis) throw 'stale'"), {},
+                &error));
+            runtime->DispatchClick(live, event, &window, &app);
+            utassert(runtime->Eval(StrL("if (lastSlot !== 0) throw 'missing'"),
+                                   {}, &error));
+        }
+        delete first;
+        delete empty;
+        delete second;
+        utassert(runtime->LiveCallbacks() == 0 &&
+                 runtime->LiveCallbackGenerations() == 0);
+        // Keep enough generations alive to grow both indices. Removing
+        // alternate snapshots leaves their neighbors callable.
+        RenderSnapshot* retained[24] = {};
+        for (auto& snapshot : retained) snapshot = build(other);
+        for (int i = 0; i < dimofi(retained); i += 2) {
+            delete retained[i];
+            retained[i] = nullptr;
+        }
+        utassert(runtime->LiveCallbacks() == 12 &&
+                 runtime->LiveCallbackGenerations() == 12);
+        for (auto* snapshot : retained) {
+            if (!snapshot) continue;
+            utassert(runtime
+                         ->Eval(StrL("globalThis.lastSlot = -1"), {}, &error));
+            runtime->DispatchClick(FirstCallback(snapshot), ClickEvent{},
+                                   &window, &app);
+            utassert(runtime->Eval(StrL("if (lastSlot !== 0) throw 'missing'"),
+                                   {}, &error));
+            delete snapshot;
+        }
+        utassert(runtime->LiveCallbacks() == 0 &&
+                 runtime->LiveCallbackGenerations() == 0);
+    }
+    ViewObjectRelease(other);
+    ViewObjectRelease(owned);
+    ViewTypeRelease(otherType);
+    ViewTypeRelease(ownedType);
+    runtime->Release();
+    ShellErrorClear(&error);
+    AppGlobalClear(&app);
+    if (written) PlatFileRemove(filename);
+}
+
 static void ShellSourceWatchReloadsAtomically() {
     const char* mainName = "shell_watch_main.js";
     const char* notesName = "shell_watch_notes.md";
@@ -2420,20 +2533,25 @@ static void NestedScriptViewsRetainUpdateRollbackAndRelease() {
         "}\n"
         "class Child extends View {\n"
         "  init(props, cx) {\n"
-        "    this.state = { label: props.label };\n"
+        "    this.label = props.label;\n"
+        "    this.model = Array.from({ length: 12000 }, () => ({ value: 0 "
+        "}));\n"
         "    this.leaf = cx.new(Leaf, { label: 'leaf' });\n"
         "  }\n"
         "  update(props) {\n"
-        "    if (props.append) this.state.label += props.append;\n"
-        "    else this.state.label = props.label;\n"
+        "    if (props.append) this.label += props.append;\n"
+        "    else this.label = props.label;\n"
         "    if (props.fail) {\n"
+        "      this.model[0].value = 1;\n"
         "      this.temporary = InputState.new({ value: 'temporary' });\n"
         "      throw new Error('nested update failed');\n"
         "    }\n"
         "  }\n"
         "  render(cx) {\n"
-        "    globalThis.nestedRendered = this.state.label;\n"
-        "    return div().children([this.state.label, this.leaf]);\n"
+        "    globalThis.nestedRendered = this.label;\n"
+        "    globalThis.nestedModelValue = this.model[0].value;\n"
+        "    globalThis.nestedTemporary = Object.hasOwn(this, 'temporary');\n"
+        "    return div().children([this.label, this.leaf]);\n"
         "  }\n"
         "}\n"
         "export default class Main extends View {\n"
@@ -2512,11 +2630,13 @@ static void NestedScriptViewsRetainUpdateRollbackAndRelease() {
     window.frameArena = frame;
     root = EntityRender(&app, &window, frame, parent.id);
     utassert(root != nullptr);
-    utassert(
-        runtime &&
-        runtime->Eval(StrL("if (globalThis.nestedRendered !== 'two!') throw "
-                           "new Error('failed update state was not restored')"),
-                      StrL("nested-rollback-check.js"), &error));
+    utassert(runtime &&
+             runtime->Eval(StrL("if (globalThis.nestedRendered !== 'two!' || "
+                                "globalThis.nestedTemporary || "
+                                "globalThis.nestedModelValue !== 1) "
+                                "throw new Error('failed update did not roll "
+                                "back own properties')"),
+                           StrL("nested-rollback-check.js"), &error));
 
     utassert(runtime && runtime
                             ->Eval(StrL("globalThis.nestedAction = 'release'"),
@@ -3575,6 +3695,71 @@ static void SettleStorageTestWaiters(Vec<StorageWaiter*>* ready,
         settle.Call(outcome);
     }
     VecReset(*ready);
+}
+
+static void StorageAccountsForEscapesBeforeMutating() {
+    Str path = StrL("shell_storage_size_test.json");
+    PlatFileRemove(path);
+    Storage storage(true);
+    Str error;
+    utassert(storage.SetPath(path, &error));
+    char* value = (char*)Alloc(nullptr, kMaxStorageValueBytes);
+    utassert(value != nullptr);
+    if (!value) return;
+
+    memset(value, 1, kMaxStorageValueBytes);
+    utassert(storage.Set(StrL("a"), Str(value, kMaxStorageValueBytes), &error));
+    memset(value, 'b', kMaxStorageValueBytes);
+    utassert(storage.Set(StrL("b"), Str(value, kMaxStorageValueBytes), &error));
+    // Three one-byte keys, their separators and quotes take 22 bytes.
+    int lastBytes = kMaxStorageValueBytes - 22;
+    utassert(storage.Set(StrL("c"), Str(value, lastBytes), &error));
+    uint64_t revision = storage.Revision();
+    utassert(!storage.Set(StrL("c"), Str(value, lastBytes + 1), &error));
+    utassert(storage.Revision() == revision &&
+             len(storage.Get(StrL("c"))) == lastBytes);
+    Free(nullptr, value);
+
+    StorageWrite write;
+    utassert(storage.BeginWrite(&write, &error));
+    utassert(len(write.body) == kMaxStorageBytes);
+    storage.FinishWrite(write.revision, true, nullptr);
+    write.Free();
+
+    utassert(storage.Remove(StrL("b"), &error));
+    utassert(storage.Clear(&error));
+    const char keyBytes[] = {'k', '\0', '"'};
+    Str key = Str(keyBytes, (int)sizeof(keyBytes));
+    const char valueBytes[] = {'a', '\n', '\b', '\f', '\0'};
+    Str escaped = Str(valueBytes, (int)sizeof(valueBytes));
+    utassert(storage.Set(key, escaped, &error));
+    utassert(storage.Set(StrL(""), StrL("empty key"), &error));
+    utassert(storage.BeginWrite(&write, &error));
+    utassert(StrEq(
+        write.body,
+        StrL("{\"k\\u0000\\\"\":\"a\\n\\b\\f\\u0000\",\"\":\"empty key\"}")));
+    utassert(StoragePersist(write, &error));
+    storage.FinishWrite(write.revision, true, nullptr);
+    write.Free();
+    Storage loaded(true);
+    utassert(loaded.SetPath(path, &error));
+    utassert(StrEq(loaded.Get(key), escaped));
+    utassert(StrEq(loaded.Get(StrL("")), StrL("empty key")));
+    utassert(loaded.Remove(key, &error));
+    utassert(loaded.BeginWrite(&write, &error));
+    utassert(StrEq(write.body, StrL("{\"\":\"empty key\"}")));
+    write.Free();
+    for (int i = 0; i < 40; i++) {
+        utassert(loaded.Set(fmt("key-%d", i), StrL("indexed"), &error));
+    }
+    utassert(StrEq(loaded.Key(40), StrL("key-39")));
+    utassert(loaded.Remove(StrL("key-13"), &error));
+    utassert(loaded.Set(StrL("key-39"), StrL("updated"), &error));
+    utassert(StrEq(loaded.Get(StrL("key-39")), StrL("updated")));
+    utassert(StrEq(loaded.Key(14), StrL("key-14")));
+    utassert(!loaded.Get(StrL("key-13")));
+    StrFree(error);
+    PlatFileRemove(path);
 }
 
 static void ShellStorageWritesRevisionsInOrderAndFlushes() {
@@ -6238,6 +6423,67 @@ static El* DrawShellView(App* app, Window* window, Entity<ScriptView> view,
     return root;
 }
 
+// engine/quickjs/mod.rs component_callback_value_tests:
+// a delegate that describes plain content publishes no callback generation.
+static void PlainInlineDelegateSkipsItsCallbackSnapshot() {
+    App app;
+    Window window;
+    window.app = &app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    utassert(runtime && !error.IsSet());
+    if (!runtime) return;
+    Str source = StrL(
+        "import { View, div } from 'gpui'; "
+        "export default class Main extends View { render() { "
+        "  return div().child(div().on_click(() => { "
+        "    const content = div().child('plain'); "
+        "    return globalThis.withHandler ? content.on_click(() => {}) : "
+        "content; "
+        "  })); "
+        "} }");
+    ViewType* type =
+        runtime->LoadSource(StrL("callback-free-delegate.js"), source, &error);
+    auto view =
+        type ? ScriptView::New(&app, runtime, type) : Entity<ScriptView>{};
+    ViewTypeRelease(type);
+    Arena* frame = nullptr;
+    DrawShellView(&app, &window, view, &frame);
+    auto* state = view.Get(&app);
+    utassert(state && state->snapshot && !error.IsSet());
+    if (state && state->snapshot) {
+        const shell::ComponentCallback callback{FirstCallback(state->snapshot)};
+        int generations = runtime->LiveCallbackGenerations();
+        Ctx cx = {&app, &window, frame, view.id};
+        Str failure;
+        for (int i = 0; i < 12; i++) {
+            El* result = callback.BuildInteractiveWith(runtime, nullptr, 0, &cx,
+                                                       &failure);
+            utassert(result && !failure.s &&
+                     ShellTreeContains(result, StrL("plain")));
+            utassert(len(state->frameSnapshots) == 0 &&
+                     runtime->LiveCallbackGenerations() == generations);
+            DrawShellView(&app, &window, view, &frame);
+            cx.a = frame;
+            utassert(len(state->frameDescriptions) == 0);
+        }
+        utassert(runtime
+                     ->Eval(StrL("globalThis.withHandler = true"), {}, &error));
+        El* result =
+            callback.BuildInteractiveWith(runtime, nullptr, 0, &cx, &failure);
+        utassert(result && !failure.s);
+        utassert(len(state->frameSnapshots) == 1 &&
+                 runtime->LiveCallbackGenerations() == generations + 1);
+        DrawShellView(&app, &window, view, &frame);
+        utassert(runtime->LiveCallbackGenerations() == generations);
+    }
+    if (view.IsValid()) EntityDrop(&app, view.id);
+    if (frame) ArenaDelete(frame);
+    runtime->Release();
+    ShellErrorClear(&error);
+    AppGlobalClear(&app);
+}
+
 static void ShellLongTypeErrorStaysWhole() {
     JSRuntime* rt = JS_NewRuntime();
     JSContext* ctx = rt ? JS_NewContext(rt) : nullptr;
@@ -7173,6 +7419,8 @@ void TestShellCore() {
     RenderContextExposesFrozenGenerationBoundTheme();
     ScriptThemesAndOpenUrlsFollowHostScopeRules();
     RuntimeLoadsRendersAndRetiresCallbacks();
+    CallbackArenaRetiresOnlyIndexedGenerations();
+    PlainInlineDelegateSkipsItsCallbackSnapshot();
     RuntimeAbortsFailedSnapshotTransactions();
     ScriptFailuresFoldToOneLine();
     ScriptThrowsSayWhatWasThrown();
@@ -7226,6 +7474,7 @@ void TestShellCore() {
     ShellSchedulerResumesPromisesInTaskScope();
     ShellStorageAndAuthorityFreeModulesWork();
     ShellStorageWritesRevisionsInOrderAndFlushes();
+    StorageAccountsForEscapesBeforeMutating();
     ShellProcessRefusesUnsafeBatchArguments();
     ShellProcessRunIsBoundedAndPromiseBased();
     ShellFilesystemUsesGrantedHandleRelativePaths();

@@ -151,34 +151,113 @@ struct CallbackEntry {
     AppModule* application = nullptr;
     uint64_t registeredIn = 0;
     bool committed = false;
+    int stagedIndex = -1;
+    CallbackEntry* generationPrev = nullptr;
+    CallbackEntry* generationNext = nullptr;
+};
+
+// A sparse index for monotonically issued IDs. Removing a slot shifts
+// entries that probed past it, so no tombstones accumulate between frames.
+struct CallbackIndex {
+    struct Slot {
+        uint64_t id;
+        CallbackEntry* entry;
+    };
+
+    Vec<Slot> slots;
+    int count = 0;
+
+    static int Home(uint64_t id, int mask) {
+        uint64_t hash = (id ^ (id >> 33)) * 0xff51afd7ed558ccdULL;
+        return (int)((hash ^ (hash >> 32)) & (uint64_t)mask);
+    }
+
+    int Find(uint64_t id) const {
+        int mask = len(slots) - 1;
+        int at = Home(id, mask);
+        while (slots[at].entry && slots[at].id != id) at = (at + 1) & mask;
+        return at;
+    }
+
+    CallbackEntry* Get(uint64_t id) const {
+        return len(slots) ? slots[Find(id)].entry : nullptr;
+    }
+
+    void Set(uint64_t id, CallbackEntry* entry) {
+        if (len(slots)) {
+            Slot& slot = slots[Find(id)];
+            if (slot.entry) {
+                slot.entry = entry;
+                return;
+            }
+        }
+        if (count >= len(slots) / 2) {
+            Vec<Slot> old;
+            old.MoveFrom(slots);
+            int capacity = len(old) ? len(old) * 2 : 16;
+            if (!VecResize(slots, capacity)) abort();
+            memset(slots.els, 0, (size_t)capacity * sizeof(Slot));
+            for (const Slot& slot : old) {
+                if (slot.entry) slots[Find(slot.id)] = slot;
+            }
+        }
+        slots[Find(id)] = {id, entry};
+        count++;
+    }
+
+    CallbackEntry* Remove(uint64_t id) {
+        if (!len(slots)) return nullptr;
+        int hole = Find(id);
+        CallbackEntry* removed = slots[hole].entry;
+        if (!removed) return nullptr;
+
+        int mask = len(slots) - 1;
+        int next = (hole + 1) & mask;
+        while (slots[next].entry) {
+            int home = Home(slots[next].id, mask);
+            if (((hole - home) & mask) < ((next - home) & mask)) {
+                slots[hole] = slots[next];
+                hole = next;
+            }
+            next = (next + 1) & mask;
+        }
+        slots[hole] = {};
+        count--;
+        return removed;
+    }
+
+    void Clear() {
+        VecReset(slots);
+        count = 0;
+    }
 };
 
 struct CallbackArena {
-    Vec<CallbackEntry*> entries;
+    CallbackIndex byId;
+    // Each generation has a circular list of callbacks. The index stores
+    // its tail for constant-time insertion and removal of a handler.
+    CallbackIndex byGeneration;
+    Vec<CallbackEntry*> staged;
+    int stagedCount = 0;
+    int liveCount = 0;
     uint64_t nextGeneration = 0;
-    // Zero is the element runtime's "no click" sentinel. Callback ids are
-    // also used as explicit click ids for controls that supply a bool value.
+    // Zero is the element runtime's "no click" sentinel.
     shell::CallbackId nextCallback = 1;
     uint64_t buildingGeneration = 0;
-    int buildingStart = 0;
+    shell::CallbackId buildingStart = 0;
     bool building = false;
     bool tokenRender = false;
-    // Virtual-list item render. Push still records into the open generation
-    // (tokenRender would commit immediately and use the token generation).
-    // Set only while that renderer runs, and only when this call opened the
-    // generation, so a list reached from inside another build still refuses.
+    // Set only while a virtual-list renderer owns the open generation.
     bool layoutHandlers = false;
     uint64_t tokenGeneration = 0;
     uint32_t tokenFrame = 0;
-    // Non-zero while CallInLayout has lent `tokenGeneration` a generation of
-    // its own. BeginTokenFrame must not retire that one — it is the
-    // snapshot's, not the frame's — nor replace it under the caller.
+    // CallInLayout lends its own generation to the token renderer.
     int tokenOverride = 0;
 
     uint64_t Begin(JSContext* ctx) {
         Abort(ctx);
         building = true;
-        buildingStart = len(entries);
+        buildingStart = nextCallback;
         buildingGeneration = nextGeneration++;
         return buildingGeneration;
     }
@@ -191,44 +270,66 @@ struct CallbackArena {
         tokenFrame = frame;
     }
 
-    shell::CallbackId Push(JSContext* ctx, JSValueConst function, EntityId view,
-                           Policy* policy, uint64_t registeredIn,
-                           AppModule* application) {
-        if ((!building && !tokenRender) || nextCallback == UINT64_MAX)
-            return UINT64_MAX;
+    void Publish(CallbackEntry* entry) {
+        CallbackEntry* tail = byGeneration.Get(entry->generation);
+        if (tail) {
+            entry->generationPrev = tail;
+            entry->generationNext = tail->generationNext;
+            tail->generationNext->generationPrev = entry;
+            tail->generationNext = entry;
+        } else {
+            entry->generationPrev = entry;
+            entry->generationNext = entry;
+        }
+        byGeneration.Set(entry->generation, entry);
+        entry->committed = true;
+        liveCount++;
+    }
+
+    shell::CallbackId Add(JSContext* ctx, JSValueConst function, EntityId view,
+                          Policy* policy, uint64_t registeredIn,
+                          AppModule* application, uint64_t generation,
+                          bool publish) {
         CallbackEntry* entry = new CallbackEntry();
         entry->id = nextCallback++;
-        entry->generation = tokenRender ? tokenGeneration : buildingGeneration;
+        entry->generation = generation;
         entry->function = JS_DupValue(ctx, function);
         entry->view = view;
         entry->policy = PolicyRetain(policy);
         entry->application = application;
         entry->registeredIn = registeredIn;
-        if (tokenRender) entry->committed = true;
-        VecAppend(entries, entry);
+        byId.Set(entry->id, entry);
+        if (publish) {
+            Publish(entry);
+        } else {
+            entry->stagedIndex = len(staged);
+            if (!VecAppend(staged, entry)) abort();
+            stagedCount++;
+        }
         return entry->id;
+    }
+
+    shell::CallbackId Push(JSContext* ctx, JSValueConst function, EntityId view,
+                           Policy* policy, uint64_t registeredIn,
+                           AppModule* application) {
+        if ((!building && !tokenRender) || nextCallback == UINT64_MAX)
+            return UINT64_MAX;
+        return Add(ctx, function, view, policy, registeredIn, application,
+                   tokenRender ? tokenGeneration : buildingGeneration,
+                   tokenRender);
     }
 
     shell::CallbackId PushPersistent(JSContext* ctx, JSValueConst function,
                                      EntityId view, Policy* policy,
                                      AppModule* application) {
         if (nextCallback == UINT64_MAX) return UINT64_MAX;
-        CallbackEntry* entry = new CallbackEntry();
-        entry->id = nextCallback++;
-        entry->generation = UINT64_MAX;
-        entry->function = JS_DupValue(ctx, function);
-        entry->view = view;
-        entry->policy = PolicyRetain(policy);
-        entry->application = application;
-        entry->registeredIn = shell::ScopeCurrentGeneration();
-        entry->committed = true;
-        VecAppend(entries, entry);
-        return entry->id;
+        return Add(ctx, function, view, policy, shell::ScopeCurrentGeneration(),
+                   application, UINT64_MAX, true);
     }
 
-    // What a registered component's argument validation registers is rolled
-    // back when the call fails, so a rejected call leaves no handler behind.
-    int Checkpoint() const { return len(entries); }
+    // A component's rejected arguments roll back the handlers attempted
+    // by that call. The ID boundary survives unrelated removals.
+    shell::CallbackId Checkpoint() const { return nextCallback; }
 
     static void Destroy(JSContext* ctx, CallbackEntry* entry) {
         if (ctx) JS_FreeValue(ctx, entry->function);
@@ -236,97 +337,102 @@ struct CallbackArena {
         delete entry;
     }
 
-    void RollbackTo(JSContext* ctx, int checkpoint) {
-        while (len(entries) > checkpoint) {
-            Destroy(ctx, entries[len(entries) - 1]);
-            entries.len--;
-        }
-        if (buildingStart > len(entries)) buildingStart = len(entries);
+    void RollbackTo(JSContext* ctx, shell::CallbackId checkpoint) {
+        for (auto id = nextCallback; id > checkpoint;) RetireId(ctx, --id);
     }
 
-    void Commit() {
-        if (!building) return;
-        for (int i = buildingStart; i < len(entries); i++) {
-            entries[i]->committed = true;
+    bool Commit() {
+        if (!building) return false;
+        bool published = stagedCount > 0;
+        for (CallbackEntry* entry : staged) {
+            if (entry) Publish(entry);
         }
+        VecClear(staged);
+        stagedCount = 0;
         building = false;
+        return published;
     }
 
     void Abort(JSContext* ctx) {
         if (!building) return;
         RollbackTo(ctx, buildingStart);
+        VecClear(staged);
+        stagedCount = 0;
         building = false;
     }
 
     CallbackEntry* Get(shell::CallbackId id) const {
-        for (int i = 0; i < len(entries); i++) {
-            CallbackEntry* entry = entries[i];
-            if (entry->committed && entry->id == id) return entry;
-        }
-        return nullptr;
+        CallbackEntry* entry = byId.Get(id);
+        return entry && entry->committed ? entry : nullptr;
     }
 
-    // Destroys every entry `retire` picks, keeping the rest in order.
-    template <class F>
-    void RetireIf(JSContext* ctx, F retire) {
-        int out = 0;
-        for (int i = 0; i < len(entries); i++) {
-            CallbackEntry* entry = entries[i];
-            if (retire(entry))
-                Destroy(ctx, entry);
-            else
-                entries[out++] = entry;
-        }
-        entries.len = out;
-        if (buildingStart > out) buildingStart = out;
+    bool HasGeneration(uint64_t generation) const {
+        return byGeneration.Get(generation) != nullptr;
     }
 
     void Retire(JSContext* ctx, uint64_t generation) {
-        RetireIf(ctx, [&](const CallbackEntry* entry) {
-            return entry->committed && entry->generation == generation;
-        });
+        CallbackEntry* tail = byGeneration.Remove(generation);
+        if (!tail) return;
+        CallbackEntry* entry = tail->generationNext;
+        while (entry != tail) {
+            CallbackEntry* next = entry->generationNext;
+            byId.Remove(entry->id);
+            Destroy(ctx, entry);
+            liveCount--;
+            entry = next;
+        }
+        byId.Remove(tail->id);
+        Destroy(ctx, tail);
+        liveCount--;
     }
 
     void RetireId(JSContext* ctx, shell::CallbackId id) {
-        for (int i = 0; i < len(entries); i++) {
-            CallbackEntry* entry = entries[i];
-            if (entry->id != id) continue;
-            Destroy(ctx, entry);
-            for (int j = i + 1; j < len(entries); j++) {
-                entries[j - 1] = entries[j];
+        CallbackEntry* entry = byId.Remove(id);
+        if (!entry) return;
+        if (!entry->committed) {
+            staged[entry->stagedIndex] = nullptr;
+            stagedCount--;
+        } else {
+            liveCount--;
+            if (entry->generationNext == entry) {
+                byGeneration.Remove(entry->generation);
+            } else {
+                entry->generationNext->generationPrev = entry->generationPrev;
+                entry->generationPrev->generationNext = entry->generationNext;
+                if (byGeneration.Get(entry->generation) == entry) {
+                    byGeneration.Set(entry->generation, entry->generationPrev);
+                }
             }
-            entries.len--;
-            if (buildingStart > i) buildingStart--;
-            return;
         }
+        Destroy(ctx, entry);
     }
 
     void RetireApplication(JSContext* ctx, AppModule* application) {
         if (!application) return;
-        RetireIf(ctx, [&](const CallbackEntry* entry) {
-            return entry->application == application;
-        });
+        Vec<shell::CallbackId> retired;
+        for (const auto& slot : byId.slots) {
+            if (slot.entry && slot.entry->application == application &&
+                !VecAppend(retired, slot.id))
+                abort();
+        }
+        for (shell::CallbackId id : retired) RetireId(ctx, id);
     }
 
     void Clear(JSContext* ctx) {
-        for (int i = 0; i < len(entries); i++) Destroy(ctx, entries[i]);
-        VecReset(entries);
+        for (const auto& slot : byId.slots) {
+            if (slot.entry) Destroy(ctx, slot.entry);
+        }
+        byId.Clear();
+        byGeneration.Clear();
+        VecReset(staged);
+        stagedCount = 0;
+        liveCount = 0;
         building = false;
         buildingStart = 0;
     }
 
-    int Live() const {
-        int count = 0;
-        for (int i = 0; i < len(entries); i++) {
-            if (entries[i]->committed) count++;
-        }
-        return count;
-    }
-
-    // True when the open generation recorded a handler. Read this before
-    // Commit: Commit clears `building`, and an empty generation is aborted
-    // rather than snapshotted.
-    bool HasStaged() const { return building && len(entries) > buildingStart; }
+    int Live() const { return liveCount; }
+    int Generations() const { return byGeneration.count; }
 };
 
 struct ScriptPanelClass;
@@ -3557,7 +3663,7 @@ static bool ComponentPayloadTransaction(
     bool hasHolder, shell::SpecId holder,
     shell::ComponentArgument** validated = nullptr,
     int* validatedCount = nullptr, Vec<shell::SpecId>* taken = nullptr) {
-    int checkpoint = impl->callbacks.Checkpoint();
+    shell::CallbackId checkpoint = impl->callbacks.Checkpoint();
     ComponentArgumentScope scope;
     scope.ctx = ctx;
     scope.impl = impl;
@@ -3865,7 +3971,7 @@ static JSValue NativeRegisteredState(JSContext* ctx, JSValueConst, int argc,
         impl && impl->components ? impl->components->State(magic) : nullptr;
     if (!descriptor || argc < 1)
         return JS_ThrowTypeError(ctx, "unknown registered state export");
-    int checkpoint = impl->callbacks.Checkpoint();
+    shell::CallbackId checkpoint = impl->callbacks.Checkpoint();
     Arena* a = ArenaNew();
     ComponentArgumentScope scope;
     scope.ctx = ctx;
@@ -4783,20 +4889,8 @@ static JSValue NativeViewSetProps(JSContext* ctx, JSValueConst, int argc,
                           current.policy, impl->owner, current.application);
     ScriptCheckpoint made = ScriptCheckpointTake(impl);
     BeginExecution(impl);
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue checkpoint = JS_GetPropertyStr(ctx, global, "__checkpoint_view");
-    JSValue restore =
-        JS_Call(ctx, checkpoint, JS_UNDEFINED, 1, &view->object->value);
-    JS_FreeValue(ctx, checkpoint);
-    JS_FreeValue(ctx, global);
-    if (JS_IsException(restore)) {
-        ShellError error = {};
-        CaptureException(impl, &error);
-        return ThrowNestedError(ctx, &error,
-                                "could not checkpoint the nested script view");
-    }
-
     JSValue update = JS_GetPropertyStr(ctx, view->object->value, "update");
+    JSValue restore = JS_UNDEFINED;
     JSValue result = JS_UNDEFINED;
     if (JS_IsException(update)) {
         result = JS_EXCEPTION;
@@ -4806,6 +4900,23 @@ static JSValue NativeViewSetProps(JSContext* ctx, JSValueConst, int argc,
                 ctx, "a nested view's update property must be a function");
             result = JS_EXCEPTION;
         } else {
+            JSValue global = JS_GetGlobalObject(ctx);
+            JSValue checkpoint =
+                JS_GetPropertyStr(ctx, global, "__checkpoint_view");
+            restore = JS_IsException(checkpoint)
+                          ? JS_EXCEPTION
+                          : JS_Call(ctx, checkpoint, JS_UNDEFINED, 1,
+                                    &view->object->value);
+            JS_FreeValue(ctx, checkpoint);
+            JS_FreeValue(ctx, global);
+            if (JS_IsException(restore)) {
+                ShellError error = {};
+                CaptureException(impl, &error);
+                JS_FreeValue(ctx, update);
+                ScriptCheckpointRollback(ctx, impl, made);
+                return ThrowNestedError(
+                    ctx, &error, "could not checkpoint the nested script view");
+            }
             JSValueConst props = argc > 1 ? argv[1] : JS_UNDEFINED;
             result = JS_Call(ctx, update, view->object->value, 1, &props);
         }
@@ -4814,13 +4925,15 @@ static JSValue NativeViewSetProps(JSContext* ctx, JSValueConst, int argc,
     if (JS_IsException(result)) {
         ShellError updateError = {};
         CaptureException(impl, &updateError);
-        BeginExecution(impl);
-        JSValue restored = JS_Call(ctx, restore, JS_UNDEFINED, 0, nullptr);
         ShellError restoreError = {};
-        if (JS_IsException(restored))
-            CaptureException(impl, &restoreError);
-        else
-            JS_FreeValue(ctx, restored);
+        if (!JS_IsUndefined(restore)) {
+            BeginExecution(impl);
+            JSValue restored = JS_Call(ctx, restore, JS_UNDEFINED, 0, nullptr);
+            if (JS_IsException(restored))
+                CaptureException(impl, &restoreError);
+            else
+                JS_FreeValue(ctx, restored);
+        }
         ScriptCheckpointRollback(ctx, impl, made);
         JS_FreeValue(ctx, restore);
         if (restoreError.IsSet()) {
@@ -9760,38 +9873,19 @@ globalThis.__gpui = (() => {
   globalThis.__initialize = (instance, props, cx) => {
     if (typeof instance.init === "function") instance.init(props, cx);
   };
+  // An update checkpoints the view's own properties, independent of the
+  // size of its model. The shell still reclaims native resources on failure.
   globalThis.__checkpoint_view = (instance) => {
-    const snapshots = [];
-    const seen = new Set();
-    const pending = [instance];
-    let propertyCount = 0;
-    while (pending.length > 0) {
-      const value = pending.pop();
-      if (value === null || (typeof value !== "object" && typeof value !== "function") || seen.has(value)) continue;
-      if (snapshots.length >= 10000) throw new RangeError("a nested view update reached the 10,000-object rollback limit");
-      seen.add(value);
-      const descriptors = Object.getOwnPropertyDescriptors(value);
-      const keys = Reflect.ownKeys(descriptors);
-      propertyCount += keys.length;
-      if (propertyCount > 100000) throw new RangeError("a nested view update reached the 100,000-property rollback limit");
-      snapshots.push([value, descriptors]);
-      for (const key of keys) {
-        const descriptor = descriptors[key];
-        if (Object.prototype.hasOwnProperty.call(descriptor, "value")) pending.push(descriptor.value);
-      }
-    }
+    if (instance === null || (typeof instance !== "object" && typeof instance !== "function")) return () => {};
+    const descriptors = Object.getOwnPropertyDescriptors(instance);
     return () => {
-      for (let index = snapshots.length - 1; index >= 0; index -= 1) {
-        const [value, descriptors] = snapshots[index];
-        const saved = new Set(Reflect.ownKeys(descriptors));
-        for (const key of Reflect.ownKeys(value)) {
-          if (!saved.has(key)) {
-            const current = Object.getOwnPropertyDescriptor(value, key);
-            if (current?.configurable) delete value[key];
-          }
+      for (const key of Reflect.ownKeys(instance)) {
+        if (!Object.prototype.hasOwnProperty.call(descriptors, key)) {
+          const current = Object.getOwnPropertyDescriptor(instance, key);
+          if (current?.configurable) delete instance[key];
         }
-        Object.defineProperties(value, descriptors);
       }
+      Object.defineProperties(instance, descriptors);
     };
   };
   const taskHandle = (id) => Object.freeze({
@@ -13242,11 +13336,11 @@ RenderSnapshot* ShellRuntime::BuildSnapshot(ViewObject* object, Window* window,
         CaptureException(impl, error);
         return nullptr;
     }
-    impl->callbacks.Commit();
+    bool hasCallbacks = impl->callbacks.Commit();
     shell::SpecArena* published = impl->scratch;
     impl->scratch = new shell::SpecArena();
-    return new RenderSnapshot(callbackGeneration, root, published,
-                              SnapshotLease(this));
+    auto lease = hasCallbacks ? SnapshotLease(this) : SnapshotRuntimeLease{};
+    return new RenderSnapshot(callbackGeneration, root, published, lease);
 }
 
 Str ShellRuntime::RenderToSpec(Arena* into, ViewObject* object, Window* window,
@@ -13306,6 +13400,10 @@ void ShellRuntime::RecordStructure(bool repeated) {
 
 int ShellRuntime::LiveCallbacks() const {
     return impl->callbacks.Live();
+}
+
+int ShellRuntime::LiveCallbackGenerations() const {
+    return impl->callbacks.Generations();
 }
 
 int64_t ShellRuntime::MallocLimit() const {
@@ -14357,11 +14455,7 @@ void ShellRuntime::RenderVirtualItems(shell::CallbackId renderId,
         if (opened) impl->callbacks.Abort(impl->context);
         LogException(impl->context);
     } else {
-        staged = opened && impl->callbacks.HasStaged();
-        if (staged)
-            impl->callbacks.Commit();
-        else if (opened)
-            impl->callbacks.Abort(impl->context);
+        staged = opened && impl->callbacks.Commit();
         ShellError error = {};
         for (int i = 0; i < len(roots); i++) {
             out[i] = ShellMaterializeSpec(cx, this, batch, roots[i], &error);
@@ -14898,6 +14992,16 @@ bool shell::ComponentCallback::SnapshotRowsWith(
     return true;
 }
 
+static bool MayRetainComponentDescription(const shell::SpecArena* batch) {
+    // Registered components can lease their deferred slot descriptions.
+    for (int i = 0; i < batch->Len(); i++) {
+        const auto* node = batch->Node((shell::SpecId)i);
+        if (node->component.kind == shell::ComponentKind::Registered)
+            return true;
+    }
+    return false;
+}
+
 static El* BuildComponentElement(ShellRuntime* runtime, shell::CallbackId id,
                                  const shell::ComponentDataValue* arguments,
                                  int count, Ctx* cx, Str* error,
@@ -14911,13 +15015,11 @@ static El* BuildComponentElement(ShellRuntime* runtime, shell::CallbackId id,
         if (error) *error = failure;
         return nullptr;
     }
-    // A delegate recipe can open a deferred surface. Give this batch an
-    // owned description and callback generation so that surface can lease it.
-    shell::SpecArena* batch = new shell::SpecArena();
-    uint64_t generation = impl->callbacks.nextGeneration++;
+    Entity<ScriptView> owner{entry->view};
+    auto* batch = new shell::SpecArena();
+    uint64_t generation = interactive ? impl->callbacks.nextGeneration++ : 0;
     JSValue value = CallInLayout(runtime, entry, arguments, count, cx, batch,
                                  interactive, generation);
-    El* element = nullptr;
     bool ok = !JS_IsException(value);
     shell::SpecId root = 0;
     bool hasRoot = false;
@@ -14926,24 +15028,37 @@ static El* BuildComponentElement(ShellRuntime* runtime, shell::CallbackId id,
         hasRoot = ok;
     }
     JS_FreeValue(impl->context, value);
-    RenderSnapshot* snapshot =
-        new RenderSnapshot(generation, root, batch, SnapshotLease(runtime));
-    if (!ok) {
-        failure = TakeException(impl, cx->a);
-    } else if (hasRoot) {
-        ShellError materialized = {};
-        element = ShellMaterializeSpec(cx, runtime, batch, root, &materialized);
-        if (materialized.IsSet()) {
-            failure = StrDup(cx->a, materialized.message);
-            ShellErrorClear(&materialized);
-        }
+    bool hasCallbacks = interactive && impl->callbacks
+                                           .HasGeneration(generation);
+    if (!hasRoot) {
+        if (!ok) failure = TakeException(impl, cx->a);
+        if (hasCallbacks) impl->callbacks.Retire(impl->context, generation);
+        delete batch;
+        if (error) *error = failure;
+        return nullptr;
     }
-    Entity<ScriptView> owner;
-    owner.id = entry->view;
+    RenderSnapshot* snapshot = nullptr;
+    if (hasCallbacks || MayRetainComponentDescription(batch)) {
+        auto lease =
+            hasCallbacks ? SnapshotLease(runtime) : SnapshotRuntimeLease{};
+        snapshot = new RenderSnapshot(generation, root, batch, lease);
+    }
+    ShellError materialized = {};
+    El* element = ShellMaterializeSpec(cx, runtime, batch, root, &materialized);
+    if (materialized.IsSet()) {
+        failure = StrDup(cx->a, materialized.message);
+        ShellErrorClear(&materialized);
+    }
     if (ScriptView* view = owner.Get(cx)) {
-        VecAppend(view->frameSnapshots, snapshot);
+        if (snapshot)
+            VecAppend(view->frameSnapshots, snapshot);
+        else
+            VecAppend(view->frameDescriptions, batch);
     } else {
-        snapshot->Release();
+        if (snapshot)
+            snapshot->Release();
+        else
+            delete batch;
         element = nullptr;
     }
     if (error) *error = failure;

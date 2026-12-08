@@ -17,6 +17,7 @@ ScriptView::~ScriptView() {
         runtime->ReleaseOwnedEntities(self);
     }
     for (auto* batch : frameSnapshots) batch->Release();
+    for (auto* batch : frameDescriptions) delete batch;
     if (snapshot) snapshot->Release();
     ViewObjectRelease(object);
     ViewTypeRelease(type);
@@ -109,6 +110,8 @@ El* ScriptView::Render(ScriptView* self, Ctx* cx) {
     }
     for (auto* batch : self->frameSnapshots) batch->Release();
     VecClear(self->frameSnapshots);
+    for (auto* batch : self->frameDescriptions) delete batch;
+    VecClear(self->frameDescriptions);
     uint32_t revision = shell::ThemeTokensSync(cx->app);
     if (revision != self->themeRevision) {
         self->themeRevision = revision;

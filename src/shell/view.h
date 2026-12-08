@@ -115,6 +115,8 @@ struct ScriptView {
     // Delegate-built descriptions survive through the frame; an opened
     // native surface can retain one beyond the next render.
     Vec<RenderSnapshot*> frameSnapshots;
+    // Plain delegate elements borrow their description through this frame.
+    Vec<shell::SpecArena*> frameDescriptions;
     Policy* policy = nullptr;
     ShellError error = {};
     // A failed rebuild leaves the last snapshot up. This is that failure,

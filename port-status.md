@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `359e2198a33494134d7559bb67a1e8f6e03bd807` (2026-12-08,
-toggle: Paint a segmented item's focus ring above its neighbours (#4430)).
-Segmented toggles paint their focus ring above both neighboring items.
+Processed through `abde121b3d89fda3cd533971de4e3f90da3f1a79` (2026-12-08,
+shell: Avoid full-table callback scans, full-map storage copies and deep view checkpoints (#4421)).
+Shell indexes callbacks by owner, keeps compact storage costs proportional to the changed entry, and checkpoints nested views without walking deep object graphs.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

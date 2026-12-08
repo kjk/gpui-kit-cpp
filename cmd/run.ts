@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "359e2198a33494134d7559bb67a1e8f6e03bd807",
+  sha: "abde121b3d89fda3cd533971de4e3f90da3f1a79",
   date: "2026-12-08",
-  subject: "toggle: Paint a segmented item's focus ring above its neighbours (#4430)",
+  subject: "shell: Avoid full-table callback scans, full-map storage copies and deep view checkpoints (#4421)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
