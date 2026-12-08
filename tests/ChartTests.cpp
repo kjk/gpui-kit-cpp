@@ -1033,18 +1033,21 @@ struct CandlestickLayerView {
     static constexpr Rgba kBear{255, 0, 0, 255};
     static constexpr Rgba kTip{0, 0, 255, 255};
     int count = 6;
+    bool visible = false;
 
     static El* Tip(Ctx* cx, const void*, void*) {
         return Div(cx->a)->W(12)->H(12)->Bg(kTip);
     }
 
     static El* Render(CandlestickLayerView* self, Ctx* cx) {
+        El* root = Div(cx->a)->SizeFull();
+        if (!self->visible) return root;
         static const float opens[] = {10, 11, 12, 13, 14, 15};
         static const float highs[] = {14, 15, 16, 17, 18, 19};
         static const float lows[] = {7, 8, 9, 10, 11, 12};
         static const float closes[] = {12, 9, 14, 11, 16, 13};
         static const char* labels[] = {"d0", "d1", "d2", "d3", "d4", "d5"};
-        return Div(cx->a)->SizeFull()->Child(
+        return root->Child(
             CandlestickChart::New(cx, opens, highs, lows, closes, self->count)
                 ->Id(StrL("layer-order"))
                 ->Labels(labels)
@@ -1102,12 +1105,16 @@ static void CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal() {
     TestSuite("candlestick layer order");
     App* app = TestAppNew();
     component::Init(app);
+    Entity<CandlestickLayerView> view = EntityNew<CandlestickLayerView>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    // Let window appearance settle before installing the test's motion
+    // policy and starting the first reveal.
+    TestRunUntilParked(app);
     MotionSetReduced(false, app);
     BaseThemeGlobal(app)->plot = base_theme::PlotTheme::New().WithMotion(
         gpui::plot::PlotMotion{}
             .WithAppear(motion::Transition::New(400).Ease(Easing::Linear())));
-    Entity<CandlestickLayerView> view = EntityNew<CandlestickLayerView>(app);
-    Window* win = TestWindowOpen(app, view, 400, 200);
+    view.Get(app)->visible = true;
     TestDraw(win);
     TestAdvanceClock(app, 200);
     CandlePaintOrder halfway = RecordCandles(win);
