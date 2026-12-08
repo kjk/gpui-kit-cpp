@@ -247,6 +247,9 @@ The current update target is
   a `Vec<InputSelection>` with the active range first and direction stored
   separately. `InputSetSelections` uses the existing UTF-8 clipping and
   cursor merge rules (`src/base/input.cpp`).
+- **An auto-growing Textarea refreshes its wrap before choosing a height.**
+  The themed builder can refresh at a known width when the font changes.
+  Prepaint handles the first width and later width changes (`src/ui/input.cpp`).
 - **Disabled selection controls retain path-based focus positions.** Their
   derived IDs resolve during layout, so C++ keeps their place in the focus
   order with Tab stops off. Explicit handles on disabled controls are kept
@@ -394,6 +397,10 @@ The current update target is
   `RangeFromChild`, so the part range is unused there. macOS exposes them as
   AppKit page children with read-only text, bounds and hit testing
   (`src/gpui/window_mac.cpp`).
+- **Desktop single-line input ranges use shaped caret points.** The macOS,
+  Windows and Linux adapters use that geometry for native range queries.
+  Desktop multiline queries return field bounds. Wasm mirrors DOM inputs,
+  and mobile range queries depend on the host adapter.
 - **Painted text is not observed for tests.** Rust records each label,
   shortcut, text run and avatar name while painting when `test-support`
   is on, and `test_support::texts` returns that log (`observe.rs`,
@@ -666,9 +673,10 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
 - **Markdown inline HTML uses the existing run marks.** The full parser's
   inline projection stores link attributes with the run. The mini parser
   displays the tags as literal text (`src/base/text.cpp`).
-- **Failed inline images stay single selection targets.** The image fallback
+- **Failed images stay single selection targets.** The inline image fallback
   displays the icon and alt text inside the original image bounds and keeps
-  the image's link target (`src/base/text.cpp`).
+  the image's link target. Image-only paragraphs, headings and cells reuse
+  the fallback with their declared dimensions (`src/base/text.cpp`).
 - **The window's selection of painted text needs no layer.** A participant
   registers only while a `TextSelectionLayer` is rendering, as Rust's
   `WindowSelectionState::existing` asks, but the selection of the runs the
