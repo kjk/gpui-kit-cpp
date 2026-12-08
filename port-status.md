@@ -700,9 +700,13 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   what position alone settles. Nothing that needs a tree (rename, semantic
   scope) can be asked of it. Folding scans bracket pairs, SQL SELECT clauses,
   Python suites, continued Python statements, and Python operator and
-  adjacent-string expressions (`src/ui/highlighter.cpp`). Other
-  grammar-specific nodes still require the Rust parser. The optional `syntect` feature
-  (syntect and two-face) is the same exclusion and is not vendored.
+  adjacent-string expressions (`src/ui/highlighter.cpp`). The editor scans
+  supported Markdown fences with their language scanner. Unknown languages
+  and Markdown inside Markdown fences stay literal. Rust budgets and defers
+  Tree-sitter injection queries. The editor's lexical scan runs over the
+  document and filters styles to the requested range. Grammar-specific nodes
+  still require the Rust parser. The optional `syntect` feature (syntect and
+  two-face) is the same exclusion and is not vendored.
 - **Diff owns its selection and painted geometry.** `src/ui/diff.cpp`
   uses source-byte endpoints for text and a separate line range for review.
   The focused diff handles copy and its paint runs provide glyph bounds.
