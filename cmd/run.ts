@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8089985d28de28ab966e1cf9eb40d75624dcbd57",
+  sha: "89bd3e9ea3752d69ab230d9d11d520fcf1ca2c3f",
   date: "2026-12-03",
-  subject: "docs: Require Rust 1.100 for the current dependency graph (#4332)",
+  subject: "kit: Register default assets in the Hello doc examples (#4325)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

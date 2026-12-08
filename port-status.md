@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8089985d28de28ab966e1cf9eb40d75624dcbd57` (2026-12-03,
-docs: Require Rust 1.100 for the current dependency graph (#4332)).
-The English and Chinese installation guides now specify Rust 1.100 for the GPUI macro dependency. The C++ build keeps its existing toolchains.
+Processed through `89bd3e9ea3752d69ab230d9d11d520fcf1ca2c3f` (2026-12-03,
+kit: Register default assets in the Hello doc examples (#4325)).
+Rust Hello documentation now registers the icon assets. AppNew already installs the C++ default asset roots.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
