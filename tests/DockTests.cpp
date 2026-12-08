@@ -1024,6 +1024,68 @@ static void RestoredSplitSharesSurviveResizeAndTabChanges() {
     EntityDropAll(&app);
 }
 
+static void HiddenDockSplitSavesTheSizesItWillReturnTo() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.app = &app;
+    win->paint.window = win;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+    Entity<DockState> source = EntityNewState<DockState>(&app);
+    DockState* s = source.Get(&cx);
+    int a = 0, b = 0;
+    Seed(s, &a, &b);
+    s->panels[0].name = StrL("Alpha");
+    s->panels[1].name = StrL("Beta");
+    s->panels[2].name = StrL("Gamma");
+    DockNode& split = s->nodes[s->center];
+    split.axis = Axis::Vertical;
+    split.size[0] = split.size[1] = 405;
+    s->panels[s->nodes[b].panel[0]].visible = false;
+    const RuntimeStyle& theme = RuntimeStyleNow(&app);
+    El* area = DockArea::New(&cx, StrL("hidden-split"), source, nullptr);
+    LayoutEl(&win->paint, area, 0, 0, 300, 810, theme.fontSize,
+             theme.foreground);
+    utassertnear(FindDockBoundsElement(area, &s->nodes[a].bounds)->h, 810.f);
+    utassert(!FindDockBoundsElement(area, &s->nodes[b].bounds));
+
+    DockAreaState saved;
+    DockDump(s, &saved);
+    StrBuilder json;
+    DockAreaStateWrite(&saved, &json);
+    Str text = json.TakeStr();
+    DockAreaState parsed;
+    utassert(DockAreaStateParse(arena, text, &parsed));
+    StrFree(text);
+    const Vec<float>& sizes = parsed.nodes[parsed.center].sizes;
+    utassert(len(sizes) == 2);
+    utassertnear(sizes[0], 405.f);
+    utassertnear(sizes[1], 405.f);
+
+    Entity<DockState> target = EntityNewState<DockState>(&app);
+    DockState* back = target.Get(&cx);
+    for (const DockPanelDef& panel : s->panels) DockAddPanelDef(back, panel);
+    utassert(DockLoad(back, &parsed, arena));
+    int first = back->nodes[back->center].child[0];
+    int second = back->nodes[back->center].child[1];
+    utassert(!DockNodeVisible(back, second));
+    back->panels[back->nodes[second].panel[0]].visible = true;
+    area = DockArea::New(&cx, StrL("loaded-split"), target, nullptr);
+    LayoutEl(&win->paint, area, 0, 0, 300, 810, theme.fontSize,
+             theme.foreground);
+    // The base dock's handle takes its own space between the two panels.
+    float paneHeight = (810.f - kDockHandleW) * 0.5f;
+    utassertnear(FindDockBoundsElement(area, &back->nodes[first].bounds)->h,
+                 paneHeight);
+    utassertnear(FindDockBoundsElement(area, &back->nodes[second].bounds)->h,
+                 paneHeight);
+    WindowKeyedFree(win);
+    ArenaDelete(arena);
+    delete win;
+    EntityDropAll(&app);
+}
+
 // dock_area.rs: set_split_sizes_restores_a_share_and_reports_it. Sizes of
 // [100, 300] on a 50/50 split land as a 25% share and emit exactly one
 // LayoutChanged; a mismatched length leaves the split and the count alone.
@@ -1850,6 +1912,7 @@ void TestDock() {
     TabCloseButtonsFollowTheSkinAndThePanel();
     ADockIsItsOwnWidthUnderARendererThatDrawsNoChrome();
     RestoredSplitSharesSurviveResizeAndTabChanges();
+    HiddenDockSplitSavesTheSizesItWillReturnTo();
     ADockSizeChangeEmitsOneLayoutEvent();
     TheCollapseButtonReportsTheToggle();
     OpeningTheBottomStripReportsTheToggle();

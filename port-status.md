@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4aa982425a3f178f8e8c69e3041c998ac3d0a588` (2026-12-01,
-input: Let undo and redo reach the parent when there is nothing to replay (#4274)).
-Undo and redo propagate to the parent when the focused editor cannot replay history. The tests cover explicit dispatch, platform chords and non-editable input with retained history. Windows release passed 588,024 checks, release Story built and Input and Editor story text matched.
+Processed through `a7f6361b9c2ace1b3c26bda495b57947cf33f8c1` (2026-12-01,
+resizable: Save the preferred split while a panel is hidden (#4281)).
+Resizable saves preferred sizes through hidden and partially revealed splits and shrinks an oversized restored split around fixed panels. Dock JSON save and reload preserves the existing preferred array. Windows release passed 588,135 checks, including 684 focused Resizable and Dock checks, and Story built.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

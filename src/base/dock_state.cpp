@@ -287,6 +287,8 @@ static int DumpNode(const DockState* s, DockAreaState* out, int node) {
         }
         Vec<int> children;
         Vec<float> sizes;
+        // The live tree owns the preferred split. While a child is hidden,
+        // flex stretches its siblings' rendered boxes independently.
         for (int i = 0; i < len(n.child); i++) {
             int child = DumpNode(s, out, n.child[i]);
             if (child >= 0) {

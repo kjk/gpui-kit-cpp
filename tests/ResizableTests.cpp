@@ -992,7 +992,7 @@ static void HidingAPanelPreservesItsSlotAndPreferredSize() {
     cx.a = arena;
     cx.win = win;
     ResizableState state;
-    state.bounds = {0, 0, 600, 100};
+    state.bounds = {0, 0, 700, 100};
     // sync_panels_count(Horizontal, 3) then adopt_sizes([Some(200); 3]).
     for (int i = 0; i < 3; i++) {
         VecAppend(state.sizes, 200.f);
@@ -1031,14 +1031,14 @@ struct InitiallyHiddenSplit {
     Entity<ResizableState> state;
     FocusHandle firstFocus;
     El* group = nullptr;
-    bool firstHasSize = true;
+    float firstSize = 405;
     bool secondVisible = false;
 
     static El* Render(InitiallyHiddenSplit* self, Ctx* cx) {
         auto* first =
             resizable_panel(cx)
                 ->Child(Div(cx->a)->SizeFull()->TrackFocus(self->firstFocus));
-        if (self->firstHasSize) first->Size(405);
+        if (self->firstSize > 0) first->Size(self->firstSize);
         auto* second = resizable_panel(cx)
                            ->Size(405)
                            ->Visible(self->secondVisible)
@@ -1059,7 +1059,7 @@ static void RevealingAPanelRestoresTheSplitAfterTheContainerWasMeasured() {
         auto* view = entity.Get(app);
         view->state = EntityNewState<ResizableState>(app);
         view->firstFocus = FocusHandleNew(app);
-        view->firstHasSize = explicitSize;
+        view->firstSize = explicitSize ? 405.f : 0.f;
         Window* win = TestWindowOpen(app, entity, 300, 810);
         TestRunUntilParked(app);
         ResizableState* state = view->state.Get(app);
@@ -1099,6 +1099,70 @@ static void RevealingAPanelRestoresTheSplitAfterTheContainerWasMeasured() {
         utassert(FocusHandleIsFocused(win, view->firstFocus));
         TestAppFree(app);
     }
+}
+
+// mod.rs saving_while_a_panel_is_hidden_writes_the_split_it_will_return_to
+// and revealing_a_panel_fits_a_split_saved_from_stretched_sizes.
+static void SavingAndRevealingAnInitiallyHiddenSplit() {
+    for (bool legacy : {false, true}) {
+        App* app = TestAppNew();
+        auto entity = EntityNew<InitiallyHiddenSplit>(app);
+        auto* view = entity.Get(app);
+        view->state = EntityNewState<ResizableState>(app);
+        view->firstFocus = FocusHandleNew(app);
+        view->firstSize = legacy ? 810.f : 405.f;
+        Window* win = TestWindowOpen(app, entity, 300, 810);
+        TestRunUntilParked(app);
+        ResizableState* state = view->state.Get(app);
+        utassertnear(state->sizes[0], 810.f);
+        utassertnear(state->sizes[1], 0.f);
+        Vec<float> saved;
+        state->LayoutSizes(&saved);
+        utassert(len(saved) == 2);
+        utassertnear(saved[0], view->firstSize);
+        utassertnear(saved[1], 405.f);
+
+        view->secondVisible = true;
+        TestDraw(win);
+        TestRunUntilParked(app);
+        float expected = legacy ? 540.f : 405.f;
+        utassertnear(state->sizes[0], expected);
+        utassertnear(state->sizes[1], 810.f - expected);
+        utassertnear(view->group->first->h, expected);
+        utassertnear(view->group->first->next->h, 810.f - expected);
+        state->LayoutSizes(&saved);
+        utassert(len(saved) == 2);
+        utassertnear(saved[0], expected);
+        utassertnear(saved[1], 810.f - expected);
+        VecReset(saved);
+        TestAppFree(app);
+    }
+}
+
+static void FittingAPartlyRevealedSplitPreservesRemainingPreferences() {
+    ResizableState state;
+    state.bounds = {0, 0, 810, 160};
+    for (float size : {300.f, 700.f, 200.f}) VecAppend(state.sizes, size);
+    for (bool fixed : {true, false, false}) VecAppend(state.fixed, fixed);
+    const bool firstOnly[] = {true, false, false};
+    const bool firstTwo[] = {true, true, false};
+    const bool allShown[] = {true, true, true};
+    utassert(state.SyncPanelVisibility(firstOnly, dimofi(firstOnly)));
+    utassert(state.SyncPanelVisibility(firstTwo, dimofi(firstTwo)));
+    utassertnear(state.sizes[0], 300.f);
+    utassertnear(state.sizes[1], 510.f);
+    utassertnear(state.sizes[2], 0.f);
+    Vec<float> saved;
+    state.LayoutSizes(&saved);
+    utassertnear(saved[0], 300.f);
+    utassertnear(saved[1], 700.f);
+    utassertnear(saved[2], 200.f);
+
+    utassert(state.SyncPanelVisibility(allShown, dimofi(allShown)));
+    utassertnear(state.sizes[0], 300.f);
+    utassertnear(state.sizes[1], 510.f * 7.f / 9.f);
+    utassertnear(state.sizes[2], 510.f * 2.f / 9.f);
+    VecReset(saved);
 }
 
 static void StoppingOrClearingTheDragEndsResizing() {
@@ -1143,6 +1207,8 @@ void TestResizable() {
     ResizingUsesMeasuredSizesAndRespectsBothLimits();
     HidingAPanelPreservesItsSlotAndPreferredSize();
     RevealingAPanelRestoresTheSplitAfterTheContainerWasMeasured();
+    SavingAndRevealingAnInitiallyHiddenSplit();
+    FittingAPartlyRevealedSplitPreservesRemainingPreferences();
     ResizingOnePanelTakesFromTheNext();
     TheLastPanelHasNoHandle();
     GrowingWalksOnPastANeighbourThatIsSpent();

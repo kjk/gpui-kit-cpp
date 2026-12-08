@@ -287,6 +287,9 @@ struct ResizableState {
     static void OnHandleCanceled(ResizableState* self, Ctx* cx, const void*);
 
     const Vec<float>& Sizes() const { return sizes; }
+    // The sizes to persist. While a panel is hidden, its siblings' measured
+    // sizes can include space borrowed from it.
+    void LayoutSizes(Vec<float>* out) const;
     bool IsResizing() const { return dragging >= 0 && dragStarted; }
     float ContainerSize() const {
         return AxisIsHorizontal(axis) ? bounds.w : bounds.h;

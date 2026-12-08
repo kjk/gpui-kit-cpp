@@ -1,6 +1,8 @@
 #include "base/resizable.h"
 #include "base/theme.h"
 
+#include <math.h>
+
 namespace gpui {
 
 Rgba ResizableHandleColor(const base_theme::Theme& theme, bool active) {
@@ -107,8 +109,9 @@ bool ResizablePanelResize(float* sizes, const float* mins, const float* maxs,
     return moved > 0;
 }
 
-void ResizableAdjustToContainer(float* sizes, int n, float containerSize,
-                                const bool* fixed, const bool* shown) {
+static void FitResizableToContainer(float* sizes, int n, float containerSize,
+                                    const bool* fixed, const bool* shown,
+                                    bool shrinkOnly) {
     if (containerSize <= 0) {
         return;
     }
@@ -128,11 +131,11 @@ void ResizableAdjustToContainer(float* sizes, int n, float containerSize,
             total += sizes[i];
         }
     }
-    if (!(total > 0.f)) {
+    if (!(total > 0.f) || !isfinite(total)) {
         return;
     }
     float available = containerSize - fixedSize;
-    if (available <= 0.f) {
+    if (available <= 0.f || (shrinkOnly && total <= available)) {
         return;
     }
     for (int i = 0; i < n; i++) {
@@ -141,6 +144,11 @@ void ResizableAdjustToContainer(float* sizes, int n, float containerSize,
         }
         sizes[i] = available * (sizes[i] / total);
     }
+}
+
+void ResizableAdjustToContainer(float* sizes, int n, float containerSize,
+                                const bool* fixed, const bool* shown) {
+    FitResizableToContainer(sizes, n, containerSize, fixed, shown, false);
 }
 
 // The name a resize drag goes by, which is `DragPanel` in Rust.
@@ -160,6 +168,32 @@ static void ForgetShownPanelPreferences(ResizableState* state) {
         if (i >= len(state->shown) || state->shown[i]) {
             state->preferred[i] = 0;
         }
+    }
+}
+
+static bool HasHiddenResizablePanels(const ResizableState& state) {
+    for (bool visible : state.shown) {
+        if (!visible) return true;
+    }
+    return false;
+}
+
+static void RememberShownPanelPreferences(ResizableState* state) {
+    for (int i = 0; i < len(state->sizes); i++) {
+        if (state->shown[i] && state->preferred[i] == 0.f) {
+            float current = state->sizes[i];
+            state->preferred[i] = current > 0.f ? current : kAuto;
+        }
+    }
+}
+
+void ResizableState::LayoutSizes(Vec<float>* out) const {
+    VecClear(*out);
+    if (!VecResize(*out, len(sizes))) return;
+    bool hidden = HasHiddenResizablePanels(*this);
+    for (int i = 0; i < len(sizes); i++) {
+        float saved = hidden && i < len(preferred) ? preferred[i] : 0.f;
+        (*out)[i] = saved > 0.f ? saved : sizes[i];
     }
 }
 
@@ -268,10 +302,17 @@ bool ResizableState::SyncPanelVisibility(const bool* visible, int n) {
         for (int i = 0; i < len(sizes); i++) {
             if (shown[i] && preferred[i] != 0.f) {
                 sizes[i] = preferred[i] == kAuto ? 0.f : preferred[i];
-                preferred[i] = 0.f;
                 if (sizes[i] == 0.f) lastContainer = 0.f;
             }
         }
+        bool hidden = HasHiddenResizablePanels(*this);
+        if (hidden) RememberShownPanelPreferences(this);
+        const bool* fixedFlags = len(fixed) == len(sizes) ? fixed.els : nullptr;
+        // Old layouts can name more space than fits. Scale the shown flex
+        // sizes down and preserve fixed sizes and any remaining hidden split.
+        FitResizableToContainer(sizes.els, len(sizes), ContainerSize(),
+                                fixedFlags, shown.els, true);
+        if (!hidden) ForgetShownPanelPreferences(this);
     }
     if (changed) {
         dragging = -1;
@@ -808,21 +849,15 @@ static void MeasureResizableGroup(PaintCtx* paint, El* root, void* data) {
     float container = horizontal ? root->w : root->h;
     state->bounds = {root->x, root->y, root->w, root->h};
     if (container <= 0 || container == state->lastContainer) return;
-    bool hidden = false;
+    bool hidden = HasHiddenResizablePanels(*state);
     bool needsFlex = false;
     for (int i = 0; i < len(state->sizes); i++) {
-        hidden |= !state->shown[i];
         needsFlex |= state->shown[i] && state->sizes[i] <= 0.f;
     }
     if (hidden) {
         // The sizes this draw reports include space the visible panels
         // borrowed. Save their previous sizes before measuring or adjusting.
-        for (int i = 0; i < len(state->sizes); i++) {
-            if (state->shown[i] && state->preferred[i] == 0.f) {
-                float current = state->sizes[i];
-                state->preferred[i] = current > 0.f ? current : kAuto;
-            }
-        }
+        RememberShownPanelPreferences(state);
     }
     bool firstMeasure = state->lastContainer <= 0.f;
     if (firstMeasure) {
@@ -899,9 +934,6 @@ El* ResizablePanelGroup::IntoEl() {
             s->maxs[i] = maxs[i] > 0 ? maxs[i] : 1e9f;
         }
     }
-    bool* visible = (bool*)Alloc(a, (int)sizeof(bool) * (len(shown) + 1));
-    for (int i = 0; i < len(shown); i++) visible[i] = shown[i];
-    s->SyncPanelVisibility(visible, len(shown));
     VecClear(s->grows);
     VecClear(s->fixed);
     for (int i = 0; i < len(panels); i++) {
@@ -913,6 +945,9 @@ El* ResizablePanelGroup::IntoEl() {
         // even when the bounds did not move.
         VecAppend(s->fixed, i < len(fixed) && fixed[i]);
     }
+    bool* visible = (bool*)Alloc(a, (int)sizeof(bool) * (len(shown) + 1));
+    for (int i = 0; i < len(shown); i++) visible[i] = shown[i];
+    s->SyncPanelVisibility(visible, len(shown));
     while (len(s->laid) < len(panels)) {
         VecAppend(s->laid, Bounds{});
     }
