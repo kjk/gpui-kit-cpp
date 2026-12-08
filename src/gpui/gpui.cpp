@@ -5572,8 +5572,8 @@ static void WriteBackChildren(LayoutCache* lc, PaintCtx* ctx, El* e) {
     // pinned to the box and does not move with it, which is what the old
     // engine's PlaceOutOfFlow did. The parent is position:relative in taffy,
     // so this child's location is already in the parent's border box.
-    float inFlowX = e->x - e->scrollX;
-    float inFlowY = e->y - e->scrollY;
+    float inFlowX = e->x - e->PhysicalScrollX();
+    float inFlowY = e->y - e->PhysicalScrollY();
     for (El* c = e->first; c; c = c->next) {
         if (c->style.fixed) {
             continue;
@@ -5587,9 +5587,10 @@ static void WriteBackChildren(LayoutCache* lc, PaintCtx* ctx, El* e) {
 }
 
 void LayoutSetScrollY(El* e, float offset) {
-    float delta = e->scrollY - offset;
-    if (delta == 0) return;
+    float oldScroll = e->PhysicalScrollY();
     e->scrollY = offset;
+    float delta = oldScroll - e->PhysicalScrollY();
+    if (delta == 0) return;
     for (El* child = e->first; child; child = child->next) {
         if (!child->style.fixed && !child->style.absolute)
             LayoutMoveEl(child, child->x, child->y + delta);
@@ -5756,10 +5757,15 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
     e->y = originY + l.location.y;
     e->w = l.size.w;
     e->h = l.size.h;
-    // Reachable extent. Start-side overflow is negative and is not part
-    // of the scrollable content size.
-    e->contentW = l.scrollableOverflowRect.right;
-    e->contentH = l.scrollableOverflowRect.bottom;
+    // Keep the content extent in logical scroll units. A reversed origin
+    // increases the reachable range toward the physical left or top.
+    auto reversed = l.scrollableOverflowRect.Reversed();
+    e->scrollOriginReversedX = reversed.x;
+    e->scrollOriginReversedY = reversed.y;
+    e->contentW =
+        reversed.x ? e->w + l.ScrollWidth() : l.scrollableOverflowRect.Right();
+    e->contentH = reversed.y ? e->h + l.ScrollHeight()
+                             : l.scrollableOverflowRect.Bottom();
     // An empty field lays the placeholder out, and that run is not
     // scrollable content (element.rs widest_laid_out_line).
     if (e->input && e->style.overflowX == Overflow::Scroll &&
@@ -8414,7 +8420,7 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         if (e->style.overflowX == Overflow::Scroll ||
             e->style.overflowY == Overflow::Scroll) {
             scene::RecScroll(ctx, clipBox.x, clipBox.y, clipBox.w, clipBox.h,
-                             e->scrollX, e->scrollY);
+                             e->PhysicalScrollX(), e->PhysicalScrollY());
         }
     }
 

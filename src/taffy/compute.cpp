@@ -38,9 +38,10 @@ void ComputeRootLayout(TaffyTree* tree, NodeId root, SizeAvail availableSpace) {
         // The initial containing block is not a scroll container, even when
         // the root itself scrolls.
         PointOverflow icbOverflow = {Overflow::Visible, Overflow::Visible};
-        OofBoxLayout box = LayoutOofBox(tree, self, {icbSize.w, icbSize.h},
-                                        {0.0f, 0.0f}, rootDirection, false,
-                                        root, icbOverflow, &rootIsCached);
+        OofBoxLayout box =
+            LayoutOofBox(tree, self, {icbSize.w, icbSize.h}, {0.0f, 0.0f},
+                         rootDirection, false, root, icbOverflow,
+                         {IsRtl(rootDirection), false}, &rootIsCached);
         layout = box.layout;
         candidates = box.surfaced;
     } else {
@@ -162,7 +163,8 @@ void ComputeRootLayout(TaffyTree* tree, NodeId root, SizeAvail availableSpace) {
         RectF overflow = RectF::Zero();
         PerformOofLayout(tree, root, candidates, areaSize, areaOffset,
                          rootDirection, ContainingBlockClaims::All(),
-                         tailStyle.overflow, &hoisted, &unclaimed, &overflow);
+                         tailStyle.overflow, {IsRtl(rootDirection), false},
+                         &hoisted, &unclaimed, &overflow);
         if (!rootIsCached) {
             tree->AddHoistedChildren(root, hoisted);
         }
@@ -235,18 +237,17 @@ static void RoundLayoutInner(TaffyTree* tree, NodeId nodeId, float cumulativeX,
     layout.padding.bottom =
         F32Round(cumulativeY + unrounded.size.h) -
         F32Round(cumulativeY + unrounded.size.h - unrounded.padding.bottom);
-    layout.scrollableOverflowRect
-        .left = F32Round(cumulativeX + unrounded.scrollableOverflowRect.left) -
-                F32Round(cumulativeX);
-    layout.scrollableOverflowRect.right =
-        F32Round(cumulativeX + unrounded.scrollableOverflowRect.right) -
-        F32Round(cumulativeX);
-    layout.scrollableOverflowRect
-        .top = F32Round(cumulativeY + unrounded.scrollableOverflowRect.top) -
-               F32Round(cumulativeY);
-    layout.scrollableOverflowRect.bottom =
-        F32Round(cumulativeY + unrounded.scrollableOverflowRect.bottom) -
-        F32Round(cumulativeY);
+    auto overflow = unrounded.scrollableOverflowRect;
+    auto roundEdge = [](float offset, float edge) {
+        float rounded = F32Round(offset + edge) - F32Round(offset);
+        return rounded == 0.0f ? copysignf(rounded, edge) : rounded;
+    };
+    RectF rect = {roundEdge(cumulativeX, overflow.Left()),
+                  roundEdge(cumulativeX, overflow.Right()),
+                  roundEdge(cumulativeY, overflow.Top()),
+                  roundEdge(cumulativeY, overflow.Bottom())};
+    layout.scrollableOverflowRect =
+        ScrollableOverflow::New(rect, overflow.Reversed());
 
     tree->SetFinalLayout(nodeId, layout);
 
@@ -391,12 +392,17 @@ LayoutOutput ComputeLeafLayout(const LayoutInput& inputs, const Style& style,
     bool isRtl = IsRtl(style.direction);
     float startPadding = isRtl ? padding.right : padding.left;
     float endPadding = isRtl ? padding.left : padding.right;
-    out.scrollableOverflowRect = {
-        0.0f,
-        startPadding + measuredSize.w + (isScrollContainer ? endPadding : 0.0f),
-        0.0f,
-        padding.top + measuredSize.h +
-            (isScrollContainer ? padding.bottom : 0.0f)};
+    SizeF clientSize =
+        size - border.SumAxes() - SizeF{scrollbarGutter.x, scrollbarGutter.y};
+    float clientWidth = F32Max(clientSize.w, 0.0f);
+    float contentEnd =
+        startPadding + measuredSize.w + (isScrollContainer ? endPadding : 0.0f);
+    RectF rect = {isRtl ? F32Min(clientWidth - contentEnd, 0.0f) : 0.0f,
+                  isRtl ? clientWidth : contentEnd, 0.0f,
+                  padding.top + measuredSize.h +
+                      (isScrollContainer ? padding.bottom : 0.0f)};
+    out.scrollableOverflowRect = FinalizeScrollableOverflow(
+        rect, clientSize, {isRtl, false}, isScrollContainer);
     out.marginsCanCollapseThrough = !hasStylesPreventingBeingCollapsedThrough &&
                                     size.h == 0.0f && measuredSize.h == 0.0f;
     return out;
@@ -490,11 +496,14 @@ float ComputeAlignmentOffset(float freeSpace, int numItems, float gap,
 
 // ─── scrollable overflow ─────────────────────────────────────────────────
 
-RectF ComputeScrollableOverflowContribution(PointF location, SizeF size,
-                                            RectF scrollableOverflowRect,
-                                            PointOverflow overflow,
-                                            Contain contain,
-                                            bool parentIsScrollContainer) {
+RectF ComputeScrollableOverflowContribution(
+    PointF location, SizeF size, RectF scrollableOverflowRect, RectF border,
+    PointOverflow overflow, Contain contain,
+    const ScrollableOverflowContainer& container, RectF margin) {
+    scrollableOverflowRect.left += border.left;
+    scrollableOverflowRect.right += border.left;
+    scrollableOverflowRect.top += border.top;
+    scrollableOverflowRect.bottom += border.top;
     bool isScrollContainer =
         IsScrollContainer(overflow.x) || IsScrollContainer(overflow.y);
     // Layout or paint containment keeps overflowing content inside the box.
@@ -516,12 +525,76 @@ RectF ComputeScrollableOverflowContribution(PointF location, SizeF size,
         propagatesY ? F32Min(0.0f, scrollableOverflowRect.top) : 0.0f};
     RectF contribution = {location.x + startExtent.x, location.x + endExtent.w,
                           location.y + startExtent.y, location.y + endExtent.h};
-    bool whollyUnreachable =
-        contribution.right <= 0.0f || contribution.bottom <= 0.0f;
-    if (parentIsScrollContainer && whollyUnreachable) {
+    if (!container.isScrollContainer) {
+        return contribution;
+    }
+    bool outsideX = container.reversed.x ? contribution.left >= container.size.w
+                                         : contribution.right <= 0.0f;
+    bool outsideY = container.reversed.y ? contribution.top >= container.size.h
+                                         : contribution.bottom <= 0.0f;
+    if (outsideX || outsideY) {
         return RectF::Zero();
     }
+
+    // End padding extends the child's margin edge. A negative margin cannot
+    // shrink the border box or the child's propagated overflow.
+    auto padding = container.padding;
+    if (container.reversed.x) {
+        contribution.left =
+            F32Min(contribution.left,
+                   location.x - F32Max(0.0f, padding.left + margin.left));
+    } else {
+        contribution.right = F32Max(
+            contribution.right,
+            location.x + size.w + F32Max(0.0f, padding.right + margin.right));
+    }
+    if (container.reversed.y) {
+        contribution
+            .top = F32Min(contribution.top,
+                          location.y - F32Max(0.0f, padding.top + margin.top));
+    } else {
+        contribution.bottom = F32Max(
+            contribution.bottom,
+            location.y + size.h + F32Max(0.0f, padding.bottom + margin.bottom));
+    }
     return contribution;
+}
+
+ScrollableOverflow FinalizeScrollableOverflow(RectF rect, SizeF size,
+                                              ScrollOrigin reversed,
+                                              bool isScrollContainer) {
+    if (!isScrollContainer) {
+        return ScrollableOverflow::New(rect);
+    }
+    if (reversed.x) {
+        rect.right = F32Min(rect.right, F32Max(size.w, 0.0f));
+    } else {
+        rect.left = 0.0f;
+    }
+    if (reversed.y) {
+        rect.bottom = F32Min(rect.bottom, F32Max(size.h, 0.0f));
+    } else {
+        rect.top = 0.0f;
+    }
+    return ScrollableOverflow::New(rect, reversed);
+}
+
+ScrollableOverflow FinalizeInFlowScrollableOverflow(
+    RectF rect, const ScrollableOverflowContainer& container,
+    Direction direction) {
+    float clientWidth = F32Max(container.size.w, 0.0f);
+    bool rtl = IsRtl(direction);
+    if (rtl) {
+        rect.right = F32Max(rect.right, clientWidth);
+    }
+    if (container.isScrollContainer) {
+        const RectF padding = container.padding;
+        rect = rect.Union(
+            {rtl ? F32Min(clientWidth - padding.left, 0.0f) : 0.0f,
+             rtl ? clientWidth : padding.right, 0.0f, padding.bottom});
+    }
+    return FinalizeScrollableOverflow(rect, container.size, container.reversed,
+                                      container.isScrollContainer);
 }
 
 } // namespace taffy

@@ -305,11 +305,59 @@ struct OofPositioningArea {
     PointF offset;
 };
 
+struct ScrollOrigin {
+    bool x = false;
+    bool y = false;
+};
+
+// Physical overflow relative to the client area's top-left. The rectangle
+// contains the origin. Its right and bottom signs store the reversed-axis
+// flags, so a scroll container with no overflow can still be reversed.
+struct ScrollableOverflow {
+    static ScrollableOverflow New(RectF rect, ScrollOrigin reversed = {}) {
+        ScrollableOverflow out;
+        out.packed = rect;
+        out.packed.right = WithSign(rect.right, reversed.x);
+        out.packed.bottom = WithSign(rect.bottom, reversed.y);
+        return out;
+    }
+
+    RectF Rect() const { return {Left(), Right(), Top(), Bottom()}; }
+    float Left() const { return packed.left; }
+    float Right() const { return WithSign(packed.right, false); }
+    float Top() const { return packed.top; }
+    float Bottom() const { return WithSign(packed.bottom, false); }
+    ScrollOrigin Reversed() const {
+        return {IsNegative(packed.right), IsNegative(packed.bottom)};
+    }
+    ScrollableOverflow Transpose() const {
+        ScrollableOverflow out;
+        out.packed = {packed.top, packed.bottom, packed.left, packed.right};
+        return out;
+    }
+    bool operator==(ScrollableOverflow other) const {
+        return Bits(packed.left) == Bits(other.packed.left) &&
+               Bits(packed.right) == Bits(other.packed.right) &&
+               Bits(packed.top) == Bits(other.packed.top) &&
+               Bits(packed.bottom) == Bits(other.packed.bottom);
+    }
+
+  private:
+    RectF packed;
+    static constexpr uint32_t kSign = 0x80000000u;
+    static uint32_t Bits(float value) {
+        return __builtin_bit_cast(uint32_t, value);
+    }
+    static bool IsNegative(float value) { return (Bits(value) & kSign) != 0; }
+    static float WithSign(float value, bool negative) {
+        uint32_t bits = (Bits(value) & ~kSign) | (negative ? kSign : 0u);
+        return __builtin_bit_cast(float, bits);
+    }
+};
+
 // The result of laying out a single node, handed back up to the parent.
-//
-// A baseline is the line text sits on. A node likely has one if it is a text
-// node or contains children that may be. A node with no baseline (or one that
-// is not sure how to compute it) reports BaselinesNone().
+// A baseline is the line text sits on. A node with no baseline reports
+// BaselinesNone().
 struct LayoutOutput {
     // Vec's default constructor is explicit, so this cannot be an aggregate:
     // `return {}` and `CacheEntry`'s `content{}` would not compile.
@@ -318,7 +366,7 @@ struct LayoutOutput {
     SizeF size;
     // The scrollable overflow rectangle of the node's content. Same
     // coordinate conventions as Layout::scrollableOverflowRect.
-    RectF scrollableOverflowRect;
+    ScrollableOverflow scrollableOverflowRect;
     // The first and last baselines on the horizontal axis, if any.
     Baselines baselines;
     // Margins that can be collapsed with, for block layout. Zero elsewhere.
@@ -340,13 +388,21 @@ struct LayoutOutput {
     static LayoutOutput Hidden() { return {}; }
 
     static LayoutOutput FromSizesAndBaselines(SizeF size,
-                                              RectF scrollableOverflowRect,
+                                              ScrollableOverflow overflow,
                                               Baselines baselines) {
         LayoutOutput out;
         out.size = size;
-        out.scrollableOverflowRect = scrollableOverflowRect;
+        out.scrollableOverflowRect = overflow;
         out.baselines = baselines;
         return out;
+    }
+    static LayoutOutput FromSizesAndBaselines(SizeF size, RectF rect,
+                                              Baselines baselines) {
+        return FromSizesAndBaselines(size, ScrollableOverflow::New(rect),
+                                     baselines);
+    }
+    static LayoutOutput FromSizes(SizeF size, ScrollableOverflow overflow) {
+        return FromSizesAndBaselines(size, overflow, BaselinesNone());
     }
     static LayoutOutput FromSizes(SizeF size, RectF scrollableOverflowRect) {
         return FromSizesAndBaselines(size, scrollableOverflowRect,
@@ -367,12 +423,10 @@ struct Layout {
     // The top-left corner of the node.
     PointF location;
     SizeF size;
-    // Scrollable overflow of the node, measured from the scroll origin: the
-    // padding-box corner at the block-start/inline-start edge (top-left in
-    // LTR, top-right in RTL). `left`/`top` are <= 0 (unreachable start
-    // overflow). `right`/`bottom` are >= 0 (the reachable extent a scroll
-    // width/height is computed from). Transforms are not included.
-    RectF scrollableOverflowRect;
+    // See ScrollableOverflow for coordinates and reversed origins.
+    // A normal scroll axis starts at 0 and reaches ScrollWidth/ScrollHeight.
+    // A reversed axis starts at 0 and reaches the negative of that extent.
+    ScrollableOverflow scrollableOverflowRect;
     // Zero in each dimension that has no scrollbar.
     SizeF scrollbarSize;
     RectF border;
@@ -405,12 +459,18 @@ struct Layout {
 
     // Reachable content extent minus the padding box, floored at zero.
     float ScrollWidth() const {
-        return F32Max(0.0f, scrollableOverflowRect.right +
+        if (scrollableOverflowRect.Reversed().x) {
+            return -scrollableOverflowRect.Left();
+        }
+        return F32Max(0.0f, scrollableOverflowRect.Right() +
                                 F32Min(scrollbarSize.w, size.w) - size.w +
                                 border.left + border.right);
     }
     float ScrollHeight() const {
-        return F32Max(0.0f, scrollableOverflowRect.bottom +
+        if (scrollableOverflowRect.Reversed().y) {
+            return -scrollableOverflowRect.Top();
+        }
+        return F32Max(0.0f, scrollableOverflowRect.Bottom() +
                                 F32Min(scrollbarSize.h, size.h) - size.h +
                                 border.top + border.bottom);
     }

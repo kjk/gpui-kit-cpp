@@ -6832,7 +6832,7 @@ static float ContentHeightFor(taffy::Display display, float top, float bottom,
     }
     TaffyNodeId node = tree.NewWithChildren(nodeStyle, &child, 1);
     tree.ComputeLayout(node, SizeAvail::MaxContent());
-    float h = tree.GetLayout(node).scrollableOverflowRect.bottom;
+    float h = tree.GetLayout(node).scrollableOverflowRect.Bottom();
     tree.Free();
     return h;
 }
@@ -6871,13 +6871,13 @@ static void TestOverflowPastScrollOrigin() {
     utassertnear(tree.GetLayout(abs).location.x, -40.0f);
     utassertnear(tree.GetLayout(abs).location.y, 0.0f);
     // mid is overflow:visible, so the child's start overflow is kept.
-    utassertnear(tree.GetLayout(mid).scrollableOverflowRect.left, -40.0f);
-    utassertnear(tree.GetLayout(mid).scrollableOverflowRect.right, 40.0f);
+    utassertnear(tree.GetLayout(mid).scrollableOverflowRect.Left(), -40.0f);
+    utassertnear(tree.GetLayout(mid).scrollableOverflowRect.Right(), 40.0f);
     utassertnear(tree.GetLayout(mid).location.x, 60.0f);
     // The stored rect contains the scroll origin, so a contribution that
     // starts at x=20 keeps left at 0. The reachable extent is 100.
-    utassertnear(tree.GetLayout(root).scrollableOverflowRect.left, 0.0f);
-    utassertnear(tree.GetLayout(root).scrollableOverflowRect.right, 100.0f);
+    utassertnear(tree.GetLayout(root).scrollableOverflowRect.Left(), 0.0f);
+    utassertnear(tree.GetLayout(root).scrollableOverflowRect.Right(), 100.0f);
     tree.Free();
 }
 
@@ -6978,7 +6978,7 @@ static void TestLeafContentSizeEndPadding() {
         TaffyNodeId node = tree.NewLeafWithContext(style, &measured);
         tree.ComputeLayoutWithMeasure(node, SizeAvail::MaxContent(),
                                       SizeMeasureFunction, nullptr);
-        float h = tree.GetLayout(node).scrollableOverflowRect.bottom;
+        float h = tree.GetLayout(node).scrollableOverflowRect.Bottom();
         tree.Free();
         return h;
     };
@@ -7008,7 +7008,7 @@ static void TestContentSizeEndPadding() {
 
 // scrollable_overflow.rs. The rect keeps start-side overflow. A scroll
 // container drops a box that sits wholly before the scroll origin, and
-// keeps the whole border box of one that only straddles it.
+// clips any partial contribution to the reachable side.
 static taffy::Layout AbsoluteChildLayout(taffy::Display display,
                                          taffy::Overflow overflow,
                                          taffy::Direction direction,
@@ -7051,28 +7051,28 @@ static void TestScrollableOverflow() {
         taffy::Layout wholly = AbsoluteChildLayout(d, taffy::Overflow::Scroll,
                                                    taffy::Direction::Ltr, true,
                                                    -100.0f, false, 0.0f);
-        utassertnear(wholly.scrollableOverflowRect.left, 0.0f);
-        utassertnear(wholly.scrollableOverflowRect.right, 0.0f);
-        utassertnear(wholly.scrollableOverflowRect.top, 0.0f);
-        utassertnear(wholly.scrollableOverflowRect.bottom, 0.0f);
+        utassertnear(wholly.scrollableOverflowRect.Left(), 0.0f);
+        utassertnear(wholly.scrollableOverflowRect.Right(), 0.0f);
+        utassertnear(wholly.scrollableOverflowRect.Top(), 0.0f);
+        utassertnear(wholly.scrollableOverflowRect.Bottom(), 0.0f);
         utassertnear(wholly.ScrollWidth(), 0.0f);
 
         taffy::Layout visible = AbsoluteChildLayout(d, taffy::Overflow::Visible,
                                                     taffy::Direction::Ltr, true,
                                                     -100.0f, false, 0.0f);
-        utassertnear(visible.scrollableOverflowRect.left, -100.0f);
+        utassertnear(visible.scrollableOverflowRect.Left(), -100.0f);
 
         taffy::Layout partial = AbsoluteChildLayout(d, taffy::Overflow::Scroll,
                                                     taffy::Direction::Ltr, true,
                                                     -25.0f, false, 0.0f);
-        utassertnear(partial.scrollableOverflowRect.left, -25.0f);
-        utassertnear(partial.scrollableOverflowRect.right, 25.0f);
+        utassertnear(partial.scrollableOverflowRect.Left(), 0.0f);
+        utassertnear(partial.scrollableOverflowRect.Right(), 25.0f);
         utassertnear(partial.ScrollWidth(), 0.0f);
 
         taffy::Layout end = AbsoluteChildLayout(d, taffy::Overflow::Scroll,
                                                 taffy::Direction::Ltr, true,
                                                 kContainer, false, 0.0f);
-        utassertnear(end.scrollableOverflowRect.right, kContainer + kChild);
+        utassertnear(end.scrollableOverflowRect.Right(), kContainer + kChild);
         utassertnear(end.ScrollWidth(), kChild);
 
         TaffyTree tree;
@@ -7094,9 +7094,9 @@ static void TestScrollableOverflow() {
         padStyle.size = SizeDim::FromLengths(kContainer, kContainer);
         TaffyNodeId padded = tree.NewWithChildren(padStyle, &abs, 1);
         tree.ComputeLayout(padded, SizeAvail::MaxContent());
-        utassertnear(tree.GetLayout(padded).scrollableOverflowRect.right,
+        utassertnear(tree.GetLayout(padded).scrollableOverflowRect.Right(),
                      20.0f);
-        utassertnear(tree.GetLayout(padded).scrollableOverflowRect.bottom,
+        utassertnear(tree.GetLayout(padded).scrollableOverflowRect.Bottom(),
                      30.0f);
         tree.Free();
 
@@ -7124,7 +7124,7 @@ static void TestScrollableOverflow() {
             TaffyNodeId root = nestedTree.NewWithChildren(rootStyle, &child, 1);
             nestedTree.ComputeLayout(root, SizeAvail::MaxContent());
             float bottom = nestedTree.GetLayout(root)
-                               .scrollableOverflowRect.bottom;
+                               .scrollableOverflowRect.Bottom();
             nestedTree.Free();
             return bottom;
         };
@@ -7136,15 +7136,88 @@ static void TestScrollableOverflow() {
         taffy::Layout rtlWholly = AbsoluteChildLayout(
             d, taffy::Overflow::Scroll, taffy::Direction::Rtl, false, 0.0f,
             true, -100.0f);
-        utassertnear(rtlWholly.scrollableOverflowRect.left, 0.0f);
-        utassertnear(rtlWholly.scrollableOverflowRect.right, 0.0f);
+        utassertnear(rtlWholly.scrollableOverflowRect.Left(), 0.0f);
+        utassert(rtlWholly.scrollableOverflowRect.Reversed().x);
+        utassert(!rtlWholly.scrollableOverflowRect.Reversed().y);
         utassertnear(rtlWholly.ScrollWidth(), 0.0f);
 
         taffy::Layout rtlEnd = AbsoluteChildLayout(d, taffy::Overflow::Scroll,
                                                    taffy::Direction::Rtl, true,
                                                    -kChild, false, 0.0f);
-        utassertnear(rtlEnd.scrollableOverflowRect.right, kContainer + kChild);
+        utassertnear(rtlEnd.scrollableOverflowRect.Left(), -kChild);
         utassertnear(rtlEnd.ScrollWidth(), kChild);
+    }
+}
+
+// taffy/tests/hand_written/scrollable_overflow.rs, flex_reversed_origins...
+static void TestReversedScrollableOverflow() {
+    TestSuite("taffy reversed scroll origins");
+    const taffy::Direction directions[] = {taffy::Direction::Ltr,
+                                           taffy::Direction::Rtl};
+    const FlexDirection flexDirections[] = {
+        FlexDirection::Row, FlexDirection::RowReverse, FlexDirection::Column,
+        FlexDirection::ColumnReverse};
+    const FlexWrap wraps[] = {FlexWrap::NoWrap, FlexWrap::WrapReverse};
+    for (taffy::Direction direction : directions) {
+        for (FlexDirection flexDirection : flexDirections) {
+            for (FlexWrap wrap : wraps) {
+                for (bool absolute : {false, true}) {
+                    TaffyTree tree;
+                    tree.Init();
+                    taffy::Style childStyle;
+                    childStyle.position = absolute ? taffy::Position::Absolute
+                                                   : taffy::Position::Relative;
+                    childStyle.flexShrink = 0.0f;
+                    childStyle.size = SizeDim::FromLengths(300.0f, 300.0f);
+                    TaffyNodeId child = tree.NewLeaf(childStyle);
+
+                    taffy::Style style;
+                    style.display = taffy::Display::Flex;
+                    style.direction = direction;
+                    style.flexDirection = flexDirection;
+                    style.flexWrap = wrap;
+                    style.position = taffy::Position::Relative;
+                    style.overflow = {taffy::Overflow::Scroll,
+                                      taffy::Overflow::Scroll};
+                    style.size = SizeDim::FromLengths(200.0f, 200.0f);
+                    TaffyNodeId node = tree.NewWithChildren(style, &child, 1);
+                    tree.ComputeLayout(node, SizeAvail::MaxContent());
+
+                    bool main = IsReverse(flexDirection);
+                    bool cross = wrap == FlexWrap::WrapReverse;
+                    bool row = IsRow(flexDirection);
+                    bool x = (row ? main : cross) != IsRtl(direction);
+                    bool y = row ? cross : main;
+                    const taffy::Layout& layout = tree.GetLayout(node);
+                    const auto overflow = layout.scrollableOverflowRect;
+                    utassert(overflow.Reversed().x == x);
+                    utassert(overflow.Reversed().y == y);
+                    utassertnear(overflow.Left(), x ? -100.0f : 0.0f);
+                    utassertnear(overflow.Top(), y ? -100.0f : 0.0f);
+                    utassertnear(layout.ScrollWidth(), 100.0f);
+                    utassertnear(layout.ScrollHeight(), 100.0f);
+                    tree.Free();
+                }
+            }
+        }
+    }
+
+    // Signed zero must survive with no extent on the reversed axis.
+    for (bool x : {false, true}) {
+        for (bool y : {false, true}) {
+            const auto overflow =
+                ScrollableOverflow::New({-0.0f, 10.0f, -0.0f, 0.0f}, {x, y});
+            utassert(overflow.Reversed().x == x);
+            utassert(overflow.Reversed().y == y);
+            utassert(overflow.Transpose().Reversed().x == y);
+            utassert(overflow.Transpose().Reversed().y == x);
+            utassert(overflow.Transpose().Transpose() == overflow);
+            utassert(__builtin_bit_cast(uint32_t, overflow.Left()) ==
+                     0x80000000u);
+            utassert(__builtin_bit_cast(uint32_t, overflow.Top()) ==
+                     0x80000000u);
+            utassert(__builtin_bit_cast(uint32_t, overflow.Bottom()) == 0);
+        }
     }
 }
 
@@ -7945,7 +8018,8 @@ static void TestTaffy013Regressions() {
     {
         Layout l;
         l.size = {100.0f, 80.0f};
-        l.scrollableOverflowRect = {0.0f, 120.0f, 0.0f, 95.0f};
+        l.scrollableOverflowRect =
+            ScrollableOverflow::New({0.0f, 120.0f, 0.0f, 95.0f});
         l.border = {3.0f, 7.0f, 5.0f, 11.0f};
         utassertnear(l.ScrollWidth(), 30.0f);
         utassertnear(l.ScrollHeight(), 31.0f);
@@ -8228,7 +8302,7 @@ static void TestContainment() {
         rootStyle.size = SizeDim::FromLengths(100.0f, 100.0f);
         TaffyNodeId root = tree.NewWithChildren(rootStyle, &mid, 1);
         tree.ComputeLayout(root, SizeAvail::MaxContent());
-        RectF rect = tree.GetLayout(root).scrollableOverflowRect;
+        RectF rect = tree.GetLayout(root).scrollableOverflowRect.Rect();
         tree.Free();
         return rect;
     };
@@ -11115,6 +11189,7 @@ void TestTaffy() {
     TestOverflowPastScrollOrigin();
     TestContentSizeEndPadding();
     TestScrollableOverflow();
+    TestReversedScrollableOverflow();
     TestLayoutCache();
 
     TestNegativeAvailableSpace();

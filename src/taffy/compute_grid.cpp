@@ -3988,8 +3988,8 @@ AlignedItem AlignAndPositionItem(
     TaffyTree* tree, NodeId node, uint32_t order, RectF gridArea,
     SizeF containingBlock, AlignItems containerJustifyItems,
     AlignItems containerAlignItems, float baselineShim, Direction direction,
-    float containerBorderBoxWidth, RectF containerBorder,
-    bool containerIsScrollContainer, Vec<OofCandidate>* oofPool) {
+    RectF paddingBoxInset, const ScrollableOverflowContainer& overflowContainer,
+    Vec<OofCandidate>* oofPool) {
     CalcResolver calc = tree->calc;
     SizeF gridAreaSize = {gridArea.right - gridArea.left,
                           gridArea.bottom - gridArea.top};
@@ -4195,13 +4195,9 @@ AlignedItem AlignAndPositionItem(
     tree->SetUnroundedLayout(node, layout);
 
     RectF contribution = ComputeScrollableOverflowContribution(
-        {IsRtl(direction)
-             ? containerBorderBoxWidth - (location.x + finalSize.w) -
-                   containerBorder.right
-             : location.x - containerBorder.left,
-         location.y - containerBorder.top},
-        finalSize, layoutOutput.scrollableOverflowRect, overflow, contain,
-        containerIsScrollContainer);
+        {location.x - paddingBoxInset.left, location.y - paddingBoxInset.top},
+        finalSize, layoutOutput.scrollableOverflowRect.Rect(), border, overflow,
+        contain, overflowContainer, layout.margin);
     OofCandRange range;
     OofAppendRange(oofPool, &range, layoutOutput.oofCandidates);
     if (range.count > 0) {
@@ -4335,13 +4331,14 @@ LayoutOutput ComputeGridLayout(TaffyTree* tree, NodeId node,
     PointF scrollbarGutter = {
         t.x == Overflow::Scroll ? style.scrollbarWidth : 0.0f,
         t.y == Overflow::Scroll ? style.scrollbarWidth : 0.0f};
-    RectF contentBoxInset = paddingBorder;
-    contentBoxInset.bottom += scrollbarGutter.y;
+    RectF paddingBoxInset = border;
+    paddingBoxInset.bottom += scrollbarGutter.y;
     if (direction == Direction::Ltr) {
-        contentBoxInset.right += scrollbarGutter.x;
+        paddingBoxInset.right += scrollbarGutter.x;
     } else {
-        contentBoxInset.left += scrollbarGutter.x;
+        paddingBoxInset.left += scrollbarGutter.x;
     }
+    RectF contentBoxInset = padding + paddingBoxInset;
 
     // normal behaves as stretch for a grid container.
     AlignContent alignContent =
@@ -4765,6 +4762,10 @@ LayoutOutput ComputeGridLayout(TaffyTree* tree, NodeId node,
     // in-flow subtrees. The positioning pass lays out the ones this grid
     // claims, resolving their grid areas from the snapshot stored here.
     RectF itemOverflowRect = RectF::Zero();
+    SizeF scrollClientSize = containerBorderBox - paddingBoxInset.SumAxes();
+    ScrollOrigin reversed = {IsRtl(direction), false};
+    ScrollableOverflowContainer itemOverflowContainer = {
+        isScrollContainer, {scrollClientSize.w, 0.0f}, reversed, padding};
     Vec<OofCandidate> oofPool;
     OofCandidates oofCandidates;
     StoreGridOofSnapshot(tree, node, colSize.autoRepetitionCount,
@@ -4798,7 +4799,7 @@ LayoutOutput ComputeGridLayout(TaffyTree* tree, NodeId node,
         AlignedItem placed = AlignAndPositionItem(
             tree, item.node, (uint32_t)index, gridArea, containingBlock,
             justifyItems, alignItems, item.baselineShim, direction,
-            containerBorderBox.w, border, isScrollContainer, &oofPool);
+            paddingBoxInset, itemOverflowContainer, &oofPool);
         item.yPosition = placed.yPosition;
         item.height = placed.height;
         item.baseline = placed.baseline;
@@ -4944,30 +4945,13 @@ LayoutOutput ComputeGridLayout(TaffyTree* tree, NodeId node,
         order += 1;
     }
 
-    RectF absolutePositionInset = border;
-    if (IsRtl(direction)) {
-        absolutePositionInset.left += scrollbarGutter.x;
-    } else {
-        absolutePositionInset.right += scrollbarGutter.x;
-    }
-    absolutePositionInset.bottom += scrollbarGutter.y;
-
-    // End padding is part of a scroll container's overflow. Other boxes
-    // do not extend their overflow rect by their own padding. Claimed
-    // out-of-flow boxes are unioned by the positioning pass.
-    auto withEndPadding = [&](RectF overflowRect) {
-        if (isScrollContainer) {
-            overflowRect
-                .right += IsRtl(direction) ? padding.left : padding.right;
-            overflowRect.bottom += padding.bottom;
-        }
-        return overflowRect;
-    };
+    ScrollableOverflow scrollableOverflow = FinalizeInFlowScrollableOverflow(
+        itemOverflowRect,
+        {isScrollContainer, scrollClientSize, reversed, padding}, direction);
 
     LayoutOutput out;
     if (len(items) == 0) {
-        out = LayoutOutput::FromSizes(containerBorderBox,
-                                      withEndPadding(itemOverflowRect));
+        out = LayoutOutput::FromSizes(containerBorderBox, scrollableOverflow);
     } else {
         // The grid container's first baseline. Sort by row start so the items
         // of the first row are contiguous.
@@ -4994,16 +4978,14 @@ LayoutOutput ComputeGridLayout(TaffyTree* tree, NodeId node,
                 chosen->yPosition + UnwrapOr(chosen->baseline, chosen->height));
         }
         out = LayoutOutput::FromSizesAndBaselines(
-            containerBorderBox, withEndPadding(itemOverflowRect),
+            containerBorderBox, scrollableOverflow,
             BaselinesFromFirst(gridContainerBaseline));
     }
 
     out.oofCandidates = oofCandidates;
     out.hasOofPositioningArea = true;
-    out.oofPositioningArea.size = containerBorderBox - absolutePositionInset
-                                                           .SumAxes();
-    out.oofPositioningArea
-        .offset = {absolutePositionInset.left, absolutePositionInset.top};
+    out.oofPositioningArea.size = scrollClientSize;
+    out.oofPositioningArea.offset = {paddingBoxInset.left, paddingBoxInset.top};
 
     freeScratch();
     VecReset(oofPool);

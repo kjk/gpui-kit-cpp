@@ -54,16 +54,17 @@ OofBoxLayout LayoutOofBox(TaffyTree* tree, const OofCandidate& candidate,
                           SizeF areaSize, PointF areaOffset,
                           Direction direction, bool resolveGridArea,
                           NodeId gridOwner, PointOverflow containerOverflow,
-                          bool* cacheHit);
+                          ScrollOrigin reversed, bool* cacheHit);
 
 // Lays out `candidates`, appending claimed nodes to `hoisted` and the rest
 // to `unclaimed`. `overflowOut` is the scrollable overflow of the claimed
-// boxes, relative to the positioning area's origin.
+// boxes, in physical coordinates relative to the positioning area's top left.
 void PerformOofLayout(TaffyTree* tree, NodeId nodeId, OofCandidates candidates,
                       SizeF areaSize, PointF areaOffset, Direction direction,
                       ContainingBlockClaims claims,
-                      PointOverflow containerOverflow, Vec<NodeId>* hoisted,
-                      OofCandidates* unclaimed, RectF* overflowOut);
+                      PointOverflow containerOverflow, ScrollOrigin reversed,
+                      Vec<NodeId>* hoisted, OofCandidates* unclaimed,
+                      RectF* overflowOut);
 
 // Static-position alignment for one axis. Exported for the unit tests.
 float ResolveStaticOffsetAxis(AxisStaticPosition position, float size,
@@ -307,18 +308,26 @@ int GridPlaceForTest(TaffyTree* tree, NodeId parent, uint16_t explicitColCount,
 
 // ─── scrollable overflow — taffy/src/compute/common/scrollable_overflow.rs
 
-// The rectangle a node contributes to its parent's scrollable overflow.
-// `location` is the border box measured from the parent's scroll origin.
-// A scroll container (Hidden or Scroll on either axis) clips both axes.
-// Clip clips only its own axis. Visible propagates the child's rect.
-// Layout or paint containment contributes only the border box.
-// A box wholly before the scroll origin is dropped only when the parent
-// is itself a scroll container.
-RectF ComputeScrollableOverflowContribution(PointF location, SizeF size,
-                                            RectF scrollableOverflowRect,
-                                            PointOverflow overflow,
-                                            Contain contain,
-                                            bool parentIsScrollContainer);
+struct ScrollableOverflowContainer {
+    bool isScrollContainer = false;
+    SizeF size;
+    ScrollOrigin reversed;
+    RectF padding;
+};
+
+// Positions are physical and relative to the parent's client area. Add the
+// child's border before propagating its own client-area overflow.
+RectF ComputeScrollableOverflowContribution(
+    PointF location, SizeF size, RectF scrollableOverflowRect, RectF border,
+    PointOverflow overflow, Contain contain,
+    const ScrollableOverflowContainer& container, RectF margin = {});
+
+ScrollableOverflow FinalizeScrollableOverflow(RectF rect, SizeF size,
+                                              ScrollOrigin reversed,
+                                              bool isScrollContainer);
+ScrollableOverflow FinalizeInFlowScrollableOverflow(
+    RectF rect, const ScrollableOverflowContainer& container,
+    Direction direction);
 
 } // namespace taffy
 

@@ -152,6 +152,8 @@ struct AlgoConstants {
     RectF border;
     // padding + border + scrollbar gutter.
     RectF contentBoxInset;
+    RectF paddingBoxInset;
+    RectF padding;
     PointF scrollbarGutter;
     // A scroll container includes its own end padding in content size.
     bool isScrollContainer = false;
@@ -178,6 +180,16 @@ struct AlgoConstants {
     // internal container.
     SizeF containerSize;
     SizeF innerContainerSize;
+
+    ScrollOrigin ScrollOriginReversed() const {
+        bool main = IsReverse(dir);
+        bool x = isColumn ? isWrapReverse : main;
+        return {x != IsRtl(layoutDirection), isColumn ? main : isWrapReverse};
+    }
+
+    SizeF ScrollClientSize() const {
+        return containerSize - paddingBoxInset.SumAxes();
+    }
 };
 
 // The total space gaps take up in an axis, given the gap size and how many
@@ -253,13 +265,15 @@ AlgoConstants ComputeConstants(TaffyTree* tree, const Style& style,
                           IsScrollContainer(style.overflow.y);
     c.scrollbarGutter = {t.x == Overflow::Scroll ? style.scrollbarWidth : 0.0f,
                          t.y == Overflow::Scroll ? style.scrollbarWidth : 0.0f};
-    c.contentBoxInset = padding + c.border;
-    c.contentBoxInset.bottom += c.scrollbarGutter.y;
+    c.padding = padding;
+    c.paddingBoxInset = c.border;
+    c.paddingBoxInset.bottom += c.scrollbarGutter.y;
     if (c.layoutDirection == Direction::Ltr) {
-        c.contentBoxInset.right += c.scrollbarGutter.x;
+        c.paddingBoxInset.right += c.scrollbarGutter.x;
     } else {
-        c.contentBoxInset.left += c.scrollbarGutter.x;
+        c.paddingBoxInset.left += c.scrollbarGutter.x;
     }
+    c.contentBoxInset = padding + c.paddingBoxInset;
 
     c.nodeOuterSize = knownDimensions;
     c.nodeInnerSize = MaybeSub(c.nodeOuterSize, c.contentBoxInset.SumAxes());
@@ -1795,8 +1809,9 @@ void AlignFlexLinesPerAlignContent(Vec<FlexLine>* lines, const AlgoConstants& c,
 
 void CalculateFlexItem(TaffyTree* tree, FlexItem* item, float* totalOffsetMain,
                        float totalOffsetCross, float lineOffsetCross,
-                       RectF* totalOverflowRect, const AlgoConstants& c,
-                       Vec<OofCandidate>* oofPool) {
+                       RectF* totalOverflowRect,
+                       const ScrollableOverflowContainer& overflowContainer,
+                       const AlgoConstants& c, Vec<OofCandidate>* oofPool) {
     FlexDirection direction = c.dir;
     Direction layoutDirection = c.layoutDirection;
     SizeF containerSize = c.containerSize;
@@ -1821,7 +1836,8 @@ void CalculateFlexItem(TaffyTree* tree, FlexItem* item, float* totalOffsetMain,
     LayoutOutput layoutOutput =
         tree->ComputeChildLayout(item->node, childInput);
     SizeF size = layoutOutput.size;
-    RectF scrollableOverflowRect = layoutOutput.scrollableOverflowRect;
+    const ScrollableOverflow scrollableOverflowRect =
+        layoutOutput.scrollableOverflowRect;
 
     bool isRtlRow = IsRow(direction) && IsRtl(layoutDirection);
     bool isRtlColumn = IsColumn(direction) && IsRtl(layoutDirection);
@@ -1892,21 +1908,20 @@ void CalculateFlexItem(TaffyTree* tree, FlexItem* item, float* totalOffsetMain,
         *totalOffsetMain += advance;
     }
 
-    PointF contributionLocation =
-        IsRtl(layoutDirection)
-            ? PointF{containerSize.w - (location.x + size.w) - c.border.right,
-                     location.y - c.border.top}
-            : PointF{location.x - c.border.left, location.y - c.border.top};
+    PointF contributionLocation = {location.x - c.paddingBoxInset.left,
+                                   location.y - c.paddingBoxInset.top};
     *totalOverflowRect =
         totalOverflowRect->Union(ComputeScrollableOverflowContribution(
-            contributionLocation, size, scrollableOverflowRect, item->overflow,
-            item->contain, c.isScrollContainer));
+            contributionLocation, size, scrollableOverflowRect.Rect(),
+            item->border, item->overflow, item->contain, overflowContainer,
+            item->margin));
 }
 
 // ─── calculate_layout_line ───────────────────────────────────────────────
 
 void CalculateLayoutLine(TaffyTree* tree, FlexLine* line,
                          float* totalOffsetCross, RectF* overflowRect,
+                         const ScrollableOverflowContainer& overflowContainer,
                          const AlgoConstants& c, Vec<OofCandidate>* oofPool) {
     FlexDirection direction = c.dir;
     Direction layoutDirection = c.layoutDirection;
@@ -1928,7 +1943,8 @@ void CalculateLayoutLine(TaffyTree* tree, FlexLine* line,
                              ? &line->items[line->count - 1 - i]
                              : &line->items[i];
         CalculateFlexItem(tree, item, &totalOffsetMain, *totalOffsetCross,
-                          lineOffsetCross, overflowRect, c, oofPool);
+                          lineOffsetCross, overflowRect, overflowContainer, c,
+                          oofPool);
     }
 
     if (!isRtlColumn) {
@@ -1938,8 +1954,12 @@ void CalculateLayoutLine(TaffyTree* tree, FlexLine* line,
 
 // ─── final_layout_pass ───────────────────────────────────────────────────
 
-RectF FinalLayoutPass(TaffyTree* tree, Vec<FlexLine>* lines,
-                      const AlgoConstants& c, Vec<OofCandidate>* oofPool) {
+ScrollableOverflow FinalLayoutPass(TaffyTree* tree, Vec<FlexLine>* lines,
+                                   const AlgoConstants& c,
+                                   Vec<OofCandidate>* oofPool) {
+    ScrollableOverflowContainer overflowContainer = {
+        c.isScrollContainer, c.ScrollClientSize(), c.ScrollOriginReversed(),
+        c.padding};
     float totalOffsetCross =
         (c.isColumn && IsRtl(c.layoutDirection))
             ? c.containerSize.w - CrossEnd(c.contentBoxInset, c.dir)
@@ -1950,23 +1970,11 @@ RectF FinalLayoutPass(TaffyTree* tree, Vec<FlexLine>* lines,
     for (int i = 0; i < len(lines); i++) {
         FlexLine& line =
             c.isWrapReverse ? (*lines)[len(lines) - 1 - i] : (*lines)[i];
-        CalculateLayoutLine(tree, &line, &totalOffsetCross, &overflowRect, c,
-                            oofPool);
+        CalculateLayoutLine(tree, &line, &totalOffsetCross, &overflowRect,
+                            overflowContainer, c, oofPool);
     }
-
-    // End padding is part of a scroll container's overflow. Other boxes
-    // do not extend their overflow rect by their own padding.
-    if (c.isScrollContainer) {
-        overflowRect.right +=
-            IsRtl(c.layoutDirection)
-                ? c.contentBoxInset.left - c.border.left - c.scrollbarGutter.x
-                : c.contentBoxInset.right - c.border.right -
-                      c.scrollbarGutter.x;
-        overflowRect.bottom +=
-            c.contentBoxInset.bottom - c.border.bottom - c.scrollbarGutter.y;
-    }
-
-    return overflowRect;
+    return FinalizeInFlowScrollableOverflow(overflowRect, overflowContainer,
+                                            c.layoutDirection);
 }
 
 // Collect out-of-flow candidates in document order. Direct children get a
@@ -2138,6 +2146,14 @@ static LayoutOutput ComputeEmptyContainerLayout(TaffyTree* tree,
     DetermineContainerCrossSize(&noLines, inputs.knownDimensions, &constants);
 
     auto output = LayoutOutput::FromOuterSize(constants.containerSize);
+    SizeF clientSize = constants.ScrollClientSize();
+    RectF overflow = RectF::Zero();
+    if (IsRtl(constants.layoutDirection)) {
+        overflow.right = F32Max(clientSize.w, 0.0f);
+    }
+    output.scrollableOverflowRect = FinalizeScrollableOverflow(
+        overflow, clientSize, constants.ScrollOriginReversed(),
+        constants.isScrollContainer);
     // The empty area still asks the out-of-flow pass to clear stale hoists.
     output.hasOofPositioningArea = true;
     return output;
@@ -2294,7 +2310,7 @@ LayoutOutput ComputePreliminary(TaffyTree* tree, NodeId node,
     AlignFlexLinesPerAlignContent(&flexLines, constants, totalLineCrossSize);
 
     Vec<OofCandidate> oofPool;
-    RectF inflowOverflowRect =
+    ScrollableOverflow inflowOverflowRect =
         FinalLayoutPass(tree, &flexLines, constants, &oofPool);
 
     OofCandidates candidates;
@@ -2342,13 +2358,7 @@ LayoutOutput ComputePreliminary(TaffyTree* tree, NodeId node,
         firstVerticalBaseline = Some(chosen->baseline);
     }
 
-    RectF areaInset = constants.border;
-    if (IsRtl(constants.layoutDirection)) {
-        areaInset.left += constants.scrollbarGutter.x;
-    } else {
-        areaInset.right += constants.scrollbarGutter.x;
-    }
-    areaInset.bottom += constants.scrollbarGutter.y;
+    RectF areaInset = constants.paddingBoxInset;
 
     VecReset(flexItems);
     VecReset(flexLines);

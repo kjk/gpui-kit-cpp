@@ -293,7 +293,7 @@ OofBoxLayout LayoutOofBox(TaffyTree* tree, const OofCandidate& candidate,
                           SizeF areaSize, PointF areaOffset,
                           Direction direction, bool resolveGridArea,
                           NodeId gridOwner, PointOverflow containerOverflow,
-                          bool* cacheHit) {
+                          ScrollOrigin reversed, bool* cacheHit) {
     OofBoxLayout result;
     SizeF usedArea = areaSize;
     PointF usedOffset = areaOffset;
@@ -519,25 +519,29 @@ OofBoxLayout LayoutOofBox(TaffyTree* tree, const OofCandidate& candidate,
         result.surfaced = layoutOutput.oofCandidates;
     }
 
-    float relX = location.x - usedOffset.x;
-    PointF relativeLocation = {
-        IsRtl(direction) ? usedArea.w - relX - finalSize.w : relX,
-        location.y - usedOffset.y};
     result.layout = layout;
-    bool isScrollContainer = IsScrollContainer(containerOverflow.x) ||
-                             IsScrollContainer(containerOverflow.y);
+    ScrollableOverflowContainer container = {
+        IsScrollContainer(containerOverflow.x) ||
+            IsScrollContainer(containerOverflow.y),
+        areaSize, reversed, RectF::Zero()};
+    PointF relativeLocation = {location.x - areaOffset.x,
+                               location.y - areaOffset.y};
     result.overflowContribution = ComputeScrollableOverflowContribution(
-        relativeLocation, finalSize, layoutOutput.scrollableOverflowRect,
-        overflow, contain, isScrollContainer);
+        relativeLocation, finalSize, layoutOutput.scrollableOverflowRect.Rect(),
+        border, overflow, contain, container, RectF::Zero());
     return result;
 }
 
 void PerformOofLayout(TaffyTree* tree, NodeId nodeId, OofCandidates candidates,
                       SizeF areaSize, PointF areaOffset, Direction direction,
                       ContainingBlockClaims claims,
-                      PointOverflow containerOverflow, Vec<NodeId>* hoisted,
-                      OofCandidates* unclaimed, RectF* overflowOut) {
+                      PointOverflow containerOverflow, ScrollOrigin reversed,
+                      Vec<NodeId>* hoisted, OofCandidates* unclaimed,
+                      RectF* overflowOut) {
     RectF absoluteOverflowRect = RectF::Zero();
+    if (IsRtl(direction)) {
+        absoluteOverflowRect.right = F32Max(areaSize.w, 0.0f);
+    }
     if (candidates.IsEmpty()) {
         *overflowOut = absoluteOverflowRect;
         return;
@@ -560,7 +564,7 @@ void PerformOofLayout(TaffyTree* tree, NodeId nodeId, OofCandidates candidates,
         VecAppend(*hoisted, candidate.node);
         OofBoxLayout box =
             LayoutOofBox(tree, candidate, areaSize, areaOffset, direction, true,
-                         nodeId, containerOverflow, nullptr);
+                         nodeId, containerOverflow, reversed, nullptr);
         if (!box.surfaced.IsEmpty()) {
             box.surfaced.Translate(box.layout.location);
         }
@@ -576,7 +580,11 @@ void PerformOofLayout(TaffyTree* tree, NodeId nodeId, OofCandidates candidates,
                                    .Union(box.overflowContribution);
     }
 
-    *overflowOut = absoluteOverflowRect;
+    *overflowOut =
+        FinalizeScrollableOverflow(absoluteOverflowRect, areaSize, reversed,
+                                   IsScrollContainer(containerOverflow.x) ||
+                                       IsScrollContainer(containerOverflow.y))
+            .Rect();
 }
 
 void ComputeOofLayout(TaffyTree* tree, NodeId node, LayoutOutput* output) {
@@ -596,14 +604,18 @@ void ComputeOofLayout(TaffyTree* tree, NodeId node, LayoutOutput* output) {
     Vec<NodeId> hoisted;
     OofCandidates unclaimed;
     RectF overflow = RectF::Zero();
+    ScrollOrigin reversed = output->scrollableOverflowRect.Reversed();
     PerformOofLayout(tree, node, candidates, output->oofPositioningArea.size,
                      output->oofPositioningArea.offset, direction, claims,
-                     style.overflow, &hoisted, &unclaimed, &overflow);
+                     style.overflow, reversed, &hoisted, &unclaimed, &overflow);
     tree->ClearHoistedChildren(node);
     tree->AddHoistedChildren(node, hoisted);
     output->oofCandidates = unclaimed;
-    output->scrollableOverflowRect = output->scrollableOverflowRect
-                                         .Union(overflow);
+    output->scrollableOverflowRect = FinalizeScrollableOverflow(
+        output->scrollableOverflowRect.Rect().Union(overflow),
+        output->oofPositioningArea.size, reversed,
+        IsScrollContainer(style.overflow.x) ||
+            IsScrollContainer(style.overflow.y));
 }
 
 } // namespace taffy

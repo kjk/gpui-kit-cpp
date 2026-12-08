@@ -3006,9 +3006,14 @@ struct El {
     float paintDx = 0;
     float paintDy = 0;
     float scrollY = 0;
-    // overflow_x_scroll: how far the content is slid to the left. Positive
-    // means the view has moved right over it, as scrollY is positive-down.
+    // Scroll offsets are distances from each axis's layout origin.
     float scrollX = 0;
+    float PhysicalScrollX() const {
+        return scrollOriginReversedX ? -scrollX : scrollX;
+    }
+    float PhysicalScrollY() const {
+        return scrollOriginReversedY ? -scrollY : scrollY;
+    }
 
     // Base ScrollbarTheme projected by crates/ui. Plain gpui scroll boxes
     // leave this unset and use the runtime palette fallback; a Base scrollbar
@@ -3161,6 +3166,8 @@ struct El {
     // ScrollableMask::vertical_wheel (a plain vertical line wheel moves this
     // horizontal scroller and chains at the edge).
     uint8_t scrollMaskAxes : 3 = 0;
+    uint8_t scrollOriginReversedX : 1 = false;
+    uint8_t scrollOriginReversedY : 1 = false;
     uint8_t managesRadioFocus : 1 = false;
     uint8_t isRadioControl : 1 = false;
     uint8_t idHasNumber : 1 = false;

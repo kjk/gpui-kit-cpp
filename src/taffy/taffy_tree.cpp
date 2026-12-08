@@ -765,10 +765,10 @@ static void PrintNode(TaffyTree* tree, NodeId node, bool hasSibling,
         "overflow: l:%g r:%g t:%g b:%g",
         Str(linesString), Str(fork), Str(displayStr), (double)layout.location.x,
         (double)layout.location.y, (double)layout.size.w, (double)layout.size.h,
-        (double)layout.scrollableOverflowRect.left,
-        (double)layout.scrollableOverflowRect.right,
-        (double)layout.scrollableOverflowRect.top,
-        (double)layout.scrollableOverflowRect.bottom));
+        (double)layout.scrollableOverflowRect.Left(),
+        (double)layout.scrollableOverflowRect.Right(),
+        (double)layout.scrollableOverflowRect.Top(),
+        (double)layout.scrollableOverflowRect.Bottom()));
     base::log(
         base::fmt(" border: l:%g r:%g t:%g b:%g, "
                   "padding: l:%g r:%g t:%g b:%g] (%llu)\n",

@@ -960,12 +960,18 @@ struct InFlowResult {
     Optf firstBaseline = None();
 };
 
+static RectF BlockOverflowMargins(RectF margin) {
+    // Positive block margins can collapse, so only include negative margins.
+    return {F32Min(margin.left, 0.0f), F32Min(margin.right, 0.0f),
+            F32Min(margin.top, 0.0f), F32Min(margin.bottom, 0.0f)};
+}
+
 InFlowResult PerformFinalLayoutOnInFlowChildren(
     TaffyTree* tree, RunMode runMode, Vec<BlockItem>* items,
     Vec<OofCandidate>* oofPool, float containerOuterWidth,
     Optf containerPercentageResolutionHeight, RectF contentBoxInset,
-    RectF resolvedContentBoxInset, RectF resolvedBorder, TextAlign textAlign,
-    AlignItems justifyItems, Direction direction,
+    RectF resolvedContentBoxInset, RectF resolvedBorder, RectF resolvedPadding,
+    TextAlign textAlign, AlignItems justifyItems, Direction direction,
     LineBool ownMarginsCollapseWithChildren,
     LineBool childrenMarginsAdjoinOwnEdges, bool isScrollContainer,
     BlockContext* blockCtx) {
@@ -976,6 +982,14 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
     float containerInnerWidth =
         F32Max(0.0f, containerOuterWidth - resolvedContentBoxInset
                                                .HorizontalAxisSum());
+    ScrollableOverflowContainer overflowContainer = {
+        isScrollContainer,
+        {containerInnerWidth + resolvedPadding.HorizontalAxisSum(), 0.0f},
+        {IsRtl(direction), false},
+        resolvedPadding};
+    PointF overflowOrigin = {
+        resolvedContentBoxInset.left - resolvedPadding.left, resolvedBorder
+                                                                 .top};
     Optf percentageResolutionHeight =
         MaybeSub(containerPercentageResolutionHeight, resolvedContentBoxInset
                                                           .VerticalAxisSum());
@@ -1102,13 +1116,11 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
 
             res.inflowOverflowRect = res.inflowOverflowRect.Union(
                 ComputeScrollableOverflowContribution(
-                    {IsRtl(direction) ? containerOuterWidth -
-                                            (location.x + itemLayout.size.w) -
-                                            resolvedBorder.right
-                                      : location.x - resolvedBorder.left,
-                     location.y - resolvedBorder.top},
-                    itemLayout.size, itemLayout.scrollableOverflowRect,
-                    item.overflow, item.contain, isScrollContainer));
+                    {location.x - overflowOrigin.x, location.y - overflowOrigin
+                                                                     .y},
+                    itemLayout.size, itemLayout.scrollableOverflowRect.Rect(),
+                    item.border, item.overflow, item.contain, overflowContainer,
+                    BlockOverflowMargins(itemNonAutoMargin)));
             continue;
         }
 
@@ -1471,13 +1483,10 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
 
         res.inflowOverflowRect =
             res.inflowOverflowRect.Union(ComputeScrollableOverflowContribution(
-                {IsRtl(direction)
-                     ? containerOuterWidth - (location.x + finalSize.w) -
-                           resolvedBorder.right
-                     : location.x - resolvedBorder.left,
-                 location.y - resolvedBorder.top},
-                finalSize, itemLayout.scrollableOverflowRect, item.overflow,
-                item.contain, isScrollContainer));
+                {location.x - overflowOrigin.x, location.y - overflowOrigin.y},
+                finalSize, itemLayout.scrollableOverflowRect.Rect(),
+                item.border, item.overflow, item.contain, overflowContainer,
+                BlockOverflowMargins(resolvedMargin)));
 
         if (isCollapsingWithFirstMarginSet && itemPushedBelowFloat) {
             isCollapsingWithFirstMarginSet = false;
@@ -1686,8 +1695,8 @@ LayoutOutput ComputeInner(TaffyTree* tree, NodeId nodeId,
     InFlowResult inFlow = PerformFinalLayoutOnInFlowChildren(
         tree, runMode, &items, &oofPool, containerOuterWidth,
         containerPercentageResolutionHeight, contentBoxInset,
-        resolvedContentBoxInset, resolvedBorder, textAlign, justifyItems,
-        direction, ownMarginsCollapseWithChildren,
+        resolvedContentBoxInset, resolvedBorder, resolvedPadding, textAlign,
+        justifyItems, direction, ownMarginsCollapseWithChildren,
         childrenMarginsAdjoinOwnEdges, isScrollContainer, blockCtx);
     RectF inflowOverflowRect = inFlow.inflowOverflowRect;
     float intrinsicOuterHeight = inFlow.intrinsicOuterHeight;
@@ -1745,20 +1754,26 @@ LayoutOutput ComputeInner(TaffyTree* tree, NodeId nodeId,
         }
         if (anyInFlow) {
             inflowOverflowRect = RectF::Zero();
+            ScrollableOverflowContainer overflowContainer = {
+                isScrollContainer,
+                finalOuterSize - (resolvedBorder + scrollbarGutter).SumAxes(),
+                {IsRtl(direction), false},
+                resolvedPadding};
+            PointF overflowOrigin = {resolvedBorder.left + scrollbarGutter.left,
+                                     resolvedBorder.top};
             for (int i = 0; i < len(items); i++) {
                 if (!items[i].hasFinalLayout) {
                     continue;
                 }
                 const Layout& l = items[i].finalLayout;
-                inflowOverflowRect = inflowOverflowRect.Union(
-                    ComputeScrollableOverflowContribution(
-                        {IsRtl(direction)
-                             ? containerOuterWidth - (l.location.x + l.size.w) -
-                                   resolvedBorder.right
-                             : l.location.x - resolvedBorder.left,
-                         l.location.y - resolvedBorder.top},
-                        l.size, l.scrollableOverflowRect, items[i].overflow,
-                        items[i].contain, isScrollContainer));
+                inflowOverflowRect =
+                    inflowOverflowRect
+                        .Union(ComputeScrollableOverflowContribution(
+                            {l.location.x - overflowOrigin.x,
+                             l.location.y - overflowOrigin.y},
+                            l.size, l.scrollableOverflowRect.Rect(), l.border,
+                            items[i].overflow, items[i].contain,
+                            overflowContainer, BlockOverflowMargins(l.margin)));
             }
         }
     }
@@ -1856,15 +1871,13 @@ LayoutOutput ComputeInner(TaffyTree* tree, NodeId nodeId,
     output.oofPositioningArea
         .offset = {absolutePositionInset.left, absolutePositionInset.top};
 
-    // End padding is part of a scroll container's overflow. Other boxes
-    // do not extend their overflow rect by their own padding. Claimed
-    // out-of-flow boxes are unioned by the positioning pass.
-    if (isScrollContainer) {
-        inflowOverflowRect.right +=
-            IsRtl(direction) ? resolvedPadding.left : resolvedPadding.right;
-        inflowOverflowRect.bottom += resolvedPadding.bottom;
-    }
-    output.scrollableOverflowRect = inflowOverflowRect;
+    output.scrollableOverflowRect =
+        FinalizeInFlowScrollableOverflow(inflowOverflowRect,
+                                         {isScrollContainer,
+                                          output.oofPositioningArea.size,
+                                          {IsRtl(direction), false},
+                                          resolvedPadding},
+                                         direction);
 
     // 5. Hidden children.
     int len = tree->ChildCount(nodeId);
