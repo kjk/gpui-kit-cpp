@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c3c056fba579d4c388fb34f8baab8a954d82abb4",
+  sha: "2c8bcbb8fffb5085a4e3f0120ecf861be164bea2",
   date: "2026-11-30",
-  subject: "input: forward padding clicks to inner InputState focus (#4223)",
+  subject: "chart: Lay a CandlestickChart's x scale out once per hovered frame (#4206)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

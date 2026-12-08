@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c3c056fba579d4c388fb34f8baab8a954d82abb4` (2026-11-30,
-input: forward padding clicks to inner InputState focus (#4223)).
-Themed Input padding forwards primary presses to the editor while preserving the caret, addon focus, suffix actions and disabled behavior. Windows release passed 587,191 checks including the editor search and replace fixture. Release Story built and Input story text matched.
+Processed through `2c8bcbb8fffb5085a4e3f0120ecf861be164bea2` (2026-11-30,
+chart: Lay a CandlestickChart's x scale out once per hovered frame (#4206)).
+Band charts now share one stack scale per paint for candles, hover, tooltip and ticks. Five headless scenarios matched ordered shape and clip data, and the 1,000 and 10,000 candle release benchmarks retained their arena counts. Windows release passed 587,411 checks, release Story built and Chart story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

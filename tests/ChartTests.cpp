@@ -1034,8 +1034,15 @@ struct CandlestickLayerView {
     static constexpr Rgba kTip{0, 0, 255, 255};
     int count = 6;
     bool visible = false;
+    bool appear = true;
+    float maxBandWidth = kChartMaxBandWidth;
+    int tipIndex = -1;
+    int tips = 0;
 
-    static El* Tip(Ctx* cx, const void*, void*) {
+    static El* Tip(Ctx* cx, const void* datum, void* user) {
+        auto* self = (CandlestickLayerView*)user;
+        self->tipIndex = *(const int*)datum;
+        self->tips++;
         return Div(cx->a)->W(12)->H(12)->Bg(kTip);
     }
 
@@ -1047,12 +1054,16 @@ struct CandlestickLayerView {
         static const float lows[] = {7, 8, 9, 10, 11, 12};
         static const float closes[] = {12, 9, 14, 11, 16, 13};
         static const char* labels[] = {"d0", "d1", "d2", "d3", "d4", "d5"};
+        static const int indices[] = {0, 1, 2, 3, 4, 5};
         return root->Child(
             CandlestickChart::New(cx, opens, highs, lows, closes, self->count)
                 ->Id(StrL("layer-order"))
+                ->Appear(self->appear)
                 ->Labels(labels)
                 ->Colors(kBull, kBear)
-                ->TooltipContent(&Tip)
+                ->MaxBandWidth(self->maxBandWidth)
+                ->Data(indices)
+                ->TooltipContent(&Tip, self)
                 ->IntoEl());
     }
 };
@@ -1060,6 +1071,8 @@ struct CandlestickLayerView {
 struct CandlePaintOrder {
     Rgba border;
     Rgba grid;
+    Rgba bandInk;
+    Bounds band;
     scene::PaintedShape candles[12];
     int count = 0;
     int sequence = 0;
@@ -1082,6 +1095,8 @@ struct CandlePaintOrder {
             self->count++;
         } else if (ChartColorEq(shape.color, CandlestickLayerView::kTip)) {
             self->tip = order;
+        } else if (ChartColorEq(shape.color, self->bandInk)) {
+            self->band = shape.bounds;
         }
     }
 };
@@ -1094,6 +1109,7 @@ static CandlePaintOrder RecordCandles(Window* win) {
     CandlePaintOrder order = {};
     order.border = theme.border;
     order.grid = theme.chartGrid;
+    order.bandInk = RgbaOpacity(ThemeNow(win->app).foreground, .08f);
     scene::VisitPaintedShapes(&win->paint,
                               MkFunc1(&CandlePaintOrder::Visit, &order));
     return order;
@@ -1152,6 +1168,52 @@ static void CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal() {
     utassert(single.count == 2);
     // More candles are more shapes inside the same canvas stacking context.
     utassert(scene::Stats(&win->paint).contexts == contexts);
+    TestAppFree(app);
+}
+
+// candlestick_chart.rs hover_lays_the_x_scale_out_once_a_frame and
+// a_prepared_x_scale_serves_only_its_width. The canvas builds the indexed
+// band scale locally in each draw, with no separate prepaint slot to reset.
+static void CandlestickHoverBandFollowsTheCurrentPlot() {
+    TestSuite("candlestick frame scale");
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CandlestickLayerView>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    TestRunUntilParked(app);
+    BaseThemeGlobal(app)->plot = base_theme::PlotTheme::New();
+    MotionSetReduced(true, app);
+    CandlestickLayerView* state = view.Get(app);
+    state->appear = false;
+    state->visible = true;
+    state->maxBandWidth = -1;
+    TestSimulateMouseMove(win, {-10, -10});
+    CandlePaintOrder unhovered = RecordCandles(win);
+    utassert(state->tips == 0 && unhovered.tip < 0 && unhovered.band.w == 0);
+
+    TestSimulateMouseMove(win, {100, 40});
+    auto checkHover = [&](int expectedIndex) {
+        int tips = state->tips;
+        CandlePaintOrder frame = RecordCandles(win);
+        utassert(state->tips == tips + 1 && state->tipIndex == expectedIndex);
+        utassert(frame.count == state->count * 2);
+        utassert(frame.tip > frame.lastCandle);
+        const Bounds wick = frame.candles[expectedIndex * 2].bounds;
+        const Bounds body = frame.candles[expectedIndex * 2 + 1].bounds;
+        utassert(fabsf(frame.band.CenterX() - wick.CenterX()) <= 1.f);
+        utassert(fabsf(frame.band.w * 0.8f - body.w) <= 1.f);
+        utassertnear(frame.band.h, 182.f);
+    };
+    checkHover(1);
+    TestSimulateResize(win, 240, 200);
+    checkHover(2);
+    state->count = 4;
+    checkHover(1);
+
+    TestSimulateMouseMove(win, {100, 190});
+    int tips = state->tips;
+    CandlePaintOrder axis = RecordCandles(win);
+    utassert(state->tips == tips && axis.tip < 0 && axis.band.w == 0);
     TestAppFree(app);
 }
 
@@ -1296,6 +1358,7 @@ void TestChart() {
     ACanvasPaintsBeforeItsCustomPaintAndItsChildren();
     AHoveredSeriesChartPaintsItsTooltip();
     CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal();
+    CandlestickHoverBandFollowsTheCurrentPlot();
     RadarChartHoveredIndex();
     RadarChartBuilder();
     ALabelledChartIsAnImageNamedByItsLabel();

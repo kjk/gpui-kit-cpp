@@ -720,9 +720,16 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         return y + 10.f + (1.f - t) * (plotH - 10.f);
     };
 
-    if (c.kind == ChartKind::Bar || c.kind == ChartKind::Candlestick) {
-        ScaleBand band = ChartBandScale(c, n, w);
-        float bw = band.BandWidth();
+    // Marks, hover and labels share the band scale for this draw's plot
+    // width. C++ computes positions by index, so the scale is a stack value.
+    bool bandChart =
+        c.kind == ChartKind::Bar || c.kind == ChartKind::Candlestick;
+    ScaleBand band;
+    float bandWidth = 0.f;
+    if (bandChart) {
+        band = ChartBandScale(c, n, w);
+        bandWidth = band.BandWidth();
+        float bw = bandWidth;
         if (bw < 1) {
             bw = 1;
         }
@@ -889,8 +896,7 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         int index = 0;
         float lineX = ctx->mouseX;
         if (overPlot) {
-            if (c.kind == ChartKind::Bar || c.kind == ChartKind::Candlestick) {
-                ScaleBand band = ChartBandScale(c, n, w);
+            if (bandChart) {
                 index = band.NearestIndex(ctx->mouseX - x);
                 float bx = 0;
                 if (index >= n) {
@@ -899,7 +905,7 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                     overPlot = false;
                     index = 0;
                 } else if (band.Tick(index, &bx)) {
-                    lineX = x + bx + band.BandWidth() * 0.5f;
+                    lineX = x + bx + bandWidth * 0.5f;
                 }
             } else {
                 float step = pointRange[1] / (float)(n - 1);
@@ -948,8 +954,6 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             }
         }
         if (show && focus > 0.f && ys && index >= 0 && index < n) {
-            bool bandHover =
-                c.kind == ChartKind::Bar || c.kind == ChartKind::Candlestick;
             const plot::TooltipState& held = hover.State();
             float targetX = lineX;
             if (held.dotCount > 0 && held.dots) {
@@ -983,8 +987,7 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                     plot::Tooltip::New(&buildCx, lingerCursor, {w, plotH})
                         ->Gap(8)
                         ->Progress(focus);
-                if (bandHover) {
-                    ScaleBand band = ChartBandScale(c, n, w);
+                if (bandChart) {
                     float bandX = targetX - x;
                     if (c.kind == ChartKind::Bar) {
                         // bar_chart.rs: the band sits where PlotHover::glide
@@ -1001,7 +1004,7 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                         overlay->Glide(false);
                     }
                     plot::CrossLine cross = plot::CrossLine::New({bandX, 0});
-                    cross.Span(0, plotH)->Band(band.BandWidth());
+                    cross.Span(0, plotH)->Band(bandWidth);
                     overlay->Cross(cross);
                 } else {
                     // area_chart.rs / line_chart.rs: the crosshair confined
@@ -1067,10 +1070,9 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         float ly = y + plotH + 1;
         float lw = 60;
         bool centered = false;
-        if (c.kind == ChartKind::Bar || c.kind == ChartKind::Candlestick) {
+        if (bandChart) {
             // A band's name sits under the band, not under a point — or in
             // the gutter beside it, when the bands run down the side.
-            ScaleBand band = ChartBandScale(c, n, w);
             float bx = 0;
             if (band.Tick(i, &bx)) {
                 if (barRow) {
@@ -1079,8 +1081,7 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                              ? x
                              : x + w - kBarRowBandGap + 6.f;
                     ly = y +
-                         (bx + band.BandWidth() * 0.5f) *
-                             (plotH / (w > 0 ? w : 1)) -
+                         (bx + bandWidth * 0.5f) * (plotH / (w > 0 ? w : 1)) -
                          5.f;
                     // A left-anchored row's names end right up against the
                     // bars, so they are centred in the gutter rather than
@@ -1090,13 +1091,12 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                     // TextAlign::Center on the band's middle.
                     Str name = c.labels ? Str(c.labels[i]) : Str(fmt("%ds", i));
                     lw = MeasureText(ctx, name, 10, 0, false, 0, 0).w;
-                    lx = x + bx + band.BandWidth() * 0.5f - lw * 0.5f;
+                    lx = x + bx + bandWidth * 0.5f - lw * 0.5f;
                 }
             }
         }
         Str label = c.labels ? Str(c.labels[i]) : Str(fmt("%ds", i));
-        if (!centered && c.kind != ChartKind::Bar &&
-            c.kind != ChartKind::Candlestick) {
+        if (!centered && !bandChart) {
             // TextAlign::Left at the first point, Right at the last, Center
             // in between — measured, so the box the name is put in is the
             // width the name actually takes.
