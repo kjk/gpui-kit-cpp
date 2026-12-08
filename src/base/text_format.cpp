@@ -470,6 +470,14 @@ static uint8_t AlignValue(Str value) {
     return MdAlignDefault;
 }
 
+uint8_t HtmlBlockAlignValue(Str value) {
+    value = StrTrim(value);
+    if (StrEqI(value, "left")) return MdAlignLeft;
+    if (StrEqI(value, "center")) return MdAlignCenter;
+    if (StrEqI(value, "right")) return MdAlignRight;
+    return MdAlignDefault;
+}
+
 static uint8_t CellAlign(Arena* a, const html5ever::Node* node) {
     Str value = html5ever::AttrValue(a, node, StrL("align"));
     if (!value.s) {
@@ -651,6 +659,10 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
         } else if (kind == MdKind::Cell) {
             node->align = CellAlign(p->a, source);
             if (StrEqI(name, "th") && node->parent) node->parent->head = true;
+        } else if (kind == MdKind::Paragraph || kind == MdKind::Heading ||
+                   kind == MdKind::Quote || kind == MdKind::Group) {
+            node->align = HtmlBlockAlignValue(
+                html5ever::AttrValue(p->a, source, StrL("align")));
         }
         bool oldRaw = p->raw;
         bool oldDropLf = p->rawDropLf;

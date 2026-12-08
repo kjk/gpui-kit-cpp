@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3c6043a5e2fef9896e972f4d3062043d6f4b4365` (2026-12-03,
-input: Arm go-to-definition when the secondary modifier is pressed (#4319)).
-The focused editor now arms a definition link when Ctrl or Command changes under a stationary pointer. Releasing the modifier clears the link and existing active selection and drag handling remains in control.
+Processed through `6ff81ad543a068c69be9118b4192309e6cf7c5c5` (2026-12-03,
+text: Honor align on HTML blocks and Markdown inside an aligned div, make dt/dd blocks (#4305)).
+Rich text honors HTML block align attributes, including Markdown in scoped divs, and keeps explicit descendant alignment. Definition terms and descriptions are separate blocks. An append reparses from the beginning when an enclosing alignment would otherwise be lost.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

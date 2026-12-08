@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3c6043a5e2fef9896e972f4d3062043d6f4b4365",
+  sha: "6ff81ad543a068c69be9118b4192309e6cf7c5c5",
   date: "2026-12-03",
-  subject: "input: Arm go-to-definition when the secondary modifier is pressed (#4319)",
+  subject: "text: Honor align on HTML blocks and Markdown inside an aligned div, make dt/dd blocks (#4305)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

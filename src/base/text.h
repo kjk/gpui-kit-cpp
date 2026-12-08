@@ -392,7 +392,8 @@ struct MdNode {
     int start = 1;
     // Heading: 1..6.
     uint8_t level = 0;
-    // Cell: MD_ALIGN.
+    // Cell: column alignment. Other blocks inherit the enclosing HTML
+    // block alignment when this is MdAlignDefault.
     uint8_t align = 0;
     bool ordered = false;
     // Row: this row is the table head.
@@ -427,6 +428,8 @@ struct MdNode {
     // parses again from; -1 for a block whose source is not known.
     int blockStart = -1;
     int blockEnd = -1;
+    // Document: reparsing just the last block would lose an aligned div.
+    bool needsBlockAlignContext = false;
     MarkdownNode custom = {};
 };
 

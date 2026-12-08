@@ -41,7 +41,7 @@ static int Children(MdNode* n) {
 }
 
 // Every run of a node concatenated, which is the text it shows.
-static Str NodeText(Arena* a, MdNode* n) {
+static Str NodeText(Arena* a, const MdNode* n) {
     int total = 0;
     for (MdRun* r = n ? n->runFirst : nullptr; r; r = r->next) {
         total += len(r->text);
@@ -652,6 +652,140 @@ static void TestHtmlBreak(Arena* a) {
     utassert(
         TextIs(a, Child(HtmlParse(a, StrL("<p>one<br><br></p>")), 0), "one\n"));
     utassert(TextIs(a, Child(HtmlParse(a, StrL("<br>")), 0), "\n"));
+}
+
+struct AlignedBlockText {
+    const char* text;
+    uint8_t align;
+};
+
+static void ExpectAlignedBlocks(Arena* a, const MdNode* doc,
+                                const AlignedBlockText* expected, int count) {
+    int index = 0;
+    auto visit = [&](auto& visit, const MdNode* node,
+                     uint8_t inherited) -> void {
+        uint8_t align = node->align ? node->align : inherited;
+        if (node->kind == MdKind::Paragraph || node->kind == MdKind::Heading) {
+            Str content = StrTrim(NodeText(a, node));
+            if (!len(content)) return;
+            utassert(index < count);
+            if (index < count) {
+                utassert(StrEq(content, expected[index].text));
+                utassert(align == expected[index].align);
+            }
+            index++;
+            return;
+        }
+        for (const MdNode* child = node->first; child; child = child->next) {
+            visit(visit, child, align);
+        }
+    };
+    utassert(doc);
+    if (doc) visit(visit, doc, MdAlignDefault);
+    utassert(index == count);
+}
+
+// html.rs test_block_align_attribute.
+static void TestHtmlBlockAlign(Arena* a) {
+    const AlignedBlockText expected[] = {
+        {"Logo", MdAlignCenter},   {"Title", MdAlignCenter},
+        {"Body", MdAlignDefault},  {"One", MdAlignRight},
+        {"Two", MdAlignRight},     {"Before", MdAlignDefault},
+        {"Inside", MdAlignCenter}, {"Text", MdAlignDefault},
+        {"Left", MdAlignLeft},
+    };
+    MdNode* doc =
+        HtmlParse(a, StrL("<p align=\"center\">Logo</p>"
+                          "<h1 align=\"center\">Title</h1><p>Body</p>"
+                          "<div align=\" RIGHT \"><p>One</p><p>Two</p></div>"
+                          "Before<p align=\"center\">Inside</p>"
+                          "<p align=\"justify\">Text</p>"
+                          "<p align=\"left\">Left</p>"));
+    ExpectAlignedBlocks(a, doc, expected, (int)dimof(expected));
+}
+
+// html.rs test_dt_and_dd_are_blocks.
+static void TestHtmlDefinitionListBlocks(Arena* a) {
+    const AlignedBlockText expected[] = {
+        {"Term", MdAlignDefault},
+        {"Its description", MdAlignDefault},
+    };
+    MdNode* doc =
+        HtmlParse(a, StrL("<dl><dt>Term</dt><dd>Its description</dd></dl>"));
+    ExpectAlignedBlocks(a, doc, expected, (int)dimof(expected));
+}
+
+// markdown.rs test_markdown_inside_an_aligned_div.
+static void TestMarkdownAlignedDiv(Arena* a) {
+    const AlignedBlockText expected[] = {
+        {"Title", MdAlignCenter},       {"Subtitle", MdAlignCenter},
+        {"Body", MdAlignDefault},       {"Inner", MdAlignRight},
+        {"Outer", MdAlignRight},        {"Local paragraph", MdAlignLeft},
+        {"Local group", MdAlignCenter}, {"Logo", MdAlignCenter},
+        {"Tail", MdAlignDefault},
+    };
+    MdNode* doc = MdParse(
+        a, StrL("<div align=\"center\">\n\n# Title\n\nSubtitle\n\n</div>\n\n"
+                "Body\n\n<div align=\"right\">\n\n<div>\n\nInner\n\n</div>\n\n"
+                "Outer\n\n<p align=\"left\">Local paragraph</p>\n\n"
+                "<div align=\"center\"><p>Local group</p></div>\n\n</div>\n\n"
+                "<p align=\"center\">Logo</p>\n\nTail"));
+    ExpectAlignedBlocks(a, doc, expected, (int)dimof(expected));
+
+    App* app = TestAppNew();
+    auto entity =
+        TextViewState::Markdown(app, StrL("<div align=right>\n\nFirst"));
+    TextViewState* state = entity.Get(app);
+    TestRunUntilParked(app);
+    state->PushStr(StrL("\n\nSecond"), app);
+    TestRunUntilParked(app);
+    const AlignedBlockText open[] = {
+        {"First", MdAlignRight},
+        {"Second", MdAlignRight},
+    };
+    ExpectAlignedBlocks(a, state->ParsedDocument(), open, (int)dimof(open));
+
+    state->PushStr(StrL("\n\n</div>\n\nBody"), app);
+    TestRunUntilParked(app);
+    const AlignedBlockText closed[] = {
+        {"First", MdAlignRight},
+        {"Second", MdAlignRight},
+        {"Body", MdAlignDefault},
+    };
+    ExpectAlignedBlocks(a, state->ParsedDocument(), closed, (int)dimof(closed));
+    TestAppFree(app);
+}
+
+static void HtmlBlockAlignmentMovesTheGlyphs() {
+    struct Host {
+        static El* Render(Host*, Ctx* cx) {
+            return gpui::TextView::NewHtml(
+                       cx, StrL("<div align=\"center\"><p><b>Center</b></p>"
+                                "<p align=\"left\">Override</p></div>"
+                                "<p align=\"right\">Right</p>"))
+                ->IntoEl();
+        }
+    };
+    App* app = TestAppNew();
+    auto entity = EntityNew<Host>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 240);
+    const TextHit* center = nullptr;
+    const TextHit* left = nullptr;
+    const TextHit* right = nullptr;
+    for (const TextHit& hit : win->paint.texts) {
+        if (StrEq(hit.text, "Center")) center = &hit;
+        if (StrEq(hit.text, "Override")) left = &hit;
+        if (StrEq(hit.text, "Right")) right = &hit;
+    }
+    utassert(left && center && right);
+    if (left && center && right) {
+        float leftX = TextHitCaretPoint(&win->paint, *left, 0, false).x;
+        float centerX = TextHitCaretPoint(&win->paint, *center, 0, false).x;
+        float rightX = TextHitCaretPoint(&win->paint, *right, 0, false).x;
+        utassert(centerX > leftX + 80);
+        utassert(rightX > centerX + 80);
+    }
+    TestAppFree(app);
 }
 
 // html.rs test_br_that_ends_inline_markup. The break joins the text before
@@ -13370,6 +13504,10 @@ void TestTextView() {
     TestMarkdownReferenceImageDefinitions(a);
 #endif
     TestHtmlBlocks(a);
+    TestHtmlBlockAlign(a);
+    TestHtmlDefinitionListBlocks(a);
+    if (TestMarkdownIsFull()) TestMarkdownAlignedDiv(a);
+    HtmlBlockAlignmentMovesTheGlyphs();
     TestHtmlInlineMarks(a);
     TestHtmlNestedMarks(a);
     TestParagraphHighlightRuns(a);

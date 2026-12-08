@@ -2590,17 +2590,64 @@ static void MdInline(MdBuild* b, const md::Node* n) {
 
 static void MdBlockNode(MdBuild* b, const md::Node* n);
 
+enum class HtmlBlockDiv : uint8_t {
+    None,
+    Open,
+    Close
+};
+
+static HtmlBlockDiv MdHtmlBlockDiv(MdBuild* b, const md::Node* n,
+                                   uint8_t* align) {
+    if (n->kind != md::NodeKind::Html) return HtmlBlockDiv::None;
+    Str value = StrTrim(V(b, n, md::NodeStrKind::Value));
+    if (StrEqI(value, "</div>")) return HtmlBlockDiv::Close;
+    if (!StrStartsWithI(value, "<div") || StrFindI(value, "</div") >= 0) {
+        return HtmlBlockDiv::None;
+    }
+    int tagEnd = StrFind(value, ">");
+    if (tagEnd < 4) return HtmlBlockDiv::None;
+    if (tagEnd > 4 && value.s[tagEnd - 1] == '/') tagEnd--;
+    Str attrs(value.s + 4, tagEnd - 4);
+    if (len(attrs)) {
+        uint32_t first = 0;
+        Utf8At(attrs, 0, &first);
+        if (!IsUnicodeWhitespace(first)) return HtmlBlockDiv::None;
+    }
+    *align = HtmlBlockAlignValue(HtmlAttrValue(b->a, attrs, "align"));
+    return HtmlBlockDiv::Open;
+}
+
 static void MdBlockChildren(MdBuild* b, const md::Node* n) {
     // A top-level block remembers where its source starts, which is what an
     // append parses again from (BlockNode::span on the document's blocks).
     MdNode* parent = b->cur;
     bool top = parent && parent->kind == MdKind::Doc;
+    ArenaVec<uint8_t> divAligns;
     for (const md::Node* child : md::NodeKids(b->a, n)) {
         MdNode* before = top ? parent->last : nullptr;
+        uint8_t inherited = len(divAligns) ? divAligns[len(divAligns) - 1]
+                                           : (uint8_t)MdAlignDefault;
+        uint8_t own = MdAlignDefault;
+        HtmlBlockDiv div =
+            top ? MdHtmlBlockDiv(b, child, &own) : HtmlBlockDiv::None;
         MdBlockNode(b, child);
+        if (!top) continue;
+        if (div == HtmlBlockDiv::Open) {
+            divAligns.Append(b->a, own ? own : inherited);
+        } else if (div == HtmlBlockDiv::Close && len(divAligns)) {
+            divAligns.Truncate(len(divAligns) - 1);
+        }
+        parent->needsBlockAlignContext =
+            inherited != MdAlignDefault ||
+            (div == HtmlBlockDiv::Open && own != MdAlignDefault);
+        MdNode* first = before ? before->next : parent->first;
+        if (div == HtmlBlockDiv::None && inherited != MdAlignDefault) {
+            for (MdNode* c = first; c; c = c->next) {
+                if (c->align == MdAlignDefault) c->align = inherited;
+            }
+        }
         Span span;
-        if (top && MdNodeSpan(b, child, &span)) {
-            MdNode* first = before ? before->next : parent->first;
+        if (MdNodeSpan(b, child, &span)) {
             for (MdNode* c = first; c; c = c->next) {
                 c->blockStart = span.start;
             }
@@ -4206,6 +4253,24 @@ static El* AlignRow(El* row, uint8_t align) {
     return row;
 }
 
+static uint8_t InheritedBlockAlign(const MdNode* node) {
+    for (const MdNode* n = node; n; n = n->parent) {
+        if (n->kind == MdKind::Cell) break;
+        if (n->align != MdAlignDefault) return n->align;
+    }
+    return MdAlignDefault;
+}
+
+static void AlignBlockText(El* text, uint8_t align) {
+    if (align == MdAlignCenter) {
+        text->W(kFill)->TextCenter();
+    } else if (align == MdAlignRight) {
+        text->W(kFill)->TextRight();
+    } else if (align == MdAlignLeft) {
+        text->TextLeft();
+    }
+}
+
 // The frame-local editor_host sink. UI layout runs on the main thread.
 // A scope owns the leaves reported while it is the innermost one. Nested
 // Begin/End pairs restore the outer scope. There is no panic path: this
@@ -5398,6 +5463,7 @@ static void ShapeInlineObjectRows(PaintCtx*, El* row, void*) {
 
 El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                      uint8_t align) {
+    uint8_t blockAlign = InheritedBlockAlign(n);
     // An editor leaf is laid out even when empty, so the editor gets a
     // line box for the caret. A plain empty paragraph stays empty.
     if (!n->runFirst) {
@@ -5505,6 +5571,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         int reveal = 0;
         if (RevealIn(n, &reveal)) RevealMark(t, 0, reveal);
         if (align == MdAlignCenter || align == MdAlignRight) t->MaxWFrac(1.f);
+        AlignBlockText(t, blockAlign);
         return t->ReportLineSpan(FontLen(cx, font * kLineHeight));
     }
     // The common case is one unmarked stretch of source. Keeping it as a
@@ -5533,6 +5600,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         if (align == MdAlignCenter || align == MdAlignRight) {
             t->MaxWFrac(1.f);
         }
+        AlignBlockText(t, blockAlign);
         t->ReportLineSpan(FontLen(cx, font * kLineHeight));
         EditorHostWatch(a, t, n);
         int nRanges = 0;
@@ -5552,6 +5620,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     // and contributes its glyphs when an ancestor measures intrinsic width.
     El* col = Div(a)->FlexCol();
     col->selectionParagraph = selectable;
+    if (blockAlign != MdAlignDefault) align = blockAlign;
     El* row = AlignRow(Div(a)->FlexRow()->FlexWrap(), align);
     HostFlow* hostFlow = nullptr;
     if (n->hasEditorKey && EditorHostOn()) {
@@ -8075,7 +8144,7 @@ static bool TextViewParseAppend(const TextViewState* s, uint64_t fingerprint,
     const TextViewParse* p = s->parsed;
     bool html = s->format == TextViewFormat::Html;
     if (!p || p->fingerprint != fingerprint || p->html != html ||
-        p->format != s->format ||
+        p->format != s->format || (p->doc && p->doc->needsBlockAlignContext) ||
         s->fullUpdateRevision > s->committedRevision || s->baselinePending ||
         len(s->text) <= len(p->source) || !StrStartsWith(s->text, p->source)) {
         *from = 0;
@@ -8125,6 +8194,7 @@ static void TextViewCommit(TextViewState* s, App* app, Arena* arena,
             p->doc->last = c;
             c = next;
         }
+        p->doc->needsBlockAlignContext = doc && doc->needsBlockAlignContext;
         VecAppend(p->arenas, arena);
         // The runs last painted point into the old source: retire it.
         TextViewParse* old = new TextViewParse();
