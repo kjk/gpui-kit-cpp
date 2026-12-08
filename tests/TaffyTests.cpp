@@ -1000,6 +1000,106 @@ static taffy::LayoutOutput BaselineMeasure(const taffy::LayoutInput& inputs,
         c->size, RectF::Zero(), taffy::BaselinesFromFirst(c->baselineY));
 }
 
+// The upstream Ahem fixtures use a 10px glyph whose baseline is at 8px.
+static LayoutOutput AhemGlyphMeasure(const LayoutInput& inputs,
+                                     TaffyNodeId node, void* context,
+                                     const taffy::Style* style, void* user) {
+    auto out = SizeMeasureFunction(inputs, node, context, style, user);
+    if (context) {
+        float padding = style->padding.ResolveOrZero(inputs.parentSize.w, {})
+                            .top;
+        float border = style->border.ResolveOrZero(inputs.parentSize.w, {}).top;
+        out.baselines = BaselinesFromFirst(Some(padding + border + 8.0f));
+    }
+    return out;
+}
+
+// Taffy 1009534e, reversed flex stretch-overflow fixtures.
+static void TestFlexStretchOverflowKeepsReversedStart() {
+    TestSuite("taffy flex stretch keeps the reversed start on overflow");
+    Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            taffy::Style outer;
+            outer.position = taffy::Position::Absolute;
+            outer.size = SizeDim::FromLengths(40, 40);
+            outer.direction = direction;
+            outer.boxSizing = box;
+
+            for (bool marginAtTop : {false, true}) {
+                TaffyTree tree;
+                tree.Init();
+                auto parentStyle = outer;
+                parentStyle.flexWrap = FlexWrap::WrapReverse;
+                parentStyle
+                    .alignItems = AlignItems{AlignItemsKeyword::Baseline};
+                taffy::Style text;
+                text.direction = direction;
+                text.boxSizing = box;
+                text.flexGrow = 1;
+                text.size.height = Dimension::Length(22);
+                auto margin = LengthPercentageAuto::Length(25);
+                if (marginAtTop)
+                    text.margin.top = margin;
+                else
+                    text.margin.bottom = margin;
+                SizeF glyph = {10, 10};
+                auto child = tree.NewLeafWithContext(text, &glyph);
+                auto parent = tree.NewWithChildren(parentStyle, &child, 1);
+                tree.ComputeLayoutWithMeasure(parent, SizeAvail::MaxContent(),
+                                              AhemGlyphMeasure, nullptr);
+                AssertBox(tree.GetLayout(parent), 0, 0, 40, 40);
+                AssertBox(tree.GetLayout(child), 0, marginAtTop ? 18.0f : -7.0f,
+                          40, 22);
+                tree.Free();
+            }
+            {
+                TaffyTree tree;
+                tree.Init();
+                auto parentStyle = outer;
+                parentStyle.flexDirection = FlexDirection::RowReverse;
+                parentStyle.justifyContent =
+                    AlignContent{AlignContentKeyword::Stretch};
+                taffy::Style item;
+                item.direction = direction;
+                item.boxSizing = box;
+                item.flexShrink = 0;
+                item.size = SizeDim::FromLengths(47, 20);
+                auto child = tree.NewLeaf(item);
+                auto parent = tree.NewWithChildren(parentStyle, &child, 1);
+                tree.ComputeLayout(parent, SizeAvail::MaxContent());
+                AssertBox(tree.GetLayout(parent), 0, 0, 40, 40);
+                AssertBox(tree.GetLayout(child),
+                          direction == Direction::Rtl ? 0.0f : -7.0f, 0, 47,
+                          20);
+                tree.Free();
+            }
+            {
+                TaffyTree tree;
+                tree.Init();
+                auto parentStyle = outer;
+                parentStyle.flexWrap = FlexWrap::WrapReverse;
+                parentStyle
+                    .alignContent = AlignContent{AlignContentKeyword::Stretch};
+                taffy::Style item;
+                item.direction = direction;
+                item.boxSizing = box;
+                item.flexShrink = 0;
+                item.size = SizeDim::FromLengths(40, 30);
+                TaffyNodeId children[] = {tree.NewLeaf(item),
+                                          tree.NewLeaf(item)};
+                auto parent = tree.NewWithChildren(parentStyle, children, 2);
+                tree.ComputeLayout(parent, SizeAvail::MaxContent());
+                AssertBox(tree.GetLayout(parent), 0, 0, 40, 40);
+                AssertBox(tree.GetLayout(children[0]), 0, 10, 40, 30);
+                AssertBox(tree.GetLayout(children[1]), 0, -20, 40, 30);
+                tree.Free();
+            }
+        }
+    }
+}
+
 static void TestTaffyTreeBasics() {
     TestSuite("taffy::tree::taffy_tree (nodes)");
 
@@ -10850,6 +10950,7 @@ void TestTaffy() {
     TestResolveOrZeroDimension();
     TestResolveOrZeroRect();
     TestAlignment();
+    TestFlexStretchOverflowKeepsReversedStart();
     TestAlignItemsNormal();
     TestBlockAlignContentNestedFloat();
     TestFlexDirection();

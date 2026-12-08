@@ -413,13 +413,14 @@ AlignContentKeyword ApplyAlignmentFallback(float freeSpace, int numItems,
             : alignmentMode.keyword;
     bool isSafe = alignmentMode.safety == AlignmentSafety::Safe;
 
-    // 1. With a single item, or when the items overflow, the distributed
-    //    keywords fall back to a positional one and gain implicit `safe`
-    //    semantics so step 2 can flip them to Start.
+    // 1. Distributed alignment falls back to a positional keyword. The
+    //    space-* keywords gain safe semantics. Stretch keeps its safety.
     //    https://www.w3.org/TR/css-align-3/#distribution-values
     if (numItems <= 1 || freeSpace <= 0.0f) {
         switch (keyword) {
             case AlignContentKeyword::Stretch:
+                keyword = AlignContentKeyword::FlexStart;
+                break;
             case AlignContentKeyword::SpaceBetween:
                 keyword = AlignContentKeyword::FlexStart;
                 isSafe = true;
