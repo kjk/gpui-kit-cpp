@@ -69,6 +69,8 @@ enum class DiffEventKind : uint8_t {
     FileExpanded,
     FileCollapsed,
     ConflictResolved,
+    // The body's vertical wheel handler moved the viewport.
+    Scrolled,
 };
 
 struct DiffEvent {
@@ -674,6 +676,9 @@ struct DiffState {
     // folded. A line beyond the context the patch was made with is not
     // there to scroll to.
     bool HasLine(DiffLinePosition position) const;
+    // First visible source line on this side, or the last one above the
+    // viewport. The returned position borrows its path from this state.
+    bool TopVisibleLine(DiffSide side, DiffLinePosition* out) const;
     void ScrollToLine(DiffLinePosition position, Ctx* cx);
     void ScrollToFile(Str path, Ctx* cx);
     void NextChange(Ctx* cx);

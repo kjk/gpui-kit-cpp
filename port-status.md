@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `734804178e0552a73e7cde860ec0b619b9e38a24` (2026-12-05,
-dialog: Return focus to a dialog or sheet when its focused control is removed (#4352)).
-When focused content disappears from a managed dialog or sheet, focus moves to its nearest rendered ancestor or the live modal. Deferred close preserves a trigger that still renders.
+Processed through `29bfed6c2a7c558e43ccadb5d3bbdfe62e44136a` (2026-12-05,
+diff: Let owners observe the viewport and the wheel scrolls (#4365)).
+Diff reports the top visible line for a requested side and emits a Scrolled event when the vertical wheel path moves the viewport.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

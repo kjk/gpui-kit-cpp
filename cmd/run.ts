@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "734804178e0552a73e7cde860ec0b619b9e38a24",
+  sha: "29bfed6c2a7c558e43ccadb5d3bbdfe62e44136a",
   date: "2026-12-05",
-  subject: "dialog: Return focus to a dialog or sheet when its focused control is removed (#4352)",
+  subject: "diff: Let owners observe the viewport and the wheel scrolls (#4365)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

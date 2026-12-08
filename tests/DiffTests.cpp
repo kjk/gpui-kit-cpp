@@ -1434,6 +1434,68 @@ static void TheWheelScrollsPastTheRowsRenderedSoFar() {
     TestAppFree(app);
 }
 
+// diff/scroll_tests.rs the_top_visible_line_skips_the_rows_without_the_side.
+static void TopVisibleLineSkipsRowsWithoutItsSide() {
+    DiffLinePosition position;
+    DiffState unlaid;
+    utassert(!unlaid.TopVisibleLine(DiffSide::Original, &position));
+
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    OpenLongDiff(&app, &win, &state);
+    Str path = StrL("long.txt");
+    utassert(state->TopVisibleLine(DiffSide::Original, &position));
+    utassert(StrEq(position.path, path) && position.line == 1 &&
+             position.side == DiffSide::Original);
+    utassert(!state->TopVisibleLine(DiffSide::Modified, &position));
+
+    state->ScrollToLine(DiffLinePosition::New(path, DiffSide::Modified, 150),
+                        nullptr);
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    utassert(state->TopVisibleLine(DiffSide::Modified, &position));
+    utassert(StrEq(position.path, path) && position.line >= 146 &&
+             position.line <= 150 && position.side == DiffSide::Modified);
+    utassert(state->TopVisibleLine(DiffSide::Original, &position));
+    utassert(StrEq(position.path, path) && position.line == 300 &&
+             position.side == DiffSide::Original);
+    TestAppFree(app);
+}
+
+struct DiffWheelObserver {
+    Entity<DiffState> diff;
+    int scrolls = 0;
+    size_t top = 0;
+
+    static void OnEvent(DiffWheelObserver* self, Ctx* cx, const DiffEvent* ev) {
+        if (ev->kind != DiffEventKind::Scrolled) return;
+        self->scrolls++;
+        const DiffState* state = self->diff.Get(cx);
+        DiffLinePosition position;
+        if (state && state->TopVisibleLine(DiffSide::Original, &position)) {
+            self->top = position.line;
+        }
+    }
+};
+
+// diff/scroll_tests.rs a_wheel_scroll_emits_scrolled.
+static void AWheelScrollEmitsScrolled() {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    OpenLongDiff(&app, &win, &state);
+    auto entity = EntityNewState<DiffWheelObserver>(app);
+    auto* observer = entity.Get(app);
+    observer->diff = state->self;
+    SubscribeTo(app, state->self, entity, &DiffWheelObserver::OnEvent);
+    for (int i = 0; i < 50; i++) {
+        TestSimulateScrollWheel(win, {100, 120}, {0, -40});
+        TestDraw(win);
+    }
+    utassert(observer->scrolls == 50 && observer->top > 40);
+    TestAppFree(app);
+}
+
 // diff/scroll_tests.rs pinned_file_follows_the_viewport_top.
 static void PinnedFileFollowsTheViewportTop() {
     DiffState state;
@@ -3442,6 +3504,8 @@ void TestDiff() {
     ModeSwitchKeepsTheViewportAfterASelectionReveal();
     SplitRatioSizesTheRenderedColumns();
     TheWheelScrollsPastTheRowsRenderedSoFar();
+    TopVisibleLineSkipsRowsWithoutItsSide();
+    AWheelScrollEmitsScrolled();
     PinnedFileFollowsTheViewportTop();
     ARevealedLineLandsBelowThePinnedHeader();
     CollapsingTheScrolledFileShowsItsHeader();

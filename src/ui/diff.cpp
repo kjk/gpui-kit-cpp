@@ -3466,6 +3466,51 @@ static const float* DiffRowHeights(const DiffState* state) {
                                                       : nullptr;
 }
 
+static bool DiffRowPosition(const DiffState* state, int index, DiffSide side,
+                            DiffLinePosition* out) {
+    const DiffRow& row = state->rows[index];
+    int line = side == DiffSide::Original ? row.original : row.modified;
+    if (row.kind != DiffRowKind::Code || line < 0 || row.file < 0 ||
+        row.file >= len(state->files)) {
+        return false;
+    }
+    const DiffFile* file = state->files[row.file];
+    *out =
+        DiffLinePosition::New(file->Path(), side, file->LineNumber(side, line));
+    return true;
+}
+
+bool DiffState::TopVisibleLine(DiffSide side, DiffLinePosition* out) const {
+    int count = len(rows);
+    if (!out || count == 0 || listScroll.viewport <= 0) return false;
+
+    const float* sizes = DiffRowHeights(this);
+    constexpr float rowHeight = 24.f;
+    int first = 0;
+    float y = 0;
+    if (sizes) {
+        // Zero-height rows are intentional when file headers are hidden.
+        // Advance through them and stop at the first positive visible row.
+        while (first < count && y + sizes[first] <= listScroll.offset) {
+            y += sizes[first++];
+        }
+        y -= listScroll.offset;
+    } else {
+        double row = (double)listScroll.offset / rowHeight;
+        first = row >= count ? count : (int)row;
+        y = VirtualListUniformAlong(first, rowHeight, listScroll.offset);
+    }
+    for (int ix = first; ix < count && y < listScroll.viewport; ix++) {
+        float height = sizes ? sizes[ix] : rowHeight;
+        if (height > 0 && DiffRowPosition(this, ix, side, out)) return true;
+        y += height;
+    }
+    for (int ix = first - 1; ix >= 0; ix--) {
+        if (DiffRowPosition(this, ix, side, out)) return true;
+    }
+    return false;
+}
+
 int DiffPinnedFile(const DiffState* state, int top, float into) {
     if (!state || top < 0 || top >= len(state->rows)) return -1;
     int file = state->rows[top].file;
@@ -5800,6 +5845,12 @@ static void OnDiffHorizontalScroll(DiffState* state, Ctx* cx,
     Notify(cx);
 }
 
+static void OnDiffWheelScroll(DiffState* state, Ctx* cx, const ScrollEvent*) {
+    DiffEvent event;
+    event.kind = DiffEventKind::Scrolled;
+    EntityEmit(cx->app, cx->win, state->self, &event);
+}
+
 struct DiffPinnedHeader {
     const Diff* diff;
     EntityId owner;
@@ -5908,6 +5959,7 @@ El* Diff::IntoEl() {
     El* rows = list->IntoEl();
     El* body = ScrollBounce::New(cx, StrL("diff-bounce"),
                                  VirtualListScrollbar(&st->listScroll), rows)
+                   ->OnScroll(ListenTo(state, &OnDiffWheelScroll))
                    ->IntoEl()
                    ->Flex1()
                    ->MinH(0)
