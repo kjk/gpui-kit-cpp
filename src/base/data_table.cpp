@@ -91,6 +91,7 @@ static void TableEmit(TableState* s, Ctx* cx, TableEventKind kind, int row,
 void TableEnsureCols(TableState* s, int n) {
     while (len(s->colWidth) < n) {
         VecAppend(s->colWidth, 0.f);
+        s->colOriginsDirty = true;
     }
     while (len(s->colMinWidths) < n) {
         VecAppend(s->colMinWidths, s->colMinWidth);
@@ -125,6 +126,7 @@ void TableSeedColWidth(TableState* s, int col, float declared) {
     TableEnsureCols(s, col + 1);
     if (s->colWidth[col] <= 0) {
         s->colWidth[col] = declared;
+        s->colOriginsDirty = true;
     }
 }
 
@@ -178,6 +180,7 @@ bool TableResizeCol(TableState* s, Ctx* cx, int col, float width) {
         return false;
     }
     s->colWidth[col] = width;
+    s->colOriginsDirty = true;
     Notify(cx);
     return true;
 }
@@ -726,6 +729,7 @@ void TableSeedColOrder(TableState* s, int colCount) {
         s->colOrder[i] = i;
     }
     s->colOrderSeeded = true;
+    s->colOriginsDirty = true;
 }
 
 int TableColAt(const TableState* s, int display) {
@@ -766,6 +770,7 @@ bool TableMoveColumn(TableState* s, int from, int to) {
         s->colOrder[i] = s->colOrder[i - 1];
     }
     s->colOrder[at] = col;
+    s->colOriginsDirty = true;
     return true;
 }
 
@@ -881,41 +886,52 @@ bool TableVisibleColsChanged(TableState* s, int first, int end, int items) {
                               &s->visibleRange.colEnd, first, end, items);
 }
 
+static void PrepareTableColOrigins(const TableState* s) {
+    if (!s->colOriginsDirty && len(s->colOrigins) == s->colCount + 1) return;
+    VecClear(s->colOrigins);
+    VecReserve(s->colOrigins, s->colCount + 1);
+    float x = 0;
+    VecAppend(s->colOrigins, x);
+    for (int d = 0; d < s->colCount; d++) {
+        x += TableColWidth(s, TableColAt(s, d), 0);
+        VecAppend(s->colOrigins, x);
+    }
+    s->colOriginsDirty = false;
+}
+
+float TableColOrigin(const TableState* s, int display) {
+    PrepareTableColOrigins(s);
+    return s->colOrigins[ClampI(display, 0, s->colCount)];
+}
+
+// First scrollable column ending strictly past the edge. The two edges use
+// the same partition point as Rust's visible_scrollable_col_range.
+static int FirstColEndingAfter(const float* origins, int first, int end,
+                               float edge) {
+    while (first < end) {
+        int mid = first + (end - first) / 2;
+        if (origins[mid + 1] <= edge) {
+            first = mid + 1;
+        } else {
+            end = mid;
+        }
+    }
+    return first;
+}
+
 void TableVisibleCols(const TableState* s, int* first, int* end) {
-    int nFixed = 0, nEnd = 0;
-    ScrollableSpan(s, &nFixed, &nEnd);
-    // The pinned columns never move, so the sideways virtual list is built
-    // over the ones between them and counts from zero — state.rs hands it
-    // `col_groups.get(scrollable_cols)`, and the range it reports back is an
-    // index into that shorter run, not into the table's columns.
-    int nScroll = nEnd - nFixed;
-    // A pane that has not been laid out yet has no width, and answers an
-    // empty range rather than every column.
-    float w = s->bodyBounds.w;
-    if (w <= 0 || nScroll <= 0) {
-        *first = 0;
-        *end = 0;
+    int begin = 0, limit = 0;
+    ScrollableSpan(s, &begin, &limit);
+    if (s->bodyBounds.w <= 0 || begin == limit) {
+        *first = *end = 0;
         return;
     }
-    float lo = s->scrollX, hi = s->scrollX + w;
-    float x = 0;
-    int lead = -1, last = nScroll;
-    for (int i = 0; i < nScroll; i++) {
-        int c = TableColAt(s, nFixed + i);
-        float cw = c < len(s->colWidth) ? s->colWidth[c] : 0;
-        x += cw;
-        if (lead < 0 && x > lo) {
-            lead = i;
-        }
-        if (x > hi) {
-            // virtual_list.rs stops at the first item past the right edge and
-            // then takes one more, so the column sliding in is already built.
-            last = i + 2;
-            break;
-        }
-    }
-    *first = lead < 0 ? 0 : lead;
-    *end = last < nScroll ? last : nScroll;
+    float left = TableColOrigin(s, begin) + s->scrollX;
+    *first = FirstColEndingAfter(s->colOrigins.els, begin, limit, left) - begin;
+    int past = FirstColEndingAfter(s->colOrigins.els, begin, limit,
+                                   left + s->bodyBounds.w);
+    // Include the partly visible column and one trailing column of overdraw.
+    *end = past + std::min(limit - past, 2) - begin;
 }
 
 int TableExtraRowsNeeded(float totalH, float actualH, float rowH) {
@@ -942,40 +958,28 @@ void TableScrollToRow(TableState* s, int row, ScrollStrategy strategy) {
 }
 
 void TableScrollToCol(TableState* s, int col, ScrollStrategy strategy) {
+    if (col < 0) return;
     int d = TableDisplayOfCol(s, col);
-    if (d < 0) {
-        return;
-    }
     int first = 0, end = 0;
     ScrollableSpan(s, &first, &end);
-    // A right-fixed column is always in view.
-    if (d >= end) {
+    // A caller can request a logical column before either the delegate's
+    // columns or the horizontal viewport have been laid out.
+    if (s->bodyBounds.w <= 0 && (s->colCount == 0 || (d >= 0 && d < end))) {
+        s->pendingScrollCol = col;
+        s->pendingScrollStrategy = strategy;
         return;
     }
-    float viewport = s->bodyBounds.w;
-    if (viewport <= 0) {
-        return;
-    }
-    // saturating_sub: a left-pinned column is already on screen, and asking
-    // for one asks for the start of what moves.
-    d -= first;
-    if (d < 0) {
-        d = 0;
-    }
-    int n = end - first;
-    if (n <= 0) {
-        return;
-    }
-    // The widths of the columns that move, in the order they are shown in —
-    // which the display order is and the caller's array is not.
-    Vec<float> w;
-    for (int i = first; i < end; i++) {
-        int c = TableColAt(s, i);
-        VecAppend(w, c < len(s->colWidth) ? s->colWidth[c] : 0);
-    }
+    s->pendingScrollCol = -1;
+    if (d < 0 || d >= end || first == end) return;
+    // Right-fixed columns are already visible. For a left-fixed column,
+    // request the start of the scrollable range, as Rust's saturating_sub.
+    d = std::max(first, d);
+    float base = TableColOrigin(s, first);
+    float left = TableColOrigin(s, d);
+    float width = TableColOrigin(s, d + 1) - left;
     s->scrollX =
-        VirtualListScrollToItem(w.els, n, d, s->scrollX, viewport, strategy);
-    VecReset(w);
+        VirtualListScrollTo(left - base, width, s->scrollX, s->bodyBounds.w,
+                            TableColOrigin(s, end) - base, strategy);
 }
 
 void TableRefreshCols(TableState* s) {
@@ -985,6 +989,7 @@ void TableRefreshCols(TableState* s) {
         s->colWidth[i] = 0;
     }
     s->colOrderSeeded = false;
+    s->colOriginsDirty = true;
     s->resizingCol = -1;
     s->draggingCol = -1;
     s->dropGap = -1;

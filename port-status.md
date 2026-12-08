@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b54a683a81221769fc4279a478417a5171f523e7` (2026-11-30,
-menu: truncate overflowing PopupMenuItem labels with ellipsis (#4231)).
-PopupMenuItem keeps single-line labels within the row budget and uses the existing text ellipsis while retaining the icon, shortcut and full accessible name. Windows release passed 587,097 checks, release Story built and Menu story parity matched.
+Processed through `0b260c78f1263a795de5b5e0fa64a17579113206` (2026-11-30,
+table: Compute visible columns once per frame instead of nesting a VirtualList in every row (#4204)).
+Data Table body rows share one visible-column range with cached column origins, retain fixed panes and extent, and preserve logical column IDs during scroll and reorder. Windows release passed 587,261 checks. In paired 120-frame runs the median improved from 4.56–5.18 ms to 1.82–1.89 ms, with identical pixels below the title bar at both capture positions.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

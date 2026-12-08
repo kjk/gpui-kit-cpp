@@ -162,6 +162,9 @@ struct TableState {
     // the table's own from then on. A zero is a column that has not been
     // seeded yet.
     Vec<float> colWidth;
+    // Prefix sums in display order, with an extra end boundary.
+    mutable Vec<float> colOrigins;
+    mutable bool colOriginsDirty = true;
     // Column::min_width / max_width, one pair per logical column. The scalar
     // pair remains the fallback for unseeded/base-only tables.
     Vec<float> colMinWidths;
@@ -234,11 +237,11 @@ struct TableState {
     // Rust keeps the flag on the state rather than the column so one toggle
     // releases all of them at once.
     bool colFixed = true;
-    // Where the scrolling pane was last painted, which is the width a column
-    // is on-screen or not against. It is a frame behind, the way any bounds
-    // read at build time is; the range-of-one rule below covers the first
-    // frame, where it is still zero.
+    // The laid-out scrolling viewport, shared by the header and body.
     Bounds bodyBounds = {};
+    float scrollTrailingWidth = 0;
+    int pendingScrollCol = -1;
+    ScrollStrategy pendingScrollStrategy = ScrollStrategy::Top;
     // visible_range: what was last built, and what the delegate was last
     // told about.
     TableVisibleRange visibleRange = {};
@@ -259,6 +262,7 @@ struct TableState {
 
     ~TableState() {
         VecReset(colWidth);
+        VecReset(colOrigins);
         VecReset(colMinWidths);
         VecReset(colMaxWidths);
         VecReset(colOrder);
@@ -368,10 +372,11 @@ inline int TableCellCol(uint64_t packed) {
 // `0..0` with no items is a real report.
 bool TableVisibleRowsChanged(TableState* s, int first, int end, int items);
 bool TableVisibleColsChanged(TableState* s, int first, int end, int items);
-// The columns whose slot overlaps the scrolling pane, in display positions.
-// Rust culls the ones outside it; this tree builds them all, so this answers
-// the same question without being what decides anything.
+// The column window shared by every body row, relative to the scrolling pane.
+// The end includes one trailing column of overdraw when available.
 void TableVisibleCols(const TableState* s, int* first, int* end);
+// Display-order origin of a column or the end of the last column.
+float TableColOrigin(const TableState* s, int display);
 
 // calculate_extra_rows_needed: how many empty rows a striped table adds under
 // its last one so the stripes run to the bottom of the body — the whole rows

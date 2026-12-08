@@ -589,6 +589,40 @@ static void TheVisibleColumnsAreTheOnesUnderTheOffset() {
     utassert(first == 0 && end == 4);
 }
 
+// table/state.rs:
+// visible_scrollable_col_range_handles_empty_single_scrolled_and_zero_viewport.
+static void VisibleScrollableColumnRangeEdges() {
+    TableState s;
+    int first = -1, end = -1;
+    auto expect = [&](float offset, float viewport, int lo, int hi) {
+        s.scrollX = offset;
+        s.bodyBounds.w = viewport;
+        TableVisibleCols(&s, &first, &end);
+        utassert(first == lo && end == hi);
+    };
+    expect(0, 400, 0, 0);
+    s.colCount = 1;
+    TableSeedColWidth(&s, 0, 180);
+    expect(0, 640, 0, 1);
+    s.colCount = 2;
+    s.fixedCols = 1;
+    TableSeedColWidth(&s, 1, 180);
+    expect(0, 460, 0, 1);
+
+    TableRefreshCols(&s);
+    s.colCount = 10;
+    s.fixedCols = 0;
+    for (int c = 0; c < s.colCount; c++) TableSeedColWidth(&s, c, 100);
+    expect(0, 0, 0, 0);
+    expect(0, -20, 0, 0);
+    expect(0, 300, 0, 5);
+    s.fixedCols = 1;
+    s.rightCols = 1;
+    expect(250, 300, 2, 7);
+    expect(500, 300, 5, 8);
+    expect(810, 300, 8, 8);
+}
+
 // scroll_to_col, which is what set_selected_col and set_selected_cell go
 // through. The offset is over the columns that move, so a pinned one asks
 // for the start of them and nothing else.
@@ -628,7 +662,7 @@ static void ScrollingToAColumnBringsItIn() {
     s.bodyBounds.w = 0;
     s.scrollX = 42;
     TableScrollToCol(&s, 5, ScrollStrategy::Top);
-    utassert(s.scrollX == 42);
+    utassert(s.pendingScrollCol == 5 && s.scrollX == 42);
 
     // Eight columns, one pinned to each side. The last is always in view,
     // so scrolling to it keeps the offset. The one before it is the last
@@ -2303,6 +2337,9 @@ static void TheFirstRightFixedColumnHasNoLeadingHandle() {
 // those six.
 struct RightPinView {
     Entity<TableState> table = {};
+    int columns = 8;
+    float colWidth = 180;
+    bool pins = true;
     int ends[8] = {};
     int nends = 0;
 
@@ -2314,15 +2351,19 @@ struct RightPinView {
     }
     static El* Cell(Ctx* cx, void*, int, int) { return Div(cx->a); }
     static El* Render(RightPinView* self, Ctx* cx) {
-        component::TableColumn cols[8];
-        for (int i = 0; i < 8; i++) {
+        component::TableColumn cols[10];
+        for (int i = 0; i < self->columns; i++) {
             Str name = StrDup(cx->a, fmt("Column %d", i));
-            cols[i] = component::TableColumn::New(name, name).Width(180);
+            cols[i] = component::TableColumn::New(name, name)
+                          .Width(self->colWidth);
         }
-        cols[0] = cols[0].FixedLeft();
-        cols[7] = cols[7].FixedRight();
+        if (self->pins) {
+            cols[0] = cols[0].FixedLeft();
+            int last = self->columns - 1;
+            cols[last] = cols[last].FixedRight();
+        }
         return component::DataTable::New(cx, StrL("t"), self->table)
-            ->Columns(cols, 8)
+            ->Columns(cols, self->columns)
             ->Rows(3, self, Cell)
             ->OnVisibleCols(OnCols)
             ->IntoEl();
@@ -2389,16 +2430,13 @@ static void RightFixedColumnsStayPutWhileScrolling() {
     utassert(table->scrollX > 0);
     uint32_t leftPathNow = 0;
     uint32_t rightPathNow = 0;
-    uint32_t scrollPathNow = 0;
     Bounds scrollNow = {};
     utassert(FindCol(win, AccessibilityRole::Cell, 0, &leftNow, &leftPathNow));
     utassert(
         FindCol(win, AccessibilityRole::Cell, 7, &rightNow, &rightPathNow));
-    utassert(
-        FindCol(win, AccessibilityRole::Cell, 1, &scrollNow, &scrollPathNow));
-    utassert(leftPathNow == leftPath && rightPathNow == rightPath &&
-             scrollPathNow == scrollPath);
-    utassert(scrollNow.x < scroll.x);
+    utassert(!FindCol(win, AccessibilityRole::Cell, 1, &scrollNow));
+    utassert(FindCol(win, AccessibilityRole::Cell, 6, &scrollNow));
+    utassert(leftPathNow == leftPath && rightPathNow == rightPath);
     utassert(FindCol(win, AccessibilityRole::ColumnHeader, 7, &headNow));
     utassert(SameBounds(leftNow, left));
     utassert(SameBounds(rightNow, right));
@@ -2408,6 +2446,122 @@ static void RightFixedColumnsStayPutWhileScrolling() {
         utassert(self->ends[i] <= 6);
     }
     utassert(self->ends[self->nends - 1] == 6);
+    TableScrollToCol(table, 1, ScrollStrategy::Top);
+    TestDraw(win);
+    uint32_t scrollPathNow = 0;
+    utassert(
+        FindCol(win, AccessibilityRole::Cell, 1, &scrollNow, &scrollPathNow));
+    utassert(scrollPathNow == scrollPath);
+    TestAppFree(app);
+}
+
+static void AssertTableCellsAligned(Window* win, const int* cols, int count) {
+    for (int i = 0; i < count; i++) {
+        Bounds head = {};
+        Bounds cell = {};
+        utassert(FindCol(win, AccessibilityRole::ColumnHeader, cols[i], &head));
+        utassert(FindCol(win, AccessibilityRole::Cell, cols[i], &cell));
+        utassertnear(cell.x, head.x);
+        utassertnear(cell.w, head.w);
+    }
+}
+
+// table/state.rs: deferred_scroll_to_col_applies_on_first_layout.
+static void DeferredColumnScrollAppliesOnFirstLayout() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<RightPinView>(app);
+    RightPinView* self = view.Get(app);
+    self->columns = 10;
+    self->colWidth = 100;
+    self->pins = false;
+    self->table = EntityNewState<TableState>(app);
+    TableState* s = self->table.Get(app);
+    TableScrollToCol(s, 8, ScrollStrategy::Top);
+    utassert(s->pendingScrollCol == 8 && s->scrollX == 0);
+    Window* win = TestWindowOpen(app, view, 320, 200, 1);
+    utassert(s->pendingScrollCol == -1 && s->scrollX > 0);
+    utassert(s->visibleRange.colFirst <= 8 && s->visibleRange.colEnd > 8);
+    Bounds cell = {};
+    utassert(!FindCol(win, AccessibilityRole::Cell, 0, &cell));
+    const int cols[] = {7, 8};
+    AssertTableCellsAligned(win, cols, dimofi(cols));
+    TestAppFree(app);
+}
+
+static void DragTableHeader(Window* win, Point from, float toX, int steps) {
+    TestSimulateMouseMove(win, from);
+    TestSimulateMouseDown(win, from);
+    for (int i = 1; i <= steps; i++) {
+        float x = from.x + (toX - from.x) * (float)i / (float)steps;
+        TestSimulateMouseMove(win, {x, from.y}, true);
+    }
+    TestSimulateMouseUp(win, {toX, from.y});
+}
+
+// collections.rs: resizing_a_column_in_a_scrolled_table_follows_the_pointer.
+static void ShrinkingTheScrolledTableClampsBothPanes() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<RightPinView>(app);
+    RightPinView* self = view.Get(app);
+    self->columns = 4;
+    self->colWidth = 300;
+    self->pins = false;
+    self->table = EntityNewState<TableState>(app);
+    TableState* s = self->table.Get(app);
+    Window* win = TestWindowOpen(app, view, 640, 320, 1);
+    s->scrollX =
+        TableColOrigin(s, 4) + s->scrollTrailingWidth - s->bodyBounds.w;
+    TestDraw(win);
+    Bounds head = {};
+    utassert(FindCol(win, AccessibilityRole::ColumnHeader, 2, &head));
+    float x = head.Right() - 1;
+    DragTableHeader(win, {x, head.y + head.h * 0.5f}, x - 100, 10);
+    utassertnear(TableColWidth(s, 2, 0), 200);
+    float maxScroll =
+        TableColOrigin(s, 4) + s->scrollTrailingWidth - s->bodyBounds.w;
+    utassertnear(s->scrollX, maxScroll);
+    const int cols[] = {2, 3};
+    AssertTableCellsAligned(win, cols, dimofi(cols));
+    TestAppFree(app);
+}
+
+// collections.rs: table_aligns_body_cells_with_headers_after_reorder_and_rtl.
+static void ReorderAndRtlKeepTableCellsAligned() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<RightPinView>(app);
+    RightPinView* self = view.Get(app);
+    self->table = EntityNewState<TableState>(app);
+    TableState* s = self->table.Get(app);
+    Window* win = TestWindowOpen(app, view, 640, 320, 1);
+    Bounds head = {};
+    utassert(FindCol(win, AccessibilityRole::ColumnHeader, 1, &head));
+    float x = head.Right() - 1;
+    DragTableHeader(win, {x, head.y + head.h * 0.5f}, x - 60, 6);
+    utassertnear(TableColWidth(s, 1, 0), 120);
+    Bounds next = {};
+    utassert(FindCol(win, AccessibilityRole::ColumnHeader, 1, &head));
+    utassert(FindCol(win, AccessibilityRole::ColumnHeader, 2, &next));
+    DragTableHeader(win, {head.x + head.w * 0.5f, head.y + head.h * 0.5f},
+                    next.x + next.w * 0.5f + 20, 6);
+    utassert(TableColAt(s, 2) == 1);
+    utassertnear(TableColWidth(s, TableColAt(s, 2), 0), 120);
+    const int leading[] = {0, 1, 2, 7};
+    const int trailing[] = {0, 5, 6, 7};
+    AssertTableCellsAligned(win, leading, dimofi(leading));
+    TableScrollToCol(s, 6, ScrollStrategy::Top);
+    TestDraw(win);
+    AssertTableCellsAligned(win, trailing, dimofi(trailing));
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    TestDraw(win);
+    AssertTableCellsAligned(win, trailing, dimofi(trailing));
+    // Rust addresses the reordered slot. C++ scroll_to_col takes a logical
+    // column, which is also the key retained by its cells after reordering.
+    TableScrollToCol(s, TableColAt(s, 1), ScrollStrategy::Top);
+    TestDraw(win);
+    AssertTableCellsAligned(win, leading, dimofi(leading));
     TestAppFree(app);
 }
 
@@ -2575,6 +2729,10 @@ void TestDataTable() {
     TheDelegateHearsAboutTheRangeOnlyWhenItMoves();
     TheVisibleColumnsAreTheOnesUnderTheOffset();
     ScrollingToAColumnBringsItIn();
+    VisibleScrollableColumnRangeEdges();
+    DeferredColumnScrollAppliesOnFirstLayout();
+    ShrinkingTheScrolledTableClampsBothPanes();
+    ReorderAndRtlKeepTableCellsAligned();
     ARefreshGivesTheColumnsBackToTheCaller();
     ASecondClickOnACellTakesTheRowWhenThereIsNoRowHeader();
     KeyboardLeavesRowsAloneWhenTheyAreNotSelectable();

@@ -976,20 +976,75 @@ static El* WrapContextMenu(Ctx* cx, Str id, El* box, Entity<TableState> table,
     return trigger->IntoEl();
 }
 
-// The table's uniform_list virtualizes at prepaint from the bounds layout
-// gave it. The body here is built before layout with the height the box had
-// last frame; a box laid out at another height builds the table again, with
-// that height (UseLaidOutHeight now answers it), and takes its parts.
-static bool DataTableAt(void* data, Ctx* cx, El* box, float) {
-    auto* table = (DataTable*)data;
-    table->cx = cx;
-    El* fresh = table->IntoEl();
-    if (!fresh) {
-        return false;
+// The row and column windows are built from the last layout. When a pane
+// changes size, rebuild in the bounds this frame just laid out, like the
+// table's uniform list and table-head prepaint upstream.
+struct DataTableViewport {
+    Ctx cx;
+    DataTable* table = nullptr;
+    LaidOutHeight* height = nullptr;
+    El* scrollPane = nullptr;
+    El* trailingHead = nullptr;
+    float builtWidth = 0;
+    float builtOffset = 0;
+    int firstCol = 0;
+    int endCol = 0;
+    int scrollCols = 0;
+    bool hasBody = false;
+};
+
+static void ClampTableHorizontalScroll(TableState* s) {
+    if (!s || s->bodyBounds.w <= 0) return;
+    float start = TableColOrigin(s, s->fixedCols);
+    float end = TableColOrigin(s, s->colCount - s->rightCols);
+    float extent = end - start + s->scrollTrailingWidth;
+    s->scrollX = ClampF(s->scrollX, 0, std::max(extent - s->bodyBounds.w, 0.f));
+}
+
+static void DataTablePrepaint(PaintCtx* paint, El* box, void* user) {
+    if (LayoutInScratchPass()) return;
+    auto* layout = (DataTableViewport*)user;
+    DataTable* table = layout->table;
+    Ctx* cx = &layout->cx;
+    TableState* s = table->state.Get(cx);
+    bool columnsChanged = false;
+    if (s && layout->scrollPane) {
+        s->bodyBounds = layout->scrollPane->Bounds();
+        s->scrollTrailingWidth = layout->trailingHead->w;
+        if (s->pendingScrollCol >= 0 && s->bodyBounds.w > 0) {
+            TableScrollToCol(s, s->pendingScrollCol, s->pendingScrollStrategy);
+        }
+        ClampTableHorizontalScroll(s);
+        columnsChanged = s->bodyBounds.w != layout->builtWidth ||
+                         s->scrollX != layout->builtOffset;
     }
-    box->first = fresh->first;
-    box->last = fresh->last;
-    return true;
+    float border = std::max(box->style.border, box->style.borderT) +
+                   std::max(box->style.border, box->style.borderB);
+    float boxH = box->h - box->style.pad.top - box->style.pad.bottom - border;
+    bool rowsChanged = LaidOutHeightObserve(layout->height, boxH);
+    if (rowsChanged || columnsChanged) {
+        // The extra layout happens now, so a later viewport change can ask
+        // for its own rebuild without the one-frame observer's chase limit.
+        layout->height->chase = 0;
+        table->cx = cx;
+        El* fresh = table->BuildEl();
+        box->first = fresh->first;
+        box->last = fresh->last;
+        box->customUser = fresh->customUser;
+        IdsCollectChildren(box);
+        LayoutEl(paint, box, box->x, box->y, box->w, box->h, box->laidFont,
+                 box->style.color);
+        layout = (DataTableViewport*)box->customUser;
+    }
+    // Report the range from the final viewport once. Measurement does not
+    // publish a range, and a rebuild's scratch layout leaves it to this pass.
+    if (s && layout && layout->hasBody &&
+        TableVisibleColsChanged(s, layout->firstCol, layout->endCol,
+                                layout->scrollCols) &&
+        table->visibleColsChanged) {
+        table->visibleColsChanged(cx, table->data, s->visibleRange.colFirst,
+                                  s->visibleRange.colEnd);
+    }
 }
 
 El* DataTable::IntoEl() {
@@ -1112,6 +1167,8 @@ El* DataTable::BuildEl() {
         s->fixedCols = nFixed;
         s->rightCols = nRight;
     }
+    bool virtualCols = s && cx->win && cx->win->root.IsValid();
+    if (virtualCols) ClampTableHorizontalScroll(s);
     float scrollX = s ? s->scrollX : 0;
 
     // The element that holds keyboard focus is the table's accessibility
@@ -1158,7 +1215,15 @@ El* DataTable::BuildEl() {
         laid->inset = headsH;
     }
     float viewH = laid ? laid->built : first;
-    TrackLaidOutHeight(cx, box, laid, &DataTableAt, this);
+    DataTableViewport* layout = nullptr;
+    if (laid) {
+        layout = ArenaNew<DataTableViewport>(a);
+        layout->cx = *cx;
+        layout->table = this;
+        layout->height = laid;
+        box->prePaint = &DataTablePrepaint;
+        box->customUser = layout;
+    }
 
     // render_loading stands in for the whole table, head and all — its first
     // row is the fake head, which is why that row is painted the head colour.
@@ -1200,10 +1265,11 @@ El* DataTable::BuildEl() {
     if (nRight > 0) {
         main->Child(rightPane);
     }
-    if (s) {
-        // The clipping box, which is the width a column is on screen or not
-        // against. Read next frame, the way any laid-out box is.
-        scrollPane->BoundsOut(&s->bodyBounds);
+    if (s) scrollPane->BoundsOut(&s->bodyBounds);
+    if (virtualCols && layout) {
+        layout->scrollPane = scrollPane;
+        layout->builtWidth = s->bodyBounds.w;
+        layout->builtOffset = s->scrollX;
     }
     box->Child(main);
 
@@ -1459,7 +1525,9 @@ El* DataTable::BuildEl() {
         }
         headDest->Child(th_);
     }
-    headScroll->Child(LastEmptyColEl(cx, lastEmptyCol, data));
+    El* trailingHead = LastEmptyColEl(cx, lastEmptyCol, data);
+    headScroll->Child(trailingHead);
+    if (layout) layout->trailingHead = trailingHead;
     fixedPane->Child(headFixed);
     scrollPane->Child(headWrap);
     if (nRight > 0) {
@@ -1574,27 +1642,36 @@ El* DataTable::BuildEl() {
             bodyScroll->Child(Div(a)->W(kFill)->H(pad));
         }
     }
-    // update_visible_range_if_need. Rust hangs both off its virtual lists;
-    // here the row range is what the body was built from and the column range
-    // is worked out from the offset, since this tree builds every column.
-    if (s) {
-        if (TableVisibleRowsChanged(s, range.first, range.end, nRows) &&
-            visibleRowsChanged) {
-            visibleRowsChanged(cx, data, s->visibleRange.rowFirst,
-                               s->visibleRange.rowEnd);
-        }
-        int cFirst = 0, cEnd = 0;
-        TableVisibleCols(s, &cFirst, &cEnd);
-        int nScroll = s->colCount - s->fixedCols - s->rightCols;
-        if (nScroll < 0) {
-            nScroll = 0;
-        }
-        if (TableVisibleColsChanged(s, cFirst, cEnd, nScroll) &&
-            visibleColsChanged) {
-            visibleColsChanged(cx, data, s->visibleRange.colFirst,
-                               s->visibleRange.colEnd);
+    if (s && TableVisibleRowsChanged(s, range.first, range.end, nRows) &&
+        visibleRowsChanged) {
+        visibleRowsChanged(cx, data, s->visibleRange.rowFirst,
+                           s->visibleRange.rowEnd);
+    }
+    int scrollEnd = nColumns - nRight;
+    int nScroll = scrollEnd - nFixed;
+    int firstCol = 0;
+    int endCol = nScroll;
+    float leadingWidth = 0;
+    float trailingWidth = 0;
+    // Stateless tables and unlaid-out element trees keep their ordinary
+    // cells. A window's table builds only this range and both pinned panes.
+    if (virtualCols) {
+        TableVisibleCols(s, &firstCol, &endCol);
+        leadingWidth =
+            TableColOrigin(s, nFixed + firstCol) - TableColOrigin(s, nFixed);
+        trailingWidth =
+            TableColOrigin(s, scrollEnd) - TableColOrigin(s, nFixed + endCol);
+        if (layout) {
+            layout->firstCol = firstCol;
+            layout->endCol = endCol;
+            layout->scrollCols = nScroll;
+            layout->hasBody = true;
         }
     }
+    const VirtualRange columnRuns[] = {{0, nFixed},
+                                       {nFixed + firstCol, nFixed + endCol},
+                                       {scrollEnd, nColumns}};
+    const float skippedWidths[] = {0, leadingWidth, trailingWidth};
     bool a11yActive = WindowAccessibilityActive(cx->win);
     for (int r = range.first; r < range.end; r++) {
         bool rowSelected = s && TableSelectedRow(s) == r;
@@ -1671,99 +1748,107 @@ El* DataTable::BuildEl() {
         if (rowHeaderOn) {
             rowFixed->Child(RowHeaderCell(cx, state, r, false));
         }
-        for (int d = 0; d < nColumns; d++) {
-            int c = s ? TableColAt(s, d) : d;
-            El* cellEl = cell ? cell(cx, data, r, c) : nullptr;
-            uint64_t cellId = TableCellPack(r, c);
-            El* td = gpui::TableCell::New(cx, {}, c)
-                         ->PathClick(StrL("table-cell"), cellId)
-                         ->FlexRow()
-                         ->Shrink0()
-                         ->W(ColWidth(s, c))
-                         ->ItemsCenter();
-            TableColumnPadding(td, columns[c]);
-            // render_cell's table_cell_size: the text half of it, the Input
-            // ladder. The padding stays the table's own, above.
-            if (float font = UiTableCellFontPx(size)) {
-                td->Font(font);
+        for (int run = 0; run < dimofi(columnRuns); run++) {
+            // Preserve the full scroll extent and trailing clearance.
+            if (skippedWidths[run] > 0) {
+                rowScroll->Child(Div(a)->W(skippedWidths[run])->Shrink0());
             }
-            // render_cell applies the column's text alignment. Inherited, so
-            // a delegate that returns plain text lines up, and a cell that
-            // lays itself out (a flex row) still aligns that layout itself.
-            if (columns[c].center) {
-                td->TextCenter();
-            } else if (columns[c].right) {
-                td->TextEnd(cx->app);
-            } else if (LayoutIsRtl(cx->app)) {
-                td->TextStart(cx->app);
-            }
-            if (s && TableSelectedCol(s) == c) {
-                td->Bg(BackgroundOpacity(th.tokens.accent, 0.5f));
-            }
-            int cellRow = -1;
-            int cellCol = -1;
-            if (s && TableSelectedCell(s, &cellRow, &cellCol) && cellRow == r &&
-                cellCol == c) {
-                // The border overlays the cell and leaves its content box
-                // the same size when selection moves.
-                td->Child(Div(a)
-                              ->Absolute()
-                              ->Inset0()
-                              ->Bg(th.tokens.tableActive)
-                              ->Border(1, th.tableActiveBorder));
-            } else if (s && s->rightClickedCellRow == r &&
-                       s->rightClickedCellCol == c) {
-                td->Bg(BackgroundOpacity(th.tokens.accent, 0.5f));
-            }
-            // a11y_cell: a selectable cell is a grid cell that reports its
-            // selection. Otherwise it is a plain cell.
-            if (s && s->cellSelectable) {
-                int selRow = -1;
-                int selCol = -1;
-                bool selected = TableSelectedCell(s, &selRow, &selCol) &&
-                                selRow == r && selCol == c;
-                td->Role(AccessibilityRole::GridCell)->AriaSelected(selected);
-                // While the table has focus, the selected cell is the
-                // focused node for assistive technology.
-                if (selected && FocusHandleIsFocused(cx->win, s->focus)) {
-                    td->AriaActiveDescendant();
+            for (int d = columnRuns[run].first; d < columnRuns[run].end; d++) {
+                int c = s ? TableColAt(s, d) : d;
+                El* cellEl = cell ? cell(cx, data, r, c) : nullptr;
+                uint64_t cellId = TableCellPack(r, c);
+                El* td = gpui::TableCell::New(cx, {}, c)
+                             ->PathClick(StrL("table-cell"), cellId)
+                             ->FlexRow()
+                             ->Shrink0()
+                             ->W(ColWidth(s, c))
+                             ->ItemsCenter();
+                TableColumnPadding(td, columns[c]);
+                // render_cell's table_cell_size: the text half of it, the Input
+                // ladder. The padding stays the table's own, above.
+                if (float font = UiTableCellFontPx(size)) {
+                    td->Font(font);
                 }
-            }
-            if (a11yActive && cellLabel) {
-                Str label = cellLabel(cx, data, r, c);
-                if (label.s && len(label) > 0) {
-                    td->AriaLabel(label);
+                // render_cell applies the column's text alignment. Inherited,
+                // so a delegate that returns plain text lines up, and a cell
+                // that lays itself out (a flex row) still aligns that layout
+                // itself.
+                if (columns[c].center) {
+                    td->TextCenter();
+                } else if (columns[c].right) {
+                    td->TextEnd(cx->app);
+                } else if (LayoutIsRtl(cx->app)) {
+                    td->TextStart(cx->app);
                 }
+                if (s && TableSelectedCol(s) == c) {
+                    td->Bg(BackgroundOpacity(th.tokens.accent, 0.5f));
+                }
+                int cellRow = -1;
+                int cellCol = -1;
+                if (s && TableSelectedCell(s, &cellRow, &cellCol) &&
+                    cellRow == r && cellCol == c) {
+                    // The border overlays the cell and leaves its content box
+                    // the same size when selection moves.
+                    td->Child(Div(a)
+                                  ->Absolute()
+                                  ->Inset0()
+                                  ->Bg(th.tokens.tableActive)
+                                  ->Border(1, th.tableActiveBorder));
+                } else if (s && s->rightClickedCellRow == r &&
+                           s->rightClickedCellCol == c) {
+                    td->Bg(BackgroundOpacity(th.tokens.accent, 0.5f));
+                }
+                // a11y_cell: a selectable cell is a grid cell that reports its
+                // selection. Otherwise it is a plain cell.
+                if (s && s->cellSelectable) {
+                    int selRow = -1;
+                    int selCol = -1;
+                    bool selected = TableSelectedCell(s, &selRow, &selCol) &&
+                                    selRow == r && selCol == c;
+                    td->Role(AccessibilityRole::GridCell)
+                        ->AriaSelected(selected);
+                    // While the table has focus, the selected cell is the
+                    // focused node for assistive technology.
+                    if (selected && FocusHandleIsFocused(cx->win, s->focus)) {
+                        td->AriaActiveDescendant();
+                    }
+                }
+                if (a11yActive && cellLabel) {
+                    Str label = cellLabel(cx, data, r, c);
+                    if (label.s && len(label) > 0) {
+                        td->AriaLabel(label);
+                    }
+                }
+                // A cell takes the click when the table is cell-selectable,
+                // which is what `SelectCell` and `DoubleClickedCell` come from.
+                if (s && s->cellSelectable) {
+                    td->OnClick(ListenerArg(cellClick, (int64_t)cellId));
+                    td->OnMouseDown(ListenerArg(cellDown, (int64_t)cellId));
+                }
+                if (cellEl) {
+                    // render_td clips what it holds to the column. Dragging an
+                    // edge in makes a column narrower than its text, and
+                    // without this the text would spill over the next column.
+                    float padding = columns[c].hasPaddings
+                                        ? columns[c].paddings.left +
+                                              columns[c].paddings.right
+                                        : 16.f;
+                    float inner = ColWidth(s, c) - padding;
+                    // The cell is a flex row so its content stays vertically
+                    // centered. The delegate's element fills that row, which is
+                    // the width a block cell would have given it, and the text
+                    // alignment above then sits inside that box.
+                    cellEl->Flex1()->MaxW(inner > 1 ? inner : 1)->Truncate();
+                    td->Child(cellEl);
+                }
+                El* rowDest = rowScroll;
+                if (d < nFixed) {
+                    rowDest = rowFixed;
+                } else if (rowRight && d >= nColumns - nRight) {
+                    rowDest = rowRight;
+                }
+                rowDest->Child(td);
             }
-            // A cell takes the click when the table is cell-selectable, which
-            // is what `SelectCell` and `DoubleClickedCell` come from.
-            if (s && s->cellSelectable) {
-                td->OnClick(ListenerArg(cellClick, (int64_t)cellId));
-                td->OnMouseDown(ListenerArg(cellDown, (int64_t)cellId));
-            }
-            if (cellEl) {
-                // render_td clips what it holds to the column. Dragging an
-                // edge in makes a column narrower than its text, and without
-                // this the text would spill over the next column.
-                float padding =
-                    columns[c].hasPaddings
-                        ? columns[c].paddings.left + columns[c].paddings.right
-                        : 16.f;
-                float inner = ColWidth(s, c) - padding;
-                // The cell is a flex row so its content stays vertically
-                // centered. The delegate's element fills that row, which is
-                // the width a block cell would have given it, and the text
-                // alignment above then sits inside that box.
-                cellEl->Flex1()->MaxW(inner > 1 ? inner : 1)->Truncate();
-                td->Child(cellEl);
-            }
-            El* rowDest = rowScroll;
-            if (d < nFixed) {
-                rowDest = rowFixed;
-            } else if (rowRight && d >= nColumns - nRight) {
-                rowDest = rowRight;
-            }
-            rowDest->Child(td);
         }
         rowScroll->Child(LastEmptyColEl(cx, lastEmptyCol, data));
         // The body's copy: one line per row, on the inner edge of each fixed
@@ -1813,9 +1898,8 @@ El* DataTable::BuildEl() {
             ? TableExtraRowsNeeded(viewH, (float)nRows * s->rowH, s->rowH)
             : 0;
     float colsW = 0;
-    int scrollEnd = nColumns - nRight;
-    for (int d = nFixed; extraRows > 0 && d < scrollEnd; d++) {
-        colsW += ColWidth(s, TableColAt(s, d));
+    if (extraRows > 0) {
+        colsW = TableColOrigin(s, scrollEnd) - TableColOrigin(s, nFixed);
     }
     for (int r = nRows; r < nRows + extraRows; r++) {
         El* fillFixed = Div(a)

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b54a683a81221769fc4279a478417a5171f523e7",
+  sha: "0b260c78f1263a795de5b5e0fa64a17579113206",
   date: "2026-11-30",
-  subject: "menu: truncate overflowing PopupMenuItem labels with ellipsis (#4231)",
+  subject: "table: Compute visible columns once per frame instead of nesting a VirtualList in every row (#4204)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

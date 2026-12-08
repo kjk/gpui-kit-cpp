@@ -200,9 +200,9 @@ struct DataTable {
     // wants a row action or an add-column button puts it here. Null takes
     // the default.
     El* (*lastEmptyCol)(Ctx* cx, void* data) = nullptr;
-    // visible_rows_changed / visible_columns_changed. Both fire from the
-    // build, so both have to be fast — Rust says so on the trait, and here
-    // they are called while the frame's element tree is being made.
+    // visible_rows_changed / visible_columns_changed. The row callback runs
+    // while building the body, and the column callback reads its final
+    // viewport. Keep both fast, as the Rust delegate does.
     void (*visibleRowsChanged)(Ctx* cx, void* data, int first,
                                int end) = nullptr;
     void (*visibleColsChanged)(Ctx* cx, void* data, int first,
