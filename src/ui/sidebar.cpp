@@ -290,6 +290,17 @@ SidebarMenuItem* SidebarMenuItem::New(Ctx* cx, Str label) {
     it->label = label;
     return it;
 }
+SidebarMenuItem* SidebarMenuItem::Id(Str value) {
+    // The tags keep string, integer and positional IDs distinct in release
+    // builds. Length delimits names that contain the scope separator.
+    stableId =
+        value.s ? StrDup(a, fmt("text-%d:%s", len(value), value)) : Str{};
+    return this;
+}
+SidebarMenuItem* SidebarMenuItem::Id(uint64_t value) {
+    stableId = ElementIdNamed(a, StrL("number"), value);
+    return this;
+}
 SidebarMenuItem* SidebarMenuItem::Icon(IconName v) {
     icon = v;
     return this;
@@ -349,6 +360,7 @@ El* SidebarMenuItem::IntoEl(Str id) {
 
 El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
                             int parent) {
+    if (stableId.s) id = stableId;
     const Theme& th = ThemeNow(cx->app);
     bool isSubmenu = len(children) > 0;
     Entity<SidebarMenuState> st = {};
@@ -370,7 +382,7 @@ El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
 
     uint32_t rowId = KeyedName(cx, id);
     // The item names itself, so the row, its caret, the context menu over it
-    // and every child under it are named by their place in the item.
+    // and every child under it share this scope.
     IdScope scope(cx, id);
     El* root = Div(a)->Id(id)->FlexCol()->W(kFill);
     El* row = Div(a)
@@ -510,8 +522,8 @@ El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
                       ->BorderS(1, th.sidebarBorder, cx->app);
         for (int i = 0; i < len(children); i++) {
             children[i]->collapsed = collapsed;
-            sub->Child(children[i]->IntoEl(StrDup(a, fmt("%d", i)), navigation,
-                                           index));
+            sub->Child(children[i]->IntoEl(ElementIdInteger(a, (uint64_t)i),
+                                           navigation, index));
         }
         // ml_3p5: the rule down the submenu sits in from the parent's edge,
         // under the icon column rather than beside it.
@@ -557,7 +569,8 @@ El* SidebarMenu::IntoEl(Str id) {
     }
     for (int i = 0; i < len(items); i++) {
         items[i]->collapsed = collapsed;
-        col->Child(items[i]->IntoEl(StrDup(a, fmt("%d", i)), navigation, -1));
+        col->Child(
+            items[i]->IntoEl(ElementIdInteger(a, (uint64_t)i), navigation, -1));
     }
     if (navigation) {
         SidebarNavigation* state = navigation->state;

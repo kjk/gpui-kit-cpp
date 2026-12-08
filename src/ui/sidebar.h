@@ -117,6 +117,10 @@ struct SidebarMenuItem {
     bool collapsed = false;
 
     static SidebarMenuItem* New(Ctx* cx, Str label);
+    // An ID unique within its menu or parent item keeps focus and expansion
+    // on this row when positions change. Unnamed rows use their positions.
+    SidebarMenuItem* Id(Str value);
+    SidebarMenuItem* Id(uint64_t value);
     SidebarMenuItem* Icon(IconName v);
     SidebarMenuItem* Refine(const Style& v, uint32_t fields);
     SidebarMenuItem* LabelStyle(const Style& v, uint32_t fields);
@@ -131,11 +135,11 @@ struct SidebarMenuItem {
     SidebarMenuItem* OnClick(Listener fn);
     // context_menu(..): the menu a right press on this row opens.
     SidebarMenuItem* ContextMenu(PopupMenu* menu);
-    // The id is the path through the sidebar, which is what keys the submenu
-    // state: "menu-0-2".
+    // The caller supplies the fallback ID used for an unnamed item.
     El* IntoEl(Str id);
 
   private:
+    Str stableId = {};
     friend struct SidebarMenu;
     El* IntoEl(Str id, SidebarNavigationBuild* navigation, int parent);
 };

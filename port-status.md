@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fd4ee6b51f446230273f59b8258469c6ffdbcd56` (2026-12-04,
-message_scroller: Give the uniform item height to rows that `splice`, `append` and `prepend` add out of view (#4345)).
-Growing MessageScroller splices apply the configured estimate to inserted rows that land outside the viewport. The retained per-row heights preserve the reader position and the followed tail.
+Processed through `ba4bec19e75e736adaf30111a39d588bb214b61a` (2026-12-04,
+sidebar: Add `SidebarMenuItem::id` so an item keeps its focus when items are inserted (#4344)).
+Explicit Sidebar menu item IDs preserve its keyboard focus and open submenus through insertion and reorder. Numeric IDs, text IDs and fallback positions are distinct within the current menu or parent.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

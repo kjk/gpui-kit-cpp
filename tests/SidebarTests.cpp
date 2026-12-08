@@ -718,6 +718,141 @@ static void SidebarMenuRevealsKeyboardFocusAndFollowsRtl() {
     TestAppFree(app);
 }
 
+// sidebar/menu.rs stores_an_explicit_item_id.
+static void StoresAnExplicitItemId() {
+    App app = {};
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, nullptr, a, {}};
+    auto* item = SidebarMenuItem::New(&cx, StrL("Inbox"));
+    utassert(StrEq(item->IntoEl(StrL("0"))->id, StrL("0")));
+    item->Id(StrL("inbox"));
+    Str named = item->IntoEl(StrL("0"))->id;
+    utassert(StrEndsWith(named, StrL("inbox")));
+    utassert(StrEq(item->IntoEl(StrL("1"))->id, named));
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
+// sidebar/menu.rs an_integer_id_and_a_string_id_are_two_rows.
+static void AnIntegerIdAndAStringIdAreTwoRows() {
+    App app = {};
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, nullptr, a, {}};
+    auto row = [&](SidebarMenuItem* item, Str scope = StrL("menu")) {
+        IdScope menuScope(&cx, scope);
+        Str id = item->IntoEl(ElementIdInteger(a, 5))->id;
+        return KeyedName(&cx, id);
+    };
+    auto item = [&](Str label) { return SidebarMenuItem::New(&cx, label); };
+    uint32_t number = row(item(StrL("Five"))->Id(5));
+    uint32_t text = row(item(StrL("Five"))->Id(StrL("5")));
+    uint32_t position = row(item(StrL("Five")));
+    utassert(number != text && number != position && text != position);
+    uint32_t inbox = row(item(StrL("Inbox"))->Id(StrL("inbox")));
+    utassert(inbox != row(item(StrL("Inbox"))));
+    utassert(inbox == row(item(StrL("Inbox, renamed"))->Id(StrL("inbox"))));
+    utassert(inbox !=
+             row(item(StrL("Inbox"))->Id(StrL("inbox")), StrL("other menu")));
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
+struct SidebarAccountsView {
+    bool insert = false;
+    Vec<int> activations;
+
+    static void Activate(SidebarAccountsView* self, Ctx*, const ClickEvent* ev,
+                         int64_t account) {
+        if (ev->keyboard) VecAppend(self->activations, (int)account);
+    }
+
+    static El* Render(SidebarAccountsView* self, Ctx* cx) {
+        static constexpr Str names[] = {StrL("Alice"), StrL("Bob"),
+                                        StrL("Carol"), StrL("Dave")};
+        auto* menu = SidebarMenu::New(cx);
+        auto add = [&](int i) {
+            menu->Child(
+                SidebarMenuItem::New(cx, names[i])
+                    ->Id(names[i])
+                    ->OnClick(Listen(cx, &SidebarAccountsView::Activate, i)));
+        };
+        if (self->insert) add(3);
+        add(0);
+        add(1);
+        add(2);
+        return menu->IntoEl(StrL("sidebar-menu"));
+    }
+};
+
+// collections.rs sidebar_menu_keeps_keyboard_focus_on_an_item_by_its_id.
+static void SidebarMenuKeepsKeyboardFocusOnAnItemByItsId() {
+    App* app = TestAppNew();
+    auto view = EntityNew<SidebarAccountsView>(app);
+    auto* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 320, 400);
+    TestSimulateKeystrokes(win, "tab down down");
+    TestDraw(win);
+    ExpectSidebarActiveItem(win, StrL("Carol"));
+
+    self->insert = true;
+    TestDraw(win);
+    ExpectSidebarActiveItem(win, StrL("Carol"));
+    TestSimulateKeystrokes(win, "enter");
+    utassert(len(self->activations) == 1 && self->activations[0] == 2);
+    TestAppFree(app);
+}
+
+struct SidebarSubmenuIdsView {
+    bool insert = false;
+
+    static El* Render(SidebarSubmenuIdsView* self, Ctx* cx) {
+        auto item = [&](Str label, Str id) {
+            return SidebarMenuItem::New(cx, label)->Id(id);
+        };
+        auto* menu = SidebarMenu::New(cx);
+        auto* projects = item(StrL("Projects"), StrL("projects"));
+        if (self->insert) {
+            menu->Child(item(StrL("Archive"), StrL("archive"))
+                            ->Child(item(StrL("History"), StrL("history"))));
+            projects->Child(item(StrL("Overview"), StrL("overview")));
+        }
+        projects->Child(item(StrL("Inbox"), StrL("inbox"))
+                            ->Child(item(self->insert ? StrL("Weekly reports")
+                                                      : StrL("Reports"),
+                                         StrL("reports"))));
+        menu->Child(projects);
+        menu->Child(item(StrL("Other"), StrL("other"))
+                        ->DefaultOpen(true)
+                        ->Child(item(StrL("Secondary inbox"), StrL("inbox"))
+                                    ->Child(item(StrL("Other reports"),
+                                                 StrL("reports")))));
+        return menu->IntoEl(StrL("sidebar-menu"));
+    }
+};
+
+static void OpenSidebarSubmenusFollowTheirIdsAcrossInsertions() {
+    App* app = TestAppNew();
+    auto view = EntityNew<SidebarSubmenuIdsView>(app);
+    auto* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 320, 400);
+    TestSimulateKeystrokes(win, "tab right right right right");
+    TestDraw(win);
+    ExpectSidebarActiveItem(win, StrL("Reports"));
+
+    self->insert = true;
+    TestDraw(win);
+    utassert(SidebarProjectsExpanded(win));
+    const auto* inbox = SidebarAccessNode(win, StrL("Inbox"));
+    utassert(inbox && inbox->info.hasExpanded && inbox->info.expanded);
+    const auto* archive = SidebarAccessNode(win, StrL("Archive"));
+    utassert(archive && archive->info.hasExpanded && !archive->info.expanded);
+    const auto* secondary = SidebarAccessNode(win, StrL("Secondary inbox"));
+    utassert(secondary && secondary->info.hasExpanded &&
+             !secondary->info.expanded);
+    ExpectSidebarActiveItem(win, StrL("Weekly reports"));
+    TestAppFree(app);
+}
+
 void TestSidebar() {
     TestSuite("sidebar");
     BoolCollapsibleRemainsBackwardCompatible();
@@ -737,4 +872,8 @@ void TestSidebar() {
     MenuExposesTheOpenSubmenuToAccessibility();
     SidebarMenuNavigatesAndActivatesWithOneTabStop();
     SidebarMenuRevealsKeyboardFocusAndFollowsRtl();
+    StoresAnExplicitItemId();
+    AnIntegerIdAndAStringIdAreTwoRows();
+    SidebarMenuKeepsKeyboardFocusOnAnItemByItsId();
+    OpenSidebarSubmenusFollowTheirIdsAcrossInsertions();
 }

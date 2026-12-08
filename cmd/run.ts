@@ -532,7 +532,7 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "fd4ee6b51f446230273f59b8258469c6ffdbcd56",
+  sha: "ba4bec19e75e736adaf30111a39d588bb214b61a",
   date: "2026-12-04",
   subject:
     "message_scroller: Give the uniform item height to rows that `splice`, `append` and `prepend` add out of view (#4345)",
