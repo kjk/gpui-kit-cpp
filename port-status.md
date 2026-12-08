@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `136c07f957c017f6d1f566c034aa44f1efeca636` (2026-12-07,
-text: Number Markdown footnotes and list them at the end of the document (#4393)).
-Markdown footnotes receive numbers in first-reference order, with superscript jumps to the definitions and backlinks to the source. Full Markdown rendering updates streamed notes and retains the reader scroll position. The mini parser continues rendering unsupported footnote syntax literally.
+Processed through `57f1bbf9168a583578ffde0eb167a85978f89061` (2026-12-07,
+input: Drop wrapped rows of text replaced before the first layout (#4389)).
+Replacing text before it is first laid out resets any speculative wrap rows, including at the same width. An explicitly prepared model and normal incremental editing keep their own wrap state.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

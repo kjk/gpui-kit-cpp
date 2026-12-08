@@ -2221,6 +2221,18 @@ static bool InputWrapLaidOut(const InputState* s) {
            s->lastBounds.w > 0;
 }
 
+// A prewrap measurement has no layout to keep in sync. A whole replacement
+// drops its rows so readers cannot use them before the first real layout.
+static void DropProspectiveWrap(InputState* s) {
+    InputWrapMap& wrap = s->wrap;
+    if (!wrap.prospective || InputWrapLaidOut(s)) return;
+    wrap.prospective = false;
+    wrap.tree.Clear();
+    wrap.totalRows = 0;
+    wrap.valid = false;
+    WidthCacheDrop(&wrap);
+}
+
 InputDisplayMapRef InputDisplayMap(const InputState* s) {
     InputDisplayMapRef map;
     map.state = s;
@@ -2255,6 +2267,7 @@ void InputPrewrap(InputState* s, PaintCtx* ctx, float fontSize,
         }
     }
     InputUpdateWrapMap(s, ctx, wrapWidth, fontSize, fontWord);
+    s->wrap.prospective = true;
 }
 
 void InputUpdateWrapMap(InputState* s, PaintCtx* ctx, float width,
@@ -2263,6 +2276,7 @@ void InputUpdateWrapMap(InputState* s, PaintCtx* ctx, float width,
         return;
     }
     InputWrapMap* m = &s->wrap;
+    m->prospective = false;
     if (width < 0) {
         width = 0;
     }
@@ -6698,6 +6712,7 @@ static void TextSplice(InputState* s, int a, int b, Str ins) {
     s->text.els[out] = 0;
     s->docVersion++;
     AdjustInlays(s->inlayHints, a, b, insLen);
+    if (a == 0 && b == n) DropProspectiveWrap(s);
     WrapMapNoteEdit(&s->wrap, a, b, insLen);
     s->hasPendingEdit = true;
 }
@@ -6716,6 +6731,7 @@ static void TextSet(InputState* s, Str v) {
     s->text.els[n] = 0;
     s->docVersion++;
     s->wrap.editWhole = true;
+    DropProspectiveWrap(s);
     ClearInlays(s, false);
     ScheduleInlays(s->inlayHints);
     HighlightLogWhole(s);

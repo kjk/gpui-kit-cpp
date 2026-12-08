@@ -749,6 +749,59 @@ static void FastWrapMatchesShapingAcrossTabAndUnicodeLines() {
     TestAppFree(app);
 }
 
+struct ProspectiveWrapView {
+    InputState input;
+
+    static El* Render(ProspectiveWrapView* self, Ctx* cx) {
+        InputEditorStyle style;
+        style.fontSize = 14;
+        return gpui::Editor::New(cx, &self->input, style)->SizeFull();
+    }
+};
+
+// wrap_width/tests.rs
+// text_replaced_before_the_first_layout_drops_rows_wrapped_for_the_old_text.
+static void TextReplacedBeforeTheFirstLayoutDropsOldWrappedRows() {
+    constexpr float kWidth = 240;
+    App* app = TestAppNew();
+    for (bool useDefaultValue : {true, false}) {
+        auto view = EntityNew<ProspectiveWrapView>(app);
+        InputState& input = view.Get(app)->input;
+        input.kind = InputKind::Editor;
+        input.mode.lineNumber = false;
+        InputDefaultValue(&input, StrL("one\ntwo\nthree\nfour\nfive\nsix\n"));
+        InputPrewrap(&input, nullptr, 14, 0, kWidth);
+        float prospectiveWidth = input.wrap.width;
+        InputDisplayMapRef map = InputDisplayMap(&input);
+        utassert(InputWrapRowCount(map) == 7);
+        uint64_t before = InputDisplayMapVersion(map);
+
+        if (useDefaultValue) {
+            InputDefaultValue(&input, StrL("a\n\nb"));
+        } else {
+            InputSetValue(&input, StrL("a\n\nb"));
+        }
+        utassert(InputWrapRowCount(map) == 0);
+        utassert(input.wrap.tree.LineCount() == 0);
+        utassert(InputDisplayMapVersion(map) != before);
+
+        Window* win = TestWindowOpen(app, view, kWidth, 240, 1);
+        // The first real layout uses the same width as the prewrap.
+        utassertnear(input.wrap.width, prospectiveWidth);
+        utassert(input.wrap.tree.LineCount() == 3);
+        utassert(InputWrapRowCount(map) == 3);
+        InputPaintedVisualRow rows[4] = {};
+        int count = InputLastVisualRows(&input, win, rows, dimofi(rows));
+        utassert(count == 3);
+        if (count == 3) {
+            utassert(rows[0].start == 0 && rows[0].len == 1);
+            utassert(rows[1].start == 2 && rows[1].len == 0);
+            utassert(rows[2].start == 3 && rows[2].len == 1);
+        }
+    }
+    TestAppFree(app);
+}
+
 // text_wrapper.rs font_spans_follow_edits_like_decorations.
 static void FontSpansFollowEditsLikeDecorations() {
     Vec<TextFontRange> spans;
@@ -769,6 +822,7 @@ static void FontSpansFollowEditsLikeDecorations() {
 
 void TestTextWrapper() {
     TestSuite("text_wrapper");
+    TextReplacedBeforeTheFirstLayoutDropsOldWrappedRows();
     FontSpansFollowEditsLikeDecorations();
     StopsKeepTheirWidthAtFractionalGlyphPositions();
     FastWrapMatchesShapingAcrossTabAndUnicodeLines();

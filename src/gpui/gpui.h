@@ -4977,6 +4977,8 @@ struct InputWrapMap {
     uint64_t wrappedLines = 0;
     bool buildingRows = false;
     bool valid = false;
+    // The map was built by InputPrewrap before a layout prepared it.
+    bool prospective = false;
     uint64_t docVersion = 0;
     // What the rows were made for. A width of 0 is no wrap.
     float width = 0;
