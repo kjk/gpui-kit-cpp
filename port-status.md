@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f9d901947454835db2997fdb0998332c0d6a34cb` (2026-12-08,
-text: Draw <q> in quotation marks and size a lone image by its height (#4429)).
-TextView draws nested HTML quotations in HTML and Markdown and preserves the source range of each quotation mark. A regression test covers explicit height on a lone image.
+Processed through `359e2198a33494134d7559bb67a1e8f6e03bd807` (2026-12-08,
+toggle: Paint a segmented item's focus ring above its neighbours (#4430)).
+Segmented toggles paint their focus ring above both neighboring items.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

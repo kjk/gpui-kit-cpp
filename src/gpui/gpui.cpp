@@ -6754,6 +6754,46 @@ static void StrokeCorners(PaintCtx* ctx, float x, float y, float w, float h,
 // styled.rs FOCUS_RING_WIDTH and FOCUS_RING_OPACITY.
 static const float kFocusRingOpacity = 0.5f;
 
+struct FocusRingLayer {
+    Bounds bounds;
+    float radius = 0;
+    float opacity = 0;
+};
+
+static void PaintFocusBand(PaintCtx* ctx, Bounds bounds, float radius) {
+    DrawRoundStroke(
+        ctx, bounds.x, bounds.y, bounds.w, bounds.h, radius, kFocusRingWidth,
+        RgbaOpacity(RuntimeStyleNow(ctx->app).ring, kFocusRingOpacity));
+}
+
+static void PaintFocusRingLayer(PaintCtx* ctx, El*, void* data) {
+    auto* ring = (FocusRingLayer*)data;
+    if (ring->opacity <= 0.f) {
+        return;
+    }
+    float opacity = ctx->opacity;
+    ctx->opacity = ring->opacity;
+    PaintFocusBand(ctx, ring->bounds, ring->radius);
+    ctx->opacity = opacity;
+    ring->opacity = 0.f;
+}
+
+void PaintChildFocusRingsAbove(El* group) {
+    Arena* a = group->arena;
+    auto* layer = ArenaNew<FocusRingLayer>(a);
+    for (El* child = group->first; child; child = child->next) {
+        if (!child->lifecycle) {
+            child->lifecycle = ArenaNew<ElLifecycle>(a);
+        }
+        child->lifecycle->focusRingLayer = layer;
+    }
+    if (!group->lifecycle) {
+        group->lifecycle = ArenaNew<ElLifecycle>(a);
+    }
+    group->lifecycle->afterPaint = &PaintFocusRingLayer;
+    group->lifecycle->user = layer;
+}
+
 // GPUI's renderer blurs an alpha mask for a box shadow. The portable paint
 // seam has no filter primitive, so approximate the same Gaussian falloff by
 // painting nested rounded masks from the blur's outside edge inward. Each
@@ -9346,10 +9386,14 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         // Which is why `Theme::focus_ring` exists: an application that clips
         // its containers turns the ring off and keeps the border above.
         Bounds ring = e->Bounds().Inset(-kFocusRingWidth);
-        DrawRoundStroke(
-            ctx, ring.x, ring.y, ring.w, ring.h,
-            e->style.radius + kFocusRingWidth, kFocusRingWidth,
-            RgbaOpacity(RuntimeStyleNow(ctx->app).ring, kFocusRingOpacity));
+        float radius = e->style.radius + kFocusRingWidth;
+        FocusRingLayer* layer =
+            e->lifecycle ? e->lifecycle->focusRingLayer : nullptr;
+        if (layer) {
+            *layer = {ring, radius, ctx->opacity};
+        } else {
+            PaintFocusBand(ctx, ring, radius);
+        }
     }
 }
 

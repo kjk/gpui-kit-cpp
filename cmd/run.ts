@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f9d901947454835db2997fdb0998332c0d6a34cb",
+  sha: "359e2198a33494134d7559bb67a1e8f6e03bd807",
   date: "2026-12-08",
-  subject: "text: Draw <q> in quotation marks and size a lone image by its height (#4429)",
+  subject: "toggle: Paint a segmented item's focus ring above its neighbours (#4430)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

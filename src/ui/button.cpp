@@ -1245,6 +1245,9 @@ El* ToggleGroup::IntoEl() {
         }
         row->Child(item->IntoEl());
     }
+    if (segmented && n > 1) {
+        PaintChildFocusRingsAbove(row);
+    }
     return root->Child(row);
 }
 

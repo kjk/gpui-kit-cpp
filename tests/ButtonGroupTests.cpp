@@ -1038,6 +1038,68 @@ static void KeyboardFocusInAGroupDrawsAFocusLine() {
     TestAppFree(app);
 }
 
+static constexpr Rgba kSecondSegmentPaint = {25, 115, 98, 255};
+
+struct FilledToggleFocusHarness {
+    static El* Render(FilledToggleFocusHarness*, Ctx* cx) {
+        return Div(cx->a)->Pad(10)->ItemsStart()->Child(
+            component::ToggleGroup::New(cx, StrL("filled"))
+                ->Segmented()
+                ->Single()
+                ->Outline()
+                ->Child(component::Toggle::New(cx, StrL("one"))
+                            ->Label(StrL("One"))
+                            ->Checked(true)
+                            ->W(60))
+                ->Child(
+                    component::Toggle::New(cx, StrL("two"))
+                        ->Child(Div(cx->a)->W(4)->H(4)->Bg(kSecondSegmentPaint))
+                        ->W(60))
+                ->IntoEl());
+    }
+};
+
+struct SegmentPaintOrder {
+    Rgba focusColor;
+    Bounds ring;
+    int step = 0;
+    int secondSegment = -1;
+    int focusRing = -1;
+
+    static void Visit(SegmentPaintOrder* self,
+                      const scene::PaintedShape& shape) {
+        if (RgbaEq(shape.color, kSecondSegmentPaint)) {
+            self->secondSegment = self->step;
+        } else if (RgbaEq(shape.color, self->focusColor)) {
+            self->ring = shape.bounds;
+            self->focusRing = self->step;
+        }
+        self->step++;
+    }
+};
+
+// toggle.rs the_first_segment_keeps_its_whole_outside_ring.
+static void FirstSegmentPaintsItsEntireRingAboveItsNeighbor() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<FilledToggleFocusHarness>(app);
+    Window* win = TestWindowOpen(app, entity, 320, 120, 1);
+    TestSimulateKeystrokes(win, "tab");
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    SegmentPaintOrder order = {};
+    order.focusColor = RgbaOpacity(RuntimeStyleNow(app).ring, 0.5f);
+    scene::VisitPaintedShapes(&win->paint,
+                              MkFunc1(&SegmentPaintOrder::Visit, &order), true);
+    utassert(order.secondSegment >= 0);
+    utassert(order.focusRing > order.secondSegment);
+    utassert(order.ring.x < 10.f);
+    utassert(order.ring.x + order.ring.w > 70.f);
+    utassert(order.ring.x + order.ring.w < 80.f);
+    TestAppFree(app);
+}
+
 // toggle.rs test_toggle_group_builder.
 static void ToggleGroupBuilderNop(ToggleGroupHarness*, Ctx*,
                                   const component::ToggleGroupEvent*) {}
@@ -1325,6 +1387,7 @@ void TestButtonGroup() {
     TestToggleGroupBuilder();
     TheLabelNamesTheToggleAndTheTooltipFallsBack();
     KeyboardFocusInAGroupDrawsAFocusLine();
+    FirstSegmentPaintsItsEntireRingAboveItsNeighbor();
     SingleToggleGroupMovesTheCheckToTheClickedItem();
     SingleToggleGroupClearsTheCheckedItemWhenItIsClicked();
     MultiToggleGroupKeepsTheOtherCheckedItems();

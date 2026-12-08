@@ -2679,6 +2679,8 @@ struct InlineTextFragment {
     bool strike = false;
 };
 
+struct FocusRingLayer;
+
 struct ElLifecycle {
     void (*prepareStyle)(PaintCtx* ctx, El* e, Rgba inherited,
                          void* user) = nullptr;
@@ -2742,6 +2744,7 @@ struct ElLifecycle {
     AnchoredSideAttachment* anchorAttachment = nullptr;
     const Rgba* paintOverlays = nullptr;
     int paintOverlayCount = 0;
+    FocusRingLayer* focusRingLayer = nullptr;
     bool auxiliaryClick = false;
     bool auxiliaryRightClick = false;
     // Suppress default primary press handling when this is the live top hit.
@@ -9303,6 +9306,9 @@ void IdsCollect(El* root);
 // prepaint, from its laid-out box — under the path it already has.
 void IdsCollectChildren(El* e);
 void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out);
+// Let adjacent controls retain their own focus border and share an outer
+// ring painted above all the children of the group.
+void PaintChildFocusRingsAbove(El* group);
 // Whether controls should compute their accessibility-only labels this frame.
 bool WindowAccessibilityActive(Window* win);
 // Subscribe to live-region announcements, for hosts that deliver native
