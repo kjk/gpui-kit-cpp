@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8885e0a4f53861b3af3400c84c598129f2e8d3d2` (2026-12-04,
-table: Paint per-column header backgrounds (#4236)).
-A Table delegate can supply the background for an entire logical header cell. The fill covers pinned and scrollable columns, padding, sorting and resize controls. The other Rust source hunks only reformat code.
+Processed through `f8924fcfe339e2e993cc226d44ce3fa1e06964fb` (2026-12-04,
+highlighter: Bump tree-sitter to 0.27 and build it for WebAssembly (#4006)).
+The Rust highlighter updates tree-sitter to 0.27.2 and enables it for browser builds. The C++ highlighter uses its built-in scanner on native and browser targets.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
