@@ -22,8 +22,8 @@ El* Radio::IntoEl() {
                          : size == UiSize::XSmall ? 0.75f
                          : size == UiSize::Large  ? 1.125f
                                                   : 1.f);
-    Rgba border = checked ? th.primary : th.inputBorder;
-    Rgba fill = checked ? th.primary : th.inputBg;
+    Rgba border = checked ? th.primary : th.mutedFg;
+    Rgba fill = checked ? th.primary : RgbaOpacity(th.inputBorder, 0.5f);
     if (disabled) {
         border = RgbaOpacity(border, 0.5f);
         fill = RgbaOpacity(fill, 0.5f);

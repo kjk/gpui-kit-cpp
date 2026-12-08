@@ -107,13 +107,12 @@ El* Checkbox::IntoEl() {
                          : size == UiSize::Small ? 0.875f
                          : size == UiSize::Large ? 1.125f
                                                  : 1.f);
-    // An unchecked box carries the input border, a checked one the primary
-    // color, and a disabled one either at half strength.
+    // The muted foreground gives an unchecked outline sufficient contrast.
     CheckboxState state = indeterminate ? CheckboxState::Indeterminate
                           : checked     ? CheckboxState::Checked
                                         : CheckboxState::Unchecked;
     bool filled = state != CheckboxState::Unchecked;
-    Rgba mark = filled ? th.primary : th.inputBorder;
+    Rgba mark = filled ? th.primary : th.mutedFg;
     if (disabled) {
         mark = RgbaOpacity(mark, 0.5f);
     }

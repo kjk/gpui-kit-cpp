@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6a02ceb39410a5c3d3c054f8b7c39cb9c7085a1b` (2026-12-07,
-select: Test virtual-list overdraw clipping (#4382)).
-Verified that Select clips row drawing and hit bounds when its popup opens above or below the trigger, with or without search. C++ uses its existing eagerly built scroll pane.
+Processed through `280e6e04c3ee84fcdb785dc2cbc2cfdd0ab92973` (2026-12-07,
+checkbox: Improve unchecked control border contrast (#4384)).
+Unchecked Checkbox and Radio outlines use the theme muted foreground, including the disabled opacity projection. Radio fill follows the input token at the upstream opacity.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

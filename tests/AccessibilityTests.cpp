@@ -1446,6 +1446,41 @@ static void AMixedCheckboxUsesTheDashAndRequestsChecked() {
     TestAppFree(app);
 }
 
+// checkbox.rs unchecked_control_border_uses_muted_foreground.
+static void UncheckedControlsUseTheMutedForegroundBorder() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    ThemeUpdate(&f.app, [](Theme* theme) {
+        theme->inputBorder = Rgb(255, 0, 0);
+        theme->mutedFg = Rgb(0, 0, 255);
+        theme->inputBg = Rgb(255, 255, 255);
+    });
+    const Theme& theme = ThemeNow(&f.app);
+    for (bool disabled : {false, true}) {
+        for (bool checked : {false, true}) {
+            El* checkbox = component::Checkbox::New(&f.cx, StrL("check"))
+                               ->Checked(checked)
+                               ->Disabled(disabled)
+                               ->IntoEl();
+            El* radio = component::Radio::New(&f.cx, StrL("radio"))
+                            ->Checked(checked)
+                            ->Disabled(disabled)
+                            ->IntoEl();
+            Rgba mark = checked ? theme.primary : theme.mutedFg;
+            if (disabled) mark = RgbaOpacity(mark, 0.5f);
+            utassert(RgbaEq(checkbox->first->style.borderColor, mark));
+            utassert(RgbaEq(radio->first->style.borderColor, mark));
+            utassert(RgbaEq(checkbox->first->style.bg.color,
+                            checked ? mark : theme.inputBg));
+            Rgba radioFill =
+                checked ? theme.primary : RgbaOpacity(theme.inputBorder, 0.5f);
+            if (disabled) radioFill = RgbaOpacity(radioFill, 0.5f);
+            utassert(RgbaEq(radio->first->style.bg.color, radioFill));
+        }
+    }
+    FreeAccessibilityFrame(&f);
+}
+
 static void ButtonExposesOptionalDisclosureState() {
     AccessibilityFrame f = NewAccessibilityFrame();
     component::Init(&f.app);
@@ -1980,6 +2015,7 @@ void TestAccessibility() {
     TextViewPublishesItsRenderedBodyToAccessibility();
     ButtonExposesOptionalDisclosureState();
     AMixedCheckboxUsesTheDashAndRequestsChecked();
+    UncheckedControlsUseTheMutedForegroundBorder();
     TestSuite("accessibility");
 #if GPUI_OS_WINDOWS
     utassert(AccessibilityWinAriaSmokeTest());
