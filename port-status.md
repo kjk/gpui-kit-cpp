@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `24bbe05a8345e463355792e6d070f2269aec2e7a` (2026-12-07,
-chore: Bump v0.13.0 (#4409)).
-GPUI Kit 0.13.0 uses gpui-pre 0.3.16 (Zed 344bcda06a42) and Taffy 0.16.1. The native application menu now resolves action availability on the focused dispatch path. C++ keeps its established synchronous window-open contract.
+Processed through `3f96f7b292973f0eca78a1de213130eab738547c` (2026-12-07,
+release: Forward GPUI Shell builds to publisher (#4412)).
+Reviewed forwarding Rust Shell releases to the publisher repository. The C++ shell continues to build through the existing Bun targets.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
