@@ -905,10 +905,154 @@ static void ADelegateSelectKeepsItsItemsAcrossFrames() {
     TestAppFree(app);
 }
 
+struct SelectOverdrawView {
+    struct RowProbe {
+        Bounds bounds;
+        Bounds mask;
+        int clickId;
+    };
+
+    Entity<component::SelectState> select;
+    component::SearchableItem items[30];
+    char titles[30][12];
+    RowProbe rows[30];
+    int rowCount = 0;
+    bool atBottom = false;
+
+    static Rgba RowColor() { return Rgb(255, 0, 0); }
+
+    static void CaptureRow(PaintCtx* paint, El* row, void* data) {
+        auto* self = (SelectOverdrawView*)data;
+        if (self->rowCount >= dimofi(self->rows)) return;
+        Bounds mask = paint->hasHitMask
+                          ? paint->hitMask
+                          : Bounds{0, 0, paint->viewW, paint->viewH};
+        self->rows[self->rowCount++] = {row->Bounds(), mask, row->clickId};
+    }
+
+    static El* Row(void* user, Ctx* cx, IndexPath,
+                   const component::SearchableListItem* item, bool) {
+        El* row = Div(cx->a)
+                      ->W(kFill)
+                      ->H(24)
+                      ->Bg(RowColor())
+                      ->Child(TextEl(cx->a, item->title));
+        row->customUser = user;
+        row->customPaint = &CaptureRow;
+        return row;
+    }
+
+    static El* Render(SelectOverdrawView* self, Ctx* cx) {
+        auto delegate = component::SearchableListDelegate::Items(
+            self->items, dimofi(self->items));
+        delegate.user = self;
+        delegate.renderItem = &Row;
+        return Div(cx->a)
+            ->SizeFull()
+            ->PadT(self->atBottom ? 330.f : 8.f)
+            ->Child(
+                component::Select::New(cx, StrL("painted-select"), self->select)
+                    ->Delegate(delegate)
+                    ->W(200)
+                    ->MenuMaxH(160)
+                    ->IntoEl());
+    }
+};
+
+struct SelectOverdrawPaint {
+    Bounds viewport;
+    int count = 0;
+
+    static void Visit(SelectOverdrawPaint* self,
+                      const scene::PaintedShape& shape) {
+        if (!RgbaEq(shape.color, SelectOverdrawView::RowColor())) return;
+        self->count++;
+        utassert(shape.visible.y >= self->viewport.y - 0.001f);
+        utassert(shape.visible.Bottom() <= self->viewport.Bottom() + 0.001f);
+    }
+};
+
+// select.rs the_popup_clips_the_virtual_list_overdraw. The C++ Select
+// currently builds the rows eagerly, so the row probe records their actual
+// paint bounds under the scroll clip instead of GPUI's virtual prepaint.
+static void ThePopupClipsItsRows() {
+    for (bool searchable : {false, true}) {
+        for (bool atBottom : {false, true}) {
+            App* app = TestAppNew();
+            component::Init(app);
+            auto view = EntityNew<SelectOverdrawView>(app);
+            auto* self = view.Get(app);
+            self->select = component::SelectState::New(app);
+            self->atBottom = atBottom;
+            auto* state = self->select.Get(app);
+            state->Searchable(searchable);
+            for (int i = 0; i < dimofi(self->items); i++) {
+                snprintf(self->titles[i], sizeof(self->titles[i]), "Item %d",
+                         i);
+                self->items[i].title = self->items[i]
+                                           .value = Str(self->titles[i]);
+            }
+            Window* win = TestWindowOpen(app, view, 400, 420, 1);
+            Ctx cx = {app, win, win->frameArena, self->select.id};
+            state->SetOpen(true, &cx);
+            TestDraw(win);
+            TestAdvanceClock(app, 151);
+            self->rowCount = 0;
+            scene::FrameBegin(&win->paint);
+            TestDraw(win);
+            scene::FrameEnd(&win->paint, nullptr);
+
+            Placement side = atBottom ? Placement::Top : Placement::Bottom;
+            utassert(state->state.menuPlacement == (int8_t)side);
+            bool hasQuery = false;
+            for (const InputState* input : win->paint.inputs) {
+                if (input == &state->queryInput) hasQuery = true;
+            }
+            utassert(hasQuery == searchable);
+
+            Bounds viewport;
+            for (const ScrollRect& scroll : win->paint.scrolls) {
+                if (scroll.contentH > scroll.bounds.h) {
+                    viewport = scroll.bounds;
+                    break;
+                }
+            }
+            utassert(viewport.h > 0 && viewport.h <= 160);
+            const SelectOverdrawView::RowProbe* lowest = nullptr;
+            for (int i = 0; i < self->rowCount; i++) {
+                const auto& row = self->rows[i];
+                if (!lowest || row.bounds.y > lowest->bounds.y) lowest = &row;
+            }
+            utassert(lowest && lowest->bounds.y >= lowest->mask.Bottom());
+            if (lowest) utassertnear(lowest->mask.Bottom(), viewport.Bottom());
+
+            SelectOverdrawPaint paint = {viewport};
+            scene::VisitPaintedShapes(
+                &win->paint, MkFunc1(&SelectOverdrawPaint::Visit, &paint));
+            utassert(paint.count > 0);
+
+            int hitRows = 0;
+            for (const HitRect& hit : win->paint.hits) {
+                if (!hit.id || hit.bounds.w <= 0 || hit.bounds.h <= 0) continue;
+                for (int i = 0; i < self->rowCount; i++) {
+                    if (hit.id != self->rows[i].clickId) continue;
+                    hitRows++;
+                    utassert(hit.bounds.y >= viewport.y - 0.001f);
+                    utassert(hit.bounds.Bottom() <= viewport.Bottom() + 0.001f);
+                    break;
+                }
+            }
+            utassert(hitRows > 0);
+            TestAppFree(app);
+        }
+    }
+}
+
 void TestSelect() {
     SelectMenuKeepsItsOpeningSideAndHoldsHeightAbove();
     ADelegateSelectKeepsItsItemsAcrossFrames();
     TestSuite("select");
+    ThePopupClipsItsRows();
     TheRootProjectsApplicationOwnedAccessibleState();
     SelectAccessibilityValueTracksPlaceholderAndSelection();
     ArrowsOpenAClosedSelect();

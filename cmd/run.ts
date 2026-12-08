@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3a368a79644313f05572178b46472c47f97c0291",
-  date: "2026-12-06",
-  subject: "checkbox: Document row and indicator styling (#4379)",
+  sha: "6a02ceb39410a5c3d3c054f8b7c39cb9c7085a1b",
+  date: "2026-12-07",
+  subject: "select: Test virtual-list overdraw clipping (#4382)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

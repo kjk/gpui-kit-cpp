@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3a368a79644313f05572178b46472c47f97c0291` (2026-12-06,
-checkbox: Document row and indicator styling (#4379)).
-The themed Checkbox documentation identifies the row and indicator styling boundaries. The unchecked indicator now paints the upstream input background.
+Processed through `6a02ceb39410a5c3d3c054f8b7c39cb9c7085a1b` (2026-12-07,
+select: Test virtual-list overdraw clipping (#4382)).
+Verified that Select clips row drawing and hit bounds when its popup opens above or below the trigger, with or without search. C++ uses its existing eagerly built scroll pane.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
