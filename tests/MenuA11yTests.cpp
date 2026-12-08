@@ -124,7 +124,7 @@ static void ADisabledItemMarksItsNodeDisabled() {
         if (node.info.role == AccessibilityRole::MenuItem) {
             bool disabled = item == 1;
             utassert(StrEq(node.info.label, StrL("Open")));
-            utassert(node.info.disabled == disabled);
+            utassert((node.info.disabled != 0) == disabled);
             utassert(bool(node.actions & AccessibilityActionDefault) ==
                      !disabled);
             item++;
