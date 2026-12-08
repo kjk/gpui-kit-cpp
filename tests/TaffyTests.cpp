@@ -8609,7 +8609,7 @@ static LayoutOutput CacheMeasureOutput(float width) {
     return LayoutOutput::FromOuterSize({width, width});
 }
 
-static bool CacheGotSize(Cache& cache, float width, SizeF* size) {
+static bool CacheGotSize(const Cache& cache, float width, SizeF* size) {
     LayoutOutput out;
     if (!cache.Get(CacheMeasureInput(width), &out)) {
         return false;

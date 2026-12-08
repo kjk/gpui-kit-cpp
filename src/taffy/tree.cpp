@@ -92,7 +92,7 @@ bool CacheKey::SizeIsValidFor(CacheKey other) const {
            entryAxis == (other.parentSize & kBothSignBitsMask);
 }
 
-bool Cache::Get(const LayoutInput& input, LayoutOutput* out) {
+bool Cache::Get(const LayoutInput& input, LayoutOutput* out) const {
     if (!ModeMatches(input)) {
         return false;
     }
@@ -103,7 +103,7 @@ void Cache::Store(const LayoutInput& input, const LayoutOutput& output) {
     StoreWithKey(CacheKey::From(input), input, output);
 }
 
-bool Cache::GetWithKey(CacheKey key, RunMode runMode, LayoutOutput* out) {
+bool Cache::GetWithKey(CacheKey key, RunMode runMode, LayoutOutput* out) const {
     switch (runMode) {
         case RunMode::PerformLayout:
             if ((presentMask & kFinalBit) && finalLayoutEntry.key == key) {

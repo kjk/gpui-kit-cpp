@@ -547,7 +547,7 @@ const char* TaffyTree::GetDebugLabel(NodeId node) const {
 
 bool TaffyTree::CacheGet(NodeId node, const LayoutInput& input,
                          LayoutOutput* out) const {
-    NodeData* d = Get(node);
+    const NodeData* d = Get(node);
     return d ? d->cache.Get(input, out) : false;
 }
 
