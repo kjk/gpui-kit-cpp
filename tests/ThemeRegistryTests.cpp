@@ -258,8 +258,10 @@ static void AGradientReachesTheTokenAndItsFallbacks() {
         "#0F172A)\", "
         "\"title_bar.background\": \"linear-gradient(to right, #FFFFFF, "
         "#F8FAFC)\", "
-        "\"selection.background\": \"linear-gradient(180deg, #1D4ED8, "
-        "#1D4ED8FF)\" "
+        "\"list.active.background\": \"#FF0000\", "
+        "\"table.active.background\": \"linear-gradient(#BFDBFE33, #3B82F6)\", "
+        "\"selection.background\": \"linear-gradient(180deg, #3B82F600, "
+        "#3B82F6)\" "
         "} } ] }";
     utassert(ThemeRegistryLoadStr(&app, Str(doc)) >= 1);
     const ThemeConfig* cfg = ThemeRegistryFind(&app, StrL("Grad"));
@@ -292,12 +294,42 @@ static void AGradientReachesTheTokenAndItsFallbacks() {
                            t.tableHead.b),
                 t.tableHead.a));
 
-    // The selection is capped at a third whatever the file spells, and a
-    // gradient is capped stop by stop rather than scaled, so the opaque
-    // second stop comes down too.
-    utassert(t.selection.a <= 0x4d + 1);
-    utassert(t.tokens.selection.from.color.a <= 0x4d + 1);
-    utassert(t.tokens.selection.to.color.a <= 0x4d + 1);
+    // Row highlights stay translucent. An explicit selection keeps both stops.
+    utassert(Is(t.listActive, 0xff0000, 0x33));
+    utassert(Is(t.tokens.tableActive.from.color, 0xbfdbfe, 0x33));
+    utassert(Is(t.tokens.tableActive.to.color, 0x3b82f6, 0x33));
+    utassert(t.tokens.selection.gradient);
+    utassert(Is(t.selection, 0x3b82f6, 0));
+    utassert(Is(t.tokens.selection.from.color, 0x3b82f6, 0));
+    utassert(Is(t.tokens.selection.to.color, 0x3b82f6));
+    AppGlobalClear(&app);
+}
+
+// theme/schema.rs test_selection_alpha_is_kept_and_only_the_fallback_is_capped.
+static void SelectionAlphaIsKeptAndOnlyTheFallbackIsCapped() {
+    App app;
+    const char* doc =
+        "{\"name\":\"Selection\",\"themes\":["
+        "{\"name\":\"Explicit\",\"mode\":\"light\",\"colors\":{"
+        "\"selection.background\":\"#b3d4ff\"}},"
+        "{\"name\":\"Derived\",\"mode\":\"light\",\"colors\":{"
+        "\"primary.background\":\"#b3d4ff\"}},"
+        "{\"name\":\"Invalid\",\"mode\":\"light\",\"colors\":{"
+        "\"primary.background\":\"#b3d4ff\",\"selection.background\":"
+        "\"invalid\"}}]}";
+    utassert(ThemeRegistryLoadStr(&app, Str(doc)) == 3);
+    const struct {
+        const char* name;
+        uint8_t alpha;
+    } cases[] = {{"Explicit", 0xff}, {"Derived", 0x4c}, {"Invalid", 0x4c}};
+    for (const auto& test : cases) {
+        const ThemeConfig* cfg = ThemeRegistryFind(&app, Str(test.name));
+        utassert(cfg);
+        Theme t = {};
+        ThemeConfigResolve(&t, cfg, ThemeDefaultLight());
+        utassert(Is(t.selection, 0xb3d4ff, test.alpha));
+        utassert(Is(t.tokens.selection.color, 0xb3d4ff, test.alpha));
+    }
     AppGlobalClear(&app);
 }
 
@@ -780,6 +812,7 @@ void TestThemeRegistry() {
     TheDefaultThemeResolvesToTheDefaultPalette();
     ABackgroundIsAColourOrAGradient();
     AGradientReachesTheTokenAndItsFallbacks();
+    SelectionAlphaIsKeptAndOnlyTheFallbackIsCapped();
     AConfigKnowsWhichKeysItsFileNamed();
     RegistriesAreIsolatedPerApplication();
     AReloadKeepsNothingItReplaced();

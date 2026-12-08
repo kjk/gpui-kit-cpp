@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "543a03df469c4d21a32fe001a151775f9afeaf15",
+  sha: "a77c66b8df32c63423ecd3bb80ff96257b6f23bd",
   date: "2026-12-04",
-  subject: "input: Expose index_for_mouse_position (#4242)",
+  subject: "theme: Keep a theme's selection.background alpha instead of capping it at 0.3 (#4298)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

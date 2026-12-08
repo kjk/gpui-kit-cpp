@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `543a03df469c4d21a32fe001a151775f9afeaf15` (2026-12-04,
-input: Expose index_for_mouse_position (#4242)).
-C++ InputIndexForPosition already returns the byte offset and optional wrap-end affinity from window coordinates.
+Processed through `a77c66b8df32c63423ecd3bb80ff96257b6f23bd` (2026-12-04,
+theme: Keep a theme's selection.background alpha instead of capping it at 0.3 (#4298)).
+Preserve explicit solid and gradient selection alpha. Missing selection colors derive from primary with a 30 percent cap, and the built-in palettes explicitly retain their former values.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

@@ -442,7 +442,7 @@ const Theme& ThemeDefaultDark() {
         t.inputBg = Rgba8(0x2f, 0x2f, 0x2f, 0x4c);
         t.ring = Rgb(0x73, 0x73, 0x73);
         t.caret = Rgb(0xfa, 0xfa, 0xfa);
-        t.selection = Rgba8(0x1d, 0x4e, 0xd8, 0x4c);
+        t.selection = Rgba8(0x1d, 0x4e, 0xd8, 0x4d);
         t.dragBorder = Rgb(0x3b, 0x82, 0xf6);
         t.titleBar = Rgb(0x17, 0x17, 0x17);
         t.titleBarBorder = Rgb(0x26, 0x26, 0x26);
@@ -553,7 +553,7 @@ const Theme& ThemeDefaultLight() {
         t.inputBg = Rgb(0xff, 0xff, 0xff);
         t.ring = Rgb(0xa3, 0xa3, 0xa3);
         t.caret = Rgb(0x0a, 0x0a, 0x0a);
-        t.selection = Rgba8(0x55, 0xa0, 0xfc, 0x4c);
+        t.selection = Rgba8(0x55, 0xa0, 0xfc, 0x4d);
         t.dragBorder = Rgb(0x3b, 0x82, 0xf6);
         t.titleBar = Rgb(0xf8, 0xf8, 0xf8);
         t.titleBarBorder = Rgb(0xe5, 0xe5, 0xe5);
@@ -2146,8 +2146,17 @@ void ThemeConfigResolve(Theme* out, const ThemeConfig* cfg, const Theme& base) {
                     out->tokens.scrollbarThumb));
     SetToken(&out->scrollbarBg, &out->tokens.scrollbarBg,
              PickBg(c, "scrollbar.background", out->tokens.background));
-    SetToken(&out->selection, &out->tokens.selection,
-             PickBg(c, "selection.background", out->tokens.primary));
+    // Selection is painted below the text. Keep a theme's valid explicit
+    // fill, including its gradient stops, and cap only the primary fallback.
+    const JsonValue* selectionColor = FindColor(c, "selection.background");
+    Background selection;
+    if (selectionColor &&
+        ThemeParseBackground(selectionColor->str, &selection)) {
+        SetToken(&out->selection, &out->tokens.selection, selection);
+    } else {
+        SetToken(&out->selection, &out->tokens.selection, out->tokens.primary);
+        ClampToken(&out->selection, &out->tokens.selection, false, 0.3f);
+    }
 
     SetToken(&out->sidebar, &out->tokens.sidebar,
              PickBg(c, "sidebar.background",
@@ -2333,14 +2342,11 @@ void ThemeConfigResolve(Theme* out, const ThemeConfig* cfg, const Theme& base) {
              PickBg(c, "tiles.background", out->tokens.background));
     out->windowBorder = Pick(c, "window.border", out->border);
 
-    // The three that are painted over text, capped however the file spells
-    // them: a row highlight at a fifth, a text selection at a third.
+    // List and table row highlights are capped at a fifth.
     ClampToken(&out->listActive, &out->tokens.listActive,
                FindColor(c, "list.active.background") != nullptr, 0.2f);
     ClampToken(&out->tableActive, &out->tokens.tableActive,
                FindColor(c, "table.active.background") != nullptr, 0.2f);
-    ClampToken(&out->selection, &out->tokens.selection,
-               FindColor(c, "selection.background") != nullptr, 0.3f);
 
     // Everything the file did not spell as a gradient is its flat colour.
     ThemeTokensReset(out);
