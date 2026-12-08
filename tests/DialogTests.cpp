@@ -1411,6 +1411,190 @@ static void ConfirmDefersFocusOnlyWhenTheMountedDialogCloses() {
 
 } // namespace
 
+namespace {
+
+struct RemovingModalControl {
+    FocusHandle button;
+    FocusHandle ancestor;
+    bool show = true;
+    bool sheet = false;
+    bool drewFocusedAncestor = false;
+
+    static void CloseSheet(RemovingModalControl*, Ctx* cx, const ClickEvent*) {
+        WindowCloseSheet(cx);
+    }
+
+    static void CloseDialog(RemovingModalControl*, Ctx* cx, const ClickEvent*) {
+        WindowCloseDialog(cx);
+    }
+
+    static El* Render(RemovingModalControl* self, Ctx* cx) {
+        El* panel = Div(cx->a)->FlexCol();
+        if (self->ancestor.IsValid()) {
+            self->drewFocusedAncestor =
+                FocusHandleIsFocused(cx->win, self->ancestor);
+            panel->TrackFocus(self->ancestor)->TabStop(false);
+        }
+        if (self->show) {
+            panel->Child(component::Button::New(cx, StrL("remove"))
+                             ->Label(StrL("Delete"))
+                             ->TrackFocus(self->button)
+                             ->IntoEl());
+        }
+        if (self->sheet) {
+            return component::Sheet::New(cx)
+                ->Open(true)
+                ->Title(StrL("Variables"))
+                ->Body(panel)
+                ->OnClose(Listen(cx, &RemovingModalControl::CloseSheet))
+                ->IntoEl(WindowSize(cx->win));
+        }
+        return component::Dialog::New(cx)
+            ->Open(true)
+            ->Title(StrL("Editing"))
+            ->OnClose(Listen(cx, &RemovingModalControl::CloseDialog))
+            ->Body(panel)
+            ->IntoEl(WindowSize(cx->win));
+    }
+};
+
+struct LostModalFocusFixture {
+    App* app = TestAppNew();
+    Window* win;
+    Ctx cx;
+    Entity<RemovingModalControl> layer;
+    RemovingModalControl* state;
+
+    LostModalFocusFixture(bool sheet, bool animated, bool ancestor = false) {
+        component::Init(app);
+        MotionSetReduced(!animated, app);
+        win = OpenExitWindow(app, EntityNew<ExitPage>(app));
+        cx = {app, win};
+        layer = EntityNew<RemovingModalControl>(app);
+        state = layer.Get(app);
+        state->sheet = sheet;
+        state->button = FocusHandleNew(app);
+        if (ancestor) state->ancestor = FocusHandleNew(app);
+        if (sheet) {
+            WindowOpenSheet(&cx, layer, 350);
+        } else {
+            WindowOpenDialog(&cx, layer);
+        }
+        TestDraw(win);
+        FinishAnimation();
+        if (sheet) {
+            FocusHandleFocus(win, state->button);
+            TestDraw(win);
+        }
+        utassert(FocusHandleIsFocused(win, state->button));
+    }
+
+    ~LostModalFocusFixture() {
+        MotionResetReduceForTest();
+        TestAppFree(app);
+    }
+
+    void FinishAnimation() {
+        TestAdvanceClock(app, (int)component::ANIMATION_DURATION + 1);
+        TestDraw(win);
+    }
+
+    void RemoveButton() {
+        state->show = false;
+        NotifyEntity(app, layer.id, win);
+    }
+
+    void ExpectHostFocus() {
+        const WindowLayers* layers = WindowLayersOf(win);
+        int hostId = state->sheet ? layers->sheet.trapFocus
+                                  : layers->dialogs[0].trapFocus;
+        utassert(hostId != 0 && FocusHandleIsFocused(win, FocusHandle{hostId}));
+    }
+
+    void ExpectEscapeClosesHost() {
+        TestSimulateKeystrokes(win, "escape");
+        if (state->sheet) {
+            utassert(!WindowHasActiveSheet(&cx));
+        } else {
+            utassert(!WindowHasActiveDialog(&cx));
+        }
+    }
+
+    void OpenConfirmation() {
+        auto confirmation = EntityNew<ExitDialog>(app);
+        WindowOpenDialog(&cx, confirmation);
+        TestDraw(win);
+        FinishAnimation();
+        utassert(!FocusHandleIsFocused(win, state->button));
+    }
+
+    void CloseConfirmation() {
+        WindowDeferCloseDialog(&cx);
+        TestDraw(win);
+        utassert(!WindowFocused(win).IsValid());
+        FinishAnimation();
+    }
+};
+
+// dialog.rs removing_the_focused_control_keeps_escape_working.
+static void RemovingTheFocusedControlKeepsEscapeWorking() {
+    LostModalFocusFixture fixture(false, false);
+    fixture.RemoveButton();
+    TestDraw(fixture.win);
+    fixture.ExpectHostFocus();
+    fixture.ExpectEscapeClosesHost();
+}
+
+// dialog.rs
+// removing_the_focused_control_focuses_its_closest_remaining_ancestor.
+static void RemovingTheFocusedControlFocusesItsClosestRemainingAncestor() {
+    LostModalFocusFixture fixture(false, false, true);
+    fixture.RemoveButton();
+    TestDraw(fixture.win);
+    utassert(FocusHandleIsFocused(fixture.win, fixture.state->ancestor));
+    TestRunUntilParked(fixture.app);
+    utassert(fixture.state->drewFocusedAncestor);
+}
+
+// dialog.rs removing_the_focused_control_in_a_sheet_keeps_escape_working.
+static void RemovingTheFocusedControlInASheetKeepsEscapeWorking() {
+    LostModalFocusFixture fixture(true, false);
+    fixture.RemoveButton();
+    TestDraw(fixture.win);
+    fixture.ExpectHostFocus();
+    fixture.ExpectEscapeClosesHost();
+}
+
+// dialog.rs a_deferred_close_above_a_dialog_returns_focus_to_its_trigger.
+static void ADeferredCloseAboveADialogReturnsFocusToItsTrigger() {
+    LostModalFocusFixture fixture(false, true);
+    fixture.OpenConfirmation();
+    fixture.CloseConfirmation();
+    utassert(WindowHasActiveDialog(&fixture.cx));
+    utassert(FocusHandleIsFocused(fixture.win, fixture.state->button));
+}
+
+// dialog.rs a_deferred_close_above_a_sheet_returns_focus_to_its_trigger.
+static void ADeferredCloseAboveASheetReturnsFocusToItsTrigger() {
+    LostModalFocusFixture fixture(true, true);
+    fixture.OpenConfirmation();
+    fixture.CloseConfirmation();
+    utassert(WindowHasActiveSheet(&fixture.cx));
+    utassert(FocusHandleIsFocused(fixture.win, fixture.state->button));
+}
+
+// dialog.rs a_deferred_close_that_removes_its_trigger_focuses_the_sheet.
+static void ADeferredCloseThatRemovesItsTriggerFocusesTheSheet() {
+    LostModalFocusFixture fixture(true, true);
+    fixture.OpenConfirmation();
+    fixture.RemoveButton();
+    fixture.CloseConfirmation();
+    fixture.ExpectHostFocus();
+    fixture.ExpectEscapeClosesHost();
+}
+
+} // namespace
+
 // dialog.rs closing_fades_the_dialog_surface. The base host paints the popup
 // in a deferred pass, so the fade has to be on the surface itself.
 static void AClosingDialogDoesNotDisplaceItsReplacement() {
@@ -1729,6 +1913,12 @@ void TestDialog() {
     ADeferredCloseRestoresTheFocusItRemembered();
     ADeferredCloseKeepsAFocusMovedDuringTheExit();
     ConfirmDefersFocusOnlyWhenTheMountedDialogCloses();
+    RemovingTheFocusedControlKeepsEscapeWorking();
+    RemovingTheFocusedControlFocusesItsClosestRemainingAncestor();
+    RemovingTheFocusedControlInASheetKeepsEscapeWorking();
+    ADeferredCloseAboveADialogReturnsFocusToItsTrigger();
+    ADeferredCloseAboveASheetReturnsFocusToItsTrigger();
+    ADeferredCloseThatRemovesItsTriggerFocusesTheSheet();
     AClosingDialogDoesNotDisplaceItsReplacement();
     ClosingFadesTheDialogSurface();
 }

@@ -857,6 +857,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     gFrameLayoutSecs = 0;
     gFramePaintSecs = 0;
     double tLay0 = TimeNow();
+    FocusLostEvent lostFocus;
     if (root) {
         if (!win->layout) {
             win->layout = LayoutCacheNew();
@@ -864,7 +865,8 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
         // The window's text style: one rem, in the theme's foreground.
         LayoutEl(&win->paint, root, 0, 0, dipW, dipH, WindowRemSize(win),
                  th.foreground, win->layout);
-        FocusCollect(win, root);
+        FocusCollect(win, root,
+                     win->onFocusLost.IsValid() ? &lostFocus : nullptr);
     }
     AccessibilityProject(win, root, headless);
     double tPaint0 = 0;
@@ -973,6 +975,12 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     // non-zero, and the picture appears the frame after the worker lands.
     if (HttpFetchPending() > 0) {
         PlatSetTimer(win, WindowTimerMs(win));
+    }
+
+    // Let newly opened traps and anything that took focus while painting
+    // settle before the listener can restore focus to the remaining tree.
+    if (lostFocus.lost.IsValid() && !WindowFocused(win).IsValid()) {
+        ListenerCall(win->app, win, win->onFocusLost, &lostFocus);
     }
 
     // Record the frame for the trace. GPUI times Window::draw, which is this

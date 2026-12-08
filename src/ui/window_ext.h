@@ -87,6 +87,8 @@ struct WindowLayers {
 // WindowState::entity: the store the window's Base Root holds. Null when the
 // window's root view is not a Base Root; the operations below panic then.
 WindowLayers* WindowLayersOf(Window* win);
+// The topmost open dialog, or the sheet when there is no open dialog.
+FocusHandle WindowModalFocusContainer(const WindowLayers* layers);
 
 // open_dialog. The entity's Render builds the dialog; it draws over
 // everything the page put down, and over any dialog opened before it.

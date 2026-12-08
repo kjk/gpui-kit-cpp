@@ -1,5 +1,6 @@
 #include "ui/root.h"
 #include "base/tooltip.h"
+#include "base/sheet.h"
 #include "base/layout_direction.h"
 #include "ui/dialog.h"
 #include "ui/window_border.h"
@@ -66,6 +67,18 @@ static void FocusFirstDialogControl(Root*, Ctx* cx, const ClickEvent*,
     }
 }
 
+static int SheetFocusId(const El* root, uint32_t context) {
+    if (root->style.keyContext == context && root->style.focusId &&
+        root->style.focusId == root->style.trapId) {
+        return root->style.focusId;
+    }
+    for (const El* child = root->first; child; child = child->next) {
+        int id = SheetFocusId(child, context);
+        if (id) return id;
+    }
+    return 0;
+}
+
 El* WindowStateLayers(Ctx* cx) {
     gpui::WindowLayers* wl = WindowLayersOf(cx->win);
     if (!wl) {
@@ -111,8 +124,16 @@ El* WindowStateLayers(Ctx* cx) {
         add(layer->Deferred()->ZIndex(1));
     }
     if (wl->hasSheet) {
-        if (El* s = EntityRender(cx->app, cx->win, a, wl->sheet.view)) {
-            add(s->Deferred());
+        El* sheet = EntityRender(cx->app, cx->win, a, wl->sheet.view);
+        wl->sheet.trapFocus =
+            sheet ? SheetFocusId(sheet, KeyContextOf(SheetContext())) : 0;
+        if (sheet) {
+            if (wl->pendingDialogFocus.IsValid() && wl->sheet.trapFocus &&
+                cx->win->pendingTrap == wl->sheet.trapFocus) {
+                // A closing dialog will give focus back after the exit.
+                cx->win->pendingTrapEntry = FocusTrapEntry::Preserve;
+            }
+            add(sheet->Deferred());
         }
     }
     // A closing dialog keeps its layer only to finish leaving. Release any
@@ -226,9 +247,33 @@ static void WindowStateDrop(void* state) {
     delete (WindowLayers*)state;
 }
 
+static void RestoreLostModalFocus(Root*, Ctx* cx, const FocusLostEvent* ev) {
+    const WindowLayers* layers = WindowLayersOf(cx->win);
+    if (!layers || layers->pendingDialogFocus.IsValid() ||
+        WindowFocused(cx->win).IsValid()) {
+        return;
+    }
+    FocusHandle container = WindowModalFocusContainer(layers);
+    if (!container.IsValid()) return;
+    FocusHandle target =
+        FocusHandleContains(cx->win, container, ev->restoreTarget)
+            ? ev->restoreTarget
+            : container;
+    if (FocusHandleRestore(cx->win, target)) {
+        // The recovered control's rendering depends on the new focus.
+        cx->win->redrawAfterFrame = true;
+    }
+}
+
 // prepare: the window's rem size from the theme, and the active
 // text-selection scope.
-static void WindowStatePrepare(void*, Ctx* cx) {
+static void WindowStatePrepare(void* state, Ctx* cx) {
+    auto* layers = (WindowLayers*)state;
+    if (cx->win) {
+        bool hasModal = layers && (layers->hasSheet || len(layers->dialogs));
+        cx->win->onFocusLost =
+            hasModal ? Listen(cx, &RestoreLostModalFocus) : Listener{};
+    }
     WindowSetRemSize(cx->win, ThemeNow(cx->app).fontSize);
     UiSelectionFrameBegin(cx->app);
 }

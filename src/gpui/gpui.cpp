@@ -10927,14 +10927,34 @@ void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out) {
                              0);
 }
 
-void FocusCollect(Window* win, El* root) {
+void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {
+    if (lost) *lost = {};
     int focused = win->focusId;
+    int oldDispatch = -1;
     bool wasTracked = false;
     if (focused) {
         for (const FocusRect& stop : win->focusEls) {
             if (stop.id == focused) {
                 wasTracked = true;
+                oldDispatch = stop.dispatchIx;
                 break;
+            }
+        }
+    }
+
+    struct FocusAncestor {
+        int id;
+        int dispatchIx;
+    };
+    FocusAncestor nearby[8];
+    Vec<FocusAncestor> ancestors;
+    VecUseExternalBuffer(ancestors, nearby);
+    if (lost && oldDispatch >= 0 && oldDispatch < len(win->dispatch)) {
+        for (const FocusRect& stop : win->focusEls) {
+            int ix = stop.dispatchIx;
+            if (ix >= 0 && ix < oldDispatch &&
+                win->dispatch[ix].subtreeEnd > oldDispatch) {
+                VecAppend(ancestors, FocusAncestor{stop.id, ix});
             }
         }
     }
@@ -10957,11 +10977,31 @@ void FocusCollect(Window* win, El* root) {
     // When the focused control disappears, the next Tab starts at the
     // window edge. A fresh handle can still be focused before its first draw.
     if (wasTracked && win->focusId == focused) {
+        bool rendered = false;
         for (const FocusRect& stop : win->focusEls) {
-            if (stop.id == focused) return;
+            if (stop.id == focused) {
+                rendered = true;
+                break;
+            }
         }
-        WindowSetFocusId(win, 0);
+        if (!rendered) {
+            if (lost) {
+                lost->lost = FocusHandle{focused};
+                int closest = -1;
+                for (const FocusRect& stop : win->focusEls) {
+                    for (const FocusAncestor& ancestor : ancestors) {
+                        if (ancestor.id == stop.id &&
+                            ancestor.dispatchIx > closest) {
+                            closest = ancestor.dispatchIx;
+                            lost->restoreTarget = FocusHandle{stop.id};
+                        }
+                    }
+                }
+            }
+            WindowSetFocusId(win, 0);
+        }
     }
+    VecReset(ancestors);
 }
 
 // The on_blur listeners of the handle that just lost the focus, oldest first

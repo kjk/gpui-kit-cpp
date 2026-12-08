@@ -7950,6 +7950,8 @@ struct Window {
     // cx.on_blur's listeners, oldest first; see WindowOnBlur.
     Vec<WindowBlurSub> blurSubs;
     int nextBlurSubId = 1;
+    // Root's listener when the focused element leaves the rendered tree.
+    Listener onFocusLost = {};
     float mouseX = 0;
     float mouseY = 0;
     bool pointerInWindow = false;
@@ -9230,8 +9232,15 @@ void WindowTrackPaintedNativeSurface(Window* win, Listener onOmitted,
 // by a click does not show the focus a Tab to it would.
 bool WindowLastInputWasKeyboard(const Window* win);
 
+// A frame removed the focused element. Its closest surviving ancestor that
+// tracks focus is available to the window's focus-lost listener, if any.
+struct FocusLostEvent {
+    FocusHandle lost = {};
+    FocusHandle restoreTarget = {};
+};
+
 // Collect focusable click targets from last paint for Tab cycling.
-void FocusCollect(Window* win, El* root);
+void FocusCollect(Window* win, El* root, FocusLostEvent* lost = nullptr);
 void IdsCollect(El* root);
 // The same fold over children an element built after IdsCollect ran — at
 // prepaint, from its laid-out box — under the path it already has.

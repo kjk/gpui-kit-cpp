@@ -113,6 +113,13 @@ static int NewestOpenDialog(const WindowLayers* l) {
     return -1;
 }
 
+FocusHandle WindowModalFocusContainer(const WindowLayers* layers) {
+    int top = NewestOpenDialog(layers);
+    if (top >= 0) return FocusHandle{layers->dialogs[top].trapFocus};
+    return layers && layers->hasSheet ? FocusHandle{layers->sheet.trapFocus}
+                                      : FocusHandle{};
+}
+
 static void RestoreDialogFocus(Ctx* cx, FocusHandle previous) {
     if (previous.IsValid()) {
         FocusHandleRestore(cx->win, previous);
@@ -144,7 +151,10 @@ static void FinishDeferredDialogFocus(Root*, Ctx* cx, const ClickEvent*) {
     FocusHandle previous = TakePendingDialogFocus(layers, cx->win);
     if (!WindowFocused(cx->win).IsValid() &&
         CountOpenDialogs(layers) == layers->pendingDialogCount) {
-        RestoreDialogFocus(cx, previous);
+        // A confirmation can remove the control that opened it.
+        if (!FocusHandleRestore(cx->win, previous)) {
+            FocusHandleRestore(cx->win, WindowModalFocusContainer(layers));
+        }
     }
 }
 
