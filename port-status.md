@@ -55,6 +55,16 @@ The current update target is
   legacy unnamed sets and reports files over 4 MiB as load errors
   (`src/ui/theme.cpp`).
 
+- **The Textarea demo dictionary uses simple lowercase conversion and the
+  port's word classification.** App-supplied spelling checkers receive UTF-8
+  and choose their own word ranges (`examples/story/textarea.cpp`,
+  `src/base/input_core.h`).
+
+- **Slider logarithmic bounds use the port's existing normalization.**
+  Invalid bounds are adjusted before mapping. Custom mappings borrow caller
+  data through POD callbacks (`src/base/value_mapping.h`,
+  `src/base/value_mapping.cpp`).
+
 - **Windows additionally handles touch-screen pinch.** DirectManipulation
   supplies precision-touchpad pinch and two-finger scroll with inertia as in
   Rust. Windows also reports touch-screen zoom through `WM_GESTURE`.
