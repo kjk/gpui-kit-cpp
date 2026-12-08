@@ -1165,6 +1165,154 @@ static void FittingAPartlyRevealedSplitPreservesRemainingPreferences() {
     VecReset(saved);
 }
 
+struct HiddenMiddlePage {
+    Entity<ResizableState> state;
+    El* group = nullptr;
+    bool firstFixed = false;
+    bool middleVisible = true;
+    float lastMax = 1e9f;
+
+    static El* Render(HiddenMiddlePage* self, Ctx* cx) {
+        auto* first =
+            resizable_panel(cx)->Size(200)->Child(Div(cx->a)->SizeFull());
+        if (self->firstFixed) first->Fixed();
+        self->group = h_resizable(cx, StrL("hidden-middle"), self->state)
+                          ->W(900)
+                          ->H(100)
+                          ->Child(first)
+                          ->Child(resizable_panel(cx)
+                                      ->Size(300)
+                                      ->Visible(self->middleVisible)
+                                      ->Child(Div(cx->a)->SizeFull()))
+                          ->Child(resizable_panel(cx)
+                                      ->SizeRange(100, self->lastMax)
+                                      ->Child(Div(cx->a)->SizeFull()))
+                          ->IntoEl();
+        return self->group;
+    }
+};
+
+struct HiddenMiddleHarness {
+    App* app = nullptr;
+    Window* win = nullptr;
+    HiddenMiddlePage* view = nullptr;
+    ResizableState* state = nullptr;
+};
+
+static void SetMiddlePanelVisible(const HiddenMiddleHarness& h, bool visible) {
+    h.view->middleVisible = visible;
+    TestDraw(h.win);
+    TestRunUntilParked(h.app);
+    TestDraw(h.win);
+}
+
+static HiddenMiddleHarness OpenHiddenMiddle(bool fixed = false,
+                                            float lastMax = 1e9f) {
+    HiddenMiddleHarness h;
+    h.app = TestAppNew();
+    auto entity = EntityNew<HiddenMiddlePage>(h.app);
+    h.view = entity.Get(h.app);
+    h.view->state = EntityNewState<ResizableState>(h.app);
+    h.view->firstFixed = fixed;
+    h.view->lastMax = lastMax;
+    h.state = h.view->state.Get(h.app);
+    h.win = TestWindowOpen(h.app, entity, 900, 100);
+    TestRunUntilParked(h.app);
+    TestDraw(h.win);
+    SetMiddlePanelVisible(h, false);
+    return h;
+}
+
+static void DragHiddenMiddleEdge(const HiddenMiddleHarness& h,
+                                 const float* targets, int count) {
+    float edge = h.view->group->first->w;
+    RawDown(h.win, edge - 2, 50);
+    for (int i = 0; i < count; i++) RawMove(h.win, targets[i], 50, true);
+    RawUp(h.win, targets[count - 1], 50);
+    TestDraw(h.win);
+    TestRunUntilParked(h.app);
+    TestDraw(h.win);
+}
+
+static void CheckPanelWidths(const HiddenMiddleHarness& h, float first,
+                             float middle, float last) {
+    El* panel = h.view->group->first;
+    utassertnear(panel->w, first);
+    if (middle > 0) {
+        panel = panel->next;
+        utassertnear(panel->w, middle);
+    }
+    panel = panel->next;
+    utassertnear(panel->w, last);
+}
+
+// mod.rs dragging_while_a_panel_is_hidden_leaves_it_its_width.
+static void DraggingWithAHiddenPanelKeepsItsWidth() {
+    for (bool fixed : {false, true}) {
+        auto h = OpenHiddenMiddle(fixed);
+        float edge = fixed ? 200.f : 350.f;
+        CheckPanelWidths(h, edge, 0, 900 - edge);
+        const float grow[] = {edge + 20, edge + 50};
+        DragHiddenMiddleEdge(h, grow, 2);
+        CheckPanelWidths(h, edge + 50, 0, 850 - edge);
+        const float shrink[] = {edge - 50};
+        DragHiddenMiddleEdge(h, shrink, 1);
+        CheckPanelWidths(h, edge - 50, 0, 950 - edge);
+        SetMiddlePanelVisible(h, true);
+        CheckPanelWidths(h, 150, 300, 450);
+        TestAppFree(h.app);
+    }
+}
+
+// mod.rs dragging_while_a_panel_is_hidden_follows_the_pointer_at_a_limit.
+static void DraggingWithAHiddenPanelFollowsThePointerAtALimit() {
+    {
+        auto h = OpenHiddenMiddle();
+        const float targets[] = {700};
+        DragHiddenMiddleEdge(h, targets, 1);
+        CheckPanelWidths(h, 700, 0, 200);
+        Vec<float> split;
+        h.state->LayoutSizes(&split);
+        utassertnear(split[0], 550);
+        utassertnear(split[1], 300);
+        utassertnear(split[2], 100);
+        TestAppFree(h.app);
+    }
+    auto h = OpenHiddenMiddle(false, 500);
+    CheckPanelWidths(h, 400, 0, 500);
+    const float targets[] = {420};
+    DragHiddenMiddleEdge(h, targets, 1);
+    CheckPanelWidths(h, 420, 0, 480);
+    SetMiddlePanelVisible(h, true);
+    CheckPanelWidths(h, 220, 300, 380);
+    SetMiddlePanelVisible(h, false);
+    CheckPanelWidths(h, 400, 0, 500);
+    TestAppFree(h.app);
+}
+
+// mod.rs dragging_while_a_panel_is_hidden_moves_the_preference_last_adopted.
+static void DraggingWithAHiddenPanelUsesTheLastMeasuredPreference() {
+    auto h = OpenHiddenMiddle(true);
+    auto adopt = [&] {
+        h.state->preferred[0] = 200;
+        h.state->preferred[1] = 300;
+        h.state->preferred[2] = 350;
+        TestDraw(h.win);
+    };
+    adopt();
+    CheckPanelWidths(h, 200, 0, 700);
+    const float targets[] = {250};
+    DragHiddenMiddleEdge(h, targets, 1);
+    Vec<float> split;
+    h.state->LayoutSizes(&split);
+    utassertnear(split[0], 250);
+    utassertnear(split[1], 300);
+    utassertnear(split[2], 300);
+    adopt();
+    CheckPanelWidths(h, 200, 0, 700);
+    TestAppFree(h.app);
+}
+
 static void StoppingOrClearingTheDragEndsResizing() {
     for (bool clear : {false, true}) {
         DragHarness harness = OpenDragHarness();
@@ -1208,6 +1356,9 @@ void TestResizable() {
     HidingAPanelPreservesItsSlotAndPreferredSize();
     RevealingAPanelRestoresTheSplitAfterTheContainerWasMeasured();
     SavingAndRevealingAnInitiallyHiddenSplit();
+    DraggingWithAHiddenPanelKeepsItsWidth();
+    DraggingWithAHiddenPanelFollowsThePointerAtALimit();
+    DraggingWithAHiddenPanelUsesTheLastMeasuredPreference();
     FittingAPartlyRevealedSplitPreservesRemainingPreferences();
     ResizingOnePanelTakesFromTheNext();
     TheLastPanelHasNoHandle();

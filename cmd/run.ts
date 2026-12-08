@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e4f5235c9f6e30ca633a66965c3b48a9bc3e20fc",
+  sha: "430d5afecb6b89873d1b3dab4b74f8b48f24fcb5",
   date: "2026-12-05",
-  subject: "highlighter: Chain the C highlight query under the C++ one (#4367)",
+  subject: "resizable: Bring a hidden panel back at its width after a drag beside it (#4362)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

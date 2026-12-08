@@ -167,8 +167,60 @@ static void ForgetShownPanelPreferences(ResizableState* state) {
     for (int i = 0; i < len(state->preferred); i++) {
         if (i >= len(state->shown) || state->shown[i]) {
             state->preferred[i] = 0;
+            if (i < len(state->measurement)) state->measurement[i] = {};
         }
     }
+}
+
+static float ResizeBasis(const ResizableState& state, int ix, bool hidden) {
+    if (hidden && ix < len(state.measurement)) {
+        float measured = state.measurement[ix].size;
+        if (measured > 0) return measured;
+    }
+    return state.sizes[ix];
+}
+
+static bool ResizeAtHandle(ResizableState* state, int ix, float size,
+                           bool hidden) {
+    int count = len(state->sizes);
+    const bool* fixed = len(state->fixed) == count ? state->fixed.els : nullptr;
+    const bool* shown = len(state->shown) == count ? state->shown.els : nullptr;
+    if (!hidden) {
+        bool moved = ResizablePanelResize(state->sizes.els, state->mins.els,
+                                          state->maxs.els, count, ix, size,
+                                          fixed, shown);
+        if (moved) ForgetShownPanelPreferences(state);
+        return moved;
+    }
+
+    Vec<float> next;
+    if (!VecResize(next, count)) return false;
+    for (int i = 0; i < count; i++) {
+        next[i] = PanelHidden(shown, i) ? 0 : ResizeBasis(*state, i, true);
+    }
+    ResizablePanelResize(next.els, state->mins.els, state->maxs.els, count, ix,
+                         size, fixed, shown);
+    if (memcmp(next.els, state->sizes.els, (size_t)count * sizeof(float)) == 0)
+        return false;
+
+    for (int i = 0; i < count; i++) {
+        if (PanelHidden(shown, i)) continue;
+        float preference = next[i];
+        if (i < len(state->measurement)) {
+            auto& measure = state->measurement[i];
+            if (measure.preference > 0) {
+                preference =
+                    std::max(state->mins[i],
+                             measure.preference + next[i] - measure.size);
+            }
+            measure.draggedSize = next[i];
+            measure.draggedPreference = preference;
+            measure.hasDrag = true;
+        }
+        state->preferred[i] = preference;
+    }
+    state->sizes = std::move(next);
+    return true;
 }
 
 static bool HasHiddenResizablePanels(const ResizableState& state) {
@@ -222,26 +274,20 @@ void ResizableState::OnHandleDrag(ResizableState* self, Ctx* cx,
     // hidden panel is not on the boundary and neither gives nor takes space.
     const bool* shown =
         len(self->shown) == len(self->sizes) ? self->shown.els : nullptr;
+    bool hidden = HasHiddenResizablePanels(*self);
     float before = 0;
     for (int i = 0; i < ix; i++) {
         if (!shown || shown[i]) {
-            before += self->sizes[i];
+            before += ResizeBasis(*self, i, hidden);
         }
     }
     bool horiz = AxisIsHorizontal(self->axis);
     float pt =
         horiz ? ev->event.x - self->bounds.x : ev->event.y - self->bounds.y;
     float want = pt - before;
-    const bool* fixed =
-        len(self->fixed) == len(self->sizes) ? self->fixed.els : nullptr;
-    // Rust reads the measured bounds here rather than the flex basis. A
-    // panel here is drawn at exactly its entry in `sizes` once it has one,
-    // so those are the measured sizes.
-    if (!ResizablePanelResize(self->sizes.els, self->mins.els, self->maxs.els,
-                              len(self->sizes), ix, want, fixed, shown)) {
+    if (!ResizeAtHandle(self, ix, want, hidden)) {
         return;
     }
-    ForgetShownPanelPreferences(self);
     Notify(cx);
 }
 
@@ -316,6 +362,7 @@ bool ResizableState::SyncPanelVisibility(const bool* visible, int n) {
     }
     if (changed) {
         dragging = -1;
+        for (auto& layout : measurement) layout = {};
     }
     return changed;
 }
@@ -324,22 +371,18 @@ bool ResizableState::ResizePanel(Ctx* cx, int ix, float size) {
     if (ix < 0 || ix >= len(sizes) || (ix < len(shown) && !shown[ix])) {
         return false;
     }
-    const bool* fixedFlags = len(fixed) == len(sizes) ? fixed.els : nullptr;
-    const bool* shownFlags = len(shown) == len(sizes) ? shown.els : nullptr;
+    bool hidden = HasHiddenResizablePanels(*this);
     bool changed = false;
     if (NextVisiblePanel(ix) >= 0) {
-        changed =
-            ResizablePanelResize(sizes.els, mins.els, maxs.els, len(sizes), ix,
-                                 size, fixedFlags, shownFlags);
+        changed = ResizeAtHandle(this, ix, size, hidden);
     } else if (int previous = PreviousVisiblePanel(ix); previous >= 0) {
         // Last panel: drive its size by resizing the previous sibling so the
         // freed space lands here.
-        float delta = sizes[ix] - size;
-        changed = ResizablePanelResize(
-            sizes.els, mins.els, maxs.els, len(sizes), previous,
-            sizes[previous] + delta, fixedFlags, shownFlags);
+        float delta = ResizeBasis(*this, ix, hidden) - size;
+        changed = ResizeAtHandle(this, previous,
+                                 ResizeBasis(*this, previous, hidden) + delta,
+                                 hidden);
     }
-    if (changed) ForgetShownPanelPreferences(this);
     // done_resizing: a programmatic resize ends the gesture. Move and release
     // handlers read `dragging` when the event arrives, so a release still
     // queued from the frame that painted the drag must not reuse this index.
@@ -369,12 +412,14 @@ bool ResizableState::InsertPanel(Ctx* cx, float size, int ix) {
     }
     while (len(shown) < n) VecAppend(shown, true);
     while (len(preferred) < n) VecAppend(preferred, 0.f);
+    while (len(measurement) < n) VecAppend(measurement, {});
     VecInsertAt(sizes, ix, size);
     VecInsertAt(mins, ix, PANEL_MIN_SIZE);
     VecInsertAt(maxs, ix, 1e9f);
     VecInsertAt(grows, ix, false);
     VecInsertAt(shown, ix, true);
     VecInsertAt(preferred, ix, 0.f);
+    VecInsertAt(measurement, ix, ResizablePanelMeasurement{});
     if (len(fixed) == n) VecInsertAt(fixed, ix, false);
     VecInsertAt(laid, ix, Bounds{});
     Notify(cx);
@@ -391,6 +436,7 @@ bool ResizableState::RemovePanel(Ctx* cx, int ix) {
     if (ix < len(grows)) ResizableVecRemove(&grows, ix);
     if (ix < len(shown)) ResizableVecRemove(&shown, ix);
     if (ix < len(preferred)) ResizableVecRemove(&preferred, ix);
+    if (ix < len(measurement)) ResizableVecRemove(&measurement, ix);
     if (hadFixed) ResizableVecRemove(&fixed, ix);
     if (ix < len(laid)) ResizableVecRemove(&laid, ix);
     if (dragging == ix)
@@ -431,6 +477,7 @@ void ResizableState::Clear() {
     VecClear(grows);
     VecClear(shown);
     VecClear(preferred);
+    VecClear(measurement);
     VecClear(fixed);
     VecClear(laid);
     dragging = -1;
@@ -848,17 +895,28 @@ static void MeasureResizableGroup(PaintCtx* paint, El* root, void* data) {
     bool horizontal = AxisIsHorizontal(state->axis);
     float container = horizontal ? root->w : root->h;
     state->bounds = {root->x, root->y, root->w, root->h};
-    if (container <= 0 || container == state->lastContainer) return;
-    bool hidden = HasHiddenResizablePanels(*state);
-    bool needsFlex = false;
-    for (int i = 0; i < len(state->sizes); i++) {
-        needsFlex |= state->shown[i] && state->sizes[i] <= 0.f;
+    if (container <= 0) return;
+    if (HasHiddenResizablePanels(*state)) {
+        bool changed = false;
+        El* panel = root->first;
+        for (int i = 0; i < len(state->sizes) && panel; i++) {
+            if (!state->shown[i]) continue;
+            float size = horizontal ? panel->w : panel->h;
+            auto& measure = state->measurement[i];
+            measure.size = size;
+            measure.preference = state->preferred[i];
+            changed |= state->sizes[i] != size;
+            state->sizes[i] = size;
+            panel = panel->next;
+        }
+        state->lastContainer = container;
+        if (changed) {
+            WindowPost(paint->window,
+                       ListenTo(entity, &ResizableState::OnSettled));
+        }
+        return;
     }
-    if (hidden) {
-        // The sizes this draw reports include space the visible panels
-        // borrowed. Save their previous sizes before measuring or adjusting.
-        RememberShownPanelPreferences(state);
-    }
+    if (container == state->lastContainer) return;
     bool firstMeasure = state->lastContainer <= 0.f;
     if (firstMeasure) {
         El* panel = root->first;
@@ -868,10 +926,7 @@ static void MeasureResizableGroup(PaintCtx* paint, El* root, void* data) {
             panel = panel->next;
         }
     }
-    // A group of explicit sizes can redistribute the newly available
-    // space on its first hidden measurement. An unsized slot already got
-    // its answer from flex, so leave that result alone.
-    if ((!firstMeasure && !hidden) || (hidden && !needsFlex)) {
+    if (!firstMeasure) {
         const bool* fixed =
             len(state->fixed) == len(state->sizes) ? state->fixed.els : nullptr;
         const bool* shown =
@@ -927,6 +982,7 @@ El* ResizablePanelGroup::IntoEl() {
         // preference.
         VecClear(s->shown);
         VecClear(s->preferred);
+        VecClear(s->measurement);
         s->lastContainer = 0;
     } else {
         for (int i = 0; i < len(panels); i++) {
@@ -948,6 +1004,11 @@ El* ResizablePanelGroup::IntoEl() {
     bool* visible = (bool*)Alloc(a, (int)sizeof(bool) * (len(shown) + 1));
     for (int i = 0; i < len(shown); i++) visible[i] = shown[i];
     s->SyncPanelVisibility(visible, len(shown));
+    bool hidden = HasHiddenResizablePanels(*s);
+    if (hidden) RememberShownPanelPreferences(s);
+    while (len(s->measurement) < len(panels)) {
+        VecAppend(s->measurement, {});
+    }
     while (len(s->laid) < len(panels)) {
         VecAppend(s->laid, Bounds{});
     }
@@ -984,7 +1045,30 @@ El* ResizablePanelGroup::IntoEl() {
         // grabbed until something else happens to redraw the page.
         float boxW = horiz ? s->sizes[i] : kFill;
         float boxH = horiz ? kFill : s->sizes[i];
-        if (s->sizes[i] <= 0) {
+        if (hidden) {
+            // Taffy distributes the hidden panel's space from the saved
+            // split. A drag supplies its own basis until a new split or
+            // different visibility replaces that preference.
+            const auto& measure = s->measurement[i];
+            float preferred = s->preferred[i];
+            float basis =
+                measure.hasDrag && measure.draggedPreference == preferred
+                    ? measure.draggedSize
+                : preferred > 0 ? preferred
+                                : sizes[i];
+            box->SizeFull();
+            if (grows[i]) {
+                box->Grow(1)->Shrink(1);
+            } else {
+                box->FlexNone();
+            }
+            if (horiz) {
+                box->MinW(s->mins[i])->MaxW(s->maxs[i]);
+            } else {
+                box->MinH(s->mins[i])->MaxH(s->maxs[i]);
+            }
+            if (basis > 0) box->Basis(ClampF(basis, s->mins[i], s->maxs[i]));
+        } else if (s->sizes[i] <= 0) {
             // Rust's own declaration, for the frames before the layout has
             // answered: `flex().flex_grow_1().size_full()`, then `flex_none()`
             // where the caller cancelled the growth, then the size range, then
@@ -1096,18 +1180,26 @@ El* ResizablePanelGroup::IntoEl() {
             if (horiz) {
                 handle->Cursor(CursorKind::ColResize)
                     ->Top(0)
-                    ->Left(at)
                     ->W(kResizeHandleSize + kResizeHandlePadding * 2)
                     ->H(boxH)
                     ->JustifyCenter();
+                if (hidden) {
+                    handle->Right(-kResizeHandleSize - kResizeHandlePadding);
+                } else {
+                    handle->Left(at);
+                }
                 if (builtInLine) line->W(kResizeHandleSize)->H(kFill);
             } else {
                 handle->Cursor(CursorKind::RowResize)
                     ->Left(0)
-                    ->Top(at)
                     ->H(kResizeHandleSize + kResizeHandlePadding * 2)
                     ->W(boxW)
                     ->ItemsCenter();
+                if (hidden) {
+                    handle->Bottom(-kResizeHandleSize - kResizeHandlePadding);
+                } else {
+                    handle->Top(at);
+                }
                 if (builtInLine) line->H(kResizeHandleSize)->W(kFill);
             }
             handle->Child(line);

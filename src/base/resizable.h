@@ -227,6 +227,14 @@ ResizeHandle* resize_handle(Ctx* cx, Str id, Axis axis);
 // The panels are declared by the caller each frame, which is what fills the
 // three arrays in — a page that changes how many panels it has gets the sizes
 // it declared, and one that does not keeps what the drags left.
+struct ResizablePanelMeasurement {
+    float size = 0;
+    float preference = 0;
+    float draggedSize = 0;
+    float draggedPreference = 0;
+    bool hasDrag = false;
+};
+
 struct ResizableState {
     Axis axis = Axis::Horizontal;
     // One entry per panel, in the order they are declared.
@@ -246,6 +254,9 @@ struct ResizableState {
     // Zero means no saved size, and kAuto represents a saved flex slot
     // whose size had yet to be measured.
     Vec<float> preferred;
+    // Measured sizes and their corresponding preferences while another slot
+    // is hidden. Input between draws shares the same measurement.
+    Vec<ResizablePanelMeasurement> measurement;
     // ResizablePanel::fixed, and only when that panel also has a size. A
     // fixed panel keeps its size when the container changes; the others share
     // what is left. One entry per panel, like the arrays above.
@@ -273,6 +284,7 @@ struct ResizableState {
         VecReset(grows);
         VecReset(shown);
         VecReset(preferred);
+        VecReset(measurement);
         VecReset(fixed);
         VecReset(laid);
     }
@@ -287,8 +299,8 @@ struct ResizableState {
     static void OnHandleCanceled(ResizableState* self, Ctx* cx, const void*);
 
     const Vec<float>& Sizes() const { return sizes; }
-    // The sizes to persist. While a panel is hidden, its siblings' measured
-    // sizes can include space borrowed from it.
+    // The sizes to persist. While a panel is hidden, save the preferences
+    // its siblings had before borrowing the space, adjusted by any drag.
     void LayoutSizes(Vec<float>* out) const;
     bool IsResizing() const { return dragging >= 0 && dragStarted; }
     float ContainerSize() const {
