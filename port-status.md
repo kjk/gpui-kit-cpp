@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2eac965d7e29d6426fb9c64e8ccc0b0a2652f7a9` (2026-12-04,
-highlighter: Give a buffer's first parse a larger sync budget and no debounce (#4341)).
-The editor scanner has a 16 ms first-pass budget, a 2 ms edit budget and the 256 KiB synchronous cap. Cold background scans start immediately. Subsequent deferred edits debounce for 150 ms.
+Processed through `e7b1343488a107d7bddfb31ef50c9cf459289db8` (2026-12-05,
+virtual_list: Take the wheel inside a scrolling page (#4363)).
+Nested virtual lists keep wheel input along their own axis. A bounce wrapper using the same handle scrolls the list exactly once, and a cross-axis wheel passes to the surrounding page.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

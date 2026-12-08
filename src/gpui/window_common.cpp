@@ -4000,6 +4000,14 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         }
         bool canY = ScrollsY(s);
         bool canX = ScrollsX(s);
+        if (s.virtualListWheelAxis != ScrollWheelAxis::Any) {
+            bool vertical = fabsf(in.deltaY) >= fabsf(in.deltaX);
+            ScrollWheelAxis axis = vertical ? ScrollWheelAxis::Vertical
+                                            : ScrollWheelAxis::Horizontal;
+            if (s.virtualListWheelAxis != axis) continue;
+            canY = vertical && s.contentH > ScrollViewportH(s);
+            canX = !vertical && s.contentW > ScrollViewportW(s);
+        }
         if (!canY && !canX) {
             continue;
         }

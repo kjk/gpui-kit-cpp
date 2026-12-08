@@ -337,6 +337,12 @@ enum class Axis : uint8_t {
     Vertical
 };
 
+enum class ScrollWheelAxis : uint8_t {
+    Any,
+    Horizontal,
+    Vertical
+};
+
 // The three float shapes are `base::PointF` / `SizeF` / `RectF`, shared with
 // the taffy port — one definition, no conversion at the seam. gpui keeps its
 // own names for them: `Size` and `Edges` read better in a widget than `SizeF`
@@ -2674,6 +2680,10 @@ struct ElLifecycle {
     void (*afterPaint)(PaintCtx* ctx, El* e, void* user) = nullptr;
     TextSpan (*hoveredLinkSpan)(const PaintCtx* ctx, void* user) = nullptr;
     void* user = nullptr;
+    // VirtualList takes the wheel along its layout axis. Its handle identifies
+    // the same scroll state if a ScrollBounce wraps the list.
+    const void* virtualListScrollKey = nullptr;
+    ScrollWheelAxis virtualListWheelAxis = ScrollWheelAxis::Any;
     const LinkTooltipTarget* linkTooltip = nullptr;
     Rgba linkHoverColor = {};
     // Frame-local paint identity for a link with a distinct hover color.
@@ -3885,6 +3895,8 @@ struct ScrollRect {
     float thumbHoverMinLength = 48;
     float thumbActiveMinLength = 48;
     uint8_t maskAxes = 0;
+    ScrollWheelAxis virtualListWheelAxis = ScrollWheelAxis::Any;
+    const void* virtualListScrollKey = nullptr;
     // The hit-chain node made for a masked viewport. A topmost hit that is
     // not below this node occludes the mask, so wheel input must not reach the
     // scroller underneath it.

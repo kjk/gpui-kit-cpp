@@ -253,7 +253,7 @@ static void ABottomAlignedShortTranscriptEndsAtTheBottom() {
         MessageScrollerState::Init(state, rows);
         state->WithAlignment(alignment);
         Window* win = TestWindowOpen(app, view, 400, 400, 1);
-        self->lastRow = {};
+        // Keep earlier bounds if an unchanged row reuses its paint.
         TestDraw(win);
         utassertnear(self->lastRow.h, 40.f);
         return self->lastRow.Bottom();

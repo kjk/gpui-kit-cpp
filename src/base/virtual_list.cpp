@@ -859,6 +859,12 @@ El* VirtualList::New(Ctx* cx, Str id, const VirtualListOpts& o) {
     e->lifecycle = ArenaNew<ElLifecycle>(a);
     e->lifecycle->afterPaint = &VirtualListAfterPaint;
     e->lifecycle->user = paint;
+    if (o.scrollId && o.onScroll.IsValid()) {
+        e->lifecycle->virtualListWheelAxis = o.layoutAxis == Axis::Horizontal
+                                                 ? ScrollWheelAxis::Horizontal
+                                                 : ScrollWheelAxis::Vertical;
+        e->lifecycle->virtualListScrollKey = o.handle;
+    }
     return e;
 }
 

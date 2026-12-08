@@ -8217,6 +8217,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
             sr.thumbActiveMinLength = e->scrollThumbActiveMinLength;
         }
         sr.maskAxes = e->scrollMaskAxes;
+        if (e->lifecycle) {
+            sr.virtualListWheelAxis = e->lifecycle->virtualListWheelAxis;
+            sr.virtualListScrollKey = e->lifecycle->virtualListScrollKey;
+        }
         sr.maskHit = e->scrollMaskAxes ? ctx->hitParent : -1;
         sr.onScroll = e->onScroll;
         sr.input = e->input;

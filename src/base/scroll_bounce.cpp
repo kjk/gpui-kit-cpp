@@ -560,7 +560,7 @@ static void BounceAfterChild(PaintCtx*, El* wrap, void* user) {
     ScrollBounceState* s = (ScrollBounceState*)user;
     if (!s) return;
     El* box = wrap ? wrap->first : nullptr;
-    if (box && box->scrollId) s->scrollId = box->scrollId;
+    s->scrollId = box ? box->scrollId : 0;
     if (s->laidOut && box) {
         if (s->laidOut->viewport && box->h > 0) {
             *s->laidOut->viewport = box->h;
@@ -650,26 +650,34 @@ float ScrollBounceOwnedOffset(ScrollOverscroll* over, Window* win, bool enabled,
 // A scroll rect under the pointer, inside this bounce and not the bounce's
 // own box. The innermost one keeps the wheel, including at its end, so the
 // bounce must leave it for the scroll-rect pass.
-static bool DeeperVerticalScroll(Window* win, int selfId, float x, float y) {
+static bool DeeperVerticalScroll(Window* win, int selfId, const void* key,
+                                 float x, float y) {
     if (!win || selfId == 0) return false;
-    const ScrollRect* self = nullptr;
-    for (int i = 0; i < len(win->paint.scrolls); i++) {
-        if (win->paint.scrolls[i].id == selfId) {
-            self = &win->paint.scrolls[i];
-            break;
+    const auto& scrolls = win->paint.scrolls;
+    int own = 0;
+    while (own < len(scrolls) && scrolls[own].id != selfId) own++;
+    if (own == len(scrolls)) return false;
+    const Bounds& outer = scrolls[own].bounds;
+    // Scroll rects are recorded parent first. An ancestor sharing this
+    // viewport's bounds cannot displace the bounce around the list itself.
+    for (int i = len(scrolls) - 1; i > own; i--) {
+        const ScrollRect& s = scrolls[i];
+        if ((s.virtualListScrollKey && s.virtualListScrollKey == key) ||
+            !s.bounds.Contains({x, y})) {
+            continue;
         }
-    }
-    if (!self) return false;
-    for (int i = len(win->paint.scrolls) - 1; i >= 0; i--) {
-        const ScrollRect& s = win->paint.scrolls[i];
-        if (s.id == selfId || !s.bounds.Contains({x, y})) continue;
-        bool inside =
-            s.bounds.x + 0.5f >= self->bounds.x &&
-            s.bounds.y + 0.5f >= self->bounds.y &&
-            s.bounds.x + s.bounds.w <= self->bounds.x + self->bounds.w + 0.5f &&
-            s.bounds.y + s.bounds.h <= self->bounds.y + self->bounds.h + 0.5f;
+        bool inside = s.bounds.x + 0.5f >= outer.x &&
+                      s.bounds.y + 0.5f >= outer.y &&
+                      s.bounds.Right() <= outer.Right() + 0.5f &&
+                      s.bounds.Bottom() <= outer.Bottom() + 0.5f;
         if (!inside) continue;
-        if (s.contentH > s.bounds.h + 1.f || (s.maskAxes & 2)) return true;
+        if (s.virtualListWheelAxis != ScrollWheelAxis::Any) {
+            if (s.virtualListWheelAxis == ScrollWheelAxis::Vertical &&
+                s.contentH > s.bounds.h)
+                return true;
+        } else if (s.contentH > s.bounds.h + 1.f || (s.maskAxes & 2)) {
+            return true;
+        }
     }
     return false;
 }
@@ -677,8 +685,8 @@ static bool DeeperVerticalScroll(Window* win, int selfId, float x, float y) {
 void ScrollBounceState::OnOwnedWheel(ScrollBounceState* self, Ctx* cx,
                                      const ScrollWheelEvent* ev) {
     if (!self || !ev) return;
-    if (DeeperVerticalScroll(cx ? cx->win : nullptr, self->scrollId, ev->x,
-                             ev->y)) {
+    if (DeeperVerticalScroll(cx ? cx->win : nullptr, self->scrollId,
+                             self->handle.user, ev->x, ev->y)) {
         return;
     }
     // The hit chain is innermost first, which is the nesting rule: the

@@ -516,6 +516,138 @@ static void AHorizontalListInfersItsHeightFromItsItems() {
     ArenaDelete(a);
 }
 
+// virtual_list.rs PageHarness: a virtual list partway down a scrolling
+// page, or filling the page's viewport with more content below.
+struct VirtualListWheelPage {
+    VirtualListScrollHandle list;
+    ScrollBounceMetrics page;
+    Axis axis = Axis::Vertical;
+    bool ownBounce = false;
+    bool fillsPage = false;
+    bool pageOwnsWheel = true;
+    int listScrolls = 0;
+    int bounceScrolls = 0;
+
+    static El* Row(void*, Ctx* cx, int) { return Div(cx->a)->W(20)->H(20); }
+
+    static void OnListScroll(VirtualListWheelPage* self, Ctx* cx,
+                             const ScrollEvent* ev) {
+        self->list.offset =
+            self->axis == Axis::Horizontal ? ev->offsetX : ev->offsetY;
+        self->listScrolls++;
+        Notify(cx);
+    }
+
+    static void OnBounceScroll(VirtualListWheelPage* self, Ctx* cx,
+                               const ScrollEvent* ev) {
+        self->bounceScrolls++;
+        OnListScroll(self, cx, ev);
+    }
+
+    static void OnPageScroll(VirtualListWheelPage* self, Ctx* cx,
+                             const ScrollEvent* ev) {
+        ScrollBounceMetrics::OnScroll(&self->page, cx, ev);
+    }
+
+    static El* Render(VirtualListWheelPage* self, Ctx* cx) {
+        VirtualListOpts opts;
+        opts.count = 40;
+        opts.rowH = 20;
+        opts.viewW = self->fillsPage ? 200.f : 100.f;
+        opts.viewH = self->fillsPage ? 300.f : 100.f;
+        opts.layoutAxis = self->axis;
+        opts.handle = &self->list;
+        opts.scrollId = HashClickId(StrL("page-list"));
+        opts.onScroll = Listen(cx, &OnListScroll);
+        opts.row = &Row;
+        El* list = VirtualList::New(cx, StrL("page-list"), opts);
+        if (self->ownBounce) {
+            list = ScrollBounce::New(cx, StrL("list-bounce"),
+                                     VirtualListScrollbar(&self->list), list)
+                       ->OnScroll(Listen(cx, &OnBounceScroll))
+                       ->IntoEl();
+        }
+        El* page = Div(cx->a)
+                       ->W(200)
+                       ->H(300)
+                       ->FlexCol()
+                       ->ScrollY(self->page.offset)
+                       ->ScrollId(HashClickId(StrL("page-viewport")))
+                       ->OnScroll(Listen(cx, &OnPageScroll));
+        if (!self->fillsPage) page->Child(Div(cx->a)->H(100)->Shrink0());
+        page->Child(list->Shrink0())->Child(Div(cx->a)->H(600)->Shrink0());
+        self->page.slot = {&self->page.offset, &self->page.viewport,
+                           &self->page.content, true};
+        return ScrollBounce::New(cx, StrL("page-bounce"),
+                                 PositiveScrollHandle(&self->page.slot), page)
+            ->OnScroll(Listen(cx, &OnPageScroll))
+            ->Measure(&self->page.slot)
+            ->Enabled(false)
+            ->ScrollWheel(self->pageOwnsWheel)
+            ->IntoEl();
+    }
+};
+
+static const VirtualListWheelPage* WheelOverVirtualList(
+    App* app, Axis axis, bool ownBounce, bool fillsPage, Point delta,
+    bool pageOwnsWheel = true) {
+    auto view = EntityNew<VirtualListWheelPage>(app);
+    auto* self = view.Get(app);
+    self->axis = axis;
+    self->ownBounce = ownBounce;
+    self->fillsPage = fillsPage;
+    self->pageOwnsWheel = pageOwnsWheel;
+    Window* win = TestWindowOpen(app, view, 400, 400, 1);
+    TestSimulateScrollWheel(win, Point{50, 150}, delta);
+    TestDraw(win);
+    return self;
+}
+
+// The five upstream wheel ownership cases, with positive-down offsets.
+// Also cover the list and both bounces sharing the exact same viewport.
+static void VirtualListWheelOwnership() {
+    App* app = TestAppNew();
+    const auto* list =
+        WheelOverVirtualList(app, Axis::Vertical, false, false, {0, -48.f});
+    utassertnear(list->list.offset, 48.f);
+    utassertnear(list->page.offset, 0.f);
+
+    const auto* edge =
+        WheelOverVirtualList(app, Axis::Vertical, false, false, {0, 48.f});
+    utassertnear(edge->list.offset, 0.f);
+    utassertnear(edge->page.offset, 0.f);
+
+    const auto* bounced =
+        WheelOverVirtualList(app, Axis::Vertical, true, false, {0, -48.f});
+    utassertnear(bounced->list.offset, 48.f);
+    utassertnear(bounced->page.offset, 0.f);
+    utassert(bounced->listScrolls == 1 && bounced->bounceScrolls == 1);
+
+    const auto* across =
+        WheelOverVirtualList(app, Axis::Horizontal, false, false, {0, -48.f});
+    utassertnear(across->list.offset, 0.f);
+    utassertnear(across->page.offset, 48.f);
+    // The same wheel gesture reaches a page that scrolls without a bounce.
+    const auto* direct = WheelOverVirtualList(app, Axis::Horizontal, false,
+                                              false, {0, -48.f}, false);
+    utassertnear(direct->list.offset, 0.f);
+    utassertnear(direct->page.offset, 48.f);
+
+    const auto* fills =
+        WheelOverVirtualList(app, Axis::Vertical, false, true, {0, -48.f});
+    utassertnear(fills->list.offset, 48.f);
+    utassertnear(fills->page.offset, 0.f);
+
+    const auto* fillsBounced =
+        WheelOverVirtualList(app, Axis::Vertical, true, true, {0, -48.f});
+    utassertnear(fillsBounced->list.offset, 48.f);
+    utassertnear(fillsBounced->page.offset, 0.f);
+    utassert(fillsBounced->listScrolls == 1 && fillsBounced
+                                                       ->bounceScrolls == 1);
+
+    TestAppFree(app);
+}
+
 void TestVirtualList() {
     TestSuite("virtual_list");
     AHorizontalListInfersItsHeightFromItsItems();
@@ -544,4 +676,7 @@ void TestVirtualList() {
     VisibleRowsUseTheirRenderedHeights();
     MeasureAllRefreshesTheOffscreenRowsOnWidthChange();
     LogicalOffsetIgnoresUnmeasuredItems();
+
+    TestSuite("virtual_list/wheel");
+    VirtualListWheelOwnership();
 }
