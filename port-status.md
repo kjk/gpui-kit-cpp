@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6b7f6b81cc25a2fc91e6b9ba247b8f467419d97e` (2026-12-04,
-input: On macOS, move Up and Down to the document edges past the first and last row (#4347)).
-Plain Up and Down on macOS reach the document edges when the caret has no further visual row. The visual column is retained for the return move. Shift selection and page movement keep their previous policies.
+Processed through `fd4ee6b51f446230273f59b8258469c6ffdbcd56` (2026-12-04,
+message_scroller: Give the uniform item height to rows that `splice`, `append` and `prepend` add out of view (#4345)).
+Growing MessageScroller splices apply the configured estimate to inserted rows that land outside the viewport. The retained per-row heights preserve the reader position and the followed tail.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

@@ -338,6 +338,140 @@ static void AUniformItemHeightSizesRowsNotYetRendered() {
     TestAppFree(app);
 }
 
+static constexpr float kHintedMessageRowHeight = 72.f;
+
+static MessageScrollerState* OpenHintedMessageScroller(App* app, Window** win) {
+    component::Init(app);
+    auto view = EntityNew<LogicalTopView>(app);
+    auto* self = view.Get(app);
+    self->state = EntityNewState<MessageScrollerState>(app);
+    auto* state = self->state.Get(app);
+    MessageScrollerState::Init(state, 100);
+    state->WithUniformItemHeight(kHintedMessageRowHeight);
+    *win = TestWindowOpen(app, view, 400, 400, 1);
+    TestRunUntilParked(app);
+    TestDraw(*win);
+    return state;
+}
+
+// message_scroller.rs rows_put_in_take_the_uniform_item_height.
+static void RowsPutInTakeTheUniformItemHeight() {
+    App* app = TestAppNew();
+    Window* win = nullptr;
+    auto* state = OpenHintedMessageScroller(app, &win);
+    constexpr int kAdded = 500;
+    auto maxOffset = [&] {
+        ScrollbarHandle scrollbar = VirtualListScrollbar(&state->handle);
+        return scrollbar.ContentSize().h - scrollbar.ViewportBounds().h;
+    };
+    float before = maxOffset();
+    auto expectGrowth = [&] {
+        TestDraw(win);
+        float after = maxOffset();
+        utassert(after - before > kHintedMessageRowHeight * (kAdded - 20));
+        before = after;
+    };
+
+    utassert(state->Prepend(nullptr, kAdded));
+    utassertnear(state->heights[0], kHintedMessageRowHeight);
+    expectGrowth();
+    utassertnear(state->handle.offset, maxOffset());
+
+    utassert(state->ScrollToItem(nullptr, 0));
+    TestDraw(win);
+    before = maxOffset();
+    utassert(state->Append(nullptr, kAdded));
+    expectGrowth();
+
+    // Grow a splice below the view, next to rows that have no measurement.
+    utassert(state->Splice(nullptr, 50, 52, kAdded + 2));
+    utassertnear(state->heights[50], kHintedMessageRowHeight);
+    expectGrowth();
+
+    state->ScrollToEnd(nullptr);
+    TestDraw(win);
+    before = maxOffset();
+    utassert(state->Append(nullptr, kAdded));
+    expectGrowth();
+    utassertnear(state->handle.offset, maxOffset());
+    TestAppFree(app);
+}
+
+// message_scroller.rs
+// a_splice_in_place_or_at_the_followed_tail_hands_over_no_hint.
+static void ASpliceInPlaceOrAtTheFollowedTailHandsOverNoHint() {
+    App* app = TestAppNew();
+    Window* win = nullptr;
+    auto* state = OpenHintedMessageScroller(app, &win);
+    auto replaceLast = [&](int measured) {
+        utassert(!state->needsMeasure[measured]);
+        int n = state->ItemCount();
+        utassert(state->Splice(nullptr, n - 1, n, 1));
+        utassert(!state->needsMeasure[measured]);
+        utassertnear(state->heights[n - 1], kMessageScrollerEstimatedRowHeight);
+    };
+    auto appendOne = [&] {
+        int n = state->ItemCount();
+        utassert(state->Append(nullptr, 1));
+        utassertnear(state->heights[n], kMessageScrollerEstimatedRowHeight);
+    };
+
+    replaceLast(state->ItemCount() - 5);
+    TestDraw(win);
+    appendOne();
+    appendOne();
+    TestDraw(win);
+
+    utassert(state->ScrollToItem(nullptr, 10));
+    TestDraw(win);
+    replaceLast(11);
+    utassert(state->Splice(nullptr, 13, 14, 2));
+    utassertnear(state->heights[13], kMessageScrollerEstimatedRowHeight);
+    utassertnear(state->heights[14], kMessageScrollerEstimatedRowHeight);
+    utassert(!state->needsMeasure[11]);
+    TestDraw(win);
+
+    state->ScrollToEnd(nullptr);
+    appendOne();
+    TestAppFree(app);
+}
+
+// message_scroller.rs a_hinted_splice_keeps_the_reader_in_place.
+static void AHintedSpliceKeepsTheReaderInPlace() {
+    App* app = TestAppNew();
+    Window* win = nullptr;
+    auto* state = OpenHintedMessageScroller(app, &win);
+    auto expectTop = [&](int row) {
+        ListOffset top = state->LogicalScrollTop();
+        utassert(top.itemIx == row);
+        utassertnear(top.offsetInItem, 17.f);
+    };
+    utassert(state->ScrollToOffset(nullptr, {50, 17.f}));
+    TestDraw(win);
+    expectTop(50);
+    utassert(state->Prepend(nullptr, 200));
+    TestDraw(win);
+    expectTop(250);
+
+    utassert(state->Splice(nullptr, 45, 50, 25));
+    TestDraw(win);
+    expectTop(270);
+
+    utassert(state->ScrollToOffset(nullptr, {80, 17.f}));
+    utassert(state->Prepend(nullptr, 200));
+    expectTop(280);
+    TestDraw(win);
+    expectTop(280);
+
+    state->ScrollToEnd(nullptr);
+    TestDraw(win);
+    utassert(state->Append(nullptr, 1));
+    TestDraw(win);
+    utassert(state->IsFollowingTail());
+    utassert(!state->IsScrolledUp());
+    TestAppFree(app);
+}
+
 static void TheScrollbarDragRangeReachesTheEndOfTheContent() {
     App* app = TestAppNew();
     component::Init(app);
@@ -427,6 +561,9 @@ void TestMessageScroller() {
     TheLogicalScrollTopReportsTheRowAtTheTop();
     ScrollToOffsetRestoresASavedPosition();
     AUniformItemHeightSizesRowsNotYetRendered();
+    RowsPutInTakeTheUniformItemHeight();
+    ASpliceInPlaceOrAtTheFollowedTailHandsOverNoHint();
+    AHintedSpliceKeepsTheReaderInPlace();
     TheScrollbarDragRangeReachesTheEndOfTheContent();
     ACustomListPaddingRidesOnTheFirstAndTheLastRow();
 }

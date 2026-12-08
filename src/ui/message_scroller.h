@@ -48,7 +48,7 @@ struct MessageScrollerState {
     static void Init(MessageScrollerState* self, int itemCount);
 
     // Estimate rows until they are measured, including row spacing. Reset
-    // uses this same estimate for the new transcript.
+    // and splices that grow the transcript out of view use this estimate.
     MessageScrollerState* WithUniformItemHeight(float height);
 
     // The current number of rows known by the virtual list.
@@ -68,7 +68,8 @@ struct MessageScrollerState {
     // Replace [start, end) with `count` new rows. Answers false when the
     // range is outside the current list, leaving the state unchanged.
     bool Splice(Ctx* cx, int start, int end, int count);
-    // Append `count` rows to the end of the list.
+    // Append `count` rows to the end of the list. Batch messages that arrive
+    // together so a followed tail accounts for rows that cannot fit.
     bool Append(Ctx* cx, int count);
     // Prepend `count` rows while preserving the current scroll anchor.
     bool Prepend(Ctx* cx, int count);
@@ -92,7 +93,7 @@ struct MessageScrollerState {
 
     bool ValidRange(int start, int end) const;
 
-    // The configured height for Reset, or zero to use the default estimate.
+    // The configured height for new rows, or zero to use the default estimate.
     float uniformItemHeight = 0;
 };
 

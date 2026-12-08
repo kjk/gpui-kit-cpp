@@ -116,16 +116,52 @@ void MessageScrollerState::Reset(Ctx* cx, int itemCount) {
     }
 }
 
+static float MessageScrollerSpliceEstimate(const MessageScrollerState& state,
+                                           ListOffset top, int start, int end,
+                                           int count) {
+    float hint = state.uniformItemHeight;
+    int added = count - (end - start);
+    if (hint > 0 && added > 0) {
+        // C++ installs the initial hint directly on the retained list, even
+        // before its first layout. Rows inserted then join the same estimate.
+        if (state.handle.viewport <= 0) return hint;
+        if (state.followTail && start == state.ItemCount()) {
+            if (hint * added > state.handle.viewport) return hint;
+        } else {
+            // As in GPUI, a preceding row without a measurement counts as
+            // below the view. A splice ending above the top stays there.
+            int before = start - 1;
+            if (end <= top.itemIx ||
+                (before >= 0 &&
+                 (state.needsMeasure[before] ||
+                  VirtualListItemOrigin(state.heights.els, state.ItemCount(),
+                                        before) >=
+                      state.handle.offset + state.handle.viewport))) {
+                return hint;
+            }
+        }
+    }
+    return kMessageScrollerEstimatedRowHeight;
+}
+
 bool MessageScrollerState::Splice(Ctx* cx, int start, int end, int count) {
     if (!ValidRange(start, end) || count < 0) {
         return false;
     }
-    if (!followTail && start == 0 && handle.offset > 0) {
-        float removed = 0;
-        for (int i = start; i < end; i++) removed += heights[i];
-        handle.offset += count * kMessageScrollerEstimatedRowHeight - removed;
-        if (handle.offset < 0) handle.offset = 0;
+    int survivors = len(heights) - (end - start);
+    if (count > INT32_MAX - survivors) return false;
+    int size = survivors + count;
+    if (size > len(heights) &&
+        (!VecReserve(heights, size) || !VecReserve(needsMeasure, size))) {
+        return false;
     }
+    ListOffset top;
+    if (!followTail || (uniformItemHeight > 0 && start != len(heights) &&
+                        size > len(heights))) {
+        top = LogicalScrollTop();
+    }
+    float estimate =
+        MessageScrollerSpliceEstimate(*this, top, start, end, count);
     if (end > start) {
         VecRemoveAtN(heights, start, end - start);
         VecRemoveAtN(needsMeasure, start, end - start);
@@ -134,49 +170,48 @@ bool MessageScrollerState::Splice(Ctx* cx, int start, int end, int count) {
         float* rows = VecInsertSpace(heights, start, count);
         uint8_t* flags = VecInsertSpace(needsMeasure, start, count);
         for (int i = 0; i < count; i++) {
-            if (rows) {
-                rows[i] = kMessageScrollerEstimatedRowHeight;
-            }
-            if (flags) flags[i] = 1;
+            rows[i] = estimate;
+            flags[i] = 1;
         }
     }
     handle.itemsCount = len(heights);
-    if (handle.pending && !followTail && handle.pendingIx >= start) {
-        // Keep a pending logical restoration on the same message across
-        // insertions. When its row is removed, start at the next survivor.
-        if (handle.pendingIx >= end) {
-            handle.pendingIx += count - (end - start);
-        } else {
-            handle.pendingIx = start < len(heights) ? start : len(heights) - 1;
-            handle.pendingInItem = 0;
+
+    // Keep measuring the last row, the survivor next to the splice and the
+    // first row when its inset can change. New rows keep their estimate up to
+    // measurement; only their extents received the uniform hint.
+    auto remeasure = [&](int row) {
+        if (row < 0 || row >= len(heights)) return;
+        if (row < start || row >= start + count) {
+            heights[row] = kMessageScrollerEstimatedRowHeight;
         }
-        if (handle.pendingIx < 0) handle.pending = false;
+        needsMeasure[row] = 1;
+    };
+    int last = len(heights) - 1;
+    remeasure(last);
+    remeasure(start - 1);
+    if (start == 0) {
+        remeasure(0);
+        remeasure(count);
     }
 
-    // The default row wrapper pads every row except the last, so a row whose
-    // "last" status may have flipped carries a stale measured height.
-    // Remeasure the new last row and the survivor next to the splice.
-    int last = len(heights) - 1;
-    if (last >= 0) {
-        heights[last] = kMessageScrollerEstimatedRowHeight;
-        needsMeasure[last] = 1;
-        int neighbor = start - 1;
-        if (neighbor >= 0 && neighbor != last) {
-            heights[neighbor] = kMessageScrollerEstimatedRowHeight;
-            needsMeasure[neighbor] = 1;
+    // Work in row coordinates so the anchor survives both the splice and
+    // layout's replacement of estimated heights with measurements.
+    if (!followTail && start - 1 <= top.itemIx) {
+        if (top.itemIx >= end) {
+            top.itemIx += count - (end - start);
+        } else if (top.itemIx >= start) {
+            top = {start, 0};
         }
-    }
-    // A surviving former first row may have lost its list inset, or a
-    // surviving row may have become the first after a removal. `count` is
-    // the first row after a prefix insert.
-    if (start == 0) {
-        int marks[2] = {0, count};
-        for (int m = 0; m < 2; m++) {
-            int index = marks[m];
-            if (index >= 0 && index < len(heights) && index != last) {
-                heights[index] = kMessageScrollerEstimatedRowHeight;
-                needsMeasure[index] = 1;
-            }
+        if (last >= 0) {
+            int ix = std::min(top.itemIx, last);
+            VirtualListScrollToItemDeferred(&handle, ix, ScrollStrategy::Start);
+            handle.pendingInItem = top.offsetInItem;
+            handle
+                .offset = VirtualListItemOrigin(heights.els, len(heights), ix) +
+                          fminf(top.offsetInItem, heights[ix]);
+        } else {
+            handle.pending = false;
+            handle.offset = 0;
         }
     }
     if (cx) {

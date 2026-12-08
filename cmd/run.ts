@@ -532,9 +532,10 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6b7f6b81cc25a2fc91e6b9ba247b8f467419d97e",
+  sha: "fd4ee6b51f446230273f59b8258469c6ffdbcd56",
   date: "2026-12-04",
-  subject: "input: On macOS, move Up and Down to the document edges past the first and last row (#4347)",
+  subject:
+    "message_scroller: Give the uniform item height to rows that `splice`, `append` and `prepend` add out of view (#4345)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
