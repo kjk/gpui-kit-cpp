@@ -4876,120 +4876,6 @@ static void TestSourceRangeInlineCodeAndFootnote() {
     }
 }
 
-static void AppendBlockText(StrBuilder& text, const MdNode* node) {
-    for (const MdRun* run = node->runFirst; run; run = run->next)
-        text.Append(run->text);
-    for (const MdNode* child = node->first; child; child = child->next)
-        AppendBlockText(text, child);
-}
-
-static Str BlockTreeText(Arena* a, const MdNode* node) {
-    StrBuilder text(a);
-    if (node) AppendBlockText(text, node);
-    return text.TakeStr();
-}
-
-static int CheckFootnoteLinks(const MdNode* paragraph, const Str* labels,
-                              const Str* hrefs, int count) {
-    int linked = 0;
-    for (const MdRun* r = paragraph->runFirst; r; r = r->next) {
-        if (!(r->marks & MdLink)) continue;
-        if (linked < count) {
-            utassert(StrEq(r->text, labels[linked]));
-            utassert(StrEq(r->href, hrefs[linked]));
-        }
-        linked++;
-    }
-    return linked;
-}
-
-// markdown.rs footnote conversion, source targets and back links.
-static void TestNumberedMarkdownFootnotes(Arena* a) {
-    MdNode* doc = MdParse(
-        a, StrL("A sentence with a footnote[^note], another one[^2], and the "
-                "first again[^note].\n\n[^note]: The first footnote.\n"
-                "[^2]: The second footnote.\n\n"
-                "The text goes on after the definitions."));
-    if (!TestMarkdownIsFull()) {
-        utassert(!doc->footnotes);
-        utassert(StrContains(BlockTreeText(a, doc), StrL("footnote[^note]")));
-        return;
-    }
-    utassert(doc->footnotes && doc->footnotes->count == 5);
-    const MdNode* list = doc->last;
-    utassert(list && list->kind == MdKind::List && list->ordered &&
-             list->start == 1 && list->blockStart < 0);
-    if (!list || !list->first || !list->last || !list->first->first) return;
-    const Str callLabels[] = {StrL("1"), StrL("2"), StrL("1")};
-    const Str callHrefs[] = {StrL("#fn-1"), StrL("#fn-2"), StrL("#fn-1")};
-    utassert(CheckFootnoteLinks(doc->first, callLabels, callHrefs, 3) == 3);
-    int raised = 0;
-    for (const MdRun* run = doc->first->runFirst; run; run = run->next)
-        if (run->script == TextScript::Super) raised++;
-    utassert(raised == 3);
-    utassert(StrContains(MdToMarkdown(a, doc->first),
-                         StrL("[<sup>1</sup>](#fn-1)")));
-    const Str backLabels[] = {StrL("\xE2\x86\xA9"), StrL("\xE2\x86\xA9"),
-                              StrL("2")};
-    const Str backHrefs[] = {StrL("#fnref-1"), StrL("#fnref-1-2"),
-                             StrL("#fnref-1-2")};
-    utassert(CheckFootnoteLinks(list->first->first, backLabels, backHrefs, 3) ==
-             3);
-    utassert(list->first->first->runLast->script == TextScript::Super);
-    utassert(doc->first->next && doc->first->next->next == list);
-    utassert(StrEq(NodeText(a, doc->first->next),
-                   StrL("The text goes on after the definitions.")));
-
-    doc = MdParse(a, StrL("Defined[^a] and undefined[^x].\n\n[^a]: Used.\n\n"
-                          "[^b]: Never referenced."));
-    utassert(StrContains(BlockTreeText(a, doc),
-                         StrL("Defined1 and undefined[^x].")));
-    utassert(!StrContains(BlockTreeText(a, doc), StrL("Never referenced.")));
-    utassert(doc->last->first == doc->last->last);
-
-    doc = MdParse(a, StrL("First[^a], then[^b].\n\n[^b]: B cites[^c].\n\n"
-                          "[^a]: A.\n\n[^c]: C."));
-    utassert(StrContains(BlockTreeText(a, doc), StrL("B cites3.")));
-    utassert(doc->last->first->next->next == doc->last->last);
-    utassert(StrContains(BlockTreeText(a, doc->last->first), StrL("A.")));
-    utassert(StrContains(BlockTreeText(a, doc->last->last), StrL("C.")));
-
-    doc =
-        MdParse(a, StrL("Text[^a] and[^b].\n\n[^a]: A.\n\n[^b]: B, see[^a]."));
-    utassert(CheckFootnoteLinks(doc->last->first->first, backLabels, backHrefs,
-                                3) == 3);
-
-    doc =
-        MdParse(a, StrL("Quoted[^q] and listed[^l].\n\n> [^q]: In a quote.\n\n"
-                        "- item\n\n  [^l]: In a list."));
-    utassert(doc->last->first->next == doc->last->last);
-    utassert(
-        StrContains(BlockTreeText(a, doc->last->first), StrL("In a quote.")));
-    utassert(
-        StrContains(BlockTreeText(a, doc->last->last), StrL("In a list.")));
-
-    doc = MdParse(a, StrL("Run it[^run].\n\n[^run]: Like this:\n\n"
-                          "    ```\n    cargo run\n    ```"));
-    const MdNode* item = doc->last->first;
-    utassert(item && item->first && item->first->next &&
-             item->first->next->kind == MdKind::Code);
-    utassert(item && item->last->kind == MdKind::Paragraph &&
-             StrEq(NodeText(a, item->last), backLabels[0]));
-
-    doc = MdParse(a, StrL("One[^n] two[^n].\n\n[^n]: Note."));
-    utassert(doc->footnotes && doc->footnotes->count == 3);
-    if (doc->footnotes && doc->footnotes->count == 3) {
-        const MdFootnoteTarget* targets = doc->footnotes->targets;
-        utassert(StrEq(targets[0].href, StrL("#fn-1")) &&
-                 targets[0].source.start == 18 && targets[0].source.end == 29);
-        utassert(StrEq(targets[1].href, StrL("#fnref-1")) &&
-                 targets[1].source.start == 3 && targets[1].source.end == 7);
-        utassert(StrEq(targets[2].href, StrL("#fnref-1-2")) &&
-                 targets[2].source.start == 11 && targets[2].source.end == 15);
-    }
-    utassert(!MdParse(a, StrL("No footnotes[^here]."))->footnotes);
-}
-
 // selected_source_range_maps_math_block_body,
 // selected_source_range_maps_fenced_code_body_after_matching_info_string,
 // selected_source_range_excludes_closing_fence_candidate,
@@ -5321,6 +5207,120 @@ static void TestSourceRangeSelectAllAndHtml() {
 }
 
 #endif
+
+static void AppendBlockText(StrBuilder& text, const MdNode* node) {
+    for (const MdRun* run = node->runFirst; run; run = run->next)
+        text.Append(run->text);
+    for (const MdNode* child = node->first; child; child = child->next)
+        AppendBlockText(text, child);
+}
+
+static Str BlockTreeText(Arena* a, const MdNode* node) {
+    StrBuilder text(a);
+    if (node) AppendBlockText(text, node);
+    return text.TakeStr();
+}
+
+static int CheckFootnoteLinks(const MdNode* paragraph, const Str* labels,
+                              const Str* hrefs, int count) {
+    int linked = 0;
+    for (const MdRun* r = paragraph->runFirst; r; r = r->next) {
+        if (!(r->marks & MdLink)) continue;
+        if (linked < count) {
+            utassert(StrEq(r->text, labels[linked]));
+            utassert(StrEq(r->href, hrefs[linked]));
+        }
+        linked++;
+    }
+    return linked;
+}
+
+// markdown.rs footnote conversion, source targets and back links.
+static void TestNumberedMarkdownFootnotes(Arena* a) {
+    MdNode* doc = MdParse(
+        a, StrL("A sentence with a footnote[^note], another one[^2], and the "
+                "first again[^note].\n\n[^note]: The first footnote.\n"
+                "[^2]: The second footnote.\n\n"
+                "The text goes on after the definitions."));
+    if (!TestMarkdownIsFull()) {
+        utassert(!doc->footnotes);
+        utassert(StrContains(BlockTreeText(a, doc), StrL("footnote[^note]")));
+        return;
+    }
+    utassert(doc->footnotes && doc->footnotes->count == 5);
+    const MdNode* list = doc->last;
+    utassert(list && list->kind == MdKind::List && list->ordered &&
+             list->start == 1 && list->blockStart < 0);
+    if (!list || !list->first || !list->last || !list->first->first) return;
+    const Str callLabels[] = {StrL("1"), StrL("2"), StrL("1")};
+    const Str callHrefs[] = {StrL("#fn-1"), StrL("#fn-2"), StrL("#fn-1")};
+    utassert(CheckFootnoteLinks(doc->first, callLabels, callHrefs, 3) == 3);
+    int raised = 0;
+    for (const MdRun* run = doc->first->runFirst; run; run = run->next)
+        if (run->script == TextScript::Super) raised++;
+    utassert(raised == 3);
+    utassert(StrContains(MdToMarkdown(a, doc->first),
+                         StrL("[<sup>1</sup>](#fn-1)")));
+    const Str backLabels[] = {StrL("\xE2\x86\xA9"), StrL("\xE2\x86\xA9"),
+                              StrL("2")};
+    const Str backHrefs[] = {StrL("#fnref-1"), StrL("#fnref-1-2"),
+                             StrL("#fnref-1-2")};
+    utassert(CheckFootnoteLinks(list->first->first, backLabels, backHrefs, 3) ==
+             3);
+    utassert(list->first->first->runLast->script == TextScript::Super);
+    utassert(doc->first->next && doc->first->next->next == list);
+    utassert(StrEq(NodeText(a, doc->first->next),
+                   StrL("The text goes on after the definitions.")));
+
+    doc = MdParse(a, StrL("Defined[^a] and undefined[^x].\n\n[^a]: Used.\n\n"
+                          "[^b]: Never referenced."));
+    utassert(StrContains(BlockTreeText(a, doc),
+                         StrL("Defined1 and undefined[^x].")));
+    utassert(!StrContains(BlockTreeText(a, doc), StrL("Never referenced.")));
+    utassert(doc->last->first == doc->last->last);
+
+    doc = MdParse(a, StrL("First[^a], then[^b].\n\n[^b]: B cites[^c].\n\n"
+                          "[^a]: A.\n\n[^c]: C."));
+    utassert(StrContains(BlockTreeText(a, doc), StrL("B cites3.")));
+    utassert(doc->last->first->next->next == doc->last->last);
+    utassert(StrContains(BlockTreeText(a, doc->last->first), StrL("A.")));
+    utassert(StrContains(BlockTreeText(a, doc->last->last), StrL("C.")));
+
+    doc =
+        MdParse(a, StrL("Text[^a] and[^b].\n\n[^a]: A.\n\n[^b]: B, see[^a]."));
+    utassert(CheckFootnoteLinks(doc->last->first->first, backLabels, backHrefs,
+                                3) == 3);
+
+    doc =
+        MdParse(a, StrL("Quoted[^q] and listed[^l].\n\n> [^q]: In a quote.\n\n"
+                        "- item\n\n  [^l]: In a list."));
+    utassert(doc->last->first->next == doc->last->last);
+    utassert(
+        StrContains(BlockTreeText(a, doc->last->first), StrL("In a quote.")));
+    utassert(
+        StrContains(BlockTreeText(a, doc->last->last), StrL("In a list.")));
+
+    doc = MdParse(a, StrL("Run it[^run].\n\n[^run]: Like this:\n\n"
+                          "    ```\n    cargo run\n    ```"));
+    const MdNode* item = doc->last->first;
+    utassert(item && item->first && item->first->next &&
+             item->first->next->kind == MdKind::Code);
+    utassert(item && item->last->kind == MdKind::Paragraph &&
+             StrEq(NodeText(a, item->last), backLabels[0]));
+
+    doc = MdParse(a, StrL("One[^n] two[^n].\n\n[^n]: Note."));
+    utassert(doc->footnotes && doc->footnotes->count == 3);
+    if (doc->footnotes && doc->footnotes->count == 3) {
+        const MdFootnoteTarget* targets = doc->footnotes->targets;
+        utassert(StrEq(targets[0].href, StrL("#fn-1")) &&
+                 targets[0].source.start == 18 && targets[0].source.end == 29);
+        utassert(StrEq(targets[1].href, StrL("#fnref-1")) &&
+                 targets[1].source.start == 3 && targets[1].source.end == 7);
+        utassert(StrEq(targets[2].href, StrL("#fnref-1-2")) &&
+                 targets[2].source.start == 11 && targets[2].source.end == 15);
+    }
+    utassert(!MdParse(a, StrL("No footnotes[^here]."))->footnotes);
+}
 
 // The tree's parser is always the full one; a dist built with the mini
 // parser has no tables to highlight.
@@ -14138,8 +14138,10 @@ void TestTextView() {
     InlineImageWithoutExplicitSizeIsDrawnAtItsIntrinsicSize();
 #endif
     FirstFrameShapesTextAroundTheDecodedInlineImage();
+#if !GPUI_MARKDOWN_MINI
     FailedInlineImagesHaveTheExpectedFallbackGeometry();
     FailedImageOnlyParagraphShowsItsAltText();
+#endif
 #if !GPUI_MARKDOWN_MINI
     InlineImageBeforeItLoadsKeepsACompactSquare();
 #endif
