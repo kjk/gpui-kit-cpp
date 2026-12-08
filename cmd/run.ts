@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ade8ec3bd88d1f967a83504a207beae1fc90aef0",
+  sha: "7bb7dc6a3c893a45277f3fa22e0d3abf06a8b937",
   date: "2026-12-02",
-  subject: "docs: fix popup menu check-side examples (#4295)",
+  subject: "docs: align GPUI Kit installation guidance with v0.12 (#4290)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

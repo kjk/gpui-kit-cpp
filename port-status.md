@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ade8ec3bd88d1f967a83504a207beae1fc90aef0` (2026-12-02,
-docs: fix popup menu check-side examples (#4295)).
-The English and Chinese website examples correct the Rust popup-menu check-side method spelling. The C++ setter is PopupMenu::CheckSide.
+Processed through `7bb7dc6a3c893a45277f3fa22e0d3abf06a8b937` (2026-12-02,
+docs: align GPUI Kit installation guidance with v0.12 (#4290)).
+The upstream installation guides clarify Rust 0.12 Cargo feature selection. The C++ build still uses its single engine.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
