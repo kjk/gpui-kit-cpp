@@ -2709,6 +2709,8 @@ struct ElLifecycle {
     // words beside it. Set in prePaint.
     float inlineCodeDrop = 0;
     float inlineScriptShiftEm = 0;
+    // A scroll observer that runs before a nested area can take the wheel.
+    Listener captureScrollWheel;
     // on_pinch: rare, so here rather than in El
     Listener onPinch;
     // El::OnGesture, the same way
@@ -3606,6 +3608,7 @@ struct El {
     // the pointer takes it. A handler that leaves `propagate` set lets the
     // scroll carry on, which is `cx.propagate()`.
     El* OnScrollWheel(Listener fn, bool wheelHitOnly = false);
+    El* CaptureScrollWheel(Listener fn);
     // div().on_pinch(..): a pinch gesture over this element (PinchEvent)
     El* OnPinch(Listener fn);
     // A touch gesture that began over this element (GestureEvent). No Rust
@@ -3766,6 +3769,7 @@ struct HitRect {
     // El::OnScrollWheel, carried through the hit test so the wheel can walk
     // the same chain a press does.
     Listener onScrollWheel;
+    Listener captureScrollWheel;
     // El::OnPinch, the same way
     Listener onPinch;
     Listener onGesture;

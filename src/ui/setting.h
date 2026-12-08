@@ -11,6 +11,7 @@
 #include "ui/sizing.h"
 #include "ui/searchable_list.h"
 #include "ui/group_box.h"
+#include "base/motion.h"
 
 namespace gpui {
 
@@ -252,6 +253,14 @@ struct SettingItem {
     // layout(Axis): Horizontal puts the control beside the text, Vertical
     // under it.
     Axis layout = Axis::Horizontal;
+    // A named item keeps its control's identity when siblings are inserted.
+    Str itemId = {};
+
+    SettingItem Id(Str id) const {
+        SettingItem item = *this;
+        item.itemId = id;
+        return item;
+    }
 };
 
 struct SettingGroup {
@@ -365,6 +374,22 @@ struct SettingFieldInput {
     bool seeded = false;
 };
 
+struct SettingsRevealState {
+    // Strings are owned by SettingsState. The request is resolved against
+    // the next frame's Settings tree before it changes the pane selection.
+    Str requestedId = {};
+    Str pendingAnnouncement = {};
+    Str itemId = {};
+    Str announcement = {};
+    SelectIndex pendingSelection = {};
+    uint32_t requestGeneration = 0;
+    uint32_t generation = 0;
+    bool pendingClearQuery = false;
+    bool holdStarted = false;
+    bool fading = false;
+    MotionState<float> tint;
+};
+
 // SettingsState: which page is showing, which group the sidebar last jumped
 // to, the field the sidebar searches by, and the fields the last frame built —
 // the values behind those are the caller's.
@@ -402,8 +427,9 @@ struct SettingsState {
     // for a caller to decide about it.
     InputState search;
     Vec<SettingBinding> fields;
+    SettingsRevealState reveal;
 
-    ~SettingsState() { VecReset(fields); }
+    ~SettingsState();
 
     static Entity<SettingsState> New(App* app);
     SelectIndex SelectedIndex() const;
@@ -413,6 +439,9 @@ struct SettingsState {
     // The search field's current text, borrowed until its next edit.
     Str Query() const;
     void SetQuery(Str query, Ctx* cx);
+    // Open the matching page and reveal its item after the next render.
+    // A search that hides the item is cleared. Keyboard focus stays put.
+    void RevealItem(Str id, Ctx* cx);
     FocusHandle FocusHandleOf(App* app);
 
     static void OnPageClick(SettingsState* self, Ctx* cx, const ClickEvent* ev,
@@ -464,6 +493,7 @@ struct Settings {
     float h = kFill;
     UiSize size = UiSize::Medium;
     SelectIndex defaultSelectedIndex = {};
+    float revealOpacity = 0;
     // with_group_variant: every group's surface unless the group names its
     // own. GroupBoxVariant::default() is Normal.
     GroupBoxVariant groupVariant = GroupBoxVariant::Normal;
@@ -490,6 +520,7 @@ struct Settings {
     // SettingItem::render: an item that is only `content`, as wide as the
     // group. Keywords, Disabled and Resettable apply to it as to any item.
     Settings* ElementItem(El* content);
+    Settings* ItemId(Str id);
     // description(markdown(..)): the item last added shows `e` as its
     // description; its Str description stays what the search matches.
     Settings* DescriptionEl(El* e);

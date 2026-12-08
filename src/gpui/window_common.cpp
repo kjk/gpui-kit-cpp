@@ -3851,6 +3851,18 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
     {
         Vec<int> chain;
         HitChain(win, in.x, in.y, &chain, true);
+        for (int k = len(chain) - 1; k >= 0; k--) {
+            Listener listener = win->paint.hits[chain[k]].captureScrollWheel;
+            if (!listener.IsValid()) continue;
+            ScrollWheelEvent ev = in;
+            ev.propagate = true;
+            ListenerCall(win->app, win, listener, &ev);
+            if (!ev.propagate) {
+                VecReset(chain);
+                AppInvalidate(win);
+                return;
+            }
+        }
         for (int k = 0; k < len(chain); k++) {
             const HitRect& hr = win->paint.hits[chain[k]];
             if (!hr.onScrollWheel.IsValid()) {

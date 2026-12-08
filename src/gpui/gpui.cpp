@@ -2725,6 +2725,11 @@ El* El::OnScrollWheel(Listener fn, bool wheelHitOnly) {
     }
     return this;
 }
+El* El::CaptureScrollWheel(Listener fn) {
+    if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
+    lifecycle->captureScrollWheel = fn;
+    return this;
+}
 El* El::OnPinch(Listener fn) {
     if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
     lifecycle->onPinch = fn;
@@ -8176,7 +8181,8 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         e->onMouseDownOut.IsValid() || e->onMouseUpOut.IsValid() ||
         e->onScrollWheel.IsValid() ||
         (e->lifecycle &&
-         (e->lifecycle->onPinch.IsValid() ||
+         (e->lifecycle->captureScrollWheel.IsValid() ||
+          e->lifecycle->onPinch.IsValid() ||
           e->lifecycle->onGesture.IsValid() ||
           e->lifecycle->onTouch.IsValid() || e->lifecycle->cursorImage ||
           e->lifecycle->preventDefaultOnMouseDown)) ||
@@ -8221,6 +8227,9 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         hr.onMouseDownOut = e->onMouseDownOut;
         hr.onMouseUpOut = e->onMouseUpOut;
         hr.onScrollWheel = e->onScrollWheel;
+        if (e->lifecycle) {
+            hr.captureScrollWheel = e->lifecycle->captureScrollWheel;
+        }
         hr.onPinch = e->lifecycle ? e->lifecycle->onPinch : Listener{};
         hr.onGesture = e->lifecycle ? e->lifecycle->onGesture : Listener{};
         hr.onTouch = e->lifecycle ? e->lifecycle->onTouch : Listener{};

@@ -75,6 +75,18 @@ struct SettingsStory {
         }
     }
 
+    static void RevealLineHeight(SettingsStory* self, Ctx* cx,
+                                 const ClickEvent*) {
+        if (auto* state = self->settings.Get(cx))
+            state->RevealItem(StrL("line-height"), cx);
+    }
+
+    static void RevealAutoUpdate(SettingsStory* self, Ctx* cx,
+                                 const ClickEvent*) {
+        if (auto* state = self->settings.Get(cx))
+            state->RevealItem(StrL("auto-update"), cx);
+    }
+
     static void SearchUpdate(SettingsStory* self, Ctx* cx, const ClickEvent*) {
         if (auto* state = self->settings.Get(cx)) {
             state->SetQuery(StrL("update"), cx);
@@ -219,6 +231,7 @@ El* SettingsStory::Render(SettingsStory* self, Ctx* cx) {
          StrL("Line Height"),
          StrL(
              "Adjust the line height for better readability between 8 and 32."))
+        ->ItemId(StrL("line-height"))
         ->NumberField(StrL("12"), {8, 32, 1}, StrL("12"))
         ->Disabled(disabled);
 
@@ -300,6 +313,7 @@ El* SettingsStory::Render(SettingsStory* self, Ctx* cx) {
         ->Disabled(disabled);
     s->Item(StrL("Auto Update"),
             StrL("Automatically download and install updates."))
+        ->ItemId(StrL("auto-update"))
         ->SwitchField(&self->autoUpdate, true, true)
         ->Disabled(disabled);
 
@@ -359,6 +373,18 @@ El* SettingsStory::Render(SettingsStory* self, Ctx* cx) {
                         ->Outline()
                         ->Label(StrL("Open General › Font"))
                         ->OnClick(Listen(cx, &SettingsStory::OpenFont))
+                        ->IntoEl())
+            ->Child(component::Button::New(cx, StrL("reveal-line-height"))
+                        ->WithSize(UiSize::Small)
+                        ->Outline()
+                        ->Label(StrL("Reveal Line Height"))
+                        ->OnClick(Listen(cx, &SettingsStory::RevealLineHeight))
+                        ->IntoEl())
+            ->Child(component::Button::New(cx, StrL("reveal-auto-update"))
+                        ->WithSize(UiSize::Small)
+                        ->Outline()
+                        ->Label(StrL("Reveal Auto Update"))
+                        ->OnClick(Listen(cx, &SettingsStory::RevealAutoUpdate))
                         ->IntoEl())
             ->Child(component::Button::New(cx, StrL("search-update"))
                         ->WithSize(UiSize::Small)

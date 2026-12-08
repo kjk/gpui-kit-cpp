@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6b4688dc4fb69df1b9ccacd90a020495d524943a` (2026-12-07,
-highlighter: Eliminate per-token allocations and cache viewport captures in SyntaxHighlighter::styles (#4399)).
-The editor resolves a viewport's syntax color at most once per token kind and preserves byte-range intersections across palette and content edits. C++ uses ordered lexical captures and an indexed palette for the dependency-free scanner.
+Processed through `7968bc64db614a5f10ad2048b0f9f30b50336c26` (2026-12-07,
+setting: Reveal an item by its id with `SettingsState::reveal_item` (#4400)).
+Settings can reveal an item by its stable ID, select its page, bring its group or row into view, and announce the item while retaining keyboard focus. The eager C++ pane measures group and item bounds in one layout.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

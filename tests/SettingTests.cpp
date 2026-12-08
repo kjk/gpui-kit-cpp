@@ -1287,8 +1287,302 @@ static void TheShownPagesTitleFoldsAndUnfoldsItsGroups() {
     TestAppFree(app);
 }
 
+struct SettingsRevealView {
+    Entity<SettingsState> state;
+    El* root = nullptr;
+    bool addSibling = false;
+    bool duplicateId = false;
+
+    static El* Render(SettingsRevealView* view, Ctx* cx) {
+        Settings* settings = Settings::New(cx, StrL("reveal-test"), view->state)
+                                 ->Page(StrL("General"))
+                                 ->Group({});
+        if (view->addSibling)
+            settings->Item(StrL("Inserted"), {}, Div(cx->a)->H(24));
+        settings->Item(StrL("Plain"), {}, Div(cx->a)->H(24))
+            ->Item(StrL("Language"), {}, Div(cx->a)->H(24))
+            ->ItemId(StrL("language"))
+            ->Page(StrL("Appearance"))
+            ->Group(StrL("Theme"))
+            ->Item(StrL("Theme preview"), {}, Div(cx->a)->H(900))
+            ->Group(StrL("Fonts"))
+            ->Item(StrL("Font preview"), {}, Div(cx->a)->H(800))
+            ->Item(StrL("Line Height"), {}, Div(cx->a)->H(24))
+            ->ItemId(view->duplicateId ? StrL("language") : StrL("line-height"))
+            ->Keyword(StrL("font"))
+            ->ElementItem(Div(cx->a)->H(24))
+            ->ItemId(StrL("custom-font"))
+            ->Keyword(StrL("font"))
+            ->Item(StrL("Font examples"), {}, Div(cx->a)->H(950))
+            ->Page(StrL("Editor"))
+            ->Group({})
+            ->Item(StrL("Editor tabs"), {}, Div(cx->a)->H(24));
+        view->root = settings->IntoEl();
+        return view->root;
+    }
+};
+
+struct SettingsRevealFixture {
+    App* app = nullptr;
+    Window* win = nullptr;
+    SettingsRevealView* view = nullptr;
+    SettingsState* state = nullptr;
+    Ctx cx;
+
+    void Open(Str earlyReveal = {}, bool duplicateId = false) {
+        app = TestAppNew();
+        component::Init(app);
+        auto host = EntityNew<SettingsRevealView>(app);
+        view = host.Get(app);
+        view->state = SettingsState::New(app);
+        view->duplicateId = duplicateId;
+        state = view->state.Get(app);
+        if (earlyReveal.s) state->RevealItem(earlyReveal, nullptr);
+        win = TestWindowOpen(app, host, 1000, 620, 1);
+        cx = {app, win, win->frameArena, host.id};
+        TestRunUntilParked(app);
+    }
+
+    void Reveal(Str id) {
+        state->RevealItem(id, &cx);
+        TestRunUntilParked(app);
+    }
+
+    void Search(Str query) {
+        state->SetQuery(query, &cx);
+        TestRunUntilParked(app);
+    }
+
+    El* Find(const char* id) const {
+        return FindSettingElement(view->root, id);
+    }
+
+    bool IsInView(const char* id) const {
+        El* item = Find(id);
+        El* pane = Find("page-body");
+        return item && pane && item->Bounds().y >= pane->Bounds().y &&
+               item->Bounds().Bottom() <= pane->Bounds().Bottom();
+    }
+
+    const AccessibilityNode* Announcement() const {
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.info.live == AccessibilityLive::Polite &&
+                node.info.role == AccessibilityRole::Status) {
+                return &node;
+            }
+        }
+        return nullptr;
+    }
+
+    void Free() { TestAppFree(app); }
+};
+
+// setting/tests.rs revealing_an_item_shows_its_page_and_scrolls_it_into_view.
+static void RevealingAnItemShowsItsPageAndScrollsItIntoView() {
+    SettingsRevealFixture f;
+    f.Open(StrL("line-height"));
+    SelectIndex appearance = {1, 1};
+    utassert(f.state->SelectedIndex() == appearance);
+    utassert(f.IsInView("item:line-height"));
+    El* item = f.Find("item:line-height");
+    El* pane = f.Find("page-body");
+    if (item && pane) utassertnear(item->Bounds().y - pane->Bounds().y, 16.f);
+
+    f.Reveal(StrL("language"));
+    utassert(f.state->SelectedIndex() == SelectIndex{});
+    utassert(f.IsInView("item:language"));
+
+    f.Search(StrL("editor"));
+    SelectIndex editor = {2, -1};
+    utassert(f.state->SelectedIndex() == editor);
+    FocusHandle search = f.state->FocusHandleOf(f.app);
+    TestFocus(f.win, search);
+    f.Reveal(StrL("line-height"));
+    utassert(len(f.state->Query()) == 0);
+    utassert(f.state->SelectedIndex() == appearance);
+    utassert(f.IsInView("item:line-height"));
+    utassert(WindowFocusedId(f.win) == search.id);
+
+    f.Search(StrL("font"));
+    f.Reveal(StrL("line-height"));
+    utassert(StrEq(f.state->Query(), StrL("font")));
+    utassert(f.state->SelectedIndex() == appearance);
+
+    // Last request wins before the pane builds its next tree.
+    f.state->RevealItem(StrL("line-height"), &f.cx);
+    f.state->RevealItem(StrL("language"), &f.cx);
+    TestRunUntilParked(f.app);
+    utassert(f.state->SelectedIndex() == SelectIndex{});
+    utassert(f.IsInView("item:language"));
+    f.Free();
+}
+
+static void RevealingAnUnknownIdChangesNothing() {
+    SettingsRevealFixture f;
+    f.Open();
+    f.Search(StrL("font"));
+    SelectIndex before = f.state->SelectedIndex();
+    f.Reveal(StrL("unknown"));
+    utassert(f.state->SelectedIndex() == before);
+    utassert(StrEq(f.state->Query(), StrL("font")));
+    utassert(!f.state->reveal.itemId.s && !f.state->reveal.requestedId.s);
+    utassert(!f.Announcement());
+    f.Free();
+}
+
+static void AnIdFollowsItsItemWhenASiblingIsAddedBeforeIt() {
+    SettingsRevealFixture f;
+    f.Open();
+    El* plain = f.Find("0-0-0");
+    El* keyed = f.Find("item:language");
+    utassert(plain && keyed);
+    uint32_t plainId = plain ? plain->pathId : 0;
+    uint32_t keyedId = keyed ? keyed->pathId : 0;
+    f.view->addSibling = true;
+    TestDraw(f.win);
+    El* inserted = f.Find("0-0-0");
+    plain = f.Find("0-0-1");
+    keyed = f.Find("item:language");
+    utassert(inserted && plain && keyed);
+    if (inserted && plain && keyed) {
+        utassert(inserted->pathId == plainId);
+        utassert(plain->pathId != plainId);
+        utassert(keyed->pathId == keyedId);
+    }
+    f.Reveal(StrL("language"));
+    utassert(f.IsInView("item:language"));
+    f.Free();
+}
+
+#ifdef NDEBUG
+// Debug builds assert on a duplicate, while release uses the first match.
+static void ADuplicateIdUsesTheFirstItemInRelease() {
+    SettingsRevealFixture f;
+    f.Open(StrL("language"), true);
+    utassert(f.state->SelectedIndex() == SelectIndex{});
+    utassert(f.IsInView("item:language"));
+    f.Free();
+}
+#endif
+
+struct SettingsTintProbe {
+    Rgba color;
+    int count = 0;
+
+    static void Visit(SettingsTintProbe* self,
+                      const scene::PaintedShape& shape) {
+        if (RgbaEq(shape.color, self->color)) self->count++;
+    }
+};
+
+static int SettingsPaintedTint(Window* win) {
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    SettingsTintProbe probe = {ThemeNow(win->app).selection};
+    scene::VisitPaintedShapes(&win->paint,
+                              MkFunc1(&SettingsTintProbe::Visit, &probe));
+    return probe.count;
+}
+
+static void TheTintFadesInHoldsWithoutFramesAndFadesOut() {
+    SettingsRevealFixture f;
+    f.Open();
+    utassert(SettingsPaintedTint(f.win) == 0);
+    f.Reveal(StrL("language"));
+    utassert(SettingsPaintedTint(f.win) == 0);
+    TestAdvanceClock(f.app, 400);
+    utassert(SettingsPaintedTint(f.win) == 1);
+    utassert(!f.win->paint.wantsAnimFrame);
+    TestAdvanceClock(f.app, 9599);
+    utassert(!f.state->reveal.fading);
+    TestAdvanceClock(f.app, 2);
+    utassert(f.state->reveal.fading);
+    TestAdvanceClock(f.app, 100);
+    f.Reveal(StrL("language"));
+    utassert(!f.state->reveal.fading);
+    TestAdvanceClock(f.app, 400);
+    utassert(SettingsPaintedTint(f.win) == 1);
+    TestAdvanceClock(f.app, 10000);
+    utassert(!f.state->reveal.itemId.s);
+    utassert(SettingsPaintedTint(f.win) == 0);
+    f.Free();
+}
+
+static void TheHoldStartsWhenTheWindowIsActive() {
+    SettingsRevealFixture f;
+    f.Open();
+    WindowSetActive(f.win, false);
+    f.Reveal(StrL("language"));
+    TestAdvanceClock(f.app, 11000);
+    utassert(f.state->reveal.itemId.s && !f.state->reveal.fading);
+    utassert(!f.state->reveal.holdStarted);
+    utassert(SettingsPaintedTint(f.win) == 1);
+    WindowSetActive(f.win, true);
+    TestRunUntilParked(f.app);
+    utassert(f.state->reveal.holdStarted);
+    TestAdvanceClock(f.app, 9999);
+    utassert(!f.state->reveal.fading);
+    TestAdvanceClock(f.app, 2);
+    utassert(f.state->reveal.fading);
+    f.Free();
+}
+
+static void WorkingInTheSettingsEndsTheHold() {
+    SettingsRevealFixture f;
+    f.Open();
+    for (int interaction : {0, 1, 2}) {
+        f.Reveal(StrL("line-height"));
+        TestAdvanceClock(f.app, 400);
+        utassert(!f.state->reveal.fading);
+        El* item = f.Find("item:line-height");
+        utassert(item != nullptr);
+        if (!item) continue;
+        Bounds box = item->Bounds();
+        Point at = {box.CenterX(), box.CenterY()};
+        if (interaction == 0) {
+            TestFocus(f.win, f.state->FocusHandleOf(f.app));
+            TestSimulateKeystrokes(f.win, "right");
+        } else if (interaction == 1) {
+            TestSimulateClick(f.win, at);
+        } else {
+            TestSimulateScrollWheel(f.win, at, {0, -30});
+        }
+        utassert(f.state->reveal.fading);
+        TestAdvanceClock(f.app, 800);
+        utassert(!f.state->reveal.itemId.s);
+    }
+    f.Free();
+}
+
+static void ARevealIsAnnounced() {
+    SettingsRevealFixture f;
+    f.Open();
+    utassert(!f.Announcement());
+    f.Reveal(StrL("line-height"));
+    const AccessibilityNode* first = f.Announcement();
+    utassert(first && StrEq(first->info.label, StrL("Line Height")));
+    uint32_t generation = f.state->reveal.generation;
+    f.Reveal(StrL("line-height"));
+    utassert(f.state->reveal.generation == generation + 1);
+    f.Reveal(StrL("custom-font"));
+    const AccessibilityNode* custom = f.Announcement();
+    utassert(custom && StrEq(custom->info.label, StrL("Fonts")));
+    f.Free();
+}
+
 void TestSetting() {
     TestSuite("setting");
+    RevealingAnItemShowsItsPageAndScrollsItIntoView();
+    RevealingAnUnknownIdChangesNothing();
+    AnIdFollowsItsItemWhenASiblingIsAddedBeforeIt();
+#ifdef NDEBUG
+    ADuplicateIdUsesTheFirstItemInRelease();
+#endif
+    TheTintFadesInHoldsWithoutFramesAndFadesOut();
+    TheHoldStartsWhenTheWindowIsActive();
+    WorkingInTheSettingsEndsTheHold();
+    ARevealIsAnnounced();
     BoolSettingsAreNamedAfterTheirTitles();
     ValueSettingsAreNamedAfterTheirTitles();
     TheQueryMatchesTitleDescriptionAndKeywords();

@@ -7,11 +7,15 @@
 #include "ui/checkbox.h"
 #include "ui/empty.h"
 #include "ui/input.h"
+#include "ui/live_region.h"
 #include "ui/menu.h"
 #include "ui/resizable.h"
 #include "ui/select.h"
 #include "ui/sidebar.h"
 #include "ui/switch.h"
+
+#include <assert.h>
+#include <math.h>
 
 namespace gpui {
 
@@ -229,6 +233,117 @@ void SettingsState::SetQuery(Str query, Ctx* cx) {
     if (cx) NotifyEntity(cx->app, self.IsValid() ? self.id : cx->self, cx->win);
 }
 
+SettingsState::~SettingsState() {
+    VecReset(fields);
+    StrFree(reveal.requestedId);
+    StrFree(reveal.pendingAnnouncement);
+    StrFree(reveal.itemId);
+    StrFree(reveal.announcement);
+}
+
+void SettingsState::RevealItem(Str id, Ctx* cx) {
+    Str request = StrDup(id);
+    StrFree(reveal.requestedId);
+    reveal.requestedId = request;
+    reveal.requestGeneration++;
+    if (cx) NotifyEntity(cx->app, self.IsValid() ? self.id : cx->self, cx->win);
+}
+
+static const int kSettingsRevealHoldMs = 10000;
+
+static void FinishSettingsReveal(SettingsState* self, Ctx* cx, const void*,
+                                 int64_t generation) {
+    auto& reveal = self->reveal;
+    if (reveal.generation != generation || !reveal.fading) return;
+    StrFree(reveal.itemId);
+    StrFree(reveal.announcement);
+    reveal.itemId = {};
+    reveal.announcement = {};
+    reveal.fading = false;
+    Notify(cx);
+}
+
+static void FadeSettingsReveal(SettingsState* self, Ctx* cx) {
+    auto& reveal = self->reveal;
+    if (!reveal.itemId.s || reveal.fading) return;
+    reveal.fading = true;
+    int fadeMs = (int)ceilf(ThemeNow(cx->app).motion.durationSlowMs);
+    if (fadeMs <= 0 ||
+        !WindowSetTimeout(cx->win, fadeMs,
+                          ListenTo(self->self, &FinishSettingsReveal,
+                                   (int64_t)reveal.generation))) {
+        FinishSettingsReveal(self, cx, nullptr, reveal.generation);
+        return;
+    }
+    Notify(cx);
+}
+
+static void SettingsRevealHoldExpired(SettingsState* self, Ctx* cx, const void*,
+                                      int64_t generation) {
+    if (self->reveal.generation == generation) FadeSettingsReveal(self, cx);
+}
+
+static void SettingsRevealStartHold(SettingsState* self, Ctx* cx) {
+    auto& reveal = self->reveal;
+    if (!reveal.itemId.s || reveal.holdStarted || reveal.fading ||
+        !WindowIsActive(cx)) {
+        return;
+    }
+    reveal.holdStarted =
+        WindowSetTimeout(cx->win, kSettingsRevealHoldMs,
+                         ListenTo(self->self, &SettingsRevealHoldExpired,
+                                  (int64_t)reveal.generation)) != 0;
+}
+
+static void SettingsRevealKey(SettingsState* self, Ctx* cx, const KeyEvent*) {
+    FadeSettingsReveal(self, cx);
+}
+
+static void SettingsRevealPress(SettingsState* self, Ctx* cx,
+                                const MouseDownEvent*) {
+    FadeSettingsReveal(self, cx);
+}
+
+static void SettingsRevealWheel(SettingsState* self, Ctx* cx,
+                                const ScrollWheelEvent*) {
+    FadeSettingsReveal(self, cx);
+}
+
+static void SettingsDropReveal(SettingsState* self, Ctx*, const void*,
+                               int64_t generation) {
+    auto& reveal = self->reveal;
+    if (reveal.requestGeneration != generation) return;
+    StrFree(reveal.requestedId);
+    StrFree(reveal.pendingAnnouncement);
+    reveal.requestedId = {};
+    reveal.pendingAnnouncement = {};
+}
+
+static void SettingsCommitReveal(SettingsState* self, Ctx* cx, const void*,
+                                 int64_t generation) {
+    auto& reveal = self->reveal;
+    if (reveal.requestGeneration != generation || !reveal.requestedId.s) return;
+    if (!StrEq(reveal.itemId, reveal.requestedId)) {
+        reveal.tint = {};
+        SampleMotionState(cx, &reveal.tint, 0.f, MotionNew(0));
+    }
+    StrFree(reveal.itemId);
+    StrFree(reveal.announcement);
+    reveal.itemId = reveal.requestedId;
+    reveal.announcement = reveal.pendingAnnouncement;
+    reveal.requestedId = {};
+    reveal.pendingAnnouncement = {};
+    reveal.generation++;
+    reveal.holdStarted = false;
+    reveal.fading = false;
+    self->page = reveal.pendingSelection.pageIx;
+    self->group = reveal.pendingSelection.groupIx;
+    self->deferredScrollGroup = -1;
+    if (reveal.pendingClearQuery) InputSetValue(&self->search, Str{});
+    SettingsRevealStartHold(self, cx);
+    Notify(cx);
+}
+
 FocusHandle SettingsState::FocusHandleOf(App* app) {
     if (!search.focus.IsValid()) search.focus = FocusHandleNew(app);
     return search.focus;
@@ -252,6 +367,54 @@ void SettingsState::OnPageScroll(SettingsState* self, Ctx* cx,
 
 // What the page's scroll hangs on at paint: its state, and the element the
 // group being scrolled to starts with.
+struct SettingsRevealTarget {
+    int page = -1;
+    int group = -1;
+    int item = -1;
+    uint32_t generation = 0;
+};
+
+static SettingsRevealTarget SettingsResolveReveal(Settings* settings,
+                                                  SettingsState* state,
+                                                  Str query) {
+    SettingsRevealTarget target;
+    if (!state || !state->reveal.requestedId.s || !settings->cx->win)
+        return target;
+    auto& reveal = state->reveal;
+    target.generation = reveal.requestGeneration;
+    const SettingItem* found = nullptr;
+    for (int p = 0; p < len(settings->pages); p++) {
+        const SettingPage& page = settings->pages[p];
+        for (int g = 0; g < len(page.groups); g++) {
+            const SettingGroup& group = page.groups[g];
+            for (int i = 0; i < len(group.items); i++) {
+                const SettingItem& item = group.items[i];
+                if (!item.itemId.s || !StrEq(item.itemId, reveal.requestedId))
+                    continue;
+                assert(!found && "Duplicate Settings item ID");
+                if (found) continue;
+                target.page = p;
+                target.group = g;
+                target.item = i;
+                found = &item;
+                reveal.pendingSelection = {p, group.title.s ? g : -1};
+                reveal.pendingClearQuery = !SettingItemMatches(&item, query);
+                Str title = item.title.s    ? item.title
+                            : group.title.s ? group.title
+                                            : page.title;
+                if (!StrEq(reveal.pendingAnnouncement, title)) {
+                    StrFree(reveal.pendingAnnouncement);
+                    reveal.pendingAnnouncement = StrDup(title);
+                }
+            }
+        }
+    }
+    auto commit = found ? &SettingsCommitReveal : &SettingsDropReveal;
+    WindowPost(settings->cx->win,
+               ListenTo(settings->state, commit, (int64_t)target.generation));
+    return target;
+}
+
 // One visible group row, in the order the page lays them out. `groupIx` is
 // the source index; `titled` is a group the sidebar can mark.
 struct SettingsGroupRow {
@@ -263,6 +426,10 @@ struct SettingsGroupRow {
 struct SettingsPageScroll {
     Entity<SettingsState> state = {};
     El* target = nullptr;
+    El* revealedItem = nullptr;
+    El* revealedGroup = nullptr;
+    uint32_t revealGeneration = 0;
+    float revealInset = 0;
     // A user scroll since the previous render. The group's place is only
     // known once the page has been laid out, which is this paint.
     bool userScrolled = false;
@@ -347,6 +514,22 @@ static void SettingsPageScrollPaint(PaintCtx* ctx, El* e, void* user) {
     }
     bool refresh = false;
     bool groupChanged = false;
+    if (m->revealedItem && m->revealedGroup && st->reveal.requestedId.s &&
+        m->revealGeneration == st->reveal.requestGeneration) {
+        float origin = e->y - e->scrollY;
+        float groupTop = m->revealedGroup->y - origin;
+        float itemTop = m->revealedItem->y - origin;
+        float most = std::max(e->contentH - e->h, 0.f);
+        float offset = ClampF(groupTop, 0.f, most);
+        // Keep the group's header visible when the revealed row fits with
+        // it. Otherwise bring the row up to one rem below the viewport.
+        if (itemTop < offset || itemTop + m->revealedItem->h > offset + e->h) {
+            offset =
+                ClampF(std::max(groupTop, itemTop - m->revealInset), 0.f, most);
+        }
+        st->scrollY = offset;
+        // The reveal commit already schedules the frame with this offset.
+    }
     if (st->pendingScrollGroup >= 0 && m->target) {
         float top = m->target->y - (e->y - e->scrollY) - e->style.pad.top;
         float most = e->contentH - e->h;
@@ -398,6 +581,7 @@ struct SettingsContainerQuery {
     int selected = -1;
     Str query = {};
     int scrollGroup = -1;
+    SettingsRevealTarget reveal;
     // The field bindings before the page's: a page built again binds its
     // fields again, at the same indices.
     int fieldsLen = 0;
@@ -406,7 +590,8 @@ struct SettingsContainerQuery {
 
 static void SettingsBuildPage(Ctx* cx, Settings* s, El* pane, int selected,
                               Str query, Axis pageLayout, int scrollGroup,
-                              bool userScrolled);
+                              bool userScrolled,
+                              const SettingsRevealTarget& reveal);
 
 // container_query's size, once layout has given the panel one. A width on
 // the other side of the line from the layout this frame used builds the page
@@ -438,7 +623,7 @@ static void SettingsContainerPrePaint(PaintCtx* ctx, El* e, void* user) {
     e->last = nullptr;
     Ctx cx = q->cx;
     SettingsBuildPage(&cx, q->settings, e, q->selected, q->query, want,
-                      q->scrollGroup, q->userScrolled);
+                      q->scrollGroup, q->userScrolled, q->reveal);
     IdsCollectChildren(e);
     LayoutEl(ctx, e, e->x, e->y, e->w, e->h, e->laidFont, e->style.color);
 }
@@ -719,6 +904,11 @@ static SettingItem* LastItem(Settings* s) {
     }
     SettingGroup& g = p.groups[len(p.groups) - 1];
     return len(g.items) > 0 ? &g.items[len(g.items) - 1] : nullptr;
+}
+
+Settings* Settings::ItemId(Str value) {
+    if (SettingItem* item = LastItem(this)) item->itemId = value;
+    return this;
 }
 
 Settings* Settings::Keywords(Str a1, Str a2, Str a3) {
@@ -1095,6 +1285,20 @@ static El* RenderItem(Ctx* cx, Settings* s, const SettingItem& it, Str id,
     // otherwise the item's own layout stands.
     Axis layout = pageLayout == Axis::Vertical ? Axis::Vertical : it.layout;
     El* line = Div(a)->Id(id)->W(kFill)->Gap(Rems(cx, 0.75f));
+    SettingsState* state = s->state.Get(cx);
+    if (s->revealOpacity > 0 && state && it.itemId.s &&
+        StrEq(state->reveal.itemId, it.itemId)) {
+        // Half the gap between setting items, on each side of its content.
+        float inset = -Rems(cx, 0.5f);
+        line->Child(Div(a)
+                        ->Absolute()
+                        ->Left(inset)
+                        ->Right(inset)
+                        ->Top(inset)
+                        ->Bottom(inset)
+                        ->Radius(th.radius)
+                        ->Bg(RgbaOpacity(th.selection, s->revealOpacity)));
+    }
     if (it.disabled) {
         line->Opacity(0.5f);
     }
@@ -1166,7 +1370,8 @@ static El* RenderItem(Ctx* cx, Settings* s, const SettingItem& it, Str id,
 // layout gave the panel puts it on the other side of the line.
 static void SettingsBuildPage(Ctx* cx, Settings* s, El* pane, int selected,
                               Str query, Axis pageLayout, int scrollGroup,
-                              bool userScrolled) {
+                              bool userScrolled,
+                              const SettingsRevealTarget& reveal) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
     Entity<SettingsState> state = s->state;
@@ -1179,6 +1384,8 @@ static void SettingsBuildPage(Ctx* cx, Settings* s, El* pane, int selected,
     SettingsPageScroll* scroll = ArenaNew<SettingsPageScroll>(a);
     scroll->state = state;
     scroll->userScrolled = userScrolled;
+    scroll->revealGeneration = reveal.generation;
+    scroll->revealInset = Rems(cx, 1.f);
     scroll->selectedGroup = st ? st->group : -1;
     int nGroups = len(p.groups);
     if (nGroups > 0) {
@@ -1254,9 +1461,16 @@ static void SettingsBuildPage(Ctx* cx, Settings* s, El* pane, int selected,
             if (!SettingItemMatches(&it, query)) {
                 continue;
             }
-            card->Child(RenderItem(
-                cx, s, it, StrDup(a, fmt("%d-%d-%d", selected, g, itemIx)),
-                selected, g, itemIx, pageLayout, p.resettable, &anyDirty));
+            Str key = it.itemId.s
+                          ? StrDup(a, fmt("item:%s", it.itemId))
+                          : StrDup(a, fmt("%d-%d-%d", selected, g, itemIx));
+            El* item = RenderItem(cx, s, it, key, selected, g, itemIx,
+                                  pageLayout, p.resettable, &anyDirty);
+            if (selected == reveal.page && g == reveal.group &&
+                itemIx == reveal.item) {
+                scroll->revealedItem = item;
+            }
+            card->Child(item);
         }
         // The surface and the footer share a `v_flex().gap_2()`, so the
         // footer's 8 px is its own and not the root's gap.
@@ -1272,6 +1486,9 @@ static void SettingsBuildPage(Ctx* cx, Settings* s, El* pane, int selected,
         El* row = Div(a)->W(kFill)->PadX(Rems(cx, 1.f))->Child(box);
         if (g == scrollGroup) {
             scroll->target = row;
+        }
+        if (selected == reveal.page && g == reveal.group) {
+            scroll->revealedGroup = row;
         }
         if (scroll->groups && scroll->nGroups < nGroups) {
             SettingsGroupRow* mark = &scroll->groups[scroll->nGroups];
@@ -1411,6 +1628,10 @@ El* Settings::IntoEl() {
         }
     }
     Str query = st ? st->Query() : Str{};
+    SettingsRevealTarget reveal = SettingsResolveReveal(this, st, query);
+    bool revealing = reveal.page >= 0;
+    if (revealing && st->reveal.pendingClearQuery) query = {};
+    SelectIndex shown = revealing ? st->reveal.pendingSelection : SelectIndex{};
     // The bindings are this frame's, in the order the fields paint. The
     // listeners hung off the last frame's are still resolving against it
     // until this one has painted, which is the same table with the same
@@ -1426,7 +1647,7 @@ El* Settings::IntoEl() {
         SelectIndex previous = st->SelectedIndex();
         SelectIndex selected =
             SettingsResolveSelectedIndex(pages, query, previous);
-        if (selected != previous) {
+        if (!revealing && selected != previous) {
             st->page = selected.pageIx;
             st->group = selected.groupIx;
             st->deferredScrollGroup = -1;
@@ -1436,7 +1657,22 @@ El* Settings::IntoEl() {
                 WindowPost(cx->win, ListenTo(state, &NotifyResolvedSelection));
             }
         }
+        if (!revealing) shown = selected;
         VecClear(st->fields);
+        if (!revealing) SettingsRevealStartHold(st, cx);
+        if (st->reveal.itemId.s &&
+            (!revealing || StrEq(st->reveal.itemId, st->reveal.requestedId))) {
+            const auto& timing = ThemeNow(cx->app).motion;
+            bool fading = revealing || st->reveal.fading;
+            Motion policy =
+                MotionNew(fading ? timing.durationSlowMs
+                                 : timing.durationNormalMs)
+                    .Ease(fading ? timing.easingExit : timing.easingEnter)
+                    .WithReducedMotion(ReducedMotion::Continue);
+            revealOpacity = SampleMotionState(cx, &st->reveal.tint,
+                                              fading ? 0.f : 1.f, policy)
+                                .value;
+        }
     }
 
     // The whole settings pane is one widget, so its name is what scopes the
@@ -1476,8 +1712,8 @@ El* Settings::IntoEl() {
     }
     SidebarMenu* menu = nullptr;
     int lastSection = -2;
-    int selected = st ? st->page : 0;
-    int selectedGroup = st ? st->group : -1;
+    int selected = shown.pageIx;
+    int selectedGroup = shown.groupIx;
     for (SettingsSidebarPage entry : SidebarPages(query)) {
         if (entry.sectionIx != lastSection) {
             lastSection = entry.sectionIx;
@@ -1577,15 +1813,17 @@ El* Settings::IntoEl() {
             // Adopting the list still scrolls to a selected group, which is
             // the first frame this tree has a place to jump to. That jump
             // is programmatic; an untitled selection jumps nowhere.
-            scrollGroup = st->deferredScrollGroup >= 0
-                              ? st->deferredScrollGroup
-                              : ((changed || !hadList) ? st->group : -1);
-            st->deferredScrollGroup = -1;
+            if (!revealing) {
+                scrollGroup = st->deferredScrollGroup >= 0
+                                  ? st->deferredScrollGroup
+                                  : ((changed || !hadList) ? st->group : -1);
+                st->deferredScrollGroup = -1;
+            }
             // changed, or a scroll-to-group: the page moved itself. The
             // offset recorded below is the one before that scroll's paint
             // clamps it; scrolledProgrammatically keeps the next frame from
             // reading the clamp as the user.
-            bool programmatic = changed || scrollGroup >= 0;
+            bool programmatic = changed || scrollGroup >= 0 || revealing;
             userScrolled = !programmatic && !st->scrolledProgrammatically &&
                            st->scrollFollowValid &&
                            st->scrollFollowY != st->scrollY;
@@ -1598,10 +1836,11 @@ El* Settings::IntoEl() {
         query_->selected = selected;
         query_->query = query;
         query_->scrollGroup = scrollGroup;
+        query_->reveal = reveal;
         query_->fieldsLen = st ? len(st->fields) : 0;
         query_->userScrolled = userScrolled;
         SettingsBuildPage(cx, this, pane, selected, query, pageLayout,
-                          scrollGroup, userScrolled);
+                          scrollGroup, userScrolled, reveal);
     } else {
         // No visible page: an empty state, not a blank pane. Clearing the
         // query renders the page the selection still names. A selected page
@@ -1620,12 +1859,30 @@ El* Settings::IntoEl() {
 
     // h_resizable(id): the sidebar's panel at its width, kept inside its
     // range, and the page's panel taking the rest.
-    return component::Resizable::New(cx, id)
-        ->W(kFill)
-        ->H(h)
-        ->Panel(side, sideWidth, sidebarMinWidth, sidebarMaxWidth)
-        ->Grow(pane)
-        ->IntoEl();
+    El* root = component::Resizable::New(cx, id)
+                   ->W(kFill)
+                   ->H(h)
+                   ->Panel(side, sideWidth, sidebarMinWidth, sidebarMaxWidth)
+                   ->Grow(pane)
+                   ->IntoEl();
+    if (st && st->reveal.itemId.s) {
+        if (!revealing && !st->reveal.fading) {
+            root->CaptureKeyDown(ListenTo(state, &SettingsRevealKey))
+                ->OnMouseDown(ListenTo(state, &SettingsRevealPress),
+                              DispatchPhase::Capture)
+                ->CaptureScrollWheel(ListenTo(state, &SettingsRevealWheel));
+        }
+        Str announcementId =
+            StrDup(a, fmt("settings-reveal-%u", st->reveal.generation));
+        root->Child(LiveRegion::New(cx, announcementId, st->reveal.announcement)
+                        ->IntoEl()
+                        ->Absolute()
+                        ->W(0)
+                        ->H(0)
+                        ->ClipY()
+                        ->ClipX());
+    }
+    return root;
 }
 
 } // namespace component
