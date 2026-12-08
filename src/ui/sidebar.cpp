@@ -399,6 +399,7 @@ El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
                   ->Role(AccessibilityRole::TreeItem)
                   ->AccessibilityId(StrL("sidebar-item"))
                   ->AriaLabel(accessibilityLabel.s ? accessibilityLabel : label)
+                  ->AriaDisabled(disabled)
                   ->AriaSelected(active);
     if (isSubmenu && !collapsed) {
         row->AriaExpanded(isOpen);

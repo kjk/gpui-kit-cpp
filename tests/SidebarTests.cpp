@@ -534,6 +534,35 @@ static void MenuExposesTheOpenSubmenuToAccessibility() {
     ArenaDelete(a);
 }
 
+// sidebar/menu.rs a_disabled_item_marks_its_tree_item_node_disabled.
+static void DisabledMenuItemsExposeTheirStateToAccessibility() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Window win;
+    win.app = &app;
+    Ctx cx = {&app, &win, a, {}};
+    auto* menu =
+        SidebarMenu::New(&cx)
+            ->Child(SidebarMenuItem::New(&cx, StrL("Inbox")))
+            ->Child(SidebarMenuItem::New(&cx, StrL("Archive"))->Disabled(true));
+    AccessibilityCollect(menu->IntoEl(StrL("menu")), &win.accessibility);
+    int items = 0;
+    for (const auto& node : win.accessibility) {
+        if (node.info.role != AccessibilityRole::TreeItem) continue;
+        bool disabled = StrEq(node.info.label, StrL("Archive"));
+        utassert(disabled || StrEq(node.info.label, StrL("Inbox")));
+        utassert((node.info.disabled != 0) == disabled);
+        items++;
+    }
+    utassert(items == 2);
+    VecReset(win.accessibility);
+    WindowKeyedFree(&win);
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
 struct SidebarNavigationTestView {
     struct Activation {
         int64_t row;
@@ -870,6 +899,7 @@ void TestSidebar() {
     ItemsCarryTheirAccessibleNames();
     SubmenuCaretIsNamedAfterTheItem();
     MenuExposesTheOpenSubmenuToAccessibility();
+    DisabledMenuItemsExposeTheirStateToAccessibility();
     SidebarMenuNavigatesAndActivatesWithOneTabStop();
     SidebarMenuRevealsKeyboardFocusAndFollowsRtl();
     StoresAnExplicitItemId();

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ba3d3f7f0c27c8478eaa1fe1ee9950d6f2419c87` (2026-12-07,
-text: Hit test what a TextView painted against its Markdown source (#4397)).
-Hit-testable TextView instances map their painted Markdown coordinates to UTF-8 source offsets and back, including soft wraps, caret affinity and whole painted objects. Paint geometry remains available during pending appends.
+Processed through `9ebbddb58eda0d8ca76f2f5dccec85e4a7125737` (2026-12-07,
+sidebar: Mark disabled menu items disabled for assistive technology (#4398)).
+Sidebar menu tree items expose their disabled state to assistive technology while preserving the enabled and disabled interaction states.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
