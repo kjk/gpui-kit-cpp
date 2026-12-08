@@ -1094,8 +1094,80 @@ static void AnItemUncheckedFromElsewhereDropsItsHoverColor() {
     TestAppFree(app);
 }
 
+struct DisabledButtonGroupHarness {
+    int clicks = 0;
+
+    static void OnClick(DisabledButtonGroupHarness* self, Ctx*,
+                        const ClickEvent*) {
+        self->clicks++;
+    }
+
+    static El* Render(DisabledButtonGroupHarness*, Ctx* cx) {
+        auto group = [&](Str id) {
+            return component::ButtonGroup::New(cx, id);
+        };
+        auto button = [&](Str id) {
+            return component::Button::New(cx, id)
+                ->Size(120)
+                ->Label(StrL("Button"))
+                ->OnClick(Listen(cx, &DisabledButtonGroupHarness::OnClick));
+        };
+        component::Button* children[] = {button(StrL("third"))};
+        return Div(cx->a)
+            ->FlexCol()
+            ->SizeFull()
+            ->Child(group(StrL("disabled-before-child"))
+                        ->Disabled(true)
+                        ->Child(button(StrL("first")))
+                        ->IntoEl())
+            ->Child(group(StrL("disabled-after-child"))
+                        ->Child(button(StrL("second")))
+                        ->Disabled(true)
+                        ->IntoEl())
+            ->Child(group(StrL("disabled-children"))
+                        ->Disabled(true)
+                        ->Children(children, 1)
+                        ->IntoEl())
+            ->Child(group(StrL("enabled-group"))
+                        ->Child(button(StrL("fourth"))->Disabled(true))
+                        ->IntoEl())
+            ->Child(group(StrL("enabled-control"))
+                        ->Child(button(StrL("fifth")))
+                        ->IntoEl());
+    }
+};
+
+// component/button/button_group.rs:
+// disabled_group_disables_children_in_any_builder_order.
+static void DisabledGroupDisablesChildrenInAnyBuilderOrder() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<DisabledButtonGroupHarness>(app);
+    Window* win = TestWindowOpen(app, entity, 800, 700, 1);
+    auto* harness = entity.Get(app);
+
+    int buttons = 0;
+    for (const auto& node : win->accessibility) {
+        if (StrEq(node.info.label, StrL("Button")) &&
+            node.info.role == AccessibilityRole::Button) {
+            utassert((node.info.disabled != 0) == (buttons < 4));
+            buttons++;
+        }
+    }
+    utassert(buttons == 5);
+    float disabledCenters[] = {60, 180, 300, 420};
+    for (float y : disabledCenters) {
+        TestSimulateClick(win, {10, y});
+    }
+    utassert(harness->clicks == 0);
+    TestSimulateClick(win, {10, 540});
+    utassert(harness->clicks == 1);
+    TestAppFree(app);
+}
+
 void TestButtonGroup() {
     TestSuite("button_group");
+    DisabledGroupDisablesChildrenInAnyBuilderOrder();
     BaseButtonCentersOrdinaryChildGeometry();
     BaseTabAndToggleCenterOrdinaryChildGeometry();
     SelectionEventsAreOrderedAndNotWordSized();

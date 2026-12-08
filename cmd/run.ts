@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b7b66f5a1613b4d237f4909228d30a1d28bd8759",
+  sha: "4e5a92aba7c9f8ba14c8e903eeaa89f0d39f6c05",
   date: "2026-11-27",
-  subject: "dialog: Name dialogs by their title and mark the topmost one modal (#4186)",
+  subject: "button_group: Disable every child of a disabled group (#4188)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

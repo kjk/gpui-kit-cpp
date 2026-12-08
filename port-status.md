@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b7b66f5a1613b4d237f4909228d30a1d28bd8759` (2026-11-27,
-dialog: Name dialogs by their title and mark the topmost one modal (#4186)).
-Name dialogs from their plain title unless an explicit label is set. Mark only the topmost dialog modal and project that state to the accessibility bridges.
+Processed through `4e5a92aba7c9f8ba14c8e903eeaa89f0d39f6c05` (2026-11-27,
+button_group: Disable every child of a disabled group (#4188)).
+Disable every ButtonGroup child at render time and keep individual disabled buttons disabled inside an enabled group. Port the click and accessibility regression.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

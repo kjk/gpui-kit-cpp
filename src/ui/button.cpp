@@ -1389,16 +1389,11 @@ ButtonGroup* ButtonGroup::New(Ctx* cx, Str id) {
 }
 ButtonGroup* ButtonGroup::Child(Button* b) {
     if (b) {
-        // child(): the group's `disabled` is pushed down as the child is
-        // added, which is why the order of the two calls matters in Rust.
-        b->Disabled(b->disabled || disabled);
         children.Append(a, b);
     }
     return this;
 }
 ButtonGroup* ButtonGroup::Children(Button** values, int count) {
-    // Rust's children() extends the vector directly; unlike child(), it does
-    // not stamp the group's current disabled value onto each button.
     for (int i = 0; values && i < count; i++) {
         if (values[i]) children.Append(a, values[i]);
     }
@@ -1548,7 +1543,12 @@ El* ButtonGroup::IntoEl() {
             // Button::on_click does in the Rust map that builds the group.
             b->OnClick(ListenTo(state, &ButtonGroupState::OnChildClick, i));
         }
+        // The group applies its disabled state to every rendered button.
+        // Keep the child builder's own state for callers that reuse it.
+        bool childDisabled = b->disabled;
+        b->Disabled(disabled || childDisabled);
         box->Child(b->IntoEl());
+        b->Disabled(childDisabled);
     }
     return box;
 }
