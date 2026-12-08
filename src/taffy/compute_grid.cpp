@@ -2091,14 +2091,13 @@ float ItemMinimumContribution(GridItem* item, TaffyTree* tree,
                              boxSizingAdjustment),
                     axis);
     // A definite preferred size is clamped by the minimum and maximum sizes.
-    // An indefinite percentage maximum on a compressible replaced element
-    // resolves against zero.
+    // An indefinite percentage maximum resolves against zero for replaced
+    // elements. Browsers keep it indefinite for form controls (CSSWG #6348).
     if (IsSome(size) && (!item->minSize.Get(axis).IsAuto() ||
                          !item->maxSize.Get(axis).IsAuto())) {
         Optf basis =
             axis == AbstractAxis::Inline ? gridAreaSize.w : gridAreaSize.h;
-        Optf maxBasis =
-            item->isCompressibleReplaced ? Or(basis, Some(0.0f)) : basis;
+        Optf maxBasis = item->isReplaced ? Or(basis, Some(0.0f)) : basis;
         float adjustment = Get(boxSizingAdjustment, axis);
         Optf minResolved =
             MaybeAdd(item->minSize.Get(axis).MaybeResolve(basis, calc),

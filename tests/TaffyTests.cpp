@@ -9235,6 +9235,29 @@ static void TestCompressibleReplaced() {
         AssertBox(tree.GetLayout(node), 10.0f, 10.0f, 380.0f, 280.0f);
         tree.Free();
     }
+
+    // Taffy 0daade2d: grid_percent_max_width_*_minimum_contribution.
+    GridTemplateComponent column =
+        GridTemplateComponent::Single(TrackSizingFunction::Fr(1));
+    taffy::Style container;
+    container.display = taffy::Display::Grid;
+    container.size.width = Dimension::Length(0);
+    container.gridTemplateColumns = GridTemplateOf(&column, 1);
+    for (bool isReplaced : {false, true}) {
+        TaffyTree tree;
+        tree.Init();
+        taffy::Style child;
+        child.itemIsReplaced = isReplaced;
+        child.itemIsCompressibleReplaced = !isReplaced;
+        child.size = SizeDim::FromLengths(100, 20);
+        child.minSize.width = Dimension::Length(0);
+        child.maxSize.width = Dimension::Percent(1);
+        auto item = tree.NewLeaf(child);
+        auto root = tree.NewWithChildren(container, &item, 1);
+        tree.ComputeLayout(root, SizeAvail::MaxContent());
+        utassertnear(tree.GetLayout(item).size.w, isReplaced ? 0.0f : 100.0f);
+        tree.Free();
+    }
 }
 
 // taffy a4dff69e. justify-self / align-self place an absolute box inside
