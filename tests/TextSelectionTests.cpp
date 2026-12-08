@@ -2695,6 +2695,125 @@ static void DragStaysInTheElementContainingItsStart() {
     TestAppFree(app);
 }
 
+static Point ContainedTextCaret(Window* win, Str text, int offset) {
+    for (const TextHit& hit : win->paint.texts) {
+        if (StrEq(hit.text, text)) {
+            return TextHitCaretPoint(&win->paint, hit, offset, false);
+        }
+    }
+    utassert(false);
+    return {};
+}
+
+struct SideBySideContainmentView {
+    static El* Render(SideBySideContainmentView*, Ctx* cx) {
+        return Div(cx->a)
+            ->Child(TextSelectionLayer::New(cx))
+            ->Child(
+                Div(cx->a)
+                    ->FlexRow()
+                    ->Child(Div(cx->a)
+                                ->W(200)
+                                ->H(200)
+                                ->PadT(40)
+                                ->ContainTextSelection(StrL("left"))
+                                ->Child(ContainedTextView::Row(
+                                    cx, StrL("left-text"), StrL("left pane"))))
+                    ->Child(Div(cx->a)
+                                ->W(200)
+                                ->H(200)
+                                ->ContainTextSelection(StrL("right"))
+                                ->Child(Div(cx->a)
+                                            ->SizeFull()
+                                            ->StopMouseDown()
+                                            ->Child(ContainedTextView::Row(
+                                                cx, StrL("right-text"),
+                                                StrL("right pane"))))));
+    }
+};
+
+// text_selection.rs a_blank_press_in_a_contained_element_stays_in_it, and the
+// two shifts across containments with ordinary and word-selection anchors.
+static void BlankAndShiftPressesUseThePaneWhereTheyLand() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<SideBySideContainmentView>(app);
+    Window* win = TestWindowOpen(app, entity, 440, 220, 1);
+    Point right = ContainedTextCaret(win, StrL("right pane"), 3);
+    Point left = ContainedTextCaret(win, StrL("left pane"), 4);
+    TestSimulateMouseDown(win, {300, 150});
+    TestSimulateMouseMove(win, right, true);
+    utassert(WindowSelectedIs(win, app, "ht pane"));
+    TestSimulateMouseUp(win, right);
+    TestSimulateMouseDown(win, {150, 10});
+    TestSimulateMouseMove(win, left, true);
+    utassert(WindowSelectedIs(win, app, "left"));
+    TestSimulateMouseUp(win, left);
+
+    Modifiers extend = {};
+    extend.shift = true;
+    Point leftWord = ContainedTextCaret(win, StrL("left pane"), 1);
+    for (int clickCount = 1; clickCount <= 2; clickCount++) {
+        TestSimulateMouseDown(win, leftWord, MouseButton::Left, {}, clickCount);
+        TestSimulateMouseUp(win, leftWord, MouseButton::Left, {}, clickCount);
+        TestSimulateMouseDown(win, right, MouseButton::Left, extend);
+        utassert(!win->sel->unitHeld && !WindowSelectionHas(win));
+        Point rightEnd = ContainedTextCaret(win, StrL("right pane"), 10);
+        TestSimulateMouseMove(win, rightEnd, true);
+        TestSimulateMouseUp(win, rightEnd);
+        utassert(WindowSelectedIs(win, app, "ht pane"));
+    }
+    TestAppFree(app);
+}
+
+struct NestedContainmentView {
+    bool outerContained = true;
+
+    static El* Render(NestedContainmentView* self, Ctx* cx) {
+        El* outer = Div(cx->a)->FlexCol()->W(400);
+        if (self->outerContained) outer->ContainTextSelection(StrL("outer"));
+        outer->Child(ContainedTextView::Row(cx, StrL("before"), StrL("before")))
+            ->Child(Div(cx->a)
+                        ->ContainTextSelection(StrL("inner"))
+                        ->PadB(40)
+                        ->Child(ContainedTextView::Row(cx, StrL("inside"),
+                                                       StrL("inside"))))
+            ->Child(Div(cx->a)->H(40))
+            ->Child(ContainedTextView::Row(cx, StrL("after"), StrL("after")));
+        return Div(cx->a)->Child(TextSelectionLayer::New(cx))->Child(outer);
+    }
+};
+
+// text_selection.rs a_drag_from_outside_never_reaches_contained_text and
+// nested_contained_elements_keep_their_own_text.
+static void IndependentAndNestedRegionsKeepTheirOwnText() {
+    const bool containedStates[] = {false, true};
+    for (bool outerContained : containedStates) {
+        App* app = TestAppNew();
+        auto entity = EntityNew<NestedContainmentView>(app);
+        entity.Get(app)->outerContained = outerContained;
+        Window* win = TestWindowOpen(app, entity, 450, 160, 1);
+        Point before = ContainedTextCaret(win, StrL("before"), 0);
+        Point after = ContainedTextCaret(win, StrL("after"), 3);
+        Point inside = ContainedTextCaret(win, StrL("inside"), 3);
+
+        TestSimulateMouseDown(win, before);
+        TestSimulateMouseMove(win, after, true);
+        TestSimulateMouseUp(win, after);
+        utassert(WindowSelectedIs(win, app, "before\naft"));
+
+        TestSimulateMouseDown(win, {inside.x, after.y - 20.f});
+        TestSimulateMouseMove(win, after, true);
+        TestSimulateMouseUp(win, after);
+        utassert(WindowSelectedIs(win, app, "aft"));
+
+        TestSimulateMouseDown(win, {inside.x, inside.y + 25.f});
+        TestSimulateMouseMove(win, inside, true);
+        TestSimulateMouseUp(win, inside);
+        utassert(WindowSelectedIs(win, app, "ide"));
+        TestAppFree(app);
+    }
+}
+
 static void TestTextSelectionWindow() {
     SelectionCallbackCanReenterItsSelectionState();
     SelectionEventsPreserveSnapshotThenClearOrder();
@@ -2746,6 +2865,8 @@ static void TestTextSelectionWindow() {
     SelectionLayerHandlesRealDoubleAndTripleClickEvents();
     SelectionEndsWhenAControlConsumesTheRelease();
     DragStaysInTheElementContainingItsStart();
+    BlankAndShiftPressesUseThePaneWhereTheyLand();
+    IndependentAndNestedRegionsKeepTheirOwnText();
 }
 
 struct SelectionScrollViewportView {

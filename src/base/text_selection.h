@@ -419,6 +419,7 @@ struct WindowSelection {
     // from, and the participant it resolved to, so an extension from an
     // anchor whose participant has since been swept starts afresh instead.
     bool anchorInsideText = false;
+    bool anchorFollowsText = false;
     EntityId anchorParticipant = {};
     AutoScroll autoScroll;
     Point autoScrollPointer = {};

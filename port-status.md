@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5a648e4f321a7dec9b7a27401b9a1d4f15efc4cd` (2026-12-08,
-setting: Unfold the sidebar page that `set_selected_index` or `reveal_item` goes to (#4446)).
-Selecting or revealing a Settings item also unfolds its sidebar page.
+Processed through `dde416d9cde8354c4e11a6029a15325a761abcbf` (2026-12-08,
+text_selection: Resolve a blank press's containment from where it lands (#4447)).
+A press in blank space uses the innermost containment at that point. It excludes text in other panes, including when Shift extends a previous selection.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

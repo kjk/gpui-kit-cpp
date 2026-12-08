@@ -7734,6 +7734,7 @@ static void PaintCaret(PaintCtx* ctx, El* e, float font) {
 
 void PaintEl(PaintCtx* ctx, El* e) {
     VecClear(ctx->deferredPaint);
+    VecClear(ctx->textContainmentRegions);
     VecClear(ctx->nativeSurfacePaints);
     VecClear(ctx->nativeOverlayBounds);
     PaintElNode(ctx, e, true);
@@ -7777,6 +7778,7 @@ void PaintEl(PaintCtx* ctx, El* e) {
         ctx->dismissScope = entry.dismissScope;
         ctx->selectionParagraph = entry.paragraph;
         ctx->textContainment = entry.containment;
+        ctx->textContainmentDepth = entry.containmentDepth;
         PaintElNode(ctx, overlay, false, true);
         scene::ContextPop(ctx, parent);
         // Window-wide popups discovered inside this overlay follow it and
@@ -7800,6 +7802,7 @@ void PaintEl(PaintCtx* ctx, El* e) {
     ctx->dismissScope = nullptr;
     ctx->selectionParagraph = nullptr;
     ctx->textContainment = 0;
+    ctx->textContainmentDepth = 0;
     ctx->paintLayer = kPaintLayerTree;
 }
 
@@ -8044,19 +8047,22 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
     if (IsOverlay(e) && (skipOverlay || (!isDeferredRoot && e->lifecycle &&
                                          e->lifecycle->deferOutsideParent))) {
         VecAppend(ctx->deferredPaint,
-                  PaintCtx::DeferredPaint{e, ctx->dismissScope,
-                                          ctx->selectionParagraph,
-                                          ctx->textContainment});
+                  PaintCtx::DeferredPaint{
+                      e, ctx->dismissScope, ctx->selectionParagraph,
+                      ctx->textContainment, ctx->textContainmentDepth});
         return;
     }
     const El* outerParagraph = ctx->selectionParagraph;
     if (e->selectionParagraph) ctx->selectionParagraph = e;
     int outerContainment = ctx->textContainment;
-    if (e->lifecycle && e->lifecycle->selectionContainmentName.s) {
+    bool marksContainment = e->lifecycle && e->lifecycle
+                                                ->selectionContainmentName.s;
+    if (marksContainment) {
         uint32_t folded = IdFoldName(e->pathId ^ (uint32_t)outerContainment,
                                      e->lifecycle->selectionContainmentName);
         ctx->textContainment = (int)(folded & 0x7fffffffu);
         if (!ctx->textContainment) ctx->textContainment = 1;
+        ctx->textContainmentDepth++;
     }
     const PaintDismissScope* outerDismissScope = ctx->dismissScope;
     const PaintDismissScope* outerPopupDismissScope = ctx->popupDismissScope;
@@ -8183,6 +8189,15 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
             ctx->textSourceViews[ctx->textSourceView]
                 .end = len(ctx->textSourceHits);
         ctx->textSourceView = parentSourceView;
+    }
+    if (marksContainment) {
+        // A child painted inside the region can occlude its siblings. Only
+        // occluders painted after this region can cover the region itself.
+        VecAppend(ctx->textContainmentRegions,
+                  TextContainmentRegion{
+                      HitMaskedBounds(ctx, e->Bounds()), ctx->textContainment,
+                      ctx->textContainmentDepth, len(ctx->hits)});
+        ctx->textContainmentDepth--;
     }
     if (paintMask) {
         CanvasPopClip(ctx);
@@ -10127,7 +10142,11 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         int lo = a > pos ? a : pos;
         int hi = b < pos + plen ? b : pos + plen;
         int gap = pos + plen;
-        bool spansGap = i + 1 < len(ctx->texts) && a <= gap && b > gap;
+        // A blank press below a run anchors at its last caret. The first
+        // copied character then belongs to the next intersected run.
+        bool followsText = ctx->selAnchorFollowsText && ctx->selA == a;
+        bool spansGap = i + 1 < len(ctx->texts) && b > gap &&
+                        (a < gap || (a == gap && !followsText));
         // An inline image: no text to slice, so what says the selection has
         // reached it is the runs either side of it (AtomReached above). It
         // carries its whole `![alt](url)` in the group's `pre`, which the

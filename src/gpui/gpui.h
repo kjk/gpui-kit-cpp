@@ -3436,7 +3436,8 @@ struct El {
     El* SuppressTextSelection();
     // Pointer presses on this element keep the selection for its click.
     El* KeepTextSelection();
-    // Text inside this element selects together independently of other regions.
+    // Text joins only the innermost marked element. IDs are local to the
+    // nearest named ancestor.
     El* ContainTextSelection(Str name);
     El* OnDrop(Str acceptKind, Listener l);
     // StyleRefinement, applied at layout time rather than as the caller
@@ -4236,6 +4237,13 @@ struct SelectionSourceBlock {
     int containment = 0;
 };
 
+struct TextContainmentRegion {
+    Bounds bounds;
+    int id;
+    int depth;
+    int afterChildHits;
+};
+
 struct TextSelectionReflow;
 
 struct PaintCtx {
@@ -4346,6 +4354,7 @@ struct PaintCtx {
         const PaintDismissScope* dismissScope;
         const El* paragraph;
         int containment;
+        int containmentDepth;
     };
     Vec<DeferredPaint> deferredPaint;
     struct NativeSurfacePaint {
@@ -4366,6 +4375,8 @@ struct PaintCtx {
     Vec<SelectionSourceBlock> selectionSourceBlocks;
     const El* selectionParagraph = nullptr;
     int textContainment = 0;
+    int textContainmentDepth = 0;
+    Vec<TextContainmentRegion> textContainmentRegions;
     // Markdown table cells painted this frame, innermost last while painting.
     Vec<Bounds> tableCells;
     Bounds tableCell = {};
@@ -4386,6 +4397,7 @@ struct PaintCtx {
     // falls, which is what a caller that knows of no scopes wants.
     int selScope = -1;
     int selContainment = -1;
+    bool selAnchorFollowsText = false;
     // Window selection endpoints in the same coordinates as TextHit::bounds.
     // A block plugin is selected from these, not from a character offset.
     float selX0 = 0;

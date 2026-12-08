@@ -1086,6 +1086,7 @@ void WindowSelectionClear(Window* win) {
     s->selectAllOwner = {};
     s->scope = 0;
     s->containment = 0;
+    s->anchorFollowsText = false;
     s->hasWindowPoints = false;
     s->hasAnchorCell = false;
     s->touchActive = false;
@@ -1219,6 +1220,61 @@ static void SelectionUnitExtend(Window* win, float x, float y) {
 
 static bool ExtendUnpaintedSelection(Window* win, Point point);
 
+static int TextContainmentAt(const PaintCtx* paint, Point point) {
+    int occluder = -1;
+    for (int i = len(paint->hits) - 1; i >= 0; i--) {
+        const HitRect& hit = paint->hits[i];
+        if (hit.stopMouseDown && !hit.wheelHitOnly &&
+            hit.bounds.Contains(point)) {
+            occluder = i;
+            break;
+        }
+    }
+    int id = 0;
+    int depth = 0;
+    for (const TextContainmentRegion& region : paint->textContainmentRegions) {
+        if (region.depth >= depth && region.afterChildHits > occluder &&
+            region.bounds.Contains(point)) {
+            id = region.id;
+            depth = region.depth;
+        }
+    }
+    return id;
+}
+
+static int TextContainmentBlankOffset(PaintCtx* paint, Point point, int scope,
+                                      int containment, int* outScope,
+                                      Point* anchorPoint, bool* followsText) {
+    const TextHit* before = nullptr;
+    const TextHit* first = nullptr;
+    for (const TextHit& hit : paint->texts) {
+        if (hit.containment != containment ||
+            (scope >= 0 && hit.scope != scope) || !hit.text.s || hit.atom ||
+            hit.blockPlugin) {
+            continue;
+        }
+        if (!first || hit.bounds.y < first->bounds.y) first = &hit;
+        if (hit.bounds.y <= point.y &&
+            (!before || hit.bounds.y >= before->bounds.y)) {
+            before = &hit;
+        }
+    }
+    if (before && point.y >= before->bounds.Bottom()) {
+        *outScope = before->scope;
+        *followsText = true;
+        *anchorPoint =
+            TextHitCaretPoint(paint, *before, len(before->text), true);
+        return before->docOff + len(before->text);
+    }
+    if (first && !before) {
+        *outScope = first->scope;
+        *anchorPoint = TextHitCaretPoint(paint, *first, 0, false);
+        return first->docOff;
+    }
+    return TextHitOffsetIn(paint, point.x, point.y, true, scope, outScope, 0,
+                           nullptr, containment);
+}
+
 void WindowSelectionPress(Window* win, float x, float y, int clickCount,
                           bool extend) {
     if (WindowKeepsTextSelectionAt(win, {x, y})) return;
@@ -1235,8 +1291,24 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         s->activeScope.raw != 0 ? s->activeScope.RuntimeScope() : -1;
     int containment = 0;
     int pressScope = 0;
-    int pressAnchor = TextHitOffsetIn(ctx, x, y, true, activeScope, &pressScope,
-                                      0, nullptr, -1, &containment);
+    int pressAnchor = -1;
+    Point pressPoint = {x, y};
+    bool pressFollowsText = false;
+    if (len(ctx->textContainmentRegions)) {
+        const HitRect* hit = HitTestRect(ctx, x, y);
+        pressAnchor = TextHitOffsetIn(ctx, x, y, false, activeScope,
+                                      &pressScope, hit ? hit->paintLayer : 0,
+                                      nullptr, -1, &containment);
+        if (pressAnchor < 0) {
+            containment = TextContainmentAt(ctx, {x, y});
+            pressAnchor = TextContainmentBlankOffset(
+                ctx, {x, y}, activeScope, containment, &pressScope, &pressPoint,
+                &pressFollowsText);
+        }
+    } else {
+        pressAnchor = TextHitOffsetIn(ctx, x, y, true, activeScope, &pressScope,
+                                      0, nullptr, containment);
+    }
     if (extend && containment != s->containment) extend = false;
     if (extend && ExtendUnpaintedSelection(win, {x, y})) return;
     // prepare_for_mouse_down: every press — a shift-click too — clears what
@@ -1249,6 +1321,7 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         int scope = s->scope;
         Point anchorPoint = s->anchorPoint;
         bool anchorInsideText = s->anchorInsideText;
+        bool anchorFollowsText = s->anchorFollowsText;
         EntityId anchorParticipant = s->anchorParticipant;
         bool hasAnchorCell = s->hasAnchorCell;
         Bounds anchorCell = s->anchorCell;
@@ -1268,6 +1341,7 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
             s->cursorPoint = anchorPoint;
             s->hasWindowPoints = true;
             s->anchorInsideText = anchorInsideText;
+            s->anchorFollowsText = anchorFollowsText;
             s->anchorParticipant = anchorParticipant;
             s->hasAnchorCell = hasAnchorCell;
             s->anchorCell = anchorCell;
@@ -1285,8 +1359,8 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
     // on, and it has hit text if either end did. An anchor whose participant
     // has since been swept no longer resolves, and the press starts afresh.
     if (extend && s->anchor >= 0 && AnchorResolves(win, s)) {
-        float qx = x;
-        float qy = y;
+        float qx = pressPoint.x;
+        float qy = pressPoint.y;
         ClampDragToAnchorCell(s, &qx, &qy);
         int off = TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0,
                                   AnchorCellOf(s), s->containment);
@@ -1352,8 +1426,9 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         }
         s->anchor = pressAnchor;
         s->cursor = pressAnchor;
-        s->anchorPoint = {x, y};
-        s->cursorPoint = {x, y};
+        s->anchorPoint = pressPoint;
+        s->cursorPoint = pressPoint;
+        s->anchorFollowsText = pressFollowsText;
         s->hasWindowPoints = true;
         s->anchorInsideText =
             TextHitOffsetIn(ctx, x, y, false, pressScope, nullptr, 0, nullptr,
@@ -2903,6 +2978,7 @@ void WindowSelectionApply(Window* win) {
     win->paint.selScope = publishes ? s->scope : -1;
     win->paint.selContainment = publishes ? s->containment : -1;
     win->paint.selPoints = publishes && s->hasWindowPoints;
+    win->paint.selAnchorFollowsText = publishes && s->anchorFollowsText;
     if (win->paint.selPoints) {
         win->paint.selX0 = s->anchorPoint.x;
         win->paint.selY0 = s->anchorPoint.y;
