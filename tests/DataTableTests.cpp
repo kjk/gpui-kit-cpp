@@ -1209,6 +1209,102 @@ static void ATableWithoutAHeightFillsItsBox() {
 }
 
 // collections.rs table_sort_icon_is_a_labelled_button_that_cycles_the_sort.
+struct HeaderBackgroundTable {
+    Entity<TableState> table;
+
+    static int Columns(Ctx*, void*) { return 3; }
+    static int Rows(Ctx*, void*) { return 1; }
+
+    static component::TableColumn Column(Ctx* cx, void*, int col) {
+        auto column =
+            component::TableColumn::New(StrDup(cx->a, fmt("column-%d", col)),
+                                        StrDup(cx->a, fmt("Column %d", col)))
+                .Width(110)
+                .Sortable();
+        return col == 0 ? column.FixedLeft() : column;
+    }
+
+    static bool HeaderBackground(Ctx*, void*, int col, Background* out) {
+        if (col == 0) {
+            *out = Background(Rgba8(0x22, 0x44, 0x66, 0xff));
+            return true;
+        }
+        if (col == 1) {
+            *out = Background(Rgba8(0x66, 0x33, 0x22, 0xff));
+            return true;
+        }
+        return false;
+    }
+
+    static El* Cell(Ctx* cx, void*, int, int) { return Div(cx->a); }
+
+    static El* Render(HeaderBackgroundTable* self, Ctx* cx) {
+        component::TableDelegate delegate;
+        delegate.columnsCount = Columns;
+        delegate.rowsCount = Rows;
+        delegate.column = Column;
+        delegate.thBg = HeaderBackground;
+        delegate.renderTd = Cell;
+        return Div(cx->a)->W(380)->H(140)->Child(
+            component::DataTable::New(cx, StrL("headers"), self->table)
+                ->Delegate(delegate)
+                ->IntoEl());
+    }
+};
+
+struct HeaderFillCapture {
+    Rgba color;
+    Bounds bounds;
+    int count = 0;
+
+    static void Visit(HeaderFillCapture* self,
+                      const scene::PaintedShape& shape) {
+        if (RgbaEq(self->color, shape.color)) {
+            self->bounds = shape.bounds;
+            self->count++;
+        }
+    }
+};
+
+// table/state.rs th_bg_paints_the_full_header_cell. The scene uses DIPs, so
+// compare its fill directly with the full header bounds saved by the table.
+static void ThBgPaintsTheFullHeaderCell() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<HeaderBackgroundTable>(app);
+    auto* self = view.Get(app);
+    self->table = EntityNewState<TableState>(app);
+    auto* table = self->table.Get(app);
+    Window* win = TestWindowOpen(app, view, 380, 140, 1);
+
+    auto expectFills = [&] {
+        scene::FrameBegin(&win->paint);
+        TestDraw(win);
+        scene::FrameEnd(&win->paint, nullptr);
+        for (int col = 0; col < 2; col++) {
+            Background bg;
+            utassert(HeaderBackgroundTable::HeaderBackground(nullptr, nullptr,
+                                                             col, &bg));
+            HeaderFillCapture fill = {bg.color, {}};
+            scene::VisitPaintedShapes(
+                &win->paint, MkFunc1(&HeaderFillCapture::Visit, &fill));
+            utassert(fill.count == 1);
+            Bounds bounds = table->colBounds[TableDisplayOfCol(table, col)];
+            utassertnear(bounds.w, 110.f);
+            utassert(bounds.h > 0);
+            utassertnear(fill.bounds.x, bounds.x);
+            utassertnear(fill.bounds.y, bounds.y);
+            utassertnear(fill.bounds.w, bounds.w);
+            utassertnear(fill.bounds.h, bounds.h);
+        }
+    };
+    expectFills();
+    utassert(TableMoveColumn(table, 1, 3));
+    utassert(TableDisplayOfCol(table, 1) == 2);
+    expectFills();
+    TestAppFree(app);
+}
+
 struct SortableRecords {
     Entity<TableState> table;
     int nsorts = 0;
@@ -2783,6 +2879,7 @@ void TestDataTable() {
     SourceColumnBuildersKeepEveryField();
     EachColumnHasItsOwnResizeBounds();
     TheSourceDelegateDrivesTheTable();
+    ThBgPaintsTheFullHeaderCell();
     ColumnTextAlignmentReachesTheHeaderAndTheCells();
     TableExposesItsHeaderAndCellsToAssistiveTechnology();
     TableRowsAreNamedAfterTheirCells();

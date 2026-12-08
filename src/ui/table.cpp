@@ -1436,6 +1436,11 @@ El* DataTable::BuildEl() {
         if (s && TableSelectedCol(s) == c) {
             th_->Bg(th.tokens.accent);
         }
+        Background headerBackground;
+        if (hasDelegate && delegate.thBg &&
+            delegate.thBg(cx, data, c, &headerBackground)) {
+            th_->Bg(headerBackground);
+        }
         // render_th: the head is the content and the resize handle beside it,
         // and only the content carries the padding — the handle has to reach
         // the column's edge.

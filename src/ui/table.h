@@ -105,6 +105,7 @@ struct TableDelegate {
     El* (*renderHeader)(Ctx* cx, void* data) = nullptr;
     El* (*renderGroupTh)(Ctx* cx, void* data, Str label, int span,
                          float width) = nullptr;
+    // The header's content. Use thBg to fill the whole header cell.
     El* (*renderTh)(Ctx* cx, void* data, int col) = nullptr;
     El* (*renderTr)(Ctx* cx, void* data, int row) = nullptr;
     El* (*renderTd)(Ctx* cx, void* data, int row, int col) = nullptr;
@@ -138,6 +139,9 @@ struct TableDelegate {
     void (*visibleColumnsChanged)(Ctx* cx, void* data, int first,
                                   int end) = nullptr;
     Str (*cellText)(Ctx* cx, void* data, int row, int col) = nullptr;
+    // Fill the whole header cell, including padding and sort/resize areas.
+    // False, or a null hook, leaves the header row's background in place.
+    bool (*thBg)(Ctx* cx, void* data, int col, Background* out) = nullptr;
 };
 
 // The themed data table. The rows are the caller's — a delegate renders a
