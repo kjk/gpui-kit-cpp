@@ -105,6 +105,10 @@ struct ChoiceBuilder : ChoiceFields {
     Self* OnClick(Listener fn) { return OnChange(fn); }
 };
 
+// IntoEl returns the outer row. Style that element to change the row, or
+// compose gpui::Checkbox and CheckboxIndicator for a custom indicator skin.
+// The themed indicator uses inputBg unchecked and primary when
+// checked or indeterminate.
 struct Checkbox : ChoiceBuilder<Checkbox> {
     // ParentElement: the element Rust's `.child(..)` puts under the label,
     // which the story fills with muted text or a markdown line.

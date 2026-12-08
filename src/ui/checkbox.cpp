@@ -126,7 +126,7 @@ El* Checkbox::IntoEl() {
                   ->JustifyCenter()
                   ->Border(1, mark)
                   ->Radius(radius);
-    if (filled) ind->Bg(mark);
+    ind->Bg(filled ? mark : th.inputBg);
     IconName glyph = indeterminate ? IconName::Minus
                      : checked     ? IconName::Check
                                    : IconName::None;

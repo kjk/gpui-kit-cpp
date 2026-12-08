@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9c23699cebdf9222964a41dd12e9825ada246fde` (2026-12-06,
-base: Document notify behavior in on_prepaint (#4372)).
-Reviewed the Rust on_prepaint notification documentation. C++ prepaint callbacks use the platform frame invalidation path and can defer updates with WindowPost.
+Processed through `3a368a79644313f05572178b46472c47f97c0291` (2026-12-06,
+checkbox: Document row and indicator styling (#4379)).
+The themed Checkbox documentation identifies the row and indicator styling boundaries. The unchecked indicator now paints the upstream input background.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

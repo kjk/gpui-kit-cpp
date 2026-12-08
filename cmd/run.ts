@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "9c23699cebdf9222964a41dd12e9825ada246fde",
+  sha: "3a368a79644313f05572178b46472c47f97c0291",
   date: "2026-12-06",
-  subject: "base: Document notify behavior in on_prepaint (#4372)",
+  subject: "checkbox: Document row and indicator styling (#4379)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
