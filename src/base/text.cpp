@@ -9250,6 +9250,11 @@ void TextViewState::RecordStreamFade(const RenderedIndex* prev,
         VecClear(units);
         StreamFadeUnits(leafText, prefix, leafLen, &units);
         double step = motion.StaggerStepMs(len(units)) / 1000.0;
+        if (step <= 0.0) {
+            VecAppend(fadeSegments,
+                      StreamFadeSegment{leaf.key, Span{prefix, leafLen}, now});
+            continue;
+        }
         for (int u = 0; u < len(units); u++) {
             VecAppend(fadeSegments,
                       StreamFadeSegment{leaf.key, units[u], now + step * u});

@@ -781,19 +781,14 @@ struct TextViewMotion {
         out.streamFadeEasing = easing;
         return out;
     }
-    // stagger_step: the start offset between consecutive words of an update
-    // `words` long — the stagger as asked, or nothing. Staggering only reads
-    // as words arriving one after another while the whole update lights up
-    // within one stream fade; once the last word would start later than
-    // that, the update was not typed, so it fades as one chunk.
-    float StaggerStepMs(int words) const {
+    // Keep the requested stagger while the last word starts within one fade.
+    // Compress the interval to fit when an update contains more words.
+    double StaggerStepMs(int words) const {
         if (words < 2) {
             return 0;
         }
-        if (streamFadeStaggerMs * (float)(words - 1) > streamFadeMs) {
-            return 0;
-        }
-        return streamFadeStaggerMs;
+        return std::min<double>(streamFadeStaggerMs,
+                                (double)streamFadeMs / (words - 1));
     }
 };
 

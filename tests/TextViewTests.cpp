@@ -4631,22 +4631,28 @@ static void AFadeRepaintsOnATimerUntilNothingFades() {
 }
 
 // stream_fade.rs: stagger_holds_while_the_update_lights_up_within_one_fade
-// and an_update_too_large_to_light_up_in_one_fade_fades_as_one_chunk.
+// and stagger_compresses_so_the_last_word_starts_within_one_fade.
 static void TestStreamFadeStaggerStep() {
     TextViewMotion motion =
         TextViewMotion{}.WithStreamFade(600.f).WithStreamFadeStagger(100.f);
+    utassert(motion.StaggerStepMs(0) == 0.f);
     utassert(motion.StaggerStepMs(1) == 0.f);
     utassert(motion.StaggerStepMs(3) == 100.f);
     // The 7th word starts at 600 ms, exactly one fade in -- still the
     // stagger as asked.
     utassert(motion.StaggerStepMs(7) == 100.f);
-    // An 8th word would start past the fade: that is a sweep, not typing.
-    utassert(motion.StaggerStepMs(8) == 0.f);
-    utassert(motion.StaggerStepMs(200) == 0.f);
+    utassertnear((float)motion.StaggerStepMs(8), 600.f / 7);
+    utassertnear((float)(motion.StaggerStepMs(8) * 7), 600.f);
+    utassert(motion.StaggerStepMs(31) == 20.f);
+    utassert(motion.StaggerStepMs(201) == 3.f);
+    TextViewMotion wide = motion.WithStreamFade(500.f)
+                              .WithStreamFadeStagger(600.f);
+    utassert(wide.StaggerStepMs(2) == 500.f);
     // Without a stagger nothing changes -- every update was already one
     // chunk.
     TextViewMotion plain = TextViewMotion{}.WithStreamFade(600.f);
     utassert(plain.StaggerStepMs(200) == 0.f);
+    utassert(motion.WithStreamFade(0.f).StaggerStepMs(10) == 0.f);
 }
 
 // ─── selected_source_range
@@ -7626,6 +7632,37 @@ static void WordsOfOneUpdateStartOneAfterAnother() {
         utassert(ranges[0].fadeOut < ranges[1].fadeOut &&
                  ranges[1].fadeOut < ranges[2].fadeOut);
     }
+    ArenaDelete(a);
+    TswClose(&v);
+}
+
+// state.rs large_update_compresses_stagger_instead_of_fading_as_one_chunk.
+static void LargeUpdateCompressesTheStagger() {
+    TswView v = TswFadingState("hello");
+    v.State()->SetMotion(TextViewMotion{}
+                             .WithStreamFade(kTswFadeMs)
+                             .WithStreamFadeStagger(4000.f)
+                             .WithStreamFadeEasing(Easing::Linear()),
+                         v.app, v.win);
+    TswPushStr(v, " one two three four");
+    TestRunUntilParked(v.app);
+
+    Arena* a = ArenaNew();
+    StreamFadeRange* ranges = nullptr;
+    double now = TestClockNow();
+    double fade = kTswFadeMs / 1000.0;
+    int n = v.State()->StreamFadeFrame(a, now + fade - 1, &ranges);
+    utassert(n == 4);
+    if (n == 4) {
+        const int boundaries[] = {5, 10, 14, 20, 24};
+        for (int i = 0; i < n; i++) {
+            utassert(ranges[i].key == TextLeafKey::Block(0));
+            utassert(ranges[i].range.start == boundaries[i] &&
+                     ranges[i].range.end == boundaries[i + 1]);
+            if (i > 0) utassert(ranges[i - 1].fadeOut < ranges[i].fadeOut);
+        }
+    }
+    utassert(v.State()->StreamFadeFrame(a, now + 2 * fade + 1, &ranges) == 0);
     ArenaDelete(a);
     TswClose(&v);
 }
@@ -11758,6 +11795,7 @@ static void TestTextStateWindow() {
     CompletedMarkupRefadesFromTheDivergence();
     WithoutStaggerAnUpdateFadesAsOneChunk();
     WordsOfOneUpdateStartOneAfterAnother();
+    LargeUpdateCompressesTheStagger();
     ANewParagraphFadesAsAWhole();
     CodeBlockTextFadesByBlock();
     TableCellsFadeByOrdinal();

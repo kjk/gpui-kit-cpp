@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c74878ee5175dbcd2d64aab08e5ae22ad333f24a` (2026-12-08,
-popup: Add set_popups_beyond_window to keep popups in their window (#4417)).
-The app can keep popups inside their window. The preference is shared by the default renderer and persists across subsequent popups.
+Processed through `670eda328569c32633869e7bfe69acfd8f732de4` (2026-12-08,
+text: Compress stream_fade stagger for large updates (#4434)).
+Large TextView appends distribute the word stagger within one fade interval.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
