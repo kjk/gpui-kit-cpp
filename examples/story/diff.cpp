@@ -163,6 +163,11 @@ struct DiffStory {
         return self->state.Get(cx);
     }
     static void LoadExample(DiffStory* self, Ctx* cx);
+    static void OnFindFocus(DiffStory* self, Ctx* cx, const ClickEvent*) {
+        if (cx->win->input != &self->find || !self->find.focused) {
+            InputFocus(&self->find, cx);
+        }
+    }
     static void OnFindChanged(DiffStory*, Ctx* cx, const InputEvent*) {
         Notify(cx);
     }
@@ -604,6 +609,7 @@ El* DiffStory::Render(DiffStory* self, Ctx* cx) {
             ->W(Rems(cx, 14.f))
             ->Child(component::Input::New(cx, StrL("diff-find"), &self->find)
                         ->WithSize(UiSize::Small)
+                        ->OnFocus(Listen(cx, &DiffStory::OnFindFocus))
                         ->IntoEl()));
     row->Child(component::DropdownMenu::New(cx, StrL("diff-options-dropdown"))
                    ->AnchorRight()
