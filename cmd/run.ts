@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "12edfd65f1b9b0afe215d0b61885b2c61d078e99",
-  date: "2026-11-26",
-  subject: "input: Test that `set_value` clears the undo and redo history (#4127)",
+  sha: "927ef97cce5f7b4d1f272e1f32bc0c14a1925135",
+  date: "2026-11-27",
+  subject: "test-support: Report focus for elements under hidden ancestors (#4167)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

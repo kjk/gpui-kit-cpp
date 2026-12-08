@@ -656,8 +656,45 @@ static void ANotificationStaysAboveTheModalBackdrop() {
     TestAppFree(app);
 }
 
+// crates/kit/tests/integration/overlays.rs:
+// notification_close_button_reports_focus.
+static void NotificationCloseButtonReportsFocus() {
+    App* app = TestAppNew();
+    component::Init(app);
+    SetReduceMotionPreference(ReduceMotionPreference::Reduce, app);
+    Window* win = WindowAlloc(app, WinOpts{});
+    win->paint.dpi = 96;
+    win->paint.viewW = 800;
+    win->paint.viewH = 700;
+    win->root = gpui::Root::New(app, win, {}).id;
+    TestDraw(win);
+
+    Ctx cx = {app, win, win->frameArena, win->root};
+    WindowPushNotification(&cx, Notification::Info(StrL("Example"))
+                                    .Autohide(false));
+    TestDraw(win);
+
+    // The headless accessibility projection reads the laid-out tree, so the
+    // hover-only wrapper can skip paint without hiding the focus binding.
+    const AccessibilityNode* close = nullptr;
+    for (const auto& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::Button &&
+            StrEq(node.info.label, StrL("Close"))) {
+            close = &node;
+            break;
+        }
+    }
+    utassert(close && close->focusId != 0);
+    if (close) {
+        utassert(close->actions & AccessibilityActionFocus);
+        utassert(!WindowFocusWithin(win, close->focusId));
+    }
+    TestAppFree(app);
+}
+
 void TestNotification() {
     ANotificationStaysAboveTheModalBackdrop();
+    NotificationCloseButtonReportsFocus();
     TestSuite("notification");
     gNotificationWinA.app = &gNotificationApp;
     gNotificationWinB.app = &gNotificationApp;

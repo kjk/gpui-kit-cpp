@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `12edfd65f1b9b0afe215d0b61885b2c61d078e99` (2026-11-26,
-input: Test that `set_value` clears the undo and redo history (#4127)).
-Port the headless input regression for clearing both undo and redo when replacing the whole value. The existing implementation already clears both branches.
+Processed through `927ef97cce5f7b4d1f272e1f32bc0c14a1925135` (2026-11-27,
+test-support: Report focus for elements under hidden ancestors (#4167)).
+Port the headless notification regression. Accessibility already reads the laid-out tree and retains the hover-only close button focus binding.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
