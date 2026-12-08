@@ -163,6 +163,7 @@ void BenchHtml5ever();
 void BenchMotion();
 // bench/TableFrameBench.cpp - the DataTable and uniform-list frame cases.
 void BenchTableFrames();
+void BenchCandlestickFrames();
 void BenchTextViewFrames();
 
 #endif // GPUI_BENCH_H_

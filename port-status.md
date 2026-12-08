@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b65991d73f2ed90dea2072d1a2ee15f464c61a6c` (2026-11-30,
-dock: Accept a dropped tab on the empty part of a tab strip (#4214)).
-Dock tab strips now accept drops on their empty tail without activating the arriving panel, preserve focus, and keep the hit area clipped to the scroll viewport in both directions. Windows release passed 587,060 checks, release Story built, and Dock and Tab story parity matched.
+Processed through `e99ed679a421c6ab8ec5896bb07591535450c852` (2026-11-30,
+chart: Draw a CandlestickChart's candles in one layer (#4207)).
+Candlestick bars already paint through one Canvas and scene context. The regression and 1,000/10,000 candle release benchmark verify one candle draw layer, constant frame arena allocation counts per hover state, and matching hovered and unhovered layout and pixels. Windows release passed 587,050 checks and release Story built.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

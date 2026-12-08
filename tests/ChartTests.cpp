@@ -1028,6 +1028,126 @@ static void AHoveredSeriesChartPaintsItsTooltip() {
     TestAppFree(app);
 }
 
+struct CandlestickLayerView {
+    static constexpr Rgba kBull{0, 255, 0, 255};
+    static constexpr Rgba kBear{255, 0, 0, 255};
+    static constexpr Rgba kTip{0, 0, 255, 255};
+    int count = 6;
+
+    static El* Tip(Ctx* cx, const void*, void*) {
+        return Div(cx->a)->W(12)->H(12)->Bg(kTip);
+    }
+
+    static El* Render(CandlestickLayerView* self, Ctx* cx) {
+        static const float opens[] = {10, 11, 12, 13, 14, 15};
+        static const float highs[] = {14, 15, 16, 17, 18, 19};
+        static const float lows[] = {7, 8, 9, 10, 11, 12};
+        static const float closes[] = {12, 9, 14, 11, 16, 13};
+        static const char* labels[] = {"d0", "d1", "d2", "d3", "d4", "d5"};
+        return Div(cx->a)->SizeFull()->Child(
+            CandlestickChart::New(cx, opens, highs, lows, closes, self->count)
+                ->Id(StrL("layer-order"))
+                ->Labels(labels)
+                ->Colors(kBull, kBear)
+                ->TooltipContent(&Tip)
+                ->IntoEl());
+    }
+};
+
+struct CandlePaintOrder {
+    Rgba border;
+    Rgba grid;
+    scene::PaintedShape candles[12];
+    int count = 0;
+    int sequence = 0;
+    int lastGrid = -1;
+    int firstCandle = -1;
+    int lastCandle = -1;
+    int tip = -1;
+
+    static void Visit(CandlePaintOrder* self,
+                      const scene::PaintedShape& shape) {
+        int order = self->sequence++;
+        if (ChartColorEq(shape.color, self->border) ||
+            ChartColorEq(shape.color, self->grid)) {
+            self->lastGrid = order;
+        } else if (ChartColorEq(shape.color, CandlestickLayerView::kBull) ||
+                   ChartColorEq(shape.color, CandlestickLayerView::kBear)) {
+            if (self->count < 12) self->candles[self->count] = shape;
+            if (self->firstCandle < 0) self->firstCandle = order;
+            self->lastCandle = order;
+            self->count++;
+        } else if (ChartColorEq(shape.color, CandlestickLayerView::kTip)) {
+            self->tip = order;
+        }
+    }
+};
+
+static CandlePaintOrder RecordCandles(Window* win) {
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    const RuntimeStyle& theme = RuntimeStyleNow(win->app);
+    CandlePaintOrder order = {};
+    order.border = theme.border;
+    order.grid = theme.chartGrid;
+    scene::VisitPaintedShapes(&win->paint,
+                              MkFunc1(&CandlePaintOrder::Visit, &order));
+    return order;
+}
+
+// chart/mod.rs:
+// candlestick_layer_stays_above_grid_and_below_tooltip_under_reveal.
+static void CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal() {
+    TestSuite("candlestick layer order");
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(false, app);
+    BaseThemeGlobal(app)->plot = base_theme::PlotTheme::New().WithMotion(
+        gpui::plot::PlotMotion{}
+            .WithAppear(motion::Transition::New(400).Ease(Easing::Linear())));
+    Entity<CandlestickLayerView> view = EntityNew<CandlestickLayerView>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    TestDraw(win);
+    TestAdvanceClock(app, 200);
+    CandlePaintOrder halfway = RecordCandles(win);
+    utassert(halfway.count > 0 && halfway.count < 12);
+    utassert(halfway.lastGrid >= 0 && halfway.lastGrid < halfway.firstCandle);
+    utassert(halfway.tip < 0);
+    int contexts = scene::Stats(&win->paint).contexts;
+    for (int i = 0; i < halfway.count && i < 12; i++) {
+        const Bounds visible = halfway.candles[i].visible;
+        utassert(visible.Right() <= 201.f);
+    }
+
+    TestAdvanceClock(app, 300);
+    TestSimulateMouseMove(win, {200, 100});
+    TestAdvanceClock(app, 300);
+    CandlePaintOrder full = RecordCandles(win);
+    utassert(full.count == 12);
+    utassert(full.lastGrid >= 0 && full.lastGrid < full.firstCandle);
+    utassert(full.tip > full.lastCandle);
+    for (int i = 0; i < full.count / 2 && i < 6; i++) {
+        const auto& wick = full.candles[2 * i];
+        const auto& body = full.candles[2 * i + 1];
+        Rgba color = i % 2 == 0 ? CandlestickLayerView::kBull
+                                : CandlestickLayerView::kBear;
+        utassert(ChartColorEq(wick.color, color));
+        utassert(ChartColorEq(body.color, color));
+        utassert(wick.bounds.w < body.bounds.w && wick.bounds.h > body.bounds
+                                                                      .h);
+    }
+
+    TestSimulateMouseMove(win, {-20, -20});
+    TestAdvanceClock(app, 300);
+    view.Get(app)->count = 1;
+    CandlePaintOrder single = RecordCandles(win);
+    utassert(single.count == 2);
+    // More candles are more shapes inside the same canvas stacking context.
+    utassert(scene::Stats(&win->paint).contexts == contexts);
+    TestAppFree(app);
+}
+
 // radar_chart.rs: test_radar_chart_hovered_index. Bounds 200x200 => center
 // (100, 100), default outer radius 80, hover region 80 + 10 (label gap).
 static void RadarChartHoveredIndex() {
@@ -1168,6 +1288,7 @@ void TestChart() {
     TooltipFillRendersTheCallerContentWithoutBuildingRows();
     ACanvasPaintsBeforeItsCustomPaintAndItsChildren();
     AHoveredSeriesChartPaintsItsTooltip();
+    CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal();
     RadarChartHoveredIndex();
     RadarChartBuilder();
     ALabelledChartIsAnImageNamedByItsLabel();

@@ -176,6 +176,7 @@ int GpuiMain(int argc, char** argv) {
     BenchHtml5ever();
     BenchMotion();
     BenchTableFrames();
+    BenchCandlestickFrames();
     BenchTextViewFrames();
     printf("\nelapsed %.1fs\n", TimeNow() - started);
     return 0;

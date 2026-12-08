@@ -726,7 +726,9 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         if (bw < 1) {
             bw = 1;
         }
-        // The candles draw in from the left under a mask.
+        // candlestick_chart.rs paints one layer under its reveal mask. This
+        // canvas already has one stacking context for the whole loop. Wick
+        // and body quads enter it in order without a draw-order lookup.
         bool revealCandles =
             c.kind == ChartKind::Candlestick && pushReveal(0.f);
         for (int i = 0; i < n; i++) {
