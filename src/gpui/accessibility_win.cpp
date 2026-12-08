@@ -3880,6 +3880,35 @@ bool AccessibilityWinSmokeTest(Window* win, uint32_t nodeId) {
                  wcscmp(firstText, fromRange) == 0;
             SysFreeString(firstText);
             SysFreeString(fromRange);
+
+            // Test the native first-character rectangle when this fixture
+            // drew an input frame, as AXBoundsForRange does on macOS.
+            Bounds bounds;
+            if (ok &&
+                WindowAccessibilityTextRangeBounds(win, *expected, {0, first},
+                                                   &bounds) &&
+                bounds.w > 0) {
+                SAFEARRAY* rect = nullptr;
+                LONG lo = -1;
+                LONG hi = -1;
+                ok = SUCCEEDED(document->GetBoundingRectangles(&rect)) &&
+                     rect && SafeArrayGetDim(rect) == 1 &&
+                     SUCCEEDED(SafeArrayGetLBound(rect, 1, &lo)) &&
+                     SUCCEEDED(SafeArrayGetUBound(rect, 1, &hi)) && lo == 0 &&
+                     hi == 3;
+                POINT origin = {};
+                ClientToScreen(root->hwnd, &origin);
+                double scale = DipScale(win);
+                const double want[] = {(double)origin.x + bounds.x * scale,
+                                       (double)origin.y + bounds.y * scale,
+                                       bounds.w * scale, bounds.h * scale};
+                for (LONG i = 0; ok && i < dimofi(want); i++) {
+                    double got = 0;
+                    ok = SUCCEEDED(SafeArrayGetElement(rect, &i, &got)) &&
+                         got == want[i];
+                }
+                if (rect) SafeArrayDestroy(rect);
+            }
         }
         if (document) {
             document->Release();

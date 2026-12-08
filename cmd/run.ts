@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "57db94a3eaa74709237dfb37c61e764759b1906e",
-  date: "2026-12-02",
-  subject: "input: Grow an auto-grow Textarea when a new font re-wraps it at the same width (#4291)",
+  sha: "2092e1c24b8102203af92643f17c15a9798e2819",
+  date: "2026-12-03",
+  subject: "input: Give AccessKit text runs a text direction (#4321)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `57db94a3eaa74709237dfb37c61e764759b1906e` (2026-12-02,
-input: Grow an auto-grow Textarea when a new font re-wraps it at the same width (#4291)).
-Auto-growing Textarea recomputes wrapped row count before choosing a height when its effective font changes at the same width. The regression covers font-size and rem changes. Windows release passed 588,548 checks, release Story built and Textarea story text matched.
+Processed through `2092e1c24b8102203af92643f17c15a9798e2819` (2026-12-03,
+input: Give AccessKit text runs a text direction (#4321)).
+Desktop single-line accessibility ranges already use shaped caret points. The Windows UI Automation regression verifies the first grapheme rectangle in screen coordinates. Windows release passed 588,564 checks, release Story built and Input gallery text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
