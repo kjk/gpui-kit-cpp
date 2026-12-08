@@ -201,6 +201,8 @@ inline AnySettingField EraseSettingField(SettingField<T>* field) {
 struct SelectIndex {
     int pageIx = 0;
     int groupIx = -1;
+
+    bool operator==(const SelectIndex&) const = default;
 };
 
 // SettingItem::Item: the title, what it is for, and the control that changes
@@ -367,6 +369,7 @@ struct SettingFieldInput {
 // to, the field the sidebar searches by, and the fields the last frame built —
 // the values behind those are the caller's.
 struct SettingsState {
+    Entity<SettingsState> self = {};
     int page = 0;
     int group = -1;
     bool selectionInitialized = false;
@@ -401,6 +404,14 @@ struct SettingsState {
     Vec<SettingBinding> fields;
 
     ~SettingsState() { VecReset(fields); }
+
+    static Entity<SettingsState> New(App* app);
+    SelectIndex SelectedIndex() const;
+    // Show a page and scroll to its group, if any. An active search can
+    // select a different page when the requested page is hidden.
+    void SetSelectedIndex(SelectIndex value, Ctx* cx);
+    void SetQuery(Str query, Ctx* cx);
+    FocusHandle FocusHandleOf(App* app);
 
     static void OnPageClick(SettingsState* self, Ctx* cx, const ClickEvent* ev,
                             int64_t page);
@@ -458,6 +469,7 @@ struct Settings {
     // The state is optional, as `use_keyed_state(self.id, ..)` is upstream:
     // a pane left to itself keys its own off the id.
     static Settings* New(Ctx* cx, Str id, Entity<SettingsState> state = {});
+    Settings* State(Entity<SettingsState> value);
     Settings* Section(const SettingSection& section);
     // Fluent page builders can start a section before adding its pages.
     Settings* Section(Str heading);
@@ -511,6 +523,7 @@ struct Settings {
     Settings* SidebarWidth(float v);
     Settings* SidebarSizeRange(float minWidth, float maxWidth);
     Settings* WithSize(UiSize value);
+    // Initial selection for a pane that owns its keyed state.
     Settings* DefaultSelectedIndex(SelectIndex value);
     Settings* H(float v);
     Settings* WithGroupVariant(GroupBoxVariant v);

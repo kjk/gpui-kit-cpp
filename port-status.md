@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2ac1aa359480cea6ce6c4a68502c833189484fca` (2026-11-27,
-theme: ThemeRegistry says which file each theme came from and which did not load (#4147)).
-ThemeRegistry exposes source paths and read or parse errors for file-backed themes.
-Reload scans every candidate and preserves the previous registry when enumeration fails.
+Processed through `5a781a5ceb16d39b72693aced0c25f724209d39c` (2026-11-27,
+settings: Add SettingsState to select a page and search from outside (#4145)).
+Applications can own SettingsState, select a page or group, set its search,
+and focus the search field. The Settings story shows the active page and
+supplies controls for its retained state.
 The current update target is
-`d78b054b4b92b62aef49f76be56718bea279d7a2`.
+`704b5b85a1536385296a4ec264bd9444251c61ef`.
 
 ## Known gaps vs Rust
 

@@ -425,8 +425,7 @@ static Settings* SearchTestSettings(Ctx* cx, Entity<SettingsState> state) {
         ->Page(StrL("Editor"))
         ->Group({})
         ->Item(StrL("Editor"), {})
-        ->Keywords(StrL("theme editor"))
-        ->DefaultSelectedIndex({1, -1});
+        ->Keywords(StrL("theme editor"));
 }
 
 static void SearchRenderKeepsOriginalItemIndexes() {
@@ -438,8 +437,9 @@ static void SearchRenderKeepsOriginalItemIndexes() {
     Entity<SettingsState> state = EntityNewState<SettingsState>(&app);
     Ctx cx = {&app, win, arena, {}};
 
-    SearchTestSettings(&cx, state)->IntoEl();
     SettingsState* settings = state.Get(&app);
+    settings->SetSelectedIndex({1, -1}, &cx);
+    SearchTestSettings(&cx, state)->IntoEl();
     utassert(settings && settings->page == 1 && settings->group == -1);
     El* root = nullptr;
 
@@ -503,8 +503,7 @@ static void SearchPlaceholderFollowsTheLocaleAndKeepsThePage() {
     SettingsState* settings = state.Get(&app);
     utassert(settings);
     if (settings) {
-        settings->page = 2;
-        settings->group = -1;
+        settings->SetSelectedIndex({2, -1}, &cx);
         // A state created under another locale. The catalogue's zh-CN
         // placeholder, which is not the English string this process uses.
         InputSetPlaceholder(&settings->search,
@@ -618,7 +617,10 @@ static void EmptySearchKeepsInputEditableAndRestoresSelectedPage() {
         TestAppFree(app);
         return;
     }
-    h->state = EntityNewState<SettingsState>(app);
+    h->state = SettingsState::New(app);
+    if (SettingsState* settings = h->state.Get(app)) {
+        settings->SetSelectedIndex({1, -1}, nullptr);
+    }
     Window* win = TestWindowOpen(app, host, 1000, 700, 1);
     SettingsState* settings = h->state.Get(app);
     utassert(settings && win);
@@ -864,8 +866,7 @@ static Settings* TallColorsSettings(Ctx* cx, Entity<SettingsState> state) {
         ->Item(StrL("theme colors"), {}, Div(cx->a)->W(40)->H(900))
         ->Group(StrL("Fonts"))
         ->Item(StrL("Unrelated"), {})
-        ->Item(StrL("Font"), {})
-        ->DefaultSelectedIndex({1, -1});
+        ->Item(StrL("Font"), {});
 }
 
 // Build, lay out and paint the page's scroll hook, which is where a jump to a
@@ -955,13 +956,14 @@ static void SelectingAGroupFromAnotherPageScrollsToIt() {
     Arena* arena = ArenaNew();
     Entity<SettingsState> state = EntityNewState<SettingsState>(&app);
     Ctx cx = {&app, win, arena, {}};
-    DrawTallColors(&cx, win, state);
     SettingsState* settings = state.Get(&app);
+    settings->SetSelectedIndex({1, -1}, &cx);
+    DrawTallColors(&cx, win, state);
     utassert(settings && settings->page == 1);
 
-    SettingsState::OnPageClick(settings, &cx, nullptr, 0);
+    settings->SetSelectedIndex({0, -1}, &cx);
     DrawTallColors(&cx, win, state);
-    SettingsState::OnGroupClick(settings, &cx, nullptr, 1 * 64 + 2);
+    settings->SetSelectedIndex({1, 2}, &cx);
     DrawTallColors(&cx, win, state);
     utassert(settings->scrollY > 0);
     El* root = DrawTallColors(&cx, win, state);
@@ -978,6 +980,94 @@ static void SelectingAGroupFromAnotherPageScrollsToIt() {
     delete win;
 }
 
+struct SettingsStateHost {
+    Entity<SettingsState> state = {};
+    SelectIndex displayed = {};
+    Bounds general = {};
+    Bounds fonts = {};
+    Bounds editor = {};
+    int notifications = 0;
+    bool notifiedWhileDrawing = false;
+
+    static void OnSelectionChanged(SettingsStateHost* self, Ctx* cx,
+                                   const EntityId*) {
+        self->notifications++;
+        self->notifiedWhileDrawing |= cx->win->inDrawFrame;
+    }
+
+    static El* Marker(Ctx* cx, Bounds* bounds) {
+        El* el = Div(cx->a)->W(40)->H(20);
+        el->customUser = bounds;
+        el->customPaint = [](PaintCtx*, El* e, void* out) {
+            *(Bounds*)out = e->Bounds();
+        };
+        return el;
+    }
+
+    static El* Render(SettingsStateHost* self, Ctx* cx) {
+        if (const auto* settings = self->state.Get(cx)) {
+            self->displayed = settings->SelectedIndex();
+        }
+        self->general = self->fonts = self->editor = {};
+        return Div(cx->a)->SizeFull()->Child(
+            Settings::New(cx, StrL("state-test"))
+                ->State(self->state)
+                ->DefaultSelectedIndex({2, -1})
+                ->Page(StrL("General"))
+                ->Group({})
+                ->Item(StrL("language"), {}, Marker(cx, &self->general))
+                ->Page(StrL("Appearance"))
+                ->Group({})
+                ->Item(StrL("unrelated"), {}, Div(cx->a)->W(40)->H(900))
+                ->Group(StrL("Fonts"))
+                ->Item(StrL("theme font"), {}, Marker(cx, &self->fonts))
+                ->Page(StrL("Editor"))
+                ->Group({})
+                ->Item(StrL("theme editor"), {}, Marker(cx, &self->editor))
+                ->IntoEl());
+    }
+};
+
+// setting/tests.rs: an_application_state_selects_searches_and_reads_the_page.
+static void AnApplicationStateSelectsSearchesAndReadsThePage() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<SettingsStateHost>(app);
+    auto state = SettingsState::New(app);
+    SettingsStateHost* view = host.Get(app);
+    SettingsState* settings = state.Get(app);
+    view->state = state;
+    ObserveTo(app, state, host, &SettingsStateHost::OnSelectionChanged);
+    Window* win = TestWindowOpen(app, host, 1000, 700);
+    Ctx cx = {app, win, win->frameArena, host.id};
+    utassert(settings->SelectedIndex() == SelectIndex{});
+    utassert(view->general.h > 0);
+
+    settings->SetSelectedIndex({1, 1}, &cx);
+    TestRunUntilParked(app);
+    utassert(view->fonts.h > 0 && view->fonts.y >= 0 &&
+             view->fonts.Bottom() <= 700.f);
+    utassert(view->notifications > 0);
+
+    int notifications = view->notifications;
+    view->notifiedWhileDrawing = false;
+    settings->SetQuery(StrL("editor"), &cx);
+    TestRunUntilParked(app);
+    SelectIndex expected = {2, -1};
+    utassert(view->editor.h > 0);
+    utassert(settings->SelectedIndex() == expected);
+    utassert(view->displayed == expected);
+    utassert(view->notifications == notifications + 1);
+    utassert(!view->notifiedWhileDrawing);
+    utassert(StrEq(InputValue(&settings->search), StrL("editor")));
+
+    FocusHandle handle = settings->FocusHandleOf(app);
+    FocusHandleFocus(win, handle);
+    utassert(WindowFocusedId(win) == handle.id);
+    utassert(win->input == &settings->search);
+    TestAppFree(app);
+}
+
 // tests.rs scrolling_marks_the_group_at_the_top. Wheel scrolling is an
 // absolute offset here: OnPageScroll reports where the page should be, and
 // the paint after layout marks the titled group at that top.
@@ -991,8 +1081,9 @@ static void ScrollingMarksTheGroupAtTheTop() {
     Arena* arena = ArenaNew();
     Entity<SettingsState> state = EntityNewState<SettingsState>(&app);
     Ctx cx = {&app, win, arena, {}};
-    DrawTallColors(&cx, win, state);
     SettingsState* settings = state.Get(&app);
+    settings->SetSelectedIndex({1, -1}, &cx);
+    DrawTallColors(&cx, win, state);
     utassert(settings && settings->page == 1 && settings->group == -1);
 
     auto scrollTo = [&](float offsetY) {
@@ -1191,6 +1282,7 @@ void TestSetting() {
     ElementItemsAndFieldsWithoutADefault();
     GroupVariantOverridesTheSettingsDefault();
     SelectingAGroupFromAnotherPageScrollsToIt();
+    AnApplicationStateSelectsSearchesAndReadsThePage();
     ScrollingMarksTheGroupAtTheTop();
     ANarrowPageStacksOnTheFrameItIsLaidOut();
 }

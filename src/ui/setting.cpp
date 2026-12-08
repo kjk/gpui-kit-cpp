@@ -183,20 +183,52 @@ bool SettingGroupIsResettable(const SettingGroup* g, Str query) {
     return false;
 }
 
+Entity<SettingsState> SettingsState::New(App* app) {
+    auto state = EntityNewState<SettingsState>(app);
+    if (SettingsState* settings = state.Get(app)) {
+        settings->self = state;
+        settings->FocusHandleOf(app);
+        InputSetPlaceholder(&settings->search,
+                            Tr("Settings.search_placeholder"));
+    }
+    return state;
+}
+
+SelectIndex SettingsState::SelectedIndex() const {
+    return {page, group};
+}
+
+void SettingsState::SetSelectedIndex(SelectIndex value, Ctx* cx) {
+    page = value.pageIx;
+    group = value.groupIx;
+    deferredScrollGroup = value.groupIx;
+    selectionInitialized = true;
+    if (cx) NotifyEntity(cx->app, self.IsValid() ? self.id : cx->self, cx->win);
+}
+
+void SettingsState::SetQuery(Str query, Ctx* cx) {
+    InputSetValue(&search, query);
+    if (!cx) return;
+    if (cx->win) {
+        AppInvalidate(cx->win);
+    } else {
+        NotifyApp(cx->app);
+    }
+}
+
+FocusHandle SettingsState::FocusHandleOf(App* app) {
+    if (!search.focus.IsValid()) search.focus = FocusHandleNew(app);
+    return search.focus;
+}
+
 void SettingsState::OnPageClick(SettingsState* self, Ctx* cx, const ClickEvent*,
                                 int64_t page) {
-    self->page = (int)page;
-    self->group = -1;
-    self->deferredScrollGroup = -1;
-    Notify(cx);
+    self->SetSelectedIndex({(int)page, -1}, cx);
 }
 
 void SettingsState::OnGroupClick(SettingsState* self, Ctx* cx,
                                  const ClickEvent*, int64_t packed) {
-    self->page = (int)(packed / 64);
-    self->group = (int)(packed % 64);
-    self->deferredScrollGroup = self->group;
-    Notify(cx);
+    self->SetSelectedIndex({(int)(packed / 64), (int)(packed % 64)}, cx);
 }
 
 void SettingsState::OnPageScroll(SettingsState* self, Ctx* cx,
@@ -281,6 +313,14 @@ static int TopGroupItem(El* e, const SettingsGroupRow* groups, int n) {
     return topIx;
 }
 
+static void NotifyResolvedSelection(SettingsState*, Ctx* cx, const void*) {
+    Notify(cx);
+}
+
+static void RefreshSettingsPage(SettingsState*, Ctx* cx, const void*) {
+    AppInvalidate(cx->win);
+}
+
 // ListState::scroll_to(ListOffset { item_ix, offset_in_item: 0 }): the group
 // at the top of the page, clamped at the end. Scrolling by the group's own
 // laid-out position rather than a measured list is what keeps a page that was
@@ -292,14 +332,15 @@ static void SettingsPageScrollPaint(PaintCtx* ctx, El* e, void* user) {
     if (!st) {
         return;
     }
-    bool notify = false;
+    bool refresh = false;
+    bool groupChanged = false;
     if (st->pendingScrollGroup >= 0 && m->target) {
         float top = m->target->y - (e->y - e->scrollY) - e->style.pad.top;
         float most = e->contentH - e->h;
         most = most > 0 ? most : 0;
         st->scrollY = top < 0 ? 0 : (top > most ? most : top);
         st->pendingScrollGroup = -1;
-        notify = true;
+        refresh = true;
     }
     if (m->userScrolled && m->nGroups > 0 && m->groups) {
         float most = e->contentH - e->h;
@@ -310,14 +351,23 @@ static void SettingsPageScrollPaint(PaintCtx* ctx, El* e, void* user) {
                                      topIx, atEnd);
         if (group != st->group) {
             st->group = group;
-            notify = true;
+            groupChanged = true;
         }
     }
-    if (!notify) {
+    if (!refresh && !groupChanged) {
         return;
     }
-    Ctx cx = {ctx->app, ctx->window, nullptr, m->state.id};
-    Notify(&cx);
+    // The frame clears its invalidations after paint. Rebuild the page with
+    // the new scroll position after it has finished.
+    if (ctx->window && ctx->window->inDrawFrame) {
+        auto callback =
+            groupChanged ? &NotifyResolvedSelection : &RefreshSettingsPage;
+        WindowPost(ctx->window, ListenTo(m->state, callback));
+    } else if (groupChanged) {
+        NotifyEntity(ctx->app, m->state.id, ctx->window);
+    } else {
+        AppInvalidate(ctx->window);
+    }
 }
 
 // settings.rs STACKED_LAYOUT_MAX_WIDTH: a page panel this narrow or
@@ -523,18 +573,13 @@ Settings* Settings::New(Ctx* cx, Str id, Entity<SettingsState> state) {
     s->a = a;
     s->cx = cx;
     s->id = id;
-    s->state = state.IsValid() ? state
-                               : ElementStateEntity<SettingsState>(
-                                     cx, id, StrL("gpui::SettingsState"));
-    if (SettingsState* st = s->state.Get(cx)) {
-        // settings.rs sets the field's placeholder itself rather than leaving
-        // it to the caller, so the search box reads the same in every
-        // application that shows one.
-        if (!st->search.placeholder.s) {
-            InputSetPlaceholder(&st->search, Tr("Settings.search_placeholder"));
-        }
-    }
+    s->state = state;
     return s;
+}
+
+Settings* Settings::State(Entity<SettingsState> value) {
+    state = value;
+    return this;
 }
 
 Settings* Settings::Section(Str heading) {
@@ -1334,6 +1379,11 @@ ArenaVec<SettingsSidebarPage> Settings::SidebarPages(Str query) const {
 }
 
 El* Settings::IntoEl() {
+    bool ownsState = !state.IsValid();
+    if (ownsState) {
+        state = ElementStateEntity<SettingsState>(cx, id,
+                                                  StrL("gpui::SettingsState"));
+    }
     SettingsState* st = state.Get(cx);
     if (st) {
         // The placeholder is localized when the state is created. Rebuilding
@@ -1350,21 +1400,26 @@ El* Settings::IntoEl() {
     // until this one has painted, which is the same table with the same
     // contents unless the tree itself changed.
     if (st) {
+        st->self = state;
         if (!st->selectionInitialized) {
             st->selectionInitialized = true;
-            st->page = defaultSelectedIndex.pageIx;
-            st->group = defaultSelectedIndex.groupIx;
+            if (ownsState) {
+                st->page = defaultSelectedIndex.pageIx;
+                st->group = defaultSelectedIndex.groupIx;
+            }
         }
-        SelectIndex previous;
-        previous.pageIx = st->page;
-        previous.groupIx = st->group;
-        SelectIndex selectedIx =
+        SelectIndex previous = st->SelectedIndex();
+        SelectIndex selected =
             SettingsResolveSelectedIndex(pages, query, previous);
-        if (selectedIx.pageIx != previous.pageIx ||
-            selectedIx.groupIx != previous.groupIx) {
-            st->page = selectedIx.pageIx;
-            st->group = selectedIx.groupIx;
+        if (selected != previous) {
+            st->page = selected.pageIx;
+            st->group = selected.groupIx;
             st->deferredScrollGroup = -1;
+            // A host may have read the preceding selection earlier in this
+            // frame. Notify it after drawing so it can render the new page.
+            if (cx->win && cx->win->inDrawFrame) {
+                WindowPost(cx->win, ListenTo(state, &NotifyResolvedSelection));
+            }
         }
         VecClear(st->fields);
     }
