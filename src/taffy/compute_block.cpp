@@ -43,6 +43,8 @@ struct BfcSlot {
     float y = 0.0f;
     float borderWidth = 0.0f;
     float stretchWidth = 0.0f;
+    // The width can decrease when a further float begins below this span.
+    float height = INFINITY;
 };
 
 struct PlacedFloatedBox {
@@ -91,6 +93,19 @@ struct Segment {
                                      cbInsets);
     }
     bool Contains(float y) const { return y >= yStart && y < yEnd; }
+
+    void UnionInsets(const Segment& other) {
+        insets = insets.Max(other.insets);
+        hasFloat[0] = hasFloat[0] || other.hasFloat[0];
+        hasFloat[1] = hasFloat[1] || other.hasFloat[1];
+    }
+
+    bool IsNarrowerThan(const Segment& other) const {
+        return insets.left > other.insets.left ||
+               insets.right > other.insets.right ||
+               (hasFloat[0] && !other.hasFloat[0]) ||
+               (hasFloat[1] && !other.hasFloat[1]);
+    }
 };
 
 // Helper for placing one floated box: given a pinned starting y, works out
@@ -552,20 +567,23 @@ BfcSlot FloatContext::FindBfcSlot(float minY, float minHeight,
     float y = F32Max(segment.yStart, minY);
     // A negative margin can place the top of the box before a float. Use
     // the inset of every segment the box's minimum height reaches.
-    FloatInsets insets = segment.insets;
-    bool hasFloat[2] = {segment.hasFloat[0], segment.hasFloat[1]};
-    for (int i = startIdx + 1;
-         i < len(segments) && segments[i].yStart < y + minHeight; i++) {
+    Segment combined = segment;
+    float slotHeight = INFINITY;
+    for (int i = startIdx + 1; i < len(segments); i++) {
         const Segment& next = segments[i];
-        insets = insets.Max(next.insets);
-        hasFloat[0] = hasFloat[0] || next.hasFloat[0];
-        hasFloat[1] = hasFloat[1] || next.hasFloat[1];
+        if (next.yStart < y + minHeight) {
+            combined.UnionInsets(next);
+        } else if (next.IsNarrowerThan(combined)) {
+            slotHeight = next.yStart - y;
+            break;
+        }
     }
+    FloatInsets insets = combined.insets;
     FloatDirection lead = direction == Direction::Ltr ? FloatDirection::Left
                                                       : FloatDirection::Right;
     FloatDirection trail = OppositeFloatDirection(lead);
-    bool hasLeadFloat = hasFloat[(int)lead];
-    bool hasTrailFloat = hasFloat[(int)trail];
+    bool hasLeadFloat = combined.hasFloat[(int)lead];
+    bool hasTrailFloat = combined.hasFloat[(int)trail];
     FloatInsets fitInsets;
     FloatInsets stretchInsets;
     fitInsets[lead] = hasLeadFloat ? F32Max(insets[lead], marginInsets[lead])
@@ -586,6 +604,7 @@ BfcSlot FloatContext::FindBfcSlot(float minY, float minHeight,
     slot.borderWidth = availableWidth - fitInsets.left - fitInsets.right;
     slot.stretchWidth =
         availableWidth - stretchInsets.left - stretchInsets.right;
+    slot.height = slotHeight;
     return slot;
 }
 
