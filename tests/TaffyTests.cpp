@@ -11103,6 +11103,89 @@ static void TestBlockFloatSegmentExtents() {
     }
 }
 
+// float_*_padding_border_below_float*.xml from Taffy f6b87ac.
+static void TestBlockFloatBottomPaddingAndBorder() {
+    TestSuite("taffy float bottom padding and border");
+    Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            bool content = box == BoxSizing::ContentBox;
+            taffy::Style block;
+            block.display = taffy::Display::Block;
+            block.direction = direction;
+            block.boxSizing = box;
+            taffy::Style floated = block;
+            floated.floatMode = taffy::Float::Left;
+            floated.size = SizeDim::FromLengths(20.0f, 30.0f);
+            taffy::Style root = block;
+            root.display = taffy::Display::FlowRoot;
+            root.position = taffy::Position::Absolute;
+            root.size.width = Dimension::Length(100.0f);
+            {
+                TaffyTree tree;
+                tree.Init();
+                taffy::Style spacer = block;
+                spacer.size.height = Dimension::Length(10.0f);
+                taffy::Style withMargin = floated;
+                withMargin.margin.bottom = LengthPercentageAuto::Length(5.0f);
+                TaffyNodeId children[] = {tree.NewLeaf(spacer),
+                                          tree.NewLeaf(withMargin)};
+                taffy::Style padded = root;
+                padded.padding.bottom = LengthPercentage::Length(7.0f);
+                padded.border.bottom = LengthPercentage::Length(3.0f);
+                auto parent = tree.NewWithChildren(padded, children, 2);
+                tree.ComputeLayout(parent, SizeAvail::MaxContent());
+                AssertBox(tree.GetLayout(parent), 0, 0, 100, 55);
+                AssertBox(tree.GetLayout(children[0]), 0, 0, 100, 10);
+                AssertBox(tree.GetLayout(children[1]), 0, 10, 20, 30);
+                tree.Free();
+            }
+            {
+                TaffyTree tree;
+                tree.Init();
+                TaffyNodeId child = tree.NewLeaf(floated);
+                taffy::Style padded = root;
+                auto padding = LengthPercentage::Length(10.0f);
+                auto border = LengthPercentage::Length(5.0f);
+                padded.padding = {padding, padding, padding, padding};
+                padded.border = {border, border, border, border};
+                auto parent = tree.NewWithChildren(padded, &child, 1);
+                tree.ComputeLayout(parent, SizeAvail::MaxContent());
+                AssertBox(tree.GetLayout(parent), 0, 0,
+                          content ? 130.0f : 100.0f, 60);
+                AssertBox(tree.GetLayout(child), 15, 15, 20, 30);
+                tree.Free();
+            }
+            {
+                TaffyTree tree;
+                tree.Init();
+                taffy::Style inner = block;
+                auto margin = LengthPercentageAuto::Length(4.0f);
+                auto padding = LengthPercentage::Length(4.0f);
+                auto border = LengthPercentage::Length(1.0f);
+                inner.margin = {margin, margin, margin, margin};
+                inner.padding = {padding, padding, padding, padding};
+                inner.border = {border, border, border, border};
+                inner.floatMode = taffy::Float::Right;
+                inner.size = SizeDim::FromLengths(50.0f, 50.0f);
+                auto child = tree.NewLeaf(inner);
+                taffy::Style outer = inner;
+                outer.size = {};
+                outer.position = taffy::Position::Absolute;
+                outer.floatMode = taffy::Float::Left;
+                auto parent = tree.NewWithChildren(outer, &child, 1);
+                tree.ComputeLayout(parent, SizeAvail::MaxContent());
+                float outerSize = content ? 78.0f : 68.0f;
+                float innerSize = content ? 60.0f : 50.0f;
+                AssertBox(tree.GetLayout(parent), 4, 4, outerSize, outerSize);
+                AssertBox(tree.GetLayout(child), 9, 9, innerSize, innerSize);
+                tree.Free();
+            }
+        }
+    }
+}
+
 void TestTaffy() {
     // The grid tests build styles whose track lists live in an arena of
     // their own; a Style holds slices, not owned vectors. That includes
@@ -11112,6 +11195,7 @@ void TestTaffy() {
     gGridArena = gpui::ArenaNew();
     TestBlockFloatRelativeInset();
     TestBlockFloatSegmentExtents();
+    TestBlockFloatBottomPaddingAndBorder();
     TestScrollColumnDoesNotShrink();
     TestMaybeMathOptOpt();
     TestMaybeMathOptFloat();

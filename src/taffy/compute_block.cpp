@@ -1712,10 +1712,12 @@ LayoutOutput ComputeInner(TaffyTree* tree, NodeId nodeId,
     RectF inflowOverflowRect = inFlow.inflowOverflowRect;
     float intrinsicOuterHeight = inFlow.intrinsicOuterHeight;
 
-    // A root BFC contains its floats. A non-normal align-content does too.
+    // A root BFC contains its floats, including the bottom margin edge.
+    // Keep the container's bottom padding and border below that edge.
     if (blockCtx->IsBfcRoot() || establishesNewBfc) {
         intrinsicOuterHeight = F32Max(
-            intrinsicOuterHeight, blockCtx->FloatedContentHeightContribution());
+            intrinsicOuterHeight, blockCtx->FloatedContentHeightContribution() +
+                                      resolvedContentBoxInset.bottom);
     }
 
     float containerOuterHeight = MaybeMax(
