@@ -952,6 +952,43 @@ float DetermineContentBasedContainerWidth(TaffyTree* tree,
 
 // ─── perform_final_layout_on_in_flow_children ────────────────────────────
 
+static SizeFOpt BlockItemKnownDimensions(
+    TaffyTree* tree, const BlockItem& item, float stretchWidth,
+    float containerInnerWidth, Optf percentageResolutionHeight,
+    RectF itemNonAutoMargin, LineBool childrenMarginsAdjoinOwnEdges,
+    SizeFOpt parentSize, bool isStretch, bool isFitContent) {
+    // Unless stretched, tables and compressible replaced items size themselves.
+    if ((item.isTable || item.isCompressibleReplaced) && !isStretch) {
+        return SizeFOptNone();
+    }
+
+    // With non-stretch alignment, an automatic width behaves as fit-content.
+    Dimension widthStyle = item.sizeStyle.width;
+    if (isFitContent && widthStyle.IsAuto()) {
+        widthStyle = Dimension::FitContent();
+    }
+    Optf keywordWidth = None();
+    SizingKeywordResolution keyword = ResolveSizingKeyword(
+        widthStyle, Some(stretchWidth), Some(containerInnerWidth), tree->calc);
+    if (keyword.isSome && keyword.kind == SizingKeywordKind::Exact) {
+        keywordWidth = Some(keyword.exact);
+    } else if (keyword.isSome) {
+        keywordWidth = Some(tree->MeasureChildSize(
+            item.nodeId, SizeFOptNone(), parentSize,
+            {keyword.measure, AvailableSpace::MaxContent()},
+            SizingMode::InherentSize, AbsoluteAxis::Horizontal,
+            item.isInSameBfc ? LineBool::True() : LineBool::False()));
+    }
+    Optf keywordHeight =
+        ResolveStretchHeight(item.sizeStyle.height, percentageResolutionHeight,
+                             itemNonAutoMargin, childrenMarginsAdjoinOwnEdges);
+    SizeFOpt sized = item.size;
+    sized.w = Some(MaybeClamp(UnwrapOr(Or(sized.w, keywordWidth), stretchWidth),
+                              item.minSize.w, item.maxSize.w));
+    sized.h = Or(sized.h, keywordHeight);
+    return MaybeClamp(sized, item.minSize, item.maxSize);
+}
+
 struct InFlowResult {
     RectF inflowOverflowRect;
     float intrinsicOuterHeight = 0.0f;
@@ -1193,37 +1230,11 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
         bool hasNonStretchJustify =
             justifySelf.keyword != AlignItemsKeyword::Normal && !isStretch;
 
-        SizeFOpt knownDimensions = SizeFOptNone();
-        if (!(item.isTable || item.isCompressibleReplaced) || isStretch) {
-            // A non-normal, non-stretch justify-self makes an auto width
-            // fit-content instead of stretch.
-            Dimension widthStyle = item.sizeStyle.width;
-            if (hasNonStretchJustify && widthStyle.IsAuto()) {
-                widthStyle = Dimension::FitContent();
-            }
-            Optf keywordWidth = None();
-            SizingKeywordResolution keyword =
-                ResolveSizingKeyword(widthStyle, Some(stretchWidth),
-                                     Some(containerInnerWidth), calc);
-            if (keyword.isSome && keyword.kind == SizingKeywordKind::Exact) {
-                keywordWidth = Some(keyword.exact);
-            } else if (keyword.isSome) {
-                keywordWidth = Some(tree->MeasureChildSize(
-                    item.nodeId, SizeFOptNone(), parentSize,
-                    {keyword.measure, AvailableSpace::MaxContent()},
-                    SizingMode::InherentSize, AbsoluteAxis::Horizontal,
-                    item.isInSameBfc ? LineBool::True() : LineBool::False()));
-            }
-            Optf keywordHeight = ResolveStretchHeight(
-                item.sizeStyle.height, percentageResolutionHeight,
-                itemNonAutoMargin, childrenMarginsAdjoinOwnEdges);
-            SizeFOpt sized = item.size;
-            sized.w = Some(
-                MaybeClamp(UnwrapOr(Or(sized.w, keywordWidth), stretchWidth),
-                           item.minSize.w, item.maxSize.w));
-            sized.h = Or(sized.h, keywordHeight);
-            knownDimensions = MaybeClamp(sized, item.minSize, item.maxSize);
-        }
+        SizeFOpt knownDimensions = BlockItemKnownDimensions(
+            tree, item, stretchWidth, containerInnerWidth,
+            percentageResolutionHeight, itemNonAutoMargin,
+            childrenMarginsAdjoinOwnEdges, parentSize, isStretch,
+            hasNonStretchJustify);
 
         LayoutInput inputs;
         inputs.runMode = runMode;
