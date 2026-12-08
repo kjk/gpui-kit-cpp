@@ -19,6 +19,11 @@ bool RecordTooltip(PayloadBuild* build, const ComponentArgument* args, int) {
     return RecordText(build, CommonOp::Tooltip, args[0].string);
 }
 
+bool RecordAccessibilityLabel(PayloadBuild* build,
+                              const ComponentArgument* args, int) {
+    return RecordText(build, CommonOp::AccessibilityLabel, args[0].string);
+}
+
 bool RecordChecked(PayloadBuild* build, const ComponentArgument* args, int) {
     CommonOp* op = build->New<CommonOp>();
     op->kind = CommonOp::Checked;

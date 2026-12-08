@@ -127,9 +127,11 @@ struct Op {
         Sortable,
         ColResizable,
         ColMovable,
+        AccessibilityLabel,
     } kind = Stripe;
     bool value = false;
     bool horizontal = false;
+    Str text;
 };
 
 static El* Failure(Ctx* cx, Str message) {
@@ -207,6 +209,9 @@ static El* Render(MaterializeRequest* request, State* state,
                 break;
             case Op::Scrollbars:
                 table->ScrollbarVisible(op.value, op.horizontal);
+                break;
+            case Op::AccessibilityLabel:
+                table->AccessibilityLabel(op.text);
                 break;
             default:
                 break;
@@ -312,6 +317,14 @@ static bool RecordScrollbars(PayloadBuild* build, const ComponentArgument* args,
     return true;
 }
 
+static bool RecordAccessibilityLabel(PayloadBuild* build,
+                                     const ComponentArgument* args, int) {
+    Op* op = build->New<Op>();
+    op->kind = Op::AccessibilityLabel;
+    op->text = args[0].string;
+    return true;
+}
+
 static bool NewState(shell::StateBuild* build, const ComponentArgument* args,
                      int count) {
     if (count != 1 || args[0].kind != shell::ComponentArgumentKind::Array)
@@ -365,6 +378,7 @@ static constexpr ConstructorDescriptor kConstructors[] = {
     {"DataTable", kArguments, &Construct}};
 
 static constexpr const char* kBehaviorDoc = "Sets native DataTable behavior.";
+static constexpr ArgumentDescriptor kLabelArgs[] = {{"label", SchemaString()}};
 static constexpr ArgumentDescriptor kStripeArgs[] = {
     {"stripe", SchemaBoolean()}};
 static constexpr ArgumentDescriptor kBorderedArgs[] = {
@@ -388,6 +402,8 @@ static constexpr ArgumentDescriptor kColMovableArgs[] = {
     {"column_movable", SchemaBoolean()}};
 
 static constexpr MethodDescriptor kMethods[] = {
+    {"accessibility_label", kLabelArgs,
+     "Names the table for assistive technology.", &RecordAccessibilityLabel},
     {"stripe", kStripeArgs, kBehaviorDoc, &RecordBool<Op::Stripe>},
     {"bordered", kBorderedArgs, kBehaviorDoc, &RecordBool<Op::Bordered>},
     {"scrollbar_visible", kScrollbarArgs,

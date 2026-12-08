@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5ddb8eab3ccfff3816edc1f1397de0989394df35` (2026-11-28,
-dialog: Give the closing focus back only when nothing else has taken it (#4191)).
-Restore previous focus after the deferred exit only when the application has left focus free, and preserve the mounted Confirm listener decision.
+Processed through `0d9850db25e23e388153d8a0b4af48364e795f8d` (2026-11-28,
+shell: Expose accessibility_label on components whose builders take one (#4184)).
+Expose the accessible name on all nine supported shell builders and regenerate the Rust declaration oracle.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

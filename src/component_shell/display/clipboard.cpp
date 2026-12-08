@@ -14,6 +14,7 @@ struct ClipboardOp {
     enum Kind : uint8_t {
         Value,
         Tooltip,
+        AccessibilityLabel,
     } kind = Value;
     Str text;
 };
@@ -49,6 +50,9 @@ static component::Clipboard* Component(MaterializeRequest* request) {
             case ClipboardOp::Tooltip:
                 clipboard->Tooltip(op.text);
                 break;
+            case ClipboardOp::AccessibilityLabel:
+                clipboard->AccessibilityLabel(op.text);
+                break;
         }
     });
     return clipboard;
@@ -64,6 +68,8 @@ static El* Materialize(MaterializeRequest* request) {
 static constexpr ArgumentDescriptor kValueArgs[] = {{"value", SchemaString()}};
 static constexpr ArgumentDescriptor kTooltipArgs[] = {
     {"tooltip", SchemaString()}};
+static constexpr ArgumentDescriptor kAccessibilityLabelArgs[] = {
+    {"accessibility_label", SchemaString()}};
 
 static constexpr ConstructorDescriptor kConstructors[] = {
     {"Clipboard", kIdArguments, &Construct}};
@@ -72,6 +78,10 @@ static constexpr MethodDescriptor kMethods[] = {
      &RecordString<ClipboardOp::Value>},
     {"tooltip", kTooltipArgs, "Sets the copy button tooltip.",
      &RecordString<ClipboardOp::Tooltip>},
+    {"accessibility_label", kAccessibilityLabelArgs,
+     "Sets the accessible name of the icon-only copy button; the tooltip is "
+     "a hint, not a name.",
+     &RecordString<ClipboardOp::AccessibilityLabel>},
 };
 static constexpr ComponentDescriptor kClipboard = {
     "Clipboard", kConstructors, kMethods,

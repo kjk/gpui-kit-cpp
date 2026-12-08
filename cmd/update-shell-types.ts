@@ -139,7 +139,8 @@ function testCpp(full: string): string {
   return lines.join("\n");
 }
 
-const bare = generateDeclarations(["--no-default-features", "--features", "quickjs"], generatedDir);
+// Disabling default features also disables the required GPUI engine.
+const bare = generateDeclarations(["--no-default-features", "--features", "gpui-pre,quickjs"], generatedDir);
 const full = generateDeclarations([], componentDir);
 const generated = cpp(bare);
 const generatedTest = testCpp(full);

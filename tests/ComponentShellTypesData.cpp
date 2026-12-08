@@ -1214,7 +1214,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
   /**
    * A controlled stateless boolean control. Provide checked explicitly; boolean change callbacks are not exposed until the shell callback facade can carry values.
    */
-  export type CheckboxElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CheckboxElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "accessibility_label" | "selected" | "on_click" | "role" | "transition"> & {
     /**
      * Sets the visible control label.
      */
@@ -1240,6 +1240,10 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      */
     disabled(disabled: boolean): CheckboxElement;
     /**
+     * Sets the accessible name independently of the visible label.
+     */
+    accessibility_label(accessibility_label: string): CheckboxElement;
+    /**
      * Not available on this component: `Checkbox` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
@@ -1263,7 +1267,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
   /**
    * A controlled stateless boolean control. Provide checked explicitly; boolean change callbacks are not exposed until the shell callback facade can carry values.
    */
-  export type SwitchElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SwitchElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "accessibility_label" | "selected" | "on_click" | "role" | "transition"> & {
     /**
      * Sets the visible control label.
      */
@@ -1288,6 +1292,10 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      * Controls whether this component accepts interaction.
      */
     disabled(disabled: boolean): SwitchElement;
+    /**
+     * Sets the accessible name independently of the visible label.
+     */
+    accessibility_label(accessibility_label: string): SwitchElement;
     /**
      * Not available on this component: `Switch` does not declare `selected`, and the runtime refuses it.
      */
@@ -1342,7 +1350,8 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      */
     outline(): ToggleElement;
     /**
-     * Not available on this component: `Toggle` does not declare `selected`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this component: `Toggle` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
     /**
@@ -1350,8 +1359,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      */
     on_click(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this component: `Toggle` does not declare `role`, and the runtime refuses it.
+     * Not available on this component: `Toggle` does not declare `role`, and the runtime refuses it.
      */
     role(unavailable: never): never;
     /**
@@ -1643,7 +1651,8 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      */
     search_placeholder(search_placeholder: string): ComboboxElement;
     /**
-     * Shows the search field above the item list.
+)GPUI_DTS";
+static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field above the item list.
      */
     searchable(searchable: boolean): ComboboxElement;
     /**
@@ -1655,8 +1664,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      */
     menu_width(menu_width: number): ComboboxElement;
     /**
-)GPUI_DTS";
-static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this component: `Combobox` does not declare `selected`, and the runtime refuses it.
+     * Not available on this component: `Combobox` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
     /**
@@ -1679,7 +1687,7 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this 
   /**
    * Native retained single-value Select backed by immutable `{id,label,disabled?}` snapshots and a lazy row renderer.
    */
-  export type SelectElement = Omit<NativeElement, "placeholder" | "menu_width" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SelectElement = Omit<NativeElement, "placeholder" | "menu_width" | "disabled" | "accessibility_label" | "selected" | "on_click" | "role" | "transition"> & {
     /**
      * Sets the text shown while nothing is selected.
      */
@@ -1692,6 +1700,10 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this 
      * Disables the select.
      */
     disabled(disabled: boolean): SelectElement;
+    /**
+     * Names the select for assistive technology; the placeholder and selected value describe its value, not the control.
+     */
+    accessibility_label(accessibility_label: string): SelectElement;
     /**
      * Not available on this component: `Select` does not declare `selected`, and the runtime refuses it.
      */
@@ -1716,7 +1728,11 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A real retained native DataTable. Rows are captured as an immutable plain-data snapshot and visible cells are built lazily from (row, column). Style applies to the full-size table host.
    */
-  export type DataTableElement = Omit<NativeElement, "stripe" | "bordered" | "scrollbar_visible" | "row_selectable" | "column_selectable" | "cell_selectable" | "row_header" | "sortable" | "column_resizable" | "column_movable" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type DataTableElement = Omit<NativeElement, "accessibility_label" | "stripe" | "bordered" | "scrollbar_visible" | "row_selectable" | "column_selectable" | "cell_selectable" | "row_header" | "sortable" | "column_resizable" | "column_movable" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+    /**
+     * Names the table for assistive technology.
+     */
+    accessibility_label(label: string): DataTableElement;
     /**
      * Sets native DataTable behavior.
      */
@@ -1875,7 +1891,7 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A button that copies a configured string to the system clipboard.
    */
-  export type ClipboardElement = Omit<NativeElement, "value" | "tooltip" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ClipboardElement = Omit<NativeElement, "value" | "tooltip" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
     /**
      * Sets the text copied when the button is pressed.
      */
@@ -1884,6 +1900,10 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this 
      * Sets the copy button tooltip.
      */
     tooltip(tooltip: string): ClipboardElement;
+    /**
+     * Sets the accessible name of the icon-only copy button; the tooltip is a hint, not a name.
+     */
+    accessibility_label(accessibility_label: string): ClipboardElement;
     /**
      * Not available on this component: `Clipboard` does not declare `disabled`, and the runtime refuses it.
      */
@@ -1899,7 +1919,8 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this 
     /**
      * Not available on this component: `Clipboard` does not declare `role`, and the runtime refuses it.
      */
-    role(unavailable: never): never;
+)GPUI_DTS";
+static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never): never;
     /**
      * Not available on this component: `Clipboard` does not declare `transition`, and the runtime refuses it.
      */
@@ -1923,8 +1944,7 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this 
     variant(variant: "normal" | "fill" | "outline"): GroupBoxElement;
     /**
      * Not available on this component: `GroupBox` does not declare `disabled`, and the runtime refuses it.
-)GPUI_DTS";
-static const char kComponentModule7[] = R"GPUI_DTS(     */
+     */
     disabled(unavailable: never): never;
     /**
      * Not available on this component: `GroupBox` does not declare `selected`, and the runtime refuses it.
@@ -2190,7 +2210,8 @@ static const char kComponentModule7[] = R"GPUI_DTS(     */
      */
     visible_pages(visible_pages: number): PaginationElement;
     /**
-     * Reports the page the reader asked for, so the script can drive `currentPage`.
+)GPUI_DTS";
+static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the reader asked for, so the script can drive `currentPage`.
      */
     on_change(on_change: (page: number, cx: Context) => void): PaginationElement;
     /**
@@ -2214,8 +2235,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(     */
      */
     role(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule8[] = R"GPUI_DTS(     * Not available on this component: `Pagination` does not declare `transition`, and the runtime refuses it.
+     * Not available on this component: `Pagination` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
   }
@@ -2499,7 +2519,8 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Not available on this 
     menu(menu: boolean): TabBarElement;
     /**
      * Sets the semantic component size.
-     */
+)GPUI_DTS";
+static const char kComponentModule9[] = R"GPUI_DTS(     */
     size(size: "xsmall" | "small" | "medium" | "large"): TabBarElement;
     /**
      * Reports the newly selected zero-based index.
@@ -2522,8 +2543,7 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Not available on this 
      */
     role(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule9[] = R"GPUI_DTS(     * Not available on this component: `TabBar` does not declare `transition`, and the runtime refuses it.
+     * Not available on this component: `TabBar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
   }
@@ -2797,7 +2817,8 @@ static const char kComponentModule9[] = R"GPUI_DTS(     * Not available on this 
    */
   export const TreeItem: { new(id: string, label: string): TreeItemElement; new: (id: string, label: string) => TreeItemElement };
   /**
-   * Native retained tree keyed only by a stable id that must be unique among Trees in the same window; label/structure/disabled data syncs by unique item id while native expansion, selection, focus, and scroll state persist.
+)GPUI_DTS";
+static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree keyed only by a stable id that must be unique among Trees in the same window; label/structure/disabled data syncs by unique item id while native expansion, selection, focus, and scroll state persist.
    */
   export type TreeElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
     /**
@@ -2817,8 +2838,7 @@ static const char kComponentModule9[] = R"GPUI_DTS(     * Not available on this 
      */
     role(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule10[] = R"GPUI_DTS(     * Not available on this component: `Tree` does not declare `transition`, and the runtime refuses it.
+     * Not available on this component: `Tree` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
   }
@@ -3059,7 +3079,8 @@ static const char kComponentModule10[] = R"GPUI_DTS(     * Not available on this
   /**
    * A real Button trigger that shows an OS NativeMenu (or fallback) in a keyed event effect. Last on_effect_error wins; typed item selection dispatches ShellAction.
    */
-  export type NativeMenuTriggerElement = Omit<NativeElement, "disabled" | "on_effect_error" | "selected" | "on_click" | "role" | "transition"> & {
+)GPUI_DTS";
+static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTriggerElement = Omit<NativeElement, "disabled" | "on_effect_error" | "selected" | "on_click" | "role" | "transition"> & {
     /**
      * Disables the native menu trigger.
      */
@@ -3085,8 +3106,7 @@ static const char kComponentModule10[] = R"GPUI_DTS(     * Not available on this
      */
     transition(unavailable: never): never;
   }
-)GPUI_DTS";
-static const char kComponentModule11[] = R"GPUI_DTS(  /**
+  /**
    * A real Button trigger that shows an OS NativeMenu (or fallback) in a keyed event effect. Last on_effect_error wins; typed item selection dispatches ShellAction.
    */
   export const NativeMenuTrigger: { new(id: string, label: string): NativeMenuTriggerElement; new: (id: string, label: string) => NativeMenuTriggerElement };
@@ -3334,7 +3354,8 @@ static const char kComponentModule11[] = R"GPUI_DTS(  /**
   /**
    * A button-triggered popover with lazy content(element).
    */
-  export type PopoverElement = Omit<NativeElement, "card_anchor" | "default_open" | "open" | "appearance" | "overlay_closable" | "on_open_change" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+)GPUI_DTS";
+static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement = Omit<NativeElement, "card_anchor" | "default_open" | "open" | "appearance" | "overlay_closable" | "on_open_change" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
     /**
      * Positions the popover relative to its trigger.
      */
@@ -3364,8 +3385,7 @@ static const char kComponentModule11[] = R"GPUI_DTS(  /**
      */
     disabled(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule12[] = R"GPUI_DTS(     * Not available on this component: `Popover` does not declare `selected`, and the runtime refuses it.
+     * Not available on this component: `Popover` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
     /**
@@ -3470,11 +3490,15 @@ static const char kComponentModule12[] = R"GPUI_DTS(     * Not available on this
   /**
    * A retained numeric text field with increment and decrement controls.
    */
-  export type NumberInputElement = Omit<NativeElement, "placeholder" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type NumberInputElement = Omit<NativeElement, "placeholder" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
     /**
      * Sets the empty-value prompt shown by the control.
      */
     placeholder(placeholder: string): NumberInputElement;
+    /**
+     * Sets the name announced by accessibility clients.
+     */
+    accessibility_label(label: string): NumberInputElement;
     /**
      * Controls whether the form control accepts interaction.
      */
@@ -3536,7 +3560,7 @@ static const char kComponentModule12[] = R"GPUI_DTS(     * Not available on this
   /**
    * A retained numeric slider using SliderState defaults.
    */
-  export type SliderElement = Omit<NativeElement, "vertical" | "reverse" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SliderElement = Omit<NativeElement, "vertical" | "reverse" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
     /**
      * Uses a vertical track instead of the default horizontal track.
      */
@@ -3545,6 +3569,10 @@ static const char kComponentModule12[] = R"GPUI_DTS(     * Not available on this
      * Reverses the filled side for a single-value slider.
      */
     reverse(): SliderElement;
+    /**
+     * Sets the name announced by accessibility clients.
+     */
+    accessibility_label(label: string): SliderElement;
     /**
      * Controls whether the form control accepts interaction.
      */
@@ -3612,7 +3640,8 @@ static const char kComponentModule12[] = R"GPUI_DTS(     * Not available on this
    */
   export type CalendarElement = Omit<NativeElement, "number_of_months" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
     /**
-     * Sets the positive number of adjacent months to display.
+)GPUI_DTS";
+static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive number of adjacent months to display.
      */
     number_of_months(count: number): CalendarElement;
     /**
@@ -3651,8 +3680,7 @@ static const char kComponentModule12[] = R"GPUI_DTS(     * Not available on this
     /**
      * Controls whether the form control accepts interaction.
      */
-)GPUI_DTS";
-static const char kComponentModule13[] = R"GPUI_DTS(    disabled(disabled: boolean): DatePickerElement;
+    disabled(disabled: boolean): DatePickerElement;
     /**
      * Not available on this component: `DatePicker` does not declare `selected`, and the runtime refuses it.
      */
@@ -3900,7 +3928,8 @@ static const char kComponentModule13[] = R"GPUI_DTS(    disabled(disabled: boole
      */
     selected(unavailable: never): never;
     /**
-     * Not available on this component: `Editor` does not declare `on_click`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this component: `Editor` does not declare `on_click`, and the runtime refuses it.
      */
     on_click(unavailable: never): never;
     /**
@@ -3941,8 +3970,7 @@ static const char kComponentModule13[] = R"GPUI_DTS(    disabled(disabled: boole
      */
     soft_wrap(soft_wrap: boolean): DiffElement;
     /**
-)GPUI_DTS";
-static const char kComponentModule14[] = R"GPUI_DTS(     * Marks the start of each hunk.
+     * Marks the start of each hunk.
      */
     hunk_separator(hunk_separator: "metadata" | "line_info" | "simple"): DiffElement;
     /**
@@ -4176,7 +4204,8 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Marks the start of ea
      */
     default_open(default_open: boolean): SettingPageElement;
     /**
-     * Shows the control that restores the default value.
+)GPUI_DTS";
+static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control that restores the default value.
      */
     resettable(resettable: boolean): SettingPageElement;
     /**
@@ -4211,8 +4240,7 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Marks the start of ea
     /**
      * Sets the settings surface's semantic size.
      */
-)GPUI_DTS";
-static const char kComponentModule15[] = R"GPUI_DTS(    size(size: "xsmall" | "small" | "medium" | "large"): SettingsElement;
+    size(size: "xsmall" | "small" | "medium" | "large"): SettingsElement;
     /**
      * Sets the sidebar's width in pixels.
      */
@@ -4476,7 +4504,8 @@ static const char kComponentModule15[] = R"GPUI_DTS(    size(size: "xsmall" | "s
      */
     disabled(unavailable: never): never;
     /**
-     * Not available on this component: `TableBody` does not declare `selected`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this component: `TableBody` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
     /**
@@ -4514,8 +4543,7 @@ static const char kComponentModule15[] = R"GPUI_DTS(    size(size: "xsmall" | "s
     on_click(unavailable: never): never;
     /**
      * Not available on this component: `TableFooter` does not declare `role`, and the runtime refuses it.
-)GPUI_DTS";
-static const char kComponentModule16[] = R"GPUI_DTS(     */
+     */
     role(unavailable: never): never;
     /**
      * Not available on this component: `TableFooter` does not declare `transition`, and the runtime refuses it.
@@ -4747,11 +4775,15 @@ static const char kComponentModule16[] = R"GPUI_DTS(     */
   /**
    * A typed navigation row accepted by SidebarMenu. Shell style operations are unsupported because the native SidebarMenuItem is not Styled.
    */
-  export type SidebarMenuItemElement = Omit<NativeElement, "on_click" | "selected" | "default_open" | "click_to_open" | "click_to_toggle" | "disabled" | "icon" | "role" | "transition"> & {
+  export type SidebarMenuItemElement = Omit<NativeElement, "on_click" | "accessibility_label" | "selected" | "default_open" | "click_to_open" | "click_to_toggle" | "disabled" | "icon" | "role" | "transition"> & {
     /**
      * Invokes the callback when the control is activated.
      */
     on_click(callback: (event: ClickEvent, cx: Context) => void): SidebarMenuItemElement;
+    /**
+     * Sets the accessible name of the row; it defaults to the visible label.
+     */
+    accessibility_label(label: string): SidebarMenuItemElement;
     /**
      * Sets the active destination state.
      */
@@ -4777,7 +4809,8 @@ static const char kComponentModule16[] = R"GPUI_DTS(     */
      */
     icon(icon: "home" | "components" | "settings" | "archive" | "account"): SidebarMenuItemElement;
     /**
-     * Not available on this component: `SidebarMenuItem` does not declare `role`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this component: `SidebarMenuItem` does not declare `role`, and the runtime refuses it.
      */
     role(unavailable: never): never;
     /**
@@ -4819,8 +4852,7 @@ static const char kComponentModule16[] = R"GPUI_DTS(     */
    */
   export const SidebarMenu: { new(): SidebarMenuElement; new: () => SidebarMenuElement };
   /**
-)GPUI_DTS";
-static const char kComponentModule17[] = R"GPUI_DTS(   * A styled sidebar header accepting ordinary children.
+   * A styled sidebar header accepting ordinary children.
    */
   export type SidebarHeaderElement = Omit<NativeElement, "selected" | "disabled" | "on_click" | "role" | "transition"> & {
     /**
@@ -4921,11 +4953,15 @@ static const char kComponentModule17[] = R"GPUI_DTS(   * A styled sidebar header
   /**
    * A button that reflects sidebar side and collapsed state; on_click is forwarded. Shell style is applied to an explicit wrapper, and children are rejected.
    */
-  export type SidebarToggleButtonElement = Omit<NativeElement, "on_click" | "side" | "collapsed" | "disabled" | "selected" | "role" | "transition"> & {
+  export type SidebarToggleButtonElement = Omit<NativeElement, "on_click" | "accessibility_label" | "side" | "collapsed" | "disabled" | "selected" | "role" | "transition"> & {
     /**
      * Invokes the callback when the control is activated.
      */
     on_click(callback: (event: ClickEvent, cx: Context) => void): SidebarToggleButtonElement;
+    /**
+     * Sets the accessible name of the icon-only toggle, which has none by default.
+     */
+    accessibility_label(label: string): SidebarToggleButtonElement;
     /**
      * Sets the physical side occupied by the sidebar control.
      */
@@ -5057,7 +5093,8 @@ static const char kComponentModule17[] = R"GPUI_DTS(   * A styled sidebar header
      * Not available on this component: `BarChart` does not declare `disabled`, and the runtime refuses it.
      */
     disabled(unavailable: never): never;
-    /**
+)GPUI_DTS";
+static const char kComponentModule18[] = R"GPUI_DTS(    /**
      * Not available on this component: `BarChart` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
@@ -5106,8 +5143,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(   * A styled sidebar header
      * Selects this chart rendering mode.
      */
     linear(): LineChartElement;
-)GPUI_DTS";
-static const char kComponentModule18[] = R"GPUI_DTS(    /**
+    /**
      * Selects this chart rendering mode.
      */
     step_after(): LineChartElement;
@@ -5333,7 +5369,8 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
      */
     selected(unavailable: never): never;
     /**
-     * Not available on this component: `CarouselContent` does not declare `on_click`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this component: `CarouselContent` does not declare `on_click`, and the runtime refuses it.
      */
     on_click(unavailable: never): never;
     /**
@@ -5381,8 +5418,7 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
   /**
    * One indexed Carousel slide that accepts ordinary content children.
    */
-)GPUI_DTS";
-static const char kComponentModule19[] = R"GPUI_DTS(  export const CarouselItem: { new(id: string, index: number, state: CarouselState): CarouselItemElement; new: (id: string, index: number, state: CarouselState) => CarouselItemElement };
+  export const CarouselItem: { new(id: string, index: number, state: CarouselState): CarouselItemElement; new: (id: string, index: number, state: CarouselState) => CarouselItemElement };
   /**
    * The previous-item control for a CarouselState.
    */
@@ -5599,7 +5635,8 @@ static const char kComponentModule19[] = R"GPUI_DTS(  export const CarouselItem:
   /**
    * One GridLayout item that accepts ordinary content children.
    */
-  export type GridItemElement = Omit<NativeElement, "accessibility_label" | "col" | "row" | "col_span" | "row_span" | "min_span" | "max_span" | "locked" | "drag_handle_only" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+)GPUI_DTS";
+static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElement = Omit<NativeElement, "accessibility_label" | "col" | "row" | "col_span" | "row_span" | "min_span" | "max_span" | "locked" | "drag_handle_only" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
@@ -5653,8 +5690,7 @@ static const char kComponentModule19[] = R"GPUI_DTS(  export const CarouselItem:
      */
     role(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule20[] = R"GPUI_DTS(     * Not available on this component: `GridItem` does not declare `transition`, and the runtime refuses it.
+     * Not available on this component: `GridItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
   }

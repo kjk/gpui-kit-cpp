@@ -16,6 +16,7 @@ struct CommonOp {
         Size,
         Label,
         Tooltip,
+        AccessibilityLabel,
         Checked,
         Outline,
         Change,
@@ -29,6 +30,8 @@ struct CommonOp {
 
 bool RecordLabel(PayloadBuild* build, const ComponentArgument* args, int);
 bool RecordTooltip(PayloadBuild* build, const ComponentArgument* args, int);
+bool RecordAccessibilityLabel(PayloadBuild* build,
+                              const ComponentArgument* args, int);
 bool RecordChecked(PayloadBuild* build, const ComponentArgument* args, int);
 bool RecordSize(PayloadBuild* build, const ComponentArgument* args, int);
 bool RecordOutline(PayloadBuild* build, const ComponentArgument*, int);

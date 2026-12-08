@@ -33,9 +33,11 @@ struct ToggleOp {
     enum Kind : uint8_t {
         Side,
         Collapsed,
+        AccessibilityLabel,
     } kind = Side;
     gpui::Side side = gpui::Side::Left;
     bool value = false;
+    Str text;
 };
 
 struct ItemOp {
@@ -44,9 +46,11 @@ struct ItemOp {
         ClickToOpen,
         ClickToToggle,
         Icon,
+        AccessibilityLabel,
     } kind = DefaultOpen;
     bool value = false;
     IconName icon = IconName::None;
+    Str text;
 };
 
 struct SidebarOp {
@@ -90,6 +94,9 @@ static El* MaterializeMenuItem(MaterializeRequest* request) {
                 break;
             case ItemOp::Icon:
                 item->Icon(op.icon);
+                break;
+            case ItemOp::AccessibilityLabel:
+                item->AccessibilityLabel(op.text);
                 break;
         }
     });
@@ -224,10 +231,17 @@ static El* MaterializeToggle(MaterializeRequest* request) {
     component::SidebarToggleButton* toggle =
         component::SidebarToggleButton::New(cx);
     EachMethod<ToggleOp>(request, [&](const ToggleOp& op) {
-        if (op.kind == ToggleOp::Side)
-            toggle->WithSide(op.side);
-        else
-            toggle->Collapsed(op.value);
+        switch (op.kind) {
+            case ToggleOp::Side:
+                toggle->WithSide(op.side);
+                break;
+            case ToggleOp::Collapsed:
+                toggle->Collapsed(op.value);
+                break;
+            case ToggleOp::AccessibilityLabel:
+                toggle->AccessibilityLabel(op.text);
+                break;
+        }
     });
     if (request->onClick)
         toggle->OnClick(
@@ -380,6 +394,15 @@ static bool RecordToggleCollapsed(PayloadBuild* build,
     return true;
 }
 
+template <class Op>
+static bool RecordAccessibilityLabel(PayloadBuild* build,
+                                     const ComponentArgument* args, int) {
+    Op* op = build->New<Op>();
+    op->kind = Op::AccessibilityLabel;
+    op->text = args[0].string;
+    return true;
+}
+
 // on_click_method(owner): the common behavior, with Rust's own sentence.
 static constexpr MethodDescriptor kOnClick = {
     "on_click", kOnClickArguments,
@@ -413,6 +436,9 @@ static constexpr ConstructorDescriptor kItemConstructors[] = {
     {"SidebarMenuItem", kLabelArgs, &ConstructId<0>}};
 static constexpr MethodDescriptor kItemMethods[] = {
     kOnClick,
+    {"accessibility_label", kLabelArgs,
+     "Sets the accessible name of the row; it defaults to the visible label.",
+     &RecordAccessibilityLabel<ItemOp>},
     {"selected", kSelectedArguments, "Sets the active destination state.",
      &RecordCommonBehavior},
     {"default_open", kDefaultOpenArgs,
@@ -478,6 +504,10 @@ static constexpr ConstructorDescriptor kToggleConstructors[] = {
     {"SidebarToggleButton", {}, &RecordEmpty}};
 static constexpr MethodDescriptor kToggleMethods[] = {
     kOnClick,
+    {"accessibility_label", kLabelArgs,
+     "Sets the accessible name of the icon-only toggle, which has none by "
+     "default.",
+     &RecordAccessibilityLabel<ToggleOp>},
     {"side", kSideArgs, kSideDoc, &RecordToggleSide},
     {"collapsed", kCollapsedArgs,
      "Sets the icon for the current collapsed state.", &RecordToggleCollapsed},

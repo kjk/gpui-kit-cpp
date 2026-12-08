@@ -27,6 +27,7 @@ struct Op {
     enum Kind : uint8_t {
         Placeholder,
         MenuWidth,
+        AccessibilityLabel,
     } kind = Placeholder;
     Str text;
     float number = 0;
@@ -154,10 +155,17 @@ static El* Render(MaterializeRequest* request, const Payload* payload,
             ->Items(host->rows.items.els, len(host->rows.items))
             ->Delegate(delegate);
     EachMethod<Op>(request, [&](const Op& op) {
-        if (op.kind == Op::Placeholder)
-            select->Placeholder(op.text);
-        else
-            select->MenuWidth(op.number);
+        switch (op.kind) {
+            case Op::Placeholder:
+                select->Placeholder(op.text);
+                break;
+            case Op::MenuWidth:
+                select->MenuWidth(op.number);
+                break;
+            case Op::AccessibilityLabel:
+                select->AccessibilityLabel(op.text);
+                break;
+        }
     });
     select->Disabled(request->disabled);
     select->TriggerRefiner(style);
@@ -216,6 +224,14 @@ static bool RecordMenuWidth(PayloadBuild* build, const ComponentArgument* args,
     return RecordMenuWidthOp<Op>(build, "Select", args, count);
 }
 
+static bool RecordAccessibilityLabel(PayloadBuild* build,
+                                     const ComponentArgument* args, int) {
+    Op* op = build->New<Op>();
+    op->kind = Op::AccessibilityLabel;
+    op->text = args[0].string;
+    return true;
+}
+
 static constexpr ArgumentDescriptor kArguments[] = {
     {"id", SchemaString()},
     {"rows",
@@ -228,6 +244,8 @@ static constexpr ArgumentDescriptor kPlaceholderArgs[] = {
     {"placeholder", SchemaString()}};
 static constexpr ArgumentDescriptor kMenuWidthArgs[] = {
     {"menu_width", SchemaNumber()}};
+static constexpr ArgumentDescriptor kAccessibilityLabelArgs[] = {
+    {"accessibility_label", SchemaString()}};
 
 static constexpr ConstructorDescriptor kConstructors[] = {
     {"Select", kArguments, &Construct}};
@@ -238,6 +256,10 @@ static constexpr MethodDescriptor kMethods[] = {
      &RecordMenuWidth},
     {"disabled", kDisabledArguments, "Disables the select.",
      &RecordCommonBehavior},
+    {"accessibility_label", kAccessibilityLabelArgs,
+     "Names the select for assistive technology; the placeholder and selected "
+     "value describe its value, not the control.",
+     &RecordAccessibilityLabel},
 };
 static constexpr ComponentDescriptor kSelect = {
     "Select", kConstructors, kMethods,

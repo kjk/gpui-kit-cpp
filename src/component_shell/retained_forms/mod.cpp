@@ -141,9 +141,11 @@ static bool RecordLabel(PayloadBuild* build, const ComponentArgument* args,
                     FormOp::Label);
 }
 
+template <const char* Owner>
 static bool RecordAccessibilityLabel(PayloadBuild* build,
                                      const ComponentArgument* args, int count) {
-    return StringOp(build, args, count, StrL("ColorPicker.accessibility_label"),
+    return StringOp(build, args, count,
+                    fmt("%s.accessibility_label", Str(Owner)),
                     FormOp::AccessibilityLabel);
 }
 
@@ -359,6 +361,8 @@ static El* MaterializeNumberInput(MaterializeRequest* request) {
         cx, StateElementId(cx, "number-input", handle), &state->input);
     EachMethod<FormOp>(request, [&](const FormOp& op) {
         if (op.kind == FormOp::Disabled) input->Disabled(op.flag);
+        if (op.kind == FormOp::AccessibilityLabel)
+            input->AccessibilityLabel(op.text);
         // NumberInput::placeholder is kept by Rust's builder and never
         // rendered; the C++ component has no such field to keep it in.
     });
@@ -393,6 +397,8 @@ static El* MaterializeSlider(MaterializeRequest* request) {
         if (op.kind == FormOp::Disabled) slider->Disabled(op.flag);
         if (op.kind == FormOp::Vertical) slider->Vertical();
         if (op.kind == FormOp::Reverse) slider->Reverse();
+        if (op.kind == FormOp::AccessibilityLabel)
+            slider->AccessibilityLabel(op.text);
     });
     return FinishLeaf(request, slider->IntoEl(),
                       "gpui_component::slider::Slider");
@@ -461,6 +467,7 @@ static constexpr char kInput[] = "Input";
 static constexpr char kNumberInput[] = "NumberInput";
 static constexpr char kOtpInput[] = "OtpInput";
 static constexpr char kSlider[] = "Slider";
+static constexpr char kColorPicker[] = "ColorPicker";
 static constexpr char kDatePicker[] = "DatePicker";
 static constexpr char kTimeField[] = "TimeField";
 
@@ -578,6 +585,9 @@ static constexpr MethodDescriptor kInputMethods[] = {
 static constexpr MethodDescriptor kNumberInputMethods[] = {
     {"placeholder", kPlaceholderArgs, kPlaceholderDoc,
      &RecordPlaceholder<kNumberInput>},
+    {"accessibility_label", kLabelArgs,
+     "Sets the name announced by accessibility clients.",
+     &RecordAccessibilityLabel<kNumberInput>},
     {"disabled", kDisabledArguments, kDisabledDoc,
      &RecordDisabled<kNumberInput>},
 };
@@ -597,6 +607,9 @@ static constexpr MethodDescriptor kSliderMethods[] = {
      {},
      "Reverses the filled side for a single-value slider.",
      &RecordReverse},
+    {"accessibility_label", kLabelArgs,
+     "Sets the name announced by accessibility clients.",
+     &RecordAccessibilityLabel<kSlider>},
     {"disabled", kDisabledArguments, kDisabledDoc, &RecordDisabled<kSlider>},
 };
 static constexpr MethodDescriptor kColorPickerMethods[] = {
@@ -604,7 +617,7 @@ static constexpr MethodDescriptor kColorPickerMethods[] = {
      &RecordLabel},
     {"accessibility_label", kLabelArgs,
      "Sets the announced name independently of the visible label.",
-     &RecordAccessibilityLabel},
+     &RecordAccessibilityLabel<kColorPicker>},
 };
 static constexpr MethodDescriptor kCalendarMethods[] = {
     {"number_of_months", kCountArgs,

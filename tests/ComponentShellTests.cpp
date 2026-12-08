@@ -8303,6 +8303,105 @@ bool NextTrimmedLine(Str text, int* at, Str* line) {
     return true;
 }
 
+static bool HasSemanticName(const El* element, AccessibilityRole role,
+                            Str label) {
+    if (!element) return false;
+    if (element->accessibility.role == role &&
+        StrEq(element->accessibility.label, label)) {
+        return true;
+    }
+    for (const El* child = element->first; child; child = child->next) {
+        if (HasSemanticName(child, role, label)) return true;
+    }
+    return false;
+}
+
+// shell/src/tests/render.rs: component_accessible_names_reach_scripts.
+void ComponentAccessibleNamesReachScripts() {
+    struct NamedControl {
+        const char* component;
+        const char* label;
+        AccessibilityRole role;
+    };
+    const NamedControl controls[] = {
+        {"Clipboard", "Copy token", AccessibilityRole::Button},
+        {"Select", "Country", AccessibilityRole::ComboBox},
+        {"DataTable", "Contacts", AccessibilityRole::Grid},
+        {"SidebarMenuItem", "Workspace destination",
+         AccessibilityRole::TreeItem},
+        {"SidebarToggleButton", "Toggle sidebar", AccessibilityRole::Button},
+        {"NumberInput", "Quantity", AccessibilityRole::SpinButton},
+        {"Slider", "Volume", AccessibilityRole::Slider},
+        {"Checkbox", "Enable notifications", AccessibilityRole::CheckBox},
+        {"Switch", "Publish status", AccessibilityRole::Switch},
+    };
+    const FrozenComponentRegistry* catalog = component_shell::Components();
+    for (const NamedControl& control : controls) {
+        const ComponentDescriptor* descriptor =
+            catalog->Find(Str(control.component));
+        utassert(descriptor && HasMethod(descriptor, "accessibility_label"));
+    }
+    const ComponentDescriptor* toggle = catalog->Find(StrL("Toggle"));
+    utassert(toggle && !HasMethod(toggle, "accessibility_label"));
+    const ComponentDescriptor* input = catalog->Find(StrL("Input"));
+    utassert(input && HasMethod(input, "aria_label") &&
+             !HasMethod(input, "accessibility_label"));
+
+    Host host(StrL(R"JS(
+import { View, div } from "gpui-kit";
+import {
+  Checkbox, Clipboard, DataTable, DataTableState, InputState, NumberInput,
+  Select, Sidebar, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
+  Slider, SliderState, Switch,
+} from "gpui-component";
+
+export default class Named extends View {
+  init() {
+    this.quantity = InputState();
+    this.volume = SliderState();
+    this.contacts = DataTableState(["name"]);
+  }
+  render() {
+    return div()
+      .child(new Clipboard("token").value("abc").tooltip("Copy")
+        .accessibility_label("Token").accessibility_label("Copy token"))
+      .child(new Select("country", () => [], (_row) => null, (_value, _cx) => {})
+        .placeholder("Pick one").accessibility_label("Country"))
+      .child(new SidebarToggleButton().accessibility_label("Toggle sidebar"))
+      .child(new Sidebar("workspace").child(new SidebarMenu()
+        .child(new SidebarMenuItem("Workspace")
+          .accessibility_label("Workspace destination"))))
+      .child(new NumberInput(this.quantity).accessibility_label("Quantity"))
+      .child(new Slider(this.volume).accessibility_label("Volume"))
+      .child(new Checkbox("notifications").label("Enabled")
+        .accessibility_label("Enable notifications"))
+      .child(new Switch("publish").label("Status")
+        .accessibility_label("Publish status"))
+      .child(new DataTable(this.contacts, () => [], (_row, _column) => null)
+        .row_selectable(true).accessibility_label("Contacts"));
+  }
+}
+)JS"));
+    El* root = host.Render();
+    utassert(root && !host.error.IsSet() && len(host.ViewError()) == 0);
+    utassert(len(host.runtime->LastComponentFailure()) == 0);
+    Str tree = DebugTreeTemp(host);
+    for (const NamedControl& control : controls) {
+        int at = 0;
+        Str line;
+        bool recorded = false;
+        while (NextTrimmedLine(tree, &at, &line)) {
+            if (StrStartsWith(line, Str(control.component)) &&
+                StrContains(line, StrL(":accessibility_label(registered)"))) {
+                recorded = true;
+                break;
+            }
+        }
+        utassert(recorded);
+        utassert(HasSemanticName(root, control.role, Str(control.label)));
+    }
+}
+
 // public_ui_modules and public_story_modules, into `sources` as
 // "ui:name"/"story:name".
 void PublicModules(Arena* a, Str uiLib, Str storiesMod, NameSet* sources) {
@@ -8763,6 +8862,7 @@ void TestComponentShell() {
     DescriptorVocabularyUsesSnakeCaseEverywhere();
     RuntimeTypingsIncludeLeafExportsAndMethods();
     ComponentDeclarationsMatchRust();
+    ComponentAccessibleNamesReachScripts();
     LeafComponentsRejectAnIncompatiblePayload();
     LeafComponentsMaterializeFromAScript();
     AnEmbeddingHostRegistersItsOwnComponentBesideTheCatalog();

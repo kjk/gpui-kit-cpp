@@ -200,6 +200,9 @@ static El* MaterializeCheckbox(MaterializeRequest* request) {
             case CommonOp::Tooltip:
                 checkbox->Tooltip(op.text);
                 break;
+            case CommonOp::AccessibilityLabel:
+                checkbox->AccessibilityLabel(op.text);
+                break;
             case CommonOp::Checked:
                 checkbox->Checked(op.checked);
                 break;
@@ -249,6 +252,9 @@ static El* MaterializeSwitch(MaterializeRequest* request) {
             case CommonOp::Tooltip:
                 control->Tooltip(op.text);
                 break;
+            case CommonOp::AccessibilityLabel:
+                control->AccessibilityLabel(op.text);
+                break;
             case CommonOp::Checked:
                 control->Checked(op.checked);
                 break;
@@ -286,6 +292,8 @@ static El* MaterializeToggle(MaterializeRequest* request) {
                 break;
             case CommonOp::Tooltip:
                 toggle->Tooltip(op.text);
+                break;
+            case CommonOp::AccessibilityLabel:
                 break;
             case CommonOp::Checked:
                 toggle->Checked(op.checked);
@@ -388,8 +396,16 @@ static constexpr MethodDescriptor kCheckedMethod = {
     "checked", kCheckedArgs, "Sets the controlled checked state.",
     &support::RecordChecked};
 static constexpr MethodDescriptor kStateMethods[] = {
-    kLabelMethod,         kTooltipMethod,         kCheckedMethod,
-    support::kSizeMethod, support::kChangeMethod, kDisabledMethod};
+    kLabelMethod,
+    kTooltipMethod,
+    kCheckedMethod,
+    support::kSizeMethod,
+    support::kChangeMethod,
+    kDisabledMethod,
+    {"accessibility_label", kAccessibilityLabelArgs,
+     "Sets the accessible name independently of the visible label.",
+     &support::RecordAccessibilityLabel},
+};
 // Toggle alone adds outline_method.
 static constexpr MethodDescriptor kToggleMethods[] = {
     kLabelMethod,           kTooltipMethod,         kCheckedMethod,
