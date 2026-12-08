@@ -532,9 +532,10 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c6e85879eef64d3c33cc803a3e4a39bb33668242",
+  sha: "6b4688dc4fb69df1b9ccacd90a020495d524943a",
   date: "2026-12-07",
-  subject: "ci: Publish the crates on the self-hosted runner first, with GitHub's as fallback (#4407)",
+  subject:
+    "highlighter: Eliminate per-token allocations and cache viewport captures in SyntaxHighlighter::styles (#4399)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c6e85879eef64d3c33cc803a3e4a39bb33668242` (2026-12-07,
-ci: Publish the crates on the self-hosted runner first, with GitHub's as fallback (#4407)).
-Reviewed Rust crate publication on the self-hosted runner with a GitHub runner fallback. C++ source builds and distributed snapshots use the existing Bun workflow.
+Processed through `6b4688dc4fb69df1b9ccacd90a020495d524943a` (2026-12-07,
+highlighter: Eliminate per-token allocations and cache viewport captures in SyntaxHighlighter::styles (#4399)).
+The editor resolves a viewport's syntax color at most once per token kind and preserves byte-range intersections across palette and content edits. C++ uses ordered lexical captures and an indexed palette for the dependency-free scanner.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

@@ -5716,13 +5716,9 @@ using SharedHighlightStyleResolver = HighlightStyleResolver;
    depends on no parser, and the wasm build highlights nothing. Here it is
    function pointers and a data word, the way the LSP providers are carried;
    the one implementation is the hand-written lexer in src/ui/highlighter.cpp,
-   and a tree-sitter port would be a second implementation of these entries,
-   not a rewrite. (Lived unwired in input_editor.h until the editor consumed
-   it; moved here when InputState grew the installed instance.)
-
-   What the simplification drops: `update` runs synchronously where Rust
-   hands a too-large parse to the background executor and shows stale styles
-   meanwhile. */
+   installed by the themed editor. The scanner owns synchronous and
+   background scans and publishes their completed ranges through this
+   interface. */
 struct InputHighlighter {
     void* data = nullptr;
     Str (*language)(void* data) = nullptr;

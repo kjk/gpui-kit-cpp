@@ -469,6 +469,56 @@ static void CppHighlightsCShapedConstructs() {
     TestAppFree(app);
 }
 
+struct CountedHighlightPalette {
+    Rgba keyword;
+    int calls = 0;
+
+    static bool Resolve(void* data, Str capture, TextSpan* out) {
+        if (!StrEq(capture, StrL("keyword"))) return false;
+        auto* palette = (CountedHighlightPalette*)data;
+        palette->calls++;
+        out->color = palette->keyword;
+        return true;
+    }
+};
+
+// highlighter.rs test_styles_cache_handles_theme_switch_edits_and_injections.
+static void RetainedViewportRunsResolveAgainstEachCurrentPalette() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<FoldLineView>(app);
+    auto* view = entity.Get(app);
+    view->input.kind = InputKind::Editor;
+    view->language = StrL("rust");
+    InputSetValue(&view->input, StrL("let a = 1;\nlet b = 2;"));
+    Window* win = TestWindowOpen(app, entity, 420, 300);
+    auto check = [&](Rgba keyword, int first, int second) {
+        CountedHighlightPalette palette{keyword};
+        HighlightStyleResolver resolver{&palette,
+                                        &CountedHighlightPalette::Resolve};
+        TextSpan* spans = nullptr;
+        int count = view->input.highlighter
+                        .Styles({0, len(InputValue(&view->input))}, &resolver,
+                                win->frameArena, &spans);
+        bool seenFirst = false;
+        bool seenSecond = false;
+        for (int i = 0; i < count; i++) {
+            const TextSpan& span = spans[i];
+            if (!RgbaEq(span.color, keyword)) continue;
+            seenFirst |= span.lo == first && span.hi == first + 3;
+            seenSecond |= span.lo == second && span.hi == second + 3;
+        }
+        utassert(seenFirst && seenSecond);
+        utassert(palette.calls == 1);
+    };
+    check(Rgb(1, 2, 3), 0, 11);
+    check(Rgb(4, 5, 6), 0, 11);
+    InputSetValue(&view->input, StrL("// comment\nlet a = 1;\nlet b = 2;"));
+    TestDraw(win);
+    check(Rgb(7, 8, 9), 11, 22);
+    TestAppFree(app);
+}
+
 // highlighter/highlighter.rs
 // test_markdown_deferred_fences_highlight_when_styled. The scanner has no
 // injection layers. Check the visible tail style and the shifted run after an
@@ -779,6 +829,7 @@ void TestSyntax() {
     TheLexDebounceIsOneTimer();
     EditorFirstParseUsesTheFirstFrameBudget();
     CppHighlightsCShapedConstructs();
+    RetainedViewportRunsResolveAgainstEachCurrentPalette();
     FoldCandidatesCoverTheirLastLineWhenItCanBeHidden();
     FoldCandidatesSurviveEditsBesideANode();
 }

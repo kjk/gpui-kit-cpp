@@ -1803,6 +1803,12 @@ static int SynHlStyles(void* data, Selection range,
     if (!spans) {
         return 0;
     }
+    // The byte ranges are already retained as ordered lexer runs. Resolve
+    // each capture kind once for this call so a theme change recolors the
+    // same viewport with no new scan or per-token theme lookup.
+    constexpr int kCaptureCount = (int)SyntaxTok::Literal + 1;
+    Rgba colors[kCaptureCount];
+    bool resolvedColors[kCaptureCount] = {};
     int n = 0;
     for (int i = 0; i < count; i++) {
         const HlRun& r = hl->runs[first + i];
@@ -1814,11 +1820,16 @@ static int SynHlStyles(void* data, Selection range,
         // The resolver first — upstream looks the capture name up in the
         // HighlightTheme — and the scanner's own palette where it has no
         // answer or there is none.
-        Rgba c = SyntaxTokColor(r.tok, hl->mode, hl->foreground);
-        TextSpan resolved = {};
-        if (resolver && resolver->Style(SynHlTokName(r.tok), &resolved)) {
-            c = resolved.color;
+        int capture = (int)r.tok;
+        if (!resolvedColors[capture]) {
+            TextSpan style = {};
+            colors[capture] =
+                resolver && resolver->Style(SynHlTokName(r.tok), &style)
+                    ? style.color
+                    : SyntaxTokColor(r.tok, hl->mode, hl->foreground);
+            resolvedColors[capture] = true;
         }
+        Rgba c = colors[capture];
         // Two kinds the palette gives one colour still merge.
         if (n > 0 && spans[n - 1].hi == spanLo &&
             RgbaEq(spans[n - 1].color, c)) {
