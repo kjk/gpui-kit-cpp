@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5a819e2828934019361b4cddf2cd2860681fe587` (2026-11-27,
-dialog: Focus the first control when a dialog opens (#4180)).
-Focus the first eligible control after the dialog is drawn. Preserve explicit focus and the container fallback, and leave room for the visible focus ring.
+Processed through `93d9530963c4e252a340838b9570ba8e90ee76ed` (2026-11-27,
+highlighter: Parse injections past the budget when styles reaches them (#4189)).
+Use the existing language scanners for supported Markdown fences and check the tail of a 704-fence edit. Tree-sitter injection budgets are outside the lexical adapter.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

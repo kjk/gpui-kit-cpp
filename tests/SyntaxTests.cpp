@@ -248,10 +248,11 @@ static void TestSyntaxMarkdown() {
     utassert(TokAt(md, src, "> a quote") == SyntaxTok::Comment);
     utassert(TokAt(md, src, "<img src=") == SyntaxTok::Tag);
     utassert(TokAt(md, src, "tag.") == SyntaxTok::Text);
-    // The fence is `@text.literal` on the block, including the delimiters
-    // and the verbatim body — `[1]` included, not scanned as rust.
+    // The delimiters and the gaps between captures keep the block colour.
     utassert(TokAt(md, src, "```rust") == SyntaxTok::Literal);
-    utassert(TokAt(md, src, "let x = [1];") == SyntaxTok::Literal);
+    utassert(TokAt(md, src, "let x = [1];") == SyntaxTok::Keyword);
+    utassert(TokAt(md, src, "[1];") == SyntaxTok::Literal);
+    utassert(TokAt(md, src, "1];") == SyntaxTok::Number);
     utassert(TokAt(md, src, "After the fence.") == SyntaxTok::Text);
     utassert(Partitions(md, src));
 
@@ -260,6 +261,29 @@ static void TestSyntaxMarkdown() {
     utassert(TokAt(md, plain, "(just parens)") == SyntaxTok::Text);
     utassert(TokAt(md, plain, "[an unclosed") == SyntaxTok::Text);
     utassert(Partitions(md, plain));
+
+    const char* fences =
+        "~~~~ rust\r\n"
+        "/* a multiline comment\n"
+        "~~~\n"
+        "*/ fn after_comment() {}\n"
+        "/* left open\n"
+        "~~~~\r\n"
+        "# After a code fence\n"
+        "```unrecognized\n"
+        "fn raw_example() {}\n"
+        "```\n"
+        "~~~python\n"
+        "def python_example():\n"
+        "    pass\n"
+        "~~~\n";
+    utassert(TokAt(md, fences, "~~~\n") == SyntaxTok::Comment);
+    utassert(TokAt(md, fences, "fn after_comment") == SyntaxTok::Keyword);
+    utassert(TokAt(md, fences, "~~~~\r\n") == SyntaxTok::Literal);
+    utassert(TokAt(md, fences, "# After a code fence") == SyntaxTok::Title);
+    utassert(TokAt(md, fences, "fn raw_example") == SyntaxTok::Literal);
+    utassert(TokAt(md, fences, "def python_example") == SyntaxTok::Keyword);
+    utassert(Partitions(md, fences));
 }
 
 static void TestSyntaxColors() {
@@ -321,6 +345,74 @@ struct FoldLineView {
             ->IntoEl();
     }
 };
+
+// highlighter/highlighter.rs
+// test_markdown_deferred_fences_highlight_when_styled. The scanner has no
+// injection layers. Check the visible tail style and the shifted run after an
+// edit, with the same 704 fences as the Rust test.
+static void TheLastMarkdownFenceHighlightsAfterAnEdit() {
+    constexpr int kFenceCount = 704;
+    StrBuilder markdown;
+    int tailStart = 0;
+    for (int i = 0; i < kFenceCount; i++) {
+        markdown.Append(StrL("```rust\n"));
+        tailStart = len(markdown);
+        markdown.Append(fmt("fn function_%d() {}\n```\n", i));
+    }
+
+    App* app = TestAppNew();
+    component::Init(app);
+    ThemeSet(app, ThemeMode::Dark);
+    auto open = [app](Str text, Window** window) {
+        auto entity = EntityNew<FoldLineView>(app);
+        auto* view = entity.Get(app);
+        view->input.kind = InputKind::Editor;
+        view->language = StrL("markdown");
+        InputSetValue(&view->input, text);
+        Window* opened = TestWindowOpen(app, entity, 420, 300);
+        if (window) *window = opened;
+        return &view->input;
+    };
+    Window* win = nullptr;
+    InputState* edited = open(Str(markdown.els, len(markdown)), &win);
+    Arena* a = ArenaNew();
+    Rgba keyword = SyntaxTokColor(SyntaxTok::Keyword, ThemeMode::Dark, {});
+    auto hasKeyword = [keyword](const TextSpan* spans, int count, int start) {
+        for (int i = 0; i < count; i++) {
+            if (spans[i].lo <= start && spans[i].hi >= start + 2 &&
+                RgbaEq(spans[i].color, keyword)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    Selection tail = {tailStart, len(markdown)};
+    TextSpan* spans = nullptr;
+    int n = edited->highlighter.Styles(tail, nullptr, a, &spans);
+    utassert(hasKeyword(spans, n, tail.start));
+
+    InputSetSelectedRange(edited, app, win, 0, 0);
+    InputInsert(edited, app, win, StrL("\n"));
+    TestDraw(win);
+    Str afterEdit = InputValue(edited);
+    utassert(len(afterEdit) == len(markdown) + 1);
+    tail = {tailStart + 1, len(afterEdit)};
+    n = edited->highlighter.Styles(tail, nullptr, a, &spans);
+    utassert(hasKeyword(spans, n, tail.start));
+
+    InputState* fresh = open(afterEdit, nullptr);
+    TextSpan* expected = nullptr;
+    int count = fresh->highlighter.Styles(tail, nullptr, a, &expected);
+    utassert(n == count);
+    for (int i = 0; i < n && i < count; i++) {
+        utassert(spans[i].lo == expected[i].lo &&
+                 spans[i].hi == expected[i].hi &&
+                 RgbaEq(spans[i].color, expected[i].color));
+    }
+    ArenaDelete(a);
+    TestAppFree(app);
+}
 
 // highlighter/input_adapter.rs: statements ending with a closer, a suffix
 // of code, a trailing comment, the last byte, or an ordinary line break.
@@ -552,6 +644,7 @@ void TestSyntax() {
     TestSyntaxJson();
     TestSyntaxMarkup();
     TestSyntaxMarkdown();
+    TheLastMarkdownFenceHighlightsAfterAnEdit();
     TestSyntaxShellAndSql();
     TestSyntaxUnterminated();
     TestSyntaxUnknownLang();

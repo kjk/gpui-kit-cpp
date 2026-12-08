@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5a819e2828934019361b4cddf2cd2860681fe587",
+  sha: "93d9530963c4e252a340838b9570ba8e90ee76ed",
   date: "2026-11-27",
-  subject: "dialog: Focus the first control when a dialog opens (#4180)",
+  subject: "highlighter: Parse injections past the budget when styles reaches them (#4189)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

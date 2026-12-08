@@ -269,6 +269,8 @@ void SyntaxLexStart(SyntaxLexer* lx, SyntaxLang lang, Str src) {
     lx->inFence = false;
     lx->linkDest = false;
     lx->rustFunctionName = false;
+    lx->fenceLang = SyntaxLangNone;
+    lx->fenceBodyEnd = 0;
 }
 
 static void SyntaxEmit(SyntaxLexer* lx, int start, SyntaxTok tok) {
@@ -414,21 +416,27 @@ static void SyntaxScanTripleQuote(SyntaxLexer* lx, char quote) {
 // the marks inside a line: a code span, a link's text and its destination, an
 // HTML tag. What is left is prose, and prose is Text.
 //
-// What a scanner cannot carry and upstream's grammar does: the emphasis marks
-// are not coloured, because a decoration here is a colour and a wash where
-// `**bold**` is a weight; and a fence's body is not scanned as the language
-// its info string names, which would want a scanner inside a scanner.
+// Supported code languages are scanned directly inside the fence. Emphasis
+// still needs the grammar because its styling is more than a token colour.
 
-static bool MdIsFenceLine(Str line) {
-    int at = 0;
-    while (at < len(line) && (line.s[at] == ' ' || line.s[at] == '\t')) {
-        at++;
+static Str MdFenceMarker(Str line) {
+    int first = 0;
+    while (first < len(line) &&
+           (line.s[first] == ' ' || line.s[first] == '\t')) {
+        first++;
     }
-    if (at + 3 > len(line)) {
-        return false;
+    if (first == len(line)) {
+        return {};
     }
-    char c = line.s[at];
-    return (c == '`' || c == '~') && line.s[at + 1] == c && line.s[at + 2] == c;
+    char c = line.s[first];
+    if (c != '`' && c != '~') {
+        return {};
+    }
+    int end = first + 1;
+    while (end < len(line) && line.s[end] == c) {
+        end++;
+    }
+    return end - first >= 3 ? Str(line.s + first, end - first) : Str{};
 }
 
 // One past the end of the line `at` is on -- the newline included, so the
@@ -438,6 +446,21 @@ static int MdLineEnd(Str s, int at) {
         at++;
     }
     return at < len(s) ? at + 1 : at;
+}
+
+static int MdFenceBodyEnd(Str source, int start, Str opening) {
+    while (start < len(source)) {
+        int end = MdLineEnd(source, start);
+        Str marker = MdFenceMarker(Str(source.s + start, end - start));
+        if (len(marker) >= len(opening) && marker.s[0] == opening.s[0]) {
+            const char* tail = marker.s + len(marker);
+            if (len(StrTrim(Str(tail, (int)(source.s + end - tail)))) == 0) {
+                return start;
+            }
+        }
+        start = end;
+    }
+    return len(source);
 }
 
 // `- `, `* `, `+ `, `1. ` or `1) ` at the start of a line, with whatever
@@ -474,14 +497,21 @@ static bool SyntaxNextMarkdown(SyntaxLexer* lx) {
     bool bol = lx->at == 0 || s.s[lx->at - 1] == '\n';
     char c = s.s[lx->at];
 
-    // A fenced block is verbatim until the fence that closes it.
     if (lx->inFence) {
-        int end = MdLineEnd(s, lx->at);
-        Str line = Str(s.s + lx->at, end - lx->at);
-        lx->at = end;
-        if (MdIsFenceLine(line)) {
-            lx->inFence = false;
+        if (start < lx->fenceBodyEnd && lx->fenceLang != SyntaxLangNone) {
+            // Keep the scanner's state across lines and bound its input so
+            // an open quote or comment cannot swallow the closing fence.
+            const void* markdown = lx->def;
+            lx->def = &kLangs[lx->fenceLang];
+            lx->src = Str(s.s, lx->fenceBodyEnd);
+            SyntaxLexNext(lx);
+            lx->src = s;
+            lx->def = markdown;
+            if (lx->tok == SyntaxTok::Text) lx->tok = SyntaxTok::Literal;
+            return true;
         }
+        lx->inFence = start < lx->fenceBodyEnd;
+        lx->at = MdLineEnd(s, start);
         SyntaxEmit(lx, start, SyntaxTok::Literal);
         return true;
     }
@@ -508,8 +538,21 @@ static bool SyntaxNextMarkdown(SyntaxLexer* lx) {
     if (bol) {
         int end = MdLineEnd(s, lx->at);
         Str line = Str(s.s + lx->at, end - lx->at);
-        if (MdIsFenceLine(line)) {
+        Str marker = MdFenceMarker(line);
+        if (len(marker) > 0) {
+            const char* info = marker.s + len(marker);
+            SyntaxLang lang =
+                SyntaxLangFor(StrTrim(Str(info, (int)(s.s + end - info))));
+            // Markdown examples stay literal inside Markdown. Other
+            // supported languages can use the existing scanner state.
+            lx->fenceLang = lang != SyntaxLangNone && !kLangs[lang].markdown
+                                ? lang
+                                : SyntaxLangNone;
             lx->inFence = true;
+            lx->fenceBodyEnd = MdFenceBodyEnd(s, end, marker);
+            lx->inTag = false;
+            lx->tagName = false;
+            lx->rustFunctionName = false;
             lx->at = end;
             SyntaxEmit(lx, start, SyntaxTok::Literal);
             return true;

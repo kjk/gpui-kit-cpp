@@ -40,7 +40,8 @@ enum class SyntaxTok : uint8_t {
     Attribute,
     // Markdown: `@title` on a heading, `@text.literal` on a fenced block
     // and `@text.code.span` on an inline span. The scanner has no parse, so
-    // the heading is the whole ATX line and a fence's body is one run.
+    // the heading is the whole ATX line. A fence keeps the literal colour
+    // except where the scanner for its language supplies a token colour.
     Title,
     Literal,
 };
@@ -71,13 +72,15 @@ struct SyntaxLexer {
     bool inTag = false;
     // Markup only: the next name is the tag's own, not an attribute.
     bool tagName = false;
-    // Markdown only: inside a fenced block, where nothing is a mark until the
-    // fence that closes it; and "the run just closed a link's [text]", so the
-    // (destination) after it reads as one.
+    // Markdown only: inside a fenced block, or just after a link's [text],
+    // where the (destination) reads as one.
     bool inFence = false;
     bool linkDest = false;
     // Rust only: a declaration's name is the next token after fn and trivia.
     bool rustFunctionName = false;
+    // The guest scanner stops before the closing fence.
+    SyntaxLang fenceLang = SyntaxLangNone;
+    int fenceBodyEnd = 0;
 };
 
 void SyntaxLexStart(SyntaxLexer* lx, SyntaxLang lang, Str src);
