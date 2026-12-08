@@ -272,7 +272,8 @@ static void ADisabledCalendarItemMarksItsNodeDisabled() {
                 }
             }
             utassert(match && match->info.role == AccessibilityRole::Button);
-            utassert(match && match->info.disabled == disabled);
+            bool isDisabled = match && match->info.disabled != 0u;
+            utassert(isDisabled == disabled);
             bool canActivate =
                 match && (match->actions & AccessibilityActionDefault) != 0u;
             utassert(canActivate != disabled);
