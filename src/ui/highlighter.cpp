@@ -1497,7 +1497,14 @@ static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
                 sqlFrom = line;
             }
         }
+        // A multiline string or comment can keep folding in one token long
+        // after the token-boundary check. Count that work against the budget.
+        int nextByteCheck = deadline ? 4096 : INT_MAX;
         for (int i = 0; i < len(lx.text); i++) {
+            if (i == nextByteCheck) {
+                if (ClockMonotonicSecondsSinceStart() >= deadline) return false;
+                nextByteCheck += 4096;
+            }
             char c = lx.text.s[i];
             int offset = tokStart + i;
             if (sqlStart >= 0 && lx.tok != SyntaxTok::Comment &&
@@ -1574,6 +1581,7 @@ static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
         run.tok = lx.tok;
         VecAppend(*runs, run);
     }
+    if (deadline && ClockMonotonicSecondsSinceStart() >= deadline) return false;
     AppendSqlSelectFolds(folds, sqlStart, sqlFrom, lastSqlLine, false);
     if (python) {
         pythonScanner.FinishLine();

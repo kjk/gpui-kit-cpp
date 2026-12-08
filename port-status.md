@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `abde121b3d89fda3cd533971de4e3f90da3f1a79` (2026-12-08,
-shell: Avoid full-table callback scans, full-map storage copies and deep view checkpoints (#4421)).
-Shell indexes callbacks by owner, keeps compact storage costs proportional to the changed entry, and checkpoints nested views without walking deep object graphs.
+Processed through `276edd5d4f317e4e40ca3dbfad2373d8cbd84a77` (2026-12-08,
+highlighter: Reuse unchanged injection layers and enforce the sync parse budget (#4431)).
+The dependency-free syntax scanner checks its synchronous budget while folding long highlighted tokens and preserves the latest parse across rapid edits.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
