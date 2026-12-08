@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "9aa0df21f33f9f7717cc538c7841f2fb8bea8f0b",
+  sha: "5a648e4f321a7dec9b7a27401b9a1d4f15efc4cd",
   date: "2026-12-08",
-  subject: "text: Add TextView::on_selection_change for settled selections (#4444)",
+  subject: "setting: Unfold the sidebar page that `set_selected_index` or `reveal_item` goes to (#4446)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

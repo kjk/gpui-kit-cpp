@@ -373,6 +373,7 @@ El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
                 s->seeded = true;
                 s->open = defaultOpen;
             }
+            if (openRequest) s->open = true;
             s->clickToOpen = clickToOpen;
             s->clickToToggle = clickToToggle;
             s->onClick = onClick;

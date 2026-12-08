@@ -401,6 +401,8 @@ struct SettingsState {
     // deferred_scroll_group_ix: the group a sidebar click asked the page to
     // bring to the top. -1 is None.
     int deferredScrollGroup = -1;
+    // The page the sidebar last showed as selected, or -1 before it draws.
+    int sidebarPage = -1;
     // page.rs's PageState, which Rust keys per page and drops once the page
     // stops rendering: the page and query its scroll offset belongs to, the
     // offset itself, and the group still to be scrolled to once the page has

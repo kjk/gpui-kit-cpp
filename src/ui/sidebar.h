@@ -140,6 +140,9 @@ struct SidebarMenuItem {
 
   private:
     Str stableId = {};
+    // Settings can open a submenu for the frame that selects its page.
+    bool openRequest = false;
+    friend struct Settings;
     friend struct SidebarMenu;
     El* IntoEl(Str id, SidebarNavigationBuild* navigation, int parent);
 };

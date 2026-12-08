@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9aa0df21f33f9f7717cc538c7841f2fb8bea8f0b` (2026-12-08,
-text: Add TextView::on_selection_change for settled selections (#4444)).
-TextView reports settled selections and clears with owned text and an available source range.
+Processed through `5a648e4f321a7dec9b7a27401b9a1d4f15efc4cd` (2026-12-08,
+setting: Unfold the sidebar page that `set_selected_index` or `reveal_item` goes to (#4446)).
+Selecting or revealing a Settings item also unfolds its sidebar page.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

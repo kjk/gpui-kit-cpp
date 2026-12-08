@@ -1714,6 +1714,12 @@ El* Settings::IntoEl() {
     int lastSection = -2;
     int selected = shown.pageIx;
     int selectedGroup = shown.groupIx;
+    bool unfold = false;
+    if (st) {
+        unfold = st->sidebarPage < 0 ? selectedGroup >= 0
+                                     : st->sidebarPage != selected;
+        st->sidebarPage = selected;
+    }
     for (SettingsSidebarPage entry : SidebarPages(query)) {
         if (entry.sectionIx != lastSection) {
             lastSection = entry.sectionIx;
@@ -1742,6 +1748,7 @@ El* Settings::IntoEl() {
                 ->Active(pageActive)
                 ->OnClick(
                     ListenTo(state, &SettingsState::OnPageClick, (int64_t)i));
+        item->openRequest = unfold && pageShown;
         if (p.icon != IconName::None) {
             item->Icon(p.icon);
         }
