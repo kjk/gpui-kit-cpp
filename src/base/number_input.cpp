@@ -50,20 +50,18 @@ static int FractionDigitsOf(double v) {
 // `value.trim().parse::<f64>().ok()`, which refuses trailing junk, so a
 // partial parse does not count.
 bool NumberParseValue(Str value, double* out) {
-    if (!value.s || len(value) <= 0) {
+    value = StrTrim(value);
+    if (!len(value)) {
         return false;
     }
-    TempStr buf = StrDupTemp(len(value) < 127 ? value : Str(value.s, 127));
+    int sign = *value.s == '+' || *value.s == '-' ? 1 : 0;
+    if (StrStartsWithI(Str(value.s + sign, len(value) - sign), "0x")) {
+        return false;
+    }
+    TempStr buf = StrDupTemp(value);
     char* end = nullptr;
     double v = strtod(buf.s, &end);
-    if (end == buf.s) {
-        return false;
-    }
-    while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n' ||
-           *end == '\f' || *end == '\v') {
-        end++;
-    }
-    if (*end != 0) {
+    if (end != buf.s + len(value)) {
         return false;
     }
     *out = v;
@@ -107,6 +105,35 @@ TempStr NumberStepValueTemp(Str value, StepAction action, double step,
     }
     TempStr format = fmt("%%.%df", digits);
     return fmt(format.s, next);
+}
+
+void InputSetNumberMin(InputState* state, bool hasBound, double bound,
+                       Ctx* cx) {
+    state->numberHasMin = hasBound;
+    state->numberMin = bound;
+    state->numberMinSet = true;
+    Notify(cx);
+}
+
+void InputSetNumberMax(InputState* state, bool hasBound, double bound,
+                       Ctx* cx) {
+    state->numberHasMax = hasBound;
+    state->numberMax = bound;
+    state->numberMaxSet = true;
+    Notify(cx);
+}
+
+bool NumberInputStepAtBound(const InputState* state, StepAction action) {
+    bool increment = action == StepAction::Increment;
+    if (!state || !(increment ? state->numberHasMax : state->numberHasMin)) {
+        return false;
+    }
+    double current = 0;
+    if (!NumberParseValue(InputUnmaskValue(GetTempArena(), state), &current)) {
+        return false;
+    }
+    return increment ? current >= state->numberMax
+                     : current <= state->numberMin;
 }
 
 bool NumberStepForKey(int key, StepAction* out) {
@@ -154,9 +181,12 @@ bool NumberInputApplyStep(const NumberStepTarget& target, App* app, Window* win,
         double current = 0;
         NumberParseValue(value, &current);
         double amount = target.step.Value(current, action, app);
-        TempStr next =
-            NumberStepValueTemp(value, action, amount, target.hasMin,
-                                target.min, target.hasMax, target.max);
+        bool hasMin = state->numberMinSet ? state->numberHasMin : target.hasMin;
+        bool hasMax = state->numberMaxSet ? state->numberHasMax : target.hasMax;
+        double min = state->numberMinSet ? state->numberMin : target.min;
+        double max = state->numberMaxSet ? state->numberMax : target.max;
+        TempStr next = NumberStepValueTemp(value, action, amount, hasMin, min,
+                                           hasMax, max);
         if (!next) {
             return false;
         }
@@ -239,6 +269,15 @@ static void FocusNumberInputEditor(void*, Ctx* cx, const MouseDownEvent* ev,
     WindowPreventDefault(cx);
 }
 
+static void DisableNumberStepButton(El* button) {
+    if (!button) return;
+    button->AriaDisabled();
+    button->buttonDisabled = true;
+    button->onClick = {};
+    button->listener = {};
+    button->clickAction = 0;
+}
+
 El* NumberInput::Compose(Ctx* cx, Str id, InputState* state, bool disabled,
                          El* decrement, El* input, El* increment,
                          bool controlsRight, El* children, bool stepper) {
@@ -261,6 +300,12 @@ El* NumberInput::Compose(Ctx* cx, Str id, InputState* state, bool disabled,
     }
     if (!stepper) {
         return root->Child(text->IntoEl());
+    }
+    if (disabled || NumberInputStepAtBound(state, StepAction::Decrement)) {
+        DisableNumberStepButton(decrement);
+    }
+    if (disabled || NumberInputStepAtBound(state, StepAction::Increment)) {
+        DisableNumberStepButton(increment);
     }
     if (controlsRight) {
         decrement->Flex1()->MinH(0);

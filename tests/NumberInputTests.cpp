@@ -72,6 +72,49 @@ static void AStepThatDoesNotMoveIsNoStep() {
                                   false, 0));
 }
 
+// crates/base/src/number_input.rs::tests::step_is_at_bound_when_it_cannot_move_the_value
+static void StepIsAtBoundWhenItCannotMoveTheValue() {
+    InputState state;
+    InputSetNumberMin(&state, true, 0, nullptr);
+    InputSetNumberMax(&state, true, 10, nullptr);
+    const struct {
+        const char* text;
+        bool atMin;
+        bool atMax;
+    } cases[] = {
+        {"10", false, true},
+        {"10.0", false, true},
+        {"1000", false, true},
+        {"0", true, false},
+        {"-5", true, false},
+        {"9.5", false, false},
+        {"0.1", false, false},
+        {"", false, false},
+        {"-", false, false},
+        {"10x", false, false},
+        {"0x10", false, false},
+        {"\xC2\xA0"
+         "10"
+         "\xC2\xA0",
+         false, true},
+        {"  10  ", false, true},
+    };
+    for (const auto& test : cases) {
+        InputSetValue(&state, Str(test.text));
+        utassert(NumberInputStepAtBound(&state, StepAction::Decrement) ==
+                 test.atMin);
+        utassert(NumberInputStepAtBound(&state, StepAction::Increment) ==
+                 test.atMax);
+    }
+    InputSetNumberMax(&state, true, 1000, nullptr);
+    InputSetMaskPattern(&state, MaskPatternNumber(','));
+    InputSetValue(&state, StrL("1000"));
+    utassert(StrEqI(InputValue(&state), "1,000"));
+    utassert(NumberInputStepAtBound(&state, StepAction::Increment));
+    InputSetNumberMax(&state, false, 0, nullptr);
+    utassert(!NumberInputStepAtBound(&state, StepAction::Increment));
+}
+
 static double BoundaryStep(double current, StepAction action, App*,
                            int64_t scale) {
     double fineStep = (double)scale / 100.0;
@@ -138,6 +181,11 @@ static void ApplyStepValidatesAndFallsBackToTheStepEvent() {
     utassert(sink.Get(&app)->count == 1);
     utassert(state.maskPattern.kind == MaskKind::Number);
     utassert(!state.maskPatternSet);
+
+    InputSetNumberMax(&state, true, 2, nullptr);
+    utassert(!NumberInputApplyStep(target, &app, nullptr, StepAction::Increment,
+                                   onStep));
+    utassert(StrEqI(InputValue(&state), "2"));
 
     state.disabled = true;
     target.hasMin = false;
@@ -281,18 +329,40 @@ struct NumberInputStepperProbe {
     bool hasDecrement = false;
     bool hasIncrement = false;
     Bounds incrementBounds = {};
+    bool bounded = false;
+    bool disabled = false;
+    bool customIncrement = false;
+    int increments = 0;
+    int notifications = 0;
+    Rgba incrementForeground = {};
+
+    static void OnIncrement(NumberInputStepperProbe* self, Ctx*,
+                            const ClickEvent*) {
+        self->increments++;
+    }
+
+    static void OnNotify(NumberInputStepperProbe* self, Ctx*, const EntityId*) {
+        self->notifications++;
+    }
 
     static El* Render(NumberInputStepperProbe* self, Ctx* cx) {
         auto* input = component::NumberInput::New(cx, &self->input);
         if (!self->showStepper) {
             input->Stepper(false);
         }
-        El* el = input->IntoEl();
+        if (self->bounded) {
+            input->Min(0)->Max(10);
+        }
+        if (self->customIncrement) {
+            input->OnInc(Listen(cx, &OnIncrement));
+        }
+        El* el = input->Disabled(self->disabled)->IntoEl();
         self->hasDecrement = FindNamed(el, "decrement") != nullptr;
         El* increment = FindNamed(el, "increment");
         self->hasIncrement = increment != nullptr;
         if (increment) {
             increment->BoundsOut(&self->incrementBounds);
+            self->incrementForeground = increment->first->style.color;
         }
         return el;
     }
@@ -316,6 +386,104 @@ static void HiddenStepperKeepsKeyboardStepping() {
     utassert(StrEqI(InputValue(&probe->input), "4"));
     TestSimulateKeystrokes(win, "down");
     utassert(StrEqI(InputValue(&probe->input), "3"));
+    TestAppFree(app);
+}
+
+static const AccessibilityNode* FindNumberStepButton(Window* win, Str name) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::Button &&
+            StrEq(node.info.PlatformName(), name)) {
+            return &node;
+        }
+    }
+    return nullptr;
+}
+
+static void CheckNumberStepButton(Window* win, Str name, bool disabled) {
+    const AccessibilityNode* button = FindNumberStepButton(win, name);
+    utassert(button);
+    if (!button) return;
+    utassert((button->info.disabled != 0) == disabled);
+    utassert(((button->actions & AccessibilityActionDefault) == 0) == disabled);
+}
+
+static void ClickNumberStepButton(Window* win, Str name) {
+    const AccessibilityNode* button = FindNumberStepButton(win, name);
+    utassert(button);
+    if (!button) return;
+    TestSimulateClick(win,
+                      {button->bounds.CenterX(), button->bounds.CenterY()});
+    TestDraw(win);
+}
+
+// crates/component/src/input/number_input.rs::interaction_tests::step_buttons_disable_at_bounds
+static void StepButtonsDisableAtBounds() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<NumberInputStepperProbe>(app);
+    auto* probe = view.Get(app);
+    probe->bounded = true;
+    InputSetValue(&probe->input, StrL("10"));
+    Window* win = TestWindowOpen(app, view);
+    Str inc = component::Tr("Input.Increment");
+    Str dec = component::Tr("Input.Decrement");
+    const auto& theme = ThemeNow(app);
+
+    CheckNumberStepButton(win, inc, true);
+    CheckNumberStepButton(win, dec, false);
+    utassert(
+        RgbaEq(probe->incrementForeground, RgbaOpacity(theme.mutedFg, 0.5f)));
+    ClickNumberStepButton(win, inc);
+    utassert(StrEqI(InputValue(&probe->input), "10"));
+
+    ClickNumberStepButton(win, dec);
+    utassert(StrEqI(InputValue(&probe->input), "9"));
+    CheckNumberStepButton(win, inc, false);
+    CheckNumberStepButton(win, dec, false);
+    utassert(RgbaEq(probe->incrementForeground, theme.secondaryFg));
+
+    InputSetValue(&probe->input, StrL("0"));
+    TestDraw(win);
+    CheckNumberStepButton(win, dec, true);
+    CheckNumberStepButton(win, inc, false);
+
+    ObserveTo(app, view, view, &NumberInputStepperProbe::OnNotify);
+    Ctx cx = {app, win, win->frameArena, view.id};
+    InputSetNumberMin(&probe->input, true, -5, &cx);
+    InputSetNumberMax(&probe->input, true, 0, &cx);
+    utassert(probe->notifications == 2 && win->dirty);
+    TestDraw(win);
+    CheckNumberStepButton(win, dec, false);
+    CheckNumberStepButton(win, inc, true);
+
+    InputFocus(&probe->input, app, win);
+    TestSimulateKeystrokes(win, "down down down down down");
+    TestDraw(win);
+    utassert(StrEqI(InputValue(&probe->input), "-5"));
+    CheckNumberStepButton(win, dec, true);
+    CheckNumberStepButton(win, inc, false);
+
+    probe->customIncrement = true;
+    InputSetValue(&probe->input, StrL("0"));
+    TestDraw(win);
+    CheckNumberStepButton(win, inc, true);
+    const AccessibilityNode* button = FindNumberStepButton(win, inc);
+    utassert(button && !WindowAccessibilityPerform(
+                           win, button->id, AccessibilityAction::Default));
+    ClickNumberStepButton(win, inc);
+    utassert(probe->increments == 0);
+    InputSetNumberMax(&probe->input, false, 0, &cx);
+    TestDraw(win);
+    CheckNumberStepButton(win, inc, false);
+    ClickNumberStepButton(win, inc);
+    utassert(probe->increments == 1);
+
+    // A wholly disabled field already fades the entire frame.
+    probe->disabled = true;
+    TestDraw(win);
+    CheckNumberStepButton(win, inc, true);
+    CheckNumberStepButton(win, dec, true);
+    utassert(RgbaEq(probe->incrementForeground, theme.secondaryFg));
     TestAppFree(app);
 }
 
@@ -358,9 +526,11 @@ void TestNumberInput() {
     TextThatIsNotANumberStepsFromZero();
     TheRangeClampsAndWidens();
     AStepThatDoesNotMoveIsNoStep();
+    StepIsAtBoundWhenItCannotMoveTheValue();
     FixedAndValueDependentStrategiesMatchRustsEnum();
     ApplyStepValidatesAndFallsBackToTheStepEvent();
     ThemedDefaultUsesOneSharedSemanticStep();
     HiddenStepperKeepsKeyboardStepping();
     StepButtonKeepsTheEditorFocused();
+    StepButtonsDisableAtBounds();
 }

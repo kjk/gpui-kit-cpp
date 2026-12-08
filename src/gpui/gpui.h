@@ -5839,11 +5839,13 @@ struct InputState {
     InputHit contextMenuHit = {};
     bool hasContextMenuHit = false;
     bool loading = false;
-    // NumberInput's current directional bounds. The themed facade refreshes
-    // these every frame; blur uses them to clamp a completed numeric value
-    // while leaving intermediate typing untouched.
+    // NumberInput's current directional bounds. Builder bounds are refreshed
+    // each frame unless the state has been updated explicitly. Blur uses the
+    // same bounds to clamp a completed numeric value.
     bool numberHasMin = false;
     bool numberHasMax = false;
+    bool numberMinSet = false;
+    bool numberMaxSet = false;
     double numberMin = 0;
     double numberMax = 0;
     // A masked field draws one bullet per character. InputMode only.

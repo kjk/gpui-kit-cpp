@@ -64,6 +64,13 @@ TempStr NumberStepValueTemp(Str value, StepAction action, double step,
 // themed wrapper can project its numeric accessibility value.
 bool NumberParseValue(Str value, double* out);
 
+// InputState::set_min and set_max retain the new bounds across renders.
+// Pass hasBound=false to remove the bound, and the input owner's context
+// to notify it of the change.
+void InputSetNumberMin(InputState* state, bool hasBound, double bound, Ctx* cx);
+void InputSetNumberMax(InputState* state, bool hasBound, double bound, Ctx* cx);
+bool NumberInputStepAtBound(const InputState* state, StepAction action);
+
 // The key table: crates/base/src/number_input.rs binds up to Increment and
 // down to Decrement in the "NumberInput" context. Answers false for anything
 // else, which is a key the field itself should keep.

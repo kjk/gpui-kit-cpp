@@ -16,13 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7fa360ad951364126c9d76b4842e2765b054c19f` (2026-11-30,
-chore: Bump v0.12.0 (#4238)).
-GPUI Kit 0.12.0 advances the GPUI reference to 0.3.15. The C++ changes cover
-stepped and capped animation, compressed SVG, retained layout at a new DPI,
-and the hit-test regression for deferred content masks. The dependency
-candidates passed Windows release tests and the combined source passed the
-388-object non-amalgamated build.
+Processed through `ec4ad80686cddc12289a615259beff4260cf2da8` (2026-11-30,
+number_input: disable step buttons at the min/max bounds (#4237)).
+NumberInput disables each step button at its directional bound and refreshes it when programmatic limits change. The shared parser consumes the complete trimmed decimal value and uses the existing C runtime converter. Windows release passed 587,500 checks, release Story built and NumberInput story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

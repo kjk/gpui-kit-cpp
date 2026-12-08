@@ -1847,18 +1847,17 @@ El* NumberInput::IntoEl() {
     // border: the editor inside wears no appearance of its own, so the frame
     // is the only thing that can say the editor has the keyboard.
     bool focused = state && state->focused && !disabled;
-    if (state) {
-        // InputState owns the range semantics: stepping and accessibility use
-        // this frame's policy, while blur can clamp after the element tree is
-        // no longer being consulted.
-        state->numberHasMin = hasMin;
-        state->numberMin = min;
-        state->numberHasMax = hasMax;
-        state->numberMax = max;
-    }
     Str base = id.s ? id : StrL("number");
     NumberStepTarget target = {};
     static_cast<NumberRange&>(target) = *this;
+    if (state && !state->numberMinSet) {
+        state->numberHasMin = hasMin;
+        state->numberMin = min;
+    }
+    if (state && !state->numberMaxSet) {
+        state->numberHasMax = hasMax;
+        state->numberMax = max;
+    }
     target.state = state;
     target.step = numberStep;
     target.hasStep = hasNumberStep;
@@ -1886,6 +1885,8 @@ El* NumberInput::IntoEl() {
     }
     El* dec = nullptr;
     El* inc = nullptr;
+    El* minus = nullptr;
+    El* plus = nullptr;
     if (showStepper) {
         // The step buttons are transparent until hovered, and fill the frame.
         // `rounded_tl`/`rounded_bl` on the one and `rounded_tr`/`rounded_br` on
@@ -1896,12 +1897,12 @@ El* NumberInput::IntoEl() {
         if (stepR < 0) {
             stepR = 0;
         }
-        Rgba stepFg =
-            disabled ? RgbaOpacity(th.secondaryFg, 0.5f) : th.secondaryFg;
         // Both are gpui_base::Buttons that decline focus: pressing one must
         // leave the editor focused, or the frame's ring flickers on every
         // click. That is what number_input.rs pins with
         // `pressing_a_step_button_never_takes_focus_off_the_editor`.
+        minus = IconEl(a, IconName::Minus, font);
+        plus = IconEl(a, IconName::Plus, font);
         dec = gpui::Button::New(cx, StrL("decrement"), disabled, onDec, false)
                   ->AriaLabel(Tr("Input.Decrement"))
                   ->W(btn)
@@ -1909,7 +1910,7 @@ El* NumberInput::IntoEl() {
                   ->Corners(stepR, 0, 0, stepR)
                   ->ItemsCenter()
                   ->JustifyCenter()
-                  ->Child(IconEl(a, IconName::Minus, font)->Fg(stepFg));
+                  ->Child(minus);
         inc = gpui::Button::New(cx, StrL("increment"), disabled, onInc, false)
                   ->AriaLabel(Tr("Input.Increment"))
                   ->W(btn)
@@ -1917,7 +1918,7 @@ El* NumberInput::IntoEl() {
                   ->Corners(0, stepR, stepR, 0)
                   ->ItemsCenter()
                   ->JustifyCenter()
-                  ->Child(IconEl(a, IconName::Plus, font)->Fg(stepFg));
+                  ->Child(plus);
         if (!disabled && !onDec.IsValid()) {
             dec->OnClick(decDirect);
         }
@@ -1925,8 +1926,10 @@ El* NumberInput::IntoEl() {
             inc->OnClick(incDirect);
         }
         if (!disabled) {
-            dec->HoverBg(RgbaOpacity(th.inputBorder, 0.4f));
-            inc->HoverBg(RgbaOpacity(th.inputBorder, 0.4f));
+            Background hover = RgbaOpacity(th.inputBorder, 0.4f);
+            Background pressed = RgbaOpacity(th.inputBorder, 0.6f);
+            dec->HoverBg(hover)->ActiveBg(pressed);
+            inc->HoverBg(hover)->ActiveBg(pressed);
         }
     }
     // The editor sits between them, centered and without its own frame.
@@ -1946,6 +1949,13 @@ El* NumberInput::IntoEl() {
         gpui::NumberInput::Compose(cx, base, state, disabled, dec,
                                    Div(a)->H(kFill)->Child(editor->IntoEl()),
                                    inc, false, nullptr, showStepper);
+    if (showStepper) {
+        Rgba boundFg = RgbaOpacity(th.mutedFg, 0.5f);
+        minus->Fg(!disabled && gpui::Button::IsDisabled(dec) ? boundFg
+                                                             : th.secondaryFg);
+        plus->Fg(!disabled && gpui::Button::IsDisabled(inc) ? boundFg
+                                                            : th.secondaryFg);
+    }
     // Base NumberInput::accessibility_label, on the spin button. The
     // element Compose returns is that button.
     if (accessibilityLabel.s) {

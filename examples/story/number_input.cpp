@@ -4,6 +4,7 @@ enum {
     NumDefault = 0,
     NumDisabled,
     NumSuffix,
+    NumRange,
     NumFormat,
     NumCustom,
     NumCount
@@ -27,8 +28,9 @@ static void StepSlot(NumberInputStory* self, Ctx* cx, int slot,
     // gpui_base::step_value works on the text, so "1.50" steps to "2.50" and
     // the field keeps the precision the reader is looking at. It answers no
     // when the step would not move the value.
-    TempStr next = NumberStepValueTemp(Str(InputCStr(f)), action, step, false,
-                                       0, false, 0);
+    TempStr next = NumberStepValueTemp(
+        InputUnmaskValue(GetTempArena(), f), action, step, f->numberHasMin,
+        f->numberMin, f->numberHasMax, f->numberMax);
     if (!next) {
         return;
     }
@@ -84,6 +86,7 @@ El* NumberInputStory::Render(NumberInputStory* self, Ctx* cx) {
             {NumDefault, "1", "Normal Integer"},
             {NumDisabled, "100", "Disabled"},
             {NumSuffix, "", "Unsized Integer"},
+            {NumRange, "10", "Range"},
             {NumFormat, "1234.56", "Mask pattern"},
             {NumCustom, "0.9", "Styling"},
         };
@@ -141,6 +144,18 @@ El* NumberInputStory::Render(NumberInputStory* self, Ctx* cx) {
                              ->OnFocus(ListenerArg(focus, NumSuffix))
                              ->IntoEl());
     page->Child(suf);
+
+    El* range = StorySection(
+        cx, "Range", "Step buttons disable at the minimum and maximum.");
+    StorySectionBody(range)->W(512)->ItemsCenter();
+    StorySectionAdd(range, component::NumberInput::New(cx, StrL("num-range"),
+                                                       &self->fields[NumRange])
+                               ->W(260)
+                               ->Min(0)
+                               ->Max(10)
+                               ->OnFocus(ListenerArg(focus, NumRange))
+                               ->IntoEl());
+    page->Child(range);
 
     El* fmtSec = StorySection(cx, "Number format",
                               "Grouping, decimals, range, and step.");
