@@ -12,6 +12,14 @@ const Str kDockResizeDrag = StrL("dock-resize");
 
 static uint64_t gNextDockDragSession = 1;
 static uint64_t gNextDockPanelId = 1;
+static uint64_t gNextDockNodeId = 1;
+static constexpr int kDockItemDragIndex = -1;
+
+El* DockBindItemDrag(El* source, AnyDrag* item) {
+    // Both Dock payload variants visit the same targets, so they share a
+    // route. Panel drags use a nonnegative slot with the source DockState.
+    return source->OnDrag(kDockPanelDrag, kDockItemDragIndex, item);
+}
 
 DockDrop DockDropAt(Bounds b, float x, float y) {
     if (x < b.x + b.w * 0.35f) {
@@ -171,8 +179,7 @@ float DockSizing::Clamp(float value) const {
     return std::min(std::max(value, kDockPanelMinSize), maxSize);
 }
 
-static void DockEmit(DockState* s, Ctx* cx) {
-    DockEvent ev = {DockEventKind::LayoutChanged};
+static void DockEmit(DockState* s, Ctx* cx, const DockEvent& ev = {}) {
     if (s->onEvent.IsValid()) {
         ListenerCall(cx->app, cx->win, s->onEvent, &ev);
     }
@@ -219,6 +226,7 @@ int DockAddPanelDef(DockState* s, DockPanelDef def) {
 // dropped: the pool owns them, and a node coming back into use starts with
 // nothing in it.
 static int DockNewNode(DockState* s) {
+    NodeId id = NodeId::FromU64(gNextDockNodeId++);
     for (int i = 0; i < len(s->nodes); i++) {
         if (!s->nodes[i].used) {
             DockNode& n = s->nodes[i];
@@ -236,12 +244,15 @@ static int DockNewNode(DockState* s) {
             n.tabStripBounds = {};
             n.activeTabBounds = {};
             n.activeTabBoundsIx = -1;
+            n.id = id;
             n.used = true;
             return i;
         }
     }
     VecAppend(s->nodes, DockNode{});
-    s->nodes[len(s->nodes) - 1].used = true;
+    DockNode& added = s->nodes[len(s->nodes) - 1];
+    added.id = id;
+    added.used = true;
     return len(s->nodes) - 1;
 }
 
@@ -1223,6 +1234,14 @@ bool DockNodeDroppable(const DockState* s, int node) {
     return !DockNodeLocked(s, node);
 }
 
+int DockGroupIndex(const DockState* s, NodeId id) {
+    for (int i = 0; i < len(s->nodes); i++) {
+        const DockNode& n = s->nodes[i];
+        if (n.used && !n.split && n.id == id) return i;
+    }
+    return -1;
+}
+
 int DockLeftTopTabs(const DockState* s, int node) {
     if (node < 0 || node >= len(s->nodes) || !s->nodes[node].used) {
         return -1;
@@ -1499,11 +1518,36 @@ void DockState::OnTabDragEnd(DockState* self, Ctx* cx, const MouseUpEvent*) {
 // here, and moving by its index would move one of ours instead. A drag names
 // the state it came from as its data.
 static bool DockOwnsDrag(const DockState* self, const DragPayload& drag) {
-    return base::StrEq(drag.kind, kDockPanelDrag) && drag.data == self;
+    return base::StrEq(drag.kind, kDockPanelDrag) && drag.ix >= 0 &&
+           drag.data == self;
+}
+
+static bool DockEmitItemDrop(DockState* self, Ctx* cx, const DropEvent* ev,
+                             int node, bool inBody = false) {
+    const DragPayload& drag = ev->drag;
+    if (!base::StrEq(drag.kind, kDockPanelDrag) ||
+        drag.ix != kDockItemDragIndex) {
+        return false;
+    }
+    if (!drag.data || !DockNodeDroppable(self, node)) return true;
+
+    DockDropEnd(self);
+    DockEvent event;
+    event.kind = DockEventKind::DragDrop;
+    event.item = *static_cast<const AnyDrag*>(drag.data);
+    event.target.kind = DropTarget::Group;
+    event.target.node = self->nodes[node].id;
+    if (inBody) {
+        event.target.hasPlacement =
+            split_placement_at(ev->el, {ev->x, ev->y}, &event.target.placement);
+    }
+    DockEmit(self, cx, event);
+    return true;
 }
 
 void DockState::OnDropPanel(DockState* self, Ctx* cx, const DropEvent* ev,
                             int64_t node) {
+    if (DockEmitItemDrop(self, cx, ev, (int)node, true)) return;
     if (!DockOwnsDrag(self, ev->drag)) {
         return;
     }
@@ -1514,6 +1558,7 @@ void DockState::OnDropPanel(DockState* self, Ctx* cx, const DropEvent* ev,
 
 void DockState::OnDropTab(DockState* self, Ctx* cx, const DropEvent* ev,
                           int64_t nodeAndIx) {
+    if (DockEmitItemDrop(self, cx, ev, DockUnpackNode(nodeAndIx))) return;
     if (!DockOwnsDrag(self, ev->drag)) {
         return;
     }
@@ -1526,6 +1571,7 @@ void DockState::OnDropTab(DockState* self, Ctx* cx, const DropEvent* ev,
 
 void DockState::OnDropTitle(DockState* self, Ctx* cx, const DropEvent* ev,
                             int64_t node) {
+    if (DockEmitItemDrop(self, cx, ev, (int)node)) return;
     if (!DockOwnsDrag(self, ev->drag)) {
         return;
     }
@@ -1535,6 +1581,7 @@ void DockState::OnDropTitle(DockState* self, Ctx* cx, const DropEvent* ev,
 
 void DockState::OnDropTabBar(DockState* self, Ctx* cx, const DropEvent* ev,
                              int64_t node) {
+    if (DockEmitItemDrop(self, cx, ev, (int)node)) return;
     if (!DockOwnsDrag(self, ev->drag)) {
         return;
     }

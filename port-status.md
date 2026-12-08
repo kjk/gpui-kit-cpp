@@ -466,10 +466,10 @@ The current update target is
   `EventEmitter<DockToggleEvent>` on the component `DockArea`, and only
   `DockSkin`'s controls raise it. The entity here is `DockState`
   (`src/base/dock.h`), so the event is `onUserToggle`, beside `onEvent`.
-- **Dock drop targets currently handle panel drags.** The `AnyDrag` payload
-  and `DropTargetValue` are available in `src/base/dock.h`. Host-owned
-  drops need a Dock event bridge and support for accepting multiple drag
-  kinds in the same hit region (`src/base/dock_area.cpp`).
+- **Dock host drag payloads are borrowed.** `DockBindItemDrag` uses the
+  caller-owned `AnyDrag` until release. `DockEvent::DragDrop` reports the
+  stable group ID and its placement. Host drags share the tab strip and title
+  highlights. The animated content placeholder follows panel drags.
   A click on a collapsed side's tab opens that side and reports it; Rust
   only opens the bottom strip.
 

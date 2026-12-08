@@ -166,7 +166,8 @@ static bool LoadLayout(DockApp* self, Ctx* cx) {
     return true;
 }
 
-static void OnDockEvent(DockApp* self, Ctx* cx, const DockEvent*) {
+static void OnDockEvent(DockApp* self, Ctx* cx, const DockEvent* event) {
+    if (event->kind != DockEventKind::LayoutChanged) return;
     // DockEvent::LayoutChanged. Rust waits ten seconds and writes if the
     // layout is not the one it last wrote; the write here is small enough to
     // do on the spot, and the comparison is the same.

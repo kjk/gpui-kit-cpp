@@ -1371,6 +1371,80 @@ static void ATabDroppedOnAOnePanelTitleRowJoinsThatGroup() {
     TestAppFree(app);
 }
 
+struct HostDockDragView {
+    Entity<DockState> dock;
+    int payload = 7;
+    AnyDrag item;
+    DockEvent lastDrop;
+    int drops = 0;
+    int layoutChanges = 0;
+
+    static El* Render(HostDockDragView* self, Ctx* cx) {
+        El* area = component::DockArea::New(cx, StrL("area"), self->dock)
+                       ->IntoEl();
+        El* source = Div(cx->a)->Absolute()->Left(20)->Top(100)->W(100)->H(60);
+        DockBindItemDrag(source->PathClick(StrL("item")), &self->item);
+        return Div(cx->a)->SizeFull()->Child(area)->Child(source);
+    }
+
+    static void OnDockEvent(HostDockDragView* self, Ctx*, const DockEvent* ev) {
+        if (ev->kind == DockEventKind::DragDrop) {
+            self->drops++;
+            self->lastDrop = *ev;
+        } else {
+            self->layoutChanges++;
+        }
+    }
+};
+
+// The same title target accepts TabGroupContext::drop_item with no split.
+static void HostDragReportsTheTitleGroup() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<HostDockDragView>(app);
+    HostDockDragView* view = entity.Get(app);
+    view->item = {&view->payload, 59};
+    view->dock = EntityNewState<DockState>(app);
+    DockState* dock = view->dock.Get(app);
+    dock->onEvent = ListenTo(entity, &HostDockDragView::OnDockEvent);
+    DockPanelDef panel;
+    panel.title = StrL("Left");
+    int left = DockAddPanelDef(dock, panel);
+    panel.title = StrL("Right");
+    int right = DockAddPanelDef(dock, panel);
+    int leftGroup = DockNewTabs(dock);
+    int rightGroup = DockNewTabs(dock);
+    DockTabsAdd(dock, leftGroup, left);
+    DockTabsAdd(dock, rightGroup, right);
+    dock->center = DockNewSplit(dock, Axis::Horizontal);
+    DockSplitAdd(dock, dock->center, leftGroup, 400);
+    DockSplitAdd(dock, dock->center, rightGroup, 400);
+
+    Window* win = TestWindowOpen(app, entity, 800, 600, 1);
+    TestDraw(win);
+    Point to = {460, 15};
+    const HitRect* row = HitTestDrop(&win->paint, to.x, to.y, kDockPanelDrag);
+    utassert(row && row->id != 0);
+    int titleId = row->id;
+    TestSimulateMouseDown(win, {40, 120});
+    TestSimulateMouseMove(win, {65, 120}, true);
+    TestSimulateMouseMove(win, to, true);
+    utassert(win->dragOverId == titleId);
+    TestSimulateMouseUp(win, to);
+    TestRunUntilParked(app);
+
+    utassert(view->drops == 1 && view->layoutChanges == 0);
+    utassert(view->lastDrop.item.value == &view->payload);
+    utassert(view->lastDrop.item.type == 59);
+    const DropTargetValue& target = view->lastDrop.target;
+    utassert(target.kind == DropTarget::Group);
+    utassert(DockGroupIndex(dock, target.node) == rightGroup);
+    utassert(!target.hasPlacement);
+    utassert(DockNodeOfPanel(dock, left) == leftGroup);
+    utassert(DockNodeOfPanel(dock, right) == rightGroup);
+    TestAppFree(app);
+}
+
 // crates/component/src/dock/tab_panel.rs:
 // a_tab_dropped_on_the_empty_part_of_a_tab_strip_joins_that_group.
 static void ATabDroppedOnTheEmptyPartOfATabStripJoinsThatGroup() {
@@ -1785,6 +1859,7 @@ void TestDock() {
     DraggingTheBottomHandleBelowTheMinimumSnapsToTheNearerEnd();
     AClosedBottomDockTakesNoSpaceWithoutItsTabBar();
     ATabDroppedOnAOnePanelTitleRowJoinsThatGroup();
+    HostDragReportsTheTitleGroup();
     ATabDroppedOnTheEmptyPartOfATabStripJoinsThatGroup();
     DraggingTheLeftHandleResizesOnlyTheLeftDock();
     SelectingAPanelByIdentityDoesNotMoveIt();

@@ -127,6 +127,9 @@ struct AnyDrag {
     uint64_t type = 0;
 };
 
+// The host keeps the item and its value alive until the drag ends.
+El* DockBindItemDrag(El* source, AnyDrag* item);
+
 enum class DropTarget : uint8_t {
     Canvas,
     Group
@@ -319,6 +322,7 @@ bool DockArmTabReveal(DockState* s, Ctx* cx, int node, int panelIx);
 struct DockNode {
     DockNode() = default;
 
+    NodeId id = {};
     bool used = false;
     bool split = false;
     Axis axis = Axis::Horizontal;
@@ -402,11 +406,14 @@ struct DockSizing {
 
 enum class DockEventKind : uint8_t {
     // DockEvent::LayoutChanged.
-    LayoutChanged
+    LayoutChanged,
+    DragDrop
 };
 
 struct DockEvent {
     DockEventKind kind = DockEventKind::LayoutChanged;
+    AnyDrag item = {};
+    DropTargetValue target = {};
 };
 
 // A dock the user opened or closed with a skin control: the collapse button,
@@ -655,6 +662,8 @@ bool DockIsLastPanel(const DockState* s, int node);
 // draggable() / droppable(): what the two guards above come to.
 bool DockNodeDraggable(const DockState* s, int node);
 bool DockNodeDroppable(const DockState* s, int node);
+// Find the current slot for a reported group, or -1 after it has closed.
+int DockGroupIndex(const DockState* s, NodeId id);
 // StackPanel::left_top_tab_panel / right_top_tab_panel: which group carries
 // each of the three dock toggle buttons. The right one follows the split's
 // axis — the last child across, the first one down — and the bottom toggle
