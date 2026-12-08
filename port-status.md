@@ -243,6 +243,10 @@ The current update target is
   clipped to UTF-8 boundaries and remapped for expanded tabs before glyph
   painting. Explicit underline colors and backgrounds carry their own
   opacity (`src/base/input.cpp`).
+- **Input selection snapshots own their ranges.** `InputSelections` returns
+  a `Vec<InputSelection>` with the active range first and direction stored
+  separately. `InputSetSelections` uses the existing UTF-8 clipping and
+  cursor merge rules (`src/base/input.cpp`).
 - **Disabled selection controls retain path-based focus positions.** Their
   derived IDs resolve during layout, so C++ keeps their place in the focus
   order with Tab stops off. Explicit handles on disabled controls are kept
@@ -257,6 +261,9 @@ The current update target is
 - **The Data Table workflows view retains its quantity editor.** The
   `InputState` stays alive through blur, and commits still address the order
   by its stable ID (`examples/data_table_workflows.cpp`).
+- **Composable Table IDs come from the constructor.** The explicit
+  `component::Table::New` ID scopes its header, body and cell paths
+  (`src/ui/table.cpp`).
 - **Hex output uses stored color bytes.** `RgbaToHex` omits the alpha suffix
   when the stored byte is opaque. Floating channels round through
   `HslaToRgbaRounded`. Paint conversions through `HslaToRgba` retain their
@@ -267,6 +274,9 @@ The current update target is
 - **Link tooltips build frame-local elements.** Rust retains its tooltip
   view entity. C++ invokes the builder on each visible frame and passes it
   the owning view context and URL (`src/base/tooltip.cpp`).
+- **Context-menu tooltip dismissal uses the painted trigger path.** It
+  cancels the triggering hover request and retains sibling and programmatic
+  overlays (`src/base/tooltip.cpp`, `src/ui/menu.cpp`).
 - **Button action tooltips resolve shortcuts during the button's frame.**
   The overlay retains the formatted shortcut through its show delay. As with
   C++ `Kbd::ForAction`, an omitted context looks up unscoped bindings
