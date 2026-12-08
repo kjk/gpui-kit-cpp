@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `89ab5f4b0d9a3c8a4b57feca0d496d0f5b2b65dd` (2026-12-05,
-theme: Answer the default-font probes by resolving, not enumerating (#4354)).
-Theme startup probes individual desktop font families through DirectWrite, Core Text and Pango. It preserves configured names and tries the upstream ordered monospace alternatives.
+Processed through `93dccb98300b75520dc52293d0b91b1eaa3fbabe` (2026-12-05,
+menu: Add ContextMenu::occlude so the closing click can skip the UI below (#4266)).
+Context menus can occlude the surface beneath them while open, consuming the outside click that dismisses them. Context menus still pass that click through by default.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

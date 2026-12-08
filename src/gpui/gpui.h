@@ -2723,6 +2723,7 @@ struct ElLifecycle {
     bool auxiliaryRightClick = false;
     // Suppress default primary press handling when this is the live top hit.
     bool preventDefaultOnMouseDown = false;
+    bool deferOutsideParent = false;
 };
 
 using LinkTooltipFn = El* (*)(Ctx * cx, Str url, void* data);
@@ -3495,7 +3496,8 @@ struct El {
     El* DashArray(float on, float off);
     El* Absolute();
     El* Fixed();
-    El* Deferred();
+    // A window-wide popup can paint beyond an enclosing deferred overlay.
+    El* Deferred(bool outsideParent = false);
     El* DeferredLayer(int layer);
     El* ZIndex(int z);
     El* AnchorBelow(float gap = 0);

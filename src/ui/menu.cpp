@@ -1088,6 +1088,11 @@ ContextMenu* ContextMenu::Child(El* e) {
     child = e;
     return this;
 }
+ContextMenu* ContextMenu::Occlude(bool value) {
+    occlude = value;
+    return this;
+}
+
 ContextMenu* ContextMenu::Menu(PopupMenu* m) {
     menu = m;
     if (ContextMenuState* st = state.Get(cx)) {
@@ -1246,6 +1251,11 @@ ContextMenu* ContextMenuExt::Wrap(Ctx* cx, Str id, El* child, PopupMenu* menu) {
     return ContextMenu::New(cx, id)->Child(child)->Menu(menu);
 }
 
+static void StopContextMenuBackdropScroll(ContextMenuState*, Ctx*,
+                                          const ScrollWheelEvent* event) {
+    const_cast<ScrollWheelEvent*>(event)->propagate = false;
+}
+
 El* ContextMenu::IntoEl() {
     El* box = child ? child : Div(a);
     PopupMenuState* st = menu ? menu->state.Get(cx) : nullptr;
@@ -1271,6 +1281,26 @@ El* ContextMenu::IntoEl() {
         ->OnMouseDown(ListenTo(state, &ContextMenuState::OnMouseDown))
         ->OnLongPress(ListenTo(state, &ContextMenuState::OnLongPress));
     if (st->open) {
+        if (occlude) {
+            // Paint below the menu in the same deferred layer. The popup's
+            // outside-release handler still dismisses it.
+            WinSize window = WindowSize(cx->win);
+            El* backdrop = Div(a)
+                               ->Fixed()
+                               ->Top(0)
+                               ->Left(0)
+                               ->W(window.dipW)
+                               ->H(window.dipH)
+                               ->Deferred(true)
+                               ->StopMouseDown()
+                               ->SuppressTextSelection()
+                               ->StopClick()
+                               ->OnClick(MkFunc0Void([] {}))
+                               ->OnScrollWheel(ListenTo(
+                                   state, &StopContextMenuBackdropScroll));
+            backdrop->lifecycle->preventDefaultOnMouseDown = true;
+            box->Child(backdrop);
+        }
         if (LayoutIsRtl(cx->app)) {
             El* content = menu->IntoEl()->OnMouseUpOut(
                 ListenTo(state, &ContextMenuState::OnMouseUpOut));
@@ -1280,7 +1310,7 @@ El* ContextMenu::IntoEl() {
                     ->Margin(kPopupWindowMargin)
                     ->Child(content)
                     ->IntoEl();
-            box->Child(positioned->Deferred());
+            box->Child(positioned->Deferred(occlude));
             return box;
         }
         // Absolute insets are inside the border. The pointer is on the
@@ -1297,7 +1327,7 @@ El* ContextMenu::IntoEl() {
                        ->Absolute()
                        ->Left(st->x - insetX)
                        ->Top(st->y - insetY)
-                       ->Deferred());
+                       ->Deferred(occlude));
     }
     return box;
 }

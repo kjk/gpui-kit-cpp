@@ -685,6 +685,90 @@ static void RightClickAt(Window* win, Point at) {
     TestDraw(win);
 }
 
+struct ClickBelowContextMenu {
+    Entity<PopupMenuState> menu;
+    bool occlude = false;
+    bool nested = false;
+    bool clicked = false;
+    int windowClicks = 0;
+    int menuClicks = 0;
+
+    static void PressBelow(ClickBelowContextMenu* self, Ctx*,
+                           const MouseDownEvent* ev) {
+        if (ev->button == MouseButton::Left) self->clicked = true;
+    }
+
+    static void ClickWindow(ClickBelowContextMenu* self, Ctx*,
+                            const ClickEvent*) {
+        self->windowClicks++;
+    }
+
+    static void ClickMenu(ClickBelowContextMenu* self, Ctx*,
+                          const ClickEvent*) {
+        self->menuClicks++;
+    }
+
+    static El* Render(ClickBelowContextMenu* self, Ctx* cx) {
+        WindowOnUnhandledClick(cx->win, Listen(cx, &ClickWindow));
+        PopupMenu* menu = PopupMenu::New(cx, StrL("occlude-menu"))
+                              ->Menu(StrL("Close"))
+                              ->OnClick(Listen(cx, &ClickMenu));
+        self->menu = menu->state;
+        auto* trigger = ContextMenu::New(cx, StrL("occlude-trigger"))
+                            ->Child(Div(cx->a)->H(30))
+                            ->Menu(menu);
+        if (self->occlude) trigger->Occlude(true);
+        El* surface = Div(cx->a)
+                          ->FlexCol()
+                          ->SizeFull()
+                          ->Child(trigger->IntoEl())
+                          ->Child(Div(cx->a)->H(100)->OnMouseDown(
+                              Listen(cx, &PressBelow)));
+        return self->nested ? Div(cx->a)->SizeFull()->Child(surface->Deferred())
+                            : surface;
+    }
+};
+
+static bool ClickBelowOpenContextMenu(bool occlude, bool nested = false) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<ClickBelowContextMenu>(app);
+    auto* host = view.Get(app);
+    host->occlude = occlude;
+    host->nested = nested;
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    RightClickAt(win, {50, 15});
+    utassert(host->menu.Get(app)->open);
+    TestSimulateClick(win, {50, 100});
+    utassert(!host->menu.Get(app)->open);
+    if (occlude) utassert(host->windowClicks == 0);
+    if (nested) {
+        // The promoted menu still sits above its own backdrop.
+        RightClickAt(win, {50, 15});
+        auto* menu = host->menu.Get(app);
+        Bounds bounds = menu->bounds;
+        TestSimulateClick(win,
+                          {bounds.x + bounds.w / 2, bounds.y + bounds.h / 2});
+        utassert(host->menuClicks == 1 && !menu->open);
+    }
+    bool clicked = host->clicked;
+    TestAppFree(app);
+    return clicked;
+}
+
+// context_menu.rs
+// occlude_keeps_the_click_that_closes_the_menu_from_reaching_the_ui_below.
+static void OccludeKeepsTheClickThatClosesTheMenuFromReachingTheUiBelow() {
+    utassert(!ClickBelowOpenContextMenu(true));
+    utassert(!ClickBelowOpenContextMenu(true, true));
+}
+
+// context_menu.rs
+// without_occlude_the_click_that_closes_the_menu_reaches_the_ui_below.
+static void WithoutOccludeTheClickThatClosesTheMenuReachesTheUiBelow() {
+    utassert(ClickBelowOpenContextMenu(false));
+}
+
 struct ContextMenuTooltipView {
     Entity<PopupMenuState> menu;
     FocusHandle triggerFocus;
@@ -2350,6 +2434,8 @@ void TestPopupMenu() {
     LongPressOnTextInAContextMenuTriggerSelects();
     LongPressOnBlankSpaceInATextTriggerOpensTheMenu();
     NestedContextMenuUsesTheInnermostRightClick();
+    OccludeKeepsTheClickThatClosesTheMenuFromReachingTheUiBelow();
+    WithoutOccludeTheClickThatClosesTheMenuReachesTheUiBelow();
     OpeningTheMenuHidesTheTriggersManagedTooltip();
     ContextMenusKeepIndependentTooltipOverlays();
     RightToLeftContextMenuAnchorsAtThePointer();

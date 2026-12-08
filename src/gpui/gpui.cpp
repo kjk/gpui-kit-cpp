@@ -2545,8 +2545,12 @@ El* El::Fixed() {
     style.fixed = true;
     return this;
 }
-El* El::Deferred() {
+El* El::Deferred(bool outsideParent) {
     style.deferred = true;
+    if (outsideParent) {
+        if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
+        lifecycle->deferOutsideParent = true;
+    }
     return this;
 }
 El* El::DeferredLayer(int layer) {
@@ -7067,7 +7071,8 @@ static void PaintDebugInfo(PaintCtx* ctx, const El* e) {
 }
 #endif
 
-static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay);
+static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
+                        bool isDeferredRoot = false);
 
 bool LineSafeClipBottom(const LineSpan* spans, int count, float boxBottom,
                         float contentBottom, float* outBottom) {
@@ -7559,13 +7564,13 @@ void PaintEl(PaintCtx* ctx, El* e) {
     auto& overlays = ctx->deferredPaint;
     // Paint and hit records follow the same layer/z order with scene on or
     // off. The scene keeps each overlay as one context under the root.
-    for (int i = 1; i < len(overlays); i++) {
+    auto orderOverlay = [&](int i, int first) {
         PaintCtx::DeferredPaint entry = overlays[i];
         El* item = entry.element;
         int layer = item->style.deferredLayer ? item->style.deferredLayer
                                               : kPaintLayerPopup;
         int at = i;
-        while (at > 0) {
+        while (at > first) {
             El* prev = overlays[at - 1].element;
             int prevLayer = prev->style.deferredLayer
                                 ? prev->style.deferredLayer
@@ -7577,14 +7582,17 @@ void PaintEl(PaintCtx* ctx, El* e) {
             at--;
         }
         overlays[at] = entry;
-    }
+    };
+    for (int i = 1; i < len(overlays); i++) orderOverlay(i, 0);
 #if GPUI_PAINT_NATIVE_OVERLAY
     PaintTarget* tree = nullptr;
     if (!SceneOn() && len(overlays) && len(ctx->nativeSurfacePaints)) {
         tree = PaintBeginDirectNativeOverlay(ctx);
     }
 #endif
-    for (const auto& entry : overlays) {
+    for (int i = 0; i < len(overlays); i++) {
+        PaintCtx::DeferredPaint entry = overlays[i];
+        int previousCount = len(overlays);
         El* overlay = entry.element;
         ctx->paintLayer = overlay->style.deferredLayer
                               ? overlay->style.deferredLayer
@@ -7592,8 +7600,12 @@ void PaintEl(PaintCtx* ctx, El* e) {
         int parent = scene::ContextPush(ctx, ctx->paintLayer);
         ctx->dismissScope = entry.dismissScope;
         ctx->selectionParagraph = entry.paragraph;
-        PaintElNode(ctx, overlay, false);
+        PaintElNode(ctx, overlay, false, true);
         scene::ContextPop(ctx, parent);
+        // Window-wide popups discovered inside this overlay follow it and
+        // are ordered with the remaining deferred elements.
+        for (int j = previousCount; j < len(overlays); j++)
+            orderOverlay(j, i + 1);
     }
 #if GPUI_PAINT_NATIVE_OVERLAY
     if (tree) PaintEndDirectNativeOverlay(ctx, tree);
@@ -7833,11 +7845,13 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
 // with_element_opacity: the opacity in force while this element and its
 // children paint is the one around it times its own, and it goes back to what
 // it was afterwards.
-static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay) {
+static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
+                        bool isDeferredRoot) {
     if (!e || !ctx) {
         return;
     }
-    if (skipOverlay && IsOverlay(e)) {
+    if (IsOverlay(e) && (skipOverlay || (!isDeferredRoot && e->lifecycle &&
+                                         e->lifecycle->deferOutsideParent))) {
         VecAppend(ctx->deferredPaint,
                   PaintCtx::DeferredPaint{e, ctx->dismissScope,
                                           ctx->selectionParagraph});

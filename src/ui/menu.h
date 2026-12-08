@@ -240,10 +240,13 @@ struct ContextMenu {
     Entity<ContextMenuState> state = {};
     El* child = nullptr;
     PopupMenu* menu = nullptr;
+    bool occlude = false;
 
     static ContextMenu* New(Ctx* cx, Str id);
     ContextMenu* Child(El* e);
     ContextMenu* Menu(PopupMenu* m);
+    // Outside clicks dismiss the open menu without reaching controls below.
+    ContextMenu* Occlude(bool value);
     El* IntoEl();
 };
 

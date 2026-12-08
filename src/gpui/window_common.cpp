@@ -3370,7 +3370,8 @@ static void DispatchMouseDown(Window* win, const MouseDownEvent& in) {
         // takes a secondary press keeps the row under it from taking it too.
         // The field under the press is the innermost listener on the way out,
         // so it has the press first.
-        if (in.button == MouseButton::Right) {
+        if (in.button == MouseButton::Right &&
+            !(hit && hit->preventDefaultOnMouseDown)) {
             InputRightPress(win, in);
         }
         DispatchMouseDownChain(win, x, y, in);

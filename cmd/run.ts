@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "89ab5f4b0d9a3c8a4b57feca0d496d0f5b2b65dd",
+  sha: "93dccb98300b75520dc52293d0b91b1eaa3fbabe",
   date: "2026-12-05",
-  subject: "theme: Answer the default-font probes by resolving, not enumerating (#4354)",
+  subject: "menu: Add ContextMenu::occlude so the closing click can skip the UI below (#4266)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
