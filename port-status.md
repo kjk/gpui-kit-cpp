@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6433ecde8172781f4511c954c645522968a615ec` (2026-11-30,
-theme: round clamped RGB/alpha channels in Hsla::to_hex (#4224)).
-Hex formatting writes the original quantized channels and uses clamped rounding when converting from floating color values. Exact hex round trips, alpha, and midpoint behavior are covered. Windows release passed 587,223 checks, release Story built and ColorPicker and Theme Colors story text matched.
+Processed through `dc3e006055a478c2cf2b9eb7ab8958d332915051` (2026-11-30,
+input: expose InputBaseState::is_composing() (#4222)).
+InputIsComposing exposes the same marked-text state for Input, Textarea and Editor. The headless lifecycle covers commit, unmark and replacement with empty text. Windows release passed 587,305 checks, Story built and Input and Textarea each rendered 32 frames.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

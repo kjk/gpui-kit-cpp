@@ -9958,6 +9958,38 @@ static void SetSelectedRangeClipsToUtf8Boundaries() {
     InputViewFree(&view);
 }
 
+// state.rs test_is_composing_lifecycle.
+static void IsComposingLifecycle() {
+    InputView view = InputViewBuild(
+        [](InputState* s, App*) { InputDefaultValue(s, StrL("hello")); });
+    InputState* s = view.input;
+    utassert(!InputIsComposing(s));
+
+    Selection two = {2, 2};
+    MarkB(view, "ni", &two);
+    utassert(InputIsComposing(s));
+    utassert(InputMarkedRange(s, nullptr));
+    InputReplaceTextInRange(s, view.app, view.win, nullptr,
+                            StrL("\xE4\xBD\xA0"));
+    utassert(!InputIsComposing(s));
+    utassert(!InputMarkedRange(s, nullptr));
+
+    Selection three = {3, 3};
+    MarkB(view, "hao", &three);
+    utassert(InputIsComposing(s));
+    InputUnmarkText(s, view.app, view.win);
+    utassert(!InputIsComposing(s));
+    utassert(!InputMarkedRange(s, nullptr));
+
+    Selection one = {1, 1};
+    MarkB(view, "a", &one);
+    utassert(InputIsComposing(s));
+    MarkB(view, "");
+    utassert(!InputIsComposing(s));
+    Flush(view);
+    InputViewFree(&view);
+}
+
 // state.rs test_ime_selection_is_relative_to_replacement_start.
 static void ImeSelectionIsRelativeToReplacementStart() {
     InputView view = InputViewBuild([](InputState* s, App*) {
@@ -10298,6 +10330,7 @@ static void RunWindowTestsB() {
     EditAfterCompositionIsSeparateUndo();
     CompositionCancelViaUnmarkDoesNotLeak();
     SetSelectedRangeClipsToUtf8Boundaries();
+    IsComposingLifecycle();
     ImeSelectionIsRelativeToReplacementStart();
     UndoManagerCompositionIsOneUndoGroup();
     UndoManagerConsecutiveCompositionsAreSeparateGroups();

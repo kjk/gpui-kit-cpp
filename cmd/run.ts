@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6433ecde8172781f4511c954c645522968a615ec",
+  sha: "dc3e006055a478c2cf2b9eb7ab8958d332915051",
   date: "2026-11-30",
-  subject: "theme: round clamped RGB/alpha channels in Hsla::to_hex (#4224)",
+  subject: "input: expose InputBaseState::is_composing() (#4222)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

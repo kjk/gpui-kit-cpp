@@ -9291,8 +9291,12 @@ static bool ReplaceAtEveryCursor(InputState* s, App* app, Window* win,
     return ok;
 }
 
+bool InputIsComposing(const InputState* s) {
+    return s && s->imeMarking;
+}
+
 bool InputMarkedRange(const InputState* s, Selection* out) {
-    if (!s || !s->imeMarking) {
+    if (!InputIsComposing(s)) {
         return false;
     }
     if (out) {

@@ -6352,6 +6352,8 @@ Str InputSelectedValue(const InputState* s);
 bool InputIsMultiLine(const InputState* s);
 bool InputIsSingleLine(const InputState* s);
 bool InputIsEditable(const InputState* s);
+// Returns true if an IME composition is in progress.
+bool InputIsComposing(const InputState* s);
 // state.rs PasteTarget: the document and selections a Paste was asked to
 // replace, taken when the action ran so a clipboard read that resolves later
 // can tell whether it still applies. Two equal targets mean an edit made for
