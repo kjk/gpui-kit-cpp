@@ -19,18 +19,24 @@ void MessageScrollerState::Init(MessageScrollerState* self, int itemCount) {
     if (!self) {
         return;
     }
-    VecClear(self->heights);
-    VecClear(self->needsMeasure);
-    for (int i = 0; i < itemCount; i++) {
-        VecAppend(self->heights, kMessageScrollerEstimatedRowHeight);
-        VecAppend(self->needsMeasure, (uint8_t)1);
+    self->uniformItemHeight = 0;
+    self->Reset(nullptr, itemCount);
+}
+
+MessageScrollerState* MessageScrollerState::WithUniformItemHeight(
+    float height) {
+    uniformItemHeight = isfinite(height) && height > 0 ? height : 0;
+    float estimate = uniformItemHeight > 0 ? uniformItemHeight
+                                           : kMessageScrollerEstimatedRowHeight;
+    // VirtualList starts layout from these extents and replaces only the rows
+    // it measures. Its first layout preserves the other estimates.
+    for (int i = 0; i < len(heights); i++) {
+        if (needsMeasure[i]) {
+            heights[i] = estimate;
+        }
     }
-    self->handle = VirtualListScrollHandle{};
-    self->handle.itemsCount = itemCount;
-    self->followTail = true;
-    // Tail following anchors past the last row until a layout walks back to
-    // the row the viewport actually starts on. Same anchor scroll_to_end sets.
-    VirtualListScrollToBottomDeferred(&self->handle);
+    handle.contentSize = VirtualListContentSize(heights.els, len(heights));
+    return this;
 }
 
 int MessageScrollerState::ItemCount() const {
@@ -85,7 +91,26 @@ bool MessageScrollerState::ValidRange(int start, int end) const {
 }
 
 void MessageScrollerState::Reset(Ctx* cx, int itemCount) {
-    Init(this, itemCount);
+    bool hinted = uniformItemHeight > 0;
+    float estimate =
+        hinted ? uniformItemHeight : kMessageScrollerEstimatedRowHeight;
+    // A hinted reset has a known content extent at the last viewport size,
+    // before layout measures any of the new rows.
+    float viewport = hinted ? handle.viewport : 0;
+    VecClear(heights);
+    VecClear(needsMeasure);
+    for (int i = 0; i < itemCount; i++) {
+        VecAppend(heights, estimate);
+        VecAppend(needsMeasure, (uint8_t)1);
+    }
+    handle = VirtualListScrollHandle{};
+    handle.itemsCount = itemCount;
+    handle.viewport = viewport;
+    if (hinted) {
+        handle.contentSize = (float)len(heights) * estimate;
+    }
+    followTail = true;
+    VirtualListScrollToBottomDeferred(&handle);
     if (cx) {
         Notify(cx);
     }

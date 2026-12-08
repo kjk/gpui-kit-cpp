@@ -289,6 +289,55 @@ struct ScrollEndView {
     }
 };
 
+// message_scroller.rs a_uniform_item_height_sizes_rows_not_yet_rendered.
+static void AUniformItemHeightSizesRowsNotYetRendered() {
+    constexpr int kRows = 1000;
+    constexpr float kRowHeight = 72;
+    // The last row is the 40px child plus the list's 8px bottom inset.
+    constexpr float kMeasuredLastHeight = 48;
+    App* app = TestAppNew();
+    component::Init(app);
+    auto layout = [app](bool useHint) {
+        auto view = EntityNew<ScrollEndView>(app);
+        auto state = EntityNewState<MessageScrollerState>(app);
+        view.Get(app)->state = state;
+        auto* scroller = state.Get(app);
+        MessageScrollerState::Init(scroller, kRows);
+        if (useHint) {
+            scroller->WithUniformItemHeight(kRowHeight);
+        }
+        Window* win = TestWindowOpen(app, view, 400, 400, 1);
+        for (int i = 0; i < 2; i++) {
+            TestRunUntilParked(app);
+            TestDraw(win);
+        }
+        return scroller;
+    };
+    auto maxOffset = [](MessageScrollerState* state) {
+        ScrollbarHandle scrollbar = VirtualListScrollbar(&state->handle);
+        return scrollbar.ContentSize().h - scrollbar.ViewportBounds().h;
+    };
+
+    auto* hinted = layout(true);
+    auto* plain = layout(false);
+    float hintedOffset = maxOffset(hinted);
+    utassert(hintedOffset > kRowHeight * (kRows - 20));
+    utassert(maxOffset(plain) < hintedOffset);
+    utassertnear(hinted->heights[0], kRowHeight);
+    utassertnear(hinted->heights[kRows - 1], kMeasuredLastHeight);
+
+    // Applying a hint to an existing C++ state preserves its measured rows.
+    plain->WithUniformItemHeight(kRowHeight);
+    utassertnear(plain->heights[0], kRowHeight);
+    utassertnear(plain->heights[kRows - 1], kMeasuredLastHeight);
+
+    hinted->Reset(nullptr, kRows);
+    utassert(maxOffset(hinted) > kRowHeight * (kRows - 20));
+    utassertnear(hinted->heights[kRows - 1], kRowHeight);
+    utassert(hinted->IsFollowingTail());
+    TestAppFree(app);
+}
+
 static void TheScrollbarDragRangeReachesTheEndOfTheContent() {
     App* app = TestAppNew();
     component::Init(app);
@@ -377,6 +426,7 @@ void TestMessageScroller() {
     AScrollerWithoutAHeightFillsItsBox();
     TheLogicalScrollTopReportsTheRowAtTheTop();
     ScrollToOffsetRestoresASavedPosition();
+    AUniformItemHeightSizesRowsNotYetRendered();
     TheScrollbarDragRangeReachesTheEndOfTheContent();
     ACustomListPaddingRidesOnTheFirstAndTheLastRow();
 }

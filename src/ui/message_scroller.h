@@ -47,6 +47,10 @@ struct MessageScrollerState {
     // ListState::new(item_count, Top, LIST_OVERDRAW) plus tail following.
     static void Init(MessageScrollerState* self, int itemCount);
 
+    // Estimate rows until they are measured, including row spacing. Reset
+    // uses this same estimate for the new transcript.
+    MessageScrollerState* WithUniformItemHeight(float height);
+
     // The current number of rows known by the virtual list.
     int ItemCount() const;
     // Whether the reader has scrolled away from the latest content.
@@ -87,6 +91,9 @@ struct MessageScrollerState {
                                const ClickEvent* ev);
 
     bool ValidRange(int start, int end) const;
+
+    // The configured height for Reset, or zero to use the default estimate.
+    float uniformItemHeight = 0;
 };
 
 // The row builder. Rust's is a boxed closure; the C++ seam is a function and

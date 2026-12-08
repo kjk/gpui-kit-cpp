@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fd099511d72e60d7f5a46e965a170e30f16ae4df` (2026-11-27,
-tree: Let a row's context menu hold submenus (#4134)).
-Give each Tree row its own retained submenu scope. Port the Copy submenu and exercise it with pointer and keyboard activation.
+Processed through `4c6fe548eb36fd70d4fdfe0da8f9aaaf8da6de16` (2026-11-27,
+message_scroller: Add `with_uniform_item_height` to size unrendered rows (#4182)).
+Allow MessageScrollerState to estimate unrendered row heights and keep the estimate on reset. Port the 1000-row regression.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
@@ -70,6 +70,10 @@ The current update target is
   year zero and BCE dates. The themed arrows retain independent focus, and
   callers using the stateless builders still own their keyboard behavior
   (`src/base/calendar.cpp`).
+
+- **MessageScroller starts with estimated heights for unmeasured rows.**
+  The default is 64 DIPs. A configured height takes effect immediately and
+  persists across reset (`src/ui/message_scroller.cpp`).
 
 - **Windows additionally handles touch-screen pinch.** DirectManipulation
   supplies precision-touchpad pinch and two-finger scroll with inertia as in
