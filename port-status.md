@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5111f17c9dfbc681b68c6b42556c9d55341360f1` (2026-11-28,
-chore: Bump itertools to 0.14 to match gpui-pre and story (#4208)).
-Track the Cargo itertools 0.14 dependency alignment. The affected Rust source is unchanged.
+Processed through `15dff1398b3044d76ac88556a59b51547215d17a` (2026-11-28,
+chore: Bump workspace windows to 0.62 to match gpui-pre (#4209)).
+Review Windows binding signatures for reduce motion, menus, speech, performance counters and process resumption. The C++ adapters already use native SDK handles and APIs.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
