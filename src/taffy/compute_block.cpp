@@ -1207,6 +1207,36 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
         }
 
         // Non-floated boxes.
+        // Normal justifies an auto-width block by stretching. Explicit
+        // stretch also imposes a width on tables and replaced boxes.
+        AlignItems justifySelf =
+            ResolveSelfRelative(item.justifySelf.UnwrapOr(justifyItems),
+                                item.direction, direction, true);
+        bool isStretch = justifySelf.keyword == AlignItemsKeyword::Stretch;
+        bool hasNonStretchJustify =
+            justifySelf.keyword != AlignItemsKeyword::Normal && !isStretch;
+
+        auto itemInputs = [&](float stretchWidth) {
+            LayoutInput inputs;
+            inputs.runMode = runMode;
+            inputs.sizingMode = SizingMode::InherentSize;
+            inputs.axis = RequestedAxis::Both;
+            inputs.knownDimensions = BlockItemKnownDimensions(
+                tree, item, stretchWidth, containerInnerWidth,
+                percentageResolutionHeight, itemNonAutoMargin,
+                childrenMarginsAdjoinOwnEdges, parentSize, isStretch,
+                hasNonStretchJustify);
+            inputs.knownDimensionsAreDefiniteW = true;
+            inputs.knownDimensionsAreDefiniteH = true;
+            inputs.parentSize = parentSize;
+            inputs.availableSpace = availableSpace;
+            inputs.availableSpace
+                .width = AvailableSpace::Definite(stretchWidth);
+            inputs.verticalMarginsAreCollapsible =
+                item.isInSameBfc ? LineBool::True() : LineBool::False();
+            return inputs;
+        };
+
         float yMarginOffset = 0.0f;
         float stretchWidth;
         PointF floatAvoidingPosition;
@@ -1269,36 +1299,7 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
             }
         }
 
-        // justify-self on an in-flow block (css-align-3 §6.1.1). none takes
-        // the container's justify-items. normal is the default block layout.
-        // stretch is that same stretch, except it also stretches tables and
-        // replaced boxes.
-        AlignItems justifySelf =
-            ResolveSelfRelative(item.justifySelf.UnwrapOr(justifyItems),
-                                item.direction, direction, true);
-        bool isStretch = justifySelf.keyword == AlignItemsKeyword::Stretch;
-        bool hasNonStretchJustify =
-            justifySelf.keyword != AlignItemsKeyword::Normal && !isStretch;
-
-        SizeFOpt knownDimensions = BlockItemKnownDimensions(
-            tree, item, stretchWidth, containerInnerWidth,
-            percentageResolutionHeight, itemNonAutoMargin,
-            childrenMarginsAdjoinOwnEdges, parentSize, isStretch,
-            hasNonStretchJustify);
-
-        LayoutInput inputs;
-        inputs.runMode = runMode;
-        inputs.sizingMode = SizingMode::InherentSize;
-        inputs.axis = RequestedAxis::Both;
-        inputs.knownDimensions = knownDimensions;
-        // Stretch gives this child a definite size in both axes.
-        inputs.knownDimensionsAreDefiniteW = true;
-        inputs.knownDimensionsAreDefiniteH = true;
-        inputs.parentSize = parentSize;
-        inputs.availableSpace = availableSpace;
-        inputs.availableSpace.width = AvailableSpace::Definite(stretchWidth);
-        inputs.verticalMarginsAreCollapsible =
-            item.isInSameBfc ? LineBool::True() : LineBool::False();
+        LayoutInput inputs = itemInputs(stretchWidth);
 
         Optf clearThreshold = blockCtx->ClearedThreshold(item.clear);
         float clearPos = UnwrapOr(clearThreshold, -INFINITY);
@@ -1313,8 +1314,9 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
             // function. The width is at least the padding and border, so a
             // float inside the child is placed in that box rather than in a
             // content box crushed below it.
-            float width = F32Max(UnwrapOr(knownDimensions.w, stretchWidth),
-                                 item.paddingBorderSum.w);
+            float width =
+                F32Max(UnwrapOr(inputs.knownDimensions.w, stretchWidth),
+                       item.paddingBorderSum.w);
 
             // TODO(taffy): account for auto margins.
             float insetLeft = itemNonAutoMargin.left + contentBoxInset.left;
