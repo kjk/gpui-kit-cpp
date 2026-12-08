@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c9fbc41e6511c38f98579d2b9f778d3b6896142f` (2026-12-07,
-docs: Use package commands for standalone examples (#4411)).
-Reviewed the standalone Rust package commands for hello_world and table_in_scrollable. The C++ standalone examples use their existing Bun build target commands.
+Processed through `baa7c52a22c7cf3ce31496bae27c13132e581c55` (2026-12-08,
+test: Block on window tasks with the foreground executor (#4414)).
+Reviewed the test migration to the foreground executor for window tasks. C++ TestWindowOpen is synchronous and the test harness drains queued foreground work explicitly.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
