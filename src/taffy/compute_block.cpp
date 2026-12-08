@@ -530,7 +530,9 @@ BfcSlot FloatContext::FindBfcSlot(float minY, float minHeight,
                                   FloatInsets margins, Direction direction,
                                   Clear clear, int after) const {
     FloatInsets marginInsets = containingBlockInsets + margins;
-    float noFloatWidth = availableWidth - marginInsets.Sum();
+    // Subtract each side separately to preserve rounding at large widths.
+    float noFloatWidth =
+        availableWidth - marginInsets.left - marginInsets.right;
     BfcSlot fallback;
     fallback.x = marginInsets.left;
     fallback.y = minY;
@@ -581,8 +583,9 @@ BfcSlot FloatContext::FindBfcSlot(float minY, float minHeight,
     slot.segmentId = startIdx;
     slot.x = fitInsets.left;
     slot.y = y;
-    slot.borderWidth = availableWidth - fitInsets.Sum();
-    slot.stretchWidth = availableWidth - stretchInsets.Sum();
+    slot.borderWidth = availableWidth - fitInsets.left - fitInsets.right;
+    slot.stretchWidth =
+        availableWidth - stretchInsets.left - stretchInsets.right;
     return slot;
 }
 
