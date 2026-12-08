@@ -265,7 +265,7 @@ struct FloatContext {
         return len(segments);
     }
 
-    ContentSlot FindContentSlot(float minY,
+    ContentSlot FindContentSlot(float minY, float height,
                                 const float containingBlockInsets[2],
                                 Clear clear, int after) const;
     BfcSlot FindBfcSlot(float minY, float minHeight,
@@ -480,7 +480,7 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
     return out;
 }
 
-ContentSlot FloatContext::FindContentSlot(float minY,
+ContentSlot FloatContext::FindContentSlot(float minY, float height,
                                           const float containingBlockInsets[2],
                                           Clear clear, int after) const {
     ContentSlot fallback;
@@ -501,14 +501,29 @@ ContentSlot FloatContext::FindContentSlot(float minY,
     }
 
     const Segment& segment = segments[startIdx];
+    float y = F32Max(segment.yStart, minY);
+    float endY = y + height;
     float insetLeft = F32Max(segment.insets[0], containingBlockInsets[0]);
     float insetRight = F32Max(segment.insets[1], containingBlockInsets[1]);
+    // Include every float beside the content. The slot lasts until another
+    // segment moves either edge inward.
+    float slotHeight = INFINITY;
+    for (int i = startIdx + 1; i < len(segments); i++) {
+        const Segment& next = segments[i];
+        if (next.yStart < endY) {
+            insetLeft = F32Max(insetLeft, next.insets[0]);
+            insetRight = F32Max(insetRight, next.insets[1]);
+        } else if (next.insets[0] > insetLeft || next.insets[1] > insetRight) {
+            slotHeight = next.yStart - y;
+            break;
+        }
+    }
     ContentSlot slot;
     slot.segmentId = startIdx;
     slot.x = insetLeft;
-    slot.y = F32Max(segment.yStart, minY);
+    slot.y = y;
     slot.width = availableWidth - insetLeft - insetRight;
-    slot.height = INFINITY;
+    slot.height = slotHeight;
     return slot;
 }
 
@@ -687,9 +702,10 @@ struct BlockContext {
             F32Max(floatContentContribution, pos.y + floatedBox.h);
         return pos;
     }
-    ContentSlot FindContentSlot(float minY, Clear clear, int after) const {
+    ContentSlot FindContentSlot(float minY, float height, Clear clear,
+                                int after) const {
         ContentSlot slot = bfc->floatContext.FindContentSlot(
-            minY + yOffset, contentBoxInsets, clear, after);
+            minY + yOffset, height, contentBoxInsets, clear, after);
         slot.y -= yOffset;
         slot.x -= insets[0];
         return slot;
