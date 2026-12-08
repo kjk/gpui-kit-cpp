@@ -221,6 +221,42 @@ static void OffscreenPathMaskIsReused() {
 #endif
 }
 
+struct DeferredMaskedOverlay {
+    int clicks = 0;
+
+    static void OnClick(DeferredMaskedOverlay* self, Ctx*, const ClickEvent*) {
+        self->clicks++;
+    }
+
+    static El* Render(DeferredMaskedOverlay*, Ctx* cx) {
+        El* behind = Div(cx->a)
+                         ->Absolute()
+                         ->W(200)
+                         ->H(200)
+                         ->PathClick(StrL("under-overlay"))
+                         ->OnClick(Listen(cx, &DeferredMaskedOverlay::OnClick));
+        El* overlay =
+            Div(cx->a)->Absolute()->W(200)->H(200)->StopMouseDown()->Deferred();
+        overlay->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        auto* mask = ArenaNew<Bounds>(cx->a);
+        *mask = {0, 0, 100, 200};
+        overlay->lifecycle->paintMask = mask;
+        return Div(cx->a)->SizeFull()->Child(behind)->Child(overlay);
+    }
+};
+
+// gpui/src/elements/deferred.rs test_deferred_content_mask_clips_hitboxes.
+static void DeferredContentMaskClipsHitboxes() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<DeferredMaskedOverlay>(app);
+    Window* win = TestWindowOpen(app, entity, 200, 200, 1);
+    TestSimulateClick(win, {50, 50});
+    utassert(entity.Get(app)->clicks == 0);
+    TestSimulateClick(win, {150, 50});
+    utassert(entity.Get(app)->clicks == 1);
+    TestAppFree(app);
+}
+
 static void DeferredLayersReplayAboveNativeChildren() {
 #if !GPUI_OS_WASM
     TestSuite("scene native child composition");
@@ -587,6 +623,7 @@ static void ColoredTextSurvivesRecordingAndRestyling() {
 }
 
 void TestScene() {
+    DeferredContentMaskClipsHitboxes();
     DeferredLayersReplayAboveNativeChildren();
     ColoredTextSurvivesRecordingAndRestyling();
     ObjectFitMatchesGpuiGeometry();
