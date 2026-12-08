@@ -788,6 +788,151 @@ static void WrappedSelectionPaintsFullWidthMiddleLines() {
     utassert(SameSelectionBounds(quads[1], {10, 40, 20, 20}));
 }
 
+struct WrappedProjectionView {
+    Str text;
+    float width = 110;
+
+    static El* Render(WrappedProjectionView* self, Ctx* cx) {
+        return Div(cx->a)->Pad(12)->Child(TextEl(cx->a, self->text)
+                                              ->W(self->width)
+                                              ->Font(16)
+                                              ->Wrap()
+                                              ->Selectable());
+    }
+};
+
+static Window* OpenWrappedProjection(App* app, Str text, float width = 110) {
+    auto root = EntityNew<WrappedProjectionView>(app);
+    root.Get(app)->text = text;
+    root.Get(app)->width = width;
+    Window* win = TestWindowOpen(app, root, 320, 420, 1);
+    TestDraw(win);
+    return win;
+}
+
+static Vec<Span> WrappedProjectionRows(Window* win, const TextHit& hit) {
+    Vec<Span> rows;
+    int start = 0;
+    float top = hit.bounds.y;
+    for (int i = 0; i < len(hit.text); ++i) {
+        if (!Utf8IsCharBoundary(hit.text, i)) continue;
+        Bounds caret = TextHitCaretBounds(&win->paint, hit, i, false);
+        if (caret.y <= top + 0.1f) continue;
+        if (start < i) VecAppend(rows, Span{start, i});
+        start = i;
+        top = caret.y;
+    }
+    if (start < len(hit.text)) VecAppend(rows, Span{start, len(hit.text)});
+    return rows;
+}
+
+static bool WrappedProjectionSelects(Window* win, Point first, Point last,
+                                     Point through, Str expected) {
+    WindowSelectionPress(win, first.x, first.y, 1, false);
+    WindowSelectionDrag(win, through.x, through.y);
+    WindowSelectionDrag(win, last.x, last.y);
+    WindowSelectionRelease(win);
+    char selected[256] = {};
+    int count = WindowSelectionText(win, selected, (int)sizeof(selected));
+    return StrEq(Str(selected, count), expected);
+}
+
+// text_selection.rs plain_projection_selects_wrapped_row_boundaries_accurately.
+static void PlainWrappedProjectionSelectsEveryVisualRow() {
+    App* app = TestAppNew();
+    Window* win = OpenWrappedProjection(
+        app, StrL("Approve the draft first. Sending still requires approval."));
+    utassert(len(win->paint.texts) == 1);
+    if (len(win->paint.texts) == 1) {
+        const auto& hit = win->paint.texts[0];
+        auto rows = WrappedProjectionRows(win, hit);
+        utassert(len(rows) > 1);
+        for (const auto& range : rows) {
+            Bounds row =
+                TextHitCaretBounds(&win->paint, hit, range.start, false);
+            Point left = {hit.bounds.x - 4, row.CenterY()};
+            Point right = {hit.bounds.Right() + 40, row.CenterY()};
+            Point inside = {row.x + 1, row.CenterY()};
+            Str expected(hit.text.s + range.start, range.end - range.start);
+            utassert(
+                WrappedProjectionSelects(win, left, right, inside, expected));
+            utassert(
+                WrappedProjectionSelects(win, right, left, inside, expected));
+        }
+    }
+    TestAppFree(app);
+}
+
+// text_selection.rs project_selection_lines_handles_non_monotonic_rtl_glyphs.
+static void WrappedProjectionKeepsRtlByteRanges() {
+    App* app = TestAppNew();
+    Window* win = OpenWrappedProjection(app, StrL("אבג דהו"), 36);
+    utassert(len(win->paint.texts) == 1);
+    if (len(win->paint.texts) == 1) {
+        const auto& hit = win->paint.texts[0];
+        auto rows = WrappedProjectionRows(win, hit);
+        utassert(len(rows) > 1);
+        for (const auto& range : rows) {
+            // Use the visible word's edges. Native shaping can suppress the
+            // advance of the logical space at an RTL soft-wrap boundary.
+            int visibleEnd = range.end;
+            if (visibleEnd > range.start && hit.text.s[visibleEnd - 1] == ' ')
+                --visibleEnd;
+            Bounds start =
+                TextHitCaretBounds(&win->paint, hit, range.start, false);
+            Bounds end = TextHitCaretBounds(&win->paint, hit, visibleEnd, true);
+            Point left = {end.x, start.CenterY()};
+            Point right = {start.x, start.CenterY()};
+            utassert(left.x < right.x);
+            Point inside = {(start.x + end.x) * 0.5f, start.CenterY()};
+            Str expected(hit.text.s + range.start, visibleEnd - range.start);
+            utassert(
+                WrappedProjectionSelects(win, left, right, inside, expected));
+            utassert(
+                WrappedProjectionSelects(win, right, left, inside, expected));
+            int firstTwo = range.start + 4;
+            if (firstTwo < visibleEnd &&
+                Utf8IsCharBoundary(hit.text, firstTwo)) {
+                Point split =
+                    TextHitCaretPoint(&win->paint, hit, firstTwo, true);
+                Str two(hit.text.s + range.start, firstTwo - range.start);
+                utassert(
+                    WrappedProjectionSelects(win, right, split, right, two));
+                utassert(
+                    WrappedProjectionSelects(win, split, right, split, two));
+            }
+        }
+    }
+    TestAppFree(app);
+}
+
+// text/inline.rs row_projection_matches_the_character_walk. Compare drags
+// between shaped caret positions with their known byte ranges.
+static void WrappedProjectionMatchesCharacterBoundaries() {
+    App* app = TestAppNew();
+    Window* win = OpenWrappedProjection(
+        app, StrL("A long paragraph that wraps onto several rows of wide "
+                  "glyphs and continues across a line break.\nThe next line."));
+    utassert(len(win->paint.texts) == 1);
+    if (len(win->paint.texts) == 1) {
+        const auto& hit = win->paint.texts[0];
+        auto rows = WrappedProjectionRows(win, hit);
+        utassert(len(rows) > 3);
+        for (int i = 1; i < len(rows); ++i) {
+            int lo = rows[i - 1].start + 1;
+            int hi = rows[i].end - 1;
+            if (lo >= hi) continue;
+            Point start = TextHitCaretPoint(&win->paint, hit, lo, false);
+            Point end = TextHitCaretPoint(&win->paint, hit, hi, false);
+            Str expected(hit.text.s + lo, hi - lo);
+            utassert(
+                WrappedProjectionSelects(win, start, end, start, expected));
+            utassert(WrappedProjectionSelects(win, end, start, end, expected));
+        }
+    }
+    TestAppFree(app);
+}
+
 // selectable_text.rs explicit_handle_constructor_preserves_document_contract:
 // a run built on a shared handle joins that document in the order it names,
 // and a local one owns its own selection.
@@ -3092,6 +3237,9 @@ void TestTextSelection() {
     ADragRedrawsOwnedTextBeforeRelease();
     CopyWithOnlyACaretUsesTheWindowSelection();
     WrappedSelectionPaintsFullWidthMiddleLines();
+    PlainWrappedProjectionSelectsEveryVisualRow();
+    WrappedProjectionKeepsRtlByteRanges();
+    WrappedProjectionMatchesCharacterBoundaries();
     SelectionBandDecidesWholeRuns();
     SelectableTextJoinsTheDocumentItsHandleOwns();
     DragAutoScrollStopsWhenTheContentMaskCollapses();

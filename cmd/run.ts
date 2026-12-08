@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "303ebc20999ef98a543fd87b4afe63fec3ffd280",
+  sha: "6f1aca47d92c741be3b980a7b879e58035e0abad",
   date: "2026-12-08",
-  subject: "text: Sit inline images on the baseline and honor img align (#4427)",
+  subject: "text: Walk wrapped rows instead of every character when projecting a selection (#4423)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `303ebc20999ef98a543fd87b4afe63fec3ffd280` (2026-12-08,
-text: Sit inline images on the baseline and honor img align (#4427)).
-Inline images default to the text baseline and honor supported HTML align values. Wrapped rows keep the body line height alongside an image, and Taffy uses native text and image baseline geometry only for participating inline groups.
+Processed through `6f1aca47d92c741be3b980a7b879e58035e0abad` (2026-12-08,
+text: Walk wrapped rows instead of every character when projecting a selection (#4423)).
+Verified text selection across wrapped visual rows in both directions, including RTL geometry. The C++ selection path already queries the native endpoints directly and paints one document range.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
