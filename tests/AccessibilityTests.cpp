@@ -1481,6 +1481,21 @@ static void UncheckedControlsUseTheMutedForegroundBorder() {
     FreeAccessibilityFrame(&f);
 }
 
+// stepper/item.rs a_disabled_stepper_item_marks_its_node_disabled.
+static void StepperItemExposesItsDisabledState() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    for (bool disabled : {false, true}) {
+        El* item =
+            component::StepperItem::New(&f.cx)->Disabled(disabled)->IntoEl();
+        AccessibilityCollect(item, &f.win->accessibility);
+        const auto* node =
+            RoleNode(f.win->accessibility, AccessibilityRole::ListItem);
+        utassert(node && (node->info.disabled != 0) == disabled);
+    }
+    FreeAccessibilityFrame(&f);
+}
+
 static void ButtonExposesOptionalDisclosureState() {
     AccessibilityFrame f = NewAccessibilityFrame();
     component::Init(&f.app);
@@ -2016,6 +2031,7 @@ void TestAccessibility() {
     ButtonExposesOptionalDisclosureState();
     AMixedCheckboxUsesTheDashAndRequestsChecked();
     UncheckedControlsUseTheMutedForegroundBorder();
+    StepperItemExposesItsDisabledState();
     TestSuite("accessibility");
 #if GPUI_OS_WINDOWS
     utassert(AccessibilityWinAriaSmokeTest());
