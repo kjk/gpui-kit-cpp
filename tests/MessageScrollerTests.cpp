@@ -411,14 +411,17 @@ static void AUniformItemHeightSizesRowsNotYetRendered() {
 
 static constexpr float kHintedMessageRowHeight = 72.f;
 
-static MessageScrollerState* OpenHintedMessageScroller(App* app, Window** win) {
+static MessageScrollerState* OpenHintedMessageScroller(
+    App* app, Window** win, int rows = 100,
+    ListAlignment alignment = ListAlignment::Top,
+    float hint = kHintedMessageRowHeight) {
     component::Init(app);
     auto view = EntityNew<LogicalTopView>(app);
     auto* self = view.Get(app);
     self->state = EntityNewState<MessageScrollerState>(app);
     auto* state = self->state.Get(app);
-    MessageScrollerState::Init(state, 100);
-    state->WithUniformItemHeight(kHintedMessageRowHeight);
+    MessageScrollerState::Init(state, rows);
+    state->WithUniformItemHeight(hint)->WithAlignment(alignment);
     *win = TestWindowOpen(app, view, 400, 400, 1);
     TestRunUntilParked(app);
     TestDraw(*win);
@@ -504,6 +507,63 @@ static void ASpliceInPlaceOrAtTheFollowedTailHandsOverNoHint() {
 
     state->ScrollToEnd(nullptr);
     appendOne();
+    TestAppFree(app);
+}
+
+// message_scroller.rs
+// a_splice_at_the_end_of_a_bottom_aligned_list_hints_only_rows_above_the_view.
+static void ASpliceAtTheEndOfABottomAlignedListHintsOnlyRowsAboveTheView() {
+    constexpr float kHint = 40.f;
+    constexpr int kAdded = 500;
+    App* app = TestAppNew();
+    for (int rows : {100, 2}) {
+        Window* win = nullptr;
+        auto* state = OpenHintedMessageScroller(app, &win, rows,
+                                                ListAlignment::Bottom, kHint);
+        utassert(state->LogicalScrollTop().itemIx == rows);
+        utassert(state->IsFollowingTail());
+
+        int inView = std::max(rows - 3, 0);
+        utassert(state->Splice(nullptr, inView, inView, 1));
+        // A visible row gets the default provisional size until measured.
+        utassert(state->needsMeasure[inView]);
+        utassertnear(state->heights[inView],
+                     kMessageScrollerEstimatedRowHeight);
+        TestDraw(win);
+        utassert(!state->needsMeasure[inView]);
+
+        if (rows > 10) {
+            // The replacement and surviving suffix take 440px at the hint,
+            // even though counting only the net new row would give 360px.
+            int above = state->ItemCount() - 10;
+            utassert(state->Splice(nullptr, above, above + 2, 3));
+            utassertnear(state->heights[above], kHint);
+            TestDraw(win);
+            // An insertion with nine trailing rows fits exactly at the hint.
+            inView = state->ItemCount() - 9;
+            utassert(state->Splice(nullptr, inView, inView, 1));
+            utassertnear(state->heights[inView],
+                         kMessageScrollerEstimatedRowHeight);
+            TestDraw(win);
+            above = rows - 50;
+            utassert(state->Splice(nullptr, above, above, 1));
+            utassertnear(state->heights[above], kHint);
+            TestDraw(win);
+        }
+
+        ScrollbarHandle scrollbar = VirtualListScrollbar(&state->handle);
+        auto maxOffset = [&] {
+            return std::max(
+                0.f, scrollbar.ContentSize().h - scrollbar.ViewportBounds().h);
+        };
+        float before = maxOffset();
+        utassert(state->Prepend(nullptr, kAdded));
+        utassertnear(state->heights[0], kHint);
+        TestDraw(win);
+        utassert(maxOffset() - before > kHint * (kAdded - 20));
+        utassertnear(state->handle.offset, maxOffset());
+        utassert(state->LogicalScrollTop().itemIx == state->ItemCount());
+    }
     TestAppFree(app);
 }
 
@@ -636,6 +696,7 @@ void TestMessageScroller() {
     AUniformItemHeightSizesRowsNotYetRendered();
     RowsPutInTakeTheUniformItemHeight();
     ASpliceInPlaceOrAtTheFollowedTailHandsOverNoHint();
+    ASpliceAtTheEndOfABottomAlignedListHintsOnlyRowsAboveTheView();
     AHintedSpliceKeepsTheReaderInPlace();
     TheScrollbarDragRangeReachesTheEndOfTheContent();
     ACustomListPaddingRidesOnTheFirstAndTheLastRow();

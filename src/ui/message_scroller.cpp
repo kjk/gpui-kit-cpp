@@ -139,8 +139,13 @@ static float MessageScrollerSpliceEstimate(const MessageScrollerState& state,
         // C++ installs the initial hint directly on the retained list, even
         // before its first layout. Rows inserted then join the same estimate.
         if (state.handle.viewport <= 0) return hint;
-        if (state.followTail && start == state.ItemCount()) {
-            if (hint * added > state.handle.viewport) return hint;
+        int itemCount = state.ItemCount();
+        bool followedAppend = state.followTail && start == itemCount;
+        if (followedAppend || top.itemIx >= itemCount) {
+            // The tail stays at the bottom. Estimate the inserted rows and
+            // the surviving suffix at the hint to see whether they fit.
+            int rowsThroughEnd = count + (itemCount - end);
+            if (hint * rowsThroughEnd > state.handle.viewport) return hint;
         } else {
             // As in GPUI, a preceding row without a measurement counts as
             // below the view. A splice ending above the top stays there.
@@ -148,8 +153,7 @@ static float MessageScrollerSpliceEstimate(const MessageScrollerState& state,
             if (end <= top.itemIx ||
                 (before >= 0 &&
                  (state.needsMeasure[before] ||
-                  VirtualListItemOrigin(state.heights.els, state.ItemCount(),
-                                        before) >=
+                  VirtualListItemOrigin(state.heights.els, itemCount, before) >=
                       state.handle.offset + state.handle.viewport))) {
                 return hint;
             }

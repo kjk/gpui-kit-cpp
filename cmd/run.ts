@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "430d5afecb6b89873d1b3dab4b74f8b48f24fcb5",
+  sha: "f883770de720e42650ba6c9ef972b210daeda632",
   date: "2026-12-05",
-  subject: "resizable: Bring a hidden panel back at its width after a drag beside it (#4362)",
+  subject: "message_scroller: Hand no height hint to rows put in view at the end of a bottom-aligned list (#4358)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

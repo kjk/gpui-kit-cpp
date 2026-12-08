@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `430d5afecb6b89873d1b3dab4b74f8b48f24fcb5` (2026-12-05,
-resizable: Bring a hidden panel back at its width after a drag beside it (#4362)).
-Dragging between visible resizable panels updates their saved preferences by movement from the last layout. Hidden panels resume their width, and stretched bounds stay under the pointer during drag.
+Processed through `f883770de720e42650ba6c9ef972b210daeda632` (2026-12-05,
+message_scroller: Hand no height hint to rows put in view at the end of a bottom-aligned list (#4358)).
+MessageScroller measures inserted rows that can already fit in its bottom-aligned viewport without imposing a height hint. C++ retains its ordinary provisional estimate for an unhinted row.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
