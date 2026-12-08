@@ -272,11 +272,126 @@ static void InspectorPicksContentBelowIdleLayers() {
     TestAppFree(app);
 }
 
+struct RootDialogFocusHost {
+    FocusHandle focus;
+
+    static El* Render(RootDialogFocusHost* self, Ctx* cx) {
+        return Div(cx->a)->SizeFull()->TrackFocus(self->focus);
+    }
+};
+
+struct RootDialogFocusPane {
+    FocusHandle focus;
+
+    static El* Render(RootDialogFocusPane* self, Ctx* cx) {
+        return component::Dialog::New(cx)
+            ->Open(true)
+            ->Entrance(DialogEntrance::Fade)
+            ->Title(StrL("Dialog"))
+            ->Body(Div(cx->a)->W(64)->H(28)->TrackFocus(self->focus))
+            ->IntoEl(WindowSize(cx->win));
+    }
+};
+
+struct RootDialogStack {
+    App* app;
+    Window* win;
+    Ctx cx;
+    FocusHandle base;
+    FocusHandle top;
+    DialogId lower;
+    DialogId upper;
+};
+
+static RootDialogStack OpenRootDialogStack(bool animate) {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(false, app);
+    ThemeUpdate(app, [animate](Theme* theme) {
+        theme->motion.durationNormalMs = animate ? 180.f : 0.f;
+    });
+    auto content = EntityNew<RootDialogFocusHost>(app);
+    FocusHandle base = FocusHandleNew(app);
+    content.Get(app)->focus = base;
+    Window* win = WindowAlloc(app, WinOpts{});
+    win->paint.dpi = 96;
+    win->paint.viewW = 800;
+    win->paint.viewH = 600;
+    win->root = gpui::Root::New(app, win, content.id).id;
+    TestDraw(win);
+    TestFocus(win, base);
+
+    Ctx cx = {app, win, nullptr, content.id};
+    auto lower = EntityNew<RootDialogFocusPane>(app);
+    FocusHandle lowerFocus = FocusHandleNew(app);
+    lower.Get(app)->focus = lowerFocus;
+    DialogId lowerId = WindowOpenDialog(&cx, lower);
+    utassert(lowerId.IsValid() && WindowOpenDialog(&cx, lower) == lowerId);
+    TestDraw(win);
+    TestAdvanceClock(app, 1000);
+    TestFocus(win, lowerFocus);
+
+    auto upper = EntityNew<RootDialogFocusPane>(app);
+    FocusHandle upperFocus = FocusHandleNew(app);
+    upper.Get(app)->focus = upperFocus;
+    DialogId upperId = WindowOpenAlertDialog(&cx, upper);
+    utassert(upperId.IsValid() && upperId != lowerId);
+    TestDraw(win);
+    TestAdvanceClock(app, 1000);
+    TestFocus(win, upperFocus);
+    return {app, win, cx, base, upperFocus, lowerId, upperId};
+}
+
+// root.rs closing_a_buried_dialog_keeps_focus_above_it.
+static void ClosingABuriedDialogKeepsFocusAboveIt() {
+    RootDialogStack stack = OpenRootDialogStack(false);
+    utassert(WindowDialogCount(&stack.cx) == 2);
+    utassert(FocusHandleIsFocused(stack.win, stack.top));
+
+    WindowCloseDialogById(&stack.cx, stack.lower);
+    TestDraw(stack.win);
+    utassert(WindowDialogCount(&stack.cx) == 1);
+    utassert(FocusHandleIsFocused(stack.win, stack.top));
+
+    WindowCloseDialogById(&stack.cx, stack.lower);
+    utassert(WindowDialogCount(&stack.cx) == 1);
+    utassert(FocusHandleIsFocused(stack.win, stack.top));
+
+    WindowCloseDialogById(&stack.cx, stack.upper);
+    TestDraw(stack.win);
+    utassert(WindowDialogCount(&stack.cx) == 0);
+    utassert(FocusHandleIsFocused(stack.win, stack.base));
+    TestAppFree(stack.app);
+}
+
+// root.rs a_buried_dialog_plays_its_exit_transition.
+static void ABuriedDialogPlaysItsExitTransition() {
+    RootDialogStack stack = OpenRootDialogStack(true);
+    WindowCloseDialogById(&stack.cx, stack.lower);
+    TestDraw(stack.win);
+    WindowLayers* layers = WindowLayersOf(stack.win);
+    utassert(len(layers->dialogs) == 2);
+    if (len(layers->dialogs) == 2) {
+        utassert(layers->dialogs[0].closing && !layers->dialogs[1].closing);
+    }
+    WindowCloseDialogById(&stack.cx, stack.lower);
+    utassert(len(layers->dialogs) == 2);
+    utassert(FocusHandleIsFocused(stack.win, stack.top));
+
+    TestAdvanceClock(stack.app, 1000);
+    TestDraw(stack.win);
+    utassert(len(layers->dialogs) == 1);
+    utassert(FocusHandleIsFocused(stack.win, stack.top));
+    TestAppFree(stack.app);
+}
+
 void TestRoot() {
     TestSuite("root");
     UnfocusedRootTabsStartAtTheWindowEdge();
     PluginRegistrationIsIdempotentAndStateIsPerWindow();
     TheLastDialogThatWantsAnOverlayShowsIt();
+    ClosingABuriedDialogKeepsFocusAboveIt();
+    ABuriedDialogPlaysItsExitTransition();
     AnOpenSheetPushesTheNotificationsIn();
     TheSurfaceIsRootAndTheRemSizeIsTheThemes();
     SizeFullViewFillsWindowHeight(false);

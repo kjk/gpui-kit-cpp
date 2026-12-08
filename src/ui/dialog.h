@@ -7,7 +7,20 @@
 
 namespace gpui {
 
+// Identifies a dialog in the window where it was opened, through its exit.
+struct DialogId {
+    bool IsValid() const { return value != UINT32_MAX; }
+    bool operator==(const DialogId&) const = default;
+
+  private:
+    uint32_t value = UINT32_MAX;
+    friend DialogId WindowOpenDialog(Ctx* cx, EntityId view, bool overlay);
+    friend void WindowCloseDialogById(Ctx* cx, DialogId id);
+};
+
 namespace component {
+
+using gpui::DialogId;
 
 // crates/ui/src/dialog/dialog.rs::ANIMATION_DURATION. The runtime motion seam
 // uses milliseconds rather than std::time::Duration.

@@ -61,10 +61,10 @@ static void RecordDialogFocus(WindowLayers* layers, WindowLayer* layer,
     layer->previousFocus = pending.IsValid() ? pending : layer->focusOnOpen;
 }
 
-void WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
+DialogId WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
     WindowLayers* l = LayersOf(cx);
     if (!l || !EntityGet(cx->app, view)) {
-        return;
+        return {};
     }
     // Opening the same dialog twice raises the one already up rather than
     // stacking a second copy of it. One still playing its exit is reopened:
@@ -74,6 +74,8 @@ void WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
         if (l->dialogs[i].view != view) {
             continue;
         }
+        DialogId id;
+        id.value = l->dialogs[i].id;
         if (l->dialogs[i].closing) {
             l->dialogs[i].closing = false;
             l->dialogs[i].deferFocusRestore = false;
@@ -81,7 +83,11 @@ void WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
             RecordDialogFocus(l, &l->dialogs[i], cx->win);
             Notify(cx);
         }
-        return;
+        return id;
+    }
+    if (l->nextDialogId == UINT32_MAX || len(l->dialogs) == INT32_MAX ||
+        !VecReserve(l->dialogs, len(l->dialogs) + 1)) {
+        return {};
     }
     WindowLayer layer;
     layer.view = view;
@@ -90,6 +96,9 @@ void WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
     RecordDialogFocus(l, &layer, cx->win);
     VecAppend(l->dialogs, layer);
     Notify(cx);
+    DialogId id;
+    id.value = layer.id;
+    return id;
 }
 
 static int NewestOpenDialog(const WindowLayers* l) {
@@ -139,16 +148,9 @@ static void FinishDeferredDialogFocus(Root*, Ctx* cx, const ClickEvent*) {
     }
 }
 
-static void CloseNewestDialog(Ctx* cx, bool deferFocus) {
-    WindowLayers* l = LayersOf(cx);
-    int ix = NewestOpenDialog(l);
-    if (ix < 0) {
-        return;
-    }
+static void StartClosingDialog(Ctx* cx, WindowLayers* l, int ix,
+                               bool deferFocus) {
     WindowLayer& layer = l->dialogs[ix];
-    deferFocus = deferFocus || l->confirmingDialog == layer.id;
-    FocusHandle previous = layer.previousFocus;
-    int trapFocus = layer.trapFocus;
     if (layer.exitEnabled) {
         // The dialog stays mounted. The next frames sample the exit, and the
         // layer drops it once the presence clock says it is gone.
@@ -159,6 +161,14 @@ static void CloseNewestDialog(Ctx* cx, bool deferFocus) {
         VecRemoveAt(l->dialogs, ix);
         EntityDrop(cx->app, view);
     }
+}
+
+static void CloseTopDialog(Ctx* cx, WindowLayers* l, int ix, bool deferFocus) {
+    const WindowLayer& layer = l->dialogs[ix];
+    deferFocus = deferFocus || l->confirmingDialog == layer.id;
+    FocusHandle previous = layer.previousFocus;
+    int trapFocus = layer.trapFocus;
+    StartClosingDialog(cx, l, ix, deferFocus);
     if (deferFocus) {
         // A blur callback can move focus or open another dialog, so publish
         // the restoration request before releasing the closing dialog's focus.
@@ -178,8 +188,36 @@ static void CloseNewestDialog(Ctx* cx, bool deferFocus) {
     Notify(cx);
 }
 
+static void CloseNewestDialog(Ctx* cx, bool deferFocus) {
+    WindowLayers* l = LayersOf(cx);
+    int ix = NewestOpenDialog(l);
+    if (ix >= 0) CloseTopDialog(cx, l, ix, deferFocus);
+}
+
 void WindowCloseDialog(Ctx* cx) {
     CloseNewestDialog(cx, false);
+}
+
+void WindowCloseDialogById(Ctx* cx, DialogId id) {
+    if (!id.IsValid()) return;
+    WindowLayers* l = LayersOf(cx);
+    if (!l) return;
+    int above = -1;
+    for (int ix = len(l->dialogs) - 1; ix >= 0; ix--) {
+        const WindowLayer& layer = l->dialogs[ix];
+        if (layer.closing) continue;
+        if (layer.id == id.value) {
+            if (above < 0) {
+                CloseTopDialog(cx, l, ix, false);
+            } else {
+                l->dialogs[above].previousFocus = layer.previousFocus;
+                StartClosingDialog(cx, l, ix, false);
+                Notify(cx);
+            }
+            return;
+        }
+        above = ix;
+    }
 }
 
 void WindowDeferCloseDialog(Ctx* cx) {

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8a8c7a9d327ba50ba8fc73af62df823067cf36cd` (2026-12-04,
-input: Add indent_with_tab mode for the Tab key (#4241)).
-Editable multiline fields can insert a literal Tab while retaining inline completion, Shift-Tab outdent and single-line focus navigation.
+Processed through `86b06b49759e137382b7cd746dee7db0f15431ed` (2026-12-04,
+dialog: Return a DialogId from open_dialog and add close_dialog_by_id (#4297)).
+Opening a dialog returns an opaque ID. Closing a buried dialog by ID preserves the upper dialog focus and reconnects focus restoration. C++ keeps the same ID when the same retained dialog entity reopens during its exit.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

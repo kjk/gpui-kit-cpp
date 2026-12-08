@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8a8c7a9d327ba50ba8fc73af62df823067cf36cd",
+  sha: "86b06b49759e137382b7cd746dee7db0f15431ed",
   date: "2026-12-04",
-  subject: "input: Add indent_with_tab mode for the Tab key (#4241)",
+  subject: "dialog: Return a DialogId from open_dialog and add close_dialog_by_id (#4297)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

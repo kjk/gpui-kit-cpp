@@ -26,6 +26,7 @@
    no-RTTI token declared by notification.h. */
 
 #include "base/text_selection.h"
+#include "ui/dialog.h"
 #include "ui/notification.h"
 #include "ui/sheet.h"
 
@@ -93,19 +94,21 @@ WindowLayers* WindowLayersOf(Window* win);
 // The layer owns the entity from here on: closing the dialog drops it, which
 // is what Rust's `Vec<Entity<Dialog>>` losing its last handle does. So the
 // usual call hands over a freshly made entity and forgets about it.
-void WindowOpenDialog(Ctx* cx, EntityId view, bool overlay = true);
+DialogId WindowOpenDialog(Ctx* cx, EntityId view, bool overlay = true);
 template <typename T>
-inline void WindowOpenDialog(Ctx* cx, Entity<T> e, bool overlay = true) {
-    WindowOpenDialog(cx, e.id, overlay);
+inline DialogId WindowOpenDialog(Ctx* cx, Entity<T> e, bool overlay = true) {
+    return WindowOpenDialog(cx, e.id, overlay);
 }
 // open_alert_dialog: the entity's Render builds the opinionated AlertDialog
 // surface, replacing Rust's retained build closure.
-inline void WindowOpenAlertDialog(Ctx* cx, EntityId view, bool overlay = true) {
-    WindowOpenDialog(cx, view, overlay);
+inline DialogId WindowOpenAlertDialog(Ctx* cx, EntityId view,
+                                      bool overlay = true) {
+    return WindowOpenDialog(cx, view, overlay);
 }
 template <typename T>
-inline void WindowOpenAlertDialog(Ctx* cx, Entity<T> e, bool overlay = true) {
-    WindowOpenDialog(cx, e.id, overlay);
+inline DialogId WindowOpenAlertDialog(Ctx* cx, Entity<T> e,
+                                      bool overlay = true) {
+    return WindowOpenDialog(cx, e.id, overlay);
 }
 // True when a dialog is still open. One that is playing its exit is mounted
 // but no longer active: it takes no input and leaves when the transition ends.
@@ -115,6 +118,8 @@ int WindowDialogCount(Ctx* cx);
 // close_dialog: the newest dialog that is not already leaving.
 // close_all_dialogs: every one that is still open.
 void WindowCloseDialog(Ctx* cx);
+// A buried dialog closes without moving focus out of the one above it.
+void WindowCloseDialogById(Ctx* cx, DialogId id);
 // defer_close_dialog: leave focus available to the app during the exit.
 void WindowDeferCloseDialog(Ctx* cx);
 void WindowCloseAllDialogs(Ctx* cx);
