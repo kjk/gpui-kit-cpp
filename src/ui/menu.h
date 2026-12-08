@@ -58,6 +58,9 @@ struct MenuItem {
     PopupMenu* submenu = nullptr;
     // An item that renders its own content (PopupMenuItem::ElementItem).
     El* element = nullptr;
+    Str accessibilityLabel = {};
+
+    Str A11yLabel() const;
 };
 
 // A row's icon (MenuItem's or NativeMenuItem's) from the Icon a builder was
@@ -129,6 +132,9 @@ struct PopupMenu {
     PopupMenu* Separator();
     PopupMenu* Label(Str label);
     PopupMenu* Element(El* el);
+    // Sets the name announced for the last item when it was added with
+    // Element(). The name is independent of the custom element's display.
+    PopupMenu* ItemAccessibilityLabel(Str label);
     PopupMenu* Submenu(Str label, PopupMenu* menu);
     // Name announced by assistive technology. A submenu defaults to its row's
     // label.

@@ -294,6 +294,31 @@ static void SourceMenuItemKindsRemainDistinct() {
     utassert(separator != item);
 }
 
+// menu/popup_menu.rs popup_menu_item_a11y_label_uses_visible_label.
+static void PopupMenuItemA11yLabelUsesVisibleLabel() {
+    Arena* arena = ArenaNew();
+    PopupMenu menu;
+    menu.a = arena;
+    menu.Menu(StrL("Open"))
+        ->ItemAccessibilityLabel(StrL("Ignored"))
+        ->Link(StrL("Docs"), StrL("https://example.com"))
+        ->Label(StrL("Recent files"))
+        ->Submenu(StrL("More"), nullptr)
+        ->Separator()
+        ->ItemAccessibilityLabel(StrL("Ignored"))
+        ->Element(Div(arena))
+        ->Element(Div(arena))
+        ->ItemAccessibilityLabel(StrL("Custom"));
+    utassert(StrEq(menu.items[0].A11yLabel(), StrL("Open")));
+    utassert(StrEq(menu.items[1].A11yLabel(), StrL("Docs")));
+    utassert(StrEq(menu.items[2].A11yLabel(), StrL("Recent files")));
+    utassert(StrEq(menu.items[3].A11yLabel(), StrL("More")));
+    utassert(!menu.items[4].A11yLabel().s);
+    utassert(!menu.items[5].A11yLabel().s);
+    utassert(StrEq(menu.items[6].A11yLabel(), StrL("Custom")));
+    ArenaDelete(arena);
+}
+
 static void ContextMenuStateOwnsThePointerOpeningContract() {
     App app;
     Window* win = new Window();
@@ -1168,6 +1193,7 @@ struct ClickEventMenu {
             Div(cx->a)->Id(StrL("custom-menu-content"))->W(100)->H(20);
         return PopupMenu::New(cx, StrL("event-menu"))
             ->Element(content)
+            ->ItemAccessibilityLabel(StrL("Custom"))
             ->OnClick(Listen(cx, &ClickEventMenu::OnItem))
             ->IntoEl();
     }
@@ -1977,6 +2003,7 @@ void TestPopupMenu() {
     ATriggerTogglesTheMenuAsItWasDrawn();
     TheMenuBarWrapsBothWays();
     SourceMenuItemKindsRemainDistinct();
+    PopupMenuItemA11yLabelUsesVisibleLabel();
     ContextMenuStateOwnsThePointerOpeningContract();
     EachContextMenuTriggerKeepsItsOwnState();
     LongPressOpensTheContextMenu();

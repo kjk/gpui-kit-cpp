@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3bc930a4264d9802ecb4ae13b10d0a6205e089bd",
-  date: "2026-11-27",
-  subject: "base: Add arrow-key roving focus to RadioGroup (#4165)",
+  sha: "eaf5ee6c9549549f44c54b22ab5cbf1b0d22ad9a",
+  date: "2026-11-26",
+  subject: "menu: Add PopupMenuItem::accessibility_label to name an element item (#4152)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

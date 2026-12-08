@@ -23,6 +23,9 @@ struct SortMenuAccessibilityView {
                               ->MenuWithCheck(StrL("Date"), false)
                               ->Action(choose)
                               ->Separator()
+                              ->Element(TextEl(cx->a, StrL("Custom content")))
+                              ->ItemAccessibilityLabel(StrL("Custom"))
+                              ->Action(choose)
                               ->Submenu(StrL("Group by"), groups)
                               ->Separator()
                               ->MenuWithAction(StrL("Reset"), choose);
@@ -48,7 +51,8 @@ static void AMenuIsNamedAndNumbersItsItemsWithoutSeparators() {
                       {trigger.x + trigger.w / 2, trigger.y + trigger.h / 2});
     TestDraw(win);
 
-    const char* labels[] = {"Order", "Name", "Date", "Group by", "Reset"};
+    const char* labels[] = {"Order",  "Name",     "Date",
+                            "Custom", "Group by", "Reset"};
     constexpr int expectedCount = (int)dimof(labels);
     int menu = -1;
     int count = 0;
@@ -64,6 +68,9 @@ static void AMenuIsNamedAndNumbersItsItemsWithoutSeparators() {
             utassert(count < expectedCount && StrEq(info.label, labels[count]));
             utassert(info.hasPositionInSet && info.positionInSet == count + 1);
             utassert(info.hasSizeOfSet && info.sizeOfSet == expectedCount);
+            if (StrEq(info.label, "Custom")) {
+                utassert(node.actions & AccessibilityActionDefault);
+            }
             if (StrEq(info.label, "Group by")) {
                 group = node.bounds;
             }

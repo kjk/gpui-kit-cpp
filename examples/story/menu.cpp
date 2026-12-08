@@ -191,7 +191,7 @@ static component::PopupMenu* PopupStoryMenu(MenuStory* self, Ctx* cx) {
     El* custom = Div(a)->FlexCol();
     custom->Child(StoryTxt(cx, StrL("Custom Element"), 14, th.foreground));
     custom->Child(StoryTxt(cx, StrL("This is sub-title"), 12, th.mutedFg));
-    menu->Element(custom);
+    menu->Element(custom)->ItemAccessibilityLabel(StrL("Custom Element"));
 
     El* checkedElement = Div(a)->FlexRow()->Gap(4)->ItemsCenter();
     checkedElement

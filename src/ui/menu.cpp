@@ -137,6 +137,19 @@ PopupMenu* PopupMenu::Element(El* el) {
     }
     return this;
 }
+PopupMenu* PopupMenu::ItemAccessibilityLabel(Str label) {
+    if (len(items) > 0) {
+        MenuItem& item = items[len(items) - 1];
+        if (item.kind == MenuItemKind::ElementItem) {
+            item.accessibilityLabel = label;
+        }
+    }
+    return this;
+}
+Str MenuItem::A11yLabel() const {
+    if (kind == MenuItemKind::Separator) return {};
+    return kind == MenuItemKind::ElementItem ? accessibilityLabel : label;
+}
 PopupMenu* PopupMenu::Submenu(Str label, PopupMenu* menu) {
     MenuItem* it = MenuAdd(this, PopupMenuItem::Submenu);
     if (it) {
@@ -713,7 +726,7 @@ El* PopupMenu::IntoEl() {
         El* row =
             Div(a)
                 ->Role(AccessibilityRole::MenuItem)
-                ->AriaLabel(it.label)
+                ->AriaLabel(it.A11yLabel())
                 ->AriaPositionInSet(++position)
                 ->AriaSizeOfSet(setSize)
                 ->AriaSelected(lit)

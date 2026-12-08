@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3bc930a4264d9802ecb4ae13b10d0a6205e089bd` (2026-11-27,
-base: Add arrow-key roving focus to RadioGroup (#4165)).
-Port one Tab stop per radio group and arrow navigation that wraps, skips disabled radios, and follows horizontal direction. Port the six upstream focus cases.
+Processed through `eaf5ee6c9549549f44c54b22ab5cbf1b0d22ad9a` (2026-11-26,
+menu: Add PopupMenuItem::accessibility_label to name an element item (#4152)).
+Allow custom popup menu items to provide their own accessible name and use it in the Menu story.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
