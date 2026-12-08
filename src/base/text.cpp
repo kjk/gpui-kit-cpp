@@ -4688,6 +4688,9 @@ static void ApplyTextForeground(Arena* a, El* t, Str text, int leafOffset,
             break;
         }
         if (win >= 0) {
+            // Alloc does not construct: start from a default span, or bg,
+            // underline and font weight hold whatever the arena held.
+            spans[ns] = TextSpan{};
             spans[ns].lo = at;
             spans[ns].hi = hi;
             spans[ns].color = clipped[win].color;

@@ -11796,6 +11796,50 @@ static bool RgbaIs(Rgba c, Rgba color) {
     return c.r == color.r && c.g == color.g && c.b == color.b && c.a == color.a;
 }
 
+// A host foreground recolours the glyphs and nothing else: its span starts
+// from a default TextSpan even when the arena it is carved from held other
+// bytes (a span read from reused memory painted an opaque wash).
+static void HostForegroundSpansOnlyRecolour() {
+    App app;
+    ThemeSet(&app, ThemeMode::Light);
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.app = &app;
+    win->paint.window = win;
+    Arena* a = ArenaNew();
+    memset(Alloc(a, 64 * 1024), 0xff, 64 * 1024);
+    a->Reset();
+    Ctx cx = {&app, win, a, {}};
+
+    MdNode* doc = ArenaNew<MdNode>(a);
+    doc->kind = MdKind::Doc;
+    MdNode* paragraph = ArenaNew<MdNode>(a);
+    paragraph->kind = MdKind::Paragraph;
+    paragraph->hasEditorKey = true;
+    paragraph->editorKey = 3;
+    MdRun* run = ArenaNew<MdRun>(a);
+    run->text = StrL("see Ideas here");
+    paragraph->runFirst = paragraph->runLast = run;
+    doc->first = doc->last = paragraph;
+
+    ForegroundRange missing = {4, 9, Rgba{194, 65, 12, 255}};
+    RenderContext rcx =
+        RenderContextWithForegroundRanges(a, RenderContext{}, 3, &missing, 1);
+    El* root =
+        TextView::New(&cx, Str{})->HostForegrounds(rcx)->RenderDocument(doc);
+    El* text = FindTextEl(root, "see Ideas here");
+    utassert(text && text->nSpans == 1);
+    if (text && text->nSpans == 1) {
+        const TextSpan& s = text->spans[0];
+        utassert(s.lo == 4 && s.hi == 9);
+        utassert(s.bg.a == 0);
+        utassert(!s.underline && !s.wavy);
+        utassert((int)s.fontWeight == 0);
+    }
+    ArenaDelete(a);
+    delete win;
+}
+
 // node.rs
 // host_foregrounds_follow_the_render_context_without_entering_the_paragraph_cache
 // and host_foregrounds_override_mixed_links_and_preserve_atom_byte_coordinates.
@@ -12714,6 +12758,7 @@ void TestTextView() {
     EmptyKeyedLeafHasALineBox();
     KeyedCodeKeepsTrailingNewlines();
     HostForegroundsFollowTheRenderContext();
+    HostForegroundSpansOnlyRecolour();
     HtmlParagraphsPaintTheirOwnText();
     CollectLeafGeometryNestsAndRestores();
     EditorHostDecorationsFollowLaidOutLeaves();
