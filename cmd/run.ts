@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "78e197114429dc629542d2ae8ff24cbd75742323",
+  sha: "d11f4c07c6ca452d5e1c5649a36466c2d06b6150",
   date: "2026-12-02",
-  subject: "title_bar: Add window_controls and let a set padding cover the fullscreen inset (#4276)",
+  subject: "text: Prevent hanging_len from splitting inline element fragments (#4309)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

@@ -3485,6 +3485,34 @@ static void HangingBreaksKeepMultibyteCharactersWhole() {
     TestAppFree(app);
 }
 
+// inline_flow.rs
+// hanging_punctuation_does_not_split_inline_code_element_or_panic_on_cjk.
+static void HangingPunctuationKeepsInlineCodeWhole() {
+    App* app = TestAppNew();
+    auto view = EntityNew<HangingInlineCodeView>(app);
+    Window* win = TestWindowOpen(app, view, 480, 220, 1);
+    auto* state = view.Get(app);
+    state->width = 100;
+    auto check = [&](Str source, Str expected) {
+        state->source = source;
+        TestDraw(win);
+        int codeBoxes = 0;
+        StrBuilder reconstructed(win->frameArena);
+        for (const TextHit& hit : win->paint.texts) {
+            reconstructed.Append(hit.text);
+            if (StrEq(hit.text, StrL(". bar_code")) && hit.wrap) codeBoxes++;
+        }
+        utassert(codeBoxes == 1);
+        utassert(StrEq(reconstructed.TakeStr(), expected));
+    };
+    check(StrL("prefixword_long `. bar_code`与))))))))"),
+          StrL("prefixword_long . bar_code与))))))))"));
+    // With no separating space, prose punctuation could hang from the word.
+    check(StrL("prefixword_long`. bar_code`与))))))))"),
+          StrL("prefixword_long. bar_code与))))))))"));
+    TestAppFree(app);
+}
+
 #if !GPUI_MARKDOWN_MINI
 // text/format/markdown.rs raw_html_off_keeps_html_as_text.
 static void RawHtmlOffKeepsHtmlAsText(Arena* a) {
@@ -13348,6 +13376,7 @@ void TestTextView() {
     InlineCodePaintsOneBoxPerBidiLine();
     ClosingMarkAndSpaceStayWithInlineCode();
     HangingBreaksKeepMultibyteCharactersWhole();
+    HangingPunctuationKeepsInlineCodeWhole();
     FittedListsKeepTheirBodyWidth();
     TestStatelessMarkdownSettles();
 #if GPUI_MARKDOWN_FULL

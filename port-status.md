@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `78e197114429dc629542d2ae8ff24cbd75742323` (2026-12-02,
-title_bar: Add window_controls and let a set padding cover the fullscreen inset (#4276)).
-TitleBar can hide its client controls. Explicit padding covers the default fullscreen inset on Windows and macOS, with Linux keeping the inset in the drag area. Windows release passed 588,453 checks and macOS passed 588,360, and both release Story builds passed.
+Processed through `d11f4c07c6ca452d5e1c5649a36466c2d06b6150` (2026-12-02,
+text: Prevent hanging_len from splitting inline element fragments (#4309)).
+Hanging punctuation stops at an inline code box, which wraps through its own shaper. The new fixture preserves both the code box and complete CJK text. Windows release passed 588,442 checks, release Story built and exact upstream text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

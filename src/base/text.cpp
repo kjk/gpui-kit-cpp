@@ -5838,7 +5838,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         }
         wordRun = r;
         int hanging = 0;
-        if (pending && len(pending->text) > 0 &&
+        // Inline code wraps inside its own box; only prose can hang.
+        if (!(marks & MdCode) && pending && len(pending->text) > 0 &&
             pending->text.s[len(pending->text) - 1] != ' ') {
             hanging = HangingPrefix(r->text);
         }
