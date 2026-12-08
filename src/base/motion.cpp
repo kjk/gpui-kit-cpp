@@ -468,19 +468,50 @@ void SetReduceMotionPreference(ReduceMotionPreference preference, App* app) {
 // neither has a target to leave from.
 struct MotionLoopState {
     double startedAt = 0;
+    double wakeAt = 0;
     bool init = false;
 };
 
-// `with_animation`, which is not `motion::transition`: Rust gates
-// `reduce_motion` inside `motion::transition` alone (motion.rs, the one
-// `cx.reduce_motion()` in the crate), and every `with_animation` — the
-// dialog's slide-down and fade, the sheet's slide — plays whatever the
-// desktop's animation setting says. This had checked it, so on a machine
-// with animation effects off (SPI_GETCLIENTAREAANIMATION false, which is
-// not rare) a dialog appeared in place, fully opaque, with nothing having
-// moved. `MotionTransition` keeps the check, where Rust has it.
-float MotionAppear(Ctx* cx, uint32_t key, float durationMs, EaseFn ease) {
-    if (durationMs <= 0) {
+static double SampleAnimation(Ctx* cx, MotionLoopState* state, double period,
+                              double now, MotionCadence cadence) {
+    double progress = fmax(0.0, now - state->startedAt) / period;
+    if (cadence.steps) {
+        double step = floor(progress * cadence.steps);
+        double interval = period / cadence.steps;
+        double next = state->startedAt + (step + 1.0) * interval;
+        // The inverse calculation can round just below the exact boundary.
+        if (next <= now) {
+            step += 1.0;
+            next = state->startedAt + (step + 1.0) * interval;
+        }
+        state->wakeAt = next;
+        if (next <= now) {
+            MotionWantsFrame(cx);
+        } else {
+            WindowRequestAnimationFrameAt(cx->win, next);
+        }
+        return step / cadence.steps;
+    }
+
+    if (isfinite(cadence.maxFps) && cadence.maxFps > 0) {
+        double proposed = now + 1.0 / cadence.maxFps;
+        if (state->wakeAt <= now || proposed < state->wakeAt) {
+            state->wakeAt = proposed;
+        }
+        WindowRequestAnimationFrameAt(cx->win, state->wakeAt);
+    } else {
+        state->wakeAt = 0;
+        MotionWantsFrame(cx);
+    }
+    return progress;
+}
+
+// Existing callers such as Dialog and Sheet choose their reduced-motion
+// policy before sampling this timeline. GPUI's AnimationElement applies
+// its own policy when it samples the timeline.
+float MotionAppear(Ctx* cx, uint32_t key, float durationMs, EaseFn ease,
+                   MotionCadence cadence) {
+    if (!(durationMs > 0) || !isfinite(durationMs)) {
         return 1.f;
     }
     auto* st =
@@ -493,20 +524,17 @@ float MotionAppear(Ctx* cx, uint32_t key, float durationMs, EaseFn ease) {
         st->init = true;
         st->startedAt = now;
     }
-    float elapsedMs = (float)((now - st->startedAt) * 1000.0);
-    float t = elapsedMs / durationMs;
-    if (t >= 1.f) {
+    double period = (double)durationMs * 0.001;
+    if (now >= st->startedAt + period) {
         return 1.f;
     }
-    if (t < 0.f) {
-        t = 0.f;
-    }
-    MotionWantsFrame(cx);
+    float t = (float)SampleAnimation(cx, st, period, now, cadence);
     return ease ? ease(t) : t;
 }
 
-float MotionRepeat(Ctx* cx, uint32_t key, float periodMs, EaseFn ease) {
-    if (periodMs <= 0) {
+float MotionRepeat(Ctx* cx, uint32_t key, float periodMs, EaseFn ease,
+                   MotionCadence cadence) {
+    if (!(periodMs > 0) || !isfinite(periodMs)) {
         return 0.f;
     }
     auto* st =
@@ -519,15 +547,10 @@ float MotionRepeat(Ctx* cx, uint32_t key, float periodMs, EaseFn ease) {
         st->init = true;
         st->startedAt = now;
     }
-    float elapsedMs = (float)((now - st->startedAt) * 1000.0);
-    float phase = elapsedMs / periodMs;
-    // The whole turns come off rather than the phase growing without end,
-    // which would lose its precision within a day of running.
-    phase -= (float)(int)phase;
-    if (phase < 0) {
-        phase = 0;
-    }
-    MotionWantsFrame(cx);
+    double progress =
+        SampleAnimation(cx, st, (double)periodMs * 0.001, now, cadence);
+    // Drop whole turns before converting the phase to float.
+    float phase = (float)fmod(progress, 1.0);
     return ease ? ease(phase) : phase;
 }
 

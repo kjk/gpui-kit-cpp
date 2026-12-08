@@ -7913,6 +7913,8 @@ struct Window {
     // so something that has finished moving stops asking. `anim` is the other
     // thing — a window that draws back to back until it is turned off.
     bool animFrame = false;
+    // The earliest step or capped frame requested by the last render.
+    double animationDeadline = 0;
     // invalidate_character_coordinates callbacks waiting for the next frame.
     int imeCoordinateCallbacks = 0;
     bool inDrawFrame = false;
@@ -9101,6 +9103,7 @@ void AppRequestAnim(Window* win, bool on);
 // One more frame, rather than every frame. Safe to call from inside a
 // render.
 void WindowRequestAnimationFrame(Window* win);
+void WindowRequestAnimationFrameAt(Window* win, double deadline);
 // invalidate_character_coordinates: the caret moved, so the next frame
 // tells the platform where the IME panel goes. WindowFlushImeCoordinates
 // runs the ones still waiting and answers how many, which is

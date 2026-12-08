@@ -1,12 +1,5 @@
 #include "base/animation.h"
-
-// Declared in motion.h. Keeping these two declarations here avoids making
-// animation.h and motion.h include one another merely for EffectTransition's
-// implementation.
-namespace gpui {
-uint32_t MotionName(Ctx* cx, Str name);
-float MotionAppear(Ctx* cx, uint32_t key, float durationMs, EaseFn ease);
-} // namespace gpui
+#include "base/motion.h"
 
 namespace gpui {
 

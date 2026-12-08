@@ -1605,6 +1605,66 @@ static void ClearingTheProcessMotionOverrideResumesTheCachedPreference() {
     MotionResetReduceForTest();
 }
 
+struct AnimationCadenceView {
+    MotionCadence cadence;
+    bool repeat = false;
+    float value = 0.0f;
+    int renders = 0;
+
+    static El* Render(AnimationCadenceView* self, Ctx* cx) {
+        uint32_t key = MotionId(StrL("cadence"));
+        self->value = self->repeat
+                          ? MotionRepeat(cx, key, 1000, nullptr, self->cadence)
+                          : MotionAppear(cx, key, 1000, nullptr, self->cadence);
+        self->renders++;
+        return Div(cx->a);
+    }
+};
+
+// gpui/src/elements/animation.rs, stepped playback and a pending capped wake.
+static void SteppedAnimationWakesAtItsBoundaries() {
+    for (bool repeat : {false, true}) {
+        App* app = TestAppNew();
+        auto view = EntityNew<AnimationCadenceView>(app);
+        auto* self = view.Get(app);
+        self->repeat = repeat;
+        self->cadence = {4, 2.0f};
+        Window* win = TestWindowOpen(app, view);
+        utassert(self->renders == 1 && !win->animFrame);
+        for (int step = 1; step <= 4; step++) {
+            TestAdvanceClock(app, 249);
+            utassert(self->renders == step);
+            TestAdvanceClock(app, 1);
+            utassert(self->renders == step + 1);
+            float value = (repeat && step == 4) ? 0.0f : step / 4.0f;
+            utassertnear(self->value, value);
+        }
+        TestAdvanceClock(app, 250);
+        utassert(self->renders == (repeat ? 6 : 5));
+        TestAppFree(app);
+    }
+}
+
+static void CappedAnimationKeepsItsEarlierWake() {
+    App* app = TestAppNew();
+    auto view = EntityNew<AnimationCadenceView>(app);
+    auto* self = view.Get(app);
+    self->cadence.maxFps = 10.0f;
+    Window* win = TestWindowOpen(app, view);
+    TestAdvanceClock(app, 40);
+    utassert(self->renders == 1);
+    TestDraw(win);
+    utassert(self->renders == 2);
+    TestAdvanceClock(app, 59);
+    utassert(self->renders == 2);
+    // Cross the absolute deadline even if adding the clock increments rounds
+    // differently from adding the full interval when the wake was scheduled.
+    TestAdvanceClock(app, 2);
+    utassert(self->renders == 3);
+    utassertnear(self->value, 0.1f);
+    TestAppFree(app);
+}
+
 void TestMotion() {
     TestSuite("motion");
     TheEasingsAreTheCurvesRustNames();
@@ -1663,6 +1723,8 @@ void TestMotion() {
     TheMotionCoreIsReachableFromTheBaseFacade();
     TheThemeCarriesOneSemanticMotionScale();
     AReducedMotionSpinnerIsStaticAndAsksForNoFrame();
+    SteppedAnimationWakesAtItsBoundaries();
+    CappedAnimationKeepsItsEarlierWake();
     ASystemPreferenceForReducedMotionSetsTheFlag();
     AnUnknownSystemPreferenceLeavesTheFlagAlone();
     TheSystemDrivesTheFlagUntilTheApplicationSetsIt();

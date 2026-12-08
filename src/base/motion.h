@@ -772,6 +772,13 @@ MotionStep<T> MotionAdvance(MotionState<T>* st, T target, const Motion& m,
     return out;
 }
 
+// Stepped playback samples equal intervals and wakes only at their
+// boundaries. A positive frame cap applies only to continuous playback.
+struct MotionCadence {
+    uint32_t steps = 0;
+    float maxFps = 0.0f;
+};
+
 // Animation::repeat: a loop with no target and no end. The phase of a cycle
 // of `periodMs`, put through `ease` — the delta GPUI hands the closure of a
 // `with_animation(.., Animation::new(d).repeat(), ..)`. Something showing one
@@ -779,8 +786,8 @@ MotionStep<T> MotionAdvance(MotionState<T>* st, T target, const Motion& m,
 //
 // Rust's repeats do not consult `reduce_motion`, and neither does this: the
 // caller decides, the way the spinner and the progress bar do.
-float MotionRepeat(Ctx* cx, uint32_t key, float periodMs,
-                   EaseFn ease = nullptr);
+float MotionRepeat(Ctx* cx, uint32_t key, float periodMs, EaseFn ease = nullptr,
+                   MotionCadence cadence = {});
 
 // with_animation, the one-shot kind: how far into a `durationMs` run the
 // element is, from the frame it first appeared in. GPUI keeps that clock in
@@ -791,7 +798,7 @@ float MotionRepeat(Ctx* cx, uint32_t key, float periodMs,
 // Under reduced motion an entrance is over before it starts, which is the
 // same answer `transition` gives.
 float MotionAppear(Ctx* cx, uint32_t key, float durationMs,
-                   EaseFn ease = nullptr);
+                   EaseFn ease = nullptr, MotionCadence cadence = {});
 
 // Where a transition starts from, for a value whose first frame is not where
 // it is going. `transition()` has no such call — Rust's animated placeholder

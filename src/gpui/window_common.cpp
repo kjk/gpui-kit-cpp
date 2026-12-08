@@ -607,6 +607,8 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->frameNow = drawStart;
     bool animFrameAsked = win->animFrame;
     win->animFrame = false;
+    double animationDeadline = win->animationDeadline;
+    win->animationDeadline = 0;
     // Before the target is opened, because opening it starts the scene's
     // frame and the scene culls and clips against this size. A window that
     // has just grown would otherwise draw one frame culled to the size it
@@ -628,6 +630,9 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
         // one is still owed: put the request back rather than stall it.
         if (animFrameAsked) {
             WindowRequestAnimationFrame(win);
+        }
+        if (animationDeadline > 0) {
+            WindowRequestAnimationFrameAt(win, animationDeadline);
         }
         return;
     }
@@ -5373,8 +5378,12 @@ void WindowTimerTick(Window* win) {
     // deliberate, to avoid missing a display interval). A resource timer can
     // also be sooner than the next animation frame. Neither is permission to
     // draw early; the remaining deadline is re-armed below.
-    if (WindowAnimationDue(win, now)) {
+    bool continuousAnimationDue = WindowAnimationDue(win, now);
+    if (continuousAnimationDue) {
         WindowSelectionAutoScrollTick(win);
+    }
+    if (continuousAnimationDue ||
+        (win->animationDeadline > 0 && win->animationDeadline <= now)) {
         AppInvalidate(win);
     }
     PlatSetTimer(win, WindowTimerMs(win));
@@ -5399,7 +5408,7 @@ int WindowChromeHit(Window* win, float x, float y) {
 }
 
 double WindowTimersDue(const Window* win) {
-    double soonest = -1;
+    double soonest = win->animationDeadline > 0 ? win->animationDeadline : -1;
     for (int i = 0; i < len(win->timers); i++) {
         double due = win->timers[i].dueAt;
         if (due > 0 && (soonest < 0 || due < soonest)) {
@@ -5983,6 +5992,15 @@ void WindowRequestAnimationFrame(Window* win) {
     win->animFrame = true;
     // Nothing else may be keeping the window awake: arm the clock now, the
     // way AppRequestAnim does.
+    PlatSetTimer(win, WindowTimerMs(win));
+}
+
+void WindowRequestAnimationFrameAt(Window* win, double deadline) {
+    if (!win || !(deadline > 0) ||
+        (win->animationDeadline > 0 && win->animationDeadline <= deadline)) {
+        return;
+    }
+    win->animationDeadline = deadline;
     PlatSetTimer(win, WindowTimerMs(win));
 }
 
