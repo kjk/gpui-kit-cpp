@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dc5f6a85029d291997725c142262de5dbd8c0971` (2026-12-08,
-tabs: Add Tabs::tab_stop to keep a tab list out of the Tab order (#4435)).
-Unstyled tab lists can opt out of Tab traversal while keeping arrow and pointer selection.
+Processed through `8bc5fe1b1cd94105ffab3d77b3a43ad80c5ae186` (2026-12-08,
+text_selection: End the window selection on capture-phase mouse-up (#4436)).
+Window text selection finishes during mouse-up capture even when an inner control consumes the event.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

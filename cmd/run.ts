@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "dc5f6a85029d291997725c142262de5dbd8c0971",
+  sha: "8bc5fe1b1cd94105ffab3d77b3a43ad80c5ae186",
   date: "2026-12-08",
-  subject: "tabs: Add Tabs::tab_stop to keep a tab list out of the Tab order (#4435)",
+  subject: "text_selection: End the window selection on capture-phase mouse-up (#4436)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

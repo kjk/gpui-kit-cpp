@@ -2600,6 +2600,56 @@ static void SelectionLayerHandlesRealDoubleAndTripleClickEvents() {
     TestAppFree(app);
 }
 
+struct SelectionReleaseView {
+    bool endedAtControl = false;
+    int parentReleases = 0;
+
+    static void ConsumeRelease(SelectionReleaseView* self, Ctx* cx,
+                               const MouseUpEvent*) {
+        self->endedAtControl = cx->win->sel && !cx->win->sel->gesture.selecting;
+        WindowStopPropagation(cx);
+    }
+
+    static void ParentRelease(SelectionReleaseView* self, Ctx*,
+                              const MouseUpEvent*) {
+        self->parentReleases++;
+    }
+
+    static El* Render(SelectionReleaseView*, Ctx* cx) {
+        return Div(cx->a)
+            ->OnMouseUp(Listen(cx, &ParentRelease))
+            ->Child(Div(cx->a)
+                        ->H(40)
+                        ->OnMouseUp(Listen(cx, &ConsumeRelease))
+                        ->Child(TextEl(cx->a, StrL("alpha bravo charlie delta"))
+                                    ->Font(16)
+                                    ->Selectable()))
+            ->Child(TextSelectionLayer::New(cx));
+    }
+};
+
+// text_selection.rs selection_layer_ends_when_a_control_consumes_the_release.
+static void SelectionEndsWhenAControlConsumesTheRelease() {
+    App* app = TestAppNew();
+    auto view = EntityNew<SelectionReleaseView>(app);
+    Window* win = TestWindowOpen(app, view, 320, 100, 1);
+    TestSimulateMouseDown(win, {3, 10});
+    TestSimulateMouseMove(win, {70, 10}, true);
+    auto* selection = win->sel;
+    utassert(selection && selection->gesture.selecting);
+    if (selection) {
+        int anchor = selection->anchor;
+        int cursor = selection->cursor;
+        utassert(anchor != cursor);
+        TestSimulateMouseUp(win, {70, 10});
+        utassert(!selection->gesture.selecting);
+        utassert(selection->anchor == anchor && selection->cursor == cursor);
+    }
+    utassert(view.Get(app)->endedAtControl);
+    utassert(view.Get(app)->parentReleases == 0);
+    TestAppFree(app);
+}
+
 static void TestTextSelectionWindow() {
     SelectionCallbackCanReenterItsSelectionState();
     SelectionEventsPreserveSnapshotThenClearOrder();
@@ -2649,6 +2699,7 @@ static void TestTextSelectionWindow() {
     TwoSelectionElementsScheduleOnlyOnePostFrameSweep();
     DuplicateSelectionElementsGateRealPointerGesturesAndReentrantClear();
     SelectionLayerHandlesRealDoubleAndTripleClickEvents();
+    SelectionEndsWhenAControlConsumesTheRelease();
 }
 
 struct SelectionScrollViewportView {

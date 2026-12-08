@@ -3566,6 +3566,8 @@ static void DispatchMouseUp(Window* win, const MouseUpEvent& in,
         win->scrollDragGrab = 0;
         win->scrollDragInput = nullptr;
     }
+    // End the selection before capture and bubble handlers can consume the
+    // release.
     WindowSelectionRelease(win);
     if (!canceled && win->onMouseUp.IsValid()) {
         ListenerCall(win->app, win, win->onMouseUp, &in);
