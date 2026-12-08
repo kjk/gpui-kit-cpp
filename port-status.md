@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0b260c78f1263a795de5b5e0fa64a17579113206` (2026-11-30,
-table: Compute visible columns once per frame instead of nesting a VirtualList in every row (#4204)).
-Data Table body rows share one visible-column range with cached column origins, retain fixed panes and extent, and preserve logical column IDs during scroll and reorder. Windows release passed 587,261 checks. In paired 120-frame runs the median improved from 4.56–5.18 ms to 1.82–1.89 ms, with identical pixels below the title bar at both capture positions.
+Processed through `c153a7c9b89b801d747bd6a88edb05961ec9641e` (2026-11-30,
+switch: expose Switch::label_side(Side) builder method (#4225)).
+Switch LabelSide places the label on the requested logical side and mirrors placement in RTL. Windows release passed 587,181 checks, release Story built and Switch story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

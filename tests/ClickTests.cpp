@@ -226,6 +226,51 @@ static void LongLabelsPreserveTrackSizeInNarrowContainers() {
     ArenaDelete(a);
 }
 
+struct SwitchLabelSides {
+    Bounds track[3] = {};
+    Bounds label[3] = {};
+
+    static El* Render(SwitchLabelSides* self, Ctx* cx) {
+        component::Switch* switches[] = {
+            component::Switch::New(cx, StrL("switch-default")),
+            component::Switch::New(cx, StrL("switch-right"))
+                ->LabelSide(Side::Right),
+            component::Switch::New(cx, StrL("switch-left"))
+                ->LabelSide(Side::Left),
+        };
+        El* root = Div(cx->a)->W(240)->FlexCol();
+        for (int i = 0; i < dimofi(switches); i++) {
+            El* control = switches[i]->Label(StrL("Airplane mode"))->IntoEl();
+            control->first->BoundsOut(&self->track[i]);
+            control->last->BoundsOut(&self->label[i]);
+            root->Child(control);
+        }
+        return root;
+    }
+};
+
+// switch.rs label_side_places_label_before_or_after_track.
+static void LabelSidePlacesLabelBeforeOrAfterTrack() {
+    for (bool rtl : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        LayoutDirectionSetGlobal(
+            app, rtl ? LayoutDirection::Rtl : LayoutDirection::Ltr);
+        auto view = EntityNew<SwitchLabelSides>(app);
+        TestWindowOpen(app, view, 400, 200);
+        const SwitchLabelSides* state = view.Get(app);
+        for (int i = 0; i < dimofi(state->track); i++) {
+            const Bounds& track = state->track[i];
+            const Bounds& label = state->label[i];
+            utassert(track.w > 0 && label.w > 0);
+            bool labelOnLeft = (i == 2) != rtl;
+            utassert(labelOnLeft ? label.Right() <= track.x
+                                 : label.x >= track.Right());
+        }
+        TestAppFree(app);
+    }
+}
+
 // button.rs disabling_focused_button_preserves_bidirectional_traversal.
 // Three buttons in paint order. The middle one disables itself on click.
 struct DisableDuringFocus {
@@ -430,6 +475,7 @@ void TestClick() {
     TheCheckMarkAsksTheIconResolverForItsPath();
     SwitchActivationProducesTheControlledNextValue();
     LongLabelsPreserveTrackSizeInNarrowContainers();
+    LabelSidePlacesLabelBeforeOrAfterTrack();
     DisablingFocusedButtonPreservesBidirectionalTraversal();
     AListenerArgumentIsSixtyFourBits();
 }

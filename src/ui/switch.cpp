@@ -24,6 +24,10 @@ Switch* Switch::Label(Str s) {
     label = s;
     return this;
 }
+Switch* Switch::LabelSide(Side side) {
+    labelSide = side;
+    return this;
+}
 Switch* Switch::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
     return this;
@@ -187,9 +191,13 @@ El* Switch::IntoEl() {
     El* root =
         gpui::Switch::New(cx, id, checked, disabled, onClick, &rootStyles,
                           nullptr, name, tabIndex, tabStop, focus)
-            ->FlexRowDir(cx->app)
             ->ItemsCenter()
             ->Gap(Rems(cx, 0.5f));
+    if ((labelSide == Side::Left) != LayoutIsRtl(cx->app)) {
+        root->FlexRowReverse();
+    } else {
+        root->FlexRow();
+    }
     root->Child(track);
     if (label.s) {
         // input_text_size: the Input/Select ladder, Medium's for a custom

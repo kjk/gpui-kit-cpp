@@ -13,6 +13,7 @@ struct Switch {
     Ctx* cx = nullptr;
     Str id = {};
     Str label = {};
+    Side labelSide = Side::Right;
     // The announced name, when the visible label is not it.
     Str accessibilityLabel = {};
     bool checked = false;
@@ -31,6 +32,9 @@ struct Switch {
 
     static Switch* New(Ctx* cx, Str id);
     Switch* Label(Str s);
+    // Right (the default) places the label after the track, Left before it.
+    // Both positions mirror in right-to-left layouts.
+    Switch* LabelSide(Side side);
     // Set the name a screen reader announces, when the visible label is not
     // it. A switch's name comes from its Label by default; setting this
     // replaces the announced name without changing what is displayed. A
