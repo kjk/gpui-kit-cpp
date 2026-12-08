@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `054a190e6b91280a71ac9f02de45ec9186190dc6` (2026-12-08,
-script: Reject unpinned string-form gpui-pre dependencies (#4462)).
-The upstream pin validator rejects floating string requirements for gpui-pre. C++ stores the exact upstream revisions and crate checksums already.
+Processed through `3c2fa6e2b8f64544ecb999e22b6a7d3c832b6d62` (2026-12-08,
+i18n: Add Spanish translations (#4463)).
+Spanish component translations are available with the same keys and placeholders as upstream.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

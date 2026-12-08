@@ -23,8 +23,8 @@ const root = join(import.meta.dir, "..");
 const upstream = join(root, ".work", "gpui-component");
 
 // English first: it is the fallback, and the language the keys are written
-// in. The rest in the order they first appear across the two files.
-const LOCALES = ["en", "ja", "pt-BR", "ru", "zh-CN", "zh-HK", "zh-TW", "it", "fr"];
+// in. Add languages at the end so existing LocaleAt indexes stay stable.
+const LOCALES = ["en", "ja", "pt-BR", "ru", "zh-CN", "zh-HK", "zh-TW", "it", "fr", "es"];
 
 type Catalogue = Map<string, Map<string, string>>;
 
