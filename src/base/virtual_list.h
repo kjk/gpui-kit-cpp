@@ -117,7 +117,8 @@ struct VirtualListScrollHandle {
     // into view instead.
     int pendingOffset = 0;
     ScrollStrategy pendingStrategy = ScrollStrategy::Top;
-    // Logical position within the requested top row, in DIPs.
+    // Logical position within the requested top row, in DIPs. A negative
+    // position on a Start request leaves that much space before the row.
     float pendingInItem = 0;
 };
 

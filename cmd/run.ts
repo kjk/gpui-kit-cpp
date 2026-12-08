@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "33ee6127160d49289ef3f6649a5d925b972e52db",
+  sha: "2748d5c189e61ab809c606374bc800e05339c6c9",
   date: "2026-11-26",
-  subject: "popover: Add Popover::boundary to keep a popover inside a pane (#4151)",
+  subject: "diff: Pin the top file's header while its content scrolls (#4142)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

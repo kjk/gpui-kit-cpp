@@ -552,6 +552,8 @@ struct DiffState {
     Vec<int> rowFileBase;
     int scrollItem = 0;
     VirtualListScrollHandle listScroll = {};
+    bool stickyHeader = true;
+    float pinnedBarHeight = 0.f;
     Vec<float> rowHeights;
     Vec<uint8_t> rowNeedsMeasure;
     Vec<int> measuredAnnotations;
@@ -710,6 +712,7 @@ struct Diff {
     bool lineNumber = true;
     bool syntaxHighlight = true;
     bool headerVisible = true;
+    bool stickyHeader = true;
     DiffHoverHighlight hoverHighlight = DiffHoverHighlight::None;
     DiffHunkSeparator hunkSeparator = DiffHunkSeparator::Metadata;
     DiffChangeIndicator changeIndicator = DiffChangeIndicator::Signs;
@@ -756,6 +759,8 @@ struct Diff {
     Diff* LineNumber(bool v);
     Diff* SyntaxHighlight(bool v);
     Diff* HeaderVisible(bool v);
+    // Keep the top file's header visible until the next header pushes it up.
+    Diff* StickyHeader(bool v);
     Diff* HoverHighlight(DiffHoverHighlight v);
     Diff* HunkSeparator(DiffHunkSeparator v);
     Diff* ChangeIndicator(DiffChangeIndicator v);
@@ -823,6 +828,8 @@ void DiffInitKeys();
 // visible: SelectionGeometry::run_bounds, which Rust keeps for tests.
 // False when no such line is on screen.
 bool DiffRunBounds(Window* win, DiffSide side, int lineIx, Bounds* out);
+// The file pinned at the logical viewport top, or -1 at an inline header.
+int DiffPinnedFile(const DiffState* state, int top, float into);
 // unicode-width's non-CJK width, used to rank initial scroll candidates.
 int DiffDisplayCells(Str text);
 

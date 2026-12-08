@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `33ee6127160d49289ef3f6649a5d925b972e52db` (2026-11-26,
-popover: Add Popover::boundary to keep a popover inside a pane (#4151)).
-Allow popovers to stay inside a supplied pane by intersecting the viewport and pane margins. Port the two Positioner regressions and the Boundary story.
+Processed through `2748d5c189e61ab809c606374bc800e05339c6c9` (2026-11-26,
+diff: Pin the top file's header while its content scrolls (#4142)).
+Pin the active file header, push it away when the next header arrives, and make line reveal and collapse account for the pinned bar.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

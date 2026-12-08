@@ -1221,6 +1221,8 @@ struct LongDiffView {
     Entity<DiffState> state;
     bool loaded = false;
     bool softWrap = false;
+    bool sticky = true;
+    bool twoFiles = false;
 
     static El* Render(LongDiffView* self, Ctx* cx) {
         if (!self->loaded) {
@@ -1228,17 +1230,21 @@ struct LongDiffView {
             DiffState* st = self->state.Get(cx);
             st->Bind(cx->app, self->state);
             StrBuilder patch;
-            patch.Append(StrL("--- a/long.txt\n+++ b/long.txt\n"));
-            patch.Append(StrL("@@ -1,300 +1,300 @@\n"));
-            Str tail = self->softWrap
+            Str tail = self->softWrap || self->twoFiles
                            ? StrL(
                                  " a long line that wraps in the column"
                                  " a long line that wraps in the column"
                                  " a long line that wraps in the column")
                            : StrL("");
-            for (int line = 0; line < 300; line++) {
+            const Str paths[2] = {StrL("long.txt"), StrL("second.txt")};
+            for (int file = 0; file < (self->twoFiles ? 2 : 1); file++) {
                 patch.Append(
-                    fmt("-old %d%s\n+new %d%s\n", line, tail, line, tail));
+                    fmt("--- a/%s\n+++ b/%s\n", paths[file], paths[file]));
+                patch.Append(StrL("@@ -1,300 +1,300 @@\n"));
+                for (int line = 0; line < 300; line++) {
+                    patch.Append(
+                        fmt("-old %d%s\n+new %d%s\n", line, tail, line, tail));
+                }
             }
             Vec<DiffFile*> files;
             DiffParseError error = {};
@@ -1249,17 +1255,21 @@ struct LongDiffView {
         }
         return Diff::New(cx, self->state)
             ->SoftWrap(self->softWrap)
+            ->StickyHeader(self->sticky)
             ->IntoEl()
             ->SizeFull();
     }
 };
 
 static void OpenLongDiff(App** appOut, Window** winOut, DiffState** stateOut,
-                         bool softWrap = false) {
+                         bool softWrap = false, bool sticky = true,
+                         bool twoFiles = false) {
     App* app = TestAppNew();
     Init(app);
     Entity<LongDiffView> view = EntityNew<LongDiffView>(app);
     view.Get(app)->softWrap = softWrap;
+    view.Get(app)->sticky = sticky;
+    view.Get(app)->twoFiles = twoFiles;
     Window* win = TestWindowOpen(app, view, 400, 200);
     for (int i = 0; i < 3; i++) TestDraw(win);
     LongDiffView* self = view.Get(app);
@@ -1273,7 +1283,7 @@ static void ExplicitDiffJumpsAlignVisibleTargets() {
     App* app = nullptr;
     Window* win = nullptr;
     DiffState* state = nullptr;
-    OpenLongDiff(&app, &win, &state);
+    OpenLongDiff(&app, &win, &state, false, false);
     state->SetMode(DiffMode::Split, nullptr);
     TestDraw(win);
     TestFocus(win, state->focus);
@@ -1331,7 +1341,10 @@ static void DisclosureKeepsUnchangedWrappedMeasurements() {
     struct View {
         Entity<DiffState> diff;
         static El* Render(View* self, Ctx* cx) {
-            return Diff::New(cx, self->diff)->SoftWrap(true)->IntoEl();
+            return Diff::New(cx, self->diff)
+                ->SoftWrap(true)
+                ->StickyHeader(false)
+                ->IntoEl();
         }
     };
     App* app = TestAppNew();
@@ -1398,6 +1411,119 @@ static void TheWheelScrollsPastTheRowsRenderedSoFar() {
     TestAppFree(app);
 }
 
+// diff/scroll_tests.rs pinned_file_follows_the_viewport_top.
+static void PinnedFileFollowsTheViewportTop() {
+    DiffState state;
+    for (int file : {0, 0, 0, 1, 1}) {
+        int row = len(state.rows);
+        DiffRow item;
+        item.file = file;
+        item.kind =
+            row == 0 || row == 3 ? DiffRowKind::File : DiffRowKind::Code;
+        VecAppend(state.rows, item);
+        if (item.kind == DiffRowKind::File) VecAppend(state.headerRows, row);
+    }
+    utassert(DiffPinnedFile(&state, 0, 0.f) == -1);
+    utassert(DiffPinnedFile(&state, 0, 4.f) == 0);
+    utassert(DiffPinnedFile(&state, 2, 0.f) == 0);
+    utassert(DiffPinnedFile(&state, 3, 0.f) == -1);
+    utassert(DiffPinnedFile(&state, 3, 2.f) == 1);
+    utassert(DiffPinnedFile(&state, 9, 0.f) == -1);
+}
+
+// diff/scroll_tests.rs a_revealed_line_lands_below_the_pinned_header.
+static void ARevealedLineLandsBelowThePinnedHeader() {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    OpenLongDiff(&app, &win, &state);
+    Str path = StrL("long.txt");
+    for (int line : {150, 180}) {
+        state->ScrollToLine(
+            DiffLinePosition::New(path, DiffSide::Modified, line), nullptr);
+        for (int i = 0; i < 3; i++) TestDraw(win);
+        Bounds run;
+        utassert(DiffRunBounds(win, DiffSide::Modified, line - 1, &run));
+        float gap = run.y - state->selectionViewport.y;
+        utassert(gap >= run.h && gap >= state->pinnedBarHeight);
+        utassert(state->pinnedBarHeight > 0.f);
+    }
+    TestAppFree(app);
+}
+
+static const AccessibilityNode* DiffHeaderButton(Window* win, Str path,
+                                                 bool expanded) {
+    const TrArg name[] = {{"name", path}};
+    Str label = TrFmtTemp(expanded ? "Diff.CollapseFile" : "Diff.ExpandFile",
+                          name, dimofi(name));
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::Button &&
+            node.info.hasExpanded && (bool)node.info.expanded == expanded &&
+            StrEq(node.info.label, label)) {
+            return &node;
+        }
+    }
+    return nullptr;
+}
+
+// diff/scroll_tests.rs collapsing_the_scrolled_file_shows_its_header.
+static void CollapsingTheScrolledFileShowsItsHeader() {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    OpenLongDiff(&app, &win, &state, false, true, true);
+    Str first = StrL("long.txt");
+    state->ScrollToLine(DiffLinePosition::New(first, DiffSide::Modified, 150),
+                        nullptr);
+    TestDraw(win);
+    utassert(state->listScroll.offset > 0 && state->pinnedBarHeight > 0.f);
+    const AccessibilityNode* pinned = DiffHeaderButton(win, first, true);
+    utassert(pinned);
+    if (pinned) {
+        Point button = {pinned->bounds.CenterX(), pinned->bounds.CenterY()};
+        float before = state->listScroll.offset;
+        TestSimulateScrollWheel(win, button, {0, -40});
+        TestDraw(win);
+        utassert(state->listScroll.offset > before);
+        TestSimulateScrollWheel(win, button, {-200, 0});
+        TestDraw(win);
+        utassert(state->horizontalScrollX > 0.f);
+        pinned = DiffHeaderButton(win, first, true);
+        utassert(pinned && TestNear(pinned->bounds.CenterX(), button.x));
+        TestSimulateClick(win, button);
+        TestDraw(win);
+        utassert(state->IsFileCollapsed(first));
+        utassertnear(state->listScroll.offset, state->headerRows[0] * 24.f);
+        utassert(DiffHeaderButton(win, first, false));
+    }
+    TestAppFree(app);
+}
+
+static void TheNextFilePushesThePinnedHeaderOut() {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    OpenLongDiff(&app, &win, &state, false, true, true);
+    Str first = StrL("long.txt");
+    float nextTop = state->headerRows[1] * 24.f;
+    state->listScroll.offset = nextTop - 48.f;
+    TestDraw(win);
+    const AccessibilityNode* button = DiffHeaderButton(win, first, true);
+    utassert(button);
+    if (button) {
+        Bounds resting = button->bounds;
+        state->listScroll.offset = nextTop - 20.f;
+        TestDraw(win);
+        button = DiffHeaderButton(win, first, true);
+        utassert(button && button->bounds.y < resting.y);
+    }
+    state->listScroll.offset = nextTop;
+    TestDraw(win);
+    utassert(!DiffHeaderButton(win, first, true));
+    utassert(DiffHeaderButton(win, StrL("second.txt"), true));
+    TestAppFree(app);
+}
+
 // diff/scroll_tests.rs: switching at the top keeps the first header visible.
 static void ModeSwitchAtTheTopKeepsTheFileHeaderInView() {
     App* app = nullptr;
@@ -1425,7 +1551,7 @@ static void ModeSwitchPreservesTheSourceAnchorAndSelection() {
     App* app = nullptr;
     Window* win = nullptr;
     DiffState* state = nullptr;
-    OpenLongDiff(&app, &win, &state);
+    OpenLongDiff(&app, &win, &state, false, false);
     Ctx cx{app, win, win->frameArena, state->self.id};
     state->listScroll.offset = 12.f;
     state->SetMode(DiffMode::Split, &cx);
@@ -3293,6 +3419,10 @@ void TestDiff() {
     ModeSwitchKeepsTheViewportAfterASelectionReveal();
     SplitRatioSizesTheRenderedColumns();
     TheWheelScrollsPastTheRowsRenderedSoFar();
+    PinnedFileFollowsTheViewportTop();
+    ARevealedLineLandsBelowThePinnedHeader();
+    CollapsingTheScrolledFileShowsItsHeader();
+    TheNextFilePushesThePinnedHeaderOut();
     SplitColumnsKeepTheirGuttersWhileCodeScrolls();
     PaintedDiffLineGrowsTheHorizontalRange();
     ReplacingFilesResetsHorizontalScroll();

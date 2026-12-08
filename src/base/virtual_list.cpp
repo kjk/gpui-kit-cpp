@@ -267,7 +267,12 @@ bool VirtualListHandleLayout(VirtualListScrollHandle* h, const float* sizes,
             // The provisional row extent may be shorter than the saved
             // position. Keep the row in the measurement range and reapply
             // the same request when the row receives its measured extent.
-            if (h->pendingInItem > 0) {
+            if (h->pendingStrategy == ScrollStrategy::Start &&
+                h->pendingInItem < 0) {
+                float origin = sizes ? VirtualListItemOrigin(sizes, count, ix)
+                                     : (float)ix * itemSize;
+                h->offset = origin + h->pendingInItem;
+            } else if (h->pendingInItem > 0) {
                 float extent = sizes ? sizes[ix] : itemSize;
                 h->offset +=
                     h->pendingInItem < extent ? h->pendingInItem : extent;

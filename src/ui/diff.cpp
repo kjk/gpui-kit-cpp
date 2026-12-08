@@ -2419,7 +2419,8 @@ static void Rebuild(DiffState* state, bool reset,
     if (!reset && before) {
         int top = 0;
         float offsetInRow = 0.f;
-        if (scroll.pending && scroll.pendingStrategy == ScrollStrategy::Start) {
+        if (scroll.pending && scroll.pendingStrategy == ScrollStrategy::Start &&
+            scroll.pendingInItem >= 0.f) {
             top = scroll.pendingIx + scroll.pendingOffset;
             offsetInRow = scroll.pendingInItem;
         } else {
@@ -3420,6 +3421,10 @@ void DiffState::ScrollToLine(DiffLinePosition position, Ctx* cx) {
         scrollItem = row;
         VirtualListScrollToItemDeferred(&listScroll, row,
                                         ScrollStrategy::Start);
+        if (stickyHeader && listScroll.viewport > 0.f) {
+            float clearance = pinnedBarHeight > 0.f ? pinnedBarHeight : 48.f;
+            listScroll.pendingInItem = -clearance;
+        }
         if (cx) Notify(cx);
     }
 }
@@ -3454,6 +3459,18 @@ static int ScrollTop(const DiffState* self) {
         }
     }
     return self->scrollItem;
+}
+
+static const float* DiffRowHeights(const DiffState* state) {
+    return len(state->rowHeights) == len(state->rows) ? state->rowHeights.els
+                                                      : nullptr;
+}
+
+int DiffPinnedFile(const DiffState* state, int top, float into) {
+    if (!state || top < 0 || top >= len(state->rows)) return -1;
+    int file = state->rows[top].file;
+    if (file < 0 || file >= len(state->headerRows)) return -1;
+    return top > state->headerRows[file] || into > 0.f ? file : -1;
 }
 
 // The last row's bottom is inside the viewport. bounds_for_item is none
@@ -3533,6 +3550,24 @@ void DiffState::ToggleFileCollapsed(int file, Ctx* cx) {
     if (file < 0 || file >= len(files)) return;
     bool collapse = !Collapsed(this, files[file]->path);
     SetFileCollapsed(files[file]->path, collapse, cx);
+    if (collapse && file < len(headerRows)) {
+        int header = headerRows[file];
+        int top = 0;
+        float into = 0.f;
+        if (listScroll.pending &&
+            listScroll.pendingStrategy == ScrollStrategy::Start) {
+            top = listScroll.pendingIx + listScroll.pendingOffset;
+            into = listScroll.pendingInItem;
+        } else {
+            VirtualListLogicalFromPixel(DiffRowHeights(this), len(rows), 24.f,
+                                        listScroll.offset, &top, &into);
+        }
+        if (top > header || (top == header && into > 0.f)) {
+            scrollItem = header;
+            VirtualListScrollToItemDeferred(&listScroll, header,
+                                            ScrollStrategy::Start);
+        }
+    }
     DiffEvent ev;
     ev.kind =
         collapse ? DiffEventKind::FileCollapsed : DiffEventKind::FileExpanded;
@@ -4798,6 +4833,56 @@ static El* DiffAnnotationButton(Ctx* cx, const Diff* diff, const DiffFile* file,
     return button;
 }
 
+static constexpr float kDiffHeaderHeight = 28.f;
+
+static El* DiffFileHeaderBar(Ctx* cx, const Diff* diff, const DiffState* state,
+                             int fileIndex) {
+    const DiffFile* file = state->files[fileIndex];
+    const Theme& theme = ActiveTheme(cx->app);
+    El* header = Div(cx->a)
+                     ->FlexRow()
+                     ->H(kDiffHeaderHeight)
+                     ->W(kFill)
+                     ->ItemsCenter()
+                     ->Gap(8)
+                     ->PadX(8)
+                     ->Bg(Tint(theme.muted, 40));
+    bool collapsed = state->IsFileCollapsed(file->path);
+    const TrArg name[] = {{"name", file->path}};
+    Str label = TrFmtTemp(collapsed ? "Diff.ExpandFile" : "Diff.CollapseFile",
+                          name, dimofi(name));
+    header->Child(
+        Button::New(cx, fmt("diff-file-%d", fileIndex))
+            ->Ghost()
+            ->WithSize(UiSize::XSmall)
+            ->Icon(collapsed ? IconName::ChevronRight : IconName::ChevronDown)
+            ->AccessibilityLabel(StrDup(cx->a, label))
+            ->AriaExpanded(!collapsed)
+            ->OnClick(ListenTo(diff->state, &OnToggleFile, fileIndex))
+            ->IntoEl());
+    if (diff->header) {
+        El* custom = diff->header(cx, file, diff->headerUser);
+        if (custom) header->Child(custom);
+    } else {
+        if (diff->headerPrefix) {
+            El* prefix = diff->headerPrefix(cx, file, diff->headerUser);
+            if (prefix) header->Child(prefix);
+        }
+        header->Child(TextEl(cx->a, file->path));
+        if (diff->headerTitleSuffix) {
+            El* suffix = diff->headerTitleSuffix(cx, file, diff->headerUser);
+            if (suffix) header->Child(suffix);
+        }
+        TempStr stats = fmt("+%d -%d", file->additions, file->deletions);
+        header->Child(TextEl(cx->a, stats)->Fg(theme.mutedFg));
+        if (diff->headerSuffix) {
+            El* suffix = diff->headerSuffix(cx, file, diff->headerUser);
+            if (suffix) header->Child(suffix);
+        }
+    }
+    return header;
+}
+
 static El* RenderRow(void* user, Ctx* cx, int ix) {
     Diff* diff = (Diff*)user;
     DiffState* state = diff->state.Get(cx);
@@ -4808,50 +4893,21 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
     if (!diff->headerVisible && row.kind == DiffRowKind::File)
         return Div(cx->a)->H(0);
     if (row.kind == DiffRowKind::File) {
-        El* header =
-            Div(cx->a)->FlexRow()->H(28)->W(kFill)->ItemsCenter()->Gap(8)->PadX(
-                8);
-        header->Bg(Tint(theme.muted, 40));
-        header->Child(
-            Button::New(cx, fmt("diff-file-%d", row.file))
-                ->Ghost()
-                ->WithSize(UiSize::XSmall)
-                ->Icon(state->IsFileCollapsed(file->path)
-                           ? IconName::ChevronRight
-                           : IconName::ChevronDown)
-                ->OnClick(ListenTo(diff->state, &OnToggleFile, row.file))
-                ->IntoEl());
-        if (diff->header) {
-            El* custom = diff->header(cx, file, diff->headerUser);
-            if (custom) header->Child(custom);
-        } else {
-            if (diff->headerPrefix) {
-                El* prefix = diff->headerPrefix(cx, file, diff->headerUser);
-                if (prefix) header->Child(prefix);
-            }
-            header->Child(TextEl(cx->a, file->path));
-            if (diff->headerTitleSuffix) {
-                El* suffix =
-                    diff->headerTitleSuffix(cx, file, diff->headerUser);
-                if (suffix) header->Child(suffix);
-            }
-            TempStr stats = fmt("+%d -%d", file->additions, file->deletions);
-            header->Child(TextEl(cx->a, stats)->Fg(theme.mutedFg));
-            if (diff->headerSuffix) {
-                El* suffix = diff->headerSuffix(cx, file, diff->headerUser);
-                if (suffix) header->Child(suffix);
-            }
-        }
+        El* header = DiffFileHeaderBar(cx, diff, state, row.file);
+        El* annotated = nullptr;
         if (diff->annotationContent && diff->annotations) {
             for (int i = 0; i < diff->annotationCount; i++) {
                 const DiffAnnotation& ann = diff->annotations[i];
                 if (ann.hasPosition || !StrEq(ann.path, file->path)) continue;
                 El* note =
                     diff->annotationContent(cx, &ann, diff->annotationUser);
-                if (note) header->Child(note);
+                if (!note) continue;
+                if (!annotated)
+                    annotated = Div(cx->a)->FlexCol()->W(kFill)->Child(header);
+                annotated->Child(note);
             }
         }
-        return header;
+        return annotated ? annotated : header;
     }
     if (row.kind == DiffRowKind::Notice) {
         const char* key = "Diff.NoTextChanges";
@@ -5430,6 +5486,10 @@ Diff* Diff::HeaderVisible(bool v) {
     headerVisible = v;
     return this;
 }
+Diff* Diff::StickyHeader(bool v) {
+    stickyHeader = v;
+    return this;
+}
 Diff* Diff::HoverHighlight(DiffHoverHighlight v) {
     hoverHighlight = v;
     return this;
@@ -5734,6 +5794,55 @@ static void OnDiffHorizontalScroll(DiffState* state, Ctx* cx,
     Notify(cx);
 }
 
+struct DiffPinnedHeader {
+    const Diff* diff;
+    EntityId owner;
+    const El* root;
+};
+
+static void PrepaintDiffPinnedHeader(PaintCtx* paint, El* clip, void* data) {
+    if (LayoutInScratchPass() || clip->w <= 0.f || clip->h <= 0.f) return;
+    const auto* pin = (const DiffPinnedHeader*)data;
+    const Diff* diff = pin->diff;
+    Ctx cx{paint->app, paint->window, clip->arena, pin->owner};
+    DiffState* state = diff->state.Get(&cx);
+    if (!state || !len(state->rows)) return;
+    const float* sizes = DiffRowHeights(state);
+    int top = 0;
+    float into = 0.f;
+    VirtualListLogicalFromPixel(sizes, len(state->rows), 24.f,
+                                state->listScroll.offset, &top, &into);
+    int file = DiffPinnedFile(state, top, into);
+    if (file < 0) return;
+
+    // The list has already measured its visible rows. Only the next header
+    // within the bar's height can push it upward.
+    float slide = 0.f;
+    float height = state->pinnedBarHeight;
+    if (height > 0.f && file + 1 < len(state->headerRows)) {
+        int next = state->headerRows[file + 1];
+        float gap = -into;
+        for (int ix = top; ix < next && gap < height; ix++) {
+            gap += sizes ? sizes[ix] : 24.f;
+        }
+        slide = std::min(0.f, gap - height);
+    }
+    const Theme& theme = ActiveTheme(cx.app);
+    Background background = pin->root->style.hasBg
+                                ? pin->root->style.bg
+                                : Background(theme.background);
+    El* bar = DiffFileHeaderBar(&cx, diff, state, file)
+                  ->PathId(fmt("diff-pinned-header-%d", file))
+                  ->Bg(background)
+                  ->SuppressTextSelection();
+    uint64_t cacheScope = kFnv1aBasis64 ^ (uint64_t)state->focus.id;
+    LayoutEl(paint, bar, clip->x, clip->y + slide, clip->w, kDiffHeaderHeight,
+             clip->laidFont, clip->style.color,
+             LayoutRowCache(paint, cacheScope, file));
+    state->pinnedBarHeight = bar->h;
+    clip->Child(bar);
+}
+
 El* Diff::IntoEl() {
     DiffInitKeys();
     DiffState* st = state.Get(cx);
@@ -5797,6 +5906,18 @@ El* Diff::IntoEl() {
                    ->Flex1()
                    ->MinH(0)
                    ->H(kFill);
+    bool pinHeaders = stickyHeader && headerVisible;
+    if (!LayoutInScratchPass()) st->stickyHeader = pinHeaders;
+    if (pinHeaders) {
+        // A sibling of the scrolling rows stays aligned with the viewport.
+        // The bounce wrapper still receives wheel input over the header.
+        El* pin = Div(a)->Absolute()->Inset0()->SizeFull()->ClipX()->ClipY();
+        pin->prePaint = &PrepaintDiffPinnedHeader;
+        auto* placement = ArenaNew<DiffPinnedHeader>(a);
+        *placement = {this, cx->self, root};
+        pin->customUser = placement;
+        body->Child(pin);
+    }
     if (!softWrap) {
         float font = ThemeFontSize(cx->app);
         if (cx->win && st->horizontalCodeFont != font)
