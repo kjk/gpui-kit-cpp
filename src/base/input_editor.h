@@ -348,17 +348,21 @@ bool InputHasLineDecorationProviders(const InputState* s);
 bool InputHasLineDecorationIcons(const InputState* s);
 void InputLineDecorationsForRows(const InputState* s, Selection rows, Ctx* cx,
                                  ArenaVec<LineDecoration>* out);
-// EditorState::create_decorations_collection: an independently owned
-// collection of text decorations, moved by every edit as the range
-// decorations are and drawn over the highlighter's runs. A textarea has
-// no extras, so the call is a no-op there.
-// The textarea owns one layer. The getter's array lives until the next
-// edit or replacement. Both APIs operate on UTF-8 byte ranges.
+// Input and Textarea each own one layer of decorations, which follows edits.
+// Ranges are UTF-8 bytes and the getter's array lives until the next edit or
+// replacement. A masked input draws no decorations.
+void InputSetDecorations(InputState* s, const TextDecoration* decorations,
+                         int n, Ctx* cx);
+const TextDecoration* InputDecorations(const InputState* s, int* count);
+
+// Compatibility names for the original Textarea API.
 void InputTextareaSetDecorations(InputState* s,
                                  const TextDecoration* decorations, int n,
                                  Ctx* cx);
 const TextDecoration* InputTextareaDecorations(const InputState* s, int* count);
 
+// EditorState::create_decorations_collection: an independently owned layer
+// drawn over the highlighter's runs.
 TextDecorationCollection InputCreateDecorationsCollection(
     InputState* s, const TextDecoration* decorations, int n);
 // EditorExtras::decoration_layers, flattened: the collections' runs, ordered

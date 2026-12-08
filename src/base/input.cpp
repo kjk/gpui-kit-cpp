@@ -2777,9 +2777,18 @@ static void AppendTokenPieces(El* row, Ctx* cx, InputState* state,
 static float SingleLineTokenCaretX(PaintCtx* ctx, const InputState* s,
                                    int cursor);
 
+struct RangeDecorationRow;
+static Point ShapedInputRowCaretPoint(PaintCtx* ctx,
+                                      const RangeDecorationRow& row, int offset,
+                                      bool affinity);
+static const RangeDecorationRow* ApplySingleLineDecorations(
+    Ctx* cx, InputState* s, El* text, int length, const TabShown& shown,
+    const ArenaVec<InputTokenPiece>* pieces = nullptr);
+
 struct SingleLineCaret {
     int logical = 0;
     int displayed = 0;
+    const RangeDecorationRow* shaped = nullptr;
 };
 
 static void InputSingleLinePrepaint(PaintCtx* ctx, El* row, void* data) {
@@ -2796,7 +2805,11 @@ static void InputSingleLinePrepaint(PaintCtx* ctx, El* row, void* data) {
                                                   row->w, aligned);
     if (s->revealSingleLineCaret && cursor && maxScroll > 0) {
         float x = 0, y = 0, h = 0;
-        if (s->chipLine) {
+        if (cursor->shaped) {
+            Point point = ShapedInputRowCaretPoint(ctx, *cursor->shaped,
+                                                   cursor->logical, false);
+            x = point.x - text->x;
+        } else if (s->chipLine) {
             x = SingleLineTokenCaretX(ctx, s, cursor->logical);
         } else {
             TextPointAt(ctx, text->text, text->laidFont, 0, false,
@@ -2879,6 +2892,8 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
     }
 
     Str run = masked ? InputMaskedText(a, text) : text;
+    bool decorate = !masked && state->textDecorations &&
+                    len(run) <= kMaxInputHighlightLineLen;
     int cursor = InputCursor(state);
     Selection sel = showSel ? state->selectedRange : Selection{};
     Selection mark = {};
@@ -2915,8 +2930,13 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
         line->customPaint = [](PaintCtx*, El* el, void* user) {
             ((InputState*)user)->lastBounds = el->Bounds();
         };
+        ArenaVec<InputTokenPiece> pieces;
         AppendTokenPieces(line, cx, state, style, font, lineMult, lineH, run, 0,
-                          sel, caret, cursor);
+                          sel, caret, cursor, decorate ? &pieces : nullptr);
+        if (decorate) {
+            geometry->shaped = ApplySingleLineDecorations(
+                cx, state, line, len(run), {}, &pieces);
+        }
         return row->Child(line);
     }
     TabShown shown;
@@ -2932,6 +2952,10 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
                  ->Fg(style.foreground)
                  ->Shrink(0)
                  ->BindInputText(state);
+    if (decorate) {
+        geometry->shaped =
+            ApplySingleLineDecorations(cx, state, el, len(run), shown);
+    }
     // A single-line field is one row, so the whole document is its slice.
     // A masked one is not searched: what it holds is not what it shows.
     if (!masked) {
@@ -3384,6 +3408,54 @@ struct InputPaintedRows {
     // What the column painted the active line from.
     const struct EditorUnderlay* underlay = nullptr;
 };
+
+static const RangeDecorationRow* ApplySingleLineDecorations(
+    Ctx* cx, InputState* s, El* text, int length, const TabShown& shown,
+    const ArenaVec<InputTokenPiece>* pieces) {
+    int count = InputDecorationSpans(s, nullptr, 0);
+    if (count <= 0 || count > INT_MAX / (int)sizeof(TextSpan)) return nullptr;
+    Arena* a = cx->a;
+    auto* spans = (TextSpan*)Alloc(a, count * (int)sizeof(TextSpan));
+    if (!spans) return nullptr;
+    count = InputDecorationSpans(s, spans, count);
+    int first = 0;
+    if (pieces) {
+        for (const InputTokenPiece& piece : *pieces) {
+            if (!piece.chip) {
+                ApplyInputDocumentSpans(piece.el, spans, count, piece.start,
+                                        piece.end, {}, &first);
+            }
+        }
+    } else {
+        ApplyInputDocumentSpans(text, spans, count, 0, length, shown, &first);
+        if (!text->lifecycle || !text->lifecycle->fontRanges.count)
+            return nullptr;
+    }
+
+    auto* row = ArenaNew<RangeDecorationRow>(a);
+    if (!row) return nullptr;
+    row->text = text;
+    row->len = row->lineLen = length;
+    row->tabMap = shown.map;
+    if (pieces) {
+        row->pieces = pieces->Flatten(a);
+        if (!row->pieces) return nullptr;
+        row->pieceCount = len(*pieces);
+    }
+    if (cx->win) {
+        auto* painted = ArenaNew<InputPaintedRows>(a);
+        if (painted) {
+            painted->docVersion = s->docVersion;
+            painted->hasShapedPieces = true;
+            painted->geometry.rows = row;
+            painted->geometry.nRows = 1;
+            painted->geometry.lineH = s->lastLineH;
+            s->paintedRows = painted;
+            s->paintedRowsFrame = cx->win->frameSeq;
+        }
+    }
+    return row;
+}
 
 static const InputPaintedRows* LastPaintedRows(const InputState* s,
                                                const Window* win) {
@@ -12868,7 +12940,7 @@ int InputIndexForPosition(const InputState* s, PaintCtx* ctx, float x, float y,
     if (InputIsSingleLine(s)) {
         // A line with chips in it: a press on a chip lands before it on its
         // left half and after it on its right, as in a wrapped row.
-        if (s->chipLine) {
+        if (s->chipLine || LastShapedInputRow(s, ctx, 0, len(t))) {
             WrapRowSpan r;
             r.hi = len(t);
             return WrapRowIndexAt(ctx, s, t, r, x - b.x);
@@ -14320,6 +14392,12 @@ bool InputLastCaretPoint(const InputState* s, Window* win, int offset,
         }
         if (b.w <= 0 && b.h <= 0) {
             return false;
+        }
+        if (const RangeDecorationRow* row =
+                LastShapedInputRow(s, ctx, 0, len(text))) {
+            Point caret = ShapedInputRowCaretPoint(ctx, *row, offset, false);
+            *out = {b.x + caret.x - row->text->x, b.y + caret.y - row->text->y};
+            return true;
         }
         if (s->chipLine) {
             float x = SingleLineTokenCaretX(ctx, s, offset);

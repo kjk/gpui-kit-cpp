@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3578f24057be3b0e6b6018c4dbbd649e94d4cfe8",
+  sha: "8ae1ae16e263d82a1a14fa6f621dac543aa77d79",
   date: "2026-11-27",
-  subject: "menu: Open a context menu from the keyboard with Shift+F10 (#4133)",
+  subject: "input: Let a single-line Input carry text decorations, as a Textarea does (#4137)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

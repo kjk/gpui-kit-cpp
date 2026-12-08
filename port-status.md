@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3578f24057be3b0e6b6018c4dbbd649e94d4cfe8` (2026-11-27,
-menu: Open a context menu from the keyboard with Shift+F10 (#4133)).
-Shift+F10 opens the focused control or selected tree row context menu.
-The menu uses the painted trigger bounds and restores focus on dismissal.
+Processed through `8ae1ae16e263d82a1a14fa6f621dac543aa77d79` (2026-11-27,
+input: Let a single-line Input carry text decorations, as a Textarea does (#4137)).
+Single-line inputs support text decorations and keep their ranges aligned
+through edits. Styling shares the drawn geometry and respects masked text.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

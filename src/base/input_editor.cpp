@@ -949,9 +949,9 @@ TextDecorationCollection InputCreateDecorationsCollection(
     return DecorationsCreate(s->textDecorations, decorations, n);
 }
 
-void InputTextareaSetDecorations(InputState* s, const TextDecoration* items,
-                                 int n, Ctx* cx) {
-    if (!s || s->kind != InputKind::Textarea) return;
+void InputSetDecorations(InputState* s, const TextDecoration* items, int n,
+                         Ctx* cx) {
+    if (!s || s->kind == InputKind::Editor) return;
     Vec<TextDecoration> next;
     Str text = InputValue(s);
     for (int i = 0; items && i < n; i++) {
@@ -981,14 +981,25 @@ void InputTextareaSetDecorations(InputState* s, const TextDecoration* items,
     }
 }
 
-const TextDecoration* InputTextareaDecorations(const InputState* s,
-                                               int* count) {
+const TextDecoration* InputDecorations(const InputState* s, int* count) {
     if (count) *count = 0;
-    if (!s || s->kind != InputKind::Textarea || !s->textDecorations)
+    if (!s || s->kind == InputKind::Editor || !s->textDecorations)
         return nullptr;
     const auto& items = s->textDecorations->entries[0]->decorations;
     if (count) *count = len(items);
     return items.els;
+}
+
+void InputTextareaSetDecorations(InputState* s, const TextDecoration* items,
+                                 int n, Ctx* cx) {
+    if (s && s->kind == InputKind::Textarea)
+        InputSetDecorations(s, items, n, cx);
+}
+
+const TextDecoration* InputTextareaDecorations(const InputState* s,
+                                               int* count) {
+    return InputDecorations(s && s->kind == InputKind::Textarea ? s : nullptr,
+                            count);
 }
 
 int InputDecorationSpans(const InputState* s, TextSpan* out, int cap) {

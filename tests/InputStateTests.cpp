@@ -5533,9 +5533,11 @@ static El* InputStateFrame(Ctx* cx, InputState* s) {
 // TestRoot<M>: `div().size_full().child(state)`.
 struct InputTestRoot {
     InputState input;
+    El* field = nullptr;
 
     static El* Render(InputTestRoot* self, Ctx* cx) {
-        return Div(cx->a)->SizeFull()->Child(InputStateFrame(cx, &self->input));
+        self->field = InputStateFrame(cx, &self->input);
+        return Div(cx->a)->SizeFull()->Child(self->field);
     }
 };
 
@@ -6151,8 +6153,8 @@ static void TextareaTokenRangeIsItsChip() {
 
 // element.rs layout_token_lines shapes the text on both sides of a chip
 // using the document's clipped highlight runs.
-static void TextareaDecorationsShapeTextBesideChips() {
-    InputView view = InputViewBuildTextarea([](InputState* s, App*) {
+static void DecorationsShapeTextBesideChips(InputKind kind) {
+    InputView view = InputViewBuildWith(kind, [](InputState* s, App*) {
         LayoutModeSetRows(&s->mode, 4);
         InputSetValue(s, StrL("mmmmmm @alice mmmmmm"));
     });
@@ -6169,7 +6171,7 @@ static void TextareaDecorationsShapeTextBesideChips() {
     style.underline = true;
     style.fontWeight = FontWeight::Bold;
     TextDecoration decoration = TextDecoration::New({0, 20}, style);
-    InputTextareaSetDecorations(state, &decoration, 1, nullptr);
+    InputSetDecorations(state, &decoration, 1, nullptr);
     TestDraw(view.win);
 
     uint16_t bold = (state->lastFontWord & ~kFontWeightMask) | kFontWeightBold;
@@ -8774,6 +8776,88 @@ static void MarkB(const InputView& v, const char* text,
     InputReplaceAndMarkText(v.input, v.app, v.win, nullptr, Str(text), sel);
 }
 
+// editor/decorations.rs input_decorations_follow_edits_and_render.
+static void InputDecorationsFollowEditsAndRender() {
+    InputView view = InputViewBuild([](InputState* state, App*) {
+        InputDefaultValue(state, StrL("h\xc3\xa9llo world"));
+    });
+    InputState* s = view.input;
+    InputTestRoot* root = view.root.Get(view.app);
+    TextSpan red;
+    red.color = Rgb(255, 0, 0);
+    TextSpan wavy = red;
+    wavy.underline = true;
+    wavy.wavy = true;
+    TextDecoration marks[] = {TextDecoration::New({2, 4}, red),
+                              TextDecoration::New({7, 12}, wavy),
+                              TextDecoration::New({100, 200}, red)};
+    Ctx cx = {view.app, view.win, view.win->frameArena, view.root.id};
+    InputSetDecorations(s, marks, dimofi(marks), &cx);
+    TestDraw(view.win);
+
+    int count = 0;
+    const TextDecoration* current = InputDecorations(s, &count);
+    utassert(count == 2 && current[0].range.start == 1 &&
+             current[0].range.end == 4 && current[1].range.start == 7 &&
+             current[1].range.end == 12);
+    const El* line = root->field->first->first;
+    utassert(line && line->nSpans == 2 &&
+             RgbaEq(line->spans[0].color, red.color) && line->spans[1].wavy);
+
+    s->masked = true;
+    TestDraw(view.win);
+    line = root->field->first->first;
+    utassert(line && line->nSpans == 0 && !StrEq(line->text, InputValue(s)));
+    s->masked = false;
+
+    InputSetSelectedRange(s, view.app, view.win, 0, 0);
+    InputReplaceTextInRange(s, view.app, view.win, nullptr, StrL("ab"));
+    InputSetSelectedRange(s, view.app, view.win, 5, 5);
+    InputReplaceTextInRange(s, view.app, view.win, nullptr, StrL("x"));
+    InputSetSelectedRange(s, view.app, view.win, 9, 14);
+    InputReplaceTextInRange(s, view.app, view.win, nullptr, Str{});
+    TestDraw(view.win);
+    utassert(ViewValueIs(view, "abh\xc3\xa9xllod"));
+    current = InputDecorations(s, &count);
+    utassert(count == 2 && current[0].range.start == 3 &&
+             current[0].range.end == 7 && current[1].range.start == 9 &&
+             current[1].range.end == 10);
+    line = root->field->first->first;
+    utassert(line && line->nSpans == 2 && line->spans[0].lo == 3 &&
+             line->spans[1].hi == 10);
+
+    InputSetValue(s, StrL(""));
+    TestDraw(view.win);
+    InputDecorations(s, &count);
+    utassert(count == 0 && InputDecorationSpans(s, nullptr, 0) == 0);
+    InputViewFree(&view);
+}
+
+static void InputDecorationWeightShapesCaretAndHitTesting() {
+    InputView view = InputViewBuild();
+    InputState* s = view.input;
+    Str value = StrL("mmmmmmmmmm");
+    InputSetValue(s, value);
+    TextSpan bold;
+    bold.color.a = 0;
+    bold.fontWeight = FontWeight::Bold;
+    TextDecoration mark = TextDecoration::New({0, len(value)}, bold);
+    InputSetDecorations(s, &mark, 1, nullptr);
+    TestDraw(view.win);
+
+    Bounds range;
+    utassert(InputRangeToBounds(s, view.win, {0, len(value)}, &range));
+    uint16_t weight = (s->lastFontWord & ~kFontWeightMask) | kFontWeightBold;
+    float width =
+        MeasureText(&view.win->paint, value, s->lastFont, 0, false, weight).w;
+    utassertnear(range.w, width);
+    Point caret;
+    utassert(InputLastCaretPoint(s, view.win, 6, &caret));
+    utassert(InputIndexForPosition(s, &view.win->paint, caret.x,
+                                   caret.y + s->lastLineH / 2) == 6);
+    InputViewFree(&view);
+}
+
 // editor/decorations.rs textarea_decorations_follow_edits_and_render.
 static void TextareaDecorationsFollowEditsAndRender() {
     InputView view = InputViewBuildTextarea();
@@ -9954,6 +10038,8 @@ static void RunWindowTestsB() {
     UndoManagerMultilineReplacementIsOneAtomicTransaction();
     UndoManagerCompositionIsolatedFromLongTyping();
     UnmarkReportsTheKeptPreeditAsOneChange();
+    InputDecorationsFollowEditsAndRender();
+    InputDecorationWeightShapesCaretAndHitTesting();
     TextareaDecorationsFollowEditsAndRender();
     TextareaDecorationWeightShapesCaretAndHitTesting();
     BoldAndItalicDecorationsWrapAtTheWidthTheyAreDrawn();
@@ -12525,7 +12611,8 @@ static void RunWindowTests() {
     OnTokenHoverBuilder();
     InlineTokenGeometryAndReentrantActivation();
     TextareaTokenRangeIsItsChip();
-    TextareaDecorationsShapeTextBesideChips();
+    DecorationsShapeTextBesideChips(InputKind::Input);
+    DecorationsShapeTextBesideChips(InputKind::Textarea);
     TextareaCursorTreatsCrlfAsOneNewline();
     OnlyAMultiLineInputPaintsScrollbars();
     ReadonlyRejectsUserEditsOnlyInAWindow();
