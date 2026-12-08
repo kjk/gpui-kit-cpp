@@ -2,6 +2,7 @@
 #define GPUI_SHELL_STANDARD_H_
 
 #include "base.h"
+#include "base/compression.h"
 
 namespace gpui::shell {
 
@@ -13,11 +14,11 @@ bool SecureRandom(uint8_t* bytes, int count);
 // from /dev/urandom. True once every byte is filled.
 bool SecureRandomFromUrandom(uint8_t* bytes, int offset, int count);
 
-bool ZlibDeflate(Str input, bool gzip, Str* output, Str* error = nullptr);
-bool ZlibInflate(Str input, bool gzip, Str* output, Str* error = nullptr);
 // A raw DEFLATE stream: no zlib or gzip wrapper. What a zip method-8 entry
 // holds. `output` is owned.
-bool ZlibInflateRaw(Str input, Str* output, Str* error = nullptr);
+using base::ZlibDeflate;
+using base::ZlibInflate;
+using base::ZlibInflateRaw;
 
 } // namespace gpui::shell
 #endif // GPUI_SHELL_STANDARD_H_

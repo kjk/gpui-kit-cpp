@@ -1,4 +1,5 @@
 #include "gpui/image.h"
+#include "base/compression.h"
 
 #include "gpui/assets.h"
 #include "gpui/paint.h"
@@ -168,6 +169,9 @@ static Str ImageAssetResolve(Arena* a, Str src) {
 // fetch table does not keep it; the first bytes of the file are, and an SVG
 // says so within its first line or two.
 static bool LooksLikeSvg(const uint8_t* b, int len) {
+    if (IsGzipEncoded(Str((const char*)b, len))) {
+        return true;
+    }
     int n = len < 512 ? len : 512;
     for (int i = 0; i + 4 <= n; i++) {
         if (b[i] == '<' && b[i + 1] == 's' && b[i + 2] == 'v' &&
@@ -885,8 +889,8 @@ const uint8_t* ImageVectorForSrc(const ImageLookup& cx, Str src, int* lenOut) {
     // every icon in the tree comes from and which knows the compiled-in
     // table. Only a src that is not an asset needs the slot above.
     Str asset = ImageAssetFor(GetTempArena(), src);
-    if (asset.s && len(asset) > 4 &&
-        StrEqI(Str(asset.s + len(asset) - 4, 4), ".svg")) {
+    if (asset.s &&
+        (StrEndsWithI(asset, ".svg") || StrEndsWithI(asset, ".svgz"))) {
         return SvgDrawOpsFor(asset, lenOut);
     }
     ImageCacheSlot* s = ImageSlotFor(cx, src);

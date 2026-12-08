@@ -538,6 +538,42 @@ static void ArcFlagsMayRunIntoTheNextNumber() {
                      len(packed.data), "arc flags"));
 }
 
+// gpui/src/svg_renderer.rs renders_gzip_compressed_svg. Compare the
+// portable draw stream for a compressed and an uncompressed SVG.
+static void GzipCompressedSvgPreservesTheDrawing() {
+    Str svg = StrL(
+        "<svg width=\"3\" height=\"2\"><rect width=\"3\" "
+        "height=\"2\"/></svg>");
+    Str compressed;
+    utassert(base::ZlibDeflate(svg, true, &compressed));
+    if (!compressed.s) {
+        return;
+    }
+
+    DrawOpsBuilder plain;
+    DrawOpsBuilder inflated;
+    utassert(SvgToDrawOps(svg, &plain));
+    utassert(SvgToDrawOps(compressed, &inflated));
+    utassert(SameOps(plain.data.els, len(plain.data), inflated.data.els,
+                     len(inflated.data), "gzip SVG"));
+
+    // Files compressed by the gzip utility may carry a file name or comment.
+    compressed.s[3] = 8 | 16;
+    StrBuilder named;
+    named.Append(Str(compressed.s, 10));
+    named.Append(StrL("image.svg\0comment\0"));
+    named.Append(Str(compressed.s + 10, len(compressed) - 10));
+    DrawOpsBuilder namedOps;
+    utassert(SvgToDrawOps(Str(named.els, len(named)), &namedOps));
+    utassert(SameOps(plain.data.els, len(plain.data), namedOps.data.els,
+                     len(namedOps.data), "gzip SVG with name"));
+
+    named.els[len(named) - 1] ^= 0x01;
+    DrawOpsBuilder invalid;
+    utassert(!SvgToDrawOps(Str(named.els, len(named)), &invalid));
+    StrFree(compressed);
+}
+
 void TestDrawOps() {
     TestSuite("DrawOps");
     BuilderRoundTrip();
@@ -548,5 +584,6 @@ void TestDrawOps() {
     ShapePaintOverridesRootPaint();
     ATextRunIsReadAndPlaced();
     ArcFlagsMayRunIntoTheNextNumber();
+    GzipCompressedSvgPreservesTheDrawing();
     GeneratedTableMatchesReader();
 }

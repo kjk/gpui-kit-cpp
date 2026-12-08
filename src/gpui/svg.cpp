@@ -1,4 +1,5 @@
 #include "gpui/svg.h"
+#include "base/compression.h"
 #include "gpui/asset_icons.h"
 #include "gpui/assets.h"
 #include "gpui/drawops.h"
@@ -1324,13 +1325,21 @@ bool SvgToDrawOps(Str xml, DrawOpsBuilder* out) {
     if (!out) {
         return false;
     }
+    Str decoded;
+    if (IsGzipEncoded(xml)) {
+        if (!ZlibInflate(xml, true, &decoded)) {
+            return false;
+        }
+        xml = decoded;
+    }
     SvgIcon ic;
     ParseSvg(xml, &ic);
-    if (len(ic.ops) <= 0 && !ic.hasText) {
-        return false;
+    bool hasDrawing = len(ic.ops) > 0 || ic.hasText;
+    if (hasDrawing) {
+        EncodeIcon(&ic, out);
     }
-    EncodeIcon(&ic, out);
-    return true;
+    StrFree(decoded);
+    return hasDrawing;
 }
 
 // ─── what an asset path draws ──────────────────────────────
