@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `816c4c01941955b29c684ac5ffbf18d6141659cd` (2026-12-01,
-chart: Build sankey links at the chart's origin (#4289)).
-The C++ Sankey renderer already builds ribbons at the chart origin. A raster regression checks both node joins and the midpoint at two shifted origins. Windows release passed 588,072 checks, Chart Story built, and a native scrolled capture verified both Sankey cards.
+Processed through `58eefcded991eb63a0a756441c5d1c77f3161c0e` (2026-12-01,
+markdown: Mark inline code, kbd, link, ins and var HTML tags (#4263)).
+Full Markdown projects paired inline code, kbd, link, ins and var HTML tags into existing text marks. The focused mini-parser probe preserves readable literal tags. Windows release passed 588,126 checks, Story built and the native DescriptionList rendered.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

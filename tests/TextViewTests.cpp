@@ -2711,6 +2711,51 @@ static MdRun* RunText(MdRun* run, const char* needle) {
     return nullptr;
 }
 
+// markdown.rs inline_html_code_link_and_underline_tags_are_marked.
+static void InlineHtmlCodeLinkAndUnderlineTagsAreMarked() {
+    Arena* a = ArenaNew();
+    MdNode* doc = MdParse(
+        a, StrL("<kbd>K</kbd> <code>C</code> <samp>S</samp> <tt>T</tt> "
+                "<a href=\"https://example.com\" title=\"E\">L</a> <a>N</a> "
+                "<ins>I</ins> <var>V</var>"));
+    MdNode* paragraph = Child(doc, 0);
+    utassert(paragraph && paragraph->kind == MdKind::Paragraph);
+    utassert(TextIs(a, paragraph, "K C S T L N I V"));
+    MdRun* runs = FirstRunOfKind(doc, MdKind::Paragraph);
+    const struct {
+        const char* text;
+        uint8_t mark;
+    } expected[] = {
+        {"K", MdCode}, {"C", MdCode}, {"S", MdCode},      {"T", MdCode},
+        {"L", MdLink}, {"N", 0},      {"I", MdUnderline}, {"V", MdItalic},
+    };
+    for (const auto& test : expected) {
+        MdRun* run = RunText(runs, test.text);
+        utassert(run && run->marks == test.mark);
+    }
+    MdRun* link = RunText(runs, "L");
+    utassert(link && StrEq(link->href, StrL("https://example.com")));
+    utassert(link && StrEq(link->linkTitle, StrL("E")));
+
+    // Only matched tags with a nonempty href scope a link; other Markdown
+    // marks still apply inside it.
+    MdNode* nested = MdParse(
+        a, StrL("before <a href='/url?x=1&amp;y=2' title='A B'>**B**</a> "
+                "<a href=''>Empty</a> <code />After <a href='/tail'>Tail"));
+    paragraph = Child(nested, 0);
+    utassert(TextIs(a, paragraph, "before B Empty After Tail"));
+    runs = FirstRunOfKind(nested, MdKind::Paragraph);
+    link = RunText(runs, "B");
+    utassert(link && link->marks == (MdLink | MdBold));
+    utassert(link && StrEq(link->href, StrL("/url?x=1&amp;y=2")));
+    utassert(link && StrEq(link->linkTitle, StrL("A B")));
+    for (const char* plain : {"Empty", "After", "Tail"}) {
+        MdRun* run = RunText(runs, plain);
+        utassert(run && run->marks == 0 && !run->href.s);
+    }
+    ArenaDelete(a);
+}
+
 static bool WashIs(MdRun* run, Rgba color) {
     return run && (run->marks & MdHighlight) != 0 && run->hasHighlight &&
            RgbaEq(run->highlight, color);
@@ -13042,6 +13087,7 @@ void TestTextView() {
     if (TestMarkdownIsFull()) UnclaimedInlineMathParsesItsSpanAsProse();
     if (TestMarkdownIsFull()) ClaimedInlineMathSurvivesProseFlattening();
     if (TestMarkdownIsFull()) InlineHtmlFormattingTagsPairAcrossSiblings();
+    if (TestMarkdownIsFull()) InlineHtmlCodeLinkAndUnderlineTagsAreMarked();
     if (TestMarkdownIsFull()) InlineHtmlMarkAppliesHighlightColors();
     MarkSetsAReadableTextColorWithItsBackground();
     MarkedInlineCodeRetainsItsBoxAndFont();

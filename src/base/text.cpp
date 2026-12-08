@@ -1926,7 +1926,7 @@ Str MdDecodeEntity(Arena* a, Str e) {
 // lower-cased name, and the attribute tail after that name. False for
 // anything that is not one plain tag, a self-closing one included.
 static bool MdInlineHtmlTag(Str v, bool* closing, char* name, int cap,
-                            Str* attrs) {
+                            Str* attrs, bool allowSelfClosing = false) {
     int s = 0;
     int e = len(v);
     auto space = [](char c) {
@@ -1945,7 +1945,8 @@ static bool MdInlineHtmlTag(Str v, bool* closing, char* name, int cap,
     s++;
     e--;
     if (e > s && v.s[e - 1] == '/') {
-        return false;
+        if (!allowSelfClosing) return false;
+        e--;
     }
     *closing = s < e && v.s[s] == '/';
     if (*closing) {
@@ -1977,8 +1978,14 @@ static bool MdInlineHtmlTag(Str v, bool* closing, char* name, int cap,
 // `<mark>` carries its wash separately; the bit is what the pairing sees.
 static uint8_t MdInlineHtmlMark(const char* name) {
     if (!strcmp(name, "strong") || !strcmp(name, "b")) return MdBold;
-    if (!strcmp(name, "em") || !strcmp(name, "i")) return MdItalic;
-    if (!strcmp(name, "u")) return MdUnderline;
+    if (!strcmp(name, "em") || !strcmp(name, "i") || !strcmp(name, "var"))
+        return MdItalic;
+    if (!strcmp(name, "u") || !strcmp(name, "ins")) return MdUnderline;
+    if (!strcmp(name, "code") || !strcmp(name, "kbd") ||
+        !strcmp(name, "samp") || !strcmp(name, "tt")) {
+        return MdCode;
+    }
+    if (!strcmp(name, "a")) return MdLink;
     if (!strcmp(name, "s") || !strcmp(name, "del") || !strcmp(name, "strike"))
         return MdDel;
     if (!strcmp(name, "mark")) return MdHighlight;
@@ -2009,7 +2016,7 @@ static bool MdInlineHtmlAttr(Str attrs, const char* name, Str* value) {
         if (i == keyStart) break;
         Str key(attrs.s + keyStart, i - keyStart);
         while (i < n && space(attrs.s[i])) i++;
-        Str val = {};
+        Str val(attrs.s + i, 0);
         if (i < n && attrs.s[i] == '=') {
             i++;
             while (i < n && space(attrs.s[i])) i++;
@@ -2049,7 +2056,7 @@ static void MdInlineHtml(MdBuild* b, Str tag) {
     // alone in Rust, which yields an empty element that is dropped.
     bool closing = false;
     char name[16];
-    if (MdInlineHtmlTag(tag, &closing, name, (int)sizeof name, nullptr) &&
+    if (MdInlineHtmlTag(tag, &closing, name, (int)sizeof name, nullptr, true) &&
         MdInlineHtmlMark(name)) {
         return;
     }
@@ -2142,13 +2149,24 @@ static void MdInlineItems(MdBuild* b, const MdInlineItem* items, int count) {
             MdItemTag(b, items[i], &closing, name, (int)sizeof name, &attrs) &&
             !closing) {
             uint8_t mark = MdInlineHtmlMark(name);
+            Str href;
+            if ((mark & MdLink) &&
+                (!MdInlineHtmlAttr(attrs, "href", &href) || len(href) == 0)) {
+                mark = 0;
+            }
             int close =
                 mark ? MdMatchingCloseTag(b, items, count, i, name) : -1;
             if (close >= 0) {
                 uint8_t saved = b->marks;
+                Str savedHref = b->href;
+                Str savedLinkTitle = b->linkTitle;
                 Rgba savedHighlight = b->highlight;
                 bool savedHasHighlight = b->hasHighlight;
                 b->marks = (uint8_t)(b->marks | mark);
+                if (mark & MdLink) {
+                    b->href = href;
+                    MdInlineHtmlAttr(attrs, "title", &b->linkTitle);
+                }
                 if (mark & MdHighlight) {
                     Str colorAttr;
                     Str styleAttr;
@@ -2161,6 +2179,8 @@ static void MdInlineItems(MdBuild* b, const MdInlineItem* items, int count) {
                 }
                 MdInlineItems(b, items + i + 1, close - i - 1);
                 b->marks = saved;
+                b->href = savedHref;
+                b->linkTitle = savedLinkTitle;
                 b->highlight = savedHighlight;
                 b->hasHighlight = savedHasHighlight;
                 i = close;

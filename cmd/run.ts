@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "816c4c01941955b29c684ac5ffbf18d6141659cd",
+  sha: "58eefcded991eb63a0a756441c5d1c77f3161c0e",
   date: "2026-12-01",
-  subject: "chart: Build sankey links at the chart's origin (#4289)",
+  subject: "markdown: Mark inline code, kbd, link, ins and var HTML tags (#4263)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
