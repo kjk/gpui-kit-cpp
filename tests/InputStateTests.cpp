@@ -6253,6 +6253,149 @@ static El* SixtyWideToken(Ctx* cx, const InlineTokenContext*, void*) {
     return Div(cx->a)->W(60)->H(20);
 }
 
+// input/token.rs test_input_token_builder.
+static void InputTokenBuilder() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Arena* a = ArenaNew();
+    Ctx cx = {app, nullptr, a, {}};
+    component::InputToken* token =
+        component::InputToken::Label(&cx, StrL("gpui-kit"))
+            ->Icon(IconName::File)
+            ->Selected(true)
+            ->Disabled(true);
+    utassert(StrEq(token->label, StrL("gpui-kit")));
+    utassert(token->IsSelected());
+    utassert(token->disabled);
+    utassert(token->icon == IconName::File);
+    const Theme& theme = ThemeNow(app);
+    El* chip = token->IntoEl();
+    utassert(RgbaEq(chip->style.bg.color, theme.selection));
+    Rgba selectedBorder = theme.selection;
+    selectedBorder.a = 255;
+    utassert(RgbaEq(chip->style.borderColor, selectedBorder));
+    utassert(chip->style.opacity == 0.5f);
+    utassert(chip->clickId == 0 && !chip->style.focusId);
+    ArenaDelete(a);
+    TestAppFree(app);
+}
+
+struct StandaloneInputTokens {
+    Bounds line = {};
+    Bounds styled = {};
+    Bounds narrow = {};
+
+    static El* Render(StandaloneInputTokens* self, Ctx* cx) {
+        Arena* a = cx->a;
+        return Div(a)
+            ->FlexRow()
+            ->ItemsStart()
+            ->Gap(8)
+            ->Font(14)
+            ->LineHeight(24.f / 14.f)
+            ->Child(Div(a)
+                        ->Id(StrL("line"))
+                        ->Child(component::InputToken::Label(cx, StrL("Line"))
+                                    ->IntoEl()
+                                    ->BoundsOut(&self->line)))
+            ->Child(Div(a)
+                        ->Id(StrL("styled"))
+                        ->Child(component::InputToken::Label(cx, StrL("Styled"))
+                                    ->H(20)
+                                    ->IntoEl()
+                                    ->BoundsOut(&self->styled)))
+            ->Child(
+                Div(a)
+                    ->Id(StrL("narrow"))
+                    ->Child(component::InputToken::Label(
+                                cx, StrL("A long reference that is cut short"))
+                                ->Selected(true)
+                                ->MaxW(60)
+                                ->IntoEl()
+                                ->BoundsOut(&self->narrow)));
+    }
+};
+
+// input/token.rs label_renders_outside_an_input.
+static void InputTokenLabelRendersOutsideAnInput() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<StandaloneInputTokens>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    TestDraw(win);
+    const StandaloneInputTokens* view = entity.Get(app);
+    utassertnear(view->line.h, 24);
+    utassertnear(view->styled.h, 20);
+    utassertnear(view->narrow.w, 60);
+    TestAppFree(app);
+}
+
+static El* InputTokenLabelRenderer(Ctx* cx, const InlineTokenContext* context,
+                                   void*) {
+    return component::InputToken::Label(cx, context->Token().label)
+        ->Selected(context->selected)
+        ->Disabled(context->disabled)
+        ->H(context->lineHeight)
+        ->MaxW(context->availableWidth)
+        ->IntoEl();
+}
+
+struct ThemedInputTokenHost {
+    InputState state;
+    bool useLabel = false;
+
+    static El* Render(ThemedInputTokenHost* self, Ctx* cx) {
+        component::Input* input =
+            component::Input::New(cx, StrL("host"), &self->state)->W(160);
+        if (self->useLabel) {
+            input->Token(&InputTokenLabelRenderer);
+        }
+        return input->IntoEl();
+    }
+};
+
+// input/token.rs label_renders_like_the_default_token_of_an_input.
+static void InputTokenLabelRendersLikeTheDefaultToken() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<ThemedInputTokenHost>(app);
+    ThemedInputTokenHost* view = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    Str text =
+        StrL("see @a and a reference far wider than the input that holds it");
+    Str longLabel = StrL("a reference far wider than the input that holds it");
+    int start = len(text) - len(longLabel);
+    InputSetValue(&view->state, text);
+    utassert(
+        InputReplaceRangeWithToken(&view->state, app, win, 4, 6,
+                                   InlineToken::New(StrL("a"), StrL("@a"))) ==
+        InlineTokenError::Ok);
+    utassert(
+        InputReplaceRangeWithToken(&view->state, app, win, start, len(text),
+                                   InlineToken::New(StrL("b"), longLabel)) ==
+        InlineTokenError::Ok);
+    TestDraw(win);
+    TestRunUntilParked(app);
+    Bounds initial[2] = {};
+    const int starts[] = {4, start};
+    for (int i = 0; i < 2; i++) {
+        utassert(InputTokenBoundsGet(&view->state, starts[i], &initial[i]));
+    }
+    utassert(initial[1].w > initial[0].w && initial[1].w < 160);
+    view->useLabel = true;
+    NotifyEntity(app, entity.id, win);
+    TestRunUntilParked(app);
+    for (int i = 0; i < 2; i++) {
+        Bounds actual = {};
+        utassert(InputTokenBoundsGet(&view->state, starts[i], &actual));
+        utassertnear(actual.x, initial[i].x);
+        utassertnear(actual.y, initial[i].y);
+        utassertnear(actual.w, initial[i].w);
+        utassertnear(actual.h, initial[i].h);
+    }
+    TestAppFree(app);
+}
+
 // test_inline_token_hover_bounds_stay_single_row_at_wrap_boundary
 static void InlineTokenHoverBoundsStaySingleRowAtWrapBoundary() {
     InputView view =
@@ -13564,6 +13707,9 @@ static void RunWindowTests() {
     InlineTokenHoverReportsPresenceWithoutSelecting();
     InlineTokenHoverExitDeliveredWhenTokenRemoved();
     InlineTokenHoverBoundsStaySingleRowAtWrapBoundary();
+    InputTokenBuilder();
+    InputTokenLabelRendersOutsideAnInput();
+    InputTokenLabelRendersLikeTheDefaultToken();
     InlineTokenHoverSameOffsetReplacementExitsPredecessor();
     InlineTokenHoverOlderExitKeepsNewerSnapshot();
     InlineTokenHoverLateExitMatchesReplacedToken();

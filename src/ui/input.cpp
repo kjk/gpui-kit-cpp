@@ -66,41 +66,73 @@ void InputLanguageInit(App* app) {
 }
 
 InputToken* InputToken::New(Ctx* cx, const InlineTokenContext& context) {
+    return Label(cx, context.Token().label)
+        ->Selected(context.selected)
+        ->Disabled(context.disabled)
+        ->H(context.lineHeight > 0 ? context.lineHeight : Rems(cx, 1.25f))
+        ->MaxW(context.availableWidth > 0 ? context.availableWidth : kFill);
+}
+
+InputToken* InputToken::Label(Ctx* cx, Str label) {
     InputToken* t = ArenaNew<InputToken>(cx->a);
-    t->a = cx->a;
     t->cx = cx;
-    t->context = context;
+    t->label = label;
     return t;
 }
 
 InputToken* InputToken::Icon(IconName name) {
     icon = name;
-    hasIcon = true;
+    return this;
+}
+
+InputToken* InputToken::Selected(bool value) {
+    selected = value;
+    return this;
+}
+
+InputToken* InputToken::Disabled(bool value) {
+    disabled = value;
+    return this;
+}
+
+InputToken* InputToken::H(float value) {
+    height = value;
+    hasHeight = true;
+    return this;
+}
+
+InputToken* InputToken::MaxW(float value) {
+    maxWidth = value;
     return this;
 }
 
 El* InputToken::IntoEl() {
+    Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
-    El* el =
-        Div(a)
-            ->FlexRow()
-            ->ItemsCenter()
-            ->Gap(Rems(cx, 0.25f))
-            ->PadX(Rems(cx, 0.25f))
-            ->H(context.lineHeight > 0 ? context.lineHeight : Rems(cx, 1.25f))
-            ->MaxW(context.availableWidth > 0 ? context.availableWidth : kFill)
-            ->Radius(th.radius)
-            ->Border(1, context.selected ? RgbaOpacity(th.selection, 1.f)
-                                         : th.border)
-            ->Bg(context.selected ? th.selection : th.muted)
-            ->Fg(th.foreground);
-    if (context.disabled) {
+    Rgba selectedBorder = th.selection;
+    selectedBorder.a = 255;
+    El* el = Div(a)
+                 ->FlexRow()
+                 ->ItemsCenter()
+                 ->Gap(Rems(cx, 0.25f))
+                 ->PadX(Rems(cx, 0.25f))
+                 ->MaxW(maxWidth)
+                 ->Radius(th.radius)
+                 ->Border(1, selected ? selectedBorder : th.border)
+                 ->Bg(selected ? th.selection : th.muted)
+                 ->Fg(th.foreground);
+    if (hasHeight) {
+        el->H(height);
+    } else {
+        el->HTextLine();
+    }
+    if (disabled) {
         el->Opacity(0.5f);
     }
-    if (hasIcon) {
+    if (icon != IconName::None) {
         el->Child(IconEl(a, icon, Rems(cx, 0.75f))->Shrink0()); // size_3
     }
-    el->Child(TextEl(a, context.Token().label)->MinW(0));
+    el->Child(TextEl(a, label)->MinW(0)->Truncate());
     return el;
 }
 

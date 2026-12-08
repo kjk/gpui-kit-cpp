@@ -131,19 +131,26 @@ static bool EndsWithNonSpace(Str text, int start) {
     return c != ' ' && c != '\t' && c != '\n' && c != '\r';
 }
 
-static El* RenderToken(Ctx* cx, const InlineTokenContext* ctx, void*) {
-    component::InputToken* token = component::InputToken::New(cx, *ctx);
-    const InlineToken& t = ctx->Token();
-    if (StrStartsWith(t.id, StrL("command:"))) {
-        token->Icon(IconName::SquareTerminal);
-    } else if (StrStartsWith(t.id, StrL("image:"))) {
-        token->Icon(IconName::Image);
-    } else if (StrStartsWith(t.id, StrL("skill:"))) {
-        token->Icon(IconName::Sparkles);
-    } else if (StrStartsWith(t.id, StrL("person:"))) {
-        token->Icon(IconName::AtSign);
+static IconName ReferenceIcon(const InlineToken& token) {
+    if (StrStartsWith(token.id, StrL("command:"))) {
+        return IconName::SquareTerminal;
     }
-    return token->IntoEl();
+    if (StrStartsWith(token.id, StrL("image:"))) {
+        return IconName::Image;
+    }
+    if (StrStartsWith(token.id, StrL("skill:"))) {
+        return IconName::Sparkles;
+    }
+    if (StrStartsWith(token.id, StrL("person:"))) {
+        return IconName::AtSign;
+    }
+    return IconName::None;
+}
+
+static El* RenderToken(Ctx* cx, const InlineTokenContext* ctx, void*) {
+    return component::InputToken::New(cx, *ctx)
+        ->Icon(ReferenceIcon(ctx->Token()))
+        ->IntoEl();
 }
 
 static void OnOpen(const InlineTokenClickEvent* ev, Ctx* cx, void* user) {
@@ -253,7 +260,7 @@ static El* Readout(TokenExample* self, Ctx* cx) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
     InputContent content = InputGetContent(&self->field);
-    auto row = [&](const char* label, Str value) {
+    auto row = [&](const char* label, El* value) {
         return Div(a)
             ->FlexRow()
             ->ItemsStart()
@@ -263,15 +270,29 @@ static El* Readout(TokenExample* self, Ctx* cx) {
                         ->W(88)
                         ->Fg(th.mutedFg)
                         ->Child(TextEl(a, Str(label))))
-            ->Child(Div(a)->MinW(0)->Flex1()->Child(TextEl(a, value)->Wrap()));
+            ->Child(Div(a)->MinW(0)->Flex1()->Child(value));
     };
     StrBuilder refs(a);
     Describe(a, content, refs);
-    El* col = Div(a)->FlexCol()->W(kFill)->Gap(4);
-    col->Child(row("Text", StrDup(a, content.text)));
-    col->Child(row("References", refs.TakeStr()));
+    El* col = Div(a)->FlexCol()->W(kFill)->Gap(4)->Font(14);
+    col->Child(row("Text", TextEl(a, StrDup(a, content.text))->Wrap()));
+    col->Child(row("References", TextEl(a, refs.TakeStr())->Wrap()));
+    if (len(content.tokens) > 0) {
+        El* tokens = Div(a)->FlexRow()->FlexWrap()->Gap(Rems(cx, 0.25f));
+        for (const InlineTokenSpan& span : content.tokens) {
+            // A reference can appear more than once in the same message.
+            El* chip =
+                component::InputToken::Label(cx, StrDup(a, span.token.label))
+                    ->Icon(ReferenceIcon(span.token))
+                    ->IntoEl();
+            tokens->Child(Div(a)
+                              ->Id(ElementIdNamed(a, span.token.id, span.start))
+                              ->Child(chip));
+        }
+        col->Child(row("Tokens", tokens));
+    }
     if (self->status[0]) {
-        col->Child(row("Status", Str(self->status)));
+        col->Child(row("Status", TextEl(a, Str(self->status))->Wrap()));
     }
     InputContentFree(&content);
     return col;

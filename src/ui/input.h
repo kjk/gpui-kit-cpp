@@ -285,17 +285,29 @@ struct Input : InputFieldHooks<Input> {
     El* IntoEl();
 };
 
-// The element an InlineToken renders as by default. Editing and activation
-// belong to the input.
+// The element an InlineToken renders as by default. Outside an input, its
+// host owns focus, activation, the tooltip and the accessible name. Give
+// each repeated occurrence a wrapper with a unique element ID.
 struct InputToken {
-    Arena* a = nullptr;
     Ctx* cx = nullptr;
-    InlineTokenContext context = {};
+    Str label = {};
     IconName icon = IconName::None;
-    bool hasIcon = false;
+    float height = kAuto;
+    float maxWidth = kAuto;
+    bool hasHeight = false;
+    bool selected = false;
+    bool disabled = false;
 
     static InputToken* New(Ctx* cx, const InlineTokenContext& context);
+    // Uses the surrounding line height unless H overrides it. MaxW truncates
+    // the label to the available width.
+    static InputToken* Label(Ctx* cx, Str label);
     InputToken* Icon(IconName name);
+    InputToken* Selected(bool selected);
+    bool IsSelected() const { return selected; }
+    InputToken* Disabled(bool disabled);
+    InputToken* H(float height);
+    InputToken* MaxW(float width);
     El* IntoEl();
 };
 

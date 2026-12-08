@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "86b06b49759e137382b7cd746dee7db0f15431ed",
+  sha: "5b815c4017655f3109f09d7005cbdf7250c62501",
   date: "2026-12-04",
-  subject: "dialog: Return a DialogId from open_dialog and add close_dialog_by_id (#4297)",
+  subject: "input: Add `InputToken::label` to draw a token outside an input (#4303)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

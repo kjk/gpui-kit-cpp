@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `86b06b49759e137382b7cd746dee7db0f15431ed` (2026-12-04,
-dialog: Return a DialogId from open_dialog and add close_dialog_by_id (#4297)).
-Opening a dialog returns an opaque ID. Closing a buried dialog by ID preserves the upper dialog focus and reconnects focus restoration. C++ keeps the same ID when the same retained dialog entity reopens during its exit.
+Processed through `5b815c4017655f3109f09d7005cbdf7250c62501` (2026-12-04,
+input: Add `InputToken::label` to draw a token outside an input (#4303)).
+Standalone InputToken labels reuse the themed chip renderer for size, width, selection, and disabled state. The Input and Textarea stories show the resulting token labels.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

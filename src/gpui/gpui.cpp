@@ -769,11 +769,16 @@ El* El::WFrac(float f) {
 }
 El* El::H(float v) {
     style.height = v;
+    style.relLengths &= (uint16_t)~kRelTextLineH;
+    return this;
+}
+El* El::HTextLine() {
+    style.relLengths |= kRelTextLineH;
     return this;
 }
 El* El::SizeFull() {
     style.width = kFill;
-    style.height = kFill;
+    H(kFill);
     style.flexGrow = 1;
     return this;
 }
@@ -1672,6 +1677,7 @@ void StyleApplyFields(Style* into, const Style& over, uint32_t fields) {
     }
     if (fields & StyleFieldHeight) {
         into->height = over.height;
+        rel(kRelTextLineH);
     }
     if (fields & StyleFieldMinWidth) {
         into->minW = over.minW;
@@ -4409,6 +4415,10 @@ static taffy::Style ToTaffyStyle(const El* e) {
     t.gridRow = {line(s.gridRowStartLine, 1), line(s.gridRowEndLine, -1)};
 
     t.size = {ToDim(s.width, s.widthFrac), ToDim(s.height, s.heightFrac)};
+    if (s.relLengths & kRelTextLineH) {
+        float lineHeight = s.lineHeight > 0 ? s.lineHeight : kLineHeight;
+        t.size.height = taffy::Dimension::Length(e->laidFont * lineHeight);
+    }
     if (s.aspect > 0) {
         t.aspectRatio = taffy::Some(s.aspect);
     }

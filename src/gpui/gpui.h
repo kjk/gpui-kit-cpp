@@ -2053,7 +2053,7 @@ struct Style {
     // and gap keep the fraction until WriteBackEl replaces it with the DIPs
     // taffy resolved and clears the bit, so what reads them after layout
     // reads pixels as it always has. Two bytes that were padding before
-    // heightFrac.
+    // heightFrac. kRelTextLineH resolves height against the text style.
     uint16_t relLengths = 0;
     // h_1_2 / h_2_3 / …: widthFrac's twin for the height. 0 = unset.
     float heightFrac = 0;
@@ -2116,6 +2116,7 @@ enum : uint16_t {
     kRelMarginB = 1 << 10,
     kRelGapX = 1 << 11,
     kRelGapY = 1 << 12,
+    kRelTextLineH = 1 << 13,
     kRelPad = kRelPadL | kRelPadR | kRelPadT | kRelPadB,
     kRelMargin = kRelMarginL | kRelMarginR | kRelMarginT | kRelMarginB,
     kRelGap = kRelGapX | kRelGapY,
@@ -3211,6 +3212,8 @@ struct El {
     // plot::PlotAppearScope::New sets this; see El::plotAppearScope.
     El* WithPlotAppearScope(uint32_t key);
     El* H(float v);
+    // Size the box to one line of its inherited text style.
+    El* HTextLine();
     El* SizeFull();
     El* MinH(float v);
     El* MinW(float v);
