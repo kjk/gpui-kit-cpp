@@ -183,10 +183,23 @@ bool SettingGroupIsResettable(const SettingGroup* g, Str query) {
     return false;
 }
 
+static void OnSettingsQueryChanged(SettingsState*, Ctx* cx,
+                                   const InputEvent* ev) {
+    if (ev->kind == InputEventKind::Change) {
+        Notify(cx);
+    }
+}
+
+static void BindSettingsQuery(SettingsState* settings,
+                              Entity<SettingsState> state) {
+    settings->self = state;
+    settings->search.onChange = ListenTo(state, &OnSettingsQueryChanged);
+}
+
 Entity<SettingsState> SettingsState::New(App* app) {
     auto state = EntityNewState<SettingsState>(app);
     if (SettingsState* settings = state.Get(app)) {
-        settings->self = state;
+        BindSettingsQuery(settings, state);
         settings->FocusHandleOf(app);
         InputSetPlaceholder(&settings->search,
                             Tr("Settings.search_placeholder"));
@@ -206,14 +219,14 @@ void SettingsState::SetSelectedIndex(SelectIndex value, Ctx* cx) {
     if (cx) NotifyEntity(cx->app, self.IsValid() ? self.id : cx->self, cx->win);
 }
 
+Str SettingsState::Query() const {
+    return InputValue(&search);
+}
+
 void SettingsState::SetQuery(Str query, Ctx* cx) {
     InputSetValue(&search, query);
-    if (!cx) return;
-    if (cx->win) {
-        AppInvalidate(cx->win);
-    } else {
-        NotifyApp(cx->app);
-    }
+    // InputSetValue does not emit a Change event.
+    if (cx) NotifyEntity(cx->app, self.IsValid() ? self.id : cx->self, cx->win);
 }
 
 FocusHandle SettingsState::FocusHandleOf(App* app) {
@@ -1386,6 +1399,9 @@ El* Settings::IntoEl() {
     }
     SettingsState* st = state.Get(cx);
     if (st) {
+        if (!st->self.IsValid()) {
+            BindSettingsQuery(st, state);
+        }
         // The placeholder is localized when the state is created. Rebuilding
         // the state would lose the selected page, so follow a locale change
         // here. Write only when it changed: set_placeholder notifies.
@@ -1394,13 +1410,12 @@ El* Settings::IntoEl() {
             InputSetPlaceholder(&st->search, placeholder);
         }
     }
-    Str query = st ? InputValue(&st->search) : Str{};
+    Str query = st ? st->Query() : Str{};
     // The bindings are this frame's, in the order the fields paint. The
     // listeners hung off the last frame's are still resolving against it
     // until this one has painted, which is the same table with the same
     // contents unless the tree itself changed.
     if (st) {
-        st->self = state;
         if (!st->selectionInitialized) {
             st->selectionInitialized = true;
             if (ownsState) {

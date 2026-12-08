@@ -410,6 +410,8 @@ struct SettingsState {
     // Show a page and scroll to its group, if any. An active search can
     // select a different page when the requested page is hidden.
     void SetSelectedIndex(SelectIndex value, Ctx* cx);
+    // The search field's current text, borrowed until its next edit.
+    Str Query() const;
     void SetQuery(Str query, Ctx* cx);
     FocusHandle FocusHandleOf(App* app);
 

@@ -1052,12 +1052,13 @@ static void AnApplicationStateSelectsSearchesAndReadsThePage() {
     int notifications = view->notifications;
     view->notifiedWhileDrawing = false;
     settings->SetQuery(StrL("editor"), &cx);
+    utassert(view->notifications == notifications + 1);
     TestRunUntilParked(app);
     SelectIndex expected = {2, -1};
     utassert(view->editor.h > 0);
     utassert(settings->SelectedIndex() == expected);
     utassert(view->displayed == expected);
-    utassert(view->notifications == notifications + 1);
+    utassert(view->notifications == notifications + 2);
     utassert(!view->notifiedWhileDrawing);
     utassert(StrEq(InputValue(&settings->search), StrL("editor")));
 
@@ -1065,6 +1066,34 @@ static void AnApplicationStateSelectsSearchesAndReadsThePage() {
     FocusHandleFocus(win, handle);
     utassert(WindowFocusedId(win) == handle.id);
     utassert(win->input == &settings->search);
+    TestAppFree(app);
+}
+
+// setting/tests.rs the_state_observer_follows_the_search_box.
+static void TheStateObserverFollowsTheSearchBox() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<SettingsStateHost>(app);
+    auto state = SettingsState::New(app);
+    auto* view = host.Get(app);
+    auto* settings = state.Get(app);
+    view->state = state;
+    ObserveTo(app, state, host, &SettingsStateHost::OnSelectionChanged);
+    Window* win = TestWindowOpen(app, host, 1000, 700);
+    TestFocus(win, settings->FocusHandleOf(app));
+    TestRunUntilParked(app);
+
+    view->notifications = 0;
+    TestSimulateInput(win, StrL("language"));
+    utassert(view->notifications > 0);
+    utassert(StrEq(settings->Query(), StrL("language")));
+    utassert(settings->SelectedIndex() == SelectIndex{});
+
+    view->notifications = 0;
+    Ctx cx = {app, win, win->frameArena, host.id};
+    settings->SetQuery(StrL("theme"), &cx);
+    utassert(view->notifications == 1);
+    utassert(StrEq(settings->Query(), StrL("theme")));
     TestAppFree(app);
 }
 
@@ -1283,6 +1312,7 @@ void TestSetting() {
     GroupVariantOverridesTheSettingsDefault();
     SelectingAGroupFromAnotherPageScrollsToIt();
     AnApplicationStateSelectsSearchesAndReadsThePage();
+    TheStateObserverFollowsTheSearchBox();
     ScrollingMarksTheGroupAtTheTop();
     ANarrowPageStacksOnTheFrameItIsLaidOut();
 }
