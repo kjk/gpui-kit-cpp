@@ -268,7 +268,8 @@ struct FloatContext {
     ContentSlot FindContentSlot(float minY,
                                 const float containingBlockInsets[2],
                                 Clear clear, int after) const;
-    BfcSlot FindBfcSlot(float minY, const float containingBlockInsets[2],
+    BfcSlot FindBfcSlot(float minY, float minHeight,
+                        const float containingBlockInsets[2],
                         const float margins[2], Direction direction,
                         Clear clear, int after) const;
 };
@@ -511,7 +512,7 @@ ContentSlot FloatContext::FindContentSlot(float minY,
     return slot;
 }
 
-BfcSlot FloatContext::FindBfcSlot(float minY,
+BfcSlot FloatContext::FindBfcSlot(float minY, float minHeight,
                                   const float containingBlockInsets[2],
                                   const float margins[2], Direction direction,
                                   Clear clear, int after) const {
@@ -534,28 +535,40 @@ BfcSlot FloatContext::FindBfcSlot(float minY,
     }
 
     const Segment& segment = segments[startIdx];
+    float y = F32Max(segment.yStart, minY);
+    // A negative margin can place the top of the box before a float. Use
+    // the inset of every segment the box's minimum height reaches.
+    float insets[2] = {segment.insets[0], segment.insets[1]};
+    bool hasFloat[2] = {segment.hasFloat[0], segment.hasFloat[1]};
+    for (int i = startIdx + 1;
+         i < len(segments) && segments[i].yStart < y + minHeight; i++) {
+        const Segment& next = segments[i];
+        insets[0] = F32Max(insets[0], next.insets[0]);
+        insets[1] = F32Max(insets[1], next.insets[1]);
+        hasFloat[0] = hasFloat[0] || next.hasFloat[0];
+        hasFloat[1] = hasFloat[1] || next.hasFloat[1];
+    }
     int lead = direction == Direction::Ltr ? 0 : 1;
     int trail = 1 - lead;
-    bool hasLeadFloat = segment.hasFloat[lead];
-    bool hasTrailFloat = segment.hasFloat[trail];
+    bool hasLeadFloat = hasFloat[lead];
+    bool hasTrailFloat = hasFloat[trail];
     float fitInsets[2] = {};
     float stretchInsets[2] = {};
-    fitInsets[lead] = hasLeadFloat
-                          ? F32Max(segment.insets[lead], marginInsets[lead])
-                          : marginInsets[lead];
+    fitInsets[lead] = hasLeadFloat ? F32Max(insets[lead], marginInsets[lead])
+                                   : marginInsets[lead];
     stretchInsets[lead] = fitInsets[lead];
     fitInsets[trail] =
         hasTrailFloat
-            ? F32Max(segment.insets[trail], containingBlockInsets[trail])
+            ? F32Max(insets[trail], containingBlockInsets[trail])
             : F32Min(marginInsets[trail], containingBlockInsets[trail]);
-    stretchInsets[trail] =
-        hasTrailFloat ? F32Max(segment.insets[trail], marginInsets[trail])
-                      : marginInsets[trail];
+    stretchInsets[trail] = hasTrailFloat
+                               ? F32Max(insets[trail], marginInsets[trail])
+                               : marginInsets[trail];
 
     BfcSlot slot;
     slot.segmentId = startIdx;
     slot.x = fitInsets[0];
-    slot.y = F32Max(segment.yStart, minY);
+    slot.y = y;
     slot.borderWidth = availableWidth - fitInsets[0] - fitInsets[1];
     slot.stretchWidth = availableWidth - stretchInsets[0] - stretchInsets[1];
     return slot;
@@ -681,10 +694,11 @@ struct BlockContext {
         slot.x -= insets[0];
         return slot;
     }
-    BfcSlot FindBfcSlot(float minY, const float margins[2], Direction direction,
-                        Clear clear, int after) const {
-        BfcSlot slot = bfc->floatContext.FindBfcSlot(
-            minY + yOffset, contentBoxInsets, margins, direction, clear, after);
+    BfcSlot FindBfcSlot(float minY, float minHeight, const float margins[2],
+                        Direction direction, Clear clear, int after) const {
+        BfcSlot slot = bfc->floatContext.FindBfcSlot(minY + yOffset, minHeight,
+                                                     contentBoxInsets, margins,
+                                                     direction, clear, after);
         slot.y -= yOffset;
         slot.x -= insets[0];
         return slot;
@@ -1186,11 +1200,16 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
                 float xMargins[2] = {itemNonAutoMargin.left, itemNonAutoMargin
                                                                  .right};
                 float minAutoWidth = -itemNonAutoXMarginSum;
+                Optf styledHeight =
+                    MaybeClamp(item.size.h, item.minSize.h, item.maxSize.h);
+                float minHeight =
+                    F32Max(UnwrapOr(Or(styledHeight, item.minSize.h), 0.0f),
+                           item.paddingBorderSum.h);
                 int after = -1;
                 BfcSlot slot;
                 while (true) {
-                    slot = blockCtx->FindBfcSlot(minY, xMargins, direction,
-                                                 item.clear, after);
+                    slot = blockCtx->FindBfcSlot(minY, minHeight, xMargins,
+                                                 direction, item.clear, after);
                     if (slot.segmentId < 0) {
                         break;
                     }

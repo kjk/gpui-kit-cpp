@@ -11104,6 +11104,47 @@ static void TestBlockFloatSegmentExtents() {
 }
 
 // float_*_padding_border_below_float*.xml from Taffy f6b87ac.
+// taffy/test_fixtures/float/float_bfc_negative_top_margin_*.html
+static void TestBlockFloatWithNegativeTopMargin() {
+    TestSuite("taffy floats beside a taller block formatting context");
+    const Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    const BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            for (bool fits : {false, true}) {
+                TaffyTree tree;
+                tree.Init();
+                taffy::Style style;
+                style.display = taffy::Display::Block;
+                style.direction = direction;
+                style.boxSizing = box;
+
+                taffy::Style floated = style;
+                floated.floatMode = taffy::Float::Left;
+                floated.size = SizeDim::FromLengths(50.0f, 50.0f);
+                taffy::Style child = style;
+                child.display = taffy::Display::FlowRoot;
+                float width = fits ? 50.0f : 60.0f;
+                child.size = SizeDim::FromLengths(width, 50.0f);
+                child.margin.top = LengthPercentageAuto::Length(-25.0f);
+                const TaffyNodeId children[] = {tree.NewLeaf(floated),
+                                                tree.NewLeaf(child)};
+                style.position = taffy::Position::Absolute;
+                style.size.width = Dimension::Length(100.0f);
+                auto parent = tree.NewWithChildren(style, children, 2);
+                tree.ComputeLayout(parent, SizeAvail::MaxContent());
+                AssertBox(tree.GetLayout(parent), 0, 0, 100,
+                          fits ? 50.0f : 100.0f);
+                AssertBox(tree.GetLayout(children[0]), 0, 0, 50, 50);
+                float x = fits ? 50.0f : IsRtl(direction) ? 40.0f : 0.0f;
+                AssertBox(tree.GetLayout(children[1]), x, fits ? -25.0f : 50.0f,
+                          width, 50);
+                tree.Free();
+            }
+        }
+    }
+}
+
 static void TestBlockFloatBottomPaddingAndBorder() {
     TestSuite("taffy float bottom padding and border");
     Direction directions[] = {Direction::Ltr, Direction::Rtl};
@@ -11196,6 +11237,7 @@ void TestTaffy() {
     TestBlockFloatRelativeInset();
     TestBlockFloatSegmentExtents();
     TestBlockFloatBottomPaddingAndBorder();
+    TestBlockFloatWithNegativeTopMargin();
     TestScrollColumnDoesNotShrink();
     TestMaybeMathOptOpt();
     TestMaybeMathOptFloat();
