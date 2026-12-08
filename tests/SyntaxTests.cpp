@@ -493,6 +493,7 @@ static void TheLastMarkdownFenceHighlightsAfterAnEdit() {
         view->language = StrL("markdown");
         InputSetValue(&view->input, text);
         Window* opened = TestWindowOpen(app, entity, 420, 300);
+        TestRunUntilParked(app);
         if (window) *window = opened;
         return &view->input;
     };
@@ -518,6 +519,7 @@ static void TheLastMarkdownFenceHighlightsAfterAnEdit() {
     InputSetSelectedRange(edited, app, win, 0, 0);
     InputInsert(edited, app, win, StrL("\n"));
     TestDraw(win);
+    TestAdvanceClock(app, 200);
     Str afterEdit = InputValue(edited);
     utassert(len(afterEdit) == len(markdown) + 1);
     tail = {tailStart + 1, len(afterEdit)};
