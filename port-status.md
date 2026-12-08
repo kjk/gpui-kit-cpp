@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `927ef97cce5f7b4d1f272e1f32bc0c14a1925135` (2026-11-27,
-test-support: Report focus for elements under hidden ancestors (#4167)).
-Port the headless notification regression. Accessibility already reads the laid-out tree and retains the hover-only close button focus binding.
+Processed through `f4d1d19b687a4c0935c3c25a7feadbe393e76cf9` (2026-11-27,
+calendar: Read today on each render instead of once at creation (#4170)).
+Read the current day when rendering the calendar and use the same live value for the calendar state accessor. Port the clock regression.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

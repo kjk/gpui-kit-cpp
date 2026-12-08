@@ -69,6 +69,30 @@ static bool BlocksFourth(LocalDate date) {
     return date.day == 4;
 }
 
+struct CalendarTestView {
+    Entity<CalendarState> calendar;
+
+    static El* Render(CalendarTestView* self, Ctx* cx) {
+        return Calendar::New(cx, StrL("calendar"), self->calendar)->IntoEl();
+    }
+};
+
+// calendar.rs today_follows_the_system_clock.
+static void TodayFollowsTheSystemClock() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<CalendarTestView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    auto calendar = CalendarStateNew(&cx);
+    entity.Get(app)->calendar = calendar;
+    TestWindowOpen(app, entity, 400, 320);
+
+    int64_t before = DatePickerDateKey(DateToday());
+    int64_t today = DatePickerDateKey(calendar.Get(app)->Today());
+    int64_t after = DatePickerDateKey(DateToday());
+    utassert(today == before || today == after);
+    TestAppFree(app);
+}
+
 static void DateAndMatcherRetainTheirPayloadSemantics() {
     Date empty = Date::Single();
     Date single = Date::Single(CalDate(2025, 4, 4));
@@ -167,6 +191,7 @@ void TestCalendar() {
     SteppingAMonthCarriesIntoTheYear();
     TheYearGridPagesAndStopsAtItsEnds();
     TheGridStartsOnTheWeekAndRunsInWholeWeeks();
+    TodayFollowsTheSystemClock();
     DateAndMatcherRetainTheirPayloadSemantics();
     RetainedStateOwnsSelectionEventsAndRendering();
 }

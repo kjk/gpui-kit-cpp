@@ -11513,7 +11513,7 @@ static JSValue NativeCalendarRead(JSContext* ctx, JSValueConst, int argc,
     if (!state) return JS_EXCEPTION;
     if (magic == 0) return JS_NewInt32(ctx, state->currentYear);
     if (magic == 1) return JS_NewUint32(ctx, (uint32_t)state->currentMonth);
-    if (magic == 2) return JsDate(ctx, state->today);
+    if (magic == 2) return JsDate(ctx, state->Today());
     return DateToParts(ctx, state->date);
 }
 

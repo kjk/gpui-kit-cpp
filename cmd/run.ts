@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "927ef97cce5f7b4d1f272e1f32bc0c14a1925135",
+  sha: "f4d1d19b687a4c0935c3c25a7feadbe393e76cf9",
   date: "2026-11-27",
-  subject: "test-support: Report focus for elements under hidden ancestors (#4167)",
+  subject: "calendar: Read today on each render instead of once at creation (#4170)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

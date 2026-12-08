@@ -163,12 +163,16 @@ void CalendarStateInit(CalendarState* s, Ctx* cx, Date date) {
         return;
     }
     s->focus = FocusHandleNew(cx);
-    s->today = DateToday();
-    s->currentYear = s->today.year;
-    s->currentMonth = s->today.month;
+    LocalDate today = s->Today();
+    s->currentYear = today.year;
+    s->currentMonth = today.month;
     s->date = Date::Single();
-    CalendarStateSetYearRange(s, s->today.year - 50, s->today.year + 50);
+    CalendarStateSetYearRange(s, today.year - 50, today.year + 50);
     CalendarStateApplyDate(s, date);
+}
+
+LocalDate CalendarState::Today() const {
+    return DateToday();
 }
 
 Entity<CalendarState> CalendarStateNew(Ctx* cx, Date date) {
@@ -421,7 +425,7 @@ El* Calendar::IntoEl() {
     o.view = s->view;
     o.selected = s->date.start;
     o.rangeEnd = s->date.kind == DateKind::Range ? s->date.end : LocalDate{};
-    o.today = s->today;
+    if (o.view == CalendarView::Day) o.today = s->Today();
     o.disabledMatcher = s->disabledMatcher;
     o.yearMin = s->yearMin;
     o.yearMax = s->yearMax;

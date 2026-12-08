@@ -111,8 +111,11 @@ struct CalendarState {
     int yearPageCount = 0;
     int yearMin = 0;
     int yearMax = 0; // exclusive
-    LocalDate today = {};
     Matcher disabledMatcher = {};
+
+    // Read the current date so a calendar open across midnight marks the
+    // new day. DateToday also honors the GPUI_TODAY pin.
+    LocalDate Today() const;
 
     static void OnDate(CalendarState* self, Ctx* cx, const ClickEvent* ev,
                        int64_t dateKey);
