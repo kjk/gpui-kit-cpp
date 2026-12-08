@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `93d9530963c4e252a340838b9570ba8e90ee76ed` (2026-11-27,
-highlighter: Parse injections past the budget when styles reaches them (#4189)).
-Use the existing language scanners for supported Markdown fences and check the tail of a 704-fence edit. Tree-sitter injection budgets are outside the lexical adapter.
+Processed through `af829064d4d4de48dd34d0ea0b389279b8aa4fc4` (2026-11-27,
+sidebar: Name each group's menus with the group label (#4187)).
+Give SidebarGroup its accessible name and stable ID in both expanded and collapsed modes.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

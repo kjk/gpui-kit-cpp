@@ -364,7 +364,13 @@ SidebarGroup* SidebarGroup::Child(SidebarItem item) {
 El* SidebarGroup::IntoEl(Str id) {
     const Theme& th = ThemeNow(cx->app);
     IdScope scope(cx, id);
-    El* col = Div(a)->FlexCol()->W(kFill);
+    // Name the group even when the collapsed sidebar hides the header.
+    El* col = Div(a)
+                  ->Id(id)
+                  ->Role(AccessibilityRole::Group)
+                  ->AriaLabel(label)
+                  ->FlexCol()
+                  ->W(kFill);
     if (!collapsed && (label.s || suffix)) {
         El* header = Div(a)
                          ->FlexRowDir(cx->app)

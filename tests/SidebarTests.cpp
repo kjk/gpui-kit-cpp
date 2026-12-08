@@ -162,7 +162,8 @@ struct GroupSuffixView {
     static El* Render(GroupSuffixView* self, Ctx* cx) {
         auto* group =
             SidebarGroup::New(cx, StrL("A project name long enough to shorten"))
-                ->Suffix(Div(cx->a)->W(16)->H(16)->BoundsOut(&self->suffix));
+                ->Suffix(Div(cx->a)->W(16)->H(16)->BoundsOut(&self->suffix))
+                ->Child(SidebarMenu::New(cx));
         group->collapsed = self->collapsed;
         El* el = group->IntoEl(StrL("group"))->W(240);
         if (!self->collapsed && el->first && el->first->first) {
@@ -187,6 +188,37 @@ static void SidebarGroupShowsTheSuffixBesideAnEllipsizedLabel() {
     self->suffix = {};
     TestDraw(win);
     utassert(self->suffix.w == 0.f);
+    TestAppFree(app);
+}
+
+// sidebar/group.rs the_group_label_names_its_menus.
+static void TheGroupLabelNamesItsMenus() {
+    App* app = TestAppNew();
+    component::Init(app);
+    uint32_t groupPath = IdFoldName(0, StrL("group"));
+    uint32_t menuPath = IdFoldName(groupPath, StrL("0"));
+    for (bool collapsed : {false, true}) {
+        auto view = EntityNew<GroupSuffixView>(app);
+        view.Get(app)->collapsed = collapsed;
+        Window* win = TestWindowOpen(app, view, 400, 300, 1);
+        int group = -1;
+        int menus = 0;
+        for (int i = 0; i < len(win->accessibility); i++) {
+            const AccessibilityNode& node = win->accessibility[i];
+            if (node.elementPath == groupPath &&
+                node.info.role == AccessibilityRole::Group) {
+                group = i;
+                utassert(StrEq(node.info.label,
+                               StrL("A project name long enough to shorten")));
+            }
+            if (node.info.role == AccessibilityRole::Tree) {
+                menus++;
+                utassert(node.elementPath == menuPath);
+                utassert(group >= 0 && node.parent == group);
+            }
+        }
+        utassert(group >= 0 && menus == 1);
+    }
     TestAppFree(app);
 }
 
@@ -459,6 +491,7 @@ void TestSidebar() {
     SidebarItemAllowsGenericNestedContent();
     HeaderFooterAndMenuRetainTheirBuilderSurface();
     SidebarGroupShowsTheSuffixBesideAnEllipsizedLabel();
+    TheGroupLabelNamesItsMenus();
     CollapsedTooltipRequiresAnIconAndContentScrolls();
     ItemsCarryTheirAccessibleNames();
     SubmenuCaretIsNamedAfterTheItem();

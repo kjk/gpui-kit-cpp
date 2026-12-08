@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "93d9530963c4e252a340838b9570ba8e90ee76ed",
+  sha: "af829064d4d4de48dd34d0ea0b389279b8aa4fc4",
   date: "2026-11-27",
-  subject: "highlighter: Parse injections past the budget when styles reaches them (#4189)",
+  subject: "sidebar: Name each group's menus with the group label (#4187)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",
