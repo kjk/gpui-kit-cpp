@@ -528,6 +528,10 @@ const Theme& ThemeDefaultDark() {
         t.descListLabelFg = Rgb(0xa3, 0xa3, 0xa3);
         ThemeSetSharedAliases(&t);
         ThemeFillDerived(&t, true);
+        // The startup palette mirrors default-theme.json's link colors.
+        t.link = RgbaHex(0xfafafa);
+        t.linkActive = RgbaHex(0xd4d4d4);
+        t.linkHover = RgbaHex(0xffffff);
         ThemeTokensReset(&t);
         init = true;
     }
@@ -624,6 +628,9 @@ const Theme& ThemeDefaultLight() {
         t.descListLabelFg = Rgb(0x73, 0x73, 0x73);
         ThemeSetSharedAliases(&t);
         ThemeFillDerived(&t, false);
+        t.link = RgbaHex(0x0a0a0a);
+        t.linkActive = RgbaHex(0x0a0a0a);
+        t.linkHover = RgbaHex(0x404040);
         ThemeTokensReset(&t);
         init = true;
     }

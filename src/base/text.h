@@ -506,8 +506,11 @@ struct TextViewStyle {
     // The body text colour, and the secondary one a blockquote greys to.
     Rgba foreground = {};
     Rgba mutedForeground = {};
-    // The colour of a link's words, and the wash behind selected text.
+    // The colour of a link's words, with an optional hover override.
     Rgba link = {};
+    Rgba linkHover = {};
+    bool hasLinkHover = false;
+    // The wash behind selected text.
     Rgba selection = {};
     // Behind a fenced block, an inline code span and a table's header row.
     Rgba codeBackground = {};
@@ -576,6 +579,8 @@ struct TextViewStyle {
     TextViewStyle& WithForeground(Rgba color);
     TextViewStyle& WithMutedForeground(Rgba color);
     TextViewStyle& WithLink(Rgba color);
+    TextViewStyle& WithLinkHover(Rgba color);
+    Rgba LinkHover() const { return hasLinkHover ? linkHover : link; }
     TextViewStyle& WithSelection(Rgba color);
     TextViewStyle& WithCodeBackground(Rgba color);
     TextViewStyle& WithBorder(Rgba color);
@@ -1729,7 +1734,7 @@ struct TextView {
                bool atomic = false, const SelSourceSpan* spans = nullptr,
                int spanCount = 0);
     Listener LinkListener(Str href);
-    void BindViewLink(El* element, Str href);
+    void BindViewLink(El* element, Str href, bool textLink = false);
     void BindLinkedImage(El* image, Str href);
     int nextLinkedImage = 0;
     int nextShapedLink = 0;

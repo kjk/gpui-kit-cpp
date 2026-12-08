@@ -297,6 +297,7 @@ TextViewStyle UiTextViewStyle(const Theme& theme) {
     style.WithForeground(theme.foreground)
         .WithMutedForeground(theme.mutedFg)
         .WithLink(theme.link)
+        .WithLinkHover(theme.linkHover)
         .WithSelection(theme.selection)
         .WithCodeBackground(theme.muted)
         .WithBorder(theme.border)

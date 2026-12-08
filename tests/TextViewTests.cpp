@@ -12736,7 +12736,177 @@ static void AClickLandsOnTheGlyphsOfTheRunsFontFamily() {
     TestAppFree(app);
 }
 
+// text/style.rs a_hovered_link_keeps_the_link_color_until_given_its_own.
+static void AHoveredLinkKeepsTheLinkColorUntilGivenItsOwn() {
+    Rgba blue = RgbaHex(0x0000ff);
+    Rgba red = RgbaHex(0xff0000);
+    TextViewStyle plain = TextViewStyle::Default().WithLink(blue);
+    utassert(RgbaEq(plain.LinkHover(), blue));
+
+    TextViewStyle styled = plain;
+    styled.WithLinkHover(red);
+    utassert(RgbaEq(styled.LinkHover(), red));
+    utassert(!styled.Equals(plain));
+
+    TextViewStyle inverted =
+        styled.OnTextColor(ColorTokens::Light().primaryForeground);
+    utassert(RgbaEq(inverted.LinkHover(), inverted.link));
+}
+
+// text/inline.rs only_the_hovered_link_takes_the_hover_color.
+static void OnlyTheHoveredLinkTakesTheHoverColor() {
+    Arena* arena = ArenaNew();
+    Rgba blue = RgbaHex(0x0000ff);
+    Rgba red = RgbaHex(0xff0000);
+    TextSpan original[] = {{0, 4, blue},
+                           {6, 9, blue},
+                           {9, 12, RgbaOpacity(blue, 0.5f)},
+                           {14, 18, blue}};
+    const TextSpan* spans = original;
+    int count = dimofi(original);
+    HoveredLinkSpans(arena, {6, 12, red}, blue, &spans, &count);
+    utassert(count == 4);
+    if (count == 4) {
+        for (int i = 0; i < count; i++) {
+            utassert(spans[i].lo == original[i].lo && spans[i].hi == original[i]
+                                                                         .hi);
+        }
+        utassert(RgbaEq(spans[0].color, blue));
+        utassert(RgbaEq(spans[1].color, red));
+        utassert(RgbaEq(spans[2].color, RgbaOpacity(red, 0.5f)));
+        utassert(RgbaEq(spans[3].color, blue));
+    }
+    ArenaDelete(arena);
+}
+
+struct LinkHoverTestView {
+    float top = 16;
+    bool single = false;
+
+    static El* Render(LinkHoverTestView* self, Ctx* cx) {
+        const Theme& theme = ThemeNow(cx->app);
+        Str source =
+            self->single
+                ? StrL("[GPUI](https://gpui.rs)")
+                : StrL(
+                      "GPUI Kit is a set of [UI "
+                      "components](https://github.com/longbridge/gpui-kit) "
+                      "for building desktop apps with "
+                      "[GPUI](https://gpui.rs). Read the "
+                      "[documentation](https://longbridge.github.io/"
+                      "gpui-kit) to get started.");
+        return Div(cx->a)
+            ->SizeFull()
+            ->Bg(theme.background)
+            ->Fg(theme.foreground)
+            ->Pad(16)
+            ->PadT(self->top)
+            ->Child(component::Markdown(cx, source)->IntoEl());
+    }
+};
+
+static const HitRect* FirstLinkHoverHit(Window* win) {
+    for (const HitRect& hit : win->paint.hits) {
+        if (hit.linkHoverId) return &hit;
+    }
+    return nullptr;
+}
+
+// text/inline.rs a_changed_hover_asks_for_a_new_layout_once.
+static void AChangedHoverAsksForANewLayoutOnce() {
+    App* app = TestAppNew();
+    component::Init(app);
+    utassert(RgbaEq(ThemeLight(app).linkHover, RgbaHex(0x404040)));
+    utassert(RgbaEq(ThemeDark(app).linkHover, RgbaHex(0xffffff)));
+    auto entity = EntityNew<LinkHoverTestView>(app);
+    entity.Get(app)->single = true;
+    Window* win = TestWindowOpen(app, entity, 560, 120, 1);
+    const HitRect* hit = FirstLinkHoverHit(win);
+    utassert(hit);
+    if (hit) {
+        uint32_t link = hit->linkHoverId;
+        Point pointer = {hit->bounds.CenterX(), hit->bounds.CenterY()};
+        auto frame = win->frameSeq;
+        TestSimulateMouseMove(win, pointer);
+        utassert(win->frameSeq == frame + 1);
+        utassert(win->paint.hoveredTextLink == link);
+        TestDraw(win);
+        utassert(win->invalidations == 0);
+
+        // Moving the paragraph leaves the pointer in place. The frame that
+        // discovers the change asks once for the frame that clears the ink.
+        entity.Get(app)->top = 50;
+        TestDraw(win);
+        utassert(win->invalidations == 1);
+        TestDraw(win);
+        utassert(win->paint.hoveredTextLink == 0);
+        utassert(win->invalidations == 0);
+    }
+    TestAppFree(app);
+}
+
+// crates/kit/tests/rendering.rs hovering_a_link_takes_the_link_hover_color.
+static void HoveringALinkTakesTheLinkHoverColor(ThemeMode mode) {
+#if GPUI_OS_WASM || GPUI_OS_ANDROID || GPUI_OS_IOS
+    (void)mode;
+#else
+    constexpr int width = 560;
+    constexpr int height = 120;
+    App* app = TestAppNew();
+    component::Init(app);
+    ThemeSet(app, mode);
+    Rgba link = RgbaHsla(0.6f, 0.9f, 0.45f, 1);
+    Rgba hover = RgbaHsla(0, 0.9f, 0.5f, 1);
+    ThemeUpdate(app, [&](Theme* theme) {
+        theme->link = link;
+        theme->linkHover = hover;
+    });
+    auto entity = EntityNew<LinkHoverTestView>(app);
+    Window* win = TestWindowOpen(app, entity, width, height, 1);
+    uint8_t* pixels = (uint8_t*)malloc(width * height * 4);
+    auto capture = [&](int* linkPixels, int* hoverPixels) {
+        if (!PaintTargetBeginOffscreen(&win->paint, width, height)) {
+            return false;
+        }
+        TestDraw(win);
+        if (!PaintTargetEndOffscreen(&win->paint, pixels)) return false;
+        auto similarColor = [](const uint8_t* pixel, Rgba color) {
+            return abs(pixel[0] - color.b) + abs(pixel[1] - color.g) +
+                       abs(pixel[2] - color.r) <
+                   12;
+        };
+        for (int i = 0; i < width * height; i++) {
+            *linkPixels += similarColor(pixels + i * 4, link);
+            *hoverPixels += similarColor(pixels + i * 4, hover);
+        }
+        return true;
+    };
+    const HitRect* hit = FirstLinkHoverHit(win);
+    utassert(hit && pixels);
+    if (hit && pixels) {
+        Point pointer = {hit->bounds.CenterX(), hit->bounds.CenterY()};
+        int idleLink = 0;
+        int idleHover = 0;
+        utassert(capture(&idleLink, &idleHover));
+        TestSimulateMouseMove(win, pointer);
+        int hoveredLink = 0;
+        int hoveredHover = 0;
+        utassert(capture(&hoveredLink, &hoveredHover));
+        utassert(hoveredHover > idleHover);
+        utassert(hoveredLink > 0 && hoveredLink < idleLink);
+    }
+    free(pixels);
+    TestAppFree(app);
+#endif
+}
+
 void TestTextView() {
+    TestSuite("TextView link hover");
+    AHoveredLinkKeepsTheLinkColorUntilGivenItsOwn();
+    OnlyTheHoveredLinkTakesTheHoverColor();
+    AChangedHoverAsksForANewLayoutOnce();
+    HoveringALinkTakesTheLinkHoverColor(ThemeMode::Light);
+    HoveringALinkTakesTheLinkHoverColor(ThemeMode::Dark);
     LinkedImagesSharePrimaryAndAuxiliaryActivation();
     TestSuite("TextView");
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();

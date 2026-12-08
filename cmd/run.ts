@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0bb3783e634b107c289add39423adf2584977113",
+  sha: "4b00eb5375c270cdf65c0997b686617a36baac58",
   date: "2026-11-26",
-  subject: "theme: Probe the UI font after init's update, not inside it (#4157)",
+  subject: "text: Color the link under the pointer with the theme's link hover color (#4160)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0bb3783e634b107c289add39423adf2584977113` (2026-11-26,
-theme: Probe the UI font after init's update, not inside it (#4157)).
-The foreground queue resolves a default UI font after initialization.
-An app's explicit family skips the probe. A resolved family is projected
-to Base and refreshed in existing windows.
+Processed through `4b00eb5375c270cdf65c0997b686617a36baac58` (2026-11-26,
+text: Color the link under the pointer with the theme's link hover color (#4160)).
+Rich-text links take the theme hover color while retaining per-run opacity.
+Both the startup palette and the generated default theme provide the Rust link colors.
 The current update target is
-`0bb3783e634b107c289add39423adf2584977113`.
+`d78b054b4b92b62aef49f76be56718bea279d7a2`.
 
 ## Known gaps vs Rust
 
@@ -49,6 +48,8 @@ The current update target is
   grapheme advances, including on mixed-direction lines. Hosts that omit
   range geometry fall back to unambiguous caret positions or isolated word
   widths (`src/base/text.cpp`, `src/gpui/gpui.cpp`).
+  The word-element fallback gives each linked word its own hover region.
+  Rust can color a larger link fragment on the same visual line.
 
 - **Windows additionally handles touch-screen pinch.** DirectManipulation
   supplies precision-touchpad pinch and two-finger scroll with inertia as in

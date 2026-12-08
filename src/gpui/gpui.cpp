@@ -6849,9 +6849,48 @@ static void PaintGlyphStrike(PaintCtx* ctx, float x, float y,
                    thickness, color);
 }
 
+// Recolor the glyphs inside the hovered link, keeping each run's own alpha
+// (including its streamed fade) and the existing decoration colors.
+void HoveredLinkSpans(Arena* a, TextSpan hover, Rgba base,
+                      const TextSpan** spans, int* count) {
+    if (hover.lo >= hover.hi) return;
+    ArenaVec<TextSpan> recolored;
+    int at = hover.lo;
+    auto append = [&](int lo, int hi, Rgba color) {
+        if (lo < hi) recolored.Append(a, {lo, hi, color});
+    };
+    auto tint = [&](Rgba color) {
+        return RgbaOpacity(hover.color, (float)color.a / 255.f);
+    };
+    for (int i = 0; i < *count; i++) {
+        const TextSpan& span = (*spans)[i];
+        if (span.hi <= hover.lo) {
+            recolored.Append(a, span);
+            continue;
+        }
+        int lo = std::max(span.lo, hover.lo);
+        int hi = std::min(span.hi, hover.hi);
+        if (span.lo >= hover.hi) {
+            append(at, hover.hi, tint(base));
+            at = hover.hi;
+            recolored.Append(a, span);
+            continue;
+        }
+        append(span.lo, lo, span.color);
+        append(at, lo, tint(base));
+        append(lo, hi, tint(span.color));
+        append(hi, span.hi, span.color);
+        at = hi;
+    }
+    append(at, hover.hi, tint(base));
+    *spans = recolored.Flatten(a);
+    *count = len(recolored);
+}
+
 // One shaped layout: backgrounds first, foreground colors through the
 // backend's single pass or range-clip fallback, then decorations.
-static void PaintTextSpans(PaintCtx* ctx, El* e, float font, Rgba base) {
+static void PaintTextSpans(PaintCtx* ctx, El* e, float font, Rgba base,
+                           TextSpan hover) {
     // fade_highlights: the fades layered over the highlights, so a faded
     // byte paints its own colour — or the run's — that much lighter.
     const TextSpan* spans = nullptr;
@@ -6891,7 +6930,11 @@ static void PaintTextSpans(PaintCtx* ctx, El* e, float font, Rgba base) {
                            rects[r].w, rects[r].h, sp.bg);
         }
     }
-    TextLayoutDrawSpans(ctx, layout, e->text, e->x, e->y, base, spans, nSpans);
+    const TextSpan* colors = spans;
+    int colorCount = nSpans;
+    HoveredLinkSpans(e->arena, hover, base, &colors, &colorCount);
+    TextLayoutDrawSpans(ctx, layout, e->text, e->x, e->y, base, colors,
+                        colorCount);
     // The rules last, so nothing paints over them.
     for (int i = 0; i < nSpans; i++) {
         const TextSpan& sp = spans[i];
@@ -7088,6 +7131,8 @@ void PaintInlineLinkHit(PaintCtx* ctx, const El* link, Bounds bounds,
     hit.listener = link->listener;
     hit.linkTooltip = link->lifecycle ? link->lifecycle->linkTooltip : nullptr;
     ctx->hasLinkTooltipHits |= hit.linkTooltip != nullptr;
+    hit.linkHoverId = link->lifecycle ? link->lifecycle->linkHoverId : 0;
+    ctx->hasLinkHoverColorHits |= hit.linkHoverId != 0;
     VecAppend(ctx->hits, hit);
 }
 
@@ -7206,7 +7251,7 @@ static void PaintHighlightStrokes(PaintCtx* ctx, const El* e,
 }
 
 static void PaintHighlightedText(PaintCtx* ctx, const El* e, TextLayout* layout,
-                                 Rgba foreground) {
+                                 Rgba foreground, TextSpan hover) {
     const ElLifecycle* state = e->lifecycle;
     auto* colors = (TextSpan*)Alloc(
         e->arena, state->highlightCount * (int)sizeof(TextSpan));
@@ -7223,9 +7268,11 @@ static void PaintHighlightedText(PaintCtx* ctx, const El* e, TextLayout* layout,
                                     TextFadeColor(color, style.fade)};
         }
     }
+    const TextSpan* ink = colors;
+    HoveredLinkSpans(e->arena, hover, foreground, &ink, &colorCount);
     if (colorCount > 0) {
-        TextLayoutDrawSpans(ctx, layout, e->text, e->x, e->y, foreground,
-                            colors, colorCount);
+        TextLayoutDrawSpans(ctx, layout, e->text, e->x, e->y, foreground, ink,
+                            colorCount);
     } else {
         TextLayoutDraw(ctx, layout, e->x, e->y, foreground, e->style.truncate,
                        e->laidMaxW);
@@ -8051,6 +8098,8 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         hr.rootTooltip = e->rootTooltip;
         hr.linkTooltip = e->lifecycle ? e->lifecycle->linkTooltip : nullptr;
         ctx->hasLinkTooltipHits |= hr.linkTooltip != nullptr;
+        hr.linkHoverId = e->lifecycle ? e->lifecycle->linkHoverId : 0;
+        ctx->hasLinkHoverColorHits |= hr.linkHoverId != 0;
         hr.onMouseDown = e->onMouseDown;
         hr.onMouseUp = e->onMouseUp;
         hr.onLongPress = e->onLongPress;
@@ -8503,10 +8552,20 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
                 e->style.wrap, ElTextWeight(e), e->style.lineHeight, e->x, e->y,
                 e->markLo, e->markHi, c, false, ElTextAlign(e));
         }
+        TextSpan hover;
+        if (ctx->hoveredTextLink && e->lifecycle) {
+            const ElLifecycle& state = *e->lifecycle;
+            if (state.linkHoverId == ctx->hoveredTextLink) {
+                hover = {0, len(e->text), state.linkHoverColor};
+            } else if (state.hoveredLinkSpan) {
+                hover = state.hoveredLinkSpan(ctx, state.user);
+            }
+        }
         if (hasHighlights && highlightLayout) {
-            PaintHighlightedText(ctx, e, highlightLayout, c);
-        } else if ((e->nSpans > 0 || nFades > 0) && e->text.s) {
-            PaintTextSpans(ctx, e, font, c);
+            PaintHighlightedText(ctx, e, highlightLayout, c, hover);
+        } else if ((e->nSpans > 0 || nFades > 0 || hover.hi > hover.lo) &&
+                   e->text.s) {
+            PaintTextSpans(ctx, e, font, c, hover);
         } else if (highlightLayout) {
             TextLayoutDraw(ctx, highlightLayout, e->x, e->y, c,
                            e->style.truncate, e->laidMaxW);

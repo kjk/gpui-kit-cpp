@@ -581,6 +581,15 @@ int WindowFlushImeCoordinates(Window* win) {
 
 static void UpdateCursor(Window* win, float x, float y);
 
+static uint32_t HoveredTextLink(Window* win) {
+    if (!win->pointerInWindow || win->lastInputKeyboard ||
+        !win->paint.hasLinkHoverColorHits) {
+        return 0;
+    }
+    const HitRect* hit = HitTestRect(&win->paint, win->mouseX, win->mouseY);
+    return hit ? hit->linkHoverId : 0;
+}
+
 static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
                       float dipH, bool headless) {
     if (!win) {
@@ -657,8 +666,11 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     // The bar's hover is decided while painting, before a later occluder
     // exists. Last frame's hits still say whether the pointer is on one.
     NoteScrollbarOcclusion(win);
+    win->paint.hoveredTextLink = HoveredTextLink(win);
+    win->paint.nextTextLinkHoverId = 0;
     VecClear(win->paint.hits);
     win->paint.hasLinkTooltipHits = false;
+    win->paint.hasLinkHoverColorHits = false;
     // Last frame's scroll boxes are kept one frame more, for a lazy list to
     // read the viewport it was given before it decides how many rows to
     // build; see Window::prevScrolls. The two storages trade places rather
@@ -934,6 +946,10 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     // overlay it opened is cancelled here, once this frame's hits exist.
     TooltipDismissRemoved(win);
     TooltipUpdateLinkAtPointer(win);
+    // Scrolling or reflow can move a different link under a still pointer.
+    if (HoveredTextLink(win) != win->paint.hoveredTextLink) {
+        win->redrawAfterFrame = true;
+    }
     // A shape the element under a resting pointer changed shows now.
     if (win->pointerInWindow) {
         UpdateCursor(win, win->mouseX, win->mouseY);
@@ -2915,6 +2931,9 @@ static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
             win->tooltipOwner = false;
             TooltipRequestHide(win);
         }
+        AppInvalidate(win);
+    } else if (HoveredTextLink(win) != win->paint.hoveredTextLink) {
+        // A text link can have a hover color without a general hover id.
         AppInvalidate(win);
     }
     TooltipUpdateLinkAtPointer(win);

@@ -470,6 +470,12 @@ TextViewStyle& TextViewStyle::WithLink(Rgba value) {
     return *this;
 }
 
+TextViewStyle& TextViewStyle::WithLinkHover(Rgba value) {
+    linkHover = value;
+    hasLinkHover = true;
+    return *this;
+}
+
 TextViewStyle& TextViewStyle::WithSelection(Rgba value) {
     selection = value;
     return *this;
@@ -624,6 +630,7 @@ TextViewStyle TextViewStyle::OnTextColor(Rgba color) const {
         .WithInlineCode(code, inlineCodeFields | StyleFieldBg)
         .WithTableHead(head, tableHeadFields | StyleFieldBg | StyleFieldColor)
         .WithDark(!isDark);
+    style.hasLinkHover = false;
     // gpui::transparent_black().
     style.tableBackground = Rgba{0, 0, 0, 0};
     style.hasTableBackground = true;
@@ -705,12 +712,13 @@ static bool StyleFieldsEqual(const gpui::Style& a, const gpui::Style& b,
 }
 
 bool TextViewStyle::Equals(const TextViewStyle& other) const {
-    // The six colours are part of the fingerprint: a theme change now moves
+    // The colours are part of the fingerprint: a theme change now moves
     // the style rather than the theme the renderer reads, and the selection
     // revision has to notice.
     if (!TextRgbaEq(foreground, other.foreground) ||
         !TextRgbaEq(mutedForeground, other.mutedForeground) ||
-        !TextRgbaEq(link, other.link) ||
+        !TextRgbaEq(link, other.link) || hasLinkHover != other.hasLinkHover ||
+        (hasLinkHover && !TextRgbaEq(linkHover, other.linkHover)) ||
         !TextRgbaEq(selection, other.selection) ||
         !TextRgbaEq(codeBackground, other.codeBackground) ||
         !TextRgbaEq(border, other.border)) {
@@ -4051,7 +4059,8 @@ El* TextView::Word(Str w, float font, Rgba color, uint8_t marks, int weight,
     if (selectable) {
         t->Selectable()->GlyphSelection();
     }
-    BindViewLink(t, href);
+    // The fallback word layout gives each word its own link hit region.
+    BindViewLink(t, href, true);
     return t;
 }
 
@@ -4878,6 +4887,22 @@ struct ShapedTextLink {
     int index;
 };
 
+static uint32_t ShapedTextLinkPath(const El* element,
+                                   const ShapedTextLink& link) {
+    return IdFoldName(element->pathId, fmt("inline-link-%d", link.index));
+}
+
+static TextSpan ShapedTextLinkHover(const PaintCtx* paint, void* data) {
+    auto* links = static_cast<const ArenaVec<ShapedTextLink>*>(data);
+    for (const ShapedTextLink& link : *links) {
+        const ElLifecycle* state = link.target->lifecycle;
+        if (state && state->linkHoverId == paint->hoveredTextLink) {
+            return {link.start, link.end, state->linkHoverColor};
+        }
+    }
+    return {};
+}
+
 static void PaintShapedTextLinks(PaintCtx* paint, El* element, void* data) {
     auto* links = static_cast<const ArenaVec<ShapedTextLink>*>(data);
     for (const ShapedTextLink& link : *links) {
@@ -4895,8 +4920,7 @@ static void PaintShapedTextLinks(PaintCtx* paint, El* element, void* data) {
             count = ElTextRangeRects(paint, element, link.start, link.end,
                                      rects, capacity);
         }
-        uint32_t path =
-            IdFoldName(element->pathId, fmt("inline-link-%d", link.index));
+        uint32_t path = ShapedTextLinkPath(element, link);
         for (int i = 0; i < count; i++) {
             PaintInlineLinkHit(paint, link.target, rects[i], path);
         }
@@ -4968,6 +4992,11 @@ struct ObjectProsePaint {
     void (*afterPaint)(PaintCtx*, El*, void*) = nullptr;
     void* user = nullptr;
 };
+
+static TextSpan ObjectProseLinkHover(const PaintCtx* paint, void* data) {
+    auto* state = static_cast<ObjectProsePaint*>(data);
+    return ShapedTextLinkHover(paint, &state->links);
+}
 
 static void PaintObjectProse(PaintCtx* paint, El* element, void* data) {
     auto* state = static_cast<ObjectProsePaint*>(data);
@@ -5191,10 +5220,15 @@ static void ShapeInlineObjectRows(PaintCtx*, El* row, void*) {
                     target->cursor = part->cursor;
                     target->onClick = part->onClick;
                     target->listener = part->listener;
-                    if (part->lifecycle->linkTooltip) {
+                    if (part->lifecycle->linkTooltip || part->lifecycle
+                                                            ->linkHoverId) {
                         target->lifecycle = ArenaNew<ElLifecycle>(first->arena);
                         target->lifecycle->linkTooltip = part->lifecycle
                                                              ->linkTooltip;
+                        target->lifecycle
+                            ->linkHoverColor = part->lifecycle->linkHoverColor;
+                        target->lifecycle->linkHoverId = part->lifecycle
+                                                             ->linkHoverId;
                     }
                     link = {target, offset, offset, len(sharedPaint->links)};
                 }
@@ -5204,6 +5238,7 @@ static void ShapeInlineObjectRows(PaintCtx*, El* row, void*) {
                     first->listener = {};
                     first->cursor = CursorKind::Arrow;
                     first->lifecycle->linkTooltip = nullptr;
+                    first->lifecycle->linkHoverId = 0;
                 }
             }
             append(washes, part->washes, part->nWashes);
@@ -5243,6 +5278,7 @@ static void ShapeInlineObjectRows(PaintCtx*, El* row, void*) {
             sharedPaint->afterPaint = first->lifecycle->afterPaint;
             sharedPaint->user = first->lifecycle->user;
             first->lifecycle->afterPaint = &PaintObjectProse;
+            first->lifecycle->hoveredLinkSpan = &ObjectProseLinkHover;
             first->lifecycle->user = sharedPaint;
         }
         first->Spans(spans.Flatten(first->arena), len(spans))
@@ -5278,6 +5314,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         ArenaVec<SourceSegment> mapped;
         ArenaVec<SelSourceSpan> sourceStyles;
         ArenaVec<ShapedTextLink>* links = nullptr;
+        Str lastLink;
         for (const MdRun* run = n->runFirst; run; run = run->next) {
             int start = len(line);
             line.Append(run->text);
@@ -5315,10 +5352,18 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             }
             if (len(href) && start < len(line)) {
                 if (!links) links = ArenaNew<ArenaVec<ShapedTextLink>>(a);
-                El* target = Div(a);
-                BindViewLink(target, href);
-                links->Append(a, {target, start, len(line), nextShapedLink++});
+                int linkCount = len(*links);
+                if (linkCount && lastLink.s == run->href.s &&
+                    (*links)[linkCount - 1].end == start) {
+                    (*links)[linkCount - 1].end = len(line);
+                } else {
+                    El* target = Div(a);
+                    BindViewLink(target, href, true);
+                    links->Append(a,
+                                  {target, start, len(line), nextShapedLink++});
+                }
             }
+            lastLink = href ? run->href : Str{};
             if (selectable) {
                 if (start < len(line)) {
                     sourceStyles
@@ -5340,6 +5385,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         if (links) {
             if (!t->lifecycle) t->lifecycle = ArenaNew<ElLifecycle>(a);
             t->lifecycle->afterPaint = &PaintShapedTextLinks;
+            t->lifecycle->hoveredLinkSpan = &ShapedTextLinkHover;
             t->lifecycle->user = links;
         }
         if (selectable) {
@@ -9851,7 +9897,7 @@ TextView* TextView::Plugin(Str name, MdPluginParseFn parse,
     return this;
 }
 
-void TextView::BindViewLink(El* element, Str href) {
+void TextView::BindViewLink(El* element, Str href, bool textLink) {
     if (len(href) == 0) return;
     element->Cursor(CursorKind::Pointer);
     if (onLink.IsValid()) {
@@ -9859,13 +9905,19 @@ void TextView::BindViewLink(El* element, Str href) {
     } else {
         element->OnClick(MkFunc0(MdOpenHref, href.s));
     }
+    Rgba hover = textViewStyle.LinkHover();
+    bool hoverEnabled =
+        textLink && cx->win && !RgbaEq(textViewStyle.link, hover);
+    if (!hoverEnabled && !linkTooltip) return;
+    if (!element->lifecycle) element->lifecycle = ArenaNew<ElLifecycle>(a);
+    if (hoverEnabled) {
+        element->lifecycle->linkHoverColor = hover;
+        element->lifecycle->linkHoverId = ++cx->win->paint.nextTextLinkHoverId;
+    }
     if (linkTooltip) {
         auto* target = ArenaNew<LinkTooltipTarget>(a);
         *target = {href, linkTooltip, linkTooltipData, cx->self,
                    tooltipRendering};
-        if (!element->lifecycle) {
-            element->lifecycle = ArenaNew<ElLifecycle>(a);
-        }
         element->lifecycle->linkTooltip = target;
     }
 }

@@ -1592,6 +1592,8 @@ Rgba TextFadeColor(Rgba c, float fadeOut);
 int TextFadeSpans(Arena* a, int textLen, Rgba base, const TextSpan* spans,
                   int nSpans, const TextFade* fades, int nFades,
                   const TextSpan** out);
+void HoveredLinkSpans(Arena* a, TextSpan hover, Rgba base,
+                      const TextSpan** spans, int* count);
 
 // show_whitespaces (Rust LineLayout::with_whitespaces): one mark per space
 // or tab of a shaped run. `x` is where the mark's own run starts and `y`,
@@ -2666,8 +2668,12 @@ struct ElLifecycle {
                          void* user) = nullptr;
     void (*afterLayout)(PaintCtx* ctx, El* e, void* user) = nullptr;
     void (*afterPaint)(PaintCtx* ctx, El* e, void* user) = nullptr;
+    TextSpan (*hoveredLinkSpan)(const PaintCtx* ctx, void* user) = nullptr;
     void* user = nullptr;
     const LinkTooltipTarget* linkTooltip = nullptr;
+    Rgba linkHoverColor = {};
+    // Frame-local paint identity for a link with a distinct hover color.
+    uint32_t linkHoverId = 0;
     Str tooltipShortcut = {};
     const InlineTextFragment* inlineTextFragment = nullptr;
     Str selectionBlockSource;
@@ -3721,6 +3727,7 @@ struct HitRect {
     // El::rootTooltip: the root view's own overlay shows it.
     bool rootTooltip = false;
     const LinkTooltipTarget* linkTooltip = nullptr;
+    uint32_t linkHoverId = 0;
     SliderState* slider = nullptr;
     Axis sliderAxis = Axis::Horizontal;
     InputState* input = nullptr;
@@ -4220,6 +4227,9 @@ struct PaintCtx {
     InspectorPick pick = {};
     Vec<HitRect> hits;
     bool hasLinkTooltipHits = false;
+    bool hasLinkHoverColorHits = false;
+    uint32_t hoveredTextLink = 0;
+    uint32_t nextTextLinkHoverId = 0;
     // Deferred/fixed roots gathered during the normal paint walk.
     struct DeferredPaint {
         El* element;
