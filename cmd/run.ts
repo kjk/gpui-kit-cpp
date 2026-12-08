@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e7b1343488a107d7bddfb31ef50c9cf459289db8",
+  sha: "47303324097ab3032c8e5285a7c00887e275f938",
   date: "2026-12-05",
-  subject: "virtual_list: Take the wheel inside a scrolling page (#4363)",
+  subject: "ci: Fix main's clippy, unused mut and GPUI Fast test drift (#4356)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

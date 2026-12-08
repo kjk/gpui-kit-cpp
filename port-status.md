@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e7b1343488a107d7bddfb31ef50c9cf459289db8` (2026-12-05,
-virtual_list: Take the wheel inside a scrolling page (#4363)).
-Nested virtual lists keep wheel input along their own axis. A bounce wrapper using the same handle scrolls the list exactly once, and a cross-axis wheel passes to the surrounding page.
+Processed through `47303324097ab3032c8e5285a7c00887e275f938` (2026-12-05,
+ci: Fix main's clippy, unused mut and GPUI Fast test drift (#4356)).
+Reviewed the Rust formatting, equivalent finite-span check, and explicit test refresh for GPUI Fast. C++ already exercises the bar bounds and invokes the transcript draw in its headless fixture.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
