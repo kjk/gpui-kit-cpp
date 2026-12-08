@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5e6d0b7b68253659e6e290ae46a4d50d1624e075` (2026-12-04,
-sidebar: End a long menu item label with an ellipsis (#4343)).
-Sidebar menu labels ellipsize at the space available beside their suffix. The label starts on the appropriate edge in either direction and its accessible name stays complete.
+Processed through `a9c12ed70d710bd12d85065ef957c8c9ad9d46ae` (2026-12-04,
+number_input: Leave an empty value empty when decrementing with a min (#4349)).
+Decrementing an empty or unparsable NumberInput with a minimum leaves its value alone. The button exposes its disabled state and the Down key follows the same step rule.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5e6d0b7b68253659e6e290ae46a4d50d1624e075",
+  sha: "a9c12ed70d710bd12d85065ef957c8c9ad9d46ae",
   date: "2026-12-04",
-  subject: "sidebar: End a long menu item label with an ellipsis (#4343)",
+  subject: "number_input: Leave an empty value empty when decrementing with a min (#4349)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

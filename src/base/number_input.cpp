@@ -72,6 +72,9 @@ TempStr NumberStepValueTemp(Str value, StepAction action, double step,
                             bool hasMin, double min, bool hasMax, double max) {
     double current = 0;
     bool haveCurrent = NumberParseValue(value, &current);
+    if (!haveCurrent && action == StepAction::Decrement && hasMin) {
+        return {};
+    }
     double next = action == StepAction::Increment
                       ? (haveCurrent ? current : 0) + step
                       : (haveCurrent ? current : 0) - step;
@@ -130,7 +133,7 @@ bool NumberInputStepAtBound(const InputState* state, StepAction action) {
     }
     double current = 0;
     if (!NumberParseValue(InputUnmaskValue(GetTempArena(), state), &current)) {
-        return false;
+        return !increment;
     }
     return increment ? current >= state->numberMax
                      : current <= state->numberMin;

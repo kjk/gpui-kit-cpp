@@ -43,15 +43,18 @@ static void TheRangeClampsAndWidens() {
                               false, 0);
     utassert(out && StrEqI(out, "0.25"));
 
-    // With no current value the range is entered immediately, in either
-    // direction. A value already outside the range may only move in the
-    // pressed direction — clamping it across itself is not a decrement.
+    // Increment starts an empty value inside the range. Decrement needs a
+    // value when there is a minimum.
     out = NumberStepValueTemp(Str{}, StepAction::Increment, 1, true, 10, false,
                               0);
     utassert(out && StrEqI(out, "10"));
-    out = NumberStepValueTemp(Str{}, StepAction::Decrement, 1, true, 10, false,
-                              0);
-    utassert(out && StrEqI(out, "10"));
+    utassert(!NumberStepValueTemp(Str{}, StepAction::Decrement, 1, true, 10,
+                                  false, 0));
+    utassert(!NumberStepValueTemp(Str{}, StepAction::Decrement, 1, true, -10,
+                                  false, 0));
+    utassert(!NumberStepValueTemp(StrL("-"), StepAction::Decrement, 1, true, 0,
+                                  false, 0));
+    // A value outside the range may move only in the pressed direction.
     utassert(!NumberStepValueTemp(StrL("5"), StepAction::Decrement, 1, true, 10,
                                   false, 0));
     utassert(!NumberStepValueTemp(StrL("1000"), StepAction::Increment, 1, false,
@@ -89,10 +92,10 @@ static void StepIsAtBoundWhenItCannotMoveTheValue() {
         {"-5", true, false},
         {"9.5", false, false},
         {"0.1", false, false},
-        {"", false, false},
-        {"-", false, false},
-        {"10x", false, false},
-        {"0x10", false, false},
+        {"", true, false},
+        {"-", true, false},
+        {"10x", true, false},
+        {"0x10", true, false},
         {"\xC2\xA0"
          "10"
          "\xC2\xA0",
@@ -187,8 +190,15 @@ static void ApplyStepValidatesAndFallsBackToTheStepEvent() {
                                    onStep));
     utassert(StrEqI(InputValue(&state), "2"));
 
+    InputSetValue(&state, {});
+    utassert(!NumberInputApplyStep(target, &app, nullptr, StepAction::Decrement,
+                                   onStep));
+    utassert(len(InputValue(&state)) == 0);
+    utassert(sink.Get(&app)->count == 1);
+
     state.disabled = true;
     target.hasMin = false;
+    InputSetValue(&state, StrL("2"));
     utassert(!NumberInputApplyStep(target, &app, nullptr, StepAction::Increment,
                                    onStep));
     utassert(StrEqI(InputValue(&state), "2"));
@@ -519,6 +529,43 @@ static void StepButtonKeepsTheEditorFocused() {
     TestAppFree(app);
 }
 
+// crates/component/src/input/number_input.rs::interaction_tests::empty_value_with_min_cannot_be_decremented
+static void EmptyValueWithMinCannotBeDecremented() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<NumberInputStepperProbe>(app);
+    auto* probe = view.Get(app);
+    InputSetNumberMin(&probe->input, true, 0, nullptr);
+    Window* win = TestWindowOpen(app, view);
+    Str inc = component::Tr("Input.Increment");
+    Str dec = component::Tr("Input.Decrement");
+
+    CheckNumberStepButton(win, dec, true);
+    CheckNumberStepButton(win, inc, false);
+    ClickNumberStepButton(win, dec);
+    utassert(len(InputValue(&probe->input)) == 0);
+
+    InputFocus(&probe->input, app, win);
+    TestSimulateKeystrokes(win, "down");
+    TestDraw(win);
+    utassert(len(InputValue(&probe->input)) == 0);
+
+    ClickNumberStepButton(win, inc);
+    utassert(StrEqI(InputValue(&probe->input), "1"));
+    CheckNumberStepButton(win, dec, false);
+
+    InputSetValue(&probe->input, {});
+    TestDraw(win);
+    CheckNumberStepButton(win, dec, true);
+
+    InputSetNumberMin(&probe->input, false, 0, nullptr);
+    TestDraw(win);
+    CheckNumberStepButton(win, dec, false);
+    ClickNumberStepButton(win, dec);
+    utassert(StrEqI(InputValue(&probe->input), "-1"));
+    TestAppFree(app);
+}
+
 void TestNumberInput() {
     TestSuite("number_input");
     TwoSpinbuttonsHaveTwoIncrements();
@@ -533,4 +580,5 @@ void TestNumberInput() {
     HiddenStepperKeepsKeyboardStepping();
     StepButtonKeepsTheEditorFocused();
     StepButtonsDisableAtBounds();
+    EmptyValueWithMinCannotBeDecremented();
 }
