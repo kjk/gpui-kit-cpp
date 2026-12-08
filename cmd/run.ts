@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d5aed2985932f6062e7f47ca9adea3e4d9ddc13e",
+  sha: "9c23699cebdf9222964a41dd12e9825ada246fde",
   date: "2026-12-06",
-  subject: "slider: Add `set_min`, `set_max` and `set_step` to change the range after construction (#4371)",
+  subject: "base: Document notify behavior in on_prepaint (#4372)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

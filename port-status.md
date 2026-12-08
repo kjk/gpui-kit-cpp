@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d5aed2985932f6062e7f47ca9adea3e4d9ddc13e` (2026-12-06,
-slider: Add `set_min`, `set_max` and `set_step` to change the range after construction (#4371)).
-Sliders accept separate runtime minimum, maximum, and step changes. The value stays intact, the thumb is clamped visually, and the next input uses the new step. C++ retains the existing logarithmic range repair.
+Processed through `9c23699cebdf9222964a41dd12e9825ada246fde` (2026-12-06,
+base: Document notify behavior in on_prepaint (#4372)).
+Reviewed the Rust on_prepaint notification documentation. C++ prepaint callbacks use the platform frame invalidation path and can defer updates with WindowPost.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
