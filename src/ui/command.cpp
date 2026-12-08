@@ -710,6 +710,10 @@ Command* Command::Placeholder(Str s) {
     placeholder = s;
     return this;
 }
+Command* Command::AriaLabel(Str label) {
+    ariaLabel = label;
+    return this;
+}
 Command* Command::Empty(El* e) {
     empty = e;
     return this;
@@ -985,6 +989,7 @@ El* Command::IntoEl() {
         field->Child(Div(a)->Flex1()->Child(
             Input::New(cx, StrL("query"), &s->query)
                 ->WithSize(size)
+                ->AriaLabel(ariaLabel)
                 ->Prefix(IconEl(a, IconName::Search)->Fg(th.mutedFg))
                 ->Appearance(false)
                 ->IntoEl()

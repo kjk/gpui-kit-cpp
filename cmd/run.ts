@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "89bd3e9ea3752d69ab230d9d11d520fcf1ca2c3f",
+  sha: "5ad19bd633e4880ae553396abdf1edfe7b9fd8ee",
   date: "2026-12-03",
-  subject: "kit: Register default assets in the Hello doc examples (#4325)",
+  subject: "command: Add an accessible name for the search field (#4333)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

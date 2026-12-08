@@ -425,6 +425,89 @@ static void CommandRowsAreNamedAfterTheirItems() {
     ArenaDelete(a);
 }
 
+struct CommandSearchView {
+    Entity<CommandState> command;
+    Str placeholder;
+    Str ariaLabel;
+    bool searchable = true;
+
+    static El* Render(CommandSearchView* self, Ctx* cx) {
+        static const CommandItem items[] = {{StrL("Open")}, {StrL("Save")}};
+        return Command::New(cx, StrL("commands"), self->command)
+            ->Items(items, dimofi(items))
+            ->Searchable(self->searchable)
+            ->Placeholder(self->placeholder)
+            ->AriaLabel(self->ariaLabel)
+            ->IntoEl();
+    }
+};
+
+// search.rs command_search_name_is_independent_of_its_placeholder.
+static void CommandSearchNameIsIndependentOfItsPlaceholder() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CommandSearchView>(app);
+    auto* self = view.Get(app);
+    self->command = EntityNewState<CommandState>(app);
+    auto* command = self->command.Get(app);
+    Window* win = TestWindowOpen(app, view, 640, 480, 1);
+    InputFocus(&command->query, app, win);
+
+    const Str first = StrL("Find an action...");
+    const Str second = StrL("Search actions by name...");
+    const Str label = StrL("Command search");
+    const Str quick = StrL("Quick actions");
+    const struct {
+        Str label;
+        Str placeholder;
+        Str expected;
+    } cases[] = {{},
+                 {{}, first, first},
+                 {label, first, label},
+                 {label, second, label},
+                 {quick, second, quick},
+                 {StrL(""), second, StrL("")},
+                 {{}, second, second}};
+    const Str values[] = {StrL(""), StrL("Save")};
+    for (Str value : values) {
+        if (len(value)) TestSimulateInput(win, value);
+        for (const auto& test : cases) {
+            self->placeholder = test.placeholder;
+            self->ariaLabel = test.label;
+            TestDraw(win);
+            const AccessibilityNode* input = nullptr;
+            int inputIndex = -1;
+            for (int i = 0; i < len(win->accessibility); i++) {
+                const auto& node = win->accessibility[i];
+                if (node.info.role == AccessibilityRole::TextInput) {
+                    utassert(!input);
+                    input = &node;
+                    inputIndex = i;
+                }
+            }
+            utassert(input);
+            if (!input) continue;
+            Str placeholder = test.placeholder.s ? test.placeholder
+                                                 : Tr("Command.placeholder");
+            Str expected = test.expected.s ? test.expected : placeholder;
+            utassert(input->info.label.s && StrEq(input->info.label, expected));
+            utassert(StrEq(input->info.placeholder, placeholder));
+            utassert(StrEq(WindowAccessibilityTextValue(*input), value));
+            utassert(WindowAccessibilityFocusIndex(win) == inputIndex);
+        }
+        utassert(CommandMatchedCount(command) == (len(value) ? 1 : 2));
+    }
+
+    self->ariaLabel = label;
+    self->searchable = false;
+    TestDraw(win);
+    for (const auto& node : win->accessibility) {
+        utassert(node.info.role != AccessibilityRole::TextInput);
+        utassert(!StrEq(node.info.label, label));
+    }
+    TestAppFree(app);
+}
+
 static El* FindRole(El* e, AccessibilityRole role) {
     if (!e) {
         return nullptr;
@@ -589,6 +672,7 @@ void TestCommand() {
     CommandHighlightsOnlyItsAppliedFilterQuery();
     TestSuite("command");
     CommandRowsAreNamedAfterTheirItems();
+    CommandSearchNameIsIndependentOfItsPlaceholder();
     LoadingEmptyListIsNotPadded();
     ACommandIsStyled();
     CommandSizeStylesItsSearchField();

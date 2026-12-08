@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `89bd3e9ea3752d69ab230d9d11d520fcf1ca2c3f` (2026-12-03,
-kit: Register default assets in the Hello doc examples (#4325)).
-Rust Hello documentation now registers the icon assets. AppNew already installs the C++ default asset roots.
+Processed through `5ad19bd633e4880ae553396abdf1edfe7b9fd8ee` (2026-12-03,
+command: Add an accessible name for the search field (#4333)).
+Command accepts an explicit accessible name for its search field. Without one it uses the visible placeholder, including the localized default. Hiding search still removes its node.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
