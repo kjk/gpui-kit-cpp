@@ -518,6 +518,55 @@ static void ACommandIsStyled() {
     ArenaDelete(a);
 }
 
+// command.rs Sizable: the field's dimensions and inherited icon size
+// follow the Input. The result list keeps its own height cap.
+static void CommandSizeStylesItsSearchField() {
+    App app = {};
+    component::Init(&app);
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.app = &app;
+    win->paint.window = win;
+    WindowSetRemSize(win, 20.f);
+    Arena* a = ArenaNew();
+    win->frameArena = a;
+    Ctx cx = {&app, win, a, {}};
+    auto state = EntityNewState<CommandState>(&app);
+    struct Case {
+        UiSize size;
+        float height;
+        float font;
+        float gap;
+    };
+    Case cases[] = {{UiSize::Medium, 40.f, 17.5f, 6.f},
+                    {UiSize::Small, 30.f, 17.5f, 4.f},
+                    {UiSize::Large, 55.f, 20.f, 8.f},
+                    {UiSize::Custom(16.f), 30.f, 14.f, 6.f}};
+    for (const Case& test : cases) {
+        auto* command =
+            Command::New(&cx, StrL("sized"), state)->W(280)->MaxH(75);
+        if (test.size != UiSize::Medium) command->WithSize(test.size);
+        El* root = command->IntoEl();
+        LayoutEl(&win->paint, root, 0, 0, 320, 400, 16, Rgba{});
+        El* field = root->first->first->first;
+        El* icon = field->first;
+        El* text = FindRole(field, AccessibilityRole::TextInput);
+        El* list = FindRole(root, AccessibilityRole::ListBox);
+        utassertnear(root->w, 280.f);
+        utassert(list && list->style.maxH == 75.f);
+        utassertnear(field->h, test.height);
+        utassertnear(field->style.gapX, test.gap);
+        utassert(text && TestNear(text->laidFont, test.font));
+        utassert(icon->icon == IconName::Search);
+        utassertnear(icon->w, test.font);
+        utassertnear(icon->h, test.font);
+    }
+    delete win;
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
 // command/state.rs rows_highlight_the_query_the_palette_filtered_by.
 static void CommandHighlightsOnlyItsAppliedFilterQuery() {
     CommandEntry entries[] = {CommandEntryOf(kSuggestions[0])};
@@ -542,6 +591,7 @@ void TestCommand() {
     CommandRowsAreNamedAfterTheirItems();
     LoadingEmptyListIsNotPadded();
     ACommandIsStyled();
+    CommandSizeStylesItsSearchField();
     TheQueryIsACaseInsensitiveSubstringOfTheLabelOrAKeyword();
     GroupsFlattenIntoHeadingsAndItems();
     ReinstallingAnUnchangedModelKeepsTheMeasuredRows();

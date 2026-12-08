@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fead71b842550042052aff7afee15917e4558612` (2026-11-27,
-tree: Implement Focusable for TreeState (#4149)).
-TreeState exposes its retained focus handle.
-The Tree story uses focus containment to color its frame.
+Processed through `735d72e9b289bbd3560158be63518ea36b8406a1` (2026-11-27,
+command: Implement Sizable for Command to size its search field (#4148)).
+Command passes its size to the themed search input and icon.
+The default remains Medium and the story dialog uses Large.
 The current update target is
 `d78b054b4b92b62aef49f76be56718bea279d7a2`.
 

@@ -882,37 +882,15 @@ Input* Input::OnToggleMask(Listener fn) {
     return this;
 }
 
-// Size::Medium, the default: input_h is h_8 (2 rems), input_px 10, input_py
-// 8, input_text_size text_sm, gap 6 (crates/ui/src/sizing.rs).
-static const float kInputHeightRems = 2;
-static const float kInputPadX = 10;
-static const float kInputPadY = 8;
-static const float kInputGap = 6;
-static const float kInputTextSize = 14;
-
-// input_h / input_px / input_py / input_text_size, by size. input_h is in
-// rems at the window's rem size; the paddings are pixels.
+// input_h / input_px / input_py / input_text_size, by size. A custom text
+// size is in pixels, so undo the rem scaling performed during layout.
 static void InputSizeMetrics(const Ctx* cx, UiSize size, float* h, float* padX,
                              float* padY, float* font) {
-    *h = Rems(cx, kInputHeightRems);
-    *padX = kInputPadX;
-    *padY = kInputPadY;
-    *font = kInputTextSize;
-    if (size == UiSize::Large) {
-        *h = Rems(cx, 2.75f);
-        *padX = 12;
-        *padY = 10;
-        *font = 16;
-    } else if (size == UiSize::Small) {
-        *h = Rems(cx, 1.5f);
-        *padX = 8;
-        *padY = 2;
-    } else if (size == UiSize::XSmall) {
-        *h = Rems(cx, 1.25f);
-        *padX = 4;
-        *padY = 0;
-        *font = 12;
-    }
+    *h = UiInputHeight(cx, size);
+    *padX = UiInputPadX(size);
+    *padY = UiInputPadY(size);
+    *font = UiInputFontPx(size);
+    if (size == UiSize::Size) *font = FontPx(cx, *font);
 }
 
 static AccessibilityRole InputAccessibilityRole(bool hasContentType,
@@ -1349,6 +1327,7 @@ El* Input::IntoEl() {
     }
     float h = 0, padX = 0, padY = 0, font = 0;
     InputSizeMetrics(cx, size, &h, &padX, &padY, &font);
+    float gap = size == UiSize::Small ? 4.f : size == UiSize::Large ? 8.f : 6.f;
     InputEditorStyle editor;
     editor.foreground = hasTextColor ? textColor : th.foreground;
     editor.mutedForeground = th.mutedFg;
@@ -1388,7 +1367,10 @@ El* Input::IntoEl() {
                     ->H(h)
                     ->PadX(padX)
                     ->PadY(padY)
-                    ->Gap(kInputGap)
+                    ->Gap(gap)
+                    // Like input_text_size, also size content that inherits
+                    // the field's font, such as a prefix icon.
+                    ->Font(font)
                     ->ItemsCenter()
                     // The text element paints in the color it inherits, and
                     // a host other than Root may hand down none: the prefix

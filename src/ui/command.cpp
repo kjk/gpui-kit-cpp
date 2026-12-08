@@ -730,6 +730,10 @@ Command* Command::MaxH(float v) {
     maxH = v;
     return this;
 }
+Command* Command::WithSize(UiSize value) {
+    size = value;
+    return this;
+}
 Command* Command::Bordered(bool v) {
     bordered = v;
     return this;
@@ -980,6 +984,7 @@ El* Command::IntoEl() {
                         ->BorderB(1, th.border);
         field->Child(Div(a)->Flex1()->Child(
             Input::New(cx, StrL("query"), &s->query)
+                ->WithSize(size)
                 ->Prefix(IconEl(a, IconName::Search)->Fg(th.mutedFg))
                 ->Appearance(false)
                 ->IntoEl()

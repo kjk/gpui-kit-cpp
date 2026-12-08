@@ -259,6 +259,7 @@ struct Command {
     El* (*headerFn)(Ctx* cx, const CommandState* s) = nullptr;
     // CommandOptions::max_h; below 0 is the default, rems(18.75).
     float maxH = -1;
+    UiSize size = UiSize::Medium;
     bool bordered = true;
     // -1 defers to the platform. 0 off, 1 on.
     int scrollBounce = -1;
@@ -290,6 +291,8 @@ struct Command {
     Command* Header(El* (*build)(Ctx* cx, const CommandState* s));
     Command* Footer(El* e);
     Command* MaxH(float v);
+    // Sizes the search field, including its text and icon.
+    Command* WithSize(UiSize value);
     Command* Bordered(bool v);
     Command* ScrollBounce(bool v);
     Command* W(float v);

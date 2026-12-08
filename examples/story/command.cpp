@@ -399,6 +399,7 @@ struct CommandMenuDialog {
         El* palette =
             component::Command::New(cx, StrL("command-dialog"), story->dialog)
                 ->Entries(gSuggestionEntries, 3)
+                ->WithSize(UiSize::Large)
                 ->Bordered(false)
                 ->Refine(Style{.radius = ThemeNow(cx->app).radiusLg},
                          StyleFieldRadius)
