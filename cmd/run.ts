@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "22961bedffd2dcb2b16576ad40def5327549a24e",
+  sha: "d9e1d259e01a794bf57d41a71dcd2b74a2417823",
   date: "2026-12-01",
-  subject: "text: Show a broken image icon and alt text when an inline image fails (#4264)",
+  subject: "component: Draw the focus ring on buttons and toggles only for keyboard focus (#4294)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

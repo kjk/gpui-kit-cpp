@@ -2037,12 +2037,14 @@ bool FrameEnd(PaintCtx* ctx, Bounds* damage) {
 
 // ─── replay ──────────────────────────────────────────────────────────────
 
-void VisitPaintedShapes(const PaintCtx* ctx, Func1<const PaintedShape&> visit) {
+void VisitPaintedShapes(const PaintCtx* ctx, Func1<const PaintedShape&> visit,
+                        bool includeRoundStrokes) {
     const State* state = ctx ? ctx->sceneState : nullptr;
     if (!state || state->recording) return;
     for (const Prim& p : state->cur) {
         if (p.bbox.w <= 0 || p.bbox.h <= 0) continue;
-        if (p.kind == kPRect || p.kind == kPRound) {
+        if (p.kind == kPRect || p.kind == kPRound ||
+            (includeRoundStrokes && p.kind == kPStrokeRound)) {
             visit.Call(PaintedShape{{p.g0, p.g1, p.g2, p.g3}, p.bbox, p.color});
         } else if (p.kind == kPLine) {
             visit.Call(PaintedShape{p.bbox, p.bbox, p.color});

@@ -7,6 +7,13 @@
 
 namespace gpui::component {
 
+// is_focus_visible for click-driven controls. Paint reads the resolved
+// focus ID after layout, so a path-derived handle works here too.
+inline El* KeyboardFocusRing(El* element, bool enabled = true) {
+    element->focusRingKeyboardOnly = true;
+    return element->FocusRing(enabled);
+}
+
 // shadcn/ui's shadow-sm for a control raised inside its container. GPUI's
 // blur radius is the gaussian deviation, half the CSS blur radius.
 inline El* RaisedShadow(El* element) {

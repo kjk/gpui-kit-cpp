@@ -935,6 +935,7 @@ struct InitialFocusDialog {
     bool closeButton = false;
     Bounds fieldBounds = {};
     Bounds fieldMask = {};
+    Bounds secondButton = {};
 
     static void CaptureFieldMask(PaintCtx* paint, El* body, void* data) {
         auto* self = (InitialFocusDialog*)data;
@@ -960,7 +961,8 @@ struct InitialFocusDialog {
             footer->Child(component::Button::New(cx, StrL("second"))
                               ->Label(StrL("Save"))
                               ->TrackFocus(self->second)
-                              ->IntoEl());
+                              ->IntoEl()
+                              ->BoundsOut(&self->secondButton));
         }
         auto* dialog = component::Dialog::New(cx)
                            ->Open(true)
@@ -1021,6 +1023,7 @@ static void OpeningFocusesTheFirstInput() {
     fixture.dialog->second = FocusHandleNew(fixture.app);
     fixture.Open();
     utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->input.focus));
+    utassert(TestPaintFocusRings(fixture.win) == 1);
     TestSimulateInput(fixture.win, StrL("draft"));
     utassert(StrEq(InputValue(&fixture.dialog->input), "draft"));
 }
@@ -1047,6 +1050,24 @@ static void OpeningFocusesTheFirstButton() {
     fixture.Open();
     utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->first));
     utassert(!FocusHandleIsFocused(fixture.win, fixture.dialog->second));
+}
+
+// dialog.rs the_button_focused_on_opening_shows_its_ring_only_after_tab.
+static void TheButtonFocusedOnOpeningShowsItsRingOnlyAfterTab() {
+    DialogFocusFixture fixture;
+    fixture.dialog->first = FocusHandleNew(fixture.app);
+    fixture.dialog->second = FocusHandleNew(fixture.app);
+    fixture.Open();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->first));
+    utassert(TestPaintFocusRings(fixture.win) == 0);
+
+    TestSimulateKeystrokes(fixture.win, "tab");
+    utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->second));
+    Bounds ring;
+    utassert(TestPaintFocusRings(fixture.win, &ring) == 1);
+    Bounds button = fixture.dialog->secondButton;
+    utassertnear(ring.x, button.x - kFocusRingWidth);
+    utassertnear(ring.w, button.w + 2 * kFocusRingWidth);
 }
 
 // crates/component/src/dialog/dialog.rs
@@ -1685,6 +1706,7 @@ void TestDialog() {
     OpeningFocusesTheFirstInput();
     FocusRingIsNotClippedByTheBody();
     OpeningFocusesTheFirstButton();
+    TheButtonFocusedOnOpeningShowsItsRingOnlyAfterTab();
     OpeningKeepsFocusTheApplicationChose();
     OpeningWithoutControlsKeepsTheDialogFocused();
     ClosingRestoresFocusAfterInitialFocus();

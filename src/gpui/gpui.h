@@ -3141,6 +3141,8 @@ struct El {
     // A composite control can draw the ring on its active descendant while
     // the focus handle stays on the containing element.
     uint8_t focusRingVisible : 1 = false;
+    // Click-driven controls show focus only in keyboard modality.
+    uint8_t focusRingKeyboardOnly : 1 = false;
     uint8_t measCount = 0;
     uint8_t measNext = 0;
 

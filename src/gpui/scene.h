@@ -222,14 +222,16 @@ struct SceneStats {
 };
 const SceneStats& Stats(PaintCtx* ctx);
 
-// Filled rectangles and lines from the finished frame, in replay order.
+// Filled rectangles, lines and optional rounded strokes from the finished
+// frame, in replay order.
 // The visible bounds are already intersected with the content mask.
 struct PaintedShape {
     Bounds bounds;
     Bounds visible;
     Rgba color;
 };
-void VisitPaintedShapes(const PaintCtx* ctx, Func1<const PaintedShape&> visit);
+void VisitPaintedShapes(const PaintCtx* ctx, Func1<const PaintedShape&> visit,
+                        bool includeRoundStrokes = false);
 
 } // namespace scene
 

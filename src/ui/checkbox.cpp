@@ -1,6 +1,7 @@
 #include "ui/checkbox.h"
 #include "base/layout_direction.h"
 #include "base/motion.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -29,9 +30,9 @@ Checkbox* Checkbox::Role(AccessibilityRole value) {
     return this;
 }
 El* ChoiceRow(Ctx* cx, El* row, const ChoiceFields& f) {
-    row->TabIndex(f.tabIndex)
+    KeyboardFocusRing(row, f.focusRing)
+        ->TabIndex(f.tabIndex)
         ->TabStop(f.tabStop && !f.disabled)
-        ->FocusRing(f.focusRing)
         ->FlexRowDir(cx->app)
         ->ItemsStart()
         ->Gap(Rems(cx, 0.5f));

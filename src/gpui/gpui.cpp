@@ -8224,12 +8224,18 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     // opt-out drops the whole focus appearance, both halves of it.
     // A frame whose handle contains the focused one reads as focused too,
     // which is how input.rs's frame shows the ring for its editor.
-    bool focused =
-        e->style.focusRing &&
-        (e->focusRingVisible ||
-         (e->style.focusId && ctx->focusId &&
-          (e->style.focusId == ctx->focusId ||
-           WindowFocusContains(ctx->window, e->style.focusId, ctx->focusId))));
+    bool focused = false;
+    if (e->style.focusRing) {
+        bool directFocus = e->style.focusId && e->style.focusId == ctx->focusId;
+        if (e->focusRingKeyboardOnly) {
+            focused = directFocus && WindowLastInputWasKeyboard(ctx->window);
+        } else {
+            focused = e->focusRingVisible || directFocus ||
+                      (e->style.focusId && ctx->focusId &&
+                       WindowFocusContains(ctx->window, e->style.focusId,
+                                           ctx->focusId));
+        }
+    }
     if (focused) {
         e->style.borderColor = RuntimeStyleNow(ctx->app).ring;
     }
@@ -9130,11 +9136,9 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     if (focused && RuntimeStyleNow(ctx->app).focusRing) {
         // The other half of focus_ring_style: FOCUS_RING_WIDTH of the ring
         // colour at FOCUS_RING_OPACITY, in the three DIPs immediately outside
-        // the element's border, with the corners widened to match. Rust hangs
-        // it off the control's focus state after the UI layer explicitly calls
-        // focus_ring_style — a control focused by a click shows it as much as
-        // one reached with Tab — and paints it as an absolutely placed child,
-        // which an ancestor that clips will cut off either way.
+        // the element's border, with the corners widened to match. Rust
+        // paints it as an absolutely placed child of the focused control,
+        // where an ancestor's clip can cut it off.
         // Which is why `Theme::focus_ring` exists: an application that clips
         // its containers turns the ring off and keeps the border above.
         Bounds ring = e->Bounds().Inset(-kFocusRingWidth);

@@ -298,6 +298,98 @@ struct DisableDuringFocus {
     }
 };
 
+struct FocusRingCapture {
+    Rgba ink;
+    Bounds first;
+    int count = 0;
+
+    static void Visit(FocusRingCapture* self,
+                      const scene::PaintedShape& shape) {
+        if (RgbaEq(shape.color, self->ink)) {
+            if (self->count == 0) self->first = shape.bounds;
+            self->count++;
+        }
+    }
+};
+
+int TestPaintFocusRings(Window* win, Bounds* first) {
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    FocusRingCapture capture = {};
+    capture.ink = RgbaOpacity(RuntimeStyleNow(win->app).ring, 0.5f);
+    scene::VisitPaintedShapes(
+        &win->paint, MkFunc1(&FocusRingCapture::Visit, &capture), true);
+    if (first) *first = capture.first;
+    return capture.count;
+}
+
+struct SwitchFocusRingView {
+    Bounds track;
+    Bounds label;
+    bool checked = false;
+    bool showRing = true;
+    int changes = 0;
+
+    static void OnChange(SwitchFocusRingView* self, Ctx* cx, const ClickEvent*,
+                         int64_t checked) {
+        self->checked = checked != 0;
+        self->changes++;
+        Notify(cx);
+    }
+
+    static El* Render(SwitchFocusRingView* self, Ctx* cx) {
+        El* control = component::Switch::New(cx, StrL("switch"))
+                          ->Label(StrL("Airplane mode"))
+                          ->Checked(self->checked)
+                          ->FocusRing(self->showRing)
+                          ->OnChange(Listen(cx, &SwitchFocusRingView::OnChange))
+                          ->IntoEl();
+        control->first->BoundsOut(&self->track);
+        control->last->BoundsOut(&self->label);
+        return Div(cx->a)->SizeFull()->Pad(24)->FlexCol()->ItemsStart()->Child(
+            control);
+    }
+};
+
+// switch.rs focus_not_from_the_keyboard_draws_no_ring,
+// focus_ring_hugs_the_track_when_the_switch_is_focused, and
+// focus_ring_can_be_turned_off.
+static void SwitchPaintsItsTrackRingOnlyInKeyboardModality() {
+    App* app = TestAppNew();
+    component::Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Ltr);
+    auto entity = EntityNew<SwitchFocusRingView>(app);
+    auto* view = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 300, 180);
+    utassert(TestPaintFocusRings(win) == 0);
+
+    int focus = FocusNext(win, 0, false);
+    utassert(focus != 0 && WindowFocusedId(win) == focus);
+    utassert(!WindowLastInputWasKeyboard(win));
+    utassert(TestPaintFocusRings(win) == 0);
+
+    TestSimulateKeystrokes(win, "tab");
+    utassert(WindowLastInputWasKeyboard(win) && WindowFocusedId(win) == focus);
+    Bounds ring;
+    utassert(TestPaintFocusRings(win, &ring) == 1);
+    utassertnear(ring.x, view->track.x - kFocusRingWidth);
+    utassertnear(ring.w, view->track.w + 2 * kFocusRingWidth);
+    utassert(ring.Right() < view->label.x);
+
+    TestSimulateClick(win, {view->track.CenterX(), view->track.CenterY()});
+    utassert(view->checked && view->changes == 1);
+    utassert(!WindowLastInputWasKeyboard(win) && WindowFocusedId(win) == focus);
+    utassert(TestPaintFocusRings(win) == 0);
+
+    TestSimulateKeystrokes(win, "tab");
+    utassert(TestPaintFocusRings(win) == 1);
+    view->showRing = false;
+    utassert(TestPaintFocusRings(win) == 0);
+    utassert(WindowFocusedId(win) == focus);
+    TestAppFree(app);
+}
+
 static void PressTransitionKey(Window* win, int key, bool shift) {
     WindowKeyDown(win, key, shift, false, false);
     WindowKeyUp(win, key, shift, false, false);
@@ -476,6 +568,7 @@ void TestClick() {
     SwitchActivationProducesTheControlledNextValue();
     LongLabelsPreserveTrackSizeInNarrowContainers();
     LabelSidePlacesLabelBeforeOrAfterTrack();
+    SwitchPaintsItsTrackRingOnlyInKeyboardModality();
     DisablingFocusedButtonPreservesBidirectionalTraversal();
     AListenerArgumentIsSixtyFourBits();
 }

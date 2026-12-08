@@ -6,6 +6,7 @@
 #include "ui/i18n.h"
 #include "ui/input.h"
 #include "ui/kbd.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -627,8 +628,6 @@ El* QuestionnaireChoice::IntoEl() {
     QuestionnaireMetrics m = Metrics(resolved, app);
     float indicatorOffset = CenterOnAnswerLine(m.indicatorSize, resolved, app);
     float shortcutOffset = CenterOnAnswerLine(m.shortcutSize, resolved, app);
-    const FocusHandle* focus = s->ChoiceFocusHandle(item, value);
-    bool focused = focus && FocusHandleIsFocused(cx->win, *focus);
     bool hasChildren = len(children) > 0;
 
     // The slot, not the element, owns the vertical alignment, so a custom
@@ -748,9 +747,7 @@ El* QuestionnaireChoice::IntoEl() {
     if (!disabled) {
         e->HoverBg(BackgroundOpacity(Background(colors.muted), 0.5f));
     }
-    if (focused) {
-        e->FocusRing(true);
-    }
+    if (s->ChoiceFocusHandle(item, value)) KeyboardFocusRing(e);
     if (disabled) {
         e->Opacity(0.5f);
     }

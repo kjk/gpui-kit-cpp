@@ -6,6 +6,7 @@
 #include "ui/menu.h"
 #include "ui/progress.h"
 #include "ui/spinner.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -741,10 +742,9 @@ El* Button::IntoEl() {
                 ->TabIndex(tabIndex)
                 // Base already drops a disabled button out of the tab order.
                 // Restoring the caller's stop here would put it back.
-                ->TabStop(tabStop && interactive)
-                ->FocusRing(focusRing)
-                ->FocusLineStyle(focusLine,
-                                 RgbaOpacity(normalFg, kFocusLineOpacity));
+                ->TabStop(tabStop && interactive);
+    KeyboardFocusRing(e, focusRing)
+        ->FocusLineStyle(focusLine, RgbaOpacity(normalFg, kFocusLineOpacity));
     // PathId already named the button's own focus. A caller handle replaces
     // it, the way Button::track_focus replaces the keyed handle at render.
     if (hasFocus) {

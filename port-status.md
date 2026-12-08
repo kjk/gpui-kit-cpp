@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `22961bedffd2dcb2b16576ad40def5327549a24e` (2026-12-01,
-text: Show a broken image icon and alt text when an inline image fails (#4264)).
-Failed inline images draw the broken-image icon and alt text. The fallback retains explicit dimensions, linked-image actions and one selection atom. Pending images keep their normal path. Windows release passed 588,151 checks, Story built and the native fallback probe verified clipping.
+Processed through `d9e1d259e01a794bf57d41a71dcd2b74a2417823` (2026-12-01,
+component: Draw the focus ring on buttons and toggles only for keyboard focus (#4294)).
+Buttons and choice controls draw their focus rings after keyboard focus. The dialog opening-focus and Switch regressions check the rendered strokes, and text inputs retain their focused indicator. Windows release passed 588,194 checks, including 438 focused Click and Dialog checks. Release Story built and affected story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

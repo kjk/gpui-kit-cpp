@@ -1,6 +1,7 @@
 #include "ui/switch.h"
 #include "base/layout_direction.h"
 #include "base/motion.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -142,7 +143,7 @@ El* Switch::IntoEl() {
         // The ring hugs the track, not the row, so the label stays outside
         // it. The track is not a tab stop: it shares the switch's handle so
         // El::FocusRing paints here while keyboard focus stays on the root.
-        track->TrackFocus(focus)->TabStop(false)->FocusRing(true);
+        KeyboardFocusRing(track)->TrackFocus(focus)->TabStop(false);
     }
     if (!checked) {
         track->Bg(th.tokens.secondary);

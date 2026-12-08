@@ -33,6 +33,7 @@ extern const char* gTestSuite;
 
 void TestFailed(const char* cond, const char* file, int line);
 void TestSuite(const char* name);
+int TestPaintFocusRings(Window* win, Bounds* first = nullptr);
 
 #define utassert(cond)                             \
     do {                                           \
