@@ -73,7 +73,9 @@ The current update target is
 
 - **MessageScroller starts with estimated heights for unmeasured rows.**
   The default is 64 DIPs. A configured height takes effect immediately and
-  persists across reset (`src/ui/message_scroller.cpp`).
+  persists across reset. Splices that grow the transcript outside the viewport
+  apply it to the inserted rows through their retained heights
+  (`src/ui/message_scroller.cpp`).
 
 - **Windows additionally handles touch-screen pinch.** DirectManipulation
   supplies precision-touchpad pinch and two-finger scroll with inertia as in
@@ -676,6 +678,10 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
 - **HTML block alignment is stored on the projected blocks.** Markdown
   appends reparse from the document start when the tail needs an enclosing
   aligned div (`src/base/text.cpp`, `src/base/text_format.cpp`).
+- **Mixed inline rows align after flex layout.** The text, inline code and
+  atomic objects share an offset that also applies to hit testing and editor
+  geometry. Oversized code spans retain their internal wrapping
+  (`src/base/text.cpp`).
 - **Failed images stay single selection targets.** The inline image fallback
   displays the icon and alt text inside the original image bounds and keeps
   the image's link target. Image-only paragraphs, headings and cells reuse

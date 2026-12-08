@@ -534,8 +534,7 @@ export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
   sha: "72168cb5715cb57f7a6561c2064e5f6e348f9d76",
   date: "2026-12-04",
-  subject:
-    "message_scroller: Give the uniform item height to rows that `splice`, `append` and `prepend` add out of view (#4345)",
+  subject: "calendar: Mark disabled items disabled for assistive technology (#4196)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
