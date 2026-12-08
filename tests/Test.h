@@ -142,6 +142,7 @@ void TestList();
 void TestPopupMenu();
 void TestMenuA11y();
 void TestDataTable();
+void TestDataTableWorkflows();
 void TestDock();
 void TestTab();
 void TestSetting();

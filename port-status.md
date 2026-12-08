@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ae1551f29f254d98b385ee7555914473116b58c6` (2026-11-30,
-docs: Say that component tooltips need Root (#4245)).
-The upstream website documents the Root tooltip overlay. The C++ window owns the tooltip overlay it draws for themed components.
+Processed through `8bf19770d5adcb804061a920e523416caff2ce7a` (2026-12-01,
+docs: Add DataTable filtering, grouping and inline edits example (#4251)).
+The runnable Data Table workflows example combines filters, collapsible warehouse groups, and quantity edits by stable order ID. The C++ example retains one editor through blur. Windows release passed 587,633 checks, the native Windows example opened, and the macOS release executable built.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

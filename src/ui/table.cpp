@@ -1694,9 +1694,13 @@ El* DataTable::BuildEl() {
         if (!rowScroll) {
             rowScroll = gpui::TableRow::New(
                 cx, ElementIdNamed(a, StrL("row"), (uint64_t)r), r + 1);
+        } else if (!rowScroll->id.s) {
+            rowScroll->Id(ElementIdNamed(a, StrL("row"), (uint64_t)r));
         }
-        rowScroll->PathClick(ElementIdNamed(a, StrL("row"), (uint64_t)r))
-            ->Role(AccessibilityRole::Row)
+        // A delegate can give the row an identity that survives filtering
+        // and grouping. Its click listener still uses the current row index.
+        rowScroll->clickFromPath = true;
+        rowScroll->Role(AccessibilityRole::Row)
             ->AriaRowIndex(r + 1)
             ->AriaSelected(rowSelected)
             ->FlexRow()
@@ -1860,9 +1864,7 @@ El* DataTable::BuildEl() {
             rowRight->Child(RenderFixedColsBorder(cx, 0, true));
         }
         if (s && s->rowSelectable && !s->cellSelectable) {
-            BindPathClick(rowScroll,
-                          ElementIdNamed(a, StrL("row"), (uint64_t)r),
-                          ListenerArg(rowClick, r));
+            rowScroll->OnClick(ListenerArg(rowClick, r));
             rowScroll->OnMouseDown(ListenerArg(rowDown, r));
             BindPathClick(rowFixed, StrDup(a, fmt("row-fixed-%d", r)),
                           ListenerArg(rowClick, r));

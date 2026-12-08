@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ae1551f29f254d98b385ee7555914473116b58c6",
-  date: "2026-11-30",
-  subject: "docs: Say that component tooltips need Root (#4245)",
+  sha: "8bf19770d5adcb804061a920e523416caff2ce7a",
+  date: "2026-12-01",
+  subject: "docs: Add DataTable filtering, grouping and inline edits example (#4251)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

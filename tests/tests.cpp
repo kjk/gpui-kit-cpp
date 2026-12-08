@@ -124,6 +124,7 @@ int GpuiMain(int argc, char** argv) {
     TestPopupMenu();
     TestMenuA11y();
     TestDataTable();
+    TestDataTableWorkflows();
     TestDock();
     TestTab();
     TestSetting();
