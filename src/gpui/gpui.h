@@ -3969,6 +3969,7 @@ struct TextMeasCache {
     int cap = 0;
     int used = 0;
     uint32_t frame = 0;
+    float dpi = 0;
 };
 
 // The 2D backend. Direct2D + DirectWrite on Windows, cairo + Pango on Linux;

@@ -3279,6 +3279,10 @@ void TextMeasBeginFrame(PaintCtx* ctx) {
     if (!ctx) {
         return;
     }
+    if (ctx->textCache.dpi != ctx->dpi) {
+        TextMeasClear(ctx);
+        ctx->textCache.dpi = ctx->dpi;
+    }
     ctx->textCache.frame++;
     if (ctx->textCache.frame == 0) {
         ctx->textCache.frame = 1;
@@ -4090,6 +4094,7 @@ struct LayoutCache {
     bool ready = false;
     taffy::NodeId root = {};
     bool hasRoot = false;
+    float dpi = 0;
     // Every record ever made, and the ones ready to be handed out again.
     Vec<LayoutNode*> pool;
     Vec<LayoutNode*> spare;
@@ -6175,8 +6180,10 @@ static void LayoutElIn(LayoutCache* lc, PaintCtx* ctx, El* e, float x, float y,
         lc->tree.DisableRounding();
         lc->ready = true;
     }
-    if (!LayoutReuseOn()) {
+    float dpi = ctx ? ctx->dpi : 0.0f;
+    if (!LayoutReuseOn() || lc->dpi != dpi) {
         LayoutCacheReset(lc);
+        lc->dpi = dpi;
     }
     gLayoutFixed.len = 0;
     lc->stats = LayoutCacheStats{};

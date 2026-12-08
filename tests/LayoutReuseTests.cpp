@@ -230,6 +230,28 @@ static void ASecondIdenticalFrameMakesNoNodes() {
     LayoutCacheFree(lc);
 }
 
+// gpui/src/window.rs invalidates the retained layout when the scale changes.
+static void AScaleChangeRebuildsTheRetainedLayout() {
+    LayoutCache* lc = LayoutCacheNew();
+    Arena* a = ArenaNew();
+    PaintCtx ctx;
+    const float dpis[] = {96.0f, 96.0f, 144.0f, 144.0f, 96.0f};
+    const int made[] = {2, 0, 2, 0, 2};
+    for (int i = 0; i < dimofi(dpis); i++) {
+        a->Reset();
+        ctx.dpi = dpis[i];
+        TextMeasBeginFrame(&ctx);
+        El* root = Div(a)->FlexCol()->Child(Div(a)->W(80)->H(20));
+        LayoutEl(&ctx, root, 0, 0, 400, 300, 14, Rgba{}, lc);
+        utassert(LayoutCacheLastStats(lc).made == made[i]);
+        utassertnear(root->first->w, 80.0f);
+        utassertnear(root->first->h, 20.0f);
+    }
+    TextMeasClear(&ctx);
+    ArenaDelete(a);
+    LayoutCacheFree(lc);
+}
+
 static void AFixedOverlayIsReusedNotRebuilt() {
     LayoutCache* lc = LayoutCacheNew();
     Arena* a = ArenaNew();
@@ -504,6 +526,7 @@ void TestLayoutReuse() {
     AParentThatLostAChildShrinks();
     ASlidingWindowDoesNotGrowTheTaffyTree();
     ASecondIdenticalFrameMakesNoNodes();
+    AScaleChangeRebuildsTheRetainedLayout();
     AFixedOverlayIsReusedNotRebuilt();
     AKindChangeRecyclesBeforeBuilding();
     ReuseOffRebuildsEveryFrame();
