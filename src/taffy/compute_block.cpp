@@ -151,7 +151,7 @@ struct FloatContext {
     Optf floatCeiling = None();
 
     float LastSegmentEnd() const {
-        return len(segments) > 0 ? segments[len(segments) - 1].yEnd : 0.0f;
+        return len(segments) > 0 ? segments[len(segments) - 1].yEnd : -INFINITY;
     }
 
     bool HasActiveFloats(float minY) const {
@@ -407,6 +407,8 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
 
     // Placed after every existing segment.
     if (!haveStart) {
+        // The first float can start above the formatting context. Leave an
+        // unobstructed band above it, including for negative-margin content.
         float lastYEnd = LastSegmentEnd();
         if (startY > lastYEnd) {
             Segment gap;
@@ -446,11 +448,14 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
     int ei;
     if (!haveEnd) {
         float lastYEnd = LastSegmentEnd();
-        if (minY > lastYEnd) {
-            Segment gap;
-            gap.yStart = lastYEnd;
-            gap.yEnd = minY;
-            VecAppend(segments, gap);
+        float endY = startY + floatedBox.h;
+        if (endY > lastYEnd) {
+            Segment tail;
+            tail.yStart = lastYEnd;
+            tail.yEnd = endY;
+            tail.insets[0] = containingBlockInsets[0];
+            tail.insets[1] = containingBlockInsets[1];
+            VecAppend(segments, tail);
         }
         ei = len(segments) - 1;
     } else {
