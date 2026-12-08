@@ -61,10 +61,10 @@ struct PlacedFloatedBox {
 static constexpr float kFitTolerance = 0.001f;
 
 static bool FloatFitsHorizontally(float width, FloatDirection direction,
-                                  float bfcWidth, const float floatInsets[2],
-                                  const float cbInsets[2]) {
-    int lead = (int)direction;
-    int trail = 1 - lead;
+                                  float bfcWidth, FloatInsets floatInsets,
+                                  FloatInsets cbInsets) {
+    FloatDirection lead = direction;
+    FloatDirection trail = OppositeFloatDirection(lead);
     float xInset = F32Max(floatInsets[lead], cbInsets[lead]);
     bool fitsOpposite =
         floatInsets[trail] == 0.0f ||
@@ -80,14 +80,13 @@ static bool FloatFitsHorizontally(float width, FloatDirection direction,
 struct Segment {
     float yStart = 0.0f;
     float yEnd = 0.0f;
-    // Left inset in slot 0, right inset in slot 1.
-    float insets[2] = {0.0f, 0.0f};
+    FloatInsets insets;
     // A containing-block inset may be non-zero without a float occupying it.
     bool hasFloat[2] = {false, false};
 
     // Whether the segment can fit the box in the horizontal axis.
     bool FitsFloatWidth(SizeF floatedBox, FloatDirection direction,
-                        float bfcWidth, const float cbInsets[2]) const {
+                        float bfcWidth, FloatInsets cbInsets) const {
         return FloatFitsHorizontally(floatedBox.w, direction, bfcWidth, insets,
                                      cbInsets);
     }
@@ -99,23 +98,18 @@ struct Segment {
 struct FloatFitter {
     float bfcWidth = 0.0f;
     double slotHeight = 0.0;
-    float floatInsets[2] = {0.0f, 0.0f};
-    float cbInsets[2] = {0.0f, 0.0f};
+    FloatInsets floatInsets;
+    FloatInsets cbInsets;
 
-    FloatFitter(float bfcWidth_, float slotHeight_, const float in[2])
-        : bfcWidth(bfcWidth_), slotHeight((double)slotHeight_) {
-        cbInsets[0] = in[0];
-        cbInsets[1] = in[1];
-    }
+    FloatFitter(float bfcWidth_, float slotHeight_, FloatInsets in)
+        : bfcWidth(bfcWidth_), slotHeight((double)slotHeight_), cbInsets(in) {}
 
     // Union another segment's insets, which is a max on each side.
-    void UnionInsets(const float other[2]) {
-        floatInsets[0] = F32Max(floatInsets[0], other[0]);
-        floatInsets[1] = F32Max(floatInsets[1], other[1]);
+    void UnionInsets(FloatInsets other) {
+        floatInsets = floatInsets.Max(other);
     }
     float PlacedInset(FloatDirection direction) const {
-        int lead = (int)direction;
-        return F32Max(floatInsets[lead], cbInsets[lead]);
+        return F32Max(floatInsets[direction], cbInsets[direction]);
     }
     bool FitsHorizontally(float width, FloatDirection direction) const {
         return FloatFitsHorizontally(width, direction, bfcWidth, floatInsets,
@@ -164,8 +158,7 @@ struct FloatContext {
     // segment boundaries.
     void SubdivideSegment(int idx, float divideAtY) {
         Segment newSegment;
-        newSegment.insets[0] = segments[idx].insets[0];
-        newSegment.insets[1] = segments[idx].insets[1];
+        newSegment.insets = segments[idx].insets;
         newSegment.hasFloat[0] = segments[idx].hasFloat[0];
         newSegment.hasFloat[1] = segments[idx].hasFloat[1];
         newSegment.yStart = divideAtY;
@@ -182,12 +175,12 @@ struct FloatContext {
     }
 
     PlacedFloatedBox PlaceFloatedBoxInner(SizeF floatedBox, float minY,
-                                          const float containingBlockInsets[2],
+                                          FloatInsets containingBlockInsets,
                                           FloatDirection direction,
                                           Clear clear);
 
     PointF PlaceFloatedBox(SizeF floatedBox, float minY,
-                           const float containingBlockInsets[2],
+                           FloatInsets containingBlockInsets,
                            FloatDirection direction, Clear clear) {
         hasFloats = true;
         PlacedFloatedBox placed = PlaceFloatedBoxInner(
@@ -266,16 +259,15 @@ struct FloatContext {
     }
 
     ContentSlot FindContentSlot(float minY, float height,
-                                const float containingBlockInsets[2],
-                                Clear clear, int after) const;
+                                FloatInsets containingBlockInsets, Clear clear,
+                                int after) const;
     BfcSlot FindBfcSlot(float minY, float minHeight,
-                        const float containingBlockInsets[2],
-                        const float margins[2], Direction direction,
-                        Clear clear, int after) const;
+                        FloatInsets containingBlockInsets, FloatInsets margins,
+                        Direction direction, Clear clear, int after) const;
 };
 
 PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
-    SizeF floatedBox, float minY, const float containingBlockInsets[2],
+    SizeF floatedBox, float minY, FloatInsets containingBlockInsets,
     FloatDirection direction, Clear clear) {
     int slot = (int)direction;
 
@@ -324,7 +316,7 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
     bool haveEnd = false;
     int foundStart = 0;
     int foundEnd = 0;
-    float placedInset = containingBlockInsets[slot];
+    float placedInset = containingBlockInsets[direction];
 
     // Find a position with room for the float.
     while (true) {
@@ -333,7 +325,7 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
         if (startIdx >= len(segments)) {
             haveStart = false;
             haveEnd = false;
-            placedInset = containingBlockInsets[slot];
+            placedInset = containingBlockInsets[direction];
             break;
         }
 
@@ -421,9 +413,8 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
         Segment seg;
         seg.yStart = newStartY;
         seg.yEnd = newStartY + floatedBox.h;
-        seg.insets[0] = containingBlockInsets[0];
-        seg.insets[1] = containingBlockInsets[1];
-        seg.insets[slot] += floatedBox.w;
+        seg.insets = containingBlockInsets;
+        seg.insets[direction] += floatedBox.w;
         seg.hasFloat[slot] = true;
         VecAppend(segments, seg);
 
@@ -431,7 +422,7 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
         UpdateLastPlacedFloat(direction, {si, si + 1});
 
         out.y = newStartY;
-        out.xInset = containingBlockInsets[slot];
+        out.xInset = containingBlockInsets[direction];
         return out;
     }
 
@@ -454,8 +445,7 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
             Segment tail;
             tail.yStart = lastYEnd;
             tail.yEnd = endY;
-            tail.insets[0] = containingBlockInsets[0];
-            tail.insets[1] = containingBlockInsets[1];
+            tail.insets = containingBlockInsets;
             VecAppend(segments, tail);
         }
         ei = len(segments) - 1;
@@ -472,7 +462,7 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
 
     float placedInsetPlusWidth = placedInset + floatedBox.w;
     for (int i = si; i <= ei && i < len(segments); i++) {
-        segments[i].insets[slot] = placedInsetPlusWidth;
+        segments[i].insets[direction] = placedInsetPlusWidth;
         segments[i].hasFloat[slot] = true;
     }
 
@@ -481,14 +471,14 @@ PlacedFloatedBox FloatContext::PlaceFloatedBoxInner(
 }
 
 ContentSlot FloatContext::FindContentSlot(float minY, float height,
-                                          const float containingBlockInsets[2],
+                                          FloatInsets containingBlockInsets,
                                           Clear clear, int after) const {
     ContentSlot fallback;
     fallback.segmentId = -1;
-    fallback.x = containingBlockInsets[0];
+    fallback.x = containingBlockInsets.left;
     fallback.y = minY;
-    fallback.width =
-        availableWidth - containingBlockInsets[0] - containingBlockInsets[1];
+    fallback.width = availableWidth - containingBlockInsets.left -
+                     containingBlockInsets.right;
     fallback.height = INFINITY;
 
     if (!HasActiveFloats(minY)) {
@@ -503,17 +493,19 @@ ContentSlot FloatContext::FindContentSlot(float minY, float height,
     const Segment& segment = segments[startIdx];
     float y = F32Max(segment.yStart, minY);
     float endY = y + height;
-    float insetLeft = F32Max(segment.insets[0], containingBlockInsets[0]);
-    float insetRight = F32Max(segment.insets[1], containingBlockInsets[1]);
+    float insetLeft = F32Max(segment.insets.left, containingBlockInsets.left);
+    float insetRight =
+        F32Max(segment.insets.right, containingBlockInsets.right);
     // Include every float beside the content. The slot lasts until another
     // segment moves either edge inward.
     float slotHeight = INFINITY;
     for (int i = startIdx + 1; i < len(segments); i++) {
         const Segment& next = segments[i];
         if (next.yStart < endY) {
-            insetLeft = F32Max(insetLeft, next.insets[0]);
-            insetRight = F32Max(insetRight, next.insets[1]);
-        } else if (next.insets[0] > insetLeft || next.insets[1] > insetRight) {
+            insetLeft = F32Max(insetLeft, next.insets.left);
+            insetRight = F32Max(insetRight, next.insets.right);
+        } else if (next.insets.left > insetLeft ||
+                   next.insets.right > insetRight) {
             slotHeight = next.yStart - y;
             break;
         }
@@ -528,14 +520,13 @@ ContentSlot FloatContext::FindContentSlot(float minY, float height,
 }
 
 BfcSlot FloatContext::FindBfcSlot(float minY, float minHeight,
-                                  const float containingBlockInsets[2],
-                                  const float margins[2], Direction direction,
+                                  FloatInsets containingBlockInsets,
+                                  FloatInsets margins, Direction direction,
                                   Clear clear, int after) const {
-    float marginInsets[2] = {containingBlockInsets[0] + margins[0],
-                             containingBlockInsets[1] + margins[1]};
-    float noFloatWidth = availableWidth - marginInsets[0] - marginInsets[1];
+    FloatInsets marginInsets = containingBlockInsets + margins;
+    float noFloatWidth = availableWidth - marginInsets.Sum();
     BfcSlot fallback;
-    fallback.x = marginInsets[0];
+    fallback.x = marginInsets.left;
     fallback.y = minY;
     fallback.borderWidth = noFloatWidth;
     fallback.stretchWidth = noFloatWidth;
@@ -553,22 +544,22 @@ BfcSlot FloatContext::FindBfcSlot(float minY, float minHeight,
     float y = F32Max(segment.yStart, minY);
     // A negative margin can place the top of the box before a float. Use
     // the inset of every segment the box's minimum height reaches.
-    float insets[2] = {segment.insets[0], segment.insets[1]};
+    FloatInsets insets = segment.insets;
     bool hasFloat[2] = {segment.hasFloat[0], segment.hasFloat[1]};
     for (int i = startIdx + 1;
          i < len(segments) && segments[i].yStart < y + minHeight; i++) {
         const Segment& next = segments[i];
-        insets[0] = F32Max(insets[0], next.insets[0]);
-        insets[1] = F32Max(insets[1], next.insets[1]);
+        insets = insets.Max(next.insets);
         hasFloat[0] = hasFloat[0] || next.hasFloat[0];
         hasFloat[1] = hasFloat[1] || next.hasFloat[1];
     }
-    int lead = direction == Direction::Ltr ? 0 : 1;
-    int trail = 1 - lead;
-    bool hasLeadFloat = hasFloat[lead];
-    bool hasTrailFloat = hasFloat[trail];
-    float fitInsets[2] = {};
-    float stretchInsets[2] = {};
+    FloatDirection lead = direction == Direction::Ltr ? FloatDirection::Left
+                                                      : FloatDirection::Right;
+    FloatDirection trail = OppositeFloatDirection(lead);
+    bool hasLeadFloat = hasFloat[(int)lead];
+    bool hasTrailFloat = hasFloat[(int)trail];
+    FloatInsets fitInsets;
+    FloatInsets stretchInsets;
     fitInsets[lead] = hasLeadFloat ? F32Max(insets[lead], marginInsets[lead])
                                    : marginInsets[lead];
     stretchInsets[lead] = fitInsets[lead];
@@ -582,10 +573,10 @@ BfcSlot FloatContext::FindBfcSlot(float minY, float minHeight,
 
     BfcSlot slot;
     slot.segmentId = startIdx;
-    slot.x = fitInsets[0];
+    slot.x = fitInsets.left;
     slot.y = y;
-    slot.borderWidth = availableWidth - fitInsets[0] - fitInsets[1];
-    slot.stretchWidth = availableWidth - stretchInsets[0] - stretchInsets[1];
+    slot.borderWidth = availableWidth - fitInsets.Sum();
+    slot.stretchWidth = availableWidth - stretchInsets.Sum();
     return slot;
 }
 
@@ -643,9 +634,9 @@ struct BlockContext {
     float yOffset = 0.0f;
     // The x insets of the border box in from each side, relative to the BFC
     // root.
-    float insets[2] = {0.0f, 0.0f};
+    FloatInsets insets;
     // The x insets of the content box.
-    float contentBoxInsets[2] = {0.0f, 0.0f};
+    FloatInsets contentBoxInsets;
     // The height that floats take up in this element. Negative infinity when
     // the subtree contains no floats, so a child with none does not lift a
     // negative contribution back to zero.
@@ -656,15 +647,12 @@ struct BlockContext {
     bool hasTopAdjoiningFloats = false;
 
     // A sub-context for a child block node.
-    BlockContext SubContext(float additionalYOffset,
-                            const float childInsets[2]) {
+    BlockContext SubContext(float additionalYOffset, FloatInsets childInsets) {
         BlockContext out;
         out.bfc = bfc;
         out.yOffset = yOffset + additionalYOffset;
-        out.insets[0] = insets[0] + childInsets[0];
-        out.insets[1] = insets[1] + childInsets[1];
-        out.contentBoxInsets[0] = out.insets[0];
-        out.contentBoxInsets[1] = out.insets[1];
+        out.insets = insets + childInsets;
+        out.contentBoxInsets = out.insets;
         out.isRoot = false;
         out.adjoiningFloats[0] = adjoiningFloats[0];
         out.adjoiningFloats[1] = adjoiningFloats[1];
@@ -680,9 +668,8 @@ struct BlockContext {
     }
     // The x-axis content-box insets: the difference between the border box
     // and the content box (padding + border + scrollbar gutter).
-    void ApplyContentBoxInset(const float contentBoxXInsets[2]) {
-        contentBoxInsets[0] = insets[0] + contentBoxXInsets[0];
-        contentBoxInsets[1] = insets[1] + contentBoxXInsets[1];
+    void ApplyContentBoxInset(FloatInsets contentBoxXInsets) {
+        contentBoxInsets = insets + contentBoxXInsets;
     }
     bool HasFloats() const { return bfc->floatContext.hasFloats; }
     bool HasActiveFloats(float minY) const {
@@ -697,7 +684,7 @@ struct BlockContext {
         PointF pos = bfc->floatContext.PlaceFloatedBox(
             floatedBox, minY + yOffset, contentBoxInsets, direction, clear);
         pos.y -= yOffset;
-        pos.x -= insets[0];
+        pos.x -= insets.left;
         floatContentContribution =
             F32Max(floatContentContribution, pos.y + floatedBox.h);
         return pos;
@@ -707,16 +694,16 @@ struct BlockContext {
         ContentSlot slot = bfc->floatContext.FindContentSlot(
             minY + yOffset, height, contentBoxInsets, clear, after);
         slot.y -= yOffset;
-        slot.x -= insets[0];
+        slot.x -= insets.left;
         return slot;
     }
-    BfcSlot FindBfcSlot(float minY, float minHeight, const float margins[2],
+    BfcSlot FindBfcSlot(float minY, float minHeight, FloatInsets margins,
                         Direction direction, Clear clear, int after) const {
         BfcSlot slot = bfc->floatContext.FindBfcSlot(minY + yOffset, minHeight,
                                                      contentBoxInsets, margins,
                                                      direction, clear, after);
         slot.y -= yOffset;
-        slot.x -= insets[0];
+        slot.x -= insets.left;
         return slot;
     }
     Optf ClearedThreshold(Clear clear) const {
@@ -1073,8 +1060,8 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
     // TODO(taffy): handle nested blocks with different widths.
     if (blockCtx->IsBfcRoot()) {
         blockCtx->SetWidth(containerOuterWidth);
-        float xInsets[2] = {resolvedContentBoxInset.left,
-                            resolvedContentBoxInset.right};
+        FloatInsets xInsets = {resolvedContentBoxInset.left,
+                               resolvedContentBoxInset.right};
         blockCtx->ApplyContentBoxInset(xInsets);
     }
 
@@ -1213,8 +1200,8 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
             }
             float minY = committedYOffset + yMarginOffset;
             if (hasActiveFloats || blockCtx->HasActiveFloats(minY)) {
-                float xMargins[2] = {itemNonAutoMargin.left, itemNonAutoMargin
-                                                                 .right};
+                FloatInsets xMargins = {itemNonAutoMargin.left,
+                                        itemNonAutoMargin.right};
                 float minAutoWidth = -itemNonAutoXMarginSum;
                 Optf styledHeight =
                     MaybeClamp(item.size.h, item.minSize.h, item.maxSize.h);
@@ -1304,7 +1291,7 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
             // TODO(taffy): account for auto margins.
             float insetLeft = itemNonAutoMargin.left + contentBoxInset.left;
             float insetRight = containerOuterWidth - width - insetLeft;
-            float insets[2] = {insetLeft, insetRight};
+            FloatInsets insets = {insetLeft, insetRight};
 
             // The child's position is estimated from its top margin collapsed
             // with the preceding margins. Its own collapsed-through margins
@@ -1620,7 +1607,7 @@ LayoutOutput ComputeInner(TaffyTree* tree, NodeId nodeId,
     SizeF paddingBorderSize = paddingBorder.SumAxes();
     RectF contentBoxInset = paddingBorder + scrollbarGutter;
 
-    float xInsets[2] = {contentBoxInset.left, contentBoxInset.right};
+    FloatInsets xInsets = {contentBoxInset.left, contentBoxInset.right};
     blockCtx->ApplyContentBoxInset(xInsets);
 
     NodeStyledSizes styled = ResolveNodeStyledSizes(style, parentSize, calc,

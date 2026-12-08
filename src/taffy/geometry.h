@@ -31,6 +31,23 @@ using base::SizeF;
 using base::Str;
 using base::Vec;
 
+enum class FloatDirection : uint8_t;
+
+// Insets from the physical edges of the block formatting context.
+struct FloatInsets {
+    float left = 0.0f;
+    float right = 0.0f;
+
+    constexpr float Sum() const { return left + right; }
+    FloatInsets Max(FloatInsets other) const;
+    constexpr float& operator[](FloatDirection direction);
+    constexpr float operator[](FloatDirection direction) const;
+};
+
+inline constexpr FloatInsets operator+(FloatInsets a, FloatInsets b) {
+    return {a.left + b.left, a.right + b.right};
+}
+
 // ─── Option<f32> ─────────────────────────────────────────────────────────
 
 // Rust's `Option<f32>`, as a bare `float`.
@@ -140,6 +157,10 @@ inline float F32Min(float a, float b) {
 
 // Rust spells this `(value + 0.5).floor()` — round half up, not half away
 // from zero.
+inline FloatInsets FloatInsets::Max(FloatInsets other) const {
+    return {F32Max(left, other.left), F32Max(right, other.right)};
+}
+
 inline float F32Round(float v) {
     return floorf(v + 0.5f);
 }

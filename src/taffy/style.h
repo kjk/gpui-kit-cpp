@@ -776,6 +776,19 @@ enum class FloatDirection : uint8_t {
     Right = 1
 };
 
+constexpr FloatDirection OppositeFloatDirection(FloatDirection direction) {
+    return direction == FloatDirection::Left ? FloatDirection::Right
+                                             : FloatDirection::Left;
+}
+
+constexpr float& FloatInsets::operator[](FloatDirection direction) {
+    return direction == FloatDirection::Left ? left : right;
+}
+
+constexpr float FloatInsets::operator[](FloatDirection direction) const {
+    return direction == FloatDirection::Left ? left : right;
+}
+
 constexpr bool IsFloated(Float f) {
     return f == Float::Left || f == Float::Right;
 }
