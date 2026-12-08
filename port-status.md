@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f8924fcfe339e2e993cc226d44ce3fa1e06964fb` (2026-12-04,
-highlighter: Bump tree-sitter to 0.27 and build it for WebAssembly (#4006)).
-The Rust highlighter updates tree-sitter to 0.27.2 and enables it for browser builds. The C++ highlighter uses its built-in scanner on native and browser targets.
+Processed through `b5be1c9ff046c61b02c848c5466476f189a24d42` (2026-12-04,
+input: Expose line_number_width (#4243)).
+InputLineNumberWidth exposes the retained gutter reservation for overlays. It includes the text gap and any enabled folding or decoration lanes, and returns zero before layout.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

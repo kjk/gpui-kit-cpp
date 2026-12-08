@@ -14031,11 +14031,15 @@ static void EmptyEditorShowsItsFirstLine() {
 
 // element.rs editor_line_number_gutter_resizes_with_document_lines.
 static void EditorLineNumberGutterResizesWithDocumentLines() {
+    InputState unlaid;
+    utassertnear(InputLineNumberWidth(&unlaid), 0.f);
     Arena* a = ArenaNew();
     DecorationEditor d =
         DecorationEditorOpen(RepeatedText(a, "x\n", 8).s, false);
     TestDraw(d.win);
     float narrow = d.editor->gutterBox.w;
+    // The paint box ends before the gap between line numbers and text.
+    utassertnear(InputLineNumberWidth(d.editor), narrow + d.editor->gutterGap);
 
     InputSetValue(d.editor, RepeatedText(a, "x\n", 99));
     AppInvalidate(d.win);
@@ -14050,6 +14054,7 @@ static void EditorLineNumberGutterResizesWithDocumentLines() {
     float wide = d.editor->gutterBox.w;
     // "more line-number digits must widen the gutter"
     utassert(wide > narrow);
+    utassertnear(InputLineNumberWidth(d.editor), wide + d.editor->gutterGap);
     TestAppFree(d.app);
     ArenaDelete(a);
 }

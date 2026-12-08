@@ -7165,6 +7165,13 @@ int InputDisplayedLineNumber(int number) {
     return number > kMaxDisplayedLineNumber ? kMaxDisplayedLineNumber : number;
 }
 
+float InputLineNumberWidth(const InputState* s) {
+    if (!s || s->lastBounds.w <= 0 || InputIsSingleLine(s)) {
+        return 0;
+    }
+    return s->gutterLaneW + s->gutterGap;
+}
+
 static double InputClampVerticalScrollOffsetF64(double scroll,
                                                 double scrollHeight,
                                                 float viewportH) {

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f8924fcfe339e2e993cc226d44ce3fa1e06964fb",
+  sha: "b5be1c9ff046c61b02c848c5466476f189a24d42",
   date: "2026-12-04",
-  subject: "highlighter: Bump tree-sitter to 0.27 and build it for WebAssembly (#4006)",
+  subject: "input: Expose line_number_width (#4243)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

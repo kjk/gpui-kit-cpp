@@ -6303,6 +6303,9 @@ float InputClampVerticalScrollOffset(float scroll, float scrollHeight,
 // past nine digits shows as 999,999,999 rather than widening the gutter.
 int InputLineNumberLen(int totalLines);
 int InputDisplayedLineNumber(int number);
+// Width the last layout reserved for the gutter, including its text gap and
+// any enabled folding or decoration lanes. Zero before layout.
+float InputLineNumberWidth(const InputState* s);
 // Input offsets use positive-right/down DIPs. Read the current offset, or
 // request one to be clamped and applied by the next layout.
 Point InputScrollOffset(const InputState* s);
