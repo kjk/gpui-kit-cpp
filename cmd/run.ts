@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a77c66b8df32c63423ecd3bb80ff96257b6f23bd",
+  sha: "0902a643816b0199ac1f78c14fd329c189573694",
   date: "2026-12-04",
-  subject: "theme: Keep a theme's selection.background alpha instead of capping it at 0.3 (#4298)",
+  subject: "editor: Expose display row and offset mapping on DisplayMap (#4268)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

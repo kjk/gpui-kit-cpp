@@ -13879,6 +13879,9 @@ static void EditorSpacersProjectAboveAndBelowTheText() {
     utassert(buffer.line == 1 && buffer.col == 2);
     DisplayPoint display = InputBufferToDisplayPoint(map, buffer);
     utassert(display.row == 5 && display.col == 2);
+    utassert(InputOffsetToDisplayRow(map, 8) == 5);
+    utassert(InputDisplayRowColumnToOffset(map, 4, 2) == 8);
+    utassert(InputDisplayRowColumnToOffset(map, 4, 100) == 12);
     Bounds moved = {};
     utassert(InputRangeToBounds(s, d.win, {6, 7}, &moved));
     utassertnear(moved.y - second.y, s->lastLineH * 4);
@@ -14055,6 +14058,28 @@ static void EditorLineNumberGutterResizesWithDocumentLines() {
     // "more line-number digits must widen the gutter"
     utassert(wide > narrow);
     utassertnear(InputLineNumberWidth(d.editor), wide + d.editor->gutterGap);
+    TestAppFree(d.app);
+    ArenaDelete(a);
+}
+
+// display_map.rs: the public offset mapping sees both sides of a wrap and
+// clamps the inverse conversion to the row's final source byte.
+static void DisplayRowOffsetsRespectWrapAffinity() {
+    Arena* a = ArenaNew();
+    Str text = RepeatedText(a, "abcdef ", 80);
+    DecorationEditor d = DecorationEditorOpen(text.s, true);
+    TestDraw(d.win);
+    InputDisplayMapRef map = InputDisplayMap(d.editor);
+    const int* starts = nullptr;
+    int rows = InputWrapRows(d.editor, 0, &starts, nullptr);
+    utassert(rows > 2);
+    if (rows > 2) {
+        int boundary = starts[1];
+        utassert(InputOffsetToDisplayRow(map, boundary) == 1);
+        utassert(InputOffsetToDisplayRow(map, boundary, true) == 0);
+        utassert(InputDisplayRowColumnToOffset(map, 1, 0) == boundary);
+        utassert(InputDisplayRowColumnToOffset(map, 0, len(text)) == boundary);
+    }
     TestAppFree(d.app);
     ArenaDelete(a);
 }
@@ -15155,6 +15180,7 @@ static void RunElementWindowTests() {
     HorizontalScrollExtentCoversTheWidestLaidOutLine();
     EmptyEditorShowsItsFirstLine();
     EditorLineNumberGutterResizesWithDocumentLines();
+    DisplayRowOffsetsRespectWrapAffinity();
     AFoldedLineShowsItsPlaceholderRightAfterTheTextAndUnfoldsOnClick();
     GeometricDecorationsClipScrolledViewportAndCullOffscreenRanges();
     GeometricDecorationsUseShapedWrapBoundariesAndNewlineCells();

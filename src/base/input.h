@@ -337,6 +337,13 @@ DisplayPoint InputBufferToDisplayPoint(InputDisplayMapRef map,
                                        BufferPoint point);
 BufferPoint InputDisplayToBufferPoint(InputDisplayMapRef map,
                                       DisplayPoint point);
+// Byte offset to its display row. At a wrap boundary, line-end affinity
+// picks the preceding row. Hidden text resolves to the nearest visible row.
+int InputOffsetToDisplayRow(InputDisplayMapRef map, int offset,
+                            bool lineEndAffinity = false);
+// Byte column to a source offset, clamped to the end of the display row.
+// A spacer uses the adjacent text row of the line it belongs to.
+int InputDisplayRowColumnToOffset(InputDisplayMapRef map, int row, int column);
 // InputState::prewrap, on every text mode. `width` is the text area: the
 // field's width less its padding, and less the line-number gutter when an
 // editor shows line numbers. Before the first layout this wraps a little

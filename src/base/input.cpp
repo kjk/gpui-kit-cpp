@@ -2358,8 +2358,8 @@ static int WrapRowOfOffset(const int* starts, int nRows, int local,
     return k;
 }
 
-DisplayPoint InputBufferToDisplayPoint(InputDisplayMapRef map,
-                                       BufferPoint point) {
+static DisplayPoint InputBufferToDisplayPointWithAffinity(
+    InputDisplayMapRef map, BufferPoint point, bool lineEndAffinity) {
     int lines = InputPreparedBufferLines(map.state);
     if (lines <= 0) return {};
     int line = ClampI(point.line, 0, lines - 1);
@@ -2372,8 +2372,13 @@ DisplayPoint InputBufferToDisplayPoint(InputDisplayMapRef map,
     Str source = InputSliceLine(map.state, line);
     int col =
         RopeClipOffset(source, ClampI(point.col, 0, len(source)), Bias::Left);
-    int row = WrapRowOfOffset(starts, count, col, false);
+    int row = WrapRowOfOffset(starts, count, col, lineEndAffinity);
     return {display.start + row, col - starts[row]};
+}
+
+DisplayPoint InputBufferToDisplayPoint(InputDisplayMapRef map,
+                                       BufferPoint point) {
+    return InputBufferToDisplayPointWithAffinity(map, point, false);
 }
 
 BufferPoint InputDisplayToBufferPoint(InputDisplayMapRef map,
@@ -2388,6 +2393,25 @@ BufferPoint InputDisplayToBufferPoint(InputDisplayMapRef map,
     int last = row + 1 < count ? starts[row + 1] : len(source);
     int col = starts[row] + ClampI(point.col, 0, last - starts[row]);
     return {line, RopeClipOffset(source, col, Bias::Left)};
+}
+
+int InputOffsetToDisplayRow(InputDisplayMapRef map, int offset,
+                            bool lineEndAffinity) {
+    if (!map.state) return 0;
+    RopePoint point = InputOffsetToPoint(map.state, offset);
+    return InputBufferToDisplayPointWithAffinity(map, {point.row, point.column},
+                                                 lineEndAffinity)
+        .row;
+}
+
+int InputDisplayRowColumnToOffset(InputDisplayMapRef map, int row, int column) {
+    int rows = InputDisplayRowCount(map);
+    if (rows == 0) return 0;
+    if (row < 0 || row >= rows) {
+        row = InputBufferLineDisplayRow(map, 0);
+    }
+    BufferPoint point = InputDisplayToBufferPoint(map, {row, column});
+    return InputLineStartOffset(map.state, point.line) + point.col;
 }
 
 // layout_cursors, for the cursors other than the active one: the part of each

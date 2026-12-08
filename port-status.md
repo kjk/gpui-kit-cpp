@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a77c66b8df32c63423ecd3bb80ff96257b6f23bd` (2026-12-04,
-theme: Keep a theme's selection.background alpha instead of capping it at 0.3 (#4298)).
-Preserve explicit solid and gradient selection alpha. Missing selection colors derive from primary with a 30 percent cap, and the built-in palettes explicitly retain their former values.
+Processed through `0902a643816b0199ac1f78c14fd329c189573694` (2026-12-04,
+editor: Expose display row and offset mapping on DisplayMap (#4268)).
+Added byte-offset and visual-row conversions to the editor display map, preserving wrap affinity and folded or spacer geometry.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
