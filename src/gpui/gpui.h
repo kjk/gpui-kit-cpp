@@ -1566,6 +1566,12 @@ struct TextSpan {
     // weight or slant. Set color alpha to zero for a font-only decoration.
     FontWeight fontWeight = {};
     HighlightFontStyle fontStyle = {};
+    // Optional editor decoration properties. An unset underline colour
+    // inherits the run's foreground.
+    Rgba underlineColor = {0, 0, 0, 0};
+    float underlineThickness = 1.f;
+    float strikeThickness = 0.f;
+    float fadeOut = 0.f;
 };
 
 // HighlightStyle::fade_out over the bytes [lo, hi) of a run: they paint that

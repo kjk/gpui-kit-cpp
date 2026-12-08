@@ -969,10 +969,7 @@ void InputSetDecorations(InputState* s, const TextDecoration* items, int n,
     for (int i = 0; same && i < len(next); i++) {
         const TextSpan& a = old[i].style;
         const TextSpan& b = next[i].style;
-        same = a.lo == b.lo && a.hi == b.hi && RgbaEq(a.color, b.color) &&
-               RgbaEq(a.bg, b.bg) && a.underline == b.underline &&
-               a.wavy == b.wavy && a.fontWeight == b.fontWeight &&
-               a.fontStyle == b.fontStyle;
+        same = a.lo == b.lo && a.hi == b.hi && InputSpanStyleEqual(a, b);
     }
     if (!same) {
         old = std::move(next);

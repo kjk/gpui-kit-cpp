@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ec4ad80686cddc12289a615259beff4260cf2da8",
+  sha: "0af3f1071379f3f4ac7bb988e0b08efece11b287",
   date: "2026-11-30",
-  subject: "number_input: disable step buttons at the min/max bounds (#4237)",
+  subject: "editor: Render unnecessary and deprecated diagnostic tags (#4239)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

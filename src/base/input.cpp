@@ -3299,12 +3299,7 @@ int InputComposeSpans(TextSpan* spans, int n, const TextSpan* decs, int nDecs,
             if (lo >= hi || m == cap) return;
             if (m > 0) {
                 TextSpan& previous = tmp[m - 1];
-                if (previous.hi == lo && RgbaEq(previous.color, span.color) &&
-                    RgbaEq(previous.bg, span.bg) &&
-                    previous.underline == span.underline &&
-                    previous.wavy == span.wavy &&
-                    previous.fontWeight == span.fontWeight &&
-                    previous.fontStyle == span.fontStyle) {
+                if (previous.hi == lo && InputSpanStyleEqual(previous, span)) {
                     previous.hi = hi;
                     return;
                 }
@@ -3335,6 +3330,19 @@ int InputComposeSpans(TextSpan* spans, int n, const TextSpan* decs, int nDecs,
             if (dec.underline) {
                 combined.underline = true;
                 combined.wavy = dec.wavy;
+                combined.underlineColor = dec.underlineColor;
+                combined.underlineThickness = dec.underlineThickness;
+            }
+            if (dec.strikeThickness > 0) {
+                combined.strikeThickness = dec.strikeThickness;
+            }
+            if (dec.fadeOut > 0) {
+                // GPUI HighlightStyle::highlight grows an existing fade by
+                // the incoming factor. A single fade is used as supplied.
+                combined.fadeOut =
+                    sp.fadeOut > 0
+                        ? ClampF(sp.fadeOut * (1.f + dec.fadeOut), 0.f, 1.f)
+                        : dec.fadeOut;
             }
             if (dec.fontWeight != FontWeight{})
                 combined.fontWeight = dec.fontWeight;
@@ -3352,12 +3360,16 @@ int InputComposeSpans(TextSpan* spans, int n, const TextSpan* decs, int nDecs,
 }
 
 static void ApplyInputRowSpans(El* el, const TextSpan* spans, int count) {
-    bool changesFont = false;
+    bool needsHighlights = false;
     for (int i = 0; i < count; i++) {
-        changesFont |= spans[i].fontWeight != FontWeight{} ||
-                       spans[i].fontStyle != HighlightFontStyle::Inherit;
+        const TextSpan& span = spans[i];
+        needsHighlights |= span.fontWeight != FontWeight{} ||
+                           span.fontStyle != HighlightFontStyle::Inherit ||
+                           span.fadeOut > 0 || span.strikeThickness > 0 ||
+                           (span.underline && (span.underlineColor.a != 0 ||
+                                               span.underlineThickness != 1.f));
     }
-    if (!changesFont) {
+    if (!needsHighlights) {
         el->Spans(spans, count);
         return;
     }
@@ -3375,7 +3387,16 @@ static void ApplyInputRowSpans(El* el, const TextSpan* spans, int count) {
         style.hasColor = span.color.a != 0;
         style.color = span.color;
         style.background = span.bg;
-        style.underline.thickness = span.underline ? 1.f : 0.f;
+        if (span.fadeOut > 0) {
+            Rgba color = style.hasColor ? style.color : el->style.color;
+            style.color = TextFadeColor(color, span.fadeOut);
+            style.hasColor = true;
+        }
+        style.underline
+            .thickness = span.underline ? span.underlineThickness : 0.f;
+        style.underline.hasColor = span.underlineColor.a != 0;
+        style.underline.color = span.underlineColor;
+        style.strike.thickness = span.strikeThickness;
         style.wavy = span.wavy;
         highlights[i] = {span.lo, span.hi, style};
     }
@@ -3384,13 +3405,19 @@ static void ApplyInputRowSpans(El* el, const TextSpan* spans, int count) {
 
 static void ApplyInputDocumentSpans(El* el, const TextSpan* spans, int count,
                                     int start, int end, const TabShown& shown,
-                                    int* first) {
+                                    int* first,
+                                    const TextSpan* overlay = nullptr,
+                                    int nOverlay = 0) {
     while (*first < count && spans[*first].hi <= start) ++*first;
     int last = *first;
     while (last < count && spans[last].lo < end) ++last;
-    if (last == *first) return;
-    auto* clipped =
-        (TextSpan*)Alloc(el->arena, (last - *first) * (int)sizeof(TextSpan));
+    if (last == *first && nOverlay == 0) return;
+    int cap = last - *first;
+    if (nOverlay > 0) {
+        if (cap > INT_MAX / (2 * (int)sizeof(TextSpan)) - nOverlay) return;
+        cap = 2 * (cap + nOverlay);
+    }
+    auto* clipped = (TextSpan*)Alloc(el->arena, cap * (int)sizeof(TextSpan));
     if (!clipped) return;
     int n = 0;
     for (int i = *first; i < last; i++) {
@@ -3402,6 +3429,12 @@ static void ApplyInputDocumentSpans(El* el, const TextSpan* spans, int count,
         clipped[n].lo = MapTab(shown, lo);
         clipped[n].hi = MapTab(shown, hi);
         n++;
+    }
+    if (nOverlay > 0) {
+        auto* tmp = (TextSpan*)Alloc(el->arena, cap * (int)sizeof(TextSpan));
+        if (tmp) {
+            n = InputComposeSpans(clipped, n, overlay, nOverlay, cap, tmp);
+        }
     }
     if (n > 0) ApplyInputRowSpans(el, clipped, n);
 }
@@ -4252,13 +4285,63 @@ El* Textarea::New(Ctx* cx, InputState* state) {
     return New(cx, state, InputEditorStyle{});
 }
 
-// The part of the document range [rangeStart, rangeEnd) on a line that
-// starts at `lineStart`, as offsets into the line. False when none of it is.
-static bool ClipToLine(int rangeStart, int rangeEnd, int lineStart, int lineLen,
-                       int* lo, int* hi) {
-    *lo = std::max(rangeStart - lineStart, 0);
-    *hi = std::min(rangeEnd - lineStart, lineLen);
-    return *hi > *lo;
+// diagnostic_highlights. Normalize the diagnostic layer before applying it
+// over syntax and application runs, so overlapping tags fade each byte once.
+static const TextSpan* InputDiagnosticSpans(
+    Arena* a, const Vec<Diagnostic>& diagnostics, int start, Str line,
+    const TabShown& shown, DiagnosticColors colors, int* count) {
+    constexpr float kUnnecessaryFade = 0.5f;
+    ArenaVec<TextSpan> runs;
+    for (const Diagnostic& diagnostic : diagnostics) {
+        int lo = std::max(diagnostic.range.start - start, 0);
+        int hi = std::min(diagnostic.range.end - start, len(line));
+        if (hi <= lo) continue;
+
+        bool unnecessary = false;
+        bool deprecated = false;
+        for (int i = 0; diagnostic.tags && i < diagnostic.nTags; i++) {
+            unnecessary |= diagnostic.tags[i] == DiagnosticTag::Unnecessary;
+            deprecated |= diagnostic.tags[i] == DiagnosticTag::Deprecated;
+        }
+        bool taggedHint = diagnostic.severity == DiagnosticSeverity::Hint &&
+                          (unnecessary || deprecated);
+        Rgba ink = colors.info;
+        if (diagnostic.severity == DiagnosticSeverity::Error) {
+            ink = colors.error;
+        } else if (diagnostic.severity == DiagnosticSeverity::Warning) {
+            ink = colors.warning;
+        } else if (diagnostic.severity == DiagnosticSeverity::Hint) {
+            ink = colors.hint;
+        }
+
+        TextSpan run;
+        run.lo = MapTab(shown, RopeClipOffset(line, lo, Bias::Left));
+        run.hi = MapTab(shown, RopeClipOffset(line, hi, Bias::Right));
+        run.color = {0, 0, 0, 0};
+        run.underline = !taggedHint && ink.a != 0;
+        run.wavy = run.underline;
+        if (run.underline) run.underlineColor = ink;
+        if (deprecated) run.strikeThickness = 1.f;
+        if (unnecessary) run.fadeOut = kUnnecessaryFade;
+        if (run.underline || deprecated || unnecessary) runs.Append(a, run);
+    }
+
+    *count = 0;
+    const TextSpan* spans = runs.Flatten(a);
+    if (!spans) return nullptr;
+    if (len(runs) <= 1) {
+        *count = len(runs);
+        return spans;
+    }
+    if (len(runs) > INT_MAX / (2 * (int)sizeof(TextSpan))) return nullptr;
+    int cap = len(runs) * 2;
+    auto* combined = (TextSpan*)Alloc(a, cap * (int)sizeof(TextSpan));
+    auto* tmp = (TextSpan*)Alloc(a, cap * (int)sizeof(TextSpan));
+    *count = InputComposeSpans(combined, 0, spans, len(runs), cap, tmp);
+    for (int i = 0; i < *count; i++) {
+        if (combined[i].fadeOut > 0) combined[i].fadeOut = kUnnecessaryFade;
+    }
+    return combined;
 }
 
 // The height the rows are virtualized against: what the field was laid out
@@ -5242,19 +5325,28 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             // row's catch-up loop above skips whatever this one left behind.
             // A chip owns the paint for its bytes. Surrounding text receives
             // the same document spans as any other text in the field.
-            if (nDocSpans > 0 && !state->masked &&
-                len(lineText) <= kMaxInputHighlightLineLen) {
+            if (!state->masked) {
+                int rowSpanCount =
+                    len(lineText) <= kMaxInputHighlightLineLen ? nDocSpans : 0;
                 if (tokenLine) {
                     for (const InputTokenPiece& piece : tokenPieces) {
-                        if (!piece.chip) {
+                        if (!piece.chip && rowSpanCount > 0) {
                             ApplyInputDocumentSpans(piece.el, docSpans,
-                                                    nDocSpans, piece.start,
+                                                    rowSpanCount, piece.start,
                                                     piece.end, {}, &spanAt);
                         }
                     }
                 } else {
-                    ApplyInputDocumentSpans(el, docSpans, nDocSpans, start,
-                                            start + len(line), shown, &spanAt);
+                    int nDiagnosticRuns = 0;
+                    const TextSpan* diagnostics = nullptr;
+                    if (len(state->diagnostics) > 0) {
+                        diagnostics = InputDiagnosticSpans(
+                            a, state->diagnostics, start, line, shown,
+                            style.diagnostics, &nDiagnosticRuns);
+                    }
+                    ApplyInputDocumentSpans(el, docSpans, rowSpanCount, start,
+                                            start + len(line), shown, &spanAt,
+                                            diagnostics, nDiagnosticRuns);
                 }
             }
             if (paintedRow && paintedRow->HasShapedPieces())
@@ -5274,60 +5366,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                                             style.diagnostics.error);
                 }
             }
-            // element.rs composes the diagnostic styles over the rest: a wavy
-            // underline in the severity's colour, which is a run of its own
-            // rather than a recolouring of the glyphs.
-            if (!tokenLine && len(state->diagnostics) > 0) {
-                int nDiag = 0;
-                for (int d = 0; d < len(state->diagnostics); d++) {
-                    const Diagnostic& dg = state->diagnostics[d];
-                    if (dg.range.end <= start ||
-                        dg.range.start >= start + len(line)) {
-                        continue;
-                    }
-                    nDiag++;
-                }
-                if (nDiag > 0) {
-                    auto* runs =
-                        (TextSpan*)Alloc(a, (int)sizeof(TextSpan) * nDiag);
-                    int n = 0;
-                    for (int d = 0; d < len(state->diagnostics) && runs; d++) {
-                        const Diagnostic& dg = state->diagnostics[d];
-                        int lo = 0;
-                        int hi = 0;
-                        if (!ClipToLine(dg.range.start, dg.range.end, start,
-                                        len(line), &lo, &hi)) {
-                            continue;
-                        }
-                        Rgba c = style.diagnostics.info;
-                        if (dg.severity == DiagnosticSeverity::Error) {
-                            c = style.diagnostics.error;
-                        } else if (dg.severity == DiagnosticSeverity::Warning) {
-                            c = style.diagnostics.warning;
-                        } else if (dg.severity == DiagnosticSeverity::Hint) {
-                            c = style.diagnostics.hint;
-                        }
-                        if (c.a == 0) {
-                            continue;
-                        }
-                        runs[n].lo = MapTab(shown, lo);
-                        runs[n].hi = MapTab(shown, hi);
-                        runs[n].color = c;
-                        runs[n].bg = Rgba{0, 0, 0, 0};
-                        runs[n].underline = true;
-                        runs[n].wavy = true;
-                        n++;
-                    }
-                    if (n > 0) {
-                        el->Underlines(runs, n);
-                    }
-                }
-            }
             // hover_definition_style: the symbol a secondary-hover found is
             // underlined in the link colour, one hairline and not a wavy one.
-            // Rust pushes it as another highlight style over the row; here it
-            // is one more underline run, which is the same list the
-            // diagnostics use.
+            // Rust pushes it as another highlight style over the row.
             if (!tokenLine && len(state->hoverDef.locations) > 0 &&
                 style.linkText.a != 0) {
                 Selection sym = state->hoverDef.symbolRange;

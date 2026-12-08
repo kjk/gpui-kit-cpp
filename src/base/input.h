@@ -125,6 +125,15 @@ El* InputRenderLineNumber(Ctx* cx, int number, Rgba color,
 // gpui_base::input::InputEditorStyle. The base draws the text, the selection
 // and the caret; what they look like is pushed in by the themed layer above
 // it, the way Rust calls state.set_editor_style(...) before rendering.
+inline bool InputSpanStyleEqual(const TextSpan& a, const TextSpan& b) {
+    return RgbaEq(a.color, b.color) && RgbaEq(a.bg, b.bg) &&
+           a.underline == b.underline && a.wavy == b.wavy &&
+           a.fontWeight == b.fontWeight && a.fontStyle == b.fontStyle &&
+           RgbaEq(a.underlineColor, b.underlineColor) &&
+           a.underlineThickness == b.underlineThickness &&
+           a.strikeThickness == b.strikeThickness && a.fadeOut == b.fadeOut;
+}
+
 struct InputEditorStyle {
     Rgba foreground = {0, 0, 0, 0};
     Rgba mutedForeground = {0, 0, 0, 0};

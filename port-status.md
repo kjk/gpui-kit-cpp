@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ec4ad80686cddc12289a615259beff4260cf2da8` (2026-11-30,
-number_input: disable step buttons at the min/max bounds (#4237)).
-NumberInput disables each step button at its directional bound and refreshes it when programmatic limits change. The shared parser consumes the complete trimmed decimal value and uses the existing C runtime converter. Windows release passed 587,500 checks, release Story built and NumberInput story text matched.
+Processed through `0af3f1071379f3f4ac7bb988e0b08efece11b287` (2026-11-30,
+editor: Render unnecessary and deprecated diagnostic tags (#4239)).
+The editor fades unnecessary text once across overlapping diagnostic ranges and strikes through deprecated text. Syntax styles and severity squiggles are retained where appropriate. Windows release passed 587,806 checks including 373 focused scene checks, and Story and the native editor built.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

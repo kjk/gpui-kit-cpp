@@ -3448,6 +3448,228 @@ static void HighlighterContractsAreDependencyFreeAndFunctional() {
     ArenaDelete(a);
 }
 
+struct DiagnosticTagsView {
+    static constexpr Rgba kSyntax = {0, 0, 255, 255};
+    static constexpr Rgba kForeground = {40, 50, 60, 255};
+    static constexpr DiagnosticColors kColors = {
+        {255, 0, 0, 255},
+        {255, 255, 0, 255},
+        {0, 80, 255, 255},
+        {0, 255, 0, 255},
+    };
+    InputState input;
+    El* line = nullptr;
+
+    static int Styles(void*, Selection range, const HighlightStyleResolver*,
+                      Arena* a, TextSpan** out) {
+        auto* span = ArenaNew<TextSpan>(a);
+        span->lo = range.start;
+        span->hi = range.end;
+        span->color = kSyntax;
+        span->fontWeight = FontWeight::Bold;
+        span->fontStyle = HighlightFontStyle::Italic;
+        *out = span;
+        return 1;
+    }
+
+    void SetText(Str text) {
+        input.kind = InputKind::Editor;
+        input.mode.kind = LayoutModeKind::CodeEditor;
+        // Inspect the single row the editor builds during render.
+        input.softWrap = false;
+        input.highlighter.styles = &Styles;
+        InputSetValue(&input, text);
+    }
+
+    static El* FindLine(El* el, Str text) {
+        if (el->kind == ElKind::Text && StrEq(el->text, text)) return el;
+        for (El* child = el->first; child; child = child->next) {
+            if (El* found = FindLine(child, text)) return found;
+        }
+        return nullptr;
+    }
+
+    static El* Render(DiagnosticTagsView* self, Ctx* cx) {
+        InputEditorStyle style;
+        style.foreground = kForeground;
+        style.diagnostics = kColors;
+        El* editor = gpui::Editor::New(cx, &self->input, style);
+        self->line = FindLine(editor, InputValue(&self->input));
+        return editor;
+    }
+
+    const TextHighlight* Highlights(int count) const {
+        const ElLifecycle* lc = line ? line->lifecycle : nullptr;
+        utassert(lc && lc->highlightCount == count);
+        return lc && lc->highlightCount == count ? lc->highlights : nullptr;
+    }
+};
+
+struct DiagnosticStrikePaint {
+    Bounds range;
+    Rgba ink;
+    bool found = false;
+
+    static void Visit(DiagnosticStrikePaint* self,
+                      const scene::PaintedShape& shape) {
+        const Bounds& b = shape.bounds;
+        if (RgbaEq(shape.color, self->ink) && b.h == 1.f &&
+            fabsf(b.x - self->range.x) < 0.01f &&
+            fabsf(b.w - self->range.w) < 0.01f && b.y > self->range.y &&
+            b.Bottom() < self->range.Bottom()) {
+            self->found = true;
+        }
+    }
+};
+
+// input/base/diagnostic_tests.rs diagnostic_tags_preserve_syntax_and_severity.
+static void DiagnosticTagsPreserveSyntaxAndSeverity() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<DiagnosticTagsView>(app);
+    auto* view = entity.Get(app);
+    Str text = StrL("let unused = 1;");
+    view->SetText(text);
+    Window* win = TestWindowOpen(app, entity, 240, 140);
+    using Tag = DiagnosticTag;
+    const Tag tags[] = {Tag::Unnecessary, Tag::Deprecated, Tag::Unnecessary,
+                        Tag::Deprecated};
+    const Tag unknown = (Tag)99;
+    const struct {
+        const Tag* tags;
+        int nTags;
+        bool unnecessary;
+        bool deprecated;
+    } cases[] = {{nullptr, 0, false, false},  {tags, 0, false, false},
+                 {&unknown, 1, false, false}, {tags, 1, true, false},
+                 {tags + 1, 1, false, true},  {tags, 2, true, true},
+                 {tags, 4, true, true}};
+    const struct {
+        DiagnosticSeverity severity;
+        Rgba ink;
+    } severities[] = {
+        {DiagnosticSeverity::Error, DiagnosticTagsView::kColors.error},
+        {DiagnosticSeverity::Warning, DiagnosticTagsView::kColors.warning},
+        {DiagnosticSeverity::Info, DiagnosticTagsView::kColors.info},
+        {DiagnosticSeverity::Hint, DiagnosticTagsView::kColors.hint},
+    };
+    for (const auto& severity : severities) {
+        for (const auto& test : cases) {
+            Diagnostic diag;
+            diag.range = {4, 10};
+            diag.severity = severity.severity;
+            diag.tags = test.tags;
+            diag.nTags = test.nTags;
+            VecClear(view->input.diagnostics);
+            VecAppend(view->input.diagnostics, diag);
+            scene::FrameBegin(&win->paint);
+            TestDraw(win);
+            scene::FrameEnd(&win->paint, nullptr);
+            const TextHighlight* runs = view->Highlights(3);
+            if (!runs) continue;
+
+            utassert(runs[0].lo == 0 && runs[0].hi == 4);
+            utassert(runs[1].lo == 4 && runs[1].hi == 10);
+            utassert(runs[2].lo == 10 && runs[2].hi == len(text));
+            const HighlightStyle& style = runs[1].style;
+            const Rgba blue = DiagnosticTagsView::kSyntax;
+            const Rgba ink = test.unnecessary ? TextFadeColor(blue, .5f) : blue;
+            utassert(RgbaEq(runs[0].style.color, blue) &&
+                     RgbaEq(runs[2].style.color, blue));
+            utassert(style.hasColor && RgbaEq(style.color, ink));
+            utassert(style.weight == FontWeight::Bold &&
+                     style.fontStyle == HighlightFontStyle::Italic);
+            bool underline = severity.severity != DiagnosticSeverity::Hint ||
+                             !(test.unnecessary || test.deprecated);
+            utassert(style.underline.thickness == (underline ? 1.f : 0.f));
+            if (underline) {
+                utassert(style.underline.hasColor && style.wavy);
+                utassert(RgbaEq(style.underline.color, severity.ink));
+            }
+            utassert(style.strike.thickness == (test.deprecated ? 1.f : 0.f));
+            utassert(!style.strike.hasColor);
+
+            Bounds range = ElTextRangeBounds(&win->paint, view->line, 4, 10);
+            DiagnosticStrikePaint strike{range, ink};
+            scene::VisitPaintedShapes(
+                &win->paint, MkFunc1(&DiagnosticStrikePaint::Visit, &strike));
+            utassert(strike.found == test.deprecated);
+        }
+    }
+    view->input.highlighter.styles = nullptr;
+    TestDraw(win);
+    if (const TextHighlight* run = view->Highlights(1)) {
+        utassert(RgbaEq(run->style.color,
+                        TextFadeColor(DiagnosticTagsView::kForeground, .5f)));
+    }
+    TestAppFree(app);
+}
+
+// input/base/diagnostic_tests.rs
+// overlapping_diagnostic_tags_fade_once_and_keep_other_underlines.
+static void OverlappingDiagnosticTagsFadeOnceAndKeepOtherUnderlines() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<DiagnosticTagsView>(app);
+    auto* view = entity.Get(app);
+    Str text = StrL(
+        "let \xE6\x97\xA7"
+        "unused = 1;");
+    view->SetText(text);
+    Window* win = TestWindowOpen(app, entity, 240, 140);
+
+    const DiagnosticTag tag = DiagnosticTag::Unnecessary;
+    for (int i = 0; i < 3; i++) {
+        Diagnostic hint;
+        hint.range = {i == 0 ? 5 : 4, 13};
+        hint.severity = DiagnosticSeverity::Hint;
+        hint.tags = &tag;
+        hint.nTags = 1;
+        VecAppend(view->input.diagnostics, hint);
+    }
+    Diagnostic invalid;
+    invalid.range = {7, 13};
+    invalid.severity = DiagnosticSeverity::Error;
+    VecAppend(view->input.diagnostics, invalid);
+
+    Rgba green = Rgb(0, 255, 0);
+    TextSpan recolor;
+    recolor.color = green;
+    recolor.bg = Rgb(30, 20, 10);
+    recolor.underline = true;
+    recolor.underlineThickness = 2.f;
+    recolor.underlineColor = green;
+    TextSpan fade;
+    fade.color.a = 0;
+    fade.fadeOut = 0.2f;
+    const TextDecoration decorations[] = {TextDecoration::New({4, 13}, recolor),
+                                          TextDecoration::New({4, 7}, fade)};
+    auto collection = InputCreateDecorationsCollection(
+        &view->input, decorations, dimofi(decorations));
+    TestDraw(win);
+    if (const TextHighlight* runs = view->Highlights(4)) {
+        utassert(runs[0].lo == 0 && runs[0].hi == 4);
+        utassert(runs[1].lo == 4 && runs[1].hi == 7);
+        utassert(runs[2].lo == 7 && runs[2].hi == 13);
+        utassert(runs[3].lo == 13 && runs[3].hi == len(text));
+        const HighlightStyle& first = runs[1].style;
+        const HighlightStyle& second = runs[2].style;
+        utassert(RgbaEq(first.color, TextFadeColor(green, .3f)));
+        utassert(RgbaEq(second.color, TextFadeColor(green, .5f)));
+        utassert(first.underline.thickness == 2.f && !first.wavy);
+        utassert(RgbaEq(first.underline.color, green));
+        utassert(second.underline.thickness == 1.f && second.wavy);
+        utassert(
+            RgbaEq(second.underline.color, DiagnosticTagsView::kColors.error));
+        for (const TextHighlight* run : {runs + 1, runs + 2}) {
+            utassert(run->style.weight == FontWeight::Bold &&
+                     run->style.fontStyle == HighlightFontStyle::Italic);
+            utassert(RgbaEq(run->style.background, recolor.bg));
+        }
+    }
+    TestAppFree(app);
+}
+
 static int LspFacadeCompletions(void*, Str, int, Str, const CompletionContext*,
                                 CompletionItem* out, int cap) {
     if (out && cap > 0) {
@@ -16978,6 +17200,8 @@ void TestInputState() {
 
     DiagnosticSetOwnsMetadataAndAnswersRanges();
     HighlighterContractsAreDependencyFreeAndFunctional();
+    DiagnosticTagsPreserveSyntaxAndSeverity();
+    OverlappingDiagnosticTagsFadeOnceAndKeepOtherUnderlines();
     LspFacadesInstallCapabilitiesAndExposeOverlayState();
     SoftWrapBoundariesKeepTheVisualRowAffinity();
     ALongDocumentBuildsOnlyTheVisibleBand();
