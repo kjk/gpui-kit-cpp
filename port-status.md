@@ -288,6 +288,10 @@ The current update target is
   title bar use `window.radius`. Rust also supplies the corner radii to
   its Wayland compositor integration. This port uses X11 on Linux
   (`src/ui/window_border.cpp`).
+- **TitleBar follows desktop fullscreen transitions.** `WindowControls()`
+  controls the client-drawn buttons. macOS traffic lights use native chrome
+  visibility. Fullscreen adds `0.75rem` to the drag area on X11 and to the
+  default outer padding on Windows and macOS (`src/ui/title_bar.cpp`).
 - **Transition history is caller-owned.** C++ `TransitionState` copies
   carry independent history. Callers that share history pass the same
   state by address (`src/base/motion.h`).
