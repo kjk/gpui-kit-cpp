@@ -57,6 +57,11 @@ using ::gpui::WindowBorderOffersResize;
 using ::gpui::WindowEdge;
 using ::gpui::WindowResizeEdge;
 
+// Window-coordinate clips for the frame shadow: four bands and up to four
+// squares where the frame's rounded corners curve away.
+int WindowShadowRegions(Size window, Edges insets, Corners radii,
+                        Bounds (&regions)[8]);
+
 struct WindowBorder {
     Arena* a = nullptr;
     Ctx* cx = nullptr;

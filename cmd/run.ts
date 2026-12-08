@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e31a5c4981f060e506d79e4baf495ff0ff4f06d7",
+  sha: "dcaa81f50efeaa4c436d6abe950c5176446b9a38",
   date: "2026-11-27",
-  subject: "docs: Explain how long tooltip content wraps (#4173)",
+  subject: "window_border: Cast the frame shadow only around the frame (#4175)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

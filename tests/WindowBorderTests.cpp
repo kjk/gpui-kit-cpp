@@ -8,6 +8,37 @@
 
 using namespace gpui::component;
 
+// window_border.rs: frame_shadow_stays_out_of_the_frame.
+static void FrameShadowStaysOutOfTheFrame() {
+    Size window = {300, 200};
+    Edges insets = EdgesAll(20);
+    Bounds frame = Bounds{0, 0, window.w, window.h}.Inset(insets);
+    Bounds regions[8];
+    int count = WindowShadowRegions(window, insets, {}, regions);
+    float covered = 0;
+    for (int i = 0; i < count; ++i) {
+        Bounds inside = BoundsIntersect(frame, regions[i]);
+        utassert(inside.w == 0 || inside.h == 0);
+        covered += regions[i].w * regions[i].h;
+    }
+    utassertnear(covered, window.w * window.h - frame.w * frame.h);
+
+    constexpr float radius = 8;
+    count = WindowShadowRegions(window, insets,
+                                {radius, radius, radius, radius}, regions);
+    int insideCount = 0;
+    for (int i = 0; i < count; ++i) {
+        Bounds region = regions[i];
+        Bounds inside = BoundsIntersect(frame, region);
+        if (inside.w == 0 || inside.h == 0) continue;
+        ++insideCount;
+        utassert(region.w == radius && region.h == radius);
+        utassert(inside.x == region.x && inside.y == region.y &&
+                 inside.w == region.w && inside.h == region.h);
+    }
+    utassert(insideCount == 4);
+}
+
 static void TilingTakesTheShadowOffThatSide() {
     WindowTiling none;
     Edges e = WindowBorderInsets(20, none);
@@ -195,6 +226,8 @@ static void BuilderCarriesTheExactTwoSourceShadows() {
     window->app = &app;
     window->opts.clientTitleBar = true;
     window->active = true;
+    window->paint.viewW = 300.f;
+    window->paint.viewH = 200.f;
     Arena* arena = ArenaNew();
     Ctx cx = {&app, window, arena, {}};
 
@@ -204,12 +237,15 @@ static void BuilderCarriesTheExactTwoSourceShadows() {
     // correctly selects server decorations and there is no client shadow.
     utassert(backdrop->first == nullptr);
 #else
-    El* frame = backdrop->first;
+    El* frame = backdrop->last;
     utassert(frame != nullptr);
     utassert(RgbaEq(frame->style.borderColor, border));
-    utassert(frame->style.shadowCount == 2);
-    const BoxShadow& ambient = frame->style.shadows[0];
-    const BoxShadow& contact = frame->style.shadows[1];
+    utassert(frame->style.shadowCount == 0);
+    El* topClip = backdrop->first->first;
+    El* caster = topClip->first;
+    utassert(caster->style.shadowCount == 2);
+    const BoxShadow& ambient = caster->style.shadows[0];
+    const BoxShadow& contact = caster->style.shadows[1];
     utassertnear(ambient.x, 0.f);
     utassertnear(ambient.y, 2.f);
     utassertnear(ambient.blur, 10.f);
@@ -218,9 +254,32 @@ static void BuilderCarriesTheExactTwoSourceShadows() {
     utassertnear(contact.y, 1.f);
     utassertnear(contact.blur, 3.f);
     utassertnear(contact.spread, 0.f);
+    utassert(contact.color.a == 46);
+    LayoutEl(&window->paint, backdrop, 0, 0, 300, 200, 16, Rgba{});
+    utassertnear(topClip->x, 0.f);
+    utassertnear(topClip->y, 0.f);
+    utassertnear(topClip->w, 300.f);
+    utassertnear(topClip->h, 20.f);
+    utassertnear(caster->x, frame->x);
+    utassertnear(caster->y, frame->y);
+    utassertnear(caster->w, frame->w);
+    utassertnear(caster->h, frame->h);
     window->active = false;
-    El* inactive = WindowBorder::New(&cx)->ShadowSize(20)->IntoEl()->first;
-    utassert(inactive && RgbaEq(inactive->style.borderColor, border));
+    El* inactive = WindowBorder::New(&cx)->ShadowSize(20)->IntoEl();
+    utassert(RgbaEq(inactive->last->style.borderColor, border));
+    El* inactiveCaster = inactive->first->first->first;
+    utassert(inactiveCaster->style.shadows[0].color.a == 32);
+    utassert(inactiveCaster->style.shadows[1].color.a == 32);
+    WindowTiling tiled;
+    tiled.right = true;
+    El* tiledBackdrop =
+        WindowBorder::New(&cx)->ShadowSize(20)->Tiling(tiled)->IntoEl();
+    utassert(tiledBackdrop->first == tiledBackdrop->last &&
+             tiledBackdrop->first->style.shadowCount == 0);
+    window->maximized = true;
+    El* maximized = WindowBorder::New(&cx)->ShadowSize(20)->IntoEl();
+    utassert(maximized->first == maximized->last && maximized->first->style
+                                                            .shadowCount == 0);
 #endif
 
     ArenaDelete(arena);
@@ -278,6 +337,7 @@ static void CornersRoundOnlyNextToUntiledEdges() {
 
 void TestWindowBorder() {
     TestSuite("window_border");
+    FrameShadowStaysOutOfTheFrame();
     TilingTakesTheShadowOffThatSide();
     EachEdgeIsGrabbedAlongItsOwnSegment();
     ATiledSideIsNeverGrabbed();

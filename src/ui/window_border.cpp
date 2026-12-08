@@ -4,6 +4,64 @@ namespace gpui {
 
 namespace component {
 
+int WindowShadowRegions(Size window, Edges insets, Corners radii,
+                        Bounds (&regions)[8]) {
+    Bounds frame = Bounds{0, 0, window.w, window.h}.Inset(insets);
+    float right = frame.Right();
+    float bottom = frame.Bottom();
+    const Bounds candidates[] = {
+        {0, 0, window.w, frame.y},
+        {0, bottom, window.w, window.h - bottom},
+        {0, frame.y, frame.x, frame.h},
+        {right, frame.y, window.w - right, frame.h},
+        {frame.x, frame.y, radii.tl, radii.tl},
+        {right - radii.tr, frame.y, radii.tr, radii.tr},
+        {frame.x, bottom - radii.bl, radii.bl, radii.bl},
+        {right - radii.br, bottom - radii.br, radii.br, radii.br},
+    };
+    int count = 0;
+    for (Bounds region : candidates) {
+        if (region.w > 0 && region.h > 0) regions[count++] = region;
+    }
+    return count;
+}
+
+static void AddFrameShadow(El* backdrop, Size window, Edges insets,
+                           Corners radii, float opacity) {
+    Bounds frame = Bounds{0, 0, window.w, window.h}.Inset(insets);
+    if (frame.w <= 0 || frame.h <= 0) return;
+    // Keep the original ambient and contact layers. The caster sits behind
+    // the frame, clipped to bands outside it and to its rounded corners.
+    Rgba ink = Rgba8(0, 0, 0, (uint8_t)(46 * opacity));
+    const BoxShadow shadows[] = {{0, 2, 10, -1, ink, false},
+                                 {0, 1, 3, 0, ink, false}};
+    Bounds regions[8];
+    int count = WindowShadowRegions(window, insets, radii, regions);
+    Arena* a = backdrop->arena;
+    El* shadow = Div(a)->Absolute()->Left(0)->Top(0)->W(window.w)->H(window.h);
+    for (int i = 0; i < count; ++i) {
+        Bounds region = regions[i];
+        El* caster = Div(a)
+                         ->Absolute()
+                         ->Left(frame.x - region.x)
+                         ->Top(frame.y - region.y)
+                         ->W(frame.w)
+                         ->H(frame.h)
+                         ->Corners(radii.tl, radii.tr, radii.br, radii.bl)
+                         ->Shadows(shadows, 2);
+        shadow->Child(Div(a)
+                          ->Absolute()
+                          ->Left(region.x)
+                          ->Top(region.y)
+                          ->W(region.w)
+                          ->H(region.h)
+                          ->ClipX()
+                          ->ClipY()
+                          ->Child(caster));
+    }
+    backdrop->Child(shadow);
+}
+
 Corners WindowCornerRadii(float radius, bool clientDecorated,
                           WindowTiling tiling) {
     if (!clientDecorated) {
@@ -154,6 +212,13 @@ El* WindowBorder::IntoEl() {
         backdrop->PadR(insets.right);
     }
 
+    if (!effectiveTiling.IsTiled() && shadowSize > 0) {
+        WinSize window = WindowSize(cx->win);
+        float opacity = WindowIsActive(cx) ? 1.f : 0.7f;
+        AddFrameShadow(backdrop, {window.dipW, window.dipH}, insets, corners,
+                       opacity);
+    }
+
     // The frame itself: a one-pixel border on every side the window is not
     // tiled against. Only the shadow dims while the window is inactive.
     El* frame = Div(a)
@@ -167,7 +232,6 @@ El* WindowBorder::IntoEl() {
                     ->Corners(corners.tl, corners.tr, corners.br, corners.bl)
                     ->Bg(Rgba8(0, 0, 0, 0));
     Rgba border = th.windowBorder;
-    float activeOpacity = WindowIsActive(cx) ? 1.f : 0.7f;
     if (!effectiveTiling.top) {
         frame->BorderT(kWindowBorderSize, border);
     }
@@ -179,16 +243,6 @@ El* WindowBorder::IntoEl() {
     }
     if (!effectiveTiling.right) {
         frame->BorderR(kWindowBorderSize, border);
-    }
-    if (!effectiveTiling.IsTiled() && shadowSize > 0) {
-        // The exact two layers from window_border.rs: ambient first, contact
-        // second. El copies them into the frame arena.
-        BoxShadow shadows[2] = {
-            {0, 2, 10, -1, Rgba8(0, 0, 0, (uint8_t)(46 * activeOpacity)),
-             false},
-            {0, 1, 3, 0, Rgba8(0, 0, 0, (uint8_t)(46 * activeOpacity)), false},
-        };
-        frame->Shadows(shadows, 2);
     }
     if (child) {
         frame->Child(child);

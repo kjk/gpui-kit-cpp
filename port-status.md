@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e31a5c4981f060e506d79e4baf495ff0ff4f06d7` (2026-11-27,
-docs: Explain how long tooltip content wraps (#4173)).
-The Rust change updates the English and Chinese website guides only. The website is outside the port.
+Processed through `dcaa81f50efeaa4c436d6abe950c5176446b9a38` (2026-11-27,
+window_border: Cast the frame shadow only around the frame (#4175)).
+Clip the frame shadows to the perimeter and rounded corners. Validate the existing layers on Windows and with the Linux Cairo renderer.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
