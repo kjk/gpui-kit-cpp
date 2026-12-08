@@ -673,6 +673,9 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
 - **Markdown inline HTML uses the existing run marks.** The full parser's
   inline projection stores link attributes with the run. The mini parser
   displays the tags as literal text (`src/base/text.cpp`).
+- **HTML block alignment is stored on the projected blocks.** Markdown
+  appends reparse from the document start when the tail needs an enclosing
+  aligned div (`src/base/text.cpp`, `src/base/text_format.cpp`).
 - **Failed images stay single selection targets.** The inline image fallback
   displays the icon and alt text inside the original image bounds and keeps
   the image's link target. Image-only paragraphs, headings and cells reuse
