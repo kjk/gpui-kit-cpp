@@ -254,6 +254,9 @@ The current update target is
   follows the same column after reorder. The visible range is relative to
   the scrolling pane. An element tree built without a window or rendered
   root still builds all columns (`src/base/data_table.cpp`, `src/ui/table.cpp`).
+- **The Data Table workflows view retains its quantity editor.** The
+  `InputState` stays alive through blur, and commits still address the order
+  by its stable ID (`examples/data_table_workflows.cpp`).
 - **Hex output uses stored color bytes.** `RgbaToHex` omits the alpha suffix
   when the stored byte is opaque. Floating channels round through
   `HslaToRgbaRounded`. Paint conversions through `HslaToRgba` retain their
