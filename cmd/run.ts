@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2c8bcbb8fffb5085a4e3f0120ecf861be164bea2",
+  sha: "c7bdd8a243b06a0649501af4d7bfffef3d63317a",
   date: "2026-11-30",
-  subject: "chart: Lay a CandlestickChart's x scale out once per hovered frame (#4206)",
+  subject: "menu: add PopupMenuItem::danger() for destructive actions (#4228)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

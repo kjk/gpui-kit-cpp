@@ -1533,6 +1533,110 @@ static void SubmenusWithDifferentWidthsChooseTheSideThatFits() {
     utassert(sub.x + sub.w * 0.5f > item.Right());
 }
 
+// menu_item.rs danger_item_sets_danger_flag.
+static void DangerItemSetsDangerFlag() {
+    Arena* arena = ArenaNew();
+    PopupMenu menu;
+    menu.a = arena;
+    menu.Danger()
+        ->Menu(StrL("Open"))
+        ->Menu(StrL("Delete"))
+        ->Danger()
+        ->Link(StrL("Danger docs"), StrL("https://example.com"))
+        ->Danger()
+        ->Separator()
+        ->Danger()
+        ->Element(Div(arena))
+        ->Danger();
+    utassert(!menu.items[0].danger);
+    utassert(menu.items[1].danger);
+    utassert(menu.items[2].isLink && menu.items[2].danger);
+    utassert(menu.items[3].kind == MenuItemKind::Separator && !menu.items[3]
+                                                                   .danger);
+    utassert(!menu.items[4].danger);
+    ArenaDelete(arena);
+}
+
+struct DangerPopupMenu {
+    Entity<PopupMenuState> menu;
+    El* popup = nullptr;
+    int activations = 0;
+
+    static void Activate(DangerPopupMenu* self, Ctx*, const ClickEvent*) {
+        self->activations++;
+    }
+
+    static El* Render(DangerPopupMenu* self, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("danger-menu"));
+        self->menu = menu->state;
+        auto icon = [&] {
+            return Icon::New(cx, IconName::Delete)->Color(Rgb(10, 20, 30));
+        };
+        self->popup = menu->Menu(StrL("Open"), icon())
+                          ->Menu(StrL("Delete"), icon())
+                          ->Danger()
+                          ->OnClick(Listen(cx, &DangerPopupMenu::Activate))
+                          ->Menu(StrL("Delete Permanently"), icon())
+                          ->Danger()
+                          ->Disabled(true)
+                          ->OnClick(Listen(cx, &DangerPopupMenu::Activate))
+                          ->IntoEl();
+        return Div(cx->a)->SizeFull()->FlexCol()->ItemsStart()->Child(
+            self->popup);
+    }
+};
+
+// popup_menu.rs danger_items_use_theme_danger_color_only_when_actionable.
+static void DangerItemsUseThemeDangerColorOnlyWhenActionable() {
+    App* app = TestAppNew();
+    Entity<DangerPopupMenu> view = EntityNew<DangerPopupMenu>(app);
+    Window* win = TestWindowOpen(app, view, 400, 240);
+    const Theme& th = ThemeNow(app);
+    DangerPopupMenu* self = view.Get(app);
+    PopupMenuState* menu = self->menu.Get(app);
+    El* normal = self->popup->first->first;
+    El* danger = normal->next;
+    El* disabled = danger->next;
+    utassert(RgbaEq(normal->first->last->style.color, th.foreground));
+    utassert(RgbaEq(normal->first->first->style.color, Rgb(10, 20, 30)));
+    utassert(RgbaEq(danger->first->last->style.color, th.danger));
+    utassert(RgbaEq(danger->first->first->style.color, th.danger));
+    utassert(RgbaEq(disabled->first->last->style.color, th.mutedFg));
+    utassert(RgbaEq(disabled->first->first->style.color, th.mutedFg));
+    utassert(!danger->style.hasBg && !disabled->style.hasBg);
+    utassert(StrEq(danger->accessibility.label, StrL("Delete")));
+    utassert(StrEq(disabled->accessibility.label, StrL("Delete Permanently")));
+    utassert(disabled->accessibility.disabled);
+
+    const Point dangerCenter = {danger->x + 8, danger->y + 8};
+    const Point disabledCenter = {disabled->x + 8, disabled->y + 8};
+    TestSimulateMouseMove(win, dangerCenter);
+    TestDraw(win);
+    danger = self->popup->first->first->next;
+    const Rgba highlight = RgbaOpacity(th.danger, 0.12f);
+    utassert(danger->style.hasBg && RgbaEq(danger->style.bg.color, highlight));
+
+    TestSimulateMouseMove(win, disabledCenter);
+    TestDraw(win);
+    disabled = self->popup->first->first->next->next;
+    utassert(!disabled->style.hasBg);
+    TestSimulateClick(win, disabledCenter);
+    utassert(self->activations == 0);
+
+    TestSimulateMouseMove(win, {350, 200});
+    menu->open = true;
+    FocusHandleFocus(win, menu->focus);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "down down");
+    TestDraw(win);
+    danger = self->popup->first->first->next;
+    utassert(menu->selected == 1);
+    utassert(danger->style.hasBg && RgbaEq(danger->style.bg.color, highlight));
+    TestSimulateKeystrokes(win, "enter");
+    utassert(self->activations == 1);
+    TestAppFree(app);
+}
+
 // popup_menu.rs max_w: 31.25rem unless set by the caller.
 struct LongLabelMenu {
     Str label = {};
@@ -2056,6 +2160,8 @@ void TestPopupMenu() {
     ATriggerTogglesTheMenuAsItWasDrawn();
     TheMenuBarWrapsBothWays();
     SourceMenuItemKindsRemainDistinct();
+    DangerItemSetsDangerFlag();
+    DangerItemsUseThemeDangerColorOnlyWhenActionable();
     PopupMenuItemA11yLabelUsesVisibleLabel();
     ContextMenuStateOwnsThePointerOpeningContract();
     EachContextMenuTriggerKeepsItsOwnState();

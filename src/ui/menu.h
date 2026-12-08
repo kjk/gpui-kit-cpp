@@ -33,7 +33,9 @@ struct MenuItem {
     Str iconPath = {};
     Str iconSvg = {};
     float iconSize = 0;
+    Rgba iconColor = {};
     bool hasIconSize = false;
+    bool hasIconColor = false;
     // The keystroke shown on the right. Rust derives it from the item's
     // action rather than storing one — `Kbd::binding_for_action_in` — and so
     // does a row that names an action; this is what a row that names none
@@ -52,6 +54,7 @@ struct MenuItem {
     // state. A plain item, including one built with checked(false), does not.
     bool checkable = false;
     bool disabled = false;
+    bool danger = false;
     bool isLink = false;
     Str href = {};
     // A row that opens onto another menu instead of running.
@@ -141,6 +144,8 @@ struct PopupMenu {
     PopupMenu* AccessibilityLabel(Str label);
     // Applies to the last row added.
     PopupMenu* Disabled(bool v);
+    // Marks the last regular item or link as a destructive action.
+    PopupMenu* Danger();
     PopupMenu* Checked(bool v);
     PopupMenu* Icon(IconName v);
     PopupMenu* Kbd(Str v);

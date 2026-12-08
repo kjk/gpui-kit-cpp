@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2c8bcbb8fffb5085a4e3f0120ecf861be164bea2` (2026-11-30,
-chart: Lay a CandlestickChart's x scale out once per hovered frame (#4206)).
-Band charts now share one stack scale per paint for candles, hover, tooltip and ticks. Five headless scenarios matched ordered shape and clip data, and the 1,000 and 10,000 candle release benchmarks retained their arena counts. Windows release passed 587,411 checks, release Story built and Chart story text matched.
+Processed through `c7bdd8a243b06a0649501af4d7bfffef3d63317a` (2026-11-30,
+menu: add PopupMenuItem::danger() for destructive actions (#4228)).
+PopupMenu Danger applies theme danger colors and the upstream 12% tint on hover or keyboard selection. Disabled danger items use muted colors and block activation. Windows release passed 587,422 checks, release Story built and all enabled and disabled Menu story actions were verified.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

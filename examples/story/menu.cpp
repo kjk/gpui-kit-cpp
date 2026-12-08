@@ -218,6 +218,34 @@ static component::PopupMenu* PopupStoryMenu(MenuStory* self, Ctx* cx) {
     return menu;
 }
 
+static void OnDestructiveMenuItem(MenuStory* self, Ctx* cx, const ClickEvent*,
+                                  int64_t label) {
+    SetClickedMessage(self, cx, reinterpret_cast<const char*>(label));
+}
+
+static component::PopupMenu* DestructiveActionsMenu(Ctx* cx) {
+    return component::PopupMenu::New(cx, StrL("danger-menu"))
+        ->MinW(220)
+        ->Menu(StrL("Copy"), IconName::Copy)
+        ->Kbd(Chord(cx, "c"))
+        ->OnClick(Listen(cx, &OnDestructiveMenuItem, (intptr_t)"copy"))
+        ->Menu(StrL("Search"), IconName::Search)
+        ->Kbd(Chord(cx, "f", true))
+        ->OnClick(Listen(cx, &OnDestructiveMenuItem, (intptr_t)"search all"))
+        ->Menu(StrL("Rename"))
+        ->OnClick(Listen(cx, &OnDestructiveMenuItem, (intptr_t)"Rename"))
+        ->Separator()
+        ->Menu(StrL("Close"), IconName::Close)
+        ->Danger()
+        ->OnClick(Listen(cx, &OnDestructiveMenuItem, (intptr_t)"Close"))
+        ->Menu(StrL("Delete"), IconName::Delete)
+        ->Danger()
+        ->OnClick(Listen(cx, &OnDestructiveMenuItem, (intptr_t)"Delete"))
+        ->Menu(StrL("Delete Permanently"), IconName::Delete)
+        ->Danger()
+        ->Disabled(true);
+}
+
 static void OnInfo(MenuStory* self, Ctx* cx, int info) {
     SetMessage(self, cx, fmt("You have clicked info: %d", info));
 }
@@ -475,8 +503,8 @@ El* MenuStory::Render(MenuStory* self, Ctx* cx) {
 
     El* popupSection = StorySection(
         cx, "Popup Menu",
-        "Supports actions, links, checks, icons, custom rows, and nested "
-        "menus.");
+        "Supports actions, links, checks, icons, destructive items, custom "
+        "rows, and nested menus.");
     StorySectionBody(popupSection)->MaxW(640);
     El* popupContent = SectionRow(cx);
     popupContent
@@ -486,7 +514,15 @@ El* MenuStory::Render(MenuStory* self, Ctx* cx) {
                                   ->Label(StrL("Edit"))
                                   ->IntoEl())
                     ->Menu(PopupStoryMenu(self, cx))
-                    ->IntoEl());
+                    ->IntoEl())
+        ->Child(
+            component::DropdownMenu::New(cx, StrL("popup-menu-danger-dropdown"))
+                ->Trigger(component::Button::New(cx, StrL("popup-menu-danger"))
+                              ->Outline()
+                              ->Label(StrL("Destructive Actions"))
+                              ->IntoEl())
+                ->Menu(DestructiveActionsMenu(cx))
+                ->IntoEl());
     if (self->message.s) {
         popupContent->Child(StoryTxt(cx, self->message, 14, th.foreground));
     }

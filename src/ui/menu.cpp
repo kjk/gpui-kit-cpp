@@ -83,6 +83,8 @@ PopupMenu* PopupMenu::Menu(Str label, component::Icon* icon) {
         if (icon) {
             it->iconSize = icon->size;
             it->hasIconSize = icon->hasSize;
+            it->iconColor = icon->color;
+            it->hasIconColor = icon->hasColor;
         }
     }
     return this;
@@ -172,6 +174,16 @@ PopupMenu* PopupMenu::Disabled(bool v) {
     }
     return this;
 }
+PopupMenu* PopupMenu::Danger() {
+    if (len(items) > 0) {
+        MenuItem& item = items[len(items) - 1];
+        if (item.kind == MenuItemKind::Item) {
+            item.danger = true;
+        }
+    }
+    return this;
+}
+
 PopupMenu* PopupMenu::Checked(bool v) {
     if (len(items) > 0) {
         items[len(items) - 1].checked = v;
@@ -185,6 +197,7 @@ PopupMenu* PopupMenu::Icon(IconName v) {
         it.iconPath = {};
         it.iconSvg = {};
         it.hasIconSize = false;
+        it.hasIconColor = false;
     }
     return this;
 }
@@ -747,15 +760,22 @@ El* PopupMenu::IntoEl() {
                 // so the arrow stays over the row instead of the I-beam of
                 // selectable text on the page the menu covers.
                 ->SuppressTextSelection();
+        bool danger = it.kind == MenuItemKind::Item && it.danger;
         if (lit) {
-            row->Bg(th.tokens.accent);
+            row->Bg(danger ? Background(RgbaOpacity(th.danger, 0.12f))
+                           : th.tokens.accent);
         }
         // `PopupMenuItem::Label(..) => this.disabled(true).cursor_default()`:
         // a heading is a disabled row, which is what makes it read lighter
         // than the rows under it. Nothing else about a Label differs — the
         // gutter keeps its width so the labels still line up.
         bool muted = it.disabled || it.kind == MenuItemKind::Label;
-        Rgba fg = muted ? th.mutedFg : th.foreground;
+        Rgba fg = th.foreground;
+        if (muted) {
+            fg = th.mutedFg;
+        } else if (danger) {
+            fg = th.danger;
+        }
         El* left =
             Div(a)->FlexRowDir(cx->app)->Flex1()->Gap(gap)->ItemsCenter();
         bool truncateLabel = it.kind == MenuItemKind::Item;
@@ -764,8 +784,9 @@ El* PopupMenu::IntoEl() {
         }
         if (leftGutter) {
             if (PopupMenuHasIcon(it)) {
+                Rgba iconFg = !danger && it.hasIconColor ? it.iconColor : fg;
                 El* ic = IconEl(a, it.icon, PopupMenuItemIconSize(it, icon))
-                             ->Fg(fg);
+                             ->Fg(iconFg);
                 if (it.iconSvg.s) {
                     ic->iconSvg = it.iconSvg;
                 } else if (it.iconPath.s) {
