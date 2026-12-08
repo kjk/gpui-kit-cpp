@@ -2329,13 +2329,16 @@ static void RetainedScriptStateSurvivesFramesAndDispatchesEvents() {
         "  init(props, cx) {\n"
         "    this.input = InputState.new({ value: 'first', placeholder: 'type' "
         "});\n"
-        "    this.slider = SliderState.new({ min: 0, max: 10, step: 1, value: "
-        "3 });\n"
+        "    this.slider = SliderState.new({ min: 1, max: 1000, step: 1, "
+        "scale: 'logarithmic', value: [10, 100] });\n"
         "    this.otp = OtpState.new(6, { value: '12' });\n"
         "    this.input.on('change', () => { globalThis.retainedEvents += 1; "
         "this.input.set_value('second'); });\n"
-        "    this.slider.on('release', () => { globalThis.retainedEvents += "
-        "10; });\n"
+        "    globalThis.retainedSliderValue = this.slider.value();\n"
+        "    this.slider.on('change', (value) => { "
+        "globalThis.retainedSliderChange = value; });\n"
+        "    this.slider.on('release', (value) => { globalThis.retainedEvents "
+        "+= 10; globalThis.retainedSliderRelease = value; });\n"
         "    this.otp.on('complete', () => { globalThis.retainedEvents += 100; "
         "});\n"
         "    globalThis.retainedInput = this.input;\n"
@@ -2368,6 +2371,25 @@ static void RetainedScriptStateSurvivesFramesAndDispatchesEvents() {
                              "Error('retained event was not dispatched')"),
                         StrL("retained-event-check.js"), &error));
     utassert(input && StrEq(InputValue(input), StrL("second")));
+    El* sliderEl = root && root->first ? root->first->next : nullptr;
+    SliderState* slider = sliderEl ? sliderEl->slider : nullptr;
+    utassert(slider && slider->mapping.IsLogarithmic());
+    if (slider) {
+        utassertnear(slider->pctLo, 1.f / 3.f);
+        utassertnear(slider->pctHi, 2.f / 3.f);
+        SliderEvent changed = {SliderEventKind::Change, slider->value};
+        ListenerCall(&app, &window, slider->onChange, &changed);
+        SliderSetValue(slider, SliderSingle(20.f));
+        SliderEvent released = {SliderEventKind::Release, slider->value};
+        ListenerCall(&app, &window, slider->onChange, &released);
+    }
+    utassert(runtime->Eval(
+        StrL("if (String(retainedSliderValue) !== '10,100' || "
+             "!Array.isArray(retainedSliderChange) || "
+             "String(retainedSliderChange) !== '10,100' || "
+             "retainedSliderRelease !== 20 || retainedEvents !== 11) "
+             "throw new Error('unexpected mapped slider event or value')"),
+        StrL("mapped-slider-check.js"), &error));
     utassert(runtime->Eval(StrL("globalThis.retainedInput.release()"),
                            StrL("retained-release.js"), &error));
     utassert(runtime->LiveEntities() == 2);

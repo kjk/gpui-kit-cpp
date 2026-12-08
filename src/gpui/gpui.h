@@ -3,6 +3,7 @@
 /* C++ GPUI subset used by system_monitor. Frame-rebuilt element tree. */
 
 #include "base.h"
+#include "base/value_mapping.h"
 #include "taffy/taffy_tree.h"
 
 #if GPUI_OS_ANDROID
@@ -6879,8 +6880,7 @@ SliderValue SliderValueClamp(SliderValue v, float min, float max);
 void SliderValueSetStart(SliderValue* v, float value);
 void SliderValueSetEnd(SliderValue* v, float value);
 
-// SliderScale. Logarithmic gives finer control near the low end, which is what
-// a volume or a playback speed wants.
+// Legacy spelling. Use ValueMapping and SliderSetMapping for new code.
 enum class SliderScale : uint8_t {
     Linear,
     Logarithmic
@@ -6914,7 +6914,7 @@ struct SliderState {
     float pctHi = 0;
     // The box the value maps against, recorded when the slider is pressed.
     Bounds bounds = {};
-    SliderScale scale = SliderScale::Linear;
+    ValueMapping mapping = {};
     // Set by a press, cleared by the release, so a release with no press
     // behind it emits nothing.
     bool dragging = false;
@@ -6924,12 +6924,13 @@ struct SliderState {
     Listener onChange = {};
 };
 
-// SliderState::new().min(..).max(..).step(..).scale(..).default_value(..),
+// SliderState::new().min(..).max(..).step(..).mapping(..).default_value(..),
 // which is a builder chain in Rust and one call here, so a view can write its
 // slider as a field initializer.
 SliderState SliderStateNew(float min, float max, SliderValue value,
-                           float step = 1,
-                           SliderScale scale = SliderScale::Linear);
+                           float step = 1, ValueMapping mapping = {});
+SliderState SliderStateNew(float min, float max, SliderValue value, float step,
+                           SliderScale scale);
 
 // `.min()` / `.max()`, which re-derive the thumb position. Rust panics when a
 // logarithmic slider is given a min <= 0 or a max <= min; there are no
@@ -6938,7 +6939,9 @@ SliderState SliderStateNew(float min, float max, SliderValue value,
 void SliderSetLimits(SliderState* s, float min, float max);
 // `.step()`, the quantum a value snaps to.
 void SliderSetStep(SliderState* s, float step);
-// `.scale()`.
+// `.mapping()` uses the same logarithmic limits as SliderSetLimits.
+void SliderSetMapping(SliderState* s, ValueMapping mapping);
+// Legacy `.scale()`.
 void SliderSetScale(SliderState* s, SliderScale scale);
 // `.default_value()` / `set_value()`.
 void SliderSetValue(SliderState* s, SliderValue v);

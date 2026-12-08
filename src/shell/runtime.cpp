@@ -5959,11 +5959,11 @@ static JSValue NativeSliderStateNew(JSContext* ctx, JSValueConst, int argc,
               JS_ToFloat64(ctx, &step, argv[2]) == 0 &&
               JsString(ctx, argv[3], arena, &scale) &&
               ReadSliderValue(ctx, argv[4], &value);
-    SliderScale nativeScale = StrEq(scale, StrL("logarithmic"))
-                                  ? SliderScale::Logarithmic
-                                  : SliderScale::Linear;
+    ValueMapping mapping = StrEq(scale, StrL("logarithmic"))
+                               ? ValueMapping::Logarithmic
+                               : ValueMapping::Linear;
     ok = ok && isfinite(min) && isfinite(max) && isfinite(step) && max > min &&
-         step > 0 && (nativeScale == SliderScale::Linear || min > 0) &&
+         step > 0 && (mapping.IsLinear() || min > 0) &&
          (StrEq(scale, StrL("linear")) || StrEq(scale, StrL("logarithmic")));
     if (!ok && !JS_HasException(ctx)) {
         JS_ThrowTypeError(ctx,
@@ -5973,10 +5973,10 @@ static JSValue NativeSliderStateNew(JSContext* ctx, JSValueConst, int argc,
     shell::ScopeHostContext host = shell::ScopeCurrentHost();
     shell::EntityHandle handle =
         ok && host.IsSet()
-            ? impl->retained.CreateSlider((float)min, (float)max, (float)step,
-                                          nativeScale, value, host.GetApp(),
-                                          shell::ScopeCurrentView(),
-                                          shell::ScopeCurrentApplication())
+            ? impl->retained
+                  .CreateSlider((float)min, (float)max, (float)step, mapping,
+                                value, host.GetApp(), shell::ScopeCurrentView(),
+                                shell::ScopeCurrentApplication())
             : 0;
     ArenaDelete(arena);
     if (!ok) return JS_EXCEPTION;

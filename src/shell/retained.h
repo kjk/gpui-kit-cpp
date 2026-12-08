@@ -138,7 +138,7 @@ class RetainedStore {
                              int rows, App* app, EntityId owner,
                              void* application);
     EntityHandle CreateSlider(float min, float max, float step,
-                              SliderScale scale, SliderValue value, App* app,
+                              ValueMapping mapping, SliderValue value, App* app,
                               EntityId owner, void* application);
     EntityHandle CreateOtp(int length, Str value, bool masked, App* app,
                            EntityId owner, void* application);

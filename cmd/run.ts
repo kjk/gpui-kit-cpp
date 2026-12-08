@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ba23f13ed2978cb8489668f62556eabe89878632",
+  sha: "c751b7c649a88fe3779ab46013959d26a4ed0e73",
   date: "2026-11-27",
-  subject: "input: Underline misspelled words and offer corrections (#4156)",
+  subject: "slider: Add a value mapping for non-linear scales (#4158)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

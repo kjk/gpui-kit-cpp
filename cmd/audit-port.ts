@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "ba23f13ed2978cb8489668f62556eabe89878632";
+const pinnedGpuiComponent = "c751b7c649a88fe3779ab46013959d26a4ed0e73";
 
 const baseModules = `
 accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar button
@@ -28,7 +28,7 @@ measure motion nav_stack number_input observe otp_input overscroll pagination pl
 progress questionnaire radio radio_group resizable scrollbar scrollable_mask select selectable_text
 reduce_motion root scroll_bounce sheet slider state_style styled switch table tabs test_support
 text text_boundary text_selection theme theme_tokens time_field toast toolbar touch_selection
-toggle toggle_group tooltip tree undo_history virtual_list
+toggle toggle_group tooltip tree undo_history value_mapping virtual_list
 `
   .trim()
   .split(/\s+/);
@@ -671,13 +671,13 @@ function declarationSourceText(targets: string[]): string {
 // hash and forces this ledger to be reviewed with the pin update.
 const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256: string }>> = {
   base: {
-    declaration: { count: 631, sha256: "b3c6b7671fad6c5e7ae5a9360635038f83a442b766314e8760a133d75794173a" },
-    "pub-use": { count: 181, sha256: "fba2c61d376a2655ce15af258ff20ad8ae7df152f38faf9a6841892adc6d4ec5" },
-    test: { count: 1870, sha256: "0b4f049a9770589c4eaa5f56aa74622567bf4afcbbc049adbb81087eef2dc228" },
+    declaration: { count: 632, sha256: "920217e1499d6ef7a509bd803137e07c3ddefbd9137dd7876aa7a82b7f7175f1" },
+    "pub-use": { count: 182, sha256: "4d2009fe1c0b43a2363334bd345ead5be2120f65324106474ce6445898114c71" },
+    test: { count: 1876, sha256: "5039bced62788af96f79c8e3ff65e4145860e16d9e7ee6f685ccdf74c333638e" },
   },
   ui: {
     declaration: { count: 489, sha256: "46bc785ccf84082a8c1c61939a20b3c562ff5282b28243986f3f1801622f1b12" },
-    "pub-use": { count: 175, sha256: "7a5d2ac571d3a45a4c15b57234fbcc6677af1d88bb5704e8fc444992a1806320" },
+    "pub-use": { count: 176, sha256: "6dde2e59bfc81127b8cc11d3bcf646b3cb4c76b8f030dfcf632d26711aa2bdc7" },
     test: { count: 941, sha256: "9a338280e91f050ef3f8ad9e2042c1efa2294c0f094d1257b4be949bf2e08238" },
   },
 };

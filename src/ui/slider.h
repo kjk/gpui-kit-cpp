@@ -8,13 +8,15 @@ namespace gpui {
 
 namespace component {
 
+using gpui::ValueMapping;
+
 struct Slider {
     Arena* a = nullptr;
     Ctx* cx = nullptr;
     // Each slider on a page needs its own click id, or they share a hover
     // and the hit test cannot tell them apart.
     Str id = {};
-    // The value, its limits and its scale, owned by the view — Rust's
+    // The value, its limits and its mapping, owned by the view - Rust's
     // `Entity<SliderState>`. The widget reads the percentages it has already
     // worked out and the window writes to it on a press or a drag.
     SliderState* state = nullptr;

@@ -75,16 +75,16 @@ EntityHandle RetainedStore::CreateInput(bool textarea, Str placeholder,
 }
 
 EntityHandle RetainedStore::CreateSlider(float min, float max, float step,
-                                         SliderScale scale, SliderValue value,
-                                         App* app, EntityId owner,
-                                         void* application) {
+                                         ValueMapping mapping,
+                                         SliderValue value, App* app,
+                                         EntityId owner, void* application) {
     RetainedEntry* entry = new RetainedEntry();
     entry->kind = RetainedKind::Slider;
     entry->owner = owner;
     entry->application = application;
     entry->app = app;
     entry->slider =
-        new SliderState(SliderStateNew(min, max, value, step, scale));
+        new SliderState(SliderStateNew(min, max, value, step, mapping));
     return Push(entry);
 }
 

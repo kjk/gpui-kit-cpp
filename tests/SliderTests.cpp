@@ -1,9 +1,7 @@
 /* Ported from crates/base/src/slider.rs, mod tests.
  *
- * The fourth Rust case, `legacy_logarithmic_validation_is_preserved`, asserts
- * a panic when a logarithmic slider is built with min <= 0. There are no
- * exceptions here and SliderSetScale nudges the limits instead, so that case
- * is replaced by one that checks the nudge. */
+ * The Rust logarithmic validation tests expect a panic for min <= 0.
+ * Both C++ entry points adjust the limits and the tests check that behavior. */
 
 #include "Test.h"
 
@@ -76,6 +74,101 @@ static void LogarithmicLimitsAreNudgedInsteadOfPanicking() {
 
     utassert(s.min > 0.f);
     utassert(s.max > s.min);
+}
+
+// slider.rs scale_and_mapping_set_the_same_value_mapping.
+static void ScaleAndMappingSetTheSameValueMapping() {
+    SliderState legacy = SliderStateNew(1.f, 1000.f, SliderSingle(10.f), 1.f,
+                                        SliderScale::Logarithmic);
+    SliderState mapped = SliderStateNew(1.f, 1000.f, SliderSingle(10.f), 1.f,
+                                        ValueMapping::Logarithmic);
+    utassert(legacy.pctLo == mapped.pctLo && legacy.pctHi == mapped.pctHi);
+    utassertnear(mapped.pctHi, 1.f / 3.f);
+}
+
+static float SliderSqrtMap(float value, const void* data) {
+    return sqrtf(value / *static_cast<const float*>(data));
+}
+
+static float SliderSquareMap(float position, const void* data) {
+    return position * position * *static_cast<const float*>(data);
+}
+
+// slider.rs custom_mapping_round_trips_a_value_and_its_position.
+static void CustomMappingRoundTripsAValueAndItsPosition() {
+    const float upper = 100.f;
+    auto mapping = ValueMapping::Custom(SliderSqrtMap, SliderSquareMap, &upper);
+    SliderState state =
+        SliderStateNew(0.f, upper, SliderSingle(25.f), 0.f, mapping);
+    utassertnear(state.pctHi, 0.5f);
+    utassertnear(SliderPctToValue(&state, 0.5f), 25.f);
+}
+
+// slider.rs custom_mapping_clamps_its_inputs_and_outputs.
+static void CustomMappingClampsItsInputsAndOutputs() {
+    auto mapping =
+        ValueMapping::Custom([](float, const void*) { return 2.f; },
+                             [](float, const void*) { return 1000.f; });
+    SliderState state =
+        SliderStateNew(0.f, 10.f, SliderSingle(5.f), 1.f, mapping);
+    utassert(state.pctHi == 1.f);
+    utassert(SliderPctToValue(&state, 0.5f) == 10.f);
+
+    SliderSetMapping(
+        &state,
+        ValueMapping::Custom(
+            [](float value, const void*) { return value / 10.f; },
+            [](float position, const void*) { return position * 10.f; }));
+    utassert(SliderValueToPct(&state, -10.f) == 0.f);
+    utassert(SliderValueToPct(&state, 20.f) == 1.f);
+    utassert(SliderPctToValue(&state, -1.f) == 0.f);
+    utassert(SliderPctToValue(&state, 2.f) == 10.f);
+    utassert(SliderValueToPct(&state, INFINITY) == 0.f);
+    utassert(SliderPctToValue(&state, NAN) == 0.f);
+}
+
+// slider.rs custom_mapping_falls_back_from_non_finite_results.
+static void CustomMappingFallsBackFromNonFiniteResults() {
+    auto mapping =
+        ValueMapping::Custom([](float, const void*) { return NAN; },
+                             [](float, const void*) { return INFINITY; });
+    SliderState state =
+        SliderStateNew(2.f, 8.f, SliderSingle(5.f), 1.f, mapping);
+    utassert(state.pctHi == 0.f);
+    utassert(SliderPctToValue(&state, 0.5f) == 2.f);
+}
+
+// slider.rs custom_mapping_tolerates_builder_bounds_in_any_order.
+static void CustomMappingToleratesBuilderBoundsInAnyOrder() {
+    SliderState state;
+    SliderSetLimits(&state, state.min, 0.f);
+    SliderSetLimits(&state, 10.f, state.max);
+    SliderSetMapping(
+        &state,
+        ValueMapping::Custom(
+            [](float value, const void*) { return value / 10.f; },
+            [](float position, const void*) { return position * 10.f; }));
+    SliderSetValue(&state, SliderSingle(5.f));
+    utassert(isfinite(state.pctHi));
+    utassert(SliderPctToValue(&state, 0.5f) == 10.f);
+}
+
+// slider.rs logarithmic_mapping_validation_is_preserved.
+static void LogarithmicMappingValidationIsPreserved() {
+    SliderState state;
+    SliderSetMapping(&state, ValueMapping::Logarithmic);
+    utassert(state.min > 0.f && state.max > state.min);
+}
+
+static void ACustomMappingSnapsInValueUnits() {
+    const float upper = 100.f;
+    auto mapping = ValueMapping::Custom(SliderSqrtMap, SliderSquareMap, &upper);
+    SliderState state =
+        SliderStateNew(0.f, upper, SliderSingle(0.f), 10.f, mapping);
+    SliderSetBounds(&state, {0, 0, 100, 20});
+    utassert(SliderUpdateByPosition(&state, Axis::Horizontal, {58, 10}, false));
+    utassert(state.value.End() == 30.f);
+    utassertnear(state.pctHi, sqrtf(0.3f));
 }
 
 // update_value_by_position, against a 100x20 track at the origin.
@@ -695,6 +788,13 @@ void TestSlider() {
     MinCanBeSetAboveTheDefaultMaxBeforeMax();
     LogarithmicStateKeepsMapping();
     LogarithmicLimitsAreNudgedInsteadOfPanicking();
+    ScaleAndMappingSetTheSameValueMapping();
+    CustomMappingRoundTripsAValueAndItsPosition();
+    CustomMappingClampsItsInputsAndOutputs();
+    CustomMappingFallsBackFromNonFiniteResults();
+    CustomMappingToleratesBuilderBoundsInAnyOrder();
+    LogarithmicMappingValidationIsPreserved();
+    ACustomMappingSnapsInValueUnits();
     PositionUpdatesTheValueAlongTheAxis();
     PositionIsClampedToTheTrack();
     DraggingSnapsFromMin();

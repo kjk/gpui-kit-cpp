@@ -33,7 +33,7 @@ void SliderValueSetEnd(SliderValue* v, float value) {
 // have to be positive and apart. Rust asserts; here the pair is nudged to the
 // nearest one that works, which keeps the widget drawing.
 static void FixLogLimits(SliderState* s) {
-    if (s->scale != SliderScale::Logarithmic) {
+    if (!s->mapping.IsLogarithmic()) {
         return;
     }
     if (s->min <= 0) {
@@ -45,16 +45,26 @@ static void FixLogLimits(SliderState* s) {
 }
 
 SliderState SliderStateNew(float min, float max, SliderValue value, float step,
-                           SliderScale scale) {
+                           ValueMapping mapping) {
     SliderState s = {};
     s.min = min;
     s.max = max;
     s.step = step;
-    s.scale = scale;
+    s.mapping = mapping;
     FixLogLimits(&s);
     s.value = value;
     SliderUpdateThumbPos(&s);
     return s;
+}
+
+static ValueMapping SliderMappingForScale(SliderScale scale) {
+    return scale == SliderScale::Logarithmic ? ValueMapping::Logarithmic
+                                             : ValueMapping::Linear;
+}
+
+SliderState SliderStateNew(float min, float max, SliderValue value, float step,
+                           SliderScale scale) {
+    return SliderStateNew(min, max, value, step, SliderMappingForScale(scale));
 }
 
 void SliderSetLimits(SliderState* s, float min, float max) {
@@ -68,10 +78,14 @@ void SliderSetStep(SliderState* s, float step) {
     s->step = step;
 }
 
-void SliderSetScale(SliderState* s, SliderScale scale) {
-    s->scale = scale;
+void SliderSetMapping(SliderState* s, ValueMapping mapping) {
+    s->mapping = mapping;
     FixLogLimits(s);
     SliderUpdateThumbPos(s);
+}
+
+void SliderSetScale(SliderState* s, SliderScale scale) {
+    SliderSetMapping(s, SliderMappingForScale(scale));
 }
 
 void SliderSetValue(SliderState* s, SliderValue v) {
@@ -79,44 +93,47 @@ void SliderSetValue(SliderState* s, SliderValue v) {
     SliderUpdateThumbPos(s);
 }
 
+// Min followed by max also works while a builder has set min above max.
+static float BoundThumb(float value, float min, float max) {
+    return fmaxf(fminf(value, max), min);
+}
+
 float SliderPctToValue(const SliderState* s, float pct) {
-    if (s->scale == SliderScale::Linear) {
+    const ValueMapping& mapping = s->mapping;
+    if (mapping.IsLinear()) {
         return s->min + (s->max - s->min) * pct;
     }
-    // At pct 0 this is (max/min)^0 * min = min, and at 1 it is max; the clamp
-    // is there for the floating point in between.
-    float base = s->max / s->min;
-    return ClampF(powf(base, pct) * s->min, s->min, s->max);
+    if (mapping.IsLogarithmic()) {
+        // The clamp accounts for rounding at the ends of the track.
+        float base = s->max / s->min;
+        return ClampF(powf(base, pct) * s->min, s->min, s->max);
+    }
+    if (!mapping.fromNormalized) return s->min;
+    float position = isfinite(pct) ? ClampF(pct, 0.f, 1.f) : 0.f;
+    float value = mapping.fromNormalized(position, mapping.data);
+    return isfinite(value) ? BoundThumb(value, s->min, s->max) : s->min;
 }
 
 float SliderValueToPct(const SliderState* s, float value) {
-    if (s->scale == SliderScale::Linear) {
+    const ValueMapping& mapping = s->mapping;
+    if (mapping.IsLinear()) {
         float range = s->max - s->min;
         if (range <= 0) {
             return 0;
         }
         return (value - s->min) / range;
     }
-    // ::logf, because gpui::logf is this tree's logging call.
-    float base = s->max / s->min;
-    float logBase = ::logf(base);
-    if (logBase == 0 || value <= 0) {
-        return 0;
+    if (mapping.IsLogarithmic()) {
+        // ::logf, because gpui::logf is this tree's logging call.
+        float base = s->max / s->min;
+        float logBase = ::logf(base);
+        if (logBase == 0 || value <= 0) return 0;
+        return ClampF(::logf(value / s->min) / logBase, 0.f, 1.f);
     }
-    return ClampF(::logf(value / s->min) / logBase, 0.f, 1.f);
-}
-
-// Not ClampF. While a builder is between its min and its max, min can stand
-// above max. clamp would answer max; min(max) then max(min) answers min,
-// which is what update_thumb_pos does so that step does not panic.
-static float BoundThumb(float value, float min, float max) {
-    if (value > max) {
-        value = max;
-    }
-    if (value < min) {
-        value = min;
-    }
-    return value;
+    if (!mapping.toNormalized) return 0;
+    value = isfinite(value) ? BoundThumb(value, s->min, s->max) : s->min;
+    float pct = mapping.toNormalized(value, mapping.data);
+    return isfinite(pct) ? ClampF(pct, 0.f, 1.f) : 0.f;
 }
 
 void SliderUpdateThumbPos(SliderState* s) {

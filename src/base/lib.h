@@ -82,6 +82,7 @@
 #include "base/toolbar.h"
 #include "base/tooltip.h"
 #include "base/tree.h"
+#include "base/value_mapping.h"
 #include "base/virtual_list.h"
 
 namespace gpui {

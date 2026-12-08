@@ -1,5 +1,26 @@
 #include "Story.h"
 
+#include <math.h>
+
+static constexpr float kDbMin = -60.f;
+static constexpr float kDbMax = 6.f;
+static constexpr float kDbZeroPosition = 0.8f;
+
+static float DbToNorm(float db, const void*) {
+    if (db <= 0.f) {
+        return kDbZeroPosition * (1.f - sqrtf(-db / -kDbMin));
+    }
+    return kDbZeroPosition + (1.f - kDbZeroPosition) * db / kDbMax;
+}
+
+static float NormToDb(float position, const void*) {
+    if (position <= kDbZeroPosition) {
+        float distance = 1.f - position / kDbZeroPosition;
+        return kDbMin * distance * distance;
+    }
+    return kDbMax * (position - kDbZeroPosition) / (1.f - kDbZeroPosition);
+}
+
 // ToggleDisabled: this page's one Options row.
 enum {
     SliderActDisabled = 3600
@@ -19,9 +40,11 @@ struct SliderStory {
         SliderStateNew(0, 1, SliderSingle(0.5f), 0.01f),
         SliderStateNew(0, 1, SliderSingle(0.5f), 0.01f),
     };
-    // 0.25x .. 4x on a logarithmic scale, so the midpoint of the track is 1x.
+    // 0.25x .. 4x with the logarithmic mapping, so the midpoint is 1x.
     SliderState speed = SliderStateNew(0.25f, 4.f, SliderSingle(1.f), 0.05f,
-                                       SliderScale::Logarithmic);
+                                       ValueMapping::Logarithmic);
+    SliderState db = SliderStateNew(kDbMin, kDbMax, SliderSingle(0), 0,
+                                    ValueMapping::Custom(DbToNorm, NormToDb));
     // -255..255 by fifteens, seeded at 75: the value under the label is a
     // long way from the middle of the track, which is the point of it.
     SliderState volume = SliderStateNew(-255, 255, SliderSingle(75), 15);
@@ -292,7 +315,7 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
     // Playback speed: a logarithmic scale, so the track is finer near 1x.
     El* playback = StorySection(
         cx, "Playback speed",
-        "Logarithmic scales provide finer control near common values.");
+        "Logarithmic mappings provide finer control near common values.");
     StorySectionBody(playback)->W(512)->ItemsCenter();
     El* speedCard = Div(a)->FlexCol()->W(360)->Gap(16);
     El* speedHead =
@@ -308,6 +331,27 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
                          ->IntoEl());
     StorySectionAdd(playback, speedCard);
     page->Child(playback);
+
+    El* output = StorySection(
+        cx, "Output level",
+        "A dB fader from silence to +6 dB, with finer travel around 0 dB.");
+    StorySectionBody(output)->W(512)->ItemsCenter();
+    El* outputCard = Div(a)->FlexCol()->W(360)->Gap(16);
+    El* outputHead =
+        Div(a)->FlexRow()->W(kFill)->ItemsCenter()->JustifyBetween();
+    outputHead->Child(StoryTxt(cx, StrL("Level"), 16, th.foreground)->Medium());
+    float db = self->db.value.Start();
+    Str level =
+        db <= kDbMin ? StrL("-\xE2\x88\x9E dB") : StoryFmt(cx, "%.1f dB", db);
+    outputHead->Child(StoryTxt(cx, level, 16, th.foreground));
+    outputCard->Child(outputHead);
+    outputCard->Child(component::Slider::New(cx, StrL("output"), &self->db)
+                          ->W(360)
+                          ->Disabled(self->disabled)
+                          ->OnChange(Listen(cx, &OnSliderChange))
+                          ->IntoEl());
+    StorySectionAdd(output, outputCard);
+    page->Child(output);
     return page;
 }
 

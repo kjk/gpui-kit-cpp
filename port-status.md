@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ba23f13ed2978cb8489668f62556eabe89878632` (2026-11-27,
-input: Underline misspelled words and offer corrections (#4156)).
-Port opt-in spell checking with app-provided UTF-8 ranges, field decorations, and correction and learning actions in the input menu.
-The spelling menu helper appends actions to a live input menu. The English demo uses the existing simple case folding and word boundaries.
+Processed through `c751b7c649a88fe3779ab46013959d26a4ed0e73` (2026-11-27,
+slider: Add a value mapping for non-linear scales (#4158)).
+Port custom value mappings through Base, the themed slider, and the story. Existing linear and logarithmic scales use the same path.
+The port keeps its existing bounds normalization for invalid logarithmic ranges. The caller owns custom callback data.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
