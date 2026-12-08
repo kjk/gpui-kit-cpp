@@ -6699,6 +6699,8 @@ void TextView::AppendTableCells(El* row, MdNode* r, const float* maxW,
                        ->MinW(minW[col])
                        ->MaxW(maxW[col])
                        ->ClipX()
+                       ->FlexCol()
+                       ->JustifyCenter()
                        ->PadX(12)
                        ->PadY(7);
         cell->selTableCell = true;
@@ -6706,9 +6708,9 @@ void TextView::AppendTableCells(El* row, MdNode* r, const float* maxW,
         // cell is selected where it is drawn. The lead and trail slack
         // outside the cell still share spare width the columns do not use.
         if (align == MdAlignCenter) {
-            cell->FlexCol()->ItemsCenter();
+            cell->ItemsCenter();
         } else if (align == MdAlignRight) {
-            cell->FlexCol()->ItemsEnd();
+            cell->ItemsEnd();
         }
         if (tv->textViewStyle.tableCellFields) {
             cell->Refine(tv->textViewStyle.tableCell, tv->textViewStyle

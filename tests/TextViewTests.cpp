@@ -10488,6 +10488,65 @@ static void TestTextStateWindow() {
 
 #endif
 
+struct TallTableRowView {
+    Entity<TextViewState> textView;
+
+    static El* Render(TallTableRowView* self, Ctx* cx) {
+        return Div(cx->a)->W(260)->Underline()->Child(
+            TextView::New(cx, self->textView)->Selectable()->IntoEl());
+    }
+};
+
+// text_view.rs table_cell_content_is_vertically_centered_in_a_taller_row.
+static void TableCellContentIsVerticallyCenteredInATallerRow() {
+    App* app = TestAppNew();
+    auto root = EntityNew<TallTableRowView>(app);
+    auto textView = TextViewState::Markdown(
+        app, StrL("| Name | Notes |\n| --- | --- |\n"
+                  "| x | one two three four five six seven eight nine ten "
+                  "eleven twelve |"));
+    root.Get(app)->textView = textView;
+    Window* win = TestWindowOpen(app, root, 320, 260, 1);
+    TestRunUntilParked(app);
+    TestDraw(win);
+
+    const TextHit* shortCell = nullptr;
+    const TextHit* notes = nullptr;
+    for (const auto& hit : win->paint.texts) {
+        if (StrEq(hit.text, StrL("x"))) shortCell = &hit;
+        if (StrStartsWith(hit.text, StrL("one two three"))) notes = &hit;
+    }
+    utassert(shortCell && notes && shortCell->inCell && notes->inCell);
+    if (shortCell && notes) {
+        float x = 0;
+        float firstY = 0;
+        float lastY = 0;
+        float height = 0;
+        utassert(TextPointAt(&win->paint, notes->text, notes->font, notes->maxW,
+                             notes->wrap, 0, &x, &firstY, &height,
+                             notes->weight, notes->lineH));
+        utassert(TextPointAt(&win->paint, notes->text, notes->font, notes->maxW,
+                             notes->wrap, len(notes->text), &x, &lastY, &height,
+                             notes->weight, notes->lineH));
+        utassert(lastY > firstY + 10.f);
+        float middle = notes->bounds.y + (firstY + lastY) * 0.5f;
+        utassert(fabsf(shortCell->bounds.y - middle) < 2.f);
+
+        float y = shortCell->bounds.y + shortCell->bounds.h * 0.5f;
+        Point start = {shortCell->bounds.x + 0.1f, y};
+        Point end = {shortCell->bounds.Right() - 0.1f, y};
+        TestSimulateMouseDown(win, start);
+        TestDraw(win);
+        TestSimulateMouseMove(win, end, true);
+        TestSimulateMouseUp(win, end);
+        TestDraw(win);
+        char copied[32];
+        int n = textView.Get(app)->SelectedText(win, copied, dimofi(copied));
+        utassert(StrEq(StrTrim(Str(copied, n > 0 ? n : 0)), StrL("x")));
+    }
+    TestAppFree(app);
+}
+
 // text_view.rs table_row_backgrounds_follow_the_frame_corner_radius.
 // The window assertion reads painted quads. The radius itself is the seam.
 static void TableRowBackgroundsFollowTheFrameCornerRadius() {
@@ -13300,6 +13359,7 @@ void TestTextView() {
     FadesExplicitDecorationColorsWithTheText();
     BlockPluginGeometrySelectsWholeBlocks();
     TableRowBackgroundsFollowTheFrameCornerRadius();
+    TableCellContentIsVerticallyCenteredInATallerRow();
     BlockPluginSelectionCopiesBothFormats();
     if (TestMarkdownIsFull()) StreamedWordsFadeInOneAfterAnother();
     SetTextExtendingMarkdownAppendsAndKeepsSelection();

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7bb7dc6a3c893a45277f3fa22e0d3abf06a8b937",
+  sha: "4e10c00394eeec1f32c1e2d9a208522ae900087c",
   date: "2026-12-02",
-  subject: "docs: align GPUI Kit installation guidance with v0.12 (#4290)",
+  subject: "text: Center a table cell's content in a taller row (#4262)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

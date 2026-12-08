@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7bb7dc6a3c893a45277f3fa22e0d3abf06a8b937` (2026-12-02,
-docs: align GPUI Kit installation guidance with v0.12 (#4290)).
-The upstream installation guides clarify Rust 0.12 Cargo feature selection. The C++ build still uses its single engine.
+Processed through `4e10c00394eeec1f32c1e2d9a208522ae900087c` (2026-12-02,
+text: Center a table cell's content in a taller row (#4262)).
+Rich-text table cells center their contents in taller rows while retaining horizontal alignment and selection. Windows release passed 588,311 checks. Story and the native Markdown table example built and rendered.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
