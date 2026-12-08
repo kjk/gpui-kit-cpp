@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6fa4093d5d29e34d5e744aed01b52343dbfda945` (2026-11-27,
-calendar: Support choosing days from the keyboard (#4171)).
-Add keyboard day navigation and selection to Calendar and DatePicker using the existing focus and selection paths. Port the keyboard navigation regression.
+Processed through `60df9d426cf6038e337b54a5399ef37462d350a4` (2026-11-27,
+calendar: Call `today()` in `keyboard_day` (#4174)).
+The Rust checkin calls today() in keyboard_day. The preceding C++ port already uses the live CalendarState::Today accessor.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
