@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "60df9d426cf6038e337b54a5399ef37462d350a4",
+  sha: "08d37f88e9604c995c985a363f6bcf8a1c3c1a95",
   date: "2026-11-27",
-  subject: "calendar: Call `today()` in `keyboard_day` (#4174)",
+  subject: "docs: Say when a context menu's builder runs and how to track the menu's open state (#4172)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

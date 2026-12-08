@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `60df9d426cf6038e337b54a5399ef37462d350a4` (2026-11-27,
-calendar: Call `today()` in `keyboard_day` (#4174)).
-The Rust checkin calls today() in keyboard_day. The preceding C++ port already uses the live CalendarState::Today accessor.
+Processed through `08d37f88e9604c995c985a363f6bcf8a1c3c1a95` (2026-11-27,
+docs: Say when a context menu's builder runs and how to track the menu's open state (#4172)).
+The Rust change updates the English and Chinese website guides only. The website is outside the port.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
