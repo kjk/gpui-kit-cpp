@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a9c12ed70d710bd12d85065ef957c8c9ad9d46ae` (2026-12-04,
-number_input: Leave an empty value empty when decrementing with a min (#4349)).
-Decrementing an empty or unparsable NumberInput with a minimum leaves its value alone. The button exposes its disabled state and the Down key follows the same step rule.
+Processed through `6b7f6b81cc25a2fc91e6b9ba247b8f467419d97e` (2026-12-04,
+input: On macOS, move Up and Down to the document edges past the first and last row (#4347)).
+Plain Up and Down on macOS reach the document edges when the caret has no further visual row. The visual column is retained for the return move. Shift selection and page movement keep their previous policies.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

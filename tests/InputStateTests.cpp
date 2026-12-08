@@ -6009,6 +6009,66 @@ static bool ViewRangeIs(const InputView& v, int start, int end) {
                                                             .end == end;
 }
 
+// state.rs test_up_and_down_past_the_first_and_last_row.
+static void UpAndDownPastTheFirstAndLastRow() {
+    InputView view = InputViewBuildEditor([](InputState* state, App*) {
+        InputSetValue(state, StrL("ab\nab\nab"));
+    });
+    InputSetSelectedRange(view.input, view.app, view.win, 4, 4);
+    InputFocus(view.input, view.app, view.win);
+    TestDraw(view.win);
+
+    bool reachesEdge = PlatPlainVerticalMoveReachesEdge();
+    TestSimulateKeystrokes(view.win, "up");
+    utassert(InputCursor(view.input) == 1);
+    TestSimulateKeystrokes(view.win, "up up");
+    utassert(InputCursor(view.input) == (reachesEdge ? 0 : 1));
+    TestSimulateKeystrokes(view.win, "down");
+    utassert(InputCursor(view.input) == 4);
+    TestSimulateKeystrokes(view.win, "down");
+    utassert(InputCursor(view.input) == 7);
+    TestSimulateKeystrokes(view.win, "down");
+    utassert(InputCursor(view.input) == (reachesEdge ? 8 : 7));
+    InputViewFree(&view);
+}
+
+// state.rs test_up_and_down_past_the_first_and_last_wrapped_row.
+static void UpAndDownPastTheFirstAndLastWrappedRow() {
+    InputView view = InputViewBuildWith(
+        InputKind::Textarea,
+        [](InputState* state, App*) {
+            state->softWrap = true;
+            StrBuilder text;
+            for (int i = 0; i < 30; i++) {
+                text.Append(StrL("abcdef "));
+            }
+            InputSetValue(state, Str(text.els, len(text)));
+        },
+        120, 400);
+    InputFocus(view.input, view.app, view.win);
+    TestRunUntilParked(view.app);
+    TestDraw(view.win);
+    const int* starts = nullptr;
+    int rows = InputWrapRows(view.input, 0, &starts, nullptr);
+    utassert(rows > 2);
+    if (rows > 2) {
+        int next = starts[1] + 2;
+        int last = starts[rows - 1] + 2;
+        bool reachesEdge = PlatPlainVerticalMoveReachesEdge();
+        InputSetSelectedRange(view.input, view.app, view.win, next, next);
+        TestSimulateKeystrokes(view.win, "up");
+        utassert(InputCursor(view.input) == 2);
+        TestSimulateKeystrokes(view.win, "up");
+        utassert(InputCursor(view.input) == (reachesEdge ? 0 : 2));
+
+        InputSetSelectedRange(view.input, view.app, view.win, last, last);
+        TestSimulateKeystrokes(view.win, "down");
+        utassert(InputCursor(view.input) ==
+                 (reachesEdge ? len(InputValue(view.input)) : last));
+    }
+    InputViewFree(&view);
+}
+
 // state.rs test_inline_token_click_selects_it: a click on a token selects it.
 // The token is the chip the element draws for it, which is the one thing in
 // the field that takes a click of its own; its box is what range_to_bounds
@@ -17551,6 +17611,8 @@ void TestInputState() {
     OneRowViewportKeepsTheEditedRowInside();
     ResizeKeepsAVisibleCaretUntilTheScrollChanges();
     AVerticalWalkDoesNotFightItself();
+    UpAndDownPastTheFirstAndLastRow();
+    UpAndDownPastTheFirstAndLastWrappedRow();
     TheOffsetStaysInsideTheContent();
     EmptyBottomHeightMatchesRust();
     CursorSurroundingPaddingMatchesRust();

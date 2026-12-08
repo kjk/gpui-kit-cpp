@@ -2295,6 +2295,9 @@ bool PlatSecondaryIsCommand() {
 bool PlatWordDeleteStopsAtWhitespace() {
     return kPlatFacts.wordDeleteStopsAtWhitespace;
 }
+bool PlatPlainVerticalMoveReachesEdge() {
+    return kPlatFacts.plainVerticalMoveReachesEdge;
+}
 bool PlatShowsWindowControls() {
     return kPlatFacts.showsWindowControls;
 }

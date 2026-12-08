@@ -110,6 +110,7 @@ static bool DisclaimSpeechResponsibility(int argc, char** argv, int* status) {
 const PlatFacts kPlatFacts = {
     .secondaryIsCommand = true,
     .wordDeleteStopsAtWhitespace = false,
+    .plainVerticalMoveReachesEdge = true,
     // The traffic lights are the window's, not the title bar's.
     .showsWindowControls = false,
     .scrollBounce = true,

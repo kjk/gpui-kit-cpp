@@ -11618,6 +11618,17 @@ static MoveTarget TargetOf(const VerticalTarget& v) {
     return t;
 }
 
+// movement.rs document_edge_past: keep the vertical column anchor through
+// the edge so a move back to another row resumes at the original column.
+static VerticalTarget VerticalDocumentEdge(const InputState* s, int lines,
+                                           Str text, VerticalTarget target) {
+    if (s->lastBounds.w > 0 && target.noFurtherRow) {
+        target.offset = lines < 0 ? 0 : len(text);
+        target.lineEndAffinity = false;
+    }
+    return target;
+}
+
 // The anchors a moved cursor ends up with.
 static void ApplyAnchors(InputState* s, CursorSelection* c,
                          const MoveTarget& t) {
@@ -11731,9 +11742,10 @@ static int InputPageLines(const InputState* s) {
 }
 
 // move_vertical. With `collapse`, a selection first collapses to its start
-// (up) or end (down) and walks from there at that column.
+// (up) or end (down) and walks from there at that column. Plain arrows on
+// macOS also reach the document edge when there is no further visual row.
 static void MoveVertical(InputState* s, App* app, Window* win, int lines,
-                         bool collapse) {
+                         bool collapse, bool reachDocumentEdge) {
     if (InputIsSingleLine(s)) {
         return;
     }
@@ -11748,7 +11760,12 @@ static void MoveVertical(InputState* s, App* app, Window* win, int lines,
             from.preferredX = -1;
         }
         return WithCursor(s, from, active, [&] {
-            return TargetOf(VerticalTargetFor(s, win, lines, t, from.Cursor()));
+            VerticalTarget target =
+                VerticalTargetFor(s, win, lines, t, from.Cursor());
+            if (reachDocumentEdge) {
+                target = VerticalDocumentEdge(s, lines, t, target);
+            }
+            return TargetOf(target);
         });
     });
 }
@@ -11763,19 +11780,12 @@ static void SelectVertical(InputState* s, App* app, Window* win, int lines) {
         return;
     }
     Str t = InputValue(s);
-    // vertical_selection_target: with no further visual row, plain movement
-    // keeps its column but a selection still reaches the rest of the text on
-    // the first or last row. Rust asks only once the field has a layout.
-    bool laidOut = s->lastBounds.w > 0;
+    // vertical_selection_target: selection reaches the edges on every target.
     SelectAllCursorsTo(s, app, win, [&](const CursorSelection& c, bool active) {
         return WithCursor(s, c, active, [&] {
-            VerticalTarget v = VerticalTargetFor(s, win, lines, t, c.Cursor());
-            MoveTarget m = TargetOf(v);
-            if (laidOut && v.noFurtherRow) {
-                m.offset = lines < 0 ? 0 : len(t);
-                m.lineEndAffinity = false;
-            }
-            return m;
+            VerticalTarget target =
+                VerticalTargetFor(s, win, lines, t, c.Cursor());
+            return TargetOf(VerticalDocumentEdge(s, lines, t, target));
         });
     });
     // scroll_to: the moving end of the selection takes the view with it, the
@@ -12618,25 +12628,27 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             if (InputIsSingleLine(s)) {
                 return false;
             }
-            MoveVertical(s, app, win, -1, true);
+            MoveVertical(s, app, win, -1, true,
+                         PlatPlainVerticalMoveReachesEdge());
             return true;
         case InputAction::MoveDown:
             if (InputIsSingleLine(s)) {
                 return false;
             }
-            MoveVertical(s, app, win, 1, true);
+            MoveVertical(s, app, win, 1, true,
+                         PlatPlainVerticalMoveReachesEdge());
             return true;
         case InputAction::MovePageUp:
             if (InputIsSingleLine(s)) {
                 return false;
             }
-            MoveVertical(s, app, win, -InputPageLines(s), false);
+            MoveVertical(s, app, win, -InputPageLines(s), false, false);
             return true;
         case InputAction::MovePageDown:
             if (InputIsSingleLine(s)) {
                 return false;
             }
-            MoveVertical(s, app, win, InputPageLines(s), false);
+            MoveVertical(s, app, win, InputPageLines(s), false, false);
             return true;
         case InputAction::ScrollLineUp:
         case InputAction::ScrollLineDown: {

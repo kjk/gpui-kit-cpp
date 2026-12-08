@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a9c12ed70d710bd12d85065ef957c8c9ad9d46ae",
+  sha: "6b7f6b81cc25a2fc91e6b9ba247b8f467419d97e",
   date: "2026-12-04",
-  subject: "number_input: Leave an empty value empty when decrementing with a min (#4349)",
+  subject: "input: On macOS, move Up and Down to the document edges past the first and last row (#4347)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

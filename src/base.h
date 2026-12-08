@@ -246,6 +246,8 @@ struct PlatFacts {
     // Ctrl+Delete stops after blanks or a line break. macOS Option+Delete
     // continues to the next word end.
     bool wordDeleteStopsAtWhitespace = true;
+    // macOS text views move past the first/last visual row to the text edge.
+    bool plainVerticalMoveReachesEdge = false;
     // The title bar draws its own minimize/maximize/close buttons.
     bool showsWindowControls = true;
     // Linux draws the title-bar close button as an element click. Elsewhere
@@ -301,6 +303,7 @@ bool PlatPathsCaseFold();
 bool PlatIsWindows();
 bool PlatSecondaryIsCommand();
 bool PlatWordDeleteStopsAtWhitespace();
+bool PlatPlainVerticalMoveReachesEdge();
 bool PlatShowsWindowControls();
 bool PlatTitleBarCloseIsElement();
 float PlatCaretWidth();
