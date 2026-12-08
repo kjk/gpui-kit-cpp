@@ -122,6 +122,7 @@ int GpuiMain(int argc, char** argv) {
     TestUnicodeLinebreak();
     TestList();
     TestPopupMenu();
+    TestMenuA11y();
     TestDataTable();
     TestDock();
     TestTab();

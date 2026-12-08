@@ -149,6 +149,10 @@ PopupMenu* PopupMenu::Submenu(Str label, PopupMenu* menu) {
     }
     return this;
 }
+PopupMenu* PopupMenu::AccessibilityLabel(Str label) {
+    accessibilityLabel = label;
+    return this;
+}
 PopupMenu* PopupMenu::Disabled(bool v) {
     if (len(items) > 0) {
         items[len(items) - 1].disabled = v;
@@ -459,9 +463,15 @@ El* PopupMenu::IntoEl() {
     int nItems = len(items);
     bool* shown = (bool*)Alloc(a, nItems + 1);
     bool anyShown = false;
+    // Count only the rows shown by the C++ menu's filter. Separators draw a
+    // rule with no accessibility role.
+    int setSize = 0;
     for (int k = 0; k < nItems; k++) {
         shown[k] = !filtering || MenuItemMatches(items[k], f);
         anyShown |= shown[k];
+        if (shown[k] && items[k].kind != MenuItemKind::Separator) {
+            setSize++;
+        }
     }
     int openSubmenu = s ? s->openSubmenu : -1;
     // Filled again below if a submenu of this menu is on screen. A hover
@@ -528,8 +538,12 @@ El* PopupMenu::IntoEl() {
     // menu is a view, so rendering it pushes its identity and a bare
     // `popup-menu` is enough; the port has no entity to push, so the menu's
     // own name stands in for one.
-    El* root = PopoverSurface(
-        cx, Div(a)->Id(id)->Role(AccessibilityRole::Menu)->FlexCol()->W(menuW));
+    El* root = PopoverSurface(cx, Div(a)
+                                      ->Id(id)
+                                      ->Role(AccessibilityRole::Menu)
+                                      ->AriaLabel(accessibilityLabel)
+                                      ->FlexCol()
+                                      ->W(menuW));
     // The menu's own name, so a row is `("item", ix)` and two menus on one
     // page do not have to be told apart by their rows' spelling.
     root->Id(id);
@@ -672,6 +686,7 @@ El* PopupMenu::IntoEl() {
     Listener submenuHover = ListenTo(state, &PopupMenuState::OnSubmenuHover, 0);
     int i = -1;
     int rendered = 0;
+    int position = 0;
     for (const MenuItem& it : items) {
         i++;
         if (!shown[i]) {
@@ -699,6 +714,8 @@ El* PopupMenu::IntoEl() {
             Div(a)
                 ->Role(AccessibilityRole::MenuItem)
                 ->AriaLabel(it.label)
+                ->AriaPositionInSet(++position)
+                ->AriaSizeOfSet(setSize)
                 ->AriaSelected(lit)
                 ->AriaDisabled(it.disabled || it.kind == MenuItemKind::Label)
                 ->AriaToggled((it.checked || it.checkable)
@@ -849,6 +866,9 @@ El* PopupMenu::IntoEl() {
                 subState->side = s->side;
             }
             El* sub = it.submenu->IntoEl();
+            if (!it.submenu->accessibilityLabel.s) {
+                sub->AriaLabel(it.label);
+            }
             if (s && subState && subState->focus.IsValid()) {
                 s->submenuFocus = subState->focus;
             }
@@ -1312,8 +1332,12 @@ El* AppMenuBar::IntoEl() {
         if (isOpen && items[i].menu) {
             // The menu of the open title hangs under it, over everything the
             // frame drew after it.
-            wrap->Child(
-                items[i].menu->IntoEl()->AnchorBelow(2)->Left(0)->Deferred());
+            PopupMenu* menu = items[i].menu;
+            El* popup = menu->IntoEl();
+            if (!menu->accessibilityLabel.s) {
+                popup->AriaLabel(items[i].title);
+            }
+            wrap->Child(popup->AnchorBelow(2)->Left(0)->Deferred());
         }
         bar->Child(wrap);
     }

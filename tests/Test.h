@@ -140,6 +140,7 @@ void TestTextWrapper();
 void TestUnicodeLinebreak();
 void TestList();
 void TestPopupMenu();
+void TestMenuA11y();
 void TestDataTable();
 void TestDock();
 void TestTab();

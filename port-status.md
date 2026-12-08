@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4b00eb5375c270cdf65c0997b686617a36baac58` (2026-11-26,
-text: Color the link under the pointer with the theme's link hover color (#4160)).
-Rich-text links take the theme hover color while retaining per-run opacity.
-Both the startup palette and the generated default theme provide the Rust link colors.
+Processed through `7f62f1929aa0e07bf8f17a99e50a03c0b1561f7a` (2026-11-27,
+menu: Name a PopupMenu and number its items for screen readers (#4154)).
+Popup menus expose an accessible name and number their visible items.
+Submenus inherit their row label and app menu popups inherit the menu title.
 The current update target is
 `d78b054b4b92b62aef49f76be56718bea279d7a2`.
 
@@ -422,7 +422,8 @@ The current update target is
 - **PopupMenu can filter by typing.** Not in Rust. `Filterable()` adds a
   compact filter row; typed text hides rows whose label does not match,
   keeping submenu rows with a matching row inside. Arrows and Enter act on
-  what is left; Backspace edits and Escape clears before closing. A key
+  what is left. Accessibility positions count the visible items. Backspace
+  edits and Escape clears before closing. A key
   handler sets `KeyEvent::keepChar` to stop the keymap but still receive the
   character (`src/ui/menu.cpp`, `src/base/popup_menu.cpp`). With no filter
   text, Space on a `MenuWithCheck` row runs it and keeps the menu open, so
