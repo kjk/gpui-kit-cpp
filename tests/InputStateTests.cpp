@@ -17962,6 +17962,42 @@ static void AFieldPaintedInTwoWindowsLeavesBoth() {
     TestAppFree(app);
 }
 
+// state.rs test_dragging_after_triple_click_keeps_the_clicked_line.
+static void DraggingAfterTripleClickKeepsTheClickedLine() {
+    InputView view = InputViewBuildTextarea();
+    InputSetValue(view.input, StrL("aaa\nbbb\nccc"));
+    Flush(view);
+    auto caretAt = [&](int offset) {
+        Point at = {};
+        utassert(InputLastCaretPoint(view.input, view.win, offset, &at));
+        at.x += 0.1f;
+        at.y += view.input->lastLineH * 0.5f;
+        return at;
+    };
+    Point above = caretAt(0);
+    Point clicked = caretAt(5);
+    Point below = caretAt(9);
+    TestSimulateMouseDown(view.win, clicked, MouseButton::Left, {}, 3);
+    utassert(ViewRangeIs(view, 4, 7));
+
+    TestSimulateMouseMove(view.win, above, true);
+    utassert(ViewRangeIs(view, 0, 7));
+    utassert(view.input->selectionReversed && InputCursor(view.input) == 0);
+
+    TestSimulateMouseMove(view.win, clicked, true);
+    utassert(ViewRangeIs(view, 4, 7));
+    TestSimulateMouseMove(view.win, below, true);
+    utassert(ViewRangeIs(view, 4, 9));
+    utassert(!view.input->selectionReversed && InputCursor(view.input) == 9);
+    TestSimulateMouseUp(view.win, below);
+
+    TestSimulateMouseDown(view.win, clicked);
+    TestSimulateMouseMove(view.win, above, true);
+    utassert(ViewRangeIs(view, 0, 5));
+    TestSimulateMouseUp(view.win, above);
+    InputViewFree(&view);
+}
+
 void TestInputState() {
     AFreedFieldLeavesThePaintedInputs();
     AFieldPaintedInTwoWindowsLeavesBoth();
@@ -18108,6 +18144,7 @@ void TestInputState() {
     SelectWordAndLine();
     SelectWordRtl();
     DraggingCannotEatIntoTheSelectedWord();
+    DraggingAfterTripleClickKeepsTheClickedLine();
     ReadonlyRejectsUserEditsOnly();
     ACompositionReplacesItselfUntilItCommits();
     ACommitReplacesWhatWasMarked();

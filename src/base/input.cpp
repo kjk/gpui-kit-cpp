@@ -8411,8 +8411,8 @@ void InputSelectToWithAffinity(InputState* s, App* app, Window* win, int offset,
         Selection flipped = {s->selectedRange.end, s->selectedRange.start};
         s->selectedRange = flipped;
     }
-    // A double click's word stays whole: dragging out of it may only grow the
-    // selection, never eat back into the word it started from.
+    // Keep the word or line that started a double- or triple-click drag
+    // inside the selection in either direction.
     if (s->hasSelectedWordRange) {
         if (s->selectedRange.start > s->selectedWordRange.start) {
             s->selectedRange.start = s->selectedWordRange.start;
@@ -8598,7 +8598,8 @@ void InputSelectLine(InputState* s, App* app, Window* win, int offset) {
     s->cursorLineEndAffinity = false;
     s->selectedRange = Selection{a, b};
     s->selectionReversed = false;
-    s->hasSelectedWordRange = false;
+    s->selectedWordRange = s->selectedRange;
+    s->hasSelectedWordRange = true;
     Notify(app, win);
 }
 
