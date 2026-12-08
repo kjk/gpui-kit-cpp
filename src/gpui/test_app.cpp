@@ -612,7 +612,8 @@ bool TestDispatchAction(Window* win, uint32_t action, int64_t arg) {
     // they are for a keystroke bound to the action (WindowKeyDown).
     if (win->input && win->input->focused) {
         InputAction act = InputActionOf(action, arg);
-        if (act != InputAction::None) {
+        if (act != InputAction::None && act != InputAction::Undo &&
+            act != InputAction::Redo) {
             bool shift = act == InputAction::Enter && InputEnterShift(arg);
             bool secondary =
                 act == InputAction::Enter && InputEnterSecondary(arg);

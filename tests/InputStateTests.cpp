@@ -6652,6 +6652,74 @@ static void SearchShortcutOpensThePanelWhenSearchable() {
     });
 }
 
+struct UndoParent {
+    InputState input;
+    int undos = 0;
+    int redos = 0;
+
+    static void OnUndo(UndoParent* self, Ctx*, const ActionEvent*) {
+        self->undos++;
+    }
+    static void OnRedo(UndoParent* self, Ctx*, const ActionEvent*) {
+        self->redos++;
+    }
+    static El* Render(UndoParent* self, Ctx* cx) {
+        return Div(cx->a)
+            ->SizeFull()
+            ->OnAction(input::Undo(), Listen(cx, &UndoParent::OnUndo))
+            ->OnAction(input::Redo(), Listen(cx, &UndoParent::OnRedo))
+            ->Child(gpui::Input::New(cx, &self->input));
+    }
+};
+
+// state.rs undo_and_redo_reach_the_parent_only_without_a_step_to_replay.
+static void UndoAndRedoReachTheParentOnlyWithoutAStepToReplay() {
+    App* app = TestAppNew();
+    Entity<UndoParent> parent = EntityNew<UndoParent>(app);
+    auto* self = parent.Get(app);
+    Window* win = TestWindowOpen(app, parent);
+    InputFocus(&self->input, app, win);
+    TestDraw(win);
+
+    utassert(WindowDispatchAction(win, input::Undo()));
+    utassert(WindowDispatchAction(win, input::Redo()));
+    utassert(self->undos == 1 && self->redos == 1);
+
+    TestSimulateInput(win, StrL("a"));
+    utassert(WindowDispatchAction(win, input::Undo()));
+    utassert(StrEq(InputValue(&self->input), StrL("")));
+    utassert(WindowDispatchAction(win, input::Redo()));
+    utassert(StrEq(InputValue(&self->input), StrL("a")));
+    utassert(self->undos == 1 && self->redos == 1);
+
+    // Non-editable inputs leave their transactions available for later.
+    self->input.readonly = true;
+    utassert(WindowDispatchAction(win, input::Undo()));
+    utassert(self->undos == 2 && StrEq(InputValue(&self->input), StrL("a")));
+    self->input.readonly = false;
+
+    bool ctrl = KeySecondary(true, false);
+    const char* undoKey = ctrl ? "ctrl-z" : "cmd-z";
+    const char* redoKey = ctrl ? "ctrl-shift-z" : "cmd-shift-z";
+    TestSimulateKeystrokes(win, undoKey);
+    utassert(StrEq(InputValue(&self->input), StrL("")));
+    utassert(self->undos == 2);
+    TestSimulateKeystrokes(win, undoKey);
+    utassert(self->undos == 3);
+
+    self->input.disabled = true;
+    utassert(
+        WindowDispatchActionAtFocus(win, self->input.focus, input::Redo()));
+    utassert(self->redos == 2 && StrEq(InputValue(&self->input), StrL("")));
+    self->input.disabled = false;
+    TestSimulateKeystrokes(win, redoKey);
+    utassert(StrEq(InputValue(&self->input), StrL("a")));
+    utassert(self->redos == 2);
+    TestSimulateKeystrokes(win, redoKey);
+    utassert(self->redos == 3);
+    TestAppFree(app);
+}
+
 struct ReplaceActionsHost {
     InputState editor;
     int propagated = 0;
@@ -13108,6 +13176,7 @@ static void RunWindowTests() {
     ReadonlyRejectsUserEditsOnlyInAWindow();
     SearchShortcutReachesTheHostWhenNotSearchable();
     SearchShortcutOpensThePanelWhenSearchable();
+    UndoAndRedoReachTheParentOnlyWithoutAStepToReplay();
     ReplaceActionsUseTheReplaceField();
     RunWindowTestsA();
     RunWindowTestsB();

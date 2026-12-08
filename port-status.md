@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `10e7ceaf17ae2c9d93ae1e7b4f9ff7b869380c84` (2026-12-01,
-resizable: Give a revealed panel its share back when it was hidden at first measure (#4275)).
-Resizable restores the original split when an initially hidden panel returns. Explicit sizes are restored and unsized slots are remeasured through flex. Windows release passed 588,042 checks, release Story built and Resizable story text matched.
+Processed through `4aa982425a3f178f8e8c69e3041c998ac3d0a588` (2026-12-01,
+input: Let undo and redo reach the parent when there is nothing to replay (#4274)).
+Undo and redo propagate to the parent when the focused editor cannot replay history. The tests cover explicit dispatch, platform chords and non-editable input with retained history. Windows release passed 588,024 checks, release Story built and Input and Editor story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

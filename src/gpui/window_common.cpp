@@ -1440,7 +1440,8 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
     // The focused field first, which is where its own key context puts it:
     // the bindings that resolved above are the ones state.rs installs, and
     // `Input` is the innermost context on the way out from the field.
-    if (!held && action && win->input && win->input->focused) {
+    bool triedInput = !held && action && win->input && win->input->focused;
+    if (triedInput) {
         InputAction act = InputActionOf(action, actionArg);
         // Enter's modifiers are part of the resolved action's payload.
         bool sh =
@@ -1515,9 +1516,12 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
             if (actions[i] == action::NoAction()) {
                 break;
             }
-            if (!WindowDispatchAction(win, actions[i], actionArgs[i])) {
-                continue;
-            }
+            bool handled =
+                (held || (i == 0 && triedInput))
+                    ? WindowDispatchActionAfterInput(win, actions[i],
+                                                     actionArgs[i])
+                    : WindowDispatchAction(win, actions[i], actionArgs[i]);
+            if (!handled) continue;
             // The character the keystroke also arrives as is the keymap's now:
             // the second chord of a sequence is an ordinary letter, and typing
             // it into the field underneath is what the binding was there to

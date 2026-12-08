@@ -204,6 +204,8 @@ struct KeyDownFlags {
     bool preferCharacterInput = false;
     bool imeInProgress = false;
 };
+// Continue key dispatch once the focused input has seen the action.
+bool WindowDispatchActionAfterInput(Window* win, uint32_t action, int64_t arg);
 bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
                    bool platform = false, bool function = false,
                    KeyDownFlags flags = {});

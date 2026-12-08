@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "10e7ceaf17ae2c9d93ae1e7b4f9ff7b869380c84",
+  sha: "4aa982425a3f178f8e8c69e3041c998ac3d0a588",
   date: "2026-12-01",
-  subject: "resizable: Give a revealed panel its share back when it was hidden at first measure (#4275)",
+  subject: "input: Let undo and redo reach the parent when there is nothing to replay (#4274)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

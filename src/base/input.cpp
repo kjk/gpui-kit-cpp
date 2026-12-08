@@ -11889,56 +11889,58 @@ static void UndoRestoreState(InputState* s, const CursorSelection* sels,
     AutoClosedRestore(s->autoClosed, pairs, nPairs);
 }
 
-static void DoUndo(InputState* s, App* app, Window* win) {
+static bool DoUndo(InputState* s, App* app, Window* win) {
+    const UndoTransaction* t = UndoPopUndo(&s->undo);
+    if (!t || t->len == 0) return false;
+
     HighlightChange highlightChange(s);
     UndoSetIgnoring(&s->undo, true);
-    const UndoTransaction* t = UndoPopUndo(&s->undo);
-    if (t && t->len > 0) {
-        bool tokenAware = (s->tokens && len(s->tokens->spans) > 0) ||
-                          TransactionHasTokenDelta(t);
-        if (s->tokens) {
-            s->tokens->replaying = tokenAware;
-        }
-        // The list is applied backwards, so the selection to restore is the
-        // one recorded before the first change in it.
-        Selection sel = t->changes[0].selBefore;
-        for (int i = t->len - 1; i >= 0; i--) {
-            Selection r = t->changes[i].newRange;
-            InputReplaceTextInRange(s, app, win, &r, t->changes[i].oldText);
-            if (tokenAware) {
-                ReplayTokens(s, r.start, r.end, len(t->changes[i].oldText),
-                             t->changes[i].tokenDelta, true);
-            }
-        }
-        UndoRestoreState(s, t->selsBefore, t->nSelsBefore, sel, t->pairsBefore,
-                         t->nPairsBefore);
+    bool tokenAware =
+        (s->tokens && len(s->tokens->spans) > 0) || TransactionHasTokenDelta(t);
+    if (s->tokens) {
+        s->tokens->replaying = tokenAware;
     }
+    // The list is applied backwards, so the selection to restore is the
+    // one recorded before the first change in it.
+    Selection sel = t->changes[0].selBefore;
+    for (int i = t->len - 1; i >= 0; i--) {
+        Selection r = t->changes[i].newRange;
+        InputReplaceTextInRange(s, app, win, &r, t->changes[i].oldText);
+        if (tokenAware) {
+            ReplayTokens(s, r.start, r.end, len(t->changes[i].oldText),
+                         t->changes[i].tokenDelta, true);
+        }
+    }
+    UndoRestoreState(s, t->selsBefore, t->nSelsBefore, sel, t->pairsBefore,
+                     t->nPairsBefore);
     UndoSetIgnoring(&s->undo, false);
+    return true;
 }
 
-static void DoRedo(InputState* s, App* app, Window* win) {
+static bool DoRedo(InputState* s, App* app, Window* win) {
+    const UndoTransaction* t = UndoPopRedo(&s->undo);
+    if (!t || t->len == 0) return false;
+
     HighlightChange highlightChange(s);
     UndoSetIgnoring(&s->undo, true);
-    const UndoTransaction* t = UndoPopRedo(&s->undo);
-    if (t && t->len > 0) {
-        bool tokenAware = (s->tokens && len(s->tokens->spans) > 0) ||
-                          TransactionHasTokenDelta(t);
-        if (s->tokens) {
-            s->tokens->replaying = tokenAware;
-        }
-        Selection sel = t->changes[t->len - 1].selAfter;
-        for (int i = 0; i < t->len; i++) {
-            Selection r = t->changes[i].oldRange;
-            InputReplaceTextInRange(s, app, win, &r, t->changes[i].newText);
-            if (tokenAware) {
-                ReplayTokens(s, r.start, r.end, len(t->changes[i].newText),
-                             t->changes[i].tokenDelta, false);
-            }
-        }
-        UndoRestoreState(s, t->selsAfter, t->nSelsAfter, sel, t->pairsAfter,
-                         t->nPairsAfter);
+    bool tokenAware =
+        (s->tokens && len(s->tokens->spans) > 0) || TransactionHasTokenDelta(t);
+    if (s->tokens) {
+        s->tokens->replaying = tokenAware;
     }
+    Selection sel = t->changes[t->len - 1].selAfter;
+    for (int i = 0; i < t->len; i++) {
+        Selection r = t->changes[i].oldRange;
+        InputReplaceTextInRange(s, app, win, &r, t->changes[i].newText);
+        if (tokenAware) {
+            ReplayTokens(s, r.start, r.end, len(t->changes[i].newText),
+                         t->changes[i].tokenDelta, false);
+        }
+    }
+    UndoRestoreState(s, t->selsAfter, t->nSelsAfter, sel, t->pairsAfter,
+                     t->nPairsAfter);
     UndoSetIgnoring(&s->undo, false);
+    return true;
 }
 
 // ─── indent ───────────────────────────────────────────────────────────────
@@ -12931,11 +12933,13 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             InputOpenSearch(s, app, win, action == InputAction::Replace);
             return true;
         case InputAction::Undo:
-            DoUndo(s, app, win);
-            Notify(app, win);
-            return true;
         case InputAction::Redo:
-            DoRedo(s, app, win);
+            if (!InputIsEditable(s)) return false;
+            if (!(action == InputAction::Undo ? DoUndo(s, app, win)
+                                              : DoRedo(s, app, win))) {
+                // Nothing to replay: let the enclosing view handle the action.
+                return false;
+            }
             Notify(app, win);
             return true;
     }

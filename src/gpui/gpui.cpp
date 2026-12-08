@@ -1,6 +1,7 @@
 #include "gpui/gpui.h"
 #include "gpui/keymap.h"
 #include "base/input.h"
+#include "base/input_keys.h"
 #include "base/motion.h"
 #include "base/scrollbar.h"
 #include "gpui/image.h"
@@ -10302,7 +10303,19 @@ bool WindowDispatchKeyAction(Window* win, int vk, bool shift, bool ctrl,
 // button that runs the same thing the escape key does, without a keystroke to
 // resolve first.
 static bool WindowDispatchActionFrom(Window* win, int ix, uint32_t action,
-                                     int64_t arg) {
+                                     int64_t arg, bool tryInput = true) {
+    if (tryInput && (action == input::Undo() || action == input::Redo())) {
+        InputAction edit =
+            action == input::Undo() ? InputAction::Undo : InputAction::Redo;
+        for (const FocusRect& focus : win->focusEls) {
+            if (focus.dispatchIx != ix || !focus.input) continue;
+            if (InputPerform(focus.input, win->app, win, edit, false)) {
+                return true;
+            }
+            break;
+        }
+    }
+
     // A handler that propagates lets the search carry on outwards.
     for (int i = ix - 1; i >= 0; i--) {
         if (!DispatchHandlerOnPath(win, i, ix, action)) {
@@ -10340,6 +10353,12 @@ bool WindowDispatchAction(Window* win, uint32_t action, int64_t arg) {
         return false;
     }
     return WindowDispatchActionFrom(win, DispatchAnchor(win), action, arg);
+}
+
+bool WindowDispatchActionAfterInput(Window* win, uint32_t action, int64_t arg) {
+    if (!win || !action) return false;
+    return WindowDispatchActionFrom(win, DispatchAnchor(win), action, arg,
+                                    false);
 }
 
 bool WindowDispatchActionAtFocus(Window* win, FocusHandle focus,
