@@ -239,6 +239,10 @@ The current update target is
   origin reader reports zero there. A populated code editor reports its
   laid-out gutter, including the 6 DIP gap with line numbers hidden
   (`src/base/input.cpp`).
+- **Editor diagnostic tags follow the display rows.** Byte spans are
+  clipped to UTF-8 boundaries and remapped for expanded tabs before glyph
+  painting. Explicit underline colors and backgrounds carry their own
+  opacity (`src/base/input.cpp`).
 - **Disabled selection controls retain path-based focus positions.** Their
   derived IDs resolve during layout, so C++ keeps their place in the focus
   order with Tab stops off. Explicit handles on disabled controls are kept
@@ -454,6 +458,10 @@ The current update target is
   shift-Tab / copy actions are the runtime's for every window (`FocusNext`,
   `WindowSelectionCopy`), and WindowState's tooltip overlay is the window's
   own (`src/base/root.cpp`, `src/ui/root.cpp`).
+- **Sidebar menus reveal the active row through the sidebar viewport.** The
+  menu holds keyboard navigation focus. The active row draws the shared
+  focus ring, and focusable custom suffixes retain their own stops
+  (`src/ui/sidebar.cpp`).
 - **Scrollbar track clicks follow Windows.** A click pages; Shift+click jumps
   the thumb to the pointer. Rust jumps on every click
   (`src/gpui/window_common.cpp`).
