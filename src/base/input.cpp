@@ -4415,6 +4415,15 @@ void InputAutoGrowCatchUp(InputState* s, PaintCtx* ctx) {
     }
 }
 
+static void DispatchEditorShowHover(void*, Ctx* cx, const void* event) {
+    InputState* input = cx->win ? cx->win->input : nullptr;
+    if (!input || !input->focused ||
+        !InputPerform(input, cx->app, cx->win, InputAction::ShowHover, false)) {
+        const_cast<ActionEvent*>(static_cast<const ActionEvent*>(event))
+            ->propagate = true;
+    }
+}
+
 // The multi-line editor. Rust lays every visible row out through the display
 // map; without one, each logical line is its own run and the selection is
 // clipped to it — which is the same picture as long as nothing soft-wraps.
@@ -4439,12 +4448,22 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     Selection sel = showSel ? state->selectedRange : Selection{};
 
     El* col = Div(a)->FlexCol()->W(kFill)->BindInput(state);
+    if (state->kind == InputKind::Editor) {
+        Listener showHover;
+        showHover.view = cx->self;
+        showHover.SetFn(&DispatchEditorShowHover);
+        col->OnAction(input::ShowHover(), showHover);
+    }
     BindSpellingActions(cx, col, state);
     col->BoundsOut(&state->contentBox);
     ApplyEditorAccessibility(col, state, style.mask || state->masked, text);
     // The debounce in front of an inline suggestion is driven by frames.
     if (!InputIsEditable(state)) {
         InputHideContextMenu(state);
+        if (state->disabled &&
+            (len(state->hoverText) > 0 || !state->hoverAsked)) {
+            InputDismissHover(state);
+        }
         InputClearInlineCompletion(state);
     } else if (InputUpdateInlineCompletion(state,
                                            InputIsContextMenuOpen(state))) {
@@ -4817,7 +4836,14 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         float my = cx->win->mouseY;
         bool inside = state->inputBounds.Contains({mx, my});
         bool overPopover = state->popoverBounds.Contains({mx, my});
-        if (!overPopover) {
+        Point previousMouse = state->hoverMousePosition;
+        if (mx != previousMouse.x || my != previousMouse.y) {
+            state->hoverWaitForMouse = false;
+            state->hoverMousePosition = {mx, my};
+        }
+        bool updateMousePopover =
+            !state->hoverWaitForMouse && !WindowLastInputWasKeyboard(cx->win);
+        if (updateMousePopover && !overPopover) {
             state->hoverDiagnostic = -1;
         }
         int at =
@@ -4835,7 +4861,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         } else {
             InputClearHoverDefinition(state);
         }
-        if (inside) {
+        if (updateMousePopover && inside) {
             for (int d = 0; d < len(state->diagnostics); d++) {
                 const Diagnostic& dg = state->diagnostics[d];
                 if (at >= dg.range.start && at < dg.range.end) {
@@ -4850,11 +4876,12 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         // handle_hover_popover. The provider is asked once per word: while
         // the pointer stays inside the word it was asked about, what it said
         // stands. A diagnostic under the pointer wins, and so does a drag.
-        if (overPopover) {
-            // The source keeps the union of trigger and popover live. The
-            // popover's own outside listener clears it on a press elsewhere.
-        } else if (!state->hoverProvider || !inside || state->selecting ||
-                   state->hoverDiagnostic >= 0 || secondary) {
+        if (!updateMousePopover || overPopover) {
+            // A stationary pointer leaves a keyboard popover alone. The mouse
+            // popover stays live over the union of trigger and popover.
+        } else if (!state->hoverProvider || state->disabled || !inside ||
+                   state->selecting || state->hoverDiagnostic >= 0 ||
+                   secondary) {
             state->hoverText = Str{};
             state->hoverRange = Selection{};
             state->hoverAsked = true;
@@ -6039,6 +6066,7 @@ static void TextSplice(InputState* s, int a, int b, Str ins) {
     if (!s->text.els) {
         return;
     }
+    InputDismissHover(s);
     HighlightLogEdit(s, a, b, insLen);
     memmove(s->text.els + a + insLen, s->text.els + b, (size_t)(n - b));
     if (insLen > 0) {
@@ -6057,6 +6085,7 @@ static void TextSet(InputState* s, Str v) {
     if (!s->text.els) {
         return;
     }
+    InputDismissHover(s);
     if (n > 0) {
         memmove(s->text.els, v.s, (size_t)n);
     }
@@ -7725,6 +7754,7 @@ void InputMoveToWithAffinity(InputState* s, App* app, Window* win, int offset,
     UpdatePreferredColumn(s);
     // scroll_to: the caret takes the view with it.
     InputScrollToCursor(s, InputMoveDir::None);
+    InputDismissHover(s);
     InputClearInlineCompletion(s);
     Notify(app, win);
 }
@@ -7735,6 +7765,7 @@ void InputMoveTo(InputState* s, App* app, Window* win, int offset) {
 
 void InputSelectToWithAffinity(InputState* s, App* app, Window* win, int offset,
                                bool lineEndAffinity) {
+    InputDismissHover(s);
     InputClearInlineCompletion(s);
     offset = InputCursorBoundary(s, offset, Bias::Left);
     s->cursorLineEndAffinity = lineEndAffinity;
@@ -7769,6 +7800,7 @@ void InputSelectTo(InputState* s, App* app, Window* win, int offset) {
 }
 
 void InputSelectAll(InputState* s, App* app, Window* win) {
+    InputDismissHover(s);
     UndoBreakCoalescing(&s->undo);
     InputRemoveExtraCursors(s);
     s->cursorLineEndAffinity = false;
@@ -7779,6 +7811,7 @@ void InputSelectAll(InputState* s, App* app, Window* win) {
 }
 
 void InputUnselect(InputState* s, App* app, Window* win) {
+    InputDismissHover(s);
     UndoBreakCoalescing(&s->undo);
     int offset = InputCursor(s);
     s->cursorLineEndAffinity = false;
@@ -7902,6 +7935,7 @@ int InputTextLengthUtf16(const InputState* s) {
 
 // selection.rs: what a double and a triple click take.
 void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
+    InputDismissHover(s);
     int a = 0;
     int b = 0;
     // A masked value renders as one unbroken run of mask characters, so it
@@ -7923,6 +7957,7 @@ void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
 }
 
 void InputSelectLine(InputState* s, App* app, Window* win, int offset) {
+    InputDismissHover(s);
     int a = 0;
     int b = 0;
     TextLineRangeAt(InputValue(s), offset, &a, &b);
@@ -8130,6 +8165,7 @@ void InputAddSelection(InputState* s, App* app, Window* win, int a, int b) {
     s->hasSelectedWordRange = false;
     PauseBlink(s, app, win);
     InputHideContextMenu(s);
+    InputDismissHover(s);
     InputClearInlineCompletion(s);
     CursorSelection added;
     added.range = Selection{start, end};
@@ -9962,6 +9998,72 @@ void InputPresentHover(InputState* s, Selection symbolRange, Str text) {
     s->hoverText = text;
 }
 
+bool InputDismissHover(InputState* s) {
+    if (!s || (!s->hoverProvider && !s->hoverText.s && s->hoverAsked)) {
+        return false;
+    }
+    s->hoverRequestVersion++;
+    bool wasOpen = len(s->hoverText) > 0;
+    if (wasOpen || !s->hoverAsked) {
+        s->hoverWaitForMouse = true;
+        if (s->hoverDiagnostic < 0) {
+            s->popoverBounds = {};
+            s->popoverTriggerBounds = {};
+            s->popoverTriggerRange = {};
+        }
+    }
+    s->hoverText = {};
+    s->hoverRange = {};
+    s->hoverPending = {};
+    s->hoverAsked = true;
+    return wasOpen;
+}
+
+void InputShowHover(InputState* s, App* app, Window* win) {
+    if (!s || s->kind != InputKind::Editor || s->disabled || s->imeMarking ||
+        !s->hoverProvider) {
+        return;
+    }
+    if (win && !FocusHandleIsFocused(win, s->focus)) {
+        InputFocus(s, app, win);
+        if (!FocusHandleIsFocused(win, s->focus) || s->disabled ||
+            s->imeMarking || !s->hoverProvider) {
+            return;
+        }
+    }
+    int offset = InputCursor(s);
+    if (len(s->hoverText) > 0 && s->hoverRange.Contains(offset)) {
+        return;
+    }
+
+    Str text = InputValue(s);
+    Selection word = {offset, offset};
+    TextWordRangeAt(text, offset, &word.start, &word.end);
+    uint64_t version = s->docVersion;
+    uint64_t request = ++s->hoverRequestVersion;
+    s->hoverWaitForMouse = true;
+    s->hoverAsked = true;
+    if (win) {
+        s->hoverMousePosition = {win->mouseX, win->mouseY};
+    }
+    Str docs = s->hoverProvider(s->hoverData, text, offset);
+    // The provider answers synchronously, but may re-enter the editor. A
+    // caret round trip still cancels the request, even at the same offset.
+    if (s->hoverRequestVersion != request || s->docVersion != version ||
+        InputCursor(s) != offset || s->disabled || s->imeMarking ||
+        (win && !FocusHandleIsFocused(win, s->focus))) {
+        return;
+    }
+
+    InputPresentHover(s, word, docs);
+    s->hoverDiagnostic = -1;
+    Point caret = {s->inputBounds.x, s->inputBounds.y};
+    if (win) InputLastCaretPoint(s, win, offset, &caret);
+    s->hoverX = caret.x;
+    s->hoverY = caret.y;
+    Notify(app, win);
+}
+
 void InputPresentDiagnostic(InputState* s, int index) {
     if (!s) {
         return;
@@ -10028,8 +10130,7 @@ void InputDismissLspOverlays(InputState* s) {
     InputDismissCompletion(s);
     InputDismissCodeActions(s);
     InputClearHoverDefinition(s);
-    s->hoverText = Str{};
-    s->hoverRange = Selection{};
+    InputDismissHover(s);
     s->hoverDiagnostic = -1;
 }
 
@@ -12640,6 +12741,10 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             // "Escape also dismisses a request whose popup has not arrived
             // yet." An open menu took the key before it got here.
             InputHideContextMenu(s);
+            if (InputDismissHover(s)) {
+                Notify(app, win);
+                return true;
+            }
             // Collapse extra cursors back to the active one first.
             if (len(s->extraCursors) > 0) {
                 UndoBreakCoalescing(&s->undo);
@@ -12751,6 +12856,12 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
                 return false;
             }
             InputShowCompletions(s, app, win);
+            return true;
+        case InputAction::ShowHover:
+            if (s->kind != InputKind::Editor) {
+                return false;
+            }
+            InputShowHover(s, app, win);
             return true;
         case InputAction::ActivateToken:
             ActivateSelectedToken(s, app, win);
@@ -13095,14 +13206,9 @@ void InputBlur(InputState* s, App* app, Window* win) {
     // skips all of on_blur while a context menu is open (the menu took the
     // focus); the focus bookkeeping below has to happen here regardless, so
     // only the overlays wait for the menu.
+    InputDismissHover(s);
     if (!InputIsContextMenuOpen(s)) {
         InputClearHoverDefinition(s);
-        s->hoverText = Str{};
-        s->hoverRange = Selection{};
-        // A question waiting for its 150 ms is withdrawn too, or the next
-        // frame would ask it over a field that is no longer focused.
-        s->hoverPending = Selection{};
-        s->hoverAsked = true;
         s->hoverDiagnostic = -1;
         InputClearInlineCompletion(s);
         InputDismissTouchSelection(s, app, win);

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1c59d661e04f95ffa6afa7f751675118689bec63",
-  date: "2026-11-28",
-  subject: "docs: Get to a running window first in Getting Started (#4211)",
+  sha: "26f923893d6297ce09b53d8b6f1eff8b1ed42920",
+  date: "2026-11-29",
+  subject: "editor: Add ShowHover action to open the hover popover at the caret (#4218)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

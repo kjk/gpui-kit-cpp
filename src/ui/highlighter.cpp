@@ -102,9 +102,7 @@ struct InputMenuViewState {
     static void PopoverOutside(InputMenuViewState* self, Ctx* cx,
                                const MouseDownEvent*) {
         if (!self || !self->input) return;
-        self->input->hoverText = {};
-        self->input->hoverRange = {};
-        self->input->hoverAsked = true;
+        InputDismissHover(self->input);
         self->input->hoverDiagnostic = -1;
         self->input->popoverBounds = {};
         Notify(cx);

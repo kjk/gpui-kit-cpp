@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1c59d661e04f95ffa6afa7f751675118689bec63` (2026-11-28,
-docs: Get to a running window first in Getting Started (#4211)).
-Review the English and Chinese website guides. The working example and settings recipe are substantively unchanged.
+Processed through `26f923893d6297ce09b53d8b6f1eff8b1ed42920` (2026-11-29,
+editor: Add ShowHover action to open the hover popover at the caret (#4218)).
+Open the editor hover at the caret through the focused ShowHover action. Deduplicate requests and discard a response invalidated by edits, caret movement or focus changes.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

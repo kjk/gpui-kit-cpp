@@ -5979,7 +5979,7 @@ struct InputState {
     int hoverDiagnostic = -1;
     float hoverDiagnosticX = 0;
     float hoverDiagnosticY = 0;
-    // The symbol the pointer is resting on, and who is asked about it —
+    // The symbol under the pointer or caret, and who is asked about it —
     // `hover_popover` in Rust. The range is the word it was asked for, which
     // is what keeps it from asking again while the pointer stays inside it.
     HoverFn hoverProvider = nullptr;
@@ -5995,6 +5995,11 @@ struct InputState {
     double hoverDueAt = 0;
     Selection hoverPending = {};
     bool hoverAsked = true;
+    // A caret-opened or dismissed popover is stable until the pointer moves.
+    bool hoverWaitForMouse = false;
+    Point hoverMousePosition = {};
+    // Also invalidates a synchronous answer if the provider re-enters input.
+    uint64_t hoverRequestVersion = 0;
     // The colours a provider found in the document, and who is asked. Rust
     // asks on a timer after every edit and diffs the answer; this asks the
     // frame after the edit, which is the same answer a frame sooner.
@@ -6600,7 +6605,9 @@ enum class InputAction : uint8_t {
     // ActivateToken: the token the selection is exactly, handed to
     // on_token_click as a keyboard click. Rust binds no key to it; an
     // application that wants one binds it in the `Input` context.
-    ActivateToken
+    ActivateToken,
+    // Editor-only caret hover, bound by the host.
+    ShowHover
 };
 
 // `platform` is Command on macOS and the Windows key elsewhere;
@@ -6670,6 +6677,10 @@ void InputPresentCodeActions(InputState* s, const CodeActionItem* items, int n);
 // present_hover / present_diagnostic / clear_diagnostic_popover: the two
 // popovers, put up by the host rather than found by the editor.
 void InputPresentHover(InputState* s, Selection symbolRange, Str text);
+// Request the provider's hover at the caret and focus the editor.
+void InputShowHover(InputState* s, App* app, Window* win);
+// Close hover and cancel its request independently of the definition underline.
+bool InputDismissHover(InputState* s);
 void InputPresentDiagnostic(InputState* s, int index);
 void InputClearDiagnosticPopover(InputState* s);
 // route_overlay_action: whichever menu is open takes the action. True when

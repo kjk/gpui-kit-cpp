@@ -67,6 +67,7 @@ uint32_t LearnSpelling();
 uint32_t Enter();
 uint32_t ToggleCodeActions();
 uint32_t ShowCompletions();
+uint32_t ShowHover();
 
 } // namespace input
 

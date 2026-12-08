@@ -16366,6 +16366,157 @@ static void EditorGutterOverridesApplyOnlyToTheNumberLane() {
     TestAppFree(app);
 }
 
+struct EditorCaretHoverView {
+    InputState editor;
+    InputState other;
+    int requests = 0;
+    int requestedOffset = -1;
+    bool moveDuringRequest = false;
+    bool popoverDrawn = false;
+
+    static Str Hover(void* data, Str, int offset) {
+        auto* self = (EditorCaretHoverView*)data;
+        self->requests++;
+        self->requestedOffset = offset;
+        if (self->moveDuringRequest) {
+            Window* win = self->editor.focusWin;
+            InputMoveTo(&self->editor, win->app, win, offset - 1);
+            InputMoveTo(&self->editor, win->app, win, offset);
+        }
+        return StrL("docs");
+    }
+
+    static El* Render(EditorCaretHoverView* self, Ctx* cx) {
+        El* root = Div(cx->a)->SizeFull()->FlexCol();
+        root->Child(component::Input::New(cx, StrL("other"), &self->other)
+                        ->IntoEl());
+        root->Child(component::Editor::New(cx, StrL("editor"), &self->editor)
+                        ->H(300)
+                        ->IntoEl());
+        self->popoverDrawn =
+            FindNamedEl(root, "hover-popover-content") != nullptr;
+        return root;
+    }
+};
+
+// kit/tests/integration/input/hover.rs: focused action dispatch, the caret
+// anchor, dismissal and the provider response after a caret round trip.
+static void TheEditorShowsHoverAtTheCaret() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<EditorCaretHoverView>(app);
+    auto* self = view.Get(app);
+    InputState* editor = &self->editor;
+    editor->kind = InputKind::Editor;
+    Str text = StrL("let value = 1");
+    InputSetValue(editor, text);
+    HoverProvider{self, &EditorCaretHoverView::Hover}.Install(editor);
+    Window* win = TestWindowOpen(app, view, 800, 480, 1);
+    KeyChord unused = {};
+    utassert(!KeymapAnyBindingForAction(input::ShowHover(), &unused));
+    const KeyBinding keys[] = {
+        {"ctrl-alt-h", input::ShowHover(), "Input && mode == editor"},
+    };
+    KeymapBind(keys, dimofi(keys));
+    TestFocus(win, editor->focus);
+    InputSetSelectedRange(editor, app, win, 6, 6);
+    auto assertOpen = [&] {
+        utassert(StrEq(editor->hoverText, StrL("docs")));
+        utassert(editor->hoverRange.start == 4 && editor->hoverRange.end == 9);
+        utassert(self->popoverDrawn && editor->popoverBounds.w > 0 &&
+                 editor->popoverBounds.h > 0);
+        utassert(FocusHandleIsFocused(win, editor->focus));
+    };
+    auto assertClosed = [&] {
+        utassert(len(editor->hoverText) == 0);
+        utassert(!self->popoverDrawn);
+    };
+
+    InputAddCursorAt(editor, app, win, 0);
+    TestSimulateKeystrokes(win, "ctrl-alt-h");
+    utassert(self->requests == 1 && self->requestedOffset == 6);
+    assertOpen();
+    TestSimulateKeystrokes(win, "ctrl-alt-h");
+    utassert(self->requests == 1);
+    assertOpen();
+    TestSimulateKeystrokes(win, "escape");
+    assertClosed();
+    utassert(InputCursorCount(editor) == 2);
+    utassert(StrEq(InputValue(editor), text));
+    utassert(FocusHandleIsFocused(win, editor->focus));
+    TestSimulateKeystrokes(win, "escape");
+    utassert(InputCursorCount(editor) == 1);
+
+    // Direct action dispatch reaches the editor's registered action too.
+    utassert(WindowDispatchAction(win, input::ShowHover()));
+    TestDraw(win);
+    assertOpen();
+    TestFocus(win, self->other.focus);
+    assertClosed();
+    utassert(!WindowDispatchAction(win, input::ShowHover()));
+    int requests = self->requests;
+    TestSimulateKeystrokes(win, "ctrl-alt-h");
+    utassert(self->requests == requests);
+    InputShowHover(editor, app, win);
+    TestDraw(win);
+    assertOpen();
+
+    TestSimulateInput(win, StrL("x"));
+    assertClosed();
+    utassert(StrEq(InputValue(editor), StrL("let vaxlue = 1")));
+    InputSetValue(editor, text);
+    InputSetSelectedRange(editor, app, win, 6, 6);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "ctrl-alt-h");
+    assertOpen();
+    TestSimulateKeystrokes(win, "left");
+    assertClosed();
+    utassert(StrEq(InputValue(editor), text));
+    TestSimulateKeystrokes(win, "right");
+
+    // A caret move dismisses the mouse popover as well. A stationary mouse
+    // must not request it again while the editor redraws.
+    Bounds word = {};
+    bool hasWord = InputRangeToBounds(editor, win, {4, 9}, &word);
+    utassert(hasWord && word.w > 0);
+    if (hasWord && word.w > 0) {
+        TestSimulateMouseMove(win, {word.CenterX(), word.CenterY()});
+        TestAdvanceClock(app, 200);
+        TestDraw(win);
+        assertOpen();
+        InputMoveTo(editor, app, win, 5);
+        TestAdvanceClock(app, 200);
+        TestDraw(win);
+        assertClosed();
+        InputMoveTo(editor, app, win, 6);
+    }
+
+    // This provider answers synchronously. A reentrant move away and back
+    // models the cancellation that drops a pending answer in Rust.
+    self->moveDuringRequest = true;
+    requests = self->requests;
+    TestSimulateKeystrokes(win, "ctrl-alt-h");
+    utassert(self->requests == requests + 1 && self->requestedOffset == 6);
+    utassert(InputCursor(editor) == 6);
+    assertClosed();
+
+    requests = self->requests;
+    editor->disabled = true;
+    InputShowHover(editor, app, win);
+    editor->disabled = false;
+    editor->imeMarking = true;
+    InputShowHover(editor, app, win);
+    editor->imeMarking = false;
+    utassert(self->requests == requests);
+    HoverProvider{}.Install(editor);
+    TestSimulateKeystrokes(win, "ctrl-alt-h");
+    utassert(self->requests == requests);
+    assertClosed();
+    utassert(FocusHandleIsFocused(win, editor->focus));
+    utassert(StrEq(InputValue(editor), text));
+    TestAppFree(app);
+}
+
 struct EditorHoverScrollProbe {
     InputState input;
     El* surface = nullptr;
@@ -16474,6 +16625,7 @@ void TestInputState() {
     PrewrapWrapsWithTheWrappingIndent();
     PrewrapDoesNothingOnceLaidOut();
     TestSuite("input_state");
+    TheEditorShowsHoverAtTheCaret();
     EditorHoverScrollsInsideTheWindow();
     LosingFocusEndsImeComposition();
     ForwardWordDeletionStopsAtWhitespaceAndLineBreaks();
