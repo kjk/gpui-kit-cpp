@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "9629e783b6db3986f01513b1d5f1f46d55912a86",
+  sha: "ab339f52a31385b5b8f687189a806e4665406f1d",
   date: "2026-12-04",
-  subject: "table: Support opt-in multi-column sorting (#4249)",
+  subject: "table: Keep leading data rows frozen (#4250)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9629e783b6db3986f01513b1d5f1f46d55912a86` (2026-12-04,
-table: Support opt-in multi-column sorting (#4249)).
-Added opt-in Data Table multi-column sorting with Shift-click and Shift-Enter, ordered priorities, stable column keys, a delegate callback, and localized priority tooltips.
+Processed through `ab339f52a31385b5b8f687189a806e4665406f1d` (2026-12-04,
+table: Keep leading data rows frozen (#4250)).
+Data Table can freeze leading rows across pinned and scrolling columns, keep them out of vertical range calculations, and reveal ordinary rows by table index.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

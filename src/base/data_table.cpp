@@ -917,20 +917,16 @@ int TableDragGapAt(const Bounds* colBounds, int n, float x, int dragCol,
 // item count so stripe filler never shows up in it. A range wholly past
 // the last item is stale and is left unwritten.
 static bool VisibleSpanChanged(int* storedFirst, int* storedEnd, int first,
-                               int end, int items) {
+                               int end, int firstItem, int itemsEnd) {
     if (end < first) {
         end = first;
     }
-    if ((end - first) <= 1 && items > 1) {
+    if ((end - first) <= 1 && itemsEnd - firstItem > 1) {
         return false;
     }
-    if (end > items) {
-        end = items;
-    }
-    if (first > end) {
-        first = end;
-    }
-    if (first == end && items > 0) {
+    end = ClampI(end, firstItem, itemsEnd);
+    first = ClampI(first, firstItem, end);
+    if (first == end && itemsEnd > firstItem) {
         return false;
     }
     if (*storedFirst == first && *storedEnd == end) {
@@ -942,13 +938,19 @@ static bool VisibleSpanChanged(int* storedFirst, int* storedEnd, int first,
 }
 
 bool TableVisibleRowsChanged(TableState* s, int first, int end, int items) {
+    return TableVisibleRowsChanged(s, first, end, 0, items);
+}
+
+bool TableVisibleRowsChanged(TableState* s, int first, int end, int firstItem,
+                             int itemsEnd) {
     return VisibleSpanChanged(&s->visibleRange.rowFirst,
-                              &s->visibleRange.rowEnd, first, end, items);
+                              &s->visibleRange.rowEnd, first, end, firstItem,
+                              itemsEnd);
 }
 
 bool TableVisibleColsChanged(TableState* s, int first, int end, int items) {
     return VisibleSpanChanged(&s->visibleRange.colFirst,
-                              &s->visibleRange.colEnd, first, end, items);
+                              &s->visibleRange.colEnd, first, end, 0, items);
 }
 
 static void PrepareTableColOrigins(const TableState* s) {
@@ -1014,12 +1016,53 @@ bool TableShouldLoadMore(const TableState* s, int visibleEnd) {
     return s->rowCount - visibleEnd <= s->loadMoreThreshold;
 }
 
+TableState* TableState::FrozenRows(int count) {
+    frozenRows = std::max(count, 0);
+    return this;
+}
+
+void TableState::SetFrozenRows(Ctx* cx, int count) {
+    int requested = std::max(count, 0);
+    if (frozenRows != requested) {
+        FrozenRows(requested);
+        Notify(cx);
+    }
+}
+
+int TableState::FrozenRowCountFor(float bodyHeight) const {
+    if (frozenRows <= 0 || rowCount <= 0 || bodyHeight <= 0 || rowH <= 0) {
+        return 0;
+    }
+    float capacity = floorf(bodyHeight / rowH);
+    // Keep room for a scrollable row when not all data rows fit.
+    int available =
+        capacity >= rowCount ? rowCount : std::max(0, (int)capacity - 1);
+    return std::min(frozenRows, available);
+}
+
+int TableState::FrozenRowCount() const {
+    return FrozenRowCountFor(frozenBodyHeight);
+}
+
 void TableScrollToRow(TableState* s, int row, ScrollStrategy strategy) {
-    if (s->viewportH <= 0) {
+    if (row < 0) return;
+    if (s->frozenRows > 0 && s->frozenBodyHeight < 0) {
+        s->pendingScrollRow = row;
+        s->pendingRowScrollStrategy = strategy;
         return;
     }
-    s->scrollY = VirtualListScrollToRow(s->rowCount, s->rowH, row, s->scrollY,
-                                        s->viewportH, strategy);
+    s->pendingScrollRow = -1;
+    int frozen = s->FrozenRowCount();
+    // The requested prefix can change in the same update as the reveal.
+    float viewport = s->frozenBodyHeight >= 0
+                         ? s->frozenBodyHeight - (float)frozen * s->rowH
+                         : s->viewportH;
+    if (viewport <= 0 || row < frozen) {
+        return;
+    }
+    s->scrollY =
+        VirtualListScrollToRow(s->rowCount - frozen, s->rowH, row - frozen,
+                               s->scrollY, viewport, strategy);
 }
 
 void TableScrollToCol(TableState* s, int col, ScrollStrategy strategy) {
@@ -1205,6 +1248,11 @@ void TableState::OnScroll(TableState* self, Ctx* cx, const ScrollEvent* ev) {
 
 void TableState::OnScrollXY(TableState* self, Ctx* cx, const ScrollEvent* ev) {
     self->scrollY = ev->offsetY;
+    self->scrollX = ev->offsetX;
+    Notify(cx);
+}
+
+void TableState::OnScrollX(TableState* self, Ctx* cx, const ScrollEvent* ev) {
     self->scrollX = ev->offsetX;
     Notify(cx);
 }

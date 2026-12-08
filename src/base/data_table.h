@@ -222,13 +222,23 @@ struct TableState {
     // worked out against — Rust reads the same bounds off its col_groups.
     Vec<Bounds> colBounds;
 
-    // The rows are virtualized, and uniform_list wants them all one height.
-    // `viewportH` is what the body was last laid out at.
+    // Freeze up to this many leading rows below the header.
+    int frozenRows = 0;
+    float frozenBodyHeight = -1;
+    int pendingScrollRow = -1;
+    ScrollStrategy pendingRowScrollStrategy = ScrollStrategy::Top;
+    TableState* FrozenRows(int count);
+    void SetFrozenRows(Ctx* cx, int count);
+    int FrozenRowCount() const;
+    int FrozenRowCountFor(float bodyHeight) const;
+
+    // The rows have one height. The vertical offset and viewport are
+    // relative to the scrollable band, after the leading frozen rows.
     float rowH = 32;
     float scrollY = 0;
     float viewportH = 0;
-    // nRows * rowH. The bounce clamps against this, and the headers stay
-    // outside the stretch.
+    // The scrollable rows' extent. The headers and frozen rows stay outside
+    // the bounce stretch.
     float contentH = 0;
     // The builder's override, resolved each frame. Off still claims the wheel.
     bool bounceOn = false;
@@ -345,6 +355,7 @@ struct TableState {
     // The scrolling pane moves both ways; the pinned one only moves down, so
     // it keeps the plain handler and never writes the sideways offset back.
     static void OnScrollXY(TableState* self, Ctx* cx, const ScrollEvent* ev);
+    static void OnScrollX(TableState* self, Ctx* cx, const ScrollEvent* ev);
 };
 
 // The order the columns are shown in. `TableColAt(s, i)` is the caller's
@@ -393,6 +404,8 @@ inline int TableCellCol(uint64_t packed) {
 // `items`. An empty range while items remain is stale and is not written.
 // `0..0` with no items is a real report.
 bool TableVisibleRowsChanged(TableState* s, int first, int end, int items);
+bool TableVisibleRowsChanged(TableState* s, int first, int end, int firstItem,
+                             int itemsEnd);
 bool TableVisibleColsChanged(TableState* s, int first, int end, int items);
 // The column window shared by every body row, relative to the scrolling pane.
 // The end includes one trailing column of overdraw when available.

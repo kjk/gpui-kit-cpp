@@ -2740,6 +2740,125 @@ static void DeferredColumnScrollAppliesOnFirstLayout() {
     TestAppFree(app);
 }
 
+struct FrozenRowsTableView {
+    Entity<TableState> table;
+    El* root = nullptr;
+    int rows = 40;
+    int columns = 1;
+
+    static El* Cell(Ctx* cx, void*, int, int) { return Div(cx->a); }
+
+    static El* Render(FrozenRowsTableView* self, Ctx* cx) {
+        auto* columns = (component::TableColumn*)Alloc(
+            cx->a, self->columns * (int)sizeof(component::TableColumn));
+        for (int c = 0; c < self->columns; c++) {
+            Str label = StrDup(cx->a, fmt("Col %d", c));
+            columns[c] = component::TableColumn::New(label, label).Width(100);
+        }
+        self->root = component::DataTable::New(cx, StrL("frozen"), self->table)
+                         ->Columns(columns, self->columns)
+                         ->Rows(self->rows, nullptr, Cell)
+                         ->ScrollBounce(true)
+                         ->IntoEl();
+        return self->root;
+    }
+};
+
+// table/state.rs
+// frozen_rows_stay_visible_and_scroll_to_row_takes_table_indices.
+static void FrozenRowsStayVisibleAndScrollToRowTakesTableIndices() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<FrozenRowsTableView>(app);
+    auto* self = view.Get(app);
+    self->table = EntityNewState<TableState>(app);
+    auto* table = self->table.Get(app)->FrozenRows(2);
+    utassert(table->FrozenRowCount() == 0);
+    TableScrollToRow(table, 2, ScrollStrategy::Start);
+    utassert(table->pendingScrollRow == 2);
+    Window* win = TestWindowOpen(app, view, 240, 200, 1);
+    TestDraw(win);
+    utassert(table->FrozenRowCount() == 2);
+    utassert(table->pendingScrollRow < 0);
+    utassert(table->visibleRange.rowFirst == 2);
+
+    auto rowBounds = [&](int row) {
+        const El* element = FindNamed(self->root, fmt("row-%d", row).s);
+        utassert(element && element->w > 0 && element->h > 0);
+        return element ? element->Bounds() : Bounds{};
+    };
+    Bounds pinned = rowBounds(1);
+    Point at = {pinned.CenterX(), pinned.CenterY()};
+    TestSimulateScrollWheel(win, at, {0, -3 * table->rowH});
+    TestDraw(win);
+    utassert(SameBounds(rowBounds(1), pinned));
+    utassert(table->visibleRange.rowFirst > 2);
+
+    TableScrollToRow(table, 12, ScrollStrategy::Start);
+    TestDraw(win);
+    utassert(table->visibleRange.rowFirst == 12);
+    Bounds visible = rowBounds(12);
+    utassert(visible.y >= pinned.Bottom() && visible.y < 200);
+    utassert(SameBounds(rowBounds(1), pinned));
+    TableScrollToRow(table, 1, ScrollStrategy::Start);
+    TestDraw(win);
+    utassert(table->visibleRange.rowFirst == 12);
+    TestSimulateClick(win, at);
+    utassert(TableSelectedRow(table) == 1);
+
+    table->SetFrozenRows(nullptr, 100);
+    TableScrollToRow(table, 39, ScrollStrategy::Start);
+    TestDraw(win);
+    int frozen = table->FrozenRowCount();
+    utassert(frozen >= 2 && frozen < 40);
+    utassert(table->pageRows == 1);
+    utassert(table->visibleRange.rowFirst <= 39 && table->visibleRange
+                                                           .rowEnd == 40);
+    utassert(rowBounds(39).y < 200);
+    TestAppFree(app);
+}
+
+// table/state.rs frozen_rows_follow_horizontal_scroll.
+static void FrozenRowsFollowHorizontalScroll() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<FrozenRowsTableView>(app);
+    auto* self = view.Get(app);
+    self->rows = 3;
+    self->columns = 10;
+    self->table = EntityNewState<TableState>(app);
+    auto* table = self->table.Get(app)->FrozenRows(1);
+    Window* win = TestWindowOpen(app, view, 320, 200, 1);
+    TestDraw(win);
+    utassert(table->FrozenRowCount() == 1);
+    TableScrollToCol(table, 8, ScrollStrategy::Top);
+    TestDraw(win);
+    utassert(table->scrollX > 0);
+
+    auto expectAligned = [&](int col) {
+        Bounds header = {};
+        utassert(FindCol(win, AccessibilityRole::ColumnHeader, col, &header));
+        for (int row = 0; row <= 1; row++) {
+            const El* cell = FindTableCell(self->root, row, col);
+            utassert(cell && cell->w > 0);
+            utassert(cell && TestNear(cell->Bounds().x, header.x));
+        }
+    };
+    expectAligned(8);
+
+    // Every row can freeze in a short transcript. The scrollable range
+    // becomes empty, while the horizontal viewport still follows the header.
+    table->SetFrozenRows(nullptr, 100);
+    TestDraw(win);
+    utassert(table->FrozenRowCount() == 3);
+    utassert(table->visibleRange.rowFirst == 3 && table->visibleRange
+                                                          .rowEnd == 3);
+    TableScrollToCol(table, 4, ScrollStrategy::Top);
+    TestDraw(win);
+    expectAligned(4);
+    TestAppFree(app);
+}
+
 static void DragTableHeader(Window* win, Point from, float toX, int steps) {
     TestSimulateMouseMove(win, from);
     TestSimulateMouseDown(win, from);
@@ -3047,6 +3166,8 @@ void TestDataTable() {
     ScrollingToAColumnBringsItIn();
     VisibleScrollableColumnRangeEdges();
     DeferredColumnScrollAppliesOnFirstLayout();
+    FrozenRowsStayVisibleAndScrollToRowTakesTableIndices();
+    FrozenRowsFollowHorizontalScroll();
     ShrinkingTheScrolledTableClampsBothPanes();
     ReorderAndRtlKeepTableCellsAligned();
     ARefreshGivesTheColumnsBackToTheCaller();

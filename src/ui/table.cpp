@@ -1005,6 +1005,7 @@ struct DataTableViewport {
     int firstCol = 0;
     int endCol = 0;
     int scrollCols = 0;
+    int frozenRows = 0;
     bool hasBody = false;
 };
 
@@ -1037,6 +1038,12 @@ static void DataTablePrepaint(PaintCtx* paint, El* box, void* user) {
                    std::max(box->style.border, box->style.borderB);
     float boxH = box->h - box->style.pad.top - box->style.pad.bottom - border;
     bool rowsChanged = LaidOutHeightObserve(layout->height, boxH);
+    if (s) {
+        s->frozenBodyHeight = layout->height->measured;
+        rowsChanged = rowsChanged ||
+                      s->FrozenRowCount() != layout->frozenRows ||
+                      (s->pendingScrollRow >= 0 && boxH > 0);
+    }
     if (rowsChanged || columnsChanged) {
         // The extra layout happens now, so a later viewport change can ask
         // for its own rebuild without the one-frame observer's chase limit.
@@ -1285,12 +1292,20 @@ El* DataTable::BuildEl() {
         laid->inset = headsH;
     }
     float viewH = laid ? laid->built : first;
+    if (s && laid && laid->measured >= 0) {
+        s->frozenBodyHeight = laid->measured;
+    }
+    int frozen = s ? s->FrozenRowCount() : 0;
+    float frozenH = (float)frozen * rowHeight;
+    float scrollViewH = std::max(viewH - frozenH, 0.f);
+    int scrollableRows = nRows - frozen;
     DataTableViewport* layout = nullptr;
     if (laid) {
         layout = ArenaNew<DataTableViewport>(a);
         layout->cx = *cx;
         layout->table = this;
         layout->height = laid;
+        layout->frozenRows = frozen;
         box->prePaint = &DataTablePrepaint;
         box->customUser = layout;
     }
@@ -1629,6 +1644,7 @@ El* DataTable::BuildEl() {
     // render_empty: a table with no rows shows this instead of a body.
     // The rows list is not rendered, so the empty range is reported here.
     if (nRows == 0) {
+        if (s && s->frozenBodyHeight >= 0) s->pendingScrollRow = -1;
         if (s && TableVisibleRowsChanged(s, 0, 0, 0) && visibleRowsChanged) {
             visibleRowsChanged(cx, data, 0, 0);
         }
@@ -1663,9 +1679,33 @@ El* DataTable::BuildEl() {
     // the ones it can show are built, with a spacer at each end standing in
     // for the rest. Without one every row is built, which is what a short
     // table wants.
-    VirtualRange range = {0, nRows};
-    if (s && viewH > 0) {
-        s->viewportH = viewH;
+    El* frozenFixed = nullptr;
+    El* frozenScroll = nullptr;
+    El* frozenRight = nullptr;
+    if (frozen > 0) {
+        auto frozenBand = [&](Str id) {
+            return gpui::TableBody::New(cx, id)
+                ->FlexCol()
+                ->H(frozenH)
+                ->Shrink0();
+        };
+        frozenFixed = frozenBand(StrL("frozen-fixed"));
+        frozenRight = frozenBand(StrL("frozen-right"));
+        frozenScroll = frozenBand(StrL("table-frozen-rows"))
+                           ->W(kFill)
+                           ->ClipX()
+                           ->ScrollX(scrollX)
+                           ->ScrollFromPath()
+                           ->OnScroll(ListenTo(state, &TableState::OnScrollX));
+        ScrollableMask::Apply(frozenScroll, Axis::Horizontal);
+        frozenScroll->noScrollbarY = true;
+        frozenScroll->noScrollbarX = scrollableRows > 0 || !scrollbarH;
+        if (hasScrollbarMode) frozenScroll->ScrollMode(scrollbarMode);
+    }
+
+    VirtualRange range = {frozen, nRows};
+    if (s && (viewH > 0 || s->frozenRows > 0)) {
+        s->viewportH = scrollViewH;
         // page_item_count: how many body rows fit under the header band.
         // viewH is that body once a frame has been laid out. Before then it
         // is the whole window, so the band comes off here.
@@ -1674,14 +1714,27 @@ El* DataTable::BuildEl() {
             bodyForPage > headsH) {
             bodyForPage -= headsH;
         }
+        bodyForPage = std::max(bodyForPage - frozenH, 0.f);
         int page = rowHeight > 0 ? (int)floorf(bodyForPage / rowHeight) : 1;
         s->pageRows = page < 1 ? 1 : page;
-        range = VirtualListVisibleRows(nRows, s->rowH, s->scrollY, viewH);
+        s->contentH = (float)scrollableRows * s->rowH;
+        if (s->pendingScrollRow >= 0 && s->frozenBodyHeight >= 0) {
+            TableScrollToRow(s, s->pendingScrollRow,
+                             s->pendingRowScrollStrategy);
+        }
+        if (s->frozenRows > 0) {
+            s->scrollY =
+                ClampF(s->scrollY, 0, std::max(s->contentH - scrollViewH, 0.f));
+        }
+        range = VirtualListVisibleRows(scrollableRows, s->rowH, s->scrollY,
+                                       scrollViewH);
+        range.first += frozen;
+        range.end += frozen;
         // ListSizingBehavior::Auto: a table that fills its box and has fewer
         // rows than it can show is as tall as its rows, unless stripes run
         // on under them.
-        float bodyH = viewH;
-        float rowsH = (float)nRows * s->rowH;
+        float bodyH = scrollViewH;
+        float rowsH = s->contentH;
         if (fill && !stripe && rowsH < bodyH) {
             bodyH = rowsH;
         }
@@ -1703,27 +1756,34 @@ El* DataTable::BuildEl() {
         // ones belong to the bounce, including at the ends, so the rows do
         // not chain into an ancestor.
         ScrollableMask::Apply(bodyScroll, Axis::Horizontal);
-        s->contentH = (float)nRows * s->rowH;
         s->bounce.offset = &s->scrollY;
         s->bounce.viewport = &s->viewportH;
         s->bounce.content = &s->contentH;
         s->bounceOn = scrollBounce < 0 ? gpui::ScrollBounce::EnabledByDefault()
                                        : scrollBounce == 1;
         Listener bounceWheel = ListenTo(state, &TableState::OnBounceWheel);
-        bodyFixed->OnScrollWheel(bounceWheel);
-        bodyRight->OnScrollWheel(bounceWheel);
-        bodyScroll->OnScrollWheel(bounceWheel);
-        bodyScroll->noScrollbarY = !scrollbarV;
-        bodyScroll->noScrollbarX = !scrollbarH;
+        if (scrollableRows > 0) {
+            bodyFixed->OnScrollWheel(bounceWheel);
+            bodyRight->OnScrollWheel(bounceWheel);
+            bodyScroll->OnScrollWheel(bounceWheel);
+            if (frozen > 0) {
+                frozenFixed->OnScrollWheel(bounceWheel);
+                frozenRight->OnScrollWheel(bounceWheel);
+                frozenScroll->OnScrollWheel(bounceWheel);
+            }
+        }
+        bodyScroll->noScrollbarY = scrollableRows == 0 || !scrollbarV;
+        bodyScroll->noScrollbarX = scrollableRows == 0 || !scrollbarH;
         if (hasScrollbarMode) bodyScroll->ScrollMode(scrollbarMode);
-        if (range.first > 0) {
-            float pad = (float)range.first * s->rowH;
+        if (range.first > frozen) {
+            float pad = (float)(range.first - frozen) * s->rowH;
             bodyFixed->Child(Div(a)->H(pad));
             bodyRight->Child(Div(a)->H(pad));
             bodyScroll->Child(Div(a)->W(kFill)->H(pad));
         }
     }
-    if (s && TableVisibleRowsChanged(s, range.first, range.end, nRows) &&
+    if (s &&
+        TableVisibleRowsChanged(s, range.first, range.end, frozen, nRows) &&
         visibleRowsChanged) {
         visibleRowsChanged(cx, data, s->visibleRange.rowFirst,
                            s->visibleRange.rowEnd);
@@ -1754,7 +1814,11 @@ El* DataTable::BuildEl() {
                                        {scrollEnd, nColumns}};
     const float skippedWidths[] = {0, leadingWidth, trailingWidth};
     bool a11yActive = WindowAccessibilityActive(cx->win);
-    for (int r = range.first; r < range.end; r++) {
+    // Both bands use the same column window, row geometry, and data indices.
+    int rowsToBuild = frozen + (range.end - range.first);
+    for (int i = 0; i < rowsToBuild; i++) {
+        bool pinned = i < frozen;
+        int r = pinned ? i : range.first + (i - frozen);
         bool rowSelected = s && TableSelectedRow(s) == r;
         El* rowFixed =
             gpui::TableRow::New(cx, StrDup(a, fmt("row-fixed-%d", r)), r + 1)
@@ -1956,10 +2020,10 @@ El* DataTable::BuildEl() {
                 rowRight->OnMouseDown(ListenerArg(rowDown, r));
             }
         }
-        bodyFixed->Child(rowFixed);
-        bodyScroll->Child(rowScroll);
+        (pinned ? frozenFixed : bodyFixed)->Child(rowFixed);
+        (pinned ? frozenScroll : bodyScroll)->Child(rowScroll);
         if (rowRight) {
-            bodyRight->Child(rowRight);
+            (pinned ? frozenRight : bodyRight)->Child(rowRight);
         }
     }
     if (s && viewH > 0 && range.end < nRows) {
@@ -1977,8 +2041,8 @@ El* DataTable::BuildEl() {
     // the columns and the last empty column; here it is a bare row, since a
     // delegate here indexes its data by the row it is handed.
     int extraRows =
-        stripe && s && viewH > 0
-            ? TableExtraRowsNeeded(viewH, (float)nRows * s->rowH, s->rowH)
+        stripe && s && scrollViewH > 0
+            ? TableExtraRowsNeeded(scrollViewH, s->contentH, s->rowH)
             : 0;
     float colsW = 0;
     if (extraRows > 0) {
@@ -2060,6 +2124,11 @@ El* DataTable::BuildEl() {
             rightRows->PaintOffset(0, stretch);
             scrollRows->PaintOffset(0, stretch);
         }
+    }
+    if (frozen > 0) {
+        fixedPane->Child(frozenFixed);
+        scrollPane->Child(frozenScroll);
+        if (nRight > 0) rightPane->Child(frozenRight);
     }
     fixedPane->Child(bodyFixed);
     scrollPane->Child(bodyScroll);
