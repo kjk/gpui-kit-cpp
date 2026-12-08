@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `57f1bbf9168a583578ffde0eb167a85978f89061` (2026-12-07,
-input: Drop wrapped rows of text replaced before the first layout (#4389)).
-Replacing text before it is first laid out resets any speculative wrap rows, including at the same width. An explicitly prepared model and normal incremental editing keep their own wrap state.
+Processed through `a036489e5b34f39d97b2bdc7f83adb14eae28d61` (2026-12-07,
+script: Resume a gpui-pre version only for the Zed revision it was cut from (#4395)).
+Reviewed the Rust release script check that resumes gpui-pre publication only for the matching Zed revision. The C++ reference pin is resolved from the package published for the exact revision.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
