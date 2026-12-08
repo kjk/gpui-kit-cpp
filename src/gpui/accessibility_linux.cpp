@@ -1020,6 +1020,7 @@ enum AtspiStateBit {
     kAtspiFocusable = 11,
     kAtspiFocused = 12,
     kAtspiHorizontal = 14,
+    kAtspiModal = 16,
     kAtspiMultiLine = 17,
     kAtspiPressed = 20,
     kAtspiSelectable = 22,
@@ -1062,6 +1063,7 @@ static uint64_t LinuxNodeStates(Window* win, const AccessibilityNode& node,
     if (node.actions & AccessibilityActionFocus)
         states |= AtspiBit(kAtspiFocusable);
     if (focused) states |= AtspiBit(kAtspiFocused);
+    if (node.info.modal) states |= AtspiBit(kAtspiModal);
     if (&node == LinuxWindowRoot(win) && AccessibilityLinuxWindowFocused(win))
         states |= AtspiBit(kAtspiActive);
     bool toggleButton = AtspiRole(node.info) == kRoleToggleButton;
@@ -2799,6 +2801,7 @@ static void SendLinuxNodeChanges(Window* win, const LinuxNodeSnapshot& before,
         {kAtspiExpanded, "expanded"},
         {kAtspiFocusable, "focusable"},
         {kAtspiHorizontal, "horizontal"},
+        {kAtspiModal, "modal"},
         {kAtspiMultiLine, "multi-line"},
         {kAtspiPressed, "pressed"},
         {kAtspiSelectable, "selectable"},

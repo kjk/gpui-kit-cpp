@@ -229,6 +229,7 @@ struct Dialog {
     bool footerDivider = false;
 
     static Dialog* New(Ctx* cx);
+    // Plain text also supplies the accessible name and description.
     Dialog* Title(Str s);
     Dialog* Description(Str s);
     Dialog* Open(bool v);

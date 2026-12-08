@@ -7,6 +7,12 @@
 
 #include "Test.h"
 
+#if GPUI_OS_WINDOWS
+namespace gpui {
+bool AccessibilityWinSmokeTest(Window* win, uint32_t nodeId);
+} // namespace gpui
+#endif
+
 static DialogAction ForChord(const char* spec) {
     KeyChord c = {};
     utassert(KeyChordParse(Str(spec), &c));
@@ -1235,6 +1241,14 @@ static void ClosingFadesTheDialogSurface() {
     delete win;
 }
 
+static const AccessibilityNode* FindDialogNode(Window* win,
+                                               AccessibilityRole role) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == role) return &node;
+    }
+    return nullptr;
+}
+
 // dialog.rs a_dialog_takes_an_accessible_name.
 static void ADialogTakesAnAccessibleName() {
     App app;
@@ -1248,13 +1262,8 @@ static void ADialogTakesAnAccessibleName() {
                    ->IntoEl();
     IdsCollect(host);
     AccessibilityCollect(host, &win->accessibility);
-    const AccessibilityNode* dialog = nullptr;
-    for (int i = 0; i < len(win->accessibility); i++) {
-        if (win->accessibility[i].info.role == AccessibilityRole::Dialog) {
-            dialog = &win->accessibility[i];
-            break;
-        }
-    }
+    const AccessibilityNode* dialog =
+        FindDialogNode(win, AccessibilityRole::Dialog);
     utassert(dialog != nullptr);
     if (dialog) {
         utassert(StrEq(dialog->info.label, StrL("Discard draft?")));
@@ -1264,6 +1273,90 @@ static void ADialogTakesAnAccessibleName() {
     delete win;
     EntityDropAll(&app);
     AppGlobalClear(&app);
+}
+
+struct NamedDialog {
+    bool alert = false;
+
+    static El* Render(NamedDialog* self, Ctx* cx) {
+        WinSize size = WindowSize(cx->win);
+        if (self->alert) {
+            return component::AlertDialog::New(cx)
+                ->Open(true)
+                ->Entrance(component::DialogEntrance::None)
+                ->Title(StrL("Replace existing file?"))
+                ->Description(StrL("A file named report.csv already exists."))
+                ->IntoEl(size);
+        }
+        return component::Dialog::New(cx)
+            ->Open(true)
+            ->Entrance(component::DialogEntrance::None)
+            ->Title(StrL("Rename file"))
+            ->Body(TextEl(cx->a, StrL("Enter a new name for report.csv.")))
+            ->IntoEl(size);
+    }
+};
+
+// crates/component/src/dialog/dialog.rs a_dialog_is_named_by_its_title.
+static void ADialogIsNamedByItsTitle() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win = OpenExitWindow(app, EntityNew<ExitPage>(app));
+    Ctx cx{app, win};
+    WindowOpenDialog(&cx, EntityNew<NamedDialog>(app));
+    TestDraw(win);
+    const auto* dialog = FindDialogNode(win, AccessibilityRole::Dialog);
+    utassert(dialog && dialog->info.modal);
+    auto alert = EntityNew<NamedDialog>(app);
+    alert.Get(app)->alert = true;
+    WindowOpenAlertDialog(&cx, alert);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    TestDraw(win);
+    dialog = FindDialogNode(win, AccessibilityRole::Dialog);
+    const auto* top = FindDialogNode(win, AccessibilityRole::AlertDialog);
+    utassert(dialog && StrEq(dialog->info.label, "Rename file") &&
+             !dialog->info.description.s && !dialog->info.modal);
+    utassert(top && StrEq(top->info.label, "Replace existing file?") &&
+             StrEq(top->info.description,
+                   "A file named report.csv already exists.") &&
+             top->info.modal);
+#if GPUI_OS_WINDOWS
+    utassert(dialog && AccessibilityWinSmokeTest(win, dialog->id));
+    utassert(top && AccessibilityWinSmokeTest(win, top->id));
+#endif
+    WindowCloseDialog(&cx);
+    TestDraw(win);
+    dialog = FindDialogNode(win, AccessibilityRole::Dialog);
+    utassert(dialog && dialog->info.modal);
+    utassert(!FindDialogNode(win, AccessibilityRole::AlertDialog));
+    TestAppFree(app);
+}
+
+// crates/component/src/dialog/dialog.rs only_plain_text_names_a_dialog.
+static void OnlyPlainTextNamesADialog() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win = OpenExitWindow(app, EntityNew<ExitPage>(app));
+    Ctx cx{app, win, win->frameArena};
+    El* composed = component::DialogTitle::New(&cx)
+                       ->Child(TextEl(cx.a, StrL("Title")))
+                       ->IntoEl();
+    El* host = component::Dialog::New(&cx)
+                   ->Open(true)
+                   ->Surface(composed)
+                   ->IntoEl(WindowSize(win));
+    AccessibilityCollect(host, &win->accessibility);
+    const auto* dialog = FindDialogNode(win, AccessibilityRole::Dialog);
+    utassert(dialog && !dialog->info.label.s);
+    host = component::Dialog::New(&cx)
+               ->Open(true)
+               ->Title(StrL("Title"))
+               ->IntoEl(WindowSize(win));
+    AccessibilityCollect(host, &win->accessibility);
+    dialog = FindDialogNode(win, AccessibilityRole::Dialog);
+    utassert(dialog && StrEq(dialog->info.label, "Title"));
+    TestAppFree(app);
 }
 
 static void TheThemedDialogStaysInsideTheVisibleWindowFrame() {
@@ -1310,6 +1403,8 @@ void TestDialog() {
     TheThemedDialogStaysInsideTheVisibleWindowFrame();
     TestSuite("dialog");
     ADialogTakesAnAccessibleName();
+    ADialogIsNamedByItsTitle();
+    OnlyPlainTextNamesADialog();
     ButtonPropsMergeWithWhatTheDialogAlreadyCarries();
     CloseTriggerSuppliesAnAccessibleButtonThatActivatesOnce();
     OversizedDialogsAreClampedToTheViewport();

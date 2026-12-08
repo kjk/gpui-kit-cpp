@@ -149,6 +149,7 @@ struct DialogBuilder {
         d->trap = trapName;
         d->root = Div(a)
                       ->Role(role)
+                      ->AriaModal(true)
                       ->Fixed()
                       ->Top(0)
                       ->Left(0)
@@ -171,6 +172,19 @@ struct DialogBuilder {
         trap = name;
         return static_cast<Self*>(this);
     }
+    Self* AccessibilityLabel(Str label) {
+        if (root) root->AriaLabel(label);
+        return static_cast<Self*>(this);
+    }
+    Self* AccessibilityDescription(Str description) {
+        if (root) root->AriaDescription(description);
+        return static_cast<Self*>(this);
+    }
+    // The topmost active dialog is the modal accessibility scope.
+    Self* Topmost(bool topmost) {
+        if (root) root->AriaModal(topmost);
+        return static_cast<Self*>(this);
+    }
     Self* Backdrop(El* backdrop) {
         if (backdrop) {
             root->Child(backdrop);
@@ -186,8 +200,6 @@ struct DialogBuilder {
 struct Dialog : DialogBuilder<Dialog> {
     static Dialog* New(Ctx* cx);
     Dialog* Popup(El* popup);
-    // accessibility_label: the name a client reads, typically the title.
-    Dialog* AccessibilityLabel(Str label);
 };
 } // namespace gpui
 #endif // GPUI_BASE_DIALOG_H_

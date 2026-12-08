@@ -1298,6 +1298,7 @@ EM_JS(void, GpJsAccessibilityNode,
     attr("role", native && semanticRole !== "combobox" &&
                  semanticRole !== "spinbutton" ? null : semanticRole);
     attr("aria-description", read(description, descLen));
+    attr("aria-modal", flags & 32 ? "true" : null);
     attr("aria-disabled", flags & 8 ? "true" : null);
     attr("aria-selected", selected === -1 ? null : String(!!selected));
     attr("aria-expanded", expanded === -1 ? null : String(!!expanded));
@@ -1596,7 +1597,7 @@ void PlatAccessibilityTreeChanged(Window* win) {
         int flags = (node.actions & AccessibilityActionDefault ? 1 : 0) |
                     (node.actions & AccessibilityActionFocus ? 2 : 0) |
                     (editable ? 4 : 0) | (info.disabled ? 8 : 0) |
-                    (text ? 16 : 0);
+                    (text ? 16 : 0) | (info.modal ? 32 : 0);
         uint32_t parent =
             node.parent >= 0 ? win->accessibility[node.parent].id : 0;
         GpJsAccessibilityNode(

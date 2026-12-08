@@ -831,15 +831,22 @@ El* Dialog::IntoEl(WinSize size) {
                        buttonProps.onClose);
     }
     El* host = nullptr;
+    bool topmost = !mounted || mount->topmost;
     if (alertHost) {
         host = gpui::AlertDialog::New(cx)
                    ->Trap(trap)
+                   ->AccessibilityLabel(title)
+                   ->AccessibilityDescription(description)
+                   ->Topmost(topmost)
                    ->Backdrop(backdrop)
                    ->Popup(popup)
                    ->IntoEl();
     } else {
         host = gpui::Dialog::New(cx)
                    ->Trap(trap)
+                   ->AccessibilityLabel(title)
+                   ->AccessibilityDescription(description)
+                   ->Topmost(topmost)
                    ->Backdrop(backdrop)
                    ->Popup(popup)
                    ->IntoEl();

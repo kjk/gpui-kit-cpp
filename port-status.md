@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `87db56f32b63d2052ed0fa536f78765507108891` (2026-11-27,
-kit: Add a default `web-threads` feature so wasm builds can use stable Rust (#4185)).
-Track the Rust Cargo feature for Web Worker threads. The C++ browser target continues to use the main thread through Emscripten.
+Processed through `b7b66f5a1613b4d237f4909228d30a1d28bd8759` (2026-11-27,
+dialog: Name dialogs by their title and mark the topmost one modal (#4186)).
+Name dialogs from their plain title unless an explicit label is set. Mark only the topmost dialog modal and project that state to the accessibility bridges.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

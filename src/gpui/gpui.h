@@ -2547,6 +2547,7 @@ struct AccessibilityInfo {
     unsigned int hasExpanded : 1 = false;
     unsigned int activeDescendant : 1 = false;
     unsigned int disabled : 1 = false;
+    unsigned int modal : 1 = false;
     // DataTable uses the upstream zero-based grid coordinates. Plain
     // tables can keep their existing one-based ARIA coordinates.
     unsigned int zeroBasedGridIndices : 1 = false;
@@ -3288,6 +3289,7 @@ struct El {
     El* AccessibilityDocument(const AccessibilityDocumentSource& source);
     // aria_description: what the element is, beyond its name.
     El* AriaDescription(Str description);
+    El* AriaModal(bool modal);
     El* AriaValue(Str value);
     El* AriaPlaceholder(Str placeholder);
     El* AriaDisabled(bool disabled = true);

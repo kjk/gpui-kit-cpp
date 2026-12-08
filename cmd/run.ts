@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "87db56f32b63d2052ed0fa536f78765507108891",
+  sha: "b7b66f5a1613b4d237f4909228d30a1d28bd8759",
   date: "2026-11-27",
-  subject: "kit: Add a default `web-threads` feature so wasm builds can use stable Rust (#4185)",
+  subject: "dialog: Name dialogs by their title and mark the topmost one modal (#4186)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

@@ -342,6 +342,8 @@ static NSString* GpuiAccessibilityRole(gpui::AccessibilityRole role) {
         case AccessibilityRole::Toolbar:
             return NSAccessibilityToolbarRole;
         case AccessibilityRole::Window:
+        case AccessibilityRole::Dialog:
+        case AccessibilityRole::AlertDialog:
             return NSAccessibilityWindowRole;
         default:
             return NSAccessibilityGroupRole;
@@ -452,6 +454,11 @@ static NSArray* GpuiAccessibilityRows(GpuiAccessibilityElement* element,
     return rows;
 }
 
+static bool GpuiAccessibilityIsDialog(const gpui::AccessibilityNode* node) {
+    return node && (node->info.role == gpui::AccessibilityRole::Dialog ||
+                    node->info.role == gpui::AccessibilityRole::AlertDialog);
+}
+
 @implementation GpuiAccessibilityElement
 
 - (BOOL)isAccessibilityElement {
@@ -464,6 +471,7 @@ static NSArray* GpuiAccessibilityRows(GpuiAccessibilityElement* element,
 }
 - (NSString*)accessibilitySubrole {
     const gpui::AccessibilityNode* node = GpuiAccessibilityNode(self);
+    if (GpuiAccessibilityIsDialog(node)) return NSAccessibilityDialogSubrole;
     if (node && node->info.role == gpui::AccessibilityRole::Status) {
         return @"AXApplicationStatus";
     }
@@ -472,6 +480,12 @@ static NSArray* GpuiAccessibilityRows(GpuiAccessibilityElement* element,
 - (NSString*)accessibilityLabel {
     const gpui::AccessibilityNode* node = GpuiAccessibilityNode(self);
     return node ? GpuiAccessibilityString(node->info.label) : @"";
+}
+- (NSString*)accessibilityTitle {
+    const gpui::AccessibilityNode* node = GpuiAccessibilityNode(self);
+    return GpuiAccessibilityIsDialog(node)
+               ? GpuiAccessibilityString(node->info.label)
+               : [super accessibilityTitle];
 }
 - (NSString*)accessibilityIdentifier {
     const gpui::AccessibilityNode* node = GpuiAccessibilityNode(self);
@@ -526,6 +540,10 @@ static NSArray* GpuiAccessibilityRows(GpuiAccessibilityElement* element,
     const gpui::AccessibilityNode* node = GpuiAccessibilityNode(self);
     return node && !node->info.disabled;
 }
+- (BOOL)isAccessibilityModal {
+    const gpui::AccessibilityNode* node = GpuiAccessibilityNode(self);
+    return GpuiAccessibilityIsDialog(node) && node->info.modal;
+}
 - (BOOL)isAccessibilityFocused {
     const gpui::AccessibilityNode* node = GpuiAccessibilityNode(self);
     int index = gpui::WindowAccessibilityFocusIndex(gpuiWindow);
@@ -542,6 +560,9 @@ static NSArray* GpuiAccessibilityRows(GpuiAccessibilityElement* element,
     return GpuiAccessibilityMacSelectable(node) && node->info.selected;
 }
 - (BOOL)isAccessibilitySelectorAllowed:(SEL)selector {
+    if (selector == @selector(isAccessibilityModal)) {
+        return GpuiAccessibilityIsDialog(GpuiAccessibilityNode(self));
+    }
     if (selector == @selector(setAccessibilitySelected:) ||
         selector == @selector(accessibilityPerformPick)) {
         return GpuiAccessibilityCanPick(GpuiAccessibilityNode(self));

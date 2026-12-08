@@ -510,6 +510,7 @@ static uint64_t AccessibilityTreeHash(const Vec<AccessibilityNode>& nodes) {
         GPUI_A11Y_HASH(info.hasExpanded);
         GPUI_A11Y_HASH(info.activeDescendant);
         GPUI_A11Y_HASH(info.disabled);
+        GPUI_A11Y_HASH(info.modal);
         GPUI_A11Y_HASH(info.zeroBasedGridIndices);
     }
 #undef GPUI_A11Y_HASH

@@ -1376,7 +1376,7 @@ static WinPropertyValue WinSemanticProperty(const WinNodeProperties& node,
         return AccessibilityIsDialog(info.role);
     } else if (property == UIA_WindowIsModalPropertyId &&
                AccessibilityIsDialog(info.role)) {
-        return false;
+        return info.modal != 0;
     } else if (property == UIA_OrientationPropertyId &&
                info.orientation != AccessibilityOrientation::Unset) {
         return (int)(info.orientation == AccessibilityOrientation::Vertical
@@ -1970,9 +1970,10 @@ HRESULT WinAccessibilityNode::get_CanMinimize(BOOL* out) {
 
 HRESULT WinAccessibilityNode::get_IsModal(BOOL* out) {
     if (!out) return E_INVALIDARG;
-    if (HRESULT hr = DialogNode(); FAILED(hr)) return hr;
-    // The pinned GPUI nodes have no AccessKit modal flag.
-    *out = FALSE;
+    const auto* node = Node();
+    if (!node) return UIA_E_ELEMENTNOTAVAILABLE;
+    if (!AccessibilityIsDialog(node->info.role)) return UIA_E_INVALIDOPERATION;
+    *out = node->info.modal ? TRUE : FALSE;
     return S_OK;
 }
 
@@ -2859,6 +2860,7 @@ static constexpr PROPERTYID kWinTrackedProperties[] = {
     UIA_IsKeyboardFocusablePropertyId,
     UIA_IsPasswordPropertyId,
     UIA_IsDialogPropertyId,
+    UIA_WindowIsModalPropertyId,
     UIA_OrientationPropertyId,
     UIA_PositionInSetPropertyId,
     UIA_SizeOfSetPropertyId,
@@ -3836,10 +3838,18 @@ bool AccessibilityWinSmokeTest(Window* win, uint32_t nodeId) {
     if (ok && dialog) {
         IWindowProvider* window = nullptr;
         BOOL modal = TRUE;
+        bool expectedModal = expected->info.modal != 0;
+        ok = SUCCEEDED(simple->GetPropertyValue(UIA_WindowIsModalPropertyId,
+                                                &property)) &&
+             property.vt == VT_BOOL &&
+             (property.boolVal != VARIANT_FALSE) == expectedModal;
+        VariantClear(&property);
         WindowInteractionState state = WindowInteractionState_NotResponding;
-        ok = SUCCEEDED(simple->QueryInterface(__uuidof(IWindowProvider),
+        ok = ok &&
+             SUCCEEDED(simple->QueryInterface(__uuidof(IWindowProvider),
                                               (void**)&window)) &&
-             window && SUCCEEDED(window->get_IsModal(&modal)) && !modal &&
+             window && SUCCEEDED(window->get_IsModal(&modal)) &&
+             (modal != FALSE) == expectedModal &&
              SUCCEEDED(window->get_WindowInteractionState(&state)) &&
              state == WindowInteractionState_ReadyForUserInteraction &&
              window->Close() == (HRESULT)UIA_E_NOTSUPPORTED;

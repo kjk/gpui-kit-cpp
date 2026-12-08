@@ -1852,6 +1852,10 @@ El* El::AriaDescription(Str description) {
     accessibility.description = description;
     return this;
 }
+El* El::AriaModal(bool modal) {
+    accessibility.modal = modal;
+    return this;
+}
 
 El* El::AriaPlaceholder(Str placeholder) {
     accessibility.placeholder = placeholder;
@@ -10667,6 +10671,8 @@ static bool AccessibilityNameFromContents(AccessibilityRole role) {
         return false;
     }
     switch (role) {
+        case AccessibilityRole::Dialog:
+        case AccessibilityRole::AlertDialog:
         case AccessibilityRole::Document:
         case AccessibilityRole::ComboBox:
         case AccessibilityRole::ProgressIndicator:
