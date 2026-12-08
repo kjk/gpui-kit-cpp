@@ -7849,6 +7849,60 @@ static void AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit() {
     TestAppFree(app);
 }
 
+// input/base/element.rs auto_grow_textarea_follows_rewrap_at_unchanged_width.
+static void AutoGrowTextareaFollowsRewrapAtUnchangedWidth() {
+    struct Host {
+        InputState input;
+        UiSize size = UiSize::Custom(12.f / 0.875f);
+
+        static El* Render(Host* self, Ctx* cx) {
+            return Div(cx->a)->W(240)->FlexCol()->Child(
+                component::Textarea::New(cx, StrL("textarea"), &self->input)
+                    ->WithSize(self->size)
+                    ->IntoEl());
+        }
+    };
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<Host>(app);
+    Host* host = entity.Get(app);
+    InputState* input = &host->input;
+    input->kind = InputKind::Textarea;
+    TextareaSetAutoGrow(input, 1, 20);
+    InputDefaultValue(input, StrL("5277e49f-ad10-4d1c-9ce1-0123456789ab-"
+                                  "5277e49f-ad10-4d1c-9ce1-0123456789ab"));
+    Window* win = TestWindowOpen(app, entity, 560, 360);
+    TestDraw(win);
+    float width = input->wrap.width;
+    int rowsBefore = InputWrapRowCount(InputDisplayMap(input));
+    float heightBefore = input->viewH;
+
+    host->size = UiSize::Custom(24.f / 0.875f);
+    Ctx cx = {app, win, win->frameArena, entity.id};
+    Notify(&cx);
+    TestRunUntilParked(app);
+    int wrapped = InputWrapRowCount(InputDisplayMap(input));
+    utassertnear(input->wrap.width, width);
+    utassert(wrapped > 4 && wrapped > rowsBefore);
+    utassert(input->viewH > heightBefore);
+    utassert(input->viewH >= input->lastLineH * wrapped - 0.01f);
+
+    // The named size follows rem. A changed rem scales the actual font
+    // without changing the configured size or the text column's width.
+    host->size = UiSize::Medium;
+    Notify(&cx);
+    TestRunUntilParked(app);
+    width = input->wrap.width;
+    rowsBefore = InputWrapRowCount(InputDisplayMap(input));
+    WindowSetRemSize(win, 32);
+    TestRunUntilParked(app);
+    wrapped = InputWrapRowCount(InputDisplayMap(input));
+    utassertnear(input->wrap.width, width);
+    utassert(wrapped > rowsBefore);
+    utassert(input->viewH >= input->lastLineH * wrapped - 0.01f);
+    TestAppFree(app);
+}
+
 // state.rs replace_text_in_range updates the TextWrapper, so the frame after a
 // keystroke already has the wrapped rows; it never drops to the logical line
 // count and grows back.
@@ -11630,6 +11684,7 @@ static void RunWindowTestsC() {
     CustomContextMenuCanAppendSpellingActions();
     SetAutoGrowKeepsRowsFitted();
     AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit();
+    AutoGrowTextareaFollowsRewrapAtUnchangedWidth();
     AutoGrowTextareaKeepsWrappedRowsInTheFrameAfterAnEdit();
     TextareaDevicePixelHeights();
     AutoGrowTextareaScrollsOnlyPastItsCapAtFractionalScale();

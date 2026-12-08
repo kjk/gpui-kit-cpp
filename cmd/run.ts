@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "81191e5adebe3391d0926b85a41144dc22ac631d",
+  sha: "57db94a3eaa74709237dfb37c61e764759b1906e",
   date: "2026-12-02",
-  subject: "toggle: Name toggles by their label and show keyboard focus (#4314)",
+  subject: "input: Grow an auto-grow Textarea when a new font re-wraps it at the same width (#4291)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

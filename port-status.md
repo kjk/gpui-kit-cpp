@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `81191e5adebe3391d0926b85a41144dc22ac631d` (2026-12-02,
-toggle: Name toggles by their label and show keyboard focus (#4314)).
-Toggle uses its visible label for accessibility, falls back to tooltip text as needed, and respects explicit names. Its keyboard focus ring follows the focused segment. Windows release passed 588,489 checks, release Story built and Toggle story text matched.
+Processed through `57db94a3eaa74709237dfb37c61e764759b1906e` (2026-12-02,
+input: Grow an auto-grow Textarea when a new font re-wraps it at the same width (#4291)).
+Auto-growing Textarea recomputes wrapped row count before choosing a height when its effective font changes at the same width. The regression covers font-size and rem changes. Windows release passed 588,548 checks, release Story built and Textarea story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

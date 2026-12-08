@@ -1639,7 +1639,7 @@ El* Textarea::IntoEl() {
             LayoutModeSetRows(&state->mode, rows);
         }
         if (cx->win && !LayoutInScratchPass()) {
-            InputAutoGrowCatchUp(state, &cx->win->paint);
+            InputAutoGrowPrepare(cx, state, editor);
         }
     }
     // A row is one 1.25rem line box, like the single-line input; the border

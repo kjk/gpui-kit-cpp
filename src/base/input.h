@@ -320,6 +320,9 @@ InputDisplayMapRef InputDisplayMap(const InputState* s);
 // per logical line.
 int InputWrapRowCount(InputDisplayMapRef map);
 void InputAutoGrowCatchUp(InputState* s, PaintCtx* ctx);
+// Prepare cached wrap rows for the current text style before sizing a field.
+void InputAutoGrowPrepare(Ctx* cx, InputState* s,
+                          const InputEditorStyle& style);
 // Compare versions for equality on the same map. Edits, rewrapping and
 // folding invalidate cached row mappings. Scrolling and ghost lines do not.
 uint64_t InputDisplayMapVersion(InputDisplayMapRef map);

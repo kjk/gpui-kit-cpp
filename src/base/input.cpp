@@ -4501,6 +4501,35 @@ void InputAutoGrowCatchUp(InputState* s, PaintCtx* ctx) {
     }
 }
 
+static float InputAutoGrowFontSize(const Ctx* cx, float font) {
+    return font * (Rems(cx, 1.f) / 16.f);
+}
+
+void InputAutoGrowPrepare(Ctx* cx, InputState* s,
+                          const InputEditorStyle& style) {
+    if (!s || !cx->win || !s->softWrap ||
+        s->mode.kind != LayoutModeKind::AutoGrow) {
+        return;
+    }
+    const InputWrapMap& wrap = s->wrap;
+    if (!wrap.valid || wrap.width <= 0) {
+        return;
+    }
+    float font =
+        InputAutoGrowFontSize(cx, style.fontSize > 0 ? style.fontSize : 12.f);
+    uint16_t word = InputFontWordCascaded(style, s->cascadeFontWord);
+    PaintCtx* paint = &cx->win->paint;
+    if (wrap.fontSize == font && wrap.fontWord == word) {
+        InputAutoGrowCatchUp(s, paint);
+        return;
+    }
+    // The width is already known. Update the row budget before the themed
+    // field chooses its height and let prepaint handle any later resize.
+    InputUpdateWrapMap(s, paint, wrap.width, font, word);
+    UpdateAutoGrowRows(s);
+    s->contentH = DisplayRowDocY(s, InputLinesLen(s), InputLineH(cx));
+}
+
 static void DispatchEditorShowHover(void*, Ctx* cx, const void* event) {
     InputState* input = cx->win ? cx->win->input : nullptr;
     if (!input || !input->focused ||
@@ -4699,8 +4728,11 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         if (state->softWrap) {
             // Rows break where paint will run out of room: measured with the
             // word paint uses, which includes a Mono() set on an ancestor.
+            float wrapFont = state->mode.kind == LayoutModeKind::AutoGrow
+                                 ? InputAutoGrowFontSize(cx, font)
+                                 : font;
             InputUpdateWrapMap(state, cx->win ? &cx->win->paint : nullptr,
-                               textW, font, bodyWord);
+                               textW, wrapFont, bodyWord);
             state->wrap.measuredWidth = colW;
             wrap = WrapMapOf(state, cx->win ? &cx->win->paint : nullptr) !=
                    nullptr;
