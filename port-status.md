@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `15dff1398b3044d76ac88556a59b51547215d17a` (2026-11-28,
-chore: Bump workspace windows to 0.62 to match gpui-pre (#4209)).
-Review Windows binding signatures for reduce motion, menus, speech, performance counters and process resumption. The C++ adapters already use native SDK handles and APIs.
+Processed through `aa1af8a8acd74f364726043e90417f0412c84026` (2026-11-28,
+chore: Bump notify to 9.0.0 (#4210)).
+Track Rust notify 9 for theme watching. The C++ registry uses the native directory-watch adapters.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
