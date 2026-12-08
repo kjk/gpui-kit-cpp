@@ -212,6 +212,17 @@ inline PointF RelativePositionOffset(RectFOpt inset, Direction direction) {
 
 // ─── shared CSS alignment — taffy/src/compute/common/alignment.rs ────────
 
+// A scrolling child's first baseline is taken at the initial scroll offset
+// and clamped to its border box. A scroll box with no baseline uses its bottom.
+inline Optf ChildFirstBaseline(Optf firstBaseline, float height,
+                               Overflow overflowY) {
+    if (IsScrollContainer(overflowY)) {
+        return Some(
+            F32Max(0.0f, F32Min(UnwrapOr(firstBaseline, height), height)));
+    }
+    return firstBaseline;
+}
+
 // The `safe`/`unsafe` overflow-position fallback for a self-level alignment
 // value (align-self / justify-self, and absolutely positioned items). A
 // `safe` alignment whose subject overflows falls back to Start.

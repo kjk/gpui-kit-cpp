@@ -1411,10 +1411,10 @@ void CalculateChildrenBaseLines(TaffyTree* tree, SizeFOpt nodeSize,
             LayoutOutput out = tree->ComputeChildLayout(
                 child.node, ItemLayoutInput(c, child, RunMode::PerformLayout,
                                             RequestedAxis::Both, known, avail));
-            float baseline = UnwrapOr(out.baselines.first, out.size.h);
-            if (IsScrollContainer(child.overflow.y)) {
-                baseline = F32Max(0.0f, F32Min(baseline, out.size.h));
-            }
+            float baseline =
+                UnwrapOr(ChildFirstBaseline(out.baselines.first, out.size.h,
+                                            child.overflow.y),
+                         out.size.h);
             child.baseline = baseline + child.margin.top;
         }
     }
@@ -1851,10 +1851,10 @@ void CalculateFlexItem(TaffyTree* tree, FlexItem* item, float* totalOffsetMain,
         totalOffsetCross + item->offsetCross + effectiveLineOffsetCross +
         CrossStart(item->margin, direction) + crossRelativeInset;
 
-    float innerBaseline = UnwrapOr(layoutOutput.baselines.first, size.h);
-    if (IsRow(direction) && IsScrollContainer(item->overflow.y)) {
-        innerBaseline = F32Max(0.0f, F32Min(innerBaseline, size.h));
-    }
+    float innerBaseline =
+        UnwrapOr(ChildFirstBaseline(layoutOutput.baselines.first, size.h,
+                                    item->overflow.y),
+                 size.h);
     if (IsRow(direction)) {
         float baselineOffsetCross = totalOffsetCross + item->offsetCross +
                                     effectiveLineOffsetCross +

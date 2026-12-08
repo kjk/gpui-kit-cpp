@@ -1429,20 +1429,13 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
             }
         }
 
-        // The first in-flow child that has a baseline supplies the
-        // container's. A scroll container's baseline is its content at the
-        // initial scroll position, clamped to the border box. With none of
-        // its own, it synthesizes one from the bottom edge.
-        // https://github.com/w3c/csswg-drafts/issues/7660
+        // The first in-flow child's baseline uses its unshifted position.
         if (!IsSome(res.firstBaseline)) {
-            Optf childBaseline = itemLayout.baselines.first;
-            if (IsScrollContainer(item.overflow.y)) {
-                float raw = UnwrapOr(childBaseline, itemLayout.size.h);
-                childBaseline =
-                    Some(F32Max(0.0f, F32Min(raw, itemLayout.size.h)));
-            }
+            Optf childBaseline = ChildFirstBaseline(
+                itemLayout.baselines.first, itemLayout.size.h, item.overflow.y);
             if (IsSome(childBaseline)) {
-                res.firstBaseline = Some(location.y + childBaseline);
+                res.firstBaseline =
+                    Some(location.y - insetOffset.y + childBaseline);
             }
         }
 

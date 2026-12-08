@@ -580,7 +580,8 @@ struct GridItem {
     SizeFOpt minimumContributionCache = SizeFOptNone();
     SizeFOpt maxContentContributionCache = SizeFOptNone();
 
-    // Final position and height, for the container's baseline.
+    // Final position before relative offsets and height, for the container's
+    // baseline.
     float yPosition = 0.0f;
     float height = 0.0f;
     // Bubbled out-of-flow candidates, translated by this item's location.
@@ -2800,13 +2801,10 @@ void ResolveItemBaselines(TaffyTree* tree, AbstractAxis axis, GridItem* items,
                 item.node, SizeFOptNone(), innerNodeSize,
                 SizeAvail::MinContent(), SizingMode::InherentSize,
                 LineBool::False());
-            // A scroll container's baseline is its content at the initial
-            // scroll position, clamped to the border box.
-            // https://github.com/w3c/csswg-drafts/issues/7660
-            float baseline = UnwrapOr(out.baselines.first, out.size.h);
-            if (IsScrollContainer(item.overflow.y)) {
-                baseline = F32Max(0.0f, F32Min(baseline, out.size.h));
-            }
+            float baseline =
+                UnwrapOr(ChildFirstBaseline(out.baselines.first, out.size.h,
+                                            item.overflow.y),
+                         out.size.h);
             item.baseline = Some(baseline);
             rowMaxBaseline = F32Max(rowMaxBaseline, marginBoxBaseline(item));
         }
@@ -3968,17 +3966,7 @@ AlignedAxis AlignItemWithinArea(LineF gridArea, AlignSelf alignmentStyle,
         }
     }
 
-    float start = gridArea.start + offsetWithinArea;
-    if (position == Position::Relative) {
-        Optf negEnd = insetEnd;
-        if (IsSome(negEnd)) {
-            negEnd = -negEnd;
-        }
-        Optf relativeInset =
-            IsRtl(direction) ? Or(negEnd, insetStart) : Or(insetStart, negEnd);
-        start += UnwrapOr(relativeInset, 0.0f);
-    }
-    return {start, resolvedMargin};
+    return {gridArea.start + offsetWithinArea, resolvedMargin};
 }
 
 struct AlignedItem {
@@ -4182,6 +4170,11 @@ AlignedItem AlignAndPositionItem(
     AlignedAxis yr = AlignItemWithinArea(
         {gridArea.top, gridArea.bottom}, verticalAlignment, finalSize.h,
         position, inset, true, margin, baselineShim, Direction::Ltr);
+    // Relative offsets move the item without moving its container's baseline.
+    PointF relative = position == Position::Relative
+                          ? RelativePositionOffset(inset, direction)
+                          : PointF{};
+    PointF location = {xr.start + relative.x, yr.start + relative.y};
 
     SizeF scrollbarSize = {
         overflow.y == Overflow::Scroll ? scrollbarWidth : 0.0f,
@@ -4189,7 +4182,7 @@ AlignedItem AlignAndPositionItem(
 
     Layout layout;
     layout.order = order;
-    layout.location = {xr.start, yr.start};
+    layout.location = location;
     layout.size = finalSize;
     layout.scrollableOverflowRect = layoutOutput.scrollableOverflowRect;
     layout.scrollbarSize = scrollbarSize;
@@ -4200,21 +4193,20 @@ AlignedItem AlignAndPositionItem(
     tree->SetUnroundedLayout(node, layout);
 
     RectF contribution = ComputeScrollableOverflowContribution(
-        {IsRtl(direction) ? containerBorderBoxWidth - (xr.start + finalSize.w) -
-                                containerBorder.right
-                          : xr.start - containerBorder.left,
-         yr.start - containerBorder.top},
+        {IsRtl(direction)
+             ? containerBorderBoxWidth - (location.x + finalSize.w) -
+                   containerBorder.right
+             : location.x - containerBorder.left,
+         location.y - containerBorder.top},
         finalSize, layoutOutput.scrollableOverflowRect, overflow, contain,
         containerIsScrollContainer);
     OofCandRange range;
     OofAppendRange(oofPool, &range, layoutOutput.oofCandidates);
     if (range.count > 0) {
-        OofTranslateRange(oofPool, range, {xr.start, yr.start});
+        OofTranslateRange(oofPool, range, location);
     }
-    Optf baseline = layoutOutput.baselines.first;
-    if (IsSome(baseline) && IsScrollContainer(overflow.y)) {
-        baseline = Some(F32Max(0.0f, F32Min(Unwrap(baseline), finalSize.h)));
-    }
+    Optf baseline = ChildFirstBaseline(layoutOutput.baselines.first,
+                                       finalSize.h, overflow.y);
     return {contribution, yr.start,    finalSize.h,
             baseline,     range.start, range.count};
 }

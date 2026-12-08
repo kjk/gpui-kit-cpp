@@ -7295,6 +7295,80 @@ static void TestGridBaselineUsesFinalItemLayout() {
     }
 }
 
+// Taffy 8bb96a2, container baseline consistency fixtures from tests/xml.
+static void TestContainerBaselinesIgnoreRelativeOffsetsAndClampScroll() {
+    TestSuite("taffy container baseline consistency");
+    taffy::Display modes[] = {taffy::Display::Block, taffy::Display::Grid,
+                              taffy::Display::Flex};
+    Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            for (taffy::Display mode : modes) {
+                bool rtl = direction == Direction::Rtl;
+                bool scrolling = mode == taffy::Display::Flex;
+                auto style = [&](taffy::Display display, float w, float h) {
+                    taffy::Style s;
+                    s.display = display;
+                    s.position = taffy::Position::Relative;
+                    s.direction = direction;
+                    s.boxSizing = box;
+                    s.size = SizeDim::FromLengths(w, h);
+                    return s;
+                };
+
+                TaffyTree tree;
+                tree.Init();
+                float leafHeight = scrolling ? 30.0f : 20.0f;
+                auto leaf =
+                    tree.NewLeaf(style(taffy::Display::Block, 30, leafHeight));
+                auto gridStyle =
+                    style(taffy::Display::Grid, 30, scrolling ? 10.0f : 30.0f);
+                if (scrolling) {
+                    gridStyle.overflow = {taffy::Overflow::Hidden,
+                                          taffy::Overflow::Hidden};
+                    gridStyle.scrollbarWidth = 15;
+                } else {
+                    gridStyle.inset.top = LengthPercentageAuto::Length(7);
+                }
+                auto grid = tree.NewWithChildren(gridStyle, &leaf, 1);
+
+                auto containerStyle = style(mode, 100, 50);
+                if (scrolling) {
+                    containerStyle.flexDirection = FlexDirection::Column;
+                    containerStyle
+                        .alignItems = AlignItems{AlignItemsKeyword::FlexStart};
+                } else if (mode == taffy::Display::Grid) {
+                    containerStyle
+                        .alignItems = AlignItems{AlignItemsKeyword::Start};
+                    containerStyle
+                        .justifyItems = AlignItems{AlignItemsKeyword::Start};
+                }
+                auto container = tree.NewWithChildren(containerStyle, &grid, 1);
+                auto sibling =
+                    tree.NewLeaf(style(taffy::Display::Block, 10, 10));
+                auto outer = style(taffy::Display::Flex, 200, 100);
+                outer.position = taffy::Position::Absolute;
+                outer.alignItems = AlignItems{AlignItemsKeyword::Baseline};
+                TaffyNodeId children[] = {container, sibling};
+                auto root = tree.NewWithChildren(outer, children, 2);
+                tree.ComputeLayout(root, SizeAvail::MaxContent());
+
+                AssertBox(tree.GetLayout(root), 0, 0, 200, 100);
+                AssertBox(tree.GetLayout(container), rtl ? 100.0f : 0.0f, 0,
+                          100, 50);
+                AssertBox(tree.GetLayout(grid), rtl ? 70.0f : 0.0f,
+                          scrolling ? 0.0f : 7.0f, 30,
+                          scrolling ? 10.0f : 30.0f);
+                AssertBox(tree.GetLayout(leaf), 0, 0, 30, leafHeight);
+                AssertBox(tree.GetLayout(sibling), rtl ? 90.0f : 100.0f,
+                          scrolling ? 0.0f : 10.0f, 10, 10);
+                tree.Free();
+            }
+        }
+    }
+}
+
 static void TestGridAutoMarginBaseline() {
     TestSuite("taffy grid auto margin baseline");
 
@@ -10687,6 +10761,7 @@ void TestTaffy() {
     TestGridLayout();
     TestGridFrContentProportion();
     TestGridBaselineUsesFinalItemLayout();
+    TestContainerBaselinesIgnoreRelativeOffsetsAndClampScroll();
     TestGridAutoMarginBaseline();
     TestGridRepetitionLineNames();
     TestGridAreaEdges();
