@@ -158,6 +158,7 @@ struct PopupMenu {
     PopupMenu* ActionContext(const char* ctx);
     PopupMenu* ExternalLinkIcon(bool v);
     PopupMenu* Filterable(bool v = true);
+    bool HasEnabledItems() const;
     El* IntoEl();
 };
 

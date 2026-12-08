@@ -1907,9 +1907,196 @@ static void ARemovalThatMovesFocusIsLeftAlone() {
     utassert(win.focusId == 99);
 }
 
+enum class DockMenuEntries {
+    Nothing,
+    Enabled,
+    Inert
+};
+
+struct DockMenuView {
+    Entity<DockState> state;
+    El* root = nullptr;
+    DockMenuEntries entries = DockMenuEntries::Nothing;
+    int activations = 0;
+
+    static El* Render(DockMenuView* self, Ctx* cx) {
+        self->root = component::DockArea::New(cx, StrL("dock"), self->state)
+                         ->IntoEl();
+        return self->root;
+    }
+    static El* RenderPanel(Ctx* cx, void*) { return Div(cx->a)->SizeFull(); }
+
+    static void Activate(DockMenuView* self, Ctx*, const ClickEvent*) {
+        self->activations++;
+    }
+    static void BuildMenu(Ctx* cx, void* data, void* builder) {
+        auto* self = (DockMenuView*)data;
+        auto* menu = (component::PopupMenu*)builder;
+        if (self->entries == DockMenuEntries::Enabled) {
+            menu->Menu(StrL("Info"))
+                ->OnClick(Listen(cx, &DockMenuView::Activate));
+        } else if (self->entries == DockMenuEntries::Inert) {
+            menu->Label(StrL("Info"))->Menu(StrL("Later"))->Disabled(true);
+        }
+    }
+
+    El* MenuButton(int node) const {
+        El* menu = FindNamedDk(root, fmt("menu-%d", node).s);
+        return menu ? menu->first : nullptr;
+    }
+};
+
+struct DockMenuTest {
+    App* app = TestAppNew();
+    DockMenuView* view = nullptr;
+    DockState* state = nullptr;
+    Window* win = nullptr;
+    int node = -1;
+    int panel = -1;
+
+    DockMenuTest(DockPanelControl zoom, DockMenuEntries entries, bool split) {
+        component::Init(app);
+        auto entity = EntityNew<DockMenuView>(app);
+        view = entity.Get(app);
+        view->state = EntityNewState<DockState>(app);
+        view->entries = entries;
+        state = view->state.Get(app);
+        DockPanelDef def;
+        def.title = StrL("Probe");
+        def.focus = FocusHandleNew(app);
+        def.render = &DockMenuView::RenderPanel;
+        def.dropdownMenu = &DockMenuView::BuildMenu;
+        def.zoomable = zoom;
+        def.data = view;
+        panel = DockAddPanelDef(state, def);
+        node = DockNewTabs(state);
+        DockTabsAdd(state, node, panel);
+        if (split) {
+            DockPanelDef other;
+            other.title = StrL("Other");
+            other.zoomable = DockPanelControl::No;
+            int otherPanel = DockAddPanelDef(state, other);
+            int next = DockNewTabs(state);
+            DockTabsAdd(state, next, otherPanel);
+            state->center = DockNewSplit(state, Axis::Horizontal);
+            DockSplitAdd(state, state->center, node, 400);
+            DockSplitAdd(state, state->center, next, 400);
+        } else {
+            state->center = node;
+        }
+        win = TestWindowOpen(app, entity, 800, 600, 1);
+    }
+
+    ~DockMenuTest() { TestAppFree(app); }
+
+    void OpenMenu() {
+        El* button = view->MenuButton(node);
+        utassert(button && button->w > 0 && button->h > 0);
+        if (button) {
+            Bounds bounds = button->Bounds();
+            TestSimulateClick(win, {bounds.CenterX(), bounds.CenterY()});
+        }
+    }
+
+    void ExpectLabels(const Str* labels, int count) const {
+        int i = 0;
+        for (const AccessibilityNode& item : win->accessibility) {
+            if (item.info.role != AccessibilityRole::MenuItem) continue;
+            utassert(i < count && StrEq(item.info.label, labels[i]));
+            utassert(!item.info.disabled);
+            i++;
+        }
+        utassert(i == count);
+    }
+};
+
+// tab_panel.rs: the five drawn visibility cases, plus Zoom dispatch from
+// the panel's own focus even when the only route is the toolbar.
+static void DockMenuVisibilityFollowsTheAvailableChoices() {
+    struct Choice {
+        DockPanelControl zoom;
+        DockMenuEntries entries;
+        bool split;
+        bool draws;
+    };
+    const Choice cases[] = {
+        {DockPanelControl::Toolbar, DockMenuEntries::Nothing, false, false},
+        {DockPanelControl::No, DockMenuEntries::Inert, false, false},
+        {DockPanelControl::Toolbar, DockMenuEntries::Enabled, false, true},
+        {DockPanelControl::Menu, DockMenuEntries::Nothing, false, true},
+        {DockPanelControl::No, DockMenuEntries::Nothing, true, true},
+    };
+    for (const Choice& choice : cases) {
+        DockMenuTest test(choice.zoom, choice.entries, choice.split);
+        utassert((test.view->MenuButton(test.node) != nullptr) == choice.draws);
+    }
+
+    DockMenuTest test(DockPanelControl::Toolbar, DockMenuEntries::Nothing,
+                      false);
+    TestFocus(test.win, test.state->panels[test.panel].focus);
+    uint32_t zoom = ActionOf(StrL("dock::ToggleZoom"));
+    utassert(TestDispatchAction(test.win, zoom));
+    utassert(test.state->zoomPanel == test.panel);
+    utassert(!test.view->MenuButton(test.node));
+    utassert(TestDispatchAction(test.win, zoom));
+    utassert(test.state->zoomPanel == -1);
+}
+
+// tab_panel.rs the_menu_lists_zoom_only_when_the_panel_puts_it_there.
+// Open the real popup so its labels, action routing and dismissal are tested.
+static void TheDockMenuListsZoomOnlyWhenThePanelPutsItThere() {
+    {
+        DockMenuTest test(DockPanelControl::Toolbar, DockMenuEntries::Enabled,
+                          false);
+        TestFocus(test.win, test.state->panels[test.panel].focus);
+        test.OpenMenu();
+        Str own[] = {StrL("Info")};
+        test.ExpectLabels(own, 1);
+        test.view->entries = DockMenuEntries::Inert;
+        TestDraw(test.win);
+        utassert(!test.view->MenuButton(test.node));
+        test.ExpectLabels(nullptr, 0);
+        utassert(FocusHandleIsFocused(test.win, test.state->panels[test.panel]
+                                                    .focus));
+        test.view->entries = DockMenuEntries::Enabled;
+        TestDraw(test.win);
+        test.ExpectLabels(nullptr, 0);
+        test.OpenMenu();
+        test.ExpectLabels(own, 1);
+    }
+    Str close[] = {component::Tr("Dock.Close")};
+    {
+        DockMenuTest test(DockPanelControl::Toolbar, DockMenuEntries::Nothing,
+                          true);
+        test.OpenMenu();
+        test.ExpectLabels(close, 1);
+        TestSimulateKeystrokes(test.win, "down enter");
+        utassert(DockNodeOfPanel(test.state, test.panel) < 0);
+    }
+    {
+        DockMenuTest test(DockPanelControl::Menu, DockMenuEntries::Enabled,
+                          true);
+        Str zoomIn[] = {StrL("Info"), component::Tr("Dock.Zoom In"), close[0]};
+        test.OpenMenu();
+        test.ExpectLabels(zoomIn, 3);
+        TestSimulateKeystrokes(test.win, "down enter");
+        utassert(test.view->activations == 1);
+        utassert(test.state->zoomPanel == -1);
+        utassert(DockNodeOfPanel(test.state, test.panel) >= 0);
+        test.OpenMenu();
+        TestSimulateKeystrokes(test.win, "down down enter");
+        utassert(test.state->zoomPanel == test.panel);
+        test.OpenMenu();
+        Str zoomOut[] = {StrL("Info"), component::Tr("Dock.Zoom Out")};
+        test.ExpectLabels(zoomOut, 2);
+    }
+}
+
 void TestDock() {
     AMoveOfAnUnownedPanelIsIgnored();
     TabCloseButtonsFollowTheSkinAndThePanel();
+    DockMenuVisibilityFollowsTheAvailableChoices();
+    TheDockMenuListsZoomOnlyWhenThePanelPutsItThere();
     ADockIsItsOwnWidthUnderARendererThatDrawsNoChrome();
     RestoredSplitSharesSurviveResizeAndTabChanges();
     HiddenDockSplitSavesTheSizesItWillReturnTo();

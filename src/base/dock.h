@@ -213,7 +213,9 @@ struct DockPanelDef {
     // is the natural C++ equivalent and still permits any number of buttons.
     El* (*toolbarButtons)(Ctx* cx, void* data) = nullptr;
     // ui::Panel::dropdown_menu. The menu is deliberately opaque here: Base
-    // must not depend on the themed PopupMenu type.
+    // must not depend on the themed PopupMenu type. When neither Close nor
+    // Zoom is in the menu, the skin also calls this to probe for actionable
+    // entries during rendering. Keep the builder free of side effects.
     void (*dropdownMenu)(Ctx* cx, void* data, void* menu) = nullptr;
     // Panel::dump: lets a dynamic panel attach its own serialized JSON value
     // to the persisted leaf. `PanelState::infoIsJson` distinguishes raw JSON

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5ad19bd633e4880ae553396abdf1edfe7b9fd8ee` (2026-12-03,
-command: Add an accessible name for the search field (#4333)).
-Command accepts an explicit accessible name for its search field. Without one it uses the visible placeholder, including the localized default. Hiding search still removes its node.
+Processed through `bdf3987dc049b4350616a61ff94f8905d7fed22a` (2026-12-03,
+dock: Hide the menu button when its menu has nothing to choose (#4336)).
+Dock groups show their overflow menu when Close, menu Zoom or an enabled panel entry is available. The dropdown omits actions disallowed by the panel while focused dock groups still dispatch their own Zoom and Close actions.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

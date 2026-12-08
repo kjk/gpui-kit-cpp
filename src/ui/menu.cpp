@@ -158,7 +158,8 @@ PopupMenu* PopupMenu::Submenu(Str label, PopupMenu* menu) {
     if (it) {
         it->label = label;
         it->submenu = menu;
-        PopupMenuState* child = menu ? menu->state.Get(cx) : nullptr;
+        PopupMenuState* child =
+            menu && state.IsValid() ? menu->state.Get(cx) : nullptr;
         if (child) {
             child->parent = state;
         }
@@ -265,6 +266,18 @@ PopupMenu* PopupMenu::Filterable(bool v) {
 PopupMenu* PopupMenu::ExternalLinkIcon(bool v) {
     externalLinkIcon = v;
     return this;
+}
+
+static bool MenuItemClickable(const MenuItem& item) {
+    return item.kind != PopupMenuItem::Separator &&
+           item.kind != PopupMenuItem::Label && !item.disabled;
+}
+
+bool PopupMenu::HasEnabledItems() const {
+    for (const MenuItem& item : items) {
+        if (MenuItemClickable(item)) return true;
+    }
+    return false;
 }
 
 // The focus a row's action is dispatched from. An action context sends it to
@@ -624,9 +637,7 @@ El* PopupMenu::IntoEl() {
     for (int ri = 0; ri < nItems; ri++) {
         const MenuItem& it = items[ri];
         PopupMenuRow row;
-        row.clickable = it.kind != PopupMenuItem::Separator &&
-                        it.kind != PopupMenuItem::Label && !it.disabled &&
-                        shown[ri];
+        row.clickable = MenuItemClickable(it) && shown[ri];
         if (row.clickable && firstShown < 0) {
             firstShown = ri;
         }
@@ -638,8 +649,7 @@ El* PopupMenu::IntoEl() {
             Str childFilter = MenuSubmenuFilter(it, f);
             for (int k = 0; k < len(it.submenu->items); k++) {
                 const MenuItem& child = it.submenu->items[k];
-                if (child.kind == MenuItemKind::Separator ||
-                    child.kind == MenuItemKind::Label || child.disabled) {
+                if (!MenuItemClickable(child)) {
                     continue;
                 }
                 if (len(childFilter) > 0 &&

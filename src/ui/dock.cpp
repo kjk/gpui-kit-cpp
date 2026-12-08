@@ -251,6 +251,30 @@ static bool HasLeadingToggles(const DockTabGroup* g) {
            DockGroupHasToggle(g, DockPlacement::Bottom);
 }
 
+static uint32_t DockToggleZoomAction() {
+    return ActionOf(StrL("dock::ToggleZoom"));
+}
+
+static uint32_t DockClosePanelAction() {
+    return ActionOf(StrL("dock::ClosePanel"));
+}
+
+// The action path belongs to the group, independent of the title controls.
+static void OnDockPanelAction(DockState* state, Ctx* cx, const ActionEvent* ev,
+                              int64_t nodeArg) {
+    int node = (int)nodeArg;
+    int ix = DockActiveIx(state, node);
+    if (ix < 0) return;
+    if (ev->action == DockToggleZoomAction()) {
+        DockToggleZoom(state, cx, state->nodes[node].panel[ix]);
+    } else {
+        DockTabGroup group = {cx, Entity<DockState>{cx->self}, {}, node};
+        if (DockGroupIsPanelClosable(&group, ix)) {
+            DockClosePanel(state, cx, node, ix);
+        }
+    }
+}
+
 // TabPanel::render_toolbar: the panel's zoom button — only where its
 // PanelControl says the toolbar is one of the places it shows — and the menu
 // beside it. A collapsed group draws neither.
@@ -275,7 +299,7 @@ static El* RenderTools(const DockTabGroup* g) {
     }
     // `zoomable_toolbar_visible`: a zoomed panel always shows the way back
     // out, and Zoom In is on the bar only for Toolbar and Both.
-    if (zoomed || DockPanelControlToolbar(def.zoomable)) {
+    if (zoomed || (def.canZoom && DockPanelControlToolbar(def.zoomable))) {
         // An xsmall ghost Button, selected while zoomed, with the way it
         // goes as its tooltip.
         row->Child(DockBindZoom(
@@ -290,32 +314,43 @@ static El* RenderTools(const DockTabGroup* g) {
                 ->Tooltip(zoomed ? Tr("Dock.Zoom Out") : Tr("Dock.Zoom In"))
                 ->IntoEl()));
     }
-    // The menu button: the same two actions, where a narrow bar can still
-    // reach them.
+    bool menuZoom = def.canZoom && DockPanelControlMenu(def.zoomable);
+    bool closable = DockGroupIsPanelClosable(g, activeIx);
     Str menuId = StrDup(a, fmt("menu-%d", g->node));
-    component::PopupMenu* menu = component::PopupMenu::New(cx, menuId);
-    if (def.dropdownMenu) {
+    Entity<PopupMenuState> state = PopupMenuStateFor(cx, menuId);
+    PopupMenuState* stored = state.Get(cx);
+    bool hasMenu = menuZoom || closable;
+    bool open = stored && stored->open;
+    PopupMenu* menu = nullptr;
+    if (def.dropdownMenu && (open || !hasMenu)) {
+        // A closed menu with no built-in choices only needs a data probe.
+        // An open menu builds its panel entries against the live popup.
+        menu = component::PopupMenu::New(
+            cx, menuId, open ? state : Entity<PopupMenuState>{});
         def.dropdownMenu(cx, def.data, menu);
-        // PopupMenu ignores a leading separator and coalesces repeats, which
-        // keeps the default panel's menu clean while separating real entries.
-        menu->Separator();
+        hasMenu = hasMenu || menu->HasEnabledItems();
     }
-    menu->Menu(zoomed ? Tr("Dock.Zoom Out") : Tr("Dock.Zoom In"));
-    if (!DockPanelControlMenu(def.zoomable) && !zoomed) {
-        menu->Disabled(true);
+    if (!hasMenu) {
+        if (open) {
+            Ctx menuCx = *cx;
+            menuCx.self = state.id;
+            PopupMenuDismiss(stored, &menuCx);
+        }
+        return row;
     }
-    // `closable`: the last panel of a dock has no Close, so a dock cannot be
-    // emptied by hand.
-    if (def.closable && !DockIsLastPanel(s, g->node) &&
-        !DockNodeLocked(s, g->node)) {
-        menu->Separator()->Menu(Tr("Dock.Close"));
+    if (!menu) {
+        menu = component::PopupMenu::New(cx, menuId, state);
+    } else {
+        menu->state = state;
     }
-    if (PopupMenuState* ms = menu->state.Get(cx)) {
-        // The menu hands its listener the row that was taken, so the node
-        // travels the only other way it can: the group that has the menu open
-        // says so as it builds it.
-        ms->onConfirm = ListenTo(g->state, &DockState::OnMenuItem);
-        DockGroupOpenMenu(g, ms->open);
+    if (menuZoom) {
+        menu->Separator()
+            ->MenuWithAction(zoomed ? Tr("Dock.Zoom Out") : Tr("Dock.Zoom In"),
+                             DockToggleZoomAction());
+    }
+    if (closable) {
+        menu->Separator()
+            ->MenuWithAction(Tr("Dock.Close"), DockClosePanelAction());
     }
     row->Child(component::DropdownMenu::New(cx, menuId)
                    ->Trigger(component::Button::New(cx, menuId)
@@ -539,6 +574,17 @@ static El* SkinFrame(Ctx* cx, void*) {
     return Div(cx->a)->Bg(ThemeNow(cx->app).tokens.background);
 }
 
+static El* SkinTabGroupFrame(Ctx* cx, void*, const DockTabGroup* group) {
+    El* frame = Div(cx->a)->Bg(ThemeNow(cx->app).tokens.background);
+    if (!group->collapsed) {
+        Listener action =
+            ListenTo(group->state, &OnDockPanelAction, group->node);
+        frame->OnAction(DockToggleZoomAction(), action)
+            ->OnAction(DockClosePanelAction(), action);
+    }
+    return frame;
+}
+
 // content_frame: the fill, the clip and the collapsed-group exception are
 // base's; the padding is this skin's, and is the only reason this hook is
 // implemented.
@@ -636,7 +682,7 @@ static float SkinClosedDockExtent(void*, const DockCtx* dock) {
 static const DockRenderer& ThemedRenderer() {
     static const DockRenderer r = {
         nullptr, SkinFrame, nullptr, nullptr, SkinSplitHandle, SkinDock,
-        nullptr, SkinTabContent, SkinTabBar,
+        SkinTabGroupFrame, SkinTabContent, SkinTabBar,
         // render_empty: the themed skin draws nothing for a group with
         // nothing to show, which is what base's own default did.
         nullptr, SkinDropIndicator, SkinDragPreview, SkinClosedDockExtent};
