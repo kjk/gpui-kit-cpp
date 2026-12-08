@@ -142,11 +142,18 @@ El* RootSurface(Ctx* cx, Root* root, El* content) {
     // The plugins' overlays, in registration order: later ones draw above
     // earlier ones, and all of them above the content.
     El* overlays = nullptr;
+    bool picking =
+        cx->win && (cx->win->inspector.picking || cx->win->inspector.pending);
     for (int i = 0; i < n; i++) {
         if (!plugins[i].type->render) {
             continue;
         }
         if (El* overlay = plugins[i].type->render(plugins[i].state, cx)) {
+            auto hasOpenLayers = plugins[i].type->hasOpenLayers;
+            if (picking && hasOpenLayers &&
+                !hasOpenLayers(plugins[i].state, cx)) {
+                continue;
+            }
             if (!overlays) {
                 overlays = Div(a)->Absolute()->Inset0();
             }

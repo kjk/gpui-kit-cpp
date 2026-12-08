@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0e6605d289df803a4ae444e45b17e55b2e57b178",
+  sha: "e43c4b2a6e10342ea1ad3b4f5a08b803c07164b9",
   date: "2026-11-27",
-  subject: "webview: Clip the native view to GPUI Fast's surface clip (#4176)",
+  subject: "root: Let the Inspector pick content below idle overlay layers (#4177)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

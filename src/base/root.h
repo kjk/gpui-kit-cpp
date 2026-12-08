@@ -43,6 +43,9 @@ struct RootPlugin {
                     Ctx* cx) = nullptr;
     // Render: the overlay the plugin mounts above application content.
     El* (*render)(void* state, Ctx* cx) = nullptr;
+    // Called while the Inspector is picking. An idle layer is skipped so
+    // its window-sized overlay cannot intercept the pick. Null keeps it.
+    bool (*hasOpenLayers)(void* state, Ctx* cx) = nullptr;
 };
 
 struct RootPluginInstance {

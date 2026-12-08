@@ -240,9 +240,24 @@ static El* WindowStateRender(void*, Ctx* cx) {
     return layers;
 }
 
+static bool WindowStateHasOpenLayers(void* state, Ctx* cx) {
+    const auto* layers = (const WindowLayers*)state;
+    const auto* notices = layers->notifications.Get(cx);
+    if (layers->hasSheet || len(layers->dialogs) ||
+        (notices && len(notices->items))) {
+        return true;
+    }
+    // Root also mounts the C++ touch selection and native menu fallback.
+    const auto* menu = NativeMenuFallbackOf(cx->win);
+    TouchSelectionSnapshot selection;
+    return (menu && menu->open) ||
+           WindowSelectionTouchSnapshot(cx->win, &selection);
+}
+
 const RootPlugin kWindowStatePlugin = {
-    &WindowStateBuild, &WindowStateDrop,     &WindowStatePrepare,
-    &WindowStateStyle, &WindowStateDecorate, &WindowStateRender,
+    &WindowStateBuild,         &WindowStateDrop,     &WindowStatePrepare,
+    &WindowStateStyle,         &WindowStateDecorate, &WindowStateRender,
+    &WindowStateHasOpenLayers,
 };
 
 void RootInit(App* app) {

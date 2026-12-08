@@ -238,6 +238,40 @@ static void UnfocusedRootTabsStartAtTheWindowEdge() {
     }
 }
 
+struct RootInspectorTarget {
+    static El* Render(RootInspectorTarget*, Ctx* cx) {
+        return Div(cx->a)->PathClick(StrL("pick-target"))->SizeFull();
+    }
+};
+
+// component/root.rs inspector_picks_content_below_idle_layers.
+static void InspectorPicksContentBelowIdleLayers() {
+    App* app = TestAppNew();
+    component::Init(app);
+    const RootPlugin idleLayer = {
+        .render =
+            [](void*, Ctx* cx) {
+                return Div(cx->a)->PathClick(StrL("idle-layer"))->SizeFull();
+            },
+        .hasOpenLayers = [](void*, Ctx*) { return false; },
+    };
+    gpui::Root::RegisterPlugin(app, &idleLayer);
+    auto content = EntityNew<RootInspectorTarget>(app);
+    Window* win = TestWindowOpen(app, content, 800, 600, 1);
+    win->root = gpui::Root::New(app, win, content.id).id;
+    TestDraw(win);
+
+    WindowToggleInspector(win);
+    TestSimulateMouseMove(win, {100, 310});
+    TestDraw(win);
+    utassert(win->paint.pickHit);
+    utassert(StrEq(win->paint.pick.elId, StrL("pick-target")));
+    TestSimulateClick(win, {100, 310});
+    utassert(win->inspector.hasPick);
+    utassert(StrEq(win->inspector.pick.elId, StrL("pick-target")));
+    TestAppFree(app);
+}
+
 void TestRoot() {
     TestSuite("root");
     UnfocusedRootTabsStartAtTheWindowEdge();
@@ -247,4 +281,5 @@ void TestRoot() {
     TheSurfaceIsRootAndTheRemSizeIsTheThemes();
     SizeFullViewFillsWindowHeight(false);
     SizeFullViewFillsWindowHeight(true);
+    InspectorPicksContentBelowIdleLayers();
 }

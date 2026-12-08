@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0e6605d289df803a4ae444e45b17e55b2e57b178` (2026-11-27,
-webview: Clip the native view to GPUI Fast's surface clip (#4176)).
-The Rust fix limits native WebView placement during GPUI Fast content-layer overscan. The C++ native surface already intersects the actual viewport hit mask during paint before the scene plans any scroll replay.
+Processed through `e43c4b2a6e10342ea1ad3b4f5a08b803c07164b9` (2026-11-27,
+root: Let the Inspector pick content below idle overlay layers (#4177)).
+Allow Root plugins to keep idle overlays out of Inspector picking. The themed Root preserves open sheets, dialogs, notifications, and the touch selection and native menu overlays.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
