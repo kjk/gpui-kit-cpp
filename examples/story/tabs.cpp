@@ -78,24 +78,46 @@ static void RemoveDynamicTab(TabsStory* self, Ctx* cx, const ClickEvent*) {
     }
     Notify(cx);
 }
-// The close button on a tab drops that one rather than the last.
+static void CloseDynamicTabs(TabsStory* self, Ctx* cx, int ix,
+                             bool (*keep)(int at, int target)) {
+    if (ix < 0 || ix >= self->dynamicCount) return;
+    int targetId = self->dynamicIds[ix];
+    int kept = 0;
+    for (int at = 0; at < self->dynamicCount; at++) {
+        if (keep(at, ix)) self->dynamicIds[kept++] = self->dynamicIds[at];
+    }
+    if (!kept) self->dynamicIds[kept++] = targetId;
+    self->dynamicCount = kept;
+    self->dynamicTab = std::min(self->dynamicTab, kept - 1);
+    Notify(cx);
+}
+
 static void CloseDynamicTab(TabsStory* self, Ctx* cx, const ClickEvent*,
                             int64_t ix) {
-    int i = (int)ix;
-    if (i < 0 || i >= self->dynamicCount) {
-        return;
-    }
-    for (int k = i; k + 1 < self->dynamicCount; k++) {
-        self->dynamicIds[k] = self->dynamicIds[k + 1];
-    }
-    self->dynamicCount--;
-    if (self->dynamicTab >= self->dynamicCount) {
-        self->dynamicTab = self->dynamicCount - 1;
-    }
-    if (self->dynamicTab < 0) {
-        self->dynamicTab = 0;
-    }
-    Notify(cx);
+    CloseDynamicTabs(self, cx, (int)ix,
+                     [](int at, int target) { return at != target; });
+}
+
+static void CloseOtherDynamicTabs(TabsStory* self, Ctx* cx, const ClickEvent*,
+                                  int64_t ix) {
+    CloseDynamicTabs(self, cx, (int)ix,
+                     [](int at, int target) { return at == target; });
+}
+
+static void CloseDynamicTabsToTheRight(TabsStory* self, Ctx* cx,
+                                       const ClickEvent*, int64_t ix) {
+    CloseDynamicTabs(self, cx, (int)ix,
+                     [](int at, int target) { return at <= target; });
+}
+
+static component::PopupMenu* DynamicTabMenu(void*, Ctx* cx, int ix,
+                                            component::PopupMenu* menu) {
+    return menu->Menu(StrL("Close"))
+        ->OnClick(Listen(cx, &CloseDynamicTab, ix))
+        ->Menu(StrL("Close Others"))
+        ->OnClick(Listen(cx, &CloseOtherDynamicTabs, ix))
+        ->Menu(StrL("Close to the Right"))
+        ->OnClick(Listen(cx, &CloseDynamicTabsToTheRight, ix));
 }
 
 // The Rust story runs the same eight tabs through every variant; Profile is
@@ -281,7 +303,8 @@ El* TabsStory::Render(TabsStory* self, Ctx* cx) {
     El* dynamic =
         StorySection(cx, "Dynamic Tabs",
                      "Tabs can be added, removed, and composed with prefix "
-                     "and suffix content.");
+                     "and suffix content. Right-click a tab to close it, "
+                     "the others, or those to its right.");
     StorySectionBody(dynamic)->W(kFill);
     El* actions = Div(a)->FlexRow()->Border(1, th.border)->Radius(th.radius);
     actions->Child(component::Button::New(cx, StrL("add-tab"))
@@ -296,44 +319,36 @@ El* TabsStory::Render(TabsStory* self, Ctx* cx) {
                        ->OnClick(Listen(cx, &RemoveDynamicTab))
                        ->IntoEl());
     StorySectionAdd(dynamic, actions);
-    El* dynBar = Div(a)
-                     ->FlexRow()
-                     ->W(kFill)
-                     ->Pad(2)
-                     ->Gap(2)
-                     ->Bg(th.tokens.muted)
-                     ->Radius(th.radius);
+    component::TabBar* dynBar =
+        component::TabBar::New(cx, StrL("segmented-dynamic"))
+            ->WFill()
+            ->Segmented()
+            ->WithSize(self->toolbar.size)
+            ->MaxWidth(maxWidth)
+            ->Selected(self->dynamicTab)
+            ->OnChange(Listen(cx, &SetDynamicTab))
+            ->ContextMenu(&DynamicTabMenu);
+    Style dynamicStyle;
+    dynamicStyle.pad = Edges::New(8, 8, 0, 0);
     for (int i = 0; i < self->dynamicCount; i++) {
-        El* t = Div(a)
-                    ->FlexRow()
-                    ->H(26)
-                    ->PadX(8)
-                    ->Gap(4)
-                    ->ItemsCenter()
-                    ->Radius(th.radius)
-                    ->OnClick(Listen(cx, &SetDynamicTab, i));
-        if (i == self->dynamicTab) {
-            t->Bg(th.tokens.background);
-        }
-        t->Child(IconEl(a, IconName::BookOpen, 16)->Fg(th.mutedFg));
-        // inner_paddings: the label sits in its own box inside the tab, which
-        // is what holds the prefix and the suffix off it.
-        t->Child(Div(a)->PadX(12)->Child(
-            StoryTxt(cx, StoryFmt(cx, "Tab %d", self->dynamicIds[i]), 14,
-                     th.foreground)));
-        t->Child(component::Button::New(cx, StoryFmt(cx, "dynamic-tab-close-%d",
-                                                     self->dynamicIds[i]))
-                     ->Ghost()
-                     ->WithSize(UiSize::XSmall)
-                     ->Icon(IconName::X)
-                     ->OnClick(Listen(cx, &CloseDynamicTab, i))
-                     ->IntoEl()
-                     // The X is inside the tab, which takes the same click:
-                     // closing a tab must not also select it on the way.
-                     ->StopClick());
-        dynBar->Child(t);
+        El* close =
+            component::Button::New(
+                cx, StoryFmt(cx, "dynamic-tab-close-%d", self->dynamicIds[i]))
+                ->Ghost()
+                ->WithSize(UiSize::XSmall)
+                ->Icon(IconName::Close)
+                ->OnClick(Listen(cx, &CloseDynamicTab, i))
+                ->IntoEl()
+                // The X is inside the tab, which takes the same click:
+                // closing a tab must not also select it on the way.
+                ->StopClick();
+        dynBar->Child(
+            component::Tab::New(cx, StoryFmt(cx, "Tab %d", self->dynamicIds[i]))
+                ->Refine(dynamicStyle, StyleFieldPad)
+                ->Prefix(IconEl(a, IconName::BookOpen, 16)->Fg(th.mutedFg))
+                ->Suffix(close));
     }
-    StorySectionAdd(dynamic, dynBar);
+    StorySectionAdd(dynamic, dynBar->IntoEl());
     page->Child(dynamic);
 
     // Filling Space: two segmented tabs. The section says they share the

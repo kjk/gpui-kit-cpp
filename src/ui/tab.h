@@ -13,6 +13,10 @@ namespace gpui {
 
 namespace component {
 
+struct PopupMenu;
+using TabContextMenuFn = PopupMenu* (*)(void* user, Ctx* cx, int ix,
+                                        PopupMenu* menu);
+
 // TabVariant. Six looks over the same behaviour: a plain tab, an outlined
 // one, a pill, a segmented control, an underline, and a browser-style folder
 // tab whose selected item joins the content below.
@@ -133,6 +137,8 @@ struct TabBar {
     // tab is, so a bar too narrow to show them all can still reach them.
     bool menu = false;
     Listener onChange;
+    TabContextMenuFn contextMenu = nullptr;
+    void* contextMenuUser = nullptr;
     bool trackScroll = false;
     int scrollId = 0;
     float scrollX = 0;
@@ -154,6 +160,8 @@ struct TabBar {
     TabBar* Selected(int i);
     TabBar* OnChange(Listener fn);
     TabBar* OnClick(Listener fn);
+    // The logical index of the pressed or focused tab identifies its menu.
+    TabBar* ContextMenu(TabContextMenuFn fn, void* user = nullptr);
     TabBar* Variant(TabVariant v);
     TabBar* WithVariant(TabVariant v);
     TabBar* Outline();

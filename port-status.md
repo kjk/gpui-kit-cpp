@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8ae1ae16e263d82a1a14fa6f621dac543aa77d79` (2026-11-27,
-input: Let a single-line Input carry text decorations, as a Textarea does (#4137)).
-Single-line inputs support text decorations and keep their ranges aligned
-through edits. Styling shares the drawn geometry and respects masked text.
+Processed through `96a5a9420e7765e43565352ea999bc359f64de34` (2026-11-27,
+tab: Add a context menu to the tabs of a TabBar (#4138)).
+TabBar builds a context menu for the chosen tab. The Dynamic Tabs story
+can close a tab, the other tabs, or the tabs to its right.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
@@ -433,6 +433,10 @@ The current update target is
   character (`src/ui/menu.cpp`, `src/base/popup_menu.cpp`). With no filter
   text, Space on a `MenuWithCheck` row runs it and keeps the menu open, so
   it toggles in place.
+- **TabBar rebuilds the open tab menu during render.** Activation checks
+  the chosen tab's menu. While the popup is visible, the builder supplies
+  its frame-owned items. Rust retains the menu it built on open
+  (`src/ui/tab.cpp`).
 - **Replacing an owned context menu handler cancels its queued requests.**
   Rust retains a clone of the old handler through dispatch. C++ releases
   the handler's data when it is replaced (`src/base/input.cpp`).

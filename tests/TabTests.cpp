@@ -1016,6 +1016,98 @@ static void PointerDownFocusesTheRovingTab() {
     TestSimulateMouseUp(f.win, {390, 180});
 }
 
+// tab/tab_bar.rs a_right_clicked_tab_opens_the_menu_built_for_it.
+struct TabContextMenuView {
+    int closed = -1;
+    int closeCount = 0;
+    int selected = 0;
+    int builds[3] = {};
+
+    static void Close(TabContextMenuView* self, Ctx*, const ClickEvent*,
+                      int64_t index) {
+        self->closed = (int)index;
+        self->closeCount++;
+    }
+
+    static void Select(TabContextMenuView* self, Ctx* cx, const ClickEvent*,
+                       int64_t index) {
+        self->selected = (int)index;
+        Notify(cx);
+    }
+
+    static PopupMenu* BuildMenu(void* user, Ctx* cx, int index,
+                                PopupMenu* menu) {
+        auto* self = static_cast<TabContextMenuView*>(user);
+        self->builds[index]++;
+        if (index == 2) return menu;
+        return menu->Menu(StrL("Close"))
+            ->OnClick(Listen(cx, &TabContextMenuView::Close, index));
+    }
+
+    static El* Render(TabContextMenuView* self, Ctx* cx) {
+        TabBar* tabs = TabBar::New(cx, StrL("context-tabs"))
+                           ->Tab(StrL("First"))
+                           ->Tab(StrL("Second"))
+                           ->Tab(StrL("Third"))
+                           ->Selected(self->selected)
+                           ->OnChange(Listen(cx, &Select))
+                           ->ContextMenu(&BuildMenu, self);
+        return Div(cx->a)->SizeFull()->Child(tabs->IntoEl());
+    }
+};
+
+static void ARightClickedTabOpensTheMenuBuiltForIt() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<TabContextMenuView>(app);
+    auto* self = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 640, 480);
+    utassert(self->builds[0] == 0 && self->builds[1] == 0 &&
+             self->builds[2] == 0);
+    FocusHandle first, second, third;
+    Bounds target;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::Tab) continue;
+        if (node.info.positionInSet == 1) first = {node.focusId};
+        if (node.info.positionInSet == 3) third = {node.focusId};
+        if (node.info.positionInSet == 2) {
+            second = {node.focusId};
+            target = node.bounds;
+        }
+    }
+    utassert(first.IsValid() && second.IsValid() && target.w > 0);
+    if (first.IsValid() && second.IsValid() && target.w > 0) {
+        TestFocus(win, first);
+        Point press = {target.CenterX(), target.CenterY()};
+        TestSimulateMouseDown(win, press, MouseButton::Right);
+        TestSimulateMouseUp(win, press, MouseButton::Right);
+        Point item = {press.x + 30.f, press.y + 17.f};
+        TestSimulateMouseMove(win, item);
+        TestSimulateClick(win, item);
+        utassert(self->closeCount == 1 && self->closed == 1);
+        utassert(self->selected == 0 && FocusHandleIsFocused(win, first));
+        utassert(self->builds[0] == 0 && self->builds[1] > 0 &&
+                 self->builds[2] == 0);
+
+        // A tab with an attached menu still uses the bar's roving focus.
+        TestSimulateKeystrokes(win, "right");
+        utassert(FocusHandleIsFocused(win, second));
+        TestSimulateKeystrokes(win, "shift-f10");
+        TestSimulateKeystrokes(win, "down enter");
+        utassert(self->closeCount == 2 && self->closed == 1);
+        utassert(self->selected == 0 && FocusHandleIsFocused(win, second));
+        TestSimulateKeystrokes(win, "enter");
+        WindowKeyUp(win, KeyReturn, false, false, false);
+        TestDraw(win);
+        utassert(self->selected == 1);
+        TestSimulateKeystrokes(win, "right shift-f10");
+        utassert(third.IsValid() && FocusHandleIsFocused(win, third));
+        utassert(self->builds[0] == 0 && self->builds[2] == 1);
+        utassert(self->closeCount == 2 && self->selected == 1);
+    }
+    TestAppFree(app);
+}
+
 void TestTab() {
     TestSuite("tab");
     UnderlineIsTallerThanEveryOtherVariant();
@@ -1043,4 +1135,5 @@ void TestTab() {
     TabsRoveAlongTheirAxisAndRightToLeftDirection();
     PointerDownFocusesTheRovingTab();
     RightToLeftTabsMoveLeftToTheNextLogicalTab();
+    ARightClickedTabOpensTheMenuBuiltForIt();
 }

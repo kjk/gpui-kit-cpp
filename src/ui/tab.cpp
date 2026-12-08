@@ -6,6 +6,7 @@
 #include "base/motion.h"
 #include "base/scrollable_mask.h"
 #include "gpui/paint.h"
+#include "ui/menu.h"
 
 namespace gpui {
 
@@ -408,6 +409,11 @@ TabBar* TabBar::OnChange(Listener fn) {
 }
 TabBar* TabBar::OnClick(Listener fn) {
     return OnChange(fn);
+}
+TabBar* TabBar::ContextMenu(TabContextMenuFn fn, void* user) {
+    contextMenu = fn;
+    contextMenuUser = user;
+    return this;
 }
 TabBar* TabBar::Variant(TabVariant v) {
     variant = v;
@@ -878,6 +884,54 @@ static El* TabMenuButton(TabBar* tabs, const Theme&, float,
         ->IntoEl();
 }
 
+struct TabContextMenuData {
+    TabContextMenuFn build;
+    void* user;
+    EntityId owner;
+    uint32_t path;
+    Str id;
+    int index;
+};
+
+static bool TabContextMenuHasItems(Ctx* cx, void* data,
+                                   Entity<PopupMenuState> state) {
+    auto* context = static_cast<TabContextMenuData*>(data);
+    if (!context) return false;
+    Ctx buildCx = *cx;
+    buildCx.self = context->owner;
+    buildCx.path = context->path;
+    PopupMenu* menu = PopupMenu::New(&buildCx, context->id, state);
+    menu = context->build(context->user, &buildCx, context->index, menu);
+    return menu && len(menu->items) > 0;
+}
+
+static El* AttachTabContextMenu(TabBar* bar, El* tab, int index) {
+    Ctx* cx = bar->cx;
+    IdScope scope(cx, bar->id);
+    Str id = ElementIdNamed(cx->a, StrL("tab-context"), (uint64_t)index);
+    PopupMenu* menu = PopupMenu::New(cx, id);
+    // Test the builder on activation and rebuild the open menu's frame-owned
+    // items while it is visible. Closed tabs never evaluate their builders.
+    if (const auto* state = menu->state.Get(cx); state && state->open) {
+        if (PopupMenu* built =
+                bar->contextMenu(bar->contextMenuUser, cx, index, menu)) {
+            built->state = menu->state;
+            menu = built;
+        }
+    }
+    // Attach to the tab itself so its flex item, bounds hooks and folder
+    // hover host keep their geometry. The tab list resolves the same focus
+    // path for its roving keyboard selection.
+    auto* trigger = ContextMenuExt::Wrap(cx, id, tab->PathFocus(tab->id), menu);
+    if (auto* state = trigger->state.Get(cx)) {
+        state->canOpen = &TabContextMenuHasItems;
+        state->openData = ArenaNew<TabContextMenuData>(
+            cx->a, TabContextMenuData{bar->contextMenu, bar->contextMenuUser,
+                                      cx->self, cx->path, id, index});
+    }
+    return trigger->IntoEl();
+}
+
 El* TabBar::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     float h = TabHeight(variant, size);
@@ -1268,6 +1322,9 @@ El* TabBar::IntoEl() {
         if (on && selBox) {
             // The box the indicator is heading for, measured where it is.
             tab->BoundsOut(selBox);
+        }
+        if (contextMenu) {
+            tab = AttachTabContextMenu(this, tab, i);
         }
         if (folder) {
             // The hover lives on the wrapper so one tab can hide the
