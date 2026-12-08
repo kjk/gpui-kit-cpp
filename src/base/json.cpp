@@ -255,7 +255,7 @@ static JsonValue* ParseValue(JsonParser* jp) {
     return v;
 }
 
-JsonValue* JsonParse(Arena* a, Str text) {
+JsonValue* JsonParse(Arena* a, Str text, bool requireComplete) {
     if (!a || !text.s || len(text) <= 0) {
         return nullptr;
     }
@@ -264,7 +264,8 @@ JsonValue* JsonParse(Arena* a, Str text) {
     jp.p = text.s;
     jp.end = text.s + len(text);
     JsonValue* v = ParseValue(&jp);
-    if (jp.bad) {
+    if (requireComplete) SkipSpace(&jp);
+    if (jp.bad || (requireComplete && jp.p != jp.end)) {
         return nullptr;
     }
     return v;

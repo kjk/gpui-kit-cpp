@@ -784,6 +784,7 @@ struct ThemeConfig {
     Str name = {};
     Str author = {};
     Str url = {};
+    Str sourcePath = {};
     ThemeMode mode = ThemeMode::Light;
     bool isDefault = false;
     // The `colors` object, or null for a theme that only sets metrics.
@@ -818,6 +819,12 @@ void ThemeConfigResolve(Theme* out, const ThemeConfig* cfg, const Theme& base);
 
 // ─── the registry ────────────────────────────────────────────────────────
 
+// A file that could not be read or parsed on the last registry load.
+struct ThemeLoadError {
+    Str path = {};
+    Str message = {};
+};
+
 struct ThemeRegistry {
     // The parsed documents the table's colours and highlights point into.
     // A reload parses into a fresh arena, rebuilds the table from it and
@@ -829,9 +836,11 @@ struct ThemeRegistry {
     // before a reload is the same pointer after it. It grows by the distinct
     // strings seen, not by the reloads.
     Arena* names = nullptr;
+    Arena* failures = nullptr;
     Vec<Str> interned;
     Vec<ThemeConfig> themes;
     Vec<Str> loadedDirs;
+    Vec<ThemeLoadError> failedFiles;
     Str active[2] = {};
     // The DirWatchId of the watched themes folder, 0 when none is.
     int watch = 0;
@@ -841,6 +850,11 @@ struct ThemeRegistry {
     static ThemeRegistry* Global(App* app);
     static const ThemeRegistry* Global(const App* app);
     int Count() const { return len(themes); }
+    // Borrowed from the registry until the next successful reload. Empty
+    // for a theme loaded from a string, including the built-in defaults.
+    Str ThemePath(Str name) const;
+    // Paths and messages are borrowed until the next reload.
+    const Vec<ThemeLoadError>& FailedFiles() const { return failedFiles; }
 };
 
 // The default themes, from the embedded `default-theme.json`. Idempotent, and

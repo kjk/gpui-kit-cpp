@@ -8,10 +8,12 @@
 #include "sys/executor.h"
 #include "ui/text.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <utility>
 
 namespace gpui {
 
@@ -1435,32 +1437,6 @@ void ThemeSyncBase(App* app) {
     component::TextViewInstallDefaults(app);
 }
 
-// A whole text file, or an empty Str. Reading a file is plain stdio here;
-// the asset loader's own reader answers for one relative path, and this walks
-// a directory it has already resolved.
-static Str ReadTextFile(const char* path) {
-    FILE* f = PlatFileOpen(Str(path), "rb");
-    if (!f) {
-        return {};
-    }
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (n <= 0 || n > (1 << 22)) {
-        fclose(f);
-        return {};
-    }
-    char* buf = AllocArray<char>((int)n + 1);
-    if (!buf) {
-        fclose(f);
-        return {};
-    }
-    size_t got = fread(buf, 1, (size_t)n, f);
-    fclose(f);
-    buf[got] = 0;
-    return Str(buf, (int)got);
-}
-
 // ─── colour grammar — crates/ui/src/theme/color.rs ───────────────────────
 
 static float Clamp01f(float v) {
@@ -2403,6 +2379,8 @@ ThemeRegistry::~ThemeRegistry() {
     VecReset(themes);
     VecReset(loadedDirs);
     VecReset(interned);
+    VecReset(failedFiles);
+    if (failures) ArenaDelete(failures);
     if (arena) {
         ArenaDelete(arena);
         arena = nullptr;
@@ -2440,6 +2418,21 @@ ThemeRegistry* ThemeRegistry::Global(App* app) {
 
 const ThemeRegistry* ThemeRegistry::Global(const App* app) {
     return RegistryOf(app);
+}
+
+static const ThemeConfig* FindRegistryTheme(const ThemeRegistry* state,
+                                            Str name) {
+    if (state) {
+        for (const ThemeConfig& cfg : state->themes) {
+            if (base::StrEq(cfg.name, name)) return &cfg;
+        }
+    }
+    return nullptr;
+}
+
+Str ThemeRegistry::ThemePath(Str name) const {
+    const ThemeConfig* theme = FindRegistryTheme(this, name);
+    return theme ? theme->sourcePath : Str{};
 }
 
 static ThemeMode ParseMode(Str s) {
@@ -2492,42 +2485,95 @@ bool ThemeSetConfigParse(const JsonValue* value, ThemeSetConfig* out) {
     return true;
 }
 
-int ThemeRegistryLoadStr(App* app, Str json) {
-    ThemeRegistry* state = RegistryOf(app);
+struct ThemeJsonField {
+    const char* name;
+    JsonKind kind;
+    bool nullable;
+};
+
+static bool ThemeJsonFieldsMatch(const JsonValue* obj,
+                                 const ThemeJsonField* fields, int count) {
+    if (obj->kind != JsonKind::Object) return false;
+    for (int i = 0; i < count; i++) {
+        const ThemeJsonField& field = fields[i];
+        const JsonValue* value = JsonGet(obj, field.name);
+        if (value && value->kind != field.kind &&
+            (!field.nullable || value->kind != JsonKind::Null)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool ThemeFileSetIsValid(const JsonValue* doc,
+                                const ThemeSetConfig& set) {
+    // Theme files historically allow a set without its own name. Validate
+    // the types of known fields while keeping that C++ compatibility.
+    const ThemeJsonField setFields[] = {{"name", JsonKind::String, false},
+                                        {"author", JsonKind::String, true},
+                                        {"url", JsonKind::String, true}};
+    const ThemeJsonField configFields[] = {
+        {"name", JsonKind::String, false},
+        {"mode", JsonKind::String, false},
+        {"is_default", JsonKind::Bool, false},
+        {"colors", JsonKind::Object, false},
+        {"highlight", JsonKind::Object, true},
+        {"font.size", JsonKind::Number, true},
+        {"font.family", JsonKind::String, true},
+        {"mono_font.size", JsonKind::Number, true},
+        {"mono_font.family", JsonKind::String, true},
+        {"radius", JsonKind::Number, true},
+        {"radius.lg", JsonKind::Number, true},
+        {"window.radius", JsonKind::Number, true},
+        {"shadow", JsonKind::Bool, true},
+    };
+    if (!ThemeJsonFieldsMatch(doc, setFields, dimofi(setFields))) return false;
+    for (const JsonValue* t = set.themes->first; t; t = t->next) {
+        if (!ThemeJsonFieldsMatch(t, configFields, dimofi(configFields)))
+            return false;
+        const JsonValue* mode = JsonGet(t, "mode");
+        if (mode && !StrEq(mode->str, "dark") && !StrEq(mode->str, "light"))
+            return false;
+    }
+    return true;
+}
+
+// Returns -1 for an invalid document, otherwise the number of accepted themes.
+static int ThemeRegistryLoadDocument(ThemeRegistry* state, Str json,
+                                     Str sourcePath) {
     if (!state || !state->arena || !json.s || len(json) <= 0) {
-        return 0;
+        return -1;
     }
     // An accepted theme's colors and highlight objects point into the
     // document, so it pins the parse until the next reload replaces it; its
     // strings are interned and pin nothing. A document that adds nothing
     // pins nothing, and the arena goes back to where it was.
     uint64_t mark = ArenaUsed(state->arena);
-    JsonValue* doc = JsonParse(state->arena, json);
-    if (!doc) {
+    const JsonValue* doc =
+        JsonParse(state->arena, json, sourcePath.s != nullptr);
+    ThemeSetConfig set;
+    if (!ThemeSetConfigParse(doc, &set) ||
+        (sourcePath.s && !ThemeFileSetIsValid(doc, set))) {
         state->arena->PopTo(mark);
-        return 0;
+        return -1;
     }
-    const JsonValue* themes = JsonGet(doc, "themes");
-    if (!themes || themes->kind != JsonKind::Array) {
-        state->arena->PopTo(mark);
-        return 0;
-    }
-    Str setAuthor = JsonString(JsonGet(doc, "author"));
-    Str setUrl = JsonString(JsonGet(doc, "url"));
     int added = 0;
-    for (const JsonValue* t = themes->first; t; t = t->next) {
+    Str path = {};
+    for (const JsonValue* t = set.themes->first; t; t = t->next) {
         if (t->kind != JsonKind::Object) {
             continue;
         }
         ThemeConfig cfg;
         cfg.name = JsonString(JsonGet(t, "name"));
-        if (len(cfg.name) <= 0 || ThemeRegistryFind(app, cfg.name)) {
+        if (len(cfg.name) <= 0 || FindRegistryTheme(state, cfg.name)) {
             continue;
         }
+        if (sourcePath.s && !path.s) path = StrDup(state->arena, sourcePath);
+        cfg.sourcePath = path;
         // What a theme hands out outlives the document it came from.
         cfg.name = ThemeIntern(state, cfg.name);
-        cfg.author = ThemeIntern(state, setAuthor);
-        cfg.url = ThemeIntern(state, setUrl);
+        cfg.author = ThemeIntern(state, set.author);
+        cfg.url = ThemeIntern(state, set.url);
         cfg.mode = ParseMode(JsonString(JsonGet(t, "mode")));
         cfg.isDefault = JsonBool(JsonGet(t, "is_default"));
         cfg.colors = JsonGet(t, "colors");
@@ -2555,6 +2601,10 @@ int ThemeRegistryLoadStr(App* app, Str json) {
     return added;
 }
 
+int ThemeRegistryLoadStr(App* app, Str json) {
+    return std::max(0, ThemeRegistryLoadDocument(RegistryOf(app), json, {}));
+}
+
 static ThemeRegistry* RegistryOf(const App* app) {
     ThemeRegistry* state = AppGlobalEnsure<ThemeRegistry>((App*)app);
     if (!state || state->initialized) {
@@ -2565,7 +2615,7 @@ static ThemeRegistry* RegistryOf(const App* app) {
     state->names = ArenaNew();
     // The two the tree was built with are what everything else resolves
     // against, so they go in first and stay first.
-    ThemeRegistryLoadStr((App*)app, Str(kDefaultThemeJson));
+    ThemeRegistryLoadDocument(state, Str(kDefaultThemeJson), {});
     for (int i = 0; i < len(state->themes); i++) {
         if (state->themes[i].isDefault) {
             state->active[(int)state->themes[i].mode] = state->themes[i].name;
@@ -2949,35 +2999,115 @@ static bool ThemesDirRemember(ThemeRegistry* state, const char* path) {
     return true;
 }
 
-// Every `*.json` in `path`, with an unparseable one skipped rather than
-// fatal, the way Rust's `reload()` logs and carries on.
-static int ThemesDirLoadFiles(App* app, const char* path) {
-    // Rust reads the whole directory; a hundred entries is more themes than
-    // anyone ships and the listing is a fixed buffer either way.
-    const int kMaxEntries = 128;
-    DirEntry* entries = AllocArray<DirEntry>(kMaxEntries);
-    if (!entries) {
-        return 0;
+static Str ThemeReadFile(Str path, Str* error) {
+    if (len(path) >= kMaxPath) {
+        *error = StrL("theme file path is too long");
+        return {};
     }
-    int count = PlatListDir(path, entries, kMaxEntries);
+    FILE* file = PlatFileOpen(path, "rb");
+    if (!file) {
+        *error = StrL("could not open theme file for reading");
+        return {};
+    }
+    long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    if (size < 0 || fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        *error = StrL("could not read theme file size");
+        return {};
+    }
+    // Keep the existing size bound on the theme JSON reader.
+    if (size > (1 << 22)) {
+        fclose(file);
+        *error = StrL("theme file exceeds the 4 MiB limit");
+        return {};
+    }
+    char* buffer = AllocArray<char>((int)size + 1);
+    if (!buffer) {
+        fclose(file);
+        *error = StrL("could not allocate a buffer for the theme file");
+        return {};
+    }
+    bool read = fread(buffer, 1, (size_t)size, file) == (size_t)size &&
+                fgetc(file) == EOF && !ferror(file);
+    fclose(file);
+    if (!read) {
+        free(buffer);
+        *error = StrL("could not read the entire theme file");
+        return {};
+    }
+    for (int i = 0; i < size;) {
+        int n =
+            Utf8StrictAt((const uint8_t*)buffer + i, (int)size - i, nullptr);
+        if (n <= 0) {
+            free(buffer);
+            *error = StrL("theme file is not UTF-8");
+            return {};
+        }
+        i += n;
+    }
+    buffer[size] = 0;
+    return Str(buffer, (int)size);
+}
+
+static void ThemeRecordFailure(ThemeRegistry* state, Str path, Str error) {
+    logf("theme: ignored invalid theme file: %s, %s", path, error);
+    if (!state->failures) state->failures = ArenaNew();
+    if (!state->failures) return;
+    ThemeLoadError failure{StrDup(state->failures, path),
+                           StrDup(state->failures, error)};
+    VecAppend(state->failedFiles, failure);
+}
+
+// Directory errors abort the reload. Individual file errors are recorded and
+// the remaining files still load, in directory iteration order.
+static int ThemesDirLoadFiles(ThemeRegistry* state, const char* path) {
+    if (!PlatDirExists(path) && !PlatFileExists(path)) return 0;
+    Vec<DirEntry> entries;
+    int capacity = 128;
+    int count = 0;
+    bool failed = true;
+    for (;;) {
+        if (!VecResize(entries, capacity)) {
+            failed = true;
+            break;
+        }
+        count = PlatListDir(path, entries.els, capacity, &failed);
+        if (failed || count < capacity) break;
+        if (capacity > INT_MAX / 2) {
+            failed = true;
+            break;
+        }
+        capacity *= 2;
+    }
     int added = 0;
     for (int i = 0; i < count; i++) {
-        if (entries[i].isDir) {
-            continue;
-        }
-        const char* name = entries[i].name;
+        const DirEntry& entry = entries[i];
+        const char* name = entry.name;
         int nameLen = (int)strlen(name);
-        if (nameLen < 6 || !base::StrEqI(Str(name + nameLen - 5), ".json")) {
+        if (nameLen < 6 || !base::StrEq(Str(name + nameLen - 5), ".json")) {
             continue;
         }
         TempStr file = fmt("%s%c%s", Str(path), base::PlatPathSep(), Str(name));
-        Str text = len(file) < kMaxPath ? ReadTextFile(file.s) : Str{};
-        if (text.s) {
-            added += ThemeRegistryLoadStr(app, text);
-            StrFree(text);
+        if (entry.isSymlink ? !PlatFileIsRegular(file.s) : !entry.isFile) {
+            continue;
         }
+        Str error = {};
+        Str text = ThemeReadFile(file, &error);
+        if (text.s) {
+            int loaded = ThemeRegistryLoadDocument(state, text, file);
+            StrFree(text);
+            if (loaded >= 0) {
+                added += loaded;
+                continue;
+            }
+            error = StrL("invalid theme set JSON");
+        }
+        ThemeRecordFailure(state, file, error);
     }
-    free(entries);
+    if (failed) {
+        logf("theme: failed to read themes directory %s", Str(path));
+        return -1;
+    }
     return added;
 }
 
@@ -2996,7 +3126,7 @@ int ThemeRegistryLoadDir(App* app, Str dir) {
     if (!ThemesDirRemember(state, path)) {
         return 0;
     }
-    return ThemesDirLoadFiles(app, path);
+    return std::max(0, ThemesDirLoadFiles(state, path));
 }
 
 // The observer Rust's `theme::init` puts on the registry global: both
@@ -3030,6 +3160,8 @@ int ThemeRegistryReload(App* app) {
     if (!state || !state->arena) {
         return 0;
     }
+    VecClear(state->failedFiles);
+    if (state->failures) state->failures->Reset();
     // Rust clears its map and reads the folder again. The documents are read
     // into a fresh arena, and the one the table pointed into goes once the
     // table points into the new one and the installed themes have been
@@ -3039,10 +3171,19 @@ int ThemeRegistryReload(App* app) {
     // name are all interned, and are the same strings after the reload.
     Arena* replaced = state->arena;
     state->arena = ArenaNew();
-    VecClear(state->themes);
-    ThemeRegistryLoadStr(app, Str(kDefaultThemeJson));
+    if (!state->arena) {
+        state->arena = replaced;
+        return len(state->themes);
+    }
+    Vec<ThemeConfig> previous = std::move(state->themes);
+    ThemeRegistryLoadDocument(state, Str(kDefaultThemeJson), {});
     for (int i = 0; i < len(state->loadedDirs); i++) {
-        ThemesDirLoadFiles(app, state->loadedDirs[i].s);
+        if (ThemesDirLoadFiles(state, state->loadedDirs[i].s) < 0) {
+            ArenaDelete(state->arena);
+            state->arena = replaced;
+            state->themes = std::move(previous);
+            return len(state->themes);
+        }
     }
     ThemeRegistryReapply(app);
     ArenaDelete(replaced);
@@ -3051,8 +3192,7 @@ int ThemeRegistryReload(App* app) {
 
 static void ThemeRegistryOnDirChange(App* app) {
     logf("theme: reloading themes...");
-    int n = ThemeRegistryReload(app);
-    logf("theme: themes reloaded successfully (%d).", n);
+    ThemeRegistryReload(app);
 }
 
 bool ThemeRegistryWatchDir(App* app, Str dir, Func0 onLoad) {
@@ -3106,16 +3246,7 @@ const ThemeConfig* ThemeRegistryAt(const App* app, int ix) {
 }
 
 const ThemeConfig* ThemeRegistryFind(const App* app, Str name) {
-    ThemeRegistry* state = RegistryOf(app);
-    if (!state) {
-        return nullptr;
-    }
-    for (int i = 0; i < len(state->themes); i++) {
-        if (base::StrEq(state->themes[i].name, name)) {
-            return &state->themes[i];
-        }
-    }
-    return nullptr;
+    return FindRegistryTheme(RegistryOf(app), name);
 }
 
 Str ThemeRegistryActive(const App* app, ThemeMode mode) {

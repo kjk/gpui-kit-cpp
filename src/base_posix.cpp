@@ -12,6 +12,7 @@
 #include "base.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -122,6 +123,11 @@ bool PlatFileExists(const char* path) {
     return stat(path, &st) == 0 && !S_ISDIR(st.st_mode);
 }
 
+bool PlatFileIsRegular(const char* path) {
+    struct stat st = {};
+    return path && stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
 void PlatGetCwd(char* out, int cap) {
     if (!out || cap <= 0) {
         return;
@@ -151,7 +157,8 @@ bool PlatCanonicalPath(const char* path, char* out, int cap) {
     return true;
 }
 
-int PlatListDir(const char* dir, DirEntry* out, int max) {
+int PlatListDir(const char* dir, DirEntry* out, int max, bool* failed) {
+    if (failed) *failed = true;
     if (!dir || !out || max <= 0) {
         return 0;
     }
@@ -160,8 +167,14 @@ int PlatListDir(const char* dir, DirEntry* out, int max) {
         return 0;
     }
     int n = 0;
-    struct dirent* ent = nullptr;
-    while (n < max && (ent = readdir(d)) != nullptr) {
+    if (failed) *failed = false;
+    while (n < max) {
+        errno = 0;
+        const struct dirent* ent = readdir(d);
+        if (!ent) {
+            if (failed) *failed = errno != 0;
+            break;
+        }
         Str name = Str(ent->d_name);
         if (StrEq(name, StrL(".")) || StrEq(name, StrL(".."))) {
             continue;

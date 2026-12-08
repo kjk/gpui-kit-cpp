@@ -552,7 +552,7 @@ static void WatchTempDirDrop(Str dir) {
 
 static bool WriteTheme(Str dir, const char* file, const char* json) {
     TempStr path = fmt("%s%c%s", dir, kWatchSep, Str(file));
-    FILE* f = fopen(path.s, "wb");
+    FILE* f = PlatFileOpen(path, "wb");
     if (!f) {
         return false;
     }
@@ -563,7 +563,7 @@ static bool WriteTheme(Str dir, const char* file, const char* json) {
 
 static void RemoveTheme(Str dir, const char* file) {
     TempStr path = fmt("%s%c%s", dir, kWatchSep, Str(file));
-    remove(path.s);
+    PlatFileRemove(path);
 }
 
 static const char* WatchedLight(const char* bg) {
@@ -583,6 +583,65 @@ static const char* WatchedDark(const char* bg) {
 static int gOnLoadCalls = 0;
 static void CountOnLoad() {
     gOnLoadCalls++;
+}
+
+// theme/registry.rs
+// reload_says_which_file_each_theme_came_from_and_which_did_not_load.
+static void ReloadSaysWhichFileEachThemeCameFromAndWhichDidNotLoad() {
+#if !GPUI_OS_WASM
+    App app;
+    Str dir = WatchTempDir("gpui-kit-themes");
+    gpui::shell::DependencyRemoveTree(dir);
+    bool created = gpui::shell::DependencyMakeDirectories(dir, nullptr);
+    utassert(created);
+    if (!created) {
+        StrFree(dir);
+        return;
+    }
+    // The scan must reach theme files beyond the old 128-entry limit.
+    for (int i = 0; i < 128; i++) {
+        utassert(WriteTheme(dir, fmt("a-%03d.txt", i).s, ""));
+    }
+    const char* ocean =
+        "{\"name\": \"Ocean\", \"themes\": [{\"name\": \"Ocean Dark\", "
+        "\"mode\": \"dark\", \"colors\": {}}]}";
+    utassert(WriteTheme(dir, "ocean.json", ocean));
+    utassert(WriteTheme(dir, "broken.json", "{ not json"));
+    ThemeRegistryLoadDir(&app, dir);
+    ThemeRegistryReload(&app);
+
+    const ThemeRegistry* registry = ThemeRegistry::Global(&app);
+    Str good = fmt("%s%cocean.json", dir, kWatchSep);
+    Str bad = fmt("%s%cbroken.json", dir, kWatchSep);
+    utassert(StrEq(registry->ThemePath(StrL("Ocean Dark")), good));
+    utassert(!registry->ThemePath(StrL("Default Dark")).s);
+    const auto& failures = registry->FailedFiles();
+    utassert(len(failures) == 1 && StrEq(failures[0].path, bad) &&
+             len(failures[0].message) > 0);
+
+    utassert(ThemeRegistryLoadStr(
+                 &app, StrL("{\"themes\":[{\"name\":\"From String\"}]}")) == 1);
+    utassert(!registry->ThemePath(StrL("From String")).s);
+    RemoveTheme(dir, "broken.json");
+    // A file whose contents cannot be read as UTF-8 is reported separately
+    // from a malformed JSON document. Skip uppercase extensions as Rust does.
+    utassert(WriteTheme(dir, "encoding.json", "\xff"));
+    utassert(WriteTheme(dir, "ignored.JSON", "{ not json"));
+    ThemeRegistryReload(&app);
+    Str encoding = fmt("%s%cencoding.json", dir, kWatchSep);
+    utassert(len(failures) == 1 && StrEq(failures[0].path, encoding) &&
+             StrEq(failures[0].message, StrL("theme file is not UTF-8")));
+    RemoveTheme(dir, "encoding.json");
+    ThemeRegistryReload(&app);
+    utassert(len(registry->FailedFiles()) == 0);
+    utassert(StrEq(registry->ThemePath(StrL("Ocean Dark")), good));
+
+    RemoveTheme(dir, "ocean.json");
+    ThemeRegistryReload(&app);
+    utassert(!registry->ThemePath(StrL("Ocean Dark")).s);
+    WatchTempDirDrop(dir);
+    AppGlobalClear(&app);
+#endif
 }
 
 // reload_themes and the registry observer, driven directly: a file edited in
@@ -727,6 +786,7 @@ void TestThemeRegistry() {
     SourceRegistryAndConfigSettingsAreRetained();
     ApplyConfigReadsTheChartColors();
     ABurstOfChangesIsOneReload();
+    ReloadSaysWhichFileEachThemeCameFromAndWhichDidNotLoad();
     AReloadReappliesTheInstalledThemes();
     AFileWrittenIntoTheFolderReloadsIt();
 }

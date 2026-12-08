@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `735d72e9b289bbd3560158be63518ea36b8406a1` (2026-11-27,
-command: Implement Sizable for Command to size its search field (#4148)).
-Command passes its size to the themed search input and icon.
-The default remains Medium and the story dialog uses Large.
+Processed through `2ac1aa359480cea6ce6c4a68502c833189484fca` (2026-11-27,
+theme: ThemeRegistry says which file each theme came from and which did not load (#4147)).
+ThemeRegistry exposes source paths and read or parse errors for file-backed themes.
+Reload scans every candidate and preserves the previous registry when enumeration fails.
 The current update target is
 `d78b054b4b92b62aef49f76be56718bea279d7a2`.
 
@@ -50,6 +50,11 @@ The current update target is
   widths (`src/base/text.cpp`, `src/gpui/gpui.cpp`).
   The word-element fallback gives each linked word its own hover region.
   Rust can color a larger link fragment on the same visual line.
+
+- **Theme registry reloads the remembered directories.** It starts with the
+  embedded defaults and reapplies both mode palettes. Its JSON reader accepts
+  legacy unnamed sets and reports files over 4 MiB as load errors
+  (`src/ui/theme.cpp`).
 
 - **Windows additionally handles touch-screen pinch.** DirectManipulation
   supplies precision-touchpad pinch and two-finger scroll with inertia as in

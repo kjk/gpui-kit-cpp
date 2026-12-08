@@ -38,7 +38,7 @@ struct JsonValue {
 
 // The document, or null when the text is not JSON. Everything it points at
 // lives in `a`, including the strings — the source text is not kept.
-JsonValue* JsonParse(Arena* a, Str text);
+JsonValue* JsonParse(Arena* a, Str text, bool requireComplete = false);
 
 // The member of an object by name, or null. A value that is not an object has
 // no members.

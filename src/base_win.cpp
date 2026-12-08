@@ -134,6 +134,10 @@ bool PlatFileExists(const char* path) {
            (attr & FILE_ATTRIBUTE_DIRECTORY) == 0;
 }
 
+bool PlatFileIsRegular(const char* path) {
+    return PlatFileExists(path);
+}
+
 void PlatGetCwd(char* out, int cap) {
     if (!out || cap <= 0) {
         return;
@@ -268,7 +272,8 @@ bool PlatVisitEnv(void (*visit)(Str name, Str value, void* user), void* user) {
     return true;
 }
 
-int PlatListDir(const char* dir, DirEntry* out, int max) {
+int PlatListDir(const char* dir, DirEntry* out, int max, bool* failed) {
+    if (failed) *failed = true;
     if (!dir || !out || max <= 0) {
         return 0;
     }
@@ -276,6 +281,10 @@ int PlatListDir(const char* dir, DirEntry* out, int max) {
     WIN32_FIND_DATAW fd = {};
     HANDLE h = FindFirstFileW(ToCWstrTemp(pattern), &fd);
     if (h == INVALID_HANDLE_VALUE) {
+        if (failed && GetLastError() == ERROR_FILE_NOT_FOUND &&
+            PlatDirExists(dir)) {
+            *failed = false;
+        }
         return 0;
     }
     int n = 0;
@@ -299,6 +308,7 @@ int PlatListDir(const char* dir, DirEntry* out, int max) {
                      fd.ftLastWriteTime.dwLowDateTime;
         n++;
     } while (n < max && FindNextFileW(h, &fd));
+    if (failed) *failed = n < max && GetLastError() != ERROR_NO_MORE_FILES;
     FindClose(h);
     return n;
 }
