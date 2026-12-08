@@ -549,6 +549,7 @@ struct GridItem {
     RectLpa margin;
     AlignSelf alignSelf;
     AlignSelf justifySelf;
+    // Measured from the item's border box, both during sizing and after layout.
     Optf baseline = None();
     // Acts like an extra top margin, for baseline alignment.
     float baselineShim = 0.0f;
@@ -2784,6 +2785,12 @@ void ResolveItemBaselines(TaffyTree* tree, AbstractAxis axis, GridItem* items,
             continue;
         }
 
+        auto marginBoxBaseline = [&](const GridItem& item) {
+            Optf marginTop = item.margin.top
+                                 .MaybeResolve(innerNodeSize.w, tree->calc);
+            return UnwrapOr(item.baseline, 0.0f) + UnwrapOr(marginTop, 0.0f);
+        };
+        float rowMaxBaseline = -INFINITY;
         for (int i = start; i < end; i++) {
             GridItem& item = items[i];
             if (!item.ParticipatesInBaselineAlignment()) {
@@ -2793,11 +2800,6 @@ void ResolveItemBaselines(TaffyTree* tree, AbstractAxis axis, GridItem* items,
                 item.node, SizeFOptNone(), innerNodeSize,
                 SizeAvail::MinContent(), SizingMode::InherentSize,
                 LineBool::False());
-            RectLpa topOnly = {LengthPercentageAuto::Zero(),
-                               LengthPercentageAuto::Zero(), item.margin.top,
-                               LengthPercentageAuto::Zero()};
-            float marginTop = topOnly.ResolveOrZero(innerNodeSize.w, tree->calc)
-                                  .top;
             // A scroll container's baseline is its content at the initial
             // scroll position, clamped to the border box.
             // https://github.com/w3c/csswg-drafts/issues/7660
@@ -2805,23 +2807,16 @@ void ResolveItemBaselines(TaffyTree* tree, AbstractAxis axis, GridItem* items,
             if (IsScrollContainer(item.overflow.y)) {
                 baseline = F32Max(0.0f, F32Min(baseline, out.size.h));
             }
-            item.baseline = Some(baseline + marginTop);
+            item.baseline = Some(baseline);
+            rowMaxBaseline = F32Max(rowMaxBaseline, marginBoxBaseline(item));
         }
 
-        float rowMaxBaseline = 0.0f;
         for (int i = start; i < end; i++) {
             if (!items[i].ParticipatesInBaselineAlignment()) {
                 continue;
             }
-            rowMaxBaseline =
-                F32Max(rowMaxBaseline, UnwrapOr(items[i].baseline, 0.0f));
-        }
-        for (int i = start; i < end; i++) {
-            if (!items[i].ParticipatesInBaselineAlignment()) {
-                continue;
-            }
-            items[i].baselineShim =
-                rowMaxBaseline - UnwrapOr(items[i].baseline, 0.0f);
+            items[i]
+                .baselineShim = rowMaxBaseline - marginBoxBaseline(items[i]);
         }
         start = end;
     }
@@ -3990,6 +3985,7 @@ struct AlignedItem {
     RectF overflowContribution;
     float yPosition = 0.0f;
     float height = 0.0f;
+    Optf baseline = None();
     int oofStart = 0;
     int oofCount = 0;
 };
@@ -4215,7 +4211,12 @@ AlignedItem AlignAndPositionItem(
     if (range.count > 0) {
         OofTranslateRange(oofPool, range, {xr.start, yr.start});
     }
-    return {contribution, yr.start, finalSize.h, range.start, range.count};
+    Optf baseline = layoutOutput.baselines.first;
+    if (IsSome(baseline) && IsScrollContainer(overflow.y)) {
+        baseline = Some(F32Max(0.0f, F32Min(Unwrap(baseline), finalSize.h)));
+    }
+    return {contribution, yr.start,    finalSize.h,
+            baseline,     range.start, range.count};
 }
 
 // ─── mod.rs ──────────────────────────────────────────────────────────────
@@ -4806,6 +4807,7 @@ LayoutOutput ComputeGridLayout(TaffyTree* tree, NodeId node,
             containerBorderBox.w, border, isScrollContainer, &oofPool);
         item.yPosition = placed.yPosition;
         item.height = placed.height;
+        item.baseline = placed.baseline;
         item.oofStart = placed.oofStart;
         item.oofCount = placed.oofCount;
         itemOverflowRect = itemOverflowRect.Union(placed.overflowContribution);

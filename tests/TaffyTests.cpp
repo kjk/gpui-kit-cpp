@@ -7202,6 +7202,99 @@ static void TestGridFrContentProportion() {
     }
 }
 
+// Taffy e77a7a8, gridflex_container_baseline_from_*.xml.
+static void TestGridBaselineUsesFinalItemLayout() {
+    TestSuite("taffy grid baseline uses final item layout");
+    struct Fixture {
+        AlignItemsKeyword alignment;
+        float gridItemY;
+        float siblingY;
+    };
+    Fixture fixtures[] = {
+        {AlignItemsKeyword::Start, 0, 11},
+        {AlignItemsKeyword::Center, 10, 21},
+        {AlignItemsKeyword::End, 20, 31},
+        {AlignItemsKeyword::Baseline, 20, 30},
+    };
+    Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            for (const Fixture& fixture : fixtures) {
+                bool rtl = direction == Direction::Rtl;
+                bool withMargin = fixture
+                                      .alignment == AlignItemsKeyword::Baseline;
+                auto style = [&](taffy::Display display, float w, float h) {
+                    taffy::Style s;
+                    s.display = display;
+                    s.direction = direction;
+                    s.boxSizing = box;
+                    s.size = SizeDim::FromLengths(w, h);
+                    return s;
+                };
+
+                TaffyTree tree;
+                tree.Init();
+                float leafWidth = withMargin ? 20.0f : 26.0f;
+                float leafHeight = withMargin ? 20.0f : 21.0f;
+                auto leaf = tree.NewLeaf(
+                    style(taffy::Display::Block, leafWidth, leafHeight));
+                auto itemStyle = style(taffy::Display::Grid, 26, 30);
+                if (withMargin) {
+                    itemStyle.size.width = Dimension::Auto();
+                    itemStyle.margin.top = LengthPercentageAuto::Length(10);
+                }
+                auto item = tree.NewWithChildren(itemStyle, &leaf, 1);
+
+                auto gridStyle = style(taffy::Display::Grid, 100, 50);
+                gridStyle.alignItems = AlignItems{fixture.alignment};
+                TaffyNodeId gridKids[] = {item, {}};
+                GridTemplateComponent columns[] = {
+                    GridTemplateComponent::Single(
+                        TrackSizingFunction::Length(50)),
+                    GridTemplateComponent::Single(
+                        TrackSizingFunction::Length(50)),
+                };
+                if (withMargin) {
+                    auto cellStyle = style(taffy::Display::Block, 0, 40);
+                    cellStyle.size.width = Dimension::Auto();
+                    gridKids[1] = tree.NewLeaf(cellStyle);
+                    gridStyle.size = {};
+                    gridStyle.gridTemplateColumns = GridTemplateOf(columns, 2);
+                }
+                auto grid = tree.NewWithChildren(gridStyle, gridKids,
+                                                 withMargin ? 2 : 1);
+                auto sibling =
+                    tree.NewLeaf(style(taffy::Display::Block, 10, 10));
+
+                float outerWidth = withMargin ? 200.0f : 120.0f;
+                auto outer = style(taffy::Display::Flex, outerWidth, 100);
+                outer.position = taffy::Position::Absolute;
+                outer.alignItems = AlignItems{AlignItemsKeyword::Baseline};
+                TaffyNodeId children[] = {grid, sibling};
+                auto root = tree.NewWithChildren(outer, children, 2);
+                tree.ComputeLayout(root, SizeAvail::MaxContent());
+
+                AssertBox(tree.GetLayout(root), 0, 0, outerWidth, 100);
+                AssertBox(tree.GetLayout(grid), rtl ? outerWidth - 100 : 0, 0,
+                          100, 50);
+                float itemWidth = withMargin ? 50.0f : 26.0f;
+                AssertBox(tree.GetLayout(item), rtl ? 100 - itemWidth : 0,
+                          fixture.gridItemY, itemWidth, 30);
+                AssertBox(tree.GetLayout(leaf), rtl ? itemWidth - leafWidth : 0,
+                          0, leafWidth, leafHeight);
+                if (withMargin) {
+                    AssertBox(tree.GetLayout(gridKids[1]), rtl ? 0.0f : 50.0f,
+                              0, 50, 40);
+                }
+                AssertBox(tree.GetLayout(sibling), rtl ? outerWidth - 110 : 100,
+                          fixture.siblingY, 10, 10);
+                tree.Free();
+            }
+        }
+    }
+}
+
 static void TestGridAutoMarginBaseline() {
     TestSuite("taffy grid auto margin baseline");
 
@@ -10593,6 +10686,7 @@ void TestTaffy() {
     TestGridPlacement();
     TestGridLayout();
     TestGridFrContentProportion();
+    TestGridBaselineUsesFinalItemLayout();
     TestGridAutoMarginBaseline();
     TestGridRepetitionLineNames();
     TestGridAreaEdges();
