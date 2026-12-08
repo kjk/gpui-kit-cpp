@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7968bc64db614a5f10ad2048b0f9f30b50336c26` (2026-12-07,
-setting: Reveal an item by its id with `SettingsState::reveal_item` (#4400)).
-Settings can reveal an item by its stable ID, select its page, bring its group or row into view, and announce the item while retaining keyboard focus. The eager C++ pane measures group and item bounds in one layout.
+Processed through `34fcb9dbdd343b0336f1d0db118a72bf6dfcd6e7` (2026-12-07,
+release: Dispatch publication to the publisher repository (#4408)).
+Reviewed the Rust release workflow dispatch to the publisher repository. The C++ distributed amalgam uses the existing manual publication command.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
