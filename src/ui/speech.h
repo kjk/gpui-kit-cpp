@@ -309,6 +309,9 @@ float SpeechLevelSmooth(float previous, float raw);
 
 // ─── system/mod.rs ────────────────────────────────────────────────────────
 
+// The BCP 47 tag and a display name localized by the system.
+using SpeechLocale = SysSpeechLocale;
+
 // The operating system's speech recognizer.
 //
 // - macOS: `SFSpeechRecognizer`, recognizing on the device only. A language
@@ -337,6 +340,10 @@ struct SystemRecognizer {
     // Recognize `locale`, a BCP 47 language tag such as `en-US` or `zh-CN`,
     // instead of the system's language.
     SystemRecognizer* Locale(Str locale);
+    // Installed Windows dictation languages or macOS on-device models, sorted
+    // by display name. Empty elsewhere. The arena owns the list and strings.
+    // Query when building a language picker, since installed models can change.
+    static ArenaVec<SpeechLocale> SupportedLocales(Arena* a);
     // Favor these names and terms in the next recognition session.
     SystemRecognizer* ExpectedPhrases(const Str* phrases, int count);
     // Whether this platform has a recognizer for the language at all.

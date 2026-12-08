@@ -173,6 +173,50 @@ static Str LanguageTag(ILanguage* language) {
     return TakeHString(tag);
 }
 
+ArenaVec<SysSpeechLocale> SysSpeechRecognizerSupportedLocales(Arena* a) {
+    ArenaVec<SysSpeechLocale> locales;
+    if (!a) return locales;
+    // The static query can also be used before an App starts its apartment.
+    HRESULT apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) return locales;
+    ISpeechRecognizerStatics* statics = nullptr;
+    HRESULT hr = ActivationFactory(
+        RuntimeClass_Windows_Media_SpeechRecognition_SpeechRecognizer,
+        &statics);
+    Collections::IVectorView<Language*>* languages = nullptr;
+    if (SUCCEEDED(hr) && statics) {
+        hr = statics->get_SupportedTopicLanguages(&languages);
+    }
+    if (statics) statics->Release();
+    unsigned count = 0;
+    if (SUCCEEDED(hr) && languages) hr = languages->get_Size(&count);
+    if (FAILED(hr) || !languages) {
+        logf("speech: could not list dictation languages (HRESULT 0x%08x)",
+             (unsigned)hr);
+        count = 0;
+    }
+    for (unsigned i = 0; i < count; i++) {
+        ILanguage* language = nullptr;
+        HRESULT at = languages->GetAt(i, &language);
+        if (SUCCEEDED(at) && language) {
+            HSTRING name = nullptr;
+            HRESULT display = language->get_DisplayName(&name);
+            Str tagText = LanguageTag(language);
+            Str nameText = TakeHString(name);
+            if (SUCCEEDED(display) && len(tagText) && len(nameText)) {
+                SysSpeechLocale locale{StrDup(a, tagText), StrDup(a, nameText)};
+                if (locale.tag.s && locale.name.s) locales.Append(a, locale);
+            }
+            StrFree(tagText);
+            StrFree(nameText);
+        }
+        if (language) language->Release();
+    }
+    if (languages) languages->Release();
+    if (SUCCEEDED(apartment)) CoUninitialize();
+    return locales;
+}
+
 // supported_language: the language to dictate `locale` (or, without one, the
 // system's speech language) in, if a speech pack supports it.
 //

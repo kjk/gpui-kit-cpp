@@ -127,6 +127,37 @@ bool SysSpeechRecognizerAvailable(const SysSpeechRecognizer* r) {
            !IsSpeechDenied([SFSpeechRecognizer authorizationStatus]);
 }
 
+ArenaVec<SysSpeechLocale> SysSpeechRecognizerSupportedLocales(Arena* a) {
+    ArenaVec<SysSpeechLocale> locales;
+    if (!a) return locales;
+    if (@available(macOS 10.15, *)) {
+        @autoreleasepool {
+            NSLocale* current = NSLocale.currentLocale;
+            for (NSLocale* locale in SFSpeechRecognizer.supportedLocales) {
+                SFSpeechRecognizer* recognizer =
+                    [[SFSpeechRecognizer alloc] initWithLocale:locale];
+                if (!recognizer.supportsOnDeviceRecognition) continue;
+
+                NSString* identifier = locale.localeIdentifier;
+                NSString* tag =
+                    [identifier stringByReplacingOccurrencesOfString:@"_"
+                                                          withString:@"-"];
+                NSString* name =
+                    [current localizedStringForLocaleIdentifier:identifier];
+                Str tagText = Str(tag.UTF8String);
+                Str nameText = Str(name.UTF8String);
+                if (len(tagText) && len(nameText)) {
+                    SysSpeechLocale result{StrDup(a, tagText),
+                                           StrDup(a, nameText)};
+                    if (result.tag.s && result.name.s)
+                        locales.Append(a, result);
+                }
+            }
+        }
+    }
+    return locales;
+}
+
 // ─── the recognition ──────────────────────────────────────────────────────
 
 // Thirty seconds at 16 kHz: the most audio kept back for a recognizer that

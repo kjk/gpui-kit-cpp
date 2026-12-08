@@ -58,16 +58,27 @@ struct SysSpeechEvents {
 struct SysSpeechRecognizer;
 struct SysSpeechSession;
 
+struct SysSpeechLocale {
+    Str tag = {};
+    Str name = {};
+};
+
 // A recognizer for `locale`, a BCP 47 language tag such as `en-US`, or for
 // the system's language when it is empty. Null when the platform has none.
 #if GPUI_OS_WINDOWS || GPUI_OS_MAC
 SysSpeechRecognizer* SysSpeechRecognizerNew(
     Str locale, const Str* expectedPhrases = nullptr, int phraseCount = 0);
+ArenaVec<SysSpeechLocale> SysSpeechRecognizerSupportedLocales(Arena* a);
 #else
 SysSpeechRecognizer* SysSpeechRecognizerNew(Str locale);
 inline SysSpeechRecognizer* SysSpeechRecognizerNew(Str locale, const Str*,
                                                    int) {
     return SysSpeechRecognizerNew(locale);
+}
+// Mobile hosts still supply their recognition adapters. Locale enumeration
+// is only exposed by the native desktop implementations.
+inline ArenaVec<SysSpeechLocale> SysSpeechRecognizerSupportedLocales(Arena*) {
+    return {};
 }
 #endif
 void SysSpeechRecognizerFree(SysSpeechRecognizer* recognizer);

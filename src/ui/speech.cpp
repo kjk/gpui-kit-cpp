@@ -415,6 +415,20 @@ SystemRecognizer* SystemRecognizer::Locale(Str value) {
     return this;
 }
 
+ArenaVec<SpeechLocale> SystemRecognizer::SupportedLocales(Arena* a) {
+    ArenaVec<SpeechLocale> locales = SysSpeechRecognizerSupportedLocales(a);
+    for (int i = 1; i < len(locales); i++) {
+        SpeechLocale locale = locales[i];
+        int j = i;
+        while (j > 0 && StrCmp(locale.name, locales[j - 1].name) < 0) {
+            locales[j] = locales[j - 1];
+            j--;
+        }
+        locales[j] = locale;
+    }
+    return locales;
+}
+
 SystemRecognizer* SystemRecognizer::ExpectedPhrases(const Str* phrases,
                                                     int count) {
     Vec<Str> copies;

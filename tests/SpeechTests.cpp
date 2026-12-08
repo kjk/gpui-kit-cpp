@@ -249,6 +249,19 @@ static void ASystemRecognizerWithoutAPlatformIsUnsupported() {
     TestAppFree(app);
 }
 
+static void SystemRecognizerListsLocalesInNameOrder() {
+    Arena* a = ArenaNew();
+    auto locales = SystemRecognizer::SupportedLocales(a);
+    for (int i = 0; i < len(locales); i++) {
+        utassert(len(locales[i].tag) && len(locales[i].name));
+        utassert(i == 0 || StrCmp(locales[i - 1].name, locales[i].name) <= 0);
+    }
+#if !GPUI_OS_WINDOWS && !GPUI_OS_MAC
+    utassert(len(locales) == 0);
+#endif
+    ArenaDelete(a);
+}
+
 // ─── waveform.rs ──────────────────────────────────────────────────────────
 
 static Bounds WaveBounds(float width, float height) {
@@ -1046,6 +1059,7 @@ void TestSpeech() {
     PhrasesAreSpacedByScript();
     PhraseSeparatorFollowsTheLanguage();
     ASystemRecognizerWithoutAPlatformIsUnsupported();
+    SystemRecognizerListsLocalesInNameOrder();
     SystemRecognizerOwnsAndReplacesExpectedPhrases();
     AShortHistoryGrowsFromTheTrailingEdge();
     ALongHistoryFillsTheWidth();

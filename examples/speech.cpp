@@ -44,19 +44,6 @@ enum class Engine : uint8_t {
     Demo
 };
 
-struct Language {
-    const char* tag;
-    const char* name;
-};
-
-// languages()
-static const Language kLanguages[] = {
-    {"en-US", "English (US)"}, {"en-GB", "English (UK)"}, {"zh-CN", "简体中文"},
-    {"zh-HK", "中文（香港）"}, {"ja-JP", "日本語"},
-};
-static const int kNLanguages = 5;
-static component::SearchableItem gLanguageItems[kNLanguages];
-
 enum class Tone : uint8_t {
     Neutral,
     Progress,
@@ -152,7 +139,9 @@ static int CharCount(Str s) {
 
 struct SpeechApp {
     Engine engine = Engine::System;
-    char language[16] = "en-US";
+    Str language = {};
+    Arena* languageArena = nullptr;
+    Vec<component::SearchableItem> languageItems;
     Entity<component::SpeechState> speech = {};
     // The two recognizers a state is handed, which have to outlive it.
     component::SystemRecognizer system;
@@ -173,6 +162,8 @@ struct SpeechApp {
     bool seeded = false;
 
     ~SpeechApp() {
+        StrFree(language);
+        ArenaDelete(languageArena);
         for (int ix = 0; ix < nLog; ix++) {
             StrFree(log[ix].text);
         }
@@ -194,6 +185,7 @@ struct SpeechApp {
     void NewSpeech(Ctx* cx) {
         speech = component::SpeechStateNew(cx->app);
         component::SpeechState* state = speech.Get(cx->app);
+        Str tag = language.s ? language : StrL("en-US");
         if (engine == Engine::System) {
             Vec<Str> phrases;
             Str remaining = InputValue(&expectedPhrases);
@@ -206,11 +198,10 @@ struct SpeechApp {
                 remaining = Str(remaining.s + newline + 1,
                                 len(remaining) - newline - 1);
             }
-            system.Locale(Str(language))
-                ->ExpectedPhrases(phrases.els, len(phrases));
+            system.Locale(tag)->ExpectedPhrases(phrases.els, len(phrases));
             state->Recognizer(system.AsRecognizer());
         } else {
-            demo.Language(Str(language));
+            demo.Language(tag);
             state->Recognizer(demo.AsRecognizer());
         }
         speechSubscription = Subscribe(cx, speech, &SpeechApp::OnSpeechEvent);
@@ -315,12 +306,11 @@ struct SpeechApp {
     static void OnLanguage(SpeechApp* self, Ctx* cx,
                            const component::SelectEvent* event) {
         // SelectEvent::Confirm(Some(tag)).
-        if (!event->hasValue || len(event->value) <= 0 ||
-            len(event->value) >= (int)sizeof(self->language)) {
-            return;
-        }
-        memcpy(self->language, event->value.s, (size_t)len(event->value));
-        self->language[len(event->value)] = 0;
+        if (!event->hasValue || !len(event->value)) return;
+        Str tag = StrDup(event->value);
+        if (!tag.s) return;
+        StrFree(self->language);
+        self->language = tag;
         self->RebuildSpeech(cx);
     }
 
@@ -368,6 +358,24 @@ struct SpeechApp {
     void Seed(Ctx* cx) {
         seeded = true;
         opened = TimeNow();
+        languageArena = ArenaNew();
+        for (const component::SpeechLocale& locale :
+             component::SystemRecognizer::SupportedLocales(languageArena)) {
+            component::SearchableItem item;
+            item.title = locale.name;
+            item.value = locale.tag;
+            VecAppend(languageItems, item);
+        }
+        // Prefer US English, then the first installed language. With no
+        // installed languages the picker stays unselected.
+        int selected = len(languageItems) ? 0 : -1;
+        for (int i = 0; i < len(languageItems); i++) {
+            if (StrEq(languageItems[i].value, StrL("en-US"))) {
+                selected = i;
+                break;
+            }
+        }
+        if (selected >= 0) language = StrDup(languageItems[selected].value);
         NewSpeech(cx);
 
         notes.kind = InputKind::Textarea;
@@ -380,15 +388,10 @@ struct SpeechApp {
                             StrL("Names and terms, one per line"));
         expectedPhrases.onChange = Listen(cx, &SpeechApp::OnExpectedPhrases);
 
-        for (int ix = 0; ix < kNLanguages; ix++) {
-            gLanguageItems[ix].title = Str(kLanguages[ix].name);
-            gLanguageItems[ix].value = Str(kLanguages[ix].tag);
-        }
         languageSelect = component::SelectState::New(cx->app);
         if (component::SelectState* select = languageSelect.Get(cx->app)) {
-            select->SetItems(gLanguageItems, kNLanguages);
-            // Some(IndexPath::default()), before anything listens.
-            select->SetSelectedIndex(0, cx);
+            select->SetItems(languageItems.els, len(languageItems));
+            select->SetSelectedIndex(selected, cx);
         }
         Subscribe(cx, languageSelect, &SpeechApp::OnLanguage);
         InputFocus(&notes, cx);
@@ -511,13 +514,14 @@ El* SpeechApp::RenderSidebar(Ctx* cx) {
             ->Child(SidebarSection(cx, "Recognizer")
                         ->Child(engines)
                         ->Child(Caption(cx, engineNote)))
-            ->Child(SidebarSection(cx, "Language")
-                        ->Child(component::Select::New(cx, StrL("language"),
-                                                       languageSelect)
-                                    ->Items(gLanguageItems, kNLanguages)
-                                    ->WithSize(UiSize::Small)
-                                    ->Disabled(active)
-                                    ->IntoEl()));
+            ->Child(
+                SidebarSection(cx, "Language")
+                    ->Child(component::Select::New(cx, StrL("language"),
+                                                   languageSelect)
+                                ->Items(languageItems.els, len(languageItems))
+                                ->WithSize(UiSize::Small)
+                                ->Disabled(active)
+                                ->IntoEl()));
     if (engine == Engine::System) {
         sidebar->Child(
             SidebarSection(cx, "Expected phrases")
@@ -856,16 +860,19 @@ static void PrintChecks(App* app) {
     Str device = component::Microphone::DeviceNameTemp();
     printf("Input device   %s\n", len(device) > 0 ? device.s : "none");
     printf("System recognizer, by language:\n");
-    for (int ix = 0; ix < kNLanguages; ix++) {
+    Arena* a = ArenaNew();
+    for (const component::SpeechLocale& locale :
+         component::SystemRecognizer::SupportedLocales(a)) {
         component::SystemRecognizer system;
-        system.Locale(Str(kLanguages[ix].tag));
+        system.Locale(locale.tag);
         component::SpeechRecognizer recognizer = system.AsRecognizer();
         bool available = recognizer.isAvailable
                              ? recognizer.isAvailable(recognizer.data, app)
                              : true;
-        printf("  %-7s %-12s %s\n", kLanguages[ix].tag,
-               available ? "available" : "unavailable", kLanguages[ix].name);
+        printf("  %-7s %-12s %s\n", locale.tag.s,
+               available ? "available" : "unavailable", locale.name.s);
     }
+    ArenaDelete(a);
     fflush(stdout);
 }
 
