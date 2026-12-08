@@ -376,6 +376,57 @@ static void EditorFirstParseUsesTheFirstFrameBudget() {
     }
 }
 
+// highlighter/highlighter.rs test_cpp_highlights_c_shaped_constructs and
+// highlighter/languages.rs test_cpp_highlights_query_chains_the_c_query.
+static void CppHighlightsCShapedConstructs() {
+    constexpr Str source = StrL(
+        "template <typename T> T identity(T x) { return x; }\n"
+        "char *s = \"hi\";\n/* a comment */ int n = 7;\n");
+    const struct {
+        const char* text;
+        SyntaxTok token;
+    } cases[] = {{"/* a comment */", SyntaxTok::Comment},
+                 {"\"hi\"", SyntaxTok::String},
+                 {"7", SyntaxTok::Number},
+                 {"char", SyntaxTok::Type},
+                 {"identity", SyntaxTok::Function},
+                 {"typename", SyntaxTok::Keyword}};
+
+    SyntaxLang cpp = SyntaxLangFor(StrL("cpp"));
+    utassert(cpp == SyntaxLangFor(StrL("c")));
+    utassert(Partitions(cpp, source.s));
+
+    App* app = TestAppNew();
+    component::Init(app);
+    ThemeSet(app, ThemeMode::Light);
+    auto entity = EntityNew<FoldLineView>(app);
+    auto* view = entity.Get(app);
+    view->input.kind = InputKind::Editor;
+    view->language = StrL("cpp");
+    InputSetValue(&view->input, source);
+    Window* win = TestWindowOpen(app, entity, 420, 300);
+    TextSpan* spans = nullptr;
+    int count = view->input.highlighter
+                    .Styles({0, len(source)}, nullptr, win->frameArena, &spans);
+    for (const auto& test : cases) {
+        utassert(TokAt(cpp, source.s, test.text) == test.token);
+        const char* match = strstr(source.s, test.text);
+        utassert(match != nullptr);
+        if (!match) continue;
+        int lo = (int)(match - source.s);
+        int hi = lo + (int)strlen(test.text);
+        Rgba want = SyntaxTokColor(test.token, ThemeMode::Light, {});
+        bool styled = false;
+        for (int ix = 0; ix < count; ix++) {
+            const TextSpan& span = spans[ix];
+            styled |=
+                span.lo <= lo && span.hi >= hi && RgbaEq(span.color, want);
+        }
+        utassert(styled);
+    }
+    TestAppFree(app);
+}
+
 // highlighter/highlighter.rs
 // test_markdown_deferred_fences_highlight_when_styled. The scanner has no
 // injection layers. Check the visible tail style and the shifted run after an
@@ -681,6 +732,7 @@ void TestSyntax() {
     TestSyntaxColors();
     TheLexDebounceIsOneTimer();
     EditorFirstParseUsesTheFirstFrameBudget();
+    CppHighlightsCShapedConstructs();
     FoldCandidatesCoverTheirLastLineWhenItCanBeHidden();
     FoldCandidatesSurviveEditsBesideANode();
 }

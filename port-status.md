@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `29bfed6c2a7c558e43ccadb5d3bbdfe62e44136a` (2026-12-05,
-diff: Let owners observe the viewport and the wheel scrolls (#4365)).
-Diff reports the top visible line for a requested side and emits a Scrolled event when the vertical wheel path moves the viewport.
+Processed through `e4f5235c9f6e30ca633a66965c3b48a9bc3e20fc` (2026-12-05,
+highlighter: Chain the C highlight query under the C++ one (#4367)).
+C++ already uses the C scanner for ordinary C++ tokens. Ported the regression for C-style comments, literals, primitive types and template highlighting through the themed editor.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

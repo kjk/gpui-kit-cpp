@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "29bfed6c2a7c558e43ccadb5d3bbdfe62e44136a",
+  sha: "e4f5235c9f6e30ca633a66965c3b48a9bc3e20fc",
   date: "2026-12-05",
-  subject: "diff: Let owners observe the viewport and the wheel scrolls (#4365)",
+  subject: "highlighter: Chain the C highlight query under the C++ one (#4367)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
