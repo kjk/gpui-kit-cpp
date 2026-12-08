@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ed691d1803668790fafd60e04f871291c5fc4976` (2026-12-07,
-list: Mark disabled items disabled for assistive technology (#4402)).
-Verified that the existing ListItem accessibility node reports the enabled and disabled states.
+Processed through `10d8a25702a9dc3967b83390af8853c16c9adaa5` (2026-12-07,
+searchable list: Mark disabled items disabled for assistive technology (#4405)).
+The standalone SearchableListItemElement emits a list-box option node with its disabled state. A composed searchable list still supplies position, selection and labels.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

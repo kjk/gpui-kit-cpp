@@ -236,6 +236,31 @@ static void ItemElementReservesItsCheckAndUsesListSizing() {
     ArenaDelete(a);
 }
 
+// searchable_list/item.rs
+// a_disabled_searchable_list_item_marks_its_node_disabled.
+static void ItemElementReportsDisabledAccessibilityState() {
+    App app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, nullptr, a, {}};
+    El* rows = Div(a);
+    for (int i = 0; i < 2; i++) {
+        rows->Child(SearchableListItemElement::New(&cx, (size_t)i)
+                        ->Disabled(i == 1)
+                        ->IntoEl());
+    }
+    Vec<AccessibilityNode> nodes;
+    AccessibilityCollect(rows, &nodes);
+    utassert(len(nodes) == 2);
+    if (len(nodes) == 2) {
+        utassert(nodes[0].info.role == AccessibilityRole::ListBoxOption);
+        utassert(nodes[1].info.role == AccessibilityRole::ListBoxOption);
+        utassert(!nodes[0].info.disabled);
+        utassert(nodes[1].info.disabled);
+    }
+    ArenaDelete(a);
+    AppGlobalClear(&app);
+}
+
 static void StateAccessorsUseGroupedIndexPaths() {
     SearchableListState s;
     SearchableListSearch(&s, kItems, kN, Str{});
@@ -462,6 +487,7 @@ void TestSearchableList() {
     SearchableVecMapsMatchedRowsToItems();
     SearchableGroupKeepsMatchedRows();
     ItemElementReservesItsCheckAndUsesListSizing();
+    ItemElementReportsDisabledAccessibilityState();
     SearchableListCursorAndHoverRowsUseAccentForeground();
     StateAccessorsUseGroupedIndexPaths();
     DelegateHooksDriveSearchRenderingAndSelection();

@@ -399,6 +399,8 @@ El* SearchableListItemElement::IntoEl() {
     El* row =
         Div(a)
             ->PathId(StrDup(a, fmt("searchable-list-item-%d", (int)index)))
+            ->Role(AccessibilityRole::ListBoxOption)
+            ->AriaDisabled(disabled)
             ->FlexRow()
             ->Gap(Rems(cx, 0.25f))
             ->PadY(Rems(cx, 0.25f))
