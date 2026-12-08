@@ -1299,6 +1299,7 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
                                  F32Max(F32Max(slot.stretchWidth, minAutoWidth),
                                         0.0f)),
                         item.minSize.w, item.maxSize.w);
+                    width = F32Max(width, item.paddingBorderSum.w);
                     if (width <= slot.borderWidth + kFitTolerance) {
                         break;
                     }
