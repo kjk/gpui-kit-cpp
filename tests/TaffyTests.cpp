@@ -10233,6 +10233,150 @@ static void TestGridCyclicPercentMinContribution() {
     }
 }
 
+// float_relative_inset_*.xml from Taffy 43083ebb. The float's paint
+// position moves, while the other children use its original placement.
+static void TestBlockFloatRelativeInset() {
+    TestSuite("taffy relative float insets");
+    struct ExpectedBox {
+        float x, y, w, h;
+    };
+    auto verify = [](const taffy::Style& rootStyle, const taffy::Style* styles,
+                     const ExpectedBox* expected, int count) {
+        TaffyTree tree;
+        tree.Init();
+        TaffyNodeId children[3];
+        for (int i = 0; i < count; i++) {
+            children[i] = tree.NewLeaf(styles[i]);
+        }
+        auto root = tree.NewWithChildren(rootStyle, children, count);
+        tree.ComputeLayout(root, SizeAvail::MaxContent());
+        AssertBox(tree.GetLayout(root), 0.0f, 0.0f, expected[0].w,
+                  expected[0].h);
+        for (int i = 0; i < count; i++) {
+            ExpectedBox box = expected[i + 1];
+            AssertBox(tree.GetLayout(children[i]), box.x, box.y, box.w, box.h);
+        }
+        tree.Free();
+    };
+    LengthPercentage padding = LengthPercentage::Length(20.0f);
+    LengthPercentage border = LengthPercentage::Length(5.0f);
+    LengthPercentageAuto p10 = LengthPercentageAuto::Percent(0.1f);
+    LengthPercentageAuto p20 = LengthPercentageAuto::Percent(0.2f);
+    LengthPercentageAuto p50 = LengthPercentageAuto::Percent(0.5f);
+    Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            bool content = box == BoxSizing::ContentBox;
+            bool rtl = direction == Direction::Rtl;
+            taffy::Style root;
+            root.display = taffy::Display::Block;
+            root.direction = direction;
+            root.boxSizing = box;
+            root.position = taffy::Position::Absolute;
+            root.size.width = Dimension::Length(400.0f);
+            taffy::Style left;
+            left.direction = direction;
+            left.boxSizing = box;
+            left.position = taffy::Position::Relative;
+            left.floatMode = taffy::Float::Left;
+            left.size = SizeDim::FromLengths(50.0f, 20.0f);
+            taffy::Style right = left;
+            right.floatMode = taffy::Float::Right;
+            taffy::Style children[3] = {left, left, {}};
+
+            children[0].size.width = Dimension::Length(72.0f);
+            children[0].inset.left = LengthPercentageAuto::Length(55.0f);
+            children[0].inset.top = LengthPercentageAuto::Length(30.0f);
+            children[1].size.width = Dimension::Length(52.0f);
+            ExpectedBox lengths[] = {
+                {0, 0, 400, 20}, {55, 30, 72, 20}, {72, 0, 52, 20}};
+            verify(root, children, lengths, 2);
+
+            root.padding = {padding, padding, padding, padding};
+            root.border = {border, border, border, border};
+            root.size.height = Dimension::Length(200.0f);
+            float width = content ? 450.0f : 400.0f;
+            float height = content ? 250.0f : 200.0f;
+            float x = content ? 65.0f : 60.0f;
+            float y = content ? 45.0f : 40.0f;
+            children[0] = left;
+            children[0].inset.left = p10;
+            children[0].inset.top = p10;
+            ExpectedBox percentages[] = {
+                {0, 0, width, height}, {x, y, 50, 20}, {75, 25, 52, 20}};
+            verify(root, children, percentages, 2);
+
+            children[0] = right;
+            children[0].inset.right = p20;
+            children[0].inset.bottom = p20;
+            children[1].floatMode = taffy::Float::Right;
+            ExpectedBox trailing[] = {
+                {0, 0, width, height},
+                {content ? 295.0f : 255.0f, content ? -15.0f : -5.0f, 50, 20},
+                {width - 127.0f, 25, 52, 20}};
+            verify(root, children, trailing, 2);
+
+            children[0] = left;
+            children[1] = right;
+            children[0].inset = {p10, p20, p10, p20};
+            children[1].inset = children[0].inset;
+            float firstX = rtl ? (content ? -55.0f : -45.0f) : x;
+            ExpectedBox overconstrained[] = {{0, 0, width, height},
+                                             {firstX, y, 50, 20},
+                                             {firstX + width - 100, y, 50, 20}};
+            verify(root, children, overconstrained, 2);
+
+            root.size.height = Dimension::Auto();
+            children[0] = left;
+            children[0].inset.left = p10;
+            children[0].inset.top = p50;
+            children[1] = right;
+            children[1].inset.right = p10;
+            children[1].inset.bottom = p50;
+            children[2] = left;
+            children[2].floatMode = taffy::Float::None;
+            children[2].size.width = Dimension::Auto();
+            children[2].size.height = Dimension::Length(100.0f);
+            ExpectedBox indefinite[] = {{0, 0, width, 150},
+                                        {x, 25, 50, 20},
+                                        {content ? 335.0f : 290.0f, 25, 50, 20},
+                                        {75, 25, width - 150, 100}};
+            verify(root, children, indefinite, 3);
+
+            // A nested block resolves percentages against its own content box.
+            TaffyTree tree;
+            tree.Init();
+            children[0].inset.top = p10;
+            children[1].inset.bottom = p10;
+            TaffyNodeId nestedChildren[] = {tree.NewLeaf(children[0]),
+                                            tree.NewLeaf(children[1])};
+            taffy::Style nested = root;
+            nested.position = taffy::Position::Relative;
+            nested.size = SizeDim::FromLengths(200.0f, 100.0f);
+            nested.margin.left = LengthPercentageAuto::Length(30.0f);
+            TaffyNodeId nestedId =
+                tree.NewWithChildren(nested, nestedChildren, 2);
+            LengthPercentage outerPad = LengthPercentage::Length(10.0f);
+            root.padding = {outerPad, outerPad, outerPad, outerPad};
+            root.border = {};
+            TaffyNodeId rootId = tree.NewWithChildren(root, &nestedId, 1);
+            tree.ComputeLayout(rootId, SizeAvail::MaxContent());
+            AssertBox(tree.GetLayout(rootId), 0, 0, content ? 420.0f : 400.0f,
+                      content ? 170.0f : 120.0f);
+            AssertBox(tree.GetLayout(nestedId),
+                      rtl ? (content ? 160.0f : 190.0f) : 40.0f, 10,
+                      content ? 250.0f : 200.0f, content ? 150.0f : 100.0f);
+            AssertBox(tree.GetLayout(nestedChildren[0]),
+                      content ? 45.0f : 40.0f, content ? 35.0f : 30.0f, 50, 20);
+            AssertBox(tree.GetLayout(nestedChildren[1]),
+                      content ? 155.0f : 110.0f, content ? 15.0f : 20.0f, 50,
+                      20);
+            tree.Free();
+        }
+    }
+}
+
 void TestTaffy() {
     // The grid tests build styles whose track lists live in an arena of
     // their own; a Style holds slices, not owned vectors. That includes
@@ -10240,6 +10384,7 @@ void TestTaffy() {
     // SliceNew calls Arena::Alloc as a member, so a null arena is undefined
     // and clang deletes AllocBytes' null check.
     gGridArena = gpui::ArenaNew();
+    TestBlockFloatRelativeInset();
     TestScrollColumnDoesNotShrink();
     TestMaybeMathOptOpt();
     TestMaybeMathOptFloat();

@@ -880,6 +880,15 @@ Optf ResolveStretchHeight(Dimension heightStyle, Optf containerInnerHeight,
     return Some(height);
 }
 
+PointF ResolveRelativeOffset(const BlockItem& item, SizeFOpt parentSize,
+                             Direction direction, CalcResolver calc) {
+    if (item.position != Position::Relative) {
+        return {};
+    }
+    return RelativePositionOffset(item.inset.MaybeResolveZip(parentSize, calc),
+                                  direction);
+}
+
 // ─── determine_content_based_container_width ─────────────────────────────
 
 float DetermineContentBasedContainerWidth(TaffyTree* tree,
@@ -1060,6 +1069,13 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
             // border-box location for the output Layout.
             location.y += itemNonAutoMargin.top;
             location.x += itemNonAutoMargin.left;
+
+            // Offset the displayed float after placement so it occupies the
+            // same space in the float context as its unshifted box.
+            PointF insetOffset =
+                ResolveRelativeOffset(item, parentSize, direction, calc);
+            location.x += insetOffset.x;
+            location.y += insetOffset.y;
 
             // Deferred to the post-loop pass in ComputeInner, the same way
             // in-flow items are, so align-content can shift location.y
@@ -1270,12 +1286,8 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
                                 UnwrapOr(itemMargin.top, 0.0f),
                                 UnwrapOr(itemMargin.bottom, 0.0f)};
 
-        PointF insetOffset = {0.0f, 0.0f};
-        if (item.position == Position::Relative) {
-            RectFOpt inset = item.inset.MaybeResolveZip(
-                {Some(containerInnerWidth), percentageResolutionHeight}, calc);
-            insetOffset = RelativePositionOffset(inset, direction);
-        }
+        PointF insetOffset =
+            ResolveRelativeOffset(item, parentSize, direction, calc);
 
         if (item.isInSameBfc && (!isCollapsingWithFirstMarginSet ||
                                  !ownMarginsCollapseWithChildren.start)) {
