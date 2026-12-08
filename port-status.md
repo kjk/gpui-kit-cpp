@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `93dccb98300b75520dc52293d0b91b1eaa3fbabe` (2026-12-05,
-menu: Add ContextMenu::occlude so the closing click can skip the UI below (#4266)).
-Context menus can occlude the surface beneath them while open, consuming the outside click that dismisses them. Context menus still pass that click through by default.
+Processed through `fc11af318ff8d6fca54345ce5d7b642c2cdb7a5c` (2026-12-05,
+text: Stop handing a TextView's shaped text across frames under gpui-pre (#4370)).
+Ported the rich-text layout regression for ordinary and virtual rows with width and DPI changes. C++ already keys its shaped runs by measurement width and resets both text and row layout caches on DPI changes.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

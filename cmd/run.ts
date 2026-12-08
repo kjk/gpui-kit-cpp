@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "93dccb98300b75520dc52293d0b91b1eaa3fbabe",
+  sha: "fc11af318ff8d6fca54345ce5d7b642c2cdb7a5c",
   date: "2026-12-05",
-  subject: "menu: Add ContextMenu::occlude so the closing click can skip the UI below (#4266)",
+  subject: "text: Stop handing a TextView's shaped text across frames under gpui-pre (#4370)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

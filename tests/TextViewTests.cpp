@@ -7858,6 +7858,104 @@ struct VirtualTextSelectionView {
     }
 };
 
+struct TextViewWrapWidthHost {
+    Entity<TextViewState> date;
+    Entity<TextViewState> notes;
+    float width = 640;
+    bool virtualized = false;
+    float rowSize = 110;
+    float measuredWidth = -1;
+    uint8_t needsMeasure = 1;
+
+    static El* Row(void* data, Ctx* cx, int) {
+        auto* self = (TextViewWrapWidthHost*)data;
+        auto item = [&](float width, Entity<TextViewState> state) {
+            return Div(cx->a)
+                ->W(width)
+                ->Shrink0()
+                ->FlexRow()
+                ->Child(TextEl(cx->a, StrL("Label"))->W(80)->Shrink0())
+                ->Child(Div(cx->a)->Flex1()->MinW(0)->Child(
+                    TextView::New(cx, state)->Selectable()->IntoEl()));
+        };
+        return Div(cx->a)
+            ->W(kFill)
+            ->FlexRow()
+            ->Child(item(self->width / 3.f, self->date))
+            ->Child(item(self->width * (2.f / 3.f), self->notes));
+    }
+
+    static El* Render(TextViewWrapWidthHost* self, Ctx* cx) {
+        El* root = Div(cx->a)->W(self->width)->H(200);
+        if (!self->virtualized)
+            return root->Child(Div(cx->a)->H(110)->Child(Row(self, cx, 0)));
+        VirtualListOpts options;
+        options.count = 1;
+        options.rowH = 110;
+        options.viewH = 110;
+        options.sizes = &self->rowSize;
+        options.needsMeasure = &self->needsMeasure;
+        options.measureAllWidth = &self->measuredWidth;
+        options.user = self;
+        options.row = &Row;
+        return root
+            ->Child(gpui::VirtualList::New(cx, StrL("width-probe"), options));
+    }
+};
+
+// text/inline.rs uniform_list_tests. Measure the virtual row before laying
+// it out to paint, then inspect the geometry the two painted text runs use.
+static void TextViewsWrapAtTheirOwnWidths() {
+    for (bool virtualized : {false, true}) {
+        App* app = TestAppNew();
+        auto entity = EntityNew<TextViewWrapWidthHost>(app);
+        auto* host = entity.Get(app);
+        host->date = TextViewState::Markdown(app, StrL("12/04/2026"));
+        host->notes = TextViewState::Markdown(app, StrL("Hello World"));
+        host->virtualized = virtualized;
+        Window* win = TestWindowOpen(app, entity, 850, 220);
+        for (float width : {640.f, 640.f, 640.f, 800.f, 800.f, 520.f, 640.f}) {
+            host->width = width;
+            win->paint.dpi = width == 520.f ? 144.f : 96.f;
+            TestDraw(win);
+            int painted = 0;
+            for (const TextHit& hit : win->paint.texts) {
+                if (hit.owner != host->date.id && hit.owner != host->notes.id)
+                    continue;
+                painted++;
+                Point start = TextHitCaretPoint(&win->paint, hit, 0, false);
+                Point end =
+                    TextHitCaretPoint(&win->paint, hit, len(hit.text), true);
+                Size natural;
+                TextLayout* layout =
+                    TextLayoutNew(&win->paint, hit.text, hit.font, 0, false,
+                                  hit.weight, hit.lineH, &natural, hit.align);
+                utassert(layout);
+                if (layout && natural.w <= hit.bounds.w + .01f)
+                    utassertnear(end.y, start.y);
+                TextLayoutRelease(layout);
+
+                float wrapWidth = hit.maxW > 0 ? hit.maxW : hit.bounds.w;
+                layout = TextLayoutNew(&win->paint, hit.text, hit.font,
+                                       wrapWidth, hit.wrap, hit.weight,
+                                       hit.lineH, nullptr, hit.align);
+                float x = 0, y = 0, h = 0;
+                bool measured = layout && TextLayoutPointAt(
+                                              layout, hit.text, hit.wrap,
+                                              len(hit.text), &x, &y, &h, true);
+                utassert(measured);
+                if (measured) {
+                    utassertnear(end.x - hit.bounds.x, x);
+                    utassertnear(end.y - hit.bounds.y, y + h * .5f);
+                }
+                TextLayoutRelease(layout);
+            }
+            utassert(painted == 2);
+        }
+        TestAppFree(app);
+    }
+}
+
 struct VirtualTextBlockView {
     Entity<TextViewState> document;
     int tailBuilds = 0;
@@ -10951,6 +11049,7 @@ static void TestTextStateWindow() {
     SourceSelectionSurvivesAnUnrenderedVirtualRow();
     ScrollableTextMeasuresAllBlocksAndBuildsOnlyTheViewport();
     VirtualTextRevealsALineWithoutRebuildingOtherBlocks();
+    TextViewsWrapAtTheirOwnWidths();
     ShapedTextCopiesAcrossMarkdownStyleBoundaries();
     WrappedLinksUseSharedTextGeometry();
     InlineObjectsShareRowsWithShapedProse();
