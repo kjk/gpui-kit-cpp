@@ -142,6 +142,10 @@ struct TableDelegate {
     // Fill the whole header cell, including padding and sort/resize areas.
     // False, or a null hook, leaves the header row's background in place.
     bool (*thBg)(Ctx* cx, void* data, int col, Background* out) = nullptr;
+    // Ordered column keys for TableState::MultiSort, highest priority first.
+    // An empty order requests the delegate's default row order.
+    void (*performMultiSort)(Ctx* cx, void* data, const TableSortKey* columns,
+                             int count) = nullptr;
 };
 
 // The themed data table. The rows are the caller's — a delegate renders a

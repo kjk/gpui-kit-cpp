@@ -24,6 +24,13 @@ enum class ColumnSort : uint8_t {
     Descending
 };
 
+// One delegate-owned ordering instruction. Keys are borrowed for the
+// duration of the performMultiSort callback, highest priority first.
+struct TableSortKey {
+    Str key = {};
+    ColumnSort sort = ColumnSort::Default;
+};
+
 // What a keystroke asks a table to do. data_table.rs binds escape, the four
 // arrows, home, end, pageup and pagedown in the table's key context.
 enum class TableAction : uint8_t {
@@ -151,6 +158,14 @@ struct TableState {
     // only one column is ever sorted.
     int sortCol = -1;
     ColumnSort sort = ColumnSort::Default;
+    // An enabled multi-sort can have no active keys. The current definitions
+    // are indexed by logical column; active keys survive display reorders.
+    bool multiSort = false;
+    bool multiSortSeeded = false;
+    Vec<Str> sortableKeys;
+    Vec<TableSortKey> sortColumns;
+    // Enables Shift+click and Shift+Enter to extend sort priority.
+    TableState* MultiSort(bool enabled);
     // How far PageUp and PageDown move.
     int pageRows = 10;
     // col_resizable: whether a column edge can be dragged at all. Whether a
@@ -261,6 +276,9 @@ struct TableState {
     FocusHandle focus = {};
 
     ~TableState() {
+        StrVecFree(&sortableKeys);
+        for (auto& entry : sortColumns) StrFree(entry.key);
+        VecReset(sortColumns);
         VecReset(colWidth);
         VecReset(colOrigins);
         VecReset(colMinWidths);
@@ -276,6 +294,8 @@ struct TableState {
     void* delegateData = nullptr;
     void (*delegateSort)(Ctx* cx, void* data, int col,
                          ColumnSort sort) = nullptr;
+    void (*delegateMultiSort)(Ctx* cx, void* data, const TableSortKey* columns,
+                              int count) = nullptr;
     void (*delegateMoveColumn)(Ctx* cx, void* data, int from, int to) = nullptr;
     void (*delegateLoadMore)(Ctx* cx, void* data) = nullptr;
     // TableDelegate::fit_column. Null is the trait's default, which
@@ -306,6 +326,8 @@ struct TableState {
                             int64_t col);
     static void OnSortClick(TableState* self, Ctx* cx, const ClickEvent* ev,
                             int64_t col);
+    static void OnSortKeyDown(TableState* self, Ctx* cx, const KeyEvent* ev,
+                              int64_t col);
     // Which column the drag moves is the payload's, the way Rust reads it out
     // of the ResizeColumn it matched on.
     static void OnResizeDrag(TableState* self, Ctx* cx,
@@ -445,7 +467,10 @@ ColumnSort TableNextSort(ColumnSort s);
 // The sort a column is showing, given which column carries it.
 ColumnSort TableSortOf(const TableState* s, int col);
 
+// The multi-sort priority of the column, starting at 1, or zero when absent.
+int TableSortPriority(const TableState* s, int col);
 void TablePerformSort(TableState* s, Ctx* cx, int col);
+void TablePerformSort(TableState* s, Ctx* cx, int col, bool extend);
 
 // TableSelection: the current selection as one value, mirroring the
 // SelectRow / SelectCol / SelectCell events. `row` and `col` are what the

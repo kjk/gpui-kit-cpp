@@ -577,11 +577,13 @@ static Str TableColumnLabel(const TableColumn& column) {
     return column.name.s ? column.name : column.title;
 }
 
-// t!("Table.SortBy", column = name). The catalogue keeps rust_i18n's
-// %{column} placeholder; the column's own name fills it.
-static TempStr SortByLabelTemp(Str column) {
+static TempStr SortByLabelTemp(Str column, int priority) {
+    if (priority > 0) {
+        TrArg args[] = {{"column", column}, {"priority", fmt("%d", priority)}};
+        return TrFmtTemp("Table.SortPriority", args, dimofi(args));
+    }
     TrArg args[] = {{"column", column}};
-    return TrFmtTemp("Table.SortBy", args, 1);
+    return TrFmtTemp("Table.SortBy", args, dimofi(args));
 }
 
 static El* TableColumnPadding(El* element, const TableColumn& column) {
@@ -640,31 +642,48 @@ DataTable* DataTable::GroupHeader(const TableGroupCell* cells, int n) {
     return this;
 }
 
-// render_sort_icon: which way the column is sorted, and half-lit when it is
-// not sorted at all. Rust has SortAscending / SortDescending glyphs; the two
-// chevrons stand in for them here.
-static El* SortIcon(Ctx* cx, const Theme& th, ColumnSort sort) {
+// render_sort_icon: the current direction and, in multi-sort mode, its
+// priority. Keep the existing chevrons for single-column controls.
+static El* SortIcon(Ctx* cx, const Theme& th, ColumnSort sort, bool multiSort,
+                    int priority) {
     Arena* a = cx->a;
     IconName name = IconName::ChevronsUpDown;
     bool on = true;
     switch (sort) {
         case ColumnSort::Ascending:
-            name = IconName::ChevronUp;
+            name = multiSort ? IconName::SortAscending : IconName::ChevronUp;
             break;
         case ColumnSort::Descending:
-            name = IconName::ChevronDown;
+            name = multiSort ? IconName::SortDescending : IconName::ChevronDown;
             break;
         default:
             on = false;
             break;
     }
-    return Div(a)
-        ->Pad(2)
-        ->Radius(th.radius * 0.5f)
-        ->HoverBg(th.tokens.secondary)
-        ->Child(
-            IconEl(a, name, Rems(cx, 0.75f))
-                ->Fg(on ? th.secondaryFg : RgbaOpacity(th.secondaryFg, 0.5f)));
+    El* control = Div(a)->Pad(2)->Radius(th.radius * 0.5f);
+    El* icon = IconEl(a, name, Rems(cx, 0.75f));
+    if (multiSort) {
+        control->Opacity(on ? 1.f : 0.5f)
+            ->Hover(StateStyle().Bg(th.tokens.secondary).Opacity(1.f))
+            ->Active(StateStyle().Bg(th.tokens.secondaryActive).Opacity(1.f));
+        if (WindowLastInputWasKeyboard(cx->win)) {
+            control->Focus(
+                StateStyle().Bg(th.tokens.secondaryActive).Opacity(1.f));
+        }
+        icon->Fg(th.secondaryFg);
+    } else {
+        control->HoverBg(th.tokens.secondary);
+        icon->Fg(on ? th.secondaryFg : RgbaOpacity(th.secondaryFg, 0.5f));
+    }
+    control->Child(icon);
+    if (priority > 0) {
+        control->FlexRow()
+            ->ItemsCenter()
+            ->Child(TextEl(a, StrDup(a, fmt("%d", priority)))
+                        ->Font(Rems(cx, 0.75f))
+                        ->LineHeight(1.f));
+    }
+    return control;
 }
 
 float DataTable::ColWidth(const TableState* s, int col) const {
@@ -1078,6 +1097,58 @@ static El* RowHeaderCell(Ctx* cx, Entity<TableState> state, int row,
     return e;
 }
 
+// Column definitions can be frame-local. Retain the sortable keys used by
+// event dispatch, and reconcile active keys when the definitions change.
+static void TableSyncMultiSort(TableState* s, const TableColumn* columns) {
+    if (!s->multiSort) return;
+    int count = s->colCount;
+    int previous = len(s->sortableKeys);
+    for (int c = count; c < previous; c++) StrFree(s->sortableKeys[c]);
+    if (previous != count && !VecResize(s->sortableKeys, count)) return;
+
+    bool changed = previous != count;
+    for (int c = 0; c < count; c++) {
+        const auto& column = columns[c];
+        Str key;
+        if (column.sortable) key = column.key.s ? column.key : StrL("");
+        Str& stored = s->sortableKeys[c];
+        if ((key.s != nullptr) == (stored.s != nullptr) && StrEq(key, stored)) {
+            continue;
+        }
+        StrFree(stored);
+        stored = key.s ? StrDup(key) : Str{};
+        changed = true;
+    }
+
+    if (!s->multiSortSeeded) {
+        s->multiSortSeeded = true;
+        for (int d = 0; d < count; d++) {
+            int c = TableColAt(s, d);
+            Str key = s->sortableKeys[c];
+            if (key.s && columns[c].hasSort &&
+                columns[c].sort != ColumnSort::Default) {
+                TableSortKey entry = {StrDup(key), columns[c].sort};
+                if (!VecAppend(s->sortColumns, entry)) StrFree(entry.key);
+            }
+        }
+    } else if (changed) {
+        for (int i = len(s->sortColumns) - 1; i >= 0; i--) {
+            Str key = s->sortColumns[i].key;
+            bool retained = false;
+            for (const Str& candidate : s->sortableKeys) {
+                if (candidate.s && StrEq(key, candidate)) {
+                    retained = true;
+                    break;
+                }
+            }
+            if (!retained) {
+                StrFree(key);
+                VecRemoveAtN(s->sortColumns, i, 1);
+            }
+        }
+    }
+}
+
 El* DataTable::BuildEl() {
     const Theme& th = ThemeNow(cx->app);
     if (hasDelegate) {
@@ -1124,6 +1195,7 @@ El* DataTable::BuildEl() {
         if (hasDelegate) {
             s->delegateData = data;
             s->delegateSort = delegate.performSort;
+            s->delegateMultiSort = delegate.performMultiSort;
             s->delegateMoveColumn = delegate.moveColumn;
             s->delegateLoadMore = delegate.loadMore;
             s->delegateFitColumn = delegate.fitColumn;
@@ -1135,11 +1207,13 @@ El* DataTable::BuildEl() {
         } else {
             s->delegateData = data;
             s->delegateSort = nullptr;
+            s->delegateMultiSort = nullptr;
             s->delegateMoveColumn = nullptr;
             s->delegateLoadMore = nullptr;
             s->delegateFitColumn = fitColumn;
         }
         TableSeedColOrder(s, nColumns);
+        TableSyncMultiSort(s, columns);
         for (int c = 0; c < nColumns; c++) {
             TableSeedColWidth(s, c, columns[c].width);
             TableSetColConstraints(s, c, columns[c].minWidth,
@@ -1491,12 +1565,18 @@ El* DataTable::BuildEl() {
             // The sort icon is its own hit box. The click still bubbles to
             // the head, so it sorts and selects the column. Role and label
             // are what a screen reader and a UI test use to find it.
-            El* icon = SortIcon(cx, th, TableSortOf(s, c));
+            int priority = TableSortPriority(s, c);
+            El* icon =
+                SortIcon(cx, th, TableSortOf(s, c), s->multiSort, priority);
             icon->Role(AccessibilityRole::Button)
-                ->AriaLabel(SortByLabelTemp(colLabel));
-            BindPathClick(icon,
-                          ElementIdNamed(a, StrL("icon-sort"), (uint64_t)c),
-                          ListenerArg(sortClick, c));
+                ->AriaLabel(SortByLabelTemp(colLabel, priority));
+            Str sortId = ElementIdNamed(a, StrL("icon-sort"), (uint64_t)c);
+            BindPathClick(icon, sortId, ListenerArg(sortClick, c));
+            if (s->multiSort) {
+                icon->PathId(sortId)
+                    ->FocusOnPress()
+                    ->OnKeyDown(ListenTo(state, &TableState::OnSortKeyDown, c));
+            }
             content->Child(icon);
         }
         th_->Child(content);

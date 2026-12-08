@@ -74,7 +74,35 @@ ColumnSort TableNextSort(ColumnSort s) {
     }
 }
 
+TableState* TableState::MultiSort(bool enabled) {
+    if (multiSort != enabled) {
+        multiSort = enabled;
+        multiSortSeeded = false;
+        StrVecFree(&sortableKeys);
+        for (auto& entry : sortColumns) StrFree(entry.key);
+        VecClear(sortColumns);
+    }
+    return this;
+}
+
+int TableSortPriority(const TableState* s, int col) {
+    if (!s->multiSort || col < 0 || col >= len(s->sortableKeys) ||
+        !s->sortableKeys[col].s) {
+        return 0;
+    }
+    Str key = s->sortableKeys[col];
+    for (int i = 0; i < len(s->sortColumns); i++) {
+        if (StrEq(key, s->sortColumns[i].key)) return i + 1;
+    }
+    return 0;
+}
+
 ColumnSort TableSortOf(const TableState* s, int col) {
+    if (s->multiSort) {
+        int priority = TableSortPriority(s, col);
+        return priority > 0 ? s->sortColumns[priority - 1].sort
+                            : ColumnSort::Default;
+    }
     return s->sortCol == col ? s->sort : ColumnSort::Default;
 }
 
@@ -269,10 +297,39 @@ bool TableFitCol(TableState* s, Ctx* cx, int col) {
 }
 
 void TablePerformSort(TableState* s, Ctx* cx, int col) {
+    TablePerformSort(s, cx, col, false);
+}
+
+void TablePerformSort(TableState* s, Ctx* cx, int col, bool extend) {
     if (!s->sortable || col < 0 || col >= s->colCount) {
         return;
     }
     ColumnSort next = TableNextSort(TableSortOf(s, col));
+    if (s->multiSort) {
+        if (col >= len(s->sortableKeys) || !s->sortableKeys[col].s) return;
+        int previous = extend ? TableSortPriority(s, col) - 1 : -1;
+        if (!extend) {
+            for (auto& entry : s->sortColumns) StrFree(entry.key);
+            VecClear(s->sortColumns);
+        }
+        if (previous >= 0) {
+            if (next == ColumnSort::Default) {
+                StrFree(s->sortColumns[previous].key);
+                VecRemoveAtN(s->sortColumns, previous, 1);
+            } else {
+                s->sortColumns[previous].sort = next;
+            }
+        } else if (next != ColumnSort::Default) {
+            TableSortKey entry = {StrDup(s->sortableKeys[col]), next};
+            if (!VecAppend(s->sortColumns, entry)) StrFree(entry.key);
+        }
+        if (s->delegateMultiSort) {
+            s->delegateMultiSort(cx, s->delegateData, s->sortColumns.els,
+                                 len(s->sortColumns));
+        }
+        Notify(cx);
+        return;
+    }
     // Sorting a column resets every other one, which is what Rust's loop over
     // the column groups does.
     s->sortCol = col;
@@ -712,9 +769,17 @@ void TableState::OnHeadClick(TableState* self, Ctx* cx, const ClickEvent*,
     TableSelectCol(self, cx, (int)col, true);
 }
 
-void TableState::OnSortClick(TableState* self, Ctx* cx, const ClickEvent*,
+void TableState::OnSortClick(TableState* self, Ctx* cx, const ClickEvent* ev,
                              int64_t col) {
-    TablePerformSort(self, cx, (int)col);
+    TablePerformSort(self, cx, (int)col, ev && ev->modifiers.shift);
+}
+
+void TableState::OnSortKeyDown(TableState* self, Ctx* cx, const KeyEvent* ev,
+                               int64_t col) {
+    if (self->multiSort && ev->vk == KeyReturn && ev->shift && !ev->held) {
+        TablePerformSort(self, cx, (int)col, true);
+        const_cast<KeyEvent*>(ev)->propagate = false;
+    }
 }
 
 void TableSeedColOrder(TableState* s, int colCount) {

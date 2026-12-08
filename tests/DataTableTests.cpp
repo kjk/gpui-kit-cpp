@@ -1305,6 +1305,161 @@ static void ThBgPaintsTheFullHeaderCell() {
     TestAppFree(app);
 }
 
+struct MultiSortTableView {
+    Entity<TableState> table;
+    El* root = nullptr;
+    Str keys[3] = {StrL("region"), StrL("price"), StrL("name")};
+    TableSortKey order[3];
+    int count = 0;
+    int sorts = 0;
+    bool initialSorts = false;
+
+    ~MultiSortTableView() {
+        for (auto& entry : order) StrFree(entry.key);
+    }
+
+    static int Columns(Ctx*, void*) { return 3; }
+    static int Rows(Ctx*, void*) { return 1; }
+
+    static component::TableColumn Column(Ctx* cx, void* data, int col) {
+        auto* self = (MultiSortTableView*)data;
+        Str key = self->keys[col];
+        auto column = component::TableColumn::New(StrDup(cx->a, key), key)
+                          .Width(115)
+                          .Sortable();
+        if (self->initialSorts && col == 0) return column.Ascending();
+        if (self->initialSorts && col == 2) return column.Descending();
+        return column;
+    }
+
+    static void Sort(Ctx*, void* data, const TableSortKey* columns, int count) {
+        auto* self = (MultiSortTableView*)data;
+        self->sorts++;
+        self->count = count;
+        for (auto& entry : self->order) {
+            StrFree(entry.key);
+            entry = {};
+        }
+        for (int i = 0; i < std::min(count, 3); i++) {
+            self->order[i] = {StrDup(columns[i].key), columns[i].sort};
+        }
+    }
+
+    static El* Cell(Ctx* cx, void*, int, int) { return Div(cx->a); }
+
+    static El* Render(MultiSortTableView* self, Ctx* cx) {
+        component::TableDelegate delegate;
+        delegate.data = self;
+        delegate.columnsCount = Columns;
+        delegate.rowsCount = Rows;
+        delegate.column = Column;
+        delegate.performMultiSort = Sort;
+        delegate.renderTd = Cell;
+        self->root = Div(cx->a)->W(380)->H(180)->Child(
+            component::DataTable::New(cx, StrL("sort-order"), self->table)
+                ->Delegate(delegate)
+                ->IntoEl());
+        return self->root;
+    }
+};
+
+// table/state.rs shift_sort_keeps_priority_after_columns_move.
+static void ShiftSortKeepsPriorityAfterColumnsMove() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<MultiSortTableView>(app);
+    auto* self = view.Get(app);
+    self->table = EntityNewState<TableState>(app);
+    auto* table = self->table.Get(app)->MultiSort(true);
+    Window* win = TestWindowOpen(app, view, 380, 180, 1);
+
+    auto button = [&](int col) {
+        return FindNamed(self->root, fmt("icon-sort-%d", col).s);
+    };
+    auto clickSort = [&](int col, Modifiers modifiers) {
+        El* icon = button(col);
+        utassert(icon && icon->w > 0 && icon->h > 0);
+        if (icon) {
+            Bounds bounds = icon->Bounds();
+            TestSimulateClick(win, {bounds.CenterX(), bounds.CenterY()},
+                              modifiers);
+        }
+    };
+    auto expect = [&](int index, Str key, ColumnSort sort) {
+        utassert(index < self->count && StrEq(self->order[index].key, key));
+        utassert(index < self->count && self->order[index].sort == sort);
+    };
+
+    Modifiers shift;
+    shift.shift = true;
+    clickSort(0, {});
+    clickSort(1, shift);
+    utassert(self->count == 2);
+    expect(0, StrL("region"), ColumnSort::Descending);
+    expect(1, StrL("price"), ColumnSort::Descending);
+    El* price = button(1);
+    utassert(price && price->first != price->last &&
+             StrEq(price->last->text, StrL("2")));
+    utassert(price && StrEq(price->accessibility.label,
+                            StrL("Sort by price, priority 2")));
+
+    // C++ keeps a display permutation over the delegate's logical columns.
+    // The price control moves to the first display slot but retains its ID.
+    utassert(TableMoveColumn(table, 1, 0));
+    utassert(TableColAt(table, 0) == 1);
+    TestDraw(win);
+    clickSort(1, shift);
+    utassert(self->count == 2);
+    expect(0, StrL("region"), ColumnSort::Descending);
+    expect(1, StrL("price"), ColumnSort::Ascending);
+    price = button(1);
+    utassert(price && win->focusId == price->style.focusId);
+
+    TestSimulateKeystrokes(win, "shift-enter");
+    utassert(self->count == 1);
+    expect(0, StrL("region"), ColumnSort::Descending);
+    clickSort(2, {});
+    utassert(self->count == 1);
+    expect(0, StrL("name"), ColumnSort::Descending);
+    TestSimulateKeystrokes(win, "enter");
+    WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+    TestRunUntilParked(app);
+    expect(0, StrL("name"), ColumnSort::Ascending);
+    clickSort(2, {});
+    utassert(self->sorts == 7 && self->count == 0);
+    TestAppFree(app);
+}
+
+static void MultiSortSeedsAndReconcilesColumnKeys() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<MultiSortTableView>(app);
+    auto* self = view.Get(app);
+    self->initialSorts = true;
+    self->table = EntityNewState<TableState>(app);
+    auto* table = self->table.Get(app)->MultiSort(true);
+    Window* win = TestWindowOpen(app, view, 380, 180, 1);
+    utassert(TableSortPriority(table, 0) == 1);
+    utassert(TableSortOf(table, 0) == ColumnSort::Ascending);
+    utassert(TableSortPriority(table, 2) == 2);
+    utassert(TableSortOf(table, 2) == ColumnSort::Descending);
+
+    self->keys[1] = self->keys[2];
+    self->keys[2] = StrL("location");
+    TableRefreshCols(table);
+    TestDraw(win);
+    utassert(TableSortPriority(table, 1) == 2);
+    utassert(TableSortOf(table, 1) == ColumnSort::Descending);
+    utassert(TableSortPriority(table, 2) == 0);
+
+    self->keys[0] = StrL("country");
+    TestDraw(win);
+    utassert(TableSortPriority(table, 0) == 0);
+    utassert(TableSortPriority(table, 1) == 1);
+    utassert(self->sorts == 0);
+    TestAppFree(app);
+}
+
 struct SortableRecords {
     Entity<TableState> table;
     int nsorts = 0;
@@ -2876,6 +3031,8 @@ void TestDataTable() {
     ShortStripedTableSettlesWithFillerRows();
     FixedColsBorderFollowsTheFixedColumns();
     SortIconIsALabelledButtonThatCyclesTheSort();
+    ShiftSortKeepsPriorityAfterColumnsMove();
+    MultiSortSeedsAndReconcilesColumnKeys();
     SourceColumnBuildersKeepEveryField();
     EachColumnHasItsOwnResizeBounds();
     TheSourceDelegateDrivesTheTable();

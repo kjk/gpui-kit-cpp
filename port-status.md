@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b5be1c9ff046c61b02c848c5466476f189a24d42` (2026-12-04,
-input: Expose line_number_width (#4243)).
-InputLineNumberWidth exposes the retained gutter reservation for overlays. It includes the text gap and any enabled folding or decoration lanes, and returns zero before layout.
+Processed through `9629e783b6db3986f01513b1d5f1f46d55912a86` (2026-12-04,
+table: Support opt-in multi-column sorting (#4249)).
+Added opt-in Data Table multi-column sorting with Shift-click and Shift-Enter, ordered priorities, stable column keys, a delegate callback, and localized priority tooltips.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

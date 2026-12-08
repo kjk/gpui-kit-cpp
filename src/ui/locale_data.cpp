@@ -655,6 +655,17 @@ static const char* const kV_Table_SortBy[] = {"Sort by %{column}",
                                               nullptr,
                                               nullptr};
 
+static const char* const kV_Table_SortPriority[] = {
+    "Sort by %{column}, priority %{priority}",
+    nullptr,
+    nullptr,
+    nullptr,
+    "按 %{column} 排序，优先级 %{priority}",
+    "按 %{column} 排序，優先級 %{priority}",
+    nullptr,
+    nullptr,
+    nullptr};
+
 extern const LocaleRow kLocaleRows[] = {
     {"Attachment.Remove", kV_Attachment_Remove},
     {"Attachment.Retry", kV_Attachment_Retry},
@@ -780,8 +791,9 @@ extern const LocaleRow kLocaleRows[] = {
     {"Speech.Stop", kV_Speech_Stop},
     {"Speech.Unavailable", kV_Speech_Unavailable},
     {"Table.SortBy", kV_Table_SortBy},
+    {"Table.SortPriority", kV_Table_SortPriority},
 };
-extern const int kLocaleRowCount = 124;
+extern const int kLocaleRowCount = 125;
 
 } // namespace component
 } // namespace gpui
