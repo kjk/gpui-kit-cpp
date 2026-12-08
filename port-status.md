@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d99c5b28e3c6b29db2df6e8972293f0bf1f6e3fe` (2026-12-04,
-tooltip: Add an option to turn off the move transition (#4330)).
-Tooltip defaults can disable move transitions. A changed tooltip position and size apply immediately while its entrance animation remains available.
+Processed through `0cd3867e6f44e39b164b1eeb802a1fc970689b75` (2026-12-04,
+chart: Round the BarChart value axis to nice tick values (#4272)).
+Bar charts round automatic value domains to readable steps and include zero on negative and mixed ranges. Explicit domains keep their caller-supplied values.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

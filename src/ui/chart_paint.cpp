@@ -17,6 +17,33 @@ namespace gpui {
 
 namespace component {
 
+// bar_chart.rs nice_extent: keep the tick count and widen the data range
+// until it fits an even, rounded step.
+static void NiceBarValueExtent(float* low, float* high, int tickCount) {
+    float span = *high - *low;
+    if (!(span > 0) || !isfinite(span)) return;
+    float steps = (float)(tickCount > 2 ? tickCount - 1 : 1);
+    float power = powf(10.f, floorf(log10f(span / steps)));
+    if (!(power > 0)) return;
+    for (float factor : {1.f, 2.f, 2.5f, 5.f, 10.f}) {
+        float step = factor * power;
+        float lo = floorf(*low / step) * step;
+        float hi = ceilf(*high / step) * step;
+        float used = (hi - lo) / step;
+        if (used <= steps + 1e-3f) {
+            float spare = (steps - roundf(used)) * step;
+            if (lo < 0 && hi <= 0) {
+                lo -= spare;
+            } else {
+                hi += spare;
+            }
+            *low = lo;
+            *high = hi;
+            return;
+        }
+    }
+}
+
 // The value domain a chart's y axis is scaled to: what the caller named, or
 // the extent of the data — which is what a ScaleLinear over it comes to.
 void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
@@ -27,7 +54,8 @@ void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
     }
     float lo = 0;
     float hi = 0;
-    bool seen = false;
+    // Bars always include zero, even when every sample is negative.
+    bool seen = c.kind == ChartKind::Bar;
     for (int i = 0; i < c.n; i++) {
         const float* series[4] = {c.ys, c.opens, c.highs, c.lows};
         for (int k = 0; k < 4 + c.nMore; k++) {
@@ -50,9 +78,13 @@ void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
         *outMax = hi > 0 ? hi : 1;
         return;
     }
-    // A bar and a radar are read against a baseline, so their domain starts
-    // at zero unless the data goes below it. A candle is read against itself,
-    // so it keeps the extent of its own values with a little air either side.
+    if (c.kind == ChartKind::Bar) {
+        NiceBarValueExtent(&lo, &hi, c.valueTickCount);
+        *outMin = lo;
+        *outMax = hi;
+        return;
+    }
+    // A candle keeps the extent of its own values with air on both sides.
     // A line and an area take ChartPointValueScale instead.
     if (c.kind == ChartKind::Candlestick) {
         float pad = (hi - lo) * 0.1f;

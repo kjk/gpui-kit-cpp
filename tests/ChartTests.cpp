@@ -661,6 +661,35 @@ static Str DollarTick(Arena* a, double value, void*) {
     return StrDup(a, fmt("$%.0f", value));
 }
 
+// bar_chart.rs nice_extent_rounds_the_axis.
+static void NiceExtentRoundsTheAxis() {
+    const struct {
+        float values[2];
+        int ticks;
+        float lo;
+        float hi;
+    } cases[] = {{{0, 9834}, 3, 0, 10000},
+                 {{0, 9834}, 5, 0, 10000},
+                 {{0, 87}, 5, 0, 100},
+                 {{-30, 87}, 5, -50, 150},
+                 {{-87, -30}, 5, -100, 0}};
+    for (const auto& test : cases) {
+        ChartSeries chart = {};
+        chart.kind = ChartKind::Bar;
+        chart.ys = test.values;
+        chart.n = 2;
+        chart.valueTickCount = test.ticks;
+        float lo = 0;
+        float hi = 0;
+        ChartValueDomain(chart, &lo, &hi);
+        utassert(lo == test.lo && hi == test.hi);
+        chart.domainMin = test.values[0];
+        chart.domainMax = test.values[1];
+        ChartValueDomain(chart, &lo, &hi);
+        utassert(lo == test.values[0] && hi == test.values[1]);
+    }
+}
+
 // bar_chart.rs: value_tick_labels_walk_the_domain_from_the_far_end.
 static void ValueTickLabelsWalkTheDomainFromTheFarEnd() {
     App app = {};
@@ -1418,6 +1447,7 @@ void TestChart() {
     ALabelCountSpreadsLabelsFromTheFirstItemToTheLast();
     ATickReadsTheValueAtItsHeight();
     ValueTickLabelsWalkTheDomainFromTheFarEnd();
+    NiceExtentRoundsTheAxis();
     ABandCountKeepsEachBarInItsBand();
     AValueColorColorsOnlyTheRowAddedLast();
     APlainRowHasNoSwatchAndTakesAValueColor();

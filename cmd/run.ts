@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d99c5b28e3c6b29db2df6e8972293f0bf1f6e3fe",
+  sha: "0cd3867e6f44e39b164b1eeb802a1fc970689b75",
   date: "2026-12-04",
-  subject: "tooltip: Add an option to turn off the move transition (#4330)",
+  subject: "chart: Round the BarChart value axis to nice tick values (#4272)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
