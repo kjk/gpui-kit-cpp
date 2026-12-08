@@ -357,6 +357,13 @@ void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
     Notify(cx);
 }
 
+FocusHandle TreeState::FocusHandleOf(App* app) {
+    if (!focus.IsValid()) {
+        focus = FocusHandleNew(app);
+    }
+    return focus;
+}
+
 void TreeState::OnRowClick(TreeState* self, Ctx* cx, const ClickEvent* ev,
                            int64_t entryIx) {
     // A right click records rightClicked from the press and does not select.
@@ -420,6 +427,8 @@ static El* TreeRows(Ctx* cx, Entity<TreeState> state, TreeRowFn row, void* user,
         }
         El* wrap = TreeItemEl::New(cx, ElementIdInteger(a, (uint64_t)i),
                                    ListenerArg(click, i))
+                       // The enclosing tree takes focus on a row press.
+                       ->FocusOnPress(false)
                        ->FlexCol()
                        ->W(kFill);
         // The left button selects on a full click (the OnClick above), the
@@ -481,7 +490,7 @@ El* TreeList::New(Ctx* cx, Str id, Entity<TreeState> state, float h,
     El* box = Tree::New(cx)
                   // The tree's own name, so its rows are `("row", ix)` rather
                   // than spelling it out again in each of them.
-                  ->Id(id)
+                  ->PathClick(id)
                   ->FlexCol()
                   ->W(kFill)
                   // `size_full()` unless the caller fixed the height.
@@ -491,10 +500,10 @@ El* TreeList::New(Ctx* cx, Str id, Entity<TreeState> state, float h,
                   ->ScrollFromPath()
                   ->OnScroll(ListenTo(state, &TreeState::OnScroll));
     box->Child(list);
-    // The tree's own context and the four arrows in it. The rows are not
-    // focusable, so the box is: Rust tracks focus on the same element it
-    // declares the context on.
-    box->FocusId(HashClickId(id))->FocusRing(false)->FocusOnPress();
+    // Rust tracks focus on the same element that declares its key context.
+    box->TrackFocus(s->FocusHandleOf(cx->app))
+        ->FocusRing(false)
+        ->FocusOnPress();
     TreeBindKeys(cx, box, state);
     auto* rebuild = ArenaNew<TreeRowsRebuild>(a);
     if (rebuild) {

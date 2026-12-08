@@ -295,8 +295,8 @@ static void ATreeWithoutAHeightFillsItsBox() {
     EntityDropAll(&app);
 }
 
-// tree.rs entries_select_and_toggle_on_click_not_mouse_down and the three
-// tests beside it. The row is the click target; its content can be dragged.
+// tree.rs headless row interaction tests. The row is the click target; its
+// content can be dragged.
 struct TreeClickView {
     Entity<TreeState> state;
     bool draggable = false;
@@ -349,6 +349,21 @@ static TreeClickView* OpenClickTree(App* app, bool draggable, bool disabled,
     *winOut = TestWindowOpen(app, view, 320, 240);
     TestDraw(*winOut);
     return live;
+}
+
+static void TheFocusHandleTellsWhetherTheTreeHasFocus() {
+    App* app = TestAppNew();
+    Window* win = nullptr;
+    TreeClickView* view = OpenClickTree(app, false, false, &win);
+    TreeState* s = view->state.Get(app);
+    FocusHandle focus = s->FocusHandleOf(app);
+    utassert(focus.IsValid() && !FocusHandleIsFocused(win, focus));
+
+    TestSimulateClick(win, TreeRowCenter(view));
+    utassert(FocusHandleIsFocused(win, focus));
+    TestSimulateKeystrokes(win, "down");
+    utassert(s->selected == 1);
+    TestAppFree(app);
 }
 
 static void EntriesSelectAndToggleOnClickNotMouseDown() {
@@ -434,6 +449,7 @@ void TestTree() {
     TheStateOwnsTheStringsItIsGiven();
     SelectingHiddenItemExpandsItsAncestors();
     ATreeWithoutAHeightFillsItsBox();
+    TheFocusHandleTellsWhetherTheTreeHasFocus();
     EntriesSelectAndToggleOnClickNotMouseDown();
     DraggingAnEntryDoesNotSelectOrToggleIt();
     RightClickNeitherSelectsNorToggles();

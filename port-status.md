@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2ae3aee270d6aebfd07707f914a957e061fe9686` (2026-11-27,
-input: Wrap decorated text at the width its font weight and style draw (#4155)).
-Soft wrapping measures decoration weights and styles with the native shaper.
-Decoration changes rewrap affected rows and auto-growing textareas follow their new height.
+Processed through `fead71b842550042052aff7afee15917e4558612` (2026-11-27,
+tree: Implement Focusable for TreeState (#4149)).
+TreeState exposes its retained focus handle.
+The Tree story uses focus containment to color its frame.
 The current update target is
 `d78b054b4b92b62aef49f76be56718bea279d7a2`.
 

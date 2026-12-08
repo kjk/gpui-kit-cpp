@@ -167,6 +167,8 @@ El* TreeStory::Render(TreeStory* self, Ctx* cx) {
         }
     }
     TreeState* s = self->tree.Get(cx);
+    bool focused =
+        s && FocusHandleContainsFocused(cx->win, s->FocusHandleOf(cx->app));
     El* page = Div(a)->FlexCol()->Gap(12)->W(kFill);
 
     El* btnRow = Div(a)->FlexRow()->Gap(12);
@@ -181,12 +183,12 @@ El* TreeStory::Render(TreeStory* self, Ctx* cx) {
     StorySectionSubTitle(
         sec, StoryTxt(cx,
                       StrL("Press `enter` to rename. Right-click for context "
-                           "menu."),
+                           "menu. The frame shows the tree's keyboard focus."),
                       16, th.mutedFg));
     StorySectionBody(sec)->W(480);
     El* col = Div(a)->FlexCol()->W(kFill)->Gap(16);
     El* box = Div(a)->FlexCol()->W(kFill)->Pad(4)->Radius(th.radius)->Border(
-        1, th.border);
+        1, focused ? th.ring : th.border);
     // `.p_1().border_1().rounded(radius).h(px(540.))` is on the tree itself
     // in Rust, so the 540 takes the padding and the border with it.
     box->Child(component::Tree::New(cx, StrL("tree"), self->tree)

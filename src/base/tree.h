@@ -124,11 +124,14 @@ struct TreeState {
     // entries.len * rowH. The bounce clamps against this.
     float contentH = 0;
     PositiveScroll bounce = {};
+    FocusHandle focus = {};
     Listener onEvent;
     // cx.emit needs to know who is emitting, and Rust's Context<Self> does.
     // The element stamps this as it builds, so a state can send an event to
     // its subscribers without the caller carrying its handle around.
     Entity<TreeState> self = {};
+
+    FocusHandle FocusHandleOf(App* app);
 
     static void OnRowClick(TreeState* self, Ctx* cx, const ClickEvent* ev,
                            int64_t entryIx);
