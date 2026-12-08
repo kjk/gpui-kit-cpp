@@ -758,6 +758,10 @@ El* PopupMenu::IntoEl() {
         Rgba fg = muted ? th.mutedFg : th.foreground;
         El* left =
             Div(a)->FlexRowDir(cx->app)->Flex1()->Gap(gap)->ItemsCenter();
+        bool truncateLabel = it.kind == MenuItemKind::Item;
+        if (truncateLabel) {
+            left->MinW(0);
+        }
         if (leftGutter) {
             if (PopupMenuHasIcon(it)) {
                 El* ic = IconEl(a, it.icon, PopupMenuItemIconSize(it, icon))
@@ -777,9 +781,13 @@ El* PopupMenu::IntoEl() {
         if (it.element) {
             left->Child(it.element);
         } else {
-            // Wraps when the label is wider than max_w.
-            left->Child(
-                TextEl(a, it.label)->Font(14)->Fg(fg)->Wrap()->W(kFill));
+            El* label = TextEl(a, it.label)->Font(14)->Fg(fg);
+            if (truncateLabel) {
+                label->Flex1()->MinW(0)->ClipX()->Truncate();
+            } else {
+                label->Wrap()->W(kFill);
+            }
+            left->Child(label);
         }
         row->Child(left);
         // What the row shows on the right: the string a caller set, or —
@@ -811,14 +819,18 @@ El* PopupMenu::IntoEl() {
         if (kbdEl) {
             // PopupMenu clears Kbd's background and border while retaining
             // its compact padding and minimum width.
-            row->Child(Div(a)
-                           // px_1 / py_0p5 / min_w_5
-                           ->PadX(kbdPadX)
-                           ->PadY(Rems(cx, 0.125f))
-                           ->MinW(kbdMinW)
-                           ->ItemsCenter()
-                           ->JustifyCenter()
-                           ->Child(kbdEl));
+            El* shortcut = Div(a)
+                               // px_1 / py_0p5 / min_w_5
+                               ->PadX(kbdPadX)
+                               ->PadY(Rems(cx, 0.125f))
+                               ->MinW(kbdMinW)
+                               ->ItemsCenter()
+                               ->JustifyCenter()
+                               ->Child(kbdEl);
+            if (truncateLabel) {
+                shortcut->Shrink0();
+            }
+            row->Child(shortcut);
         }
         if (it.isLink && externalLinkIcon) {
             row->Child(IconEl(a, IconName::ExternalLink, Rems(cx, 0.75f))

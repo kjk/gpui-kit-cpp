@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `aa1720ba3e1f62047b43bd5dc252cc4a075c1051` (2026-11-30,
-input: notify view when unmark_text clears marked range (#4230)).
-Clearing the IME marked range now notifies the input rendering entity. Headless checks cover an unchanged preedit, redundant unmark, and changed composition with one Change event. Windows release passed 587,036 checks.
+Processed through `b54a683a81221769fc4279a478417a5171f523e7` (2026-11-30,
+menu: truncate overflowing PopupMenuItem labels with ellipsis (#4231)).
+PopupMenuItem keeps single-line labels within the row budget and uses the existing text ellipsis while retaining the icon, shortcut and full accessible name. Windows release passed 587,097 checks, release Story built and Menu story parity matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

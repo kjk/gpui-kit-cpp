@@ -1533,8 +1533,7 @@ static void SubmenusWithDifferentWidthsChooseTheSideThatFits() {
     utassert(sub.x + sub.w * 0.5f > item.Right());
 }
 
-// popup_menu.rs max_w: 31.25rem unless set; a label wider than that wraps
-// inside the menu instead of running past its border.
+// popup_menu.rs max_w: 31.25rem unless set by the caller.
 struct LongLabelMenu {
     Str label = {};
     float maxW = 0;
@@ -1572,17 +1571,70 @@ static Bounds OpenLongLabelMenu(Str label, float maxW) {
     return b;
 }
 
-static void ALongLabelWrapsAtTheMaxWidth() {
+static void ALongLabelTruncatesAtTheMaxWidth() {
     Str longLabel = StrL(
         "Footprint Footprint Footprint Footprint Footprint Footprint "
         "Footprint Footprint Footprint Footprint Footprint Footprint");
     Bounds one = OpenLongLabelMenu(StrL("Footprint"), 0);
     Bounds capped = OpenLongLabelMenu(longLabel, 0);
     utassert(capped.w <= 500.5f);
-    utassert(capped.h > one.h + 8);
+    utassert(capped.h < one.h + 1);
     Bounds wide = OpenLongLabelMenu(longLabel, 1000);
     utassert(wide.w > 500.5f);
     utassert(wide.h < one.h + 1);
+}
+
+static constexpr Str kLongMenuItemLabel =
+    StrL("A very long menu item label that should truncate with an ellipsis");
+static constexpr Str kLongMenuLinkLabel =
+    StrL("A very long external link label that should also truncate cleanly");
+
+struct BoundedLabelMenu {
+    El* popup = nullptr;
+
+    static El* Render(BoundedLabelMenu* self, Ctx* cx) {
+        self->popup =
+            PopupMenu::New(cx, StrL("long-menu"))
+                ->MaxW(160)
+                ->Menu(kLongMenuItemLabel)
+                ->Icon(IconName::Delete)
+                ->Kbd(StrL("ctrl-shift-k"))
+                ->Link(kLongMenuLinkLabel, StrL("https://example.com"))
+                ->IntoEl();
+        return Div(cx->a)->SizeFull()->FlexCol()->ItemsStart()->Child(
+            self->popup);
+    }
+};
+
+// popup_menu.rs long_menu_item_labels_stay_within_max_width.
+static void LongMenuItemLabelsStayWithinMaxWidth() {
+    App* app = TestAppNew();
+    Entity<BoundedLabelMenu> view = EntityNew<BoundedLabelMenu>(app);
+    TestWindowOpen(app, view, 400, 240);
+    El* popup = view.Get(app)->popup;
+    utassert(popup->w > 0 && popup->w <= 162);
+    utassert(popup->h > 0 && popup->h < 80);
+
+    El* rows = popup->first;
+    El* item = rows->first;
+    El* link = item->next;
+    utassert(StrEq(item->accessibility.label, kLongMenuItemLabel));
+    utassert(StrEq(link->accessibility.label, kLongMenuLinkLabel));
+
+    El* leadingIcon = item->first->first;
+    El* itemLabel = leadingIcon->next;
+    El* shortcut = item->first->next;
+    El* linkLabel = link->first->last;
+    El* linkIcon = link->first->next;
+    utassert(leadingIcon->icon == IconName::Delete && leadingIcon->w > 0);
+    utassert(itemLabel->style.truncate && !itemLabel->style.wrap);
+    utassert(linkLabel->style.truncate && !linkLabel->style.wrap);
+    utassert(itemLabel->w > 0 && itemLabel->x + itemLabel->w <= shortcut->x);
+    utassert(shortcut->w > 0 && shortcut->x + shortcut->w <= item->x + item->w);
+    utassert(linkLabel->w > 0 && linkLabel->x + linkLabel->w <= linkIcon->x);
+    utassert(linkIcon->icon == IconName::ExternalLink && linkIcon->w > 0);
+    utassert(linkIcon->x + linkIcon->w <= link->x + link->w);
+    TestAppFree(app);
 }
 
 // menu.rs a_scrollable_menu_opens_on_its_checked_item.
@@ -1993,7 +2045,8 @@ void TestPopupMenu() {
     ASubmenuWithRoomOpensOnTheRight();
     ASubmenuByTheWindowEdgeOpensOnTheLeft();
     SubmenusWithDifferentWidthsChooseTheSideThatFits();
-    ALongLabelWrapsAtTheMaxWidth();
+    ALongLabelTruncatesAtTheMaxWidth();
+    LongMenuItemLabelsStayWithinMaxWidth();
     TheWalkStepsOverWhatCannotBeClicked();
     NothingSelectedYet();
     AMenuWithNoRows();
