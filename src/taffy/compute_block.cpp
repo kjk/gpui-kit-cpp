@@ -797,6 +797,9 @@ struct BlockItem {
     // Compressible replaced items resolve an auto width to their intrinsic
     // size rather than being stretch-sized.
     bool isCompressibleReplaced = false;
+    // Percentage width and max-width are resolved against zero when computing
+    // the min-content contribution of a compressible replaced item.
+    Optf minContentWidthCap = None();
     // Whether the child is a non-independent block or inline node.
     bool isInSameBfc = false;
 
@@ -868,6 +871,13 @@ void GenerateItemList(TaffyTree* tree, NodeId node, SizeFOpt nodeInnerSize,
         item.order = order++;
         item.isTable = cs.itemIsTable;
         item.isCompressibleReplaced = cs.IsCompressibleReplaced();
+        if (item.isCompressibleReplaced) {
+            Optf width = cs.size.width.MaybeResolve(Some(0.0f), calc);
+            Optf maxWidth = cs.maxSize.width.MaybeResolve(Some(0.0f), calc);
+            item.minContentWidthCap =
+                MaybeAdd(Or(MaybeMin(width, maxWidth), maxWidth),
+                         Some(boxSizingAdjustment.w));
+        }
         item.floatMode = cs.floatMode;
         item.clear = cs.clear;
         item.position = cs.position;
@@ -981,6 +991,16 @@ float DetermineContentBasedContainerWidth(TaffyTree* tree,
                 item.nodeId, knownDimensions, SizeFOptNone(), childAvail,
                 SizingMode::InherentSize, AbsoluteAxis::Horizontal,
                 item.isInSameBfc ? LineBool::True() : LineBool::False());
+            if (IsSome(item.minContentWidthCap)) {
+                if (childAvail.width.kind == AvailableSpace::Kind::MinContent) {
+                    width = MaybeMax(F32Min(width, item.minContentWidthCap),
+                                     item.minSize.w);
+                } else if (childAvail.width.IsDefinite()) {
+                    float fitLimit =
+                        F32Max(item.minContentWidthCap, childAvail.width.value);
+                    width = MaybeMax(F32Min(width, fitLimit), item.minSize.w);
+                }
+            }
         }
         width = F32Max(width, item.paddingBorderSum.w) + itemXMarginSum;
 

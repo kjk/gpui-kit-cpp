@@ -9526,6 +9526,56 @@ static void TestAbsoluteReplacedDoesNotStretch() {
 
 // taffy e299619a. A form control is compressible (intrinsic block width)
 // without being a replaced element (absolute stretch between insets).
+// taffy/tests/hand_written/block_replaced.rs, percentage width contributions.
+static void TestBlockReplacedPercentageWidthContribution() {
+    TestSuite("taffy replaced percentage width contributions");
+    const auto fullWidth = taffy::Dimension::Percent(1.0f);
+    for (bool maxWidth : {false, true}) {
+        for (float containerWidth : {4.0f, 100.0f}) {
+            TaffyTree tree;
+            tree.Init();
+            AspectMeasureCtx imageSize = {8.0f, 1.0f};
+            taffy::Style style;
+            style.display = taffy::Display::Block;
+            taffy::Style image = style;
+            image.itemIsReplaced = true;
+            if (maxWidth) {
+                image.maxSize.width = fullWidth;
+            } else {
+                image.size.width = fullWidth;
+            }
+            auto child = tree.NewLeafWithContext(image, &imageSize);
+            taffy::Style floating = style;
+            floating.floatMode = taffy::Float::Left;
+            auto wrapper = tree.NewWithChildren(floating, &child, 1);
+            style.size.width = taffy::Dimension::Length(containerWidth);
+            auto root = tree.NewWithChildren(style, &wrapper, 1);
+            tree.ComputeLayoutWithMeasure(root, SizeAvail::MaxContent(),
+                                          AspectMeasureFn, nullptr);
+            float expectedWidth = containerWidth == 4.0f ? 4.0f : 8.0f;
+            utassertnear(tree.GetLayout(wrapper).size.w, expectedWidth);
+            utassertnear(tree.GetLayout(child).size.w, expectedWidth);
+            tree.Free();
+        }
+    }
+
+    TaffyTree tree;
+    tree.Init();
+    AspectMeasureCtx imageSize = {8.0f, 1.0f};
+    taffy::Style style;
+    style.display = taffy::Display::Block;
+    taffy::Style image = style;
+    image.itemIsReplaced = true;
+    image.size.width = fullWidth;
+    image.padding.left = image.padding.right = LengthPercentage::Length(1.0f);
+    auto child = tree.NewLeafWithContext(image, &imageSize);
+    auto root = tree.NewWithChildren(style, &child, 1);
+    tree.ComputeLayoutWithMeasure(root, SizeAvail::MinContent(),
+                                  AspectMeasureFn, nullptr);
+    utassertnear(tree.GetLayout(root).size.w, 2.0f);
+    tree.Free();
+}
+
 static void TestCompressibleReplaced() {
     TestSuite("taffy compressible replaced");
     taffy::Style replaced;
@@ -11351,6 +11401,7 @@ void TestTaffy() {
     TestAbsposAutoMarginNeedsBothInsets();
     TestAbsoluteReplacedDoesNotStretch();
     TestCompressibleReplaced();
+    TestBlockReplacedPercentageWidthContribution();
     TestAbsposSelfAlignment();
     TestInitialContainingBlock();
     TestRootPositionAndInsets();
