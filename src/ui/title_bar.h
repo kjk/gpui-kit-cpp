@@ -29,9 +29,13 @@ struct TitleBar {
     // on_close_window. Stored on every platform; only Linux draws the close
     // button as an element, so elsewhere the listener is never called.
     Listener onCloseWindow = {};
+    bool windowControls = true;
 
     static TitleBar* New(Ctx* cx);
     TitleBar* Child(El* e);
+    // Toggles the controls drawn by the title bar. Cocoa's native traffic
+    // lights and their gutter belong to the window.
+    TitleBar* WindowControls(bool visible);
     TitleBar* OnCloseWindow(Listener listener);
     El* IntoEl();
 };

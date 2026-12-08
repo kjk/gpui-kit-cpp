@@ -7914,6 +7914,8 @@ struct Window {
     CursorImage* cursorImage = nullptr;
     bool cursorHidden = false;
     bool maximized = false;
+    // The desktop backend's native fullscreen state, separate from maximize.
+    bool fullScreen = false;
     // iconified (Windows), miniaturized (macOS), _NET_WM_STATE_HIDDEN (X11);
     // never set in the browser
     bool minimized = false;

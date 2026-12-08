@@ -749,11 +749,12 @@ static bool ReadIconic(PlatWindow* pw) {
     return iconic;
 }
 
-// _NET_WM_STATE: maximized is both MAXIMIZED atoms; an EWMH window manager
-// sets HIDDEN on an iconified (minimized) window
+// _NET_WM_STATE: maximized requires both MAXIMIZED atoms. FULLSCREEN and
+// HIDDEN report fullscreen and iconified independently.
 static void ReadWmState(Window* win) {
     PlatWindow* pw = win->plat;
     win->maximized = false;
+    win->fullScreen = false;
     win->minimized = false;
     if (!pw) {
         return;
@@ -776,6 +777,9 @@ static void ReadWmState(Window* win) {
             }
             if (atoms[i] == aNetWmStateMaxHorz) {
                 horz = true;
+            }
+            if (atoms[i] == aNetWmStateFullscreen) {
+                win->fullScreen = true;
             }
             if (atoms[i] == aNetWmStateHidden) {
                 win->minimized = true;

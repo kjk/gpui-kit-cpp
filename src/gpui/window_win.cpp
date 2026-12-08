@@ -67,7 +67,6 @@ struct PlatWindow {
     float panY = 0;
     LONG_PTR windowedStyle = 0;
     WINDOWPLACEMENT windowedPlacement = {sizeof(WINDOWPLACEMENT)};
-    bool fullScreen = false;
     // AppWindowSetOpacity / AppWindowSetClickThrough: both are the layered
     // extended style, so each call applies the pair.
     int opacity = 100;
@@ -3092,9 +3091,12 @@ void AppToggleMaximize(Window* win) {
 void WindowSetFullScreen(Window* win, bool fullScreen) {
     HWND hwnd = Hwnd(win);
     PlatWindow* pw = win ? win->plat : nullptr;
-    if (!hwnd || !pw || pw->fullScreen == fullScreen) {
+    if (!hwnd || !pw || win->fullScreen == fullScreen) {
         return;
     }
+    // SetWindowPos and SetWindowPlacement may deliver the resize
+    // synchronously. The title bar needs the new state on that frame.
+    win->fullScreen = fullScreen;
     if (fullScreen) {
         pw->windowedStyle = GetWindowLongPtrW(hwnd, GWL_STYLE);
         pw->windowedPlacement = {sizeof(WINDOWPLACEMENT)};
@@ -3114,7 +3116,7 @@ void WindowSetFullScreen(Window* win, bool fullScreen) {
                      SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
                          SWP_NOACTIVATE);
     }
-    pw->fullScreen = fullScreen;
+    AppInvalidate(win);
 }
 
 // A window created with WS_EX_NOREDIRECTIONBITMAP can still be layered: DWM

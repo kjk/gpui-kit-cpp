@@ -106,9 +106,138 @@ static void DesktopButtonLayoutKeepsBothSidesAndOrder() {
              layout.right[0] == WindowButton::Close);
 }
 
+struct TitleBarGeometryView {
+    bool windowControls = true;
+    float startPadding = -1;
+    bool usePaddingRefinement = false;
+    bool hasStartControls = false;
+    bool hasEndControls = false;
+    Bounds content = {};
+    Bounds band = {};
+
+    static El* Render(TitleBarGeometryView* self, Ctx* cx) {
+        auto* title = component::TitleBar::New(cx);
+        title->WindowControls(self->windowControls);
+        if (self->startPadding >= 0) {
+            if (self->usePaddingRefinement) {
+                Style style = {};
+                style.pad =
+                    Edges::New(self->startPadding, self->startPadding, 0, 0);
+                title->bar->Refine(style, StyleFieldPad);
+            } else {
+                title->bar->PadS(self->startPadding, cx->app);
+            }
+        }
+        title->content->BoundsOut(&self->band);
+        title->Child(Div(cx->a)->W(100)->H(20)->BoundsOut(&self->content));
+        El* bar = title->IntoEl();
+        self->hasStartControls = false;
+        self->hasEndControls = false;
+        for (const El* child = bar->first; child; child = child->next) {
+            self->hasStartControls |=
+                StrEq(child->id, StrL("window-controls-start"));
+            self->hasEndControls |= StrEq(child->id, StrL("window-controls"));
+        }
+        return bar;
+    }
+};
+
+// title_bar.rs::tests::test_title_bar_builder.
+static void TheTitleBarBuilderDefaultsToWindowControls() {
+    App app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, nullptr, arena};
+    auto* title = component::TitleBar::New(&cx);
+    utassert(title->windowControls);
+    utassert(title->WindowControls(false) == title && !title->windowControls);
+    ArenaDelete(arena);
+}
+
+// title_bar.rs::tests::window_controls_can_be_turned_off.
+static void WindowControlsCanBeTurnedOff() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<TitleBarGeometryView>(app);
+    auto* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 520, 200);
+    win->opts.clientTitleBar = true;
+    TestDraw(win);
+    utassert(self->hasEndControls == base::PlatShowsWindowControls());
+    utassert(self->hasStartControls == WindowGetButtonLayout().physicalSides);
+    if (base::PlatIsWindows()) {
+        utassert(WindowChromeHit(win, 500, 16) == ClickWinClose);
+    }
+
+    self->windowControls = false;
+    TestDraw(win);
+    utassert(!self->hasStartControls && !self->hasEndControls);
+    utassert(WindowChromeHit(win, 500, 16) == ClickWinCaption);
+
+    // Client controls are still subject to the backend's decoration policy.
+    win->opts.clientTitleBar = false;
+    self->windowControls = true;
+    TestDraw(win);
+    utassert(WindowChromeHit(win, 500, 16) == ClickWinCaption);
+    TestAppFree(app);
+}
+
+// title_bar.rs::tests::fullscreen_adds_an_inset_to_the_default_padding and
+// a_set_padding_covers_the_fullscreen_inset.
+static void TitleBarFullscreenInsetAndExplicitPadding() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<TitleBarGeometryView>(app);
+    auto* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 520, 200);
+    WindowSetRemSize(win, 20);
+    const float inset = WindowRemSize(win) * 0.75f;
+    TestDraw(win);
+    utassertnear(self->content.x, component::TitleBarLeftPad());
+    win->fullScreen = true;
+    TestDraw(win);
+    utassertnear(self->content.x, component::TitleBarLeftPad() + inset);
+    bool physicalSides = WindowGetButtonLayout().physicalSides;
+    utassertnear(self->band.x,
+                 component::TitleBarLeftPad() + (physicalSides ? 0 : inset));
+
+    self->windowControls = false;
+    self->startPadding = 8;
+    for (bool refine : {false, true}) {
+        self->usePaddingRefinement = refine;
+        for (bool fullscreen : {false, true}) {
+            win->fullScreen = fullscreen;
+            TestDraw(win);
+            utassertnear(self->content.x,
+                         8 + (physicalSides && fullscreen ? inset : 0));
+        }
+    }
+
+    if (PlatSecondaryIsCommand()) {
+        LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+        self->startPadding = -1;
+        win->fullScreen = false;
+        TestDraw(win);
+        utassertnear(self->band.x, component::TitleBarLeftPad());
+        utassertnear(self->content.Right(), 520);
+        win->fullScreen = true;
+        TestDraw(win);
+        utassertnear(self->band.x, component::TitleBarLeftPad());
+        utassertnear(self->content.Right(), 520 - inset);
+        self->startPadding = 8;
+        self->usePaddingRefinement = false;
+        TestDraw(win);
+        utassertnear(self->band.x, component::TitleBarLeftPad());
+        utassertnear(self->content.Right(), 512);
+    }
+    TestAppFree(app);
+}
+
 void TestTitleBar() {
     DesktopButtonLayoutKeepsBothSidesAndOrder();
     TestSuite("title_bar");
     DefaultTitleBarBackground();
     TitleBarSeparatesControlClicksFromWindowMoves();
+    TheTitleBarBuilderDefaultsToWindowControls();
+    WindowControlsCanBeTurnedOff();
+    TitleBarFullscreenInsetAndExplicitPadding();
 }

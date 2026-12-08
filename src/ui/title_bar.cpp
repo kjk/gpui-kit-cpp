@@ -39,8 +39,9 @@ static El* ControlIcon(Ctx* cx, IconName icon, int clickId, Listener onClose) {
 
 // WindowControls: nothing on macOS, where the native traffic lights sit over
 // the bar instead.
-static El* WindowControls(Ctx* cx, const WindowButton* buttons, Str id,
-                          Corners corners, Listener onClose) {
+static El* BuildTitleBarWindowControls(Ctx* cx, const WindowButton* buttons,
+                                       Str id, Corners corners,
+                                       Listener onClose) {
     Arena* a = cx->a;
     Window* win = cx->win;
     // Under server-side decorations the window manager already draws a title
@@ -119,17 +120,30 @@ TitleBar* TitleBar::New(Ctx* cx) {
                  ->Click(ClickWinCaption)
                  ->SuppressTextSelection();
     bool physicalSides = WindowGetButtonLayout().physicalSides;
-    if (physicalSides) t->bar->FlexRow();
-    if (PlatSecondaryIsCommand() || physicalSides) {
-        t->bar->PadL(TitleBarLeftPad());
+    float inset = cx->win && cx->win->fullScreen ? Rems(cx, 0.75f) : 0.f;
+    float pad = TitleBarLeftPad();
+    if (physicalSides) {
+        // Linux's controls use physical sides. Keep the extra inset after
+        // the start controls, inside the content's own direction.
+        t->bar->FlexRow()->PadL(pad);
+        t->content->PadS(inset, cx->app);
+    } else if (PlatSecondaryIsCommand() && LayoutIsRtl(cx->app)) {
+        t->bar->PadL(pad)->PadR(inset);
     } else {
-        t->bar->PadS(TitleBarLeftPad(), cx->app);
+        // These are defaults. A caller's padding or style refinement on
+        // the bar replaces the gutter and the fullscreen inset together.
+        t->bar->PadS(pad + inset, cx->app);
     }
     return t;
 }
 
 TitleBar* TitleBar::Child(El* e) {
     content->Child(e);
+    return this;
+}
+
+TitleBar* TitleBar::WindowControls(bool visible) {
+    windowControls = visible;
     return this;
 }
 
@@ -140,13 +154,13 @@ TitleBar* TitleBar::OnCloseWindow(Listener listener) {
 
 El* TitleBar::IntoEl() {
     WindowButtonLayout layout = WindowGetButtonLayout();
-    bool showsControls = base::PlatShowsWindowControls();
+    bool showsControls = windowControls && base::PlatShowsWindowControls();
     if (showsControls && layout.physicalSides) {
         float radius = windowCorners.tl - bar->style.pad.left;
         Corners start = {radius > 0 ? radius : 0};
-        bar->Child(WindowControls(cx, layout.left,
-                                  StrL("window-controls-start"), start,
-                                  onCloseWindow));
+        bar->Child(BuildTitleBarWindowControls(cx, layout.left,
+                                               StrL("window-controls-start"),
+                                               start, onCloseWindow));
     }
     bar->Child(content);
     if (showsControls) {
@@ -156,8 +170,8 @@ El* TitleBar::IntoEl() {
         } else {
             end.tl = windowCorners.tl;
         }
-        bar->Child(WindowControls(cx, layout.right, StrL("window-controls"),
-                                  end, onCloseWindow));
+        bar->Child(BuildTitleBarWindowControls(
+            cx, layout.right, StrL("window-controls"), end, onCloseWindow));
     }
     return bar;
 }

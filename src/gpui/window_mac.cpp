@@ -1548,6 +1548,22 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
     gpui::WindowBoundsNotify(win, gpui::WindowBoundsEvent::Changed);
 }
 
+- (void)windowDidEnterFullScreen:(NSNotification*)note {
+    (void)note;
+    if (win) {
+        win->fullScreen = true;
+        gpui::AppInvalidate(win);
+    }
+}
+
+- (void)windowDidExitFullScreen:(NSNotification*)note {
+    (void)note;
+    if (win) {
+        win->fullScreen = false;
+        gpui::AppInvalidate(win);
+    }
+}
+
 - (void)windowDidEndLiveResize:(NSNotification*)note {
     (void)note;
     gpui::WindowBoundsNotify(win, gpui::WindowBoundsEvent::MoveResizeEnded);
