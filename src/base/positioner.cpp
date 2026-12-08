@@ -16,6 +16,34 @@ ResolvedPosition PositionSide(Bounds trigger, Size popup, Size view,
     return out;
 }
 
+ResolvedPosition PositionSideWithin(Bounds trigger, Size popup, Bounds area,
+                                    Edges margin, Placement preferred,
+                                    Align align) {
+    margin.left += area.x;
+    margin.top += area.y;
+    AnchoredPosition resolved =
+        AnchoredSideResolve(trigger, popup, {area.Right(), area.Bottom()},
+                            margin, (int)preferred, (int)align, 0);
+    return {resolved.bounds, (Placement)resolved.placement, true};
+}
+
+Bounds PositionerOutset(Bounds bounds, Edges outsets) {
+    return {bounds.x - outsets.left, bounds.y - outsets.top,
+            bounds.w + outsets.HorizontalAxisSum(),
+            bounds.h + outsets.VerticalAxisSum()};
+}
+
+void PositionerAttachSide(El* element, Placement placement, Edges outsets,
+                          float margin) {
+    if (!element->lifecycle) {
+        element->lifecycle = ArenaNew<ElLifecycle>(element->arena);
+    }
+    auto* attachment = ArenaNew<AnchoredSideAttachment>(element->arena);
+    *attachment = {outsets, margin, (int8_t)placement};
+    element->lifecycle->anchorAttachment = attachment;
+    element->Absolute();
+}
+
 ResolvedPosition PositionCorner(Anchor anchor, Point at, Size popup, Size view,
                                 float margin) {
     return PositionCorner(anchor, at, popup, view, EdgesAll(margin));

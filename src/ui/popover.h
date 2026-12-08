@@ -46,7 +46,13 @@ El* DropdownOpen(Ctx* cx, El* surface, uint32_t key);
 // from. Select, Combobox and DatePicker are the three that ask for it.
 //
 // The surface is placed here, so `Popup::Content` leaves it as it is.
-El* DropdownPlaceContent(El* content, float gap = 4);
+constexpr float kDropdownOffset = 6.f;
+El* DropdownPlaceContent(El* content, float gap = kDropdownOffset);
+
+// Hold a list on its opening side and shorten its items when the popup
+// would otherwise be clamped over the trigger.
+El* DropdownPlaceList(Ctx* cx, El* menu, El* items, int8_t* placement,
+                      float* maxItemsHeight, float* heldItemsHeight = nullptr);
 
 // popover.rs: the default trigger-to-surface gap, 0.25rem, and how far an
 // arrow reaches past the surface, 0.375rem, in rems at the window's rem size.

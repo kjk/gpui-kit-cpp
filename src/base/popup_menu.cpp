@@ -52,6 +52,14 @@ PopupMenuAction PopupMenuActionOf(uint32_t id, Side side) {
     return PopupMenuAction::None;
 }
 
+Edges PopupMenuSubmenuOutsets(float rem) {
+    return Edges::New(rem * 0.5f, rem * 0.5f, rem * 0.25f, rem * 0.25f);
+}
+
+Side PopupMenuSideOf(Bounds submenu, Bounds parent) {
+    return submenu.CenterX() < parent.CenterX() ? Side::Left : Side::Right;
+}
+
 int PopupMenuNextIndex(const bool* clickable, int n, int selected) {
     if (n <= 0) {
         return -1;
@@ -327,21 +335,39 @@ void PopupMenuState::OnAction(PopupMenuState* self, Ctx* cx,
         const_cast<ActionEvent*>(ev)->propagate = true;
         return;
     }
-    PopupMenuAction act = PopupMenuActionOf(ev->action, self->side);
-    bool root = !self->parent.IsValid();
-    bool unhandledOpen =
-        act == PopupMenuAction::OpenSubmenu &&
-        (self->selected < 0 || self->selected >= len(self->rows) ||
-         !self->rows[self->selected].submenu);
-    bool unhandledClose =
-        act == PopupMenuAction::CloseSubmenu && self->openSubmenu < 0;
-    if (root && (unhandledOpen || unhandledClose)) {
-        // AppMenuBar binds the same horizontal actions on the parent. A root
-        // popup only consumes the arrow when it actually changes a submenu.
-        const_cast<ActionEvent*>(ev)->propagate = true;
+    bool left = ev->action == action::SelectLeft();
+    bool right = ev->action == action::SelectRight();
+    if (!left && !right) {
+        PopupMenuPerformRows(self, cx,
+                             PopupMenuActionOf(ev->action, self->side));
         return;
     }
-    PopupMenuPerformRows(self, cx, act);
+    int selected = self->selected;
+    const PopupMenuRow* row = selected >= 0 && selected < len(self->rows)
+                                  ? &self->rows[selected]
+                                  : nullptr;
+    bool hasChild = row && row->submenu;
+    PopupMenuState* child =
+        hasChild && cx ? row->submenuState.Get(cx) : nullptr;
+    Side side = child && child->open ? child->side : self->submenuSide;
+    PopupMenuState* parent = cx ? self->parent.Get(cx) : nullptr;
+    if (hasChild && left == SideIsLeft(side)) {
+        PopupMenuEnterSubmenu(self, cx, selected);
+    } else if (child) {
+        child->selected = -1;
+        PopupMenuCloseSubmenu(child, cx);
+        Notify(cx);
+    }
+    if (parent && left != SideIsLeft(self->side)) {
+        self->selected = -1;
+        PopupMenuCloseSubmenu(self, cx);
+        FocusHandleFocus(cx->win, parent->focus);
+        Notify(cx);
+    }
+    if (!parent && !hasChild) {
+        // AppMenuBar binds the same actions for switching root menus.
+        const_cast<ActionEvent*>(ev)->propagate = true;
+    }
 }
 
 void PopupMenuState::OnItemClick(PopupMenuState* self, Ctx* cx,

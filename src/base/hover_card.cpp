@@ -55,7 +55,12 @@ void HoverCardState::OnTap(HoverCardState* self, Ctx* cx, const ClickEvent*,
 }
 
 void HoverCardState::OnDismiss(HoverCardState* self, Ctx* cx,
-                               const MouseUpEvent*) {
+                               const MouseDownEvent* ev, int64_t trigger) {
+    // The trigger belongs to the same frame as the outside listener.
+    const El* field = (const El*)(intptr_t)trigger;
+    if (field && field->Bounds().Contains({ev->x, ev->y})) {
+        return;
+    }
     HoverCardSettle(self, cx, false);
 }
 
@@ -160,6 +165,7 @@ HoverCard* HoverCard::Trigger(El* trigger) {
     if (!trigger) {
         return this;
     }
+    triggerEl = trigger;
     if (state.IsValid()) {
         HoverPart(trigger, "trigger");
         if (tapToOpen) {
@@ -184,7 +190,8 @@ HoverCard* HoverCard::Content(El* content) {
     if (state.IsValid()) {
         HoverPart(content, "content");
         if (tapToOpen) {
-            content->OnMouseUpOut(ListenTo(state, &HoverCardState::OnDismiss));
+            content->OnMouseDownOut(ListenTo(state, &HoverCardState::OnDismiss,
+                                             (intptr_t)triggerEl));
         } else {
             content->OnHover(ListenTo(state, &HoverCardContentHover));
         }

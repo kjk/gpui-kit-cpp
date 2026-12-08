@@ -11,6 +11,7 @@
 #include "base/input.h"
 #include "base/input_keys.h"
 #include "base/motion.h"
+#include <math.h>
 
 namespace gpui {
 
@@ -1158,6 +1159,8 @@ struct InputListPopup {
     bool delegateSet = false;
     InputState* input = nullptr;
     Bounds field = {};
+    int8_t menuPlacement = -1;
+    float maxItemsHeight = -1;
     Str text = {};
     Str searched = {};
     int64_t generation = 0;
@@ -1178,7 +1181,12 @@ struct InputListPopup {
     }
 
     void Sync(Ctx* cx) {
-        BaseDeferredPopoverSet(cx->app, self.id, Showing(cx));
+        bool showing = Showing(cx);
+        BaseDeferredPopoverSet(cx->app, self.id, showing);
+        if (!showing) {
+            menuPlacement = -1;
+            maxItemsHeight = -1;
+        }
     }
 
     void Close(Ctx* cx) {
@@ -1366,7 +1374,10 @@ static El* AttachInputList(Ctx* cx, Str fieldId, El* field, InputState* input,
         list->search = nullptr;
         list->keepInputFocus = true;
         list->WithSize(size)->Padding(kDropdownListPadding);
-        list->H(list->ContentHeight(Rems(cx, 20)));
+        float maxItemsHeight = Rems(cx, 20);
+        if (menu->maxItemsHeight >= 0)
+            maxItemsHeight = fminf(maxItemsHeight, menu->maxItemsHeight);
+        list->H(list->ContentHeight(maxItemsHeight));
         El* surface = PopoverSurface(cx, list->IntoEl()->W(menu->field.w))
                           ->StopMouseDown()
                           ->OnMouseDown(ListenTo(slot->menu,
@@ -1377,7 +1388,8 @@ static El* AttachInputList(Ctx* cx, Str fieldId, El* field, InputState* input,
         surface = DropdownOpen(
             cx, surface,
             MotionName(cx, StrDup(cx->a, fmt("%s-list-open", fieldId))));
-        popup->Content(DropdownPlaceContent(surface));
+        popup->Content(DropdownPlaceList(
+            cx, surface, surface, &menu->menuPlacement, &menu->maxItemsHeight));
     }
     return popup->IntoEl()->W(field->style.width);
 }

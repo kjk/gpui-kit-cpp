@@ -1766,6 +1766,12 @@ AnchoredPosition AnchoredCornerResolve(Anchor anchor, Point at, Size popup,
 // anything paints, with that position and the trigger bounds it was placed
 // against — the ResolvedPosition Rust hands the callback during prepaint.
 // Frame-arena, like the element that points at it.
+struct AnchoredSideAttachment {
+    Edges outsets;
+    float margin;
+    int8_t placement;
+};
+
 struct AnchoredPlacedHook {
     void (*fn)(void* user, AnchoredPosition position, Bounds trigger) = nullptr;
     void* user = nullptr;
@@ -2717,6 +2723,7 @@ struct ElLifecycle {
     const AccessibilityDocumentSource* documentSource = nullptr;
     const Bounds* paintMask = nullptr;
     Bounds* anchorBoundary = nullptr;
+    AnchoredSideAttachment* anchorAttachment = nullptr;
     const Rgba* paintOverlays = nullptr;
     int paintOverlayCount = 0;
     bool auxiliaryClick = false;
@@ -2724,6 +2731,7 @@ struct ElLifecycle {
     // Suppress default primary press handling when this is the live top hit.
     bool preventDefaultOnMouseDown = false;
     bool deferOutsideParent = false;
+    bool wheelHitOnly = false;
 };
 
 using LinkTooltipFn = El* (*)(Ctx * cx, Str url, void* data);
@@ -3595,7 +3603,7 @@ struct El {
     // div().on_scroll_wheel(..): the gesture, before the scrolled box under
     // the pointer takes it. A handler that leaves `propagate` set lets the
     // scroll carry on, which is `cx.propagate()`.
-    El* OnScrollWheel(Listener fn);
+    El* OnScrollWheel(Listener fn, bool wheelHitOnly = false);
     // div().on_pinch(..): a pinch gesture over this element (PinchEvent)
     El* OnPinch(Listener fn);
     // A touch gesture that began over this element (GestureEvent). No Rust
@@ -3794,6 +3802,7 @@ struct HitRect {
     bool preventDefaultOnMouseDown = false;
     bool focusOnMouseDownBubble = false;
     bool suppressTextSelection = false;
+    bool wheelHitOnly = false;
     bool keepTextSelection = false;
     bool textHoverCursor = false;
     // PaintCtx::paintLayer when this box was recorded. A popup painted over

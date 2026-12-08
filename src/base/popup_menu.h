@@ -17,7 +17,7 @@ enum class PopupMenuAction : uint8_t {
     Cancel,
     // The arrow that reaches into the selected item's submenu, and the one
     // that steps back out of it. Which arrow is which depends on the side the
-    // submenus open towards, which is what Rust reads off submenu_anchor.
+    // the submenu was drawn on.
     OpenSubmenu,
     CloseSubmenu
 };
@@ -36,6 +36,8 @@ Str PopupMenuContext();
 // steps out — Rust reads the same off submenu_anchor inside select_left and
 // select_right.
 PopupMenuAction PopupMenuActionOf(uint32_t id, Side side);
+Edges PopupMenuSubmenuOutsets(float rem);
+Side PopupMenuSideOf(Bounds submenu, Bounds parent);
 
 // select_down / select_up over the clickable items. A separator, a label or
 // a disabled row is stepped over; both ends wrap to the next clickable row.
@@ -88,8 +90,10 @@ struct PopupMenuState {
     int selected = -1;
     // The item whose submenu is showing, or -1.
     int openSubmenu = -1;
-    // Which side submenus open towards, which decides what Left and Right do.
+    // The side of the parent this submenu was drawn on.
     Side side = Side::Right;
+    // Predicted side for a keyboard-opened child while it has no bounds yet.
+    Side submenuSide = Side::Right;
     // Where the menu opens, relative to the element it belongs to. A dropdown
     // hangs under its trigger and leaves this at zero; a context menu opens at
     // the pointer, which is what Rust's ContextMenuState keeps as `position`.

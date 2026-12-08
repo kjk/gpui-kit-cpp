@@ -2,6 +2,8 @@
 #include "base/layout_direction.h"
 #include "ui/button.h"
 #include "base/actions.h"
+#include "base/positioner.h"
+#include <math.h>
 
 namespace gpui {
 
@@ -53,6 +55,49 @@ El* DropdownPlaceContent(El* content, float gap) {
     content->AnchorBelow(gap)->Left(0)->Fixed()->Deferred()->AnchorFlip();
     content->style.anchorMargin = kPopupWindowMargin;
     return content;
+}
+
+struct DropdownListPlacement {
+    Window* win;
+    El* items;
+    int8_t* placement;
+    float* maxItemsHeight;
+    float* heldItemsHeight;
+};
+
+static void FitDropdownList(void* data, AnchoredPosition placed,
+                            Bounds trigger) {
+    auto* list = (DropdownListPlacement*)data;
+    if (*list->placement == -1) *list->placement = placed.placement;
+    if (!list->items || list->items->h <= 0) return;
+    float overlap = *list->placement == (int8_t)Placement::Top
+                        ? placed.bounds.Bottom() - trigger.y + kDropdownOffset
+                        : trigger.Bottom() + kDropdownOffset - placed.bounds.y;
+    if (overlap < 1.f) return;
+    float limit = fmaxf(0.f, list->items->h - overlap);
+    if (*list->maxItemsHeight == limit) return;
+    *list->maxItemsHeight = limit;
+    if (list->heldItemsHeight) *list->heldItemsHeight = limit;
+    if (list->win) list->win->redrawAfterFrame = true;
+}
+
+El* DropdownPlaceList(Ctx* cx, El* menu, El* items, int8_t* placement,
+                      float* maxItemsHeight, float* heldItemsHeight) {
+    menu = DropdownPlaceContent(menu);
+    if (!menu) return nullptr;
+    if (*placement != -1) {
+        bool above = *placement == (int8_t)Placement::Top;
+        menu->style.anchorAbove = above;
+        menu->style.anchorBelow = !above;
+        menu->style.anchorFlip = false;
+    }
+    auto* geometry = ArenaNew<DropdownListPlacement>(cx->a);
+    *geometry = {cx->win, items, placement, maxItemsHeight, heldItemsHeight};
+    auto* hook = ArenaNew<AnchoredPlacedHook>(cx->a);
+    hook->fn = &FitDropdownList;
+    hook->user = geometry;
+    menu->onPlaced = hook;
+    return menu;
 }
 
 Popover* Popover::Trigger(component::Button* triggerBtn) {

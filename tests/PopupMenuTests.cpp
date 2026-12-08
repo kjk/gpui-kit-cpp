@@ -692,6 +692,7 @@ struct ClickBelowContextMenu {
     bool clicked = false;
     int windowClicks = 0;
     int menuClicks = 0;
+    int windowWheels = 0;
 
     static void PressBelow(ClickBelowContextMenu* self, Ctx*,
                            const MouseDownEvent* ev) {
@@ -708,8 +709,14 @@ struct ClickBelowContextMenu {
         self->menuClicks++;
     }
 
+    static void ScrollWindow(ClickBelowContextMenu* self, Ctx*,
+                             const ScrollWheelEvent*) {
+        self->windowWheels++;
+    }
+
     static El* Render(ClickBelowContextMenu* self, Ctx* cx) {
         WindowOnUnhandledClick(cx->win, Listen(cx, &ClickWindow));
+        WindowOnScrollWheel(cx->win, Listen(cx, &ScrollWindow));
         PopupMenu* menu = PopupMenu::New(cx, StrL("occlude-menu"))
                               ->Menu(StrL("Close"))
                               ->OnClick(Listen(cx, &ClickMenu));
@@ -739,6 +746,8 @@ static bool ClickBelowOpenContextMenu(bool occlude, bool nested = false) {
     Window* win = TestWindowOpen(app, view, 400, 200);
     RightClickAt(win, {50, 15});
     utassert(host->menu.Get(app)->open);
+    TestSimulateScrollWheel(win, {50, 100}, {0, -48});
+    utassert(host->windowWheels == 0);
     TestSimulateClick(win, {50, 100});
     utassert(!host->menu.Get(app)->open);
     if (occlude) utassert(host->windowClicks == 0);
@@ -1678,6 +1687,7 @@ static void ACheckedMenuItemReportsItsCheck() {
 struct SubmenuSideMenu {
     float parentW = 128;
     float subW = 128;
+    bool twoRows = false;
     Entity<PopupMenuState> menu;
     Entity<PopupMenuState> submenu;
 
@@ -1686,8 +1696,9 @@ struct SubmenuSideMenu {
                              ->MinW(self->subW)
                              ->Menu(StrL("Save copy"));
         PopupMenu* menu = PopupMenu::New(cx, StrL("parent-menu"))
-                              ->MinW(self->parentW)
-                              ->Submenu(StrL("More"), sub);
+                              ->MinW(self->parentW);
+        if (self->twoRows) menu->Menu(StrL("About"));
+        menu->Submenu(StrL("More"), sub);
         self->menu = menu->state;
         self->submenu = sub->state;
         El* tab = Div(cx->a)->Id(StrL("window-menu"))->SizeFull();
@@ -1752,6 +1763,57 @@ static void SubmenusWithDifferentWidthsChooseTheSideThatFits() {
     utassert(sub.Right() <= item.x);
     OpenSubmenuAt(330, 300, 128, &item, &sub);
     utassert(sub.x + sub.w * 0.5f > item.Right());
+}
+
+static void SubmenuRoomFixture(float width, Side side) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<SubmenuSideMenu>(app);
+    auto* host = view.Get(app);
+    host->parentW = 230;
+    host->twoRows = true;
+    Window* win = TestWindowOpen(app, view, width, 300);
+    RightClickAt(win, {150, 20});
+    auto* menu = host->menu.Get(app);
+    utassertnear(menu->bounds.Right(), 380.f);
+    TestSimulateMouseMove(win, {250, menu->bounds.y + 42.f});
+    auto* sub = host->submenu.Get(app);
+    utassert(menu->openSubmenu == 1 && sub->open);
+    utassert(sub->side == side && sub->bounds.w < 160.f);
+    if (SideIsLeft(side)) {
+        utassertnear(sub->bounds.Right(), menu->bounds.x - 4.f);
+        TestFocus(win, menu->focus);
+        TestDispatchAction(win, action::SelectLeft());
+        utassert(FocusHandleIsFocused(win, sub->focus));
+        TestDispatchAction(win, action::SelectRight());
+        utassert(FocusHandleIsFocused(win, menu->focus));
+    } else {
+        utassertnear(sub->bounds.x, menu->bounds.Right() + 4.f);
+    }
+    TestAppFree(app);
+}
+
+// popup_menu.rs a_submenu_opens_on_the_side_with_room_for_it.
+static void ASubmenuOpensOnTheSideWithRoomForIt() {
+    SubmenuRoomFixture(540, Side::Right);
+}
+
+// popup_menu.rs a_submenu_without_room_on_the_right_opens_on_the_left.
+static void ASubmenuWithoutRoomOnTheRightOpensOnTheLeft() {
+    SubmenuRoomFixture(430, Side::Left);
+}
+
+// popup_menu.rs test_submenu_placement.
+static void TestSubmenuPlacement() {
+    Bounds item = {104, 50, 182, 26};
+    Bounds target = PositionerOutset(item, PopupMenuSubmenuOutsets(16));
+    utassertnear(target.x, 96.f);
+    utassertnear(target.y, 46.f);
+    utassertnear(target.Right(), 294.f);
+    utassertnear(target.Bottom(), 80.f);
+    Bounds parent = {100, 20, 190, 260};
+    utassert(PopupMenuSideOf({294, 46, 128, 134}, parent) == Side::Right);
+    utassert(PopupMenuSideOf({-32, 46, 128, 134}, parent) == Side::Left);
 }
 
 // menu_item.rs danger_item_sets_danger_flag.
@@ -2412,6 +2474,9 @@ void TestPopupMenu() {
     ASubmenuWithRoomOpensOnTheRight();
     ASubmenuByTheWindowEdgeOpensOnTheLeft();
     SubmenusWithDifferentWidthsChooseTheSideThatFits();
+    ASubmenuOpensOnTheSideWithRoomForIt();
+    ASubmenuWithoutRoomOnTheRightOpensOnTheLeft();
+    TestSubmenuPlacement();
     ALongLabelTruncatesAtTheMaxWidth();
     LongMenuItemLabelsStayWithinMaxWidth();
     LongSubmenuLabelsStayWithinMaxWidth();

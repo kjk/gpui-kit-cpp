@@ -31,6 +31,21 @@ static void PrefersTheRequestedSideWhenItFits() {
     utassertnear(p.bounds.Bottom(), 200.f);
 }
 
+// positioner.rs an_area_beyond_the_window_replaces_the_viewport.
+static void AnAreaBeyondTheWindowReplacesTheViewport() {
+    Bounds area = {-100, -50, 800, 650};
+    auto below = [&](float width) {
+        return PositionSideWithin({10, 380, 40, 20}, {width, 100}, area,
+                                  EdgesAll(kMargin), Placement::Bottom,
+                                  Align::End);
+    };
+    Positioned position = below(80);
+    utassert(position.placement == Placement::Bottom);
+    utassertnear(position.bounds.x, -30.f);
+    utassertnear(position.bounds.y, 400.f);
+    utassertnear(below(200).bounds.x, area.x + kMargin);
+}
+
 static void FlipsToTheOppositeSideWhenThePreferredSideDoesNotFit() {
     Placement top = Placement::Top;
     Positioned p =
@@ -393,6 +408,7 @@ static void ATooltipPaintsAboveThePopupLayer() {
 void TestPositioner() {
     TestSuite("positioner");
     PrefersTheRequestedSideWhenItFits();
+    AnAreaBeyondTheWindowReplacesTheViewport();
     FlipsToTheOppositeSideWhenThePreferredSideDoesNotFit();
     ClampsIntoTheViewportWhileKeepingTheFlippedSide();
     AlignmentSelectsTheLeadingCenterOrTrailingEdge();

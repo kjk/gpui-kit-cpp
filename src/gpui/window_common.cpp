@@ -547,7 +547,8 @@ static void AccessibilityProject(Window* win, El* root, bool headless) {
 }
 
 // The hit rects under a point, innermost first; defined with the dispatch.
-static void HitChain(Window* win, float x, float y, Vec<int>* out);
+static void HitChain(Window* win, float x, float y, Vec<int>* out,
+                     bool wheel = false);
 // Last frame's occluders over a scrollbar band. Defined with the bar.
 static void NoteScrollbarOcclusion(Window* win);
 
@@ -1228,9 +1229,11 @@ static bool FocusIdTakesPress(Window* win, int id) {
 
 // The index of the topmost hit rect containing (x, y), or -1: the leaf of
 // the chain the pointer is on.
-static int HitLeafAt(const PaintCtx& paint, float x, float y) {
+static int HitLeafAt(const PaintCtx& paint, float x, float y,
+                     bool wheel = false) {
     for (int i = len(paint.hits) - 1; i >= 0; i--) {
-        if (paint.hits[i].bounds.Contains({x, y})) {
+        const HitRect& hit = paint.hits[i];
+        if ((wheel || !hit.wheelHitOnly) && hit.bounds.Contains({x, y})) {
             return i;
         }
     }
@@ -3127,7 +3130,6 @@ bool WindowDefaultPrevented(const Window* win) {
 // The chain of hit rects the pointer is inside, leaf first. Not every box
 // that contains the point: two absolutely placed siblings can overlap without
 // either being inside the other, so the chain is the one the paint recorded.
-static void HitChain(Window* win, float x, float y, Vec<int>* out);
 
 // The slider whose track (or a thumb on it) is under `at`: the first element
 // on the hit chain bound to one. A disabled slider binds none. Rust claims
@@ -3214,9 +3216,9 @@ static bool SliderTouchDrag(Window* win, const TouchDragEvent& touch,
     return true;
 }
 
-static void HitChain(Window* win, float x, float y, Vec<int>* out) {
+static void HitChain(Window* win, float x, float y, Vec<int>* out, bool wheel) {
     VecClear(*out);
-    int leaf = HitLeafAt(win->paint, x, y);
+    int leaf = HitLeafAt(win->paint, x, y, wheel);
     for (int i = leaf; i >= 0; i = win->paint.hits[i].parent) {
         VecAppend(*out, i);
     }
@@ -3756,6 +3758,13 @@ static void DispatchMouseExited(Window* win, const MouseExitEvent& in) {
         WindowCancelPointerGesture(win);
     }
     win->pointerInWindow = false;
+    // Some hosts report the last in-window position in their exit packet.
+    // The event itself is what tells an editor hover the pointer has left.
+    for (InputState* input : win->paint.inputs) {
+        if (input->hoverText.s || !input->hoverAsked) {
+            InputDismissHover(input);
+        }
+    }
     // leaving the window is leaving whatever was hovered, so its OnHover hears
     // it
     if (win->hoverId) {
@@ -3838,7 +3847,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
     // scroll; a handler that clears `propagate` keeps it.
     {
         Vec<int> chain;
-        HitChain(win, in.x, in.y, &chain);
+        HitChain(win, in.x, in.y, &chain, true);
         for (int k = 0; k < len(chain); k++) {
             const HitRect& hr = win->paint.hits[chain[k]];
             if (!hr.onScrollWheel.IsValid()) {

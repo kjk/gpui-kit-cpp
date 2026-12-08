@@ -17,10 +17,10 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "a036489e5b34f39d97b2bdc7f83adb14eae28d61";
+const pinnedGpuiComponent = "572a1f30320df08f479009ec70fcff604c3c55d8";
 
 const baseModules = `
-accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar button
+accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
 calendar checkbox collapsible color_picker combobox component_traits
 date_picker dialog dock element_ext event focus_trap geometry global_state grid_layout
 history hover_card index_path input layout_direction link list_settings macos_accessibility
@@ -34,7 +34,7 @@ toggle toggle_group tooltip tree undo_history value_mapping virtual_list
   .split(/\s+/);
 
 const uiModules = `
-component_traits element_ext global_state icon index_path inspector
+beyond_window component_traits element_ext global_state icon index_path inspector
 root sizing styled time title_bar virtual_list window_border window_ext
 accordion alert attachment avatar badge breadcrumb bubble button chart checkbox
 carousel clipboard collapsible color_picker combobox command description_list dialog diff dock
@@ -48,15 +48,27 @@ table tag text theme toolbar touch_selection tooltip tree
   .split(/\s+/);
 
 const partialBase = new Set<string>();
-const adapterBase = new Set(["component_traits", "element_ext", "event", "measure", "observe", "test_support", "text"]);
+const adapterBase = new Set([
+  "beyond_window",
+  "component_traits",
+  "element_ext",
+  "event",
+  "measure",
+  "observe",
+  "test_support",
+  "text",
+]);
 const partialUi = new Set<string>();
-const adapterUi = new Set(["component_traits", "element_ext", "highlighter", "styled"]);
+const adapterUi = new Set(["beyond_window", "component_traits", "element_ext", "highlighter", "styled"]);
 
 const partialReasons: Record<string, string> = {
   "base/global_state": "the App global carries selection/popover state; entity-stack coverage remains partial",
 };
 
 const adapterReasons: Record<string, string> = {
+  "base/beyond_window":
+    "anchored areas and viewport fallback are shared; a detached GPUI Fast popup host is unavailable",
+  "ui/beyond_window": "deferred popup placement uses the shared Base geometry and the default in-window renderer",
   "base/component_traits": "Rust traits are C++ builder conventions and function tables",
   "base/element_ext": "extension traits are methods on El plus forwarding helpers",
   "base/event": "typed GPUI closures are generational Listener records",
@@ -77,6 +89,7 @@ const declarationReviewReason =
   "public-declaration spelling review has unresolved items; each needs a C++ mapping or deliberate-collapse record";
 
 const baseOverrides: Record<string, string[]> = {
+  beyond_window: ["src/base/positioner.h", "src/base/positioner.cpp", "src/base/popup.cpp"],
   async_util: [],
   // The doc-hidden extension and its wrapper share El::AriaDisabled here.
   a11y_disabled: ["src/gpui/gpui.h", "src/gpui/gpui.cpp", "src/base/time_field.cpp"],
@@ -126,6 +139,7 @@ const baseOverrides: Record<string, string[]> = {
 };
 
 const uiOverrides: Record<string, string[]> = {
+  beyond_window: ["src/ui/popover.h", "src/ui/popover.cpp"],
   carousel: ["src/ui/carousel.h", "src/ui/carousel.cpp"],
   component_traits: ["src/ui/component_traits.h", "src/base/component_traits.h"],
   element_ext: ["src/ui/element_ext.h", "src/base/element_ext.h"],
@@ -686,12 +700,12 @@ const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256
   base: {
     declaration: { count: 637, sha256: "3664fc8d19068d080f55267f05e8c1591a2ea2b7acf6c436d48c48bbd9a9464c" },
     "pub-use": { count: 184, sha256: "798864e8b0956c72804380cdc8dbabae6e4e4124192cd3e0c00ed1776a04438d" },
-    test: { count: 1974, sha256: "b87b7bb1260ee457d9498e004bc88d52d60b667e2733f9f445718efc05cff16c" },
+    test: { count: 1977, sha256: "abbae65f65c439568288ecf6b48398d24dc52573639f33751dc427959320aa5f" },
   },
   ui: {
     declaration: { count: 490, sha256: "b677cc0d8a5d0cec050f6478e8a5c97d37c8e075899941368a63bd8c980e5cfe" },
     "pub-use": { count: 176, sha256: "23d8188c0464669405f1e79b8eefe6c086f14cf865155282dc22913a2d67b650" },
-    test: { count: 1045, sha256: "0075a46d0e365797b6bdbe81ef03a0c4f3e5a98dc0eec2e619e0ca4e17ddc2e5" },
+    test: { count: 1056, sha256: "74d4c95eb6dd94ede475d5d2df4ccc266d185720164dcdda9b61422a3bc0508a" },
   },
 };
 

@@ -5454,7 +5454,17 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         float mx = cx->win->mouseX;
         float my = cx->win->mouseY;
         bool inside = state->inputBounds.Contains({mx, my});
-        bool overPopover = state->popoverBounds.Contains({mx, my});
+        Bounds popup = state->popoverBounds;
+        bool overPopover = popup.Contains({mx, my});
+        Bounds trigger = state->popoverTriggerBounds;
+        if (!overPopover && state->hoverText.s && popup.w > 0 && popup.h > 0 &&
+            trigger.w > 0 && trigger.h > 0) {
+            float x = fminf(popup.x, trigger.x);
+            float y = fminf(popup.y, trigger.y);
+            Bounds region = {x, y, fmaxf(popup.Right(), trigger.Right()) - x,
+                             fmaxf(popup.Bottom(), trigger.Bottom()) - y};
+            overPopover = region.Contains({mx, my});
+        }
         Point previousMouse = state->hoverMousePosition;
         if (mx != previousMouse.x || my != previousMouse.y) {
             state->hoverWaitForMouse = false;

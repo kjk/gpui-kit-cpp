@@ -123,14 +123,56 @@ static void TapCardsToggleWithoutHoverAndDismissOutside() {
 
     El* content = Div(a);
     card->Content(content);
-    utassert(content->onMouseUpOut.IsValid());
+    utassert(content->onMouseDownOut.IsValid());
     utassert(!content->onHover.IsValid());
-    ListenerCall(&app, win, content->onMouseUpOut, nullptr);
+    MouseDownEvent outside;
+    outside.x = 100;
+    outside.y = 100;
+    ListenerCall(&app, win, content->onMouseDownOut, &outside);
     utassert(!s->open);
 
     ArenaDelete(a);
     delete win;
     EntityDropAll(&app);
+}
+
+struct TapCardPressHarness : HoverCardRecorder {
+    static El* Render(TapCardPressHarness* self, Ctx* cx) {
+        HoverCard* card = HoverCard::New(cx, StrL("tap-press"));
+        card->tapToOpen = true;
+        card->OnOpenChange(Listen(cx, &HoverCardRecorder::OnOpenChange))
+            ->Trigger(Div(cx->a)->W(20)->H(20));
+        if (self->lastOpen) {
+            card->Content(Div(cx->a)->W(10)->H(10));
+        }
+        return Div(cx->a)->Child(card->IntoEl());
+    }
+};
+
+// hover_card.rs tap_card_closes_on_a_press_outside.
+static void TapCardClosesOnAnOutsidePress() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<TapCardPressHarness>(app);
+    Window* win = TestWindowOpen(app, entity, 200, 200);
+    TapCardPressHarness* view = entity.Get(app);
+    TestDraw(win);
+
+    TestSimulateClick(win, {10, 10});
+    TestDraw(win);
+    utassert(view->lastOpen && view->changes == 1);
+
+    TestSimulateMouseDown(win, {10, 10});
+    utassert(view->lastOpen && view->changes == 1);
+    TestSimulateMouseUp(win, {10, 10});
+    TestDraw(win);
+    utassert(!view->lastOpen && view->changes == 2);
+
+    TestSimulateClick(win, {10, 10});
+    TestDraw(win);
+    utassert(view->lastOpen && view->changes == 3);
+    TestSimulateMouseDown(win, {160, 160});
+    utassert(!view->lastOpen && view->changes == 4);
+    TestAppFree(app);
 }
 
 // hover_card.rs trigger_style_is_applied_to_the_trigger_container: w_full
@@ -226,5 +268,6 @@ void TestHoverCard() {
     ACloseThatLandsOnAHoveredCardDoesNothing();
     DelayedTransitionsAnnounceWhenTheyLand();
     TapCardsToggleWithoutHoverAndDismissOutside();
+    TapCardClosesOnAnOutsidePress();
     LeavingTheWindowUnhoversTheTrigger();
 }

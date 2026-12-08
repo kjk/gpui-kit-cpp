@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a036489e5b34f39d97b2bdc7f83adb14eae28d61",
+  sha: "572a1f30320df08f479009ec70fcff604c3c55d8",
   date: "2026-12-07",
-  subject: "script: Resume a gpui-pre version only for the Zed revision it was cut from (#4395)",
+  subject: "popup: Let menus, popovers and tooltips extend past the window with GPUI Fast (#4364)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

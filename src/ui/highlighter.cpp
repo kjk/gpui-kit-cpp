@@ -698,7 +698,8 @@ static El* PlaceEditorPopover(Ctx* cx, InputState* input, El* surface,
         ->Margin(inset)
         ->Occlude()
         ->Child(surface)
-        ->IntoEl();
+        ->IntoEl()
+        ->Deferred(true);
 }
 
 El* DiagnosticPopover::IntoEl() {

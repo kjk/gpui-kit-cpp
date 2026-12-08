@@ -2717,8 +2717,12 @@ El* El::OnKeyUp(Listener fn) {
 El* El::OnModifiersChanged(Listener fn) {
     return OnAction(ActionOf(StrL("gpui::ModifiersChanged")), fn);
 }
-El* El::OnScrollWheel(Listener fn) {
+El* El::OnScrollWheel(Listener fn, bool wheelHitOnly) {
     onScrollWheel = fn;
+    if (wheelHitOnly) {
+        if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
+        lifecycle->wheelHitOnly = true;
+    }
     return this;
 }
 El* El::OnPinch(Listener fn) {
@@ -5986,9 +5990,18 @@ AnchoredPosition AnchoredCornerResolve(Anchor anchor, Point at, Size popup,
 // anchored under or over its trigger, one centred on it, and the
 // `relative(f)` half of a left/right inset. Each moves a subtree that taffy
 // has already sized and placed.
-static void PlaceAnchored(El* e, float viewW, float viewH, Edges frame) {
+struct LayoutAttachment {
+    El* popup;
+    const El* parent;
+};
+
+static void PlaceAnchored(El* e, float viewW, float viewH, Edges frame,
+                          Vec<LayoutAttachment>& attachments) {
     for (El* c = e->first; c; c = c->next) {
-        PlaceAnchored(c, viewW, viewH, frame);
+        bool attached = c->lifecycle && c->lifecycle->anchorAttachment;
+        if (attached) VecAppend(attachments, LayoutAttachment{c, e});
+        PlaceAnchored(c, viewW, viewH, frame, attachments);
+        if (attached) continue;
         const Style& s = c->style;
         bool anchored = s.anchorBelow || s.anchorAbove || s.anchorCenterX ||
                         s.anchorCorner || s.explicitPositioner;
@@ -6313,7 +6326,33 @@ static void LayoutElIn(LayoutCache* lc, PaintCtx* ctx, El* e, float x, float y,
             frame = EdgesAll(ctx->clientInset);
         }
     }
-    PlaceAnchored(e, ctx ? ctx->viewW : 0.f, ctx ? ctx->viewH : 0.f, frame);
+    Size view = {ctx ? ctx->viewW : 0.f, ctx ? ctx->viewH : 0.f};
+    LayoutAttachment nearby[8];
+    Vec<LayoutAttachment> attachments;
+    VecUseExternalBuffer(attachments, nearby);
+    PlaceAnchored(e, view.w, view.h, frame, attachments);
+    // Attachments use the final parent position, including parents that are
+    // themselves anchored, and are collected in parent-first order.
+    for (const LayoutAttachment& entry : attachments) {
+        El* popup = entry.popup;
+        const AnchoredSideAttachment& attachment = *popup->lifecycle
+                                                        ->anchorAttachment;
+        Bounds parent = entry.parent->Bounds();
+        Bounds target = PositionerOutset(parent, attachment.outsets);
+        float pad = attachment.margin;
+        Edges margin = Edges::New(frame.left + pad, frame.right + pad,
+                                  frame.top + pad, frame.bottom + pad);
+        auto placed = PositionSideWithin(
+            target, {popup->w, popup->h}, {0, 0, view.w, view.h}, margin,
+            (Placement)attachment.placement, Align::Start);
+        LayoutMoveEl(popup, placed.bounds.x, placed.bounds.y);
+        if (popup->onPlaced) {
+            popup->onPlaced
+                ->fn(popup->onPlaced->user,
+                     {placed.bounds, (int8_t)placed.placement}, parent);
+        }
+    }
+    VecReset(attachments);
     if (outer && !minContent && ctx && ctx->window) {
         Window* win = ctx->window;
         win->namedGroupCount = 0;
@@ -8180,6 +8219,7 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         hr.stopMouseDown = e->stopMouseDown;
         hr.focusOnMouseDownBubble = e->focusOnMouseDownBubble;
         hr.suppressTextSelection = e->suppressTextSelection;
+        hr.wheelHitOnly = e->lifecycle && e->lifecycle->wheelHitOnly;
         hr.keepTextSelection = e->keepTextSelection;
         hr.textHoverCursor = e->textHoverCursor;
         hr.paintLayer = ctx->paintLayer;
@@ -9178,7 +9218,7 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
 const HitRect* HitTestRect(PaintCtx* ctx, float x, float y) {
     for (int i = len(ctx->hits) - 1; i >= 0; i--) {
         const HitRect& h = ctx->hits[i];
-        if (h.bounds.Contains({x, y})) {
+        if (!h.wheelHitOnly && h.bounds.Contains({x, y})) {
             return &ctx->hits[i];
         }
     }

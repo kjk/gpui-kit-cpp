@@ -236,9 +236,11 @@ struct SearchableListState {
     // height also holds so filtering does not move the search box.
     int8_t menuPlacement = -1;
     float heldItemsHeight = 0;
+    float menuItemsMaxH = -1;
     void ResetMenuGeometry() {
         menuPlacement = -1;
         heldItemsHeight = 0;
+        menuItemsMaxH = -1;
     }
     // Where a Select's trigger was laid out last, which its menu takes its
     // width from when the caller names none (menu_width's Length::Auto).
@@ -420,7 +422,8 @@ struct SearchableContentBuilder : Base {
     }
 };
 
-El* SearchableListPlaceMenu(Ctx* cx, El* menu, SearchableListState* state);
+El* SearchableListPlaceMenu(Ctx* cx, El* menu, SearchableListState* state,
+                            El* items = nullptr);
 
 struct SearchableList
     : SearchableContentBuilder<SearchableList, SearchableListContent> {
@@ -431,6 +434,7 @@ struct SearchableList
     El* empty = nullptr;
     float w = 240;
     float maxH = 320;
+    El** itemsPaneOut = nullptr;
     // Whether a Select encloses this list. One inside a select leaves the
     // keyboard to the select's own context — escape there closes the popup
     // rather than clearing the highlight — while one standing on its own

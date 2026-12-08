@@ -847,6 +847,8 @@ static void SelectMenuKeepsItsOpeningSideAndHoldsHeightAbove() {
         };
         state->SetOpen(true, &cx);
         TestDraw(win);
+        // Measure the settled menu after its first fit beside the trigger.
+        TestDraw(win);
         int8_t side = (int8_t)(bottom ? Placement::Top : Placement::Bottom);
         utassert(state->state.menuPlacement == side);
         float height = listHeight();
@@ -864,6 +866,92 @@ static void SelectMenuKeepsItsOpeningSideAndHoldsHeightAbove() {
         utassertnear(state->state.heldItemsHeight, 0.f);
         TestAppFree(app);
     }
+}
+
+struct ShortDropdownView {
+    Entity<component::SelectState> select;
+    Entity<component::ComboboxState> combobox;
+    component::SearchableItem items[40];
+    char titles[40][16];
+
+    static El* Render(ShortDropdownView* self, Ctx* cx) {
+        El* picker;
+        if (self->combobox.IsValid()) {
+            picker =
+                component::Combobox::New(cx, StrL("short-menu"), self->combobox)
+                    ->Items(self->items, dimof(self->items))
+                    ->W(240)
+                    ->IntoEl();
+        } else {
+            picker =
+                component::Select::New(cx, StrL("short-menu"), self->select)
+                    ->Items(self->items, dimof(self->items))
+                    ->W(240)
+                    ->IntoEl();
+        }
+        return Div(cx->a)->PadT(130)->W(240)->Child(picker);
+    }
+};
+
+static void ShortDropdownFitsBesideItsTrigger(bool combobox) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<ShortDropdownView>(app);
+    auto* host = view.Get(app);
+    for (int i = 0; i < dimofi(host->items); i++) {
+        snprintf(host->titles[i], sizeof(host->titles[i]), "Item %d", i);
+        host->items[i].title = host->items[i].value = Str(host->titles[i]);
+    }
+    if (combobox) {
+        host->combobox = component::ComboboxState::New(app);
+        host->combobox.Get(app)->Searchable(true);
+    } else {
+        host->select = component::SelectState::New(app);
+        host->select.Get(app)->Searchable(true);
+    }
+    Window* win = TestWindowOpen(app, view, 600, 300, 1);
+    Ctx cx = {app, win};
+    component::SearchableListState* list;
+    Bounds trigger;
+    if (combobox) {
+        auto* state = host->combobox.Get(app);
+        cx.self = host->combobox.id;
+        state->SetOpen(true, &cx);
+        trigger = state->bounds;
+        list = state->List();
+    } else {
+        auto* state = host->select.Get(app);
+        cx.self = host->select.id;
+        state->SetOpen(true, &cx);
+        trigger = state->state.triggerBounds;
+        list = state->List();
+    }
+    TestDraw(win);
+    TestAdvanceClock(app, 151);
+    TestDraw(win);
+    utassert(list->menuPlacement == (int8_t)Placement::Bottom);
+    utassert(list->menuItemsMaxH > 0);
+    Bounds placed = {};
+    for (const auto& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::ListBox) {
+            placed = node.bounds;
+            break;
+        }
+    }
+    utassert(placed.h > 0);
+    utassert(placed.y >= trigger.Bottom() + 5.f);
+    utassert(placed.Bottom() >= 291.f && placed.Bottom() <= 293.f);
+    TestAppFree(app);
+}
+
+// select.rs a_list_without_room_on_either_side_is_shortened_beside_its_trigger.
+static void AListWithoutRoomOnEitherSideIsShortenedBesideItsTrigger() {
+    ShortDropdownFitsBesideItsTrigger(false);
+}
+
+// combobox.rs a_list_without_room_on_either_side_is_shortened_beside_the_field.
+static void AListWithoutRoomOnEitherSideIsShortenedBesideTheField() {
+    ShortDropdownFitsBesideItsTrigger(true);
 }
 
 // A delegate's items are flattened for the open list. SearchableListSearch
@@ -1050,6 +1138,8 @@ static void ThePopupClipsItsRows() {
 
 void TestSelect() {
     SelectMenuKeepsItsOpeningSideAndHoldsHeightAbove();
+    AListWithoutRoomOnEitherSideIsShortenedBesideItsTrigger();
+    AListWithoutRoomOnEitherSideIsShortenedBesideTheField();
     ADelegateSelectKeepsItsItemsAcrossFrames();
     TestSuite("select");
     ThePopupClipsItsRows();

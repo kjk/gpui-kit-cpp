@@ -2,6 +2,7 @@
 #include "base/layout_direction.h"
 #include "ui/select.h"
 #include "ui/button.h"
+#include <math.h>
 
 namespace gpui {
 
@@ -587,6 +588,7 @@ El* Select::IntoEl() {
                       : width > 0                     ? width
                                                       : Rems(cx, 15.f);
     El* menu = nullptr;
+    El* itemsPane = nullptr;
     if (open) {
         // The list is the whole dropdown: the query, the sections, the checks
         // and the empty state are all its own.
@@ -598,7 +600,11 @@ El* Select::IntoEl() {
         // to cover a border of its own.
         list->W(menuWidth > 0 ? menuWidth : autoMenuW);
         // menu_max_h: rems(20.) unless the caller set one.
-        list->MaxH(menuMaxH > 0 ? menuMaxH : Rems(cx, 20.f));
+        float maxItemsHeight = menuMaxH > 0 ? menuMaxH : Rems(cx, 20.f);
+        if (s && s->menuItemsMaxH >= 0)
+            maxItemsHeight = fminf(maxItemsHeight, s->menuItemsMaxH);
+        list->MaxH(maxItemsHeight);
+        list->itemsPaneOut = &itemsPane;
         if (scrollBounce >= 0) list->ScrollBounce(scrollBounce == 1);
         if (emptyEl) {
             list->Empty(emptyEl);
@@ -641,7 +647,7 @@ El* Select::IntoEl() {
     // leaning on the stack. The picker's id is what stands for the entity
     // here, so the spelled-out name is the faithful one.
     El* wrap = Popup::New(cx, StrDup(a, fmt("%s-popup", id)), root)
-                   ->Content(SearchableListPlaceMenu(cx, menu, s))
+                   ->Content(SearchableListPlaceMenu(cx, menu, s, itemsPane))
                    ->IntoEl();
     // The five bindings, on the element that holds both the trigger and the
     // popup: the trigger is focusable and so is the query field inside the

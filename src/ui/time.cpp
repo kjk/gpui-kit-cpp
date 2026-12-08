@@ -1067,8 +1067,8 @@ void DatePickerState::OnOpenChange(DatePickerState* self, Ctx* cx,
 }
 
 void DatePickerState::OnDismiss(DatePickerState* self, Ctx* cx,
-                                const MouseUpEvent*) {
-    if (!self->open) {
+                                const MouseDownEvent* ev) {
+    if (!self->open || self->bounds.Contains({ev->x, ev->y})) {
         return;
     }
     SetOpen(self, false, cx);
@@ -1236,8 +1236,7 @@ static El* DatePresetColumn(Ctx* cx) {
         ->JustifyEnd();
 }
 
-// The picker's popover: padded, bordered and rounded on the background, and
-// dismissed by a release outside it.
+// The picker's popover dismisses on a press outside its surface and field.
 static El* DatePopupFrame(Ctx* cx, Listener dismiss, El* content) {
     const Theme& th = ThemeNow(cx->app);
     return Div(cx->a)
@@ -1246,9 +1245,30 @@ static El* DatePopupFrame(Ctx* cx, Listener dismiss, El* content) {
         ->Radius(std::min(th.radius * 2.f, 8.f))
         ->Bg(th.tokens.background)
         ->Fg(th.foreground)
-        ->OnMouseUpOut(dismiss)
+        ->OnMouseDownOut(dismiss)
         ->Child(content);
 }
+
+struct DatePopupToggle {
+    El* trigger = nullptr;
+    Listener toggle = {};
+
+    static void OnOutsidePress(void*, Ctx* cx, const MouseDownEvent* ev,
+                               int64_t data) {
+        auto* frame = (const DatePopupToggle*)(intptr_t)data;
+        if (frame->trigger->Bounds().Contains({ev->x, ev->y})) {
+            return;
+        }
+        ClickEvent click = {};
+        click.x = ev->x;
+        click.y = ev->y;
+        click.button = ev->button;
+        click.el = ev->el;
+        click.clickCount = ev->clickCount;
+        click.modifiers = ev->modifiers;
+        ListenerCall(cx->app, cx->win, frame->toggle, &click);
+    }
+};
 
 static El* RetainedDatePickerIntoEl(DatePicker* self) {
     Ctx* cx = self->cx;
@@ -1306,7 +1326,8 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
                       ->PadX(padX)
                       ->Gap(4)
                       ->ItemsCenter()
-                      ->JustifyBetween();
+                      ->JustifyBetween()
+                      ->BoundsOut(&state->bounds);
     if (self->appearance) {
         trigger->Radius(th.radius)
             ->Bg(th.inputBg)
@@ -1343,7 +1364,7 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
         }
     }
     trigger->Child(triggerRow);
-    if (!state->open && !self->disabled) {
+    if (!self->disabled) {
         BindClick(trigger, StrL("date-picker-input"), toggle);
     } else {
         trigger->Id(StrL("date-picker-input"));
@@ -1491,15 +1512,10 @@ El* DatePicker::IntoEl() {
             ->Child(IconEl(a, IconName::Calendar, UiIconPx(cx, UiSize::XSmall))
                         ->Fg(th.mutedFg));
     }
-    if (!open && !disabled) {
+    if (!disabled) {
         BindClick(trigger, StrL("input"), onToggle);
         trigger->FocusRing(focusRing);
     } else {
-        // The trigger stops taking the press while the calendar is up — the
-        // popup's own mouse-out is what closes it — but it keeps the focus
-        // handle it was given when it was pressed. Rust's track_focus is
-        // unconditional for the same reason: the picker's key context has to
-        // stay over whatever has the focus, or escape belongs to nobody.
         trigger->PathFocus(StrL("input"))->FocusRing(false);
     }
     El* popup = nullptr;
@@ -1532,7 +1548,12 @@ El* DatePicker::IntoEl() {
             content->Child(list);
         }
         content->Child(calendar->IntoEl());
-        popup = DatePopupFrame(cx, onToggle, content);
+        DatePopupToggle* dismiss = ArenaNew<DatePopupToggle>(a);
+        dismiss->trigger = trigger;
+        dismiss->toggle = onToggle;
+        popup = DatePopupFrame(
+            cx, Listen(cx, &DatePopupToggle::OnOutsidePress, (intptr_t)dismiss),
+            content);
     }
     // Both halves of the picker take focus — the outer element and the
     // trigger inside it — so the opt-out has to reach both.

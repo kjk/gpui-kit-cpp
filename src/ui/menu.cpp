@@ -433,16 +433,10 @@ static float PopupMenuWidth(Ctx* cx, PopupMenu* menu) {
     return menuW;
 }
 
-// A laid-out submenu whose width changed has to be placed again. The parent
-// reads that width while it builds, which is the next frame.
-static void PopupMenuWidthChanged(PaintCtx* ctx, El* e, void* user) {
-    PopupMenuState* s = (PopupMenuState*)user;
-    if (!s || !ctx || !ctx->window || !s->parent.IsValid()) {
-        return;
-    }
-    if (s->bounds.w != e->w) {
-        WindowRequestAnimationFrame(ctx->window);
-    }
+static void PopupMenuSubmenuPlaced(void* data, AnchoredPosition placed,
+                                   Bounds target) {
+    auto* submenu = (PopupMenuState*)data;
+    submenu->side = PopupMenuSideOf(placed.bounds, target);
 }
 
 // Scroll a scrollable menu once, as it opens, so its checked item is the
@@ -540,8 +534,8 @@ El* PopupMenu::IntoEl() {
     float gap = Rems(cx, 0.25f);
     float kbdPadX = Rems(cx, 0.25f);
     float kbdMinW = Rems(cx, 1.25f);
-    // A submenu opens toward the end edge, then flips if it would leave
-    // the viewport. Use its last width or the measured menu width.
+    // Predict the side for a keyboard action before there is an open
+    // submenu to draw. The drawn submenu uses its final laid-out width.
     if (s && cx->win) {
         float selfW = s->bounds.w > 0 ? s->bounds.w : menuW;
         float subW = selfW;
@@ -559,7 +553,7 @@ El* PopupMenu::IntoEl() {
         float winW = WindowSize(cx->win).dipW;
         bool openLeft = LayoutIsRtl(cx->app) ? s->bounds.x >= subW
                                              : s->bounds.Right() + subW > winW;
-        s->side = openLeft ? Side::Left : Side::Right;
+        s->submenuSide = openLeft ? Side::Left : Side::Right;
     }
     // 1.25rem / 1.625rem: 20px / 26px at the default 16px rem.
     float itemH = Rems(cx, size == UiSize::Small ? 1.25f : 1.625f);
@@ -568,8 +562,8 @@ El* PopupMenu::IntoEl() {
     // The menu is placed out of flow, so it has no parent width to fill: its
     // own is the width Rust's min_w asks for. It does not clip: a submenu
     // hangs off the row it belongs to and reaches past the right edge, and a
-    // box that clipped would cut it down to the eight pixels the two overlap
-    // by. Rust clips the item list instead, and only when the menu scrolls,
+    // box that clipped would cut it off. Rust clips the item list instead,
+    // and only when the menu scrolls,
     // which is where the clip is below.
     // `popover_style`: a menu floats over the page, so it takes the one popup
     // surface rather than the window's. Both default themes give them the
@@ -604,13 +598,8 @@ El* PopupMenu::IntoEl() {
     FocusHandle focus = s ? s->focus : FocusHandle{};
     root->KeyContext(PopupMenuContext())->TrackFocus(focus)->TrapId(focus.id);
     if (s) {
-        // .on_mouse_down_out(Self::on_mouse_down_out), and the box it is
-        // measured against. prepaint notices a width change so the parent
-        // can flip the submenu on the next frame.
         root->BoundsOut(&s->bounds)
             ->OnMouseUpOut(ListenTo(state, &PopupMenuState::OnPressOutside));
-        root->prePaint = PopupMenuWidthChanged;
-        root->customUser = s;
     }
     // A submenu that is only showing — hover selected its row — does not
     // take focus. Activation focuses the child, and this arms the trap
@@ -922,7 +911,6 @@ El* PopupMenu::IntoEl() {
                 subState->parent = state;
                 subState->triggerFocus = s->triggerFocus;
                 subState->open = true;
-                subState->side = s->side;
             }
             El* sub = it.submenu->IntoEl();
             if (!it.submenu->accessibilityLabel.s) {
@@ -931,17 +919,17 @@ El* PopupMenu::IntoEl() {
             if (s && subState && subState->focus.IsValid()) {
                 s->submenuFocus = subState->focus;
             }
-            sub->Absolute()->Top(-Rems(cx, 0.25f)); // top_neg_1
-            // TopLeft hangs the submenu off the row's right, overlapping by
-            // 0.5rem. TopRight puts it on the left of the row: its right
-            // edge is 1rem before the row's left (anchor TopRight, left
-            // -rems(1)).
-            if (s && SideIsLeft(s->side)) {
-                sub->Right(menuW + Rems(cx, 1.f));
-            } else {
-                sub->Left(menuW - Rems(cx, 0.5f));
+            Placement preferred =
+                LayoutIsRtl(cx->app) ? Placement::Left : Placement::Right;
+            PositionerAttachSide(sub, preferred,
+                                 PopupMenuSubmenuOutsets(Rems(cx, 1.f)), 4.f);
+            if (subState) {
+                auto* hook = ArenaNew<AnchoredPlacedHook>(a);
+                hook->fn = &PopupMenuSubmenuPlaced;
+                hook->user = subState;
+                sub->onPlaced = hook;
             }
-            sub->Deferred();
+            sub->Deferred(true);
             row->Child(sub);
         }
         if (scrollable && s && rendered < len(s->itemBounds)) {
@@ -1281,28 +1269,31 @@ El* ContextMenu::IntoEl() {
         ->OnMouseDown(ListenTo(state, &ContextMenuState::OnMouseDown))
         ->OnLongPress(ListenTo(state, &ContextMenuState::OnLongPress));
     if (st->open) {
+        // The window backdrop always stops wheel input. Unless opted in to
+        // occlusion it has no pointer hitbox, so a closing click passes
+        // through.
+        WinSize window = WindowSize(cx->win);
+        Listener stopWheel = ListenTo(state, &StopContextMenuBackdropScroll);
+        El* backdrop = Div(a)
+                           ->Fixed()
+                           ->Top(0)
+                           ->Left(0)
+                           ->W(window.dipW)
+                           ->H(window.dipH)
+                           ->Deferred(true)
+                           ->OnScrollWheel(stopWheel, !occlude);
         if (occlude) {
-            // Paint below the menu in the same deferred layer. The popup's
-            // outside-release handler still dismisses it.
-            WinSize window = WindowSize(cx->win);
-            El* backdrop = Div(a)
-                               ->Fixed()
-                               ->Top(0)
-                               ->Left(0)
-                               ->W(window.dipW)
-                               ->H(window.dipH)
-                               ->Deferred(true)
-                               ->StopMouseDown()
-                               ->SuppressTextSelection()
-                               ->StopClick()
-                               ->OnClick(MkFunc0Void([] {}))
-                               ->OnScrollWheel(ListenTo(
-                                   state, &StopContextMenuBackdropScroll));
+            backdrop->StopMouseDown()
+                ->SuppressTextSelection()
+                ->StopClick()
+                ->OnClick(MkFunc0Void([] {}));
             backdrop->lifecycle->preventDefaultOnMouseDown = true;
-            box->Child(backdrop);
         }
+        box->Child(backdrop);
+        El* popup = menu->IntoEl();
+        El* content = Div(a)->Child(popup)->OnScrollWheel(stopWheel);
         if (LayoutIsRtl(cx->app)) {
-            El* content = menu->IntoEl()->OnMouseUpOut(
+            popup->OnMouseUpOut(
                 ListenTo(state, &ContextMenuState::OnMouseUpOut));
             El* positioned =
                 Positioner::Corner(cx, LogicalAnchor(Anchor::TopLeft, cx->app),
@@ -1310,7 +1301,7 @@ El* ContextMenu::IntoEl() {
                     ->Margin(kPopupWindowMargin)
                     ->Child(content)
                     ->IntoEl();
-            box->Child(positioned->Deferred(occlude));
+            box->Child(positioned->Deferred(true));
             return box;
         }
         // Absolute insets are inside the border. The pointer is on the
@@ -1323,11 +1314,10 @@ El* ContextMenu::IntoEl() {
         float insetY = box->style.borderT > box->style.border
                            ? box->style.borderT
                            : box->style.border;
-        box->Child(menu->IntoEl()
-                       ->Absolute()
+        box->Child(content->Absolute()
                        ->Left(st->x - insetX)
                        ->Top(st->y - insetY)
-                       ->Deferred(occlude));
+                       ->Deferred(true));
     }
     return box;
 }

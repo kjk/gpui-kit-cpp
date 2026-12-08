@@ -106,6 +106,16 @@ ResolvedPosition PositionSide(Bounds trigger, Size popup, Size view,
                               float margin, const Placement* preferred,
                               Align align, float offset);
 
+// The same side resolver for an arbitrary area in window coordinates.
+ResolvedPosition PositionSideWithin(Bounds trigger, Size popup, Bounds area,
+                                    Edges margin, Placement preferred,
+                                    Align align);
+
+// Attach an out-of-flow element to its parent's final laid-out box.
+void PositionerAttachSide(El* element, Placement placement, Edges outsets,
+                          float margin);
+Bounds PositionerOutset(Bounds bounds, Edges outsets);
+
 // Puts `anchor`'s corner of the popup at `at`, then clamps into the
 // viewport. Never flips, and never reports a side.
 ResolvedPosition PositionCorner(Anchor anchor, Point at, Size popup, Size view,

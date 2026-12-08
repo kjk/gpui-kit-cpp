@@ -131,6 +131,61 @@ struct KeyboardRangePickerView {
     }
 };
 
+struct PressDatePickerView {
+    Entity<component::DatePickerState> state = {};
+    bool open = false;
+
+    static void Toggle(PressDatePickerView* self, Ctx* cx, const ClickEvent*) {
+        self->open = !self->open;
+        Notify(cx);
+    }
+
+    static El* Render(PressDatePickerView* self, Ctx* cx) {
+        auto* picker = component::DatePicker::New(cx, self->state);
+        if (!self->state.IsValid()) {
+            picker->Open(self->open)->OnToggle(Listen(cx, &Toggle));
+        }
+        return Div(cx->a)->ItemsStart()->Child(picker->W(200)->IntoEl());
+    }
+};
+
+// date_picker.rs
+// the_calendar_closes_on_a_press_outside_and_the_field_toggles_it.
+static void CalendarClosesOnAnOutsidePress(bool retained) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<PressDatePickerView>(app);
+    PressDatePickerView* view = entity.Get(app);
+    if (retained) {
+        Ctx cx = {app, nullptr, nullptr, entity.id};
+        view->state = component::DatePickerStateNew(&cx);
+    }
+    auto* state = view->state.Get(app);
+    auto isOpen = [&] { return state ? state->open : view->open; };
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    TestDraw(win);
+    Point field = {100, 16};
+    if (state) {
+        utassert(state->bounds.Contains(field));
+    }
+
+    TestSimulateClick(win, field);
+    TestDraw(win);
+    utassert(isOpen());
+    TestSimulateMouseDown(win, field);
+    utassert(isOpen());
+    TestSimulateMouseUp(win, field);
+    TestDraw(win);
+    utassert(!isOpen());
+
+    TestSimulateClick(win, field);
+    TestDraw(win);
+    utassert(isOpen());
+    TestSimulateMouseDown(win, {700, 550});
+    utassert(!isOpen());
+    TestAppFree(app);
+}
+
 static void CalendarKeysChooseARangeInThePicker() {
     App* app = TestAppNew();
     component::Init(app);
@@ -678,6 +733,8 @@ void TestDatePicker() {
     RangeSelectionRestartsAndCompletes();
     RetainedStateOwnsAndForwardsCalendar();
     CalendarKeysChooseARangeInThePicker();
+    CalendarClosesOnAnOutsidePress(true);
+    CalendarClosesOnAnOutsidePress(false);
     RetainedFacadeUsesTheStateIdentity();
     DateTimePickerReportsEachEditAndStaysOpen();
     TwelveHourPickerTypesThePeriod();

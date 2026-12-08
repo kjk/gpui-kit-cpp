@@ -34,7 +34,7 @@ struct HoverCardState {
     static void OnTap(HoverCardState* self, Ctx* cx, const ClickEvent* ev,
                       int64_t open);
     static void OnDismiss(HoverCardState* self, Ctx* cx,
-                          const MouseUpEvent* ev);
+                          const MouseDownEvent* ev, int64_t trigger);
 };
 
 struct HoverCardOpenChangeEvent {
@@ -73,6 +73,7 @@ struct HoverCard {
     Arena* a = nullptr;
     Ctx* cx = nullptr;
     El* root = nullptr;
+    El* triggerEl = nullptr;
     Str id = {};
     Entity<HoverCardState> state = {};
     // Mobile targets have no persistent hover. Tests may override this field

@@ -728,25 +728,11 @@ void SearchableListState::OnRowClick(SearchableListState* self, Ctx* cx,
     Notify(cx);
 }
 
-El* SearchableListPlaceMenu(Ctx* cx, El* menu, SearchableListState* state) {
-    menu = DropdownPlaceContent(menu);
-    if (!menu || !state) return menu;
-    if (state->menuPlacement != -1) {
-        bool above = state->menuPlacement == (int8_t)Placement::Top;
-        menu->style.anchorAbove = above;
-        menu->style.anchorBelow = !above;
-        return menu;
-    }
-    auto* hook = ArenaNew<AnchoredPlacedHook>(cx->a);
-    hook->user = state;
-    hook->fn = [](void* data, AnchoredPosition placed, Bounds) {
-        auto* list = (SearchableListState*)data;
-        if (list->open && list->menuPlacement == -1) {
-            list->menuPlacement = placed.placement;
-        }
-    };
-    menu->onPlaced = hook;
-    return menu;
+El* SearchableListPlaceMenu(Ctx* cx, El* menu, SearchableListState* state,
+                            El* items) {
+    if (!state) return DropdownPlaceContent(menu);
+    return DropdownPlaceList(cx, menu, items, &state->menuPlacement,
+                             &state->menuItemsMaxH, &state->heldItemsHeight);
 }
 
 SearchableList* SearchableList::New(Ctx* cx, Str id,
@@ -988,6 +974,7 @@ El* SearchableList::IntoEl() {
                    ->ScrollFromPath()
                    ->OnScroll(ListenTo(met, &ScrollBounceMetrics::OnScroll))
                    ->Child(rows);
+    if (itemsPaneOut) *itemsPaneOut = pane;
     if (inSelect && s->open) {
         if (s->menuPlacement == (int8_t)Placement::Top &&
             s->heldItemsHeight > 0) {
@@ -996,7 +983,8 @@ El* SearchableList::IntoEl() {
         pane->customUser = s;
         pane->prePaint = [](PaintCtx*, El* body, void* data) {
             auto* list = (SearchableListState*)data;
-            if (list->open && list->heldItemsHeight <= 0 && body->h > 0) {
+            if (list->open && list->menuItemsMaxH < 0 &&
+                list->heldItemsHeight <= 0 && body->h > 0) {
                 list->heldItemsHeight = body->h;
             }
         };

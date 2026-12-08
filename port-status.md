@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a036489e5b34f39d97b2bdc7f83adb14eae28d61` (2026-12-07,
-script: Resume a gpui-pre version only for the Zed revision it was cut from (#4395)).
-Reviewed the Rust release script check that resumes gpui-pre publication only for the matching Zed revision. The C++ reference pin is resolved from the package published for the exact revision.
+Processed through `572a1f30320df08f479009ec70fcff604c3c55d8` (2026-12-07,
+popup: Let menus, popovers and tooltips extend past the window with GPUI Fast (#4364)).
+Menus use their measured size for submenu placement and arrow direction. Dropdown lists fit their available space. Context menus own wheel events while open, and DatePicker, tapped HoverCard and LSP popovers dismiss on outside press. Popup content stays inside the C++ window as on default Rust GPUI. The optional GPUI Fast detached popup host is unavailable in C++.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

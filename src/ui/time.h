@@ -231,7 +231,7 @@ struct DatePickerState {
     static void OnOpenChange(DatePickerState* self, Ctx* cx,
                              const ClickEvent* ev, int64_t open);
     static void OnDismiss(DatePickerState* self, Ctx* cx,
-                          const MouseUpEvent* ev);
+                          const MouseDownEvent* ev);
     static void OnClear(DatePickerState* self, Ctx* cx, const ClickEvent* ev);
 };
 

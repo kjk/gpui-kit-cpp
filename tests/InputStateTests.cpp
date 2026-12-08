@@ -17884,6 +17884,58 @@ static void TheEditorShowsHoverAtTheCaret() {
     TestAppFree(app);
 }
 
+struct EditorHoverDismissProbe {
+    InputState editor;
+
+    static El* Render(EditorHoverDismissProbe* self, Ctx* cx) {
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(component::Editor::New(cx, StrL("editor"), &self->editor)
+                        ->H(60)
+                        ->IntoEl());
+    }
+};
+
+static void DismissEditorHoverOnPointerInput(bool exited) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<EditorHoverDismissProbe>(app);
+    InputState* editor = &view.Get(app)->editor;
+    InputSetValue(editor, StrL("symbol"));
+    HoverProvider hover = {};
+    hover.hover = [](void*, Str, int) { return StrL("Documentation."); };
+    hover.Install(editor);
+    Window* win = TestWindowOpen(app, view, 300, 180);
+    InputShowHover(editor, app, win);
+    TestDraw(win);
+    TestDraw(win);
+    Bounds popup = editor->popoverBounds;
+    utassert(popup.h > 0 && editor->hoverText.s);
+    if (exited) {
+        // Windows reports its last in-window point on a direct leave.
+        TestSimulateMouseMove(win, {popup.CenterX(), popup.CenterY()});
+        utassert(editor->hoverText.s);
+        TestDispatchInputRaw(
+            win, InputMouseExited(popup.CenterX(), popup.CenterY(), false,
+                                  MouseButton::Left, {}));
+    } else {
+        TestSimulateMouseDown(win, {150, 150}, MouseButton::Left);
+    }
+    TestDraw(win);
+    utassert(!editor->hoverText.s && editor->popoverBounds.h == 0);
+    TestAppFree(app);
+}
+
+// hover_popover.rs the_hover_popover_closes_on_a_press_outside_it.
+static void TheHoverPopoverClosesOnAPressOutsideIt() {
+    DismissEditorHoverOnPointerInput(false);
+}
+
+// hover_popover.rs the_hover_popover_closes_when_the_pointer_leaves_the_window.
+static void TheHoverPopoverClosesWhenThePointerLeavesTheWindow() {
+    DismissEditorHoverOnPointerInput(true);
+}
+
 struct EditorHoverScrollProbe {
     InputState input;
     El* surface = nullptr;
@@ -18030,6 +18082,8 @@ void TestInputState() {
     TestSuite("input_state");
     TheEditorShowsHoverAtTheCaret();
     EditorHoverScrollsInsideTheWindow();
+    TheHoverPopoverClosesOnAPressOutsideIt();
+    TheHoverPopoverClosesWhenThePointerLeavesTheWindow();
     LosingFocusEndsImeComposition();
     ForwardWordDeletionStopsAtWhitespaceAndLineBreaks();
     DeferredScrollMovesBothAxesAndEveryCaret();
