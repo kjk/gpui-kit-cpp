@@ -3510,14 +3510,14 @@ Size MeasureText(PaintCtx* ctx, Str s, float fontSize, float maxW, bool wrap,
 }
 
 bool TextMeasureAdvance(PaintCtx* ctx, Str text, float fontSize, uint16_t font,
-                        float* out) {
+                        float* out, TextFontRanges fonts) {
     if (!len(text)) {
         *out = 0.f;
         return true;
     }
     Size size = {};
-    TextLayout* layout =
-        TextMeasLayout(ctx, text, fontSize, 0, false, font, 0, &size);
+    TextLayout* layout = TextMeasLayout(ctx, text, fontSize, 0, false, font, 0,
+                                        &size, nullptr, TextAlign::Left, fonts);
     if (!layout) return false;
     TextLayoutRelease(layout);
     *out = size.w;

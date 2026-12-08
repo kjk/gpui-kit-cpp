@@ -275,6 +275,8 @@ static float InputLineMult(const Ctx* cx, float lineH, float font) {
 // element.rs RIGHT_MARGIN: what the text keeps clear on its right, which a
 // soft-wrapping editor wraps short of and an inline token is measured within.
 static const float kEditorRightMargin = 10.f;
+// element.rs MAX_HIGHLIGHT_LINE_LENGTH, shared by wrapping and paint.
+static constexpr int kMaxInputHighlightLineLen = 10000;
 
 static double DisplayLineH(const InputState* s, int row, float lineH);
 static double DisplayRowDocY(const InputState* s, int row, float lineH);
@@ -602,6 +604,7 @@ struct WrapLineUser {
     const InlineTokenSpan* spans = nullptr;
     const float* widths = nullptr;
     int nSpans = 0;
+    TextFontRanges fonts;
     // Intersected by every slice this line wraps. Inline chips force Empty.
     WidthRange* valid = nullptr;
 };
@@ -846,6 +849,68 @@ static float WrapShapedWidth(void* user, Str text) {
     }
     return width;
 }
+
+// The sorted, disjoint font spans touching these source bytes.
+static TextFontRanges WrapFontsIn(TextFontRanges fonts, int start, int end) {
+    if (start >= end) return {};
+    int lo = 0, hi = fonts.count;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (fonts.ranges[mid].hi <= start) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    int first = lo;
+    while (lo < fonts.count && fonts.ranges[lo].lo < end) lo++;
+    return first < lo ? TextFontRanges{fonts.ranges + first, lo - first}
+                      : TextFontRanges{};
+}
+
+struct StyledWrapSlice {
+    WrapMeasure* measure = nullptr;
+    const char* textStart = nullptr;
+    int docStart = 0;
+    TextFontRanges fonts;
+    Vec<TextFontRange> clipped;
+
+    float Advance(Str text) {
+        WrapMeasure* wm = measure;
+        if (!wm->ctx || !wm->ctx->pa) {
+            wm->map->fontSpansEstimated = true;
+            return WrapMeasureSlice(wm, text);
+        }
+        int start = docStart + (int)(text.s - textStart);
+        int end = start + len(text);
+        VecClear(clipped);
+        TextFontRanges touching = WrapFontsIn(fonts, start, end);
+        for (int i = 0; i < touching.count; i++) {
+            TextFontRange span = touching.ranges[i];
+            span.lo = std::max(span.lo - start, 0);
+            span.hi = std::min(span.hi, end) - start;
+            VecAppend(clipped, span);
+        }
+        float width = 0;
+        if (TextMeasureAdvance(wm->ctx, TextNoLineBreaks(GetTempArena(), text),
+                               wm->map->fontSize, wm->map->fontWord, &width,
+                               {clipped.els, len(clipped)})) {
+            return width;
+        }
+        return WrapMeasureSlice(wm, text);
+    }
+
+    static float Advance(void* user, Str text) {
+        return ((StyledWrapSlice*)user)->Advance(text);
+    }
+
+    static float Width(void* user, Str text) {
+        auto* slice = (StyledWrapSlice*)user;
+        const InputWrapMap* m = slice->measure->map;
+        return TabExpandedWidth(text, m->spaceWidth * m->tabSize,
+                                &StyledWrapSlice::Advance, slice);
+    }
+};
 
 // Printable ASCII in a tested monospace face can use shaped widths by
 // character count. Keep them in the app so sibling editors share the checks.
@@ -1348,6 +1413,19 @@ static void WrapLineFragments(void* user, Str slice, int base,
     if (u->nSpans == 0) {
         if (len(slice) == 0) return;
         WrapMeasure* wm = u->measure;
+        int start = u->lineStart + base;
+        if (u->fonts.count > 0) {
+            // The plain-width cache and monospace shortcuts only know the
+            // wrapper's base font. Measure styled candidates as drawn.
+            StyledWrapSlice styled = {wm, slice.s, start, u->fonts,
+                                      Vec<TextFontRange>()};
+            WidthRange range;
+            MeasuredWrap(slice, u->width, u->wrappingIndent,
+                         &StyledWrapSlice::Width, &styled, out, &range,
+                         &wm->scratch);
+            u->valid->Intersect(range);
+            return;
+        }
         WrapPrefixLine prefix = {wm, slice,
                                  wm->map->spaceWidth * wm->map->tabSize};
         WrapMeasureFn measure = &WrapShapedWidth;
@@ -1416,6 +1494,10 @@ static WidthRange WrapOneLine(InputState* s, WrapMeasure* wm, int line,
     u.measure = wm;
     u.width = m->width;
     u.lineStart = start;
+    const auto& fonts = m->fontSpans;
+    if (len(str) <= kMaxInputHighlightLineLen) {
+        u.fonts = WrapFontsIn({fonts.els, len(fonts)}, start, end);
+    }
     const Vec<InlineTokenSpan>* spans =
         InputTokensVisible(s) ? InputTokens(s) : nullptr;
     int nSpans = spans ? len(spans) : 0;
@@ -1463,7 +1545,12 @@ static WidthRange WrapOneLine(InputState* s, WrapMeasure* wm, int line,
             bytes += n > 0 ? n : 1;
         }
         float x = 0;
-        if (!WrapAdvance(wm, Str(str.s, bytes), &x)) {
+        Str leading = Str(str.s, bytes);
+        if (u.fonts.count > 0 && u.nSpans == 0) {
+            StyledWrapSlice styled = {wm, str.s, start, u.fonts,
+                                      Vec<TextFontRange>()};
+            x = StyledWrapSlice::Width(&styled, leading);
+        } else if (!WrapAdvance(wm, leading, &x)) {
             x = m->spaceWidth * (float)indentChars;
         }
         *indentOut = x;
@@ -1484,6 +1571,7 @@ static void WrapMapRebuild(InputState* s, PaintCtx* ctx) {
     InputWrapMap* m = &s->wrap;
     m->tree.Clear();
     VecClear(m->dirtyLines);
+    m->fontSpansEstimated = false;
     WrapMapCaughtUp(s);
     WrapMeasure wm;
     wm.map = m;
@@ -1527,6 +1615,67 @@ static int WrapLineOfOffset(const Vec<int>& lineStarts, int offset) {
     return lo;
 }
 
+static void MarkFontSpanLines(InputState* s, const TextFontRange& span,
+                              int* markedThrough) {
+    const Vec<int>& starts = InputLineStarts(s);
+    int first = std::max(WrapLineOfOffset(starts, span.lo), *markedThrough + 1);
+    int last = WrapLineOfOffset(starts, span.hi - 1);
+    for (int line = first; line <= last; line++) {
+        VecAppend(s->wrap.dirtyLines, line);
+    }
+    *markedThrough = std::max(last, *markedThrough);
+}
+
+// sync_font_spans: compare the previous decoration ranges, already moved
+// over document edits, with the current composition. Only changed ranges
+// invalidate rows, and the cache of plain widths stays valid.
+static void SyncFontSpans(InputState* s, PaintCtx* ctx) {
+    InputWrapMap* m = &s->wrap;
+    uint64_t revision = InputDecorationsRevision(s);
+    bool changed = m->fontSpansDocVersion != s->docVersion ||
+                   m->fontSpansDecorationRevision != revision ||
+                   m->fontSpansMasked != s->masked;
+    bool remeasure = m->fontSpansEstimated && ctx && ctx->pa;
+    if (!changed && !remeasure) return;
+
+    Vec<TextFontRange> next;
+    if (changed && !s->masked && !InputDecorationFontSpans(s, &next)) return;
+
+    if (m->valid && m->width > 0) {
+        const auto& previous = m->fontSpans;
+        const auto& current = changed ? next : previous;
+        int markedThrough = -1;
+        int old = 0, fresh = 0;
+        while (old < len(previous) || fresh < len(current)) {
+            if (old < len(previous) && fresh < len(current)) {
+                const TextFontRange& a = previous[old];
+                const TextFontRange& b = current[fresh];
+                if (a.lo == b.lo && a.hi == b.hi && a.weight == b.weight &&
+                    a.style == b.style) {
+                    if (remeasure) MarkFontSpanLines(s, a, &markedThrough);
+                    old++;
+                    fresh++;
+                    continue;
+                }
+            }
+            if (old < len(previous) &&
+                (fresh == len(current) || previous[old].lo <= current[fresh]
+                                                                  .lo)) {
+                MarkFontSpanLines(s, previous[old++], &markedThrough);
+            } else {
+                MarkFontSpanLines(s, current[fresh++], &markedThrough);
+            }
+        }
+    }
+    if (remeasure) m->fontSpansEstimated = false;
+    if (changed) {
+        m->fontSpans = std::move(next);
+        m->fontSpansDocVersion = s->docVersion;
+        m->fontSpansDecorationRevision = revision;
+        m->fontSpansMasked = s->masked;
+    }
+}
+
 // Bring a map wrapped at its own width and font up to the current document:
 // the lines the edit envelope covers, then the lines whose chips measured
 // another width. A map that cannot say what changed is wrapped whole.
@@ -1566,12 +1715,13 @@ static void WrapMapReflowWidth(InputState* s, PaintCtx* ctx) {
 static void WrapMapCatchUp(InputState* s, PaintCtx* ctx) {
     InputWrapMap* m = &s->wrap;
     bool edited = m->docVersion != s->docVersion;
+    bool dropWidths = edited || len(m->dirtyLines) > 0;
+    SyncFontSpans(s, ctx);
     if (!edited && len(m->dirtyLines) == 0) {
         return;
     }
-    // Edits, fonts and inline metrics drop measured slices. The rows that
-    // were not touched keep the widths they are valid for.
-    WidthCacheDrop(m);
+    // Edits and changed inline metrics drop the measured plain slices.
+    if (dropWidths) WidthCacheDrop(m);
     if (edited && (!m->hasEdit || m->editWhole)) {
         WrapMapRebuild(s, ctx);
         return;
@@ -1582,6 +1732,7 @@ static void WrapMapCatchUp(InputState* s, PaintCtx* ctx) {
     const Vec<int>& lineStarts = InputLineStarts(s);
     int nNew = len(lineStarts);
     int nOld = m->tree.LineCount();
+    int firstEdited = 0, lastEdited = -1;
     if (edited) {
         // The lines after the one the envelope ends on are the same lines
         // in both documents, so the old line it ended on is as far from the
@@ -1595,11 +1746,13 @@ static void WrapMapCatchUp(InputState* s, PaintCtx* ctx) {
         }
         WrapMapReplaceLines(s, &wm, first, lastOld - first + 1,
                             lastNew - first + 1);
+        firstEdited = first;
+        lastEdited = lastNew;
         WrapMapCaughtUp(s);
     }
-    for (int i = 0; i < len(m->dirtyLines); i++) {
-        int line = m->dirtyLines[i];
-        if (line >= 0 && line < m->tree.LineCount()) {
+    for (int line : m->dirtyLines) {
+        if (line >= 0 && line < nNew &&
+            (line < firstEdited || line > lastEdited)) {
             WrapMapReplaceLines(s, &wm, line, 1, 1);
         }
     }
@@ -1676,10 +1829,7 @@ void InputUpdateWrapMap(InputState* s, PaintCtx* ctx, float width,
     // A whole replacement and the new gutter width arrive together when
     // laying out the editor. Build that document once at the new width.
     if (fontSame && m->width > 0 && width > 0 && !m->editWhole) {
-        bool edited = m->docVersion != s->docVersion || len(m->dirtyLines) > 0;
-        if (edited) {
-            WrapMapCatchUp(s, ctx);
-        }
+        WrapMapCatchUp(s, ctx);
         m->width = width;
         WrapMapReflowWidth(s, ctx);
         return;
@@ -1690,6 +1840,7 @@ void InputUpdateWrapMap(InputState* s, PaintCtx* ctx, float width,
     m->fontWord = fontWord;
     m->tabSize = tabSize;
     m->wrappingIndent = s->wrappingIndent;
+    SyncFontSpans(s, ctx);
     WrapMapRebuild(s, ctx);
 }
 
@@ -1706,6 +1857,7 @@ static const InputWrapMap* WrapMapOf(const InputState* s, PaintCtx* ctx) {
     InputState* ms = const_cast<InputState*>(s);
     if (m->wrappingIndent != s->wrappingIndent) {
         ms->wrap.wrappingIndent = s->wrappingIndent;
+        SyncFontSpans(ms, ctx);
         WrapMapRebuild(ms, ctx);
     } else {
         WrapMapCatchUp(ms, ctx);
@@ -3954,7 +4106,9 @@ void InputAutoGrowCatchUp(InputState* s, PaintCtx* ctx) {
     }
     const InputWrapMap& wrap = s->wrap;
     if (!wrap.valid || wrap.width <= 0 ||
-        (wrap.docVersion == s->docVersion && len(wrap.dirtyLines) == 0)) {
+        (wrap.docVersion == s->docVersion && len(wrap.dirtyLines) == 0 &&
+         wrap.fontSpansDecorationRevision == InputDecorationsRevision(s) &&
+         wrap.fontSpansMasked == s->masked && !wrap.fontSpansEstimated)) {
         return;
     }
     WrapMapOf(s, ctx);
@@ -4755,10 +4909,10 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             // rather than styled, which is Rust's guard against laying spans
             // over an enormous run. The cursor is not advanced here; the next
             // row's catch-up loop above skips whatever this one left behind.
-            const int kMaxHighlightLineLen = 10000;
             // A chip owns the paint for its bytes. Surrounding text receives
             // the same document spans as any other text in the field.
-            if (nDocSpans > 0 && len(lineText) <= kMaxHighlightLineLen) {
+            if (nDocSpans > 0 && !state->masked &&
+                len(lineText) <= kMaxInputHighlightLineLen) {
                 if (tokenLine) {
                     for (const InputTokenPiece& piece : tokenPieces) {
                         if (!piece.chip) {

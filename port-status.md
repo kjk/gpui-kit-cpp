@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7f62f1929aa0e07bf8f17a99e50a03c0b1561f7a` (2026-11-27,
-menu: Name a PopupMenu and number its items for screen readers (#4154)).
-Popup menus expose an accessible name and number their visible items.
-Submenus inherit their row label and app menu popups inherit the menu title.
+Processed through `2ae3aee270d6aebfd07707f914a957e061fe9686` (2026-11-27,
+input: Wrap decorated text at the width its font weight and style draw (#4155)).
+Soft wrapping measures decoration weights and styles with the native shaper.
+Decoration changes rewrap affected rows and auto-growing textareas follow their new height.
 The current update target is
 `d78b054b4b92b62aef49f76be56718bea279d7a2`.
 

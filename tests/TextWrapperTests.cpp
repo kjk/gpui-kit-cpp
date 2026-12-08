@@ -749,8 +749,27 @@ static void FastWrapMatchesShapingAcrossTabAndUnicodeLines() {
     TestAppFree(app);
 }
 
+// text_wrapper.rs font_spans_follow_edits_like_decorations.
+static void FontSpansFollowEditsLikeDecorations() {
+    Vec<TextFontRange> spans;
+    VecAppend(spans, {2, 6, kFontWeightBold});
+    VecAppend(spans, {10, 12, kFontWeightBold});
+    AdjustFontSpans(&spans, {2, 2}, 3);
+    AdjustFontSpans(&spans, {8, 8}, 1);
+    utassert(len(spans) == 2);
+    if (len(spans) != 2) return;
+    utassert(spans[0].lo == 5 && spans[0].hi == 10);
+    utassert(spans[1].lo == 14 && spans[1].hi == 16);
+    AdjustFontSpans(&spans, {4, 15}, 0);
+    utassert(len(spans) == 1);
+    if (len(spans) != 1) return;
+    utassert(spans[0].lo == 4 && spans[0].hi == 5);
+    utassert(spans[0].weight == kFontWeightBold);
+}
+
 void TestTextWrapper() {
     TestSuite("text_wrapper");
+    FontSpansFollowEditsLikeDecorations();
     StopsKeepTheirWidthAtFractionalGlyphPositions();
     FastWrapMatchesShapingAcrossTabAndUnicodeLines();
     RowsKeepTheirLengthWithoutLineBreaks();

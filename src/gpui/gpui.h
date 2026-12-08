@@ -4933,6 +4933,12 @@ struct InputWrapMap {
     // measure_tokens' widths, one per inline token span in document order,
     // and the token revision they were measured at.
     Vec<float> tokenWidths;
+    // Coalesced decoration runs in document bytes, kept in step with edits.
+    Vec<TextFontRange> fontSpans;
+    uint64_t fontSpansDocVersion = 0;
+    uint64_t fontSpansDecorationRevision = 0;
+    bool fontSpansMasked = false;
+    bool fontSpansEstimated = false;
     // text_wrapper/measurements.rs. Kept across a width change and dropped
     // when the text, font, tab size, indent or inline metrics change.
     WidthCache* widths = nullptr;
@@ -7041,7 +7047,7 @@ uint16_t StyleFontWeightBits(const Style& s, uint16_t unset);
 
 // Width of a shaped hard line, including trailing spaces.
 bool TextMeasureAdvance(PaintCtx* ctx, Str text, float fontSize, uint16_t font,
-                        float* out);
+                        float* out, TextFontRanges fonts = {});
 bool TextPointAt(PaintCtx* ctx, Str s, float fontSize, float maxW, bool wrap,
                  int off, float* outX, float* outY, float* outH,
                  uint16_t font = 0, float lineHeight = 0,

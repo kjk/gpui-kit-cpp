@@ -650,6 +650,7 @@ struct DecorationCollectionsState {
     bool ownerAlive = true;
     InputState* input = nullptr;
     uint64_t nextId = 1;
+    uint64_t revision = 0;
     Vec<DecorationCollectionEntry*> entries;
 };
 
@@ -747,6 +748,7 @@ bool TextDecorationCollection::Append(const TextDecoration* decorations,
             VecAppend(entry->decorations, normalized);
         }
     }
+    state->revision++;
     NotifyInputDecorations(state->input);
     return true;
 }
@@ -820,6 +822,21 @@ static Selection AdjustDecorationRange(Selection range, Selection edit,
     return {start, end};
 }
 
+void AdjustFontSpans(Vec<TextFontRange>* spans, Selection editedRange,
+                     int insertedLen) {
+    int write = 0;
+    for (TextFontRange span : *spans) {
+        Selection range =
+            AdjustDecorationRange({span.lo, span.hi}, editedRange, insertedLen);
+        if (!range.IsEmpty()) {
+            span.lo = range.start;
+            span.hi = range.end;
+            (*spans)[write++] = span;
+        }
+    }
+    spans->len = write;
+}
+
 static void DecorationsAdjust(DecorationCollectionsState* state,
                               Selection editedRange, int insertedLen) {
     if (!state || !state->ownerAlive) {
@@ -850,9 +867,9 @@ static void DecorationsClear(DecorationCollectionsState* state) {
     }
 }
 
-static int DecorationsBuildSpans(const DecorationCollectionsState* state,
-                                 TextSpan* out, int cap) {
-    if (!state || !state->ownerAlive) return 0;
+static bool DecorationsBuildSpans(const DecorationCollectionsState* state,
+                                  Vec<TextSpan>* out, bool fontOnly) {
+    if (!state || !state->ownerAlive) return true;
 
     // The first collection has precedence. Within a collection, a later
     // decoration overrides only the properties it sets.
@@ -860,29 +877,38 @@ static int DecorationsBuildSpans(const DecorationCollectionsState* state,
     bool disjoint = true;
     for (int i = len(state->entries) - 1; i >= 0; i--) {
         for (const TextDecoration& item : state->entries[i]->decorations) {
-            if (len(layers) && layers[len(layers) - 1].hi > item.style.lo)
+            TextSpan run = item.style;
+            if (fontOnly) {
+                if (run.fontWeight == FontWeight{} &&
+                    run.fontStyle == HighlightFontStyle::Inherit)
+                    continue;
+                run = TextSpan{};
+                run.lo = item.style.lo;
+                run.hi = item.style.hi;
+                run.fontWeight = item.style.fontWeight;
+                run.fontStyle = item.style.fontStyle;
+            }
+            if (len(layers) && layers[len(layers) - 1].hi > run.lo)
                 disjoint = false;
-            if (!VecAppend(layers, item.style)) return 0;
+            if (!VecAppend(layers, run)) return false;
         }
     }
-    if (!len(layers)) return 0;
-
-    const TextSpan* spans = layers.els;
-    int count = len(layers);
-    Vec<TextSpan> composed;
-    Vec<TextSpan> scratch;
-    if (!disjoint) {
-        // At most two endpoints per decoration can create span boundaries.
-        if (count > INT32_MAX / 2) return 0;
-        int capacity = count * 2;
-        if (!VecResize(composed, capacity) || !VecResize(scratch, capacity))
-            return 0;
-        count = InputComposeSpans(composed.els, 0, spans, count, capacity,
-                                  scratch.els);
-        spans = composed.els;
+    if (disjoint) {
+        *out = std::move(layers);
+        return true;
     }
-    for (int i = 0; out && i < count && i < cap; i++) out[i] = spans[i];
-    return count;
+
+    // At most two endpoints per decoration can create span boundaries.
+    int count = len(layers);
+    if (count > INT32_MAX / 2) return false;
+    int capacity = count * 2;
+    Vec<TextSpan> scratch;
+    if (!VecResize(*out, capacity) || !VecResize(scratch, capacity))
+        return false;
+    int composed = InputComposeSpans(out->els, 0, layers.els, count, capacity,
+                                     scratch.els);
+    out->len = composed;
+    return true;
 }
 
 TextDecorationCollection DecorationCollections::Create(
@@ -899,8 +925,16 @@ void DecorationCollections::Clear() {
     DecorationsClear(state);
 }
 
+static int DecorationsCopySpans(const DecorationCollectionsState* state,
+                                TextSpan* out, int cap) {
+    Vec<TextSpan> spans;
+    if (!DecorationsBuildSpans(state, &spans, false)) return 0;
+    for (int i = 0; out && i < len(spans) && i < cap; i++) out[i] = spans[i];
+    return len(spans);
+}
+
 int DecorationCollections::BuildSpans(TextSpan* out, int cap) const {
-    return DecorationsBuildSpans(state, out, cap);
+    return DecorationsCopySpans(state, out, cap);
 }
 
 TextDecorationCollection InputCreateDecorationsCollection(
@@ -941,7 +975,8 @@ void InputTextareaSetDecorations(InputState* s, const TextDecoration* items,
                a.fontStyle == b.fontStyle;
     }
     if (!same) {
-        old = next;
+        old = std::move(next);
+        s->textDecorations->revision++;
         if (cx) Notify(cx);
     }
 }
@@ -957,7 +992,35 @@ const TextDecoration* InputTextareaDecorations(const InputState* s,
 }
 
 int InputDecorationSpans(const InputState* s, TextSpan* out, int cap) {
-    return s ? DecorationsBuildSpans(s->textDecorations, out, cap) : 0;
+    return s ? DecorationsCopySpans(s->textDecorations, out, cap) : 0;
+}
+
+uint64_t InputDecorationsRevision(const InputState* s) {
+    return s->textDecorations ? s->textDecorations->revision : 0;
+}
+
+bool InputDecorationFontSpans(const InputState* s, Vec<TextFontRange>* out) {
+    Vec<TextSpan> composed;
+    if (!DecorationsBuildSpans(s->textDecorations, &composed, true))
+        return false;
+    int textLen = len(InputValue(s));
+    for (const TextSpan& span : composed) {
+        int end = std::min(span.hi, textLen);
+        if (end <= span.lo) continue;
+        uint16_t weight = FontWeightBits(span.fontWeight, 0);
+        HighlightFontStyle style = span.fontStyle;
+        if (!weight && style == HighlightFontStyle::Inherit) continue;
+        if (len(*out) > 0) {
+            TextFontRange& last = (*out)[len(*out) - 1];
+            if (last.hi == span.lo && last.weight == weight &&
+                last.style == style) {
+                last.hi = end;
+                continue;
+            }
+        }
+        if (!VecAppend(*out, {span.lo, end, weight, style})) return false;
+    }
+    return true;
 }
 
 // ─── range decorations (decorations.rs) ────────────────────────────────────
@@ -1615,6 +1678,7 @@ void InputDecorationsAdjustForEdit(InputState* s, Selection editedRange,
                                    int insertedLen) {
     if (s) {
         DecorationsAdjust(s->textDecorations, editedRange, insertedLen);
+        AdjustFontSpans(&s->wrap.fontSpans, editedRange, insertedLen);
     }
     if (s && s->rangeDecorations) {
         s->rangeDecorations->collections
@@ -1630,8 +1694,9 @@ void InputDecorationsAdjustForEdit(InputState* s, Selection editedRange,
 }
 
 void InputDecorationsReset(InputState* s) {
-    if (s) {
+    if (s && s->textDecorations) {
         DecorationsClear(s->textDecorations);
+        s->textDecorations->revision++;
     }
     if (s && s->rangeDecorations) {
         s->rangeDecorations->collections.Clear();

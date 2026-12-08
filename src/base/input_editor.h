@@ -365,6 +365,10 @@ TextDecorationCollection InputCreateDecorationsCollection(
 // and non-overlapping, earlier collections winning. Empty for an input that
 // never created one.
 int InputDecorationSpans(const InputState* s, TextSpan* out, int cap);
+uint64_t InputDecorationsRevision(const InputState* s);
+bool InputDecorationFontSpans(const InputState* s, Vec<TextFontRange>* out);
+void AdjustFontSpans(Vec<TextFontRange>* spans, Selection editedRange,
+                     int insertedLen);
 // InputExtras::range_decorations: decorations intersecting the visible,
 // non-folded buffer spans. Empty for an input that never created one.
 int InputRangeDecorations(const InputState* s, const Selection* ranges,

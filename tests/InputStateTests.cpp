@@ -8920,6 +8920,172 @@ static void TextareaDecorationFontStyleShapesCaretAndHitTesting() {
     InputViewFree(&view);
 }
 
+static void AssertDecoratedRowsFit(const InputView& v) {
+    InputPaintedVisualRow rows[32];
+    int count = InputLastVisualRows(v.input, v.win, rows, dimofi(rows));
+    utassert(count == InputWrapRowCount(InputDisplayMap(v.input)));
+    float right = v.input->inputBounds.Right();
+    for (int i = 0; i < count && i < dimofi(rows); i++) {
+        const InputPaintedVisualRow& row = rows[i];
+        if (!row.len) continue;
+        Point caret = {};
+        utassert(InputLastCaretPoint(v.input, v.win, row.start + row.len - 1,
+                                     &caret));
+        utassert(caret.x <= right);
+    }
+}
+
+// Use the native headless shaper. Choose the test window's width from the
+// actual unwrapped advances so a font with a different scale hits the same
+// wrapping threshold.
+static float DecoratedLineWidth(const InputView& v, int line) {
+    InputPaintedVisualRow rows[8];
+    int count = InputLastVisualRows(v.input, v.win, rows, dimofi(rows));
+    utassert(line < count);
+    return line < count ? rows[line].width : 0;
+}
+
+// crates/kit/tests/integration/input/textarea.rs:
+// bold_and_italic_decorations_wrap_at_the_width_they_are_drawn.
+static void BoldAndItalicDecorationsWrapAtTheWidthTheyAreDrawn() {
+    Str heading = StrL("# A short heading\n");
+    Str lead = StrL("Plain words lead in, ");
+    Str strong = StrL(
+        "then bold words run on and on across the row "
+        "then bold words run on and on across the row "
+        "then bold words run on and on across the row ");
+    Str middle = StrL("before plain words again, ");
+    Str leaning = StrL(
+        "and italic words lean over to the very end"
+        "and italic words lean over to the very end");
+    StrBuilder text;
+    for (Str part : {heading, lead, strong, middle, leaning}) text.Append(part);
+    Str value = text.TakeStr();
+    int strongAt = len(heading) + len(lead);
+    int leaningAt = strongAt + len(strong) + len(middle);
+    TextSpan bold;
+    bold.fontWeight = FontWeight::Bold;
+    TextSpan italic;
+    italic.fontStyle = HighlightFontStyle::Italic;
+    TextDecoration decorations[] = {
+        TextDecoration::New({0, len(heading) - 1}, bold),
+        TextDecoration::New({strongAt, strongAt + len(strong)}, bold),
+        TextDecoration::New({leaningAt, len(value)}, italic),
+    };
+
+    for (auto indent : {WrappingIndent::Same, WrappingIndent::None}) {
+        InputView v =
+            InputViewBuildWith(InputKind::Textarea, nullptr, 4500, 360);
+        InputState* s = v.input;
+        LayoutModeSetRows(&s->mode, 4);
+        InputSetWrappingIndent(s, v.app, v.win, indent);
+        InputDefaultValue(s, value);
+        TestDraw(v.win);
+        Ctx cx = {v.app, v.win, v.win->frameArena, v.root.id};
+        int wordEnd = len(lead) + len(strong);
+        Str prefix = Str(value.s + len(heading), wordEnd);
+        TextFontRange font = {len(lead), wordEnd, kFontWeightBold};
+        float plain = 0, styled = 0;
+        utassert(TextMeasureAdvance(&v.win->paint, prefix, s->wrap.fontSize,
+                                    s->wrap.fontWord, &plain));
+        utassert(TextMeasureAdvance(&v.win->paint, prefix, s->wrap.fontSize,
+                                    s->wrap.fontWord, &styled, {&font, 1}));
+        float reservation = v.win->paint.viewW - s->wrap.width;
+        TestSimulateResize(v.win, (styled + plain) * 0.5f + reservation, 360);
+        const int* starts = nullptr;
+        int plainRows = InputWrapRows(s, 1, &starts, nullptr);
+        int plainBreak = plainRows > 1 ? starts[1] : len(value) - len(heading);
+
+        InputTextareaSetDecorations(s, decorations, dimofi(decorations), &cx);
+        TestDraw(v.win);
+        int styledRows = InputWrapRows(s, 1, &starts, nullptr);
+        bool hasWiderGlyphs = styled > plain + 0.1f;
+        if (hasWiderGlyphs) {
+            utassert(plainBreak >= wordEnd);
+            utassert(styledRows > 1 && starts[1] < wordEnd);
+        }
+        AssertDecoratedRowsFit(v);
+
+        // Removing the decoration returns to the plain breaks.
+        InputTextareaSetDecorations(s, nullptr, 0, &cx);
+        TestDraw(v.win);
+        utassert(InputWrapRows(s, 1, &starts, nullptr) == plainRows);
+        if (plainRows > 1) utassert(starts[1] == plainBreak);
+
+        InputTextareaSetDecorations(s, decorations, dimofi(decorations), &cx);
+        TestDraw(v.win);
+        // Typing inside the bold run widens it and rewraps the edited line.
+        int inside = strongAt + 4;
+        Selection edit = {inside, inside};
+        InputReplaceTextInRange(s, v.app, v.win, &edit,
+                                StrL(" and more bold words"));
+        TestDraw(v.win);
+        int count = 0;
+        const TextDecoration* updated = InputTextareaDecorations(s, &count);
+        utassert(count == 3 && updated[1].range.start == strongAt &&
+                 updated[1].range.end == strongAt + len(strong) + 20);
+        AssertDecoratedRowsFit(v);
+
+        int styledEditedRows = InputWrapRowCount(InputDisplayMap(s));
+        // Removing the decoration returns to the plain width.
+        InputTextareaSetDecorations(s, nullptr, 0, &cx);
+        TestDraw(v.win);
+        if (hasWiderGlyphs)
+            utassert(InputWrapRowCount(InputDisplayMap(s)) <= styledEditedRows);
+        InputViewFree(&v);
+    }
+    StrFree(value);
+}
+
+// crates/kit/tests/integration/input/textarea.rs:
+// auto_grow_takes_the_rows_that_bold_text_wraps_to.
+static void AutoGrowTakesTheRowsThatBoldTextWrapsTo() {
+    struct Host {
+        InputState state;
+
+        static El* Render(Host* self, Ctx* cx) {
+            return component::Textarea::New(cx, StrL("textarea"), &self->state)
+                ->IntoEl();
+        }
+    };
+    InputView v;
+    v.app = TestAppNew();
+    component::Init(v.app);
+    auto host = EntityNew<Host>(v.app);
+    InputState* s = &host.Get(v.app)->state;
+    v.input = s;
+    s->kind = InputKind::Textarea;
+    TextareaSetAutoGrow(s, 1, 20);
+    Str value = StrL(
+        "Bold words fill this heading Bold words fill this heading "
+        "Bold words fill this heading Bold words fill this heading "
+        "Bold words fill this heading Bold words fill this heading");
+    InputDefaultValue(s, value);
+    v.win = TestWindowOpen(v.app, host, 4500, 360);
+    float plainWidth = DecoratedLineWidth(v, 0);
+    TextSpan bold;
+    bold.fontWeight = FontWeight::Bold;
+    TextDecoration decoration = TextDecoration::New({0, len(value)}, bold);
+    Ctx cx = {v.app, v.win, v.win->frameArena, host.id};
+    InputTextareaSetDecorations(s, &decoration, 1, &cx);
+    TestDraw(v.win);
+    float boldWidth = DecoratedLineWidth(v, 0);
+    float reservation = v.win->paint.viewW - s->wrap.width;
+    InputTextareaSetDecorations(s, nullptr, 0, &cx);
+    TestSimulateResize(v.win, (plainWidth + boldWidth) * 0.5f + reservation,
+                       360);
+    TestDraw(v.win);
+    float plainHeight = s->viewH;
+
+    InputTextareaSetDecorations(s, &decoration, 1, &cx);
+    TestDraw(v.win);
+    TestDraw(v.win);
+    if (boldWidth > plainWidth + 0.1f) utassert(s->viewH > plainHeight);
+    utassert(LayoutModeRows(s->mode) == InputWrapRowCount(InputDisplayMap(s)));
+    AssertDecoratedRowsFit(v);
+    InputViewFree(&v);
+}
+
 struct KeptPreeditEvents {
     int changes = 0;
     int edits = 0;
@@ -9790,6 +9956,8 @@ static void RunWindowTestsB() {
     UnmarkReportsTheKeptPreeditAsOneChange();
     TextareaDecorationsFollowEditsAndRender();
     TextareaDecorationWeightShapesCaretAndHitTesting();
+    BoldAndItalicDecorationsWrapAtTheWidthTheyAreDrawn();
+    AutoGrowTakesTheRowsThatBoldTextWrapsTo();
     TextareaDecorationFontStyleShapesCaretAndHitTesting();
     SettingTokensPreservesTextSelectionAndHistory();
     SettingTokensRefreshesTheirLaidOutBounds();
