@@ -332,6 +332,7 @@ struct DockNode {
     // Where the node was last painted. The drop zone under the pointer can
     // only be worked out against boxes, and the boxes are last frame's.
     Bounds bounds = {};
+    Bounds titleDropBounds = {};
     // The tab bar's own scroll, for a row of tabs wider than the bar, and the
     // tab it has been asked to bring into view — Rust's `tab_bar_scroll_handle`
     // and `pending_scroll_to_ix`. The two boxes are last frame's, which is
@@ -506,6 +507,8 @@ struct DockState {
     // `on_drop` closures on the tab bar.
     static void OnDropTab(DockState* self, Ctx* cx, const DropEvent* ev,
                           int64_t nodeAndIx);
+    static void OnDropTitle(DockState* self, Ctx* cx, const DropEvent* ev,
+                            int64_t node);
     static void OnDropTabBar(DockState* self, Ctx* cx, const DropEvent* ev,
                              int64_t node);
     // The ⋯ menu: Zoom In / Zoom Out and Close, over the active panel.
@@ -799,6 +802,8 @@ bool DockGroupDroppable(const DockTabGroup* g);
 // The single-panel title row's drag (the title is what a press picks up), the
 // dock toggle buttons, the zoom button and a tab's close button.
 El* DockBindTitleDrag(const DockTabGroup* g, int ix, El* e);
+// The title row that takes the place of the tab strip merges dropped tabs.
+El* DockBindTitleDrop(const DockTabGroup* g, El* row);
 El* DockBindToggle(const DockTabGroup* g, DockPlacement p, El* e);
 El* DockBindZoom(const DockTabGroup* g, int panelIx, El* e);
 El* DockBindClose(const DockTabGroup* g, int ix, El* e);

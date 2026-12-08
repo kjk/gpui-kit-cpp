@@ -387,7 +387,10 @@ static El* RenderTitleRow(const DockTabGroup* g) {
         tools->Child(RenderToggles(g, true));
     }
     row->Child(tools);
-    return row;
+    if (DockGroupDroppable(g)) {
+        row->DragOver(kDockPanelDrag, StateStyle().Bg(th.tokens.dropTarget));
+    }
+    return DockBindTitleDrop(g, row);
 }
 
 // TabGroupRenderer::render_tab_bar — the tab bar, or the plain title row a

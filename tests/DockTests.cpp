@@ -1318,6 +1318,59 @@ struct CollapsedDockView {
     }
 };
 
+// crates/component/src/dock/tab_panel.rs:
+// a_tab_dropped_on_a_one_panel_title_row_joins_that_group.
+static void ATabDroppedOnAOnePanelTitleRowJoinsThatGroup() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    view.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    DockPanelDef panel;
+    panel.title = StrL("Left");
+    int left = DockAddPanelDef(dock, panel);
+    panel.title = StrL("Right");
+    int right = DockAddPanelDef(dock, panel);
+    int leftGroup = DockNewTabs(dock);
+    int rightGroup = DockNewTabs(dock);
+    DockTabsAdd(dock, leftGroup, left);
+    DockTabsAdd(dock, rightGroup, right);
+    dock->center = DockNewSplit(dock, Axis::Horizontal);
+    DockSplitAdd(dock, dock->center, leftGroup, 400);
+    DockSplitAdd(dock, dock->center, rightGroup, 400);
+
+    Window* win = TestWindowOpen(app, view, 800, 600, 1);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    utassert(DockNodeOfPanel(dock, left) != DockNodeOfPanel(dock, right));
+
+    Point from = {40, 15};
+    Point to = {460, 15};
+    const HitRect* row = HitTestDrop(&win->paint, to.x, to.y, kDockPanelDrag);
+    utassert(row && row->id != 0);
+    int titleId = row->id;
+    utassertnear(row->bounds.y, 0.f);
+    utassertnear(row->bounds.h, 30.f);
+    utassert(DockDropAt(dock->nodes[rightGroup].bounds, to.x, to.y) !=
+             DockDrop::Center);
+
+    TestSimulateMouseDown(win, from);
+    TestSimulateMouseMove(win, {60, 15}, true);
+    TestSimulateMouseMove(win, to, true);
+    utassert(win->dragOverId == titleId);
+    utassert(dock->dropNode == -1);
+    TestSimulateMouseUp(win, to);
+    TestRunUntilParked(app);
+
+    utassert(DockNodeOfPanel(dock, left) == rightGroup);
+    utassert(DockNodeOfPanel(dock, right) == rightGroup);
+    const DockNode& merged = dock->nodes[rightGroup];
+    utassert(len(merged.panel) == 2 && merged.panel[0] == right &&
+             merged.panel[1] == left && merged.activeIx == 1);
+    TestAppFree(app);
+}
+
 // dock.rs: a_closed_bottom_dock_takes_no_space_without_its_tab_bar.
 static void AClosedBottomDockTakesNoSpaceWithoutItsTabBar() {
     App* app = TestAppNew();
@@ -1638,6 +1691,7 @@ void TestDock() {
     SetSplitSizesRestoresAShareAndReportsIt();
     DraggingTheBottomHandleBelowTheMinimumSnapsToTheNearerEnd();
     AClosedBottomDockTakesNoSpaceWithoutItsTabBar();
+    ATabDroppedOnAOnePanelTitleRowJoinsThatGroup();
     DraggingTheLeftHandleResizesOnlyTheLeftDock();
     SelectingAPanelByIdentityDoesNotMoveIt();
     TheFiveDropZones();

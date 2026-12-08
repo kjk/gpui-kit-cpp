@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5aedca6062d9531c7be80e97c577d72cf4569004",
+  sha: "100c86eae2c31f8f6c6995b137953e5db2b52ff2",
   date: "2026-11-28",
-  subject: "label, chart, shell: Avoid throwaway copies when preparing labels, price ranges and style values (#4205)",
+  subject: "dock: Accept a dropped tab on a one-panel group's title row (#4198)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

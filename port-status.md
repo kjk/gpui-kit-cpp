@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5aedca6062d9531c7be80e97c577d72cf4569004` (2026-11-28,
-label, chart, shell: Avoid throwaway copies when preparing labels, price ranges and style values (#4205)).
-Borrow validated shell style arguments and test composed Unicode label highlights. The label and chart paths already avoid the upstream temporary copies.
+Processed through `100c86eae2c31f8f6c6995b137953e5db2b52ff2` (2026-11-28,
+dock: Accept a dropped tab on a one-panel group's title row (#4198)).
+Accept dock-panel drops on the title row of single-visible-panel groups and preserve the no-op for a panel already in that group.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

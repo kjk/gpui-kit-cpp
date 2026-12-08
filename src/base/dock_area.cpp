@@ -294,6 +294,22 @@ El* DockBindTitleDrag(const DockTabGroup* g, int ix, El* e) {
     return e;
 }
 
+El* DockBindTitleDrop(const DockTabGroup* g, El* row) {
+    DockState* s = GroupState(g);
+    if (!s || !row) {
+        return row;
+    }
+    Str id = DockElId(g->cx, "tab-title", g->node, 0);
+    row->Id(id);
+    if (DockGroupDroppable(g)) {
+        BindId(row, id);
+        row->BoundsOut(&s->nodes[g->node].titleDropBounds)
+            ->OnDrop(kDockPanelDrag,
+                     ListenTo(g->state, &DockState::OnDropTitle, g->node));
+    }
+    return row;
+}
+
 El* DockBindToggle(const DockTabGroup* g, DockPlacement p, El* e) {
     if (!e) {
         return e;
@@ -479,6 +495,7 @@ El* RenderTabs(const AreaCtx& ac, int node) {
     box->OnDrop(kDockPanelDrag,
                 ListenTo(ac.state, &DockState::OnDropPanel, (int64_t)node));
 
+    n.titleDropBounds = {};
     if (ac.r->tabBar) {
         if (El* bar = ac.r->tabBar(cx, ac.r->data, &g)) {
             box->Child(bar->Shrink0());

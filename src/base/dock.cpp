@@ -1432,8 +1432,11 @@ void DockState::OnTabDragMove(DockState* self, Ctx* cx,
         if (!n.used || n.split) {
             continue;
         }
-        if (n.bounds.Contains({ev->event.x, ev->event.y})) {
-            found = i;
+        Point pointer = {ev->event.x, ev->event.y};
+        if (n.bounds.Contains(pointer)) {
+            // The one-panel title row highlights itself and merges a drop.
+            // Only the content uses the split placeholder.
+            if (!n.titleDropBounds.Contains(pointer)) found = i;
             break;
         }
     }
@@ -1502,6 +1505,15 @@ void DockState::OnDropTab(DockState* self, Ctx* cx, const DropEvent* ev,
     DockDropEnd(self);
     DockMovePanel(self, cx, ev->drag.ix, DockUnpackNode(nodeAndIx),
                   DockDrop::Center, DockUnpackIx(nodeAndIx));
+}
+
+void DockState::OnDropTitle(DockState* self, Ctx* cx, const DropEvent* ev,
+                            int64_t node) {
+    if (!DockOwnsDrag(self, ev->drag)) {
+        return;
+    }
+    DockDropEnd(self);
+    DockMovePanel(self, cx, ev->drag.ix, (int)node, DockDrop::Center);
 }
 
 void DockState::OnDropTabBar(DockState* self, Ctx* cx, const DropEvent* ev,
