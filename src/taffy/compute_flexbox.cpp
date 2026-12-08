@@ -90,6 +90,11 @@ struct FlexItem {
     float offsetMain = 0.0f;
     float offsetCross = 0.0f;
 
+    SizeF BoxSizingAdjustment(BoxSizing boxSizing) const {
+        return boxSizing == BoxSizing::ContentBox ? (padding + border).SumAxes()
+                                                  : SizeF::Zero();
+    }
+
     // https://www.w3.org/TR/css-overflow-3/#scroll-container
     bool IsScroll() const {
         return IsScrollContainer(overflow.x) || IsScrollContainer(overflow.y);
@@ -335,10 +340,11 @@ void GenerateAnonymousFlexItems(TaffyTree* tree, NodeId node,
         }
 
         Optf aspectRatio = cs.aspectRatio;
-        RectF padding = cs.padding.ResolveOrZero(c.nodeInnerSize.w, calc);
-        RectF border = cs.border.ResolveOrZero(c.nodeInnerSize.w, calc);
-        SizeF pbSum = (padding + border).SumAxes();
-        SizeF boxSizingAdjustment = BoxSizingAdjustment(cs.boxSizing, pbSum);
+        FlexItem item;
+        // Percentage padding and border resolve against the container width.
+        item.padding = cs.padding.ResolveOrZero(c.nodeInnerSize.w, calc);
+        item.border = cs.border.ResolveOrZero(c.nodeInnerSize.w, calc);
+        SizeF boxSizingAdjustment = item.BoxSizingAdjustment(cs.boxSizing);
 
         // A known main size derived from the container's own content is
         // indefinite, so item percentages do not resolve against it.
@@ -347,7 +353,6 @@ void GenerateAnonymousFlexItems(TaffyTree* tree, NodeId node,
             SetMain(&percentResolutionSize, c.dir, None());
         }
 
-        FlexItem item;
         item.node = child;
         item.order = (uint32_t)index;
         item.sizeStyle = cs.size;
@@ -369,8 +374,6 @@ void GenerateAnonymousFlexItems(TaffyTree* tree, NodeId node,
         item.margin = cs.margin.ResolveOrZero(c.nodeInnerSize.w, calc);
         item.marginIsAuto = {cs.margin.left.IsAuto(), cs.margin.right.IsAuto(),
                              cs.margin.top.IsAuto(), cs.margin.bottom.IsAuto()};
-        item.padding = padding;
-        item.border = border;
         item.alignSelf = ResolveSelfRelative(
             ResolveNormalAlignment(cs.alignSelf.UnwrapOr(c.alignItems)),
             cs.direction, c.layoutDirection, c.isColumn);
@@ -487,18 +490,11 @@ void DetermineFlexBaseSize(TaffyTree* tree, const AlgoConstants& c,
                                        IsSome(crossAxisParentSize);
         }
 
-        // Percentage padding and border resolve against the container's
-        // inline size, whichever axis is the main axis.
-        Optf containerWidth = c.nodeInnerSize.w;
         // A percentage flex basis resolves only against a definite main size.
         Optf percentResolutionMainSize =
             c.knownMainSizeIsDefinite ? Main(c.nodeInnerSize, dir) : None();
-        float boxSizingAdjustment = 0.0f;
-        if (cs.boxSizing == BoxSizing::ContentBox) {
-            RectF padding = cs.padding.ResolveOrZero(containerWidth, calc);
-            RectF border = cs.border.ResolveOrZero(containerWidth, calc);
-            boxSizingAdjustment = Main((padding + border).SumAxes(), dir);
-        }
+        float boxSizingAdjustment =
+            Main(child.BoxSizingAdjustment(cs.boxSizing), dir);
         Dimension flexBasisStyle = cs.flexBasis;
         Optf flexBasis = MaybeAdd(
             flexBasisStyle.MaybeResolve(percentResolutionMainSize, calc),
@@ -1544,14 +1540,8 @@ void DetermineUsedCrossSize(TaffyTree* tree, Vec<FlexLine>* lines,
                 // This use of max_size is an exception to the rule that
                 // max_size transfers through the aspect ratio. Chrome and
                 // Firefox agree, and it is a reasonable reading of the spec.
-                // Percentage padding and border resolve against the
-                // container's width on all four sides.
-                RectF padding = cs.padding
-                                    .ResolveOrZero(c.nodeInnerSize.w, calc);
-                RectF border = cs.border.ResolveOrZero(c.nodeInnerSize.w, calc);
-                SizeF pbSum = (padding + border).SumAxes();
                 SizeF boxSizingAdjustment =
-                    BoxSizingAdjustment(cs.boxSizing, pbSum);
+                    child.BoxSizingAdjustment(cs.boxSizing);
                 SizeFOpt maxSizeIgnoringAspectRatio =
                     MaybeAdd(cs.maxSize.MaybeResolve(c.nodeInnerSize, calc),
                              boxSizingAdjustment);
