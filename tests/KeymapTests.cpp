@@ -669,6 +669,45 @@ static void AnUnfocusedWindowStillRunsTheRootAction() {
     KeymapClear();
 }
 
+// gpui/src/window.rs test_action_availability_includes_global_listeners.
+static void ActionAvailabilityIncludesGlobalListeners() {
+    const uint32_t local = ActionOf(StrL("test::ScopedAvailability"));
+    const uint32_t global = ActionOf(StrL("test::GlobalAvailability"));
+    Arena* a = ArenaNew();
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Entity<Recorder> rec = EntityNew<Recorder>(&app);
+    FocusHandle first = FocusHandleNew(&app);
+    FocusHandle second = FocusHandleNew(&app);
+    FocusHandle unrendered = FocusHandleNew(&app);
+    El* leaf = Div(a)
+                   ->FocusId(first.id)
+                   ->OnAction(local, ListenTo(rec, &Recorder::Stop));
+    FocusCollect(win, Div(a)->Child(leaf)->Child(Div(a)->FocusId(second.id)));
+    win->focusId = first.id;
+
+    utassert(WindowIsActionAvailable(win, local));
+    utassert(WindowIsActionAvailableIn(win, local, first));
+    utassert(!WindowIsActionAvailableIn(win, local, second));
+    utassert(!WindowIsActionAvailable(win, global));
+    utassert(!WindowIsActionAvailableIn(win, global, first));
+
+    AppOnAction(global, [](Window*, ActionEvent*) { gCalls++; });
+    gCalls = 0;
+    utassert(WindowIsActionAvailable(win, global));
+    utassert(WindowIsActionAvailableIn(win, global, first));
+    utassert(WindowIsActionAvailableIn(win, global, second));
+    utassert(!WindowIsActionAvailableIn(win, global, unrendered));
+    utassert(!WindowIsActionAvailableIn(win, global, {}));
+    utassert(gCalls == 0);
+    utassert(WindowDispatchAction(win, global));
+    utassert(gCalls == 1);
+
+    delete win;
+    ArenaDelete(a);
+}
+
 // The input's chords come out of the keymap now, in the key context
 // El::BindInput declares. This is the window's own path: resolve the chord
 // against the contexts over the focused element, then read the action as the
@@ -909,6 +948,7 @@ void TestKeymap() {
     ABindingCarriesTheActionsPayload();
     AnActionCanBeDispatchedWithoutAKeystroke();
     AnUnfocusedWindowStillRunsTheRootAction();
+    ActionAvailabilityIncludesGlobalListeners();
     AFieldsChordsResolveInItsOwnContext();
     TheChordAnActionIsReachedBy();
     AChordIsReadTheWayRustSpellsIt();

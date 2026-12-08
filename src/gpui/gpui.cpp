@@ -10248,6 +10248,31 @@ static int DispatchAnchorForFocus(Window* win, FocusHandle focus) {
     return -1;
 }
 
+static bool ActionAvailableOnPath(Window* win, int ix, uint32_t action) {
+    for (int i = ix - 1; i >= 0; i--) {
+        if (DispatchHandlerOnPath(win, i, ix, action)) {
+            return true;
+        }
+    }
+    for (int i = 0; i < gNAppActions; i++) {
+        if (gAppActions[i].action == action) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool WindowIsActionAvailable(Window* win, uint32_t action) {
+    return win && action &&
+           ActionAvailableOnPath(win, DispatchAnchor(win), action);
+}
+
+bool WindowIsActionAvailableIn(Window* win, uint32_t action,
+                               FocusHandle focus) {
+    int ix = DispatchAnchorForFocus(win, focus);
+    return ix >= 0 && action && ActionAvailableOnPath(win, ix, action);
+}
+
 bool WindowBindingForActionAtFocus(Window* win, uint32_t action,
                                    FocusHandle focus, KeyChord* out) {
     if (!win || !focus.IsValid() || !action || !out) {

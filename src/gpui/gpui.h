@@ -9462,6 +9462,10 @@ bool WindowDispatchAction(Window* win, uint32_t action, int64_t arg = 0);
 // handle is absent from the last frame.
 bool WindowDispatchActionAtFocus(Window* win, FocusHandle focus,
                                  uint32_t action, int64_t arg = 0);
+// Test the focused dispatch path and the global action listeners.
+bool WindowIsActionAvailable(Window* win, uint32_t action);
+// An explicit focus handle must have been rendered in the last frame.
+bool WindowIsActionAvailableIn(Window* win, uint32_t action, FocusHandle focus);
 // The `El::OnKeyDown` handlers over the focused element, innermost first.
 // Answers true when one of them stopped propagating.
 bool WindowDispatchKeyEvent(Window* win, KeyEvent* ev);
