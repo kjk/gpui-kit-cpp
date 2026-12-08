@@ -12827,10 +12827,14 @@ static void AChangedHoverAsksForANewLayoutOnce() {
         uint32_t link = hit->linkHoverId;
         Point pointer = {hit->bounds.CenterX(), hit->bounds.CenterY()};
         auto frame = win->frameSeq;
-        TestSimulateMouseMove(win, pointer);
+        // Inspect the link's immediate repaint before pumping queued effects.
+        PlatformInput move =
+            InputMouseMove(pointer.x, pointer.y, false, MouseButton::Left, {});
+        WindowDispatchInput(win, &move);
+        utassert(win->invalidations == 1);
+        TestDraw(win);
         utassert(win->frameSeq == frame + 1);
         utassert(win->paint.hoveredTextLink == link);
-        TestDraw(win);
         utassert(win->invalidations == 0);
 
         // Moving the paragraph leaves the pointer in place. The frame that
