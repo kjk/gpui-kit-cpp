@@ -409,9 +409,9 @@ static void EditorFirstParseUsesTheFirstFrameBudget() {
         Window* win = TestWindowOpen(app, entity, 420, 300);
         if (background) {
             utassert(len(view->input.folds.candidates) == 0);
-            TestRunUntilParked(app);
-            TestDraw(win);
         }
+        TestRunUntilParked(app);
+        TestDraw(win);
         utassert(len(view->input.folds.candidates) == rows);
         utassert(TestClockNow() == now);
         TestAppFree(app);
@@ -676,6 +676,7 @@ static void FoldCandidatesCoverTheirLastLineWhenItCanBeHidden() {
         view->language = Str(test.language);
         InputSetValue(&view->input, Str(test.code));
         TestDraw(win);
+        TestAdvanceClock(app, 200);
         const auto& actual = view->input.folds.candidates;
         utassert(len(actual) == test.count);
         for (int i = 0; i < len(actual) && i < test.count; i++) {
