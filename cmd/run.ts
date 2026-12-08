@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "276edd5d4f317e4e40ca3dbfad2373d8cbd84a77",
+  sha: "94a7616413948f34cf3e8ccc491e49ee5097f034",
   date: "2026-12-08",
-  subject: "highlighter: Reuse unchanged injection layers and enforce the sync parse budget (#4431)",
+  subject: "input: Make InputBase presentational by default when semantic_owner is set (#4432)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -5229,6 +5229,27 @@ static int ButtonFocusIdOf(El* e, Str id) {
     return 0;
 }
 
+// input/base/mod.rs semantic_owner_downgrades_implicit_role_to_presentational.
+static void InputSemanticOwnerMakesTheFramePresentational() {
+    App app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, nullptr, arena, {}};
+    InputState editor;
+    utassert(InputBase::New(&cx, StrL("default"))
+                 ->accessibility.role == AccessibilityRole::TextInput);
+    utassert(InputBase::WithSemanticOwner(&cx, StrL("delegated"), true, &editor)
+                 ->accessibility.role == AccessibilityRole::None);
+    utassert(InputBase::WithSemanticOwner(
+                 &cx, StrL("explicit"), true, &editor,
+                 RoleOverride::Explicit(AccessibilityRole::Group))
+                 ->accessibility.role == AccessibilityRole::Group);
+    utassert(InputBase::WithSemanticOwner(&cx, StrL("presentational"), true,
+                                          &editor,
+                                          RoleOverride::Presentational())
+                 ->accessibility.role == AccessibilityRole::None);
+    ArenaDelete(arena);
+}
+
 static void InputFocusCyclesThroughInputsAndAddons() {
     for (int buttons = 0; buttons < 2; buttons++) {
         App app;
@@ -5260,6 +5281,14 @@ static void InputFocusCyclesThroughInputsAndAddons() {
         }
         IdsCollect(root);
         FocusCollect(win, root);
+        AccessibilityCollect(root, &win->accessibility);
+        int textNodes = 0;
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.info.role == AccessibilityRole::TextInput) {
+                textNodes++;
+            }
+        }
+        utassert(textNodes == 3);
         int first = InputFocusIdOf(root, &states[0]);
         int second = InputFocusIdOf(root, &states[1]);
         int third = InputFocusIdOf(root, &states[2]);
@@ -18277,6 +18306,7 @@ void TestInputState() {
     AClickInAScrolledEditorMapsThroughScrollY();
     AClickInAWrappedScrolledEditorIgnoresStaleWindowY();
     ScrollToCursorUsesDocumentYNotStaleWindowY();
+    InputSemanticOwnerMakesTheFramePresentational();
     InputFocusCyclesThroughInputsAndAddons();
     TabLeavesTheFieldThePressFocused();
     APressIsMeasuredInTheFaceTheRunPaintsIn();

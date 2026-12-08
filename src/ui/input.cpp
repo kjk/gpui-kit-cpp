@@ -1478,10 +1478,11 @@ El* Input::IntoEl() {
         SetFieldAccessibility(state, role, ariaLabel.s ? ariaLabel : label,
                               accessibilityId, valueExposed);
     }
-    // The frame is presentational. The editor owns the text role and the
-    // one focus registration.
-    El* field = InputBase::New(cx, id, !disabled, AccessibilityRole::None)
-                    ->FlexRowDir(cx->app)
+    // The editor owns the text role and the one focus registration.
+    El* frame =
+        state ? InputBase::WithSemanticOwner(cx, id, !disabled, state)
+              : InputBase::New(cx, id, !disabled, AccessibilityRole::None);
+    El* field = frame->FlexRowDir(cx->app)
                     ->W(col ? kFill : width)
                     ->H(h)
                     ->PadX(padX)

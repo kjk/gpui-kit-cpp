@@ -11,6 +11,7 @@
 #include "base/input_lsp.h"
 #include "base/input_rope.h"
 #include "base/input_tokens.h"
+#include "base/styled.h"
 #include "base/touch_selection.h"
 
 namespace gpui {
@@ -94,6 +95,11 @@ struct InputBase {
                    AccessibilityRole role = AccessibilityRole::TextInput);
     static El* New(Ctx* cx, Str id, const InputPresentation& presentation,
                    const InputStyles& styles = {});
+    // The enclosed editor owns its text node. An explicit frame role can
+    // still give surrounding controls a separate accessibility group.
+    static El* WithSemanticOwner(Ctx* cx, Str id, bool interactive,
+                                 const InputState* editor,
+                                 RoleOverride role = {});
 };
 
 // InputAccessibility: data for the editor's keyboard-focus boundary. The

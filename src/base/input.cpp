@@ -331,6 +331,15 @@ El* InputBase::New(Ctx* cx, Str id, const InputPresentation& presentation,
     return element;
 }
 
+El* InputBase::WithSemanticOwner(Ctx* cx, Str id, bool interactive,
+                                 const InputState* editor, RoleOverride role) {
+    AccessibilityRole resolved = AccessibilityRole::None;
+    role.Resolve(
+        editor ? AccessibilityRole::None : AccessibilityRole::TextInput,
+        &resolved);
+    return New(cx, id, interactive, resolved);
+}
+
 // The washes one row carries: the search matches that fall inside it, and the
 // colours a document colour provider found there — element.rs paints both as
 // a quad behind the glyphs, the match from `layout_search_matches` and the

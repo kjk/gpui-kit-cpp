@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `276edd5d4f317e4e40ca3dbfad2373d8cbd84a77` (2026-12-08,
-highlighter: Reuse unchanged injection layers and enforce the sync parse budget (#4431)).
-The dependency-free syntax scanner checks its synchronous budget while folding long highlighted tokens and preserves the latest parse across rapid edits.
+Processed through `94a7616413948f34cf3e8ccc491e49ee5097f034` (2026-12-08,
+input: Make InputBase presentational by default when semantic_owner is set (#4432)).
+Base inputs with a semantic owner are presentational unless an explicit role was supplied. The themed input exposes its role and value through the owner.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
