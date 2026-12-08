@@ -1115,12 +1115,20 @@ void ResolveFlexibleLengths(FlexLine* line, const AlgoConstants& c) {
     // 4. Loop.
     while (true) {
         // a. If every item on the line is frozen, the free space has been
-        //    distributed.
+        //    distributed. Count used space and unfrozen flex factors together.
         bool allFrozen = true;
+        float itemsSpace = 0.0f;
+        float sumFlexGrow = 0.0f;
+        float sumFlexShrink = 0.0f;
         for (int i = 0; i < line->count; i++) {
-            if (!line->items[i].frozen) {
+            const FlexItem& child = line->items[i];
+            if (child.frozen) {
+                itemsSpace += Main(child.outerTargetSize, dir);
+            } else {
                 allFrozen = false;
-                break;
+                itemsSpace += child.flexBasis + MainAxisSum(child.margin, dir);
+                sumFlexGrow += child.flexGrow;
+                sumFlexShrink += child.flexShrink;
             }
         }
         if (allFrozen) {
@@ -1130,20 +1138,7 @@ void ResolveFlexibleLengths(FlexLine* line, const AlgoConstants& c) {
         // b. Recalculate the remaining free space. If the unfrozen items' flex
         //    factors sum to less than one, scale the initial free space by
         //    that sum and use it when it is the smaller magnitude.
-        usedSpace = totalMainAxisGap;
-        float sumFlexGrow = 0.0f;
-        float sumFlexShrink = 0.0f;
-        for (int i = 0; i < line->count; i++) {
-            FlexItem& child = line->items[i];
-            usedSpace += child.frozen
-                             ? Main(child.outerTargetSize, dir)
-                             : child.flexBasis + MainAxisSum(child.margin, dir);
-            if (!child.frozen) {
-                sumFlexGrow += child.flexGrow;
-                sumFlexShrink += child.flexShrink;
-            }
-        }
-
+        usedSpace = totalMainAxisGap + itemsSpace;
         Optf remaining = MaybeSub(Main(c.nodeInnerSize, dir), usedSpace);
         float freeSpace;
         if (growing && sumFlexGrow < 1.0f) {
