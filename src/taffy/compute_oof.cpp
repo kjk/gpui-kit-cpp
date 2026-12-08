@@ -583,6 +583,10 @@ void ComputeOofLayout(TaffyTree* tree, NodeId node, LayoutOutput* output) {
     if (!output->hasOofPositioningArea) {
         return;
     }
+    if (output->oofCandidates.IsEmpty()) {
+        tree->ClearHoistedChildren(node);
+        return;
+    }
     const Style& style = tree->GetStyle(node);
     Direction direction = style.direction;
     ContainingBlockClaims claims = ContainingBlockFor(style.position);
