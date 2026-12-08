@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0d9850db25e23e388153d8a0b4af48364e795f8d",
+  sha: "627b1b7e4789b77e623357b701ad2f9e1b109a47",
   date: "2026-11-28",
-  subject: "shell: Expose accessibility_label on components whose builders take one (#4184)",
+  subject: "accordion: Mark disabled triggers disabled for assistive technology (#4195)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

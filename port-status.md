@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0d9850db25e23e388153d8a0b4af48364e795f8d` (2026-11-28,
-shell: Expose accessibility_label on components whose builders take one (#4184)).
-Expose the accessible name on all nine supported shell builders and regenerate the Rust declaration oracle.
+Processed through `627b1b7e4789b77e623357b701ad2f9e1b109a47` (2026-11-28,
+accordion: Mark disabled triggers disabled for assistive technology (#4195)).
+Verify enabled and disabled AccordionTrigger button nodes through the existing accessibility projection.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

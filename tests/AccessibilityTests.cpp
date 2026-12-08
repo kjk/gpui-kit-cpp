@@ -447,6 +447,33 @@ static void ExplicitSemanticListenersAreInvoked() {
     FreeAccessibilityFrame(&f);
 }
 
+struct DisabledAccordionTriggerView {
+    static El* Render(DisabledAccordionTriggerView*, Ctx* cx) {
+        return Accordion::New(cx, StrL("accordion"))
+            ->FlexCol()
+            ->Child(AccordionTrigger::New(cx, StrL("enabled"), false, false)
+                        ->Child(TextEl(cx->a, StrL("Enabled"))))
+            ->Child(AccordionTrigger::New(cx, StrL("disabled"), false, true)
+                        ->Child(TextEl(cx->a, StrL("Disabled"))));
+    }
+};
+
+// accordion.rs a_disabled_trigger_marks_its_node_disabled.
+static void ADisabledAccordionTriggerMarksItsNodeDisabled() {
+    App* app = TestAppNew();
+    auto view = EntityNew<DisabledAccordionTriggerView>(app);
+    Window* win = TestWindowOpen(app, view, 400, 300, 1);
+    const auto& nodes = win->accessibility;
+    const auto* enabled = RoleNode(nodes, AccessibilityRole::Button, 0);
+    const auto* disabled = RoleNode(nodes, AccessibilityRole::Button, 1);
+    utassert(enabled && StrEq(enabled->info.label, StrL("Enabled")) &&
+             !enabled->info.disabled);
+    utassert(disabled && StrEq(disabled->info.label, StrL("Disabled")) &&
+             disabled->info.disabled);
+    utassert(!RoleNode(nodes, AccessibilityRole::Button, 2));
+    TestAppFree(app);
+}
+
 static void ConditionalAndCompositeRolesMatchUpstream() {
     AccessibilityFrame f = NewAccessibilityFrame();
     El* colorPicker =
@@ -1927,6 +1954,7 @@ void TestAccessibility() {
     SelectionContainersExposeTheirSelectedItems();
     ExplicitSemanticListenersAreInvoked();
     ConditionalAndCompositeRolesMatchUpstream();
+    ADisabledAccordionTriggerMarksItsNodeDisabled();
     AccordionPreservesDisabledItemsWhenTheGroupIsEnabled();
     ASettledClosedPanelUnmountsItsContent();
     MaskToggleIsNamedForTheActionItTakes();
