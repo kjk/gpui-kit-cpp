@@ -254,6 +254,9 @@ The current update target is
   when the stored byte is opaque. Floating channels round through
   `HslaToRgbaRounded`. Paint conversions through `HslaToRgba` retain their
   existing truncation (`src/gpui/gpui.cpp`).
+- **NumberInput parses trimmed decimal text with `strtod`.** It verifies
+  consumption through the last byte and rejects hexadecimal forms. Bound
+  checks read the unmasked value (`src/base/number_input.cpp`).
 - **Link tooltips build frame-local elements.** Rust retains its tooltip
   view entity. C++ invokes the builder on each visible frame and passes it
   the owning view context and URL (`src/base/tooltip.cpp`).
@@ -463,6 +466,9 @@ The current update target is
   character (`src/ui/menu.cpp`, `src/base/popup_menu.cpp`). With no filter
   text, Space on a `MenuWithCheck` row runs it and keeps the menu open, so
   it toggles in place.
+- **`PopupMenu::Danger()` applies to the latest item or link.** The option
+  hangs off the C++ menu builder so callers can use it with existing row
+  callbacks (`src/ui/menu.cpp`).
 - **TabBar rebuilds the open tab menu during render.** Activation checks
   the chosen tab's menu. While the popup is visible, the builder supplies
   its frame-owned items. Rust retains the menu it built on open
@@ -649,6 +655,8 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   `src/gpui/gpui.h`) carrying a `ChartSeries`, which one painter draws
   (`src/ui/chart_paint.cpp`). `CanvasEl` takes the paint callback and its
   data; a canvas that needs `canvas()`'s prepaint half uses `El::prePaint`.
+  Candlestick and bar charts share a stack band scale within that paint
+  call, with geometry indexed directly by datum position.
 - **Base plot values are float.** The scales take `float` domains, so
   Rust's `PlotValue` bound (f32, f64, Decimal) has no counterpart, and a
   range is a pointer and count read as its first two entries. There is no
