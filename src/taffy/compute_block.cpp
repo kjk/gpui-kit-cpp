@@ -1286,6 +1286,44 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
                 float minHeight =
                     F32Max(UnwrapOr(Or(styledHeight, item.minSize.h), 0.0f),
                            item.paddingBorderSum.h);
+                auto stretchInSlot = [&](const BfcSlot& slot) {
+                    return F32Max(F32Max(slot.stretchWidth, minAutoWidth),
+                                  0.0f);
+                };
+                auto fitsInSlot = [&](const BfcSlot& slot) {
+                    float width =
+                        MaybeClamp(UnwrapOr(item.size.w, stretchInSlot(slot)),
+                                   item.minSize.w, item.maxSize.w);
+                    return F32Max(width, item.paddingBorderSum.w) <=
+                           slot.borderWidth + kFitTolerance;
+                };
+                auto fitToHeight = [&](BfcSlot* slot, int after) {
+                    if (slot->height == INFINITY) {
+                        return true;
+                    }
+                    float width = stretchInSlot(*slot);
+                    for (;;) {
+                        // Use the same input as the final layout to retain
+                        // the result in the cache when the slot fits.
+                        auto measured = tree->ComputeChildLayout(
+                            item.nodeId, itemInputs(width));
+                        if (measured.size.h <= slot->height) {
+                            return true;
+                        }
+                        *slot = blockCtx->FindBfcSlot(
+                            minY, F32Max(measured.size.h, minHeight), xMargins,
+                            direction, item.clear, after);
+                        if (!fitsInSlot(*slot)) {
+                            return false;
+                        }
+                        float narrower = stretchInSlot(*slot);
+                        // Only retry at a narrower float edge.
+                        if (narrower >= width) {
+                            return true;
+                        }
+                        width = narrower;
+                    }
+                };
                 int after = -1;
                 BfcSlot slot;
                 while (true) {
@@ -1294,22 +1332,18 @@ InFlowResult PerformFinalLayoutOnInFlowChildren(
                     if (slot.segmentId < 0) {
                         break;
                     }
-                    float width = MaybeClamp(
-                        UnwrapOr(item.size.w,
-                                 F32Max(F32Max(slot.stretchWidth, minAutoWidth),
-                                        0.0f)),
-                        item.minSize.w, item.maxSize.w);
-                    width = F32Max(width, item.paddingBorderSum.w);
-                    if (width <= slot.borderWidth + kFitTolerance) {
-                        break;
+                    int segment = slot.segmentId;
+                    if (fitsInSlot(slot)) {
+                        if (fitToHeight(&slot, after)) {
+                            break;
+                        }
                     }
-                    after = slot.segmentId;
+                    after = segment;
                 }
                 itemPushedBelowFloat = slot.y > minY;
                 hasActiveFloats = slot.segmentId >= 0;
                 itemAvoidsFloats = true;
-                stretchWidth =
-                    F32Max(F32Max(slot.stretchWidth, minAutoWidth), 0.0f);
+                stretchWidth = stretchInSlot(slot);
                 floatAvoidingPosition = {slot.x, slot.y};
                 floatAvoidingWidth = slot.borderWidth;
             } else {

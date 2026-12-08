@@ -11193,7 +11193,9 @@ static void TestBlockFloatWithNegativeTopMargin() {
     const BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
     for (Direction direction : directions) {
         for (BoxSizing box : boxes) {
-            for (bool fits : {false, true}) {
+            for (int variation = 0; variation < 4; variation++) {
+                bool fits = (variation & 1) != 0;
+                bool intrinsicHeight = variation >= 2;
                 TaffyTree tree;
                 tree.Init();
                 taffy::Style style;
@@ -11207,10 +11209,21 @@ static void TestBlockFloatWithNegativeTopMargin() {
                 taffy::Style child = style;
                 child.display = taffy::Display::FlowRoot;
                 float width = fits ? 50.0f : 60.0f;
-                child.size = SizeDim::FromLengths(width, 50.0f);
+                child.size.width = Dimension::Length(width);
                 child.margin.top = LengthPercentageAuto::Length(-25.0f);
-                const TaffyNodeId children[] = {tree.NewLeaf(floated),
-                                                tree.NewLeaf(child)};
+                TaffyNodeId childId;
+                if (intrinsicHeight) {
+                    // The initial float slot is too shallow only after layout
+                    // measures the auto-height formatting context.
+                    taffy::Style content = style;
+                    content.size.height = Dimension::Length(50.0f);
+                    auto contentId = tree.NewLeaf(content);
+                    childId = tree.NewWithChildren(child, &contentId, 1);
+                } else {
+                    child.size.height = Dimension::Length(50.0f);
+                    childId = tree.NewLeaf(child);
+                }
+                const TaffyNodeId children[] = {tree.NewLeaf(floated), childId};
                 style.position = taffy::Position::Absolute;
                 style.size.width = Dimension::Length(100.0f);
                 auto parent = tree.NewWithChildren(style, children, 2);
