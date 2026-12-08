@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `70dadc389d6b2da2b05a4da5d0de96ca24959a73` (2026-11-28,
-breadcrumb: Mark disabled items disabled for assistive technology (#4193)).
-Verify disabled Breadcrumb items expose their state, use muted text and suppress click callbacks.
+Processed through `2550a1477b4823fad691ad8774bd9726b4f23dc6` (2026-11-28,
+table: Avoid allocating cell ElementId and resize-handle group strings per frame (#4203)).
+Pack table coordinates into numeric cell IDs and retain logical resize handles. The Data Table frame used 898 fewer arena allocations with the same element size.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

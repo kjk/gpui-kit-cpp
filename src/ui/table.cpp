@@ -690,7 +690,10 @@ float DataTable::ColWidth(const TableState* s, int col) const {
 static El* ResizeHandleBand(Ctx* cx, Str id, int col, bool leading,
                             Entity<TableState> state) {
     Arena* a = cx->a;
-    El* e = Div(a)->PathClick(id)->FlexRow()->Cursor(CursorKind::ColResize);
+    El* e = Div(a)
+                ->PathClick(id, (uint64_t)col)
+                ->FlexRow()
+                ->Cursor(CursorKind::ColResize);
     // on_drag(ResizeColumn((entity_id, ix))): the press picks the column up,
     // and every move afterwards carries it back to the handler.
     e->OnDrag(kTableResizeDrag, col, leading ? (void*)e : nullptr);
@@ -713,7 +716,7 @@ static El* ResizeHandleBand(Ctx* cx, Str id, int col, bool leading,
 // symmetric about the boundary. The negative margin keeps the band's net
 // contribution to the header row zero, and `justify_end` pins the hairline
 // to the column edge.
-static El* ResizeHandle(Ctx* cx, Str id, int col, Entity<TableState> state) {
+static El* ResizeHandle(Ctx* cx, int col, Entity<TableState> state) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
     TableState* s = state.Get(cx);
@@ -721,7 +724,7 @@ static El* ResizeHandle(Ctx* cx, Str id, int col, Entity<TableState> state) {
     // Nothing sets a height: a flex row stretches its children, so the handle
     // and the line down it are as tall as the head, which is what h_full says
     // in Rust.
-    El* e = ResizeHandleBand(cx, id, col, false, state)
+    El* e = ResizeHandleBand(cx, StrL("resizable-handle"), col, false, state)
                 ->W(kTableResizeHandlePadding)
                 ->MarginL(-kTableResizeHandlePadding)
                 ->JustifyEnd()
@@ -738,9 +741,9 @@ static El* ResizeHandle(Ctx* cx, Str id, int col, Entity<TableState> state) {
 // column before it. It is positioned absolutely so that reaching back over
 // the boundary costs the header row no width, and it is built after this
 // column's own cell so that it, and not a column reorder, receives the drag.
-static El* LeadingResizeHandle(Ctx* cx, Str id, int prevCol,
-                               Entity<TableState> state) {
-    return ResizeHandleBand(cx, id, prevCol, true, state)
+static El* LeadingResizeHandle(Ctx* cx, int prevCol, Entity<TableState> state) {
+    return ResizeHandleBand(cx, StrL("resizable-handle-leading"), prevCol, true,
+                            state)
         ->Absolute()
         ->Top(0)
         ->Left(0)
@@ -1432,8 +1435,7 @@ El* DataTable::BuildEl() {
         th_->Child(content);
         // resize handle cell right side
         if (s && s->colResizable && col.resizable) {
-            th_->Child(ResizeHandle(
-                cx, StrDup(a, fmt("resizable-handle-%d", c)), c, state));
+            th_->Child(ResizeHandle(cx, c, state));
         }
         // resize handle cell left side: is_col_resizable(ix - 1), the column
         // shown before this one. The first right-fixed column stays put while
@@ -1446,9 +1448,7 @@ El* DataTable::BuildEl() {
             bool prevFixedRight = s->colFixed && columns[prev].fixed &&
                                   columns[prev].fixedSide == ColumnFixed::Right;
             if (columns[prev].resizable && !(fixedRight && !prevFixedRight)) {
-                th_->Child(LeadingResizeHandle(
-                    cx, StrDup(a, fmt("resizable-handle-leading-%d", c)), prev,
-                    state));
+                th_->Child(LeadingResizeHandle(cx, prev, state));
             }
         }
         El* headDest = headScroll;
@@ -1674,8 +1674,9 @@ El* DataTable::BuildEl() {
         for (int d = 0; d < nColumns; d++) {
             int c = s ? TableColAt(s, d) : d;
             El* cellEl = cell ? cell(cx, data, r, c) : nullptr;
-            Str cellId = StrDup(a, fmt("cell-%d-%d", r, c));
-            El* td = gpui::TableCell::New(cx, cellId, c)
+            uint64_t cellId = TableCellPack(r, c);
+            El* td = gpui::TableCell::New(cx, {}, c)
+                         ->PathClick(StrL("table-cell"), cellId)
                          ->FlexRow()
                          ->Shrink0()
                          ->W(ColWidth(s, c))
@@ -1737,9 +1738,8 @@ El* DataTable::BuildEl() {
             // A cell takes the click when the table is cell-selectable, which
             // is what `SelectCell` and `DoubleClickedCell` come from.
             if (s && s->cellSelectable) {
-                BindPathClick(td, cellId,
-                              ListenerArg(cellClick, TableCellPack(r, c)));
-                td->OnMouseDown(ListenerArg(cellDown, TableCellPack(r, c)));
+                td->OnClick(ListenerArg(cellClick, (int64_t)cellId));
+                td->OnMouseDown(ListenerArg(cellDown, (int64_t)cellId));
             }
             if (cellEl) {
                 // render_td clips what it holds to the column. Dragging an

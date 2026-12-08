@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "70dadc389d6b2da2b05a4da5d0de96ca24959a73",
+  sha: "2550a1477b4823fad691ad8774bd9726b4f23dc6",
   date: "2026-11-28",
-  subject: "breadcrumb: Mark disabled items disabled for assistive technology (#4193)",
+  subject: "table: Avoid allocating cell ElementId and resize-handle group strings per frame (#4203)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

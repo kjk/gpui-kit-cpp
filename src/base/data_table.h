@@ -348,18 +348,17 @@ int TableDragGapAt(const Bounds* colBounds, int n, float x, int dragCol,
 // the order and where its head was painted are written at different moments.
 void TableEnsureCols(TableState* s, int n);
 
-// A row and a column as one number, which is what a cell's listener carries.
-// Twelve bits of column and the rest of the word for the row: every row a
-// 64-bit target can index, and half a million on a 32-bit one, which is more
-// than a wasm page has the memory to hold anyway.
-inline int64_t TableCellPack(int row, int col) {
-    return ((int64_t)row << 12) | (int64_t)(col & 0xfff);
+// table_cell_id: the logical row and column each occupy 32 bits. Table
+// indices are int, so a valid pair fits both a named element ID and the
+// int64_t argument carried by a cell's listeners on every target.
+inline uint64_t TableCellPack(uint32_t row, uint32_t col) {
+    return ((uint64_t)row << 32) | col;
 }
-inline int TableCellRow(int64_t packed) {
-    return (int)(packed >> 12);
+inline int TableCellRow(uint64_t packed) {
+    return (int)(packed >> 32);
 }
-inline int TableCellCol(int64_t packed) {
-    return (int)(packed & 0xfff);
+inline int TableCellCol(uint64_t packed) {
+    return (int)(uint32_t)packed;
 }
 // update_visible_range_if_need, one axis at a time: the range is written
 // down and true comes back when it moved, which is when the delegate wants

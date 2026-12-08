@@ -401,19 +401,27 @@ static void LoadMoreAsksNearTheEnd() {
     utassert(!TableShouldLoadMore(&s, 980));
 }
 
-// A cell's listener carries the row and the column as one number, which is
-// what every listener that has two of them does here.
+// table/state.rs: table_cell_id_packs_row_and_col_without_collisions.
 static void ACellIsOneNumber() {
-    utassert(TableCellRow(TableCellPack(0, 0)) == 0);
-    utassert(TableCellCol(TableCellPack(0, 0)) == 0);
-    utassert(TableCellRow(TableCellPack(4999, 44)) == 4999);
-    utassert(TableCellCol(TableCellPack(4999, 44)) == 44);
-    // A million rows and four thousand columns still come back whole — on a
-    // 64-bit target. The word is an int64_t, so a 32-bit one has twenty bits
-    // left over the column and tops out at half a million rows.
-    const int bigRow = sizeof(int64_t) >= 8 ? 1000000 : 500000;
-    utassert(TableCellRow(TableCellPack(bigRow, 4095)) == bigRow);
-    utassert(TableCellCol(TableCellPack(bigRow, 4095)) == 4095);
+    utassert(TableCellPack(0, 0) == 0);
+    utassert(TableCellPack(3, 1) == ((uint64_t)3 << 32 | 1));
+    utassert(TableCellPack(1, 2) != TableCellPack(2, 1));
+    utassert(TableCellPack(0, 1) != TableCellPack(1, 0));
+    utassert(TableCellPack(2, 0) != TableCellPack(2, 1));
+    uint64_t maxCell = TableCellPack(UINT32_MAX, UINT32_MAX);
+    utassert(maxCell == UINT64_MAX);
+    Arena* a = ArenaNew();
+    El* cell = Div(a)->PathClick(StrL("table-cell"), maxCell);
+    utassert(cell->idHasNumber && cell->IdNumber() == UINT64_MAX);
+    cell->Id(StrL("ordinary-name"));
+    utassert(!cell->idHasNumber && StrEq(cell->id, StrL("ordinary-name")));
+    ArenaDelete(a);
+
+    // Listeners share the key and support the full signed index range on
+    // wasm32 as well as native targets.
+    constexpr int maxIndex = INT32_MAX;
+    utassert(TableCellRow(TableCellPack(maxIndex, 5000)) == maxIndex);
+    utassert(TableCellCol(TableCellPack(1000000, maxIndex)) == maxIndex);
 }
 
 // The two right-click marks are exclusive, and a selection made any other
@@ -905,6 +913,22 @@ static El* FindNamed(El* root, const char* name) {
     return nullptr;
 }
 
+static El* FindNumbered(El* root, Str name, uint64_t number) {
+    if (!root) return nullptr;
+    if (root->idHasNumber && root->IdNumber() == number &&
+        StrEq(root->id, name)) {
+        return root;
+    }
+    for (El* c = root->first; c; c = c->next) {
+        if (El* hit = FindNumbered(c, name, number)) return hit;
+    }
+    return nullptr;
+}
+
+static El* FindTableCell(El* root, int row, int col) {
+    return FindNumbered(root, StrL("table-cell"), TableCellPack(row, col));
+}
+
 // state.rs names a row `("table-row", ix)` and a head `("col-header", ix)` —
 // a name that only has to be unique among siblings, because GPUI scopes it by
 // the stack of ids above it. The port spelled the caller's id into every one
@@ -969,8 +993,33 @@ static void TwoTablesOnOnePageAreTwoTables() {
     // Every part is `div().id()` upstream, so a cell is a hit target too —
     // which it can only afford to be because a click bubbles out of the rect
     // it landed on to the row that is listening for it.
-    El* cell = FindNamed(left, "cell-0-0");
+    El* cell = FindTableCell(left, 0, 0);
+    El* sameCell = FindTableCell(right, 0, 0);
+    El* nextCol = FindTableCell(left, 0, 1);
+    El* nextRow = FindTableCell(left, 1, 0);
     utassert(cell && cell->clickId != 0 && cell->style.focusId == 0);
+    utassert(cell && sameCell && cell->clickId != sameCell->clickId);
+    utassert(cell && nextCol && cell->clickId != nextCol->clickId);
+    utassert(nextRow && nextCol && nextRow->clickId != nextCol->clickId);
+
+    El* handleL = FindNumbered(left, StrL("resizable-handle"), 0);
+    El* handleR = FindNumbered(right, StrL("resizable-handle"), 0);
+    utassert(handleL && handleR && handleL->clickId != handleR->clickId);
+
+    utassert(TableMoveColumn(state.Get(&app), 0, 2));
+    El* reordered = Div(a)
+                        ->Id(StrL("left"))
+                        ->Child(component::DataTable::New(&cx, StrL("t"), state)
+                                    ->Columns(kDumpColumns, 2)
+                                    ->Rows(3, nullptr, nullptr)
+                                    ->CellText(DumpCellText)
+                                    ->IntoEl());
+    IdsCollect(reordered);
+    El* movedCell = FindTableCell(reordered, 0, 0);
+    El* movedHandle = FindNumbered(reordered, StrL("resizable-handle"), 0);
+    utassert(cell && movedCell && cell->clickId == movedCell->clickId);
+    utassert(handleL && movedHandle &&
+             handleL->clickId == movedHandle->clickId);
 
     ArenaDelete(a);
     delete win;
@@ -2022,7 +2071,7 @@ static void TableExposesItsHeaderAndCellsToAssistiveTechnology() {
     utassert(name && name->accessibility.hasColumnIndex &&
              name->accessibility.columnIndex == 0);
     utassert(status && status->accessibility.columnIndex == 1);
-    El* cell = FindNamed(grid, "cell-3-1");
+    El* cell = FindTableCell(grid, 3, 1);
     utassert(cell && cell->accessibility.role == AccessibilityRole::Cell);
     utassert(cell && base::StrEq(cell->accessibility.label, StrL("3:1")));
 
@@ -2035,8 +2084,8 @@ static void TableExposesItsHeaderAndCellsToAssistiveTechnology() {
                     ->Rows(4, nullptr, nullptr)
                     ->CellLabel(A11yCellLabel)
                     ->BuildEl();
-    El* selected = FindNamed(cells, "cell-2-1");
-    El* other = FindNamed(cells, "cell-2-0");
+    El* selected = FindTableCell(cells, 2, 1);
+    El* other = FindTableCell(cells, 2, 0);
     utassert(selected && selected->accessibility
                                  .role == AccessibilityRole::GridCell);
     utassert(selected && selected->accessibility.hasSelected &&
@@ -2059,8 +2108,8 @@ static void TableExposesItsHeaderAndCellsToAssistiveTechnology() {
             ->Rows(4, nullptr, nullptr)
             ->CellLabel(A11yCellLabel)
             ->BuildEl();
-    El* focusedSelected = FindNamed(focusedCells, "cell-2-1");
-    El* focusedOther = FindNamed(focusedCells, "cell-2-0");
+    El* focusedSelected = FindTableCell(focusedCells, 2, 1);
+    El* focusedOther = FindTableCell(focusedCells, 2, 0);
     utassert(focusedSelected && focusedSelected->accessibility
                                     .activeDescendant);
     utassert(focusedOther && !focusedOther->accessibility.activeDescendant);
@@ -2230,16 +2279,16 @@ static void TheFirstRightFixedColumnHasNoLeadingHandle() {
                    ->Columns(cols, 3)
                    ->Rows(1, nullptr, nullptr)
                    ->IntoEl();
-    utassert(FindNamed(root, "resizable-handle-1"));
-    utassert(!FindNamed(root, "resizable-handle-leading-2"));
-    utassert(FindNamed(root, "resizable-handle-2"));
+    utassert(FindNumbered(root, StrL("resizable-handle"), 1));
+    utassert(!FindNumbered(root, StrL("resizable-handle-leading"), 1));
+    utassert(FindNumbered(root, StrL("resizable-handle"), 2));
 
     cols[1] = cols[1].FixedRight();
     El* both = component::DataTable::New(&cx, StrL("both"), state)
                    ->Columns(cols, 3)
                    ->Rows(1, nullptr, nullptr)
                    ->IntoEl();
-    utassert(FindNamed(both, "resizable-handle-leading-2"));
+    utassert(FindNumbered(both, StrL("resizable-handle-leading"), 1));
 
     ArenaDelete(a);
     delete win;
@@ -2281,12 +2330,13 @@ struct RightPinView {
 };
 
 static bool FindCol(const Window* win, AccessibilityRole role, int col,
-                    Bounds* out) {
+                    Bounds* out, uint32_t* path = nullptr) {
     for (int i = 0; i < len(win->accessibility); i++) {
         const AccessibilityNode& node = win->accessibility[i];
         if (node.info.role == role && node.info.hasColumnIndex &&
             node.info.columnIndex == col && node.bounds.w > 0) {
             *out = node.bounds;
+            if (path) *path = node.elementPath;
             return true;
         }
     }
@@ -2307,8 +2357,15 @@ static void RightFixedColumnsStayPutWhileScrolling() {
     Bounds left = {};
     Bounds right = {};
     Bounds head = {};
-    utassert(FindCol(win, AccessibilityRole::Cell, 0, &left));
-    utassert(FindCol(win, AccessibilityRole::Cell, 7, &right));
+    uint32_t leftPath = 0;
+    uint32_t rightPath = 0;
+    uint32_t scrollPath = 0;
+    Bounds scroll = {};
+    utassert(FindCol(win, AccessibilityRole::Cell, 0, &left, &leftPath));
+    utassert(FindCol(win, AccessibilityRole::Cell, 7, &right, &rightPath));
+    utassert(FindCol(win, AccessibilityRole::Cell, 1, &scroll, &scrollPath));
+    utassert(leftPath && rightPath && scrollPath && leftPath != rightPath &&
+             leftPath != scrollPath && rightPath != scrollPath);
     utassert(FindCol(win, AccessibilityRole::ColumnHeader, 7, &head));
     utassert(head.x == right.x);
     utassert(right.Right() > 600.f && right.Right() <= 640.f);
@@ -2330,8 +2387,18 @@ static void RightFixedColumnsStayPutWhileScrolling() {
     TableScrollToCol(table, 6, ScrollStrategy::Top);
     TestDraw(win);
     utassert(table->scrollX > 0);
-    utassert(FindCol(win, AccessibilityRole::Cell, 0, &leftNow));
-    utassert(FindCol(win, AccessibilityRole::Cell, 7, &rightNow));
+    uint32_t leftPathNow = 0;
+    uint32_t rightPathNow = 0;
+    uint32_t scrollPathNow = 0;
+    Bounds scrollNow = {};
+    utassert(FindCol(win, AccessibilityRole::Cell, 0, &leftNow, &leftPathNow));
+    utassert(
+        FindCol(win, AccessibilityRole::Cell, 7, &rightNow, &rightPathNow));
+    utassert(
+        FindCol(win, AccessibilityRole::Cell, 1, &scrollNow, &scrollPathNow));
+    utassert(leftPathNow == leftPath && rightPathNow == rightPath &&
+             scrollPathNow == scrollPath);
+    utassert(scrollNow.x < scroll.x);
     utassert(FindCol(win, AccessibilityRole::ColumnHeader, 7, &headNow));
     utassert(SameBounds(leftNow, left));
     utassert(SameBounds(rightNow, right));

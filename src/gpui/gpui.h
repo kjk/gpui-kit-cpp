@@ -2881,10 +2881,21 @@ struct El {
     El* first = nullptr;
     El* last = nullptr;
     El* next = nullptr;
-    // StyledImage::with_loading / with_fallback. Both are frame elements;
-    // imageReplacement names the one selected during PrepareEl.
-    El* imageLoading = nullptr;
-    El* imageFallback = nullptr;
+    struct ImagePlaceholders {
+        El* loading;
+        El* fallback;
+    };
+    struct NumericId {
+        uint32_t low;
+        uint32_t high;
+    };
+    // Images use frame placeholders. A named numeric ID on any other kind
+    // uses the same storage. Keep it four-byte aligned for wasm32.
+    union {
+        ImagePlaceholders imagePlaceholders = {};
+        NumericId numericId;
+    };
+    // The image placeholder selected during PrepareEl.
     El* imageReplacement = nullptr;
     // The highlighted runs inside this text, in order. The array is the
     // caller's — the frame arena, in practice — and outlives the frame the
@@ -3124,6 +3135,7 @@ struct El {
     uint8_t scrollMaskAxes : 3 = 0;
     uint8_t managesRadioFocus : 1 = false;
     uint8_t isRadioControl : 1 = false;
+    uint8_t idHasNumber : 1 = false;
     uint8_t measCount = 0;
     uint8_t measNext = 0;
 
@@ -3324,6 +3336,11 @@ struct El {
     // The same without joining the tab order, for a box that is a hit target
     // and nothing else.
     El* PathClick(Str name);
+    // NamedInteger: non-image elements carry the index inline.
+    El* PathClick(Str name, uint64_t number);
+    uint64_t IdNumber() const {
+        return ((uint64_t)numericId.high << 32) | numericId.low;
+    }
     // The name, and the focus id from the fold — for an element the keyboard
     // reaches without the pointer being able to press it.
     El* PathFocus(Str name);
@@ -4089,6 +4106,8 @@ struct PaintIdLink {
     Str id = {};
     EntityId view = {};
     const PaintIdLink* parent = nullptr;
+    uint64_t idNumber = 0;
+    bool idHasNumber = false;
 };
 
 // `format!("{global_id:?}")`: the path `chain` names, outermost first, in

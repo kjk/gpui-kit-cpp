@@ -1778,12 +1778,12 @@ El* El::ObjectFitMode(gpui::ObjectFit fit) {
 }
 
 El* El::WithLoading(El* loading) {
-    imageLoading = loading;
+    if (kind == ElKind::Image) imagePlaceholders.loading = loading;
     return this;
 }
 
 El* El::WithFallback(El* fallback) {
-    imageFallback = fallback;
+    if (kind == ElKind::Image) imagePlaceholders.fallback = fallback;
     return this;
 }
 
@@ -1963,18 +1963,27 @@ El* El::OnAccessibilityDecrement(Func0 fn) {
     return this;
 }
 El* El::PathId(Str name) {
-    id = name;
+    Id(name);
     clickFromPath = true;
     style.focusFromPath = true;
     return this;
 }
 El* El::PathClick(Str name) {
-    id = name;
+    Id(name);
     clickFromPath = true;
     return this;
 }
+El* El::PathClick(Str name, uint64_t number) {
+    if (kind == ElKind::Image) {
+        return PathClick(ElementIdNamed(arena, name, number));
+    }
+    PathClick(name);
+    numericId = {(uint32_t)number, (uint32_t)(number >> 32)};
+    idHasNumber = true;
+    return this;
+}
 El* El::PathFocus(Str name) {
-    id = name;
+    Id(name);
     style.focusFromPath = true;
     return this;
 }
@@ -2806,6 +2815,10 @@ El* El::TipShowDelay(int ms) {
 }
 El* El::Id(Str s) {
     id = s;
+    if (idHasNumber) {
+        imagePlaceholders = {};
+        idHasNumber = false;
+    }
     return this;
 }
 El* El::Child(El* c) {
@@ -4797,13 +4810,13 @@ static void ResolveImageReplacement(PaintCtx* ctx, El* e) {
     if (e->imageLoadState == ImageLoadState::Loading) {
         // GPUI waits 200 ms before showing the loading element, avoiding a
         // flash for images already close to ready.
-        if (e->imageLoading && loadingSeconds >= 0.2) {
-            e->imageReplacement = e->imageLoading;
-        } else if (e->imageLoading && ctx) {
+        if (e->imagePlaceholders.loading && loadingSeconds >= 0.2) {
+            e->imageReplacement = e->imagePlaceholders.loading;
+        } else if (e->imagePlaceholders.loading && ctx) {
             ctx->wantsAnimFrame = true;
         }
     } else if (e->imageLoadState == ImageLoadState::Failed) {
-        e->imageReplacement = e->imageFallback;
+        e->imageReplacement = e->imagePlaceholders.fallback;
     }
     if (e->imageReplacement) {
         e->imageReplacement->next = nullptr;
@@ -6969,6 +6982,9 @@ Str PaintIdChainDebug(Arena* a, const PaintIdLink* chain) {
             // `{index}v{version}`.
             b.Append(Str(fmt("View(EntityId(%dv%u))", ids[i]->view.index,
                              ids[i]->view.gen)));
+        } else if (ids[i]->idHasNumber) {
+            b.Append(fmt("NamedInteger(\"%s\", %llu)", ids[i]->id,
+                         (unsigned long long)ids[i]->idNumber));
         } else {
             // ElementId's Debug: Integer(3), NamedInteger("row", 3) or
             // Name("row").
@@ -7905,6 +7921,8 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay) {
     PaintIdLink idLink;
     if (e->id.s) {
         idLink.id = e->id;
+        idLink.idHasNumber = e->idHasNumber;
+        if (e->idHasNumber) idLink.idNumber = e->IdNumber();
         idLink.parent = ctx->idChain;
         ctx->idChain = &idLink;
     }
@@ -10365,6 +10383,11 @@ static void IdCollect(El* e, uint32_t parent) {
     uint32_t here = parent;
     if (e->id.s && len(e->id) > 0) {
         here = IdFold(parent, e->id);
+        if (e->idHasNumber) {
+            // Distinguish the numeric component from a suffix in a name.
+            here = Fnv1a32(here, "\0", 1);
+            here = Fnv1a32(here, &e->numericId, sizeof(e->numericId));
+        }
     }
     e->pathId = here;
     if (e->clickFromPath) {
