@@ -3166,8 +3166,6 @@ struct El {
     // ScrollableMask::vertical_wheel (a plain vertical line wheel moves this
     // horizontal scroller and chains at the edge).
     uint8_t scrollMaskAxes : 3 = 0;
-    uint8_t scrollOriginReversedX : 1 = false;
-    uint8_t scrollOriginReversedY : 1 = false;
     uint8_t managesRadioFocus : 1 = false;
     uint8_t isRadioControl : 1 = false;
     uint8_t idHasNumber : 1 = false;
@@ -3176,8 +3174,11 @@ struct El {
     uint8_t focusRingVisible : 1 = false;
     // Click-driven controls show focus only in keyboard modality.
     uint8_t focusRingKeyboardOnly : 1 = false;
-    uint8_t measCount = 0;
-    uint8_t measNext = 0;
+    // At most four measurement slots, with the replacement index wrapping.
+    uint8_t measCount : 3 = 0;
+    uint8_t measNext : 2 = 0;
+    uint8_t scrollOriginReversedX : 1 = false;
+    uint8_t scrollOriginReversedY : 1 = false;
 
     // display: flex, leaving the direction at its row default — gpui's
     // `.flex()`, for a box that wants the flex model without saying which way
