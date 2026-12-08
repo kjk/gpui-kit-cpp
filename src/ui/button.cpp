@@ -32,6 +32,13 @@ ButtonCustomVariant ButtonCustomVariant::Foreground(Rgba value) const {
     return out;
 }
 
+ButtonCustomVariant ButtonCustomVariant::HoverForeground(Rgba value) const {
+    ButtonCustomVariant out = *this;
+    out.hoverForeground = value;
+    out.hasHoverForeground = true;
+    return out;
+}
+
 ButtonCustomVariant ButtonCustomVariant::Hover(Rgba value) const {
     ButtonCustomVariant out = *this;
     out.hover = value;
@@ -439,9 +446,7 @@ El* Button::IntoEl() {
     Background bg = th.tokens.button, hover = th.tokens.buttonHover,
                press = th.tokens.buttonActive;
     Rgba fg = th.buttonFg, bd = th.inputBorder;
-    // hovered().fg / active().fg only ever differ from normal().fg for Link
-    // and Text, the two that paint no fill: what the pointer moves on them is
-    // the ink. Everything else answers the pointer with its background.
+    // Built-in variants that change their ink on hover.
     Rgba fgHover = {};
     bool hasFgHover = false;
     // The status variants keep their accent around because `outline` re-derives
@@ -853,7 +858,12 @@ El* Button::IntoEl() {
     if (interactive && !showsSelected) {
         e->HoverBg(hover);
         e->ActiveBg(press);
-        if (hasFgHover) {
+        if (hasCustom && customVariant.hasHoverForeground) {
+            // Active applies after hover, so pressing the button restores
+            // the normal ink even while it remains under the pointer.
+            e->Hover(StateStyle().Fg(customVariant.hoverForeground))
+                ->Active(StateStyle().Fg(fg));
+        } else if (hasFgHover) {
             e->HoverFg(fgHover);
         }
         // Registered beside hover and active, so it yields to selected,

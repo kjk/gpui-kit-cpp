@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "323d54053635f7bd35bd432739f453fe0f3e8c6e",
+  sha: "84ce365a98755c0d1317f815c845e3c7de56f47f",
   date: "2026-11-30",
-  subject: "resizable: preserve focus on handle press and apply initial drag move (#4227)",
+  subject: "button: add ButtonCustomVariant::hover_foreground() (#4226)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

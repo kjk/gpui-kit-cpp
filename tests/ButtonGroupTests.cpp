@@ -316,6 +316,79 @@ static void SourceButtonVariantsRoundingAndIconsRemainConcrete() {
     AppGlobalClear(&app);
 }
 
+struct CustomButtonForegroundView {
+    Rgba foreground = Rgb(0, 0, 255);
+    Rgba hoverForeground = Rgb(255, 0, 0);
+    Rgba color = {};
+    bool withOverride = false;
+    bool outline = false;
+    bool selected = false;
+
+    static void CaptureColor(PaintCtx*, El*, Rgba inherited, void* user) {
+        ((CustomButtonForegroundView*)user)->color = inherited;
+    }
+
+    static El* Render(CustomButtonForegroundView* self, Ctx* cx) {
+        auto variant = component::ButtonCustomVariant::New(cx->app)
+                           .Foreground(self->foreground);
+        if (self->withOverride) {
+            variant = variant.HoverForeground(self->hoverForeground);
+        }
+        El* label = TextEl(cx->a, StrL("Custom"));
+        label->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        label->lifecycle->prepareStyle = &CaptureColor;
+        label->lifecycle->user = self;
+        component::Button* button = component::Button::New(cx, StrL("custom"))
+                                        ->Custom(variant)
+                                        ->Selected(self->selected)
+                                        ->Child(label);
+        if (self->outline) button->Outline();
+        return Div(cx->a)->SizeFull()->Child(button->IntoEl()->W(120));
+    }
+};
+
+// button.rs test_custom_variant_hover_foreground_override_and_fallback.
+static void CustomVariantHoverForegroundOverrideAndFallback() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<CustomButtonForegroundView>(app);
+    auto* view = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 200, 80, 1);
+    Point button = {60, 16};
+    Point outside = {170, 55};
+    for (bool outline : {false, true}) {
+        view->outline = outline;
+        for (bool withOverride : {false, true}) {
+            view->withOverride = withOverride;
+            TestSimulateMouseMove(win, outside);
+            TestDraw(win);
+            utassert(SameButtonColor(view->color, view->foreground));
+
+            TestSimulateMouseMove(win, button);
+            TestDraw(win);
+            Rgba hover =
+                withOverride ? view->hoverForeground : view->foreground;
+            utassert(SameButtonColor(view->color, hover));
+
+            TestSimulateMouseDown(win, button);
+            TestDraw(win);
+            utassert(SameButtonColor(view->color, view->foreground));
+            TestSimulateMouseUp(win, button);
+            TestDraw(win);
+            utassert(SameButtonColor(view->color, hover));
+        }
+    }
+
+    view->selected = true;
+    TestDraw(win);
+    utassert(SameButtonColor(view->color, view->foreground));
+    view->selected = false;
+    view->hoverForeground = Rgba8(0, 0, 0, 0);
+    TestDraw(win);
+    utassert(SameButtonColor(view->color, view->hoverForeground));
+    TestAppFree(app);
+}
+
 static void GhostButtonsUseAccentHoverAndButtonActivePress() {
     App app;
     component::Init(&app);
@@ -1172,6 +1245,7 @@ void TestButtonGroup() {
     BaseTabAndToggleCenterOrdinaryChildGeometry();
     SelectionEventsAreOrderedAndNotWordSized();
     SourceButtonVariantsRoundingAndIconsRemainConcrete();
+    CustomVariantHoverForegroundOverrideAndFallback();
     GhostButtonsUseAccentHoverAndButtonActivePress();
     SourceToggleAndSegmentedGroupKeepStateAndGeometry();
     TestToggleGroupBuilder();
