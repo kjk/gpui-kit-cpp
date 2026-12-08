@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a4f38b21d7ce971ed76ecd5d436e4230fd5f154f` (2026-12-02,
-text: Don't panic when a wrap lands inside a multi-byte character (#4307)).
-The C++ wrapping path uses visual geometry and retains UTF-8 byte boundaries. A regression with abc与def verifies hit testing, hanging-quote geometry and source copying. Windows release passed 588,396 checks, including 91 focused checks, and Story built.
+Processed through `16f035cb799c07fe849d911f78ca38f1db2ab05f` (2026-12-02,
+scroll: Let overflow_scrollbar scroll vertically (#4304)).
+Both-axis overflow now preserves the horizontal offset during vertical wheel scrolling. The headless test exercises vertical, horizontal and reverse-order wheel routing. Windows release passed 588,317 checks, release Story built and Scrollbar story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

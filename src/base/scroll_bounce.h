@@ -137,6 +137,8 @@ struct PositiveScroll {
     // After layout, copy the child's content height. A virtual list already
     // knows its content and leaves this false.
     bool measureContent = false;
+    // The vertical bounce leaves this horizontal offset alone.
+    const float* offsetX = nullptr;
 };
 
 ScrollbarHandle PositiveScrollHandle(PositiveScroll* slot);
@@ -148,6 +150,7 @@ struct ScrollBounceMetrics {
     float offset = 0;
     float viewport = 0;
     float content = 0;
+    float offsetX = 0;
     PositiveScroll slot = {};
 
     static void OnScroll(ScrollBounceMetrics* self, Ctx* cx,
@@ -168,6 +171,7 @@ inline Entity<ScrollBounceMetrics> ScrollBounceMetricsEntity(
         m->slot.viewport = &m->viewport;
         m->slot.content = &m->content;
         m->slot.measureContent = measureContent;
+        m->slot.offsetX = &m->offsetX;
     }
     return e;
 }

@@ -340,8 +340,9 @@ static Bounds PositiveViewport(void* user) {
 
 static Point PositiveOffset(void* user) {
     PositiveScroll* s = (PositiveScroll*)user;
+    float x = s && s->offsetX ? *s->offsetX : 0;
     float y = s && s->offset ? *s->offset : 0;
-    return Point{0, -y};
+    return Point{-x, -y};
 }
 
 static void PositiveSetOffset(void* user, Point value) {
@@ -624,9 +625,10 @@ bool ScrollBounceOwnedWheel(ScrollOverscroll* over, OngoingScroll* lock,
     const_cast<ScrollWheelEvent*>(ev)->propagate = false;
     if ((changed || scrolled) && cx->win) AppInvalidate(cx->win);
     if (scrolled && onScroll.IsValid()) {
+        Point offset = handle.Offset();
         ScrollEvent se;
-        se.offsetY = -handle.Offset().y;
-        se.offsetX = handle.Offset().x;
+        se.offsetY = -offset.y;
+        se.offsetX = -offset.x;
         ListenerCall(cx->app, cx->win, onScroll, &se);
     }
     return true;

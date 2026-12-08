@@ -146,6 +146,7 @@ El* Scrollable::IntoEl() {
     ScrollBounceMetrics* m = met.Get(cx);
     if (!m) return box;
     m->offset = scrollY;
+    m->offsetX = axis == ScrollAxis::Both ? scrollX : 0;
     gpui::ScrollBounce* bounce =
         gpui::ScrollBounce::New(cx, StrL("scrollable-bounce"),
                                 PositiveScrollHandle(&m->slot), box)

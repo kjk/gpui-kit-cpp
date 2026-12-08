@@ -695,6 +695,52 @@ static void max_width_scrollable_scrolls_what_overflows_it() {
     TestAppFree(app);
 }
 
+// scrollable.rs overflow_scrollbar_scrolls_both_axes.
+struct OverflowScrollbarBothAxesTest {
+    Point offset = {};
+
+    static void OnScroll(OverflowScrollbarBothAxesTest* self, Ctx*,
+                         const ScrollEvent* ev) {
+        self->offset = {ev->offsetX, ev->offsetY};
+    }
+
+    static El* Render(OverflowScrollbarBothAxesTest* self, Ctx* cx) {
+        Arena* a = cx->a;
+        El* area = Div(a)->SizeFull()->Child(
+            Div(a)->Id(StrL("both-axes-content"))->W(300)->H(300));
+        return Div(a)->W(100)->H(80)->Child(
+            component::ScrollableElement::OverflowScrollbar(cx, area)
+                ->ScrollX(self->offset.x)
+                ->ScrollY(self->offset.y)
+                ->OnScroll(Listen(cx, &OverflowScrollbarBothAxesTest::OnScroll))
+                ->IntoEl());
+    }
+};
+
+static void overflow_scrollbar_scrolls_both_axes() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<OverflowScrollbarBothAxesTest>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 200, 1);
+    auto expectOrigin = [&](Point origin) {
+        El* content = FindScrollId(LayoutScrollView(win), "both-axes-content");
+        utassert(content);
+        if (content) {
+            utassertnear(content->x, origin.x);
+            utassertnear(content->y, origin.y);
+        }
+    };
+
+    expectOrigin({0, 0});
+    TestSimulateScrollWheel(win, Point{10, 10}, Point{0, -50});
+    expectOrigin({0, -50});
+    TestSimulateScrollWheel(win, Point{10, 10}, Point{-40, 0});
+    expectOrigin({-40, -50});
+    TestSimulateScrollWheel(win, Point{10, 10}, Point{0, -20});
+    expectOrigin({-40, -70});
+    TestAppFree(app);
+}
+
 // shell scroll.rs scrollable_flex_item_shrinks_below_its_content. The layout
 // half is AScrollableFlexItemShrinksBelowItsContent; this one also scrolls
 // the last row to the footer.
@@ -1152,6 +1198,7 @@ void TestScrollbar() {
     AScrollableFlexItemShrinksBelowItsContent();
     max_height_scrollable_scrolls_to_its_last_row();
     max_width_scrollable_scrolls_what_overflows_it();
+    overflow_scrollbar_scrolls_both_axes();
     scrollable_flex_item_scrolls_to_its_last_row();
     TheThumbShrinksWithWhatIsVisible();
     TheThumbSitsWhereTheOffsetSaysAndStopsAtTheEnds();

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a4f38b21d7ce971ed76ecd5d436e4230fd5f154f",
+  sha: "16f035cb799c07fe849d911f78ca38f1db2ab05f",
   date: "2026-12-02",
-  subject: "text: Don't panic when a wrap lands inside a multi-byte character (#4307)",
+  subject: "scroll: Let overflow_scrollbar scroll vertically (#4304)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
