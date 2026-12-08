@@ -818,6 +818,7 @@ struct TabKeyboardView {
     FocusHandle before;
     FocusHandle after;
     bool styled = false;
+    bool tabStop = true;
 
     static void Activate(TabKeyboardView* self, Ctx* cx, const ClickEvent*,
                          int64_t index) {
@@ -853,7 +854,7 @@ struct TabKeyboardView {
                        ->Disabled(2)
                        ->IntoEl();
         } else {
-            list = gpui::Tabs::New(cx, StrL("tabs"), self->axis);
+            list = gpui::Tabs::New(cx, StrL("tabs"), self->axis, self->tabStop);
             if (self->axis == Axis::Vertical) {
                 list->FlexCol();
             } else {
@@ -900,7 +901,7 @@ struct TabKeyboardFixture {
     ~TabKeyboardFixture() { TestAppFree(app); }
 
     void Open(int selected, Axis axis = Axis::Horizontal, bool rtl = false,
-              bool styled = false, bool nested = false) {
+              bool styled = false, bool nested = false, bool tabStop = true) {
         app = TestAppNew();
         component::Init(app);
         if (rtl) LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
@@ -909,6 +910,7 @@ struct TabKeyboardFixture {
         view->selected = selected;
         view->axis = axis;
         view->styled = styled;
+        view->tabStop = tabStop;
         view->before = FocusHandleNew(app);
         view->after = FocusHandleNew(app);
         if (nested) view->nested = FocusHandleNew(app);
@@ -952,6 +954,24 @@ static void TabEntersOnTheSelectedTabAndLeavesInOnePress() {
     utassert(FocusHandleIsFocused(f.win, f.view->after));
     f.Press("shift-tab");
     utassert(f.FocusedTab() == 1);
+}
+
+// tabs.rs tab_skips_a_list_that_is_not_a_tab_stop.
+static void TabSkipsAListThatIsNotATabStop() {
+    TabKeyboardFixture f;
+    f.Open(1, Axis::Horizontal, false, false, false, false);
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
+    utassert(f.FocusedTab() == -1);
+    f.Press("shift-tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->before));
+
+    TestSimulateClick(f.win, f.TabCenter(1));
+    utassert(f.FocusedTab() == 1);
+    f.Press("right");
+    utassert(f.FocusedTab() == 3);
+    TestFocus(f.win, f.view->before);
+    f.Press("tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
 }
 
 static void ArrowsSkipDisabledTabsAndWrapWithoutActivating() {
@@ -1170,6 +1190,7 @@ void TestTab() {
     OverflowMenuRunsTheTabCallbackWithoutABarCallback();
     OverflowMenuPrefersTheBarCallback();
     TabEntersOnTheSelectedTabAndLeavesInOnePress();
+    TabSkipsAListThatIsNotATabStop();
     ArrowsSkipDisabledTabsAndWrapWithoutActivating();
     ActivatingATabKeepsItsFocusThroughTheSelectionUpdate();
     TabsRoveAlongTheirAxisAndRightToLeftDirection();

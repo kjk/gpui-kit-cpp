@@ -14,7 +14,7 @@ TabStyles& TabStyles::Disabled(const StateStyle& style) {
     return *this;
 }
 
-El* Tabs::New(Ctx* cx, Str id, Axis axis) {
+El* Tabs::New(Ctx* cx, Str id, Axis axis, bool tabStop) {
     if (cx->win) cx->win->hasRovingTabs = true;
     AccessibilityOrientation orientation =
         axis == Axis::Vertical ? AccessibilityOrientation::Vertical
@@ -24,6 +24,10 @@ El* Tabs::New(Ctx* cx, Str id, Axis axis) {
                    ->Role(AccessibilityRole::TabList)
                    ->AriaOrientation(orientation);
     list->managesTabFocus = true;
+    if (!tabStop) {
+        list->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        list->lifecycle->skipTabsInTabOrder = true;
+    }
     return list;
 }
 
@@ -70,11 +74,13 @@ void TabListNavigation::OnKeyDown(TabListNavigation* self, Ctx* cx,
         const int target = self->tabs[index].id;
         // Update the current frame's order as well, so Tab can leave the
         // list immediately even when another frame has yet to draw.
-        for (FocusRect& focus : win->focusEls) {
-            if (focus.id == self->tabStop) focus.tabStop = false;
-            if (focus.id == target) focus.tabStop = true;
+        if (self->tabStop) {
+            for (FocusRect& focus : win->focusEls) {
+                if (focus.id == self->tabStop) focus.tabStop = false;
+                if (focus.id == target) focus.tabStop = true;
+            }
+            self->tabStop = target;
         }
-        self->tabStop = target;
         FocusHandleFocus(win, FocusHandle{target});
         const_cast<KeyEvent*>(ev)->propagate = false;
         Notify(cx);
@@ -137,9 +143,12 @@ void TabsPrepareFocus(Window* win, El* root) {
                     std::swap(state->tabs[i], state->tabs[j]);
                 }
             }
-            El* stop = stops.focused    ? stops.focused
+            El* stop = nullptr;
+            if (!root->lifecycle || !root->lifecycle->skipTabsInTabOrder) {
+                stop = stops.focused    ? stops.focused
                        : stops.selected ? stops.selected
                                         : stops.first;
+            }
             state->tabStop = stop ? stop->clickId : 0;
             if (stop) stop->TabStop(true);
             root->OnKeyDown(

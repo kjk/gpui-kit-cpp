@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `670eda328569c32633869e7bfe69acfd8f732de4` (2026-12-08,
-text: Compress stream_fade stagger for large updates (#4434)).
-Large TextView appends distribute the word stagger within one fade interval.
+Processed through `dc5f6a85029d291997725c142262de5dbd8c0971` (2026-12-08,
+tabs: Add Tabs::tab_stop to keep a tab list out of the Tab order (#4435)).
+Unstyled tab lists can opt out of Tab traversal while keeping arrow and pointer selection.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "670eda328569c32633869e7bfe69acfd8f732de4",
+  sha: "dc5f6a85029d291997725c142262de5dbd8c0971",
   date: "2026-12-08",
-  subject: "text: Compress stream_fade stagger for large updates (#4434)",
+  subject: "tabs: Add Tabs::tab_stop to keep a tab list out of the Tab order (#4435)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

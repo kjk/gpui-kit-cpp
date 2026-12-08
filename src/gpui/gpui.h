@@ -2751,6 +2751,7 @@ struct ElLifecycle {
     bool preventDefaultOnMouseDown = false;
     bool deferOutsideParent = false;
     bool wheelHitOnly = false;
+    bool skipTabsInTabOrder = false;
 };
 
 using LinkTooltipFn = El* (*)(Ctx * cx, Str url, void* data);
