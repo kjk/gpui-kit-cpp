@@ -9323,7 +9323,11 @@ static void AutoGrowTakesTheRowsThatBoldTextWrapsTo() {
 struct KeptPreeditEvents {
     int changes = 0;
     int edits = 0;
+    int notifications = 0;
 
+    static void OnNotify(KeptPreeditEvents* self, Ctx*, const EntityId*) {
+        self->notifications++;
+    }
     static void OnChange(KeptPreeditEvents* self, Ctx*, const InputEvent* ev) {
         if (ev->kind == InputEventKind::Change) self->changes++;
     }
@@ -9357,6 +9361,49 @@ static void UnmarkReportsTheKeptPreeditAsOneChange() {
         utassert(seen->changes == 1 && seen->edits == 1);
         InputViewFree(&view);
     }
+}
+
+// state.rs test_unmark_text_notifies_when_clearing_marked_range.
+static void UnmarkNotifiesWhenClearingMarkedRange() {
+    InputView view = InputViewBuild([](InputState* input, App*) {
+        InputDefaultValue(input, StrL("hello"));
+    });
+    auto observer = EntityNewState<KeptPreeditEvents>(view.app);
+    auto* seen = observer.Get(view.app);
+    ObserveTo(view.app, view.root, observer, &KeptPreeditEvents::OnNotify);
+    view.input->onChange = ListenTo(observer, &KeptPreeditEvents::OnChange);
+
+    Selection whole = {0, 5};
+    InputReplaceAndMarkText(view.input, view.app, view.win, &whole,
+                            StrL("hello"), nullptr);
+    utassert(InputMarkedRange(view.input, nullptr));
+    TestRunUntilParked(view.app);
+    seen->notifications = 0;
+    seen->changes = 0;
+
+    InputUnmarkText(view.input, view.app, view.win);
+    utassert(!InputMarkedRange(view.input, nullptr));
+    TestRunUntilParked(view.app);
+    utassert(seen->notifications == 1 && seen->changes == 0);
+
+    InputUnmarkText(view.input, view.app, view.win);
+    TestRunUntilParked(view.app);
+    utassert(seen->notifications == 1 && seen->changes == 0);
+
+    Selection caret = {1, 1};
+    InputReplaceAndMarkText(view.input, view.app, view.win, nullptr, StrL("!"),
+                            &caret);
+    utassert(InputMarkedRange(view.input, nullptr));
+    TestRunUntilParked(view.app);
+    seen->notifications = 0;
+    seen->changes = 0;
+
+    InputUnmarkText(view.input, view.app, view.win);
+    utassert(!InputMarkedRange(view.input, nullptr));
+    TestRunUntilParked(view.app);
+    utassert(seen->notifications == 1 && seen->changes == 1);
+    utassert(ViewValueIs(view, "hello!"));
+    InputViewFree(&view);
 }
 
 // state.rs test_undo_manager_composition_isolated_from_long_typing.
@@ -10221,6 +10268,7 @@ static void RunWindowTestsB() {
     UndoManagerMultilineReplacementIsOneAtomicTransaction();
     UndoManagerCompositionIsolatedFromLongTyping();
     UnmarkReportsTheKeptPreeditAsOneChange();
+    UnmarkNotifiesWhenClearingMarkedRange();
     InputDecorationsFollowEditsAndRender();
     MisspelledWordsAreFoundCorrectedAndLearned();
     InputDecorationWeightShapesCaretAndHitTesting();

@@ -2559,6 +2559,9 @@ static void ReconcileTokenHovers(Ctx* cx, InputState* state) {
 static InputEditorStyle InputBeginRender(Ctx* cx, InputState* state,
                                          const InputEditorStyle& projected) {
     ReconcileTokenHovers(cx, state);
+    if (cx->win && cx->self.IsValid() && !LayoutInScratchPass()) {
+        state->imeRenderOwner = cx->self;
+    }
     BaseTheme theme = base_theme::Theme::Global(cx->app);
     return InputEditorStyleResolve(projected, theme.tokens);
 }
@@ -9302,6 +9305,8 @@ void InputUnmarkText(InputState* s, App* app, Window* win) {
     if (!s || (!s->imeMarking && !s->imeHaveOriginal)) {
         return;
     }
+    const bool hadMarked = s->imeMarking;
+    const EntityId owner = s->imeRenderOwner;
     s->imeMarking = false;
     s->imeMarked = {};
     // Keep all the candidates in one undo transaction.
@@ -9316,7 +9321,11 @@ void InputUnmarkText(InputState* s, App* app, Window* win) {
             EmitEditsAndChange(s, app, win);
         }
     }
-    Notify(app, win);
+    if (hadMarked && owner.IsValid() && app) {
+        NotifyEntity(app, owner, win);
+    } else {
+        Notify(app, win);
+    }
 }
 
 void InputReplaceAndMarkText(InputState* s, App* app, Window* win,

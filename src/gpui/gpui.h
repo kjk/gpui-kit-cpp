@@ -6176,6 +6176,9 @@ struct InputState {
     // Rust keeps an Option; `imeMarking` is the Some.
     Selection imeMarked = {};
     bool imeMarking = false;
+    // InputState is held by the view in C++. Remember the view to notify
+    // when the platform input handler clears its composition.
+    EntityId imeRenderOwner = {};
     // ime_anchor: the field origin and caret the platform was last told
     // about. Invalid after blur, so the next focus reports the caret again.
     bool imeAnchorValid = false;

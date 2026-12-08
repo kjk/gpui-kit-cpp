@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e99ed679a421c6ab8ec5896bb07591535450c852` (2026-11-30,
-chart: Draw a CandlestickChart's candles in one layer (#4207)).
-Candlestick bars already paint through one Canvas and scene context. The regression and 1,000/10,000 candle release benchmark verify one candle draw layer, constant frame arena allocation counts per hover state, and matching hovered and unhovered layout and pixels. Windows release passed 587,050 checks and release Story built.
+Processed through `aa1720ba3e1f62047b43bd5dc252cc4a075c1051` (2026-11-30,
+input: notify view when unmark_text clears marked range (#4230)).
+Clearing the IME marked range now notifies the input rendering entity. Headless checks cover an unchanged preedit, redundant unmark, and changed composition with one Change event. Windows release passed 587,036 checks.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

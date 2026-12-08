@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e99ed679a421c6ab8ec5896bb07591535450c852",
+  sha: "aa1720ba3e1f62047b43bd5dc252cc4a075c1051",
   date: "2026-11-30",
-  subject: "chart: Draw a CandlestickChart's candles in one layer (#4207)",
+  subject: "input: notify view when unmark_text clears marked range (#4230)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",
