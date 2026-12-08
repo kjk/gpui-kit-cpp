@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8bf19770d5adcb804061a920e523416caff2ce7a",
+  sha: "88530860ccfef8c03f2c9e665008f15c4719a47e",
   date: "2026-12-01",
-  subject: "docs: Add DataTable filtering, grouping and inline edits example (#4251)",
+  subject: "radio: Keep each Radio's own id inside a RadioGroup (#4244)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

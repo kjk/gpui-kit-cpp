@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8bf19770d5adcb804061a920e523416caff2ce7a` (2026-12-01,
-docs: Add DataTable filtering, grouping and inline edits example (#4251)).
-The runnable Data Table workflows example combines filters, collapsible warehouse groups, and quantity edits by stable order ID. The C++ example retains one editor through blur. Windows release passed 587,633 checks, the native Windows example opened, and the macOS release executable built.
+Processed through `88530860ccfef8c03f2c9e665008f15c4719a47e` (2026-12-01,
+radio: Keep each Radio's own id inside a RadioGroup (#4244)).
+Radio groups keep caller element IDs and isolate their check-mark spring and cached glyph by path. Windows release passed 587,610 checks, release Story built and native Radio captures matched for normal, selected and disabled states.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

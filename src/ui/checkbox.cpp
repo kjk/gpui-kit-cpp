@@ -85,13 +85,12 @@ El* ChoiceMark(Ctx* cx, Str id, IconName mark, bool disabled, float size) {
     float opacity = mark == IconName::None ? 0.f : 1.f;
     IconName drawn = mark;
     if (cx->win) {
-        auto* state = FrameKeyedState<ChoiceMarkState>(
-            cx, KeyedName(cx, fmt("choice-last-mark-%s", id)));
+        uint32_t key = MotionName(cx, fmt("choice-mark-%s", id));
+        auto* state = FrameKeyedState<ChoiceMarkState>(cx, key);
         if (mark != IconName::None) state->last = mark;
         drawn = state->last;
         if (!disabled) {
-            opacity = SpringValue(cx, MotionId(id, StrL("checkbox-tick")),
-                                  opacity, theme.motion.springControl);
+            opacity = SpringValue(cx, key, opacity, theme.motion.springControl);
         }
     }
     if (opacity <= 0.01f) return nullptr;

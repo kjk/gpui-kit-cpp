@@ -1,17 +1,22 @@
 /* Ported from the Radio tests in crates/kit/tests/controls.rs.
  *
- * Rust drives the group through its test window (`window.within("plan")
- * .click(ix)`); this goes through the headless test platform and clicks the
- * row the group laid out for that radio. */
+ * Rust drives the group by each radio's caller-provided id. This uses the
+ * laid-out elements with those ids and clicks through the headless window. */
 
 #include "Test.h"
+
+static El* FindRadio(El* group, Str id) {
+    El* column = group ? group->first : nullptr;
+    for (El* row = column ? column->first : nullptr; row; row = row->next) {
+        if (StrEq(row->id, id)) return row;
+    }
+    return nullptr;
+}
 
 struct Plans {
     bool groupDisabled = false;
     int selected = -1;
-    // The column the group lays its radios out in, from the last frame.
-    // Frame-arena memory, read only between frames.
-    El* column = nullptr;
+    El* group = nullptr; // frame element, read between frames
 
     static void OnPick(Plans* self, Ctx* cx, const ClickEvent*, int64_t ix) {
         self->selected = (int)ix;
@@ -19,27 +24,23 @@ struct Plans {
     }
 
     static El* Render(Plans* self, Ctx* cx) {
-        El* group = component::RadioGroup::Vertical(cx, StrL("plan"))
-                        ->Disabled(self->groupDisabled)
-                        ->Selected(self->selected)
-                        ->Child(component::Radio::New(cx, StrL("free"))
-                                    ->Label(StrL("Free")))
-                        ->Child(component::Radio::New(cx, StrL("pro"))
-                                    ->Label(StrL("Pro"))
-                                    ->Disabled(true))
-                        ->OnClick(Listen(cx, &Plans::OnPick))
-                        ->IntoEl();
-        self->column = group->first;
-        return group;
+        self->group = component::RadioGroup::Vertical(cx, StrL("plan"))
+                          ->Disabled(self->groupDisabled)
+                          ->Selected(self->selected)
+                          ->Child(component::Radio::New(cx, StrL("free"))
+                                      ->Label(StrL("Free")))
+                          ->Child(component::Radio::New(cx, StrL("pro"))
+                                      ->Label(StrL("Pro"))
+                                      ->Disabled(true))
+                          ->OnClick(Listen(cx, &Plans::OnPick))
+                          ->IntoEl();
+        return self->group;
     }
 };
 
-// `window.within("plan").click(ix)`.
-static void ClickRadio(Window* win, Plans* plans, int ix) {
-    El* row = plans->column ? plans->column->first : nullptr;
-    for (int i = 0; row && i < ix; i++) {
-        row = row->next;
-    }
+// `window.within("plan").click(id)`.
+static void ClickRadio(Window* win, Plans* plans, Str id) {
+    El* row = FindRadio(plans->group, id);
     utassert(row != nullptr);
     if (!row) {
         return;
@@ -58,12 +59,12 @@ static void RadioGroupKeepsADisabledItemDisabled() {
     TestDraw(win);
     Plans* plans = view.Get(app);
 
-    ClickRadio(win, plans, 1);
+    ClickRadio(win, plans, StrL("pro"));
     // "a disabled item inside an enabled group"
     utassert(plans->selected == -1);
 
     TestDraw(win);
-    ClickRadio(win, plans, 0);
+    ClickRadio(win, plans, StrL("free"));
     utassert(plans->selected == 0);
 
     // A disabled group still disables every item.
@@ -72,9 +73,59 @@ static void RadioGroupKeepsADisabledItemDisabled() {
     AppInvalidate(win);
     TestFlushEffects(app);
     TestDraw(win);
-    ClickRadio(win, plans, 0);
+    ClickRadio(win, plans, StrL("free"));
     // "an enabled item inside a disabled group"
     utassert(plans->selected == -1);
+    TestAppFree(app);
+}
+
+struct DeliveryRadioIds {
+    El* delivery = nullptr;
+    El* other = nullptr;
+
+    static El* Render(DeliveryRadioIds* self, Ctx* cx) {
+        auto group = [&](Str id, int selected) {
+            return component::RadioGroup::Vertical(cx, id)
+                ->Selected(selected)
+                ->Child(component::Radio::New(cx, StrL("standard"))
+                            ->Label(StrL("Standard")))
+                ->Child(component::Radio::New(cx, StrL("express"))
+                            ->Label(StrL("Express")))
+                ->IntoEl();
+        };
+        self->delivery = group(StrL("delivery"), 1);
+        self->other = group(StrL("other"), 0);
+        return Div(cx->a)->FlexCol()->Child(self->delivery)->Child(self->other);
+    }
+};
+
+// crates/component/src/radio.rs radios_in_a_group_keep_their_ids.
+static void RadiosInAGroupKeepTheirIds() {
+    App* app = TestAppNew();
+    MotionSetReduced(false, app);
+    Entity<DeliveryRadioIds> view = EntityNew<DeliveryRadioIds>(app);
+    TestWindowOpen(app, view, 320, 240);
+    const auto* self = view.Get(app);
+    const El* standard = FindRadio(self->delivery, StrL("standard"));
+    const El* express = FindRadio(self->delivery, StrL("express"));
+    const El* otherStandard = FindRadio(self->other, StrL("standard"));
+    const El* otherExpress = FindRadio(self->other, StrL("express"));
+    utassert(standard && express && otherStandard && otherExpress);
+    if (standard && express && otherStandard && otherExpress) {
+        utassert(standard->accessibility
+                     .toggled == AccessibilityToggled::False);
+        utassert(express->accessibility.toggled == AccessibilityToggled::True);
+        utassert(standard->accessibility.positionInSet == 1);
+        utassert(express->accessibility.positionInSet == 2);
+        utassert(express->accessibility.sizeOfSet == 2);
+        utassert(standard->clickId != otherStandard->clickId);
+        utassert(express->style.focusId != otherExpress->style.focusId);
+
+        utassert(standard->first->first == nullptr);
+        utassert(express->first->first != nullptr);
+        utassert(otherStandard->first->first != nullptr);
+        utassert(otherExpress->first->first == nullptr);
+    }
     TestAppFree(app);
 }
 
@@ -262,6 +313,7 @@ static void RadioFocusMovesWithoutChangingTheCallersSelection() {
 void TestRadio() {
     TestSuite("radio");
     RadioGroupKeepsADisabledItemDisabled();
+    RadiosInAGroupKeepTheirIds();
     TabEntersOnTheCheckedRadioAndLeavesWithOnePress();
     WithoutACheckedRadioTheFirstEnabledRadioIsTheStop();
     ArrowsMoveCheckSkipDisabledRadiosAndWrap();

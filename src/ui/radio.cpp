@@ -107,6 +107,8 @@ RadioGroup* RadioGroup::OnChange(Listener fn) {
 }
 
 El* RadioGroup::IntoEl() {
+    // Radio ids are local to the group, including their keyed mark animations.
+    IdScope scope(cx, id);
     // radio.rs puts the flex line inside the BaseRadioGroup rather than on
     // it: the caller's own style — a width, a justification — lands on the
     // group, and the radios stay packed at their gap_3 inside it.
