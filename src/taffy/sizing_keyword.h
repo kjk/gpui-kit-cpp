@@ -89,7 +89,8 @@ inline SizingKeywordResolution ResolveSizingKeyword(Dimension style,
 
 // Fills `knownDimensions` for an absolutely positioned item. An axis that
 // already has a size is left alone. `areaSize` is the containing block.
-inline void ResolveAbsoluteSizingKeywords(TaffyTree* tree, NodeId node,
+// Returns whether the height came from an intrinsic measurement.
+inline bool ResolveAbsoluteSizingKeywords(TaffyTree* tree, NodeId node,
                                           SizeFOpt* knownDimensions,
                                           SizeDim sizeStyle, SizeF areaSize,
                                           RectFOpt inset, RectFOpt margin,
@@ -123,7 +124,7 @@ inline void ResolveAbsoluteSizingKeywords(TaffyTree* tree, NodeId node,
             {keywordWidth.measure, keywordHeight.measure}, sizingMode,
             LineBool::False());
         *knownDimensions = AsOptional(measured);
-        return;
+        return true;
     }
 
     if (keywordWidth.isSome) {
@@ -148,8 +149,10 @@ inline void ResolveAbsoluteSizingKeywords(TaffyTree* tree, NodeId node,
                 node, *knownDimensions, AsOptional(areaSize),
                 {widthAvail, keywordHeight.measure}, sizingMode,
                 AbsoluteAxis::Vertical, LineBool::False()));
+            return true;
         }
     }
+    return false;
 }
 
 } // namespace taffy

@@ -416,11 +416,12 @@ OofBoxLayout LayoutOofBox(TaffyTree* tree, const OofCandidate& candidate,
         SizeAvail::Definite({availClamped.w, availClamped.h});
 
     // An explicitly sized axis wins over the automatic size below.
+    bool keywordHeightIsMeasured = false;
     if (sizeStyle.width.IsSizingKeyword() || sizeStyle.height
                                                  .IsSizingKeyword()) {
-        ResolveAbsoluteSizingKeywords(tree, candidate.node, &knownDimensions,
-                                      sizeStyle, usedArea, inset, margin,
-                                      SizingMode::ContentSize);
+        keywordHeightIsMeasured = ResolveAbsoluteSizingKeywords(
+            tree, candidate.node, &knownDimensions, sizeStyle, usedArea, inset,
+            margin, SizingMode::ContentSize);
         knownDimensions =
             MaybeClamp(MaybeApplyAspectRatio(knownDimensions, aspectRatio),
                        minSize, maxSize);
@@ -473,6 +474,8 @@ OofBoxLayout LayoutOofBox(TaffyTree* tree, const OofCandidate& candidate,
 
     LayoutInput layoutInput;
     layoutInput.knownDimensions = AsOptional(finalSize);
+    layoutInput.knownDimensionsAreDefiniteH =
+        IsSome(knownDimensions.h) && !keywordHeightIsMeasured;
     layoutInput.parentSize = AsOptional(usedArea);
     layoutInput.availableSpace = childAvail;
     layoutInput.sizingMode = SizingMode::ContentSize;
