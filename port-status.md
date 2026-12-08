@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e43c4b2a6e10342ea1ad3b4f5a08b803c07164b9` (2026-11-27,
-root: Let the Inspector pick content below idle overlay layers (#4177)).
-Allow Root plugins to keep idle overlays out of Inspector picking. The themed Root preserves open sheets, dialogs, notifications, and the touch selection and native menu overlays.
+Processed through `edcb16b179b1fa5960e4773c0d6a5fcce66ec1eb` (2026-11-27,
+menu: Mark disabled items disabled for assistive technology (#4178)).
+Port the disabled menu item accessibility regression. Popup menu items and command palette options already project the disabled state through El::AriaDisabled.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

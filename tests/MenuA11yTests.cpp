@@ -100,7 +100,42 @@ static void AMenuIsNamedAndNumbersItsItemsWithoutSeparators() {
     TestAppFree(app);
 }
 
+struct DisabledMenuAccessibilityView {
+    static El* Render(DisabledMenuAccessibilityView*, Ctx* cx) {
+        uint32_t action = ActionOf(StrL("menu_a11y_test::Open"));
+        return PopupMenu::New(cx, StrL("menu"))
+            ->MenuWithAction(StrL("Open"), action)
+            ->MenuWithAction(StrL("Open"), action)
+            ->Disabled(true)
+            ->IntoEl();
+    }
+};
+
+// crates/component/src/menu/menu_item.rs:
+// a_disabled_item_marks_its_node_disabled.
+static void ADisabledItemMarksItsNodeDisabled() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<DisabledMenuAccessibilityView>(app);
+    Window* win = TestWindowOpen(app, view, 640, 480);
+
+    int item = 0;
+    for (const auto& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::MenuItem) {
+            bool disabled = item == 1;
+            utassert(StrEq(node.info.label, StrL("Open")));
+            utassert(node.info.disabled == disabled);
+            utassert(bool(node.actions & AccessibilityActionDefault) ==
+                     !disabled);
+            item++;
+        }
+    }
+    utassert(item == 2);
+    TestAppFree(app);
+}
+
 void TestMenuA11y() {
     TestSuite("menu_a11y");
     AMenuIsNamedAndNumbersItsItemsWithoutSeparators();
+    ADisabledItemMarksItsNodeDisabled();
 }

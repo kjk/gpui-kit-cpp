@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "e43c4b2a6e10342ea1ad3b4f5a08b803c07164b9";
+const pinnedGpuiComponent = "edcb16b179b1fa5960e4773c0d6a5fcce66ec1eb";
 
 const baseModules = `
 accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar button
@@ -78,8 +78,7 @@ const declarationReviewReason =
 
 const baseOverrides: Record<string, string[]> = {
   async_util: [],
-  // Private wrapper. GPUI here already has El::AriaDisabled, which is the
-  // setter the wrapper exists to supply. The controls write it themselves.
+  // The doc-hidden extension and its wrapper share El::AriaDisabled here.
   a11y_disabled: ["src/gpui/gpui.h", "src/gpui/gpui.cpp", "src/base/time_field.cpp"],
   dock: [
     "src/base/dock.h",
@@ -332,7 +331,7 @@ const testTargets: Record<string, string[]> = {
   "ui/list": ["tests/ListTests.cpp", "tests/SelectTests.cpp"],
   "ui/live_region": ["tests/AccessibilityTests.cpp"],
   "ui/marker": ["tests/MarkerTests.cpp"],
-  "ui/menu": ["tests/PopupMenuTests.cpp", "tests/AppMenuTests.cpp"],
+  "ui/menu": ["tests/PopupMenuTests.cpp", "tests/AppMenuTests.cpp", "tests/MenuA11yTests.cpp"],
   "ui/message": ["tests/MessageTests.cpp"],
   "ui/message_scroller": ["tests/MessageScrollerTests.cpp"],
   "ui/native_menu": ["tests/NativeMenuTests.cpp"],
@@ -387,6 +386,12 @@ type DeclarationMapping = {
 // This table grows as -missing-declarations is reviewed; putting a spelling
 // here is an explicit structural decision, not a fuzzy match.
 const declarationMappings: Record<string, DeclarationMapping> = {
+  "base/a11y_disabled.rs::struct A11yDisabled": {
+    collapse: "the element stores and projects its disabled accessibility state directly through El::AriaDisabled",
+  },
+  "base/a11y_disabled.rs::trait A11yDisabledExt": {
+    spellings: ["AriaDisabled"],
+  },
   "base/auto_scroll.rs::struct AutoScroll": {
     spellings: ["AutoScroll"],
     targets: ["src/gpui/gpui.h"],
@@ -672,14 +677,14 @@ function declarationSourceText(targets: string[]): string {
 // hash and forces this ledger to be reviewed with the pin update.
 const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256: string }>> = {
   base: {
-    declaration: { count: 632, sha256: "920217e1499d6ef7a509bd803137e07c3ddefbd9137dd7876aa7a82b7f7175f1" },
-    "pub-use": { count: 182, sha256: "4d2009fe1c0b43a2363334bd345ead5be2120f65324106474ce6445898114c71" },
+    declaration: { count: 634, sha256: "234e7d205bc8eaf100ad84cf4e7b8a3bbc499dd2a34cc752bbd4107c2534b38c" },
+    "pub-use": { count: 183, sha256: "30fea847aab3d3e515c9231aa49ffc279d8350b5de76dc053e491eb467f0c747" },
     test: { count: 1886, sha256: "49f99cb1e672a521b96b09d2e99a58fa1474a41334ac2cdaef370e024192c9bc" },
   },
   ui: {
     declaration: { count: 489, sha256: "46bc785ccf84082a8c1c61939a20b3c562ff5282b28243986f3f1801622f1b12" },
     "pub-use": { count: 176, sha256: "6dde2e59bfc81127b8cc11d3bcf646b3cb4c76b8f030dfcf632d26711aa2bdc7" },
-    test: { count: 946, sha256: "7435efe14b4478ae806d8c4afd115c4e047adc44880223a544c5f2b9dfa7c8a4" },
+    test: { count: 947, sha256: "cbc65e04ddced6a51763c5afa4caee2fdf5ec43ac70aab92ddf0e71633169fa3" },
   },
 };
 
