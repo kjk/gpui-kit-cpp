@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0f047bb48fc3648cc5611a1b43c7ee31154f77c1` (2026-11-28,
-highlighter: Hold the synchronous injections query to the parse budget (#4200)).
-Review the Tree-sitter injection query timeout and retained parse layers. The C++ lexical highlighter has no parser query or layer state.
+Processed through `5111f17c9dfbc681b68c6b42556c9d55341360f1` (2026-11-28,
+chore: Bump itertools to 0.14 to match gpui-pre and story (#4208)).
+Track the Cargo itertools 0.14 dependency alignment. The affected Rust source is unchanged.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

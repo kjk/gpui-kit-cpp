@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0f047bb48fc3648cc5611a1b43c7ee31154f77c1",
+  sha: "5111f17c9dfbc681b68c6b42556c9d55341360f1",
   date: "2026-11-28",
-  subject: "highlighter: Hold the synchronous injections query to the parse budget (#4200)",
+  subject: "chore: Bump itertools to 0.14 to match gpui-pre and story (#4208)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",
