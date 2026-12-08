@@ -31,6 +31,191 @@ struct SidebarScrollState {
     }
 };
 
+static void SidebarRevealInViewport(PaintCtx* paint, El* viewport, void* user) {
+    auto* scroll = (SidebarScrollState*)user;
+    Bounds target;
+    if (!WindowTakeAutoscroll(paint->window, &target)) return;
+    Bounds view = viewport->Bounds();
+    float contentTop = view.y - viewport->scrollY;
+    if (target.Right() <= view.x || target.x >= view.Right() ||
+        target.Bottom() <= contentTop ||
+        target.y >= contentTop + viewport->contentH) {
+        WindowRequestAutoscroll(paint->window, target);
+        return;
+    }
+    float delta = target.y < view.y || target.h > view.h
+                      ? target.y - view.y
+                      : std::max(target.Bottom() - view.Bottom(), 0.f);
+    float maxY = std::max(viewport->contentH - view.h, 0.f);
+    scroll->y = std::min(std::max(viewport->scrollY + delta, 0.f), maxY);
+    LayoutSetScrollY(viewport, scroll->y);
+}
+
+struct SidebarNavigationRow {
+    uint32_t id = 0;
+    int parent = -1;
+    Listener activate = {};
+    Entity<SidebarMenuState> submenu = {};
+    Bounds bounds = {};
+    bool disabled = false;
+    bool active = false;
+    bool expanded = false;
+    bool collapsed = false;
+};
+
+struct SidebarNavigation {
+    FocusHandle focus;
+    uint32_t item = 0;
+    uint32_t revealed = 0;
+    Vec<SidebarNavigationRow> rows;
+
+    int Current() const;
+    int NextEnabled(int start, int step) const;
+    void Remember(Ctx* cx, uint32_t id);
+
+    static void OnClick(SidebarNavigation* self, Ctx* cx,
+                        const ClickEvent* event, int64_t index);
+    static void OnKeyDown(SidebarNavigation* self, Ctx* cx,
+                          const KeyEvent* event);
+};
+
+struct SidebarNavigationBuild {
+    Entity<SidebarNavigation> entity;
+    SidebarNavigation* state = nullptr;
+    ArenaVec<El*> elements;
+    int revealIndex = -1;
+};
+
+int SidebarNavigation::Current() const {
+    int first = -1;
+    int active = -1;
+    for (int i = 0; i < len(rows); i++) {
+        const SidebarNavigationRow& row = rows[i];
+        if (row.disabled) continue;
+        if (row.id == item) return i;
+        if (first < 0) first = i;
+        if (active < 0 && row.active) active = i;
+    }
+    return active >= 0 ? active : first;
+}
+
+int SidebarNavigation::NextEnabled(int start, int step) const {
+    for (int i = start; i >= 0 && i < len(rows); i += step) {
+        if (!rows[i].disabled) return i;
+    }
+    return -1;
+}
+
+void SidebarNavigation::Remember(Ctx* cx, uint32_t id) {
+    if (item != id) {
+        item = id;
+        revealed = 0;
+        Notify(cx);
+    }
+}
+
+static void SidebarSetSubmenuOpen(Entity<SidebarMenuState> submenu, Ctx* cx,
+                                  bool open) {
+    SidebarMenuState* state = submenu.Get(cx);
+    if (state && state->open != open) {
+        state->open = open;
+        NotifyEntity(cx->app, submenu.id, cx->win);
+    }
+}
+
+void SidebarNavigation::OnClick(SidebarNavigation* self, Ctx* cx,
+                                const ClickEvent* event, int64_t index) {
+    if (index < 0 || index >= len(self->rows)) return;
+    const SidebarNavigationRow row = self->rows[(int)index];
+    if (row.disabled) return;
+    self->Remember(cx, row.id);
+    if (row.activate.IsValid()) {
+        ListenerCall(cx->app, cx->win, row.activate, event);
+    }
+}
+
+void SidebarNavigation::OnKeyDown(SidebarNavigation* self, Ctx* cx,
+                                  const KeyEvent* event) {
+    Window* win = cx->win;
+    if (!event || !win || win->defaultPrevented || event->shift ||
+        event->ctrl || event->alt || event->platform || event->function ||
+        !FocusHandleIsFocused(win, self->focus)) {
+        return;
+    }
+    int current = self->Current();
+    if (current < 0) return;
+    const SidebarNavigationRow row = self->rows[current];
+    bool rtl = LayoutIsRtl(cx->app);
+    int openKey = rtl ? KeyLeft : KeyRight;
+    int closeKey = rtl ? KeyRight : KeyLeft;
+    int key = event->vk;
+    if (key != KeyUp && key != KeyDown && key != KeyHome && key != KeyEnd &&
+        key != closeKey && (key != openKey || row.collapsed) &&
+        key != KeyReturn && key != KeySpace) {
+        return;
+    }
+
+    WindowPreventDefault(cx);
+    const_cast<KeyEvent*>(event)->propagate = false;
+    int target = -1;
+    if (key == KeyUp) {
+        target = self->NextEnabled(current - 1, -1);
+    } else if (key == KeyDown) {
+        target = self->NextEnabled(current + 1, 1);
+    } else if (key == KeyHome) {
+        target = self->NextEnabled(0, 1);
+    } else if (key == KeyEnd) {
+        target = self->NextEnabled(len(self->rows) - 1, -1);
+    } else if (key == openKey) {
+        if (row.expanded) {
+            for (int i = current + 1; i < len(self->rows); i++) {
+                if (self->rows[i].parent == current && !self->rows[i]
+                                                            .disabled) {
+                    target = i;
+                    break;
+                }
+            }
+        } else {
+            SidebarSetSubmenuOpen(row.submenu, cx, true);
+        }
+    } else if (key == closeKey) {
+        if (row.expanded) {
+            SidebarSetSubmenuOpen(row.submenu, cx, false);
+        } else {
+            for (int i = row.parent; i >= 0; i = self->rows[i].parent) {
+                if (!self->rows[i].disabled) {
+                    target = i;
+                    break;
+                }
+            }
+        }
+    } else if (!event->held && row.activate.IsValid()) {
+        ClickEvent click;
+        click.keyboard = true;
+        click.keyboardKey = key;
+        click.el = row.bounds;
+        ListenerCall(cx->app, win, row.activate, &click);
+    }
+    if (target >= 0) {
+        self->Remember(cx, self->rows[target].id);
+    }
+}
+
+static void SidebarMenuCaptureBounds(PaintCtx* paint, El*, void* user) {
+    auto* build = (SidebarNavigationBuild*)user;
+    SidebarNavigation* state = build->state;
+    for (int i = 0; i < len(build->elements); i++) {
+        state->rows[i].bounds = build->elements[i]->Bounds();
+    }
+    if (build->revealIndex >= 0) {
+        const SidebarNavigationRow& row = state->rows[build->revealIndex];
+        if (state->revealed != row.id) {
+            state->revealed = row.id;
+            WindowRequestAutoscroll(paint->window, row.bounds);
+        }
+    }
+}
+
 SidebarItem SidebarItem::New(void* value, SidebarItemRender render) {
     SidebarItem item;
     item.value = value;
@@ -159,6 +344,11 @@ SidebarMenuItem* SidebarMenuItem::OnClick(Listener fn) {
 }
 
 El* SidebarMenuItem::IntoEl(Str id) {
+    return IntoEl(id, nullptr, -1);
+}
+
+El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
+                            int parent) {
     const Theme& th = ThemeNow(cx->app);
     bool isSubmenu = len(children) > 0;
     Entity<SidebarMenuState> st = {};
@@ -178,6 +368,7 @@ El* SidebarMenuItem::IntoEl(Str id) {
         }
     }
 
+    uint32_t rowId = KeyedName(cx, id);
     // The item names itself, so the row, its caret, the context menu over it
     // and every child under it are named by their place in the item.
     IdScope scope(cx, id);
@@ -253,6 +444,7 @@ El* SidebarMenuItem::IntoEl(Str id) {
                                   : DirectionalChevron(cx->app, true))
                     ->Ghost()
                     ->WithSize(UiSize::XSmall)
+                    ->TabStop(navigation == nullptr)
                     // The caret is icon-only, so assistive tech needs the
                     // item it toggles: "Toggle {label} submenu".
                     ->AccessibilityLabel(fmt("Toggle %s submenu", label))
@@ -264,12 +456,34 @@ El* SidebarMenuItem::IntoEl(Str id) {
                     ->StopClick());
         }
     }
+    // A submenu item's click applies the open rules before calling the
+    // handler. Both pointer and keyboard activation use the same listener.
+    Listener activate =
+        isSubmenu ? ListenTo(st, &SidebarMenuState::OnItemClick) : onClick;
+    int index = -1;
+    Listener click = activate;
+    if (navigation) {
+        index = len(navigation->state->rows);
+        SidebarNavigationRow entry;
+        entry.id = rowId;
+        entry.parent = parent;
+        entry.activate = activate;
+        entry.submenu = st;
+        entry.disabled = disabled;
+        entry.active = active;
+        entry.expanded = isOpen;
+        entry.collapsed = collapsed;
+        VecAppend(navigation->state->rows, entry);
+        navigation->elements.Append(a, row);
+        click =
+            ListenTo(navigation->entity, &SidebarNavigation::OnClick, index);
+    }
     if (!disabled) {
-        // A submenu item's click goes through the state, which applies the
-        // open rules before handing over to the caller.
-        Listener l =
-            isSubmenu ? ListenTo(st, &SidebarMenuState::OnItemClick) : onClick;
-        BindClick(row, StrL("item"), l);
+        BindClick(row, StrL("item"), click);
+    }
+    if (navigation) {
+        // The row keeps its hit identity. The menu owns keyboard focus.
+        row->FocusId(0);
     }
     // context_menu(..): a right press on the row opens the caller's menu
     // where the pointer is.
@@ -293,7 +507,8 @@ El* SidebarMenuItem::IntoEl(Str id) {
                       ->BorderS(1, th.sidebarBorder, cx->app);
         for (int i = 0; i < len(children); i++) {
             children[i]->collapsed = collapsed;
-            sub->Child(children[i]->IntoEl(StrDup(a, fmt("%d", i))));
+            sub->Child(children[i]->IntoEl(StrDup(a, fmt("%d", i)), navigation,
+                                           index));
         }
         // ml_3p5: the rule down the submenu sits in from the parent's edge,
         // under the icon column rather than beside it.
@@ -324,9 +539,49 @@ El* SidebarMenu::IntoEl(Str id) {
                   ->Gap(Rems(cx, 0.5f)); // gap_2
     StyleApplyFields(&col->style, style, styleSet);
     refiner.Apply(col);
+    SidebarNavigationBuild* navigation = nullptr;
+    if (cx->win) {
+        auto entity = ElementStateEntity<SidebarNavigation>(
+            cx, StrL("keyboard-focus"), StrL("SidebarNavigation"));
+        SidebarNavigation* state = entity.Get(cx);
+        if (state) {
+            if (!state->focus.IsValid()) state->focus = FocusHandleNew(cx);
+            VecClear(state->rows);
+            navigation = ArenaNew<SidebarNavigationBuild>(a);
+            navigation->entity = entity;
+            navigation->state = state;
+        }
+    }
     for (int i = 0; i < len(items); i++) {
         items[i]->collapsed = collapsed;
-        col->Child(items[i]->IntoEl(StrDup(a, fmt("%d", i))));
+        col->Child(items[i]->IntoEl(StrDup(a, fmt("%d", i)), navigation, -1));
+    }
+    if (navigation) {
+        SidebarNavigation* state = navigation->state;
+        int current = state->Current();
+        bool focused = FocusHandleIsFocused(cx->win, state->focus);
+        if (!focused) state->revealed = 0;
+        if (current >= 0 || focused) {
+            col->TrackFocus(state->focus)->TabStop(current >= 0);
+        }
+        if (current >= 0) {
+            col->OnKeyDown(
+                ListenTo(navigation->entity, &SidebarNavigation::OnKeyDown));
+        }
+        for (int i = 0; i < len(state->rows); i++) {
+            navigation->elements[i]->BoundsOut(&state->rows[i].bounds);
+        }
+        if (focused && current >= 0) {
+            El* row = navigation->elements[current];
+            row->AriaActiveDescendant();
+            if (WindowLastInputWasKeyboard(cx->win)) {
+                row->FocusRing(true);
+                row->focusRingVisible = true;
+                navigation->revealIndex = current;
+            }
+        }
+        col->prePaint = SidebarMenuCaptureBounds;
+        col->customUser = navigation;
     }
     return col;
 }
@@ -716,6 +971,10 @@ El* Sidebar::IntoEl() {
                        ->W(kFill)
                        ->H(kFill)
                        ->Child(inner);
+    if (scroll) {
+        viewport->prePaint = SidebarRevealInViewport;
+        viewport->customUser = scroll;
+    }
     Entity<ScrollBounceMetrics> met =
         ScrollBounceMetricsEntity(cx, StrL("sidebar-content-scroll"), true);
     ScrollBounceMetrics* m = met.Get(cx);

@@ -46,6 +46,7 @@ struct SidebarLayout {
 SidebarLayout SidebarLayoutFor(SidebarCollapsible collapsible, bool collapsed,
                                float expandedWidth, Side side);
 
+struct SidebarNavigationBuild;
 struct SidebarMenuItem;
 struct SidebarMenu;
 struct SidebarGroup;
@@ -133,6 +134,10 @@ struct SidebarMenuItem {
     // The id is the path through the sidebar, which is what keys the submenu
     // state: "menu-0-2".
     El* IntoEl(Str id);
+
+  private:
+    friend struct SidebarMenu;
+    El* IntoEl(Str id, SidebarNavigationBuild* navigation, int parent);
 };
 
 struct SidebarMenu : StyledBuilder<SidebarMenu> {

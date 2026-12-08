@@ -480,6 +480,190 @@ static void MenuExposesTheOpenSubmenuToAccessibility() {
     ArenaDelete(a);
 }
 
+struct SidebarNavigationTestView {
+    struct Activation {
+        int64_t row;
+        int key;
+    };
+    Vec<Activation> activations;
+    El* before = nullptr;
+    El* after = nullptr;
+    El* menu = nullptr;
+    bool useSidebar = false;
+    bool allDisabled = false;
+
+    static void Activate(SidebarNavigationTestView* self, Ctx*,
+                         const ClickEvent* event, int64_t row) {
+        if (event->keyboard) {
+            utassert(event->el.h > 0);
+            VecAppend(self->activations, Activation{row, event->keyboardKey});
+        }
+    }
+
+    static El* Render(SidebarNavigationTestView* self, Ctx* cx) {
+        auto item = [&](Str label, int row) {
+            return SidebarMenuItem::New(cx, label)
+                ->OnClick(Listen(cx, &SidebarNavigationTestView::Activate, row))
+                ->Disabled(self->allDisabled);
+        };
+        auto* menu = SidebarMenu::New(cx)
+                         ->Child(item(StrL("Disabled"), 0)->Disabled(true))
+                         ->Child(item(StrL("Projects"), 1)
+                                     ->Child(item(StrL("Overview"), 2)))
+                         ->Child(item(StrL("Inbox"), 3));
+        if (self->useSidebar) {
+            for (int i = 0; i < 12; i++) {
+                menu->Child(item(StrL("Other"), 4));
+            }
+            menu->Child(item(StrL("Last"), 5));
+        }
+        El* root = Div(cx->a)->SizeFull()->FlexCol();
+        self->before = component::Button::New(cx, StrL("before"))
+                           ->Label(StrL("Before"))
+                           ->IntoEl();
+        self->after = component::Button::New(cx, StrL("after"))
+                          ->Label(StrL("After"))
+                          ->IntoEl();
+        root->Child(self->before);
+        if (self->useSidebar) {
+            El* body = Sidebar::New(cx, StrL("sidebar"))
+                           ->W(240)
+                           ->Child(menu)
+                           ->IntoEl();
+            root->Child(Div(cx->a)->H(120)->FlexRow()->Child(body));
+            self->menu = FindId(body, "0");
+        } else {
+            self->menu = menu->IntoEl(StrL("sidebar-menu"));
+            root->Child(self->menu);
+        }
+        return root->Child(self->after);
+    }
+};
+
+static const AccessibilityNode* SidebarAccessNode(Window* win, Str label) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (StrEq(node.info.label, label)) return &node;
+    }
+    return nullptr;
+}
+
+static void ExpectSidebarActiveItem(Window* win, Str label) {
+    const AccessibilityNode* node = SidebarAccessNode(win, label);
+    utassert(node && node->info.activeDescendant);
+}
+
+static bool SidebarProjectsExpanded(Window* win) {
+    const AccessibilityNode* node = SidebarAccessNode(win, StrL("Projects"));
+    utassert(node && node->info.hasExpanded);
+    return node && node->info.expanded;
+}
+
+// collections.rs sidebar_menu_navigates_and_activates_with_one_tab_stop.
+static void SidebarMenuNavigatesAndActivatesWithOneTabStop() {
+    App* app = TestAppNew();
+    Entity<SidebarNavigationTestView> view =
+        EntityNew<SidebarNavigationTestView>(app);
+    auto* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 320, 400);
+    auto press = [&](const char* key) {
+        TestSimulateKeystrokes(win, key);
+        TestDraw(win);
+    };
+    press("tab");
+    utassert(win->focusId == self->before->style.focusId);
+    press("tab");
+    utassert(win->focusId == self->menu->style.focusId);
+    ExpectSidebarActiveItem(win, StrL("Projects"));
+
+    press("right");
+    utassert(SidebarProjectsExpanded(win));
+    press("right");
+    ExpectSidebarActiveItem(win, StrL("Overview"));
+    press("enter");
+    press("left");
+    press("left");
+    utassert(!SidebarProjectsExpanded(win));
+    press("down");
+    ExpectSidebarActiveItem(win, StrL("Inbox"));
+    press("space");
+    utassert(len(self->activations) == 2);
+    if (len(self->activations) == 2) {
+        utassert(self->activations[0].row == 2 && self->activations[0]
+                                                          .key == KeyReturn);
+        utassert(self->activations[1].row == 3 && self->activations[1]
+                                                          .key == KeySpace);
+    }
+
+    press("tab");
+    utassert(win->focusId == self->after->style.focusId);
+    press("shift-tab");
+    utassert(win->focusId == self->menu->style.focusId);
+    ExpectSidebarActiveItem(win, StrL("Inbox"));
+    press("shift-tab");
+    utassert(win->focusId == self->before->style.focusId);
+
+    self->allDisabled = true;
+    AppInvalidate(win);
+    TestDraw(win);
+    press("tab");
+    utassert(win->focusId == self->after->style.focusId);
+    TestAppFree(app);
+}
+
+static void SidebarMenuRevealsKeyboardFocusAndFollowsRtl() {
+    App* app = TestAppNew();
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    Entity<SidebarNavigationTestView> view =
+        EntityNew<SidebarNavigationTestView>(app);
+    auto* self = view.Get(app);
+    self->useSidebar = true;
+    Window* win = TestWindowOpen(app, view, 320, 240);
+    auto press = [&](const char* key) {
+        TestSimulateKeystrokes(win, key);
+        TestDraw(win);
+    };
+    press("tab tab");
+    ExpectSidebarActiveItem(win, StrL("Projects"));
+    press("left");
+    utassert(SidebarProjectsExpanded(win));
+    press("left");
+    ExpectSidebarActiveItem(win, StrL("Overview"));
+    press("right right");
+    utassert(!SidebarProjectsExpanded(win));
+
+    const auto* projects = SidebarAccessNode(win, StrL("Projects"));
+    utassert(projects);
+    if (!projects) {
+        TestAppFree(app);
+        return;
+    }
+    float topY = projects->bounds.y;
+    press("end");
+    const auto* last = SidebarAccessNode(win, StrL("Last"));
+    utassert(last && last->info.activeDescendant);
+    utassert(last && last->bounds.y >= 0 && last->bounds.Bottom() < 180);
+
+    TestSimulateScrollWheel(win, {200, 80}, {0, 1000});
+    TestDraw(win);
+    projects = SidebarAccessNode(win, StrL("Projects"));
+    utassert(projects && TestNear(projects->bounds.y, topY));
+    ExpectSidebarActiveItem(win, StrL("Last"));
+    press("home");
+    ExpectSidebarActiveItem(win, StrL("Projects"));
+
+    const auto* caret = SidebarAccessNode(win, StrL("Toggle Projects submenu"));
+    utassert(caret && (caret->actions & AccessibilityActionDefault));
+    if (caret) {
+        Point center = {caret->bounds.x + caret->bounds.w / 2,
+                        caret->bounds.y + caret->bounds.h / 2};
+        TestSimulateClick(win, center);
+        TestDraw(win);
+        utassert(SidebarProjectsExpanded(win));
+        utassert(len(self->activations) == 0);
+    }
+    TestAppFree(app);
+}
+
 void TestSidebar() {
     TestSuite("sidebar");
     BoolCollapsibleRemainsBackwardCompatible();
@@ -496,4 +680,6 @@ void TestSidebar() {
     ItemsCarryTheirAccessibleNames();
     SubmenuCaretIsNamedAfterTheItem();
     MenuExposesTheOpenSubmenuToAccessibility();
+    SidebarMenuNavigatesAndActivatesWithOneTabStop();
+    SidebarMenuRevealsKeyboardFocusAndFollowsRtl();
 }

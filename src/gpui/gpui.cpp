@@ -8224,9 +8224,11 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     // A frame whose handle contains the focused one reads as focused too,
     // which is how input.rs's frame shows the ring for its editor.
     bool focused =
-        e->style.focusId && e->style.focusRing && ctx->focusId &&
-        (e->style.focusId == ctx->focusId ||
-         WindowFocusContains(ctx->window, e->style.focusId, ctx->focusId));
+        e->style.focusRing &&
+        (e->focusRingVisible ||
+         (e->style.focusId && ctx->focusId &&
+          (e->style.focusId == ctx->focusId ||
+           WindowFocusContains(ctx->window, e->style.focusId, ctx->focusId))));
     if (focused) {
         e->style.borderColor = RuntimeStyleNow(ctx->app).ring;
     }
