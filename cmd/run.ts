@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "08d37f88e9604c995c985a363f6bcf8a1c3c1a95",
+  sha: "e31a5c4981f060e506d79e4baf495ff0ff4f06d7",
   date: "2026-11-27",
-  subject: "docs: Say when a context menu's builder runs and how to track the menu's open state (#4172)",
+  subject: "docs: Explain how long tooltip content wraps (#4173)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

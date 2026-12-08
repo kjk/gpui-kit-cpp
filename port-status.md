@@ -16,8 +16,8 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `08d37f88e9604c995c985a363f6bcf8a1c3c1a95` (2026-11-27,
-docs: Say when a context menu's builder runs and how to track the menu's open state (#4172)).
+Processed through `e31a5c4981f060e506d79e4baf495ff0ff4f06d7` (2026-11-27,
+docs: Explain how long tooltip content wraps (#4173)).
 The Rust change updates the English and Chinese website guides only. The website is outside the port.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
