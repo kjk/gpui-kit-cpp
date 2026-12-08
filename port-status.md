@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f4be3b0a309e26699b65eba2196de68ec502c933` (2026-12-04,
-table: Test `th_bg` without the rounded header clip GPUI Fast hides (#4351)).
-The full-cell background fixture now exercises the plain header as well as the rounded bordered header.
+Processed through `543a03df469c4d21a32fe001a151775f9afeaf15` (2026-12-04,
+input: Expose index_for_mouse_position (#4242)).
+C++ InputIndexForPosition already returns the byte offset and optional wrap-end affinity from window coordinates.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

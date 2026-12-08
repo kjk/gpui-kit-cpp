@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f4be3b0a309e26699b65eba2196de68ec502c933",
+  sha: "543a03df469c4d21a32fe001a151775f9afeaf15",
   date: "2026-12-04",
-  subject: "table: Test `th_bg` without the rounded header clip GPUI Fast hides (#4351)",
+  subject: "input: Expose index_for_mouse_position (#4242)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
