@@ -1707,10 +1707,7 @@ bool ApplyParamStyle(El* element, const SpecOp& op, ShellError* error,
         ShellErrorSet(error, style::MissingArgumentTemp(op.name));
         return false;
     }
-    Bridged value;
-    if (!BridgedArg(op.args, op.argCount, 0, op.name, &value, error)) {
-        return false;
-    }
+    const Bridged& value = op.args[0];
     if (!family) {
         return style::ApplyOtherParam(element, op.name, value, error);
     }

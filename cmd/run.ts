@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2550a1477b4823fad691ad8774bd9726b4f23dc6",
+  sha: "5aedca6062d9531c7be80e97c577d72cf4569004",
   date: "2026-11-28",
-  subject: "table: Avoid allocating cell ElementId and resize-handle group strings per frame (#4203)",
+  subject: "label, chart, shell: Avoid throwaway copies when preparing labels, price ranges and style values (#4205)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

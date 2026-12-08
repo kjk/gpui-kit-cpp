@@ -89,6 +89,55 @@ static void PrefixAndSecondaryRangesMatchRust() {
     ArenaDelete(a);
 }
 
+// label.rs highlights_use_byte_ranges_in_composed_unicode_text.
+static void HighlightsUseByteRangesInComposedUnicodeText() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = LabelTestCx(&app, a);
+    // The Rust fixture uses an accented letter, emoji and two Han characters.
+    Str primary = StrL("\xc3\xa9\xf0\x9f\x99\x82");
+    Str secondary = StrL("\xe4\xb8\x96\xe7\x95\x8c");
+    Str query = StrL("\xf0\x9f\x99\x82 \xe4\xb8\x96");
+    Str composed = StrL("\xc3\xa9\xf0\x9f\x99\x82 \xe4\xb8\x96\xe7\x95\x8c");
+    auto* label =
+        Label::New(&cx, primary)->Secondary(secondary)->Highlights(query);
+    utassert(StrEq(label->FullText(), composed));
+
+    Selection ranges[3] = {};
+    utassert(label
+                 ->HighlightRanges(len(composed), ranges, dimofi(ranges)) == 3);
+    utassert(ranges[0].start == 0 && ranges[0].end == 6);
+    utassert(ranges[1].start == 6 && ranges[1].end == 13);
+    utassert(ranges[2].start == 2 && ranges[2].end == 10);
+
+    El* styled = label->IntoEl()->first;
+    utassert(styled && StrEq(styled->text, composed) && styled->nSpans == 2);
+    if (styled && styled->nSpans == 2) {
+        utassert(styled->spans[0].lo == 2 && styled->spans[0].hi == 10);
+        utassert(styled->spans[1].lo == 10 && styled->spans[1].hi == 13);
+    }
+
+    label->Highlights(HighlightsMatch::Prefix(StrL("\xc3\x89")));
+    utassert(label
+                 ->HighlightRanges(len(composed), ranges, dimofi(ranges)) == 3);
+    utassert(ranges[0].start == 0 && ranges[0].end == 6);
+    utassert(ranges[1].start == 6 && ranges[1].end == 13);
+    utassert(ranges[2].start == 0 && ranges[2].end == 2);
+
+    label->Highlights(query)->Masked(true);
+    El* masked = label->IntoEl()->first;
+    Str bullets = StrL(
+        "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2"
+        "\xe2\x80\xa2");
+    utassert(masked && StrEq(masked->text, bullets) && masked->nSpans == 0);
+    El* empty = Label::New(&cx, StrL(""))->Masked(true)->IntoEl()->first;
+    utassert(empty && len(empty->text) == 0 && empty->nSpans == 0);
+
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
 static void RenderUsesOneStyledRunAndRealBullets() {
     App app = {};
     component::Init(&app);
@@ -226,6 +275,7 @@ void TestLabel() {
     TestSuite("label");
     FullMatchesAreCaseInsensitiveAndOverlap();
     PrefixAndSecondaryRangesMatchRust();
+    HighlightsUseByteRangesInComposedUnicodeText();
     RenderUsesOneStyledRunAndRealBullets();
     MaskedSecondaryTextAndHighlightsRender();
     ALabelInACenteredColumnIsItsTextsWidth();

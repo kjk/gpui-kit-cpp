@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2550a1477b4823fad691ad8774bd9726b4f23dc6` (2026-11-28,
-table: Avoid allocating cell ElementId and resize-handle group strings per frame (#4203)).
-Pack table coordinates into numeric cell IDs and retain logical resize handles. The Data Table frame used 898 fewer arena allocations with the same element size.
+Processed through `5aedca6062d9531c7be80e97c577d72cf4569004` (2026-11-28,
+label, chart, shell: Avoid throwaway copies when preparing labels, price ranges and style values (#4205)).
+Borrow validated shell style arguments and test composed Unicode label highlights. The label and chart paths already avoid the upstream temporary copies.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
