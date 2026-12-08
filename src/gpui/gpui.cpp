@@ -8096,7 +8096,8 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         (e->lifecycle &&
          (e->lifecycle->onPinch.IsValid() ||
           e->lifecycle->onGesture.IsValid() ||
-          e->lifecycle->onTouch.IsValid() || e->lifecycle->cursorImage)) ||
+          e->lifecycle->onTouch.IsValid() || e->lifecycle->cursorImage ||
+          e->lifecycle->preventDefaultOnMouseDown)) ||
         e->drag.IsValid() || e->onDrop.IsValid() ||
         e->cursor != CursorKind::Arrow || e->slider || e->stopMouseDown ||
         e->suppressTextSelection || e->keepTextSelection ||
@@ -8152,6 +8153,8 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         if (e->lifecycle) {
             hr.auxiliaryClick = e->lifecycle->auxiliaryClick;
             hr.auxiliaryRightClick = e->lifecycle->auxiliaryRightClick;
+            hr.preventDefaultOnMouseDown = e->lifecycle
+                                               ->preventDefaultOnMouseDown;
         }
         hr.stopMouseDown = e->stopMouseDown;
         hr.focusOnMouseDownBubble = e->focusOnMouseDownBubble;

@@ -3441,7 +3441,12 @@ static void DispatchMouseDown(Window* win, const MouseDownEvent& in) {
         }
         VecReset(chain);
     }
-    if (focusTarget) {
+    // A divider claims the default action before either a tracked ancestor
+    // or an input can take focus. Use the current hit, so a covered divider
+    // cannot claim a press aimed at a control above it.
+    if (hit && hit->preventDefaultOnMouseDown) {
+        win->defaultPrevented = true;
+    } else if (focusTarget) {
         WindowSetFocusId(win, focusTarget);
         // GPUI's focusable element prevents the default as it takes focus,
         // so what the press bubbles through next knows it was taken.

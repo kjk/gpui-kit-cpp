@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c153a7c9b89b801d747bd6a88edb05961ec9641e",
+  sha: "323d54053635f7bd35bd432739f453fe0f3e8c6e",
   date: "2026-11-30",
-  subject: "switch: expose Switch::label_side(Side) builder method (#4225)",
+  subject: "resizable: preserve focus on handle press and apply initial drag move (#4227)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

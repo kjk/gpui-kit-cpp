@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c153a7c9b89b801d747bd6a88edb05961ec9641e` (2026-11-30,
-switch: expose Switch::label_side(Side) builder method (#4225)).
-Switch LabelSide places the label on the requested logical side and mirrors placement in RTL. Windows release passed 587,181 checks, release Story built and Switch story text matched.
+Processed through `323d54053635f7bd35bd432739f453fe0f3e8c6e` (2026-11-30,
+resizable: preserve focus on handle press and apply initial drag move (#4227)).
+A topmost resize handle preserves focus on primary press, then applies the first move past the drag threshold on either axis. Windows release passed 587,183 checks, release Story built and Resizable story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

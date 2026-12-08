@@ -525,6 +525,90 @@ static void ACallersListenersReachTheBand() {
     TestAppFree(app);
 }
 
+struct ResizeFocusPage {
+    FocusHandle workbench;
+    FocusHandle left;
+    FocusHandle right;
+    FocusHandle overlay;
+    bool showOverlay = false;
+
+    static El* Focusable(Ctx* cx, Str id, FocusHandle focus) {
+        return Div(cx->a)->PathClick(id)->TrackFocus(focus)->FocusOnPress();
+    }
+
+    static El* Render(ResizeFocusPage* self, Ctx* cx) {
+        El* root =
+            Focusable(cx, StrL("focus-workbench"), self->workbench)
+                ->SizeFull()
+                ->Child(
+                    Div(cx->a)
+                        ->FlexRow()
+                        ->W(400)
+                        ->H(100)
+                        ->Child(Focusable(cx, StrL("left-panel"), self->left)
+                                    ->W(100)
+                                    ->H(kFill))
+                        ->Child(Div(cx->a)->W(200)->H(kFill)->Child(
+                            resize_handle(cx, StrL("focus-resize-handle"),
+                                          Axis::Horizontal)
+                                ->Inside(HandleEdge::Leading)
+                                ->IntoEl()))
+                        ->Child(Focusable(cx, StrL("right-panel"), self->right)
+                                    ->W(100)
+                                    ->H(kFill)));
+        if (self->showOverlay) {
+            root->Child(Focusable(cx, StrL("focus-overlay"), self->overlay)
+                            ->Absolute()
+                            ->Left(50)
+                            ->Top(0)
+                            ->W(300)
+                            ->H(100)
+                            ->StopMouseDown());
+        }
+        return root;
+    }
+};
+
+// resize_handle.rs
+// resize_handle_focus_guard_respects_top_hitbox_and_adjacent_controls.
+static void ResizeHandleFocusGuardRespectsTopHitboxAndAdjacentControls() {
+    App* app = TestAppNew();
+    auto page = EntityNew<ResizeFocusPage>(app);
+    ResizeFocusPage* view = page.Get(app);
+    view->workbench = FocusHandleNew(app);
+    view->left = FocusHandleNew(app);
+    view->right = FocusHandleNew(app);
+    view->overlay = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, page, 400, 100, 1);
+    Point divider = {100.5f, 50};
+    const HitRect* band = HitTestRect(&win->paint, divider.x, divider.y);
+    utassert(band && band->cursor == CursorKind::ColResize);
+
+    TestFocus(win, view->right);
+    TestSimulateMouseDown(win, divider);
+    utassert(FocusHandleIsFocused(win, view->right));
+    utassert(win->defaultPrevented);
+    TestSimulateMouseUp(win, divider);
+
+    TestSimulateMouseDown(win, divider, MouseButton::Right);
+    utassert(!WindowDefaultPrevented(win));
+    utassert(FocusHandleIsFocused(win, view->right));
+    TestSimulateMouseUp(win, divider, MouseButton::Right);
+
+    TestSimulateClick(win, {99, 50});
+    utassert(FocusHandleIsFocused(win, view->left));
+
+    TestFocus(win, view->right);
+    TestSimulateMouseMove(win, divider);
+    view->showOverlay = true;
+    TestDraw(win);
+    const HitRect* top = HitTestRect(&win->paint, divider.x, divider.y);
+    utassert(top && top->focusId == view->overlay.id);
+    TestSimulateClick(win, divider);
+    utassert(FocusHandleIsFocused(win, view->overlay));
+    TestAppFree(app);
+}
+
 // mod.rs fixed_panel_keeps_its_size_across_a_container_resize, the size
 // arithmetic without a window. A fixed 240 beside 400 and 200 stays 240
 // across 1140, 200 and 600; a drag on the middle panel takes from the panel
@@ -690,6 +774,7 @@ static void PanelMadeFixedInPlaceKeepsItsSizeAcrossAContainerResize() {
 // harness sizes, 150 and 250, in a 400 by 100 group.
 struct DragGesturePage {
     Entity<ResizableState> state;
+    Axis axis = Axis::Horizontal;
     int resizes = 0;
 
     static void OnResized(DragGesturePage* self, Ctx*,
@@ -698,15 +783,18 @@ struct DragGesturePage {
     }
 
     static El* Render(DragGesturePage* self, Ctx* cx) {
-        return Div(cx->a)->W(400)->H(100)->Child(
-            h_resizable(cx, StrL("resizable"))
-                ->WithState(self->state)
-                ->OnResize(Listen(cx, &DragGesturePage::OnResized))
-                ->Child(resizable_panel(cx)->Size(150)->Child(Div(cx->a)
-                                                                  ->SizeFull()))
-                ->Child(resizable_panel(cx)->Size(250)->Child(Div(cx->a)
-                                                                  ->SizeFull()))
-                ->IntoEl());
+        bool horizontal = self->axis == Axis::Horizontal;
+        return Div(cx->a)
+            ->W(horizontal ? 400.f : 100.f)
+            ->H(horizontal ? 100.f : 400.f)
+            ->Child(ResizablePanelGroup::New(cx, StrL("resizable"), self->state,
+                                             self->axis)
+                        ->OnResize(Listen(cx, &DragGesturePage::OnResized))
+                        ->Child(resizable_panel(cx)->Size(150)->Child(
+                            Div(cx->a)->SizeFull()))
+                        ->Child(resizable_panel(cx)->Size(250)->Child(
+                            Div(cx->a)->SizeFull()))
+                        ->IntoEl());
     }
 };
 
@@ -716,13 +804,17 @@ struct DragHarness {
     Entity<DragGesturePage> page;
 };
 
-static DragHarness OpenDragHarness() {
+static DragHarness OpenDragHarness(Axis axis = Axis::Horizontal) {
     DragHarness harness;
     harness.app = TestAppNew();
     harness.page = EntityNew<DragGesturePage>(harness.app);
     DragGesturePage* page = harness.page.Get(harness.app);
     page->state = EntityNewState<ResizableState>(harness.app);
-    harness.win = TestWindowOpen(harness.app, harness.page.id, 400, 100, 1);
+    page->axis = axis;
+    bool horizontal = axis == Axis::Horizontal;
+    harness.win =
+        TestWindowOpen(harness.app, harness.page.id, horizontal ? 400.f : 100.f,
+                       horizontal ? 100.f : 400.f, 1);
     // The rust harness draws twice before it reads the second panel's edge.
     TestDraw(harness.win);
     return harness;
@@ -780,6 +872,49 @@ static void DraggingBeforeTheNextPaintResizesAndEmitsOnce() {
     utassertnear(state->sizes[1], 180.f);
     utassert(page->resizes == 1);
     CloseDragHarness(harness);
+}
+
+// mod.rs initial_drag_move_resizes_horizontal_panel_immediately and
+// initial_drag_move_resizes_vertical_panel_immediately.
+static void InitialDragMoveResizesThePanelImmediately() {
+    for (Axis axis : {Axis::Horizontal, Axis::Vertical}) {
+        DragHarness harness = OpenDragHarness(axis);
+        ResizableState* state = DragState(harness);
+        DragGesturePage* page = harness.page.Get(harness.app);
+        utassert(state && len(state->sizes) == 2);
+        utassertnear(state->sizes[0], 150.f);
+        utassertnear(state->sizes[1], 250.f);
+        bool horizontal = axis == Axis::Horizontal;
+        float start = horizontal ? state->bounds.x : state->bounds.y;
+        float cross = (horizontal ? state->bounds.y : state->bounds.x) + 50;
+        auto at = [&](float offset) {
+            return horizontal ? Point{start + offset, cross}
+                              : Point{cross, start + offset};
+        };
+        Point press = at(state->sizes[0] - 2);
+        Point smallMove = at(state->sizes[0] - 1);
+        TestSimulateMouseDown(harness.win, press);
+        utassert(!state->IsResizing());
+        TestSimulateMouseMove(harness.win, smallMove, true);
+        utassert(!state->IsResizing());
+        utassertnear(state->sizes[0], 150.f);
+        TestSimulateMouseUp(harness.win, smallMove);
+        utassert(page->resizes == 0);
+
+        float want = horizontal ? 210.f : 220.f;
+        Point destination = at(want);
+        TestSimulateMouseDown(harness.win, press);
+        TestSimulateMouseMove(harness.win, destination, true);
+        utassert(state->IsResizing());
+        utassertnear(state->sizes[0], want);
+        utassertnear(state->sizes[1], 400.f - want);
+        utassert(page->resizes == 0);
+
+        TestSimulateMouseUp(harness.win, destination);
+        utassert(!state->IsResizing());
+        utassert(page->resizes == 1);
+        CloseDragHarness(harness);
+    }
 }
 
 // cancelled_drag_does_not_reuse_the_painted_index. The drag is painted,
@@ -922,6 +1057,8 @@ void TestResizable() {
     StoppingOrClearingTheDragEndsResizing();
     TestSuite("resizable");
     DraggingBeforeTheNextPaintResizesAndEmitsOnce();
+    InitialDragMoveResizesThePanelImmediately();
+    ResizeHandleFocusGuardRespectsTopHitboxAndAdjacentControls();
     CancelledDragDoesNotReuseThePaintedIndex();
     ResizingUsesMeasuredSizesAndRespectsBothLimits();
     HidingAPanelPreservesItsSlotAndPreferredSize();

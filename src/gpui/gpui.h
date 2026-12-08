@@ -2708,6 +2708,8 @@ struct ElLifecycle {
     int paintOverlayCount = 0;
     bool auxiliaryClick = false;
     bool auxiliaryRightClick = false;
+    // Suppress default primary press handling when this is the live top hit.
+    bool preventDefaultOnMouseDown = false;
 };
 
 using LinkTooltipFn = El* (*)(Ctx * cx, Str url, void* data);
@@ -3767,6 +3769,7 @@ struct HitRect {
     bool auxiliaryClick = false;
     bool auxiliaryRightClick = false;
     bool stopMouseDown = false;
+    bool preventDefaultOnMouseDown = false;
     bool focusOnMouseDownBubble = false;
     bool suppressTextSelection = false;
     bool keepTextSelection = false;

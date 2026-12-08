@@ -159,6 +159,7 @@ void ResizableState::OnHandleDown(ResizableState* self, Ctx* cx,
         return;
     }
     self->dragging = (int)ix;
+    self->dragStarted = false;
     (void)cx;
 }
 
@@ -166,9 +167,12 @@ void ResizableState::OnHandleDrag(ResizableState* self, Ctx* cx,
                                   const DragMoveEvent* ev) {
     int ix = self->dragging;
     if (ix < 0 || ix >= len(self->sizes) ||
-        !StrEq(ev->drag.kind, kResizeDrag)) {
+        !StrEq(ev->drag.kind, kResizeDrag) || !cx->win ||
+        !cx->win->activeDrag.IsValid() || !cx->win->pressedMoved) {
         return;
     }
+    // The move that crosses the threshold also supplies the first size.
+    self->dragStarted = true;
     // Where the boundary now is, in the group's own coordinates: the size the
     // visible panels before it take up plus what the pointer has moved to. A
     // hidden panel is not on the boundary and neither gives nor takes space.
@@ -201,9 +205,11 @@ void ResizableState::OnHandleUp(ResizableState* self, Ctx* cx,
     if (self->dragging < 0) {
         return;
     }
+    bool resized = self->IsResizing();
     self->dragging = -1;
+    self->dragStarted = false;
     // The complete panel-size slice, once the boundary has settled.
-    if (self->onResized.IsValid()) {
+    if (resized && self->onResized.IsValid()) {
         ResizablePanelEvent ev = {self->sizes.els, len(self->sizes)};
         ListenerCall(cx->app, cx->win, self->onResized, &ev);
     }
@@ -488,6 +494,10 @@ Entity<SharedHandleState> ResizeHandleStateFor(Ctx* cx, Str name) {
 }
 
 void ResizeHandleBindState(El* handle, Entity<SharedHandleState> state) {
+    if (!handle->lifecycle) {
+        handle->lifecycle = ArenaNew<ElLifecycle>(handle->arena);
+    }
+    handle->lifecycle->preventDefaultOnMouseDown = true;
     handle->OnMouseDown(ListenTo(state, &SharedHandleState::OnDown))
         ->OnHover(ListenTo(state, &SharedHandleState::OnHover))
         ->OnMouseMove(ListenTo(state, &SharedHandleState::OnMove))
@@ -761,7 +771,7 @@ static void MeasureResizableGroup(PaintCtx* paint, El* root, void* data) {
     if (!state) return;
     // Canceling an active drag can clear its payload without a mouse release.
     // Defer settlement until the frame finishes, and recheck before emitting.
-    if (state->IsResizing() && paint->window &&
+    if (state->dragging >= 0 && paint->window &&
         !paint->window->activeDrag.IsValid()) {
         WindowPost(paint->window,
                    ListenTo(entity, &ResizableState::OnHandleCanceled));

@@ -258,9 +258,10 @@ struct ResizableState {
     // keeps every panel's share of it when it changes.
     Bounds bounds = {};
     float lastContainer = 0;
-    // The handle being dragged, or -1. `ix` is the boundary between panel ix
-    // and ix + 1.
+    // The pressed handle, or -1. The first move past the drag threshold
+    // starts resizing. An index names the boundary after that panel.
     int dragging = -1;
+    bool dragStarted = false;
     // ResizablePanelEvent::Resized, once the drag ends.
     Listener onResized = {};
 
@@ -285,7 +286,7 @@ struct ResizableState {
     static void OnHandleCanceled(ResizableState* self, Ctx* cx, const void*);
 
     const Vec<float>& Sizes() const { return sizes; }
-    bool IsResizing() const { return dragging >= 0; }
+    bool IsResizing() const { return dragging >= 0 && dragStarted; }
     float ContainerSize() const {
         return AxisIsHorizontal(axis) ? bounds.w : bounds.h;
     }
