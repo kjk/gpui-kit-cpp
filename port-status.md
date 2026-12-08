@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `46197198f8948038dd4759884a52481bc11fbd9b` (2026-12-04,
-text: Draw sup and sub smaller and off the baseline (#4324)).
-Rich text supports superscript and subscript in HTML and Markdown with sized, shifted glyphs, nested marks, copy support and editor geometry. C++ selection uses the shifted glyph boxes.
+Processed through `13c9348a60a27804967802c5e614af24486ced4d` (2026-12-04,
+menu: Truncate an overflowing submenu label with an ellipsis (#4334)).
+Long submenu labels ellipsize inside the capped menu in both directions. The chevron keeps its width and the accessible name remains complete.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

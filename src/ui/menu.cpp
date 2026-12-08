@@ -789,7 +789,7 @@ El* PopupMenu::IntoEl() {
         }
         El* left =
             Div(a)->FlexRowDir(cx->app)->Flex1()->Gap(gap)->ItemsCenter();
-        bool truncateLabel = it.kind == MenuItemKind::Item;
+        bool truncateLabel = it.kind == MenuItemKind::Item || it.submenu;
         if (truncateLabel) {
             left->MinW(0);
         }
@@ -872,8 +872,10 @@ El* PopupMenu::IntoEl() {
             row->Child(IconEl(a, IconName::Check, icon)->Fg(fg));
         }
         if (it.submenu) {
-            row->Child(IconEl(a, DirectionalChevron(cx->app, true), icon)
-                           ->Fg(th.mutedFg));
+            row->Gap(Rems(cx, 0.5f))
+                ->Child(IconEl(a, DirectionalChevron(cx->app, true), icon)
+                            ->Fg(th.mutedFg)
+                            ->Shrink0());
         }
         if (it.kind != PopupMenuItem::Label) {
             if (it.submenu) {

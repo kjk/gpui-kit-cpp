@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "46197198f8948038dd4759884a52481bc11fbd9b",
+  sha: "13c9348a60a27804967802c5e614af24486ced4d",
   date: "2026-12-04",
-  subject: "text: Draw sup and sub smaller and off the baseline (#4324)",
+  subject: "menu: Truncate an overflowing submenu label with an ellipsis (#4334)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

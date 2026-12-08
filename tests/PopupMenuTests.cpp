@@ -1878,6 +1878,48 @@ static void LongMenuItemLabelsStayWithinMaxWidth() {
     TestAppFree(app);
 }
 
+struct BoundedSubmenu {
+    El* popup = nullptr;
+
+    static El* Render(BoundedSubmenu* self, Ctx* cx) {
+        PopupMenu* child = PopupMenu::New(cx, StrL("child"))
+                               ->Menu(StrL("Copy Path"));
+        self->popup = PopupMenu::New(cx, StrL("menu"))
+                          ->MaxW(160)
+                          ->Submenu(kLongMenuItemLabel, child)
+                          ->IntoEl();
+        return Div(cx->a)->SizeFull()->FlexCol()->ItemsStart()->Child(
+            self->popup);
+    }
+};
+
+// popup_menu.rs long_submenu_labels_stay_within_max_width.
+static void LongSubmenuLabelsStayWithinMaxWidth() {
+    for (LayoutDirection direction :
+         {LayoutDirection::Ltr, LayoutDirection::Rtl}) {
+        App* app = TestAppNew();
+        LayoutDirectionSetGlobal(app, direction);
+        auto view = EntityNew<BoundedSubmenu>(app);
+        TestWindowOpen(app, view, 400, 240);
+        El* popup = view.Get(app)->popup;
+        El* row = popup->first->first;
+        El* label = row->first->last;
+        El* arrow = row->last;
+        bool rtl = direction == LayoutDirection::Rtl;
+        utassert(popup->w > 0 && popup->w <= 162);
+        utassert(popup->h > 0 && popup->h < 48);
+        utassert(StrEq(row->accessibility.label, kLongMenuItemLabel));
+        utassert(label->style.truncate && !label->style.wrap && label->w > 0);
+        utassert(arrow->w > 0 && arrow->x >= row->x &&
+                 arrow->x + arrow->w <= row->x + row->w);
+        utassert(arrow->icon ==
+                 (rtl ? IconName::ChevronLeft : IconName::ChevronRight));
+        utassert(rtl ? arrow->x + arrow->w <= label->x
+                     : label->x + label->w <= arrow->x);
+        TestAppFree(app);
+    }
+}
+
 // menu.rs a_scrollable_menu_opens_on_its_checked_item.
 struct ScrollableOptionsMenu {
     int checked = -1;
@@ -2288,6 +2330,7 @@ void TestPopupMenu() {
     SubmenusWithDifferentWidthsChooseTheSideThatFits();
     ALongLabelTruncatesAtTheMaxWidth();
     LongMenuItemLabelsStayWithinMaxWidth();
+    LongSubmenuLabelsStayWithinMaxWidth();
     TheWalkStepsOverWhatCannotBeClicked();
     NothingSelectedYet();
     AMenuWithNoRows();
