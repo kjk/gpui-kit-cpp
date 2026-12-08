@@ -532,35 +532,35 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c7bdd8a243b06a0649501af4d7bfffef3d63317a",
+  sha: "7fa360ad951364126c9d76b4842e2765b054c19f",
   date: "2026-11-30",
-  subject: "menu: add PopupMenuItem::danger() for destructive actions (#4228)",
+  subject: "chore: Bump v0.12.0 (#4238)",
   crates: {
-    "gpui-kit": "0.11.0",
-    "gpui-base": "0.11.0",
-    "gpui-component": "0.11.0",
-    "gpui-component-story": "0.11.0",
-    "gpui-webview": "0.11.0",
-    "gpui-shell": "0.11.0",
+    "gpui-kit": "0.12.0",
+    "gpui-base": "0.12.0",
+    "gpui-component": "0.12.0",
+    "gpui-component-story": "0.12.0",
+    "gpui-webview": "0.12.0",
+    "gpui-shell": "0.12.0",
   },
   dir: ".work/gpui-component",
 } as const;
 
 /**
- * Zed reference snapshot recorded in gpui-pre 0.3.14's package metadata.
+ * Zed reference snapshot recorded in gpui-pre 0.3.15's package metadata.
  * Cargo.lock now resolves registry packages rather than a Zed git source.
  */
 export const zedGpui = {
   repo: "https://github.com/zed-industries/zed",
-  sha: "f126950f9d3b62666f97437ae5d4ccac2272c4db",
-  date: "2026-11-22",
-  subject: "Stop two clients from fighting over one remote server (#67336)",
+  sha: "a36d4850f3c087bfef8a3552e2e15d72d97efdf4",
+  date: "2026-11-29",
+  subject: "Relabel mounts for podman/buildkit cases, to account for SELinux (#58500)",
   crates: {
-    "gpui-pre": "0.3.14",
-    "gpui-pre-platform": "0.3.14",
-    "gpui-pre-macros": "0.3.14",
+    "gpui-pre": "0.3.15",
+    "gpui-pre-platform": "0.3.15",
+    "gpui-pre-macros": "0.3.15",
   },
-  lock: "registry+https://github.com/rust-lang/crates.io-index#gpui-pre@0.3.14",
+  lock: "registry+https://github.com/rust-lang/crates.io-index#gpui-pre@0.3.15",
 } as const;
 
 /**

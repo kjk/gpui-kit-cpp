@@ -16,9 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c7bdd8a243b06a0649501af4d7bfffef3d63317a` (2026-11-30,
-menu: add PopupMenuItem::danger() for destructive actions (#4228)).
-PopupMenu Danger applies theme danger colors and the upstream 12% tint on hover or keyboard selection. Disabled danger items use muted colors and block activation. Windows release passed 587,422 checks, release Story built and all enabled and disabled Menu story actions were verified.
+Processed through `7fa360ad951364126c9d76b4842e2765b054c19f` (2026-11-30,
+chore: Bump v0.12.0 (#4238)).
+GPUI Kit 0.12.0 advances the GPUI reference to 0.3.15. The C++ changes cover
+stepped and capped animation, compressed SVG, retained layout at a new DPI,
+and the hit-test regression for deferred content masks. The dependency
+candidates passed Windows release tests and the combined source passed the
+388-object non-amalgamated build.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
@@ -442,8 +446,11 @@ The current update target is
 - **Upstream package names.** `crates/component` remains `src/ui/` here;
   `gpui.h` and `AppNew`/`ThemeSet` provide the Kit facade and initialization.
   Rust procedural macros and Cargo publishing have no C++ runtime counterpart.
-  The GPUI reference is `gpui-pre` 0.3.14 (Zed `f126950f9d3b`). Layout is
+  The GPUI reference is `gpui-pre` 0.3.15 (Zed `a36d4850f3c0`). Layout is
   taffy 0.15.0. The other ported dependency versions are unchanged.
+- **Compressed SVG uses the shared gzip decoder.** Asset loading and
+  `DrawOps` decode `.svgz` before parsing. SVG displacement filters remain
+  an open renderer gap (`src/gpui/svg.cpp`).
 - **Base Root's Tab and copy actions are the runtime's.** Base Root's Tab /
   shift-Tab / copy actions are the runtime's for every window (`FocusNext`,
   `WindowSelectionCopy`), and WindowState's tooltip overlay is the window's
