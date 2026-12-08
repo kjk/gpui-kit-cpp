@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "061c34ddcd95c328d364d1d5a470eed716db0930",
+  sha: "2eac965d7e29d6426fb9c64e8ccc0b0a2652f7a9",
   date: "2026-12-04",
-  subject: "message_scroller: Add `with_alignment` to end a short transcript at the bottom (#4346)",
+  subject: "highlighter: Give a buffer's first parse a larger sync budget and no debounce (#4341)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

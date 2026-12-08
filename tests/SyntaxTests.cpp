@@ -346,6 +346,36 @@ struct FoldLineView {
     }
 };
 
+// highlighter/input_adapter.rs first_parse. The scanner can finish the
+// larger tree-sitter example synchronously, so the background case crosses
+// the same 256 KiB synchronous size cap.
+static void EditorFirstParseUsesTheFirstFrameBudget() {
+    for (int rows : {1100, 8000}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<FoldLineView>(app);
+        auto* view = entity.Get(app);
+        view->input.kind = InputKind::Editor;
+        view->language = StrL("c");
+        StrBuilder text;
+        for (int i = 0; i < rows; i++) {
+            text.Append(StrL("int add_value(int x) {\n    return x + 1;\n}\n"));
+        }
+        bool background = len(text) > 256 * 1024;
+        InputSetValue(&view->input, Str(text.els, len(text)));
+        double now = TestClockNow();
+        Window* win = TestWindowOpen(app, entity, 420, 300);
+        if (background) {
+            utassert(len(view->input.folds.candidates) == 0);
+            TestRunUntilParked(app);
+            TestDraw(win);
+        }
+        utassert(len(view->input.folds.candidates) == rows);
+        utassert(TestClockNow() == now);
+        TestAppFree(app);
+    }
+}
+
 // highlighter/highlighter.rs
 // test_markdown_deferred_fences_highlight_when_styled. The scanner has no
 // injection layers. Check the visible tail style and the shifted run after an
@@ -650,6 +680,7 @@ void TestSyntax() {
     TestSyntaxUnknownLang();
     TestSyntaxColors();
     TheLexDebounceIsOneTimer();
+    EditorFirstParseUsesTheFirstFrameBudget();
     FoldCandidatesCoverTheirLastLineWhenItCanBeHidden();
     FoldCandidatesSurviveEditsBesideANode();
 }

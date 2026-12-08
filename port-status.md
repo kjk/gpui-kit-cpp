@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `061c34ddcd95c328d364d1d5a470eed716db0930` (2026-12-04,
-message_scroller: Add `with_alignment` to end a short transcript at the bottom (#4346)).
-MessageScroller supports bottom alignment for short transcripts and reports the row-count position at a followed tail. C++ reuses its retained virtual-list placement and preserves existing estimates.
+Processed through `2eac965d7e29d6426fb9c64e8ccc0b0a2652f7a9` (2026-12-04,
+highlighter: Give a buffer's first parse a larger sync budget and no debounce (#4341)).
+The editor scanner has a 16 ms first-pass budget, a 2 ms edit budget and the 256 KiB synchronous cap. Cold background scans start immediately. Subsequent deferred edits debounce for 150 ms.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

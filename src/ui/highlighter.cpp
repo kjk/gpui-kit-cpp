@@ -7,6 +7,7 @@
 #include "ui/scroll.h"
 #include "ui/text.h"
 #include "base/positioner.h"
+#include "sys/clock.h"
 #include "sys/executor.h"
 
 namespace gpui {
@@ -830,9 +831,14 @@ struct SyntaxInputHighlighter {
     SyntaxLang lang = SyntaxLangNone;
     uint64_t version = 0;
     bool valid = false;
+    bool parsed = false;
     // Ordered, non-overlapping, Text runs omitted — a gap is unstyled.
     Vec<HlRun> runs;
     Vec<FoldRange> folds;
+    // A timed scan can stop early. Keep its temporary result separate
+    // until it completes so the last good colors and folds remain visible.
+    Vec<HlRun> pendingRuns;
+    Vec<FoldRange> pendingFolds;
     // The palette styles() resolves with, projected by the facade every
     // render the way crates/ui projects the whole editor style.
     ThemeMode mode = ThemeMode::Light;
@@ -849,15 +855,11 @@ struct SyntaxInputHighlighter {
     double lexTimerDue = 0;
 };
 
-/* input_adapter.rs's policy, constants and all: a document at or under
-   SYNC_PARSE_MAX_BYTES is lexed synchronously in update(); a bigger one
-   keeps showing its stale styles, waits out PARSE_DEBOUNCE, and is lexed on
-   the pool from a snapshot — a one-shot window timer is the debounce
-   clock. What the simplification drops is the 2 ms
-   sync-parse timeout: the lexer cannot stop halfway the way tree-sitter's
-   progress callback can, so the size cap alone decides which side a
-   document lands on. */
+// input_adapter.rs: budget more time for the first frame, and start its
+// background pass immediately when a synchronous pass cannot finish.
 static const int kSyncLexMaxBytes = 256 * 1024;
+static const double kFirstLexBudget = 0.016;
+static const double kEditLexBudget = 0.002;
 static const double kLexDebounce = 0.150;
 
 // The debounce timer's listener: a render of the view that owns the input,
@@ -881,6 +883,12 @@ struct SynHlJob {
     int len = 0;
     Vec<HlRun> runs;
     Vec<FoldRange> folds;
+    Mutex lifetime;
+    // The highlighter and the executor each own one reference.
+    int refs = 2;
+    bool discarded = false;
+
+    ~SynHlJob() { Free(nullptr, text); }
 };
 
 /* Fold candidates — upstream's extract_fold_ranges walks the tree-sitter
@@ -1433,12 +1441,12 @@ struct PythonFoldScanner {
     }
 };
 
-static void SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
-                         Vec<FoldRange>* folds) {
+static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
+                         Vec<FoldRange>* folds, double deadline = 0) {
     VecClear(*runs);
     VecClear(*folds);
     if (lang == SyntaxLangNone || len(text) == 0) {
-        return;
+        return true;
     }
     // Bracket nesting beyond this capacity does not add fold candidates.
     struct Bracket {
@@ -1463,7 +1471,13 @@ static void SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
     int lastSqlLine = -1;
     SyntaxLexer lx;
     SyntaxLexStart(&lx, lang, text);
+    int tokens = 0;
     while (SyntaxLexNext(&lx)) {
+        // Check at token boundaries and amortize the clock read.
+        if (deadline && (++tokens & 127) == 0 &&
+            ClockMonotonicSecondsSinceStart() >= deadline) {
+            return false;
+        }
         if (python) pythonScanner.Token(lx);
         int tokStart = (int)(lx.text.s - text.s);
         for (; at < tokStart && at < len(text); at++) {
@@ -1578,10 +1592,37 @@ static void SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
                   });
         }
     }
+    return !deadline || ClockMonotonicSecondsSinceStart() < deadline;
 }
 
 static Str SynHlLanguage(void* data) {
     return SyntaxLangName(((SyntaxInputHighlighter*)data)->lang);
+}
+
+static void SynHlReleaseJob(SynHlJob* job) {
+    job->lifetime.Lock();
+    bool last = --job->refs == 0;
+    job->lifetime.Unlock();
+    if (last) delete job;
+}
+
+static void SynHlCancelFlight(SyntaxInputHighlighter* hl) {
+    SynHlJob* job = hl->flight;
+    if (!job) return;
+    job->hl = nullptr;
+    hl->flight = nullptr;
+    ExecCancel(hl->flightTask);
+    hl->flightTask = 0;
+    SynHlReleaseJob(job);
+}
+
+static void SynHlCommit(SyntaxInputHighlighter* hl, uint64_t version,
+                        Vec<HlRun>* runs, Vec<FoldRange>* folds) {
+    std::swap(*VecNT(hl->runs), *VecNT(*runs));
+    std::swap(*VecNT(hl->folds), *VecNT(*folds));
+    hl->valid = true;
+    hl->parsed = true;
+    hl->version = version;
 }
 
 static void SynHlUpdate(void* data, const InputEdit* edit, Str text,
@@ -1594,15 +1635,18 @@ static void SynHlUpdate(void* data, const InputEdit* edit, Str text,
     // the same pass whether or not the gutter shows them.
     (void)edit;
     (void)folding;
-    if (len(text) > kSyncLexMaxBytes) {
-        hl->valid = false;
-        hl->lexDueVersion = hl->owner->docVersion;
-        hl->lexDueAt = TimeNow() + kLexDebounce;
+    SynHlCancelFlight(hl);
+    uint64_t version = hl->owner->docVersion;
+    double budget = hl->parsed ? kEditLexBudget : kFirstLexBudget;
+    if (len(text) <= kSyncLexMaxBytes &&
+        SynHlLexInto(hl->lang, text, &hl->pendingRuns, &hl->pendingFolds,
+                     ClockMonotonicSecondsSinceStart() + budget)) {
+        SynHlCommit(hl, version, &hl->pendingRuns, &hl->pendingFolds);
         return;
     }
-    SynHlLexInto(hl->lang, text, &hl->runs, &hl->folds);
-    hl->valid = true;
-    hl->version = hl->owner->docVersion;
+    hl->valid = false;
+    hl->lexDueVersion = version;
+    hl->lexDueAt = TimeNow() + (hl->parsed ? kLexDebounce : 0);
 }
 
 // update_batch, overridden as highlighting.rs suggests: the lexer re-scans
@@ -1624,31 +1668,71 @@ static void SynHlLexWork(SynHlJob* job) {
     SynHlLexInto(job->lang, Str(job->text, job->len), &job->runs, &job->folds);
 }
 
+static void SynHlDiscardJob(SynHlJob* job) {
+    job->lifetime.Lock();
+    job->discarded = true;
+    job->lifetime.Unlock();
+    SynHlReleaseJob(job);
+}
+
 static void SynHlLexDone(SynHlJob* job) {
     SyntaxInputHighlighter* hl = job->hl;
     if (hl) {
         hl->flight = nullptr;
         hl->flightTask = 0;
-        VecClear(hl->runs);
-        if (len(job->runs) > 0) {
-            if (HlRun* dst = VecAppendBlanks(hl->runs, len(job->runs))) {
-                memcpy(dst, job->runs.els,
-                       (size_t)len(job->runs) * sizeof(HlRun));
-            }
+        if (hl->owner->docVersion == job->version) {
+            SynHlCommit(hl, job->version, &job->runs, &job->folds);
         }
-        VecClear(hl->folds);
-        if (len(job->folds) > 0) {
-            if (FoldRange* dst = VecAppendBlanks(hl->folds, len(job->folds))) {
-                memcpy(dst, job->folds.els,
-                       (size_t)len(job->folds) * sizeof(FoldRange));
-            }
-        }
-        hl->valid = true;
-        hl->version = job->version;
+        SynHlReleaseJob(job);
         NotifyEntity(job->app, job->view, nullptr);
     }
-    Free(nullptr, job->text);
-    delete job;
+    SynHlReleaseJob(job);
+}
+
+static void SynHlSchedule(SyntaxInputHighlighter* hl, Str text, Ctx* cx) {
+    if (SynHlJob* job = hl->flight) {
+        job->lifetime.Lock();
+        bool discarded = job->discarded;
+        job->lifetime.Unlock();
+        if (!discarded) return;
+        SynHlCancelFlight(hl);
+    }
+    double now = TimeNow();
+    if (now < hl->lexDueAt) {
+        // One timer for the next deadline, with a replacement if an edit
+        // moved it past the one already armed.
+        bool armed = hl->lexTimerDue > now && hl->lexTimerDue >= hl->lexDueAt;
+        if (!armed && cx->win) {
+            Listener l;
+            l.view = cx->self;
+            l.SetFn((ListenerFn)&SynHlDebounceElapsed);
+            int ms = (int)((hl->lexDueAt - now) * 1000.0) + 1;
+            WindowSetTimeout(cx->win, ms, l);
+            hl->lexTimerDue = hl->lexDueAt;
+        }
+        return;
+    }
+
+    auto* job = new SynHlJob();
+    job->hl = hl;
+    job->app = cx->app;
+    job->view = cx->self;
+    job->version = hl->owner->docVersion;
+    job->lang = hl->lang;
+    job->text = (char*)Alloc(nullptr, len(text) + 1);
+    if (job->text) {
+        memcpy(job->text, text.s, (size_t)len(text));
+        job->text[len(text)] = 0;
+        job->len = len(text);
+        hl->flightTask =
+            ExecSpawn(MkFunc0(SynHlLexWork, job), MkFunc0(SynHlLexDone, job),
+                      MkFunc0(SynHlDiscardJob, job));
+    }
+    if (hl->flightTask) {
+        hl->flight = job;
+    } else {
+        delete job;
+    }
 }
 
 // The canonical capture name each token kind carries, which is what the
@@ -1771,16 +1855,7 @@ static int SynHlFoldRanges(void* data, Str, Selection, Arena* a,
 
 static void SynHlDrop(void* data) {
     auto* hl = (SyntaxInputHighlighter*)data;
-    // A flight in the air is orphaned, not waited for: the landing sees the
-    // null and frees the job. One still in the queue never runs at all —
-    // ExecCancel true is the fps destructor's cue to free it here.
-    if (hl->flight) {
-        hl->flight->hl = nullptr;
-        if (hl->flightTask && ExecCancel(hl->flightTask)) {
-            Free(nullptr, hl->flight->text);
-            delete hl->flight;
-        }
-    }
+    SynHlCancelFlight(hl);
     delete hl;
 }
 
@@ -1799,11 +1874,7 @@ static SyntaxInputHighlighter* SynHlEnsure(InputState* s, SyntaxLang lang) {
     }
     if (s->highlighter.data && s->highlighter.update == &SynHlUpdate) {
         auto* hl = (SyntaxInputHighlighter*)s->highlighter.data;
-        if (hl->lang != lang) {
-            hl->lang = lang;
-            hl->valid = false;
-        }
-        return hl;
+        if (hl->lang == lang) return hl;
     }
     if (s->highlighter.drop) {
         s->highlighter.drop(s->highlighter.data);
@@ -2055,60 +2126,10 @@ El* Highlighter::IntoEl() {
             hl->mode = ThemeGet(cx->app);
             hl->foreground = th.foreground;
             if (!hl->valid || hl->version != state->docVersion) {
-                if (len(text) <= kSyncLexMaxBytes) {
+                if (hl->lexDueVersion != state->docVersion) {
                     InputDriveHighlighter(state, folding);
-                    hl->valid = true;
-                    hl->version = state->docVersion;
-                } else if (!hl->flight) {
-                    // Past the sync budget: stale styles stay up while the
-                    // debounce runs out, then a snapshot goes to the pool.
-                    // A one-shot timer is the clock.
-                    // A version that moves while a flight is up is caught
-                    // when it lands: the landed version still differs from
-                    // docVersion, so this path debounces again.
-                    if (hl->lexDueVersion != state->docVersion) {
-                        hl->lexDueVersion = state->docVersion;
-                        hl->lexDueAt = TimeNow() + kLexDebounce;
-                    }
-                    double now = TimeNow();
-                    if (now < hl->lexDueAt) {
-                        // One timer per deadline, re-armed when an edit moved
-                        // the deadline past the one armed; not a frame per
-                        // vsync for 150 ms.
-                        bool armed = hl->lexTimerDue > now &&
-                                     hl->lexTimerDue >= hl->lexDueAt;
-                        if (!armed && cx->win) {
-                            Listener l;
-                            l.view = cx->self;
-                            l.SetFn((ListenerFn)&SynHlDebounceElapsed);
-                            int ms = (int)((hl->lexDueAt - now) * 1000.0) + 1;
-                            WindowSetTimeout(cx->win, ms, l);
-                            hl->lexTimerDue = hl->lexDueAt;
-                        }
-                    } else {
-                        auto* job = new SynHlJob();
-                        job->hl = hl;
-                        job->app = cx->app;
-                        job->view = cx->self;
-                        job->version = state->docVersion;
-                        job->lang = hl->lang;
-                        job->text = (char*)Alloc(nullptr, len(text) + 1);
-                        if (job->text) {
-                            memcpy(job->text, text.s, (size_t)len(text));
-                            job->text[len(text)] = 0;
-                            job->len = len(text);
-                            hl->flightTask =
-                                ExecSpawn(MkFunc0(SynHlLexWork, job),
-                                          MkFunc0(SynHlLexDone, job));
-                        }
-                        if (job->text && hl->flightTask) {
-                            hl->flight = job;
-                        } else {
-                            Free(nullptr, job->text);
-                            delete job;
-                        }
-                    }
                 }
+                if (!hl->valid) SynHlSchedule(hl, text, cx);
             }
             if (state->hasPendingEdit) {
                 // A re-scan in flight answers for these edits.
