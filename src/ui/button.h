@@ -325,6 +325,7 @@ struct Toggle {
     int tooltipShowDelayMs = -1;
     IconName icon = IconName::None;
     ArenaVec<El*> children;
+    ArenaVec<El*> labelChildren;
     bool checked = false;
     // Styled::w. kAuto leaves the size ladder's min width.
     float width = kAuto;

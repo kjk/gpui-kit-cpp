@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bafd1e74bb05447af04aa850fbfbdc057c0a13bd` (2026-12-02,
-text: Show a broken image placeholder for a failed image-only paragraph (#4317)).
-Failed image-only paragraphs, headings and cells reuse the broken-image icon and alt text. Declared dimensions and atomic selection behavior are retained. Windows release passed 588,479 checks, including 24 focused checks, and release Story built and rendered.
+Processed through `81191e5adebe3391d0926b85a41144dc22ac631d` (2026-12-02,
+toggle: Name toggles by their label and show keyboard focus (#4314)).
+Toggle uses its visible label for accessibility, falls back to tooltip text as needed, and respects explicit names. Its keyboard focus ring follows the focused segment. Windows release passed 588,489 checks, release Story built and Toggle story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

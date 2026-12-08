@@ -981,7 +981,12 @@ Toggle* Toggle::Tooltip(Str value) {
     return this;
 }
 Toggle* Toggle::Label(Str value) {
-    label = value;
+    if (!label.s) label = value;
+    if (value.s) {
+        El* text = TextEl(a, value);
+        labelChildren.Append(a, text);
+        Child(text);
+    }
     return this;
 }
 Toggle* Toggle::Icon(IconName value) {
@@ -1099,14 +1104,21 @@ El* Toggle::IntoEl() {
     if (!disabled && !checked) {
         root->HoverBg(th.tokens.accent)->HoverFg(th.accentFg);
     }
+    KeyboardFocusRing(root)->FocusLineStyle(FocusLine::Edge);
+    if (label.s) root->AriaLabel(label);
     if (tooltip.s) {
-        root->Tip(tooltip)->AriaLabel(tooltip);
+        root->Tip(tooltip);
+        if (label.s) {
+            root->AriaDescription(tooltip);
+        } else {
+            root->AriaLabel(tooltip);
+        }
         if (tooltipShowDelayMs >= 0) {
             root->TipShowDelay(tooltipShowDelayMs);
         }
     }
     if (icon != IconName::None) root->Child(IconEl(a, icon, Rems(cx, 1)));
-    if (label.s) root->Child(TextEl(a, label)->Font(font));
+    for (El* text : labelChildren) text->Font(font);
     for (El* child : children) root->Child(child);
     return root;
 }

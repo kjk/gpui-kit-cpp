@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bafd1e74bb05447af04aa850fbfbdc057c0a13bd",
+  sha: "81191e5adebe3391d0926b85a41144dc22ac631d",
   date: "2026-12-02",
-  subject: "text: Show a broken image placeholder for a failed image-only paragraph (#4317)",
+  subject: "toggle: Name toggles by their label and show keyboard focus (#4314)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

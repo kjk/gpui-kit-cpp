@@ -964,6 +964,80 @@ static void CallerOwnedFocusHandleDrivesFocusAndKeyboardActivation() {
     TestAppFree(app);
 }
 
+struct ToggleNamingHarness {
+    static El* Render(ToggleNamingHarness*, Ctx* cx) {
+        auto* group = component::ToggleGroup::New(cx, StrL("names"))
+                          ->Segmented()
+                          ->Child(component::Toggle::New(cx, StrL("labelled"))
+                                      ->Label(StrL("Bold"))
+                                      ->Label(StrL("Secondary label")))
+                          ->Child(component::Toggle::New(cx, StrL("described"))
+                                      ->Label(StrL("Italic"))
+                                      ->Tooltip(StrL("Italic (Ctrl+I)")))
+                          ->Child(component::Toggle::New(cx, StrL("icon-only"))
+                                      ->Icon(IconName::Check)
+                                      ->Tooltip(StrL("Underline")));
+        return Div(cx->a)
+            ->Child(group->IntoEl())
+            ->Child(component::Toggle::New(cx, StrL("explicit"))
+                        ->Label(StrL("Visible label"))
+                        ->Tooltip(StrL("Helpful tip"))
+                        ->IntoEl()
+                        ->AriaLabel(StrL("Explicit name")));
+    }
+};
+
+// toggle.rs the_label_names_the_toggle_and_the_tooltip_falls_back.
+static void TheLabelNamesTheToggleAndTheTooltipFallsBack() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<ToggleNamingHarness>(app);
+    Window* win = TestWindowOpen(app, entity, 500, 140, 1);
+    auto expect = [&](int index, Str label, Str description) {
+        const AccessibilityNode* node = ButtonAt(win->accessibility, index);
+        utassert(node && StrEq(node->info.label, label));
+        utassert(node && StrEq(node->info.description, description));
+    };
+    expect(0, StrL("Bold"), {});
+    expect(1, StrL("Italic"), StrL("Italic (Ctrl+I)"));
+    expect(2, StrL("Underline"), {});
+    expect(3, StrL("Explicit name"), StrL("Helpful tip"));
+    TestAppFree(app);
+}
+
+struct ToggleFocusHarness {
+    static El* Render(ToggleFocusHarness*, Ctx* cx) {
+        return component::ToggleGroup::New(cx, StrL("focus"))
+            ->Segmented()
+            ->Child(component::Toggle::New(cx, StrL("one"))
+                        ->Label(StrL("One"))
+                        ->W(60))
+            ->Child(component::Toggle::New(cx, StrL("two"))
+                        ->Label(StrL("Two"))
+                        ->W(60))
+            ->IntoEl();
+    }
+};
+
+// toggle.rs keyboard_focus_in_a_group_draws_a_focus_line.
+static void KeyboardFocusInAGroupDrawsAFocusLine() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<ToggleFocusHarness>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 140, 1);
+    utassert(TestPaintFocusRings(win) == 0);
+
+    utassert(FocusNext(win, 0, false) != 0);
+    utassert(TestPaintFocusRings(win) == 0);
+
+    TestSimulateKeystrokes(win, "tab");
+    Bounds ring;
+    utassert(TestPaintFocusRings(win, &ring) == 1);
+    utassert(ring.x > 50.f);
+    utassert(ring.w < 80.f);
+    TestAppFree(app);
+}
+
 // toggle.rs test_toggle_group_builder.
 static void ToggleGroupBuilderNop(ToggleGroupHarness*, Ctx*,
                                   const component::ToggleGroupEvent*) {}
@@ -1249,6 +1323,8 @@ void TestButtonGroup() {
     GhostButtonsUseAccentHoverAndButtonActivePress();
     SourceToggleAndSegmentedGroupKeepStateAndGeometry();
     TestToggleGroupBuilder();
+    TheLabelNamesTheToggleAndTheTooltipFallsBack();
+    KeyboardFocusInAGroupDrawsAFocusLine();
     SingleToggleGroupMovesTheCheckToTheClickedItem();
     SingleToggleGroupClearsTheCheckedItemWhenItIsClicked();
     MultiToggleGroupKeepsTheOtherCheckedItems();
