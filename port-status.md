@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a7f6361b9c2ace1b3c26bda495b57947cf33f8c1` (2026-12-01,
-resizable: Save the preferred split while a panel is hidden (#4281)).
-Resizable saves preferred sizes through hidden and partially revealed splits and shrinks an oversized restored split around fixed panels. Dock JSON save and reload preserves the existing preferred array. Windows release passed 588,135 checks, including 684 focused Resizable and Dock checks, and Story built.
+Processed through `816c4c01941955b29c684ac5ffbf18d6141659cd` (2026-12-01,
+chart: Build sankey links at the chart's origin (#4289)).
+The C++ Sankey renderer already builds ribbons at the chart origin. A raster regression checks both node joins and the midpoint at two shifted origins. Windows release passed 588,072 checks, Chart Story built, and a native scrolled capture verified both Sankey cards.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

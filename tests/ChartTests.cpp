@@ -222,6 +222,78 @@ static void UnchangedSankeyLabelsKeepTheScene() {
 #endif
 }
 
+// sankey_chart.rs: links must meet the nodes at the current chart origin.
+static void SankeyLinksFollowTheChartOrigin() {
+#if !GPUI_OS_WASM
+    App* app = AppNew();
+    utassert(app && app->paint);
+    if (!app || !app->paint) {
+        AppFree(app);
+        return;
+    }
+    Arena* arena = ArenaNew();
+    Ctx cx = {app, nullptr, arena};
+    const Rgba red = RgbaHex(0xff0000);
+    El* chart = SankeyChart::New(&cx)
+                    ->NodeColored({}, red)
+                    ->NodeColored({}, red)
+                    ->Link(0, 1, 10)
+                    ->NodeWidth(8)
+                    ->NodeCornerRadius(0)
+                    ->LinkOpacity(1)
+                    ->IntoEl();
+    chart->w = 100;
+    chart->h = 40;
+
+    constexpr int width = 254;
+    constexpr int height = 110;
+    uint8_t* pixels = (uint8_t*)Alloc(arena, width * height * 4);
+    PaintCtx paint = {};
+    paint.pa = app->paint;
+    paint.app = app;
+    paint.opacity = 1;
+    paint.viewW = width;
+    paint.viewH = height;
+    auto alphaAt = [&](int x, int y) {
+        return pixels[(y * width + x) * 4 + 3];
+    };
+
+    const int origins[][2] = {{23, 18}, {137, 59}};
+    for (const auto& origin : origins) {
+        bool ready = PaintTargetBeginOffscreen(&paint, width, height);
+        utassert(ready);
+        if (!ready) {
+            break;
+        }
+        int x = origin[0], y = origin[1];
+        chart->x = (float)x;
+        chart->y = (float)y;
+        scene::FrameBegin(&paint);
+        CanvasPushClip(&paint, chart->x, chart->y, chart->w, chart->h);
+        chart->customPaint(&paint, chart, chart->customUser);
+        CanvasPopClip(&paint);
+        utassert(scene::FrameEnd(&paint, nullptr));
+        scene::Replay(&paint, nullptr);
+        bool read = PaintTargetEndOffscreen(&paint, pixels);
+        utassert(read);
+        if (!read) {
+            break;
+        }
+        // Both nodes, the two join edges, and the ribbon's middle.
+        const int paintedX[] = {7, 8, 50, 91, 92};
+        for (int localX : paintedX) {
+            utassert(alphaAt(x + localX, y + 20) > 240);
+        }
+        int otherX = x == origins[0][0] ? origins[1][0] : origins[0][0];
+        int otherY = y == origins[0][1] ? origins[1][1] : origins[0][1];
+        utassert(alphaAt(otherX + 50, otherY + 20) == 0);
+    }
+    scene::Free(&paint);
+    ArenaDelete(arena);
+    AppFree(app);
+#endif
+}
+
 // pie_chart.rs test_pie_chart_inner_radius_ratio_follows_the_ring
 static void PieInnerRadiusRatioFollowsTheRing() {
     App app = {};
@@ -1330,6 +1402,7 @@ void TestChart() {
     PlotPathCachesFollowShapeKeysAndSlots();
     UnchangedPlotLabelsKeepTheScene();
     UnchangedSankeyLabelsKeepTheScene();
+    SankeyLinksFollowTheChartOrigin();
     PieSliceRadiusFallsBackToTheRing();
     PieInnerRadiusRatioFollowsTheRing();
     PieInnerRadiusLastSettingApplies();

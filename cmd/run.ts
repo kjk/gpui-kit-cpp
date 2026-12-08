@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a7f6361b9c2ace1b3c26bda495b57947cf33f8c1",
+  sha: "816c4c01941955b29c684ac5ffbf18d6141659cd",
   date: "2026-12-01",
-  subject: "resizable: Save the preferred split while a panel is hidden (#4281)",
+  subject: "chart: Build sankey links at the chart's origin (#4289)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
