@@ -2702,6 +2702,7 @@ struct ElLifecycle {
     void* accessibilityDocumentData = nullptr;
     const AccessibilityDocumentSource* documentSource = nullptr;
     const Bounds* paintMask = nullptr;
+    Bounds* anchorBoundary = nullptr;
     const Rgba* paintOverlays = nullptr;
     int paintOverlayCount = 0;
     bool auxiliaryClick = false;

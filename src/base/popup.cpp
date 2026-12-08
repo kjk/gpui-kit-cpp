@@ -88,6 +88,12 @@ Popup* Popup::Offset(float v) {
     return this;
 }
 
+Popup* Popup::Boundary(Bounds value) {
+    boundary = value;
+    hasBoundary = true;
+    return this;
+}
+
 Popup* Popup::OnPosition(PopupOnPositionFn fn, void* user) {
     onPosition = fn;
     onPositionUser = user;
@@ -133,10 +139,14 @@ Popup* Popup::Content(El* content) {
         content->onPlaced = &hook->placed;
     }
     root->Child(content);
+    placedContent = content;
     return this;
 }
 
 El* Popup::IntoEl() {
+    if (hasBoundary && placedContent) {
+        PositionerSetBoundary(placedContent, boundary);
+    }
     return root;
 }
 } // namespace gpui

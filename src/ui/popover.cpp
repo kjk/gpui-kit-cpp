@@ -132,6 +132,12 @@ Popover* Popover::Button(MouseButton b) {
     return this;
 }
 
+Popover* Popover::Boundary(Bounds value) {
+    boundary = value;
+    hasBoundary = true;
+    return this;
+}
+
 // The keyed state behind one popover id — Rust's
 // `window.use_keyed_state(self.id, |cx| PopoverState::new(default_open, cx))`.
 static Entity<PopoverState> PopState(Ctx* cx, Str id) {
@@ -335,9 +341,10 @@ El* Popover::IntoEl() {
         canvas->customUser = arrowState;
         surface->Child(canvas);
     }
-    El* root = gpui::Popover::New(cx, popId, st, button)
-                   ->Anchor(anchor)
-                   ->Offset(gap)
+    gpui::Popover* popover =
+        gpui::Popover::New(cx, popId, st, button)->Anchor(anchor)->Offset(gap);
+    if (hasBoundary) popover->Boundary(boundary);
+    El* root = popover
                    ->OnPosition(arrowState ? &PopoverArrowPositioned : nullptr,
                                 arrowState)
                    ->OverlayClosable(overlayClosable)

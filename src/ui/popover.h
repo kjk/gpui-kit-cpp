@@ -111,6 +111,8 @@ struct Popover : SlotBuilder<Popover> {
     // surface (or the arrow tip), kPopoverOffsetRems by default.
     float offset = 0;
     bool hasOffset = false;
+    Bounds boundary = {};
+    bool hasBoundary = false;
     // Popover::arrow: an arrow pointing toward the trigger. Default false.
     bool arrow = false;
     // Popover::mouse_button. A right-button popover is a context menu.
@@ -144,6 +146,8 @@ struct Popover : SlotBuilder<Popover> {
     // Gap from the trigger to the surface (or arrow tip), default 0.25rem.
     // Preserves the anchor and does not enable automatic flipping.
     Popover* Offset(float v);
+    // Clamp to a pane in window coordinates, while keeping the window margin.
+    Popover* Boundary(Bounds value);
     // Show an arrow pointing toward the trigger. Follows the anchor, with its
     // base inset to avoid rounded corners, and uses the background Refine
     // set, falling back to the theme's popover colour; outlined with the

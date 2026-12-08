@@ -41,6 +41,21 @@ Edges PositionerFrameInsets(bool clientDecorated, Tiling tiling,
         tiling.top ? 0.f : clientInset, tiling.bottom ? 0.f : clientInset);
 }
 
+Edges PositionerBoundaryMargin(Edges margin, Bounds boundary, Size viewport) {
+    return Edges::New(fmaxf(margin.left, boundary.x),
+                      fmaxf(margin.right, viewport.w - boundary.Right()),
+                      fmaxf(margin.top, boundary.y),
+                      fmaxf(margin.bottom, viewport.h - boundary.Bottom()));
+}
+
+void PositionerSetBoundary(El* element, Bounds boundary) {
+    if (!element->lifecycle) {
+        element->lifecycle = ArenaNew<ElLifecycle>(element->arena);
+    }
+    element->lifecycle->anchorBoundary = ArenaNew<Bounds>(element->arena);
+    *element->lifecycle->anchorBoundary = boundary;
+}
+
 Positioner* Positioner::Side(Ctx* cx, Bounds trigger) {
     Positioner* p = ArenaNew<Positioner>(cx->a);
     p->a = cx->a;
@@ -95,6 +110,12 @@ Positioner* Positioner::Occlude() {
 
 Positioner* Positioner::Margin(float value) {
     margin = value;
+    return this;
+}
+
+Positioner* Positioner::Boundary(Bounds value) {
+    boundary = value;
+    hasBoundary = true;
     return this;
 }
 
@@ -162,6 +183,7 @@ El* Positioner::IntoEl() {
     s.anchor = anchor;
     s.anchorGap = offset;
     s.anchorMargin = margin > 0 ? margin : 0;
+    if (hasBoundary) PositionerSetBoundary(group, boundary);
     if (onPosition) {
         PositionerPositionHook* hook = ArenaNew<PositionerPositionHook>(a);
         hook->fn = onPosition;

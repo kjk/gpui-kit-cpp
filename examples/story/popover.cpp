@@ -20,6 +20,7 @@ struct PopoverStory {
     bool seeded = false;
     // The right-click popover's state, so its Dismiss button can close it.
     Entity<PopoverState> rightPopover = {};
+    Bounds boundaryPane = {};
 
     static El* Render(PopoverStory* self, Ctx* cx);
 };
@@ -133,6 +134,11 @@ static El* RightContent(void* user, Ctx* cx) {
 static void Shadow2xl(El* e, void*) {
     BoxShadow shadow = {0, 25.f, 50.f, -12.f, Rgba8(0, 0, 0, 64), false};
     e->Shadows(&shadow, 1);
+}
+
+static void BoundaryPaneArranged(PaintCtx*, El* pane, void* user) {
+    auto* self = (PopoverStory*)user;
+    self->boundaryPane = pane->Bounds();
 }
 
 El* PopoverStory::Render(PopoverStory* self, Ctx* cx) {
@@ -320,6 +326,47 @@ El* PopoverStory::Render(PopoverStory* self, Ctx* cx) {
                     ->IntoEl());
     StorySectionAdd(async, asyncContent);
     page->Child(async);
+
+    El* boundary = StorySection(
+        cx, "Boundary",
+        "Keep a popover inside the pane its trigger sits in, not just the "
+        "window.");
+    El* panes = Div(a)->FlexRow()->ItemsCenter()->Gap(Rems(cx, 1))->W(kFill);
+    Style popupWidth;
+    popupWidth.width = Rems(cx, 16);
+    const bool variants[] = {false, true};
+    for (bool bounded : variants) {
+        El* pane = Div(a)
+                       ->FlexCol()
+                       ->Flex1()
+                       ->H(Rems(cx, 10))
+                       ->Pad(Rems(cx, 0.75f))
+                       ->Gap(Rems(cx, 0.5f))
+                       ->ItemsStart()
+                       ->Border(1, th.border)
+                       ->Radius(th.radius);
+        pane->Child(
+            TextEl(a, bounded ? StrL("With boundary") : StrL("Without")));
+        component::Popover* popover =
+            component::Popover::New(
+                cx, bounded ? StrL("boundary-true") : StrL("boundary-false"))
+                ->Anchor(PopupAnchor::TopRight)
+                ->Trigger(PopTrigger(cx, "trigger", "Open")
+                              ->WithSize(UiSize::Small))
+                ->Refine(popupWidth, StyleFieldWidth)
+                ->Child(TextEl(a, StrL("Opens leftward from the trigger, wider "
+                                       "than the room."))
+                            ->Wrap());
+        if (bounded) {
+            popover->Boundary(self->boundaryPane);
+            pane->prePaint = &BoundaryPaneArranged;
+            pane->customUser = self;
+        }
+        pane->Child(popover->IntoEl());
+        panes->Child(pane);
+    }
+    StorySectionAdd(boundary, panes);
+    page->Child(boundary);
 
     El* anchor = StorySection(cx, "Anchor",
                               "Position content from each edge of the "

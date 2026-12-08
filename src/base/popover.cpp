@@ -286,6 +286,12 @@ Popover* Popover::Offset(float v) {
     return this;
 }
 
+Popover* Popover::Boundary(Bounds value) {
+    boundary = value;
+    hasBoundary = true;
+    return this;
+}
+
 Popover* Popover::OnPosition(PopupOnPositionFn fn, void* user) {
     onPosition = fn;
     onPositionUser = user;
@@ -321,9 +327,9 @@ El* Popover::IntoEl() {
     }
     // popover.rs builds Popup::new(id, trigger).anchor(anchor), rather than
     // duplicating its capture and positioning lifecycle.
-    El* root = Popup::New(cx, id, trigger, anchor)
-                   ->Offset(offset)
-                   ->OnPosition(onPosition, onPositionUser)
+    Popup* popup = Popup::New(cx, id, trigger, anchor)->Offset(offset);
+    if (hasBoundary) popup->Boundary(boundary);
+    El* root = popup->OnPosition(onPosition, onPositionUser)
                    ->Content(content)
                    ->IntoEl();
     if (state.IsValid()) {

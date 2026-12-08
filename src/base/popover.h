@@ -90,6 +90,8 @@ struct Popover {
     // Gap from the trigger along the anchor's outward direction, zero by
     // default.
     float offset = 0;
+    Bounds boundary = {};
+    bool hasBoundary = false;
     PopupOnPositionFn onPosition = nullptr;
     void* onPositionUser = nullptr;
 
@@ -97,6 +99,8 @@ struct Popover {
                         MouseButton button = MouseButton::Left);
     Popover* Anchor(PopupAnchor v);
     Popover* Offset(float offset);
+    // Keep the popup inside these window-coordinate bounds.
+    Popover* Boundary(Bounds value);
     // Observe geometry to supply presentation such as a pointer arrow.
     Popover* OnPosition(PopupOnPositionFn fn, void* user);
     // Popover::tracked_focus_handle: what takes focus when it opens, instead

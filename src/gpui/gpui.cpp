@@ -6063,6 +6063,10 @@ static void PlaceAnchored(El* e, float viewW, float viewH, Edges frame) {
         Edges margin = Edges::New(
             frame.left + s.anchorMargin, frame.right + s.anchorMargin,
             frame.top + s.anchorMargin, frame.bottom + s.anchorMargin);
+        if (c->lifecycle && c->lifecycle->anchorBoundary) {
+            margin = PositionerBoundaryMargin(
+                margin, *c->lifecycle->anchorBoundary, {viewW, viewH});
+        }
         int8_t placedSide = -1;
         if (s.anchorBelow || s.anchorAbove) {
             placedSide = (int8_t)(below ? Placement::Bottom : Placement::Top);

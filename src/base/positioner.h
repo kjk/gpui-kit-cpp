@@ -62,6 +62,8 @@ struct Positioner {
     gpui::Align align = gpui::Align::Center;
     float offset = 0;
     float margin = 4;
+    Bounds boundary = {};
+    bool hasBoundary = false;
     bool occlude = false;
     bool rtl = false;
     PositionerOnPositionFn onPosition = nullptr;
@@ -85,6 +87,8 @@ struct Positioner {
     // the surface's, not the panel underneath.
     Positioner* Occlude();
     Positioner* Margin(float value);
+    // Intersect these window-coordinate bounds with the inset viewport.
+    Positioner* Boundary(Bounds value);
     // Observe resolved geometry before children paint.
     Positioner* OnPosition(PositionerOnPositionFn fn, void* user);
     Positioner* Child(El* child);
@@ -114,6 +118,10 @@ ResolvedPosition PositionCorner(Anchor anchor, Point at, Size popup, Size view,
 // shadow, so the inset is zero there; a server-decorated window has none.
 Edges PositionerFrameInsets(bool clientDecorated, Tiling tiling,
                             float clientInset);
+
+// Shared by Positioner and the trigger-relative Popup corner.
+void PositionerSetBoundary(El* element, Bounds boundary);
+Edges PositionerBoundaryMargin(Edges margin, Bounds boundary, Size viewport);
 
 } // namespace gpui
 #endif // GPUI_BASE_POSITIONER_H_

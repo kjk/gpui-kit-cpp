@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `eaf5ee6c9549549f44c54b22ab5cbf1b0d22ad9a` (2026-11-26,
-menu: Add PopupMenuItem::accessibility_label to name an element item (#4152)).
-Allow custom popup menu items to provide their own accessible name and use it in the Menu story.
+Processed through `33ee6127160d49289ef3f6649a5d925b972e52db` (2026-11-26,
+popover: Add Popover::boundary to keep a popover inside a pane (#4151)).
+Allow popovers to stay inside a supplied pane by intersecting the viewport and pane margins. Port the two Positioner regressions and the Boundary story.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

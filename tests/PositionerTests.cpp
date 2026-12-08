@@ -111,6 +111,48 @@ static El* LayoutPositioner(Positioner* positioner, Arena* a, PaintCtx* paint,
     return placed;
 }
 
+static void ABoundaryKeepsThePopupInsideIt() {
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    PaintCtx paint = {};
+    Bounds boundary = Trigger(100, 0, 300, 400);
+    El* windowOnly =
+        LayoutPositioner(Positioner::Corner(&cx, Anchor::TopRight, {250, 100})
+                             ->Child(Div(a)->W(200)->H(30)),
+                         a, &paint);
+    utassertnear(windowOnly->Bounds().x, 50.f);
+
+    El* bounded =
+        LayoutPositioner(Positioner::Corner(&cx, Anchor::TopRight, {250, 100})
+                             ->Boundary(boundary)
+                             ->Child(Div(a)->W(200)->H(30)),
+                         a, &paint);
+    utassertnear(bounded->Bounds().x, 100.f);
+
+    ResolvedPosition resolved = {};
+    LayoutPositioner(Positioner::Side(&cx, Trigger(360, 200, 30, 20))
+                         ->Placement(Placement::Right)
+                         ->Boundary(boundary)
+                         ->OnPosition(
+                             [](void* user, ResolvedPosition position) {
+                                 *(ResolvedPosition*)user = position;
+                             },
+                             &resolved)
+                         ->Child(Div(a)->W(80)->H(30)),
+                     a, &paint);
+    utassert(resolved.hasPlacement && resolved.placement == Placement::Left);
+    utassert(resolved.bounds.Right() <= 400.f);
+    ArenaDelete(a);
+}
+
+static void ABoundaryPastTheWindowEdgeKeepsTheWindowMargin() {
+    Bounds boundary = Trigger(-50, -50, 600, 500);
+    Edges margin = EdgesAll(kMargin);
+    utassert(PositionerBoundaryMargin(margin, boundary, {kViewW, kViewH}) ==
+             margin);
+}
+
 static void PublicPositionerMeasuresAndPlacesItsChildGroup() {
     Arena* a = ArenaNew();
     Ctx cx = {};
@@ -359,6 +401,8 @@ void TestPositioner() {
     CornerPositioningPlacesTheNamedCornerAndNeverReportsASide();
     CornerPositioningSupportsGpuisWholeAnchorVocabulary();
     CornerPositioningClampsButDoesNotFlip();
+    ABoundaryKeepsThePopupInsideIt();
+    ABoundaryPastTheWindowEdgeKeepsTheWindowMargin();
     PublicPositionerMeasuresAndPlacesItsChildGroup();
     PublicPositionerFlipsAllFourSidesAfterMeasurement();
     PublicCornerPositionerUsesTheMeasuredGroupCorner();

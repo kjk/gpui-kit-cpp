@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "eaf5ee6c9549549f44c54b22ab5cbf1b0d22ad9a",
+  sha: "33ee6127160d49289ef3f6649a5d925b972e52db",
   date: "2026-11-26",
-  subject: "menu: Add PopupMenuItem::accessibility_label to name an element item (#4152)",
+  subject: "popover: Add Popover::boundary to keep a popover inside a pane (#4151)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

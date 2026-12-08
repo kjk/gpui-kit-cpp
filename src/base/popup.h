@@ -37,11 +37,14 @@ using PopupOnPositionFn = void (*)(void* user, ResolvedPosition position,
 struct Popup {
     Arena* a = nullptr;
     El* root = nullptr;
+    El* placedContent = nullptr;
     // Where the content hangs. Rust defaults to TopLeft, and so does this.
     PopupAnchor anchor = PopupAnchor::TopLeft;
     // Gap from the trigger along the anchor's outward direction, zero by
     // default.
     float offset = 0;
+    Bounds boundary = {};
+    bool hasBoundary = false;
     PopupOnPositionFn onPosition = nullptr;
     void* onPositionUser = nullptr;
     // Rust withholds deferred content until the trigger's first prepaint has
@@ -61,6 +64,8 @@ struct Popup {
     // lined up: Anchor(TopRight).
     Popup* AnchorRight(bool on = true);
     Popup* Offset(float offset);
+    // Keep the content inside these window-coordinate bounds.
+    Popup* Boundary(Bounds value);
     // Observe resolved popup and trigger bounds before content paints.
     Popup* OnPosition(PopupOnPositionFn fn, void* user);
     Popup* Content(El* content);
