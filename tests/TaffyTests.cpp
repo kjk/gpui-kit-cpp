@@ -7352,6 +7352,53 @@ static void TestAbsolutePercentChildOfIntrinsicHeight() {
     }
 }
 
+// taffy/test_fixtures/flex/flex_percent_width_child_of_grown_item_in_*.html
+static void TestFlexPercentChildOfAutoWidth() {
+    TestSuite("taffy percentages inside flex items with resolved widths");
+    const Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    const BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            for (bool minWidth : {false, true}) {
+                TaffyTree tree;
+                tree.Init();
+                taffy::Style style;
+                style.direction = direction;
+                style.boxSizing = box;
+                style.position = taffy::Position::Relative;
+                taffy::Style leaf = style;
+                leaf.display = taffy::Display::Block;
+                leaf.size = SizeDim::FromLengths(100.0f, 10.0f);
+                auto leafId = tree.NewLeaf(leaf);
+                taffy::Style percent = leaf;
+                percent.size = {taffy::Dimension::Percent(0.5f),
+                                taffy::Dimension::Auto()};
+                auto percentId = tree.NewWithChildren(percent, &leafId, 1);
+                taffy::Style item = style;
+                item.flexGrow = 1.0f;
+                auto itemId = tree.NewWithChildren(item, &percentId, 1);
+                taffy::Style sibling = style;
+                sibling.size.width = taffy::Dimension::Length(60.0f);
+                const TaffyNodeId children[] = {itemId, tree.NewLeaf(sibling)};
+                style.position = taffy::Position::Absolute;
+                if (minWidth) {
+                    style.minSize.width = taffy::Dimension::Length(400.0f);
+                }
+                auto root = tree.NewWithChildren(style, children, 2);
+                tree.ComputeLayout(root, SizeAvail::MaxContent());
+                utassertnear(tree.GetLayout(root).size.w,
+                             minWidth ? 400.0f : 160.0f);
+                utassertnear(tree.GetLayout(itemId).size.w,
+                             minWidth ? 340.0f : 100.0f);
+                utassertnear(tree.GetLayout(percentId).size.w,
+                             minWidth ? 170.0f : 50.0f);
+                utassertnear(tree.GetLayout(leafId).size.w, 100.0f);
+                tree.Free();
+            }
+        }
+    }
+}
+
 static void TestGridLayout() {
     TestSuite("taffy::compute::grid (layout)");
 
@@ -11592,6 +11639,7 @@ void TestTaffy() {
     TestScrollableOverflow();
     TestGridPercentChildOfIntrinsicHeight();
     TestAbsolutePercentChildOfIntrinsicHeight();
+    TestFlexPercentChildOfAutoWidth();
     TestReversedScrollableOverflow();
     TestLayoutCache();
 

@@ -171,10 +171,6 @@ struct AlgoConstants {
     bool knownMainSizeIsDefinite = true;
     bool hasDefiniteMainSize = false;
     bool hasDefiniteCrossSize = false;
-    // Definite when the node's cross size is definite, or the cross-axis
-    // available space is. A fit-content size against definite available
-    // space is itself definite.
-    bool crossAxisAvailableSpaceIsDefinite = false;
 
     // The size of the virtual container holding the flex items, and of the
     // internal container.
@@ -223,7 +219,7 @@ AlgoConstants ComputeConstants(TaffyTree* tree, const Style& style,
                                SizeFOpt knownDimensions,
                                bool knownDimensionsAreDefiniteW,
                                bool knownDimensionsAreDefiniteH,
-                               SizeFOpt parentSize, SizeAvail availableSpace) {
+                               SizeFOpt parentSize) {
     CalcResolver calc = tree->calc;
     AlgoConstants c;
     c.dir = style.flexDirection;
@@ -286,9 +282,6 @@ AlgoConstants ComputeConstants(TaffyTree* tree, const Style& style,
         knownMainDefinite && IsSome(Main(knownDimensions, c.dir));
     c.hasDefiniteCrossSize =
         knownCrossDefinite && IsSome(Cross(knownDimensions, c.dir));
-    c.crossAxisAvailableSpaceIsDefinite =
-        c.hasDefiniteCrossSize ||
-        availableSpace.Cross(c.dir).kind == AvailableSpace::Kind::Definite;
     c.gap = style.gap.ResolveOrZero(Or(c.nodeInnerSize, SizeFOpt{0, 0}), calc);
 
     c.minSize = ResolveStyledSize(style.minSize, parentSize, calc, aspectRatio,
@@ -1253,12 +1246,14 @@ void ResolveFlexibleLengths(FlexLine* line, const AlgoConstants& c) {
 }
 
 // An item's cross size is definite when it stretches to the line, or its
-// cross size style resolved to a definite length. A non-stretched cross
-// width is also definite when it is fit-content against definite available
-// space. A non-stretched cross height stays indefinite.
+// cross height style resolved to a definite length. A content-measured
+// cross height stays indefinite.
 // https://www.w3.org/TR/css-flexbox-1/#definite-sizes
 // https://www.w3.org/TR/css-sizing-3/#definite
-bool ItemCrossIsDefinite(const AlgoConstants& c, const FlexItem& item) {
+bool ItemHeightIsDefinite(const AlgoConstants& c, const FlexItem& item) {
+    if (c.isColumn) {
+        return c.hasDefiniteMainSize || item.flexBasisIsDefinite;
+    }
     FlexDirection dir = c.dir;
     bool hasCrossAutoMargins =
         item.marginIsAuto.CrossStart(dir) || item.marginIsAuto.CrossEnd(dir);
@@ -1268,24 +1263,19 @@ bool ItemCrossIsDefinite(const AlgoConstants& c, const FlexItem& item) {
         (crossSize.IsStretch() ||
          (item.alignSelf == AlignSelf{AlignItemsKeyword::Stretch} &&
           crossSize.IsAuto()));
-    return isStretched || IsSome(Cross(item.size, dir)) ||
-           (!c.isRow && c.crossAxisAvailableSpaceIsDefinite);
+    return isStretched || IsSome(Cross(item.size, dir));
 }
 
-// An item's post-flexing main size is definite only when the container's
-// main size is definite or the item's used flex basis is.
+// An item's width is resolved before its contents are laid out.
 LayoutInput ItemLayoutInput(const AlgoConstants& c, const FlexItem& item,
                             RunMode runMode, RequestedAxis axis, SizeFOpt known,
                             SizeAvail available) {
-    bool mainDefinite = c.hasDefiniteMainSize || item.flexBasisIsDefinite;
-    bool crossDefinite = ItemCrossIsDefinite(c, item);
     LayoutInput in;
     in.runMode = runMode;
     in.sizingMode = SizingMode::ContentSize;
     in.axis = axis;
     in.knownDimensions = known;
-    in.knownDimensionsAreDefiniteW = c.isRow ? mainDefinite : crossDefinite;
-    in.knownDimensionsAreDefiniteH = c.isRow ? crossDefinite : mainDefinite;
+    in.knownDimensionsAreDefiniteH = ItemHeightIsDefinite(c, item);
     in.parentSize = c.nodeInnerSize;
     in.availableSpace = available;
     in.verticalMarginsAreCollapsible = LineBool::False();
@@ -1815,24 +1805,14 @@ void CalculateFlexItem(TaffyTree* tree, FlexItem* item, float* totalOffsetMain,
     FlexDirection direction = c.dir;
     Direction layoutDirection = c.layoutDirection;
     SizeF containerSize = c.containerSize;
-    bool mainDefinite = c.hasDefiniteMainSize || item->flexBasisIsDefinite;
-    bool crossDefinite = ItemCrossIsDefinite(c, *item);
-    LayoutInput childInput;
-    childInput.runMode = RunMode::PerformLayout;
-    childInput.sizingMode = SizingMode::ContentSize;
-    childInput.axis = RequestedAxis::Both;
-    childInput.knownDimensions = AsOptional(item->targetSize);
-    childInput.knownDimensionsAreDefiniteW =
-        IsRow(direction) ? mainDefinite : crossDefinite;
-    childInput.knownDimensionsAreDefiniteH =
-        IsRow(direction) ? crossDefinite : mainDefinite;
-    childInput.parentSize = c.nodeInnerSize;
     // The available space passed to the child excludes the child's margins.
     SizeF childMarginSum = item->margin.SumAxes();
-    childInput.availableSpace =
+    SizeAvail childAvailable =
         SizeAvail::Definite({F32Max(0.0f, containerSize.w - childMarginSum.w),
                              F32Max(0.0f, containerSize.h - childMarginSum.h)});
-    childInput.verticalMarginsAreCollapsible = LineBool::False();
+    LayoutInput childInput =
+        ItemLayoutInput(c, *item, RunMode::PerformLayout, RequestedAxis::Both,
+                        AsOptional(item->targetSize), childAvailable);
     LayoutOutput layoutOutput =
         tree->ComputeChildLayout(item->node, childInput);
     SizeF size = layoutOutput.size;
@@ -2165,10 +2145,10 @@ LayoutOutput ComputePreliminary(TaffyTree* tree, NodeId node,
     SizeFOpt parentSize = inputs.parentSize;
     RunMode runMode = inputs.runMode;
 
-    AlgoConstants constants = ComputeConstants(
-        tree, tree->GetStyle(node), knownDimensions,
-        inputs.knownDimensionsAreDefiniteW, inputs.knownDimensionsAreDefiniteH,
-        parentSize, inputs.availableSpace);
+    AlgoConstants constants =
+        ComputeConstants(tree, tree->GetStyle(node), knownDimensions,
+                         inputs.knownDimensionsAreDefiniteW,
+                         inputs.knownDimensionsAreDefiniteH, parentSize);
 
     int childCount = tree->ChildCount(node);
     if (childCount == 0) {
