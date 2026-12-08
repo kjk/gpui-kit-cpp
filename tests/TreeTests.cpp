@@ -432,54 +432,96 @@ static void ClickingADisabledEntryDoesNothing() {
     TestAppFree(app);
 }
 
-// crates/component/src/tree.rs shift_f10_opens_the_selected_rows_menu.
 struct TreeKeyboardMenuRoot {
     Entity<TreeState> tree = {};
+    Entity<PopupMenuState> submenu[2] = {};
     int menuRuns = 0;
-    int openedRow = -1;
+    char openedId = '\0';
 
-    static void Open(TreeKeyboardMenuRoot* self, Ctx*, const ClickEvent*,
-                     int64_t row) {
+    static void CopyName(TreeKeyboardMenuRoot* self, Ctx*, const ClickEvent*,
+                         int64_t id) {
         self->menuRuns++;
-        self->openedRow = (int)row;
+        self->openedId = (char)id;
     }
 
-    static component::PopupMenu* BuildMenu(void*, Ctx* cx, int row,
-                                           const TreeEntry&,
+    static component::PopupMenu* BuildMenu(void* user, Ctx* cx, int row,
+                                           const TreeEntry& entry,
                                            component::PopupMenu* menu) {
-        return menu->Menu(StrL("Open"))
-            ->OnClick(Listen(cx, &TreeKeyboardMenuRoot::Open, row));
+        auto* self = (TreeKeyboardMenuRoot*)user;
+        auto* copy = component::PopupMenu::New(menu->cx, StrL("copy"))
+                         ->Menu(StrL("Name"))
+                         ->OnClick(Listen(cx, &TreeKeyboardMenuRoot::CopyName,
+                                          entry.item->id.s[0]));
+        self->submenu[row] = copy->state;
+        return menu->Submenu(StrL("Copy"), copy);
     }
 
     static El* Render(TreeKeyboardMenuRoot* self, Ctx* cx) {
         return Div(cx->a)
             ->SizeFull()
             ->Child(component::Tree::New(cx, StrL("tree"), self->tree)
-                        ->ContextMenu(&TreeKeyboardMenuRoot::BuildMenu)
+                        ->ContextMenu(&TreeKeyboardMenuRoot::BuildMenu, self)
                         ->IntoEl());
     }
 };
 
-static void ShiftF10OpensTheSelectedRowsMenu() {
-    App* app = TestAppNew();
+static TreeKeyboardMenuRoot* OpenTreeWithSubmenus(App* app, Window** win) {
     component::Init(app);
     auto tree = EntityNewState<TreeState>(app);
     TreeState* state = tree.Get(app);
     TreeAddItem(state, StrL("a"), StrL("a"), -1);
     TreeAddItem(state, StrL("b"), StrL("b"), -1);
     TreeRebuild(state);
-    TreeSetSelected(state, nullptr, 1);
+    state->rowH = 24.f;
     auto entity = EntityNew<TreeKeyboardMenuRoot>(app);
     auto* self = entity.Get(app);
     self->tree = tree;
-    Window* win = TestWindowOpen(app, entity, 320, 240);
+    *win = TestWindowOpen(app, entity, 320, 240);
+    TestDraw(*win);
+    return self;
+}
+
+static void ChooseCopyName(App* app, Window* win) {
+    TestSimulateKeystrokes(win, "down right");
+    TestRunUntilParked(app);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "enter");
+    TestRunUntilParked(app);
+}
+
+// crates/component/src/tree.rs a_rows_menu_holds_a_submenu.
+static void ARowsMenuHoldsASubmenu() {
+    App* app = TestAppNew();
+    Window* win = nullptr;
+    auto* self = OpenTreeWithSubmenus(app, &win);
+    utassert(self->submenu[0].IsValid() && self->submenu[1].IsValid() &&
+             self->submenu[0].id != self->submenu[1].id);
+    Point press = {10, 36};
+    TestSimulateMouseDown(win, press, MouseButton::Right);
+    TestSimulateMouseUp(win, press, MouseButton::Right);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    ChooseCopyName(app, win);
+    utassert(self->menuRuns == 1 && self->openedId == 'b');
+    TestAppFree(app);
+}
+
+// crates/component/src/tree.rs shift_f10_opens_the_selected_rows_menu.
+static void ShiftF10OpensTheSelectedRowsMenu() {
+    App* app = TestAppNew();
+    Window* win = nullptr;
+    auto* self = OpenTreeWithSubmenus(app, &win);
+    TreeState* state = self->tree.Get(app);
+    TreeSetSelected(state, nullptr, 1);
     FocusHandle focus = state->FocusHandleOf(app);
     TestFocus(win, focus);
+    TestDraw(win);
 
     TestSimulateKeystrokes(win, "shift-f10");
-    TestSimulateKeystrokes(win, "down enter");
-    utassert(self->menuRuns == 1);
-    utassert(self->openedRow == 1);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    ChooseCopyName(app, win);
+    utassert(self->menuRuns == 1 && self->openedId == 'b');
     utassert(state->selected == 1 && state->rightClicked == -1);
     utassert(FocusHandleIsFocused(win, focus));
     TestAppFree(app);
@@ -503,6 +545,7 @@ void TestTree() {
     SelectingHiddenItemExpandsItsAncestors();
     ATreeWithoutAHeightFillsItsBox();
     TheFocusHandleTellsWhetherTheTreeHasFocus();
+    ARowsMenuHoldsASubmenu();
     ShiftF10OpensTheSelectedRowsMenu();
     EntriesSelectAndToggleOnClickNotMouseDown();
     DraggingAnEntryDoesNotSelectOrToggleIt();

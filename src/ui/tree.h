@@ -17,8 +17,9 @@ struct PopupMenu;
 struct ContextMenuState;
 
 // Tree::context_menu's builder: handed the row's index and entry and a
-// fresh menu, it answers the menu to show on a right press. Disabled rows
-// get none.
+// fresh menu, it answers the menu to show for that entry. Use cx for the
+// caller's listeners and menu->cx to build submenus. Menu ids are scoped to
+// the tree and entry, so the same submenu id can be used on each row.
 using TreeContextMenuFn = PopupMenu* (*)(void* user, Ctx* cx, int ix,
                                          const TreeEntry& entry,
                                          PopupMenu* menu);

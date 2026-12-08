@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `edcb16b179b1fa5960e4773c0d6a5fcce66ec1eb` (2026-11-27,
-menu: Mark disabled items disabled for assistive technology (#4178)).
-Port the disabled menu item accessibility regression. Popup menu items and command palette options already project the disabled state through El::AriaDisabled.
+Processed through `fd099511d72e60d7f5a46e965a170e30f16ae4df` (2026-11-27,
+tree: Let a row's context menu hold submenus (#4134)).
+Give each Tree row its own retained submenu scope. Port the Copy submenu and exercise it with pointer and keyboard activation.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

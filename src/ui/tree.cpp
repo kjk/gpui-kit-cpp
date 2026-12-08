@@ -34,6 +34,19 @@ Tree* Tree::ContextMenu(TreeContextMenuFn fn, void* user) {
     return this;
 }
 
+struct TreeMenuTarget {
+    Entity<TreeState> tree;
+    Str entryId;
+    int row;
+};
+
+static bool CanOpenTreeMenu(Ctx* cx, void* data, Entity<PopupMenuState>) {
+    const auto* target = (const TreeMenuTarget*)data;
+    TreeEntry entry = TreeEntryAt(target->tree.Get(cx), target->row);
+    return entry.item && !entry.IsDisabled() &&
+           StrEq(entry.item->id, target->entryId);
+}
+
 // The themed row — crates/ui/src/tree.rs. tree_story.rs's row is an icon and
 // a label and nothing else: File for a leaf, FolderOpen for an open folder
 // and Folder for a shut one.
@@ -87,15 +100,26 @@ static El* TreeRow(void* user, Ctx* cx, int ix, const TreeEntry& entry,
     // div().child(item).context_menu(..): the builder sees the row's entry,
     // and a disabled row has no menu.
     if (self->contextMenu && !it->disabled) {
-        PopupMenu* menu = PopupMenu::New(
-            cx, StrDup(a, fmt("%s-context-menu-%d", self->id, ix)));
+        Str entryId = StrDup(a, it->id);
+        IdScope treeScope(cx, self->id);
+        IdScope entryScope(cx, entryId);
+        PopupMenu* menu = PopupMenu::New(cx, StrL("row-menu"));
         menu = self->contextMenu(self->contextMenuUser, cx, ix, entry, menu);
         if (menu) {
-            auto* contextMenu = ContextMenuExt::Wrap(
-                cx, StrDup(a, fmt("%s-context-%d", self->id, ix)), row, menu);
+            auto* contextMenu =
+                ContextMenuExt::Wrap(cx, StrL("context-menu"), row, menu);
+            if (auto* context = contextMenu->state.Get(cx)) {
+                context->canOpen = nullptr;
+                context->openData = nullptr;
+                if (len(menu->items)) {
+                    context->canOpen = &CanOpenTreeMenu;
+                    context->openData = ArenaNew<TreeMenuTarget>(
+                        a, TreeMenuTarget{self->state, entryId, ix});
+                }
+            }
             if (entryState.IsSelected()) {
                 self->selectedMenu = contextMenu->state;
-                self->selectedMenuItem = StrDup(a, it->id);
+                self->selectedMenuItem = entryId;
             }
             return contextMenu->IntoEl();
         }

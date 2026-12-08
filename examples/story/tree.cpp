@@ -110,40 +110,55 @@ static void LoadDir(TreeState* s, Str path, int parent, int depth) {
     Free(nullptr, found);
 }
 
-// on_action_open / on_action_rename / on_action_delete: each names the
-// selected entry, as Rust's println! does.
+enum class TreeStoryMenuAction : int64_t {
+    Open,
+    Rename,
+    Delete,
+    CopyName,
+    CopyPath,
+};
+
+// The story's menu actions print the selected entry.
 static void OnTreeMenu(TreeStory* self, Ctx* cx, const ClickEvent*,
-                       int64_t row) {
+                       int64_t value) {
     TreeState* s = self->tree.Get(cx);
     const TreeItem* it = s ? TreeEntryItem(s, s->selected) : nullptr;
     if (!it) {
         return;
     }
-    // The rows a file's menu has: Open, Rename, Delete. A folder's has no
-    // Open, so its rows start one later.
+    auto action = (TreeStoryMenuAction)value;
+    if (action == TreeStoryMenuAction::CopyName) {
+        logf("Copying name: %s\n", it->label);
+        return;
+    }
+    if (action == TreeStoryMenuAction::CopyPath) {
+        logf("Copying path: %s\n", it->id);
+        return;
+    }
     static const char* const kVerbs[] = {"Opening", "Renaming", "Deleting"};
-    logf("%s item: %s (%s)\n", Str(kVerbs[row]), it->label, it->id);
+    logf("%s item: %s (%s)\n", Str(kVerbs[value]), it->label, it->id);
 }
 
-static void OnFolderMenu(TreeStory* self, Ctx* cx, const ClickEvent* ev,
-                         int64_t row) {
-    OnTreeMenu(self, cx, ev, row + 1);
-}
-
-// context_menu(|_ix, entry, menu, ..|): Open (files only), Rename, a
-// separator, Delete.
 static component::PopupMenu* TreeContextMenu(void*, Ctx* cx, int,
                                              const TreeEntry& entry,
                                              component::PopupMenu* menu) {
-    bool folder = entry.item && entry.item->folder;
-    if (PopupMenuState* st = menu->state.Get(cx)) {
-        st->onConfirm =
-            folder ? Listen(cx, &OnFolderMenu) : Listen(cx, &OnTreeMenu);
+    auto onAction = [&](TreeStoryMenuAction action) {
+        return Listen(cx, &OnTreeMenu, (int64_t)action);
+    };
+    if (!entry.IsFolder()) {
+        menu->Menu(StrL("Open"))->OnClick(onAction(TreeStoryMenuAction::Open));
     }
-    if (!folder) {
-        menu->Menu(StrL("Open"));
-    }
-    return menu->Menu(StrL("Rename"))->Separator()->Menu(StrL("Delete"));
+    auto* copy = component::PopupMenu::New(menu->cx, StrL("copy"))
+                     ->Menu(StrL("Name"))
+                     ->OnClick(onAction(TreeStoryMenuAction::CopyName))
+                     ->Menu(StrL("Path"))
+                     ->OnClick(onAction(TreeStoryMenuAction::CopyPath));
+    return menu->Menu(StrL("Rename"))
+        ->OnClick(onAction(TreeStoryMenuAction::Rename))
+        ->Submenu(StrL("Copy"), copy)
+        ->Separator()
+        ->Menu(StrL("Delete"))
+        ->OnClick(onAction(TreeStoryMenuAction::Delete));
 }
 
 El* TreeStory::Render(TreeStory* self, Ctx* cx) {
