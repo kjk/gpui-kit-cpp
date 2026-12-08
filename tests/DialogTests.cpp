@@ -844,6 +844,7 @@ namespace {
 struct ExitPage {
     int clicks = 0;
     FocusHandle focus;
+    FocusHandle otherFocus;
     static void OnClick(ExitPage* self, Ctx*, const ClickEvent*) {
         self->clicks++;
     }
@@ -852,6 +853,9 @@ struct ExitPage {
             Div(cx->a)->Absolute()->Top(0)->Left(0)->W(kFill)->H(200)->OnClick(
                 Listen(cx, &ExitPage::OnClick)));
         if (self->focus.IsValid()) page->TrackFocus(self->focus);
+        if (self->otherFocus.IsValid()) {
+            page->Child(Div(cx->a)->TrackFocus(self->otherFocus));
+        }
         return page;
     }
 };
@@ -863,12 +867,19 @@ struct ExitDialog {
     bool overlayClosable = true;
     bool withButton = false;
     bool renderNothing = false;
+    bool listenForConfirm = false;
+    bool closeOnConfirm = false;
     int buttonClicks = 0;
+    int confirms = 0;
     float bodyHeight = 0;
     Bounds surface = {};
 
     static void OnButton(ExitDialog* self, Ctx*, const ClickEvent*) {
         self->buttonClicks++;
+    }
+    static void OnConfirm(ExitDialog* self, Ctx* cx, const ClickEvent*) {
+        self->confirms++;
+        if (self->closeOnConfirm) WindowCloseDialog(cx);
     }
     static El* Render(ExitDialog* self, Ctx* cx) {
         if (self->renderNothing) {
@@ -889,6 +900,9 @@ struct ExitDialog {
         }
         if (self->bodyHeight > 0) {
             dialog->Body(Div(cx->a)->H(self->bodyHeight));
+        }
+        if (self->listenForConfirm) {
+            dialog->OnOk(Listen(cx, &ExitDialog::OnConfirm));
         }
         El* host = dialog->IntoEl(WindowSize(cx->win));
         if (self->bodyHeight > 0) {
@@ -1291,6 +1305,91 @@ static void ClosingPlaysTheEntranceBackOut() {
     TestAppFree(app);
 }
 
+namespace {
+
+struct DeferredDialogFocusFixture {
+    App* app = TestAppNew();
+    Window* win;
+    Ctx cx;
+    FocusHandle before;
+    FocusHandle after;
+    Entity<ExitDialog> dialog;
+
+    explicit DeferredDialogFocusFixture(bool keyboard = false) {
+        component::Init(app);
+        MotionSetReduced(false, app);
+        auto page = EntityNew<ExitPage>(app);
+        before = FocusHandleNew(app);
+        after = FocusHandleNew(app);
+        page.Get(app)->focus = before;
+        page.Get(app)->otherFocus = after;
+        win = OpenExitWindow(app, page);
+        cx = {app, win};
+        FocusHandleFocus(win, before);
+        dialog = EntityNew<ExitDialog>(app);
+        dialog.Get(app)->bodyHeight = 24;
+        dialog.Get(app)->listenForConfirm = keyboard;
+        WindowOpenDialog(&cx, dialog);
+        TestDraw(win);
+        TestAdvanceClock(app, 250);
+        TestDraw(win);
+    }
+
+    void DeferClose() {
+        WindowDeferCloseDialog(&cx);
+        AssertLeaving();
+    }
+
+    void AssertLeaving() {
+        TestDraw(win);
+        utassert(WindowDialogCount(&cx) == 1 && !WindowHasActiveDialog(&cx));
+        utassert(!WindowFocused(win).IsValid());
+    }
+
+    ~DeferredDialogFocusFixture() { TestAppFree(app); }
+
+    void FinishExit() {
+        TestAdvanceClock(app, 251);
+        TestDraw(win);
+        utassert(WindowDialogCount(&cx) == 0);
+    }
+};
+
+// dialog.rs a_deferred_close_restores_the_focus_it_remembered.
+static void ADeferredCloseRestoresTheFocusItRemembered() {
+    DeferredDialogFocusFixture fixture;
+    fixture.DeferClose();
+    fixture.FinishExit();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.before));
+}
+
+// dialog.rs a_deferred_close_keeps_a_focus_moved_during_the_exit.
+static void ADeferredCloseKeepsAFocusMovedDuringTheExit() {
+    DeferredDialogFocusFixture fixture;
+    fixture.DeferClose();
+    FocusHandleFocus(fixture.win, fixture.after);
+    TestDraw(fixture.win);
+    fixture.FinishExit();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.after));
+}
+
+static void ConfirmDefersFocusOnlyWhenTheMountedDialogCloses() {
+    DeferredDialogFocusFixture fixture(true);
+    TestSimulateKeystrokes(fixture.win, "enter");
+    utassert(fixture.dialog.Get(fixture.app)->confirms == 1);
+    utassert(WindowHasActiveDialog(&fixture.cx));
+
+    fixture.dialog.Get(fixture.app)->closeOnConfirm = true;
+    TestSimulateKeystrokes(fixture.win, "enter");
+    utassert(fixture.dialog.Get(fixture.app)->confirms == 2);
+    fixture.AssertLeaving();
+    FocusHandleFocus(fixture.win, fixture.after);
+    fixture.FinishExit();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.after));
+}
+
+} // namespace
+
 // dialog.rs closing_fades_the_dialog_surface. The base host paints the popup
 // in a deferred pass, so the fade has to be on the surface itself.
 static void AClosingDialogDoesNotDisplaceItsReplacement() {
@@ -1298,13 +1397,17 @@ static void AClosingDialogDoesNotDisplaceItsReplacement() {
         App* app = TestAppNew();
         component::Init(app);
         MotionSetReduced(false, app);
-        Window* win = OpenExitWindow(app, EntityNew<ExitPage>(app));
+        auto page = EntityNew<ExitPage>(app);
+        FocusHandle background = FocusHandleNew(app);
+        page.Get(app)->focus = background;
+        Window* win = OpenExitWindow(app, page);
+        FocusHandleFocus(win, background);
         Ctx cx = {app, win, nullptr, {}};
         auto first = EntityNew<ExitDialog>(app);
         WindowOpenDialog(&cx, first);
         TestDraw(win);
         TestAdvanceClock(app, 250);
-        WindowCloseDialog(&cx);
+        WindowDeferCloseDialog(&cx);
         TestDraw(win);
 
         auto next = EntityNew<ExitDialog>(app);
@@ -1330,6 +1433,8 @@ static void AClosingDialogDoesNotDisplaceItsReplacement() {
         utassertnear(second->surface.y, duringExit.y);
         utassertnear(second->surface.w, duringExit.w);
         utassertnear(second->surface.h, duringExit.h);
+        WindowCloseDialog(&cx);
+        utassert(FocusHandleIsFocused(win, background));
         TestAppFree(app);
     }
 }
@@ -1599,6 +1704,9 @@ void TestDialog() {
     centered_seats_the_alert_surface_in_the_middle();
     DialogEntrancesFollowTheResolvedSurface();
     ClosingPlaysTheEntranceBackOut();
+    ADeferredCloseRestoresTheFocusItRemembered();
+    ADeferredCloseKeepsAFocusMovedDuringTheExit();
+    ConfirmDefersFocusOnlyWhenTheMountedDialogCloses();
     AClosingDialogDoesNotDisplaceItsReplacement();
     ClosingFadesTheDialogSurface();
 }

@@ -1,4 +1,5 @@
 #include "ui/window_ext.h"
+#include "ui/dialog.h"
 #include "ui/root.h"
 
 namespace gpui {
@@ -43,6 +44,23 @@ static WindowLayers* LayersOf(Ctx* cx) {
 
 // ─── dialogs ─────────────────────────────────────────────────────────────
 
+static FocusHandle TakePendingDialogFocus(WindowLayers* layers, Window* win) {
+    FocusHandle pending = layers->pendingDialogFocus;
+    if (layers->dialogFocusTimer) {
+        WindowCancelTimer(win, layers->dialogFocusTimer);
+        layers->dialogFocusTimer = 0;
+    }
+    layers->pendingDialogFocus = {};
+    return pending;
+}
+
+static void RecordDialogFocus(WindowLayers* layers, WindowLayer* layer,
+                              Window* win) {
+    layer->focusOnOpen = WindowFocused(win);
+    FocusHandle pending = TakePendingDialogFocus(layers, win);
+    layer->previousFocus = pending.IsValid() ? pending : layer->focusOnOpen;
+}
+
 void WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
     WindowLayers* l = LayersOf(cx);
     if (!l || !EntityGet(cx->app, view)) {
@@ -58,8 +76,9 @@ void WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
         }
         if (l->dialogs[i].closing) {
             l->dialogs[i].closing = false;
+            l->dialogs[i].deferFocusRestore = false;
             l->dialogs[i].initialFocusPending = true;
-            l->dialogs[i].previousFocus = WindowFocused(cx->win);
+            RecordDialogFocus(l, &l->dialogs[i], cx->win);
             Notify(cx);
         }
         return;
@@ -68,7 +87,7 @@ void WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
     layer.view = view;
     layer.overlay = overlay;
     layer.id = l->nextDialogId++;
-    layer.previousFocus = WindowFocused(cx->win);
+    RecordDialogFocus(l, &layer, cx->win);
     VecAppend(l->dialogs, layer);
     Notify(cx);
 }
@@ -101,24 +120,70 @@ int WindowDialogCount(Ctx* cx) {
     return l ? len(l->dialogs) : 0;
 }
 
-void WindowCloseDialog(Ctx* cx) {
+static int CountOpenDialogs(const WindowLayers* layers) {
+    int count = 0;
+    for (const WindowLayer& layer : layers->dialogs) {
+        if (!layer.closing) count++;
+    }
+    return count;
+}
+
+static void FinishDeferredDialogFocus(Root*, Ctx* cx, const ClickEvent*) {
+    WindowLayers* layers = WindowLayersOf(cx->win);
+    if (!layers) return;
+    layers->dialogFocusTimer = 0;
+    FocusHandle previous = TakePendingDialogFocus(layers, cx->win);
+    if (!WindowFocused(cx->win).IsValid() &&
+        CountOpenDialogs(layers) == layers->pendingDialogCount) {
+        RestoreDialogFocus(cx, previous);
+    }
+}
+
+static void CloseNewestDialog(Ctx* cx, bool deferFocus) {
     WindowLayers* l = LayersOf(cx);
     int ix = NewestOpenDialog(l);
     if (ix < 0) {
         return;
     }
-    FocusHandle previous = l->dialogs[ix].previousFocus;
-    if (l->dialogs[ix].exitEnabled) {
+    WindowLayer& layer = l->dialogs[ix];
+    deferFocus = deferFocus || l->confirmingDialog == layer.id;
+    FocusHandle previous = layer.previousFocus;
+    int trapFocus = layer.trapFocus;
+    if (layer.exitEnabled) {
         // The dialog stays mounted. The next frames sample the exit, and the
         // layer drops it once the presence clock says it is gone.
-        l->dialogs[ix].closing = true;
+        layer.closing = true;
+        layer.deferFocusRestore = deferFocus;
     } else {
-        EntityId view = l->dialogs[ix].view;
+        EntityId view = layer.view;
         VecRemoveAt(l->dialogs, ix);
         EntityDrop(cx->app, view);
     }
-    RestoreDialogFocus(cx, previous);
+    if (deferFocus) {
+        // A blur callback can move focus or open another dialog, so publish
+        // the restoration request before releasing the closing dialog's focus.
+        if (previous.IsValid()) {
+            TakePendingDialogFocus(l, cx->win);
+            l->pendingDialogFocus = previous;
+            l->pendingDialogCount = CountOpenDialogs(l);
+            l->dialogFocusTimer =
+                WindowSetTimeout(cx->win, (int)component::ANIMATION_DURATION,
+                                 ListenTo(Entity<Root>{cx->win->root},
+                                          &FinishDeferredDialogFocus));
+        }
+        if (WindowFocusWithin(cx->win, trapFocus)) WindowSetFocusId(cx->win, 0);
+    } else {
+        RestoreDialogFocus(cx, previous);
+    }
     Notify(cx);
+}
+
+void WindowCloseDialog(Ctx* cx) {
+    CloseNewestDialog(cx, false);
+}
+
+void WindowDeferCloseDialog(Ctx* cx) {
+    CloseNewestDialog(cx, true);
 }
 
 void WindowCloseAllDialogs(Ctx* cx) {

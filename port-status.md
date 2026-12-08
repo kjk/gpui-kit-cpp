@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `af829064d4d4de48dd34d0ea0b389279b8aa4fc4` (2026-11-27,
-sidebar: Name each group's menus with the group label (#4187)).
-Give SidebarGroup its accessible name and stable ID in both expanded and collapsed modes.
+Processed through `5ddb8eab3ccfff3816edc1f1397de0989394df35` (2026-11-28,
+dialog: Give the closing focus back only when nothing else has taken it (#4191)).
+Restore previous focus after the deferred exit only when the application has left focus free, and preserve the mounted Confirm listener decision.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

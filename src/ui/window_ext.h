@@ -45,7 +45,10 @@ struct WindowLayer {
     bool exitEnabled = false;
     // Retained until the exit transition finishes.
     bool closing = false;
+    bool deferFocusRestore = false;
     bool initialFocusPending = true;
+    // Focus at the open call, before the app can pick its own initial control.
+    FocusHandle focusOnOpen = {};
     // What had the focus before this dialog opened. Close puts it back.
     FocusHandle previousFocus = {};
     // The focus trap sampled last frame, so a closing dialog can refuse focus.
@@ -67,6 +70,10 @@ struct WindowLayers {
     Vec<WindowLayer> dialogs;
     // Next stable dialog id. Independent of the stack position.
     uint32_t nextDialogId = 0;
+    FocusHandle pendingDialogFocus = {};
+    int pendingDialogCount = 0;
+    int dialogFocusTimer = 0;
+    int64_t confirmingDialog = -1;
     WindowLayer sheet = {};
     bool hasSheet = false;
     // Created the first time something pushes one, along with the timer that
@@ -108,6 +115,8 @@ int WindowDialogCount(Ctx* cx);
 // close_dialog: the newest dialog that is not already leaving.
 // close_all_dialogs: every one that is still open.
 void WindowCloseDialog(Ctx* cx);
+// defer_close_dialog: leave focus available to the app during the exit.
+void WindowDeferCloseDialog(Ctx* cx);
 void WindowCloseAllDialogs(Ctx* cx);
 
 // open_sheet_at. There is one sheet at a time, so opening a second replaces

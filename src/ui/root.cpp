@@ -115,19 +115,17 @@ El* WindowStateLayers(Ctx* cx) {
             add(s->Deferred());
         }
     }
-    // A closing dialog keeps its layer only to finish leaving. Focus that
-    // landed inside one is put back where it was before that dialog opened.
+    // A closing dialog keeps its layer only to finish leaving. Release any
+    // focus that landed in it before rendering the exit.
     for (int i = 0; i < len(wl->dialogs); i++) {
         WindowLayer& dialog = wl->dialogs[i];
         if (!dialog.closing || !dialog.trapFocus) {
             continue;
         }
-        int focused = cx->win->focusId;
-        if (focused != dialog.trapFocus &&
-            !WindowFocusContains(cx->win, dialog.trapFocus, focused)) {
+        if (!WindowFocusWithin(cx->win, dialog.trapFocus)) {
             continue;
         }
-        if (dialog.previousFocus.IsValid()) {
+        if (!dialog.deferFocusRestore && dialog.previousFocus.IsValid()) {
             FocusHandleRestore(cx->win, dialog.previousFocus);
         } else {
             WindowSetFocusId(cx->win, 0);
@@ -183,12 +181,18 @@ El* WindowStateLayers(Ctx* cx) {
                 // application chose focus since opening, leave it there.
                 if (cx->win->pendingTrap == mount.trapFocus) {
                     cx->win->pendingTrapEntry =
-                        WindowFocused(cx->win) == layer.previousFocus
+                        WindowFocused(cx->win) == layer.focusOnOpen
                             ? FocusTrapEntry::Initial
                             : FocusTrapEntry::Preserve;
                 }
                 WindowPost(cx->win,
                            Listen(cx, &FocusFirstDialogControl, layer.id));
+            } else if (!mount.closing && mount.trapFocus &&
+                       cx->win->pendingTrap == mount.trapFocus &&
+                       wl->pendingDialogFocus.IsValid()) {
+                // A previously opened dialog under the closing one can
+                // resume tab trapping once it regains focus.
+                cx->win->pendingTrapEntry = FocusTrapEntry::Preserve;
             }
             add(dialog->Deferred());
         }

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "af829064d4d4de48dd34d0ea0b389279b8aa4fc4",
-  date: "2026-11-27",
-  subject: "sidebar: Name each group's menus with the group label (#4187)",
+  sha: "5ddb8eab3ccfff3816edc1f1397de0989394df35",
+  date: "2026-11-28",
+  subject: "dialog: Give the closing focus back only when nothing else has taken it (#4191)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

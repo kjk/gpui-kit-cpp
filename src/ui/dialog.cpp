@@ -4,6 +4,7 @@
 #include "base/motion.h"
 #include "base/focus_trap.h"
 #include "ui/button.h"
+#include "ui/window_ext.h"
 
 namespace gpui {
 
@@ -619,6 +620,27 @@ El* Dialog::Actions() {
     return row;
 }
 
+struct MountedDialogConfirm {
+    Listener onOk;
+    uint32_t layerId = 0;
+
+    static void Run(MountedDialogConfirm* self, Ctx* cx,
+                    const ClickEvent* event) {
+        WindowLayers* layers = WindowLayersOf(cx->win);
+        // The listener still decides whether to close. If it closes this
+        // dialog, keep focus available to the app through the exit.
+        int64_t previous = -1;
+        if (layers) {
+            previous = layers->confirmingDialog;
+            layers->confirmingDialog = self->layerId;
+        }
+        ListenerCall(cx->app, cx->win, self->onOk, event);
+        if (layers && WindowLayersOf(cx->win) == layers) {
+            layers->confirmingDialog = previous;
+        }
+    }
+};
+
 El* Dialog::IntoEl(WinSize size) {
     if (!open) {
         return Div(a);
@@ -838,7 +860,17 @@ El* Dialog::IntoEl(WinSize size) {
     // what Rust's on_action pair does with a ClickEvent::default(). A dialog
     // that is already leaving ignores both.
     if (keyboard && !closing) {
-        DialogBindKeys(cx, popup, trap, buttonProps.onCancel, buttonProps.onOk,
+        Listener onOk = buttonProps.onOk;
+        if (mounted && onOk.IsValid()) {
+            auto confirm = ElementStateEntity<MountedDialogConfirm>(
+                cx, trap, StrL("gpui::component::MountedDialogConfirm"));
+            if (MountedDialogConfirm* state = confirm.Get(cx)) {
+                state->onOk = onOk;
+                state->layerId = mount->id;
+                onOk = ListenTo(confirm, &MountedDialogConfirm::Run);
+            }
+        }
+        DialogBindKeys(cx, popup, trap, buttonProps.onCancel, onOk,
                        buttonProps.onClose);
     }
     El* host = nullptr;
