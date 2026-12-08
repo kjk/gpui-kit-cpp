@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `13c9348a60a27804967802c5e614af24486ced4d` (2026-12-04,
-menu: Truncate an overflowing submenu label with an ellipsis (#4334)).
-Long submenu labels ellipsize inside the capped menu in both directions. The chevron keeps its width and the accessible name remains complete.
+Processed through `061c34ddcd95c328d364d1d5a470eed716db0930` (2026-12-04,
+message_scroller: Add `with_alignment` to end a short transcript at the bottom (#4346)).
+MessageScroller supports bottom alignment for short transcripts and reports the row-count position at a followed tail. C++ reuses its retained virtual-list placement and preserves existing estimates.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

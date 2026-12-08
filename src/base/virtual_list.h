@@ -96,6 +96,12 @@ float VirtualListScrollToRow(int count, float rowSize, int ix, float offset,
 // Every item's length added up: the scrolled size of the whole list.
 float VirtualListContentSize(const float* sizes, int count);
 
+// GPUI ListState's placement of a vertical list shorter than its viewport.
+enum class ListAlignment : uint8_t {
+    Top,
+    Bottom
+};
+
 // VirtualListScrollHandle. Rust's handle is what a caller outside the list
 // holds: it knows the axis and how many items there are, it carries the
 // viewport and the offset of the list it is attached to, and a request to
@@ -120,6 +126,7 @@ struct VirtualListScrollHandle {
     // Logical position within the requested top row, in DIPs. A negative
     // position on a Start request leaves that much space before the row.
     float pendingInItem = 0;
+    ListAlignment alignment = ListAlignment::Top;
 };
 
 // scroll_to_item / scroll_to_item_with_offset: the request is recorded and

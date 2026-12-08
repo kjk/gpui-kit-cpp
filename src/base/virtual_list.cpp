@@ -345,6 +345,15 @@ void VirtualListSetLogicalTop(void* paintUser, int item, float into) {
     paint->opts.topInto = into;
 }
 
+static float VirtualListAlignmentInset(const VirtualListOpts& o, float viewport,
+                                       float content) {
+    if (o.layoutAxis == Axis::Vertical && o.handle &&
+        o.handle->alignment == ListAlignment::Bottom) {
+        return std::max(viewport - content, 0.f);
+    }
+    return 0.f;
+}
+
 static void VirtualListAfterPaint(PaintCtx* ctx, El* e, void* user) {
     auto* paint = (VirtualListPaint*)user;
     const VirtualListOpts& o = paint->opts;
@@ -353,8 +362,9 @@ static void VirtualListAfterPaint(PaintCtx* ctx, El* e, void* user) {
     if (!WindowTakeAutoscroll(ctx->window, &want)) return;
     float top = e->y + o.pad;
     float height = std::max(e->h - o.pad * 2, 0.f);
-    float contentTop = top - e->scrollY;
-    float contentH = e->contentH;
+    float inset = VirtualListAlignmentInset(o, height, o.handle->contentSize);
+    float contentTop = top + inset - e->scrollY;
+    float contentH = inset > 0 ? o.handle->contentSize : e->contentH;
     // A reveal dilates past the field, so the request may hang off the last
     // row. Overlap is enough; the clamp below stops the scroll at the end.
     // A request that misses this list entirely is the parent's.
@@ -529,6 +539,9 @@ static void VirtualListBindRows(PaintCtx* ctx, El* e, VirtualListPaint* paint,
             o.range(o.user, &cx, vis.first, vis.end, rangeRows);
         }
     }
+    // Put spare viewport space before short content without making it part
+    // of the scroll extent, so the scrollbar still sees the measured rows.
+    float inset = VirtualListAlignmentInset(o, viewport, layout->contentSize.h);
     for (int ix = vis.first; ix < vis.end; ix++) {
         El* made = VirtualListTakeRow(o, rangeRows, vis.first, ix, &cx);
         if (!made) {
@@ -544,8 +557,8 @@ static void VirtualListBindRows(PaintCtx* ctx, El* e, VirtualListPaint* paint,
                                                      : (float)ix * o.rowH;
             along = origin - offset;
         }
-        VirtualListPlace(ctx, e, made, axis, pad, innerW, innerH, along, extent,
-                         paint->layoutKey, ix);
+        VirtualListPlace(ctx, e, made, axis, pad, innerW, innerH, along + inset,
+                         extent, paint->layoutKey, ix);
     }
 }
 
@@ -675,8 +688,9 @@ static void VirtualListPrePaint(PaintCtx* ctx, El* e, void* user) {
         WindowTakeAutoscroll(paint->win, &want)) {
         float top = e->y + pad;
         float bottom = top + innerH;
-        float contentTop = top - offset;
         float extent = layout.contentSize.h;
+        float contentTop =
+            top + VirtualListAlignmentInset(o, innerH, extent) - offset;
         // Same overlap rule as VirtualListAfterPaint: a dilated reveal of
         // the last row still belongs to this list.
         bool inside = want.x < e->x + e->w && want.Right() > e->x &&

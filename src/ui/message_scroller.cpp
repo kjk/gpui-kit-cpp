@@ -20,6 +20,7 @@ void MessageScrollerState::Init(MessageScrollerState* self, int itemCount) {
         return;
     }
     self->uniformItemHeight = 0;
+    self->handle.alignment = ListAlignment::Top;
     self->Reset(nullptr, itemCount);
 }
 
@@ -36,6 +37,14 @@ MessageScrollerState* MessageScrollerState::WithUniformItemHeight(
         }
     }
     handle.contentSize = VirtualListContentSize(heights.els, len(heights));
+    return this;
+}
+
+MessageScrollerState* MessageScrollerState::WithAlignment(
+    ListAlignment alignment) {
+    // The C++ handle can switch placement without rebuilding row estimates.
+    handle.alignment = alignment;
+    ScrollToEnd(nullptr);
     return this;
 }
 
@@ -69,6 +78,9 @@ ListOffset MessageScrollerState::LogicalScrollTop() const {
         top.offsetInItem = handle.pendingInItem;
         return top;
     }
+    if (handle.alignment == ListAlignment::Bottom && !IsScrolledUp()) {
+        return {ItemCount(), 0};
+    }
     VirtualListLogicalFromPixel(heights.els, len(heights), 0, handle.offset,
                                 &top.itemIx, &top.offsetInItem);
     return top;
@@ -97,6 +109,7 @@ void MessageScrollerState::Reset(Ctx* cx, int itemCount) {
     // A hinted reset has a known content extent at the last viewport size,
     // before layout measures any of the new rows.
     float viewport = hinted ? handle.viewport : 0;
+    ListAlignment alignment = handle.alignment;
     VecClear(heights);
     VecClear(needsMeasure);
     for (int i = 0; i < itemCount; i++) {
@@ -104,6 +117,7 @@ void MessageScrollerState::Reset(Ctx* cx, int itemCount) {
         VecAppend(needsMeasure, (uint8_t)1);
     }
     handle = VirtualListScrollHandle{};
+    handle.alignment = alignment;
     handle.itemsCount = itemCount;
     handle.viewport = viewport;
     if (hinted) {
@@ -162,6 +176,13 @@ bool MessageScrollerState::Splice(Ctx* cx, int start, int end, int count) {
     }
     float estimate =
         MessageScrollerSpliceEstimate(*this, top, start, end, count);
+    // The public bottom sentinel is not a row anchor for a splice after an
+    // explicit scroll that clamped at the end without enabling tail following.
+    if (!followTail && handle.alignment == ListAlignment::Bottom &&
+        !handle.pending && top.itemIx == ItemCount()) {
+        VirtualListLogicalFromPixel(heights.els, ItemCount(), 0, handle.offset,
+                                    &top.itemIx, &top.offsetInItem);
+    }
     if (end > start) {
         VecRemoveAtN(heights, start, end - start);
         VecRemoveAtN(needsMeasure, start, end - start);

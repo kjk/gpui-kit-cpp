@@ -51,6 +51,10 @@ struct MessageScrollerState {
     // and splices that grow the transcript out of view use this estimate.
     MessageScrollerState* WithUniformItemHeight(float height);
 
+    // Place a short transcript at the top (default) or at the bottom of its
+    // viewport. Longer transcripts follow the tail in either mode.
+    MessageScrollerState* WithAlignment(ListAlignment alignment);
+
     // The current number of rows known by the virtual list.
     int ItemCount() const;
     // Whether the reader has scrolled away from the latest content.
@@ -60,7 +64,8 @@ struct MessageScrollerState {
     // The row at the top of the viewport and how far into it the list is
     // scrolled. A wheel, the scrollbar and ScrollToOffset set it at once.
     // ScrollToEnd and tail following settle it when the list next lays out;
-    // until then itemIx is ItemCount().
+    // until then itemIx is ItemCount(). A bottom-aligned list keeps that
+    // position while it shows the end, and ScrollToOffset rejects it.
     ListOffset LogicalScrollTop() const;
 
     // Reset the list to `itemCount` rows.

@@ -192,9 +192,16 @@ static void AScrollerWithoutAHeightFillsItsBox() {
 struct LogicalTopView {
     Entity<MessageScrollerState> state;
     float rowHeight = 40;
+    Bounds lastRow;
 
-    static El* Row(void* user, Ctx* cx, int) {
-        return Div(cx->a)->H(((LogicalTopView*)user)->rowHeight);
+    static El* Row(void* user, Ctx* cx, int index) {
+        auto* self = (LogicalTopView*)user;
+        El* row = Div(cx->a)->H(self->rowHeight);
+        const auto* state = self->state.Get(cx->app);
+        if (state && index + 1 == state->ItemCount()) {
+            row->BoundsOut(&self->lastRow);
+        }
+        return row;
     }
 
     static El* Render(LogicalTopView* self, Ctx* cx) {
@@ -231,6 +238,70 @@ static void TheLogicalScrollTopReportsTheRowAtTheTop() {
     utassert(after.itemIx == 11);
     utassertnear(after.offsetInItem, 0.f);
 
+    TestAppFree(app);
+}
+
+// message_scroller.rs a_bottom_aligned_short_transcript_ends_at_the_bottom.
+static void ABottomAlignedShortTranscriptEndsAtTheBottom() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto transcriptEnd = [app](int rows, ListAlignment alignment) {
+        auto view = EntityNew<LogicalTopView>(app);
+        auto* self = view.Get(app);
+        self->state = EntityNewState<MessageScrollerState>(app);
+        auto* state = self->state.Get(app);
+        MessageScrollerState::Init(state, rows);
+        state->WithAlignment(alignment);
+        Window* win = TestWindowOpen(app, view, 400, 400, 1);
+        self->lastRow = {};
+        TestDraw(win);
+        utassertnear(self->lastRow.h, 40.f);
+        return self->lastRow.Bottom();
+    };
+    float longEnd = transcriptEnd(30, ListAlignment::Top);
+    utassertnear(transcriptEnd(30, ListAlignment::Bottom), longEnd);
+    utassertnear(transcriptEnd(2, ListAlignment::Bottom), longEnd);
+    utassert(transcriptEnd(2, ListAlignment::Top) < longEnd - 200);
+    TestAppFree(app);
+}
+
+// message_scroller.rs a_bottom_aligned_list_reports_its_end_as_the_row_count.
+static void ABottomAlignedListReportsItsEndAsTheRowCount() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<LogicalTopView>(app);
+    auto* self = view.Get(app);
+    self->state = EntityNewState<MessageScrollerState>(app);
+    auto* state = self->state.Get(app);
+    MessageScrollerState::Init(state, 30);
+    state->WithUniformItemHeight(72)->WithAlignment(ListAlignment::Bottom);
+    utassertnear(state->heights[0], 72.f);
+    Window* win = TestWindowOpen(app, view, 400, 400, 1);
+    TestDraw(win);
+
+    ListOffset end = state->LogicalScrollTop();
+    utassert(end.itemIx == 30);
+    utassertnear(end.offsetInItem, 0.f);
+    utassert(state->IsFollowingTail());
+    utassert(!state->IsScrolledUp());
+    utassert(!state->ScrollToOffset(nullptr, end));
+    utassert(state->IsFollowingTail());
+
+    // A real wheel event moves away from the tail by a 40px row and 32px gap.
+    TestSimulateScrollWheel(win, Point{200, 200}, Point{0, 72});
+    utassert(state->LogicalScrollTop().itemIx < 30);
+    utassert(state->IsScrolledUp());
+    TestSimulateScrollWheel(win, Point{200, 200}, Point{0, -10000});
+    TestDraw(win);
+    utassert(state->LogicalScrollTop().itemIx == 30);
+    utassert(state->IsFollowingTail());
+
+    state->Reset(nullptr, 2);
+    utassertnear(state->heights[0], 72.f);
+    TestDraw(win);
+    utassert(state->LogicalScrollTop().itemIx == 2);
+    utassertnear(self->lastRow.Bottom(), 392.f);
+    utassertnear(state->handle.offset, 0.f);
     TestAppFree(app);
 }
 
@@ -559,6 +630,8 @@ void TestMessageScroller() {
     TheBuilderCarriesEveryOption();
     AScrollerWithoutAHeightFillsItsBox();
     TheLogicalScrollTopReportsTheRowAtTheTop();
+    ABottomAlignedShortTranscriptEndsAtTheBottom();
+    ABottomAlignedListReportsItsEndAsTheRowCount();
     ScrollToOffsetRestoresASavedPosition();
     AUniformItemHeightSizesRowsNotYetRendered();
     RowsPutInTakeTheUniformItemHeight();
