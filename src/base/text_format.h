@@ -70,6 +70,7 @@ HtmlInlineTag HtmlParseInlineTag(Arena* a, Str tag);
 // does not carry it.
 Str HtmlAttrValue(Arena* a, Str attrs, const char* name);
 uint8_t HtmlBlockAlignValue(Str value);
+TextScript HtmlScriptTag(Str name);
 
 // html.rs default_mark_color: gpui::rgb(0xfef08a).
 inline Rgba DefaultMarkColor() {

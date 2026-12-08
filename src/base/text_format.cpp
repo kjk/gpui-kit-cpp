@@ -170,6 +170,12 @@ static uint8_t InlineMark(Str name) {
     return ix < 0 ? 0 : marks[ix];
 }
 
+TextScript HtmlScriptTag(Str name) {
+    if (StrEqI(name, "sup")) return TextScript::Super;
+    if (StrEqI(name, "sub")) return TextScript::Sub;
+    return TextScript::None;
+}
+
 static float LengthValue(Str value) {
     value = StrTrimAscii(value);
     float result = 0;
@@ -287,6 +293,7 @@ struct Project {
     MdNode* cur = nullptr;
     MdNode* para = nullptr;
     uint8_t marks = 0;
+    TextScript script = TextScript::None;
     // The <mark> wash in force. hasHighlight is the Option, because a
     // default Rgba is opaque black.
     Rgba highlight = {};
@@ -404,6 +411,7 @@ static MdRun* NewRun(Project* p) {
     MdNode* target = TextTarget(p);
     MdRun* run = ArenaNew<MdRun>(p->a);
     run->marks = p->marks;
+    run->script = p->script;
     run->href = p->href;
     run->linkTitle = p->linkTitle;
     run->highlight = p->highlight;
@@ -679,6 +687,9 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
         return;
     }
     uint8_t oldMarks = p->marks;
+    TextScript oldScript = p->script;
+    TextScript script = HtmlScriptTag(name);
+    if (script != TextScript::None) p->script = script;
     Str oldHref = p->href;
     Str oldLinkTitle = p->linkTitle;
     Rgba oldHighlight = p->highlight;
@@ -700,6 +711,7 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
     }
     ProjectChildren(p, source);
     p->marks = oldMarks;
+    p->script = oldScript;
     p->href = oldHref;
     p->linkTitle = oldLinkTitle;
     p->highlight = oldHighlight;

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8a983c132753aa0e6e8126f189bee15877ee20cd` (2026-12-04,
-webview: Move GPUI focus to the page on macOS clicks (#4300)).
-macOS WebView forwards page presses and their releases, moves GPUI focus with WebKit, releases the keyboard only for the current page, and handles native Edit menu actions.
+Processed through `46197198f8948038dd4759884a52481bc11fbd9b` (2026-12-04,
+text: Draw sup and sub smaller and off the baseline (#4324)).
+Rich text supports superscript and subscript in HTML and Markdown with sized, shifted glyphs, nested marks, copy support and editor geometry. C++ selection uses the shifted glyph boxes.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

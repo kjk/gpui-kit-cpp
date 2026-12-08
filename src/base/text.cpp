@@ -67,12 +67,21 @@ TextMark& TextMark::Link(LinkMark value) {
     hasLink = true;
     return *this;
 }
+TextMark& TextMark::Superscript() {
+    script = TextScript::Super;
+    return *this;
+}
+TextMark& TextMark::Subscript() {
+    script = TextScript::Sub;
+    return *this;
+}
 void TextMark::Merge(const TextMark& other) {
     bold |= other.bold;
     italic |= other.italic;
     strikethrough |= other.strikethrough;
     underline |= other.underline;
     code |= other.code;
+    if (script == TextScript::None) script = other.script;
     if (other.hasHighlight) {
         highlight = other.highlight;
         hasHighlight = true;
@@ -1324,6 +1333,7 @@ struct MdBuild {
     MdNode* cur = nullptr;
     // The marks in effect, from the enclosing inline nodes.
     uint8_t marks = 0;
+    TextScript script = TextScript::None;
     // The <mark> wash in effect with those marks. hasHighlight is the
     // Option: a default Rgba is opaque black.
     Rgba highlight = {};
@@ -1782,6 +1792,7 @@ static MdRun* NewRun(MdBuild* b) {
     MdNode* n = b->cur;
     MdRun* r = ArenaNew<MdRun>(b->a);
     r->marks = b->marks;
+    r->script = b->script;
     r->highlight = b->highlight;
     r->hasHighlight = b->hasHighlight;
     r->href = b->href;
@@ -1817,7 +1828,8 @@ static void AddText(MdBuild* b, Str s,
     bool sameWash = r && r->hasHighlight == b->hasHighlight &&
                     (!r->hasHighlight || RgbaEq(r->highlight, b->highlight));
     if (r && !r->imgSrc.s && !r->hasCustom && r->marks == b->marks &&
-        sameWash && r->href.s == b->href.s && r->text.s + len(r->text) == s.s) {
+        r->script == b->script && sameWash && r->href.s == b->href.s &&
+        r->text.s + len(r->text) == s.s) {
         if (added > 0) {
             int total = r->segmentCount + added;
             SourceSegment* merged = TextArenaArray<SourceSegment>(b->a, total);
@@ -2149,20 +2161,24 @@ static void MdInlineItems(MdBuild* b, const MdInlineItem* items, int count) {
             MdItemTag(b, items[i], &closing, name, (int)sizeof name, &attrs) &&
             !closing) {
             uint8_t mark = MdInlineHtmlMark(name);
+            TextScript script = HtmlScriptTag(Str(name));
             Str href;
             if ((mark & MdLink) &&
                 (!MdInlineHtmlAttr(attrs, "href", &href) || len(href) == 0)) {
                 mark = 0;
             }
-            int close =
-                mark ? MdMatchingCloseTag(b, items, count, i, name) : -1;
+            int close = mark || script != TextScript::None
+                            ? MdMatchingCloseTag(b, items, count, i, name)
+                            : -1;
             if (close >= 0) {
                 uint8_t saved = b->marks;
+                TextScript savedScript = b->script;
                 Str savedHref = b->href;
                 Str savedLinkTitle = b->linkTitle;
                 Rgba savedHighlight = b->highlight;
                 bool savedHasHighlight = b->hasHighlight;
                 b->marks = (uint8_t)(b->marks | mark);
+                if (script != TextScript::None) b->script = script;
                 if (mark & MdLink) {
                     b->href = href;
                     MdInlineHtmlAttr(attrs, "title", &b->linkTitle);
@@ -2179,6 +2195,7 @@ static void MdInlineItems(MdBuild* b, const MdInlineItem* items, int count) {
                 }
                 MdInlineItems(b, items + i + 1, close - i - 1);
                 b->marks = saved;
+                b->script = savedScript;
                 b->href = savedHref;
                 b->linkTitle = savedLinkTitle;
                 b->highlight = savedHighlight;
@@ -3337,6 +3354,14 @@ static Str MdTrimCopy(Arena* a, Str s) {
     return StrDup(a, Str((char*)s.s + b, e - b));
 }
 
+static Str ScriptTag(TextScript script, bool close) {
+    if (script == TextScript::Super)
+        return close ? StrL("</sup>") : StrL("<sup>");
+    if (script == TextScript::Sub)
+        return close ? StrL("</sub>") : StrL("<sub>");
+    return {};
+}
+
 static void MdAppendRuns(Arena* a, const MdNode* n, StrBuilder& out) {
     for (const MdRun* r = n->runFirst; r; r = r->next) {
         if (len(r->imgSrc) > 0) {
@@ -3375,6 +3400,11 @@ static void MdAppendRuns(Arena* a, const MdNode* n, StrBuilder& out) {
         }
         if (r->marks & MdDel) {
             wrap(StrL("~~"), StrL("~~"));
+        }
+        if (r->script != TextScript::None && len(text)) {
+            if (r->marks & MdUnderline) wrap(StrL("<u>"), StrL("</u>"));
+            wrap(ScriptTag(r->script, false), ScriptTag(r->script, true));
+            if (r->marks & MdHighlight) wrap(StrL("=="), StrL("=="));
         }
         if ((r->marks & MdLink) && len(r->href) > 0) {
             StrBuilder linked(a);
@@ -3723,7 +3753,7 @@ static Str SrcIndent(Arena* a, Str s) {
 // node.rs wrap_with_mark, split into the two halves a run is emitted between.
 // The nesting is that function's: code innermost, then italic, bold,
 // strikethrough, underline, highlight, and the link outermost.
-static Str SrcMarkPre(Arena* a, uint8_t marks) {
+static Str SrcMarkPre(Arena* a, uint8_t marks, TextScript script) {
     StrBuilder out(a);
     auto put = [&](const char* text) { out.Append(Str(text)); };
     if (marks & MdLink) {
@@ -3735,6 +3765,7 @@ static Str SrcMarkPre(Arena* a, uint8_t marks) {
     if (marks & MdUnderline) {
         put("<u>");
     }
+    out.Append(ScriptTag(script, false));
     if (marks & MdDel) {
         put("~~");
     }
@@ -3750,7 +3781,7 @@ static Str SrcMarkPre(Arena* a, uint8_t marks) {
     return out.TakeStr();
 }
 
-static Str SrcMarkPost(Arena* a, uint8_t marks, Str href) {
+static Str SrcMarkPost(Arena* a, uint8_t marks, Str href, TextScript script) {
     StrBuilder out(a);
     auto put = [&](const char* text) { out.Append(Str(text)); };
     if (marks & MdCode) {
@@ -3765,6 +3796,7 @@ static Str SrcMarkPost(Arena* a, uint8_t marks, Str href) {
     if (marks & MdDel) {
         put("~~");
     }
+    out.Append(ScriptTag(script, true));
     if (marks & MdUnderline) {
         put("</u>");
     }
@@ -3840,35 +3872,38 @@ void TextView::SrcCell(MdNode* row, MdNode* c, int nCols,
     SrcOpen(StrL("| "), post, !first);
 }
 
-El* TextView::SrcMark(El* t, uint8_t marks, Str href) {
+El* TextView::SrcMark(El* t, uint8_t marks, Str href, TextScript script) {
     if (!selectable || !t) {
         return t;
     }
     t->SelectionOwner(BaseTextViewStateCurrent(cx->app));
-    t->SelSrc(SrcMarkGroup(marks, href), !srcLineStart);
+    t->SelSrc(SrcMarkGroup(marks, href, script), !srcLineStart);
     srcLineStart = false;
     return t;
 }
 
-const SelSource* TextView::SrcMarkGroup(uint8_t marks, Str href) {
+const SelSource* TextView::SrcMarkGroup(uint8_t marks, Str href,
+                                        TextScript script) {
     // One record per mark group: an adjacent run with the same marks and the
     // same href reuses it, and the copier closes a group only when the record
     // changes — so a bold phrase split into word elements copies as
     // `**one two three**` rather than as three wrapped words, which is what
     // reconstruct_markdown gets from walking mark ranges instead of words.
     bool same = srcRunLast && srcRunLast->block == srcBlock &&
-                srcRunMarks == marks && len(srcRunHref) == len(href) &&
+                srcRunMarks == marks && srcRunScript == script &&
+                len(srcRunHref) == len(href) &&
                 (len(href) == 0 || srcRunHref.s == href.s);
     if (!same) {
         SelSource* s = ArenaNew<SelSource>(a);
         if (!s) {
             return nullptr;
         }
-        s->pre = SrcMarkPre(a, marks);
-        s->post = SrcMarkPost(a, marks, href);
+        s->pre = SrcMarkPre(a, marks, script);
+        s->post = SrcMarkPost(a, marks, href, script);
         s->block = srcBlock;
         srcRunLast = s;
         srcRunMarks = marks;
+        srcRunScript = script;
         srcRunHref = href;
     }
     return srcRunLast;
@@ -4215,7 +4250,8 @@ El* TextView::Word(Str w, float font, Rgba color, uint8_t marks, int weight,
 }
 
 static bool IsPlainRun(MdRun* r) {
-    if (!r || r->next || r->marks != 0 || len(r->imgSrc) > 0 || r->hasCustom) {
+    if (!r || r->next || r->marks != 0 || r->script != TextScript::None ||
+        len(r->imgSrc) > 0 || r->hasCustom) {
         return false;
     }
     for (int i = 0; i < len(r->text); i++) {
@@ -5025,6 +5061,7 @@ static bool CanShapeStyledLine(const MdNode* node) {
     bool needsSharedLayout = false;
     for (const MdRun* run = node->runFirst; run; run = run->next) {
         if (run->hasCustom || len(run->imgSrc) ||
+            run->script != TextScript::None ||
             (run->marks &
              ~(MdBold | MdItalic | MdDel | MdUnderline | MdLink)) ||
             StrFind(run->text, StrL("\n")) >= 0)
@@ -5121,7 +5158,8 @@ static TextFontRanges SliceInlineFonts(Arena* arena, TextFontRanges fonts,
 }
 
 static bool CanShareObjectProse(const MdRun* run) {
-    return !run->hasCustom && !len(run->imgSrc) && !(run->marks & MdCode);
+    return !run->hasCustom && !len(run->imgSrc) && !(run->marks & MdCode) &&
+           run->script == TextScript::None;
 }
 
 static InlineTextAdvances* ObjectProseAdvances(Arena* arena, const MdRun* run,
@@ -5219,6 +5257,10 @@ static void CollectRowWords(El* e, ArenaVec<El*>* words) {
     }
 }
 
+static float InlineScriptShift(const El* e) {
+    return e->lifecycle ? e->lifecycle->inlineScriptShiftEm : 0;
+}
+
 // Inline code is set smaller and in another face, and its box takes the
 // line's full height, so its glyphs would sit above the words beside it.
 // Rust shapes the line as one run on a shared baseline; here the code text
@@ -5228,12 +5270,15 @@ static void AlignInlineCodeRow(PaintCtx* ctx, El* row, void*) {
     CollectRowWords(row, &words);
     for (int i = 0; i < words.len; i++) {
         El* code = words[i];
-        if (!code->lifecycle || !code->lifecycle->inlineCodeBox) continue;
+        if (!code->lifecycle || !code->lifecycle->inlineCodeBox ||
+            InlineScriptShift(code) != 0)
+            continue;
         const El* word = nullptr;
         for (int j = 0; j < words.len && !word; j++) {
             const El* w = words[j];
             bool isCode = w->lifecycle && w->lifecycle->inlineCodeBox;
-            if (!isCode && std::abs(w->Bounds().y - code->Bounds().y) < 0.5f) {
+            if (!isCode && InlineScriptShift(w) == 0 &&
+                std::abs(w->Bounds().y - code->Bounds().y) < 0.5f) {
                 word = w;
             }
         }
@@ -5495,13 +5540,36 @@ static void PositionInlineFlowRows(PaintCtx* ctx, El* row) {
 struct InlineFlowRowStyle {
     bool shareProse = false;
     bool hasCode = false;
+    float scriptBodyFont = 0;
 };
+
+static void PositionInlineScripts(PaintCtx* ctx, El* row, float bodyFont) {
+    ArenaVec<El*> words;
+    CollectRowWords(row, &words);
+    TextLayout* body =
+        TextLayoutNew(ctx, StrL("M"), bodyFont, 0, false, kFontWeightNormal, 0,
+                      nullptr, TextAlign::Left);
+    float bodyBaseline = body ? TextLayoutBaseline(body) : bodyFont * 0.8f;
+    if (body) TextLayoutRelease(body);
+    for (El* word : words) {
+        float shift = InlineScriptShift(word);
+        if (shift == 0) continue;
+        float baseline = ElFirstBaseline(ctx, word);
+        if (baseline < 0) baseline = word->y + word->laidFont * 0.8f;
+        float target = word->y + bodyBaseline - word->laidFont * shift;
+        // Move the existing box after layout. The visual row keeps its
+        // body leading, while paint and editor geometry share the offset.
+        LayoutMoveEl(word, word->x, word->y + target - baseline);
+    }
+}
 
 static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
     auto* style = static_cast<InlineFlowRowStyle*>(data);
     PositionInlineFlowRows(ctx, row);
     if (style->shareProse) ShapeInlineObjectRows(ctx, row, nullptr);
     if (style->hasCode) AlignInlineCodeRow(ctx, row, nullptr);
+    if (style->scriptBodyFont > 0)
+        PositionInlineScripts(ctx, row, style->scriptBodyFont);
 }
 
 El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
@@ -5773,13 +5841,22 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         }
         bool code = (marks & MdCode) != 0;
         bool markOver = (marks & MdHighlight) && !fragmentText && !code;
+        TextScript script = wordRun ? wordRun->script : TextScript::None;
+        if (script != TextScript::None) {
+            if (!w->lifecycle) w->lifecycle = ArenaNew<ElLifecycle>(a);
+            w->lifecycle->inlineScriptShiftEm =
+                script == TextScript::Super ? 0.5f : -0.25f;
+            w->Font(w->style.fontSize * 0.75f)
+                ->MinH(FontLen(cx, font * kLineHeight));
+            rowStyle->scriptBodyFont = FontLen(cx, font);
+        }
         if (code) {
             if (!w->lifecycle) w->lifecycle = ArenaNew<ElLifecycle>(a);
             w->lifecycle->inlineCodeBox = true;
             rowStyle->hasCode = true;
         }
         if (wordRun) {
-            SrcMark(w, wordRun->marks, wordRun->href);
+            SrcMark(w, wordRun->marks, wordRun->href, script);
             SrcMap(w, wordRun->segments, wordRun->segmentCount, wordStart);
             RangeWashes(w, n, runOffset + wordStart,
                         runOffset + wordStart + wordLen, markOver, code);
@@ -5983,7 +6060,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                     advances = ObjectProseAdvances(a, r, i, flowSource,
                                                    advanceStart, weight);
                 }
-                if (marks == 0 && !pending && !row->first) {
+                if (marks == 0 && r->script == TextScript::None && !pending &&
+                    !row->first) {
                     const char* start = r->text.s + i;
                     const char* breakAt = (const char*)memchr(
                         start, '\n', (size_t)(len(r->text) - i));
@@ -6650,12 +6728,14 @@ static float CellContentWidth(TextView* tv, MdNode* cell, bool head) {
             }
             if (i > start) {
                 Str seg(text.s + start, i - start);
+                float scale = run->script == TextScript::None ? 1.f : 0.75f;
                 if (run->marks & MdCode) {
                     El* sample = ApplyWeight(
                         TextEl(tv->a, seg), (run->marks & MdBold) ? 3 : weight);
                     if (run->marks & MdItalic) sample->Italic();
                     ApplyInlineCodeStyle(tv->cx, sample, tv->textViewStyle,
                                          size);
+                    sample->Font(sample->style.fontSize * scale);
                     if (paint) {
                         line += MeasureEl(paint, sample, size).w;
                     } else {
@@ -6665,10 +6745,11 @@ static float CellContentWidth(TextView* tv, MdNode* cell, bool head) {
                             sample->style.borderL + sample->style.borderR;
                     }
                 } else {
-                    line +=
-                        paint
-                            ? MeasureText(paint, seg, size, 0, false, weight).w
-                            : (float)len(seg) * size * 0.5f;
+                    float measuredSize = size * scale;
+                    line += paint ? MeasureText(paint, seg, measuredSize, 0,
+                                                false, weight)
+                                        .w
+                                  : (float)len(seg) * measuredSize * 0.5f;
                 }
             }
             if (i >= n) {

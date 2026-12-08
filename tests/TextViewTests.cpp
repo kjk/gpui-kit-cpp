@@ -707,6 +707,190 @@ static void TestHtmlBlockAlign(Arena* a) {
     ExpectAlignedBlocks(a, doc, expected, (int)dimof(expected));
 }
 
+// html.rs and markdown.rs superscript, subscript, nesting and bold cases.
+static void TestScriptMarks(Arena* a, bool markdown) {
+    struct Case {
+        const char* text;
+        const char* marked;
+        TextScript script;
+        bool bold = false;
+    };
+    const Case cases[] = {
+        {"mc<sup>2</sup>", "2", TextScript::Super},
+        {"H<sub>2</sub>O", "2", TextScript::Sub},
+        {"x<sup><sub>2</sub></sup>", "2", TextScript::Sub},
+        {markdown ? "**mc<sup>2</sup>**" : "<strong>mc<sup>2</sup></strong>",
+         "2", TextScript::Super, true},
+    };
+    for (const Case& test : cases) {
+        MdNode* doc = markdown ? MdParse(a, Str(test.text))
+                               : HtmlParse(a, Str(test.text));
+        MdNode* paragraph = Child(doc, 0);
+        const MdRun* script = nullptr;
+        for (const MdRun* run = paragraph ? paragraph->runFirst : nullptr; run;
+             run = run->next) {
+            if (StrEq(run->text, test.marked))
+                script = run;
+            else
+                utassert(run->script == TextScript::None);
+        }
+        utassert(script && script->script == test.script);
+        utassert(script && ((script->marks & MdBold) != 0) == test.bold);
+    }
+
+    TextMark super;
+    TextMark sub;
+    super.Superscript().Bold();
+    sub.Subscript();
+    sub.Merge(super);
+    utassert(sub.script == TextScript::Sub && sub.bold);
+    TextMark plain;
+    plain.Merge(sub);
+    utassert(plain.script == TextScript::Sub);
+
+    // node.rs paragraph_to_markdown_emits_sup_and_sub_tags and _link.
+    MdNode* doc = HtmlParse(a, StrL("<p>mc<sup>2</sup>, H<sub>2</sub>O</p>"));
+    utassert(StrEq(StrTrim(MdToMarkdown(a, Child(doc, 0))),
+                   StrL("mc<sup>2</sup>, H<sub>2</sub>O")));
+    doc = HtmlParse(a,
+                    StrL("<p><a href='https://x.test/2'><sup>2</sup></a></p>"));
+    utassert(StrEq(StrTrim(MdToMarkdown(a, Child(doc, 0))),
+                   StrL("[<sup>2</sup>](https://x.test/2)")));
+}
+
+struct ScriptTextView {
+    Str source;
+    float font = 16;
+    float width = 300;
+    bool markdown = false;
+    Bounds bounds;
+
+    static El* Render(ScriptTextView* self, Ctx* cx) {
+        auto* view = self->markdown ? gpui::TextView::New(cx, self->source)
+                                    : gpui::TextView::NewHtml(cx, self->source);
+        return Div(cx->a)
+            ->W(self->width)
+            ->Child(view->Font(self->font)->IntoEl()->BoundsOut(&self->bounds));
+    }
+};
+
+static const TextHit* ScriptTestHit(const Window* win, Str text) {
+    for (const TextHit& hit : win->paint.texts) {
+        if (StrEq(StrTrim(hit.text), text)) return &hit;
+    }
+    return nullptr;
+}
+
+static float ScriptTestBaseline(PaintCtx* paint, const TextHit& hit) {
+    TextLayout* layout =
+        TextLayoutNew(paint, hit.text, hit.font, hit.maxW, hit.wrap, hit.weight,
+                      hit.lineH, nullptr, hit.align);
+    float baseline = layout ? TextLayoutBaseline(layout) : hit.font * 0.8f;
+    if (layout) TextLayoutRelease(layout);
+    return hit.bounds.y + baseline;
+}
+
+// inline_flow.rs relative baselines, adjacent scripts and wrapped scripts.
+static void TestScriptLayoutAndSelection() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ScriptTextView>(app);
+    ScriptTextView* view = entity.Get(app);
+    view->source = StrL("<p>x</p>");
+    Window* win = TestWindowOpen(app, entity, 400, 250);
+    for (float font : {16.f, 20.f, 24.f}) {
+        view->font = font;
+        view->source = StrL("<p>x</p>");
+        TestDraw(win);
+        float plainHeight = view->bounds.h;
+        view->source = StrL("<p>x<sup>a</sup><sub>b</sub></p>");
+        TestDraw(win);
+        const TextHit* body = ScriptTestHit(win, StrL("x"));
+        const TextHit* super = ScriptTestHit(win, StrL("a"));
+        const TextHit* sub = ScriptTestHit(win, StrL("b"));
+        utassert(body && super && sub);
+        if (body && super && sub) {
+            utassertnear(super->font, font * 0.75f);
+            utassertnear(sub->font, font * 0.75f);
+            float baseline = ScriptTestBaseline(&win->paint, *body);
+            utassertnear(baseline - ScriptTestBaseline(&win->paint, *super),
+                         super->font * 0.5f);
+            utassertnear(ScriptTestBaseline(&win->paint, *sub) - baseline,
+                         sub->font * 0.25f);
+            Point caret = TextHitCaretPoint(&win->paint, *super, 0, false);
+            utassert(TextHitOffsetAt(&win->paint, caret.x + 0.1f, caret.y,
+                                     true) == super->docOff);
+            // reconstruct_markdown_emits_sup_and_sub_tags, through copy.
+            char copied[64];
+            for (const TextHit* hit : {super, sub}) {
+                int n = CopyTextHitsIn(
+                    &win->paint, hit->docOff, hit->docOff + 1, -1, copied,
+                    (int)sizeof(copied), SelectionFormat::Source);
+                utassert(StrEq(Str(copied, n),
+                               hit == super ? "<sup>a</sup>" : "<sub>b</sub>"));
+            }
+        }
+        utassertnear(view->bounds.h, plainHeight);
+    }
+
+    view->font = 16;
+    view->width = 38;
+    view->source = StrL("<p>x</p>");
+    TestDraw(win);
+    float lineHeight = view->bounds.h;
+    const TextHit* plain = ScriptTestHit(win, StrL("x"));
+    float plainBaseline = plain ? ScriptTestBaseline(&win->paint, *plain) : 0;
+    view->source = StrL("<p>x<sup>aaa bbb</sup></p>");
+    TestDraw(win);
+    const TextHit* first = ScriptTestHit(win, StrL("aaa"));
+    const TextHit* second = ScriptTestHit(win, StrL("bbb"));
+    utassert(plain && first && second);
+    if (first && second) {
+        float a = ScriptTestBaseline(&win->paint, *first);
+        float b = ScriptTestBaseline(&win->paint, *second);
+        utassertnear(plainBaseline - a, 6);
+        utassertnear(b - a, lineHeight);
+    }
+    utassertnear(view->bounds.h, 2.f * lineHeight);
+
+    // The superscript travels with the word it belongs to at a wrap.
+    float leading = 0;
+    if (TextMeasureAdvance(&win->paint, StrL("aaaa bbbb "), 16,
+                           kFontWeightNormal, &leading)) {
+        view->width = ceilf(leading);
+        view->source = StrL("<p>aaaa bbbb x<sup>2</sup></p>");
+        TestDraw(win);
+        const TextHit* x = ScriptTestHit(win, StrL("x"));
+        const TextHit* digit = ScriptTestHit(win, StrL("2"));
+        utassert(x && digit);
+        if (x && digit) {
+            float baseline = ScriptTestBaseline(&win->paint, *x);
+            utassertnear(baseline, plainBaseline + lineHeight);
+            utassertnear(baseline - ScriptTestBaseline(&win->paint, *digit), 6);
+        }
+        utassertnear(view->bounds.h, 2.f * lineHeight);
+    }
+    TestAppFree(app);
+}
+
+// text_view.rs superscript_digit_paints_smaller_and_higher_than_its_body.
+static void TestMarkdownSuperscriptPaint() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ScriptTextView>(app);
+    ScriptTextView* view = entity.Get(app);
+    view->markdown = true;
+    view->source = StrL("mc<sup>2</sup>");
+    Window* win = TestWindowOpen(app, entity, 400, 250);
+    const TextHit* body = ScriptTestHit(win, StrL("mc"));
+    const TextHit* super = ScriptTestHit(win, StrL("2"));
+    utassert(body && super);
+    if (body && super) {
+        utassert(super->font < body->font);
+        utassert(ScriptTestBaseline(&win->paint, *super) <
+                 ScriptTestBaseline(&win->paint, *body));
+    }
+    TestAppFree(app);
+}
+
 // html.rs test_dt_and_dd_are_blocks.
 static void TestHtmlDefinitionListBlocks(Arena* a) {
     const AlignedBlockText expected[] = {
@@ -11128,6 +11312,33 @@ static EditorHostView* OpenEditorHost(App* app, MdNode* doc, float width,
     return view.Get(app);
 }
 
+static void EditorHostReportsScriptCaretGeometry() {
+    App* app = TestAppNew();
+    Arena* a = ArenaNew();
+    MdNode* doc = HostNode(a, MdKind::Doc);
+    MdNode* para = HostPara(a, "x", true, 1);
+    MdRun* script = HostRun(a, "2");
+    script->script = TextScript::Super;
+    para->runLast->next = script;
+    para->runLast = script;
+    HostAdd(doc, para);
+    Window* win = nullptr;
+    OpenEditorHost(app, doc, 200, &win);
+    const LeafGeometry* leaf = EditorHostLeaf(1);
+    utassert(leaf && leaf->mixed && leaf->pieceCount == 2);
+    if (leaf && leaf->pieceCount == 2) {
+        utassertnear(leaf->pieces[1].font, leaf->pieces[0].font * 0.75f);
+        Point scriptCaret = leaf->PositionForIndex(1);
+        utassert(scriptCaret.y < leaf->PositionForIndex(0).y);
+        scriptCaret.x += 0.1f;
+        scriptCaret.y += leaf->pieces[1].bounds.h * 0.5f;
+        utassert(leaf->CaretForPosition(scriptCaret).index == 1);
+    }
+    EditorHostEnd();
+    ArenaDelete(a);
+    TestAppFree(app);
+}
+
 static void KeyedLeavesReportGeometryAndUnkeyedLeavesDoNot() {
     App* app = TestAppNew();
     Arena* a = ArenaNew();
@@ -13569,6 +13780,7 @@ void TestTextView() {
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();
     KeyedLeavesReportGeometryAndUnkeyedLeavesDoNot();
+    EditorHostReportsScriptCaretGeometry();
     WrappedLeafMapsIndicesAndPositions();
     WrappedWholeLeafCaretsKeepTheirLine();
     WrappedMixedLeafCaretsKeepTheirLine();
@@ -13627,6 +13839,15 @@ void TestTextView() {
 #endif
     TestHtmlBlocks(a);
     TestHtmlBlockAlign(a);
+    TestScriptMarks(a, false);
+    TestScriptLayoutAndSelection();
+    if (TestMarkdownIsFull()) {
+        TestScriptMarks(a, true);
+        TestMarkdownSuperscriptPaint();
+    } else {
+        MdNode* literal = Child(MdParse(a, StrL("mc<sup>2</sup>")), 0);
+        utassert(TextIs(a, literal, "mc<sup>2</sup>"));
+    }
     TestHtmlDefinitionListBlocks(a);
     TestHtmlDefinitionDescriptionIndent(a);
     DefinitionDescriptionIndentUsesTheBodyFontOnTheLeft();

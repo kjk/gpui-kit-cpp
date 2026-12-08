@@ -63,6 +63,12 @@ struct LinkMark {
     Str title = {};
 };
 
+enum class TextScript : uint8_t {
+    None,
+    Super,
+    Sub
+};
+
 struct TextMark {
     bool bold = false;
     bool italic = false;
@@ -73,6 +79,7 @@ struct TextMark {
     LinkMark link = {};
     bool hasHighlight = false;
     bool hasLink = false;
+    TextScript script = TextScript::None;
 
     TextMark& Bold();
     TextMark& Italic();
@@ -81,6 +88,8 @@ struct TextMark {
     TextMark& Code();
     TextMark& Highlight(Rgba color);
     TextMark& Link(LinkMark value);
+    TextMark& Superscript();
+    TextMark& Subscript();
     void Merge(const TextMark& other);
 };
 
@@ -316,6 +325,7 @@ struct MdRun {
     bool hasCustom = false;
     MdRun* next = nullptr;
     uint8_t marks = 0;
+    TextScript script = TextScript::None;
     // html.rs mark color, meaningful when `marks` has MdHighlight.
     // `hasHighlight` is the Option: a default Rgba is opaque black, not
     // "no color".
@@ -1715,6 +1725,7 @@ struct TextView {
     // marks shares its record and the copier wraps the phrase once.
     const SelSource* srcRunLast = nullptr;
     uint8_t srcRunMarks = 0;
+    TextScript srcRunScript = TextScript::None;
     Str srcRunHref = {};
     // Open a block: `marker` goes in front of its first line, `post` closes
     // it, and `join` says it continues the previous block's line (a table
@@ -1726,8 +1737,10 @@ struct TextView {
     void SrcCell(MdNode* row, MdNode* c, int nCols, const uint8_t* colAlign);
     // Hand `t` the Markdown around it — wrap_with_mark's affixes — and
     // whether it continues the run before it. Answers `t`.
-    El* SrcMark(El* t, uint8_t marks, Str href = {});
-    const SelSource* SrcMarkGroup(uint8_t marks, Str href);
+    El* SrcMark(El* t, uint8_t marks, Str href = {},
+                TextScript script = TextScript::None);
+    const SelSource* SrcMarkGroup(uint8_t marks, Str href,
+                                  TextScript script = TextScript::None);
     // The next run starts a line of its own: a hard break, a new code line.
     void SrcBreak();
     // Hand an inline image element its `![alt](url)` — node.rs

@@ -2690,6 +2690,7 @@ struct ElLifecycle {
     // How far an inline code box's text moves down so its baseline meets the
     // words beside it. Set in prePaint.
     float inlineCodeDrop = 0;
+    float inlineScriptShiftEm = 0;
     // on_pinch: rare, so here rather than in El
     Listener onPinch;
     // El::OnGesture, the same way
