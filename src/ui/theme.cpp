@@ -710,53 +710,49 @@ static Str ThemeFontNameWithFallbacks(Str name) {
     return name;
 }
 
-static bool ThemeFontNameLoads(Str name, const Str* installed, int n) {
-    if (!name) {
-        return false;
-    }
-    // Core Text's virtual system face is always loadable and is not always
-    // in CTFontManagerCopyAvailableFontFamilyNames.
-    if (StrEq(name, ".AppleSystemUIFont")) {
-        return true;
-    }
-    for (int i = 0; i < n; i++) {
-        if (StrEq(installed[i], name)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // resolve_font + get_font_for_id: the lookup key of the first family that
 // loads. That is still `.SystemUIFont` when its mapped face is installed,
 // which is why Windows and macOS keep the virtual name.
-static Str ThemeResolvedSystemUIFont(const Str* installed, int n) {
+static Str ThemeResolvedSystemUIFont(PaintApp* paint) {
     Str requested = StrL(".SystemUIFont");
-    if (ThemeFontNameLoads(ThemeFontNameWithFallbacks(requested), installed,
-                           n)) {
+    if (PaintFontFamilyInstalled(paint,
+                                 ThemeFontNameWithFallbacks(requested))) {
         return requested;
     }
-    // text_system.rs fallback_font_stack. Virtual `.Zed*` keys map through
-    // font_name_with_fallbacks; get_font_for_id then returns the key, so
-    // substitute only names a fallback that is itself in `installed`.
+    // text_system.rs fallback_font_stack. Name the loaded face directly
+    // where the C++ paint backend would not recognize a Zed virtual key.
     static const char* kFallbacks[] = {
         ".ZedMono",     ".ZedSans",  "Helvetica", "Segoe UI",    "Ubuntu",
         "Adwaita Sans", "Cantarell", "Noto Sans", "DejaVu Sans", "Arial",
     };
-    for (int i = 0; i < dimofi(kFallbacks); i++) {
-        Str key = Str(kFallbacks[i]);
-        if (ThemeFontNameLoads(ThemeFontNameWithFallbacks(key), installed, n)) {
-            return key;
-        }
+    for (const char* key : kFallbacks) {
+        Str name = ThemeFontNameWithFallbacks(Str(key));
+        if (PaintFontFamilyInstalled(paint, name)) return name;
     }
     return {};
 }
 
+static Str ThemeResolvedMonoFont(PaintApp* paint) {
+    static Str resolved = [paint] {
+        Str name(PlatMonoFontName());
+        if (PaintFontFamilyInstalled(paint, name)) return name;
+        for (auto names = PlatMonoFontAlternates(); *names; names++) {
+            Str alternate(*names);
+            if (PaintFontFamilyInstalled(paint, alternate)) return alternate;
+        }
+        return StrL(".SystemUIFont");
+    }();
+    return resolved;
+}
+
+Str ThemeSubstituteSystemFont(Str requested, Str resolved) {
+    return len(resolved) > 0 && !StrEq(resolved, requested) ? resolved : Str{};
+}
+
 Str ThemeSubstituteSystemFont(Str requested, Str resolved, const Str* installed,
                               int n) {
-    if (!resolved.s || StrEq(resolved, requested)) {
-        return {};
-    }
+    resolved = ThemeSubstituteSystemFont(requested, resolved);
+    if (!resolved.s) return {};
     for (int i = 0; i < n; i++) {
         if (StrEq(installed[i], resolved)) {
             return resolved;
@@ -765,23 +761,29 @@ Str ThemeSubstituteSystemFont(Str requested, Str resolved, const Str* installed,
     return {};
 }
 
-// system_font.rs resolve_default_font. The native backend may need to
-// enumerate fonts, so check the active family's name before asking it.
 static void ThemeResolveDefaultFont(App* app) {
     auto* state = AppGlobalGet<AppThemeState>(app);
     if (!state) return;
     state->fontProbePending = false;
     Theme& theme = state->active[(int)state->mode];
-    if (!StrEq(theme.fontFamily, ".SystemUIFont")) return;
-
-    int n = 0;
-    const Str* installed = PaintInstalledFontNames(app->paint, &n);
-    if (n == 0) return;
-    Str resolved = ThemeResolvedSystemUIFont(installed, n);
-    Str family =
-        ThemeSubstituteSystemFont(theme.fontFamily, resolved, installed, n);
-    if (!family.s) return;
-    theme.fontFamily = family;
+    if (!app->paint) return;
+    bool changed = false;
+    if (StrEq(theme.fontFamily, ".SystemUIFont")) {
+        Str resolved = ThemeResolvedSystemUIFont(app->paint);
+        if (Str family =
+                ThemeSubstituteSystemFont(theme.fontFamily, resolved)) {
+            theme.fontFamily = family;
+            changed = true;
+        }
+    }
+    if (StrEq(theme.monoFontFamily, PlatMonoFontName())) {
+        Str family = ThemeResolvedMonoFont(app->paint);
+        if (!StrEq(family, theme.monoFontFamily)) {
+            theme.monoFontFamily = family;
+            changed = true;
+        }
+    }
+    if (!changed) return;
     ThemeSyncRuntime(app, state);
     ThemeSyncBase(app);
     AppRefreshWindows(app);
@@ -794,9 +796,11 @@ static void ThemeDidChange(App* app, AppThemeState* state,
         ThemeSyncBase(app);
         // A caller can supply its own family just after component::Init.
         // AppFree drains this foreground queue while the app is still live.
+        const Theme& theme = state->active[(int)state->mode];
+        bool defaultFont = StrEq(theme.fontFamily, ".SystemUIFont") ||
+                           StrEq(theme.monoFontFamily, PlatMonoFontName());
         if (mayChangeFont && app->ownsExecutor && !state->fontProbePending &&
-            StrEq(state->active[(int)state->mode].fontFamily,
-                  ".SystemUIFont")) {
+            defaultFont) {
             state->fontProbePending = true;
             ExecPost(MkFunc0(&ThemeResolveDefaultFont, app));
         }

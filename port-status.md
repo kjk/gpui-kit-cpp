@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bf6172111df81a66d7570b39b7ab68ca57b813ad` (2026-12-05,
-input: Support Ctrl-F, Ctrl-B, Ctrl-H and Ctrl-K on macOS (#4355)).
-macOS text input supports Control-B, Control-F, Control-H and Control-K through its existing character-movement, backspace and line-delete actions.
+Processed through `89ab5f4b0d9a3c8a4b57feca0d496d0f5b2b65dd` (2026-12-05,
+theme: Answer the default-font probes by resolving, not enumerating (#4354)).
+Theme startup probes individual desktop font families through DirectWrite, Core Text and Pango. It preserves configured names and tries the upstream ordered monospace alternatives.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

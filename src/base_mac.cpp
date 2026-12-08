@@ -116,6 +116,7 @@ const PlatFacts kPlatFacts = {
     .scrollBounce = true,
     .overscrollPhaselessStops = true,
     .monoFontName = "Menlo",
+    .monoFontAlternates = {"Monaco", "Courier New"},
     .shellDataDir = "/Library/Application Support",
     .shellPlatformName = "macos",
     .exePath = ExePath,

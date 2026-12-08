@@ -88,6 +88,25 @@ Str PaintSystemUIFontMappedFamily() {
     return StrL(".AppleSystemUIFont");
 }
 
+bool PaintFontFamilyInstalled(PaintApp* pa, Str name) {
+    if (!pa || len(name) == 0) return false;
+    if (StrEq(name, PaintSystemUIFontMappedFamily())) return true;
+    NSString* family = [[NSString alloc] initWithBytes:name.s
+                                                length:(NSUInteger)len(name)
+                                              encoding:NSUTF8StringEncoding];
+    if (!family) return false;
+    NSString* attribute = (__bridge NSString*)kCTFontFamilyNameAttribute;
+    CTFontDescriptorRef query = CTFontDescriptorCreateWithAttributes(
+        (__bridge CFDictionaryRef) @{attribute : family});
+    if (!query) return false;
+    CTFontDescriptorRef match = CTFontDescriptorCreateMatchingFontDescriptor(
+        query, (__bridge CFSetRef)[NSSet setWithObject:attribute]);
+    CFRelease(query);
+    if (!match) return false;
+    CFRelease(match);
+    return true;
+}
+
 void PaintTargetDestroy(PaintTarget* rt) {
     if (rt && rt->overlay) CGContextRelease(rt->overlay);
     delete rt;

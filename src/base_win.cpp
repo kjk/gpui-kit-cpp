@@ -390,6 +390,7 @@ const PlatFacts kPlatFacts = {
     .pathsCaseFold = true,
     .isWindows = true,
     .monoFontName = "Consolas",
+    .monoFontAlternates = {"Cascadia Mono", "Courier New"},
     .shellDataDir = "\\AppData\\Roaming",
     .shellPlatformName = "windows",
     .exePath = ExePath,

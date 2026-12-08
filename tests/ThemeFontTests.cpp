@@ -3,26 +3,51 @@
 #include "Test.h"
 
 static void KeepsTheSystemFontWhenItResolvesToItself() {
-    Str installed[] = {StrL("Noto Sans"), StrL(".SystemUIFont")};
-    Str got = ThemeSubstituteSystemFont(StrL(".SystemUIFont"),
-                                        StrL(".SystemUIFont"), installed, 2);
+    Str got =
+        ThemeSubstituteSystemFont(StrL(".SystemUIFont"), StrL(".SystemUIFont"));
     utassert(!got.s);
 }
 
 static void NamesTheInstalledFamilyTheSystemFontFellBackTo() {
-    Str installed[] = {StrL("Noto Sans"), StrL("DejaVu Sans")};
-    Str got = ThemeSubstituteSystemFont(StrL(".SystemUIFont"),
-                                        StrL("Noto Sans"), installed, 2);
+    Str got =
+        ThemeSubstituteSystemFont(StrL(".SystemUIFont"), StrL("Noto Sans"));
     utassert(StrEq(got, StrL("Noto Sans")));
 }
 
-static void KeepsTheSystemFontWhenTheResolvedFamilyIsNotInstalled() {
-    Str got = ThemeSubstituteSystemFont(StrL(".SystemUIFont"),
-                                        StrL("Noto Sans"), nullptr, 0);
-    utassert(!got.s);
-    got = ThemeSubstituteSystemFont(StrL(".SystemUIFont"), {}, nullptr, 0);
+static void KeepsTheSystemFontWhenNothingResolves() {
+    Str got = ThemeSubstituteSystemFont(StrL(".SystemUIFont"), {});
     utassert(!got.s);
 }
+
+// theme/mono_font.rs nothing_is_installed_on_a_stub_text_system.
+static void NoFontCanResolveWithoutATextSystem() {
+    for (Str name : {StrL("Menlo"), StrL("Monaco"),
+                     StrL("gpui-kit-font-that-is-not-installed")}) {
+        utassert(!PaintFontFamilyInstalled(nullptr, name));
+    }
+}
+
+#if GPUI_OS_WINDOWS || GPUI_OS_LINUX || GPUI_OS_MAC
+// theme/mono_font.rs real_families_answer_through_their_resolutions.
+static void FontFamilyResolutionMatchesTheDesktopList() {
+    PaintApp* paint = PaintAppNew();
+    utassert(paint != nullptr);
+    if (!paint) return;
+    int count = 0;
+    const Str* names = PaintInstalledFontNames(paint, &count);
+    auto compare = [&](Str asked) {
+        bool listed = false;
+        for (int i = 0; i < count; i++) listed |= StrEqI(names[i], asked);
+        utassert(PaintFontFamilyInstalled(paint, asked) == listed);
+    };
+    compare(Str(PlatMonoFontName()));
+    for (auto alternate = PlatMonoFontAlternates(); *alternate; alternate++) {
+        compare(Str(*alternate));
+    }
+    utassert(!PaintFontFamilyInstalled(paint, StrL("not-a-real-family")));
+    PaintAppFree(paint);
+}
+#endif
 
 // TextStyle::font_family. A name interns once into the id the weight word
 // carries; the id cascades through the text style like the weight; and the
@@ -93,10 +118,13 @@ static void AnAppFontNamedAfterInitIsNotProbed() {
     App* app = TestAppNew();
     component::Init(app);
     utassert(StrEq(ThemeNow(app).fontFamily, StrL(".SystemUIFont")));
-    ThemeUpdate(app,
-                [](Theme* theme) { theme->fontFamily = StrL("Noto Sans"); });
+    ThemeUpdate(app, [](Theme* theme) {
+        theme->fontFamily = StrL("Noto Sans");
+        theme->monoFontFamily = StrL("My Embedded Mono");
+    });
     TestRunUntilParked(app);
     utassert(StrEq(ThemeNow(app).fontFamily, StrL("Noto Sans")));
+    utassert(StrEq(ThemeNow(app).monoFontFamily, StrL("My Embedded Mono")));
     TestAppFree(app);
 }
 
@@ -105,6 +133,10 @@ void TestThemeFont() {
     AFontFamilyIsInternedCascadesAndShapes();
     KeepsTheSystemFontWhenItResolvesToItself();
     NamesTheInstalledFamilyTheSystemFontFellBackTo();
-    KeepsTheSystemFontWhenTheResolvedFamilyIsNotInstalled();
+    KeepsTheSystemFontWhenNothingResolves();
+    NoFontCanResolveWithoutATextSystem();
+#if GPUI_OS_WINDOWS || GPUI_OS_LINUX || GPUI_OS_MAC
+    FontFamilyResolutionMatchesTheDesktopList();
+#endif
     AnAppFontNamedAfterInitIsNotProbed();
 }

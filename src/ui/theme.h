@@ -552,6 +552,7 @@ bool ThemeTokensEq(const ThemeTokens& a, const ThemeTokens& b);
 // system_font.rs substitute: the family to name instead of `requested` when
 // GPUI resolved it to a different installed family. Empty `resolved` is
 // None; empty return means keep `requested`.
+Str ThemeSubstituteSystemFont(Str requested, Str resolved);
 Str ThemeSubstituteSystemFont(Str requested, Str resolved, const Str* installed,
                               int n);
 ThemeMode ThemeGet(const App* app);

@@ -94,6 +94,26 @@ Str PaintSystemUIFontMappedFamily() {
     return StrL("IBM Plex Sans");
 }
 
+bool PaintFontFamilyInstalled(PaintApp* pa, Str name) {
+    if (!pa || len(name) == 0) return false;
+    PangoFontMap* map = pango_context_get_font_map(pa->pango);
+    if (!map) return false;
+
+    PangoFontDescription* request = pango_font_description_new();
+    pango_font_description_set_family(request, StrDup(GetTempArena(), name).s);
+    pango_font_description_set_size(request, 12 * PANGO_SCALE);
+    PangoFont* font = pango_font_map_load_font(map, pa->pango, request);
+    pango_font_description_free(request);
+    if (!font) return false;
+
+    PangoFontDescription* resolved = pango_font_describe(font);
+    bool found = resolved &&
+                 StrEqI(Str(pango_font_description_get_family(resolved)), name);
+    if (resolved) pango_font_description_free(resolved);
+    g_object_unref(font);
+    return found;
+}
+
 void PaintTargetDestroy(PaintTarget* rt) {
 #if defined(GPUI_HAVE_X11_NATIVE_OVERLAY)
     if (rt->overlay) cairo_destroy(rt->overlay);

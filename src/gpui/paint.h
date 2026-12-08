@@ -108,6 +108,20 @@ void PaintAppFree(PaintApp* pa);
 // until exit. Empty while the text system has no fonts (the browser before
 // add_fonts). `pa` may be null: listing does not need a bound target.
 const Str* PaintInstalledFontNames(PaintApp* pa, int* n);
+// Probe one family without building the desktop font list.
+#if GPUI_OS_WINDOWS || GPUI_OS_LINUX || GPUI_OS_MAC
+bool PaintFontFamilyInstalled(PaintApp* pa, Str name);
+#else
+inline bool PaintFontFamilyInstalled(PaintApp* pa, Str name) {
+    if (!pa || len(name) == 0) return false;
+    int count = 0;
+    const Str* names = PaintInstalledFontNames(pa, &count);
+    for (int i = 0; i < count; i++) {
+        if (StrEqI(names[i], name)) return true;
+    }
+    return false;
+}
+#endif
 // The family `.SystemUIFont` maps to on this platform, before fallbacks:
 // Segoe UI (or the icon-title face) on Windows, `.AppleSystemUIFont` on
 // macOS, IBM Plex Sans on Linux. Empty while no font is installed.

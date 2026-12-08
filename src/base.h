@@ -272,6 +272,8 @@ struct PlatFacts {
     // Platforms without a native scrollbar preference use their default.
     bool autoHideScrollbars = true;
     const char* monoFontName = "DejaVu Sans Mono";
+    const char* monoFontAlternates[4] = {"Noto Sans Mono", "Liberation Mono",
+                                         "Ubuntu Mono", nullptr};
     // Appended to the home directory for the shell's data directory.
     const char* shellDataDir = "/.local/share";
     // The shell's platform name. iOS and Android answer "linux" too.
@@ -312,6 +314,7 @@ bool PlatCleanOnEscape();
 bool PlatScrollBounceTouch();
 bool PlatOverscrollPhaselessStops();
 const char* PlatMonoFontName();
+const char* const* PlatMonoFontAlternates();
 const char* PlatShellDataDir();
 const char* PlatShellPlatformName();
 bool PlatBlockSelectUsesControl();

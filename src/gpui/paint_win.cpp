@@ -1549,9 +1549,25 @@ static IDWriteTextFormat* FontFor(PaintApp* pa, float fontSize,
     return pa->font16;
 }
 
+static bool WinFontFamilyInstalled(PaintApp* pa, const WCHAR* name) {
+    if (!pa || !pa->dwrite || !name) return false;
+    IDWriteFontCollection* fonts = nullptr;
+    UINT32 index = 0;
+    BOOL exists = FALSE;
+    HRESULT hr = pa->dwrite->GetSystemFontCollection(&fonts);
+    if (SUCCEEDED(hr) && fonts) {
+        hr = fonts->FindFamilyName(name, &index, &exists);
+    }
+    Rel(&fonts);
+    return SUCCEEDED(hr) && exists;
+}
+
+bool PaintFontFamilyInstalled(PaintApp* pa, Str name) {
+    return len(name) > 0 && WinFontFamilyInstalled(pa, ToCWstrTemp(name));
+}
+
 // The run's font_family as DirectWrite wants it, or null to keep the
-// format's own face: unset, or not a family the system collection has. Zed's
-// DirectWrite text system falls back the same way when a family is missing.
+// format's own face: unset, or not a family the system collection has.
 static const WCHAR* InstalledFamily(PaintApp* pa, uint16_t weight) {
     uint8_t id = FontFamilyOf(weight);
     Str name = FontFamilyName(id);
@@ -1563,14 +1579,7 @@ static const WCHAR* InstalledFamily(PaintApp* pa, uint16_t weight) {
         return nullptr;
     }
     if (pa->familyInstalled[id] == 0) {
-        IDWriteFontCollection* fonts = nullptr;
-        UINT32 index = 0;
-        BOOL exists = FALSE;
-        if (SUCCEEDED(pa->dwrite->GetSystemFontCollection(&fonts)) && fonts) {
-            fonts->FindFamilyName(wname, &index, &exists);
-        }
-        Rel(&fonts);
-        pa->familyInstalled[id] = exists ? 1 : -1;
+        pa->familyInstalled[id] = WinFontFamilyInstalled(pa, wname) ? 1 : -1;
     }
     return pa->familyInstalled[id] > 0 ? wname : nullptr;
 }

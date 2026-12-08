@@ -2322,6 +2322,9 @@ bool PlatOverscrollPhaselessStops() {
 const char* PlatMonoFontName() {
     return kPlatFacts.monoFontName;
 }
+const char* const* PlatMonoFontAlternates() {
+    return kPlatFacts.monoFontAlternates;
+}
 const char* PlatShellDataDir() {
     return kPlatFacts.shellDataDir;
 }

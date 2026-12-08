@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bf6172111df81a66d7570b39b7ab68ca57b813ad",
+  sha: "89ab5f4b0d9a3c8a4b57feca0d496d0f5b2b65dd",
   date: "2026-12-05",
-  subject: "input: Support Ctrl-F, Ctrl-B, Ctrl-H and Ctrl-K on macOS (#4355)",
+  subject: "theme: Answer the default-font probes by resolving, not enumerating (#4354)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
