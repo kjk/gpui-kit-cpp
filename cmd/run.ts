@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d9e1d259e01a794bf57d41a71dcd2b74a2417823",
-  date: "2026-12-01",
-  subject: "component: Draw the focus ring on buttons and toggles only for keyboard focus (#4294)",
+  sha: "4dfa9edb2e1f4e7486c72e0d2a95f3ba54ed9845",
+  date: "2026-12-02",
+  subject: "input: Read and restore every selection with its direction (#4302)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

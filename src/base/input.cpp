@@ -8073,6 +8073,25 @@ static int* CursorOrderByStart(Arena* a, const CursorSelection* all, int n) {
     return order;
 }
 
+Vec<InputSelection> InputSelections(const InputState* s) {
+    Vec<InputSelection> selections;
+    if (!s) return selections;
+    VecAppend(selections,
+              InputSelection{s->selectedRange, InputIsSelectionReversed(s)});
+    int count = len(s->extraCursors);
+    if (count > 0) {
+        const int* order =
+            CursorOrderByStart(GetTempArena(), s->extraCursors.els, count);
+        for (int i = 0; i < count; i++) {
+            const CursorSelection& cursor = s->extraCursors[order[i]];
+            VecAppend(selections,
+                      InputSelection{cursor.range,
+                                     cursor.reversed && !cursor.IsEmpty()});
+        }
+    }
+    return selections;
+}
+
 // replace_all: `sels[0]` becomes the active cursor.
 static void SetAllCursors(InputState* s, const CursorSelection* sels, int n) {
     if (n <= 0) {
@@ -8183,6 +8202,36 @@ void InputAddCursorAt(InputState* s, App* app, Window* win, int offset) {
     Notify(app, win);
 }
 
+// Expand UTF-8 boundaries, then place each endpoint without splitting CRLF.
+static Selection ClipAdditionalSelection(const InputState* s, int a, int b) {
+    InputNormalizeTokenRange(s, &a, &b);
+    Bias endBias = a == b ? Bias::Left : Bias::Right;
+    int start = InputCursorBoundary(s, a, Bias::Left);
+    int end = RopeClipOffset(InputValue(s), b, endBias);
+    return {start, InputCursorBoundary(s, end, Bias::Left)};
+}
+
+void InputSetSelections(InputState* s, App* app, Window* win,
+                        const InputSelection* selections, int count) {
+    if (!s || !selections || count <= 0) return;
+    const InputSelection& active = selections[0];
+    InputSetSelectedRangeWithDirection(s, app, win, active.range.start,
+                                       active.range.end, active.reversed);
+    if (!InputIsMultiLine(s)) return;
+
+    for (int i = 1; i < count; i++) {
+        const InputSelection& selection = selections[i];
+        int start = selection.range.start;
+        int end = std::max(start, selection.range.end);
+        CursorSelection cursor;
+        cursor.range = ClipAdditionalSelection(s, start, end);
+        cursor.reversed = selection.reversed && !cursor.IsEmpty();
+        cursor.preferredColumn = InputOffsetToPoint(s, cursor.Cursor()).column;
+        VecAppend(s->extraCursors, cursor);
+    }
+    InputMergeOverlappingCursors(s);
+}
+
 void InputAddSelection(InputState* s, App* app, Window* win, int a, int b) {
     if (!s) {
         return;
@@ -8192,16 +8241,13 @@ void InputAddSelection(InputState* s, App* app, Window* win, int a, int b) {
         InputSetSelectedRange(s, app, win, a, b);
         return;
     }
-    InputNormalizeTokenRange(s, &a, &b);
-    Bias endBias = a == b ? Bias::Left : Bias::Right;
-    int start = InputCursorBoundary(s, a, Bias::Left);
-    int clippedEnd = RopeClipOffset(InputValue(s), b, endBias);
-    int end = InputCursorBoundary(s, clippedEnd, Bias::Left);
+    Selection range = ClipAdditionalSelection(s, a, b);
     Arena* arena = GetTempArena();
     int n = 0;
     CursorSelection* all = AllCursors(arena, s, &n);
     for (int i = 0; i < n; i++) {
-        if (all[i].range.start <= start && end <= all[i].range.end) {
+        if (all[i].range.start <= range.start && range.end <= all[i]
+                                                                  .range.end) {
             return;
         }
     }
@@ -8212,11 +8258,11 @@ void InputAddSelection(InputState* s, App* app, Window* win, int a, int b) {
     InputDismissHover(s);
     InputClearInlineCompletion(s);
     CursorSelection added;
-    added.range = Selection{start, end};
-    added.preferredColumn = RopeOffsetToPoint(InputValue(s), end).column;
+    added.range = range;
+    added.preferredColumn = RopeOffsetToPoint(InputValue(s), range.end).column;
     VecAppend(s->extraCursors, added);
     InputMergeOverlappingCursors(s);
-    InputScrollToOffset(s, end, InputMoveDir::None);
+    InputScrollToOffset(s, range.end, InputMoveDir::None);
     Notify(app, win);
 }
 

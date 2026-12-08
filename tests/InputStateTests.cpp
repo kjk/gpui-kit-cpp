@@ -12616,6 +12616,114 @@ static void MultiCursorMultilineInsertAndDelete() {
     InputViewFree(&view);
 }
 
+template <int Count>
+static void ExpectInputSelections(const InputView& v,
+                                  const InputSelection (&expected)[Count]) {
+    Vec<InputSelection> actual = InputSelections(v.input);
+    utassert(len(actual) == Count);
+    for (int i = 0; i < len(actual) && i < Count; i++) {
+        utassert(actual[i].range.start == expected[i].range.start &&
+                 actual[i].range.end == expected[i].range.end &&
+                 actual[i].reversed == expected[i].reversed);
+    }
+}
+
+// state.rs test_selections_round_trip_with_directions.
+static void SelectionsRoundTripWithDirections() {
+    InputView view = InputViewBuildEditor([](InputState* state, App*) {
+        InputDefaultValue(state, StrL("one two three four five"));
+    });
+    InputState* state = view.input;
+    InputFocus(state, view.app, view.win);
+    ExpectInputSelections(view, {{{0, 0}, false}});
+
+    const InputSelection input[] = {
+        {{8, 13}, true},
+        {{19, 23}, true},
+        {{5, 5}, true},
+        {{0, 3}, false},
+    };
+    const InputSelection expected[] = {
+        {{8, 13}, true},
+        {{0, 3}, false},
+        {{5, 5}, false},
+        {{19, 23}, true},
+    };
+    InputSetSelections(state, view.app, view.win, input, dimofi(input));
+    ExpectInputSelections(view, expected);
+    utassert(InputIsSelectionReversed(state) && InputCursor(state) == 8);
+
+    Vec<InputSelection> saved = InputSelections(state);
+    InputSetSelections(state, view.app, view.win, saved);
+    ExpectInputSelections(view, expected);
+
+    TestSimulateKeystrokes(view.win, "x");
+    utassert(ViewValueIs(view, "x txwo x four x"));
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "one two three four five"));
+    ExpectInputSelections(view, expected);
+
+    ViewAct(view, InputAction::SelectRight);
+    ExpectInputSelections(
+        view,
+        {{{9, 13}, true}, {{0, 4}, false}, {{5, 6}, false}, {{20, 23}, true}});
+    InputViewFree(&view);
+}
+
+// state.rs test_set_selections_clips_and_merges.
+static void SetSelectionsClipsAndMerges() {
+    InputView view = InputViewBuildTextarea([](InputState* state, App*) {
+        InputDefaultValue(state, StrL("abcdef\r\nxyz"));
+    });
+    InputState* state = view.input;
+    InputFocus(state, view.app, view.win);
+    auto restore = [&]<int N>(const InputSelection(&selections)[N]) {
+        InputSetSelections(state, view.app, view.win, selections, N);
+    };
+    restore({{{2, 5}, true}, {{0, 3}, false}, {{4, 6}, false}});
+    ExpectInputSelections(view, {{{0, 6}, true}});
+
+    restore({{{0, 1}, false}, {{3, 3}, true}, {{3, 5}, false}});
+    ExpectInputSelections(view, {{{0, 1}, false}, {{3, 5}, false}});
+
+    restore({{{9, 9}, false}, {{7, 7}, false}, {{20, 30}, true}});
+    const InputSelection clipped[] = {
+        {{9, 9}, false},
+        {{6, 6}, false},
+        {{11, 11}, false},
+    };
+    ExpectInputSelections(view, clipped);
+    InputSetSelections(state, view.app, view.win, nullptr, 0);
+    ExpectInputSelections(view, clipped);
+
+    InputSetSelectedRange(state, view.app, view.win, 1, 2);
+    ExpectInputSelections(view, {{{1, 2}, false}});
+    ViewAct(view, InputAction::SelectLeft);
+    ViewAct(view, InputAction::SelectLeft);
+    ViewAct(view, InputAction::SelectRight);
+    ExpectInputSelections(view, {{{1, 1}, false}});
+
+    // Nonempty ranges expand to whole UTF-8 characters while carets clamp.
+    InputSetValue(state, StrL("\xc3\xa9 b\xf0\x9f\x99\x82 c"));
+    restore({{{10, 10}, false}, {{5, 7}, true}, {{-4, -4}, true}});
+    ExpectInputSelections(view,
+                          {{{10, 10}, false}, {{0, 0}, false}, {{4, 8}, true}});
+    InputViewFree(&view);
+}
+
+// state.rs test_set_selections_keeps_first_on_single_line.
+static void SetSelectionsKeepsFirstOnSingleLine() {
+    InputView view = InputViewBuild([](InputState* state, App*) {
+        InputDefaultValue(state, StrL("one two"));
+    });
+    InputFocus(view.input, view.app, view.win);
+    const InputSelection selections[] = {{{4, 7}, true}, {{0, 3}, false}};
+    InputSetSelections(view.input, view.app, view.win, selections,
+                       dimofi(selections));
+    ExpectInputSelections(view, {{{4, 7}, true}});
+    InputViewFree(&view);
+}
+
 // state.rs test_add_selection.
 static void AddSelection() {
     InputView view = InputViewNew();
@@ -13129,6 +13237,9 @@ static void RunWindowTestsD() {
     MultiCursorMultilineInsertAndDelete();
     AddCursorBelowPreservesColumn();
     AddCursorAtRejectsDuplicates();
+    SelectionsRoundTripWithDirections();
+    SetSelectionsClipsAndMerges();
+    SetSelectionsKeepsFirstOnSingleLine();
     AddSelection();
     AddSelectionPreservesCrlfBoundaries();
     AddSelectionMergesOverlapsBeforeCopyAndCut();

@@ -6505,6 +6505,24 @@ void InputSelectLine(InputState* s, App* app, Window* win, int offset);
 // and edit fans out over all of them, and anything that places the caret
 // outright — a click, set_selected_range, select_all — drops the extras.
 
+struct InputSelection {
+    Selection range = {};
+    bool reversed = false;
+};
+
+// UTF-8 byte ranges with their direction, active selection first and the
+// rest in text order. A caret is never reversed.
+Vec<InputSelection> InputSelections(const InputState* s);
+// Restore the full set in the same format. Overlaps merge and the active
+// selection keeps its direction. Single-line inputs use the first entry.
+// An empty list leaves the current selections untouched.
+void InputSetSelections(InputState* s, App* app, Window* win,
+                        const InputSelection* selections, int count);
+inline void InputSetSelections(InputState* s, App* app, Window* win,
+                               const Vec<InputSelection>& selections) {
+    InputSetSelections(s, app, win, selections.els, len(selections));
+}
+
 // selections.len().
 int InputCursorCount(const InputState* s);
 // remove_all_but_active.
