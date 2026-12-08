@@ -23,12 +23,17 @@ constexpr int kTooltipShowDelayMs = 500;
 struct TooltipDefaults {
     int showDelayMs = kTooltipShowDelayMs;
     int gracePeriodMs = kTooltipGracePeriodMs;
+    bool moveTransition = true;
 
     static TooltipDefaults New() { return {}; }
     TooltipDefaults& WithShowDelay(int ms);
     TooltipDefaults& WithGracePeriod(int ms);
+    // Keep an entering tooltip's animation. This controls only switches
+    // between adjacent visible tooltips.
+    TooltipDefaults& WithMoveTransition(bool enabled);
     int ShowDelay() const { return showDelayMs; }
     int GracePeriod() const { return gracePeriodMs; }
+    bool MoveTransition() const { return moveTransition; }
     void Install(App* app) const;
     static TooltipDefaults Global(const App* app);
 };

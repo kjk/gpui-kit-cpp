@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `60f32158ca3bfa5df0677a2ad7ba48f4e8d14591` (2026-12-04,
-editor: Add InlayHintProvider for read-only inlay hints (#4320)).
-Editors render non-editable inlay hints at byte offsets with a debounced provider. Hints participate in wrapping and caret hit testing and follow edits. C++ uses the existing synchronous provider callback interface.
+Processed through `d99c5b28e3c6b29db2df6e8972293f0bf1f6e3fe` (2026-12-04,
+tooltip: Add an option to turn off the move transition (#4330)).
+Tooltip defaults can disable move transitions. A changed tooltip position and size apply immediately while its entrance animation remains available.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

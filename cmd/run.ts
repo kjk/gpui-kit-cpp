@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "60f32158ca3bfa5df0677a2ad7ba48f4e8d14591",
+  sha: "d99c5b28e3c6b29db2df6e8972293f0bf1f6e3fe",
   date: "2026-12-04",
-  subject: "editor: Add InlayHintProvider for read-only inlay hints (#4320)",
+  subject: "tooltip: Add an option to turn off the move transition (#4330)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

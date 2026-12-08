@@ -52,6 +52,11 @@ TooltipDefaults& TooltipDefaults::WithGracePeriod(int ms) {
     return *this;
 }
 
+TooltipDefaults& TooltipDefaults::WithMoveTransition(bool enabled) {
+    moveTransition = enabled;
+    return *this;
+}
+
 void TooltipDefaults::Install(App* app) const {
     if (TooltipDefaults* slot = AppGlobalEnsure<TooltipDefaults>(app)) {
         *slot = *this;
@@ -350,7 +355,8 @@ El* TooltipRenderAnimated(Ctx* cx, El* view,
         return element->PaintOffset(0.f, element->style.absTop);
     }
     if (fabsf(transition.current.y - transition.previous.y) >=
-        kTooltipSameRow) {
+            kTooltipSameRow ||
+        !TooltipDefaults::Global(cx->app).MoveTransition()) {
         return element;
     }
     if (motion->switchEpoch != transition.epoch) {

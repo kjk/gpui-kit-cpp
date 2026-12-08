@@ -1134,9 +1134,15 @@ struct ResizingTipProbe {
     }
 };
 
-static void SwitchingTooltipsAnimatesTheWidth() {
+// tooltip.rs switching_tooltips_animates_the_width and
+// switching_tooltips_without_the_move_transition_shows_the_new_width_at_once.
+static void SwitchingTooltipsUsesTheConfiguredMoveTransition(bool enabled) {
     App* app = TestAppNew();
     component::Init(app);
+    if (!enabled) {
+        TooltipDefaults::New().WithMoveTransition(false).Install(app);
+    }
+    utassert(TooltipDefaults::Global(app).MoveTransition() == enabled);
     TooltipInstallRenderer(app, &ResizingTipProbe::Capture);
     auto view = EntityNew<ResizingTipProbe>(app);
     Window* win = TestWindowOpen(app, view, 480, 300);
@@ -1158,8 +1164,14 @@ static void SwitchingTooltipsAnimatesTheWidth() {
     float middle = width();
     TestAdvanceClock(app, 120);
     float longWidth = width();
-    utassertnear(start, shortWidth);
-    utassert(shortWidth < middle && middle < longWidth);
+    utassert(shortWidth < longWidth);
+    if (enabled) {
+        utassertnear(start, shortWidth);
+        utassert(shortWidth < middle && middle < longWidth);
+    } else {
+        utassertnear(start, longWidth);
+        utassertnear(middle, longWidth);
+    }
     TestAppFree(app);
 }
 
@@ -1395,7 +1407,8 @@ void TestPopup() {
     ClickingATriggerAwayDoesNotLeaveItsTooltip();
     APressOnARemovedTriggerEndsWhenThePointerMovesAway();
     TooltipsSwitchInBothDirections();
-    SwitchingTooltipsAnimatesTheWidth();
+    SwitchingTooltipsUsesTheConfiguredMoveTransition(true);
+    SwitchingTooltipsUsesTheConfiguredMoveTransition(false);
     LeavingATriggerDoesNotCancelTheNextTooltipDelay();
     ThePopupSurfaceBlocksThePanelItCovers();
     TheTopAnchorsTakeTheTopEdge();
