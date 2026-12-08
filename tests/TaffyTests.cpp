@@ -7253,6 +7253,49 @@ static void TestReversedScrollableOverflow() {
     }
 }
 
+// taffy/test_fixtures/grid/grid_percent_child_of_*_height_item_*.html
+static void TestGridPercentChildOfIntrinsicHeight() {
+    TestSuite("taffy percentages inside intrinsically sized grid items");
+    const Direction directions[] = {Direction::Ltr, Direction::Rtl};
+    const BoxSizing boxes[] = {BoxSizing::BorderBox, BoxSizing::ContentBox};
+    taffy::Dimension heights[] = {
+        taffy::Dimension::MinContent(), taffy::Dimension::MaxContent(),
+        taffy::Dimension::FitContent(), taffy::Dimension::Stretch()};
+    for (Direction direction : directions) {
+        for (BoxSizing box : boxes) {
+            for (auto height : heights) {
+                TaffyTree tree;
+                tree.Init();
+                taffy::Style style;
+                style.display = taffy::Display::Block;
+                style.position = taffy::Position::Relative;
+                style.direction = direction;
+                style.boxSizing = box;
+                taffy::Style leaf = style;
+                leaf.size.height = taffy::Dimension::Length(100.0f);
+                auto leafId = tree.NewLeaf(leaf);
+                taffy::Style percent = style;
+                percent.size.height = taffy::Dimension::Percent(0.5f);
+                auto percentId = tree.NewWithChildren(percent, &leafId, 1);
+                taffy::Style item = style;
+                item.size.height = height;
+                auto itemId = tree.NewWithChildren(item, &percentId, 1);
+                style.display = taffy::Display::Grid;
+                style.position = taffy::Position::Absolute;
+                style.size.width = taffy::Dimension::Length(200.0f);
+                auto root = tree.NewWithChildren(style, &itemId, 1);
+                tree.ComputeLayout(root, SizeAvail::MaxContent());
+                AssertBox(tree.GetLayout(root), 0, 0, 200, 100);
+                AssertBox(tree.GetLayout(itemId), 0, 0, 200, 100);
+                AssertBox(tree.GetLayout(percentId), 0, 0, 200,
+                          height.raw.IsStretch() ? 50.0f : 100.0f);
+                AssertBox(tree.GetLayout(leafId), 0, 0, 200, 100);
+                tree.Free();
+            }
+        }
+    }
+}
+
 static void TestGridLayout() {
     TestSuite("taffy::compute::grid (layout)");
 
@@ -11491,6 +11534,7 @@ void TestTaffy() {
     TestOverflowPastScrollOrigin();
     TestContentSizeEndPadding();
     TestScrollableOverflow();
+    TestGridPercentChildOfIntrinsicHeight();
     TestReversedScrollableOverflow();
     TestLayoutCache();
 

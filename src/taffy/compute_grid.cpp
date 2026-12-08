@@ -4119,6 +4119,7 @@ AlignedItem AlignAndPositionItem(
         MaybeApplyAspectRatio(SizeFOpt{width, inherentSize.h}, aspectRatio);
 
     Optf height = sized.h;
+    bool heightIsDefinite = true;
     if (!IsSome(height)) {
         if (IsOutOfFlow(position) && IsSome(inset.top) &&
             IsSome(inset.bottom)) {
@@ -4128,18 +4129,20 @@ AlignedItem AlignAndPositionItem(
         } else if (keywordHeight.isSome) {
             if (keywordHeight.kind == SizingKeywordKind::Exact) {
                 height = Some(keywordHeight.exact);
-            } else if (IsSome(keywordMeasured.h)) {
-                height = keywordMeasured.h;
             } else {
-                AvailableSpace widthAvail =
-                    IsSome(width) ? AvailableSpace::Definite(width)
-                                  : AvailableSpace::Definite(
-                                        gridAreaMinusItemMarginsSize.w);
-                height = Some(tree->MeasureChildSize(
-                    node, {width, None()}, containingOpt,
-                    {widthAvail, keywordHeight.measure},
-                    SizingMode::InherentSize, AbsoluteAxis::Vertical,
-                    LineBool::False()));
+                heightIsDefinite = false;
+                height = keywordMeasured.h;
+                if (!IsSome(height)) {
+                    AvailableSpace widthAvail =
+                        IsSome(width) ? AvailableSpace::Definite(width)
+                                      : AvailableSpace::Definite(
+                                            gridAreaMinusItemMarginsSize.w);
+                    height = Some(tree->MeasureChildSize(
+                        node, {width, None()}, containingOpt,
+                        {widthAvail, keywordHeight.measure},
+                        SizingMode::InherentSize, AbsoluteAxis::Vertical,
+                        LineBool::False()));
+                }
             }
         } else if (IsSome(margin.top) && IsSome(margin.bottom) &&
                    verticalAlignment.keyword == AlignItemsKeyword::Stretch &&
@@ -4159,9 +4162,17 @@ AlignedItem AlignAndPositionItem(
         size = AsOptional(measured);
     }
 
-    LayoutOutput layoutOutput =
-        tree->PerformChildLayout(node, size, containingOpt, avail,
-                                 SizingMode::InherentSize, LineBool::False());
+    // An intrinsic height is a measurement, not a basis for percentages.
+    LayoutInput inputs;
+    inputs.runMode = RunMode::PerformLayout;
+    inputs.sizingMode = SizingMode::InherentSize;
+    inputs.axis = RequestedAxis::Both;
+    inputs.knownDimensions = size;
+    inputs.knownDimensionsAreDefiniteH = heightIsDefinite;
+    inputs.parentSize = containingOpt;
+    inputs.availableSpace = avail;
+    inputs.verticalMarginsAreCollapsible = LineBool::False();
+    LayoutOutput layoutOutput = tree->ComputeChildLayout(node, inputs);
 
     SizeF finalSize =
         MaybeClamp(UnwrapOr(size, layoutOutput.size), minSize, maxSize);
