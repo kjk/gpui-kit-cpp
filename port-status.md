@@ -250,6 +250,10 @@ The current update target is
   follows the same column after reorder. The visible range is relative to
   the scrolling pane. An element tree built without a window or rendered
   root still builds all columns (`src/base/data_table.cpp`, `src/ui/table.cpp`).
+- **Hex output uses stored color bytes.** `RgbaToHex` omits the alpha suffix
+  when the stored byte is opaque. Floating channels round through
+  `HslaToRgbaRounded`. Paint conversions through `HslaToRgba` retain their
+  existing truncation (`src/gpui/gpui.cpp`).
 - **Link tooltips build frame-local elements.** Rust retains its tooltip
   view entity. C++ invokes the builder on each visible frame and passes it
   the owning view context and URL (`src/base/tooltip.cpp`).
