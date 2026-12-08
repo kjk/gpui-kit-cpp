@@ -14274,7 +14274,8 @@ void TestTextView() {
     FadesExplicitDecorationColorsWithTheText();
     BlockPluginGeometrySelectsWholeBlocks();
     TableRowBackgroundsFollowTheFrameCornerRadius();
-    TableCellContentIsVerticallyCenteredInATallerRow();
+    if (TestMarkdownIsFull())
+        TableCellContentIsVerticallyCenteredInATallerRow();
     BlockPluginSelectionCopiesBothFormats();
     if (TestMarkdownIsFull()) StreamedWordsFadeInOneAfterAnother();
     SetTextExtendingMarkdownAppendsAndKeepsSelection();
