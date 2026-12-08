@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ae40691abc68c01e8ccab83c1fc09fc98d1fdcb4",
-  date: "2026-12-01",
-  subject: "menu: Hide the trigger's managed tooltip when a context menu opens (#4299)",
+  sha: "5a432b49efbd06473fece19d9259255c1a1eb374",
+  date: "2026-12-02",
+  subject: "table: Add `Table::id` so sibling tables keep separate element ids (#4308)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

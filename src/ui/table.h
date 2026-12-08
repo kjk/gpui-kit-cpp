@@ -428,14 +428,14 @@ struct Table {
     UiSize size = UiSize::Medium;
     bool bordered = false;
     ArenaVec<TablePart> parts;
-    // What every part under it is scoped by. Rust takes one for the same
-    // reason: a name only has to be unique among its siblings, and the table
-    // is what makes two rows called `row-0` two different rows.
+    // The scope shared by all parts. Give sibling tables different IDs so
+    // their local row and cell IDs resolve independently.
     Str id = {};
     // The accessible name. A TableCaption is visible descriptive content and
     // is not used automatically as the table's accessible name.
     Str accessibilityLabel = {};
 
+    // The constructor ID serves the same purpose as Rust's Table::id.
     static Table* New(Ctx* cx, Str id);
     Table* WithSize(UiSize s);
     // Set the name a screen reader announces for the table.

@@ -2614,6 +2614,67 @@ static void AThemedTableRowKeepsItsIdentityWhenRowsMove() {
     AppGlobalClear(&app);
 }
 
+struct SiblingThemedTables {
+    static El* Render(SiblingThemedTables*, Ctx* cx) {
+        auto table = [&](Str id, Str name) {
+            return component::Table::New(cx, id)
+                ->Child(component::TableHeader::New(cx)
+                            ->Child(component::TableRow::New(cx)->Child(
+                                component::TableHead::New(cx)
+                                    ->Child(TextEl(cx->a, StrL("Name"))))))
+                ->Child(component::TableBody::New(cx)
+                            ->Child(component::TableRow::New(cx)->Child(
+                                component::TableCell::New(cx)
+                                    ->Child(TextEl(cx->a, name)))))
+                ->IntoEl();
+        };
+        return Div(cx->a)
+            ->FlexCol()
+            ->Child(table(StrL("first"), StrL("Alice")))
+            ->Child(table(StrL("second"), StrL("Bob")));
+    }
+};
+
+// component/table/table.rs sibling_tables_keep_their_part_ids.
+static void SiblingTablesKeepTheirPartIds() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<SiblingThemedTables>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    TestDraw(win);
+
+    const AccessibilityNode* parts[2][3] = {};
+    int table = -1;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::Table) {
+            table++;
+        } else if (table >= 0 && table < 2) {
+            if (node.info.role == AccessibilityRole::RowGroup) {
+                int group = parts[table][0] ? 1 : 0;
+                utassert(!parts[table][group]);
+                parts[table][group] = &node;
+            } else if (node.info.role == AccessibilityRole::Cell) {
+                utassert(!parts[table][2]);
+                parts[table][2] = &node;
+            }
+        }
+    }
+
+    utassert(table == 1);
+    for (int part = 0; part < 3; part++) {
+        const auto* first = parts[0][part];
+        const auto* second = parts[1][part];
+        utassert(first && second);
+        if (first && second) {
+            utassert(first->elementPath != second->elementPath);
+            utassert(first->id != second->id);
+            utassert(WindowAccessibilityNode(win, first->id) == first);
+            utassert(WindowAccessibilityNode(win, second->id) == second);
+        }
+    }
+    TestAppFree(app);
+}
+
 // table/state.rs
 // programmatic_selection_keeps_the_viewport_but_keyboard_reveals.
 static void ProgrammaticSelectionKeepsTheViewportButKeyboardReveals() {
@@ -2710,6 +2771,7 @@ void TestDataTable() {
     ProgrammaticSelectionKeepsTheViewportButKeyboardReveals();
     AThemedTableRowKeepsItsOptionalHoverStyle();
     AThemedTableRowKeepsItsIdentityWhenRowsMove();
+    SiblingTablesKeepTheirPartIds();
     ResizingAColumnFollowsThePointer();
     AFittedColumnHoldsItsContentOnWholeDevicePixels();
     AFitStaysWithinTheColumnAndEmitsOnlyOnAChange();

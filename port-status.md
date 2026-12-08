@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ae40691abc68c01e8ccab83c1fc09fc98d1fdcb4` (2026-12-01,
-menu: Hide the trigger's managed tooltip when a context menu opens (#4299)).
-An accepted context menu opening clears the managed tooltip on its trigger and cancels pending hover timers. Programmatic and sibling tips stay visible. Windows release passed 588,255 checks, release Story built and Menu story text matched.
+Processed through `5a432b49efbd06473fece19d9259255c1a1eb374` (2026-12-02,
+table: Add `Table::id` so sibling tables keep separate element ids (#4308)).
+The existing explicit Table constructor ID scopes rendered and accessible part IDs. The new headless test verifies distinct header, body and cell IDs in sibling tables. Windows release passed 588,279 checks, release Story built and Table story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

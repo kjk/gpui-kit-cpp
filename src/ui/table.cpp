@@ -351,10 +351,6 @@ El* TableCaption::IntoEl() {
     return e;
 }
 
-// The id is the caller's, the way `Table::new("example-table")` is upstream.
-// Everything under it is named locally and told apart by the path, so two
-// tables on one page are two id spaces — which they were not while every one
-// of them opened with the constant "table".
 Table* Table::New(Ctx* cx, Str id) {
     Arena* a = cx->a;
     Table* t = ArenaNew<Table>(a);
