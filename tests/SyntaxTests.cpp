@@ -85,6 +85,48 @@ static void TestSyntaxCpp() {
     utassert(TokAt(cpp, "Widget w;", "Widget") == SyntaxTok::Text);
 }
 
+// highlighter/highlighter.rs
+// test_shipped_queries_highlight_swift_csharp_proto_and_cmake.
+static void ShippedLanguagesHighlightCommentsAndStrings() {
+    const struct {
+        Str language;
+        const char* code;
+        const char* comment;
+        const char* string;
+    } cases[] = {
+        {StrL("swift"), "// a comment\nlet s = \"hi\"\n", "// a comment", "hi"},
+        {StrL("csharp"), "// a comment\nvar s = \"hi\";\n", "// a comment",
+         "hi"},
+        {StrL("proto"), "// a comment\nimport \"other.proto\";\n",
+         "// a comment", "other.proto"},
+        {StrL("cmake"), "set(NAME \"hi\")\n# a comment\n", "# a comment", "hi"},
+    };
+    for (const auto& test : cases) {
+        SyntaxLang lang = SyntaxLangFor(test.language);
+        utassert(StrEq(SyntaxLangName(lang), test.language));
+        utassert(Partitions(lang, test.code));
+        utassert(TokAt(lang, test.code, test.comment) == SyntaxTok::Comment);
+        utassert(TokAt(lang, test.code, test.string) == SyntaxTok::String);
+    }
+
+    SyntaxLang swift = SyntaxLangFor(StrL("swift"));
+    utassert(TokAt(swift, "/* outer /* nested */ end */\nlet s = 1",
+                   "end */") == SyntaxTok::Comment);
+    utassert(TokAt(swift, "let s = \"\"\"\nabc\n\"\"\"\n", "abc") ==
+             SyntaxTok::String);
+    SyntaxLang proto = SyntaxLangFor(StrL("protobuf"));
+    const char* service = "service Feeds { rpc list(Feed) returns (Feed); }";
+    utassert(TokAt(proto, service, "rpc") == SyntaxTok::Keyword);
+    utassert(TokAt(proto, service, "list") == SyntaxTok::Type);
+
+    SyntaxLang cmake = SyntaxLangFor(StrL("cmake"));
+    const char* brackets = "#[=[say hello]=]\nset(NAME [==[hello\nworld]==])";
+    utassert(Partitions(cmake, brackets));
+    utassert(TokAt(cmake, brackets, "say hello") == SyntaxTok::Comment);
+    utassert(TokAt(cmake, brackets, "set") == SyntaxTok::Function);
+    utassert(TokAt(cmake, brackets, "world") == SyntaxTok::String);
+}
+
 static void TestSyntaxRust() {
     SyntaxLang rust = SyntaxLangFor(StrL("rust"));
     const char* src = "fn main() { let v: Vec<u8> = vec![]; true }";
@@ -719,6 +761,7 @@ void TestSyntax() {
     TestSuite("Syntax");
     TestSyntaxLangFor();
     TestSyntaxCpp();
+    ShippedLanguagesHighlightCommentsAndStrings();
     TestSyntaxRust();
     TestRustLiteralAndCommentBoundaries();
     TestSyntaxPython();

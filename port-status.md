@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fa981647d8e607ac3f63bc48a82d4f680d81c880` (2026-12-07,
-stepper: Mark disabled items disabled for assistive technology (#4388)).
-Verified live progress accessibility values and per-step selection state for Stepper, including the existing visual fixture beside the accessibility cases.
+Processed through `ba3572eed0e335a399ed655d7cb083f1cedd4e92` (2026-12-07,
+highlighter: Register the highlight queries Swift, C#, Protocol Buffers and CMake ship (#4390)).
+Added Swift, Protocol Buffers and CMake to the C++ syntax scanner. C# was already available. Highlighting uses the existing lexical scanner and editor palette.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

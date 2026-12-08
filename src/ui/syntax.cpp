@@ -44,6 +44,10 @@ struct SyntaxLangDef {
     bool markdown = false;
     // Rust's raw strings, lifetime tokens and nested block comments.
     bool rust = false;
+    bool nestedBlockComment = false;
+    bool cmakeBrackets = false;
+    // Keywords that introduce a name with the type capture.
+    const char* typeIntroducers = nullptr;
 };
 
 // clang-format off
@@ -117,6 +121,35 @@ static const SyntaxLangDef kLangs[] = {
      "bool byte char decimal double dynamic float int long object sbyte short "
      "string uint ulong ushort void",
      "//", true, false, false, false, true, false, false, false, false, false},
+
+    {"swift",
+     "actor any as associatedtype async await borrowing break case catch class "
+     "consuming continue convenience default defer deinit didSet do else enum "
+     "extension fallthrough fileprivate final for func get guard if import in "
+     "indirect init inout internal is isolated lazy let mutating nonisolated "
+     "nonmutating open operator override package precedencegroup private "
+     "protocol public repeat required rethrows return self Self set some "
+     "static struct subscript super switch throw throws try typealias var "
+     "weak where while willSet",
+     "Array Bool Character Dictionary Double Float Int Int8 Int16 Int32 Int64 "
+     "Never Optional Result Set String UInt UInt8 UInt16 UInt32 UInt64 Void",
+     "//", true, false, false, true, true, true, false, false, false, false,
+     false, false, true, false, "actor associatedtype class enum protocol struct typealias"},
+
+    {"proto protobuf",
+     "edition enum extend extensions group import map message oneof option "
+     "optional package public repeated required reserved returns rpc service "
+     "stream syntax to weak",
+     "bool bytes double fixed32 fixed64 float int32 int64 sfixed32 sfixed64 "
+     "sint32 sint64 string uint32 uint64",
+     "//", true, false, false, false, true, false, false, false, false, false,
+     false, false, false, false, "enum message rpc service"},
+
+    {"cmake cmakelists.txt",
+     "block break continue else elseif endblock endforeach endfunction endif "
+     "endmacro endwhile foreach function if macro return while",
+     "", "#", false, false, false, false, false, false, false, false, true, false,
+     false, false, false, true},
 
     {"sh bash zsh shell console",
      "alias break case cd continue do done elif else esac eval exec exit "
@@ -720,6 +753,28 @@ static bool SyntaxNextMarkup(SyntaxLexer* lx) {
     return true;
 }
 
+// CMake's bracket arguments and comments use a matching number of equals
+// signs between the opening and closing brackets.
+static bool SyntaxScanCMakeBracket(SyntaxLexer* lx, int open) {
+    int count = len(lx->src);
+    if (open >= count || lx->src.s[open] != '[') return false;
+    int start = open + 1;
+    while (start < count && lx->src.s[start] == '=') start++;
+    if (start >= count || lx->src.s[start] != '[') return false;
+    int equals = start - open - 1;
+    for (int at = start + 1; at < count; at++) {
+        if (lx->src.s[at] != ']') continue;
+        int end = at + 1;
+        while (end < count && lx->src.s[end] == '=') end++;
+        if (end < count && lx->src.s[end] == ']' && end - at - 1 == equals) {
+            lx->at = end + 1;
+            return true;
+        }
+    }
+    lx->at = count;
+    return true;
+}
+
 bool SyntaxLexNext(SyntaxLexer* lx) {
     if (!lx->src.s || lx->at >= len(lx->src)) {
         return false;
@@ -748,6 +803,11 @@ bool SyntaxLexNext(SyntaxLexer* lx) {
         SyntaxEmit(lx, start, SyntaxTok::Text);
         return true;
     }
+    if (d->cmakeBrackets && SyntaxScanCMakeBracket(lx, start + (c == '#'))) {
+        SyntaxEmit(lx, start,
+                   c == '#' ? SyntaxTok::Comment : SyntaxTok::String);
+        return true;
+    }
     if (d->lineComment && SyntaxAt(lx, lx->at, d->lineComment)) {
         while (lx->at < len(lx->src) && lx->src.s[lx->at] != '\n') {
             lx->at++;
@@ -756,12 +816,14 @@ bool SyntaxLexNext(SyntaxLexer* lx) {
         return true;
     }
     if (d->blockComment && SyntaxAt(lx, lx->at, "/*")) {
-        SyntaxScanBlockComment(lx, d->rust);
+        SyntaxScanBlockComment(lx, d->rust || d->nestedBlockComment);
         SyntaxEmit(lx, start, SyntaxTok::Comment);
         return true;
     }
     bool functionName = lx->rustFunctionName;
     lx->rustFunctionName = false;
+    bool typeName = lx->declaredTypeName;
+    lx->declaredTypeName = false;
     if (d->rust && SyntaxNextRustPrefix(lx, start, functionName)) return true;
     if (d->htmlComment && SyntaxAt(lx, lx->at, "<!--")) {
         SyntaxScanHtmlComment(lx, start);
@@ -831,11 +893,14 @@ bool SyntaxLexNext(SyntaxLexer* lx) {
         } else if (functionName &&
                    !SyntaxInList(d->keywords, word, d->caseInsensitive)) {
             tok = SyntaxTok::Function;
-        } else if (SyntaxInList(d->types, word, d->caseInsensitive)) {
+        } else if (typeName ||
+                   SyntaxInList(d->types, word, d->caseInsensitive)) {
             tok = SyntaxTok::Type;
         } else if (SyntaxInList(d->keywords, word, d->caseInsensitive)) {
             tok = SyntaxTok::Keyword;
             lx->rustFunctionName = d->rust && StrEq(word, StrL("fn"));
+            lx->declaredTypeName =
+                SyntaxInList(d->typeIntroducers, word, false);
         } else {
             int next = SyntaxSkipSpace(lx, lx->at);
             char after = next < len(lx->src) ? lx->src.s[next] : 0;

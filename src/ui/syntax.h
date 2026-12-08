@@ -78,6 +78,7 @@ struct SyntaxLexer {
     bool linkDest = false;
     // Rust only: a declaration's name is the next token after fn and trivia.
     bool rustFunctionName = false;
+    bool declaredTypeName = false;
     // The guest scanner stops before the closing fence.
     SyntaxLang fenceLang = SyntaxLangNone;
     int fenceBodyEnd = 0;
