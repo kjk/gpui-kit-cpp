@@ -613,6 +613,31 @@ static void TheDelegateTableOwnsTheWholeContract() {
 // accent_fill_rows.rs list_item_accent_selection_uses_accent_foreground.
 // The default active highlight keeps the page foreground. Turning it
 // off fills the selected row with accent and paints accent_foreground.
+// list/list_item.rs a_disabled_list_item_marks_its_node_disabled.
+static void ListItemReportsDisabledAccessibilityState() {
+    App app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, nullptr, a, {}};
+    El* rows = Div(a);
+    const bool disabledStates[] = {false, true};
+    for (bool disabled : disabledStates) {
+        rows->Child(component::ListItem::New(&cx, Div(a))
+                        ->Disabled(disabled)
+                        ->IntoEl(StrL("item"), {}, {}));
+    }
+    Vec<AccessibilityNode> nodes;
+    AccessibilityCollect(rows, &nodes);
+    utassert(len(nodes) == 2);
+    if (len(nodes) == 2) {
+        utassert(nodes[0].info.role == AccessibilityRole::ListItem);
+        utassert(nodes[1].info.role == AccessibilityRole::ListItem);
+        utassert(!nodes[0].info.disabled);
+        utassert(nodes[1].info.disabled);
+    }
+    ArenaDelete(a);
+    AppGlobalClear(&app);
+}
+
 static void ListItemAccentSelectionUsesAccentForeground() {
     App app;
     ThemeSet(&app, ThemeMode::Light);
@@ -804,5 +829,6 @@ void TestList() {
     MeasuresAnExistingRowWhenTheRequestedItemIsAbsent();
     ListStateHasListRole();
     AListWithoutAHeightFillsItsBox();
+    ListItemReportsDisabledAccessibilityState();
     ListItemAccentSelectionUsesAccentForeground();
 }

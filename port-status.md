@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3f96f7b292973f0eca78a1de213130eab738547c` (2026-12-07,
-release: Forward GPUI Shell builds to publisher (#4412)).
-Reviewed forwarding Rust Shell releases to the publisher repository. The C++ shell continues to build through the existing Bun targets.
+Processed through `ed691d1803668790fafd60e04f871291c5fc4976` (2026-12-07,
+list: Mark disabled items disabled for assistive technology (#4402)).
+Verified that the existing ListItem accessibility node reports the enabled and disabled states.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
