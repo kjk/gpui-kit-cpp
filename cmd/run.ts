@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0cd3867e6f44e39b164b1eeb802a1fc970689b75",
+  sha: "8a983c132753aa0e6e8126f189bee15877ee20cd",
   date: "2026-12-04",
-  subject: "chart: Round the BarChart value axis to nice tick values (#4272)",
+  subject: "webview: Move GPUI focus to the page on macOS clicks (#4300)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

@@ -108,8 +108,7 @@ struct WebView {
     // `WebView::zoom`: the page zoom last asked for, before display-scale
     // compensation. `1` is the page's natural size.
     double zoom = 1;
-    // The window the page-click forward posts into, and this entity, so a
-    // click queued from GTK is dropped once either is gone.
+    // The window and entity a native page click is posted to.
     Window* window = nullptr;
     App* app = nullptr;
     EntityId selfId = {};
@@ -128,15 +127,38 @@ struct WebView {
   private:
     Subscription keyboardBlur = {};
     void AttachNative(wry::WebView* raw);
-#if GPUI_OS_LINUX
+    void PostPageInput(PlatformInput input, bool synthesizeRelease = false);
+#if GPUI_OS_LINUX || GPUI_OS_MAC
+#define GPUI_WEBVIEW_KEYBOARD_BLUR 1
     void InstallKeyboardBlur();
     static void OnKeyboardBlur(WebView* self, Ctx* cx, const FocusHandle*);
 #else
+#define GPUI_WEBVIEW_KEYBOARD_BLUR 0
     void InstallKeyboardBlur() {}
+#endif
+#if GPUI_OS_MAC
+    void* pageMonitor = nullptr;
+    void InstallPageMonitor(wry::WebView* raw);
+    void RemovePageMonitor();
+    void InstallEditActions(El* el);
+    static void OnEditAction(WebView* self, Ctx* cx, const ActionEvent* ev);
+#else
+    void InstallPageMonitor(wry::WebView*) {}
+    void RemovePageMonitor() {}
+    void InstallEditActions(El*) {}
 #endif
     friend Entity<WebView> WebViewNew(Ctx*, const wry::WebViewAttributes*);
     friend Entity<WebView> WebViewAdopt(Ctx*, wry::WebView*);
+    friend El* WebViewEl(Entity<WebView>, Ctx*);
 };
+
+#if GPUI_OS_MAC
+bool WebViewReleaseKeyboard(wry::WebView* raw);
+#else
+inline bool WebViewReleaseKeyboard(wry::WebView* raw) {
+    return wry::WebViewFocusParent(raw);
+}
+#endif
 
 /** `cx.new(|cx| WebView::new(wry::WebViewBuilder::new()…build_as_child(..)))`:
     make the wry webview as a child of this window's OS window and start it

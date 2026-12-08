@@ -94,6 +94,7 @@ wry::WebView* WebViewHandle::Raw() const {
 }
 
 WebView::~WebView() {
+    RemovePageMonitor();
 #if GPUI_WRY_SNAPSHOT
     DropWebViewBackdrop(this);
 #endif
@@ -101,7 +102,7 @@ WebView::~WebView() {
     // the Rc drop: an outstanding WebViewHandle postpones native destruction.
     if (wry::WebView* raw = owned.Raw()) {
         wry::WebViewSetPageClick(raw, nullptr, nullptr);
-        wry::WebViewFocusParent(raw);
+        WebViewReleaseKeyboard(raw);
         wry::WebViewSetVisible(raw, false);
     }
     // The last frame can still contain the webview's focus entry or
@@ -133,9 +134,21 @@ void WebView::OnWindowMouseDown(WebView* self, Ctx* cx,
         }
     }
     if (!hitsView) {
-        wry::WebViewFocusParent(raw);
+        WebViewReleaseKeyboard(raw);
     }
 }
+
+#if GPUI_WEBVIEW_KEYBOARD_BLUR
+void WebView::OnKeyboardBlur(WebView* self, Ctx*, const FocusHandle*) {
+    if (wry::WebView* raw = self->owned.Raw()) WebViewReleaseKeyboard(raw);
+}
+
+void WebView::InstallKeyboardBlur() {
+    keyboardBlur = WindowOnBlur(
+        window, focus,
+        ListenTo(Entity<WebView>{selfId}, &WebView::OnKeyboardBlur));
+}
+#endif
 
 // wry's own loop, for the platforms whose webview runs on one the OS loop does
 // not already turn (WebKitGTK's GLib context under X11). The two pollfd
@@ -179,6 +192,7 @@ void WebView::AttachNative(wry::WebView* raw) {
     // Linux forwards presses on the page and compensates for the difference
     // between the GPUI and GTK scale. Other backends use the parent scale.
     wry::WebViewSetPageClick(raw, &WebView::OnPageClick, this);
+    InstallPageMonitor(raw);
     InstallKeyboardBlur();
     MatchWebViewScale(this, raw, WebViewScale(&window->paint));
 }
@@ -245,7 +259,7 @@ bool WebViewSetVisible(WebView* self, bool visible) {
     wry::WebView* raw = WebViewRaw(self);
     if (!raw) return false;
     bool changed = self->visible != visible || self->nativeShown != visible;
-    bool focusOk = visible || !self->visible || wry::WebViewFocusParent(raw);
+    bool focusOk = visible || !self->visible || WebViewReleaseKeyboard(raw);
     if (!ApplyWebViewVisibility(self, raw, visible)) return false;
     self->visible = visible;
 #if GPUI_WRY_SNAPSHOT
@@ -316,9 +330,8 @@ struct PageClickJob {
     App* app = nullptr;
     EntityId id = {};
     Window* win = nullptr;
-    MouseButton button = MouseButton::Left;
-    float x = 0;
-    float y = 0;
+    PlatformInput input = {};
+    bool synthesizeRelease = false;
 };
 
 static bool AppHasWindow(App* app, Window* win) {
@@ -334,31 +347,38 @@ static bool AppHasWindow(App* app, Window* win) {
 }
 
 static void RunPageClick(PageClickJob* job) {
+    App* app = job->app;
+    Window* win = job->win;
     Entity<WebView> owner = {job->id};
-    WebView* view = owner.Get(job->app);
-    if (view && view->nativeShown && AppHasWindow(job->app, job->win)) {
-        PlatformInput down = {};
-        down.kind = PlatformInputKind::MouseDown;
-        down.mouseDown.button = job->button;
-        down.mouseDown.x = job->x;
-        down.mouseDown.y = job->y;
-        down.mouseDown.clickCount = 1;
-        down.mouseDown.fromNativeSurface = true;
-        WindowDispatchInput(job->win, &down);
-        PlatformInput up = {};
-        up.kind = PlatformInputKind::MouseUp;
-        up.mouseUp.button = job->button;
-        up.mouseUp.x = job->x;
-        up.mouseUp.y = job->y;
-        up.mouseUp.clickCount = 1;
-        WindowDispatchInput(job->win, &up);
+    const PlatformInput& input = job->input;
+    bool down = input.kind == PlatformInputKind::MouseDown;
+    WebView* view = owner.Get(app);
+    if (view && (!down || view->nativeShown) && AppHasWindow(app, win) &&
+        !win->closed) {
+        WindowDispatchInput(win, &input);
+        if (job->synthesizeRelease && AppHasWindow(app, win) && !win->closed) {
+            const auto& press = input.mouseDown;
+            PlatformInput up = InputMouseUp(press.button, press.x, press.y,
+                                            press.modifiers, press.clickCount);
+            WindowDispatchInput(win, &up);
+        }
         // A later GPUI focus change must also release the page's keyboard.
-        view = owner.Get(job->app);
-        if (view && view->nativeShown && AppHasWindow(job->app, job->win)) {
-            FocusHandleFocus(job->win, view->focus);
+        view = owner.Get(app);
+        if (down && view && view->nativeShown && AppHasWindow(app, win) &&
+            !win->closed) {
+            FocusHandleFocus(win, view->focus);
         }
     }
     delete job;
+}
+
+void WebView::PostPageInput(PlatformInput input, bool synthesizeRelease) {
+    if (input.kind == PlatformInputKind::MouseDown) {
+        input.mouseDown.fromNativeSurface = true;
+    }
+    // Native dispatch completes before GPUI processes the event.
+    auto* job = new PageClickJob{app, selfId, window, input, synthesizeRelease};
+    ExecPost(MkFunc0(&RunPageClick, job));
 }
 
 void WebView::OnPageClick(void* user, int button, float x, float y,
@@ -382,16 +402,10 @@ void WebView::OnPageClick(void* user, int button, float x, float y,
         gpuiScale = 1;
     }
     float scale = gdkScale / gpuiScale;
-    PageClickJob* job = new PageClickJob();
-    job->app = self->app;
-    job->id = self->selfId;
-    job->win = self->window;
-    job->button = mapped;
-    job->x = self->bounds.x + x * scale;
-    job->y = self->bounds.y + y * scale;
-    // GTK may be inside its own iteration. GPUI hears the click once that
-    // returns, which is what Rust's `cx.spawn` is for.
-    ExecPost(MkFunc0(&RunPageClick, job));
+    self->PostPageInput(
+        InputMouseDown(mapped, self->bounds.x + x * scale,
+                       self->bounds.y + y * scale, {}, 1, false),
+        true);
 }
 
 wry::WebView* WebViewRaw(const WebView* self) {
@@ -909,6 +923,7 @@ El* WebViewEl(Entity<WebView> view, Ctx* cx) {
         return e;
     }
     e->TrackFocus(self->focus)->TabStop(false)->FocusOnPress();
+    self->InstallEditActions(e);
     e->customPaint = PaintWebView;
     e->customUser = self;
     return e;

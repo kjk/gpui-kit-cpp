@@ -575,6 +575,11 @@ double PlatDisplayRefreshPeriod(uint64_t display);
 // as an integer on Linux, the NSView* on macOS, null in the browser.
 void* PlatWindowHandle(Window* win);
 
+#if GPUI_OS_MAC
+// Modifier flags of a borrowed AppKit NSEvent.
+Modifiers MacEventModifiers(void* event);
+#endif
+
 // crates/base/src/macos_accessibility.rs. VoiceOver hit-tests the window, and
 // AppKit's NSWindow answers for itself rather than asking the view that drew
 // everything, so nothing inside is reachable. This adds an

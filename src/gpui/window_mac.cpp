@@ -842,6 +842,10 @@ static Modifiers ModsOf(NSEvent* event) {
     return m;
 }
 
+Modifiers MacEventModifiers(void* event) {
+    return ModsOf((__bridge NSEvent*)event);
+}
+
 // An NSEvent buttonNumber as a MouseButton.
 static MouseButton MouseButtonOf(NSInteger number) {
     switch (number) {

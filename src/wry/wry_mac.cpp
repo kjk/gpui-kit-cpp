@@ -1575,6 +1575,10 @@ bool WebViewFocusParent(WebView* wv) {
     return true;
 }
 
+void* WebViewNativeRaw(WebView* wv) {
+    return wv ? (__bridge void*)wv->webview : nullptr;
+}
+
 bool WebViewZoom(WebView* wv, double scaleFactor) {
     if (!wv) {
         return false;

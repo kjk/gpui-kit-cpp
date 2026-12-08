@@ -612,6 +612,9 @@ bool WebViewIsDevtoolsOpen(WebView* webview);
 void* WebViewControllerRaw(WebView* webview);
 void* WebViewEnvironmentRaw(WebView* webview);
 void* WebViewNativeRaw(WebView* webview);
+#elif GPUI_OS_MAC
+/** Borrowed WKWebView, matching `WebViewExtMacOS::webview`. */
+void* WebViewNativeRaw(WebView* webview);
 #endif
 
 // ─── the custom protocol work-around ─────────────────────────────────────
