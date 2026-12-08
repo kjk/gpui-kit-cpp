@@ -57,6 +57,28 @@ struct Span {
     int end = 0;
 };
 
+namespace editor_host {
+enum class CaretAffinity : uint8_t;
+}
+using editor_host::CaretAffinity;
+
+struct SourceHit {
+    int Offset() const { return offset; }
+    CaretAffinity Affinity() const { return affinity; }
+    bool Atom(Span* out) const {
+        if (!hasAtom) return false;
+        if (out) *out = atom;
+        return true;
+    }
+
+  private:
+    friend struct TextViewState;
+    int offset = 0;
+    CaretAffinity affinity = {};
+    Span atom = {};
+    bool hasAtom = false;
+};
+
 struct LinkMark {
     Str url = {};
     Str identifier = {};
@@ -1071,6 +1093,7 @@ struct TextViewState {
     uint64_t selectionRevision = 0;
     float scrollY = 0;
     bool selectable = false;
+    bool hitTestable = false;
     bool scrollable = false;
     // TextView::max_lines. -1 is unset; a scrollable view ignores the cap.
     int maxLines = -1;
@@ -1150,6 +1173,18 @@ struct TextViewState {
     void SetText(Str value, App* app, Window* window = nullptr);
     void PushStr(Str value, App* app, Window* window = nullptr);
     void SetSelectable(bool value, App* app, Window* window = nullptr);
+    // Record Markdown geometry even when the view is not selectable.
+    TextViewState& HitTestable(bool value = true) {
+        hitTestable = value;
+        return *this;
+    }
+    // Change the opt-in of a live view and request a new paint.
+    void SetHitTestable(bool value, App* app, Window* window = nullptr);
+    // Query the last painted geometry in window coordinates.
+    bool SourceOffsetForPoint(const Window* window, Point point,
+                              SourceHit* out) const;
+    bool BoundsForSourceOffset(const Window* window, int offset,
+                               CaretAffinity affinity, Bounds* out) const;
     void SetScrollable(bool value, App* app, Window* window = nullptr);
     TextViewState& Motion(TextViewMotion value) {
         motion = value;
@@ -1461,6 +1496,7 @@ struct TextView {
     // constructor turns it on — `.selectable(true)` was the common case and
     // is now the default.
     bool selectable = true;
+    bool hitTestable = false;
     CursorKind hoverCursor = CursorKind::Arrow;
     bool hasHoverCursor = false;
     // Whether `source` is HTML rather than markdown — TextView::html().
@@ -1763,6 +1799,7 @@ struct TextView {
     El* SrcMap(El* t, const SourceSegment* segments, int count, int offset,
                bool atomic = false, const SelSourceSpan* spans = nullptr,
                int spanCount = 0);
+    El* SrcAtom(El* t, Span span, int renderedLength);
     Listener LinkListener(Str href);
     void BindViewLink(El* element, Str href, bool textLink = false);
     void BindLinkedImage(El* image, Str href);

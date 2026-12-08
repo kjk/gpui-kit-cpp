@@ -904,6 +904,12 @@ void TextViewState::SetSelectable(bool value, App* app, Window* window) {
     Changed(app, window, true);
 }
 
+void TextViewState::SetHitTestable(bool value, App* app, Window* window) {
+    if (hitTestable == value) return;
+    hitTestable = value;
+    Changed(app, window, true);
+}
+
 void TextViewState::SetScrollable(bool value, App* app, Window* window) {
     if (scrollable == value) return;
     scrollable = value;
@@ -1198,6 +1204,247 @@ SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
         }
     }
     return selected;
+}
+
+static const PaintedTextSourceView* TextSourceView(const TextViewState& state,
+                                                   const Window* window) {
+    if (!window || !state.hitTestable ||
+        state.format != TextViewFormat::Markdown ||
+        Entity<TextViewState>{state.self}.Get(window->app) != &state ||
+        !state.CopyDocumentReady()) {
+        return nullptr;
+    }
+    const auto& views = window->paint.textSourceViews;
+    for (int i = len(views) - 1; i >= 0; --i) {
+        const auto& view = views[i];
+        if (view.owner == state.self && view.revision == state.renderedRevision)
+            return &view;
+    }
+    return nullptr;
+}
+
+static bool ContainsTextPoint(Bounds bounds, Point point) {
+    return bounds.w > 0 && bounds.h > 0 && point.x >= bounds.x &&
+           point.x <= bounds.Right() && point.y >= bounds.y &&
+           point.y <= bounds.Bottom();
+}
+
+static Bounds TextSourceHitClip(const PaintedTextSourceView& view,
+                                const TextHit& hit) {
+    return BoundsIntersect(view.bounds, hit.contentMask);
+}
+
+static bool HitTextSourceOffset(const TextHit& hit, int local, bool upstream,
+                                int* out) {
+    const SelSourceMap& map = *hit.map;
+    int start = map.offset;
+    int end = start + len(hit.text);
+    int rendered = start + local;
+    int first = 0;
+    int last = map.count;
+    // Locate the segment next to the caret. Split words can share a run map.
+    while (first < last) {
+        int middle = first + (last - first) / 2;
+        const SourceSegment& segment = map.segments[middle];
+        if (upstream ? segment.renderedStart < rendered
+                     : segment.renderedEnd <= rendered) {
+            first = middle + 1;
+        } else {
+            last = middle;
+        }
+    }
+    int index = upstream ? first - 1 : first;
+    if (index < 0 || index >= map.count) return false;
+    const SourceSegment& segment = map.segments[index];
+    if (segment.renderedEnd <= start || segment.renderedStart >= end)
+        return false;
+    if (segment.linear) {
+        *out = segment.sourceStart +
+               ClampI(rendered, segment.renderedStart, segment.renderedEnd) -
+               segment.renderedStart;
+    } else {
+        *out = upstream ? segment.sourceEnd : segment.sourceStart;
+    }
+    return true;
+}
+
+bool TextViewState::SourceOffsetForPoint(const Window* window, Point point,
+                                         SourceHit* out) const {
+    const auto* view = TextSourceView(*this, window);
+    if (!out || !view || !ContainsTextPoint(view->bounds, point)) return false;
+    auto* paint = const_cast<PaintCtx*>(&window->paint);
+    // Vertical distance dominates so between fragments we stay on the
+    // nearest row. A directly hit object takes precedence in paint order.
+    const TextHit* nearest = nullptr;
+    float bestY = 0;
+    float bestX = 0;
+    bool onAtom = false;
+    SourceHit result;
+    for (int i = view->first; i < view->end; ++i) {
+        const TextHit& hit = paint->textSourceHits[i];
+        if (hit.owner != self) continue;
+        Bounds bounds =
+            BoundsIntersect(hit.bounds, TextSourceHitClip(*view, hit));
+        if (bounds.w <= 0 || bounds.h <= 0) continue;
+        if (hit.map->atomic && ContainsTextPoint(bounds, point)) {
+            nearest = &hit;
+            onAtom = true;
+            continue;
+        }
+        float dy = std::max(bounds.y - point.y, point.y - bounds.Bottom());
+        float dx = std::max(bounds.x - point.x, point.x - bounds.Right());
+        dy = std::max(0.f, dy);
+        dx = std::max(0.f, dx);
+        if (onAtom || (nearest && (dy > bestY || (dy == bestY && dx >= bestX))))
+            continue;
+        if (!hit.map->atomic) {
+            Point relative = {point.x - hit.bounds.x, point.y - hit.bounds.y};
+            int local = TextHitLocal(paint, &hit, relative);
+            while (local > 0 && !Utf8IsCharBoundary(hit.text, local)) --local;
+            bool upstream = local == len(hit.text);
+            if (local > 0 && local < len(hit.text)) {
+                Bounds before = TextHitCaretBounds(paint, hit, local, true);
+                Bounds after = TextHitCaretBounds(paint, hit, local, false);
+                if (before.y != after.y) {
+                    upstream =
+                        point.y < (before.CenterY() + after.CenterY()) * 0.5f;
+                } else {
+                    upstream = point.x < after.x;
+                }
+            }
+            if (!HitTextSourceOffset(hit, local, upstream, &result.offset)) {
+                upstream = !upstream;
+                if (!HitTextSourceOffset(hit, local, upstream, &result.offset))
+                    continue;
+            }
+            result.affinity =
+                upstream ? CaretAffinity::Upstream : CaretAffinity::Downstream;
+        }
+        nearest = &hit;
+        bestY = dy;
+        bestX = dx;
+    }
+    if (!nearest) return false;
+    if (nearest->map->atomic) {
+        const SourceSegment& atom = nearest->map->segments[0];
+        bool upstream = point.x >= nearest->bounds.CenterX();
+        result.offset = upstream ? atom.sourceEnd : atom.sourceStart;
+        result.affinity =
+            upstream ? CaretAffinity::Upstream : CaretAffinity::Downstream;
+        result.hasAtom = onAtom;
+        result.atom = {atom.sourceStart, atom.sourceEnd};
+    }
+    *out = result;
+    return true;
+}
+
+static int TextSourceBoundary(const SourceSegment& segment, int offset,
+                              bool upstream) {
+    if (upstream) {
+        if (segment.linear && segment.sourceStart < offset)
+            return std::min(offset, segment.sourceEnd);
+        if (!segment.linear && segment.sourceEnd <= offset)
+            return segment.sourceEnd;
+    } else {
+        if (segment.linear && segment.sourceEnd > offset)
+            return std::max(offset, segment.sourceStart);
+        if (!segment.linear && segment.sourceStart >= offset)
+            return segment.sourceStart;
+    }
+    return -1;
+}
+
+static bool TextSourceCaretVisible(Bounds bounds, Bounds clip) {
+    return bounds.h > 0 && bounds.x >= clip.x && bounds.x <= clip.Right() &&
+           bounds.Bottom() > clip.y && bounds.y < clip.Bottom();
+}
+
+bool TextViewState::BoundsForSourceOffset(const Window* window, int offset,
+                                          CaretAffinity affinity,
+                                          Bounds* out) const {
+    const auto* view = TextSourceView(*this, window);
+    if (!out || !view ||
+        !Utf8IsCharBoundary(RenderedIndexSource(renderedIndex), offset)) {
+        return false;
+    }
+    auto* paint = const_cast<PaintCtx*>(&window->paint);
+    int count = 0;
+    const SourceSegment* segments =
+        RenderedIndexSourceMap(renderedIndex, &count);
+    bool upstream = affinity == CaretAffinity::Upstream;
+    int target = -1;
+    const TextHit* atom = nullptr;
+    // Choose the boundary from the document before querying geometry. This
+    // prevents a source offset in a virtual row from jumping to a visible row.
+    for (int attempt = 0; attempt < 2; ++attempt, upstream = !upstream) {
+        auto nearer = [&](int boundary) {
+            return boundary >= 0 &&
+                   (target < 0 ||
+                    (upstream ? boundary > target : boundary < target));
+        };
+        for (int i = 0; i < count; ++i) {
+            int boundary = TextSourceBoundary(segments[i], offset, upstream);
+            if (nearer(boundary)) target = boundary;
+        }
+        for (int i = view->first; i < view->end; ++i) {
+            const TextHit& hit = paint->textSourceHits[i];
+            if (hit.owner != self || !hit.map->atomic) continue;
+            int boundary =
+                TextSourceBoundary(hit.map->segments[0], offset, upstream);
+            if (boundary >= 0 && (nearer(boundary) || boundary == target)) {
+                target = boundary;
+                atom = &hit;
+            }
+        }
+        if (target >= 0) break;
+    }
+    if (target < 0) return false;
+    if (atom) {
+        Bounds bounds = atom->bounds;
+        if (upstream) bounds.x = bounds.Right();
+        bounds.w = 0;
+        if (!TextSourceCaretVisible(bounds, TextSourceHitClip(*view, *atom)))
+            return false;
+        *out = bounds;
+        return true;
+    }
+    for (int i = view->first; i < view->end; ++i) {
+        const TextHit& hit = paint->textSourceHits[i];
+        if (hit.owner != self || hit.map->atomic) continue;
+        const SelSourceMap& map = *hit.map;
+        int start = map.offset;
+        int end = start + len(hit.text);
+        int first = 0;
+        int last = map.count;
+        while (first < last) {
+            int middle = first + (last - first) / 2;
+            if (map.segments[middle].renderedEnd <= start)
+                first = middle + 1;
+            else
+                last = middle;
+        }
+        for (int j = first; j < map.count; ++j) {
+            const auto& segment = map.segments[j];
+            if (segment.renderedStart >= end) break;
+            if (TextSourceBoundary(segment, target, upstream) != target)
+                continue;
+            int rendered = segment.linear ? segment.renderedStart + target -
+                                                segment.sourceStart
+                           : upstream     ? segment.renderedEnd
+                                          : segment.renderedStart;
+            if (upstream ? (rendered <= start || rendered > end)
+                         : (rendered < start || rendered >= end)) {
+                continue;
+            }
+            Bounds bounds =
+                TextHitCaretBounds(paint, hit, rendered - start, upstream);
+            if (!TextSourceCaretVisible(bounds, TextSourceHitClip(*view, hit)))
+                continue;
+            *out = bounds;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool TextViewState::SelectedSourceRange(const Window* window, Span* out) const {
@@ -4065,7 +4312,7 @@ void TextView::SrcBreak() {
 El* TextView::SrcMap(El* t, const SourceSegment* segments, int count,
                      int offset, bool atomic, const SelSourceSpan* spans,
                      int spanCount) {
-    if (!selectable || !t) {
+    if ((!selectable && !hitTestable) || !t) {
         return t;
     }
     SelSourceMap* m = ArenaNew<SelSourceMap>(a);
@@ -4078,43 +4325,40 @@ El* TextView::SrcMap(El* t, const SourceSegment* segments, int count,
     m->atomic = atomic;
     m->spans = spans;
     m->spanCount = spanCount;
+    if (hitTestable) t->SelectionOwner(BaseTextViewStateCurrent(cx->app));
     return t->SelMap(m);
+}
+
+El* TextView::SrcAtom(El* e, Span span, int renderedLength) {
+    if (!selectable && !hitTestable) return e;
+    auto* whole = ArenaNew<SourceSegment>(a);
+    if (!whole) return e;
+    whole->renderedEnd = renderedLength;
+    whole->sourceStart = span.start;
+    whole->sourceEnd = span.end;
+    return SrcMap(e, whole, 1, 0, true);
 }
 
 // node.rs image_markdown: `![alt](url)`. Rust writes the title after the url
 // when the image carries one; MdRun keeps the url and the alt text, which is
 // what the parse fold kept.
 El* TextView::SrcImage(El* e, MdRun* r) {
-    if (!selectable || !e) {
-        return e;
+    if (!e) return e;
+    if (selectable) {
+        SelSource* s = ArenaNew<SelSource>(a);
+        if (!s) return e;
+        s->pre =
+            SrcCat(a, StrL("!["), r->text, StrL("]("), r->imgSrc, StrL(")"));
+        s->block = srcBlock;
+        e->Selectable()
+            ->SelectionOwner(BaseTextViewStateCurrent(cx->app))
+            ->SelSrc(s, !srcLineStart);
+        srcLineStart = false;
+        // A picture breaks the surrounding group of text marks.
+        srcRunLast = nullptr;
     }
-    SelSource* s = ArenaNew<SelSource>(a);
-    if (!s) {
-        return e;
-    }
-    s->pre = SrcCat(a, StrL("!["), r->text, StrL("]("), r->imgSrc, StrL(")"));
-    s->block = srcBlock;
-    // The image has no text of its own — the whole of it is the affix — and
-    // the copier knows that from the run being an image element.
-    e->Selectable()
-        ->SelectionOwner(BaseTextViewStateCurrent(cx->app))
-        ->SelSrc(s, !srcLineStart);
-    srcLineStart = false;
-    // selected_source_range takes an image in whole, as its span.
-    SourceSegment* whole = nullptr;
-    if (r->hasImgSpan) {
-        whole = ArenaNew<SourceSegment>(a);
-        if (whole) {
-            whole->renderedEnd = 1;
-            whole->sourceStart = r->imgSpan.start;
-            whole->sourceEnd = r->imgSpan.end;
-        }
-    }
-    SrcMap(e, whole, whole ? 1 : 0, 0, true);
-    // Not a mark group anything can join: the words after the picture open
-    // one of their own.
-    srcRunLast = nullptr;
-    return e;
+    return r->hasImgSpan ? SrcAtom(e, r->imgSpan, 1)
+                         : SrcMap(e, nullptr, 0, 0, true);
 }
 
 // html.rs default_mark_color.
@@ -5531,33 +5775,30 @@ static void ShapeInlineObjectRows(PaintCtx*, El* row, void*) {
             if (part->selectable) {
                 sourceStyles.Append(first->arena,
                                     {offset, offset + partLen, part->selSrc});
-                if (auto* map = part->selMap) {
-                    int firstSegment = 0;
-                    int segmentEnd = map->count;
-                    while (firstSegment < segmentEnd) {
-                        int mid =
-                            firstSegment + (segmentEnd - firstSegment) / 2;
-                        if (map->segments[mid].renderedEnd <= map->offset)
-                            firstSegment = mid + 1;
-                        else
-                            segmentEnd = mid;
-                    }
-                    for (int i = firstSegment; i < map->count; i++) {
-                        auto segment = map->segments[i];
-                        if (segment.renderedStart >= map->offset + partLen)
-                            break;
-                        int lo = std::max(segment.renderedStart, map->offset);
-                        int hi = std::min(segment.renderedEnd,
-                                          map->offset + partLen);
-                        if (lo >= hi) continue;
-                        segment.sourceStart = MappedSourceStart(segment, lo);
-                        // Use the original source bounds when mapping the end.
-                        segment
-                            .sourceEnd = MappedSourceEnd(map->segments[i], hi);
-                        segment.renderedStart = offset + lo - map->offset;
-                        segment.renderedEnd = offset + hi - map->offset;
-                        mapped.Append(first->arena, segment);
-                    }
+            }
+            if (auto* map = part->selMap) {
+                int firstSegment = 0;
+                int segmentEnd = map->count;
+                while (firstSegment < segmentEnd) {
+                    int mid = firstSegment + (segmentEnd - firstSegment) / 2;
+                    if (map->segments[mid].renderedEnd <= map->offset)
+                        firstSegment = mid + 1;
+                    else
+                        segmentEnd = mid;
+                }
+                for (int i = firstSegment; i < map->count; i++) {
+                    auto segment = map->segments[i];
+                    if (segment.renderedStart >= map->offset + partLen) break;
+                    int lo = std::max(segment.renderedStart, map->offset);
+                    int hi =
+                        std::min(segment.renderedEnd, map->offset + partLen);
+                    if (lo >= hi) continue;
+                    segment.sourceStart = MappedSourceStart(segment, lo);
+                    // Use the original source bounds when mapping the end.
+                    segment.sourceEnd = MappedSourceEnd(map->segments[i], hi);
+                    segment.renderedStart = offset + lo - map->offset;
+                    segment.renderedEnd = offset + hi - map->offset;
+                    mapped.Append(first->arena, segment);
                 }
             }
             if (fragment->href.s != linkHref.s) {
@@ -5618,7 +5859,7 @@ static void ShapeInlineObjectRows(PaintCtx*, El* row, void*) {
             first->arena, start->advances->fonts, start->start, end);
         first->lifecycle->strikes = strikes.Flatten(first->arena);
         first->lifecycle->strikeCount = len(strikes);
-        if (len(sourceStyles)) {
+        if (len(sourceStyles) || len(mapped)) {
             auto* map = ArenaNew<SelSourceMap>(first->arena);
             map->segments = mapped.Flatten(first->arena);
             map->count = len(mapped);
@@ -5793,8 +6034,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 }
             }
             lastLink = href ? run->href : Str{};
-            if (selectable) {
-                if (start < len(line)) {
+            if (selectable || hitTestable) {
+                if (selectable && start < len(line)) {
                     sourceStyles
                         .Append(a, {start, len(line),
                                     SrcMarkGroup(run->marks, run->href)});
@@ -5817,16 +6058,18 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             t->lifecycle->hoveredLinkSpan = &ShapedTextLinkHover;
             t->lifecycle->user = links;
         }
+        const SelSourceSpan* spans =
+            selectable ? sourceStyles.Flatten(a) : nullptr;
         if (selectable) {
-            const SelSourceSpan* spans = sourceStyles.Flatten(a);
             t->Selectable()
                 ->GlyphSelection()
                 ->SelectionOwner(BaseTextViewStateCurrent(cx->app))
                 ->SelSrc(spans ? spans[0].source : nullptr, !srcLineStart);
             srcLineStart = false;
+        }
+        if (selectable || hitTestable)
             SrcMap(t, mapped.Flatten(a), len(mapped), 0, false, spans,
                    len(sourceStyles));
-        }
         RangeWashes(t, n, 0, len(t->text));
         int reveal = 0;
         if (RevealIn(n, &reveal)) RevealMark(t, 0, reveal);
@@ -5846,8 +6089,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         if (selectable) {
             t->Selectable()->GlyphSelection();
             SrcMark(t, 0);
-            SrcMap(t, n->runFirst->segments, n->runFirst->segmentCount, 0);
         }
+        SrcMap(t, n->runFirst->segments, n->runFirst->segmentCount, 0);
         RangeWashes(t, n, 0, len(n->runFirst->text));
         int reveal = 0;
         if (RevealIn(n, &reveal)) {
@@ -6134,14 +6377,9 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                         selectionSource->inlineSource = r->custom.markdown;
                         object->SelSrc(selectionSource, object->selJoin);
                     }
-                    if (r->custom.hasSpan) {
-                        auto* whole = ArenaNew<SourceSegment>(a);
-                        whole->renderedEnd = len(r->custom.text);
-                        whole->sourceStart = r->custom.span.start;
-                        whole->sourceEnd = r->custom.span.end;
-                        SrcMap(object, whole, 1, 0, true);
-                    }
                 }
+                if (r->custom.hasSpan)
+                    SrcAtom(object, r->custom.span, len(r->custom.text));
                 reportPiece(object, leafAt, leafAt + 3, true);
                 if (!object->style.textAlign) object->TextLeft();
                 row->Child(object);
@@ -6155,17 +6393,10 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 }
                 // An inline plugin node is selected as a unit, and maps to
                 // `MarkdownNode::source_range`.
-                SourceSegment* whole = nullptr;
-                if (r->custom.hasSpan) {
-                    whole = ArenaNew<SourceSegment>(a);
-                    if (whole) {
-                        whole->renderedEnd = len(r->custom.text);
-                        whole->sourceStart = r->custom.span.start;
-                        whole->sourceEnd = r->custom.span.end;
-                    }
-                }
+                if (r->custom.hasSpan)
+                    SrcAtom(w, r->custom.span, len(r->custom.text));
                 reportPiece(w, leafAt, leafAt + 3, true);
-                row->Child(SrcMap(w, whole, whole ? 1 : 0, 0, true));
+                row->Child(w);
             }
             leafAt += 3;
             continue;
@@ -6532,8 +6763,8 @@ El* TextView::CodeBlock(MdNode* n) {
         if (selectable) {
             t->Selectable()->GlyphSelection();
             SrcMark(t, 0);
-            SrcMap(t, segments, segmentCount, 0);
         }
+        SrcMap(t, segments, segmentCount, 0);
         RangeWashes(t, n, 0, at);
         int reveal = 0;
         if (RevealIn(n, &reveal)) {
@@ -6640,8 +6871,8 @@ El* TextView::CodeLines(Str code, const ArenaVec<CodeHighlight>& spans,
         if (selectable) {
             t->Selectable()->GlyphSelection();
             SrcMark(t, 0);
-            SrcMap(t, segments, segmentCount, pieceStart);
         }
+        SrcMap(t, segments, segmentCount, pieceStart);
         // A carriage return is dropped from the piece, which shifts what
         // follows it on its line by a byte; code with CRLF endings is the
         // only kind that has one.
@@ -9351,7 +9582,7 @@ Str TextView::BlockText(MdNode* n) {
 El* TextView::MarkBlockPlugin(El* el, Str plain, Str markdown, bool hasSpan,
                               Span span) {
     if (!selectable || !el) {
-        return el;
+        return hasSpan && el ? SrcAtom(el, span, 1) : el;
     }
     // The plugin's own element keeps its text. The box around it is what
     // the drag measures, and it carries the plain text and the markdown.
@@ -9366,16 +9597,7 @@ El* TextView::MarkBlockPlugin(El* el, Str plain, Str markdown, bool hasSpan,
         }
     }
     el = box;
-    if (hasSpan) {
-        SourceSegment* whole = ArenaNew<SourceSegment>(a);
-        if (whole) {
-            whole->renderedEnd = 1;
-            whole->sourceStart = span.start;
-            whole->sourceEnd = span.end;
-            SrcMap(el, whole, 1, 0, true);
-        }
-    }
-    return el;
+    return hasSpan ? SrcAtom(el, span, 1) : el;
 }
 
 El* TextView::PluginBlock(MdNode* n) {
@@ -10135,6 +10357,8 @@ El* TextView::IntoEl() {
     if (managed) {
         source = managed->text;
         html = managed->format == TextViewFormat::Html;
+        hitTestable = managed->hitTestable && !html;
+        if (inheritedBuilder) inheritedBuilder->hitTestable = hitTestable;
         managed->selectable = selectable;
         managed->onTaskToggle = onTaskToggle;
         VecClear(managed->taskToggles);
@@ -10352,6 +10576,10 @@ El* TextView::IntoEl() {
     element->Role(AccessibilityRole::Document);
     if (managed) {
         if (!element->lifecycle) element->lifecycle = ArenaNew<ElLifecycle>(a);
+        if (hitTestable) {
+            element->SelectionOwner(state.id);
+            element->lifecycle->textSourceRevision = managed->renderedRevision;
+        }
         auto* access = ArenaNew<TextViewAccessibilitySource>(a);
         *access = {managed, cx->win};
         element->lifecycle->accessibilityDocument = &TextViewAccessibility;

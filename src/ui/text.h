@@ -33,6 +33,8 @@ namespace component {
 // keys its colours off ThemeMode), so there was no second representation to
 // fold, and `resolve_component_style` has nothing left to resolve.
 using Span = gpui::Span;
+using CaretAffinity = gpui::CaretAffinity;
+using SourceHit = gpui::SourceHit;
 using LinkMark = gpui::LinkMark;
 using TextMark = gpui::TextMark;
 using ImageNode = gpui::ImageNode;

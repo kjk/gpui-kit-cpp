@@ -2699,6 +2699,8 @@ struct ElLifecycle {
     Str selectionBlockSource;
     const ArenaVec<Str>* selectionBlockPrefix = nullptr;
     int selectionBlockIndex = -1;
+    // Nonzero on the root of a TextView that records its Markdown geometry.
+    uint64_t textSourceRevision = 0;
     const TextSpan* strikes = nullptr;
     int strikeCount = 0;
     bool inlineTextGroup = false;
@@ -3999,6 +4001,14 @@ struct TextHit {
     bool inlinePlugin = false;
 };
 
+struct PaintedTextSourceView {
+    EntityId owner = {};
+    uint64_t revision = 0;
+    Bounds bounds = {};
+    int first = 0;
+    int end = 0;
+};
+
 // Shaped-text cache (see TextMeas* in Gpui.cpp). Opaque slots. Entries stay
 // until the table is large, so a virtualized editor jumping around a file
 // does not reshape every line it just left — and so EndFrame does not
@@ -4310,6 +4320,9 @@ struct PaintCtx {
     const PaintDismissScope* popupDismissScope = nullptr;
     Vec<ScrollRect> scrolls;
     Vec<TextHit> texts;
+    Vec<TextHit> textSourceHits;
+    Vec<PaintedTextSourceView> textSourceViews;
+    int textSourceView = -1;
     Vec<SelectionSourceBlock> selectionSourceBlocks;
     const El* selectionParagraph = nullptr;
     // Markdown table cells painted this frame, innermost last while painting.
@@ -7391,6 +7404,7 @@ int TextHitOffsetAt(PaintCtx* ctx, float x, float y, bool nearest);
 int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
                     int* outScope, int minLayer = 0,
                     const Bounds* cell = nullptr);
+int TextHitLocal(PaintCtx* ctx, const TextHit* hit, Point relative);
 Bounds TextHitCaretBounds(PaintCtx* ctx, const TextHit& hit, int offset,
                           bool trailing);
 Point TextHitCaretPoint(PaintCtx* ctx, const TextHit& hit, int offset,

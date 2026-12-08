@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `572a1f30320df08f479009ec70fcff604c3c55d8` (2026-12-07,
-popup: Let menus, popovers and tooltips extend past the window with GPUI Fast (#4364)).
-Menus use their measured size for submenu placement and arrow direction. Dropdown lists fit their available space. Context menus own wheel events while open, and DatePicker, tapped HoverCard and LSP popovers dismiss on outside press. Popup content stays inside the C++ window as on default Rust GPUI. The optional GPUI Fast detached popup host is unavailable in C++.
+Processed through `ba3d3f7f0c27c8478eaa1fe1ee9950d6f2419c87` (2026-12-07,
+text: Hit test what a TextView painted against its Markdown source (#4397)).
+Hit-testable TextView instances map their painted Markdown coordinates to UTF-8 source offsets and back, including soft wraps, caret affinity and whole painted objects. Paint geometry remains available during pending appends.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

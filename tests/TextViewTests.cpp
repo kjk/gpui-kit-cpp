@@ -6901,6 +6901,9 @@ struct TswRoot {
     // for scroll_top. Frame-arena memory, read only between frames.
     El* scroller = nullptr;
     float scrollHeight = 100;
+    float width = 0;
+    bool shown = true;
+    bool selectable = true;
     bool listenForLinks = false;
     int linkClicks = 0;
     int otherLinkClicks = 0;
@@ -6937,6 +6940,7 @@ struct TswRoot {
     static El* Render(TswRoot* self, Ctx* cx) {
         Arena* a = cx->a;
         self->scroller = nullptr;
+        if (!self->shown) return Div(a);
         if (self->container == TswContainer::List) {
             gpui::VirtualListOpts o;
             o.count = 2;
@@ -6955,6 +6959,7 @@ struct TswRoot {
             return Div(a)->SizeFull()->Child(e);
         }
         gpui::TextView* view = gpui::TextView::New(cx, self->state);
+        view->Selectable(self->selectable);
         // The element hands its selection format to the state every frame,
         // as Rust's does; Rust's tests render no element, so the state's own
         // format stands, and the element here passes it through.
@@ -6966,6 +6971,8 @@ struct TswRoot {
         }
         if (self->listenForLinks) view->OnLink(Listen(cx, &TswRoot::OnLink));
         if (self->container == TswContainer::Window) {
+            if (self->width > 0)
+                return Div(a)->W(self->width)->Child(view->IntoEl());
             return Div(a)->SizeFull()->Child(view->IntoEl());
         }
         if (self->container == TswContainer::Narrow) {
@@ -8654,6 +8661,242 @@ static bool ParseTicker(const markdown::Node* source,
                .Text(context->Copy(value))
                .Markdown(context->Copy(context->NodeSource(source)));
     return true;
+}
+
+static bool ParseSourceHitMention(const markdown::Node* source,
+                                  const MarkdownParseContext* context, void*,
+                                  MarkdownNode* out) {
+    if (source->kind != markdown::NodeKind::Link) return false;
+    const Str prefix = StrL("mention:");
+    Str url = context->Value(source, markdown::NodeStrKind::Url);
+    if (!StrStartsWith(url, prefix)) return false;
+    *out = MarkdownNode::New(StrL("mention"))
+               .Text(context->Copy(fmt(
+                   "@%s", Str(url.s + len(prefix), len(url) - len(prefix)))));
+    return true;
+}
+
+static El* RenderSourceHitTicker(Ctx* cx, const MarkdownNode*, void*) {
+    return Div(cx->a)->W(120)->H(40);
+}
+
+static void SetupSourceHitView(const TswView& view, float width,
+                               const MarkdownExtensions* extensions = nullptr) {
+    view.Root()->width = width;
+    view.Root()->extensions = extensions;
+    view.State()->SetHitTestable(true, view.app, view.win);
+    TswFlush(view);
+}
+
+static Span FindSourceHitSpan(const char* markdown, const char* text) {
+    const char* start = strstr(markdown, text);
+    int index = start ? (int)(start - markdown) : -1;
+    utassert(index >= 0);
+    return {index, index + (int)strlen(text)};
+}
+
+static bool SourceHitAt(const TswView& view, Point point, int offset,
+                        CaretAffinity affinity, const Span* atom = nullptr) {
+    SourceHit hit;
+    Span range;
+    return view.State()->SourceOffsetForPoint(view.win, point, &hit) &&
+           hit.Offset() == offset && hit.Affinity() == affinity &&
+           (atom ? hit.Atom(&range) && range.start == atom->start &&
+                       range.end == atom->end
+                 : !hit.Atom(&range));
+}
+
+// hit_test.rs a_hit_is_on_the_side_of_the_caret_it_is_nearest.
+static void SourceHitKeepsItsCaretSide() {
+    const char* markdown = "hello **world**\n\nnext";
+    TswView view = TswOpen(markdown, TswContainer::Window);
+    SetupSourceHitView(view, 400);
+    Span world = FindSourceHitSpan(markdown, "world");
+    Bounds start = {}, end = {}, next = {}, closing = {};
+    auto* state = view.State();
+    utassert(state->BoundsForSourceOffset(view.win, world.start,
+                                          CaretAffinity::Downstream, &start));
+    utassert(SourceHitAt(view, {start.x + 1, start.CenterY()}, world.start,
+                         CaretAffinity::Downstream));
+    utassert(SourceHitAt(view, {390, start.CenterY()}, world.end,
+                         CaretAffinity::Upstream));
+    utassert(state->BoundsForSourceOffset(view.win, world.end,
+                                          CaretAffinity::Upstream, &end));
+    utassert(state->BoundsForSourceOffset(view.win, world.end + 1,
+                                          CaretAffinity::Upstream, &closing));
+    utassert(closing.x == end.x && closing.y == end.y);
+    int nextOffset = FindSourceHitSpan(markdown, "next").start;
+    utassert(state->BoundsForSourceOffset(view.win, nextOffset,
+                                          CaretAffinity::Downstream, &next));
+    utassert(state->BoundsForSourceOffset(view.win, world.end + 1,
+                                          CaretAffinity::Downstream, &closing));
+    utassert(closing.x == next.x && closing.y == next.y);
+    SourceHit hit;
+    utassert(
+        !state->SourceOffsetForPoint(view.win, {410, start.CenterY()}, &hit));
+    TswClose(&view);
+}
+
+// hit_test.rs a_hit_where_a_caret_showed_lands_on_it.
+static void SourceCaretsRoundTripAcrossMarkdownBlocks() {
+    const char* markdown =
+        "# A **bold** title\n\n"
+        "hello **world**, a [link](https://example.com) and `code` with "
+        "\\*escapes\\* "
+        "&amp; entities, then enough words to wrap onto another row or two.\n\n"
+        "- one\n- two [@ann](mention:ann) too\n\n"
+        "| a | b |\n|---|---|\n| c | d |\n\n"
+        "```rust\nlet x = 1;\nlet y = 2;\n```\n\n"
+        "$TSLA\n\na ![alt](image.png) b\n";
+    Arena* arena = ArenaNew();
+    MarkdownPlugin plugin;
+    plugin.name = StrL("mention");
+    plugin.parse = &ParseSourceHitMention;
+    plugin.renderInline = &RenderInlineMath;
+    MarkdownExtensions extensions;
+    extensions.Plugin(arena, plugin)
+        .BlockParser(arena, &ParseTicker)
+        .BlockRenderer(arena, StrL("ticker"), &RenderSourceHitTicker);
+    TswView view = TswOpen(markdown, TswContainer::Window);
+    SetupSourceHitView(view, 240, &extensions);
+    auto* state = view.State();
+    int carets = 0;
+    int length = (int)strlen(markdown);
+    for (int offset = 0; offset <= length; ++offset) {
+        for (auto affinity :
+             {CaretAffinity::Downstream, CaretAffinity::Upstream}) {
+            Bounds shown = {};
+            if (!state->BoundsForSourceOffset(view.win, offset, affinity,
+                                              &shown))
+                continue;
+            ++carets;
+            SourceHit hit;
+            if (!state->SourceOffsetForPoint(
+                    view.win, {shown.x, shown.CenterY()}, &hit)) {
+                utassert(false);
+                continue;
+            }
+            Bounds again = {};
+            utassert(state->BoundsForSourceOffset(view.win, hit.Offset(),
+                                                  hit.Affinity(), &again));
+            utassert(fabsf(again.x - shown.x) < 0.05f &&
+                     again.y < shown.Bottom() && shown.y < again.Bottom());
+        }
+    }
+    utassert(carets > length);
+    TswClose(&view);
+    ArenaDelete(arena);
+}
+
+// hit_test.rs a_soft_wrap_has_a_caret_on_each_row.
+static void SourceCaretKeepsBothSoftWrapPositions() {
+    const char* markdown = "alpha beta gamma delta epsilon zeta eta theta";
+    TswView view = TswOpen(markdown, TswContainer::Window);
+    SetupSourceHitView(view, 120);
+    const auto* state = view.State();
+    int wrap = -1;
+    Bounds upper = {}, lower = {};
+    for (int i = 1; i < (int)strlen(markdown); ++i) {
+        if (state->BoundsForSourceOffset(view.win, i, CaretAffinity::Upstream,
+                                         &upper) &&
+            state->BoundsForSourceOffset(view.win, i, CaretAffinity::Downstream,
+                                         &lower) &&
+            upper.y < lower.y) {
+            wrap = i;
+            break;
+        }
+    }
+    utassert(wrap >= 0 && upper.x > lower.x);
+    utassert(SourceHitAt(view, {upper.x, upper.CenterY()}, wrap,
+                         CaretAffinity::Upstream));
+    utassert(SourceHitAt(view, {lower.x, lower.CenterY()}, wrap,
+                         CaretAffinity::Downstream));
+    TswClose(&view);
+}
+
+// hit_test.rs objects_drawn_whole_are_hit_whole.
+static void SourceHitKeepsImagesAndCustomObjectsWhole() {
+    const char* markdown =
+        "hi [@ann](mention:ann) and ![alt](a.png) there\n\n"
+        "![alt](b.png)\n\n$TSLA\n";
+    Arena* arena = ArenaNew();
+    MarkdownPlugin plugin;
+    plugin.name = StrL("mention");
+    plugin.parse = &ParseSourceHitMention;
+    plugin.renderInline = &RenderInlineMath;
+    MarkdownExtensions extensions;
+    extensions.Plugin(arena, plugin)
+        .BlockParser(arena, &ParseTicker)
+        .BlockRenderer(arena, StrL("ticker"), &RenderSourceHitTicker);
+    TswView view = TswOpen(markdown, TswContainer::Window);
+    SetupSourceHitView(view, 400, &extensions);
+    constexpr const char* atoms[] = {"[@ann](mention:ann)", "![alt](a.png)",
+                                     "![alt](b.png)", "$TSLA"};
+    for (bool selectable : {true, false}) {
+        view.Root()->selectable = selectable;
+        TswFlush(view);
+        for (const char* text : atoms) {
+            Span atom = FindSourceHitSpan(markdown, text);
+            Bounds start = {}, end = {};
+            utassert(view.State()->BoundsForSourceOffset(
+                view.win, atom.start, CaretAffinity::Downstream, &start));
+            utassert(view.State()->BoundsForSourceOffset(
+                view.win, atom.end, CaretAffinity::Upstream, &end));
+            utassert(start.x < end.x);
+            utassert(SourceHitAt(view, {start.x + 1, start.CenterY()},
+                                 atom.start, CaretAffinity::Downstream, &atom));
+            utassert(SourceHitAt(view, {end.x - 1, end.CenterY()}, atom.end,
+                                 CaretAffinity::Upstream, &atom));
+        }
+    }
+    TswClose(&view);
+    ArenaDelete(arena);
+}
+
+// hit_test.rs only_a_painted_hit_testable_view_answers.
+static void SourceHitRequiresCurrentOptedInPaint() {
+    const char* markdown = "hello world ![alt](a.png)";
+    TswView view = TswOpen(markdown, TswContainer::Window);
+    auto* state = view.State();
+    Bounds caret = {};
+    utassert(!state->BoundsForSourceOffset(view.win, 3,
+                                           CaretAffinity::Downstream, &caret));
+    SetupSourceHitView(view, 400);
+    utassert(state->BoundsForSourceOffset(view.win, 3,
+                                          CaretAffinity::Downstream, &caret));
+    Point at = {caret.x, caret.CenterY()};
+    utassert(SourceHitAt(view, at, 3, CaretAffinity::Downstream));
+    state->SelectAll(view.win, view.app);
+    state->SetHitTestable(false, view.app, view.win);
+    utassert(state->HasSelection(view.win));
+    state->SetHitTestable(true, view.app, view.win);
+    state->ClearSelection(view.win, view.app);
+    Span image = FindSourceHitSpan(markdown, "![alt](a.png)");
+    utassert(state->BoundsForSourceOffset(view.win, image.start,
+                                          CaretAffinity::Downstream, &caret));
+    Point imageAt = {caret.x + 1, caret.y + 1};
+    utassert(SourceHitAt(view, imageAt, image.start, CaretAffinity::Downstream,
+                         &image));
+    view.Root()->selectable = false;
+    TswFlush(view);
+    utassert(SourceHitAt(view, at, 3, CaretAffinity::Downstream));
+    for (const auto& hit : view.win->paint.texts)
+        utassert(hit.owner != state->self);
+    state->SetText(StrL("élan words"), view.app, view.win);
+    SourceHit hit;
+    utassert(!state->SourceOffsetForPoint(view.win, at, &hit));
+    utassert(!state->SourceOffsetForPoint(view.win, imageAt, &hit));
+    TswFlush(view);
+    utassert(!state->BoundsForSourceOffset(view.win, 1,
+                                           CaretAffinity::Downstream, &caret));
+    utassert(state->BoundsForSourceOffset(view.win, 3,
+                                          CaretAffinity::Downstream, &caret));
+    at = {caret.x, caret.CenterY()};
+    utassert(SourceHitAt(view, at, 3, CaretAffinity::Downstream));
+    view.Root()->shown = false;
+    TswFlush(view);
+    utassert(!state->SourceOffsetForPoint(view.win, at, &hit));
+    TswClose(&view);
 }
 
 // state.rs set_markdown_extensions_reparses_existing_text
@@ -14096,6 +14339,14 @@ void TestTextView() {
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();
     TestNumberedMarkdownFootnotes(a);
+    if (TestMarkdownIsFull()) {
+        TestSuite("Markdown source hit testing");
+        SourceHitKeepsItsCaretSide();
+        SourceCaretsRoundTripAcrossMarkdownBlocks();
+        SourceCaretKeepsBothSoftWrapPositions();
+        SourceHitKeepsImagesAndCustomObjectsWhole();
+        SourceHitRequiresCurrentOptedInPaint();
+    }
     KeyedLeavesReportGeometryAndUnkeyedLeavesDoNot();
     EditorHostReportsScriptCaretGeometry();
     WrappedLeafMapsIndicesAndPositions();

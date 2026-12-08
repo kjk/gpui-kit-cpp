@@ -7879,6 +7879,12 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
     return th;
 }
 
+static void RecordTextSourceHit(PaintCtx* ctx, const TextHit& hit) {
+    if (ctx->textSourceView < 0 || !hit.map || hit.map->count == 0) return;
+    if (ctx->textSourceViews[ctx->textSourceView].owner != hit.owner) return;
+    VecAppend(ctx->textSourceHits, hit);
+}
+
 // with_element_opacity: the opacity in force while this element and its
 // children paint is the one around it times its own, and it goes back to what
 // it was afterwards.
@@ -7996,6 +8002,16 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
         CanvasPushClip(ctx, paintMask->x, paintMask->y, paintMask->w,
                        paintMask->h);
     }
+    int parentSourceView = ctx->textSourceView;
+    bool sourceRoot = e->lifecycle && e->lifecycle->textSourceRevision != 0;
+    if (sourceRoot) {
+        int first = len(ctx->textSourceHits);
+        PaintedTextSourceView view = {
+            e->selectionOwner, e->lifecycle->textSourceRevision,
+            HitMaskedBounds(ctx, e->Bounds()), first, first};
+        ctx->textSourceView = len(ctx->textSourceViews);
+        if (!VecAppend(ctx->textSourceViews, view)) ctx->textSourceView = -1;
+    }
     if (e->style.opacity >= 1.f) {
         PaintElNodeInner(ctx, e, skipOverlay);
     } else {
@@ -8003,6 +8019,12 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
         ctx->opacity = prev * e->style.opacity;
         PaintElNodeInner(ctx, e, skipOverlay);
         ctx->opacity = prev;
+    }
+    if (sourceRoot) {
+        if (ctx->textSourceView >= 0)
+            ctx->textSourceViews[ctx->textSourceView]
+                .end = len(ctx->textSourceHits);
+        ctx->textSourceView = parentSourceView;
     }
     if (paintMask) {
         CanvasPopClip(ctx);
@@ -8477,23 +8499,38 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     // node.rs CustomBlockElement: one hit for the whole plugin box. The
     // copy decides later, from the drag points, whether it was selected.
     int pluginOffset = -1;
-    if (e->selBlockPlugin && e->selectable) {
-        pluginOffset = ctx->textDocLen;
+    bool sourceHit = ctx->textSourceView >= 0 && e->selMap != nullptr;
+    if (sourceHit && e->selMap->atomic && e->kind != ElKind::Image &&
+        !e->selBlockPlugin && ctx->blockPluginDepth == 0) {
+        TextHit th = ElTextHit(ctx, e, ctx->textDocLen);
+        th.bounds = e->Bounds();
+        th.atom = true;
+        RecordTextSourceHit(ctx, th);
+    }
+    if (e->selBlockPlugin && (e->selectable || sourceHit)) {
         TextHit th = ElTextHit(ctx, e, ctx->textDocLen);
         th.text = e->text;
         th.blockPlugin = !e->selInlinePlugin;
         th.inlinePlugin = e->selInlinePlugin;
         th.join = e->selJoin;
-        VecAppend(ctx->texts, th);
-        ctx->textDocLen += th.inlinePlugin ? len(th.text) + 1 : 1;
+        if (sourceHit) RecordTextSourceHit(ctx, th);
+        if (e->selectable) {
+            pluginOffset = ctx->textDocLen;
+            VecAppend(ctx->texts, th);
+            ctx->textDocLen += th.inlinePlugin ? len(th.text) + 1 : 1;
+        }
     }
-    if (e->kind == ElKind::Image && e->selectable && e->selSrc &&
-        !e->selBlockPlugin && ctx->blockPluginDepth == 0) {
+    if (e->kind == ElKind::Image &&
+        ((e->selectable && e->selSrc) || sourceHit) && !e->selBlockPlugin &&
+        ctx->blockPluginDepth == 0) {
         TextHit th = ElTextHit(ctx, e, ctx->textDocLen);
         th.join = e->selJoin;
         th.atom = true;
-        VecAppend(ctx->texts, th);
-        ctx->textDocLen += 1;
+        if (sourceHit) RecordTextSourceHit(ctx, th);
+        if (e->selectable && e->selSrc) {
+            VecAppend(ctx->texts, th);
+            ctx->textDocLen += 1;
+        }
     }
     if (e->kind == ElKind::Text && !e->selBlockPlugin &&
         ctx->blockPluginDepth == 0) {
@@ -8514,7 +8551,7 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         }
         int lo = e->selLo;
         int hi = e->selHi;
-        if (e->selectable && e->text.s) {
+        if ((e->selectable || sourceHit) && e->text.s) {
             int docOff = ctx->textDocLen;
             TextHit th = ElTextHit(ctx, e, docOff);
             th.text = e->text;
@@ -8525,10 +8562,13 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
             th.wrap = e->style.wrap;
             th.align = ElTextAlign(e);
             th.join = e->selJoin;
-            VecAppend(ctx->texts, th);
-            ctx->textDocLen += len(e->text) + 1;
-            int a = ctx->selA;
-            int b = ctx->selB;
+            if (sourceHit && !e->selMap->atomic) RecordTextSourceHit(ctx, th);
+            if (e->selectable) {
+                VecAppend(ctx->texts, th);
+                ctx->textDocLen += len(e->text) + 1;
+            }
+            int a = e->selectable ? ctx->selA : -1;
+            int b = e->selectable ? ctx->selB : -1;
             if (ctx->selScope >= 0 &&
                 ctx->selScope != ElSelectionScope(ctx, e)) {
                 a = -1;
@@ -9343,7 +9383,7 @@ static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
 }
 
 // The byte offset inside `h` that `rel` points at, clamped into it.
-static int TextHitLocal(PaintCtx* ctx, const TextHit* h, Point rel) {
+int TextHitLocal(PaintCtx* ctx, const TextHit* h, Point rel) {
     if (h->inlinePlugin) {
         return rel.x < h->bounds.w * 0.5f ? 0 : len(h->text);
     }
