@@ -158,9 +158,7 @@ static void PaintCheckerboard(PaintCtx* ctx, El* e, void*) {
     }
 }
 
-// hsla_to_hex, lower case: the same round trip `Colorize::to_hex` makes,
-// which is what puts a token whose file spells `#6366f1` on the page as
-// `#6366f0`.
+// hsla_to_hex writes the swatch's channels in lowercase.
 static Str HexOf(Ctx* cx, Rgba c) {
     return RgbaToHex(cx->a, c, false);
 }

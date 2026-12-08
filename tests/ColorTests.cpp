@@ -106,10 +106,9 @@ static void TheRoundTripKeepsTheColour() {
     }
 }
 
-// color.rs test_mix. Rust asserts these through `to_hex`; the bytes are the
-// same bytes, and this asserts them where they are computed — a colour here
-// is quantised already, so putting one back through `to_hex` re-enters HSL
-// from bytes and costs the third case's green channel a step.
+// color.rs test_mix. RgbaMixHsl returns paint bytes using the truncating HSL
+// conversion. Rust's hex test rounds the last case's green channel to 0x99
+// directly from the float.
 static void MixWalksTheShorterHueArc() {
     Rgba red = RgbaHex(0xff0000);
     Rgba blue = RgbaHex(0x0000ff);

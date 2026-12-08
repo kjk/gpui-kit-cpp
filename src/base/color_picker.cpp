@@ -76,8 +76,6 @@ bool ColorPickerShown(const ColorPickerState* s, uint32_t* out) {
 // `formats_alpha_only_when_translucent` pins. The packed value is 0xAARRGGBB
 // — `RgbaHex`'s convention — and the text is #RRGGBBAA.
 Str ColorPickerHexString(Arena* a, uint32_t color) {
-    // Through `RgbaToHex`, which is `Colorize::to_hex`: the digits are the
-    // ones Rust prints for the same colour, an Hsla round trip and all.
     return RgbaToHex(a, RgbaHex(color));
 }
 

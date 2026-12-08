@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `84ce365a98755c0d1317f815c845e3c7de56f47f` (2026-11-30,
-button: add ButtonCustomVariant::hover_foreground() (#4226)).
-ButtonCustomVariant accepts an optional hover foreground including explicit transparency. The rendered regression checks regular and outlined styles, active priority and selected behavior. Windows release passed 587,197 checks, release Story built and Button story text matched.
+Processed through `6433ecde8172781f4511c954c645522968a615ec` (2026-11-30,
+theme: round clamped RGB/alpha channels in Hsla::to_hex (#4224)).
+Hex formatting writes the original quantized channels and uses clamped rounding when converting from floating color values. Exact hex round trips, alpha, and midpoint behavior are covered. Windows release passed 587,223 checks, release Story built and ColorPicker and Theme Colors story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

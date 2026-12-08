@@ -19,13 +19,9 @@
 
 namespace gpui {
 
-// The float→byte rule the whole palette is written to: truncate, which is
-// what `(rgb.r * 255.) as u32` does in `Colorize::to_hex` and everywhere else
-// Rust turns one of its float colours into a byte. Rust keeps a colour as
-// four floats and only quantises when it prints or paints; this tree keeps
-// bytes, so the quantisation happens at every step — rounding it up half the
-// time left the hex the theme viewer and the colour picker print one above
-// the number Rust prints for the same colour.
+// The palette and paint paths store channels as bytes and truncate when
+// converting from floats. Hex output uses rounded HSL conversion when it
+// starts from floats and writes the stored channels when it has bytes.
 static uint8_t ToByte(float v01) {
     if (v01 <= 0) {
         return 0;
@@ -99,16 +95,15 @@ static void HslaFloats(Hsla c, float* r, float* g, float* b) {
     *b = bb;
 }
 
-// hex_string's channel: clamp to 0–1 and round to the nearest 8-bit value.
-// The rest of the tree still truncates, which is `(value * 255.) as u32`.
+// Colorize::to_hex clamps each float channel and rounds to the nearest byte.
 static uint8_t RoundByte(float v01) {
-    if (v01 <= 0.f) {
+    if (!(v01 > 0.f)) {
         return 0;
     }
     if (v01 >= 1.f) {
         return 255;
     }
-    return (uint8_t)(v01 * 255.f + 0.5f);
+    return (uint8_t)roundf(v01 * 255.f);
 }
 
 Rgba HslaToRgba(Hsla c) {
@@ -366,16 +361,12 @@ Rgba RgbaMixOklab(Rgba a, Rgba b, float factor) {
 }
 
 Str RgbaToHex(Arena* a, Rgba c, bool upper) {
-    // Colorize::to_hex is written on an Hsla, so the digits are the ones its
-    // conversion to Rgba produces — the round trip is the point, not an
-    // accident.
-    Rgba p = HslaToRgba(HslaFromRgba(c));
     if (c.a < 255) {
-        return StrDup(a, upper ? fmt("#%02X%02X%02X%02X", p.r, p.g, p.b, p.a)
-                               : fmt("#%02x%02x%02x%02x", p.r, p.g, p.b, p.a));
+        return StrDup(a, upper ? fmt("#%02X%02X%02X%02X", c.r, c.g, c.b, c.a)
+                               : fmt("#%02x%02x%02x%02x", c.r, c.g, c.b, c.a));
     }
-    return StrDup(a, upper ? fmt("#%02X%02X%02X", p.r, p.g, p.b)
-                           : fmt("#%02x%02x%02x", p.r, p.g, p.b));
+    return StrDup(a, upper ? fmt("#%02X%02X%02X", c.r, c.g, c.b)
+                           : fmt("#%02x%02x%02x", c.r, c.g, c.b));
 }
 
 struct RuntimeStyleState {

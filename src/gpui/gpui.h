@@ -178,8 +178,8 @@ Hsla HslaFromRgba(Rgba c);
 // channels are clamped on the way out, which is what lets a saturation or a
 // lightness that ran past 1 land on a colour rather than on nonsense.
 Rgba HslaToRgba(Hsla c);
-// color_picker hex_string: the same conversion, with each channel rounded
-// to the nearest byte instead of truncated.
+// Colorize::to_hex and color_picker hex_string round each channel to the
+// nearest byte after clamping.
 Rgba HslaToRgbaRounded(Hsla c);
 // The two together, for a caller that has four numbers and wants a colour:
 // `hsla(h, s, l, a).to_rgb()`.
@@ -296,15 +296,9 @@ Rgba RgbaBlend(Rgba base, Rgba over);
 // mixing toward white or black.
 Rgba RgbaLighten(Rgba c, float amount);
 Rgba RgbaDarken(Rgba c, float amount);
-// Colorize::to_hex: `#RRGGBB`, and `#RRGGBBAA` when the colour is
-// translucent. Upstream holds every colour as an `Hsla` and turns it back into
-// bytes to print it, truncating each channel — so a colour that arrived as a
-// hex string prints one below itself wherever the conversion does not land on
-// a byte boundary, and that is the string a reader sees beside a swatch. A
-// byte here has not been through that conversion, so the round trip is made
-// here before the digits are written. A colour this tree mixed out of an HSL
-// of its own is already on the far side of it and should be printed as it
-// stands rather than through this.
+// Colorize::to_hex: format the stored channels as `#RRGGBB`, or
+// `#RRGGBBAA` when alpha is below 255. Use HslaToRgbaRounded when
+// starting with float channels.
 Str RgbaToHex(Arena* a, Rgba c, bool upper = true);
 
 // Colorize::mix_oklab, which is CSS `color-mix(in oklab, a factor%, b)`: the

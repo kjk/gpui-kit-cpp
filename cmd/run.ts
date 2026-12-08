@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "84ce365a98755c0d1317f815c845e3c7de56f47f",
+  sha: "6433ecde8172781f4511c954c645522968a615ec",
   date: "2026-11-30",
-  subject: "button: add ButtonCustomVariant::hover_foreground() (#4226)",
+  subject: "theme: round clamped RGB/alpha channels in Hsla::to_hex (#4224)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

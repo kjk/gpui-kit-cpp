@@ -23,6 +23,49 @@ static bool SameColor(Rgba a, Rgba b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
 
+// theme/color.rs test_to_hex_round_trip_without_truncation_drift.
+static void HexRoundTripsWithoutTruncationDrift() {
+    Arena* a = ArenaNew();
+    const char* hexes[] = {
+        "#000000",   "#FFFFFF", "#FEFEFE",   "#010101",
+        "#1A2B3C",   "#7F7F7F", "#8040C080", "#FF8040CC",
+        "#12345678", "#F8FAFC", "#FEF2F2",   "#0413FCAA",
+    };
+    for (const char* hex : hexes) {
+        Rgba color = {};
+        utassert(RgbaParseHex(Str(hex), &color));
+        utassert(StrEq(RgbaToHex(a, color), hex));
+        utassert(
+            StrEq(RgbaToHex(a, HslaToRgbaRounded(HslaFromRgba(color))), hex));
+    }
+
+    for (int scale : {500, 1500}) {
+        utassert(StrEq(RgbaToHex(a, ColorNameScale(ColorName::Green, scale)),
+                       StrL("#22C55E")));
+    }
+    Rgba shorthand = {};
+    utassert(RgbaParseHex(StrL("#aB07"), &shorthand));
+    utassert(StrEq(RgbaToHex(a, shorthand, false), StrL("#aabb0077")));
+    ArenaDelete(a);
+}
+
+static void HexRoundsClampedHslChannels() {
+    Arena* a = ArenaNew();
+    // Grey and alpha are both halfway between 0x7F and 0x80.
+    Rgba halfway = HslaToRgbaRounded(Hsla{0.f, 0.f, 0.5f, 0.5f});
+    utassert(StrEq(RgbaToHex(a, halfway), StrL("#80808080")));
+    float belowHalfByte = 0.49999997f / 255.f;
+    Rgba belowHalf =
+        HslaToRgbaRounded(Hsla{0.f, 0.f, belowHalfByte, belowHalfByte});
+    utassert(StrEq(RgbaToHex(a, belowHalf), StrL("#00000000")));
+    // The red and green/blue components overshoot opposite ends.
+    Rgba clipped = HslaToRgbaRounded(Hsla{0.f, 2.f, 0.5f, -0.5f});
+    utassert(StrEq(RgbaToHex(a, clipped), StrL("#FF000000")));
+    Rgba opaque = HslaToRgbaRounded(Hsla{0.f, 2.f, 0.5f, 1.5f});
+    utassert(StrEq(RgbaToHex(a, opaque), StrL("#FF0000")));
+    ArenaDelete(a);
+}
+
 static void TheLightPaletteIsDefaultLight() {
     const Theme& t = ThemeLight();
     utassert(Is(t.background, 0xffffff));
@@ -258,6 +301,8 @@ static void DefaultColorsAreTheLightPaletteAndBothAreReadable() {
 
 void TestThemeColor() {
     TestSuite("theme_color");
+    HexRoundTripsWithoutTruncationDrift();
+    HexRoundsClampedHslChannels();
     DefaultColorsAreTheLightPaletteAndBothAreReadable();
     TheLightPaletteIsDefaultLight();
     TheDarkPaletteIsDefaultDark();
