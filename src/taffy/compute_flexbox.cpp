@@ -169,6 +169,7 @@ struct AlgoConstants {
     // A known main size imposed by a parent from this node's own content is
     // indefinite: percentages and flex wrapping must not treat it as definite.
     bool knownMainSizeIsDefinite = true;
+    bool knownCrossSizeIsDefinite = true;
     bool hasDefiniteMainSize = false;
     bool hasDefiniteCrossSize = false;
 
@@ -278,6 +279,7 @@ AlgoConstants ComputeConstants(TaffyTree* tree, const Style& style,
     bool knownCrossDefinite =
         c.isRow ? knownDimensionsAreDefiniteH : knownDimensionsAreDefiniteW;
     c.knownMainSizeIsDefinite = knownMainDefinite;
+    c.knownCrossSizeIsDefinite = knownCrossDefinite;
     c.hasDefiniteMainSize =
         knownMainDefinite && IsSome(Main(knownDimensions, c.dir));
     c.hasDefiniteCrossSize =
@@ -357,6 +359,9 @@ void GenerateAnonymousFlexItems(TaffyTree* tree, NodeId node, int childCount,
         SizeFOpt percentResolutionSize = c.nodeInnerSize;
         if (!c.knownMainSizeIsDefinite) {
             SetMain(&percentResolutionSize, c.dir, None());
+        }
+        if (!c.knownCrossSizeIsDefinite) {
+            SetCross(&percentResolutionSize, c.dir, None());
         }
 
         item.node = child;
