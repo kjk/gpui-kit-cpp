@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dcaa81f50efeaa4c436d6abe950c5176446b9a38` (2026-11-27,
-window_border: Cast the frame shadow only around the frame (#4175)).
-Clip the frame shadows to the perimeter and rounded corners. Validate the existing layers on Windows and with the Linux Cairo renderer.
+Processed through `6ff80efecaa4aca989c0b5e46089ba4b7753631e` (2026-11-27,
+kit: Add a default gpui-pre feature so GPUI Fast builds skip upstream GPUI (#4164)).
+Track the split between the Rust GPUI backends and refresh the Introduction story with the upstream README. The C++ build already has its own engine.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
