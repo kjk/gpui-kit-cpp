@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5a432b49efbd06473fece19d9259255c1a1eb374` (2026-12-02,
-table: Add `Table::id` so sibling tables keep separate element ids (#4308)).
-The existing explicit Table constructor ID scopes rendered and accessible part IDs. The new headless test verifies distinct header, body and cell IDs in sibling tables. Windows release passed 588,279 checks, release Story built and Table story text matched.
+Processed through `a4f38b21d7ce971ed76ecd5d436e4230fd5f154f` (2026-12-02,
+text: Don't panic when a wrap lands inside a multi-byte character (#4307)).
+The C++ wrapping path uses visual geometry and retains UTF-8 byte boundaries. A regression with abc与def verifies hit testing, hanging-quote geometry and source copying. Windows release passed 588,396 checks, including 91 focused checks, and Story built.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

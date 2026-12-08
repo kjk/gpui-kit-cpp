@@ -3424,6 +3424,67 @@ static void ClosingMarkAndSpaceStayWithInlineCode() {
     TestAppFree(app);
 }
 
+// inline_flow.rs hanging_len_ignores_a_break_inside_a_character.
+static void HangingBreaksKeepMultibyteCharactersWhole() {
+    App* app = TestAppNew();
+    auto view = EntityNew<HangingInlineCodeView>(app);
+    Window* win = TestWindowOpen(app, view, 480, 220, 1);
+    auto* state = view.Get(app);
+    Str span = StrL(
+        "abc"
+        "\xe4\xb8\x8e"
+        "def");
+    Str suffix = StrL("\xe2\x80\x9d ");
+    state->source = StrL(
+        "`abc"
+        "\xe4\xb8\x8e"
+        "def`"
+        "\xe2\x80\x9d"
+        " Next.");
+    const int breaks[] = {3, 6};
+    for (int breakAt : breaks) {
+        state->width = ceilf(MeasureText(&win->paint, Str(span.s, breakAt), 14,
+                                         0, false, kFontMono)
+                                 .w);
+        TestDraw(win);
+        const TextHit* code = nullptr;
+        const TextHit* closing = nullptr;
+        for (const auto& hit : win->paint.texts) {
+            if (StrEq(hit.text, span)) code = &hit;
+            if (StrEq(hit.text, suffix)) closing = &hit;
+        }
+        utassert(code && closing);
+        if (!code || !closing) continue;
+        float endX = 0, endY = 0, height = 0;
+        utassert(TextPointAt(&win->paint, code->text, code->font, code->maxW,
+                             code->wrap, len(code->text), &endX, &endY, &height,
+                             kFontMono));
+        utassert(endY > 0);
+        utassertnear(closing->bounds.x, code->bounds.x + endX);
+        utassertnear(closing->bounds.y, code->bounds.y + endY);
+        if (height > 0) {
+            for (float y = height / 2; y < endY + height; y += height) {
+                for (float x = 0; x <= code->bounds.w; x += 2) {
+                    int off =
+                        TextIndexAt(&win->paint, code->text, code->font,
+                                    code->maxW, code->wrap, x, y, kFontMono);
+                    utassert(Utf8IsCharBoundary(span, off));
+                }
+            }
+        }
+        char copied[32];
+        int n = CopyTextHitsIn(&win->paint, code->docOff, closing->docOff + 3,
+                               code->scope, copied, dimofi(copied),
+                               SelectionFormat::Source);
+        utassert(StrEq(Str(copied, n),
+                       "`abc"
+                       "\xe4\xb8\x8e"
+                       "def`"
+                       "\xe2\x80\x9d"));
+    }
+    TestAppFree(app);
+}
+
 #if !GPUI_MARKDOWN_MINI
 // text/format/markdown.rs raw_html_off_keeps_html_as_text.
 static void RawHtmlOffKeepsHtmlAsText(Arena* a) {
@@ -13227,6 +13288,7 @@ void TestTextView() {
     OversizedInlineCodeWrapsWithOneInsetPerSide();
     InlineCodePaintsOneBoxPerBidiLine();
     ClosingMarkAndSpaceStayWithInlineCode();
+    HangingBreaksKeepMultibyteCharactersWhole();
     FittedListsKeepTheirBodyWidth();
     TestStatelessMarkdownSettles();
 #if GPUI_MARKDOWN_FULL
