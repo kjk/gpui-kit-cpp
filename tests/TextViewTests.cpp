@@ -852,6 +852,47 @@ static void HtmlBlockAlignmentMovesTheGlyphs() {
     TestAppFree(app);
 }
 
+// text_view.rs inline_code_paragraph_follows_the_align_of_an_open_div.
+static void InlineCodeParagraphFollowsAlignOfOpenDiv() {
+    struct Host {
+        Str source;
+        static El* Render(Host* self, Ctx* cx) {
+            return Div(cx->a)
+                ->W(640)
+                ->Child(gpui::TextView::New(cx, self->source)->IntoEl());
+        }
+    };
+    for (bool center : {true, false}) {
+        App* app = TestAppNew();
+        auto entity = EntityNew<Host>(app);
+        entity.Get(app)->source =
+            center ? StrL(
+                         "<div align=\"center\">\n\n"
+                         "**Markdown** inside an open `<div>` block\n\n</div>")
+                   : StrL(
+                         "<div align=\"right\">\n\n"
+                         "**Markdown** inside an open `<div>` block\n\n</div>");
+        Window* win = TestWindowOpen(app, entity, 800, 240);
+        TestRunUntilParked(app);
+        float left = 640.f, right = 0.f;
+        bool code = false;
+        for (const TextHit& hit : win->paint.texts) {
+            if (!len(hit.text)) continue;
+            code |= StrEq(hit.text, "<div>");
+            utassert(hit.align == TextAlign::Left);
+            left =
+                std::min(left, TextHitCaretPoint(&win->paint, hit, 0, false).x);
+            right = std::max(
+                right, TextHitCaretPoint(&win->paint, hit, len(hit.text), true)
+                           .x);
+        }
+        utassert(code && right > left);
+        utassert(left > 100);
+        utassert(std::abs(640.f - right - (center ? left : 0)) <= 1.f);
+        TestAppFree(app);
+    }
+}
+
 // html.rs test_br_that_ends_inline_markup. The break joins the text before
 // it, and at the end of the block it still adds no line. The mark covers
 // the text that stayed.
@@ -11308,6 +11349,23 @@ static void EmptyHardLinesInMixedEditorTextHaveCaretGeometry() {
         utassert(leaf->PositionForCaret(editor_host::Caret::Upstream(13))
                      .y == leaf->PositionForIndex(13).y);
     }
+    for (uint8_t align : {(uint8_t)MdAlignCenter, (uint8_t)MdAlignRight}) {
+        paragraph->align = align;
+        TestDraw(win);
+        leaf = EditorHostLeaf(1);
+        utassert(leaf && leaf->mixed);
+        if (!leaf) continue;
+        float fraction = align == MdAlignCenter ? 0.5f : 1.f;
+        float emptyX = leaf->bounds.x + leaf->bounds.w * fraction;
+        for (int offset : {0, 7, 12, 13}) {
+            Point caret = leaf->PositionForIndex(offset);
+            utassertnear(caret.x, emptyX);
+            caret.y += leaf->lineHeight / 2;
+            utassert(leaf->CaretForPosition(caret).index == offset);
+        }
+        Point object = leaf->PositionForIndex(8);
+        utassert(object.x > leaf->bounds.x);
+    }
     EditorHostEnd();
     ArenaDelete(a);
     TestAppFree(app);
@@ -13574,6 +13632,7 @@ void TestTextView() {
     DefinitionDescriptionIndentUsesTheBodyFontOnTheLeft();
     if (TestMarkdownIsFull()) TestMarkdownAlignedDiv(a);
     HtmlBlockAlignmentMovesTheGlyphs();
+    if (TestMarkdownIsFull()) InlineCodeParagraphFollowsAlignOfOpenDiv();
     TestHtmlInlineMarks(a);
     TestHtmlNestedMarks(a);
     TestParagraphHighlightRuns(a);

@@ -4239,20 +4239,6 @@ static bool InlineImageFlow(const MdNode* node) {
     return false;
 }
 
-// A cell's text-align. Rust gives the flow itself the alignment (node.rs
-// render_wrap_table); here the row of words is a flex line, so the line is
-// what justifies. A left-aligned or default flow still fills the cell, which
-// is what lets a long one wrap.
-static El* AlignRow(El* row, uint8_t align) {
-    if (align == MdAlignCenter) {
-        return row->JustifyCenter();
-    }
-    if (align == MdAlignRight) {
-        return row->JustifyEnd();
-    }
-    return row;
-}
-
 static uint8_t InheritedBlockAlign(const MdNode* node) {
     for (const MdNode* n = node; n; n = n->parent) {
         if (n->kind == MdKind::Cell) break;
@@ -4723,6 +4709,13 @@ struct HostFlow {
     ArenaVec<HostFlowPiece> pieces;
 };
 
+static float InlineFlowRowLeft(uint8_t align, float available, float width) {
+    float spare = std::max(0.f, available - width);
+    if (align == MdAlignCenter) return spare * 0.5f;
+    if (align == MdAlignRight) return spare;
+    return 0.f;
+}
+
 static void EditorHostFlowPrepaint(PaintCtx* ctx, El* e, void* user) {
     if (!EditorHostOn()) {
         return;
@@ -4762,7 +4755,11 @@ static void EditorHostFlowPrepaint(PaintCtx* ctx, El* e, void* user) {
             }
             Bounds bounds =
                 entry.atom ? piece->Bounds() : ElTextContentBounds(piece);
-            if (emptyLine) bounds.w = 0;
+            if (emptyLine) {
+                bounds.x +=
+                    InlineFlowRowLeft(piece->style.textAlign, piece->w, 0);
+                bounds.w = 0;
+            }
             leaf.pieces[leaf.pieceCount++] = {
                 bounds,
                 entry.start,
@@ -5255,13 +5252,6 @@ static void AlignInlineCodeRow(PaintCtx* ctx, El* row, void*) {
 // The flex pass used the shaped advances to place words and atomic objects.
 // Each contiguous visual text span becomes one run for paint and editor
 // geometry. Keep the first fragment's source offset for source selection.
-static void ShapeInlineObjectRows(PaintCtx*, El* row, void*);
-
-static void ShapeObjectsAndAlignCode(PaintCtx* ctx, El* row, void* user) {
-    ShapeInlineObjectRows(ctx, row, user);
-    AlignInlineCodeRow(ctx, row, user);
-}
-
 static void ShapeInlineObjectRows(PaintCtx*, El* row, void*) {
     // Word groups enforce Unicode break opportunities during flex layout.
     // Their children can share a shaped run with neighboring words.
@@ -5461,6 +5451,59 @@ static void ShapeInlineObjectRows(PaintCtx*, El* row, void*) {
     }
 }
 
+static float InlineFlowTrailingSpaces(PaintCtx* ctx, El* last) {
+    if (last->lifecycle && last->lifecycle->inlineTextGroup) last = last->last;
+    if (!last || last->kind != ElKind::Text) return 0;
+    int end = len(last->text);
+    int trimmed = end;
+    while (trimmed > 0 && last->text.s[trimmed - 1] == ' ') trimmed--;
+    if (trimmed == end) return 0;
+    TextLayout* layout = ElTextLayout(ctx, last);
+    if (!layout) return 0;
+    float fullX = 0, fullY = 0, trimmedX = 0, trimmedY = 0, h = 0;
+    bool measured = TextLayoutPointAt(layout, last->text, last->style.wrap, end,
+                                      &fullX, &fullY, &h, true) &&
+                    TextLayoutPointAt(layout, last->text, last->style.wrap,
+                                      trimmed, &trimmedX, &trimmedY, &h, true);
+    TextLayoutRelease(layout);
+    return measured && fullY == trimmedY ? std::max(0.f, fullX - trimmedX) : 0;
+}
+
+static void PositionInlineFlowRows(PaintCtx* ctx, El* row) {
+    uint8_t align = row->style.textAlign;
+    if (align != MdAlignCenter && align != MdAlignRight) return;
+    for (El* first = row->first; first;) {
+        El* last = first;
+        // The flex layout has already packed the fragments from the left.
+        // A return to the start marks a new soft-wrapped row.
+        while (last->next && last->next->x + 0.01f >= last->Bounds().Right()) {
+            last = last->next;
+        }
+        float width = last->Bounds().Right() - row->x -
+                      InlineFlowTrailingSpaces(ctx, last);
+        float left = InlineFlowRowLeft(align, row->w, width);
+        El* next = last->next;
+        if (left > 0) {
+            for (El* c = first; c != next; c = c->next) {
+                LayoutMoveEl(c, c->x + left, c->y);
+            }
+        }
+        first = next;
+    }
+}
+
+struct InlineFlowRowStyle {
+    bool shareProse = false;
+    bool hasCode = false;
+};
+
+static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
+    auto* style = static_cast<InlineFlowRowStyle*>(data);
+    PositionInlineFlowRows(ctx, row);
+    if (style->shareProse) ShapeInlineObjectRows(ctx, row, nullptr);
+    if (style->hasCode) AlignInlineCodeRow(ctx, row, nullptr);
+}
+
 El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                      uint8_t align) {
     uint8_t blockAlign = InheritedBlockAlign(n);
@@ -5621,7 +5664,17 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     El* col = Div(a)->FlexCol();
     col->selectionParagraph = selectable;
     if (blockAlign != MdAlignDefault) align = blockAlign;
-    El* row = AlignRow(Div(a)->FlexRow()->FlexWrap(), align);
+    bool hasObject = false;
+    InlineFlowRowStyle* rowStyle = nullptr;
+    auto newRow = [&]() {
+        El* row = Div(a)->FlexRow()->FlexWrap();
+        if (align != MdAlignDefault) row->style.textAlign = align;
+        rowStyle = ArenaNew<InlineFlowRowStyle>(a);
+        rowStyle->shareProse = hasObject;
+        row->customUser = rowStyle;
+        row->prePaint = InlineFlowRowPrepaint;
+        return row;
+    };
     HostFlow* hostFlow = nullptr;
     if (n->hasEditorKey && EditorHostOn()) {
         hostFlow = ArenaNew<HostFlow>(a);
@@ -5638,7 +5691,6 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         }
     };
     int wordCap = 1;
-    bool hasObject = false;
     StrBuilder flowText(a);
     for (MdRun* r = n->runFirst; r; r = r->next) {
         hasObject |= r->hasCustom || len(r->imgSrc) > 0;
@@ -5649,6 +5701,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             wordCap += len(r->text);
         }
     }
+    El* row = newRow();
     char* word = (char*)Alloc(a, wordCap);
     if (!word) {
         return col;
@@ -5678,7 +5731,6 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     bool shapeAroundObjects = hasObject;
     InlineTextAdvances* advances = nullptr;
     int advanceStart = 0;
-    if (shapeAroundObjects) row->prePaint = &ShapeInlineObjectRows;
     El* lastWord = nullptr;
     int lastWordLo = 0;
     El* pending = nullptr;
@@ -5713,7 +5765,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             fragmentText ? (uint8_t)(marks & ~(MdBold | MdItalic | MdDel))
                          : marks;
         El* w = Word(StrDup(a, Str(word, wordLen)), font, color, wordMarks,
-                     weight, href, highlight, hasHighlight);
+                     weight, href, highlight, hasHighlight)
+                    ->TextLeft();
         if (shapeLine || (marks & MdCode)) {
             // The text shaper wraps the span inside a single inset budget.
             w->Wrap()->MaxWFrac(1.f)->MinW(0);
@@ -5723,8 +5776,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         if (code) {
             if (!w->lifecycle) w->lifecycle = ArenaNew<ElLifecycle>(a);
             w->lifecycle->inlineCodeBox = true;
-            row->prePaint = shapeAroundObjects ? &ShapeObjectsAndAlignCode
-                                               : &AlignInlineCodeRow;
+            rowStyle->hasCode = true;
         }
         if (wordRun) {
             SrcMark(w, wordRun->marks, wordRun->href);
@@ -5758,10 +5810,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             // Keep the fragments separate for paint and source selection.
             if (!pendingGroup) {
                 pendingGroup = Div(a)->FlexRow()->MaxWFrac(1.f)->Child(pending);
-                if (shapeAroundObjects) {
-                    pendingGroup->lifecycle = ArenaNew<ElLifecycle>(a);
-                    pendingGroup->lifecycle->inlineTextGroup = true;
-                }
+                pendingGroup->lifecycle = ArenaNew<ElLifecycle>(a);
+                pendingGroup->lifecycle->inlineTextGroup = true;
                 pending = pendingGroup;
             }
             El* previous = pendingGroup->last;
@@ -5867,10 +5917,12 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                     }
                 }
                 reportPiece(object, leafAt, leafAt + 3, true);
+                if (!object->style.textAlign) object->TextLeft();
                 row->Child(object);
             } else if (r->custom.text) {
                 El* w = Word(r->custom.text, font, color, marks, weight, href,
-                             highlight, hasHighlight);
+                             highlight, hasHighlight)
+                            ->TextLeft();
                 SrcMark(w, r->marks, r->href);
                 if (objFg) {
                     w->Fg(objColor);
@@ -5897,6 +5949,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             El* image = SrcImage(
                 InlineImageElement(this, r, font, color, inFlow, weight), r);
             BindLinkedImage(image, href);
+            if (!image->style.textAlign) image->TextLeft();
             reportPiece(image, leafAt, leafAt + 3, true);
             row->Child(image);
             leafAt += 3;
@@ -5918,8 +5971,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 reportEmptyLine(leafAt + i);
                 SrcBreak();
                 col->Child(row);
-                row = AlignRow(Div(a)->FlexRow()->FlexWrap(), align);
-                if (shapeAroundObjects) row->prePaint = &ShapeInlineObjectRows;
+                row = newRow();
                 continue;
             }
             if (wordLen == 0) {

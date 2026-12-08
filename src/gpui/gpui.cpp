@@ -4156,7 +4156,7 @@ static void TranslateSubtree(El* e, float dx, float dy) {
 }
 
 // Move an element that has already been laid out to a new origin.
-static void MoveEl(El* c, float cx, float cy) {
+void LayoutMoveEl(El* c, float cx, float cy) {
     float dx = cx - c->x;
     float dy = cy - c->y;
     if (dx == 0 && dy == 0) {
@@ -5571,7 +5571,7 @@ void LayoutSetScrollY(El* e, float offset) {
     e->scrollY = offset;
     for (El* child = e->first; child; child = child->next) {
         if (!child->style.fixed && !child->style.absolute)
-            MoveEl(child, child->x, child->y + delta);
+            LayoutMoveEl(child, child->x, child->y + delta);
     }
 }
 
@@ -6131,7 +6131,7 @@ static void PlaceAnchored(El* e, float viewW, float viewH, Edges frame) {
             ax = roundf(ax);
             ay = roundf(ay);
         }
-        MoveEl(c, ax, ay);
+        LayoutMoveEl(c, ax, ay);
         if (c->onPlaced && anchored) {
             Bounds trigger = s.explicitPositioner && !s.positionerCorner
                                  ? s.positionerTrigger

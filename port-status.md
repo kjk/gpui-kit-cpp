@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0de874fb9127bd27b12a79b75a783077afe9b783` (2026-12-03,
-text: Indent `<dd>` under its term (#4339)).
-HTML definition descriptions indent by 1.4 times the body font size on the physical left. Nested descriptions accumulate their indentation, and implicit term and description closures stay within the nearest definition list.
+Processed through `ea70a4a0bfbfca6704f1c426e47ec61e25eec587` (2026-12-03,
+text: Line up `InlineFlow` rows by `text_align` (#4340)).
+A mixed rich-text flow aligns text, inline code and objects together on each visual row. Paint, hit testing and editor geometry use the shifted fragments. Overflow starts at the left edge.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

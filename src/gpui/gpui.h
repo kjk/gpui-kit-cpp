@@ -7253,6 +7253,8 @@ void LayoutEl(PaintCtx* ctx, El* e, float x, float y, float availW,
               LayoutCache* lc = nullptr);
 // Update an arranged scroller's offset and its in-flow children's positions.
 void LayoutSetScrollY(El* e, float offset);
+// Move a laid-out box and its in-flow subtree before hit testing and paint.
+void LayoutMoveEl(El* e, float x, float y);
 Bounds BoundsIntersect(Bounds a, Bounds b);
 // AnyElement::layout_as_root(size(MinContent, MinContent)): what one element
 // wants to be, laid out on its own and away from the tree it will go into.
