@@ -62,6 +62,8 @@ uint32_t CutOrDelete();
 uint32_t ScrollLineDown();
 uint32_t ScrollLineUp();
 uint32_t ShowContextMenu();
+uint32_t CorrectSpelling();
+uint32_t LearnSpelling();
 uint32_t Enter();
 uint32_t ToggleCodeActions();
 uint32_t ShowCompletions();

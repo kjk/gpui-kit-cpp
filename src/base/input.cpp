@@ -8,6 +8,7 @@
 #include "base/input.h"
 #include "base/element_ext.h"
 #include "base/global_state.h"
+#include "base/input_keys.h"
 #include "base/layout_direction.h"
 #include "base/motion.h"
 #include "base/number_input.h"
@@ -21,6 +22,8 @@
 #include <math.h>
 
 namespace gpui {
+
+static void Notify(App* app, Window* win);
 
 static TextAlign InputRowAlignment(const InputState* state, Str line,
                                    const int* starts, int rows) {
@@ -52,7 +55,165 @@ InputEditorStyle InputEditorStyleResolve(const InputEditorStyle& projected,
         out.selection = RgbaOpacity(colors.accent, 0.4f);
     }
     if (out.caret.a == 0) out.caret = out.foreground;
+    if (out.diagnostics.error.a == 0)
+        out.diagnostics.error = colors.destructive;
     return out;
+}
+
+// input/base/spelling.rs. Results belong to the checker and text revision.
+struct Spelling {
+    SpellChecker checker;
+    Vec<Selection> found;
+    uint64_t revision = 0;
+    bool checked = false;
+
+    ~Spelling() {
+        if (checker.drop && checker.data) checker.drop(checker.data);
+    }
+};
+
+void InputSetSpellChecker(InputState* state, SpellChecker checker, Ctx* cx) {
+    if (!state) return;
+    Spelling* old = state->spelling;
+    if (old && old->checker.data == checker.data && checker.misspelledWords) {
+        old->checker = checker;
+        old->checked = false;
+    } else {
+        state->spelling = checker.misspelledWords ? new Spelling() : nullptr;
+        if (state->spelling) state->spelling->checker = checker;
+        delete old;
+    }
+    if (cx) Notify(cx);
+}
+
+const Vec<Selection>* InputMisspelledWords(InputState* state, const App* app) {
+    Spelling* spelling = state && !state->masked && !state->spellingMask
+                             ? state->spelling
+                             : nullptr;
+    if (!spelling) return nullptr;
+    if (spelling->checked && spelling->revision == state->docVersion)
+        return &spelling->found;
+
+    Str text = InputValue(state);
+    VecClear(spelling->found);
+    spelling->checker
+        .misspelledWords(spelling->checker.data, text, app, &spelling->found);
+    int kept = 0;
+    int end = 0;
+    for (Selection range : spelling->found) {
+        if (range.start < end || range.end <= range.start ||
+            range.end > len(text) || !Utf8IsCharBoundary(text, range.start) ||
+            !Utf8IsCharBoundary(text, range.end)) {
+            continue;
+        }
+        spelling->found[kept++] = range;
+        end = range.end;
+    }
+    spelling->found.len = kept;
+    spelling->revision = state->docVersion;
+    spelling->checked = true;
+    return &spelling->found;
+}
+
+void InputMisspellingsShown(InputState* state, const App* app,
+                            Vec<Selection>* out) {
+    VecClear(*out);
+    const auto* found = InputMisspelledWords(state, app);
+    if (!found) return;
+    int cursor = InputCursor(state);
+    for (Selection range : *found) {
+        if (!state->selectedRange.IsEmpty() || range.end != cursor)
+            VecAppend(*out, range);
+    }
+}
+
+bool InputMisspellingAt(InputState* state, int offset, const App* app, Arena* a,
+                        Misspelling* out) {
+    if (!out || !a || offset < 0) return false;
+    const auto* found = InputMisspelledWords(state, app);
+    if (!found) return false;
+    for (Selection range : *found) {
+        if (range.start > offset) break;
+        if (offset > range.end) continue;
+        Str text = InputValue(state);
+        out->range = range;
+        out->word = StrDup(a, Str(text.s + range.start, range.Len()));
+        out->guesses = {};
+        SpellChecker checker = state->spelling->checker;
+        if (checker.guesses)
+            checker.guesses(checker.data, out->word, app, a, &out->guesses);
+        return true;
+    }
+    return false;
+}
+
+bool InputContextMenuMisspelling(InputState* state, const App* app, Arena* a,
+                                 Misspelling* out) {
+    return state && InputMisspellingAt(state, InputContextMenuOffset(state),
+                                       app, a, out);
+}
+
+static int SpellingActionOffset(const InputState* state) {
+    int offset = InputContextMenuOffset(state);
+    return offset >= 0 ? offset : InputCursor(state);
+}
+
+bool InputCorrectSpelling(InputState* state, App* app, Window* win,
+                          const CorrectSpelling& action) {
+    if (!state || !InputIsEditable(state)) return false;
+    Misspelling word;
+    if (!InputMisspellingAt(state, SpellingActionOffset(state), app,
+                            GetTempArena(), &word)) {
+        return false;
+    }
+    InputSetSelectedRange(state, app, win, word.range.start, word.range.end);
+    return InputReplaceTextInRange(state, app, win, nullptr,
+                                   action.replacement);
+}
+
+bool InputLearnSpelling(InputState* state, App* app, Window* win) {
+    if (!state || !state->spelling || !state->spelling->checker.learn)
+        return false;
+    Misspelling word;
+    if (!InputMisspellingAt(state, SpellingActionOffset(state), app,
+                            GetTempArena(), &word)) {
+        return false;
+    }
+    SpellChecker checker = state->spelling->checker;
+    state->spelling->checked = false;
+    checker.learn(checker.data, word.word, app);
+    Notify(app, win);
+    return true;
+}
+
+struct InputSpellingActions {
+    InputState* state = nullptr;
+
+    static void Handle(InputSpellingActions* self, Ctx* cx,
+                       const ActionEvent* event) {
+        bool handled = false;
+        if (event->action == input::LearnSpelling()) {
+            handled = InputLearnSpelling(self->state, cx->app, cx->win);
+        } else if (event->arg) {
+            const auto* correction = (const CorrectSpelling*)(intptr_t)event
+                                         ->arg;
+            handled = InputCorrectSpelling(self->state, cx->app, cx->win,
+                                           *correction);
+        }
+        if (!handled) const_cast<ActionEvent*>(event)->propagate = true;
+    }
+};
+
+static void BindSpellingActions(Ctx* cx, El* field, InputState* state) {
+    if (!state->spelling || !cx->win || LayoutInScratchPass()) return;
+    auto entity = ElementStateEntity<InputSpellingActions>(
+        cx, fmt("spelling-%d", state->focus.id), StrL("InputSpellingActions"));
+    if (auto* receiver = entity.Get(cx)) {
+        receiver->state = state;
+        Listener listener = ListenTo(entity, &InputSpellingActions::Handle);
+        field->OnAction(input::CorrectSpelling(), listener)
+            ->OnAction(input::LearnSpelling(), listener);
+    }
 }
 
 InputAccessibility InputAccessibility::New(const AccessibilityRole* role) {
@@ -294,7 +455,6 @@ static double InputClampVerticalScrollOffsetF64(double scroll,
                                                 float viewportH);
 static bool InputApplyScrollOffset(InputState* s, App* app, Window* win,
                                    float wantX, double wantY);
-static void Notify(App* app, Window* win);
 
 // ─── soft wrap (display_map/text_wrapper.rs) ──────────────────────────────
 //
@@ -2676,6 +2836,7 @@ static InputRenderBasics InputRenderBegin(Ctx* cx, InputState* state,
                                           bool editorLeading) {
     InputRenderBasics b;
     b.style = InputBeginRender(cx, state, projected);
+    if (!LayoutInScratchPass()) state->spellingMask = b.style.mask;
     b.font = b.style.fontSize > 0 ? b.style.fontSize : 12.f;
     b.lineH = editorLeading && state->kind == InputKind::Editor
                   ? Rems(cx, roundf(b.font * 1.5f) / 16.f)
@@ -2777,6 +2938,58 @@ static void AppendTokenPieces(El* row, Ctx* cx, InputState* state,
 static float SingleLineTokenCaretX(PaintCtx* ctx, const InputState* s,
                                    int cursor);
 
+// Clip spelling to the displayed run. An app decoration owns an underline
+// where one was set, and spelling never changes the glyph color.
+static void ApplySpellingUnderlines(El* el, const Vec<Selection>& ranges,
+                                    int start, int end, const TabShown& shown,
+                                    Rgba color) {
+    if (!len(ranges) || !color.a) return;
+    int lo = 0, hi = len(ranges);
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (ranges[mid].end <= start)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    ArenaVec<TextSpan> runs;
+    for (int i = lo; i < len(ranges) && ranges[i].start < end; i++) {
+        int left = MapTab(shown, std::max(ranges[i].start, start) - start);
+        int right = MapTab(shown, std::min(ranges[i].end, end) - start);
+        auto append = [&](int a, int b) {
+            if (a >= b) return;
+            TextSpan run;
+            run.lo = a;
+            run.hi = b;
+            run.color = color;
+            run.underline = run.wavy = true;
+            runs.Append(el->arena, run);
+        };
+        auto exclude = [&](int a, int b) {
+            if (b <= left || a >= right) return;
+            append(left, a);
+            left = std::min(b, right);
+        };
+        if (el->lifecycle && el->lifecycle->highlights) {
+            for (int j = 0; j < el->lifecycle->highlightCount; j++) {
+                const TextHighlight& span = el->lifecycle->highlights[j];
+                if (span.style.underline.thickness > 0)
+                    exclude(span.lo, span.hi);
+            }
+        } else {
+            for (int j = 0; j < el->nSpans; j++) {
+                const TextSpan& span = el->spans[j];
+                if (span.underline) exclude(span.lo, span.hi);
+            }
+        }
+        append(left, right);
+    }
+    if (len(runs)) {
+        if (const TextSpan* spans = runs.Flatten(el->arena))
+            el->Underlines(spans, len(runs));
+    }
+}
+
 struct RangeDecorationRow;
 static Point ShapedInputRowCaretPoint(PaintCtx* ctx,
                                       const RangeDecorationRow& row, int offset,
@@ -2873,6 +3086,7 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
                   ->Flex1()
                   ->BindInput(state);
     row->prePaint = &InputSingleLinePrepaint;
+    BindSpellingActions(cx, row, state);
     if (style.align == 1) {
         row->W(kFill)->JustifyCenter();
     } else if (style.align == 2) {
@@ -2894,6 +3108,9 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
     Str run = masked ? InputMaskedText(a, text) : text;
     bool decorate = !masked && state->textDecorations &&
                     len(run) <= kMaxInputHighlightLineLen;
+    Vec<Selection> misspellings;
+    if (!masked && len(run) <= kMaxInputHighlightLineLen)
+        InputMisspellingsShown(state, cx->app, &misspellings);
     int cursor = InputCursor(state);
     Selection sel = showSel ? state->selectedRange : Selection{};
     Selection mark = {};
@@ -2932,10 +3149,16 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
         };
         ArenaVec<InputTokenPiece> pieces;
         AppendTokenPieces(line, cx, state, style, font, lineMult, lineH, run, 0,
-                          sel, caret, cursor, decorate ? &pieces : nullptr);
+                          sel, caret, cursor,
+                          decorate || len(misspellings) ? &pieces : nullptr);
         if (decorate) {
             geometry->shaped = ApplySingleLineDecorations(
                 cx, state, line, len(run), {}, &pieces);
+        }
+        for (const InputTokenPiece& piece : pieces) {
+            if (!piece.chip)
+                ApplySpellingUnderlines(piece.el, misspellings, piece.start,
+                                        piece.end, {}, style.diagnostics.error);
         }
         return row->Child(line);
     }
@@ -2956,6 +3179,8 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
         geometry->shaped =
             ApplySingleLineDecorations(cx, state, el, len(run), shown);
     }
+    ApplySpellingUnderlines(el, misspellings, 0, len(run), shown,
+                            style.diagnostics.error);
     // A single-line field is one row, so the whole document is its slice.
     // A masked one is not searched: what it holds is not what it shows.
     if (!masked) {
@@ -4214,6 +4439,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     Selection sel = showSel ? state->selectedRange : Selection{};
 
     El* col = Div(a)->FlexCol()->W(kFill)->BindInput(state);
+    BindSpellingActions(cx, col, state);
     col->BoundsOut(&state->contentBox);
     ApplyEditorAccessibility(col, state, style.mask || state->masked, text);
     // The debounce in front of an inline suggestion is driven by frames.
@@ -4686,6 +4912,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     // one, style.spans is the whole collection, as it always was. Range
     // queries are what free the highlighter from any whole-document span
     // cap: a document of any size styles the band on screen.
+    Vec<Selection> misspellings;
+    if (state->mode.kind != LayoutModeKind::CodeEditor && !style.mask)
+        InputMisspellingsShown(state, cx->app, &misspellings);
     const TextSpan* docSpans = style.spans;
     int nDocSpans = style.nSpans;
     if (state->highlighter.styles && firstRow < endRow &&
@@ -5000,6 +5229,21 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             }
             if (paintedRow && paintedRow->HasShapedPieces())
                 painted->hasShapedPieces = true;
+            if (len(misspellings) &&
+                len(lineText) <= kMaxInputHighlightLineLen) {
+                if (tokenLine) {
+                    for (const InputTokenPiece& piece : tokenPieces) {
+                        if (!piece.chip)
+                            ApplySpellingUnderlines(piece.el, misspellings,
+                                                    piece.start, piece.end, {},
+                                                    style.diagnostics.error);
+                    }
+                } else {
+                    ApplySpellingUnderlines(el, misspellings, start,
+                                            start + len(line), shown,
+                                            style.diagnostics.error);
+                }
+            }
             // element.rs composes the diagnostic styles over the rest: a wavy
             // underline in the severity's colour, which is a run of its own
             // rather than a recolouring of the glyphs.
@@ -5600,6 +5844,7 @@ InputState::~InputState() {
         gPendingPaste.state = nullptr;
     }
     InputDecorationsFree(this);
+    delete spelling;
     delete spacers;
     if (contextMenuDrop && contextMenuData) {
         contextMenuDrop(contextMenuData);

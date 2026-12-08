@@ -5781,6 +5781,7 @@ struct InputState {
     // themed field installs its menu here; handle_right_click_menu runs it
     // after the press is over.
     InputContextMenuFn contextMenuHandler = nullptr;
+    struct Spelling* spelling = nullptr;
     InputContextMenuJob* contextMenuJobs = nullptr;
     void* contextMenuData = nullptr;
     // Frees contextMenuData when the handler is replaced or the state goes:
@@ -5815,6 +5816,8 @@ struct InputState {
     double numberMax = 0;
     // A masked field draws one bullet per character. InputMode only.
     bool masked = false;
+    // The projected Base/Themed Input style can also mask the rendered text.
+    bool spellingMask = false;
     // Atomic inline tokens. Owned; created on first use. Coordinates are
     // UTF-8 byte ranges of `text`.
     struct InlineTokenStore* tokens = nullptr;

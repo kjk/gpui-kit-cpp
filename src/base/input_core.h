@@ -130,6 +130,42 @@ struct InputStyles {
     void Apply(Style* style, bool isFocused, bool isDisabled) const;
 };
 
+// App-supplied spelling. Callbacks run on the foreground thread. The checker
+// appends ordered UTF-8 word ranges and guesses in preference order. Guesses
+// live in the supplied arena or in storage valid for the duration of the call.
+struct SpellChecker {
+    void* data = nullptr;
+    void (*misspelledWords)(void*, Str, const App*, Vec<Selection>*) = nullptr;
+    void (*guesses)(void*, Str, const App*, Arena*, ArenaVec<Str>*) = nullptr;
+    void (*learn)(void*, Str, App*) = nullptr;
+    void (*drop)(void*) = nullptr;
+};
+
+struct CorrectSpelling {
+    Str replacement = {};
+};
+
+struct Misspelling {
+    Selection range = {};
+    Str word = {};
+    ArenaVec<Str> guesses;
+};
+
+// Owns the checker data when a drop callback is provided. An empty checker
+// disables spelling. Replacing it invalidates the input's spelling cache.
+void InputSetSpellChecker(InputState* state, SpellChecker checker,
+                          Ctx* cx = nullptr);
+const Vec<Selection>* InputMisspelledWords(InputState* state, const App* app);
+void InputMisspellingsShown(InputState* state, const App* app,
+                            Vec<Selection>* out);
+bool InputMisspellingAt(InputState* state, int offset, const App* app, Arena* a,
+                        Misspelling* out);
+bool InputContextMenuMisspelling(InputState* state, const App* app, Arena* a,
+                                 Misspelling* out);
+bool InputCorrectSpelling(InputState* state, App* app, Window* win,
+                          const CorrectSpelling& action);
+bool InputLearnSpelling(InputState* state, App* app, Window* win);
+
 enum class NativeMenuItemKind : uint8_t {
     Separator,
     Action

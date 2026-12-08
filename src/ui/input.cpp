@@ -230,6 +230,28 @@ bool AnyInputState::operator==(const AnyInputState& other) const {
 // dropped.
 struct InputContextMenuState {
     InputState* state = nullptr;
+    Vec<Str> spellingChoices;
+
+    ~InputContextMenuState() { ClearSpellingChoices(); }
+
+    void ClearSpellingChoices() {
+        for (Str choice : spellingChoices) {
+            StrFree(choice);
+        }
+        VecReset(spellingChoices);
+    }
+
+    static void OnSpelling(InputContextMenuState* self, Ctx* cx,
+                           const ClickEvent*, int64_t id) {
+        InputState* state = self->state;
+        if (!state) return;
+        if (id == 0) {
+            InputLearnSpelling(state, cx->app, cx->win);
+        } else if (id > 0 && id <= len(self->spellingChoices)) {
+            CorrectSpelling action{self->spellingChoices[(int)id - 1]};
+            InputCorrectSpelling(state, cx->app, cx->win, action);
+        }
+    }
 
     static void OnSelect(InputContextMenuState* self, Ctx* cx,
                          const ClickEvent*, int64_t id) {
@@ -270,6 +292,29 @@ NativeMenu* DefaultContextMenu(NativeMenu* menu,
     return menu;
 }
 
+NativeMenu* SpellingContextMenu(NativeMenu* menu,
+                                const Misspelling* misspelling) {
+    if (!menu || !menu->cx || !misspelling) return menu;
+    Ctx* cx = menu->cx;
+    if (!EntityHasDrop(cx->app, cx->self, &EntityDropT<InputContextMenuState>))
+        return menu;
+    auto* selection = Entity<InputContextMenuState>{cx->self}.Get(cx);
+    if (!selection || !selection->state) return menu;
+    Listener select = Listen(cx, &InputContextMenuState::OnSpelling);
+    if (len(misspelling->guesses) == 0) {
+        menu->MenuWithDisabled(Tr("Input.No Guesses Found"), true, 0,
+                               Listener{});
+    }
+    for (Str guess : misspelling->guesses) {
+        VecAppend(selection->spellingChoices, StrDup(guess));
+        menu->MenuWithDisabled(guess, false, len(selection->spellingChoices),
+                               select);
+    }
+    return menu->Separator()
+        ->MenuWithDisabled(Tr("Input.Learn Spelling"), false, 0, select)
+        ->Separator();
+}
+
 // What the handler captures, owned by the state the way Rust's closure is:
 // the state frees it when the handler is replaced or the state goes, and a
 // field that renders again updates it in place.
@@ -296,10 +341,17 @@ struct InputContextMenu {
         cx.win = win;
         cx.a = win->frameArena;
         cx.self = self->selection;
+        if (auto* selection = Entity<InputContextMenuState>{cx.self}.Get(&cx)) {
+            selection->ClearSpellingChoices();
+        }
         NativeMenu* menu = NativeMenu::New(&cx);
         if (self->build) {
             menu = self->build(&cx, menu, self->data);
         } else {
+            Misspelling misspelling;
+            if (InputContextMenuMisspelling(s, app, cx.a, &misspelling)) {
+                SpellingContextMenu(menu, &misspelling);
+            }
             DefaultContextMenu(menu, caps);
         }
         if (menu && !menu->IsEmpty()) {

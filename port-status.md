@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6e88eb6b05ca84dc8838c7f1db7d7ab7453944a8` (2026-11-27,
-diff: Add DiffFile::source_lines to read the text of a file's lines (#4139)).
-DiffFile exposes the patch text in unified order with a source position
-for every line. The Diff story uses those positions to highlight matches.
+Processed through `ba23f13ed2978cb8489668f62556eabe89878632` (2026-11-27,
+input: Underline misspelled words and offer corrections (#4156)).
+Port opt-in spell checking with app-provided UTF-8 ranges, field decorations, and correction and learning actions in the input menu.
+The spelling menu helper appends actions to a live input menu. The English demo uses the existing simple case folding and word boundaries.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 

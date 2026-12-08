@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "6e88eb6b05ca84dc8838c7f1db7d7ab7453944a8";
+const pinnedGpuiComponent = "ba23f13ed2978cb8489668f62556eabe89878632";
 
 const baseModules = `
 accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar button
@@ -671,13 +671,13 @@ function declarationSourceText(targets: string[]): string {
 // hash and forces this ledger to be reviewed with the pin update.
 const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256: string }>> = {
   base: {
-    declaration: { count: 628, sha256: "c50c4720a8df6c258f13ed98743529e94ad3125a628475e33072a7fc9d561e9e" },
-    "pub-use": { count: 180, sha256: "1e752574f97f895b07b41da3f0a3712e234b16680e3b7b3c0f568485a0417b8c" },
-    test: { count: 1869, sha256: "49c8ea0895724ae3d1a5f415acde104cd966c427b4c9e43d5f7f9efc256f383c" },
+    declaration: { count: 631, sha256: "b3c6b7671fad6c5e7ae5a9360635038f83a442b766314e8760a133d75794173a" },
+    "pub-use": { count: 181, sha256: "fba2c61d376a2655ce15af258ff20ad8ae7df152f38faf9a6841892adc6d4ec5" },
+    test: { count: 1870, sha256: "0b4f049a9770589c4eaa5f56aa74622567bf4afcbbc049adbb81087eef2dc228" },
   },
   ui: {
-    declaration: { count: 488, sha256: "6006bdb7385398190ae77eb96b46890d28e4b9d1cd371918706cc400045b4a8f" },
-    "pub-use": { count: 174, sha256: "920a2542e4a7ad34a61c5d4892010193795055efd844726b8f8efa8750b68f47" },
+    declaration: { count: 489, sha256: "46bc785ccf84082a8c1c61939a20b3c562ff5282b28243986f3f1801622f1b12" },
+    "pub-use": { count: 175, sha256: "7a5d2ac571d3a45a4c15b57234fbcc6677af1d88bb5704e8fc444992a1806320" },
     test: { count: 941, sha256: "9a338280e91f050ef3f8ad9e2042c1efa2294c0f094d1257b4be949bf2e08238" },
   },
 };

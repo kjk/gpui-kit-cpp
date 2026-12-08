@@ -44,6 +44,108 @@ static const char* kAutoGrowText =
     "The third line: Here you can input other long text content that "
     "requires horizontal scrolling.\n";
 
+// The story's demo dictionary, with words learned while the story is open.
+struct TextareaWordList {
+    Vec<Str> words;
+
+    TextareaWordList() {
+        Str dictionary = StrL(
+            "a an and are as checker do does for guesses here is it know menu "
+            "one not offers right-click spell spelling the this underlined "
+            "what word words you");
+        int start = 0;
+        for (int i = 0; i <= len(dictionary); i++) {
+            if (i == len(dictionary) || dictionary.s[i] == ' ') {
+                VecAppend(words, StrDup(Str(dictionary.s + start, i - start)));
+                start = i + 1;
+            }
+        }
+    }
+
+    ~TextareaWordList() {
+        for (Str word : words) StrFree(word);
+    }
+
+    static void Check(void* data, Str text, const App*, Vec<Selection>* found) {
+        auto* self = (TextareaWordList*)data;
+        int start = -1;
+        for (int at = 0; at <= len(text);) {
+            uint32_t letter = ' ';
+            int size = at < len(text) ? Utf8At(text, at, &letter) : 1;
+            // Use the port's Unicode word classification for the demo.
+            bool isLetter = letter == '-' ||
+                            (CharKindOf(letter) == CharKind::Word &&
+                             letter != '_' && (letter < '0' || letter > '9'));
+            if (isLetter && start < 0) {
+                start = at;
+            } else if (!isLetter && start >= 0) {
+                StrBuilder lower;
+                for (int i = start; i < at;) {
+                    uint32_t c = 0;
+                    i += Utf8At(text, i, &c);
+                    lower.AppendUtf8(CharLowerSimple(c));
+                }
+                bool known = false;
+                for (Str word : self->words) {
+                    if (StrEq(word, Str(lower.els, len(lower)))) {
+                        known = true;
+                        break;
+                    }
+                }
+                if (!known) VecAppend(*found, Selection{start, at});
+                start = -1;
+            }
+            at += size;
+        }
+    }
+
+    static void SortedLetters(Str word, Vec<uint32_t>& letters) {
+        VecClear(letters);
+        for (int at = 0; at < len(word);) {
+            uint32_t letter = 0;
+            at += Utf8At(word, at, &letter);
+            VecAppend(letters, CharLowerSimple(letter));
+        }
+        if (len(letters) > 1) {
+            qsort(letters.els, len(letters), sizeof(uint32_t),
+                  [](const void* a, const void* b) {
+                      uint32_t lhs = *(const uint32_t*)a;
+                      uint32_t rhs = *(const uint32_t*)b;
+                      return (lhs > rhs) - (lhs < rhs);
+                  });
+        }
+    }
+
+    static void Guesses(void* data, Str word, const App*, Arena* arena,
+                        ArenaVec<Str>* guesses) {
+        auto* self = (TextareaWordList*)data;
+        Vec<uint32_t> letters;
+        Vec<uint32_t> candidate;
+        SortedLetters(word, letters);
+        for (Str known : self->words) {
+            SortedLetters(known, candidate);
+            if (len(letters) == len(candidate) &&
+                memcmp(letters.els, candidate.els,
+                       len(letters) * sizeof(uint32_t)) == 0) {
+                guesses->Append(arena, StrDup(arena, known));
+            }
+        }
+    }
+
+    static void Learn(void* data, Str word, App*) {
+        auto* self = (TextareaWordList*)data;
+        StrBuilder lower;
+        for (int at = 0; at < len(word);) {
+            uint32_t letter = 0;
+            at += Utf8At(word, at, &letter);
+            lower.AppendUtf8(CharLowerSimple(letter));
+        }
+        VecAppend(self->words, lower.TakeStr());
+    }
+
+    static void Drop(void* data) { delete (TextareaWordList*)data; }
+};
+
 // ComposerAttachment: one pasted image, as the pill above the composer
 // shows it. Both strings are owned.
 struct ComposerAttachment {
@@ -58,6 +160,7 @@ struct TextareaStory {
     InputState notes;
     InputState noWrap;
     InputState autoGrow;
+    InputState spelling;
     InputState both;
     InputState chat;
     // What the chat box sent, oldest first. Owned.
@@ -171,8 +274,8 @@ El* TextareaStory::Render(TextareaStory* self, Ctx* cx) {
     const Theme& th = ThemeNow(cx->app);
     if (!self->seeded) {
         self->seeded = true;
-        InputState* all[] = {&self->notes, &self->noWrap, &self->autoGrow,
-                             &self->both, &self->chat};
+        InputState* all[] = {&self->notes,    &self->noWrap, &self->autoGrow,
+                             &self->spelling, &self->both,   &self->chat};
         for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
             all[i]->kind = InputKind::Textarea;
         }
@@ -188,6 +291,15 @@ El* TextareaStory::Render(TextareaStory* self, Ctx* cx) {
         self->autoGrow.mode.kind = LayoutModeKind::AutoGrow;
         self->autoGrow.mode.minRows = 1;
         self->autoGrow.mode.maxRows = 5;
+        TextareaSetAutoGrow(&self->spelling, 2, 5);
+        InputSetSpellChecker(
+            &self->spelling,
+            {new TextareaWordList(), &TextareaWordList::Check,
+             &TextareaWordList::Guesses, &TextareaWordList::Learn,
+             &TextareaWordList::Drop});
+        InputSetValue(&self->spelling,
+                      StrL("Teh words this spell checker does not know are "
+                           "underlined; right-click one for what it guesses."));
         self->chat.submitOnEnter = true;
         InputSetPlaceholder(&self->chat, StrL("Type a message, Enter to send, "
                                               "Shift+Enter for newline"));
@@ -256,6 +368,15 @@ El* TextareaStory::Render(TextareaStory* self, Ctx* cx) {
                   ->IntoEl()
                   ->W(560));
     page->Child(grow);
+
+    El* spell = StorySection(cx, "Spell Check", nullptr);
+    StorySectionBody(spell)->W(560);
+    StorySectionAdd(
+        spell, component::Textarea::New(cx, StrL("spelling"), &self->spelling)
+                   ->WithSize(size)
+                   ->IntoEl()
+                   ->W(560));
+    page->Child(spell);
 
     El* both = StorySection(cx, "Auto Grow with No Wrap", nullptr);
     StorySectionBody(both)->W(560);

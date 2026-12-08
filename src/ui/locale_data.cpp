@@ -504,6 +504,25 @@ static const char* const kV_Input_Hide_Password[] = {
 static const char* const kV_Input_Increment[] = {
     "Increment", "増やす", "Aumentar", "Увеличить", "增加",
     "增加",      "增加",   nullptr,    nullptr};
+static const char* const kV_Input_Learn_Spelling[] = {"Learn Spelling",
+                                                      "スペルを学習",
+                                                      "Aprender ortografia",
+                                                      "Запомнить написание",
+                                                      "学习拼写",
+                                                      "學習拼字",
+                                                      "學習拼字",
+                                                      nullptr,
+                                                      nullptr};
+static const char* const kV_Input_No_Guesses_Found[] = {
+    "No Guesses Found",
+    "候補が見つかりません",
+    "Nenhuma sugestão encontrada",
+    "Нет вариантов",
+    "未找到建议",
+    "找不到建議",
+    "找不到建議",
+    nullptr,
+    nullptr};
 static const char* const kV_Input_Paste[] = {"Paste",    "貼り付け", "Colar",
                                              "Вставить", "粘贴",     "貼上",
                                              "貼上",     nullptr,    nullptr};
@@ -734,6 +753,8 @@ extern const LocaleRow kLocaleRows[] = {
     {"Input.Go to Definition", kV_Input_Go_to_Definition},
     {"Input.Hide Password", kV_Input_Hide_Password},
     {"Input.Increment", kV_Input_Increment},
+    {"Input.Learn Spelling", kV_Input_Learn_Spelling},
+    {"Input.No Guesses Found", kV_Input_No_Guesses_Found},
     {"Input.Paste", kV_Input_Paste},
     {"Input.Replace", kV_Input_Replace},
     {"Input.Replace All", kV_Input_Replace_All},
@@ -760,7 +781,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"Speech.Unavailable", kV_Speech_Unavailable},
     {"Table.SortBy", kV_Table_SortBy},
 };
-extern const int kLocaleRowCount = 122;
+extern const int kLocaleRowCount = 124;
 
 } // namespace component
 } // namespace gpui

@@ -7397,6 +7397,81 @@ static void CustomContextMenuCanAppendTheDefaultItems() {
     TestAppFree(app);
 }
 
+struct CustomSpellingMenuProbe {
+    InputState input;
+    Listener guess;
+    int64_t guessId = 0;
+    bool masked = false;
+    bool built = false;
+
+    static component::NativeMenu* Build(Ctx* cx, component::NativeMenu* menu,
+                                        void* data) {
+        auto* self = (CustomSpellingMenuProbe*)data;
+        Misspelling misspelling;
+        self->built = true;
+        self->guess = {};
+        if (InputContextMenuMisspelling(&self->input, cx->app, cx->a,
+                                        &misspelling)) {
+            component::SpellingContextMenu(menu, &misspelling);
+            if (len(menu->items) == 4 && StrEq(menu->items[0].label, "world") &&
+                StrEq(menu->items[2].label, "Learn Spelling")) {
+                self->guess = menu->items[0].onSelect;
+                self->guessId = menu->items[0].id;
+            }
+        }
+        return nullptr;
+    }
+
+    static El* Render(CustomSpellingMenuProbe* self, Ctx* cx) {
+        return Div(cx->a)->SizeFull()->Child(
+            component::Input::New(cx, StrL("spelling-menu"), &self->input)
+                ->Masked(self->masked)
+                ->ContextMenu(&Build, self)
+                ->IntoEl());
+    }
+};
+
+static void CustomContextMenuCanAppendSpellingActions() {
+    App* app = TestAppNew();
+    auto view = EntityNew<CustomSpellingMenuProbe>(app);
+    auto* probe = view.Get(app);
+    InputSetValue(&probe->input, StrL("wurld"));
+    SpellChecker checker;
+    checker.misspelledWords = [](void*, Str text, const App*,
+                                 Vec<Selection>* found) {
+        if (StrEq(text, "wurld")) VecAppend(*found, Selection{0, len(text)});
+    };
+    checker.guesses = [](void*, Str, const App*, Arena* arena,
+                         ArenaVec<Str>* guesses) {
+        guesses->Append(arena, StrL("world"));
+    };
+    InputSetSpellChecker(&probe->input, checker);
+    Window* win = TestWindowOpen(app, view);
+    TestDraw(win);
+    Bounds range;
+    utassert(InputRangeToBounds(&probe->input, win, {1, 2}, &range));
+    Point at = {range.CenterX(), range.CenterY()};
+
+    probe->masked = true;
+    TestDraw(win);
+    TestSimulateMouseDown(win, at, MouseButton::Right);
+    TestSimulateMouseUp(win, at, MouseButton::Right);
+    TestRunUntilParked(app);
+    utassert(probe->built && !probe->guess.IsValid());
+    utassert(!InputMisspelledWords(&probe->input, app));
+
+    probe->masked = false;
+    TestDraw(win);
+    TestSimulateMouseDown(win, at, MouseButton::Right);
+    TestSimulateMouseUp(win, at, MouseButton::Right);
+    TestRunUntilParked(app);
+    utassert(probe->guess.IsValid());
+    ClickEvent click;
+    ListenerCall(app, win, ListenerFill(probe->guess, probe->guessId), &click);
+    utassert(StrEq(InputValue(&probe->input), "world"));
+    TestAppFree(app);
+}
+
 // state.rs test_set_auto_grow_keeps_rows_fitted: changing the limits
 // recounts the rows. A fresh auto_grow starts at min_rows, and the next
 // edit used to be the only thing that fitted them.
@@ -8833,6 +8908,81 @@ static void InputDecorationsFollowEditsAndRender() {
     InputViewFree(&view);
 }
 
+// base/spelling.rs misspelled_words_are_found_corrected_and_learned.
+static void MisspelledWordsAreFoundCorrectedAndLearned() {
+    struct Dictionary {
+        int checks = 0;
+        bool learnedZorp = false;
+    } dictionary;
+    SpellChecker checker;
+    checker.data = &dictionary;
+    checker.misspelledWords = [](void* data, Str text, const App*,
+                                 Vec<Selection>* found) {
+        auto* dict = (Dictionary*)data;
+        dict->checks++;
+        int start = 0;
+        for (int i = 0; i <= len(text); i++) {
+            if (i < len(text) && text.s[i] != ' ') continue;
+            Str word(text.s + start, i - start);
+            if (len(word) && !StrEq(word, "hello") && !StrEq(word, "world") &&
+                !(dict->learnedZorp && StrEq(word, "zorp"))) {
+                VecAppend(*found, Selection{start, i});
+            }
+            start = i + 1;
+        }
+    };
+    checker.guesses = [](void*, Str, const App*, Arena* arena,
+                         ArenaVec<Str>* guesses) {
+        guesses->Append(arena, StrL("world"));
+    };
+    checker.learn = [](void* data, Str word, App*) {
+        ((Dictionary*)data)->learnedZorp = StrEq(word, "zorp");
+    };
+
+    InputView view = InputViewBuildTextarea();
+    InputState* s = view.input;
+    InputSetValue(s, StrL("hello wurld zorp"));
+    InputSetSpellChecker(s, checker);
+    const auto* found = InputMisspelledWords(s, view.app);
+    utassert(found && len(*found) == 2 && (*found)[0].start == 6 &&
+             (*found)[0].end == 11 && (*found)[1].start == 12 &&
+             (*found)[1].end == 16);
+    InputSetSelectedRange(s, view.app, view.win, 16, 16);
+    Vec<Selection> shown;
+    InputMisspellingsShown(s, view.app, &shown);
+    utassert(len(shown) == 1 && shown[0].start == 6 && shown[0].end == 11);
+    utassert(dictionary.checks == 1);
+
+    Misspelling misspelling;
+    Arena* arena = GetTempArena();
+    utassert(InputMisspellingAt(s, 8, view.app, arena, &misspelling));
+    utassert(StrEq(misspelling.word, "wurld") &&
+             len(misspelling.guesses) == 1 &&
+             StrEq(misspelling.guesses[0], "world"));
+    s->masked = true;
+    utassert(!InputMisspelledWords(s, view.app) &&
+             !InputMisspellingAt(s, 8, view.app, arena, &misspelling));
+    utassert(dictionary.checks == 1);
+    s->masked = false;
+
+    InputFocus(s, view.app, view.win);
+    InputSetSelectedRange(s, view.app, view.win, 8, 8);
+    TestDraw(view.win);
+    CorrectSpelling correction{StrL("world")};
+    utassert(TestDispatchAction(view.win, input::CorrectSpelling(),
+                                (intptr_t)&correction));
+    utassert(ViewValueIs(view, "hello world zorp"));
+    found = InputMisspelledWords(s, view.app);
+    utassert(found && len(*found) == 1 && (*found)[0].start == 12 &&
+             (*found)[0].end == 16);
+
+    InputSetSelectedRange(s, view.app, view.win, 13, 13);
+    utassert(TestDispatchAction(view.win, input::LearnSpelling()));
+    found = InputMisspelledWords(s, view.app);
+    utassert(dictionary.learnedZorp && found && len(*found) == 0);
+    InputViewFree(&view);
+}
+
 static void InputDecorationWeightShapesCaretAndHitTesting() {
     InputView view = InputViewBuild();
     InputState* s = view.input;
@@ -10039,6 +10189,7 @@ static void RunWindowTestsB() {
     UndoManagerCompositionIsolatedFromLongTyping();
     UnmarkReportsTheKeptPreeditAsOneChange();
     InputDecorationsFollowEditsAndRender();
+    MisspelledWordsAreFoundCorrectedAndLearned();
     InputDecorationWeightShapesCaretAndHitTesting();
     TextareaDecorationsFollowEditsAndRender();
     TextareaDecorationWeightShapesCaretAndHitTesting();
@@ -11070,6 +11221,7 @@ static void RunWindowTestsC() {
     ContextMenuReadsThePointerOffsetInsideASelection();
     RightClickMenuRetainsTheInputHitFromPress();
     CustomContextMenuCanAppendTheDefaultItems();
+    CustomContextMenuCanAppendSpellingActions();
     SetAutoGrowKeepsRowsFitted();
     AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit();
     AutoGrowTextareaKeepsWrappedRowsInTheFrameAfterAnEdit();

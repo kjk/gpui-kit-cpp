@@ -7,6 +7,7 @@
 #include "ui/icon.h"
 #include "base/input_tokens.h"
 #include "base/input_editor.h"
+#include "base/input_core.h"
 
 namespace gpui {
 
@@ -21,19 +22,26 @@ struct Tree {};
 
 // input/mod.rs re-exports Base's caret policy.
 using CursorBlink = ::gpui::CursorBlink;
+using gpui::CorrectSpelling;
 using gpui::GutterColumn;
 using gpui::InputHit;
 using gpui::InputHitArea;
 using gpui::LineDecoration;
 using gpui::LineDecorationCollection;
 using gpui::LineDecorationProvider;
+using gpui::Misspelling;
 using gpui::Spacer;
 using gpui::SpacerProvider;
+using gpui::SpellChecker;
 
 // Append the editor's built-in items to a custom context menu.
 struct NativeMenu;
 NativeMenu* DefaultContextMenu(
     NativeMenu* menu, const InputContextMenuCapabilities& capabilities);
+// Append correction and learning actions to the menu passed into a field's
+// ContextMenu builder. Use InputContextMenuMisspelling to obtain the word.
+NativeMenu* SpellingContextMenu(NativeMenu* menu,
+                                const Misspelling* misspelling);
 
 // crates/ui/src/input/language_config.rs::init: text/json/python editing
 // defaults. Unknown languages keep LanguageConfig::Default().
