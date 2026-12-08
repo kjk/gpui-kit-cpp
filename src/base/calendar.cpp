@@ -295,6 +295,110 @@ bool CalendarNextYearPage(CalendarState* s) {
     return true;
 }
 
+static bool CalendarDayIsVisible(const CalendarState* state, LocalDate day) {
+    int64_t offset = ((int64_t)day.year - state->currentYear) * 12 + day.month -
+                     state->currentMonth;
+    return offset >= 0 && offset < std::max(1, state->numberOfMonths);
+}
+
+static bool CalendarKeyboardDateValid(LocalDate date) {
+    // The existing DatePicker date key supports positive years. Jiff bounds
+    // its civil years at 9999.
+    return date.year >= 1 && date.year <= 9999 && date.month >= 1 &&
+           date.month <= 12 && date.day >= 1 &&
+           date.day <= CalendarDaysInMonth(date.year, date.month);
+}
+
+static LocalDate CalendarKeyboardDay(const CalendarState* state) {
+    LocalDate day = state->focusedDay;
+    if (!CalendarDateValid(day)) day = state->date.start;
+    if (!CalendarDateValid(day)) day = state->Today();
+    if (CalendarKeyboardDateValid(day) && CalendarDayIsVisible(state, day)) {
+        return day;
+    }
+    LocalDate first = {state->currentYear, state->currentMonth, 1};
+    return CalendarKeyboardDateValid(first) ? first : state->Today();
+}
+
+// Grid and keyboard movement step over civil dates, which can fall outside
+// the range of mktime or on a day skipped by a local time-zone transition.
+static LocalDate CalendarShiftDays(LocalDate date, int days) {
+    date.day += days;
+    int count = CalendarDaysInMonth(date.year, date.month);
+    if (date.day < 1) {
+        CalendarOffsetMonth(date.year, date.month, -1, &date.year, &date.month);
+        date.day += CalendarDaysInMonth(date.year, date.month);
+    } else if (date.day > count) {
+        CalendarOffsetMonth(date.year, date.month, 1, &date.year, &date.month);
+        date.day -= count;
+    }
+    return date;
+}
+
+static LocalDate CalendarShiftMonths(LocalDate date, int months) {
+    CalendarOffsetMonth(date.year, date.month, months, &date.year, &date.month);
+    date.day = std::min(date.day, CalendarDaysInMonth(date.year, date.month));
+    return date;
+}
+
+static LocalDate CalendarNavigationDay(LocalDate day, const KeyEvent* ev,
+                                       int firstDayOfWeek) {
+    switch (ev->vk) {
+        case KeyLeft:
+            return CalendarShiftDays(day, -1);
+        case KeyRight:
+            return CalendarShiftDays(day, 1);
+        case KeyUp:
+            return CalendarShiftDays(day, -7);
+        case KeyDown:
+            return CalendarShiftDays(day, 7);
+        case KeyHome:
+        case KeyEnd: {
+            int offset = CalendarGridOffset(
+                CalendarWeekday(day.year, day.month, day.day) - firstDayOfWeek);
+            return CalendarShiftDays(day, (ev->vk == KeyEnd ? 6 : 0) - offset);
+        }
+        case KeyPageUp:
+            return CalendarShiftMonths(day, ev->shift ? -12 : -1);
+        case KeyPageDown:
+            return CalendarShiftMonths(day, ev->shift ? 12 : 1);
+        default:
+            return {};
+    }
+}
+
+static void OnCalendarKeyDown(CalendarState* state, Ctx* cx, const KeyEvent* ev,
+                              int64_t firstDayOfWeek) {
+    // A themed navigation arrow can keep its own keyboard activation.
+    if (state->view != CalendarView::Day ||
+        !FocusHandleIsFocused(cx->win, state->focus) ||
+        WindowDefaultPrevented(cx->win) || ev->imeInProgress || ev->ctrl ||
+        ev->alt || ev->platform) {
+        return;
+    }
+    LocalDate day = CalendarKeyboardDay(state);
+    if (!CalendarKeyboardDateValid(day)) {
+        return;
+    }
+    if (ev->vk == KeyReturn || ev->vk == KeySpace) {
+        state->focusedDay = day;
+        CalendarStateSelectDate(state, day, cx);
+    } else {
+        LocalDate target = CalendarNavigationDay(day, ev, (int)firstDayOfWeek);
+        if (!CalendarKeyboardDateValid(target)) {
+            return;
+        }
+        state->focusedDay = target;
+        if (!CalendarDayIsVisible(state, target)) {
+            state->currentYear = target.year;
+            state->currentMonth = target.month;
+        }
+        Notify(cx);
+    }
+    WindowPreventDefault(cx);
+    const_cast<KeyEvent*>(ev)->propagate = false;
+}
+
 void CalendarState::OnDate(CalendarState* self, Ctx* cx, const ClickEvent*,
                            int64_t dateKey) {
     CalendarStateSelectDate(self, DatePickerDateFromKey(dateKey), cx, true);
@@ -437,7 +541,8 @@ El* Calendar::IntoEl() {
     o.onYearToggle = ListenTo(state, &CalendarState::OnYearToggle);
     o.onMonth = ListenTo(state, &CalendarState::OnMonth);
     o.onYear = ListenTo(state, &CalendarState::OnYear);
-    El* root = Calendar::New(cx, id, o)->TrackFocus(s->focus);
+    El* root = Calendar::New(cx, id, o)->TrackFocus(s->focus)->OnKeyDown(
+        ListenTo(state, &OnCalendarKeyDown, o.firstDayOfWeek));
     StyleApplyFields(&root->style, style, styleSet);
     return root;
 }
@@ -470,6 +575,10 @@ void CalendarOffsetMonth(int year, int month, int offset, int* outYear,
     int value = month - 1 + offset;
     *outYear = year + value / 12;
     *outMonth = value % 12 + 1;
+    if (*outMonth <= 0) {
+        *outMonth += 12;
+        --*outYear;
+    }
 }
 
 static bool CalSameDate(LocalDate a, LocalDate b) {
@@ -525,14 +634,13 @@ static El* CalMonthGrid(Ctx* cx, const CalendarOpts& o, int year, int month) {
 
     int offset = (CalendarWeekday(year, month, 1) - o.firstDayOfWeek + 7) % 7;
     int cells = CalendarGridCells(offset, CalendarDaysInMonth(year, month));
-    LocalDate first = DateAddDays({year, month, 1}, -offset);
+    LocalDate date = CalendarShiftDays({year, month, 1}, -offset);
     El* week = nullptr;
-    for (int i = 0; i < cells; i++) {
+    for (int i = 0; i < cells; i++, date = CalendarShiftDays(date, 1)) {
         if (i % 7 == 0) {
             week = Div(a)->FlexRowDir(cx->app);
             panel->Child(week);
         }
-        LocalDate date = DateAddDays(first, i);
         bool outside = date.month != month;
         CalendarItemState st;
         st.kind = CalendarItemKind::Day;

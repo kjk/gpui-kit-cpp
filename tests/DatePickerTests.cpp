@@ -120,6 +120,56 @@ struct DatePickerSink {
     }
 };
 
+struct KeyboardRangePickerView {
+    Entity<component::DatePickerState> state = {};
+
+    static El* Render(KeyboardRangePickerView* self, Ctx* cx) {
+        return component::DatePicker::New(cx, self->state)
+            ->Id(StrL("keyboard-range"))
+            ->NumberOfMonths(2)
+            ->IntoEl();
+    }
+};
+
+static void CalendarKeysChooseARangeInThePicker() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<KeyboardRangePickerView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    auto picker = component::DatePickerStateNew(&cx, true);
+    entity.Get(app)->state = picker;
+    component::DatePickerState* state = picker.Get(app);
+    CalendarState* calendar = state->calendar.Get(app);
+    LocalDate januaryEnd = D(2026, 1, 31);
+    LocalDate februaryEnd = D(2026, 2, 28);
+    component::DatePickerStateSetDate(state,
+                                      Date::Range(januaryEnd, januaryEnd), &cx);
+    component::DatePickerStateSetDisabledMatcher(
+        state, DateMatcherRange(februaryEnd, februaryEnd), &cx);
+    auto sink = EntityNewState<DatePickerSink>(app);
+    SubscribeTo(app, picker, sink, &DatePickerSink::OnChange);
+    Window* win = TestWindowOpen(app, entity, 800, 500);
+    TestFocus(win, state->focus);
+
+    TestSimulateKeystrokes(win, "enter tab");
+    utassert(state->open && FocusHandleIsFocused(win, calendar->focus));
+    TestSimulateKeystrokes(win, "pagedown enter");
+    utassert(SameDate(calendar->focusedDay, februaryEnd));
+    utassert(calendar->currentMonth == 1);
+    utassert(state->open && sink.Get(app)->changes == 0);
+
+    TestSimulateKeystrokes(win, "left space");
+    utassert(state->open && sink.Get(app)->changes == 0);
+    utassert(!calendar->date.IsComplete());
+    TestSimulateKeystrokes(win, "right right enter");
+    utassert(!state->open && sink.Get(app)->changes == 1);
+    utassert(SameDate(state->date.start, D(2026, 2, 27)));
+    utassert(SameDate(state->date.end, D(2026, 3, 1)));
+    utassert(FocusHandleIsFocused(win, state->focus));
+
+    TestAppFree(app);
+}
+
 static void RetainedStateOwnsAndForwardsCalendar() {
     App app;
     Window* win = new Window();
@@ -627,6 +677,7 @@ void TestDatePicker() {
     MatchersKeepTheirRustSemantics();
     RangeSelectionRestartsAndCompletes();
     RetainedStateOwnsAndForwardsCalendar();
+    CalendarKeysChooseARangeInThePicker();
     RetainedFacadeUsesTheStateIdentity();
     DateTimePickerReportsEachEditAndStaysOpen();
     TwelveHourPickerTypesThePeriod();

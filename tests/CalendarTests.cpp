@@ -71,8 +71,12 @@ static bool BlocksFourth(LocalDate date) {
 
 struct CalendarTestView {
     Entity<CalendarState> calendar;
+    bool themed = false;
 
     static El* Render(CalendarTestView* self, Ctx* cx) {
+        if (self->themed) {
+            return component::Calendar::New(cx, self->calendar)->IntoEl();
+        }
         return Calendar::New(cx, StrL("calendar"), self->calendar)->IntoEl();
     }
 };
@@ -131,6 +135,62 @@ struct WeekdayLabels {
     int count = 0;
 };
 } // namespace
+
+// calendar.rs calendar_keyboard_moves_pages_and_selects.
+static void CalendarKeyboardMovesPagesAndSelects() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<CalendarTestView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    auto calendar = CalendarStateNew(&cx, Date::Single(CalDate(2026, 1, 30)));
+    entity.Get(app)->calendar = calendar;
+    auto sink = EntityNewState<CalendarSink>(app);
+    SubscribeTo(app, calendar, sink, &CalendarSink::OnSelected);
+    Window* win = TestWindowOpen(app, entity, 400, 320);
+    CalendarState* state = calendar.Get(app);
+    TestFocus(win, state->focus);
+
+    TestSimulateKeystrokes(win, "right right");
+    utassert(DatePickerDateKey(state->focusedDay) == 20260201);
+    utassert(state->currentYear == 2026 && state->currentMonth == 2);
+    TestSimulateKeystrokes(win, "up");
+    utassert(DatePickerDateKey(state->focusedDay) == 20260125);
+    TestSimulateKeystrokes(win, "pagedown");
+    utassert(DatePickerDateKey(state->focusedDay) == 20260225);
+    TestSimulateKeystrokes(win, "shift-pageup");
+    utassert(DatePickerDateKey(state->focusedDay) == 20250225);
+    TestSimulateKeystrokes(win, "home");
+    utassert(DatePickerDateKey(state->focusedDay) == 20250223);
+    TestSimulateKeystrokes(win, "end");
+    utassert(DatePickerDateKey(state->focusedDay) == 20250301);
+    TestSimulateKeystrokes(win, "enter");
+    utassert(state->date.IsSingle() && state->date
+                                           .IsActive(CalDate(2025, 3, 1)));
+    utassert(sink.Get(app)->events == 1);
+    utassert(sink.Get(app)->last.IsActive(CalDate(2025, 3, 1)));
+
+    TestSimulateKeystrokes(win, "a");
+    utassert(!WindowDefaultPrevented(win));
+    TestSimulateKeystrokes(win, "ctrl-right");
+    utassert(DatePickerDateKey(state->focusedDay) == 20250301);
+    state->view = CalendarView::Month;
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "right");
+    utassert(!WindowDefaultPrevented(win));
+    utassert(DatePickerDateKey(state->focusedDay) == 20250301);
+
+    component::Init(app);
+    entity.Get(app)->themed = true;
+    state->view = CalendarView::Day;
+    TestDraw(win);
+    FocusHandle prev = {HashClickId(StrL("cal-prev"))};
+    TestFocus(win, prev);
+    TestSimulateKeystrokes(win, "enter");
+    WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+    utassert(state->currentYear == 2025 && state->currentMonth == 2);
+    utassert(sink.Get(app)->events == 1);
+
+    TestAppFree(app);
+}
 
 static Str CaptureWeekday(void* user, Ctx*, CalendarItemKind kind, int value) {
     WeekdayLabels* labels = (WeekdayLabels*)user;
@@ -192,6 +252,7 @@ void TestCalendar() {
     TheYearGridPagesAndStopsAtItsEnds();
     TheGridStartsOnTheWeekAndRunsInWholeWeeks();
     TodayFollowsTheSystemClock();
+    CalendarKeyboardMovesPagesAndSelects();
     DateAndMatcherRetainTheirPayloadSemantics();
     RetainedStateOwnsSelectionEventsAndRendering();
 }

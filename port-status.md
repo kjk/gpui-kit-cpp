@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f4d1d19b687a4c0935c3c25a7feadbe393e76cf9` (2026-11-27,
-calendar: Read today on each render instead of once at creation (#4170)).
-Read the current day when rendering the calendar and use the same live value for the calendar state accessor. Port the clock regression.
+Processed through `6fa4093d5d29e34d5e744aed01b52343dbfda945` (2026-11-27,
+calendar: Support choosing days from the keyboard (#4171)).
+Add keyboard day navigation and selection to Calendar and DatePicker using the existing focus and selection paths. Port the keyboard navigation regression.
 The current update target is
 `704b5b85a1536385296a4ec264bd9444251c61ef`.
 
@@ -64,6 +64,12 @@ The current update target is
   Invalid bounds are adjusted before mapping. Custom mappings borrow caller
   data through POD callbacks (`src/base/value_mapping.h`,
   `src/base/value_mapping.cpp`).
+
+- **Calendar keyboard navigation uses the DatePicker's positive-year keys.**
+  The day cursor covers years 1 through 9999. Rust civil dates also represent
+  year zero and BCE dates. The themed arrows retain independent focus, and
+  callers using the stateless builders still own their keyboard behavior
+  (`src/base/calendar.cpp`).
 
 - **Windows additionally handles touch-screen pinch.** DirectManipulation
   supplies precision-touchpad pinch and two-finger scroll with inertia as in

@@ -112,6 +112,8 @@ struct CalendarState {
     int yearMin = 0;
     int yearMax = 0; // exclusive
     Matcher disabledMatcher = {};
+    // Cursor for the day grid, which has a single tab stop.
+    LocalDate focusedDay = {};
 
     // Read the current date so a calendar open across midnight marks the
     // new day. DateToday also honors the GPUI_TODAY pin.
