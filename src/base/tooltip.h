@@ -75,6 +75,9 @@ struct TooltipRequest {
     Bounds linkRendering = {};
     void* buildData = nullptr;
     Bounds triggerBounds = {};
+    // The painted owner of an El::Tip request. Direct and link requests
+    // have no such owner, even when they use the same overlay.
+    uint32_t triggerPath = 0;
     gpui::Placement preferredPlacement = gpui::Placement::Top;
     bool hasPreferredPlacement = false;
     float offset = 0;
@@ -147,8 +150,11 @@ struct TooltipPositioner {
 // one.
 void TooltipRequestShow(Window* win, Str text, Bounds triggerBounds,
                         int placement = -1, bool rootLayer = false,
-                        int showDelayMs = -1, Str shortcut = {});
+                        int showDelayMs = -1, Str shortcut = {},
+                        uint32_t triggerPath = 0);
 void TooltipRequestHide(Window* win);
+// Hide a pending or visible tip on the hit subtree of a menu trigger.
+void TooltipDismissForTrigger(Window* win, const Listener& opener);
 void TooltipHide(Window* win);
 // The hovered trigger left the tree without a pointer event. Hide at once.
 void TooltipDismissRemoved(Window* win);

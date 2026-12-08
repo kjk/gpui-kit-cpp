@@ -2921,6 +2921,7 @@ static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
         Bounds tipAt = now ? now->bounds : Bounds{};
         int tipPlacement = now ? now->tooltipPlacement : -1;
         int tipDelay = now ? now->tooltipShowDelayMs : -1;
+        uint32_t tipPath = now ? now->pathId : 0;
         bool tipRoot = now && now->rootTooltip;
         WindowHoverChanged(win, win->hoverId, id);
         win->hoverId = id;
@@ -2941,9 +2942,9 @@ static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
                         win->tooltipPressedTrigger.h == tipAt.h;
             if (!held) {
                 win->tooltipOwner = true;
-                win->tooltipOwnerPath = now->pathId;
+                win->tooltipOwnerPath = tipPath;
                 TooltipRequestShow(win, tip, tipAt, tipPlacement, tipRoot,
-                                   tipDelay, tipShortcut);
+                                   tipDelay, tipShortcut, tipPath);
             }
         } else {
             win->tooltipOwner = false;

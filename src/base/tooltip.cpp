@@ -533,7 +533,7 @@ void TooltipUpdateLinkAtPointer(Window* win) {
 
 void TooltipRequestShow(Window* win, Str text, Bounds triggerBounds,
                         int placement, bool rootLayer, int showDelayMs,
-                        Str shortcut) {
+                        Str shortcut, uint32_t triggerPath) {
     // A trigger the root view drew asks the root's overlay; any other, or one
     // in a window whose root has none, the window's.
     TooltipOverlay* overlay = rootLayer ? TooltipRootOverlay(win) : nullptr;
@@ -557,6 +557,7 @@ void TooltipRequestShow(Window* win, Str text, Bounds triggerBounds,
     }
     // Re-entering the same visible trigger only cancels its pending hide.
     if (overlay->hasContent && overlay->content.text.s &&
+        overlay->content.triggerPath == triggerPath &&
         base::StrEq(overlay->content.text, text) &&
         base::StrEq(overlay->content.shortcut, shortcut) &&
         overlay->content.triggerBounds.x == triggerBounds.x &&
@@ -569,6 +570,7 @@ void TooltipRequestShow(Window* win, Str text, Bounds triggerBounds,
     Ctx cx = TooltipContext(win, id);
     TooltipRequest request = TooltipRequest::Text(triggerBounds, text);
     request.shortcut = shortcut;
+    request.triggerPath = triggerPath;
     // managed_tooltip_with_placement: `Some(placement)` is the trigger's
     // preferred side, `None` leaves the overlay's own placement.
     if (placement >= (int)gpui::Placement::Top &&
@@ -589,6 +591,53 @@ void TooltipRequestHide(Window* win) {
     if (TooltipOverlay* overlay = TooltipRootOverlay(win)) {
         Ctx cx = TooltipContext(win, win->rootTooltip);
         overlay->RequestHide(win, &cx);
+    }
+}
+
+static const HitRect* TooltipHitUnderTrigger(const Vec<HitRect>& hits,
+                                             uint32_t path,
+                                             const Listener& opener) {
+    if (!path) {
+        return nullptr;
+    }
+    for (int i = 0; i < len(hits); i++) {
+        const HitRect& hit = hits[i];
+        if (hit.pathId != path || !hit.tooltip.s) {
+            continue;
+        }
+        for (int parent = i; parent >= 0; parent = hits[parent].parent) {
+            const Listener& listener = hits[parent].onMouseDown;
+            if (listener.view == opener.view && listener.Fn() == opener.Fn()) {
+                return &hit;
+            }
+        }
+    }
+    return nullptr;
+}
+
+void TooltipDismissForTrigger(Window* win, const Listener& opener) {
+    if (!win || !win->app || !opener.view.IsValid() || !opener.IsValid()) {
+        return;
+    }
+    const EntityId ids[] = {win->tooltip, win->rootTooltip};
+    for (EntityId id : ids) {
+        auto* overlay = Entity<TooltipOverlay>{id}.Get(win->app);
+        if (!overlay || (!overlay->hasContent && !overlay->hasPending)) {
+            continue;
+        }
+        const TooltipRequest& request =
+            overlay->hasContent ? overlay->content : overlay->pending;
+        const HitRect* owner = TooltipHitUnderTrigger(
+            win->paint.hits, request.triggerPath, opener);
+        if (!owner) {
+            continue;
+        }
+        win->tooltipPressedTrigger = owner->bounds;
+        if (win->tooltipOwnerPath == owner->pathId) {
+            win->tooltipOwner = false;
+        }
+        Ctx cx = TooltipContext(win, id);
+        overlay->Hide(&cx);
     }
 }
 

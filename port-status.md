@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4dfa9edb2e1f4e7486c72e0d2a95f3ba54ed9845` (2026-12-02,
-input: Read and restore every selection with its direction (#4302)).
-InputSelections snapshots all UTF-8 byte ranges and directions, with the active selection first. InputSetSelections restores them using existing cursor clipping and overlap merging. Windows release passed 588,239 checks, including 48 focused lifecycle checks, and Editor, Textarea and Input Story rendered.
+Processed through `ae40691abc68c01e8ccab83c1fc09fc98d1fdcb4` (2026-12-01,
+menu: Hide the trigger's managed tooltip when a context menu opens (#4299)).
+An accepted context menu opening clears the managed tooltip on its trigger and cancels pending hover timers. Programmatic and sibling tips stay visible. Windows release passed 588,255 checks, release Story built and Menu story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

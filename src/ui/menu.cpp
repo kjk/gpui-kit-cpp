@@ -6,6 +6,7 @@
 #include "base/positioner.h"
 #include "base/scrollable_mask.h"
 #include "base/text_selection.h"
+#include "base/tooltip.h"
 #include "gpui/keymap.h"
 #include "ui/kbd.h"
 
@@ -1100,6 +1101,11 @@ static bool ContextMenuOpenAt(ContextMenuState* self, Ctx* cx, float x, float y,
         }
         return false;
     }
+    // A context menu can open from the pointer or the focused trigger.
+    // Hide its hover tip before the menu takes focus and draws underneath it.
+    TooltipDismissForTrigger(cx->win,
+                             ListenTo(Entity<ContextMenuState>{cx->self},
+                                      &ContextMenuState::OnMouseDown));
     self->position = {x - el.x, y - el.y};
     self->windowPosition = {x, y};
     self->open = true;

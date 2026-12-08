@@ -685,6 +685,143 @@ static void RightClickAt(Window* win, Point at) {
     TestDraw(win);
 }
 
+struct ContextMenuTooltipView {
+    Entity<PopupMenuState> menu;
+    FocusHandle triggerFocus;
+    bool useRootTooltip = false;
+
+    static El* Render(ContextMenuTooltipView* self, Ctx* cx) {
+        if (!self->triggerFocus.IsValid()) {
+            self->triggerFocus = FocusHandleNew(cx);
+        }
+        El* trigger = component::Button::New(cx, StrL("tooltip-trigger"))
+                          ->Label(StrL("Trigger"))
+                          ->Tooltip(StrL("Trigger tip"))
+                          ->TrackFocus(self->triggerFocus)
+                          ->IntoEl()
+                          ->W(200)
+                          ->H(40);
+        trigger->rootTooltip = self->useRootTooltip;
+        PopupMenu* menu = PopupMenu::New(cx, StrL("tip-popup"))
+                              ->Label(StrL("Item"));
+        self->menu = menu->state;
+        El* area = ContextMenu::New(cx, StrL("tip-context"))
+                       ->Child(Div(cx->a)->W(200)->H(40)->Child(trigger))
+                       ->Menu(menu)
+                       ->IntoEl();
+        return Div(cx->a)->FlexRow()->Gap(20)->SizeFull()->Child(area)->Child(
+            component::Button::New(cx, StrL("unrelated-tip-button"))
+                ->Label(StrL("Unrelated"))
+                ->Tooltip(StrL("Unrelated tip"))
+                ->IntoEl()
+                ->W(120)
+                ->H(40));
+    }
+};
+
+static bool ContextMenuTooltipPainted(Window* win) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::Tooltip) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// context_menu.rs: opening_the_menu_hides_the_triggers_managed_tooltip.
+static void OpeningTheMenuHidesTheTriggersManagedTooltip() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<ContextMenuTooltipView>(app);
+    auto* host = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    Point at = {50, 20};
+    Point outside = {50, 120};
+    FocusHandleFocus(win, host->triggerFocus);
+
+    TestSimulateMouseMove(win, at);
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(ContextMenuTooltipPainted(win));
+    RightClickAt(win, at);
+    utassert(host->menu.Get(app)->open);
+    utassert(FocusHandleIsFocused(win, host->menu.Get(app)->focus));
+    utassert(!ContextMenuTooltipPainted(win));
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(!ContextMenuTooltipPainted(win));
+
+    TestSimulateKeystrokes(win, "escape");
+    TestDraw(win);
+    utassert(!host->menu.Get(app)->open);
+    utassert(FocusHandleIsFocused(win, host->triggerFocus));
+    TestSimulateMouseMove(win, at);
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(!ContextMenuTooltipPainted(win));
+
+    TestSimulateMouseMove(win, outside);
+    TestSimulateMouseMove(win, at);
+    const auto* tooltip = TooltipShowing(win);
+    utassert(tooltip && tooltip->hasPending && tooltip->showTask);
+    TestSimulateKeystrokes(win, "shift-f10");
+    TestDraw(win);
+    utassert(host->menu.Get(app)->open);
+    utassert(tooltip && !tooltip->hasPending && !tooltip->showTask);
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(!ContextMenuTooltipPainted(win));
+
+    TestSimulateKeystrokes(win, "escape");
+    TestSimulateMouseMove(win, outside);
+    TestSimulateMouseMove(win, at);
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(ContextMenuTooltipPainted(win));
+
+    // Dispatching the keyboard action while hovering a sibling must leave
+    // that sibling's tip alone. No keyboard modality change is simulated.
+    TestSimulateMouseMove(win, {270, 20});
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(TestDispatchAction(win, menu::ShowContextMenu()));
+    TestDraw(win);
+    tooltip = TooltipShowing(win);
+    utassert(tooltip && tooltip->hasContent &&
+             StrEq(tooltip->content.text, StrL("Unrelated tip")));
+    utassert(ContextMenuTooltipPainted(win));
+    TestAppFree(app);
+}
+
+static void ContextMenusKeepIndependentTooltipOverlays() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<ContextMenuTooltipView>(app);
+    view.Get(app)->useRootTooltip = true;
+    Window* win = TestWindowOpen(app, ShellRoot::New(app, view.id), 400, 200);
+    Point at = {50, 20};
+    TestSimulateMouseMove(win, at);
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    auto* rootTip = Entity<TooltipOverlay>{win->rootTooltip}.Get(app);
+    utassert(rootTip && rootTip->hasContent);
+
+    auto programmatic = EntityNew<TooltipOverlay>(app);
+    win->tooltip = programmatic.id;
+    auto* nativeTip = programmatic.Get(app);
+    Ctx cx = {app, win, win->frameArena, programmatic.id};
+    TooltipRequest request =
+        TooltipRequest::Text({270, 100, 40, 20}, StrL("Programmatic tip"));
+    nativeTip->RequestShow(request.WithShowDelay(0), win, &cx);
+    TestDraw(win);
+    RightClickAt(win, at);
+    utassert(view.Get(app)->menu.Get(app)->open);
+    utassert(rootTip && !rootTip->hasContent);
+    utassert(nativeTip->hasContent &&
+             StrEq(nativeTip->content.text, StrL("Programmatic tip")));
+    TestAppFree(app);
+}
+
 static void NestedContextMenuUsesTheInnermostRightClick() {
     App* app = TestAppNew();
     Entity<NestedContextMenus> view = EntityNew<NestedContextMenus>(app);
@@ -2170,6 +2307,8 @@ void TestPopupMenu() {
     LongPressOnTextInAContextMenuTriggerSelects();
     LongPressOnBlankSpaceInATextTriggerOpensTheMenu();
     NestedContextMenuUsesTheInnermostRightClick();
+    OpeningTheMenuHidesTheTriggersManagedTooltip();
+    ContextMenusKeepIndependentTooltipOverlays();
     RightToLeftContextMenuAnchorsAtThePointer();
     MenuTakesFocusBeforeItsFirstFrame();
     HoveringAwayFromAKeyboardEnteredSubmenuRefocusesItsParent();

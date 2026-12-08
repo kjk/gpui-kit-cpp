@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4dfa9edb2e1f4e7486c72e0d2a95f3ba54ed9845",
-  date: "2026-12-02",
-  subject: "input: Read and restore every selection with its direction (#4302)",
+  sha: "ae40691abc68c01e8ccab83c1fc09fc98d1fdcb4",
+  date: "2026-12-01",
+  subject: "menu: Hide the trigger's managed tooltip when a context menu opens (#4299)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
