@@ -153,6 +153,16 @@ float ResizablePanelSize(const ResizableState* s, int ix, float declared) {
     return s->sizes[ix];
 }
 
+static void ForgetShownPanelPreferences(ResizableState* state) {
+    // An explicit resizing operation replaces the current split. Still
+    // hidden panels keep the size they had before they were hidden.
+    for (int i = 0; i < len(state->preferred); i++) {
+        if (i >= len(state->shown) || state->shown[i]) {
+            state->preferred[i] = 0;
+        }
+    }
+}
+
 void ResizableState::OnHandleDown(ResizableState* self, Ctx* cx,
                                   const MouseDownEvent* ev, int64_t ix) {
     if (ev->button != MouseButton::Left) {
@@ -197,6 +207,7 @@ void ResizableState::OnHandleDrag(ResizableState* self, Ctx* cx,
                               len(self->sizes), ix, want, fixed, shown)) {
         return;
     }
+    ForgetShownPanelPreferences(self);
     Notify(cx);
 }
 
@@ -234,6 +245,7 @@ bool ResizableState::SyncPanelVisibility(const bool* visible, int n) {
     while (len(shown) < len(sizes)) VecAppend(shown, true);
     while (len(preferred) < len(sizes)) VecAppend(preferred, 0.f);
     bool changed = false;
+    bool revealed = false;
     for (int i = 0; i < n && i < len(sizes); i++) {
         if (shown[i] == visible[i]) {
             continue;
@@ -242,12 +254,24 @@ bool ResizableState::SyncPanelVisibility(const bool* visible, int n) {
         // Hidden panels keep their slot and preferred size but occupy no
         // space.
         if (visible[i]) {
-            sizes[i] = preferred[i] > 0 ? preferred[i] : PANEL_MIN_SIZE;
+            sizes[i] = PANEL_MIN_SIZE;
+            revealed = true;
         } else {
-            preferred[i] = sizes[i];
+            if (preferred[i] == 0.f) {
+                preferred[i] = sizes[i] > 0.f ? sizes[i] : kAuto;
+            }
             sizes[i] = 0;
         }
         changed = true;
+    }
+    if (revealed) {
+        for (int i = 0; i < len(sizes); i++) {
+            if (shown[i] && preferred[i] != 0.f) {
+                sizes[i] = preferred[i] == kAuto ? 0.f : preferred[i];
+                preferred[i] = 0.f;
+                if (sizes[i] == 0.f) lastContainer = 0.f;
+            }
+        }
     }
     if (changed) {
         dragging = -1;
@@ -274,6 +298,7 @@ bool ResizableState::ResizePanel(Ctx* cx, int ix, float size) {
             sizes.els, mins.els, maxs.els, len(sizes), previous,
             sizes[previous] + delta, fixedFlags, shownFlags);
     }
+    if (changed) ForgetShownPanelPreferences(this);
     // done_resizing: a programmatic resize ends the gesture. Move and release
     // handlers read `dragging` when the event arrives, so a release still
     // queued from the frame that painted the drag must not reuse this index.
@@ -296,6 +321,7 @@ bool ResizableState::InsertPanel(Ctx* cx, float size, int ix) {
     float container = ContainerSize();
     if (container < 1.f) container = 1.f;
     float left = container > size ? container - size : 1.f;
+    ForgetShownPanelPreferences(this);
     for (int i = 0; i < n; i++) {
         if (i < len(shown) && !shown[i]) continue;
         sizes[i] = left * sizes[i] / container;
@@ -307,7 +333,7 @@ bool ResizableState::InsertPanel(Ctx* cx, float size, int ix) {
     VecInsertAt(maxs, ix, 1e9f);
     VecInsertAt(grows, ix, false);
     VecInsertAt(shown, ix, true);
-    VecInsertAt(preferred, ix, size);
+    VecInsertAt(preferred, ix, 0.f);
     if (len(fixed) == n) VecInsertAt(fixed, ix, false);
     VecInsertAt(laid, ix, Bounds{});
     Notify(cx);
@@ -334,6 +360,7 @@ bool ResizableState::RemovePanel(Ctx* cx, int ix) {
     const bool* shownFlags = len(shown) == len(sizes) ? shown.els : nullptr;
     ResizableAdjustToContainer(sizes.els, len(sizes), ContainerSize(),
                                fixedFlags, shownFlags);
+    ForgetShownPanelPreferences(this);
     Notify(cx);
     return true;
 }
@@ -351,6 +378,7 @@ bool ResizableState::ResetPanel(Ctx* cx, int ix) {
     const bool* shownFlags = len(shown) == len(sizes) ? shown.els : nullptr;
     ResizableAdjustToContainer(sizes.els, len(sizes), ContainerSize(),
                                fixedFlags, shownFlags);
+    ForgetShownPanelPreferences(this);
     Notify(cx);
     return true;
 }
@@ -780,14 +808,35 @@ static void MeasureResizableGroup(PaintCtx* paint, El* root, void* data) {
     float container = horizontal ? root->w : root->h;
     state->bounds = {root->x, root->y, root->w, root->h};
     if (container <= 0 || container == state->lastContainer) return;
-    if (state->lastContainer <= 0) {
+    bool hidden = false;
+    bool needsFlex = false;
+    for (int i = 0; i < len(state->sizes); i++) {
+        hidden |= !state->shown[i];
+        needsFlex |= state->shown[i] && state->sizes[i] <= 0.f;
+    }
+    if (hidden) {
+        // The sizes this draw reports include space the visible panels
+        // borrowed. Save their previous sizes before measuring or adjusting.
+        for (int i = 0; i < len(state->sizes); i++) {
+            if (state->shown[i] && state->preferred[i] == 0.f) {
+                float current = state->sizes[i];
+                state->preferred[i] = current > 0.f ? current : kAuto;
+            }
+        }
+    }
+    bool firstMeasure = state->lastContainer <= 0.f;
+    if (firstMeasure) {
         El* panel = root->first;
         for (int i = 0; i < len(state->sizes) && panel; i++) {
             if (!state->shown[i]) continue;
             state->sizes[i] = horizontal ? panel->w : panel->h;
             panel = panel->next;
         }
-    } else {
+    }
+    // A group of explicit sizes can redistribute the newly available
+    // space on its first hidden measurement. An unsized slot already got
+    // its answer from flex, so leave that result alone.
+    if ((!firstMeasure && !hidden) || (hidden && !needsFlex)) {
         const bool* fixed =
             len(state->fixed) == len(state->sizes) ? state->fixed.els : nullptr;
         const bool* shown =

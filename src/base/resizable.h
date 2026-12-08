@@ -241,9 +241,10 @@ struct ResizableState {
     // nothing is drawn for it and its entry in `sizes` is 0, as Rust's
     // `sizes()` reports for a hidden panel.
     Vec<bool> shown;
-    // ResizablePanelState::size for a hidden panel: the preferred size it
-    // comes back at when shown again, or 0 for none. A visible panel's
-    // preference is its entry in `sizes`, so this is read only while hidden.
+    // The size to restore when a hidden panel returns. Visible siblings
+    // also save their size here before a measurement that fills its space.
+    // Zero means no saved size, and kAuto represents a saved flex slot
+    // whose size had yet to be measured.
     Vec<float> preferred;
     // ResizablePanel::fixed, and only when that panel also has a size. A
     // fixed panel keeps its size when the container changes; the others share

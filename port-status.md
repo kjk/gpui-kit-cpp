@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `88530860ccfef8c03f2c9e665008f15c4719a47e` (2026-12-01,
-radio: Keep each Radio's own id inside a RadioGroup (#4244)).
-Radio groups keep caller element IDs and isolate their check-mark spring and cached glyph by path. Windows release passed 587,610 checks, release Story built and native Radio captures matched for normal, selected and disabled states.
+Processed through `10e7ceaf17ae2c9d93ae1e7b4f9ff7b869380c84` (2026-12-01,
+resizable: Give a revealed panel its share back when it was hidden at first measure (#4275)).
+Resizable restores the original split when an initially hidden panel returns. Explicit sizes are restored and unsized slots are remeasured through flex. Windows release passed 588,042 checks, release Story built and Resizable story text matched.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

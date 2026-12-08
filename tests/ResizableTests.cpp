@@ -1013,12 +1013,92 @@ static void HidingAPanelPreservesItsSlotAndPreferredSize() {
     utassert(state.PreviousVisiblePanel(2) == 0);
 
     utassert(state.InsertPanel(&cx, 100));
+    // The inserted panel is shown. Its next measurement is the size to
+    // save if it later hides, even if it differs from the insertion size.
+    state.sizes[3] = 120.f;
+    const bool middleAndLastHidden[4] = {true, false, true, false};
+    utassert(state.SyncPanelVisibility(middleAndLastHidden, 4));
     const bool allShown[4] = {true, true, true, true};
     utassert(state.SyncPanelVisibility(allShown, 4));
     utassertnear(state.sizes[1], 200.f);
+    utassertnear(state.sizes[3], 120.f);
     utassert(state.NextVisiblePanel(0) == 1);
     delete win;
     ArenaDelete(arena);
+}
+
+struct InitiallyHiddenSplit {
+    Entity<ResizableState> state;
+    FocusHandle firstFocus;
+    El* group = nullptr;
+    bool firstHasSize = true;
+    bool secondVisible = false;
+
+    static El* Render(InitiallyHiddenSplit* self, Ctx* cx) {
+        auto* first =
+            resizable_panel(cx)
+                ->Child(Div(cx->a)->SizeFull()->TrackFocus(self->firstFocus));
+        if (self->firstHasSize) first->Size(405);
+        auto* second = resizable_panel(cx)
+                           ->Size(405)
+                           ->Visible(self->secondVisible)
+                           ->Child(Div(cx->a)->SizeFull());
+        self->group = v_resizable(cx, StrL("hidden-split"), self->state)
+                          ->Child(first)
+                          ->Child(second)
+                          ->IntoEl();
+        return self->group;
+    }
+};
+
+// mod.rs revealing_a_panel_restores_the_split_after_the_container_was_measured.
+static void RevealingAPanelRestoresTheSplitAfterTheContainerWasMeasured() {
+    for (bool explicitSize : {true, false}) {
+        App* app = TestAppNew();
+        auto entity = EntityNew<InitiallyHiddenSplit>(app);
+        auto* view = entity.Get(app);
+        view->state = EntityNewState<ResizableState>(app);
+        view->firstFocus = FocusHandleNew(app);
+        view->firstHasSize = explicitSize;
+        Window* win = TestWindowOpen(app, entity, 300, 810);
+        TestRunUntilParked(app);
+        ResizableState* state = view->state.Get(app);
+        utassertnear(state->sizes[0], 810.f);
+        utassertnear(state->sizes[1], 0.f);
+        utassertnear(view->group->first->h, 810.f);
+        utassert(view->group->first->next == nullptr);
+        utassertnear(state->preferred[0], explicitSize ? 405.f : kAuto);
+
+        TestSimulateResize(win, 300, 900);
+        TestRunUntilParked(app);
+        utassertnear(state->sizes[0], 900.f);
+        utassertnear(view->group->first->h, 900.f);
+        utassertnear(state->preferred[0], explicitSize ? 405.f : kAuto);
+        TestSimulateResize(win, 300, 810);
+        TestRunUntilParked(app);
+        TestFocus(win, view->firstFocus);
+
+        view->secondVisible = true;
+        TestDraw(win);
+        TestRunUntilParked(app);
+        utassertnear(state->sizes[0], 405.f);
+        utassertnear(state->sizes[1], 405.f);
+        utassertnear(view->group->first->h, 405.f);
+        utassertnear(view->group->first->next->h, 405.f);
+        utassert(FocusHandleIsFocused(win, view->firstFocus));
+
+        // A later explicit resize remains the split on the next hide/show.
+        Ctx cx = {app, win, win->frameArena, entity.id};
+        utassert(state->ResizePanel(&cx, 0, 450.f));
+        view->secondVisible = false;
+        TestDraw(win);
+        view->secondVisible = true;
+        TestDraw(win);
+        utassertnear(view->group->first->h, 450.f);
+        utassertnear(view->group->first->next->h, 360.f);
+        utassert(FocusHandleIsFocused(win, view->firstFocus));
+        TestAppFree(app);
+    }
 }
 
 static void StoppingOrClearingTheDragEndsResizing() {
@@ -1062,6 +1142,7 @@ void TestResizable() {
     CancelledDragDoesNotReuseThePaintedIndex();
     ResizingUsesMeasuredSizesAndRespectsBothLimits();
     HidingAPanelPreservesItsSlotAndPreferredSize();
+    RevealingAPanelRestoresTheSplitAfterTheContainerWasMeasured();
     ResizingOnePanelTakesFromTheNext();
     TheLastPanelHasNoHandle();
     GrowingWalksOnPastANeighbourThatIsSpent();

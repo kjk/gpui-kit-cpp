@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "88530860ccfef8c03f2c9e665008f15c4719a47e",
+  sha: "10e7ceaf17ae2c9d93ae1e7b4f9ff7b869380c84",
   date: "2026-12-01",
-  subject: "radio: Keep each Radio's own id inside a RadioGroup (#4244)",
+  subject: "resizable: Give a revealed panel its share back when it was hidden at first measure (#4275)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",
