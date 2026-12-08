@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "100c86eae2c31f8f6c6995b137953e5db2b52ff2",
+  sha: "0f047bb48fc3648cc5611a1b43c7ee31154f77c1",
   date: "2026-11-28",
-  subject: "dock: Accept a dropped tab on a one-panel group's title row (#4198)",
+  subject: "highlighter: Hold the synchronous injections query to the parse budget (#4200)",
   crates: {
     "gpui-kit": "0.11.0",
     "gpui-base": "0.11.0",

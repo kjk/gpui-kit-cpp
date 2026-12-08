@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `100c86eae2c31f8f6c6995b137953e5db2b52ff2` (2026-11-28,
-dock: Accept a dropped tab on a one-panel group's title row (#4198)).
-Accept dock-panel drops on the title row of single-visible-panel groups and preserve the no-op for a panel already in that group.
+Processed through `0f047bb48fc3648cc5611a1b43c7ee31154f77c1` (2026-11-28,
+highlighter: Hold the synchronous injections query to the parse budget (#4200)).
+Review the Tree-sitter injection query timeout and retained parse layers. The C++ lexical highlighter has no parser query or layer state.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 
