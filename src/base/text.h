@@ -1956,7 +1956,8 @@ SourceRangeSelection MdSelectedSourceRange(const MdNode* n, int start, int end);
 // The same mapping over a frame's painted runs: every run `owner` painted
 // in `scope` that the selection [selA, selB) reaches, merged.
 SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
-                                         int selB, int scope, EntityId owner);
+                                         int selB, int scope, EntityId owner,
+                                         int containment = -1);
 
 // The window's cached parse of `source`, which is what a TextView renders
 // from. Exposed so a test can ask whether two frames of a view that rebuilt

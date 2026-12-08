@@ -351,6 +351,7 @@ struct TextSelectionReflow {
     EntityId cursorOwner = {};
     uint64_t cursorReplacement = 0;
     int scope = 0;
+    int containment = 0;
     int offsets[2] = {-1, -1};
     TextSelectionSourcePoint endpoints[2];
     Bounds bounds[2];
@@ -405,6 +406,7 @@ struct WindowSelection {
     // TextSelectionScopeId: the trap the gesture began in. Extending stays
     // inside it, and so does what gets painted and copied.
     int scope = 0;
+    int containment = 0;
     TextSelectionScopeId activeScope = {};
     Point anchorPoint = {};
     Point cursorPoint = {};

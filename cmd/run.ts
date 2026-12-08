@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8bc5fe1b1cd94105ffab3d77b3a43ad80c5ae186",
+  sha: "8e36254bfe69e702dca475809f14b36ebbc948a5",
   date: "2026-12-08",
-  subject: "text_selection: End the window selection on capture-phase mouse-up (#4436)",
+  subject: "text_selection: Add ElementExt::contain_text_selection (#4437)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

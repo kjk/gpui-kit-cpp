@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8bc5fe1b1cd94105ffab3d77b3a43ad80c5ae186` (2026-12-08,
-text_selection: End the window selection on capture-phase mouse-up (#4436)).
-Window text selection finishes during mouse-up capture even when an inner control consumes the event.
+Processed through `8e36254bfe69e702dca475809f14b36ebbc948a5` (2026-12-08,
+text_selection: Add ElementExt::contain_text_selection (#4437)).
+A named element can contain text selection. Pointer selection, copied text, highlighting, and scroll continuation stay within its originating containment.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

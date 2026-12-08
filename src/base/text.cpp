@@ -1131,7 +1131,8 @@ SourceRangeSelection MdSelectedSourceRange(const MdNode* n, int start,
 }
 
 SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
-                                         int selB, int scope, EntityId owner) {
+                                         int selB, int scope, EntityId owner,
+                                         int containment) {
     SourceRangeSelection selected;
     if (!ctx) {
         return selected;
@@ -1143,7 +1144,8 @@ SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
         // A run with no map is not Markdown content — a list marker, or a
         // plugin block that named no source span — and has no part in the
         // source range. A mapped plugin is decided below as a whole block.
-        if (hit.owner != owner || hit.scope != scope || !hit.map) {
+        if (hit.owner != owner || hit.scope != scope ||
+            (containment >= 0 && hit.containment != containment) || !hit.map) {
             continue;
         }
         const SelSourceMap* map = hit.map;
@@ -1171,8 +1173,8 @@ SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
                 while (at >= 0 && at < len(ctx->texts)) {
                     const TextHit& adjacent = ctx->texts[at];
                     if (adjacent.owner != owner || adjacent.scope != scope ||
-                        !hit.src || !adjacent.src ||
-                        adjacent.src->block != hit.src->block)
+                        adjacent.containment != hit.containment || !hit.src ||
+                        !adjacent.src || adjacent.src->block != hit.src->block)
                         break;
                     if (!adjacent.atom) {
                         int end = adjacent.docOff + len(adjacent.text);
@@ -1463,7 +1465,7 @@ bool TextViewState::SelectedSourceRange(const Window* window, Span* out) const {
     if (s->pendingReflow.owner == self)
         return WindowSelectionRetainedSourceRange(window, self, out);
     return TextHitsSourceRange(&window->paint, s->anchor, s->cursor, s->scope,
-                               self)
+                               self, s->containment)
         .IntoRange(out);
 }
 

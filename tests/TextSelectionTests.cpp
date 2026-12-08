@@ -2650,6 +2650,51 @@ static void SelectionEndsWhenAControlConsumesTheRelease() {
     TestAppFree(app);
 }
 
+struct ContainedTextView {
+    static El* Row(Ctx* cx, Str id, Str text) {
+        return Div(cx->a)
+            ->H(20)
+            ->Child(SelectableText::New(cx, id, text)->Font(16)->IntoEl());
+    }
+
+    static El* Render(ContainedTextView*, Ctx* cx) {
+        El* contained = Div(cx->a)
+                            ->ContainTextSelection(StrL("pane"))
+                            ->FlexCol()
+                            ->Child(Row(cx, StrL("alpha"), StrL("alpha")))
+                            ->Child(Row(cx, StrL("beta"), StrL("beta")));
+        return Div(cx->a)
+            ->FlexCol()
+            ->Child(contained)
+            ->Child(Row(cx, StrL("gamma"), StrL("gamma")))
+            ->Child(TextSelectionLayer::New(cx));
+    }
+};
+
+// text_selection.rs a_drag_stays_in_the_element_containing_its_start.
+static void DragStaysInTheElementContainingItsStart() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ContainedTextView>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 150, 1);
+    TestSimulateMouseDown(win, {0, 9});
+    TestSimulateMouseMove(win, {60, 49}, true);
+    TestSimulateMouseUp(win, {60, 49});
+    utassert(WindowSelectedIs(win, app, "alpha\nbeta"));
+    utassert(win->sel && win->sel->containment != 0);
+
+    Modifiers extend = {};
+    extend.shift = true;
+    TestSimulateClick(win, {15, 49}, extend);
+    utassert(win->sel && win->sel->containment == 0);
+    utassert(!WindowSelectionHas(win));
+
+    TestSimulateMouseDown(win, {0, 49});
+    TestSimulateMouseMove(win, {70, 9}, true);
+    TestSimulateMouseUp(win, {70, 9});
+    utassert(WindowSelectedIs(win, app, "gamma"));
+    TestAppFree(app);
+}
+
 static void TestTextSelectionWindow() {
     SelectionCallbackCanReenterItsSelectionState();
     SelectionEventsPreserveSnapshotThenClearOrder();
@@ -2700,6 +2745,7 @@ static void TestTextSelectionWindow() {
     DuplicateSelectionElementsGateRealPointerGesturesAndReentrantClear();
     SelectionLayerHandlesRealDoubleAndTripleClickEvents();
     SelectionEndsWhenAControlConsumesTheRelease();
+    DragStaysInTheElementContainingItsStart();
 }
 
 struct SelectionScrollViewportView {

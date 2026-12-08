@@ -2056,6 +2056,11 @@ El* El::KeepTextSelection() {
     keepTextSelection = true;
     return this;
 }
+El* El::ContainTextSelection(Str id) {
+    if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
+    lifecycle->selectionContainmentName = id;
+    return this;
+}
 El* El::OnMouseUpOut(Listener l) {
     onMouseUpOut = l;
     return this;
@@ -7771,6 +7776,7 @@ void PaintEl(PaintCtx* ctx, El* e) {
         int parent = scene::ContextPush(ctx, ctx->paintLayer);
         ctx->dismissScope = entry.dismissScope;
         ctx->selectionParagraph = entry.paragraph;
+        ctx->textContainment = entry.containment;
         PaintElNode(ctx, overlay, false, true);
         scene::ContextPop(ctx, parent);
         // Window-wide popups discovered inside this overlay follow it and
@@ -7793,6 +7799,7 @@ void PaintEl(PaintCtx* ctx, El* e) {
     VecClear(overlays);
     ctx->dismissScope = nullptr;
     ctx->selectionParagraph = nullptr;
+    ctx->textContainment = 0;
     ctx->paintLayer = kPaintLayerTree;
 }
 
@@ -8005,6 +8012,7 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
     th.src = e->selSrc;
     th.map = e->selMap;
     th.scope = ElSelectionScope(ctx, e);
+    th.containment = ctx->textContainment;
     th.paintLayer = ctx->paintLayer;
     if (ctx->tableCellDepth > 0) {
         th.inCell = true;
@@ -8031,11 +8039,19 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
                                          e->lifecycle->deferOutsideParent))) {
         VecAppend(ctx->deferredPaint,
                   PaintCtx::DeferredPaint{e, ctx->dismissScope,
-                                          ctx->selectionParagraph});
+                                          ctx->selectionParagraph,
+                                          ctx->textContainment});
         return;
     }
     const El* outerParagraph = ctx->selectionParagraph;
     if (e->selectionParagraph) ctx->selectionParagraph = e;
+    int outerContainment = ctx->textContainment;
+    if (e->lifecycle && e->lifecycle->selectionContainmentName.s) {
+        uint32_t folded = IdFoldName(e->pathId ^ (uint32_t)outerContainment,
+                                     e->lifecycle->selectionContainmentName);
+        ctx->textContainment = (int)(folded & 0x7fffffffu);
+        if (!ctx->textContainment) ctx->textContainment = 1;
+    }
     const PaintDismissScope* outerDismissScope = ctx->dismissScope;
     const PaintDismissScope* outerPopupDismissScope = ctx->popupDismissScope;
     if (e->style.deferred) {
@@ -8076,13 +8092,14 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
         SelectionSourceBlock block{
             source,          e->selectionOwner, ElSelectionScope(ctx, e),
             len(ctx->texts), len(ctx->texts),   ctx->textDocLen,
-            ctx->textDocLen, blockIndex};
+            ctx->textDocLen, blockIndex,        ctx->textContainment};
         return VecAppend(ctx->selectionSourceBlocks, block) ? index : -1;
     };
     int sourceBlock = -1;
     int previousSelectionStart = ctx->selA;
     int previousSelectionEnd = ctx->selB;
     int previousSelectionScope = ctx->selScope;
+    int previousSelectionContainment = ctx->selContainment;
     if (e->lifecycle) {
         if (const auto* prefix = e->lifecycle->selectionBlockPrefix) {
             for (Str source : *prefix) addSourceBlock(source, -1);
@@ -8095,6 +8112,7 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
         if (WindowSelectionBlockRange(ctx, e->selectionOwner, blockIndex, scope,
                                       &ctx->selA, &ctx->selB)) {
             ctx->selScope = scope;
+            ctx->selContainment = ctx->textContainment;
         }
     }
 #ifndef NDEBUG
@@ -8173,6 +8191,7 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
     ctx->selA = previousSelectionStart;
     ctx->selB = previousSelectionEnd;
     ctx->selScope = previousSelectionScope;
+    ctx->selContainment = previousSelectionContainment;
 #ifndef NDEBUG
     if (e->debugBelow) {
         ctx->debugBelow--;
@@ -8189,6 +8208,7 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
     ctx->dismissScope = outerDismissScope;
     ctx->popupDismissScope = outerPopupDismissScope;
     ctx->selectionParagraph = outerParagraph;
+    ctx->textContainment = outerContainment;
     scene::ContextPop(ctx, parentContext);
 }
 
@@ -8707,8 +8727,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
             }
             int a = e->selectable ? ctx->selA : -1;
             int b = e->selectable ? ctx->selB : -1;
-            if (ctx->selScope >= 0 &&
-                ctx->selScope != ElSelectionScope(ctx, e)) {
+            if ((ctx->selScope >= 0 &&
+                 ctx->selScope != ElSelectionScope(ctx, e)) ||
+                (ctx->selContainment >= 0 &&
+                 ctx->selContainment != ctx->textContainment)) {
                 a = -1;
                 b = -1;
             }
@@ -9085,7 +9107,9 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     ctx->tableCellDepth = savedTableCellDepth;
     // The selection wash goes over the plugin, as CustomBlockElement paints
     // its quad after the content.
-    if (pluginOffset >= 0 && ctx->selA != ctx->selB) {
+    if (pluginOffset >= 0 && ctx->selA != ctx->selB &&
+        (ctx->selContainment < 0 ||
+         ctx->selContainment == ctx->textContainment)) {
         Point start = {ctx->selX0, ctx->selY0};
         Point end = {ctx->selX1, ctx->selY1};
         bool selected = ctx->selPoints
@@ -9468,7 +9492,8 @@ static bool TextHitInCell(const TextHit& hit, const Bounds* cell) {
 static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
                                   Point* outRel, int scope = -1,
                                   int minLayer = 0,
-                                  const Bounds* cell = nullptr) {
+                                  const Bounds* cell = nullptr,
+                                  int containment = -1) {
     if (!ctx) {
         return nullptr;
     }
@@ -9479,7 +9504,8 @@ static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
         if (h.paintLayer < minLayer) {
             continue;
         }
-        if (scope >= 0 && h.scope != scope) {
+        if ((scope >= 0 && h.scope != scope) ||
+            (containment >= 0 && h.containment != containment)) {
             continue;
         }
         if (!TextHitInCell(h, cell)) {
@@ -9587,16 +9613,18 @@ int TextHitOffsetAt(PaintCtx* ctx, float x, float y, bool nearest) {
 }
 
 int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
-                    int* outScope, int minLayer, const Bounds* cell) {
+                    int* outScope, int minLayer, const Bounds* cell,
+                    int containment, int* outContainment) {
     Point rel = {};
-    const TextHit* h =
-        TextHitFind(ctx, x, y, nearest, &rel, scope, minLayer, cell);
+    const TextHit* h = TextHitFind(ctx, x, y, nearest, &rel, scope, minLayer,
+                                   cell, containment);
     if (!h) {
         return -1;
     }
     if (outScope) {
         *outScope = h->scope;
     }
+    if (outContainment) *outContainment = h->containment;
     return h->docOff + TextHitLocal(ctx, h, rel);
 }
 
@@ -9608,16 +9636,18 @@ bool TextMultiClickRange(PaintCtx* ctx, float x, float y, int clickCount,
 
 bool TextMultiClickRangeIn(PaintCtx* ctx, float x, float y, int clickCount,
                            int scope, int* outA, int* outB, int* outScope,
-                           Point* paragraphEnds) {
+                           Point* paragraphEnds, int containment) {
     if (clickCount < 2) {
         return false;
     }
     Point rel = {};
-    const TextHit* h = TextHitFind(ctx, x, y, false, &rel, scope);
+    const TextHit* h =
+        TextHitFind(ctx, x, y, false, &rel, scope, 0, nullptr, containment);
     if (!h && clickCount >= 3) {
         // Inter-word space in an inline flow belongs to the paragraph's
         // selection box.
-        const TextHit* nearest = TextHitFind(ctx, x, y, true, &rel, scope);
+        const TextHit* nearest =
+            TextHitFind(ctx, x, y, true, &rel, scope, 0, nullptr, containment);
         Point point = {x, y};
         if (nearest && nearest->paragraph &&
             nearest->paragraph->Bounds().Contains(point) &&
@@ -9632,7 +9662,8 @@ bool TextMultiClickRangeIn(PaintCtx* ctx, float x, float y, int clickCount,
         const TextHit* first = h;
         const TextHit* last = h;
         for (const TextHit& run : ctx->texts) {
-            if (run.paragraph != h->paragraph || run.scope != h->scope)
+            if (run.paragraph != h->paragraph || run.scope != h->scope ||
+                run.containment != h->containment)
                 continue;
             if (run.docOff < first->docOff) first = &run;
             if (run.docOff >= last->docOff) last = &run;
@@ -9857,8 +9888,12 @@ static bool AtomReached(const PaintCtx* ctx, int i, int a, int b,
     const TextHit* prev = i > 0 ? &ctx->texts[i - 1] : nullptr;
     const TextHit* next =
         i + 1 < len(ctx->texts) ? &ctx->texts[i + 1] : nullptr;
-    if (prev && !TextHitOwnerMatches(*prev, owner)) prev = nullptr;
-    if (next && !TextHitOwnerMatches(*next, owner)) next = nullptr;
+    if (prev && (!TextHitOwnerMatches(*prev, owner) ||
+                 prev->containment != t.containment))
+        prev = nullptr;
+    if (next && (!TextHitOwnerMatches(*next, owner) ||
+                 next->containment != t.containment))
+        next = nullptr;
     // Only a run of the same block is a run of this paragraph.
     if (prev && (!prev->src || prev->src->block != blk)) {
         prev = nullptr;
@@ -9891,7 +9926,7 @@ static bool AtomReached(const PaintCtx* ctx, int i, int a, int b,
 // never painted is not in this list; source copy is the non-scrollable path,
 // where every block the selection covers has painted.
 bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
-                                   EntityId owner) {
+                                   EntityId owner, int containment) {
     const SelSource* grp = nullptr;
     bool saw = false;
     auto anotherGroup = [&](const SelSource* mark) {
@@ -9903,6 +9938,7 @@ bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
     for (int i = 0; i < len(ctx->texts); i++) {
         const TextHit& t = ctx->texts[i];
         if ((scope >= 0 && t.scope != scope) ||
+            (containment >= 0 && t.containment != containment) ||
             !TextHitOwnerMatches(t, owner)) {
             continue;
         }
@@ -9933,7 +9969,7 @@ bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
 static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
                                 EntityId owner, char* out, int cap,
                                 SelectionFormat fmt, const Bounds* cell,
-                                StrBuilder* grow = nullptr) {
+                                int containment, StrBuilder* grow = nullptr) {
     if (!grow && (!out || cap <= 0)) {
         return 0;
     }
@@ -9950,9 +9986,10 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         b = t;
     }
     if (fmt == SelectionFormat::SourceAcrossStyles) {
-        fmt = TextHitsUseSourceAcrossStyles(ctx, a, b, scope, owner)
-                  ? SelectionFormat::Source
-                  : SelectionFormat::Plain;
+        fmt =
+            TextHitsUseSourceAcrossStyles(ctx, a, b, scope, owner, containment)
+                ? SelectionFormat::Source
+                : SelectionFormat::Plain;
     }
     bool src = fmt == SelectionFormat::Source;
     CopyOut o = {out, cap, 0, grow};
@@ -10039,6 +10076,7 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
             blockIx++;
             if (!block.source.s || block.firstHit != i || block.start <= a ||
                 block.end >= b || (scope >= 0 && block.scope != scope) ||
+                (containment >= 0 && block.containment != containment) ||
                 (owner.IsValid() && block.owner != owner)) {
                 continue;
             }
@@ -10048,6 +10086,7 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         if (i >= len(ctx->texts) || o.Full()) break;
         const TextHit& t = ctx->texts[i];
         if ((scope >= 0 && t.scope != scope) ||
+            (containment >= 0 && t.containment != containment) ||
             !TextHitOwnerMatches(t, owner) || !TextHitInCell(t, cell)) {
             continue;
         }
@@ -10137,20 +10176,22 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
 }
 
 int CopyTextHitsIn(PaintCtx* ctx, int a, int b, int scope, char* out, int cap,
-                   SelectionFormat fmt, const Bounds* cell) {
-    return CopyTextHitsFiltered(ctx, a, b, scope, {}, out, cap, fmt, cell);
+                   SelectionFormat fmt, const Bounds* cell, int containment) {
+    return CopyTextHitsFiltered(ctx, a, b, scope, {}, out, cap, fmt, cell,
+                                containment);
 }
 
 int CopyTextHitsIn(PaintCtx* ctx, int a, int b, int scope, StrBuilder* out,
-                   SelectionFormat fmt, const Bounds* cell) {
+                   SelectionFormat fmt, const Bounds* cell, int containment) {
     return CopyTextHitsFiltered(ctx, a, b, scope, {}, nullptr, 0, fmt, cell,
-                                out);
+                                containment, out);
 }
 
 int CopyTextHitsInEntity(PaintCtx* ctx, int a, int b, int scope, EntityId owner,
                          char* out, int cap, SelectionFormat fmt,
-                         const Bounds* cell) {
-    return CopyTextHitsFiltered(ctx, a, b, scope, owner, out, cap, fmt, cell);
+                         const Bounds* cell, int containment) {
+    return CopyTextHitsFiltered(ctx, a, b, scope, owner, out, cap, fmt, cell,
+                                containment);
 }
 
 // A trap is a property of the container, the way Rust hangs it off the one

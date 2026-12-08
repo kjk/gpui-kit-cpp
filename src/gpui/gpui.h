@@ -2750,6 +2750,7 @@ struct ElLifecycle {
     // Suppress default primary press handling when this is the live top hit.
     bool preventDefaultOnMouseDown = false;
     bool deferOutsideParent = false;
+    Str selectionContainmentName;
     bool wheelHitOnly = false;
     bool skipTabsInTabOrder = false;
 };
@@ -3432,6 +3433,8 @@ struct El {
     El* SuppressTextSelection();
     // Pointer presses on this element keep the selection for its click.
     El* KeepTextSelection();
+    // Text inside this element selects together independently of other regions.
+    El* ContainTextSelection(Str id);
     El* OnDrop(Str acceptKind, Listener l);
     // StyleRefinement, applied at layout time rather than as the caller
     // chains: a semantic state — selected, disabled — is meant to win over the
@@ -4016,6 +4019,7 @@ struct TextHit {
     // page itself. A selection belongs to one scope, so a drag that started
     // in a dialog does not run on into the page behind it.
     int scope = 0;
+    int containment = 0;
     // PaintCtx::paintLayer when this run was recorded. Cursor I-beam ignores
     // runs behind the stacking layer the pointer is actually in.
     int paintLayer = 0;
@@ -4224,6 +4228,7 @@ struct SelectionSourceBlock {
     int start;
     int end;
     int index = -1;
+    int containment = 0;
 };
 
 struct TextSelectionReflow;
@@ -4335,6 +4340,7 @@ struct PaintCtx {
         El* element;
         const PaintDismissScope* dismissScope;
         const El* paragraph;
+        int containment;
     };
     Vec<DeferredPaint> deferredPaint;
     struct NativeSurfacePaint {
@@ -4353,6 +4359,7 @@ struct PaintCtx {
     int textSourceView = -1;
     Vec<SelectionSourceBlock> selectionSourceBlocks;
     const El* selectionParagraph = nullptr;
+    int textContainment = 0;
     // Markdown table cells painted this frame, innermost last while painting.
     Vec<Bounds> tableCells;
     Bounds tableCell = {};
@@ -4372,6 +4379,7 @@ struct PaintCtx {
     // Which scope the range above belongs to; -1 paints it wherever it
     // falls, which is what a caller that knows of no scopes wants.
     int selScope = -1;
+    int selContainment = -1;
     // Window selection endpoints in the same coordinates as TextHit::bounds.
     // A block plugin is selected from these, not from a character offset.
     float selX0 = 0;
@@ -7427,7 +7435,8 @@ int TextHitOffsetAt(PaintCtx* ctx, float x, float y, bool nearest);
 // layer below it, so a popup does not inherit the I-beam of the page.
 int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
                     int* outScope, int minLayer = 0,
-                    const Bounds* cell = nullptr);
+                    const Bounds* cell = nullptr, int containment = -1,
+                    int* outContainment = nullptr);
 int TextHitLocal(PaintCtx* ctx, const TextHit* hit, Point relative);
 Bounds TextHitCaretBounds(PaintCtx* ctx, const TextHit& hit, int offset,
                           bool trailing);
@@ -7444,15 +7453,16 @@ bool CustomBlockIsSelected(Bounds bounds, Point start, Point end);
 // carries a SelSource — the Markdown it was rendered from.
 int CopyTextHitsIn(PaintCtx* ctx, int selA, int selB, int scope, char* out,
                    int cap, SelectionFormat fmt = SelectionFormat::Plain,
-                   const Bounds* cell = nullptr);
+                   const Bounds* cell = nullptr, int containment = -1);
 int CopyTextHitsIn(PaintCtx* ctx, int selA, int selB, int scope,
-                   StrBuilder* out, SelectionFormat fmt, const Bounds* cell);
+                   StrBuilder* out, SelectionFormat fmt, const Bounds* cell,
+                   int containment = -1);
 bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
-                                   EntityId owner);
+                                   EntityId owner, int containment = -1);
 int CopyTextHitsInEntity(PaintCtx* ctx, int selA, int selB, int scope,
                          EntityId owner, char* out, int cap,
                          SelectionFormat fmt = SelectionFormat::Plain,
-                         const Bounds* cell = nullptr);
+                         const Bounds* cell = nullptr, int containment = -1);
 // points_for_multi_click: the document range a press of `clickCount` selects
 // under (x, y) — 2 takes the word, 3 or more the whole run — in the same
 // offsets TextHitOffsetAt and CopyTextHits speak. False for a single click,
@@ -7461,7 +7471,8 @@ bool TextMultiClickRange(PaintCtx* ctx, float x, float y, int clickCount,
                          int* outA, int* outB);
 bool TextMultiClickRangeIn(PaintCtx* ctx, float x, float y, int clickCount,
                            int scope, int* outA, int* outB, int* outScope,
-                           Point* paragraphEnds = nullptr);
+                           Point* paragraphEnds = nullptr,
+                           int containment = -1);
 int HashClickId(Str s);
 // FNV-1a, the hash element ids, action names and content keys are taken with.
 // Each continues from h over n bytes at p; a fresh hash starts from the offset
