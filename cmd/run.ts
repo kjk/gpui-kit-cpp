@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "059331d943e69c46ce6c9b3fd27828eb94640c01",
+  sha: "9d3d707bfe4eb9a879576c7d1fa48621ee81f090",
   date: "2026-12-03",
-  subject: "input: Keep the cursor after the same digits when a number mask regroups (#4338)",
+  subject: "input: Select whole Arabic and Hebrew words on double-click (#4337)",
   crates: {
     "gpui-kit": "0.12.0",
     "gpui-base": "0.12.0",

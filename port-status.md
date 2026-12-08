@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `059331d943e69c46ce6c9b3fd27828eb94640c01` (2026-12-03,
-input: Keep the cursor after the same digits when a number mask regroups (#4338)).
-Number and pattern masks keep the caret after the same input characters when separators change. Group separators are written as complete UTF-8 characters and restored separators remain traversable with Backspace.
+Processed through `9d3d707bfe4eb9a879576c7d1fa48621ee81f090` (2026-12-03,
+input: Select whole Arabic and Hebrew words on double-click (#4337)).
+Double-click selects complete Arabic and Hebrew words and their combining marks in inputs and text views. Punctuation still separates words, and a click at the end of the document selects the final word.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

@@ -1724,6 +1724,30 @@ static void SelectWordAndLine() {
     utassert(base::StrEq(InputSelectedValue(&s), StrL("new world")));
 }
 
+void ForEachRtlWordCase(void (*check)(Str text, int offset, Str expected));
+
+// input/base/selection.rs test_word_range_rtl.
+static void SelectWordRtl() {
+    ForEachRtlWordCase([](Str text, int offset, Str expected) {
+        const InputKind kinds[] = {InputKind::Input, InputKind::Textarea};
+        for (InputKind kind : kinds) {
+            // Single-line inputs strip line breaks before selection.
+            if (kind == InputKind::Input && StrContains(text, StrL("\n")))
+                continue;
+            InputState s;
+            s.kind = kind;
+            InputSetValue(&s, text);
+            InputSelectWord(&s, nullptr, nullptr, offset);
+            utassert(s.hasSelectedWordRange == (expected.s != nullptr));
+            if (expected.s) {
+                utassert(StrEq(InputSelectedValue(&s), expected));
+            } else {
+                utassert(s.selectedRange.IsEmpty());
+            }
+        }
+    });
+}
+
 // The word a double click took stays whole while the drag goes on.
 static void DraggingCannotEatIntoTheSelectedWord() {
     InputState s;
@@ -17507,6 +17531,7 @@ void TestInputState() {
     BoundariesStepCharacters();
     SelectionFollowsTheDragDirection();
     SelectWordAndLine();
+    SelectWordRtl();
     DraggingCannotEatIntoTheSelectedWord();
     ReadonlyRejectsUserEditsOnly();
     ACompositionReplacesItselfUntilItCommits();

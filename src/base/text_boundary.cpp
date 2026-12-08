@@ -303,6 +303,27 @@ int TextNextUnicodeWordBoundary(Str text, int offset) {
     return pending < 0 ? offset : pending;
 }
 
+// text_boundary.rs is_hebrew_or_arabic_word_character: within the Hebrew
+// and Arabic blocks, supplements and presentation forms, intersect the
+// upstream blocks with Rust's Unicode 17 alphanumerics or unicode-bidi
+// 0.3.18's Unicode 16 nonspacing marks.
+struct WordCharacterRange {
+    uint32_t first;
+    uint32_t last;
+};
+
+static constexpr WordCharacterRange kHebrewArabicWordRanges[] = {
+    {0x0591, 0x05bd},   {0x05bf, 0x05bf},   {0x05c1, 0x05c2}, {0x05c4, 0x05c5},
+    {0x05c7, 0x05c7},   {0x05d0, 0x05ea},   {0x05ef, 0x05f2}, {0x0610, 0x061a},
+    {0x0620, 0x0669},   {0x066e, 0x06d3},   {0x06d5, 0x06dc}, {0x06df, 0x06e8},
+    {0x06ea, 0x06fc},   {0x06ff, 0x06ff},   {0x0750, 0x077f}, {0x0870, 0x0887},
+    {0x0889, 0x088f},   {0x0897, 0x08e1},   {0x08e3, 0x08ff}, {0xfb1d, 0xfb28},
+    {0xfb2a, 0xfb36},   {0xfb38, 0xfb3c},   {0xfb3e, 0xfb3e}, {0xfb40, 0xfb41},
+    {0xfb43, 0xfb44},   {0xfb46, 0xfbb1},   {0xfbd3, 0xfd3d}, {0xfd50, 0xfd8f},
+    {0xfd92, 0xfdc7},   {0xfdf0, 0xfdfb},   {0xfe70, 0xfe74}, {0xfe76, 0xfefc},
+    {0x10ec2, 0x10ec7}, {0x10efa, 0x10eff},
+};
+
 // crates/base/src/text_boundary.rs. Two characters join into one word only
 // when they are the same kind and that kind is Word or Whitespace, so a double
 // click on a letter takes the word, one on a space takes the run of spaces,
@@ -315,7 +336,8 @@ CharKind CharKindOf(uint32_t c) {
                 // marks, Cyrillic, and Latin Extended Additional: the ranges
                 // CharacterKind::from spells out.
                 (c >= 0x00C0 && c <= 0x024F) || (c >= 0x0300 && c <= 0x036F) ||
-                (c >= 0x0400 && c <= 0x04FF) || (c >= 0x1E00 && c <= 0x1EFF);
+                (c >= 0x0400 && c <= 0x04FF) || (c >= 0x1E00 && c <= 0x1EFF) ||
+                (c >= 0x0591 && BoundaryRangeAt(kHebrewArabicWordRanges, c));
     if (word) {
         return CharKind::Word;
     }
@@ -474,12 +496,13 @@ bool TextWordRangeAt(Str s, int off, int* outA, int* outB) {
         return false;
     }
     off = Utf8ClipLeft(s, off);
-    if (off >= len(s)) {
-        return false;
-    }
+    bool atEnd = off == len(s);
+    // The caret after the last character selects the word that ends there.
+    if (atEnd) off = Utf8Prev(s, off);
     uint32_t c = 0;
     int clen = Utf8At(s, off, &c);
     CharKind kind = CharKindOf(c);
+    if (atEnd && kind == CharKind::Newline) return false;
     bool joins = kind == CharKind::Word || kind == CharKind::Whitespace;
     int a = off;
     int b = off + clen;

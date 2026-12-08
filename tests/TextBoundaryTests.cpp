@@ -28,6 +28,65 @@ static void CheckLine(const char* text, int off, int wantA, int wantB) {
     utassert(b == wantB);
 }
 
+// text_boundary.rs RTL_WORD_CASES. A missing click lands at the end.
+void ForEachRtlWordCase(void (*check)(Str text, int offset, Str expected)) {
+    const struct {
+        Str text;
+        Str clicked;
+        Str expected;
+    } cases[] = {
+        {StrL("مرحبا بالعالم"), StrL("حبا"), StrL("مرحبا")},
+        {StrL("مرحبا بالعالم"), StrL("بالعالم"), StrL("بالعالم")},
+        {StrL("قَالَ مُحَمَّدٌ"), StrL("حَمَّدٌ"), StrL("مُحَمَّدٌ")},
+        {StrL("قَالَ مُحَمَّدٌ"), StrL("\u064f"), StrL("مُحَمَّدٌ")},
+        {StrL("שלום עולם"), StrL("לום"), StrL("שלום")},
+        {StrL("שָׁלוֹם עוֹלָם"), StrL("וֹלָם"), StrL("עוֹלָם")},
+        {StrL("مرحبا، كيف حالك؟"), StrL("حبا"), StrL("مرحبا")},
+        {StrL("مرحبا، كيف حالك؟"), StrL("،"), StrL("،")},
+        {StrL("مرحبا، كيف حالك؟"), StrL("حالك"), StrL("حالك")},
+        {StrL("العام ٢٠٢٦"), StrL("٢٠"), StrL("٢٠٢٦")},
+        {StrL("Hello مرحبا world"), StrL("مرحبا"), StrL("مرحبا")},
+        {StrL("Hello مرحبا world"), StrL("world"), StrL("world")},
+        {StrL("Hello שלום, world"), StrL("שלום"), StrL("שלום")},
+        {StrL("تجربة اللغة العربية 2026"), {}, StrL("2026")},
+        {StrL("مرحبا GPUI"), {}, StrL("GPUI")},
+        {StrL("שלום עולם"), {}, StrL("עולם")},
+        {StrL("hello "), {}, StrL(" ")},
+        {StrL(""), {}, {}},
+        {StrL("مرحبا\n"), {}, {}},
+        {StrL("مرحبا\r\n"), {}, {}},
+    };
+    for (const auto& test : cases) {
+        int offset =
+            test.clicked.s ? StrFind(test.text, test.clicked) : len(test.text);
+        utassert(offset >= 0);
+        if (offset >= 0) check(test.text, offset, test.expected);
+    }
+}
+
+// text_boundary.rs test_word_range_at_rtl.
+static void WordRangeAtRtl() {
+    ForEachRtlWordCase([](Str text, int offset, Str expected) {
+        int start = 0;
+        int end = 0;
+        bool found = TextWordRangeAt(text, offset, &start, &end);
+        utassert(found == (expected.s != nullptr));
+        if (found) utassert(StrEq(Str(text.s + start, end - start), expected));
+    });
+
+    // text/selection.rs also classifies marks, letters and punctuation.
+    const uint32_t word[] = {0x0645, 0x064e, 0x0662, 0x05e9, 0x05b8};
+    for (uint32_t c : word) utassert(CharKindOf(c) == CharKind::Word);
+    const uint32_t punctuation[] = {0x060c, 0x061f, 0x05be};
+    for (uint32_t c : punctuation) utassert(CharKindOf(c) == CharKind::Other);
+    const char* text = "قَالَ مُحَمَّدٌ، שָׁלוֹם GPUI";
+    CheckWord(text, StrFind(Str(text), "قَالَ"), "قَالَ");
+    CheckWord(text, StrFind(Str(text), "حَمَّدٌ"), "مُحَمَّدٌ");
+    CheckWord(text, StrFind(Str(text), "،"), "،");
+    CheckWord(text, StrFind(Str(text), "לוֹם"), "שָׁלוֹם");
+    CheckWord(text, len(Str(text)), "GPUI");
+}
+
 void TestTextBoundary() {
     TestSuite("text_boundary");
 
@@ -72,12 +131,8 @@ void TestTextBoundary() {
     // An offset inside a multi-byte character clips left to its start.
     CheckWord("café au lait", 4, "café");
 
-    // Past the end there is no character, and so no word — Rust's
-    // word_range_at returns None.
-    int a = 0;
-    int b = 0;
-    utassert(!TextWordRangeAt(StrL("abc"), 3, &a, &b));
-    utassert(!TextWordRangeAt(StrL(""), 0, &a, &b));
+    CheckWord("abc", 3, "abc");
+    WordRangeAtRtl();
 
     // text_boundary.rs, line_range_at: the logical line, not the visual row.
     CheckLine("first line\nsecond line\nthird", 15, 11, 22);
