@@ -4462,6 +4462,9 @@ static taffy::Style ToTaffyStyle(const El* e) {
 
     t.flexGrow = s.flexGrow;
     t.flexShrink = s.flexShrink;
+    if (e->lifecycle) {
+        t.flexHangEnd = e->lifecycle->inlineHangEnd;
+    }
     // An auto basis makes the main size the item's own size style, which is
     // what a plain `W()` means. `flex_1()` names zero instead, and taffy then
     // splits the whole line by the grow factors rather than only the slack.
@@ -4979,6 +4982,35 @@ static void PrepareInlineTextFragment(PaintCtx* ctx, El* element) {
     if (size.w > 0) element->style.width = size.w;
 }
 
+// The width of the spaces ending an inline flow's word, or a group's last
+// word, which hang past the end of a line (ElLifecycle::inlineHangSpaces).
+// Word by word, a line would otherwise break one word earlier than the same
+// text laid out whole, where the platform's line breaking lets them hang.
+static void PrepareInlineHang(PaintCtx* ctx, El* e) {
+    if (!ctx || !e->lifecycle || !e->lifecycle->inlineHangSpaces) return;
+    e->lifecycle->inlineHangEnd = 0;
+    El* word = e->lifecycle->inlineTextGroup ? e->last : e;
+    if (!word || word->kind != ElKind::Text || !word->text.s) return;
+    int end = len(word->text);
+    int trimmed = end;
+    while (trimmed > 0 && word->text.s[trimmed - 1] == ' ') trimmed--;
+    if (trimmed == end) return;
+    TextLayout* layout =
+        TextMeasLayout(ctx, word->text, word->laidFont, 0, false,
+                       ElTextWeight(word), word->style.lineHeight, nullptr,
+                       nullptr, TextAlign::Left, ElTextFontRanges(word));
+    if (!layout) return;
+    float endX = 0, endY = 0, trimmedX = 0, trimmedY = 0, h = 0;
+    bool measured = TextLayoutPointAt(layout, word->text, false, end, &endX,
+                                      &endY, &h, true) &&
+                    TextLayoutPointAt(layout, word->text, false, trimmed,
+                                      &trimmedX, &trimmedY, &h, true);
+    TextLayoutRelease(layout);
+    if (measured && endY == trimmedY && endX > trimmedX) {
+        e->lifecycle->inlineHangEnd = endX - trimmedX;
+    }
+}
+
 // Resolve style refinements, inspector edits and inherited typography before
 // measuring the element.
 static void PrepareEl(PaintCtx* ctx, El* e, float inheritFont, Rgba inheritFg,
@@ -5236,6 +5268,8 @@ static void PrepareEl(PaintCtx* ctx, El* e, float inheritFont, Rgba inheritFg,
     for (El* c = e->first; c; c = c->next, childIndex++) {
         PrepareEl(ctx, c, font, fg, MixGroupPath(path, childIndex), groups);
     }
+    // After the children: a group hangs its last word's spaces.
+    PrepareInlineHang(ctx, e);
     if (ctx) ctx->namedGroupDepth = namedMark;
     if (pushed) {
         ctx->window->imageCacheStack.len--;

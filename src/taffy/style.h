@@ -1700,6 +1700,11 @@ struct Style {
     Dimension flexBasis = Dimension::Auto();
     float flexGrow = 0.0f;
     float flexShrink = 1.0f;
+    // Not CSS, and not in taffy: how much of the item's main-end side may
+    // hang past the end of a wrapping line, as a word's trailing space does
+    // in a browser's inline layout. When the item ends a line it neither
+    // breaks the line nor makes the line's items shrink. 0 by default.
+    float flexHangEnd = 0.0f;
 
     // Grid container
     Slice<GridTemplateComponent> gridTemplateRows;

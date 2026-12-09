@@ -382,6 +382,7 @@ bool operator==(const Style& a, const Style& b) {
            a.flexBasis == b.flexBasis &&
            SameFloatBits(a.flexGrow, b.flexGrow) &&
            SameFloatBits(a.flexShrink, b.flexShrink) &&
+           SameFloatBits(a.flexHangEnd, b.flexHangEnd) &&
            // Grid container
            SameSlice(a.gridTemplateRows, b.gridTemplateRows) &&
            SameSlice(a.gridTemplateColumns, b.gridTemplateColumns) &&

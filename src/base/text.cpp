@@ -6298,6 +6298,12 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             w->Wrap()->MaxWFrac(1.f)->MinW(0);
         }
         bool code = (marks & MdCode) != 0;
+        if (!shapeLine && !code && word[wordLen - 1] == ' ') {
+            // Its spaces hang past the end of a line, as they do when a line
+            // is shaped whole: adding a run doesn't move the words before it.
+            if (!w->lifecycle) w->lifecycle = ArenaNew<ElLifecycle>(a);
+            w->lifecycle->inlineHangSpaces = true;
+        }
         bool markOver = (marks & MdHighlight) && !fragmentText && !code;
         TextScript script = wordRun ? wordRun->script : TextScript::None;
         if (script != TextScript::None) {
@@ -6352,6 +6358,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 if (hasImages) pendingGroup->style.align = FlexAlign::Baseline;
                 pendingGroup->lifecycle = ArenaNew<ElLifecycle>(a);
                 pendingGroup->lifecycle->inlineTextGroup = true;
+                // the spaces ending its last word hang, as a word's do
+                pendingGroup->lifecycle->inlineHangSpaces = true;
                 pending = pendingGroup;
             }
             El* previous = pendingGroup->last;

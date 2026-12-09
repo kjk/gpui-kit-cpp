@@ -872,6 +872,45 @@ static void TestScriptLayoutAndSelection() {
     TestAppFree(app);
 }
 
+// A styled paragraph is laid out word by word; a word's trailing space hangs
+// past the line end as in a browser, so a word that fits without its space
+// stays on the line (and adding a space after the last word doesn't rewrap the
+// words before it).
+static void TestInlineTrailingSpaceHangs() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ScriptTextView>(app);
+    ScriptTextView* view = entity.Get(app);
+    view->source = StrL("<p>aaaa <b>bbbb</b> cccc dd</p>");
+    view->width = 400;
+    Window* win = TestWindowOpen(app, entity, 500, 250);
+    TestDraw(win);
+    const TextHit* first = ScriptTestHit(win, StrL("aaaa"));
+    const TextHit* word = ScriptTestHit(win, StrL("cccc"));
+    float advance = 0;
+    utassert(first && word &&
+             TextMeasureAdvance(&win->paint, StrL("cccc"), 16,
+                                kFontWeightNormal, &advance));
+    if (first && word) {
+        float y = first->bounds.y;
+        float right = word->bounds.x - view->bounds.x + advance;
+        utassertnear(word->bounds.y, y);
+        view->width = ceilf(right) + 0.5f;
+        TestDraw(win);
+        word = ScriptTestHit(win, StrL("cccc"));
+        const TextHit* last = ScriptTestHit(win, StrL("dd"));
+        utassert(word && last);
+        if (word && last) {
+            utassertnear(word->bounds.y, y);
+            utassert(last->bounds.y > y);
+        }
+        view->width = floorf(right) - 1;
+        TestDraw(win);
+        word = ScriptTestHit(win, StrL("cccc"));
+        utassert(word && word->bounds.y > y);
+    }
+    TestAppFree(app);
+}
+
 // text_view.rs superscript_digit_paints_smaller_and_higher_than_its_body.
 static void TestMarkdownSuperscriptPaint() {
     App* app = TestAppNew();
@@ -14572,6 +14611,7 @@ void TestTextView() {
     TestHtmlBlockAlign(a);
     TestScriptMarks(a, false);
     TestScriptLayoutAndSelection();
+    TestInlineTrailingSpaceHangs();
     if (TestMarkdownIsFull()) {
         TestScriptMarks(a, true);
         TestMarkdownSuperscriptPaint();

@@ -2706,6 +2706,11 @@ struct ElLifecycle {
     bool inlineTextGroup = false;
     bool inlineImageGroup = false;
     bool inlineCodeBox = false;
+    // A word of an inline flow, or a group whose last word, ends in spaces,
+    // which hang past the end of the line as in a browser: before layout
+    // their width goes to taffy as the item's flexHangEnd.
+    bool inlineHangSpaces = false;
+    float inlineHangEnd = 0;
     // How far an inline code box's text moves down so its baseline meets the
     // words beside it. Set in prePaint.
     float inlineCodeDrop = 0;

@@ -688,6 +688,14 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   atomic objects share an offset that also applies to hit testing and editor
   geometry. Oversized code spans retain their internal wrapping
   (`src/base/text.cpp`).
+- **Trailing spaces hang in word-by-word inline flow.** A word's trailing
+  spaces may extend past the line end, as they do in a browser, so adding a
+  space or a styled run at a paragraph's end doesn't rewrap the earlier text.
+  This uses a taffy style field that upstream taffy doesn't have,
+  `Style::flexHangEnd`: the end of the last item on a wrapping flex line may
+  overflow by that much without breaking the line or shrinking its items
+  (`src/taffy/compute_flexbox.cpp`, `PrepareInlineHang` in
+  `src/gpui/gpui.cpp`, `src/base/text.cpp`).
 - **Failed images stay single selection targets.** The inline image fallback
   displays the icon and alt text inside the original image bounds and keeps
   the image's link target. Image-only paragraphs, headings and cells reuse

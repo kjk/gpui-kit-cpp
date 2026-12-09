@@ -44,6 +44,8 @@ struct FlexItem {
     float scrollbarWidth = 0.0f;
     float flexShrink = 0.0f;
     float flexGrow = 0.0f;
+    // Style::flexHangEnd: what may hang past the end of the line it ends.
+    float hangEnd = 0.0f;
     // The used flex basis came from a definite style size, not from content.
     bool flexBasisIsDefinite = false;
 
@@ -393,6 +395,7 @@ void GenerateAnonymousFlexItems(TaffyTree* tree, NodeId node, int childCount,
         item.scrollbarWidth = cs.scrollbarWidth;
         item.flexGrow = cs.flexGrow;
         item.flexShrink = cs.flexShrink;
+        item.hangEnd = cs.flexHangEnd > 0 ? cs.flexHangEnd : 0.0f;
         VecAppend(*flexItems, item);
     }
 }
@@ -723,7 +726,9 @@ void CollectFlexLines(const AlgoConstants& c, SizeAvail availableSpace,
             float gapContribution = idx == start ? 0.0f : mainAxisGap;
             lineLength +=
                 Main(items[idx].hypotheticalOuterSize, c.dir) + gapContribution;
-            if (lineLength > limit && idx != start) {
+            // An item that would end the line may hang its flexHangEnd past
+            // the limit, as a browser lets a word's trailing space overhang.
+            if (lineLength - items[idx].hangEnd > limit && idx != start) {
                 index = idx;
                 break;
             }
@@ -1083,6 +1088,11 @@ void DetermineContainerMainSize(TaffyTree* tree, SizeAvail availableSpace,
 // 9.7 Resolving Flexible Lengths —
 // https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths
 
+// What the item ending the line may hang past its end (Style::flexHangEnd).
+static float LineHangEnd(const FlexLine& line) {
+    return line.count > 0 ? line.items[line.count - 1].hangEnd : 0.0f;
+}
+
 void ResolveFlexibleLengths(FlexLine* line, const AlgoConstants& c) {
     FlexDirection dir = c.dir;
     float totalMainAxisGap = SumAxisGaps(Main(c.gap, dir), line->count);
@@ -1096,7 +1106,8 @@ void ResolveFlexibleLengths(FlexLine* line, const AlgoConstants& c) {
     float usedFlexFactor = totalMainAxisGap + totalHypotheticalOuterMainSize;
     float innerMain = UnwrapOr(Main(c.nodeInnerSize, dir), 0.0f);
     bool growing = usedFlexFactor < innerMain;
-    bool shrinking = usedFlexFactor > innerMain;
+    // Overflowing by no more than what the last item hangs fits exactly.
+    bool shrinking = usedFlexFactor - LineHangEnd(*line) > innerMain;
     bool exactlySized = !growing && !shrinking;
 
     // 2. Size inflexible items: freeze, setting the target main size to the
@@ -1583,6 +1594,10 @@ void DistributeRemainingFreeSpace(Vec<FlexLine>* lines,
             usedSpace += Main(line.items[i].outerTargetSize, dir);
         }
         float freeSpace = Main(c.innerContainerSize, dir) - usedSpace;
+        // A line overflowing by what its last item hangs is full, not over.
+        if (freeSpace < 0 && -freeSpace <= LineHangEnd(line)) {
+            freeSpace = 0;
+        }
 
         int numAutoMargins = 0;
         for (int i = 0; i < line.count; i++) {

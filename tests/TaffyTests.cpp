@@ -1100,6 +1100,42 @@ static void TestFlexStretchOverflowKeepsReversedStart() {
     }
 }
 
+// Not upstream: Style::flexHangEnd lets an item ending a wrapping line hang
+// that much past it, as a word's trailing space does, without wrapping or
+// shrinking the line's items. Overflowing by more still wraps.
+static void TestFlexHangEnd() {
+    TestSuite("taffy flex-hang-end: an item's end may hang past its line");
+    struct Case {
+        float hang;
+        float secondW;
+        bool wraps;
+    };
+    const Case cases[] = {{0, 55, true}, {6, 55, false}, {4, 55, true}};
+    for (const Case& k : cases) {
+        TaffyTree tree;
+        tree.Init();
+        taffy::Style parentStyle;
+        parentStyle.flexWrap = FlexWrap::Wrap;
+        parentStyle.size = SizeDim::FromLengths(100, 100);
+        parentStyle.alignContent = AlignContent{AlignContentKeyword::Start};
+        taffy::Style first;
+        first.size = SizeDim::FromLengths(50, 10);
+        taffy::Style second;
+        second.size = SizeDim::FromLengths(k.secondW, 10);
+        second.flexHangEnd = k.hang;
+        TaffyNodeId children[] = {tree.NewLeaf(first), tree.NewLeaf(second)};
+        auto parent = tree.NewWithChildren(parentStyle, children, 2);
+        tree.ComputeLayout(parent, SizeAvail::MaxContent());
+        AssertBox(tree.GetLayout(children[0]), 0, 0, 50, 10);
+        if (k.wraps) {
+            AssertBox(tree.GetLayout(children[1]), 0, 10, k.secondW, 10);
+        } else {
+            AssertBox(tree.GetLayout(children[1]), 50, 0, k.secondW, 10);
+        }
+        tree.Free();
+    }
+}
+
 static void TestTaffyTreeBasics() {
     TestSuite("taffy::tree::taffy_tree (nodes)");
 
@@ -11614,6 +11650,7 @@ void TestTaffy() {
     TestResolveOrZeroRect();
     TestAlignment();
     TestFlexStretchOverflowKeepsReversedStart();
+    TestFlexHangEnd();
     TestAlignItemsNormal();
     TestBlockAlignContentNestedFloat();
     TestFlexDirection();
