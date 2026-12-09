@@ -865,6 +865,10 @@ static void PlainWrappedProjectionSelectsEveryVisualRow() {
 
 // text_selection.rs project_selection_lines_handles_non_monotonic_rtl_glyphs.
 static void WrappedProjectionKeepsRtlByteRanges() {
+    // The wasm suite runs under Node, which has no canvas to shape with: its
+    // stand-in measures every glyph left to right, so RTL carets never move
+    // right to left there.
+#if !GPUI_OS_WASM
     App* app = TestAppNew();
     Window* win = OpenWrappedProjection(app, StrL("אבג דהו"), 36);
     utassert(len(win->paint.texts) == 1);
@@ -904,6 +908,7 @@ static void WrappedProjectionKeepsRtlByteRanges() {
         }
     }
     TestAppFree(app);
+#endif
 }
 
 // text/inline.rs row_projection_matches_the_character_walk. Compare drags
@@ -921,6 +926,10 @@ static void WrappedProjectionMatchesCharacterBoundaries() {
         for (int i = 1; i < len(rows); ++i) {
             int lo = rows[i - 1].start + 1;
             int hi = rows[i].end - 1;
+            // Stop before a soft wrap's trailing space. Pango gives it no
+            // advance, so its caret is the row's end, and a point there
+            // selects through the space (TextLayoutHitPoint).
+            while (hi > lo && hit.text.s[hi] == ' ') --hi;
             if (lo >= hi) continue;
             Point start = TextHitCaretPoint(&win->paint, hit, lo, false);
             Point end = TextHitCaretPoint(&win->paint, hit, hi, false);

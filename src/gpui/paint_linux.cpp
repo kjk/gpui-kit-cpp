@@ -1247,10 +1247,11 @@ float TextLayoutBaseline(TextLayout* tl) {
     if (!tl || !tl->layout) {
         return 0;
     }
-    // pango_layout_get_baseline is measured from the layout's top, and the
-    // rect a decoration hangs off starts a half-leading lower.
+    // pango_layout_get_baseline is measured from the Pango layout's top,
+    // which TextLayoutDraw places a half-leading below the line box's top.
+    // Like DirectWrite and Core Text, report it from the line box's top.
     float fromTop = (float)pango_layout_get_baseline(tl->layout) / PANGO_SCALE;
-    return fromTop - BoxPad(tl);
+    return fromTop + BoxPad(tl);
 }
 
 int TextLayoutRangeRects(TextLayout* tl, Str s, int u8a, int u8b, Bounds* out,
