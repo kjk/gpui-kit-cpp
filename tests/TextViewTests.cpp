@@ -5596,6 +5596,22 @@ static El* FindImageEl(El* e) {
     return nullptr;
 }
 
+// The nth (from 0) Image element under e in tree order, or null.
+static El* FindNthImageEl(El* e, int n) {
+    El* found = nullptr;
+    auto walk = [&](auto&& self, El* el) -> void {
+        for (; el && !found; el = el->next) {
+            if (el->kind == ElKind::Image && n-- == 0) {
+                found = el;
+                return;
+            }
+            self(self, el->first);
+        }
+    };
+    if (e) walk(walk, e->first);
+    return found;
+}
+
 // inline_flow.rs
 // inline_image_without_explicit_size_is_drawn_at_its_intrinsic_size.
 // image_size(None, None, 160x40, line 20) is the picture's own size.
@@ -5857,17 +5873,21 @@ static void SeveralImagesShareAnInlineFlow() {
         auto state = TextViewState::Markdown(&host.app, source);
         El* view = TextView::New(&host.cx, state)->IntoEl();
         LayoutEl(&host.win->paint, view, 0, 0, 400, 400, 16, Rgba{});
-        return FindImageEl(view);
+        return view;
     };
-    El* single = draw(StrL("![a](missing-a.png)"));
+    El* single = FindImageEl(draw(StrL("![a](missing-a.png)")));
     utassert(single && !single->imageUnsized);
     for (Str source : {
              StrL("![a](missing-a.png)![b](missing-b.png)"),
              StrL("[![a](missing-a.png)](https://example.test/a)"
                   "[![b](missing-b.png)](https://example.test/b)"),
          }) {
-        El* first = draw(source);
-        El* second = first ? FindImageEl(first->next) : nullptr;
+        // Each inline image sits in its own alignment group with a strut,
+        // so the second image is the next Image in tree order, not a
+        // sibling of the first.
+        El* view = draw(source);
+        El* first = FindImageEl(view);
+        El* second = FindNthImageEl(view, 1);
         utassert(first && first->imageUnsized);
         utassert(second && second->imageUnsized);
         if (first && second) {
@@ -7106,7 +7126,7 @@ static InlineImageAlignmentGeometry InlineImageAlignmentOf(
     TswView view = TswOpen(html.s, container, true);
     InlineImageAlignmentGeometry result;
     for (const auto& hit : view.win->paint.texts) {
-        if (hit.atom && result.count < dimof(result.images)) {
+        if (hit.atom && result.count < (int)dimof(result.images)) {
             result.images[result.count++] = hit.bounds;
         } else if (StrStartsWith(hit.text, StrL("Hxy"))) {
             result.body = hit.bounds;
@@ -14475,6 +14495,7 @@ void TestTextView() {
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();
     TestNumberedMarkdownFootnotes(a);
+#if GPUI_MARKDOWN_FULL
     HtmlImageVerticalAlignAttributes(a);
     InlineImageVerticalAlignFollowsTheBodyLine();
     TallInlineImagesGrowTheLineAwayFromTheAlignedEdge();
@@ -14486,6 +14507,7 @@ void TestTextView() {
         SourceHitKeepsImagesAndCustomObjectsWhole();
         SourceHitRequiresCurrentOptedInPaint();
     }
+#endif
     KeyedLeavesReportGeometryAndUnkeyedLeavesDoNot();
     EditorHostReportsScriptCaretGeometry();
     WrappedLeafMapsIndicesAndPositions();
