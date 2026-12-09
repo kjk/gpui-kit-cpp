@@ -310,11 +310,17 @@ static bool BlockKind(Arena* a, const html5ever::Node* node, MdKind* kind,
     return true;
 }
 
+HtmlQuoteMarks HtmlQuotesForDepth(int depth) {
+    if (depth % 2 == 0) return {StrL("“"), StrL("”")};
+    return {StrL("‘"), StrL("’")};
+}
+
 struct Project {
     Arena* a = nullptr;
     MdNode* cur = nullptr;
     MdNode* para = nullptr;
     uint8_t marks = 0;
+    int quoteDepth = 0;
     TextScript script = TextScript::None;
     // The <mark> wash in force. hasHighlight is the Option, because a
     // default Rgba is opaque black.
@@ -660,6 +666,15 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
     }
     if (StrEqI(name, "img")) {
         AddImage(p, source);
+        return;
+    }
+    if (StrEqI(name, "q")) {
+        HtmlQuoteMarks marks = HtmlQuotesForDepth(p->quoteDepth);
+        AddText(p, marks.open);
+        ++p->quoteDepth;
+        ProjectChildren(p, source);
+        --p->quoteDepth;
+        AddText(p, marks.close);
         return;
     }
     if (StrEqI(name, "thead") || StrEqI(name, "tbody") ||

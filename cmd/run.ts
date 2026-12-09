@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6f1aca47d92c741be3b980a7b879e58035e0abad",
+  sha: "f9d901947454835db2997fdb0998332c0d6a34cb",
   date: "2026-12-08",
-  subject: "text: Walk wrapped rows instead of every character when projecting a selection (#4423)",
+  subject: "text: Draw <q> in quotation marks and size a lone image by its height (#4429)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -5260,6 +5260,46 @@ static Str BlockTreeText(Arena* a, const MdNode* node) {
     return text.TakeStr();
 }
 
+// markdown.rs q_is_drawn_in_quotation_marks.
+static void HtmlQuotesRenderAtTheirNestingDepth(Arena* a) {
+    const Str html =
+        StrL("<p>A <q>quotation</q> and <q>a <q>nested</q> one</q>.</p>");
+    const Str htmlExpected = StrL("A “quotation” and “a ‘nested’ one”.");
+    utassert(StrEq(BlockTreeText(a, HtmlParse(a, html)), htmlExpected));
+
+    Str source =
+        fmt("A <q>quotation</q> in a line, and one "
+            "<q>with a <q>quotation</q> in it</q>, "
+            "<strong><q>bold</q></strong>.\n\n%s\n",
+            html);
+    const auto* doc = MdParse(a, source);
+    if (!TestMarkdownIsFull()) {
+        utassert(StrContains(BlockTreeText(a, doc), StrL("<q>quotation</q>")));
+        return;
+    }
+    utassert(doc && doc->first && doc->first != doc->last);
+    if (!doc || !doc->first || doc->first == doc->last) return;
+    utassert(StrEq(BlockTreeText(a, doc->first),
+                   StrL("A “quotation” in a line, and one “with a ‘quotation’ "
+                        "in it”, “bold”.")));
+    utassert(StrEq(BlockTreeText(a, doc->last), htmlExpected));
+    const MdRun* opening = nullptr;
+    int bold = 0;
+    for (const MdRun* run = doc->first->runFirst; run; run = run->next) {
+        if (!opening && StrEq(run->text, StrL("“"))) opening = run;
+        if (run->marks & MdBold) bold += len(run->text);
+    }
+    utassert(bold == len(StrL("“bold”")));
+    utassert(opening && opening->segmentCount == 1);
+    if (opening && opening->segmentCount == 1) {
+        const auto& segment = opening->segments[0];
+        utassert(segment.renderedStart == 0 &&
+                 segment.renderedEnd == len(StrL("“")));
+        utassert(segment.sourceStart == 2 && segment.sourceEnd == 5 &&
+                 !segment.linear);
+    }
+}
+
 static int CheckFootnoteLinks(const MdNode* paragraph, const Str* labels,
                               const Str* hrefs, int count) {
     int linked = 0;
@@ -5649,6 +5689,48 @@ static El* FindNthImageEl(El* e, int n) {
     };
     if (e) walk(walk, e->first);
     return found;
+}
+
+// kit/tests/rendering.rs a_lone_image_takes_its_height.
+static void LoneImageUsesItsDeclaredHeight() {
+    if (!TestMarkdownIsFull()) return;
+    const Str red = StrL(
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJ"
+        "AAAAb0lEQVR4nO3PAQkAAAyEwO9feoshgnABdLep8QUNyPEFDcjxBQ3I8QUNyPEFD"
+        "cjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFD"
+        "cjxBQ3I8QUNyPEFDcjxBQ3IPanc8OLDQitxAAAAAElFTkSuQmCC");
+    struct LoneImageView {
+        Entity<TextViewState> state;
+        El* image = nullptr;
+        static El* Render(LoneImageView* self, Ctx* cx) {
+            El* view = TextView::New(cx, self->state)->IntoEl();
+            self->image = FindImageEl(view);
+            return Div(cx->a)->SizeFull()->Pad(8)->Child(view);
+        }
+    };
+    App* app = TestAppNew();
+    auto entity = EntityNew<LoneImageView>(app);
+    auto* root = entity.Get(app);
+    root->state = TextViewState::Markdown(
+        app, fmt("<img src=\"%s\" height=\"40\">\n\n"
+                 "The paragraph above has only a picture in it.\n\n"
+                 "<q>quotation</q>\n",
+                 red));
+    Window* win = TestWindowOpen(app, entity, 320, 200, 1);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    const El* image = root->image;
+    utassert(image != nullptr);
+    if (image) {
+        // Node and the headless mobile adapter have no native PNG decoder.
+#if !GPUI_OS_WASM && !GPUI_OS_ANDROID && !GPUI_OS_IOS
+        utassert(image->imageLoadState == ImageLoadState::Ready &&
+                 !image->imageReplacement);
+#endif
+        utassert(fabsf(image->Bounds().h - 40.f) <= 1.f);
+        utassert(fabsf(image->Bounds().w - 40.f) <= 1.f);
+    }
+    TestAppFree(app);
 }
 
 // inline_flow.rs
@@ -14538,6 +14620,8 @@ void TestTextView() {
     HtmlImageVerticalAlignAttributes(a);
     InlineImageVerticalAlignFollowsTheBodyLine();
     TallInlineImagesGrowTheLineAwayFromTheAlignedEdge();
+    HtmlQuotesRenderAtTheirNestingDepth(a);
+    LoneImageUsesItsDeclaredHeight();
     if (TestMarkdownIsFull()) {
         TestSuite("Markdown source hit testing");
         SourceHitKeepsItsCaretSide();

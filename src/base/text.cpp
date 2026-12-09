@@ -1596,6 +1596,7 @@ struct MdBuild {
     MdNode* cur = nullptr;
     // The marks in effect, from the enclosing inline nodes.
     uint8_t marks = 0;
+    int quoteDepth = 0;
     TextScript script = TextScript::None;
     // The <mark> wash in effect with those marks. hasHighlight is the
     // Option: a default Rgba is opaque black.
@@ -2388,6 +2389,18 @@ static bool MdItemTag(MdBuild* b, const MdInlineItem& item, bool* closing,
                            name, cap, attrs);
 }
 
+static void AddMdQuoteMark(MdBuild* b, const MdInlineItem& item, Str mark) {
+    b->positions = item.positions;
+    b->posShift = item.shift;
+    Vec<SourceSegment> map;
+    Span span;
+    if (MdNodeSpan(b, item.node, &span)) {
+        VecAppend(map,
+                  SourceSegment{0, len(mark), span.start, span.end, false});
+    }
+    AddText(b, mark, &map);
+}
+
 // markdown.rs matching_close_tag: the sibling that closes the tag opened at
 // `open`, counting nested tags of the same name. -1 when none does.
 static int MdMatchingCloseTag(MdBuild* b, const MdInlineItem* items, int count,
@@ -2434,9 +2447,20 @@ static void MdInlineItems(MdBuild* b, const MdInlineItem* items, int count) {
                 (!MdInlineHtmlAttr(attrs, "href", &href) || len(href) == 0)) {
                 mark = 0;
             }
-            int close = mark || script != TextScript::None
+            bool quote = strcmp(name, "q") == 0;
+            int close = mark || script != TextScript::None || quote
                             ? MdMatchingCloseTag(b, items, count, i, name)
                             : -1;
+            if (close >= 0 && quote) {
+                HtmlQuoteMarks marks = HtmlQuotesForDepth(b->quoteDepth);
+                AddMdQuoteMark(b, items[i], marks.open);
+                ++b->quoteDepth;
+                MdInlineItems(b, items + i + 1, close - i - 1);
+                --b->quoteDepth;
+                AddMdQuoteMark(b, items[close], marks.close);
+                i = close;
+                continue;
+            }
             if (close >= 0) {
                 uint8_t saved = b->marks;
                 TextScript savedScript = b->script;

@@ -67,6 +67,13 @@ struct HtmlInlineTag {
 
 HtmlInlineTag HtmlParseInlineTag(Arena* a, Str tag);
 
+struct HtmlQuoteMarks {
+    Str open;
+    Str close;
+};
+
+HtmlQuoteMarks HtmlQuotesForDepth(int depth);
+
 // The value of one attribute, entity-decoded, or an empty Str when the tag
 // does not carry it.
 Str HtmlAttrValue(Arena* a, Str attrs, const char* name);
