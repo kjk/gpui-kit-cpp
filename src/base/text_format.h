@@ -62,6 +62,7 @@ struct HtmlInlineTag {
     float width = 0;
     float height = 0;
     bool isImage = false;
+    VerticalAlign imgAlign = VerticalAlign::Baseline;
 };
 
 HtmlInlineTag HtmlParseInlineTag(Arena* a, Str tag);

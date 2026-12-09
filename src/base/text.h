@@ -115,6 +115,18 @@ struct TextMark {
     void Merge(const TextMark& other);
 };
 
+// Where an inline image aligns in the row, using CSS vertical-align names.
+enum class VerticalAlign : uint8_t {
+    Baseline,
+    Middle,
+    TextTop,
+    Top,
+    Bottom,
+};
+
+// Parse a legacy HTML image align value. Horizontal values are ignored.
+bool VerticalAlignFromHtml(Str value, VerticalAlign* out);
+
 struct ImageNode {
     Str url = {};
     LinkMark link = {};
@@ -122,6 +134,7 @@ struct ImageNode {
     Str alt = {};
     float width = 0;
     float height = 0;
+    VerticalAlign verticalAlign = VerticalAlign::Baseline;
     bool hasLink = false;
 
     Str Title(Arena* a) const;
@@ -348,6 +361,7 @@ struct MdRun {
     MdRun* next = nullptr;
     uint8_t marks = 0;
     TextScript script = TextScript::None;
+    VerticalAlign imgAlign = VerticalAlign::Baseline;
     // html.rs mark color, meaningful when `marks` has MdHighlight.
     // `hasHighlight` is the Option: a default Rgba is opaque black, not
     // "no color".

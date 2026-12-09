@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `baa7c52a22c7cf3ce31496bae27c13132e581c55` (2026-12-08,
-test: Block on window tasks with the foreground executor (#4414)).
-Reviewed the test migration to the foreground executor for window tasks. C++ TestWindowOpen is synchronous and the test harness drains queued foreground work explicitly.
+Processed through `303ebc20999ef98a543fd87b4afe63fec3ffd280` (2026-12-08,
+text: Sit inline images on the baseline and honor img align (#4427)).
+Inline images default to the text baseline and honor supported HTML align values. Wrapped rows keep the body line height alongside an image, and Taffy uses native text and image baseline geometry only for participating inline groups.
 The current update target is
 `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
 

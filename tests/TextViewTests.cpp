@@ -7060,6 +7060,142 @@ static void TswPushStr(const TswView& v, const char* text) {
     TswFlush(v);
 }
 
+// html.rs test_image_align.
+static void HtmlImageVerticalAlignAttributes(Arena* a) {
+    struct Fixture {
+        const char* value;
+        VerticalAlign expected;
+    };
+    const Fixture fixtures[] = {
+        {"absmiddle", VerticalAlign::Middle},
+        {"middle", VerticalAlign::Middle},
+        {" TextTop ", VerticalAlign::TextTop},
+        {"top", VerticalAlign::Top},
+        {"bottom", VerticalAlign::Baseline},
+        {"absbottom", VerticalAlign::Bottom},
+        {"left", VerticalAlign::Baseline},
+        {"center", VerticalAlign::Middle},
+        {"abscenter", VerticalAlign::Middle},
+    };
+    for (const auto& fixture : fixtures) {
+        Str img = fmt("<img src=\"a.png\" align=\"%s\">", Str(fixture.value));
+        const auto* paragraph =
+            Child(HtmlParse(a, fmt("<p>Hi %s</p>", img)), 0);
+        const auto* image = paragraph && paragraph->runFirst
+                                ? paragraph->runFirst->next
+                                : nullptr;
+        utassert(image && len(image->imgSrc) &&
+                 image->imgAlign == fixture.expected);
+        const auto* block = Child(HtmlParse(a, img), 0);
+        utassert(block && block->runFirst &&
+                 block->runFirst->imgAlign == fixture.expected);
+        HtmlInlineTag tag = HtmlParseInlineTag(a, img);
+        utassert(tag.isImage && tag.imgAlign == fixture.expected);
+    }
+}
+
+struct InlineImageAlignmentGeometry {
+    Bounds body;
+    Bounds images[3];
+    int count = 0;
+    float baseline = 0;
+};
+
+static InlineImageAlignmentGeometry InlineImageAlignmentOf(
+    Str html, TswContainer container = TswContainer::Window) {
+    TswView view = TswOpen(html.s, container, true);
+    InlineImageAlignmentGeometry result;
+    for (const auto& hit : view.win->paint.texts) {
+        if (hit.atom && result.count < dimof(result.images)) {
+            result.images[result.count++] = hit.bounds;
+        } else if (StrStartsWith(hit.text, StrL("Hxy"))) {
+            result.body = hit.bounds;
+            TextLayout* layout = TextLayoutNew(
+                &view.win->paint, hit.text, hit.font, hit.maxW, hit.wrap,
+                hit.weight, hit.lineH, nullptr, hit.align);
+            if (layout) {
+                result.baseline = hit.bounds.y + TextLayoutBaseline(layout);
+                TextLayoutRelease(layout);
+            }
+        }
+    }
+    TswClose(&view);
+    return result;
+}
+
+// inline_flow.rs inline_image_vertical_align_places_it_against_the_text.
+static void InlineImageVerticalAlignFollowsTheBodyLine() {
+    auto place = [](const char* align) {
+        return InlineImageAlignmentOf(
+            fmt("<p>Hxy <img src=\"assets/icons/heart.svg\" width=\"6\" "
+                "height=\"6\" align=\"%s\"></p>",
+                Str(align)));
+    };
+    const auto top = place("top");
+    const auto bottom = place("absbottom");
+    const auto baseline = place("baseline");
+    const auto middle = place("middle");
+    const auto textTop = place("texttop");
+    utassert(top.count == 1 && bottom.count == 1 && baseline.count == 1 &&
+             middle.count == 1 && textTop.count == 1);
+    utassert(TestNear(top.images[0].y, top.body.y));
+    utassert(TestNear(bottom.images[0].Bottom(), bottom.body.Bottom()));
+    utassert(fabsf(baseline.images[0].Bottom() - baseline.baseline) < 1.f);
+    utassert(baseline.images[0].y < bottom.images[0].y);
+    utassert(middle.images[0].y < baseline.images[0].y);
+    utassert(textTop.images[0].y < middle.images[0].y);
+    utassert(top.images[0].y <= textTop.images[0].y);
+}
+
+// inline_flow.rs top_and_bottom_images_align_with_the_line_box.
+static void TallInlineImagesGrowTheLineAwayFromTheAlignedEdge() {
+    const Str middle = StrL(
+        "<img src=\"assets/icons/heart.svg\" width=\"6\" "
+        "height=\"60\" align=\"middle\">");
+    const Str top = StrL(
+        "<img src=\"assets/icons/heart.svg\" width=\"6\" "
+        "height=\"20\" align=\"top\">");
+    const Str bottom = StrL(
+        "<img src=\"assets/icons/heart.svg\" width=\"6\" "
+        "height=\"20\" align=\"absbottom\">");
+    auto alone = InlineImageAlignmentOf(fmt("<p>Hxy %s</p>", middle));
+    auto together =
+        InlineImageAlignmentOf(fmt("<p>Hxy %s%s%s</p>", middle, top, bottom));
+    utassert(alone.count == 1 && together.count == 3);
+    utassert(TestNear(alone.images[0].y, together.images[0].y));
+    utassert(TestNear(together.images[1].y, together.images[0].y));
+    utassert(
+        TestNear(together.images[2].Bottom(), together.images[0].Bottom()));
+
+    auto bodyOnly = InlineImageAlignmentOf(StrL("<p>Hxy </p>"));
+    float tall = bodyOnly.body.h * 3;
+    auto tallTop = InlineImageAlignmentOf(
+        fmt("<p>Hxy <img src=\"assets/icons/heart.svg\" width=\"6\" "
+            "height=\"%.2f\" align=\"top\"></p>",
+            tall));
+    utassert(tallTop.count == 1);
+    utassert(TestNear(tallTop.images[0].y, bodyOnly.body.y));
+    utassert(fabsf(tallTop.images[0].h - tall) < 1.f);
+    utassert(TestNear(tallTop.body.y, bodyOnly.body.y));
+    auto tallBottom = InlineImageAlignmentOf(
+        fmt("<p>Hxy <img src=\"assets/icons/heart.svg\" width=\"6\" "
+            "height=\"%.2f\" align=\"absbottom\"></p>",
+            tall));
+    utassert(tallBottom.count == 1);
+    utassert(TestNear(tallBottom.images[0].y, bodyOnly.body.y));
+    utassert(fabsf(tallBottom.body.Bottom() - tallBottom.images[0].Bottom()) <
+             1.f);
+    auto wrapped =
+        InlineImageAlignmentOf(StrL("<p><img src=\"assets/icons/heart.svg\" "
+                                    "width=\"120\" height=\"6\"> "
+                                    "<img src=\"assets/icons/heart.svg\" "
+                                    "width=\"120\" height=\"6\"></p>"),
+                               TswContainer::Narrow);
+    utassert(wrapped.count == 2);
+    utassert(wrapped.images[1].y - wrapped.images[0].y >=
+             bodyOnly.body.h - 1.f);
+}
+
 static void TswSetText(const TswView& v, Str text) {
     v.State()->SetText(text, v.app, v.win);
     TswFlush(v);
@@ -14339,6 +14475,9 @@ void TestTextView() {
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();
     TestNumberedMarkdownFootnotes(a);
+    HtmlImageVerticalAlignAttributes(a);
+    InlineImageVerticalAlignFollowsTheBodyLine();
+    TallInlineImagesGrowTheLineAwayFromTheAlignedEdge();
     if (TestMarkdownIsFull()) {
         TestSuite("Markdown source hit testing");
         SourceHitKeepsItsCaretSide();

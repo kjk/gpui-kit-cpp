@@ -209,6 +209,26 @@ static float ElementLength(Arena* a, const html5ever::Node* node,
     return LengthValue(value);
 }
 
+bool VerticalAlignFromHtml(Str value, VerticalAlign* out) {
+    if (!out) return false;
+    value = StrTrimAscii(value);
+    if (StrEqI(value, "baseline") || StrEqI(value, "bottom")) {
+        *out = VerticalAlign::Baseline;
+    } else if (StrEqI(value, "middle") || StrEqI(value, "absmiddle") ||
+               StrEqI(value, "center") || StrEqI(value, "abscenter")) {
+        *out = VerticalAlign::Middle;
+    } else if (StrEqI(value, "texttop")) {
+        *out = VerticalAlign::TextTop;
+    } else if (StrEqI(value, "top")) {
+        *out = VerticalAlign::Top;
+    } else if (StrEqI(value, "absbottom")) {
+        *out = VerticalAlign::Bottom;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 HtmlInlineTag HtmlParseInlineTag(Arena* a, Str tag) {
     HtmlInlineTag result;
     Str trimmed = StrTrimAscii(tag);
@@ -250,6 +270,8 @@ HtmlInlineTag HtmlParseInlineTag(Arena* a, Str tag) {
         result.src = html5ever::AttrValue(a, element, StrL("src"));
         result.width = ElementLength(a, element, "width");
         result.height = ElementLength(a, element, "height");
+        VerticalAlignFromHtml(html5ever::AttrValue(a, element, StrL("align")),
+                              &result.imgAlign);
     } else if (result.mark == MdLink) {
         result.href = html5ever::AttrValue(a, element, StrL("href"));
         result.linkTitle = html5ever::AttrValue(a, element, StrL("title"));
@@ -468,6 +490,8 @@ static void AddImage(Project* p, const html5ever::Node* node) {
     run->text = html5ever::AttrValue(p->a, node, StrL("alt"));
     run->imgW = ElementLength(p->a, node, "width");
     run->imgH = ElementLength(p->a, node, "height");
+    VerticalAlignFromHtml(html5ever::AttrValue(p->a, node, StrL("align")),
+                          &run->imgAlign);
 }
 
 static uint8_t AlignValue(Str value) {

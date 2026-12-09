@@ -78,6 +78,9 @@ struct GridOofSnapshot {
 using MeasureFn = LayoutOutput (*)(const LayoutInput& inputs, NodeId node,
                                    void* nodeContext, const Style* style,
                                    void* userData);
+// A host can supply a first baseline for a box it draws itself. Returning
+// None keeps the baseline computed from the box's children.
+using BaselineFn = Optf (*)(void* nodeContext, SizeF size, void* userData);
 
 // The layout data for one node.
 struct NodeData {
@@ -125,6 +128,7 @@ struct TaffyTree {
 
     // Set for the duration of a ComputeLayoutWithMeasure call.
     MeasureFn measureFn = nullptr;
+    BaselineFn baselineFn = nullptr;
     void* measureUserData = nullptr;
 
     // Backs the grid track lists in the styles this tree was handed, if the
@@ -201,7 +205,8 @@ struct TaffyTree {
     // ── running layout ───────────────────────────────────────────────────
 
     void ComputeLayoutWithMeasure(NodeId node, SizeAvail availableSpace,
-                                  MeasureFn measure, void* userData);
+                                  MeasureFn measure, void* userData,
+                                  BaselineFn baseline = nullptr);
     void ComputeLayout(NodeId node, SizeAvail availableSpace);
 
     // Prints a debug representation of the tree's layout. Rust's

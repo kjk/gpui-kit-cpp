@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "baa7c52a22c7cf3ce31496bae27c13132e581c55",
+  sha: "303ebc20999ef98a543fd87b4afe63fec3ffd280",
   date: "2026-12-08",
-  subject: "test: Block on window tasks with the foreground executor (#4414)",
+  subject: "text: Sit inline images on the baseline and honor img align (#4427)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

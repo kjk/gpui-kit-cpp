@@ -2704,6 +2704,7 @@ struct ElLifecycle {
     const TextSpan* strikes = nullptr;
     int strikeCount = 0;
     bool inlineTextGroup = false;
+    bool inlineImageGroup = false;
     bool inlineCodeBox = false;
     // How far an inline code box's text moves down so its baseline meets the
     // words beside it. Set in prePaint.
@@ -2711,6 +2712,12 @@ struct ElLifecycle {
     float inlineScriptShiftEm = 0;
     // A scroll observer that runs before a nested area can take the wheel.
     Listener captureScrollWheel;
+    // A native baseline for an element in a baseline-aligned flex row.
+    // Text uses the shaped line; a graphic uses an offset and a fraction of
+    // its measured height. A negative fraction leaves its baseline automatic.
+    float layoutBaselineOffset = 0;
+    float layoutBaselineFraction = -1;
+    bool layoutTextBaseline = false;
     // on_pinch: rare, so here rather than in El
     Listener onPinch;
     // El::OnGesture, the same way

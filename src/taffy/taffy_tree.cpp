@@ -669,6 +669,11 @@ LayoutOutput TaffyTree::ComputeBlockChildLayout(NodeId node, LayoutInput inputs,
     // again. Size-only runs leave the positioning area unset.
     if (inputs.runMode == RunMode::PerformLayout) {
         ComputeOofLayout(this, node, &out);
+        if (baselineFn) {
+            Optf baseline =
+                baselineFn(GetNodeContext(node), out.size, measureUserData);
+            if (IsSome(baseline)) out.baselines.first = baseline;
+        }
     }
 
     d->cache.StoreWithKey(key, inputs, out);
@@ -735,14 +740,17 @@ LayoutOutput TaffyTree::PerformChildLayout(
 // ─── running layout ──────────────────────────────────────────────────────
 
 void TaffyTree::ComputeLayoutWithMeasure(NodeId node, SizeAvail availableSpace,
-                                         MeasureFn measure, void* userData) {
+                                         MeasureFn measure, void* userData,
+                                         BaselineFn baseline) {
     measureFn = measure;
+    baselineFn = baseline;
     measureUserData = userData;
     ComputeRootLayout(this, node, availableSpace);
     if (useRounding) {
         RoundLayout(this, node);
     }
     measureFn = nullptr;
+    baselineFn = nullptr;
     measureUserData = nullptr;
 }
 

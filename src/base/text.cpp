@@ -2132,7 +2132,8 @@ static void AddText(MdBuild* b, Str s,
 // node.rs InlineNode::image: an image sits in the flow beside the words,
 // carrying the marks in force — an image inside a link is a link.
 static void AddImage(MdBuild* b, Str src, Str alt, float w, float h,
-                     const md::Node* node = nullptr, Str title = {}) {
+                     const md::Node* node = nullptr, Str title = {},
+                     VerticalAlign align = VerticalAlign::Baseline) {
     if (len(src) <= 0) {
         return;
     }
@@ -2144,6 +2145,7 @@ static void AddImage(MdBuild* b, Str src, Str alt, float w, float h,
     r->text = alt;
     r->imgW = w;
     r->imgH = h;
+    r->imgAlign = align;
 }
 
 static void AddCustomInline(MdBuild* b, const MarkdownNode& custom,
@@ -2348,7 +2350,7 @@ static void MdInlineHtml(MdBuild* b, Str tag) {
         return;
     }
     if (t.isImage) {
-        AddImage(b, t.src, t.alt, t.width, t.height);
+        AddImage(b, t.src, t.alt, t.width, t.height, nullptr, {}, t.imgAlign);
         return;
     }
     if (t.close) {
@@ -4475,7 +4477,7 @@ static void PrepareBrokenImage(PaintCtx* ctx, El* fallback, Rgba, void* user) {
     } else if (width == kAuto) {
         image->W(height);
     }
-    image->SelfCenter();
+    if (!image->style.hasAlignSelf) image->SelfCenter();
 }
 
 // node.rs puts an img() element in the flow beside the words: its own size
@@ -5931,7 +5933,50 @@ struct InlineFlowRowStyle {
     bool shareProse = false;
     bool hasCode = false;
     float scriptBodyFont = 0;
+    float imageBodyLineHeight = 0;
 };
+
+// Flexbox measures the line using baseline, top and bottom alignment.
+// In inline flow a tall bottom-aligned image grows the space above the
+// baseline group, so move that group within the line box flex just made.
+static void PositionBottomAlignedImageRows(El* row, float bodyLineHeight) {
+    for (El* first = row->first; first;) {
+        El* last = first;
+        while (last->next && last->next->x + 0.01f >= last->Bounds().Right())
+            last = last->next;
+        El* next = last->next;
+        auto lineAligned = [](const El* e) {
+            return e->lifecycle && e->lifecycle->inlineImageGroup &&
+                   (e->style.alignSelf == FlexAlign::Start ||
+                    e->style.alignSelf == FlexAlign::End);
+        };
+        float top = 0;
+        float bottom = 0;
+        bool haveBody = false;
+        for (const El* child = first; child != next; child = child->next) {
+            if (lineAligned(child)) continue;
+            top = haveBody ? std::min(top, child->y) : child->y;
+            bottom = haveBody ? std::max(bottom, child->Bounds().Bottom())
+                              : child->Bounds().Bottom();
+            haveBody = true;
+        }
+        float height = std::max(bodyLineHeight, bottom - top);
+        float shift = 0;
+        for (const El* child = first; child != next; child = child->next) {
+            if (!lineAligned(child) || child->h <= height) continue;
+            if (child->style.alignSelf == FlexAlign::End)
+                shift += child->h - height;
+            height = child->h;
+        }
+        if (shift > 0) {
+            for (El* child = first; child != next; child = child->next) {
+                if (!lineAligned(child))
+                    LayoutMoveEl(child, child->x, child->y + shift);
+            }
+        }
+        first = next;
+    }
+}
 
 static void PositionInlineScripts(PaintCtx* ctx, El* row, float bodyFont) {
     ArenaVec<El*> words;
@@ -5955,6 +6000,8 @@ static void PositionInlineScripts(PaintCtx* ctx, El* row, float bodyFont) {
 
 static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
     auto* style = static_cast<InlineFlowRowStyle*>(data);
+    if (style->imageBodyLineHeight > 0)
+        PositionBottomAlignedImageRows(row, style->imageBodyLineHeight);
     PositionInlineFlowRows(ctx, row);
     if (style->shareProse) ShapeInlineObjectRows(ctx, row, nullptr);
     if (style->hasCode) AlignInlineCodeRow(ctx, row, nullptr);
@@ -6119,18 +6166,48 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     // Pictures share an inline flow with words and with one another. A
     // standalone picture outside the editor keeps the block image sizing.
     bool inFlow = InlineImageFlow(n);
+    bool hasObject = false;
+    bool hasImages = false;
+    int wordCap = 1;
+    StrBuilder flowText(a);
+    for (const MdRun* r = n->runFirst; r; r = r->next) {
+        bool image = len(r->imgSrc) > 0;
+        bool object = r->hasCustom || image;
+        hasObject |= object;
+        hasImages |= inFlow && image;
+        flowText.Append(object ? StrL("\xEF\xBF\xBC") : r->text);
+        wordCap += len(r->text);
+    }
+    float bodyLineHeight = FontLen(cx, font * kLineHeight);
+    float bodyBaseline = 0;
+    float bodyAscent = 0;
+    if (hasImages) {
+        PaintCtx* paint = cx->win ? &cx->win->paint : nullptr;
+        float bodyFont = FontLen(cx, font);
+        TextLayout* line =
+            TextLayoutNew(paint, StrL(" "), bodyFont, 0, false,
+                          (uint16_t)weight, kLineHeight, nullptr);
+        TextLayout* natural = TextLayoutNew(
+            paint, StrL(" "), bodyFont, 0, false, (uint16_t)weight, 0, nullptr);
+        bodyBaseline = line ? TextLayoutBaseline(line) : bodyFont * 0.8f;
+        bodyAscent = natural ? TextLayoutBaseline(natural) : bodyBaseline;
+        TextLayoutRelease(line);
+        TextLayoutRelease(natural);
+    }
     // The column's automatic cross size stretches in a definite container
     // and contributes its glyphs when an ancestor measures intrinsic width.
     El* col = Div(a)->FlexCol();
     col->selectionParagraph = selectable;
     if (blockAlign != MdAlignDefault) align = blockAlign;
-    bool hasObject = false;
     InlineFlowRowStyle* rowStyle = nullptr;
     auto newRow = [&]() {
         El* row = Div(a)->FlexRow()->FlexWrap();
         if (align != MdAlignDefault) row->style.textAlign = align;
         rowStyle = ArenaNew<InlineFlowRowStyle>(a);
         rowStyle->shareProse = hasObject;
+        if (hasImages) {
+            row->style.align = FlexAlign::Baseline;
+        }
         row->customUser = rowStyle;
         row->prePaint = InlineFlowRowPrepaint;
         return row;
@@ -6150,17 +6227,6 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 .Append(a, HostFlowPiece{element, start, end, atom, mark});
         }
     };
-    int wordCap = 1;
-    StrBuilder flowText(a);
-    for (MdRun* r = n->runFirst; r; r = r->next) {
-        hasObject |= r->hasCustom || len(r->imgSrc) > 0;
-        flowText
-            .Append((r->hasCustom || len(r->imgSrc) > 0) ? StrL("\xEF\xBF\xBC")
-                                                         : r->text);
-        if (len(r->text) > 0) {
-            wordCap += len(r->text);
-        }
-    }
     El* row = newRow();
     char* word = (char*)Alloc(a, wordCap);
     if (!word) {
@@ -6247,6 +6313,10 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             w->lifecycle->inlineCodeBox = true;
             rowStyle->hasCode = true;
         }
+        if (hasImages) {
+            if (!w->lifecycle) w->lifecycle = ArenaNew<ElLifecycle>(a);
+            w->lifecycle->layoutTextBaseline = true;
+        }
         if (wordRun) {
             SrcMark(w, wordRun->marks, wordRun->href, script);
             SrcMap(w, wordRun->segments, wordRun->segmentCount, wordStart);
@@ -6279,6 +6349,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             // Keep the fragments separate for paint and source selection.
             if (!pendingGroup) {
                 pendingGroup = Div(a)->FlexRow()->MaxWFrac(1.f)->Child(pending);
+                if (hasImages) pendingGroup->style.align = FlexAlign::Baseline;
                 pendingGroup->lifecycle = ArenaNew<ElLifecycle>(a);
                 pendingGroup->lifecycle->inlineTextGroup = true;
                 pending = pendingGroup;
@@ -6405,10 +6476,55 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             appendPending();
             El* image = SrcImage(
                 InlineImageElement(this, r, font, color, inFlow, weight), r);
+            El* item = image;
+            if (hasImages) {
+                // Every wrapped line has the body-font strut, even if an
+                // image is the only item that fits on that line.
+                item = Div(a)->FlexRow()->MaxWFrac(1.f);
+                item->lifecycle = ArenaNew<ElLifecycle>(a);
+                item->lifecycle->inlineImageGroup = true;
+                switch (r->imgAlign) {
+                    case VerticalAlign::Top:
+                        item->MinH(bodyLineHeight)->SelfStart();
+                        image->SelfStart();
+                        break;
+                    case VerticalAlign::Bottom:
+                        rowStyle->imageBodyLineHeight = bodyLineHeight;
+                        item->MinH(bodyLineHeight)->SelfEnd();
+                        image->SelfEnd();
+                        break;
+                    default: {
+                        item->style.align = FlexAlign::Baseline;
+                        image->style.hasAlignSelf = true;
+                        image->style.alignSelf = FlexAlign::Baseline;
+                        if (!image->lifecycle)
+                            image->lifecycle = ArenaNew<ElLifecycle>(a);
+                        auto& baseline = *image->lifecycle;
+                        if (r->imgAlign == VerticalAlign::Middle) {
+                            baseline.layoutBaselineFraction = 0.5f;
+                            baseline.layoutBaselineOffset =
+                                bodyBaseline - bodyLineHeight * 0.5f;
+                        } else if (r->imgAlign == VerticalAlign::TextTop) {
+                            baseline.layoutBaselineFraction = 0;
+                            baseline.layoutBaselineOffset =
+                                std::min(bodyAscent, bodyBaseline);
+                        } else {
+                            baseline.layoutBaselineFraction = 1;
+                        }
+                        El* strut = Div(a)->W(0)->H(bodyLineHeight)->Shrink0();
+                        strut->lifecycle = ArenaNew<ElLifecycle>(a);
+                        strut->lifecycle->layoutBaselineFraction = 0;
+                        strut->lifecycle->layoutBaselineOffset = bodyBaseline;
+                        item->Child(strut);
+                        break;
+                    }
+                }
+                item->Child(image);
+            }
             BindLinkedImage(image, href);
             if (!image->style.textAlign) image->TextLeft();
             reportPiece(image, leafAt, leafAt + 3, true);
-            row->Child(image);
+            row->Child(item);
             leafAt += 3;
             continue;
         }
@@ -8700,7 +8816,7 @@ static bool SameMdRuns(const MdRun* a, const MdRun* b) {
             !RgbaEq(a->highlight, b->highlight) ||
             !StrEq(a->imgSrc, b->imgSrc) || !StrEq(a->imgTitle, b->imgTitle) ||
             a->imgW != b->imgW || a->imgH != b->imgH ||
-            a->hasImgSpan != b->hasImgSpan ||
+            a->imgAlign != b->imgAlign || a->hasImgSpan != b->hasImgSpan ||
             a->imgSpan.start != b->imgSpan.start ||
             a->imgSpan.end != b->imgSpan.end || a->hasCustom != b->hasCustom ||
             (a->hasCustom && !SameMdCustom(a->custom, b->custom)) ||

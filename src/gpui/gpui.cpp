@@ -4102,6 +4102,7 @@ struct LayoutNode {
     uint8_t askedCount = 0;
     bool askedOverflow = false;
     uint8_t askedFlags = 0;
+    bool hasBaseline = false;
 };
 
 static void LayoutMeasureLogReset(LayoutNode* rec) {
@@ -4760,6 +4761,37 @@ static taffy::LayoutOutput LayoutMeasure(const taffy::LayoutInput& inputs,
                                     &sc);
 }
 
+static bool HasLayoutBaseline(const El* e) {
+    return e->lifecycle && (e->lifecycle->layoutTextBaseline ||
+                            e->lifecycle->layoutBaselineFraction >= 0);
+}
+
+static taffy::Optf LayoutFirstBaseline(void* nodeContext, taffy::SizeF size,
+                                       void* user) {
+    const auto* node = static_cast<const LayoutNode*>(nodeContext);
+    if (!node || !node->hasBaseline) return taffy::None();
+    const El* e = node->el;
+    const ElLifecycle& lifecycle = *e->lifecycle;
+    if (!lifecycle.layoutTextBaseline) {
+        return taffy::Some(
+            std::max(0.f, lifecycle.layoutBaselineOffset +
+                              size.h * lifecycle.layoutBaselineFraction));
+    }
+    float top = e->style.pad.top + std::max(e->style.border, e->style.borderT);
+    float width = size.w - e->style.pad.left - e->style.pad.right -
+                  std::max(e->style.border, e->style.borderL) -
+                  std::max(e->style.border, e->style.borderR);
+    auto* ctx = static_cast<LayoutMeasureCtx*>(user);
+    TextLayout* layout =
+        TextMeasLayout(ctx->ctx, e->text, e->laidFont, std::max(0.f, width),
+                       e->style.wrap, ElTextWeight(e), e->style.lineHeight,
+                       nullptr, nullptr, ElTextAlign(e), ElTextFontRanges(e));
+    if (!layout) return taffy::None();
+    float baseline = TextLayoutBaseline(layout);
+    TextLayoutRelease(layout);
+    return taffy::Some(top + baseline);
+}
+
 // A childless Div is still a box with a size; only these kinds have content
 // of their own to measure.
 static bool ElIsMeasured(const El* e) {
@@ -5259,6 +5291,7 @@ static LayoutNode* LayoutNodeTake(LayoutCache* lc, El* e) {
     n->el = e;
     n->measKey = 0;
     n->kind = (uint8_t)e->kind;
+    n->hasBaseline = HasLayoutBaseline(e);
     LayoutMeasureLogReset(n);
     return n;
 }
@@ -5276,13 +5309,21 @@ static void LayoutNodeGiveBack(LayoutCache* lc, LayoutNode* n) {
 // line height and whether it wraps; an image is its own pixels, which arrive
 // after the load and change the answer when they do.
 static uint64_t LayoutMeasureKey(PaintCtx* ctx, El* e) {
-    if (!ElIsMeasured(e)) {
+    bool baseline = HasLayoutBaseline(e);
+    if (!baseline && !ElIsMeasured(e)) {
         return 0;
     }
     // FNV-1a over the bytes that decide the size.
     uint64_t h = kFnv1aBasis64;
     uint8_t kind = (uint8_t)e->kind;
     h = Fnv1a64(h, &kind, 1);
+    if (baseline) {
+        const auto& lifecycle = *e->lifecycle;
+        h = Fnv1a64(h, &lifecycle.layoutTextBaseline,
+                    sizeof(lifecycle.layoutTextBaseline));
+        h = Fnv1a64(h, &lifecycle.layoutBaselineOffset, sizeof(float));
+        h = Fnv1a64(h, &lifecycle.layoutBaselineFraction, sizeof(float));
+    }
     if (e->kind == ElKind::Progress) {
         // Progress answers with a constant, so nothing about it moves it.
         return h;
@@ -5340,6 +5381,7 @@ struct LayoutSyncCtx {
     PaintCtx* ctx;
     float availW;
     float availH;
+    bool hasBaseline = false;
 };
 
 static taffy::NodeId LayoutSync(LayoutSyncCtx* sc, El* e, taffy::NodeId prev,
@@ -5401,6 +5443,7 @@ static taffy::NodeId LayoutBuild(LayoutSyncCtx* sc, El* e, bool isRoot) {
         StretchRootStyle(&ts, sc->availW, sc->availH);
     }
     LayoutNode* rec = LayoutNodeTake(lc, e);
+    sc->hasBaseline |= rec->hasBaseline;
     taffy::NodeId id = lc->tree.NewLeafWithContext(ts, rec);
     rec->measKey = LayoutMeasureKey(sc->ctx, e);
     e->layoutNode = id.raw;
@@ -5460,9 +5503,13 @@ static taffy::NodeId LayoutSync(LayoutSyncCtx* sc, El* e, taffy::NodeId prev,
     }
 
     uint64_t key = LayoutMeasureKey(sc->ctx, e);
+    bool hadBaseline = rec->hasBaseline;
+    rec->hasBaseline = HasLayoutBaseline(e);
+    sc->hasBaseline |= rec->hasBaseline;
     if (key != rec->measKey) {
         rec->measKey = key;
-        if (!restyled && LayoutMeasureStillHolds(sc->ctx, rec)) {
+        if (!restyled && !hadBaseline && !rec->hasBaseline &&
+            LayoutMeasureStillHolds(sc->ctx, rec)) {
             // New content, same answers: what taffy cached still holds.
             lc->stats.remeasureHeld++;
         } else {
@@ -6319,7 +6366,9 @@ static void LayoutElIn(LayoutCache* lc, PaintCtx* ctx, El* e, float x, float y,
     }
 
     LayoutMeasureCtx mc = {ctx, lc->tree.calc};
-    lc->tree.ComputeLayoutWithMeasure(root, space, LayoutMeasure, &mc);
+    lc->tree.ComputeLayoutWithMeasure(
+        root, space, LayoutMeasure, &mc,
+        sc.hasBaseline ? LayoutFirstBaseline : nullptr);
 
     WriteBackEl(lc, ctx, e, x, y);
     // The fixed elements are laid out as children of the root, so their boxes
