@@ -668,8 +668,85 @@ static void ASwipeThatLeadsSidewaysPastTheGapStillBounces() {
     utassert(stretched);
 }
 
+struct BouncingTextareaPage {
+    InputState textarea;
+    ScrollBounceMetrics page;
+
+    static void OnScroll(BouncingTextareaPage* self, Ctx* cx,
+                         const ScrollEvent* event) {
+        ScrollBounceMetrics::OnScroll(&self->page, cx, event);
+    }
+
+    static El* Render(BouncingTextareaPage* self, Ctx* cx) {
+        El* scroller = Div(cx->a)
+                           ->W(240)
+                           ->H(300)
+                           ->FlexCol()
+                           ->ScrollId(HashClickId(StrL("outer-viewport")))
+                           ->ScrollY(self->page.offset)
+                           ->OnScroll(Listen(cx, &OnScroll))
+                           ->Child(Div(cx->a)->H(100)->Shrink0())
+                           ->Child(component::Textarea::New(
+                                       cx, StrL("textarea"), &self->textarea)
+                                       ->H(120)
+                                       ->IntoEl()
+                                       ->Shrink0())
+                           ->Child(Div(cx->a)->H(600)->Shrink0());
+        self->page.slot = {&self->page.offset, &self->page.viewport,
+                           &self->page.content, true};
+        return ScrollBounce::New(cx, StrL("outer-bounce"),
+                                 PositiveScrollHandle(&self->page.slot),
+                                 scroller)
+            ->OnScroll(Listen(cx, &OnScroll))
+            ->Measure(&self->page.slot)
+            ->Enabled(true)
+            ->IntoEl();
+    }
+};
+
+// integration/input/textarea.rs explicitly enables bounce on all desktop
+// platforms so a continuing trackpad gesture keeps its inside viewport.
+static void ABouncingTextareaKeepsItsGestureAndHandsOnTheNext() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(false, app);
+    auto entity = EntityNew<BouncingTextareaPage>(app);
+    auto* view = entity.Get(app);
+    view->textarea.kind = InputKind::Textarea;
+    InputSetScrollBounce(&view->textarea, true);
+    StrBuilder text;
+    for (int i = 0; i < 40; i++) text.Append(StrL("line of textarea text\n"));
+    InputSetValue(&view->textarea, Str(text.els, len(text)));
+    Window* win = TestWindowOpen(app, entity, 240, 400);
+    auto swipe = [&](float dy, TouchPhase phase) {
+        PlatformInput ev = InputScrollWheel(100, 160, 0, dy, true, {}, phase);
+        WindowDispatchInput(win, &ev);
+        TestAdvanceClock(app, 16);
+        TestDraw(win);
+    };
+    swipe(-40, TouchPhase::Started);
+    for (int i = 0; i < 40; i++) swipe(-40, TouchPhase::Moved);
+    utassert(InputScrollYF64(&view->textarea) > 0);
+    auto* overscroll = view->textarea.overscroll;
+    utassert(overscroll && overscroll->Offset() < 0);
+    utassertnear(view->page.offset, 0.f);
+
+    swipe(0, TouchPhase::Ended);
+    for (int i = 0; i < 120; i++) {
+        TestAdvanceClock(app, 16);
+        TestDraw(win);
+    }
+    utassert(overscroll && overscroll->Offset() == 0);
+    swipe(-40, TouchPhase::Started);
+    swipe(-40, TouchPhase::Moved);
+    utassert(view->page.offset > 0);
+    utassert(overscroll && overscroll->Offset() == 0);
+    TestAppFree(app);
+}
+
 void TestScrollBounce() {
     TestSuite("scroll_bounce");
+    ABouncingTextareaKeepsItsGestureAndHandsOnTheNext();
     ResistanceAndReversePreserveUnconsumedDistance();
     ResponseScalesTheReturnAndZeroSnaps();
     RegrabbingTheSpringDoesNotJump();
