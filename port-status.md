@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e17a290d1b7547d2f630dc03f99f8182dc7a9df5` (2026-12-08,
-input: Extend by words or lines when dragging after a double or triple click (#4453)).
-Dragging after a double or triple click extends by whole words or logical lines. Single-click drags still extend by characters.
+Processed through `8ddc7d57ace9077f023896f02e0ba1c49d579106` (2026-12-08,
+dock: Drop the tab bar divider when no control follows it (#4457)).
+An empty Dock tab strip omits the divider when no dock controls follow it.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

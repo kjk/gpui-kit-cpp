@@ -1954,7 +1954,8 @@ struct DockMenuTest {
     int node = -1;
     int panel = -1;
 
-    DockMenuTest(DockPanelControl zoom, DockMenuEntries entries, bool split) {
+    DockMenuTest(DockPanelControl zoom, DockMenuEntries entries, bool split,
+                 bool twoTabs = false) {
         component::Init(app);
         auto entity = EntityNew<DockMenuView>(app);
         view = entity.Get(app);
@@ -1971,6 +1972,11 @@ struct DockMenuTest {
         panel = DockAddPanelDef(state, def);
         node = DockNewTabs(state);
         DockTabsAdd(state, node, panel);
+        if (twoTabs) {
+            def.title = StrL("Second probe");
+            def.focus = FocusHandleNew(app);
+            DockTabsAdd(state, node, DockAddPanelDef(state, def));
+        }
         if (split) {
             DockPanelDef other;
             other.title = StrL("Other");
@@ -2009,6 +2015,26 @@ struct DockMenuTest {
         utassert(i == count);
     }
 };
+
+static float TabBarSuffixWidth(bool locked) {
+    DockMenuTest test(DockPanelControl::No, DockMenuEntries::Nothing, true,
+                      true);
+    test.state->locked = locked;
+    TestDraw(test.win);
+    El* suffix = FindNamedDk(test.view->root, "dock-tab-bar-suffix");
+    utassert(suffix);
+    return suffix ? suffix->w : -1;
+}
+
+// tab_panel.rs: a_tab_bar_without_controls_draws_no_divider.
+static void ATabBarWithoutControlsDrawsNoDivider() {
+    utassert(TabBarSuffixWidth(true) == 0);
+}
+
+// tab_panel.rs: a_tab_bar_with_controls_keeps_its_divider.
+static void ATabBarWithControlsKeepsItsDivider() {
+    utassert(TabBarSuffixWidth(false) > 0);
+}
 
 // tab_panel.rs: the five drawn visibility cases, plus Zoom dispatch from
 // the panel's own focus even when the only route is the toolbar.
@@ -2097,6 +2123,8 @@ void TestDock() {
     TabCloseButtonsFollowTheSkinAndThePanel();
     DockMenuVisibilityFollowsTheAvailableChoices();
     TheDockMenuListsZoomOnlyWhenThePanelPutsItThere();
+    ATabBarWithoutControlsDrawsNoDivider();
+    ATabBarWithControlsKeepsItsDivider();
     ADockIsItsOwnWidthUnderARendererThatDrawsNoChrome();
     RestoredSplitSharesSurviveResizeAndTabChanges();
     HiddenDockSplitSavesTheSizesItWillReturnTo();

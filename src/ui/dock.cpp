@@ -286,7 +286,7 @@ static El* RenderTools(const DockTabGroup* g) {
         Rems(cx, 0.25f));
     int activeIx = DockGroupActiveIx(g);
     if (g->collapsed || activeIx < 0) {
-        return row;
+        return nullptr;
     }
     int panelIx = s->nodes[g->node].panel[activeIx];
     const DockPanelDef& def = s->panels[panelIx];
@@ -336,7 +336,7 @@ static El* RenderTools(const DockTabGroup* g) {
             menuCx.self = state.id;
             PopupMenuDismiss(stored, &menuCx);
         }
-        return row;
+        return row->first ? row : nullptr;
     }
     if (!menu) {
         menu = component::PopupMenu::New(cx, menuId, state);
@@ -557,15 +557,28 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
     // bar content, then the group's tools, then the right dock's toggle.
     if (!g->collapsed) {
         const DockPanelDef* def = DockGroupPanel(g, activeIx);
-        if (def && def->titleSuffix) {
-            if (El* suffix = def->titleSuffix(cx, def->data)) {
-                bar->Child(suffix->Shrink0());
-            }
+        El* titleSuffix =
+            def && def->titleSuffix ? def->titleSuffix(cx, def->data) : nullptr;
+        El* toolbar = RenderTools(g);
+        El* rightToggle = DockGroupHasToggle(g, DockPlacement::Right)
+                              ? RenderToggles(g, true)
+                              : nullptr;
+        // Keep the suffix even when it takes no room. The drop target stays
+        // in the strip past the last tab.
+        El* suffix = Div(a)
+                         ->Id(StrL("dock-tab-bar-suffix"))
+                         ->FlexRowDir(cx->app)
+                         ->ItemsCenter()
+                         ->Shrink0()
+                         ->H(kFill)
+                         ->Gap(Rems(cx, 0.25f))
+                         ->Child(titleSuffix ? titleSuffix->Shrink0() : nullptr)
+                         ->Child(toolbar)
+                         ->Child(rightToggle);
+        if (titleSuffix || toolbar || rightToggle) {
+            suffix->BorderS(1, th.border, cx->app)->PadX(Rems(cx, 0.5f));
         }
-        bar->Child(RenderTools(g));
-        if (DockGroupHasToggle(g, DockPlacement::Right)) {
-            bar->Child(RenderToggles(g, true)->PadX(Rems(cx, 0.5f)));
-        }
+        bar->Child(suffix);
     }
     return bar;
 }

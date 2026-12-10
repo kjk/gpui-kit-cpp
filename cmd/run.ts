@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e17a290d1b7547d2f630dc03f99f8182dc7a9df5",
+  sha: "8ddc7d57ace9077f023896f02e0ba1c49d579106",
   date: "2026-12-08",
-  subject: "input: Extend by words or lines when dragging after a double or triple click (#4453)",
+  subject: "dock: Drop the tab bar divider when no control follows it (#4457)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
