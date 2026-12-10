@@ -242,6 +242,61 @@ static void LongTextWrapsWithinTheTooltipWidth() {
     utassert(longTip.h > shortTip.h * 2.f);
 }
 
+// kit/tests/integration/painted_text.rs rich_tooltips_paint_parsed_text.
+static void RichTooltipsPaintParsedText() {
+    struct RichTooltipView {
+        bool html = false;
+
+        static El* Render(RichTooltipView*, Ctx* cx) {
+            return Div(cx->a)->SizeFull();
+        }
+
+        static El* Build(Ctx* cx, void* data) {
+            auto* self = (RichTooltipView*)data;
+            TextView* view =
+                self->html
+                    ? HtmlView(
+                          cx,
+                          StrL("<p><strong>Rendered HTML tooltip</strong></p>"))
+                    : MarkdownView(cx, StrL("**Rendered Markdown tooltip**"));
+            return component::Tooltip::New(cx, Text::FromView(view))->IntoEl();
+        }
+    };
+
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<RichTooltipView>(app);
+    auto* self = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 500, 300);
+    auto overlay = EntityNew<TooltipOverlay>(app);
+    win->tooltip = overlay.id;
+    overlay.Get(app)->enabled = true;
+    Ctx cx = {app, win, win->frameArena, overlay.id};
+    for (bool html : {false, true}) {
+        self->html = html;
+        Bounds trigger = {10, html ? 120.f : 50.f, 100, 30};
+        auto request =
+            TooltipRequest::New(trigger, &RichTooltipView::Build, self);
+        request.WithShowDelay(0);
+        overlay.Get(app)->RequestShow(request, win, &cx);
+        TestDraw(win);
+        TestAdvanceClock(app, 1000);
+        TestDraw(win);
+        Str expected = html ? StrL("Rendered HTML tooltip")
+                            : StrL("Rendered Markdown tooltip");
+        StrBuilder visible;
+        for (const TextHit& hit : win->paint.texts) {
+            if (hit.contentMask
+                    .Contains({hit.bounds.CenterX(), hit.bounds.CenterY()}))
+                visible.Append(hit.text);
+        }
+        Str painted = visible.TakeStr();
+        utassert(StrEq(painted, expected));
+        StrFree(painted);
+    }
+    TestAppFree(app);
+}
+
 struct NestedTooltipTriggers {
     static El* Render(NestedTooltipTriggers*, Ctx* cx) {
         El* inner = component::Button::New(cx, StrL("inner"))
@@ -299,5 +354,6 @@ void TestTooltip() {
     RemovingOldButtonPreservesNewTooltip();
     APressAndItsEndDoNotNotifyTheWindowState();
     LongTextWrapsWithinTheTooltipWidth();
+    RichTooltipsPaintParsedText();
     AManagedTooltipHidesTheNativeTooltipAroundIt();
 }

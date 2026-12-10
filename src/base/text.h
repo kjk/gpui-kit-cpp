@@ -1501,6 +1501,8 @@ const LeafGeometry* EditorHostLeaf(uint64_t key);
 int EditorHostLeafCount();
 
 struct TextView {
+    // Installed by New so plain Text can render without linking this renderer.
+    El* (*renderIntoEl)(TextView*) = nullptr;
     Arena* a = nullptr;
     Ctx* cx = nullptr;
     Str source = {};

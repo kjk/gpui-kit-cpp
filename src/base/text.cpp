@@ -10874,6 +10874,7 @@ TextView* TextView::New(Ctx* cx, Str source) {
     t->a = a;
     t->cx = cx;
     t->source = source;
+    t->renderIntoEl = [](TextView* view) { return view->IntoEl(); };
     // Left unresolved: IntoEl picks the caller's style, the application's
     // defaults or the Base palette, in that order.
     t->textViewStyle = TextViewStyle::Default();
@@ -10913,9 +10914,7 @@ Str Text::GetText(const App* app) const {
 }
 
 El* Text::IntoEl(Ctx* cx) const {
-    if (view) {
-        return view->IntoEl();
-    }
+    if (view && view->renderIntoEl) return view->renderIntoEl(view);
     return TextEl(cx->a, string);
 }
 

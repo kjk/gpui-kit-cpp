@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3f055fa756ab18f5447085cd2d057fbdcc32427d` (2026-12-09,
-date_picker: Honor DatePickerState::number_of_months (#4498)).
-Use the configured default number of DatePicker months.
+Processed through `c0616ddda0ce07414ba0d41bf7721f206c4513e6` (2026-12-09,
+text: Keep Markdown and HTML parsers out of plain-text builds (#4501)).
+Keep the Markdown and HTML parser objects outside the reach of plain text renderer callers.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
