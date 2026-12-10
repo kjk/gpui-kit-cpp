@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c1ad3707454d10c9f912292f75e5af47c335daf4` (2026-12-10,
-accordion: Make headers keyboard focus stops (#4561)).
-Make accordion headers reachable by keyboard.
+Processed through `41df09397f54f7777dcd16982cad202301f3aa1d` (2026-12-10,
+color_picker: Honor the anchor builder (#4562)).
+Honor the ColorPicker popup anchor.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

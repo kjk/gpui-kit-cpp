@@ -49,6 +49,10 @@ ColorPicker* ColorPicker::WithSize(UiSize s) {
     size = s;
     return this;
 }
+ColorPicker* ColorPicker::Anchor(PopupAnchor value) {
+    anchor = value;
+    return this;
+}
 ColorPicker* ColorPicker::FeaturedColors(const uint32_t* colors, int n) {
     featured = colors;
     nFeatured = n;
@@ -449,8 +453,9 @@ El* ColorPicker::IntoEl() {
     // is what left the popover with nothing named above it.
     // The explicit name wins over the visible label.
     Str name = accessibilityLabel.s ? accessibilityLabel : label;
-    El* popover =
-        Popup::New(cx, StrL("popover"), trigger)->Content(pop)->IntoEl();
+    El* popover = Popup::New(cx, StrL("popover"), trigger, anchor)
+                      ->Content(pop)
+                      ->IntoEl();
     El* root = gpui::ColorPicker::New(
                    cx, id, s->open, false, name, AccessibilityRole::Button,
                    ListenTo(st, &ColorPickerState::OnOpenChange), s->focus)
