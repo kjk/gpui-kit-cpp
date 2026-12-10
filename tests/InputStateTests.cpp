@@ -1760,7 +1760,31 @@ static void DraggingCannotEatIntoTheSelectedWord() {
     utassert(RangeIs(s, 6, 11));
 
     InputSelectTo(&s, nullptr, nullptr, 15);
-    utassert(RangeIs(s, 6, 15));
+    utassert(RangeIs(s, 6, 17));
+}
+
+// input/base/state.rs test_dragging_after_double_click_extends_by_words and
+// test_dragging_after_a_single_click_extends_by_characters.
+static void DraggingAfterDoubleClickExtendsByWords() {
+    InputState s;
+    s.kind = InputKind::Textarea;
+    InputSetValue(&s, StrL("one two three\nfour five"));
+    InputSelectWord(&s, nullptr, nullptr, 5);
+    utassert(RangeIs(s, 4, 7));
+    InputSelectTo(&s, nullptr, nullptr, 10);
+    utassert(RangeIs(s, 4, 13));
+    InputSelectTo(&s, nullptr, nullptr, 8);
+    utassert(RangeIs(s, 4, 8));
+    InputSelectTo(&s, nullptr, nullptr, 5);
+    utassert(RangeIs(s, 4, 7));
+    InputSelectTo(&s, nullptr, nullptr, 1);
+    utassert(RangeIs(s, 0, 7));
+    InputSelectTo(&s, nullptr, nullptr, 16);
+    utassert(RangeIs(s, 4, 18));
+
+    InputMoveTo(&s, nullptr, nullptr, 5);
+    InputSelectTo(&s, nullptr, nullptr, 10);
+    utassert(RangeIs(s, 5, 10));
 }
 
 // readonly and disabled reject what the user does, not what the program does.
@@ -18083,8 +18107,8 @@ static void DraggingAfterTripleClickKeepsTheClickedLine() {
     TestSimulateMouseMove(view.win, clicked, true);
     utassert(ViewRangeIs(view, 4, 7));
     TestSimulateMouseMove(view.win, below, true);
-    utassert(ViewRangeIs(view, 4, 9));
-    utassert(!view.input->selectionReversed && InputCursor(view.input) == 9);
+    utassert(ViewRangeIs(view, 4, 11));
+    utassert(!view.input->selectionReversed && InputCursor(view.input) == 11);
     TestSimulateMouseUp(view.win, below);
 
     TestSimulateMouseDown(view.win, clicked);
@@ -18243,6 +18267,7 @@ void TestInputState() {
     SelectWordRtl();
     DraggingCannotEatIntoTheSelectedWord();
     DraggingAfterTripleClickKeepsTheClickedLine();
+    DraggingAfterDoubleClickExtendsByWords();
     ReadonlyRejectsUserEditsOnly();
     ACompositionReplacesItselfUntilItCommits();
     ACommitReplacesWhatWasMarked();

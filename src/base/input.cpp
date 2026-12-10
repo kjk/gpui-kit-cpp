@@ -8433,11 +8433,31 @@ void InputMoveTo(InputState* s, App* app, Window* win, int offset) {
     InputMoveToWithAffinity(s, app, win, offset, false);
 }
 
+static int InputSnapToSelectedUnit(const InputState* s, int offset) {
+    if (!s->hasSelectedWordRange) return offset;
+    Selection unit = s->selectedWordRange;
+    if (offset >= unit.start && offset <= unit.end) return offset;
+    bool forward = offset > unit.end;
+    Str text = InputValue(s);
+    int start = 0;
+    int end = 0;
+    if (s->selectedRangeIsLine) {
+        TextLineRangeAt(text, offset, &start, &end);
+    } else {
+        // Moving forward has already passed the character before the caret.
+        int at = forward ? Utf8Prev(text, offset) : offset;
+        if (s->masked || !TextWordRangeAt(text, at, &start, &end))
+            return offset;
+    }
+    return forward ? end : start;
+}
+
 void InputSelectToWithAffinity(InputState* s, App* app, Window* win, int offset,
                                bool lineEndAffinity) {
     InputDismissHover(s);
     InputClearInlineCompletion(s);
     offset = InputCursorBoundary(s, offset, Bias::Left);
+    offset = InputSnapToSelectedUnit(s, offset);
     s->cursorLineEndAffinity = lineEndAffinity;
     if (s->selectionReversed) {
         s->selectedRange.start = offset;
@@ -8623,6 +8643,7 @@ void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
     s->selectionReversed = false;
     s->selectedWordRange = s->selectedRange;
     s->hasSelectedWordRange = true;
+    s->selectedRangeIsLine = false;
     Notify(app, win);
 }
 
@@ -8638,6 +8659,7 @@ void InputSelectLine(InputState* s, App* app, Window* win, int offset) {
     s->selectionReversed = false;
     s->selectedWordRange = s->selectedRange;
     s->hasSelectedWordRange = true;
+    s->selectedRangeIsLine = true;
     Notify(app, win);
 }
 

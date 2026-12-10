@@ -5915,9 +5915,10 @@ struct InputState {
     Str imeOriginal = {};
     Selection selectedRange = {};
     bool selectionReversed = false;
-    // selected_word_range: what a double click took, kept so dragging out of
-    // it cannot shrink back inside the word.
+    // The word or line selected by a double or triple click. Dragging keeps
+    // this range selected and extends by units of the same kind.
     bool hasSelectedWordRange = false;
+    bool selectedRangeIsLine = false;
     Selection selectedWordRange = {};
     // selections.rs: the cursors other than the active one, in the order
     // they were added. Multi-line fields only; every single-cursor path

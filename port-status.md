@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0d366d8e3a733bbdbc2813b4215ab831d394f89f` (2026-12-08,
-shell: Read a virtual list's scroll position and honour mode() on overflow scrollbars (#4451)).
-Shell virtual lists report scroll geometry and accept wheel input through their tracked handle. Overflow scrollbars honor their selected mode.
+Processed through `e17a290d1b7547d2f630dc03f99f8182dc7a9df5` (2026-12-08,
+input: Extend by words or lines when dragging after a double or triple click (#4453)).
+Dragging after a double or triple click extends by whole words or logical lines. Single-click drags still extend by characters.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
