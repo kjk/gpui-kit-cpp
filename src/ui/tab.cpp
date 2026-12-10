@@ -749,6 +749,12 @@ static float TabRevealPeek(UiSize size) {
     }
 }
 
+enum class RtlStart : uint8_t {
+    Pending,
+    Asked,
+    Started
+};
+
 struct TabBarScrollState {
     float offset = 0;
     TabRevealRun run = {};
@@ -761,6 +767,7 @@ struct TabBarScrollState {
     float geomScroll = 0;
     bool hasStrip = false;
     bool rtl = false;
+    RtlStart rtlStart = RtlStart::Pending;
 
     ~TabBarScrollState() {
         VecReset(clicks);
@@ -1021,11 +1028,24 @@ El* TabBar::IntoEl() {
             activeOnScroll =
                 ListenTo(scrollEntity, &TabBarScrollState::OnScroll);
         }
+        float startX = activeScrollX;
+        if (rtl && scrollState->rtlStart != RtlStart::Started) {
+            if (scrollState->hasStrip) {
+                if (startX == 0) {
+                    startX = std::max(
+                        0.f, scrollState->contentW - scrollState->viewport.w);
+                }
+                scrollState->rtlStart = RtlStart::Started;
+            } else if (scrollState->rtlStart == RtlStart::Pending) {
+                scrollState->rtlStart = RtlStart::Asked;
+                WindowRequestAnimationFrame(cx->win);
+            }
+        }
         // A click from the previous frame is still travelling. Only that
-        // click moves the strip; the selection and the layout do not.
+        // click moves the strip after its initial offset is resolved.
         float next =
             TabRevealStep(cx, MotionId(id, StrL("reveal")), &scrollState->run,
-                          activeScrollX, th.motion.springMove);
+                          startX, th.motion.springMove);
         if (next != activeScrollX) {
             activeScrollX = next;
             if (trackScroll) {

@@ -596,6 +596,25 @@ static El* LaidOut(Window* win) {
     return root;
 }
 
+// tab_bar.rs: a_right_to_left_bar_starts_at_the_first_tab.
+static void ARightToLeftBarStartsAtTheFirstTab() {
+    App* app = TestAppNew();
+    Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<ClickRevealTabs>(app);
+    Window* win = TestWindowOpen(app, entity, 100, 40);
+    TestDraw(win);
+    float scroll = entity.Get(app)->scroll;
+    utassert(scroll > 0);
+    El* root = LaidOut(win);
+    El* tab = FindTabId(root, "0");
+    El* strip = FindTabId(root, "tabs-inner");
+    utassertnear(scroll, strip->contentW - strip->w);
+    utassert(tab->x >= strip->x);
+    utassert(tab->Bounds().Right() <= strip->Bounds().Right());
+    TestAppFree(app);
+}
+
 // tab_bar.rs: a_right_to_left_reveal_shows_a_wide_tabs_start_edge.
 static void ARightToLeftRevealShowsAWideTabsStartEdge() {
     App* app = TestAppNew();
@@ -1257,6 +1276,7 @@ void TestTab() {
     TabSpacingFollowsTheWindowRemSize();
     ClickingAClippedTabRevealsItAndPartOfTheNext();
     ARightToLeftRevealShowsAWideTabsStartEdge();
+    ARightToLeftBarStartsAtTheFirstTab();
     ClickingTheLastTabRevealsTheEndOfTheBar();
     RevealAnimatesAndYieldsToManualScrolling();
     ABarShownLaterDrawsItsIndicatorOnTheNextFrame();

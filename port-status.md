@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `58a579fd34b1a1039bd3a2432694dbcae1a9d5f0` (2026-12-10,
-menu: Do not select a disabled row on hover (#4500)).
-Keep disabled menu rows out of hover selection.
+Processed through `52dbb981a611c65bffcf864b2ea619625ab70aec` (2026-12-10,
+tab: Start a right-to-left bar at its first tab (#4507)).
+Start an RTL tab bar at its logical first tab.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
