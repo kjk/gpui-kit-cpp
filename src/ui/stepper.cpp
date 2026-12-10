@@ -157,6 +157,7 @@ El* StepperItem::IntoEl() {
                    ->Role(AccessibilityRole::ListItem)
                    ->AriaPositionInSet(step + 1)
                    ->AriaDisabled(disabled);
+    if (totalItems > 0) root->AriaSizeOfSet(totalItems);
     if (layout == Axis::Horizontal) {
         root->FlexRowDir(cx->app);
     } else {
@@ -237,7 +238,7 @@ Stepper* Stepper::OnClick(Listener fn) {
 }
 
 El* Stepper::IntoEl() {
-    El* root = Div(a)->W(width);
+    El* root = Div(a)->Id(id)->Role(AccessibilityRole::List)->W(width);
     if (layout == Axis::Horizontal) {
         root->FlexRowDir(cx->app);
     } else {
@@ -250,6 +251,7 @@ El* Stepper::IntoEl() {
         StepperItem* it = items[i];
         it->step = i;
         it->checkedStep = step;
+        it->totalItems = len(items);
         it->layout = layout;
         it->size = size;
         it->textCenter = textCenter;

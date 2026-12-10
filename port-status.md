@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `09d16b30ff10074c0ab8ed3108710d564a7b87dc` (2026-12-10,
-list: Measure section chrome from a rendered section (#4509)).
-Measure list section chrome using the rendered section.
+Processed through `c4f1d1b3aa9462599d906e4b9fa96c0ced12268b` (2026-12-10,
+stepper: Expose the step list and its size to assistive technology (#4511)).
+Expose Stepper size and positions in the accessibility tree.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

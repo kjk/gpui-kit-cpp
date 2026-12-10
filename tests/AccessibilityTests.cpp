@@ -1524,6 +1524,29 @@ static void AStepTriggerIsAButtonThatReportsItsDisabledState() {
     FreeAccessibilityFrame(&f);
 }
 
+// crates/component/src/stepper: a_stepper_is_a_list and
+// a_stepper_item_reports_its_position_and_set_size.
+static void StepperReportsAListWithPositionAndSetSizeOnEachItem() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    auto* stepper = component::Stepper::New(&f.cx, StrL("steps"));
+    for (int i = 0; i < 3; i++)
+        stepper->Item(component::StepperItem::New(&f.cx));
+    AccessibilityCollect(stepper->IntoEl(), &f.win->accessibility);
+    const auto* list = RoleNode(f.win->accessibility, AccessibilityRole::List);
+    utassert(list && !list->info.hasSizeOfSet);
+    int position = 0;
+    for (const AccessibilityNode& node : f.win->accessibility) {
+        if (node.info.role != AccessibilityRole::ListItem) continue;
+        ++position;
+        utassert(node.info.hasPositionInSet &&
+                 node.info.positionInSet == position);
+        utassert(node.info.hasSizeOfSet && node.info.sizeOfSet == 3);
+    }
+    utassert(position == 3);
+    FreeAccessibilityFrame(&f);
+}
+
 static void ButtonExposesOptionalDisclosureState() {
     AccessibilityFrame f = NewAccessibilityFrame();
     component::Init(&f.app);
@@ -2122,6 +2145,7 @@ void TestAccessibility() {
     UncheckedControlsUseTheMutedForegroundBorder();
     StepperItemExposesItsDisabledState();
     AStepTriggerIsAButtonThatReportsItsDisabledState();
+    StepperReportsAListWithPositionAndSetSizeOnEachItem();
     TestSuite("accessibility");
 #if GPUI_OS_WINDOWS
     utassert(AccessibilityWinAriaSmokeTest());

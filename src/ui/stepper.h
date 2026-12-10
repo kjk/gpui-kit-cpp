@@ -24,6 +24,7 @@ struct StepperItem {
     // Filled in by Stepper, which is what knows them.
     int step = 0;
     int checkedStep = 0;
+    int totalItems = 0;
     Axis layout = Axis::Horizontal;
     bool isLast = false;
     bool textCenter = false;
