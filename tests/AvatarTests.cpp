@@ -92,6 +92,10 @@ void TestAvatar() {
     CheckInitials("Jason Lee", "JL");
     CheckInitials("Foo Bar Dar", "FB");
     CheckInitials("huacnlee", "HU");
+    CheckInitials("Élodie", "ÉL");
+    CheckInitials("élodie àlvarez", "ÉÀ");
+    CheckInitials("ﬃdel", "FFID");
+    CheckInitials("안녕하세요", "안녕");
     NonSquarePicturesCoverTheAvatar();
     ACustomSizeGivesTheInitialsATextSizeAndNoBox();
 }

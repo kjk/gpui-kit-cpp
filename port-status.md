@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5837aa1f3841ac7eb3bc8b1f0831c61e4f12a27d` (2026-12-10,
-table: Keep non-selectable columns out of keyboard selection (#4534)).
-Skip non-selectable columns when moving table selection with the keyboard.
+Processed through `834b7e08fc16c8f984958223d28b9879037b9801` (2026-12-10,
+avatar: Count initials as characters, not bytes (#4535)).
+Count avatar initials as Unicode characters and apply Unicode uppercase.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
