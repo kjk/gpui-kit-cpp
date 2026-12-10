@@ -738,11 +738,13 @@ El* RenderDock(const AreaCtx& ac, DockPlacement p, const DockSide& side) {
             size = extent;
         }
     }
-    if (size <= 0) {
+    if (size <= 0 && side.liveSize < 0) {
         return Div(cx->a);
     }
 
-    El* content = RenderNode(ac, side.node);
+    // At zero extent the live resize keeps its chrome mounted so the same
+    // gesture can move away from the edge and still receive its release.
+    El* content = size <= 0 ? Div(cx->a) : RenderNode(ac, side.node);
     // The box is applied here rather than left to the renderer, and that is
     // the whole point of it being here. A dock's extent along its own axis
     // is not presentation -- it is what makes the dock a column beside the

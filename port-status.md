@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5ac8a172ad81449bd675ac051c1c456abf0b1c02` (2026-12-09,
-scroll_bounce: Preserve nested wheel starts and releases (#4479)).
-Keep nested wheel gesture ownership through terminal phases, and apply each scroll delta once when dispatch crosses another handler.
+Processed through `8edb07fdedc1450cfa3ab000e29821f79ad2e000` (2026-12-09,
+dock: Fix to keep resize tracker mounted when dragging zero-strip bottom dock to 0px (#4482)).
+Keep the dock resize hit target mounted after collapsing the visible strip.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

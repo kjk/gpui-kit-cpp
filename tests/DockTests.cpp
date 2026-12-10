@@ -1633,6 +1633,61 @@ static void AClosedBottomDockTakesNoSpaceWithoutItsTabBar() {
     TestAppFree(app);
 }
 
+// dock.rs: dragging_a_zero_strip_bottom_dock_to_the_bottom_recovers.
+static void DraggingAZeroStripBottomDockToTheBottomRecovers() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    entity.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    int a = 0, b = 0;
+    Seed(dock, &a, &b);
+    DockPanelDef panel;
+    panel.title = StrL("Bottom");
+    dock->bottom.node = DockNewTabs(dock);
+    DockTabsAdd(dock, dock->bottom.node, DockAddPanelDef(dock, panel));
+    dock->bottom.SetSize(200);
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    component::DockSkin::New(state).SetCollapsedTabBarVisible(app, win, false);
+    TestDraw(win);
+    float openCenterHeight = dock->nodes[a].bounds.h;
+
+    auto move = [&](float y) {
+        TestSimulateMouseMove(win, {400, y}, true);
+        TestDraw(win);
+    };
+    TestSimulateMouseDown(win, {400, 400.5f});
+    move(406);
+    move(600);
+    utassert(!dock->bottom.IsOpen());
+    utassert(dock->bottom.LiveSize() == 0.f);
+    move(450);
+    TestSimulateMouseUp(win, {400, 450});
+    TestDraw(win);
+    utassert(dock->bottom.IsOpen());
+    utassertnear(dock->bottom.GetSize(), 150.f);
+
+    TestSimulateMouseDown(win, {400, 450.5f});
+    move(456);
+    // The local drag dispatcher can apply the threshold-crossing move.
+    float savedHeight = dock->bottom.GetSize();
+    move(600);
+    TestSimulateMouseUp(win, {400, 600});
+    TestDraw(win);
+    utassert(!dock->bottom.IsOpen());
+    utassert(dock->bottom.LiveSize() < 0.f);
+    utassert(dock->nodes[a].bounds.h > openCenterHeight);
+
+    Ctx cx = {app, win, win->frameArena, state.id};
+    DockToggleSide(dock, &cx, DockPlacement::Bottom);
+    TestDraw(win);
+    utassert(dock->bottom.IsOpen());
+    utassertnear(dock->bottom.GetSize(), savedHeight);
+    utassert(dock->nodes[a].bounds.h < 600.f);
+    TestAppFree(app);
+}
+
 // dock.rs dragging_the_left_handle_resizes_only_the_left_dock, and the edge
 // every dock resizes from: resize_handle(..).inside(edge) with the
 // indicator appearance. Every dock's handle once shared one element id, so
@@ -2136,6 +2191,7 @@ void TestDock() {
     SetSplitSizesRestoresAShareAndReportsIt();
     DraggingTheBottomHandleBelowTheMinimumSnapsToTheNearerEnd();
     AClosedBottomDockTakesNoSpaceWithoutItsTabBar();
+    DraggingAZeroStripBottomDockToTheBottomRecovers();
     ATabDroppedOnAOnePanelTitleRowJoinsThatGroup();
     HostDragReportsTheTitleGroup();
     ATabDroppedOnTheEmptyPartOfATabStripJoinsThatGroup();

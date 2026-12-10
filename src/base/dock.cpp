@@ -1291,6 +1291,7 @@ void DockToggleSide(DockState* s, Ctx* cx, DockPlacement p) {
     if (!side || !side->collapsible) {
         return;
     }
+    side->SetLiveSize(-1);
     side->open = !side->open;
     DockEmit(s, cx);
 }
@@ -1363,8 +1364,10 @@ void DockSetDockSize(DockState* s, Ctx* cx, DockPlacement p, float size) {
         return;
     }
     float previous = side->GetSize();
+    bool hadLiveSize = side->LiveSize() >= 0;
+    side->SetLiveSize(-1);
     side->SetSize(size);
-    if (side->GetSize() == previous) {
+    if (side->GetSize() == previous && !hadLiveSize) {
         return;
     }
     DockEmit(s, cx);
