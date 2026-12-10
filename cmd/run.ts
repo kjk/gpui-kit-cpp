@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d7d10946034ca37058ee6cd13ff80a3bce21da3b",
+  sha: "c5231d47e283373d6ccd2e5572d2b0dcd4db6dcf",
   date: "2026-12-10",
-  subject: "text: Escape markup in unquoted attribute values (#4568)",
+  subject: "form: Show a field's label when it is set (#4569)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

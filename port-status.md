@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d7d10946034ca37058ee6cd13ff80a3bce21da3b` (2026-12-10,
-text: Escape markup in unquoted attribute values (#4568)).
-Escape markup inside unquoted HTML attribute values.
+Processed through `c5231d47e283373d6ccd2e5572d2b0dcd4db6dcf` (2026-12-10,
+form: Show a field's label when it is set (#4569)).
+Show an explicit form label even when label indentation is disabled.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
