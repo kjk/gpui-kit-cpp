@@ -600,10 +600,15 @@ El* List::IntoEl() {
             if (it) {
                 it->selected = s->selectable && s->selected == row.entry;
                 it->secondarySelected = s->rightClicked == row.entry;
-                el =
-                    it->IntoEl(StrDup(cx->a, IndexPathIdStr(cx->a, row.Path())),
-                               ListenerArg(u->click, row.entry),
-                               ListenerArg(u->down, row.entry));
+                IndexPath path = row.Path();
+                el = it->IntoEl(StrDup(cx->a, IndexPathIdStr(cx->a, path)),
+                                ListenerArg(u->click, row.entry),
+                                ListenerArg(u->down, row.entry));
+                if (u->delegate.itemAccessibilityLabel) {
+                    Str label = u->delegate.itemAccessibilityLabel(
+                        cx, u->delegate.data, path);
+                    if (label.s) el->AriaLabel(label);
+                }
                 el->AriaPositionInSet(row.row + 1)->AriaSizeOfSet(s->count);
             }
         }

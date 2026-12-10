@@ -16,8 +16,8 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `45adedabab7895d05c5cd994d4a787bdbce48e2a` (2026-12-09,
-color picker: Mark disabled controls disabled for assistive technology (#4486)).
+Processed through `ef75ffab97d9e90919f33e6f5470f586d8d6948b` (2026-12-09,
+select: Name popup rows after their item titles for assistive technology (#4492)).
 Carry the matching native widget behavior.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.

@@ -967,14 +967,28 @@ static void AListKeptInItsWindowIsShortenedToTheWindow() {
 struct DelegateSelectView {
     Entity<component::SelectState> select;
     component::SearchableItem items[3];
+    bool starred = false;
+
+    static El* StarredItem(void*, Ctx* cx, IndexPath,
+                           const component::SearchableItem* item) {
+        return Div(cx->a)
+            ->FlexRow()
+            ->Child(TextEl(cx->a, StrL("\u2605")))
+            ->Child(TextEl(cx->a, item->title));
+    }
 
     static El* Render(DelegateSelectView* self, Ctx* cx) {
-        return Div(cx->a)->SizeFull()->Child(
+        auto delegate = component::SearchableListDelegate::Items(
+            self->items, dimof(self->items));
+        auto* select =
             component::Select::New(cx, StrL("delegate-picker"), self->select)
-                ->Delegate(component::SearchableListDelegate::Items(
-                    self->items, dimof(self->items)))
-                ->W(200)
-                ->IntoEl());
+                ->W(200);
+        if (self->starred) {
+            delegate.renderItemContent = &StarredItem;
+            select->Items(self->items, dimof(self->items));
+        }
+        return Div(cx->a)->SizeFull()->Child(select->Delegate(delegate)
+                                                 ->IntoEl());
     }
 };
 
@@ -997,6 +1011,44 @@ static void ADelegateSelectKeepsItsItemsAcrossFrames() {
     utassert(list.items == list.delegateItems.els);
     TestDraw(win);
     utassert(list.items && base::StrEq(list.items[1].title, StrL("Beta")));
+    TestAppFree(app);
+}
+
+// select.rs: the_popup_rows_are_named_after_their_titles. Searchable rows
+// carry the platform's listbox option role in the C++ port.
+static void ThePopupRowsAreNamedAfterTheirTitles() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<DelegateSelectView>(app);
+    auto* view = entity.Get(app);
+    view->select = component::SelectState::New(app);
+    view->starred = true;
+    const Str titles[] = {StrL("Rust"), StrL("Go"), StrL("C++")};
+    for (int i = 0; i < dimofi(titles); i++) {
+        view->items[i].title = titles[i];
+        view->items[i].value = titles[i];
+    }
+    Window* win = TestWindowOpen(app, entity, 400, 300);
+    auto* state = view->select.Get(app);
+    Ctx cx = {app, win, win->frameArena, view->select.id};
+    state->SetSelectedIndex(1, &cx);
+    state->SetOpen(true, &cx);
+    TestAdvanceClock(app, 200);
+    TestDraw(win);
+
+    Bounds rust = {};
+    int rows = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::ListBoxOption) continue;
+        utassert(rows < dimofi(titles) && StrEq(node.info.label, titles[rows]));
+        utassert(bool(node.info.selected) == (rows == 1));
+        if (StrEq(node.info.label, StrL("Rust"))) rust = node.bounds;
+        rows++;
+    }
+    utassert(rows == dimofi(titles));
+    utassert(rust.w > 0);
+    TestSimulateClick(win, {rust.CenterX(), rust.CenterY()});
+    utassert(StrEq(state->SelectedValue(), StrL("Rust")));
     TestAppFree(app);
 }
 
@@ -1149,6 +1201,7 @@ void TestSelect() {
     AListKeptInItsWindowIsShortenedToTheWindow();
     AListWithoutRoomOnEitherSideIsShortenedBesideTheField();
     ADelegateSelectKeepsItsItemsAcrossFrames();
+    ThePopupRowsAreNamedAfterTheirTitles();
     TestSuite("select");
     ThePopupClipsItsRows();
     TheRootProjectsApplicationOwnedAccessibleState();
