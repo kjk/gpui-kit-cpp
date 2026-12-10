@@ -229,6 +229,7 @@ void TestGroupBox();
 void TestSizing();
 void TestChart();
 void TestForm();
+void TestDriverTransport();
 void TestQuickJs();
 void TestShellCore();
 void TestShellStyle();

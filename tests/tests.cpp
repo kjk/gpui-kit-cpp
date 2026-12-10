@@ -67,6 +67,7 @@ int GpuiMain(int argc, char** argv) {
     // the whole run and the fetch table starts nothing.
     HttpSetEnabled(false);
 
+    TestDriverTransport();
     TestBackground();
     TestIndexPath();
     TestAutoScroll();

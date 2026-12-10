@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8ab6d8e01b64ee95158726c6c1a5cb4598a17252` (2026-12-09,
-input: Read the held modifiers for Cmd-hover and Cmd-click while the window is inactive (#4489)).
-Read the actual macOS modifier state for definition hover and clicks in inactive editor windows.
+Processed through `62ffee8bb8d45c7f47e2283d8f6477a30bf58497` (2026-12-09,
+driver: Refuse a live socket and pass recording paths to ffmpeg as files (#4493)).
+Protect a live Unix socket and distinguish ffmpeg file names from output protocols.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8ab6d8e01b64ee95158726c6c1a5cb4598a17252",
+  sha: "62ffee8bb8d45c7f47e2283d8f6477a30bf58497",
   date: "2026-12-09",
-  subject: "input: Read the held modifiers for Cmd-hover and Cmd-click while the window is inactive (#4489)",
+  subject: "driver: Refuse a live socket and pass recording paths to ffmpeg as files (#4493)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

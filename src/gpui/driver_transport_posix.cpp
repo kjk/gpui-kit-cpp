@@ -69,15 +69,60 @@ static bool DriverSameSocket(const struct stat& a, const struct stat& b) {
            a.st_ino == b.st_ino;
 }
 
-static bool DriverSocketPathAvailable(sockaddr_un* target, StrBuilder* error) {
+static bool DriverSocketPathAvailable(sockaddr_un* target, socklen_t bytes,
+                                      StrBuilder* error) {
+    Str path(target->sun_path);
     struct stat existing;
-    if (lstat(target->sun_path, &existing) == 0) {
-        DriverSocketError(error, "cannot replace ", Str(target->sun_path),
-                          EEXIST);
+    if (lstat(path.s, &existing) != 0) {
+        if (errno == ENOENT) return true;
+        DriverSocketError(error, "cannot inspect ", path, errno);
         return false;
     }
-    if (errno == ENOENT) return true;
-    DriverSocketError(error, "cannot inspect ", Str(target->sun_path), errno);
+    if (!S_ISSOCK(existing.st_mode)) {
+        if (error) {
+            error->Append(path);
+            error->Append(StrL(" exists and is not a socket"));
+        }
+        return false;
+    }
+    int probe = DriverNewSocket();
+    if (probe < 0) {
+        DriverSocketError(error, "cannot probe ", path, errno);
+        return false;
+    }
+    int connected = connect(probe, (sockaddr*)target, bytes);
+    int result = errno;
+    close(probe);
+    // A nonblocking connect can also report that the listener's queue is
+    // full. Only a refused connection establishes that the socket is stale.
+    if (connected == 0 || result == EINPROGRESS || result == EAGAIN ||
+        result == EWOULDBLOCK) {
+        if (error) {
+            error->Append(path);
+            error->Append(StrL(" is in use by another driver"));
+        }
+        return false;
+    }
+    if (result == ENOENT) return true;
+    if (result != ECONNREFUSED) {
+        DriverSocketError(error, "cannot probe ", path, result);
+        return false;
+    }
+    // Recheck the directory entry after the probe in case another driver
+    // replaced it before we decided the first socket was stale.
+    struct stat current;
+    if (lstat(path.s, &current) != 0) {
+        if (errno == ENOENT) return true;
+        DriverSocketError(error, "cannot inspect ", path, errno);
+        return false;
+    }
+    if (!DriverSameSocket(existing, current)) {
+        DriverSocketError(error, "socket path changed while inspecting ", path,
+                          0);
+        return false;
+    }
+    if (PlatFileRemove(path)) return true;
+    DriverSocketError(error, "cannot replace ", path, errno);
     return false;
 }
 
@@ -131,7 +176,7 @@ DriverTransport* DriverTransportOpen(Str mode, StrBuilder* error) {
         DriverSocketError(error, "invalid socket path ", path, 0);
         return nullptr;
     }
-    if (!DriverSocketPathAvailable(&target, error)) return nullptr;
+    if (!DriverSocketPathAvailable(&target, bytes, error)) return nullptr;
     Str ownedPath = StrDup(path);
     if (!ownedPath.s) {
         DriverSocketError(error, "cannot listen on ", path, ENOMEM);
