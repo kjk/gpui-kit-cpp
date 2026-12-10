@@ -2869,6 +2869,32 @@ static void CodeSelectionCopiesCharactersAndWords() {
     TestAppFree(stage.app);
 }
 
+// selection_tests.rs: Diff selects the same word as Base in RTL and Korean.
+static void DiffDoubleClickSelectsRtlAndKoreanWords() {
+    const Str patch = StrL(
+        "diff --git a/words b/words\n"
+        "--- /dev/null\n"
+        "+++ b/words\n"
+        "@@ -0,0 +1,3 @@\n"
+        "+שָׁלוֹם\n"
+        "+مَرْحَبًا\n"
+        "+안녕하세요\n");
+    PointerStage stage = StagePointer(false, patch);
+    DiffState* state = stage.host->state.Get(stage.app);
+    const Str words[] = {StrL("שָׁלוֹם"), StrL("مَرْحَبًا"), StrL("안녕하세요")};
+    Arena* a = ArenaNew();
+    for (int i = 0; i < dimofi(words); i++) {
+        Bounds row{};
+        utassert(DiffRunBounds(stage.win, DiffSide::Modified, i, &row));
+        Point hit{row.CenterX(), row.CenterY()};
+        TestSimulateMouseDown(stage.win, hit, MouseButton::Left, {}, 2);
+        TestSimulateMouseUp(stage.win, hit, MouseButton::Left, {}, 2);
+        utassert(StrEq(state->SelectedText(a), words[i]));
+    }
+    ArenaDelete(a);
+    TestAppFree(stage.app);
+}
+
 // text_selection.rs shift_click_after_a_double_click_extends_by_words.
 static void DiffShiftClickKeepsTheSelectedWordOrLineUnit() {
     PointerStage stage = StagePointer(false, StrL("diff --git a/words b/words\n"
@@ -3532,6 +3558,7 @@ void TestDiff() {
     AClaimedTextClickKeepsTheLineHandlerQuiet();
     AShortMoveAcrossACaretBoundaryStillDispatchesTheClick();
     CodeSelectionCopiesCharactersAndWords();
+    DiffDoubleClickSelectsRtlAndKoreanWords();
     DiffShiftClickKeepsTheSelectedWordOrLineUnit();
     DiffDragPrefersTheClosestLineCenter();
     DiffDragAcrossFilesKeepsTheAnchorWithoutCopyingTheWrongFile();
