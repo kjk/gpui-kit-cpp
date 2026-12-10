@@ -16,13 +16,19 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `01a6c79b25e4678f796ae4185f14adca59ed5a76` (2026-12-09,
-highlighter: Count layer parses instead of timing the sync budget test (#4478)).
-The Rust test now counts tree-sitter injection parses. The dependency-free C++ scanner has no injection parser and verifies that rapid edits settle on the latest result.
+Processed through `14c0b0b06bdd8683bde2e230c56970321a7ba518` (2026-12-09,
+kit: Add `gpui_kit::driver` to drive real windows without moving the pointer or, on macOS, taking the foreground (#4468)).
+Debug applications support in-process driver commands over stdin and Unix sockets, with native screenshots, timed input and Linux and macOS recording.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
 ## Known gaps vs Rust
+
+- **Debug window driver.** Selectors use the port's native accessibility
+  projection and named element paths. Screenshots use the existing native
+  capture adapters. The encoder reads the GPUI frame offscreen on Linux
+  and macOS. Win32 uses stdin and can capture PNGs.
+
 
 - **Mobile LiveRegion announcements use a window listener.**
   `WindowOnAccessibilityAnnouncement` delivers nonempty changes with the

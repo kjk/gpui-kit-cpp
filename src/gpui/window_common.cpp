@@ -3,6 +3,7 @@
    here; nothing here calls back out except through Platform.h. */
 
 #include "gpui/platform.h"
+#include "gpui/driver.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -526,9 +527,9 @@ static void AccessibilityProject(Window* win, El* root, bool headless) {
         win->onAccessibilityAnnouncement = {};
         win->accessibilityAnnouncementInitial = false;
     }
-    if (headless || PlatAccessibilityWanted(win) ||
+    if (headless || win->driverObserved || PlatAccessibilityWanted(win) ||
         win->onAccessibilityAnnouncement.IsValid()) {
-        AccessibilityCollect(root, &win->accessibility);
+        AccessibilityCollect(root, &win->accessibility, win->driverObserved);
         if (!headless) PlatAccessibilityAddWindowRoot(win);
         AccessibilityRetainIds(win);
         uint64_t hash = AccessibilityTreeHash(win->accessibility);
@@ -1107,7 +1108,7 @@ void ClipboardSetText(Window* win, Str text) {
 }
 
 WindowAppearance AppWindowAppearance(App* app) {
-    (void)app;
+    if (app && app->driverAppearanceOverridden) return app->driverAppearance;
     return PlatWindowAppearance();
 }
 
@@ -1117,7 +1118,7 @@ void AppOnWindowAppearanceChanged(App* app, WindowAppearanceFn fn) {
     }
     bool first = !app->onWindowAppearance;
     app->onWindowAppearance = fn;
-    app->lastWindowAppearance = PlatWindowAppearance();
+    app->lastWindowAppearance = AppWindowAppearance(app);
     if (first && fn) {
         PlatWatchWindowAppearance();
     }
@@ -1127,7 +1128,7 @@ void AppWindowAppearanceChanged(App* app) {
     if (!app || !app->onWindowAppearance) {
         return;
     }
-    WindowAppearance now = PlatWindowAppearance();
+    WindowAppearance now = AppWindowAppearance(app);
     if (now == app->lastWindowAppearance) {
         return;
     }
@@ -1248,6 +1249,26 @@ void WindowDrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
 void WindowDrawFrameHeadless(Window* win, float dipW, float dipH) {
     DrawFrameOnce(win, nullptr, 0, 0, dipW, dipH, true);
 }
+
+#if GPUI_DRIVER_RECORDING
+bool DriverCaptureFrame(Window* win, int pxW, int pxH, uint8_t* bgra) {
+    if (!win || !win->running || win->inDrawFrame || !bgra) return false;
+    float scale = win->paint.dpi > 0 ? win->paint.dpi / 96.f : 1.f;
+    PaintCtx offscreen;
+    offscreen.pa = win->app->paint;
+    if (!PaintTargetBeginOffscreenScaled(&offscreen, pxW, pxH, scale)) {
+        return false;
+    }
+    PaintTarget* native = win->paint.rt;
+    win->paint.rt = offscreen.rt;
+    WindowRequestAnimationFrame(win);
+    WindowDrawFrameHeadless(win, win->paint.viewW, win->paint.viewH);
+    win->paint.rt = native;
+    bool captured = PaintTargetEndOffscreen(&offscreen, bgra);
+    if (win->plat) AppInvalidate(win);
+    return captured;
+}
+#endif
 
 // The hit rect an element id painted, from the last frame. The tree is
 // Whether the frame gave this id a focus handle. CollectFocus walks the tree
@@ -5738,6 +5759,8 @@ Window::~Window() {
 // across frames. Idempotent, so a window released when it closed is
 // released again by AppRelease harmlessly.
 static void WindowReleaseResources(Window* w) {
+    StrFree(w->driverTitle);
+    w->driverTitle = {};
     if (w->frameArena) {
         ArenaDelete(w->frameArena);
         w->frameArena = nullptr;
@@ -6074,6 +6097,7 @@ static void AppRelease(App* app, bool platform) {
     if (!app) {
         return;
     }
+    DriverStop(app);
     // Cancel queued image fetches and tell running ones to discard their
     // results while their App callback is still valid. Then stop the executor;
     // a request still inside the OS client owns only its job and static slot.
@@ -6368,9 +6392,11 @@ void WindowClampToDisplay(int* dipW, int* dipH, int screenW, int screenH) {
 
 Window* WindowOpenView(App* app, Str title, int dipW, int dipH, EntityId root,
                        WinOpts opts) {
+    DriverPrepareWindow(&dipW, &dipH, &opts);
     Window* win = WindowOpen(app, title, dipW, dipH, opts);
     if (win) {
         win->root = root;
+        DriverWindowReady(win, title, dipW, dipH);
         if (gInspectorAsked) {
             WindowToggleInspector(win);
         }

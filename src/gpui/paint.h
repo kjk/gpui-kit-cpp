@@ -149,6 +149,10 @@ bool PlatWindowCanBeTransparent();
 // PaintTargetEndOffscreen. What a menu icon is rasterized through — the OS
 // wants a bitmap of one, not an element that draws it.
 bool PaintTargetBeginOffscreen(PaintCtx* ctx, int pxW, int pxH);
+#if GPUI_OS_LINUX || GPUI_OS_MAC
+bool PaintTargetBeginOffscreenScaled(PaintCtx* ctx, int pxW, int pxH,
+                                     float scale);
+#endif
 // `outBgra` takes pxW * pxH * 4 bytes.
 bool PaintTargetEndOffscreen(PaintCtx* ctx, uint8_t* outBgra);
 // Close the batch. Returns false if the device was lost and the target was

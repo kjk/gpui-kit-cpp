@@ -3872,6 +3872,8 @@ struct HitRect {
 // by index in the same Vec; visual-only boxes are skipped without flattening
 // their semantic descendants out of the hierarchy. The action payload is a
 // frame copy of the element behavior so an OS adapter can invoke it later.
+struct PaintIdLink;
+
 struct AccessibilityNode {
     uint32_t id = 0;
     uint32_t elementPath = 0;
@@ -3880,6 +3882,9 @@ struct AccessibilityNode {
     int parent = -1;
     Bounds bounds = {};
     AccessibilityInfo info = {};
+    Str elementName = {};
+    // Recorded only for a window participating in the debug driver.
+    const PaintIdLink* driverPath = nullptr;
     uint8_t actions = AccessibilityActionNone;
     int clickId = 0;
     int focusId = 0;
@@ -7869,6 +7874,8 @@ struct App {
     // AppOnWindowAppearanceChanged, and the appearance it was last told of
     void (*onWindowAppearance)(App*, WindowAppearance) = nullptr;
     WindowAppearance lastWindowAppearance = WindowAppearance::Light;
+    bool driverAppearanceOverridden = false;
+    WindowAppearance driverAppearance = WindowAppearance::Light;
     // AppOnWindowClosed.
     void (*onWindowClosed)(void* data, Window* win) = nullptr;
     void* onWindowClosedData = nullptr;
@@ -7932,6 +7939,10 @@ struct ScrollFade;
 struct Window {
     App* app = nullptr;
     PlatWindow* plat = nullptr;
+    Str driverTitle = {};
+    int driverId = 0;
+    bool driverObserved = false;
+    bool driverInputDenied = false;
     PaintCtx paint = {};
     // paint.inputs has listed a field, so this window is in the list a freed
     // field searches.
@@ -9368,7 +9379,12 @@ void IdsCollect(El* root);
 // The same fold over children an element built after IdsCollect ran — at
 // prepaint, from its laid-out box — under the path it already has.
 void IdsCollectChildren(El* e);
-void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out);
+void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out,
+                          bool includePaths = false);
+
+// Keep a window available to driver queries and capture while refusing its
+// synthetic pointer, key and text input.
+void DriverDenyInput(Window* win);
 // Let adjacent controls retain their own focus border and share an outer
 // ring painted above all the children of the group.
 void PaintChildFocusRingsAbove(El* group);

@@ -11167,7 +11167,9 @@ static constexpr uint64_t kAccessibilityIdentitySeed = 0xcbf29ce484222325ull;
 
 static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
                                      int semanticParent, uint32_t* nextId,
-                                     uint64_t parentKey, int position) {
+                                     uint64_t parentKey, int position,
+                                     bool includePaths,
+                                     const PaintIdLink* path) {
     if (!e || !out || !nextId) {
         return;
     }
@@ -11175,6 +11177,12 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
     // are moved. Unnamed siblings inherit the anchor and use their order
     // among other unnamed siblings.
     bool named = len(e->id) && e->pathId;
+    if (includePaths && named) {
+        auto* entry = ArenaNew<PaintIdLink>(e->arena);
+        entry->parent = path;
+        entry->id = e->id;
+        path = entry;
+    }
     uint64_t key = named ? Fnv1a64(kAccessibilityIdentitySeed, &e->pathId,
                                    sizeof(e->pathId))
                          : Fnv1a64(parentKey, &position, sizeof(position));
@@ -11185,6 +11193,8 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
         node.parent = semanticParent;
         node.bounds = e->Bounds();
         node.info = e->accessibility;
+        node.elementName = includePaths ? e->id : Str{};
+        node.driverPath = path;
         node.elementPath = e->pathId;
         node.input = e->input;
         if (!node.input && node.info.role != AccessibilityRole::Document) {
@@ -11300,18 +11310,20 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
     int unnamed = 0;
     for (El* child = e->first; child; child = child->next) {
         int at = len(child->id) && child->pathId ? 0 : unnamed++;
-        AccessibilityCollectNode(child, out, childParent, nextId, key, at);
+        AccessibilityCollectNode(child, out, childParent, nextId, key, at,
+                                 includePaths, path);
     }
 }
 
-void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out) {
+void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out,
+                          bool includePaths) {
     if (!out) {
         return;
     }
     VecClear(*out);
     uint32_t nextId = 1;
     AccessibilityCollectNode(root, out, -1, &nextId, kAccessibilityIdentitySeed,
-                             0);
+                             0, includePaths, nullptr);
 }
 
 void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {

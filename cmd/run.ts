@@ -532,9 +532,10 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "01a6c79b25e4678f796ae4185f14adca59ed5a76",
+  sha: "14c0b0b06bdd8683bde2e230c56970321a7ba518",
   date: "2026-12-09",
-  subject: "highlighter: Count layer parses instead of timing the sync budget test (#4478)",
+  subject:
+    "kit: Add `gpui_kit::driver` to drive real windows without moving the pointer or, on macOS, taking the foreground (#4468)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

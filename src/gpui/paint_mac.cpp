@@ -157,6 +157,11 @@ static int gOffscreenW = 0;
 static int gOffscreenH = 0;
 
 bool PaintTargetBeginOffscreen(PaintCtx* ctx, int pxW, int pxH) {
+    return PaintTargetBeginOffscreenScaled(ctx, pxW, pxH, 1.f);
+}
+
+bool PaintTargetBeginOffscreenScaled(PaintCtx* ctx, int pxW, int pxH,
+                                     float scale) {
     gOffscreenWasRecording = scene::SuspendBegin();
     CGContextRef cg =
         ctx && ctx->pa ? PaintMacFlippedBitmap(pxW, pxH) : nullptr;
@@ -172,6 +177,7 @@ bool PaintTargetBeginOffscreen(PaintCtx* ctx, int pxW, int pxH) {
         return false;
     }
     gNoSceneBegin = false;
+    CGContextScaleCTM(cg, scale, scale);
     gOffscreenCg = cg;
     gOffscreenW = pxW;
     gOffscreenH = pxH;

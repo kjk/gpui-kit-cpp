@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "01a6c79b25e4678f796ae4185f14adca59ed5a76";
+const pinnedGpuiComponent = "14c0b0b06bdd8683bde2e230c56970321a7ba518";
 
 const baseModules = `
 accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -918,7 +918,7 @@ for (const marker of [
   }
 }
 if (
-  !windowCommon.includes("AccessibilityCollect(root, &win->accessibility)") ||
+  !/AccessibilityCollect\(root, &win->accessibility(?:,|\))/.test(windowCommon) ||
   !windowCommon.includes("WindowAccessibilityPerform(")
 ) {
   errors.push("accessibility runtime: frame projection or action dispatch is not wired");

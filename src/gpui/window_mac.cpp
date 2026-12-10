@@ -8,6 +8,7 @@
    drawing comes out crisp for free. */
 
 #include "gpui/platform.h"
+#include "gpui/driver.h"
 #include "base/input.h"
 #include "gpui/paint.h"
 #include "gpui/paint_backend.h"
@@ -4261,6 +4262,24 @@ static void UpdateImePosition(Window* win) {
     [context invalidateCharacterCoordinates];
 }
 
+#if GPUI_DRIVER_RUNTIME
+bool DriverSetBackground(bool background) {
+    static bool changed = false;
+    static NSApplicationActivationPolicy original =
+        NSApplicationActivationPolicyRegular;
+    if (!NSApp) return false;
+    if (background && !changed) {
+        original = [NSApp activationPolicy];
+        changed =
+            [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    } else if (!background && changed) {
+        [NSApp setActivationPolicy:original];
+        changed = false;
+    }
+    return background ? changed : true;
+}
+#endif
+
 bool PlatInit(App* app) {
     gPlatApp = app;
     PlatInstallImePositionUpdate(UpdateImePosition);
@@ -4275,6 +4294,8 @@ bool PlatInit(App* app) {
         // Regular, not accessory: the examples run straight from a terminal
         // with no bundle, and this is what gives them a Dock tile and focus.
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        bool driverBackground = DriverBackgroundRequested();
+        if (driverBackground) DriverSetBackground(true);
         // NSApp.delegate is weak: this is what keeps the object alive.
         if (!gAppDelegate) {
             gAppDelegate = [[GpuiAppDelegate alloc] init];
@@ -4289,7 +4310,7 @@ bool PlatInit(App* app) {
         // ⌘Q and the application menu's Quit row both call terminate:, which
         // the delegate turns into AppQuitAll.
         InstallDefaultAppMenu();
-        if (AppActivates()) {
+        if (AppActivates() && !driverBackground) {
             [NSApp activateIgnoringOtherApps:YES];
         }
     }

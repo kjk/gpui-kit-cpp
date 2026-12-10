@@ -152,6 +152,11 @@ bool PaintTargetBegin(PaintCtx* ctx, void* native, int, int) {
 static cairo_surface_t* gOffscreenSurface = nullptr;
 
 bool PaintTargetBeginOffscreen(PaintCtx* ctx, int pxW, int pxH) {
+    return PaintTargetBeginOffscreenScaled(ctx, pxW, pxH, 1.f);
+}
+
+bool PaintTargetBeginOffscreenScaled(PaintCtx* ctx, int pxW, int pxH,
+                                     float scale) {
     gOffscreenWasRecording = scene::SuspendBegin();
     if (!ctx || !ctx->pa || pxW <= 0 || pxH <= 0) {
         scene::SuspendEnd(gOffscreenWasRecording);
@@ -174,6 +179,7 @@ bool PaintTargetBeginOffscreen(PaintCtx* ctx, int pxW, int pxH) {
         return false;
     }
     gNoSceneBegin = false;
+    cairo_scale(ctx->rt->cr, scale, scale);
     gOffscreenSurface = surf;
     return true;
 }
