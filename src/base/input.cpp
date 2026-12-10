@@ -18,6 +18,7 @@
 #include "gpui/bidi.h"
 #include "gpui/paint.h"
 #include "gpui/svg.h"
+#include "sys/executor.h"
 
 #include <math.h>
 
@@ -1342,7 +1343,7 @@ struct InputCellLine {
     uint64_t revision = 0;
     uint64_t frame = 0;
     float advance = 0;
-    Span checked = {-1, -1};
+    Selection checked = {-1, -1};
     bool usable = false;
 
     ~InputCellLine() { StrFree(text); }
@@ -1564,7 +1565,7 @@ static InputCellLine* InputCellIndex(InputLongLineCache* cache, PaintCtx* ctx,
     return line;
 }
 
-static Span InputCellBand(float scroll, float width, float advance) {
+static Selection InputCellBand(float scroll, float width, float advance) {
     constexpr int margin = 128;
     constexpr int quantum = 256;
     constexpr int limit = INT_MAX - 2 * quantum;
@@ -4685,7 +4686,7 @@ struct EditorUnderlay {
     Ctx cx = {};
     InputEditorStyle projected = {};
     float layoutViewH = 0;
-    Span cellBand = {};
+    Selection cellBand = {};
     float cellAdvance = 0;
     float textReservation = 0;
     bool lineNumbers = false;
@@ -4786,12 +4787,12 @@ static void LayoutEditorColumn(PaintCtx* ctx, El* e, void* user) {
     if (!s || e->w <= 0 || LayoutInScratchPass()) {
         return;
     }
-    Span finalBand =
+    Selection finalBand =
         u->cellAdvance > 0
             ? InputCellBand(s->scrollX,
                             std::max(0.f, s->viewW - u->textReservation),
                             u->cellAdvance)
-            : Span{};
+            : Selection{};
     bool sameBand = finalBand.start == u->cellBand.start &&
                     finalBand.end == u->cellBand.end;
     if (!s->softWrap && sameBand &&
@@ -6055,9 +6056,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     float cellScroll = state->hasDeferredScroll && !state->wrap.buildingRows
                            ? state->deferredScrollX
                            : state->scrollX;
-    Span cellBand =
+    Selection cellBand =
         cellCache ? InputCellBand(cellScroll, cellViewportW, cellCache->advance)
-                  : Span{};
+                  : Selection{};
     InputPaintedRows* painted = ArenaNew<InputPaintedRows>(a);
     state->paintedRows = painted;
     state->paintedRowsFrame = cx->win ? cx->win->frameSeq : 0;
