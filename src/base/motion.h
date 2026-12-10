@@ -1050,10 +1050,13 @@ struct Keyframes {
             return frames[len - 1].value;
         }
         const Keyframe<T>& from = frames[upper - 1];
-        const Keyframe<T>& to = frames[upper];
-        if (from.offset == to.offset) {
-            return to.value;
+        // Later frames override earlier frames at the same offset.
+        int32_t next = upper;
+        while (next + 1 < len && frames[next + 1].offset == frames[upper]
+                                                                .offset) {
+            next++;
         }
+        const Keyframe<T>& to = frames[next];
         float segment = (progress - from.offset) / (to.offset - from.offset);
         return motion::Interpolate<T>::Between(from.value, to.value,
                                                from.easing.Sample(segment));

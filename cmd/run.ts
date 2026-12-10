@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c64ed67336aa9107da940e0796b637ec9b851908",
+  sha: "80ff55bc6dedd303e9857619e1d2c48a0ef01c82",
   date: "2026-12-10",
-  subject: "input: Sum soft-wrapped lines with arrows, key symbols and box drawing from character widths (#4573)",
+  subject: "motion: Keep the last keyframe at a duplicated offset (#4574)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

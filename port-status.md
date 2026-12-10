@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c64ed67336aa9107da940e0796b637ec9b851908` (2026-12-10,
-input: Sum soft-wrapped lines with arrows, key symbols and box drawing from character widths (#4573)).
-Use verified glyph widths for arrows, key symbols and box drawing in soft-wrapped lines.
+Processed through `80ff55bc6dedd303e9857619e1d2c48a0ef01c82` (2026-12-10,
+motion: Keep the last keyframe at a duplicated offset (#4574)).
+Keep the last frame at repeated keyframe offsets.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

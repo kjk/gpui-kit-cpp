@@ -999,6 +999,20 @@ static void ZeroIterationsHoldTheStartOfTheFirstIteration() {
     }
 }
 
+// a_duplicate_keyframe_offset_keeps_its_last_frame.
+static void DuplicateOffsetsKeepTheirLastKeyframe() {
+    const Keyframe<float> frames[] = {
+        Keyframe<float>::New(0.f, 0.f),
+        Keyframe<float>::New(0.5f, 10.f),
+        Keyframe<float>::New(0.5f, 20.f),
+        Keyframe<float>::New(1.f, 30.f),
+    };
+    auto track = Keyframes<float>::TryNew(frames, dimofi(frames)).Unwrap();
+    utassertnear(track.Sample(0.25f), 10.f);
+    utassertnear(track.Sample(0.5f), 20.f);
+    utassertnear(track.Sample(0.75f), 25.f);
+}
+
 // keyframes_validate_offsets_and_sample_each_segments_easing.
 static void KeyframesValidateOffsetsAndSampleTheirSegments() {
     const Keyframe<float> noStart[] = {Keyframe<float>::New(0.2f, 0.f),
@@ -1729,6 +1743,7 @@ void TestMotion() {
     AlternateDirectionReversesTheOddIterations();
     ZeroIterationsHoldTheStartOfTheFirstIteration();
     KeyframesValidateOffsetsAndSampleTheirSegments();
+    DuplicateOffsetsKeepTheirLastKeyframe();
     DiscreteValuesSwitchOnlyAtTheirSwitchPoint();
     StaggerOriginsProduceStableDelays();
     GeometryInterpolatesChannelByChannel();
