@@ -1318,17 +1318,23 @@ static float WrapAsciiWidth(void* user, Str text) {
 
 // The scalar ranges in char_widths.rs exclude contextual shaping and control
 // characters. Emoji, combining text, and scripts with ligatures use shaping.
-static bool WrapPrefixChar(uint32_t c) {
+bool InputWrapAdditiveCharacter(uint32_t c) {
     return (c >= 0x20 && c <= 0x7e) || c == '\t' || (c >= 0xa1 && c <= 0xac) ||
            (c >= 0xae && c <= 0x17f) || (c >= 0x391 && c <= 0x3a1) ||
            (c >= 0x3a3 && c <= 0x3c9) || c == 0x401 ||
            (c >= 0x410 && c <= 0x44f) || c == 0x451 ||
            (c >= 0x2010 && c <= 0x2027) || (c >= 0x2030 && c <= 0x203a) ||
-           (c >= 0x3000 && c <= 0x3029) || (c >= 0x3030 && c <= 0x303f) ||
-           (c >= 0x3041 && c <= 0x3096) || (c >= 0x30a1 && c <= 0x30fa) ||
-           c == 0x30fc || (c >= 0x3400 && c <= 0x4dbf) ||
-           (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7a3) ||
-           (c >= 0xff01 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6);
+           // Arrows, key symbols and geometric/box-drawing characters,
+           // excluding the default emoji presentation characters.
+           (c >= 0x2190 && c <= 0x22ff) || (c >= 0x2300 && c <= 0x2319) ||
+           (c >= 0x231c && c <= 0x23e8) || (c >= 0x23f4 && c <= 0x23f7) ||
+           (c >= 0x23fb && c <= 0x23ff) || (c >= 0x2500 && c <= 0x25fc) ||
+           c == 0x25ff || (c >= 0x3000 && c <= 0x3029) ||
+           (c >= 0x3030 && c <= 0x303f) || (c >= 0x3041 && c <= 0x3096) ||
+           (c >= 0x30a1 && c <= 0x30fa) || c == 0x30fc ||
+           (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) ||
+           (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xff01 && c <= 0xff60) ||
+           (c >= 0xffe0 && c <= 0xffe6);
 }
 
 static bool WrapWidthsAgree(double a, double b) {
@@ -1666,7 +1672,7 @@ static bool PrepareWrapWidthBatches(WrapMeasure* wm, Str text) {
     for (int at = 0; at < len(text);) {
         uint32_t c;
         int size = Utf8At(text, at, &c);
-        if (size <= 0 || !WrapPrefixChar(c)) return false;
+        if (size <= 0 || !InputWrapAdditiveCharacter(c)) return false;
         at += size;
         if (c < 128) continue;
         const auto* found = WrapOtherWidthFind(wm->map, c);
@@ -1757,7 +1763,7 @@ static bool BuildWrapPrefix(WrapPrefixLine* line) {
     for (int at = 0; at < len(line->line);) {
         uint32_t c;
         int size = Utf8At(line->line, at, &c);
-        if (size <= 0 || !WrapPrefixChar(c)) return false;
+        if (size <= 0 || !InputWrapAdditiveCharacter(c)) return false;
         if (c == '\t') {
             if (line->stop <= 0) return false;
             VecAppend(wm->tabs, at);

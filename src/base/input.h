@@ -33,6 +33,7 @@ InputIndentGuideRow* InputIndentGuideRows(Arena* a, const InputState* state,
 
 // Validation for shaped monospace measurements used by the wrap map.
 bool InputWrapMonospaceWidthsAgree(float table, float shaped);
+bool InputWrapAdditiveCharacter(uint32_t c);
 
 struct InputInlay {
     int offset = 0;

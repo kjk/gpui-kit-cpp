@@ -725,6 +725,7 @@ static void FastWrapMatchesShapingAcrossTabAndUnicodeLines() {
                    StrL("\tfirst word\tsecond word three"),
                    StrL("\t\xe4\xb8\xad\xe6\x96\x87\tword after"),
                    StrL("\xc3\xa9\xc3\xaf\tlatin with accents"),
+                   StrL("Press ⌘⇧P → pick ▶ Run; − and ● work too"),
                    StrL("a\xcc\x81 and \xf0\x9f\x98\x80 after a space")};
     for (Str text : lines) {
         InputState state;
@@ -828,7 +829,21 @@ static void MonospaceWrapWidthsAcceptFloatRounding() {
     utassert(!InputWrapMonospaceWidthsAgree(0.f, 0.0001f));
 }
 
+// char_widths/tests.rs fast_characters_cover_each_row_of_the_table and
+// characters_that_combine_or_join_are_not_fast.
+static void WrapWidthSumsTextSymbolsWithoutDefaultEmoji() {
+    for (uint32_t c :
+         {0x2190u, 0x2192u, 0x21e7u, 0x2212u, 0x22ffu, 0x2300u, 0x2303u,
+          0x2318u, 0x2325u, 0x23ceu, 0x23f4u, 0x23fbu, 0x23ffu, 0x2500u,
+          0x25b6u, 0x25beu, 0x25cfu, 0x25fcu, 0x25ffu})
+        utassert(InputWrapAdditiveCharacter(c));
+    for (uint32_t c : {0xfe0fu, 0x231au, 0x231bu, 0x23e9u, 0x23f3u, 0x23f8u,
+                       0x23fau, 0x25fdu, 0x25feu, 0x2715u, 0x2601u})
+        utassert(!InputWrapAdditiveCharacter(c));
+}
+
 void TestTextWrapper() {
+    WrapWidthSumsTextSymbolsWithoutDefaultEmoji();
     MonospaceWrapWidthsAcceptFloatRounding();
     TestSuite("text_wrapper");
     TextReplacedBeforeTheFirstLayoutDropsOldWrappedRows();
