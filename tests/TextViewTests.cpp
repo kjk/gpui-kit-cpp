@@ -4,6 +4,9 @@
 
 #include "Test.h"
 
+// state.rs MAX_SYNC_FULL_REPLACE_BYTES.
+static const int kMaxSyncFullReplaceBytes = 4 * 1024;
+
 // run_until_parked for a fixture with no test platform: every parse in
 // flight lands, and whatever it posted back runs.
 static void RhPark() {
@@ -7433,9 +7436,6 @@ static bool TswNothingFades(const TswView& v, double at = -1) {
     return count == 0;
 }
 
-// state.rs MAX_SYNC_FULL_REPLACE_BYTES.
-static const int kMaxSyncFullReplaceBytes = 4 * 1024;
-
 // state.rs stream_commits_a_parse_that_a_newer_chunk_overtook
 static void StreamCommitsAParseThatANewerChunkOvertook() {
     App* app = TestAppNew();
@@ -7799,6 +7799,7 @@ static void LargeMarkdownAndHtmlFullReplacementsWaitForBackgroundExecutor() {
     Entity<gpui::TextViewState> htState = gpui::TextViewState::Html(app, ht);
     gpui::TextViewState* m = mdState.Get(app);
     gpui::TextViewState* h = htState.Get(app);
+    utassert(m->IsParsing() && h->IsParsing());
     utassert(StrEq(m->text, md) && len(m->Source()) == 0);
     utassert(m->ParsedBlockCount() == 0);
     utassert(StrEq(h->text, ht) && len(h->Source()) == 0);
@@ -7806,6 +7807,7 @@ static void LargeMarkdownAndHtmlFullReplacementsWaitForBackgroundExecutor() {
 
     TestRunUntilParked(app);
 
+    utassert(!m->IsParsing() && !h->IsParsing());
     utassert(StrEq(m->Source(), md) && m->ParsedBlockCount() > 0);
     utassert(StrEq(h->Source(), ht) && h->ParsedBlockCount() > 0);
     StrFree(md);
@@ -14777,9 +14779,31 @@ static void HoveringALinkTakesTheLinkHoverColor(ThemeMode mode) {
 #endif
 }
 
+// state.rs is_parsing_covers_only_pending_large_replacements.
+static void IsParsingCoversOnlyPendingLargeReplacements() {
+    App* app = TestAppNew();
+    auto entity = TextViewState::Markdown(app, StrL("# small"));
+    TextViewState* state = entity.Get(app);
+    utassert(!state->IsParsing());
+    state->PushStr(StrL("\n\nmore"), app, nullptr);
+    utassert(!state->IsParsing());
+    StrBuilder large;
+    for (int i = 0; i < kMaxSyncFullReplaceBytes / 5 + 1; ++i)
+        large.Append(StrL("# x\n\n"));
+    Str source = large.TakeStr();
+    state->SetText(source, app, nullptr);
+    utassert(state->IsParsing());
+    TestRunUntilParked(app);
+    utassert(!state->IsParsing());
+    StrFree(source);
+    TestAppFree(app);
+}
+
 void TestTextView() {
     TestSuite("TextView settled selection");
     TextViewReportsSettledSelections();
+    TestSuite("TextView is parsing");
+    IsParsingCoversOnlyPendingLargeReplacements();
     TestSuite("TextView link hover");
     AHoveredLinkKeepsTheLinkColorUntilGivenItsOwn();
     OnlyTheHoveredLinkTakesTheHoverColor();

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a15e6bc1c5f8d5563477aa0a9a1d4f36f7124806` (2026-12-09,
-input: Add an indent_tab_size getter (#4473)).
-Expose the tab width and hard-tab setting used by editor indentation.
+Processed through `202d06f41fea2c34f3035460be9c3089bad4a49c` (2026-12-09,
+text: Add TextViewState::is_parsing (#4474)).
+Expose whether a rich text view is parsing an asynchronous text replacement.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -1221,6 +1221,9 @@ struct TextViewState {
     bool CopyDocumentReady() const {
         return committedRevision >= fullUpdateRevision;
     }
+    // The view still lays out the previous document while a large full
+    // replacement parses. A pending append leaves this false.
+    bool IsParsing() const { return !CopyDocumentReady(); }
     // state.rs selected_source_range: the byte range of the Markdown source
     // behind the rendered selection, so identical text maps to the
     // occurrence actually selected. One contiguous range, taking in any
