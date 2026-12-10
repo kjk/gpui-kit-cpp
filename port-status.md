@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f0c483fddf36c589a38e62033e776f54283ba9b7` (2026-12-10,
-command: Mirror the item row in right-to-left layouts (#4515)).
-Mirror command item rows in right-to-left layouts.
+Processed through `d43226f5a7be968e640e9362e0c6c775a142fed7` (2026-12-10,
+highlighter: Keep the next line visible when a fold's node ends at column 0 (#4519)).
+Use the next Markdown heading as the exclusive end of the earlier section fold.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

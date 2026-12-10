@@ -1475,6 +1475,17 @@ static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
     int at = 0;
     bool sql = StrEq(SyntaxLangName(lang), StrL("sql"));
     bool python = StrEq(SyntaxLangName(lang), StrL("python"));
+    bool markdown = StrEq(SyntaxLangName(lang), StrL("markdown"));
+    int headingStarts[6] = {-1, -1, -1, -1, -1, -1};
+    auto closeHeadings = [&](int depth, int end) {
+        for (int i = depth; i < dimofi(headingStarts); i++) {
+            int start = headingStarts[i];
+            if (start >= 0 && end - start >= 2) {
+                VecAppend(*folds, FoldRange{start, end});
+            }
+            headingStarts[i] = -1;
+        }
+    };
     PythonFoldScanner pythonScanner;
     pythonScanner.text = text;
     pythonScanner.folds = folds;
@@ -1496,6 +1507,15 @@ static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
             if (text.s[at] == '\n') {
                 line++;
                 lineStart = at + 1;
+            }
+        }
+        if (markdown && lx.tok == SyntaxTok::Title) {
+            int heading = SyntaxMarkdownHeadingLevel(lx.text) - 1;
+            if (heading >= 0) {
+                // This heading begins at the exclusive end of any section
+                // at its level or deeper, so folding leaves it visible.
+                closeHeadings(heading, line);
+                headingStarts[heading] = line;
             }
         }
         bool literal =
@@ -1597,20 +1617,23 @@ static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
     if (python) {
         pythonScanner.FinishLine();
         while (len(pythonScanner.stack)) pythonScanner.PopSuite();
-        // Rust traverses parents first. A suite with the same start row as
-        // a bracket or nested statement takes precedence.
-        if (len(*folds) > 1) {
-            qsort(folds->els, (size_t)len(*folds), sizeof(FoldRange),
-                  [](const void* a, const void* b) {
-                      auto& x = *static_cast<const FoldRange*>(a);
-                      auto& y = *static_cast<const FoldRange*>(b);
-                      if (x.startLine != y.startLine)
-                          return x.startLine < y.startLine ? -1 : 1;
-                      return x.endLine == y.endLine  ? 0
-                             : x.endLine > y.endLine ? -1
-                                                     : 1;
-                  });
-        }
+    }
+    if (markdown) {
+        closeHeadings(0, line + (text.s[len(text) - 1] != '\n'));
+    }
+    // Rust traverses parents first, so an enclosing section or suite
+    // precedes a bracket or statement starting on the same row.
+    if ((python || markdown) && len(*folds) > 1) {
+        qsort(folds->els, (size_t)len(*folds), sizeof(FoldRange),
+              [](const void* a, const void* b) {
+                  auto& x = *static_cast<const FoldRange*>(a);
+                  auto& y = *static_cast<const FoldRange*>(b);
+                  if (x.startLine != y.startLine)
+                      return x.startLine < y.startLine ? -1 : 1;
+                  return x.endLine == y.endLine  ? 0
+                         : x.endLine > y.endLine ? -1
+                                                 : 1;
+              });
     }
     return !deadline || ClockMonotonicSecondsSinceStart() < deadline;
 }

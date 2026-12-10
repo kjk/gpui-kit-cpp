@@ -659,6 +659,16 @@ static void FoldCandidatesCoverTheirLastLineWhenItCanBeHidden() {
         int count;
     };
     const Case cases[] = {
+        // section_fold_keeps_the_next_heading_visible.
+        {"markdown",
+         "## Test\n\n### Level 3\n\n## Next Week\n\n### Thursday\n",
+         {{0, 4}, {2, 4}, {4, 7}},
+         3},
+        {"markdown",
+         "  ## First\n```text\n## fenced\n```\n##not-a-heading\n"
+         "## Next\nbody",
+         {{0, 5}, {5, 7}},
+         2},
         {"sql", "SELECT id\nFROM users\nWHERE id = 1;\n", {{0, 3}, {1, 3}}, 2},
         {"sql", "SELECT 1\nFROM t\nWHERE a = 1", {{0, 3}, {1, 3}}, 2},
         {"sql", "SELECT 1\nFROM t\nWHERE a = 1; SELECT 3\n", {{0, 2}}, 1},

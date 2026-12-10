@@ -57,6 +57,7 @@ SyntaxLang SyntaxLangFor(Str info);
 
 // The name the table knows the language by ("cpp"), for tests and debugging.
 Str SyntaxLangName(SyntaxLang lang);
+int SyntaxMarkdownHeadingLevel(Str line);
 
 // A scan in progress. The tokens partition the source: every byte belongs to
 // exactly one, whitespace and punctuation included, so a caller can paint
