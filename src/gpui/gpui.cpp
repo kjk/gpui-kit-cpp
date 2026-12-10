@@ -5984,21 +5984,20 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
             e->scrollX = offX;
             Window* win = ctx ? ctx->window : nullptr;
             if (win && !LayoutInScratchPass() && e->onScroll.IsValid()) {
-                Window::ScrollClampNote* note = nullptr;
-                for (int i = 0; i < len(win->scrollClampNotes); i++) {
-                    if (win->scrollClampNotes[i].id == e->scrollId) {
-                        note = &win->scrollClampNotes[i];
-                        break;
-                    }
+                // Element pointers are valid through delivery in this frame.
+                // Distinct boxes can share a scroll ID, including zero.
+                auto& notes = win->scrollClampNotes;
+                Window::ScrollClampNote note{
+                    e, e->onScroll, {e->scrollId, offY, offX}};
+                int i = 0;
+                while (i < len(notes) && notes[i].element != e) {
+                    i++;
                 }
-                if (!note) {
-                    VecAppend(win->scrollClampNotes, Window::ScrollClampNote{});
-                    note = &win->scrollClampNotes
-                                [len(win->scrollClampNotes) - 1];
-                    note->id = e->scrollId;
+                if (i == len(notes)) {
+                    VecAppend(notes, note);
+                } else {
+                    notes[i] = note;
                 }
-                note->listener = e->onScroll;
-                note->ev = {e->scrollId, offY, offX};
             }
         }
     }

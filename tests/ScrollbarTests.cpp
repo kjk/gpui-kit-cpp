@@ -1222,11 +1222,58 @@ static void AnOffsetTheBoxGrewPastIsDropped() {
     LayoutCacheFree(lc);
 }
 
+struct AnonymousScrollBoxes {
+    float offsets[2] = {250.f, 300.f};
+    int notifications[2] = {};
+
+    static void OnScroll(AnonymousScrollBoxes* self, Ctx* cx,
+                         const ScrollEvent* ev, int64_t box) {
+        self->offsets[box] = ev->offsetY;
+        self->notifications[box]++;
+        Notify(cx);
+    }
+
+    static El* Render(AnonymousScrollBoxes* self, Ctx* cx) {
+        El* root = Div(cx->a)->FlexRow()->SizeFull();
+        for (int i = 0; i < 2; i++) {
+            El* box = Div(cx->a)
+                          ->FlexCol()
+                          ->W(120)
+                          ->H(kFill)
+                          ->ScrollY(self->offsets[i])
+                          ->OnScroll(Listen(cx, &OnScroll, i));
+            box->Child(Div(cx->a)->W(kFill)->H(600)->Shrink0());
+            root->Child(box);
+        }
+        return root;
+    }
+};
+
+static void BothAnonymousScrollBoxesReportTheirClamp() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<AnonymousScrollBoxes>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 200, 1);
+    auto* view = entity.Get(app);
+    utassert(view);
+    if (view) {
+        utassertnear(view->offsets[0], 250.f);
+        utassertnear(view->offsets[1], 300.f);
+        utassert(view->notifications[0] == 0 && view->notifications[1] == 0);
+
+        TestSimulateResize(win, 300, 800);
+        utassertnear(view->offsets[0], 0.f);
+        utassertnear(view->offsets[1], 0.f);
+        utassert(view->notifications[0] == 1 && view->notifications[1] == 1);
+    }
+    TestAppFree(app);
+}
+
 void TestScrollbar() {
     OnlyThePrimaryButtonDragsOrJumps();
     TestSuite("scrollbar");
     AScrollableFlexItemShrinksBelowItsContent();
     AnOffsetTheBoxGrewPastIsDropped();
+    BothAnonymousScrollBoxesReportTheirClamp();
     max_height_scrollable_scrolls_to_its_last_row();
     max_width_scrollable_scrolls_what_overflows_it();
     overflow_scrollbar_scrolls_both_axes();

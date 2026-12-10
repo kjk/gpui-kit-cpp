@@ -8296,7 +8296,7 @@ struct Window {
     // after the frame paints, so its state does not keep a value the box no
     // longer scrolls to.
     struct ScrollClampNote {
-        int id = 0;
+        const El* element = nullptr;
         Listener listener = {};
         ScrollEvent ev = {};
     };
