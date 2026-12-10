@@ -494,6 +494,51 @@ static void FolderTabPaintsItsShapeAndTheNextSeparator() {
     AppGlobalClear(&app);
 }
 
+static void TabSpacingFollowsTheWindowRemSize() {
+    App app;
+    ThemeSet(&app, ThemeMode::Light);
+    Window* win = new Window();
+    win->app = &app;
+    WindowSetRemSize(win, 24.f);
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+
+    El* underline = TabBar::New(&cx, StrL("rem-underline"))
+                        ->Underline()
+                        ->Tab(StrL("Settings"))
+                        ->IntoEl();
+    const El* strip = FindNamedTab(underline, "tabs-inner");
+    const El* first = FindNamedTab(underline, "0");
+    utassertnear(underline->style.height, 54.f);
+    utassertnear(strip->style.gapX, 24.f);
+    utassertnear(first->style.pad.top, 4.5f);
+    utassertnear(first->style.pad.bottom, 6.f);
+    utassertnear(first->first->style.height, 39.f);
+
+    El* folder = TabBar::New(&cx, StrL("rem-folder"))
+                     ->Folder()
+                     ->Selected(0)
+                     ->Tab(StrL("Account"))
+                     ->Tab(StrL("Profile"))
+                     ->Tab(StrL("Mail"))
+                     ->IntoEl();
+    const El* folderStrip = FindNamedTab(folder, "tabs-inner");
+    El* next = FindNamedTab(folder, "1");
+    const El* separator = FindWidth(next, 1.f);
+    utassertnear(folder->style.height, 54.f);
+    utassertnear(folderStrip->style.gapX, 6.f);
+    utassertnear(next->style.pad.left, 18.f);
+    utassert(separator && separator->style.height == 24.f &&
+             separator->style.absRight == -3.f);
+
+    WindowMotionFree(win);
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+}
+
 static El* FindTabId(El* e, const char* id) {
     if (!e) {
         return nullptr;
@@ -1182,6 +1227,7 @@ void TestTab() {
     FlexTabsGrowForEveryVariant();
     IconOnlyTabsKeepTheirWidth();
     FolderTabPaintsItsShapeAndTheNextSeparator();
+    TabSpacingFollowsTheWindowRemSize();
     ClickingAClippedTabRevealsItAndPartOfTheNext();
     ClickingTheLastTabRevealsTheEndOfTheBar();
     RevealAnimatesAndYieldsToManualScrolling();

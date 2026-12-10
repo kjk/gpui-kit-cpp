@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `62ffee8bb8d45c7f47e2283d8f6477a30bf58497` (2026-12-09,
-driver: Refuse a live socket and pass recording paths to ffmpeg as files (#4493)).
-Protect a live Unix socket and distinguish ffmpeg file names from output protocols.
+Processed through `f5811c1fcc717a849f7cce733ed0528047754ceb` (2026-12-09,
+tab: Size tabs and their spacing in rems (#4490)).
+Scale tab size and spacing with the root font size.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

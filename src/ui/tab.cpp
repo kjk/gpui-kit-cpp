@@ -168,8 +168,8 @@ float TabRadius(TabVariant v, UiSize size, float radius, float radiusLg) {
     return TabBarRadius(v, size, radius, radiusLg);
 }
 
-FolderTabMetrics FolderTabMetricsFor(UiSize size, float radius,
-                                     float radiusLg) {
+static FolderTabMetrics FolderTabMetricsFor(UiSize size, float radius,
+                                            float radiusLg, float remScale) {
     FolderTabMetrics m;
     float themeR = radiusLg;
     switch (size) {
@@ -200,9 +200,17 @@ FolderTabMetrics FolderTabMetricsFor(UiSize size, float radius,
     }
     // Past a third of the height a curve reaches under its neighbor's
     // hover fill.
-    float cap = TabHeight(TabVariant::Folder, size) / 3.f;
+    float cap = TabHeight(TabVariant::Folder, size) * remScale / 3.f;
     m.radius = themeR < cap ? themeR : cap;
+    m.topPadding *= remScale;
+    m.paddingX *= remScale;
+    m.separatorHeight *= remScale;
     return m;
+}
+
+FolderTabMetrics FolderTabMetricsFor(UiSize size, float radius,
+                                     float radiusLg) {
+    return FolderTabMetricsFor(size, radius, radiusLg, 1.f);
 }
 
 float TabOverhang(TabVariant v, UiSize size, float radius, float radiusLg) {
@@ -617,9 +625,6 @@ static TabStyle TabDisabled(TabVariant v, bool selected, const Theme& th) {
     return s;
 }
 
-// Room between two folder tabs. The separator sits in the middle of it.
-static constexpr float kFolderTabGap = 4.f;
-
 // Control-point distance that makes a cubic Bezier a quarter circle.
 static constexpr float kQuarterCircle = 0.5522848f;
 
@@ -934,11 +939,13 @@ static El* AttachTabContextMenu(TabBar* bar, El* tab, int index) {
 
 El* TabBar::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
-    float h = TabHeight(variant, size);
-    float innerH = TabInnerHeight(variant, size);
-    float padX = TabPadX(variant, size);
-    float gap = TabBarGap(variant, size);
-    float barPadX = TabBarPadX(variant, size);
+    // The metric helpers return the equivalent lengths at a 16 px rem.
+    float remScale = Rems(cx, 1.f) / 16.f;
+    float h = TabHeight(variant, size) * remScale;
+    float innerH = TabInnerHeight(variant, size) * remScale;
+    float padX = TabPadX(variant, size) * remScale;
+    float gap = TabBarGap(variant, size) * remScale;
+    float barPadX = TabBarPadX(variant, size) * remScale;
     float barRadius = TabBarRadius(variant, size, th.radius, th.radius * 1.5f);
     float radius = TabRadius(variant, size, th.radius, th.radius * 1.5f);
     float innerRadius =
@@ -948,7 +955,7 @@ El* TabBar::IntoEl() {
     bool rtl = LayoutIsRtl(cx->app);
     bool hasEnd = suffix || menu;
     FolderTabMetrics folderM =
-        folder ? FolderTabMetricsFor(size, th.radius, th.radiusLg)
+        folder ? FolderTabMetricsFor(size, th.radius, th.radiusLg, remScale)
                : FolderTabMetrics{};
 
     El* bar = gpui::Tabs::New(cx, id)
@@ -1226,9 +1233,10 @@ El* TabBar::IntoEl() {
         // inner_margins: the underline's inner box stands off the border
         // above and below it. There is no margin here, so the tab pads the
         // box away from its own edges, which comes to the same thing.
-        float marginTop = TabMarginTop(variant, size);
+        float marginTop = TabMarginTop(variant, size) * remScale;
         if (marginTop > 0) {
-            tab->PadT(marginTop)->PadB(TabMarginBottom(variant, size));
+            tab->PadT(marginTop)
+                ->PadB(TabMarginBottom(variant, size) * remScale);
         }
         if (item.icon != IconName::None) {
             // An icon tab is square and exempt from max_width. flex_1 on
@@ -1300,12 +1308,12 @@ El* TabBar::IntoEl() {
                            ->Absolute()
                            ->W(1)
                            ->H(folderM.separatorHeight)
-                           ->InsetE(-(kFolderTabGap / 2.f), cx->app)
+                           ->InsetE(-gap * 0.5f, cx->app)
                            ->Top(sepTop)
                            ->Bg(th.border));
         }
         if (folder && item.prefix && item.icon == IconName::None) {
-            inner->PadS(4, cx->app);
+            inner->PadS(Rems(cx, 0.25f), cx->app);
         }
         if (item.prefix) {
             El* prefixWrap = Div(a)->Child(item.prefix);
