@@ -894,6 +894,45 @@ static void TheTestSupportSnapshotReadsTheNumericValue() {
     TestAppFree(app);
 }
 
+struct DisabledSliderThumbView {
+    SliderState slider = SliderStateNew(0, 100, SliderSingle(40));
+    Bounds root = {};
+    Bounds thumb = {};
+    bool disabled = false;
+    bool thumbInteractive = false;
+
+    static El* Render(DisabledSliderThumbView* self, Ctx* cx) {
+        El* root = component::Slider::New(cx, StrL("position"), &self->slider)
+                       ->Disabled(self->disabled)
+                       ->W(200)
+                       ->IntoEl();
+        El* thumb = root->first->last;
+        self->thumbInteractive = thumb->slider != nullptr && thumb->clickId;
+        thumb->BoundsOut(&self->thumb);
+        return root->BoundsOut(&self->root);
+    }
+};
+
+// component/slider.rs disabled_slider_keeps_its_thumb_on_the_value.
+static void DisabledSliderKeepsItsThumbOnTheValue() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<DisabledSliderThumbView>(app);
+    Window* win = TestWindowOpen(app, entity, 280, 100);
+    auto* view = entity.Get(app);
+    float position = view->thumb.CenterX() - view->root.x;
+    Size size = {view->thumb.w, view->thumb.h};
+    utassertnear(position, 80.f);
+    utassert(view->thumbInteractive);
+    view->disabled = true;
+    TestDraw(win);
+    utassertnear(view->thumb.CenterX() - view->root.x, position);
+    utassertnear(view->thumb.w, size.w);
+    utassertnear(view->thumb.h, size.h);
+    utassert(!view->thumbInteractive);
+    TestAppFree(app);
+}
+
 void TestSlider() {
     TheTestSupportSnapshotReadsTheNumericValue();
     TestSuite("slider");
@@ -916,6 +955,7 @@ void TestSlider() {
     ADragSnapsToStepsCountedFromMin();
     ADroppedThumbStandsAtItsValue();
     SliderThumbsStayCenteredAtDifferentRemSizes();
+    DisabledSliderKeepsItsThumbOnTheValue();
     AZeroStepDragsContinuously();
     ValueSnapsToTheStep();
     RangeEndsKeepTheirOrder();

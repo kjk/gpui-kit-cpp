@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c4f1d1b3aa9462599d906e4b9fa96c0ced12268b` (2026-12-10,
-stepper: Expose the step list and its size to assistive technology (#4511)).
-Expose Stepper size and positions in the accessibility tree.
+Processed through `ed79ecb5004212bcd42b195c580406bef737e2c3` (2026-12-10,
+slider: Keep a disabled slider's thumb on its value (#4521)).
+Keep the disabled slider thumb on the current value.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
