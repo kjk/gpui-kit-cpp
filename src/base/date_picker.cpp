@@ -93,7 +93,7 @@ DatePickerAction DatePickerActionOf(uint32_t id, bool open, bool disabled) {
     if (id == action::Cancel()) {
         return open ? DatePickerAction::Dismiss : DatePickerAction::None;
     }
-    if (id == ActionOf(StrL("input::Delete"))) {
+    if (!disabled && id == ActionOf(StrL("input::Delete"))) {
         return DatePickerAction::Clear;
     }
     return DatePickerAction::None;
@@ -154,6 +154,7 @@ El* DatePicker::New(Ctx* cx, Str id, bool disabled, bool open,
     // its identity and gives up the traversal slot.
     El* e = Div(a)
                 ->PathClick(id)
+                ->FocusOnPress()
                 ->Role(AccessibilityRole::ComboBox)
                 ->AriaExpanded(open)
                 ->AriaDisabled(disabled);

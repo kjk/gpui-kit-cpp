@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `87f304de427df2480d5aecfef7ae6a28b36f2fe5` (2026-12-10,
-motion: Keep a Presence reversal continuous when the easing anticipates (#4583)).
-Keep a Presence reversal continuous through anticipation.
+Processed through `6e4deb2a1b253379d695ee71ac0dd8c1e27b8234` (2026-12-10,
+date_picker: Ignore editing keys while disabled (#4584)).
+Keep keyboard editing actions inert for a disabled DatePicker.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
