@@ -187,7 +187,7 @@ bool TreeToggleExpandAt(TreeState* s, int entryIx, bool* expandedOut) {
         return false;
     }
     TreeItem& it = s->items[s->entries[entryIx]];
-    if (!it.folder) {
+    if (!it.folder || it.disabled) {
         return false;
     }
     it.expanded = !it.expanded;

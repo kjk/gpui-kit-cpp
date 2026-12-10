@@ -527,7 +527,36 @@ static void ShiftF10OpensTheSelectedRowsMenu() {
     TestAppFree(app);
 }
 
+struct TreeExpansionEvents {
+    int calls = 0;
+
+    static void Event(TreeExpansionEvents* self, Ctx*, const TreeEvent*) {
+        self->calls++;
+    }
+};
+
+// tree.rs a_disabled_entry_ignores_keyboard_expansion.
+static void ADisabledEntryIgnoresKeyboardExpansion() {
+    App* app = TestAppNew();
+    auto entity = EntityNewState<TreeExpansionEvents>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    TreeState tree;
+    int folder = TreeAddItem(&tree, StrL("src"), StrL("src"), -1);
+    tree.items[folder].disabled = true;
+    TreeAddItem(&tree, StrL("src/lib.rs"), StrL("lib.rs"), folder);
+    TreeRebuild(&tree);
+    tree.selected = 0;
+    tree.onEvent = ListenTo(entity, &TreeExpansionEvents::Event);
+    TreePerform(&tree, &cx, TreeAction::Expand);
+    TreePerform(&tree, &cx, TreeAction::Collapse);
+    TreePerform(&tree, &cx, TreeAction::Confirm);
+    utassert(len(tree.entries) == 1 && !tree.items[folder].expanded);
+    utassert(entity.Get(app)->calls == 0);
+    TestAppFree(app);
+}
+
 void TestTree() {
+    ADisabledEntryIgnoresKeyboardExpansion();
     TestSuite("tree");
     TheKeyTable();
     TheSelectionWraps();
