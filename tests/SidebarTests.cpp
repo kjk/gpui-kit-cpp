@@ -790,6 +790,34 @@ static void SidebarMenuRevealsKeyboardFocusAndFollowsRtl() {
     TestAppFree(app);
 }
 
+struct DisabledSidebarCaretView {
+    static El* Render(DisabledSidebarCaretView*, Ctx* cx) {
+        return SidebarMenu::New(cx)
+            ->Child(SidebarMenuItem::New(cx, StrL("Archived"))
+                        ->Disabled(true)
+                        ->Child(SidebarMenuItem::New(cx, StrL("Old"))))
+            ->IntoEl(StrL("disabled-menu"));
+    }
+};
+
+// sidebar/menu.rs a_disabled_item_caret_keeps_its_submenu_closed.
+static void ADisabledItemCaretKeepsItsSubmenuClosed() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<DisabledSidebarCaretView>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 240);
+    const auto* caret = SidebarAccessNode(win, StrL("Toggle Archived submenu"));
+    utassert(caret && caret->info.disabled);
+    if (caret) {
+        Bounds b = caret->bounds;
+        TestSimulateClick(win, {b.x + b.w * 0.5f, b.y + b.h * 0.5f});
+        TestDraw(win);
+    }
+    utassert(!SidebarAccessNode(win, StrL("Old")));
+    const auto* row = SidebarAccessNode(win, StrL("Archived"));
+    utassert(row && row->info.hasExpanded && !row->info.expanded);
+    TestAppFree(app);
+}
+
 // sidebar/menu.rs stores_an_explicit_item_id.
 static void StoresAnExplicitItemId() {
     App app = {};
@@ -973,6 +1001,7 @@ void TestSidebar() {
     CollapsedTooltipRequiresAnIconAndContentScrolls();
     ItemsCarryTheirAccessibleNames();
     SubmenuCaretIsNamedAfterTheItem();
+    ADisabledItemCaretKeepsItsSubmenuClosed();
     MenuExposesTheOpenSubmenuToAccessibility();
     DisabledMenuItemsExposeTheirStateToAccessibility();
     AContextMenuRowStillOpensItsMenu();

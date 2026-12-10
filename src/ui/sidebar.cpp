@@ -468,11 +468,15 @@ El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
                     ->Ghost()
                     ->WithSize(UiSize::XSmall)
                     ->TabStop(navigation == nullptr)
+                    ->Disabled(disabled)
                     // The caret is icon-only, so assistive tech needs the
                     // item it toggles: "Toggle {label} submenu".
                     ->AccessibilityLabel(fmt("Toggle %s submenu", label))
                     ->AriaExpanded(isOpen)
-                    ->OnClick(ListenTo(st, &SidebarMenuState::OnCaretClick))
+                    ->OnClick(
+                        disabled
+                            ? Listener{}
+                            : ListenTo(st, &SidebarMenuState::OnCaretClick))
                     ->IntoEl()
                     // "without being a click on the item" is what
                     // stop_propagation says now that a click bubbles.
