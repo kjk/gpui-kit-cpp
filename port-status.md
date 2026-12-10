@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `044f40594e8fc48e4abb4dd0af44078bc00f6a62` (2026-12-09,
-notification: Centre the icon on the first line at any font size (#4406)).
-This source update carries the matching native widget behavior.
+Processed through `1d650bf76debf3f1fa4a47600e745e1c5a2fac73` (2026-12-09,
+workspace: Remove unused workspace dependencies and fields (#4433)).
+The upstream Cargo manifest removes unused metadata that the C++ build does not read.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

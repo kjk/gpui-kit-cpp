@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "044f40594e8fc48e4abb4dd0af44078bc00f6a62",
+  sha: "1d650bf76debf3f1fa4a47600e745e1c5a2fac73",
   date: "2026-12-09",
-  subject: "notification: Centre the icon on the first line at any font size (#4406)",
+  subject: "workspace: Remove unused workspace dependencies and fields (#4433)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
