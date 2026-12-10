@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bd90ae1531ffb25c7948385b38b1852a45cd63b7",
+  sha: "c1ad3707454d10c9f912292f75e5af47c335daf4",
   date: "2026-12-10",
-  subject: "dock: Reveal a selected tab in a right-to-left strip (#4560)",
+  subject: "accordion: Make headers keyboard focus stops (#4561)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

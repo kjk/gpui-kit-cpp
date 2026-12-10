@@ -1324,10 +1324,55 @@ static void SelectionContainersExposeTheirSelectedItems() {
 // disabling it leaves that item disabled. The Rust clicks the triggers; here
 // the trigger's projected disabled state and its missing click are the seam.
 struct AccordionToggleView {
-    static El* Render(AccordionToggleView*, Ctx* cx) { return Div(cx->a); }
-    static void Toggle(AccordionToggleView*, Ctx*, const ClickEvent*, int64_t) {
+    bool disabled = false;
+    bool open = false;
+    int calls = 0;
+    int64_t item = -1;
+
+    static El* Render(AccordionToggleView* self, Ctx* cx) {
+        return component::Accordion::New(cx, StrL("accordion-keyboard"))
+            ->OnToggle(Listen(cx, &Toggle))
+            ->Item(component::AccordionItem::New(cx)
+                       ->Title(StrL("Section"))
+                       ->Open(self->open)
+                       ->Disabled(self->disabled)
+                       ->Child(Div(cx->a)->H(40)))
+            ->IntoEl();
+    }
+
+    static void Toggle(AccordionToggleView* self, Ctx* cx, const ClickEvent*,
+                       int64_t item) {
+        self->open = !self->open;
+        self->item = item;
+        self->calls++;
+        Notify(cx);
     }
 };
+
+// accordion.rs a_header_is_a_keyboard_focus_stop_and_toggles and
+// a_disabled_header_is_not_a_keyboard_focus_stop.
+static void AccordionHeadersUseKeyboardFocusStops() {
+    for (bool disabled : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<AccordionToggleView>(app);
+        auto* view = entity.Get(app);
+        view->disabled = disabled;
+        Window* win = TestWindowOpen(app, entity, 300, 240);
+        TestSimulateKeystrokes(win, "tab");
+        utassert(WindowFocused(win).IsValid() == !disabled);
+        TestSimulateKeystrokes(win, "enter");
+        WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+        utassert(view->calls == (disabled ? 0 : 1));
+        if (!disabled) {
+            utassert(view->open && view->item == 0);
+            TestSimulateKeystrokes(win, "space");
+            WindowKeyUp(win, KeySpace, false, false, false, false, false);
+            utassert(!view->open && view->calls == 2);
+        }
+        TestAppFree(app);
+    }
+}
 
 static void AccordionPreservesDisabledItemsWhenTheGroupIsEnabled() {
     const bool groupDisabled[] = {false, true, false};
@@ -2186,6 +2231,7 @@ void TestAccessibility() {
     ConditionalAndCompositeRolesMatchUpstream();
     ADisabledAccordionTriggerMarksItsNodeDisabled();
     AccordionPreservesDisabledItemsWhenTheGroupIsEnabled();
+    AccordionHeadersUseKeyboardFocusStops();
     ASettledClosedPanelUnmountsItsContent();
     MaskToggleIsNamedForTheActionItTakes();
     MaskedInputIsAPasswordField();

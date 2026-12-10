@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bd90ae1531ffb25c7948385b38b1852a45cd63b7` (2026-12-10,
-dock: Reveal a selected tab in a right-to-left strip (#4560)).
-Reveal the selected dock tab from the logical start in an RTL strip.
+Processed through `c1ad3707454d10c9f912292f75e5af47c335daf4` (2026-12-10,
+accordion: Make headers keyboard focus stops (#4561)).
+Make accordion headers reachable by keyboard.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
