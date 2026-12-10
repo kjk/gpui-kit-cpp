@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9a291ba8439d3a8ab2033c416439e8aea6d89d15` (2026-12-09,
-base: Add non-panicking `try_focused` and `try_find_all`, and `numeric_value`, to test-support snapshots (#4483)).
-Add accessibility queries and snapshots to headless widget tests.
+Processed through `a4901f0e1a8bd19dbd92d6da606ff2980cfda5af` (2026-12-09,
+story: Give each slider its caption as `accessibility_label` (#4484)).
+Use upstream captions for the slider examples.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -532,10 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "9a291ba8439d3a8ab2033c416439e8aea6d89d15",
+  sha: "a4901f0e1a8bd19dbd92d6da606ff2980cfda5af",
   date: "2026-12-09",
-  subject:
-    "base: Add non-panicking `try_focused` and `try_find_all`, and `numeric_value`, to test-support snapshots (#4483)",
+  subject: "story: Give each slider its caption as `accessibility_label` (#4484)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

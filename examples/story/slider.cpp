@@ -142,6 +142,7 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
         SliderCard(cx, "Output volume",
                    StoryFmt(cx, "%.0f", self->volume.value.End()).s,
                    component::Slider::New(cx, StrL("volume"), &self->volume)
+                       ->AccessibilityLabel(StrL("Output volume"))
                        ->W(328)
                        ->OnChange(Listen(cx, &OnSliderChange))
                        ->IntoEl(),
@@ -158,6 +159,7 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
                             self->price.value.End())
                        .s,
                    component::Slider::New(cx, StrL("price"), &self->price)
+                       ->AccessibilityLabel(StrL("Price range"))
                        ->W(328)
                        ->OnChange(Listen(cx, &OnSliderChange))
                        ->IntoEl(),
@@ -176,6 +178,7 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
                  14, th.mutedFg));
     revCard->Child(revHead);
     revCard->Child(component::Slider::New(cx, StrL("storage"), &self->storage)
+                       ->AccessibilityLabel(StrL("Storage remaining"))
                        ->Reverse()
                        ->W(360)
                        ->OnChange(Listen(cx, &OnSliderChange))
@@ -215,16 +218,18 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
         }
         scale->Child(tick);
     }
-    durCard->Child(Div(a)
-                       ->FlexCol()
-                       ->PadX(16)
-                       ->Child(component::Slider::New(cx, StrL("duration"),
-                                                      &self->duration)
-                                   ->Disabled(self->disabled)
-                                   ->WFill()
-                                   ->OnChange(Listen(cx, &OnDurationChange))
-                                   ->IntoEl())
-                       ->Child(scale));
+    durCard
+        ->Child(Div(a)
+                    ->FlexCol()
+                    ->PadX(16)
+                    ->Child(component::Slider::New(cx, StrL("duration"),
+                                                   &self->duration)
+                                ->AccessibilityLabel(StrL("Duration (months)"))
+                                ->Disabled(self->disabled)
+                                ->WFill()
+                                ->OnChange(Listen(cx, &OnDurationChange))
+                                ->IntoEl())
+                    ->Child(scale));
     StorySectionAdd(dur, durCard);
     page->Child(dur);
 
@@ -263,6 +268,7 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
                                               ColorStopAt(cool, 1.f)))));
     tempCard->Child(
         component::Slider::New(cx, StrL("temperature"), &self->temperature)
+            ->AccessibilityLabel(StrL("Color temperature"))
             ->Disabled(self->disabled)
             ->WFill()
             ->OnChange(Listen(cx, &OnTemperatureChange))
@@ -297,6 +303,7 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
             Div(a)->FlexCol()->H(128)->Gap(12)->ItemsCenter()->JustifyCenter();
         col->Child(
             component::Slider::New(cx, Str(kChannelIds[i]), &self->hsl[i])
+                ->AccessibilityLabel(Str(kChannels[i]))
                 ->Vertical()
                 ->W(80)
                 ->OnChange(Listen(cx, &OnSliderChange))
@@ -326,6 +333,7 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
                  th.mutedFg));
     speedCard->Child(speedHead);
     speedCard->Child(component::Slider::New(cx, StrL("speed"), &self->speed)
+                         ->AccessibilityLabel(StrL("Speed"))
                          ->W(360)
                          ->OnChange(Listen(cx, &OnSliderChange))
                          ->IntoEl());
@@ -346,6 +354,7 @@ El* SliderStory::Render(SliderStory* self, Ctx* cx) {
     outputHead->Child(StoryTxt(cx, level, 16, th.foreground));
     outputCard->Child(outputHead);
     outputCard->Child(component::Slider::New(cx, StrL("output"), &self->db)
+                          ->AccessibilityLabel(StrL("Level"))
                           ->W(360)
                           ->Disabled(self->disabled)
                           ->OnChange(Listen(cx, &OnSliderChange))
