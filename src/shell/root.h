@@ -140,10 +140,14 @@ struct ShellRoot {
     // The performance HUD, while a script has asked for one.
     bool fpsHudVisible = false;
     FpsHudRequest fpsHud = {};
+    bool fitContent = false;
 
     ~ShellRoot();
 
     static Entity<ShellRoot> New(App* app, EntityId content);
+    // Use the content's intrinsic size and let its host provide the background.
+    void SetFitContent(bool fit, Ctx* cx);
+    bool FitsContent() const { return fitContent; }
     static El* Render(ShellRoot* self, Ctx* cx);
     static void OnToastTick(ShellRoot* self, Ctx* cx, const TickEvent* event);
     // blur_on_background_press: a press nothing took leaves no field or

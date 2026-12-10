@@ -459,8 +459,48 @@ static void TheRootReadsOnlyBaseTokens() {
              root->style.bg.color.g == 2 && root->style.bg.color.b == 3);
 }
 
+struct FittedShellContent {
+    static El* Render(FittedShellContent*, Ctx* cx) {
+        return Div(cx->a)->W(120)->H(40);
+    }
+};
+
+struct FittedShellHost {
+    Entity<ShellRoot> root;
+    Bounds below;
+    static El* Render(FittedShellHost* self, Ctx* cx) {
+        El* marker = Div(cx->a)->W(10)->H(10)->Shrink0();
+        marker->boundsOut = &self->below;
+        return Div(cx->a)
+            ->FlexCol()
+            ->W(400)
+            ->H(300)
+            ->Child(EntityRender(cx->app, cx->win, cx->a, self->root.id))
+            ->Child(marker);
+    }
+};
+
+// root.rs a_fitted_root_takes_its_contents_size.
+static void AFittedRootTakesItsContentsSize() {
+    App* app = TestAppNew();
+    BaseInit(app);
+    Entity<FittedShellHost> host = EntityNew<FittedShellHost>(app);
+    FittedShellHost* self = host.Get(app);
+    self->root = ShellRoot::New(app, EntityNew<FittedShellContent>(app).id);
+    Window* win = TestWindowOpen(app, host, 400, 300);
+    utassertnear(self->below.y, 290.f);
+    Ctx cx = {app, win, win->frameArena, self->root.id};
+    ShellRoot* root = self->root.Get(app);
+    root->SetFitContent(true, &cx);
+    TestRunUntilParked(app);
+    utassert(root->FitsContent());
+    utassertnear(self->below.y, 40.f);
+    TestAppFree(app);
+}
+
 void TestShellRoot() {
     TestSuite("shell_root");
+    AFittedRootTakesItsContentsSize();
     APressOnTheBackgroundClearsTheKeyboard();
     APressOnAFocusableElementDoesNotClearIt();
     EscapeClosesOnlyTheTopmostDialog();

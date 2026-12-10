@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3c2fa6e2b8f64544ecb999e22b6a7d3c832b6d62` (2026-12-08,
-i18n: Add Spanish translations (#4463)).
-Spanish component translations are available with the same keys and placeholders as upstream.
+Processed through `305d5880f51be6761d298a7d81099ae3eb843a65` (2026-12-08,
+shell: Add ShellRoot::set_fit_content for content-sized floating roots (#4456)).
+Shell roots can size to their content for floating panels.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

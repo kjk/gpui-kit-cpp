@@ -787,6 +787,12 @@ static El* DraggedPathsPreview(Ctx* cx, const SemanticThemeTokens& t) {
         ->Child(TextEl(cx->a, StrDup(cx->a, label)));
 }
 
+void ShellRoot::SetFitContent(bool fit, Ctx* cx) {
+    if (fitContent == fit) return;
+    fitContent = fit;
+    Notify(cx);
+}
+
 El* ShellRoot::Render(ShellRoot* self, Ctx* cx) {
     if (!self) return Div(cx->a)->SizeFull();
     if (ShellRootWindowState* state = RootWindowState(cx->win))
@@ -803,10 +809,12 @@ El* ShellRoot::Render(ShellRoot* self, Ctx* cx) {
     // own, and naming the root would re-key every element's state under it.
     El* root = Div(cx->a)
                    ->FlexCol()
-                   ->SizeFull()
                    ->Font(tokens.typography.md.size)
-                   ->Bg(tokens.colors.background)
                    ->Fg(tokens.colors.foreground);
+    if (self->fitContent)
+        root->MinH(0);
+    else
+        root->SizeFull()->Bg(tokens.colors.background);
     root->OnMouseDown(Listen(cx, &ShellRoot::BlurOnBackgroundPress));
     // Painted back to front; see the stacking order in root.h.
     root->Child(TextSelectionLayer::New(cx));

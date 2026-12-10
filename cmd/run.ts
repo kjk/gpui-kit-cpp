@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3c2fa6e2b8f64544ecb999e22b6a7d3c832b6d62",
+  sha: "305d5880f51be6761d298a7d81099ae3eb843a65",
   date: "2026-12-08",
-  subject: "i18n: Add Spanish translations (#4463)",
+  subject: "shell: Add ShellRoot::set_fit_content for content-sized floating roots (#4456)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
