@@ -4,6 +4,8 @@
 #include "base/input_keys.h"
 #include "base/motion.h"
 #include "base/scrollbar.h"
+#include "base/state_style.h"
+#include "base/text_selection.h"
 #include "gpui/image.h"
 #include "gpui/paint.h"
 #include "gpui/paint_backend.h"

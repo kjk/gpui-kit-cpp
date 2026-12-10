@@ -12,6 +12,8 @@
 
 namespace gpui {
 
+struct ListState;
+
 namespace component {
 
 // input/mod.rs's no-tree-sitter projection. Tree-sitter is a standing
