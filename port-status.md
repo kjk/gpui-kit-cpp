@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ec081d1cea1a3e69530c3118c6260ac04d2293c2` (2026-12-10,
-diff: Match Base's word selection for RTL and Korean text (#4559)).
-Cover native Diff word selection for right-to-left and Korean text.
+Processed through `bd90ae1531ffb25c7948385b38b1852a45cd63b7` (2026-12-10,
+dock: Reveal a selected tab in a right-to-left strip (#4560)).
+Reveal the selected dock tab from the logical start in an RTL strip.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ec081d1cea1a3e69530c3118c6260ac04d2293c2",
+  sha: "bd90ae1531ffb25c7948385b38b1852a45cd63b7",
   date: "2026-12-10",
-  subject: "diff: Match Base's word selection for RTL and Korean text (#4559)",
+  subject: "dock: Reveal a selected tab in a right-to-left strip (#4560)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

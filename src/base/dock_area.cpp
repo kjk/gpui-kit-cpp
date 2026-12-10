@@ -174,9 +174,6 @@ El* DockBindTab(const DockTabGroup* g, int ix, El* tab) {
                         ListenTo(g->state, &DockState::OnDropTab,
                                  DockPack(g->node, ix)));
         }
-        if (ix == DockActiveIx(s, g->node)) {
-            n.activeTabBoundsIx = ix;
-        }
     }
     // The click reveal wants every visible tab's box, in the order the strip
     // lays them out. The strip bind starts the list; each tab appends. The
@@ -197,7 +194,10 @@ El* DockBindTab(const DockTabGroup* g, int ix, El* tab) {
         }
     }
     Bounds* activeBox = nullptr;
-    if (!g->collapsed && ix == DockActiveIx(s, g->node)) {
+    // The collapsed strip still needs the selected tab's actual bounds for
+    // programmatic reveal, regardless of its visual selection and drag state.
+    if (ix == DockActiveIx(s, g->node)) {
+        n.activeTabBoundsIx = ix;
         activeBox = &n.activeTabBounds;
     }
     if (revealBox && activeBox) {

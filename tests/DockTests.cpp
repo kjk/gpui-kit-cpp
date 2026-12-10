@@ -1381,6 +1381,52 @@ struct CollapsedDockView {
 };
 
 // crates/component/src/dock/tab_panel.rs:
+// selecting_a_tab_reveals_it_in_a_right_to_left_strip.
+static void SelectingATabRevealsItInARightToLeftStrip(bool collapsed) {
+    App* app = TestAppNew();
+    component::Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    entity.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    int group = DockNewTabs(dock);
+    dock->center = group;
+    for (int i = 0; i < 8; i++) {
+        DockPanelDef panel;
+        panel.title = StrL("A document tab");
+        DockTabsAdd(dock, group, DockAddPanelDef(dock, panel));
+    }
+    if (collapsed) {
+        dock->center = DockNewTabs(dock);
+        DockPanelDef panel;
+        panel.title = StrL("Center");
+        DockTabsAdd(dock, dock->center, DockAddPanelDef(dock, panel));
+        dock->bottom.node = group;
+        dock->bottom.open = false;
+    }
+    // Begin with another selection so revealing the first tab must scroll.
+    dock->nodes[group].activeIx = 1;
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    Ctx cx = {app, win, win->frameArena, state.id};
+    auto select = [&](int index) {
+        DockSelectPanel(dock, &cx, dock->panels[index].id);
+        TestDraw(win);
+        TestDraw(win);
+        const DockNode& tabs = dock->nodes[group];
+        utassert(tabs.activeIx == index && tabs.activeTabBoundsIx == index);
+        utassert(tabs.tabStripBounds.w > 0 && tabs.activeTabBounds.w > 0);
+        utassert(tabs.activeTabBounds.x >= tabs.tabStripBounds.x);
+        utassert(tabs.activeTabBounds.Right() <= tabs.tabStripBounds.Right());
+    };
+    select(0);
+    utassert(dock->nodes[group].tabScrollX > 0);
+    select(7);
+    if (collapsed) utassert(!dock->bottom.IsOpen());
+    TestAppFree(app);
+}
+
+// crates/component/src/dock/tab_panel.rs:
 // a_tab_dropped_on_a_one_panel_title_row_joins_that_group.
 static void ATabDroppedOnAOnePanelTitleRowJoinsThatGroup() {
     App* app = TestAppNew();
@@ -2174,6 +2220,8 @@ static void TheDockMenuListsZoomOnlyWhenThePanelPutsItThere() {
 }
 
 void TestDock() {
+    SelectingATabRevealsItInARightToLeftStrip(false);
+    SelectingATabRevealsItInARightToLeftStrip(true);
     AMoveOfAnUnownedPanelIsIgnored();
     TabCloseButtonsFollowTheSkinAndThePanel();
     DockMenuVisibilityFollowsTheAvailableChoices();
