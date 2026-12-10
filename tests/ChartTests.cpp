@@ -1423,6 +1423,23 @@ static void TheTooltipSwatchFollowsTheBarColor() {
     utassert(ChartColorEq(ChartBarTooltipColor(stops, 0), gain));
 }
 
+// pie_chart.rs labels_keep_their_gap_when_the_cluster_starts_above_the_top.
+static void PieLabelsKeepTheirGapWhenTheClusterStartsAboveTheTop() {
+    const float top = -45;
+    const float bottom = 45;
+    Arena* arena = ArenaNew();
+    ArenaVec<PieLabelLayout> labels;
+    labels.Append(arena, {});
+    labels.Append(arena, {});
+    labels[0].y = -50;
+    labels[1].y = -44;
+    PieSpreadLabels(labels, top, bottom);
+    utassertnear(labels[0].y, top);
+    utassert(labels[1].y - labels[0].y >= 12);
+    utassert(labels[1].y <= bottom);
+    ArenaDelete(arena);
+}
+
 void TestChart() {
     TestSuite("chart labels");
     RadarLabelsRetainTextAndElements();
@@ -1435,6 +1452,7 @@ void TestChart() {
     PieSliceRadiusFallsBackToTheRing();
     PieInnerRadiusRatioFollowsTheRing();
     PieInnerRadiusLastSettingApplies();
+    PieLabelsKeepTheirGapWhenTheClusterStartsAboveTheTop();
     AChartsIdDefaultsToItsConstructionSite();
     AChartTurnedOffKeepsItsIdButNotItsHitbox();
     AnAppearKeyReplaysTheAppear();

@@ -1054,50 +1054,39 @@ static float PieSliceLift(PaintCtx* ctx, PieChart* p, int index, int hoverIndex,
                           ThemeNow(ctx->app).motion.springControl);
 }
 
-// One name's place, before the overlap pass moves it.
-struct PieLabelLayout {
-    float arcX = 0; // the anchor on the ring edge, from the centre
-    float arcY = 0;
-    float labelX = 0; // the centroid at the label radius, from the centre
-    float y = 0;      // where the name wants to be, and then where it goes
-    Str text = {};
-};
-
 // spread_labels: sort by where each name wants to be, push crowded ones down,
 // then anchor the last one and pull the overflow back up. One neighbour at a
 // time would not settle a run of them.
-static void PieSpreadLabels(ArenaVec<PieLabelLayout>* items, float top,
-                            float bottom) {
+void PieSpreadLabels(ArenaVec<PieLabelLayout>& items, float top, float bottom) {
     int n = len(items);
     if (n <= 0) {
         return;
     }
     for (int i = 1; i < n; i++) {
-        PieLabelLayout key = (*items)[i];
+        PieLabelLayout key = items[i];
         int j = i - 1;
-        while (j >= 0 && (*items)[j].y > key.y) {
-            (*items)[j + 1] = (*items)[j];
+        while (j >= 0 && items[j].y > key.y) {
+            items[j + 1] = items[j];
             j--;
         }
-        (*items)[j + 1] = key;
+        items[j + 1] = key;
     }
+    // Clamp before establishing the gaps so the first two labels stay apart.
+    if (items[0].y < top) items[0].y = top;
     for (int i = 1; i < n; i++) {
-        float minY = (*items)[i - 1].y + kPieTextHeight;
-        if ((*items)[i].y < minY) {
-            (*items)[i].y = minY;
+        float minY = items[i - 1].y + kPieTextHeight;
+        if (items[i].y < minY) {
+            items[i].y = minY;
         }
     }
-    if ((*items)[n - 1].y > bottom) {
-        (*items)[n - 1].y = bottom;
+    if (items[n - 1].y > bottom) {
+        items[n - 1].y = bottom;
     }
     for (int i = n - 2; i >= 0; i--) {
-        float maxY = (*items)[i + 1].y - kPieTextHeight;
-        if ((*items)[i].y > maxY) {
-            (*items)[i].y = maxY;
+        float maxY = items[i + 1].y - kPieTextHeight;
+        if (items[i].y > maxY) {
+            items[i].y = maxY;
         }
-    }
-    if ((*items)[0].y < top) {
-        (*items)[0].y = top;
     }
 }
 
@@ -1159,8 +1148,8 @@ static void PaintPieLabels(PaintCtx* ctx, PieChart* p, float cx, float cy,
     }
     float top = -cy + kPieTextHeight * 0.5f;
     float bottom = cy - kPieTextHeight * 0.5f;
-    PieSpreadLabels(&right, top, bottom);
-    PieSpreadLabels(&left, top, bottom);
+    PieSpreadLabels(right, top, bottom);
+    PieSpreadLabels(left, top, bottom);
     for (int side = 0; side < 2; side++) {
         float sign = side == 0 ? 1.f : -1.f;
         ArenaVec<PieLabelLayout>& items = side == 0 ? right : left;

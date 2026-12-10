@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2298dc9f9ed77272ab05ddba17ca03d3b39f702c` (2026-12-10,
-text: Keep a paragraph end tag when content follows it (#4563)).
-Keep paragraph end tags when more markup follows.
+Processed through `2dcb7434cfdab4266ef4f59ef3a604964a647748` (2026-12-10,
+chart: Keep the label gap when clamping a pie label to the top (#4565)).
+Preserve the pie chart label gap around clamped top labels.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
