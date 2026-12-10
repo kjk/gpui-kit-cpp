@@ -18,6 +18,9 @@ namespace gpui {
 
 struct SemanticThemeTokens;
 
+// Indentation for Tab, Shift-Tab and inserted newlines.
+TabSize InputIndentTabSize(const InputState* state);
+
 struct InputInlay {
     int offset = 0;
     Str label = {};

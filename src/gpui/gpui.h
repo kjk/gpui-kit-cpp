@@ -4845,6 +4845,7 @@ struct LayoutMode {
     int maxRows = 0; // 0 = usize::MAX
     // TabSize::default(): two spaces, in every mode that indents.
     int tabSize = 2;
+    bool hardTabs = false;
     bool lineNumber = true;
     // LayoutMode::CodeEditor { folding }. Rust defaults it on and the story
     // turns it off; it is off here until something asks, because a plain

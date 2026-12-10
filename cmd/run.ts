@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1d650bf76debf3f1fa4a47600e745e1c5a2fac73",
+  sha: "a15e6bc1c5f8d5563477aa0a9a1d4f36f7124806",
   date: "2026-12-09",
-  subject: "workspace: Remove unused workspace dependencies and fields (#4433)",
+  subject: "input: Add an indent_tab_size getter (#4473)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

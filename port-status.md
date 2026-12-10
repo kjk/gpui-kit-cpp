@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1d650bf76debf3f1fa4a47600e745e1c5a2fac73` (2026-12-09,
-workspace: Remove unused workspace dependencies and fields (#4433)).
-The upstream Cargo manifest removes unused metadata that the C++ build does not read.
+Processed through `a15e6bc1c5f8d5563477aa0a9a1d4f36f7124806` (2026-12-09,
+input: Add an indent_tab_size getter (#4473)).
+Expose the tab width and hard-tab setting used by editor indentation.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

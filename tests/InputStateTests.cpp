@@ -16602,6 +16602,10 @@ static void PrewrapUsesTheConfiguredTabStops() {
         s.kind = InputKind::Editor;
         s.softWrap = true;
         s.mode.tabSize = tabs[i];
+        s.mode.hardTabs = i % 2 != 0;
+        TabSize indent = InputIndentTabSize(&s);
+        utassert(indent.tabSize == tabs[i] && indent.hardTabs == s.mode
+                                                                     .hardTabs);
         InputSetValue(&s, StrL("\t\t"));
         // Five spaces, plus the editor's right margin, is the rust width.
         // Without a paint context a space is 0.6 of the font.

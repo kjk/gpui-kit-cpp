@@ -13152,13 +13152,14 @@ static bool ModeIsIndentable(const InputState* s) {
            s->mode.kind == LayoutModeKind::CodeEditor;
 }
 
-// TabSize::to_string. Soft tabs only: the mode carries a width, not the
-// hard_tabs flag Rust also has.
-static Str TabIndent(const InputState* s) {
+TabSize InputIndentTabSize(const InputState* s) {
     int n = s->mode.tabSize > 0 ? s->mode.tabSize : 2;
-    Str tab = AllocStrTemp(n);
-    memset(tab.s, ' ', (size_t)n);
-    return tab;
+    return {n, s->mode.hardTabs};
+}
+
+// TabSize::to_string, shared by inline, block and automatic indentation.
+static Str TabIndent(const InputState* s) {
+    return InputIndentTabSize(s).ToString(GetTempArena());
 }
 
 // A field that has nothing to indent returns false, which is cx.propagate().
