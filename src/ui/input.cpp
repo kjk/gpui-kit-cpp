@@ -803,8 +803,7 @@ El* Editor::IntoEl() {
     if (!state) return Div(a);
     state->kind = InputKind::Editor;
     state->mode.kind = LayoutModeKind::CodeEditor;
-    state->disabled = disabled;
-    state->readonly = readonly;
+    InputSetEditability(state, disabled, readonly);
     state->pasteHandler = !disabled && !readonly ? onPaste : nullptr;
     state->pasteHandlerData = state->pasteHandler ? onPasteData : nullptr;
 
@@ -903,12 +902,13 @@ Input* Input::Align(InputAlign v) {
 }
 Input* Input::Disabled(bool v) {
     disabled = v;
+    if (state) InputSetEditability(state, v, state->readonly);
     return this;
 }
 Input* Input::Readonly(bool v) {
     readonly = v;
     if (state) {
-        state->readonly = v;
+        InputSetEditability(state, state->disabled, v);
     }
     return this;
 }
@@ -1638,10 +1638,12 @@ Textarea* Textarea::AccessibilityId(Str value) {
 }
 Textarea* Textarea::Disabled(bool v) {
     disabled = v;
+    if (state) InputSetEditability(state, v, state->readonly);
     return this;
 }
 Textarea* Textarea::Readonly(bool v) {
     readonly = v;
+    if (state) InputSetEditability(state, state->disabled, v);
     return this;
 }
 Textarea* Textarea::Appearance(bool v) {

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `87be3e5d4378743fe1880587c22800a93be1d9f6` (2026-12-10,
-input: Apply initial folds when their candidates are ready (#4599)).
-Wait for matching fold candidates before applying initial folds.
+Processed through `c82204131471bb8ddb61f6a6d8c50f66875f7f72` (2026-12-10,
+input: Make Textarea undo history optional (#4480)).
+Allow a Textarea to disable its undo history.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

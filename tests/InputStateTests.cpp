@@ -17056,8 +17056,7 @@ static void AccessibilityActionsRecheckLiveEditability() {
     utassert(ViewValueIs(view, "updated🦀"));
     for (int i = 0; i < 2; i++) {
         bool disabled = i == 1;
-        view.input->disabled = disabled;
-        view.input->readonly = !disabled;
+        InputSetEditability(view.input, disabled, !disabled);
         InputBlur(view.input, view.app, view.win);
         InputAccessibilityFocus(view.input, view.win);
         utassert(FocusHandleIsFocused(view.win, view.input->focus) ==
@@ -17067,16 +17066,72 @@ static void AccessibilityActionsRecheckLiveEditability() {
                                              &rejected));
         utassert(ViewValueIs(view, "updated🦀"));
     }
-    view.input->disabled = false;
-    view.input->readonly = false;
+    InputSetEditability(view.input, false, false);
     InputAccessibilityFocus(view.input, view.win);
     TestDraw(view.win);
-    utassert(ViewAct(view, InputAction::Undo));
-    utassert(ViewValueIs(view, "initial"));
+    utassert(!ViewAct(view, InputAction::Undo));
+    utassert(StrEq(InputValue(view.input), updated));
     view.input->masked = true;
     utassert(
         InputAccessibilitySetValue(view.input, view.app, view.win, &updated));
     utassert(ViewValueIs(view, "updated🦀"));
+    InputViewFree(&view);
+}
+
+static void ReadonlyTextareaKeepsProgrammaticEditsWithoutHistory() {
+    InputView view = InputViewBuildTextarea();
+    InputState* s = view.input;
+    InputSetEditability(s, false, true);
+    InputSetValue(s, StrL("first\nold"));
+    InputSetSelectedRange(s, view.app, view.win, 6, 9);
+    InputReplace(s, view.app, view.win, StrL("new"));
+    InputInsert(s, view.app, view.win, StrL("\nlast"));
+    utassert(ViewValueIs(view, "first\nnew\nlast"));
+    utassert(len(s->undo.undos) == 0);
+    InputReplaceAll(s, view.app, view.win, StrL("replacement"));
+    utassert(ViewValueIs(view, "replacement"));
+    utassert(len(s->undo.undos) == 0);
+    InputViewFree(&view);
+}
+
+static void LeavingEditableModeClearsUndoAndRedo() {
+    InputView view = InputViewBuild();
+    InputState* s = view.input;
+    InputSetValue(s, StrL("original"));
+    InputInsert(s, view.app, view.win, StrL(" one"));
+    InputInsert(s, view.app, view.win, StrL(" two"));
+    utassert(ViewAct(view, InputAction::Undo));
+    utassert(ViewValueIs(view, "original one"));
+    utassert(len(s->undo.undos) == 1 && len(s->undo.redos) == 1);
+    InputSetEditability(s, false, true);
+    utassert(len(s->undo.undos) == 0 && len(s->undo.redos) == 0);
+    InputSetEditability(s, true, false);
+    InputInsert(s, view.app, view.win, StrL(" disabled"));
+    utassert(ViewValueIs(view, "original one disabled"));
+    InputSetEditability(s, false, false);
+    utassert(!ViewAct(view, InputAction::Redo));
+    InputInsert(s, view.app, view.win, StrL(" editable"));
+    utassert(ViewAct(view, InputAction::Undo));
+    utassert(ViewValueIs(view, "original one disabled"));
+    utassert(ViewAct(view, InputAction::Redo));
+    utassert(ViewValueIs(view, "original one disabled editable"));
+    InputViewFree(&view);
+}
+
+static void CompositionResumesAfterReadonlyMode() {
+    InputView view = InputViewBuild();
+    InputState* s = view.input;
+    InputSetValue(s, StrL("a"));
+    InputReplaceAndMarkText(s, view.app, view.win, nullptr, StrL("s"), nullptr);
+    InputSetEditability(s, false, true);
+    InputSetEditability(s, false, false);
+    InputReplaceAndMarkText(s, view.app, view.win, nullptr, StrL("sh"),
+                            nullptr);
+    InputReplaceTextInRange(s, view.app, view.win, nullptr, StrL("?"));
+    utassert(ViewValueIs(view, "a?"));
+    utassert(ViewAct(view, InputAction::Undo));
+    utassert(ViewValueIs(view, "as"));
+    utassert(!ViewAct(view, InputAction::Undo));
     InputViewFree(&view);
 }
 
@@ -18532,6 +18587,9 @@ void TestInputState() {
     CharacterIndexForPointFindsEachDrawnLetter();
     TapAsksForTheVirtualKeyboard();
     AccessibilityActionsRecheckLiveEditability();
+    ReadonlyTextareaKeepsProgrammaticEditsWithoutHistory();
+    LeavingEditableModeClearsUndoAndRedo();
+    CompositionResumesAfterReadonlyMode();
     AccessibilitySetValuePreservesExactEditorText();
     PasswordContentTypesKeepAccessibilityValuesPrivate();
     WhitespaceMarksFollowTheShapedGlyphs();

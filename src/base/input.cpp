@@ -3479,7 +3479,10 @@ static InputRenderBasics InputRenderBegin(Ctx* cx, InputState* state,
                                           bool editorLeading) {
     InputRenderBasics b;
     b.style = InputBeginRender(cx, state, projected);
-    if (!LayoutInScratchPass()) state->spellingMask = b.style.mask;
+    if (!LayoutInScratchPass()) {
+        state->spellingMask = b.style.mask;
+        UndoSetEnabled(&state->undo, InputIsEditable(state));
+    }
     b.font = b.style.fontSize > 0 ? b.style.fontSize : 12.f;
     b.lineH = editorLeading && state->kind == InputKind::Editor
                   ? Rems(cx, roundf(b.font * 1.5f) / 16.f)
@@ -8042,6 +8045,13 @@ bool InputIsEditable(const InputState* s) {
     return !s->disabled && !s->readonly;
 }
 
+void InputSetEditability(InputState* s, bool disabled, bool readonly) {
+    if (!s) return;
+    s->disabled = disabled;
+    s->readonly = readonly;
+    UndoSetEnabled(&s->undo, InputIsEditable(s));
+}
+
 // ─── cursor and selection ─────────────────────────────────────────────────
 
 int InputCursor(const InputState* s) {
@@ -10774,7 +10784,10 @@ void InputReplaceAndMarkText(InputState* s, App* app, Window* win,
                              const Selection* range, Str newText,
                              const Selection* sel) {
     HighlightChange highlightChange(s);
-    if (!s || !InputIsEditable(s)) {
+    if (!s) return;
+    bool editable = InputIsEditable(s);
+    UndoSetEnabled(&s->undo, editable);
+    if (!editable) {
         return;
     }
     bool hasIntent = s->undo.hasPendingIntent;
@@ -10782,7 +10795,8 @@ void InputReplaceAndMarkText(InputState* s, App* app, Window* win,
     s->undo.hasPendingIntent = false;
     Selection selBefore = s->selectedRange;
     bool startsComposition = !s->imeMarking;
-    if (startsComposition) {
+    bool opensTransaction = startsComposition || s->undo.transactionDepth == 0;
+    if (opensTransaction) {
         // "Even a canceled preedit separates the typing gestures on either
         // side; its no-op transaction must not reconnect those gestures."
         UndoBreakCoalescing(&s->undo);
@@ -10824,8 +10838,8 @@ void InputReplaceAndMarkText(InputState* s, App* app, Window* win,
                 StrFree(s->imeOriginal);
                 s->imeOriginal = {};
                 s->imeHaveOriginal = false;
-                UndoCommitTransaction(&s->undo);
             }
+            if (opensTransaction) UndoCommitTransaction(&s->undo);
             return;
         }
     }
@@ -10883,6 +10897,7 @@ struct EditsAllowed {
 
     explicit EditsAllowed(InputState* state)
         : s(state), wasDisabled(state->disabled), wasReadonly(state->readonly) {
+        UndoSetEnabled(&s->undo, !wasDisabled && !wasReadonly);
         s->disabled = false;
         s->readonly = false;
     }
@@ -16125,7 +16140,7 @@ static void PushBatch(UndoManager* m, UndoTransaction batch,
 }
 
 void UndoRecordTransaction(UndoManager* m, Change change, EditIntent intent) {
-    if (m->ignoring) {
+    if (UndoIsIgnoring(m)) {
         ChangeFree(&change);
         return;
     }
@@ -16148,6 +16163,7 @@ void UndoRecordTransaction(UndoManager* m, Change change, EditIntent intent) {
 }
 
 void UndoBeginTransactionWith(UndoManager* m, EditIntent intent) {
+    if (!m->enabled) return;
     m->transactionDepth++;
     if (m->transactionDepth == 1) {
         TransactionFree(&m->pending);
@@ -16190,7 +16206,7 @@ static void CommitAllTransactions(UndoManager* m) {
 // last one recorded. None while undo is ignoring changes, or before anything
 // was recorded.
 static UndoTransaction* UndoRecordingTarget(UndoManager* m) {
-    if (m->ignoring) {
+    if (UndoIsIgnoring(m)) {
         return nullptr;
     }
     if (m->transactionDepth > 0) {
@@ -16268,7 +16284,13 @@ void UndoSetGroupInterval(UndoManager* m, double milliseconds) {
 }
 
 bool UndoIsIgnoring(const UndoManager* m) {
-    return m->ignoring;
+    return m->ignoring || !m->enabled;
+}
+
+void UndoSetEnabled(UndoManager* m, bool enabled) {
+    if (m->enabled == enabled) return;
+    m->enabled = enabled;
+    if (!enabled) UndoClear(m);
 }
 
 void UndoSetIgnoring(UndoManager* m, bool ignoring) {

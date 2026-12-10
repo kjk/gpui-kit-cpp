@@ -4695,6 +4695,7 @@ struct UndoTransaction {
 struct UndoManager {
     Vec<UndoTransaction> undos;
     Vec<UndoTransaction> redos;
+    bool enabled = true;
     bool ignoring = false;
     // transaction_depth: how many begin_transaction brackets are open. Only
     // the outermost commit pushes, so a multi-cursor edit that brackets its
@@ -4732,6 +4733,7 @@ void UndoCommitTransaction(UndoManager* m);
 // keeps the default unlimited grouping; zero keeps transactions separate.
 void UndoSetGroupInterval(UndoManager* m, double milliseconds);
 void UndoBreakCoalescing(UndoManager* m);
+void UndoSetEnabled(UndoManager* m, bool enabled);
 void UndoSetIgnoring(UndoManager* m, bool ignoring);
 bool UndoIsIgnoring(const UndoManager* m);
 void UndoClear(UndoManager* m);
@@ -6531,6 +6533,8 @@ Str InputSelectedValue(const InputState* s);
 bool InputIsMultiLine(const InputState* s);
 bool InputIsSingleLine(const InputState* s);
 bool InputIsEditable(const InputState* s);
+// Leaving editable mode discards undo and redo history.
+void InputSetEditability(InputState* s, bool disabled, bool readonly);
 // Returns true if an IME composition is in progress.
 bool InputIsComposing(const InputState* s);
 // state.rs PasteTarget: the document and selections a Paste was asked to
