@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3adf6cf93ac729ebaf621aa5ed448d8d77ddfee1` (2026-12-10,
-list: Select the first row of a search's results (#4593)).
-Highlight the first visible result of a list search.
+Processed through `c5f1895d259bb93a6085731e1c577ca065aa98c2` (2026-12-10,
+docs: Document turning off the gpui-kit assets feature (#4413)).
+The documentation covers omitting a Rust Cargo feature. Native asset packaging is selected by the C++ build and application.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
