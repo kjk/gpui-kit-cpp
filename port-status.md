@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f8c210375036fb573ca0c8706db81376c8c61779` (2026-12-10,
-switch: Do not animate a disabled switch's thumb (#4538)).
-Snap a disabled Switch thumb and stop its spring.
+Processed through `c9a01b729eb7ce2bc3bc401abeaa96a21f94699e` (2026-12-10,
+label: Keep highlights on character boundaries when lowercasing changes length (#4540)).
+Map Unicode lowercase expansions back to complete label characters.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

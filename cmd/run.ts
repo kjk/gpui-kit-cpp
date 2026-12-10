@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f8c210375036fb573ca0c8706db81376c8c61779",
+  sha: "c9a01b729eb7ce2bc3bc401abeaa96a21f94699e",
   date: "2026-12-10",
-  subject: "switch: Do not animate a disabled switch's thumb (#4538)",
+  subject: "label: Keep highlights on character boundaries when lowercasing changes length (#4540)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
