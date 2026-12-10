@@ -33,8 +33,8 @@ struct LocaleRow {
 // t!(key). The string this key has in the locale in force.
 Str Tr(const char* key);
 
-// t!(key, name = value, ...): Tr(key) with each `%{name}` replaced by its
-// value. A placeholder no argument names is left as it is.
+// t!(key, name = value, ...): Tr(key) with each `%{name}` or `{name}` replaced
+// by its value. A placeholder no argument names is left as it is.
 struct TrArg {
     const char* name;
     Str value;

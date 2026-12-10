@@ -138,7 +138,7 @@ for (const key of keys) {
   out.push(`    {${cstr(key)}, kV_${ident}},`);
 }
 out.push("};");
-out.push(`extern const int kLocaleRowCount = ${keys.length};`);
+out.push("extern const int kLocaleRowCount = dimofi(kLocaleRows);");
 out.push("");
 out.push("} // namespace component");
 out.push("} // namespace gpui");

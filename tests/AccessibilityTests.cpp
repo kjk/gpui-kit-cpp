@@ -2230,6 +2230,61 @@ static void AlertCloseIsANamedKeyboardButton() {
     TestAppFree(app);
 }
 
+struct RatingKeyboardView {
+    bool disabled = false;
+    int calls = 0;
+    int values[2] = {};
+
+    static void Rate(RatingKeyboardView* self, Ctx*, const ClickEvent*,
+                     int64_t value) {
+        if (self->calls < 2) self->values[self->calls] = (int)value;
+        self->calls++;
+    }
+
+    static El* Render(RatingKeyboardView* self, Ctx* cx) {
+        return component::Rating::New(cx, StrL("rating"))
+            ->Max(3)
+            ->Value(0)
+            ->Disabled(self->disabled)
+            ->OnClick(Listen(cx, &Rate))
+            ->IntoEl();
+    }
+};
+
+// rating.rs every_star_is_a_named_button,
+// enter_and_space_select_the_focused_star and
+// a_disabled_rating_is_not_keyboard_reachable.
+static void RatingStarsAreNamedKeyboardButtons() {
+    Str language = component::LocaleNow();
+    component::LocaleSet(StrL("en"));
+    for (bool disabled : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        component::LocaleSet(StrL("en"));
+        auto entity = EntityNew<RatingKeyboardView>(app);
+        auto* view = entity.Get(app);
+        view->disabled = disabled;
+        Window* win = TestWindowOpen(app, entity, 400, 200);
+        for (int i = 0; i < 3; i++) {
+            const auto* star =
+                RoleNode(win->accessibility, AccessibilityRole::Button, i);
+            utassert(star &&
+                     StrEq(star->info.label, fmt("Rate %d out of 3", i + 1)));
+            utassert(star && bool(star->info.disabled) == disabled);
+        }
+        TestSimulateKeystrokes(win, "tab");
+        utassert(WindowFocused(win).IsValid() == !disabled);
+        TestSimulateKeystrokes(win, "enter");
+        WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+        TestSimulateKeystrokes(win, "tab space");
+        WindowKeyUp(win, KeySpace, false, false, false, false, false);
+        utassert(view->calls == (disabled ? 0 : 2));
+        if (!disabled) utassert(view->values[0] == 1 && view->values[1] == 2);
+        TestAppFree(app);
+    }
+    component::LocaleSet(language);
+}
+
 void TestAccessibility() {
     AMissingSemanticOwnerIsReportedWithoutPanicking();
     TextViewPublishesItsRenderedBodyToAccessibility();
@@ -2266,6 +2321,7 @@ void TestAccessibility() {
     ADisabledBreadcrumbItemMarksItsNodeDisabled();
     ABreadcrumbItemExposesItsLabel();
     AlertCloseIsANamedKeyboardButton();
+    RatingStarsAreNamedKeyboardButtons();
     BaseControlsProjectTheirControlledState();
     TablesKeepCountsAndOneBasedIndices();
     SliderActionsUseTheSlidersOwnStep();

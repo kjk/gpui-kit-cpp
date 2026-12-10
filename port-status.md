@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c76c68060626aaaa54de9fd48014b454a3aac410` (2026-12-10,
-input: Insert a literal tab at every cursor (#4592)).
-Insert a literal tab at every cursor in literal Tab mode.
+Processed through `f90ed1e9c6fde5575f3e94fb734ab1b4597f7087` (2026-12-10,
+rating: Make each star a named keyboard button (#4594)).
+Make each rating star a named keyboard button.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -657,6 +657,17 @@ static const char* const kV_Questionnaire_skip[] = {
 static const char* const kV_Questionnaire_submit[] = {
     "Submit", "送信", "Enviar", "Отправить", "提交",
     "提交",   "提交", nullptr,  nullptr,     "Enviar"};
+static const char* const kV_Rating_Star[] = {
+    "Rate {value} out of {max}",
+    "{max} 段階中 {value} を評価",
+    "Avaliar {value} de {max}",
+    "Оценить {value} из {max}",
+    "评分 {value}（满分 {max}）",
+    "評分 {value}（滿分 {max}）",
+    "評分 {value}（滿分 {max}）",
+    nullptr,
+    nullptr,
+    "Calificar {value} de {max}"};
 static const char* const kV_Select_placeholder[] = {
     "Please select", "選択してください",
     "Escolha",       "Выберите",
@@ -848,6 +859,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"Questionnaire.progress", kV_Questionnaire_progress},
     {"Questionnaire.skip", kV_Questionnaire_skip},
     {"Questionnaire.submit", kV_Questionnaire_submit},
+    {"Rating.Star", kV_Rating_Star},
     {"Select.placeholder", kV_Select_placeholder},
     {"Settings.Reset All", kV_Settings_Reset_All},
     {"Settings.no_results", kV_Settings_no_results},
@@ -859,7 +871,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"Table.SortBy", kV_Table_SortBy},
     {"Table.SortPriority", kV_Table_SortPriority},
 };
-extern const int kLocaleRowCount = 126;
+extern const int kLocaleRowCount = dimofi(kLocaleRows);
 
 } // namespace component
 } // namespace gpui
