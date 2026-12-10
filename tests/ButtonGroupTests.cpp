@@ -1282,6 +1282,7 @@ static void ToggleGroupKeyboardActivationCallsTheGroup() {
         Window* win = nullptr;
         auto* state = OpenToggleSelection(app, single, &win);
         TestSimulateKeystrokes(win, "tab enter");
+        WindowKeyUp(win, KeyReturn, false, false, false, false, false);
         ExpectToggleChecks(state, false, false, false);
         utassert(state->itemCalls == 0);
         TestAppFree(app);
@@ -1296,6 +1297,7 @@ static void ToggleGroupConsumesItemActivationWithoutACallback() {
     state->hasGroupCallback = false;
     Window* win = TestWindowOpen(app, entity, 400, 200);
     TestSimulateKeystrokes(win, "tab enter");
+    WindowKeyUp(win, KeyReturn, false, false, false, false, false);
     TestSimulateClick(win, {30, 16});
     utassert(state->calls == 0 && state->itemCalls == 0);
     TestAppFree(app);
