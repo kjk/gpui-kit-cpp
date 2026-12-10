@@ -5932,16 +5932,20 @@ static float InlineFlowTrailingSpaces(PaintCtx* ctx, El* last) {
     return measured && fullY == trimmedY ? std::max(0.f, fullX - trimmedX) : 0;
 }
 
+static El* InlineFlowLineLast(El* first) {
+    El* last = first;
+    // The flex layout has packed fragments from the left. A return to the
+    // start marks a new soft-wrapped row.
+    while (last->next && last->next->x + 0.01f >= last->Bounds().Right())
+        last = last->next;
+    return last;
+}
+
 static void PositionInlineFlowRows(PaintCtx* ctx, El* row) {
     uint8_t align = row->style.textAlign;
     if (align != MdAlignCenter && align != MdAlignRight) return;
     for (El* first = row->first; first;) {
-        El* last = first;
-        // The flex layout has already packed the fragments from the left.
-        // A return to the start marks a new soft-wrapped row.
-        while (last->next && last->next->x + 0.01f >= last->Bounds().Right()) {
-            last = last->next;
-        }
+        El* last = InlineFlowLineLast(first);
         float width = last->Bounds().Right() - row->x -
                       InlineFlowTrailingSpaces(ctx, last);
         float left = InlineFlowRowLeft(align, row->w, width);
@@ -5958,6 +5962,7 @@ static void PositionInlineFlowRows(PaintCtx* ctx, El* row) {
 struct InlineFlowRowStyle {
     bool shareProse = false;
     bool hasCode = false;
+    bool hasImages = false;
     float scriptBodyFont = 0;
     float imageBodyLineHeight = 0;
 };
@@ -5967,9 +5972,7 @@ struct InlineFlowRowStyle {
 // baseline group, so move that group within the line box flex just made.
 static void PositionBottomAlignedImageRows(El* row, float bodyLineHeight) {
     for (El* first = row->first; first;) {
-        El* last = first;
-        while (last->next && last->next->x + 0.01f >= last->Bounds().Right())
-            last = last->next;
+        El* last = InlineFlowLineLast(first);
         El* next = last->next;
         auto lineAligned = [](const El* e) {
             return e->lifecycle && e->lifecycle->inlineImageGroup &&
@@ -6024,6 +6027,57 @@ static void PositionInlineScripts(PaintCtx* ctx, El* row, float bodyFont) {
     }
 }
 
+static void SetInlineFlowSelectionRow(PaintCtx* ctx, El* fragment,
+                                      const Bounds* line) {
+    if (fragment->lifecycle && fragment->lifecycle->inlineTextGroup) {
+        for (El* c = fragment->first; c; c = c->next)
+            SetInlineFlowSelectionRow(ctx, c, line);
+        return;
+    }
+    if (!fragment->selectable || fragment->kind != ElKind::Text ||
+        !len(fragment->text))
+        return;
+    Bounds text = ElTextContentBounds(fragment);
+    if (text.y <= line->y && text.Bottom() >= line->Bottom()) return;
+    if (fragment->style.wrap) {
+        TextLayout* layout = ElTextLayout(ctx, fragment);
+        if (!layout) return;
+        float x = 0, top = 0, h = 0, bottom = 0;
+        bool singleLine =
+            TextLayoutPointAt(layout, fragment->text, true, 0, &x, &top, &h,
+                              false) &&
+            TextLayoutPointAt(layout, fragment->text, true, len(fragment->text),
+                              &x, &bottom, &h, true) &&
+            top == bottom;
+        TextLayoutRelease(layout);
+        if (!singleLine) return;
+    }
+    if (!fragment->lifecycle)
+        fragment->lifecycle = ArenaNew<ElLifecycle>(fragment->arena);
+    fragment->lifecycle->inlineSelectionRow = line;
+}
+
+static void SetInlineFlowSelectionRows(PaintCtx* ctx, El* row) {
+    for (El* first = row->first; first;) {
+        El* next = InlineFlowLineLast(first)->next;
+        float top = first->y;
+        float bottom = first->Bounds().Bottom();
+        bool hasImage = false;
+        for (El* c = first; c != next; c = c->next) {
+            top = std::min(top, c->y);
+            bottom = std::max(bottom, c->Bounds().Bottom());
+            hasImage |= c->lifecycle && c->lifecycle->inlineImageGroup;
+        }
+        if (hasImage) {
+            auto* line = ArenaNew<Bounds>(row->arena);
+            *line = {0, top, 0, bottom - top};
+            for (El* c = first; c != next; c = c->next)
+                SetInlineFlowSelectionRow(ctx, c, line);
+        }
+        first = next;
+    }
+}
+
 static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
     auto* style = static_cast<InlineFlowRowStyle*>(data);
     if (style->imageBodyLineHeight > 0)
@@ -6033,6 +6087,7 @@ static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
     if (style->hasCode) AlignInlineCodeRow(ctx, row, nullptr);
     if (style->scriptBodyFont > 0)
         PositionInlineScripts(ctx, row, style->scriptBodyFont);
+    if (style->hasImages) SetInlineFlowSelectionRows(ctx, row);
 }
 
 El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
@@ -6231,6 +6286,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         if (align != MdAlignDefault) row->style.textAlign = align;
         rowStyle = ArenaNew<InlineFlowRowStyle>(a);
         rowStyle->shareProse = hasObject;
+        rowStyle->hasImages = hasImages && selectable;
         if (hasImages) {
             row->style.align = FlexAlign::Baseline;
         }

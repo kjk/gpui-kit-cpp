@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d5b225f62f491f7e827cf41b8eeac41c33d032e4` (2026-12-08,
-shell: Add a native loop() motion (#4442)).
-Shell elements can loop native keyframes without re-running the script. Repeat motion honors the reduced-motion preference.
+Processed through `b940226507eb6900785621d39bb4e91d23420091` (2026-12-08,
+text: Hit-test text across the whole line box beside a tall inline image (#4443)).
+TextView selection beside tall inline content uses the complete line box for hit testing.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

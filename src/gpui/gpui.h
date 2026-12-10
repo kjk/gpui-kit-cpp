@@ -2710,6 +2710,7 @@ struct ElLifecycle {
     bool inlineTextGroup = false;
     bool inlineImageGroup = false;
     bool inlineCodeBox = false;
+    const Bounds* inlineSelectionRow = nullptr;
     // A word of an inline flow, or a group whose last word, ends in spaces,
     // which hang past the end of the line as in a browser: before layout
     // their width goes to taffy as the item's flexHangEnd.
@@ -3982,6 +3983,8 @@ struct ScrollEvent {
 
 struct TextHit {
     Bounds bounds = {};
+    // A one-line inline fragment can hit above or below its glyph box.
+    Bounds selectionBounds = {};
     Bounds contentMask = {};
     Str text;
     float font = 14;

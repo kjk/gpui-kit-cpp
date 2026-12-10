@@ -14335,6 +14335,31 @@ static void FirstFrameShapesTextAroundTheDecodedInlineImage() {
             if (width == 200) {
                 utassertnear(before->bounds.y, after->bounds.y);
                 utassert(after->bounds.x - before->bounds.Right() > 180);
+                // inline.rs: a drag can start above the glyphs beside the
+                // picture and keep the Markdown source mapping.
+                for (const TextHit& hit : win->paint.texts) {
+                    if (!hit.atom) continue;
+                    Point start = {before->bounds.x + 1, hit.bounds.y + 2};
+                    Point end = {after->bounds.Right(), after->bounds
+                                                            .CenterY()};
+                    utassert(start.y < before->bounds.y);
+                    utassert(
+                        TextSelectionIsSelectableAt(win, start.x, start.y));
+                    utassert(!TextSelectionIsSelectableAt(
+                        win, hit.bounds.CenterX(), start.y));
+                    TestSimulateMouseDown(win, start);
+                    TestSimulateMouseMove(win, end, true);
+                    TestSimulateMouseUp(win, end);
+                    TestDraw(win);
+                    TextViewState* state = self->text.Get(app);
+                    utassert(state->HasSelection(win));
+                    if (TestMarkdownIsFull()) {
+                        Span range;
+                        utassert(state->SelectedSourceRange(win, &range));
+                        utassert(range.start == 0 && range.end == 31);
+                    }
+                    break;
+                }
             } else {
                 utassert(after->bounds.y > before->bounds.y);
             }

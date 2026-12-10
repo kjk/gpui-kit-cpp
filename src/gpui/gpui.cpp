@@ -8005,6 +8005,12 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
     th.bounds = ElTextContentBounds(e);
     th.contentMask =
         ctx->hasHitMask ? ctx->hitMask : Bounds{0, 0, ctx->viewW, ctx->viewH};
+    if (e->lifecycle && e->lifecycle->inlineSelectionRow) {
+        const Bounds& row = *e->lifecycle->inlineSelectionRow;
+        float top = std::min(th.bounds.y, row.y);
+        float bottom = std::max(th.bounds.Bottom(), row.Bottom());
+        th.selectionBounds = {th.bounds.x, top, th.bounds.w, bottom - top};
+    }
     if (ElTextFontRanges(e).count) th.highlightedElement = e;
     th.docOff = docOff;
     th.owner = e->selectionOwner;
@@ -9512,7 +9518,8 @@ static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
             continue;
         }
         // A run scrolled out of its clip is not under the pointer.
-        if (h.bounds.Contains({x, y}) && h.contentMask.Contains({x, y})) {
+        Bounds target = h.selectionBounds.h > 0 ? h.selectionBounds : h.bounds;
+        if (target.Contains({x, y}) && h.contentMask.Contains({x, y})) {
             best = &h;
             nearest = false;
             break;
@@ -9532,6 +9539,11 @@ static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
         return nullptr;
     }
     Point rel = {x - best->bounds.x, y - best->bounds.y};
+    if (!nearest && best->selectionBounds.h > 0 &&
+        (rel.y < 0 || rel.y > best->bounds.h)) {
+        // The native layout still measures offsets in the original glyph box.
+        rel.y = best->bounds.h * 0.5f;
+    }
     if (nearest) {
         if (rel.x < 0) {
             rel.x = 0;
