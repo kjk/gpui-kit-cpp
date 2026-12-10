@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0a70f6c27b56e9c7989f1c0e61133beec95a96e3` (2026-12-10,
-sheet: Do not occlude the app when the overlay is off (#4520)).
-Keep the app reachable behind a sheet without an overlay.
+Processed through `c8155317790b0576ec2ca4386f2d8f0bc984b89e` (2026-12-10,
+searchable list: Show a group's rows when its title matches (#4522)).
+Include a group and its rows when a search matches the group title.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

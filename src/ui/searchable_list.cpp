@@ -166,14 +166,19 @@ SearchableGroup* SearchableGroup::Items(const SearchableListItem* values,
 }
 
 bool SearchableGroup::MatchedRows(Str query, Vec<int>* rows) const {
-    int found = 0;
+    int before = len(*rows);
     for (int i = 0; i < len(items); i++) {
         if (SearchableItemMatches(&items[i], query)) {
             VecAppend(*rows, i);
-            found++;
         }
     }
-    return found > 0 || LabelQueryMatches(title, query);
+    if (len(*rows) != before) return true;
+    if (!LabelQueryMatches(title, query)) return false;
+    // An empty section is skipped, so a title-only match shows every row.
+    for (int i = 0; i < len(items); i++) {
+        VecAppend(*rows, i);
+    }
+    return true;
 }
 
 bool SearchableGroup::Matches(Str query) const {

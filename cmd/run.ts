@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0a70f6c27b56e9c7989f1c0e61133beec95a96e3",
+  sha: "c8155317790b0576ec2ca4386f2d8f0bc984b89e",
   date: "2026-12-10",
-  subject: "sheet: Do not occlude the app when the overlay is off (#4520)",
+  subject: "searchable list: Show a group's rows when its title matches (#4522)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
