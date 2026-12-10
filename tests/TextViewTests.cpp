@@ -2198,6 +2198,16 @@ static void HtmlMinifierKeepsParagraphEndsBeforeContent(Arena* a) {
     }
 }
 
+// html5minify/mod.rs test_unquoted_attribute_values_escape_markup.
+static void HtmlMinifierEscapesMarkupInUnquotedAttributes(Arena* a) {
+    Minifier minifier;
+    minifier.OmitDoctype();
+    utassert(StrEq(minifier.Minify(a, StrL("<a href=\"x&amp;amp;y\">x</a>")),
+                   StrL("<a href=x&#38;amp;y>x</a>")));
+    utassert(StrEq(minifier.Minify(a, StrL("<a title=\"a&lt;b&gt;c\">x</a>")),
+                   StrL("<a title=a&lt;b&gt;c>x</a>")));
+}
+
 static int gParseTimePluginCalls = 0;
 static int gParseTimeRenderCalls = 0;
 
@@ -15026,6 +15036,7 @@ void TestTextView() {
     TestSourceShapedTextValues(a);
     TestHtmlMinifier(a);
     HtmlMinifierKeepsParagraphEndsBeforeContent(a);
+    HtmlMinifierEscapesMarkupInUnquotedAttributes(a);
     TestTextViewKeys();
     TestEqualBlockCountReplacementRemeasures();
     TestTextViewStyleIsReadableWithoutATheme();

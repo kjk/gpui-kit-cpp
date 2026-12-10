@@ -95,13 +95,83 @@ Str Minifier::WriteCollapseWhitespace(Arena* a, Str source) {
     return Str(out, n);
 }
 
+static void WriteMinifiedHtmlAttribute(StrBuilder& out, Arena* a,
+                                       const html5ever::Attribute* attr,
+                                       bool collapseWhitespace) {
+    out.AppendChar(' ');
+    out.Append(html5ever::AttributeName(a, attr));
+    Str value = html5ever::AttributeValue(a, attr);
+    if (collapseWhitespace) {
+        int first = 0;
+        int end = len(value);
+        while (first < end && HtmlSpace(value.s[first])) ++first;
+        while (end > first && HtmlSpace(value.s[end - 1])) --end;
+        value = Str(value.s ? value.s + first : nullptr, end - first);
+    }
+    if (!len(value)) return;
+    bool unquoted = true;
+    bool hasDoubleQuote = false;
+    for (int i = 0; i < len(value); ++i) {
+        char c = value.s[i];
+        hasDoubleQuote |= c == '"';
+        unquoted &= c != '=' && c != '"' && c != '\'' && !HtmlSpace(c);
+    }
+    char quote = unquoted ? 0 : hasDoubleQuote ? '\'' : '"';
+    out.AppendChar('=');
+    if (quote) out.AppendChar(quote);
+    bool whitespace = false;
+    for (int i = 0; i < len(value); ++i) {
+        char c = value.s[i];
+        if (collapseWhitespace && HtmlSpace(c)) {
+            if (!whitespace) out.AppendChar(' ');
+            whitespace = true;
+            continue;
+        }
+        whitespace = false;
+        if (c == '<')
+            out.Append(StrL("&lt;"));
+        else if (c == '>')
+            out.Append(StrL("&gt;"));
+        else if (c == '&')
+            out.Append(StrL("&#38;"));
+        else if (c == quote)
+            out.Append(c == '\'' ? StrL("&#39;") : StrL("&quot;"));
+        else
+            out.AppendChar(c);
+    }
+    if (quote) out.AppendChar(quote);
+}
+
+static bool WriteMinifiedHtmlStartTag(StrBuilder& out, Arena* scratch, Str tag,
+                                      bool collapseWhitespace) {
+    if (!scratch) return false;
+    scratch->Reset();
+    html5ever::Token start;
+    html5ever::Tokenize(
+        scratch, tag,
+        [](void* data, const html5ever::Token* token) {
+            if (token->kind == html5ever::TokenKind::StartTag)
+                *(html5ever::Token*)data = *token;
+        },
+        &start);
+    const auto* attr = html5ever::TokenAttrs(scratch, &start);
+    if (!attr) return false;
+    out.AppendChar('<');
+    out.Append(html5ever::TokenName(scratch, &start));
+    for (; attr; attr = html5ever::AttributeNext(scratch, attr))
+        WriteMinifiedHtmlAttribute(out, scratch, attr, collapseWhitespace);
+    if (start.selfClosing) out.Append(StrL(" /"));
+    out.AppendChar('>');
+    return true;
+}
+
 // crates/base/src/text/format/html5minify. Minification stays a source pass:
 // serializing a DOM would insert html/head/body and normalize malformed input.
 Str Minifier::Minify(Arena* a, Str source) {
     if (!a || len(source) <= 0) return {};
-    char* out = (char*)Alloc(a, len(source) + 1);
-    if (!out) return {};
-    int n = 0;
+    StrBuilder out(a);
+    if (!out.Reserve(len(source))) return {};
+    Arena* scratch = nullptr;
     int at = 0;
     bool whitespace = precedingWhitespace;
     Str raw = {};
@@ -109,8 +179,7 @@ Str Minifier::Minify(Arena* a, Str source) {
         if (StrStartsWithI(Str(source.s + at, len(source) - at), "<!--")) {
             int end = HtmlCommentEnd(source, at);
             if (preserveComments) {
-                memcpy(out + n, source.s + at, (size_t)(end - at));
-                n += end - at;
+                out.Append(Str(source.s + at, end - at));
                 whitespace = false;
             }
             at = end;
@@ -156,24 +225,36 @@ Str Minifier::Minify(Arena* a, Str source) {
                     continue;
                 }
             }
+            Str tag(source.s + at, end - at);
+            bool written = false;
+            if (!raw.s && !close && len(name) && nameEnd < end - 1) {
+                if (!scratch) scratch = ArenaNew();
+                written = WriteMinifiedHtmlStartTag(out, scratch, tag,
+                                                    collapseWhitespace);
+            }
             if (!close && (StrEqI(name, "pre") || StrEqI(name, "textarea") ||
                            StrEqI(name, "script") || StrEqI(name, "style"))) {
                 raw = name;
             } else if (close && raw.s && StrEqI(name, raw)) {
                 raw = {};
             }
-            memcpy(out + n, source.s + at, (size_t)(end - at));
-            n += end - at;
+            if (!written) out.Append(tag);
             whitespace = false;
             at = end;
             continue;
         }
-        whitespace = CollapseSpace(out, &n, source.s[at++],
-                                   collapseWhitespace && !raw.s, whitespace);
+        char c = source.s[at++];
+        if (collapseWhitespace && !raw.s && HtmlSpace(c)) {
+            if (!whitespace) out.AppendChar(' ');
+            whitespace = true;
+        } else {
+            out.AppendChar(c);
+            whitespace = false;
+        }
     }
+    ArenaDelete(scratch);
     precedingWhitespace = whitespace;
-    out[n] = 0;
-    return Str(out, n);
+    return out.TakeStr();
 }
 
 Str HtmlMinify(Arena* a, Str source) {

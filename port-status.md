@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3cc4ea04df411ddc654bfa131ad51e4df8fe6875` (2026-12-10,
-input: Keep the characters when unmasking a valid text without separators (#4567)).
-Preserve valid unmasked text when separators are absent.
+Processed through `d7d10946034ca37058ee6cd13ff80a3bce21da3b` (2026-12-10,
+text: Escape markup in unquoted attribute values (#4568)).
+Escape markup inside unquoted HTML attribute values.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
