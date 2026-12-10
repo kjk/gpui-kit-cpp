@@ -13904,6 +13904,16 @@ static void TabInsertsLiteralWhenIndentWithTabIsOff() {
     utassert(CursorsAreD(view, "|abc"));
     TestSimulateKeystrokes(view.win, "tab");
     utassert(CursorsAreD(view, "\t|abc"));
+
+    SetupCursorsD(view, "|1\n|2");
+    ViewAct(view, InputAction::IndentInline);
+    utassert(CursorsAreD(view, "\t|1\n\t|2"));
+    ViewAct(view, InputAction::Undo);
+    utassert(CursorsAreD(view, "|1\n|2"));
+
+    view.input->readonly = true;
+    ViewAct(view, InputAction::IndentInline);
+    utassert(CursorsAreD(view, "|1\n|2"));
     InputViewFree(&view);
 }
 

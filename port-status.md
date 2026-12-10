@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6d5e0c7024d7f05b8a60f6ef6b9a9fa48356a65a` (2026-12-10,
-input: Paste CRLF lines without their carriage return (#4589)).
-Remove carriage returns when distributing pasted CRLF lines.
+Processed through `c76c68060626aaaa54de9fd48014b454a3aac410` (2026-12-10,
+input: Insert a literal tab at every cursor (#4592)).
+Insert a literal tab at every cursor in literal Tab mode.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

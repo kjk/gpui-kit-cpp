@@ -14208,11 +14208,15 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             if (InputAcceptInlineCompletion(s, app, win)) {
                 return true;
             }
-            if (!s->indentWithTab && InputIsMultiLine(s) &&
-                InputIsEditable(s)) {
+            if (!s->indentWithTab && InputIsMultiLine(s)) {
+                if (!InputIsEditable(s)) {
+                    return false;
+                }
+                s->undo.hasPendingIntent = true;
+                s->undo.pendingIntent = EditIntent::Atomic;
                 bool wasSilent = s->silentReplace;
                 s->silentReplace = true;
-                InputInsert(s, app, win, StrL("\t"));
+                InputReplaceTextInRange(s, app, win, nullptr, StrL("\t"));
                 s->silentReplace = wasSilent;
                 return true;
             }

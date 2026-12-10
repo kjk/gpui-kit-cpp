@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6d5e0c7024d7f05b8a60f6ef6b9a9fa48356a65a",
+  sha: "c76c68060626aaaa54de9fd48014b454a3aac410",
   date: "2026-12-10",
-  subject: "input: Paste CRLF lines without their carriage return (#4589)",
+  subject: "input: Insert a literal tab at every cursor (#4592)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
