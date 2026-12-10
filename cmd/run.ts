@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2394e9babf3c53bbec576f36de5c453600abf68b",
+  sha: "d301da4268accb3142267c06e794607d5a105d07",
   date: "2026-12-08",
-  subject: "shell: Handle the mouse back and forward side buttons (#4449)",
+  subject: "shell: Run the toast clock only while a toast is mounted (#4450)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

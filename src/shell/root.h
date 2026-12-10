@@ -213,6 +213,7 @@ bool ShellRootRemoveToast(Ctx* cx, Str id);
 void ShellRootClearToasts(Ctx* cx);
 // How many toasts are mounted, including ones playing their exit.
 int ShellRootToastCount(Ctx* cx);
+bool ShellRootToastClockRunning(Ctx* cx);
 // Advances the toast lifecycle to `nowMs` on the root's clock (TimeNow, in
 // milliseconds) — what the root's own timer does every 50ms, split out so the
 // lifecycle can be driven without waiting for it.

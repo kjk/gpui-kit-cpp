@@ -651,6 +651,11 @@ int ShellRootToastCount(Ctx* cx) {
     return root ? root->toasts.Len() : 0;
 }
 
+bool ShellRootToastClockRunning(Ctx* cx) {
+    ShellRoot* root = cx ? ShellRootOf(cx->win, cx->app) : nullptr;
+    return root && root->toastTimer != 0;
+}
+
 void ShellRootAdvanceToasts(Ctx* cx, int64_t nowMs) {
     ShellRoot* root = cx ? ShellRootOf(cx->win, cx->app) : nullptr;
     if (root) AdvanceToasts(cx->app, cx->win, root, nowMs);
