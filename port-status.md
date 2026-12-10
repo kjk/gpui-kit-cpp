@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `cf1355c8be7f6d017b037fd1383e2fb657d28bd9` (2026-12-09,
-avatar: Give the initials a text size at a custom size (#4470)).
-Custom-size avatars set the initials font to 40 percent of their size.
+Processed through `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3` (2026-12-09,
+sidebar: Make `COLLAPSED_WIDTH` public (#4469)).
+The port already exports the public collapsed sidebar width as kSidebarCollapsedWidth.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

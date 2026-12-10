@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "cf1355c8be7f6d017b037fd1383e2fb657d28bd9";
+const pinnedGpuiComponent = "4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3";
 
 const baseModules = `
 accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -409,6 +409,7 @@ type DeclarationMapping = {
 // This table grows as -missing-declarations is reviewed; putting a spelling
 // here is an explicit structural decision, not a fuzzy match.
 const declarationMappings: Record<string, DeclarationMapping> = {
+  "ui/sidebar/mod.rs::const COLLAPSED_WIDTH": { spellings: ["kSidebarCollapsedWidth"] },
   "base/a11y_disabled.rs::struct A11yDisabled": {
     collapse: "the element stores and projects its disabled accessibility state directly through El::AriaDisabled",
   },
@@ -709,7 +710,7 @@ const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256
     test: { count: 2017, sha256: "117e18217f6e3225808a81a34c6b1d127c036a1f71a96a79c045d7ab923ce918" },
   },
   ui: {
-    declaration: { count: 490, sha256: "b677cc0d8a5d0cec050f6478e8a5c97d37c8e075899941368a63bd8c980e5cfe" },
+    declaration: { count: 491, sha256: "7fb15c221c8d855d38edf09e93fc591181255533f32ede42dbdedb725f44ca79" },
     "pub-use": { count: 176, sha256: "2cc9abe5a97cd65bf0055c450968827d7055c53f21637a950d12617ee0a86acb" },
     test: { count: 1085, sha256: "809ad3a4775f61d95b609c69b19ffa0d0d595e8c994a78049a102c8bf0921c4d" },
   },
