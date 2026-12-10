@@ -2194,6 +2194,42 @@ static void AMissingSemanticOwnerIsReportedWithoutPanicking() {
     TestAppFree(app);
 }
 
+struct AlertCloseView {
+    int calls = 0;
+
+    static void Close(AlertCloseView* self, Ctx*, const ClickEvent*) {
+        self->calls++;
+    }
+
+    static El* Render(AlertCloseView*, Ctx* cx) {
+        return component::Alert::Info(
+                   cx, StrL("alert"),
+                   StrL("Maintenance starts Friday at 22:00 UTC."))
+            ->Title(StrL("Scheduled maintenance"))
+            ->OnClose(Listen(cx, &Close))
+            ->IntoEl();
+    }
+};
+
+// alert.rs the_close_control_is_a_named_keyboard_button.
+static void AlertCloseIsANamedKeyboardButton() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<AlertCloseView>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    const auto* close =
+        RoleNode(win->accessibility, AccessibilityRole::Button, 0);
+    utassert(close && StrEq(close->info.label, StrL("Close")));
+    TestSimulateKeystrokes(win, "tab");
+    utassert(WindowFocused(win).IsValid());
+    TestSimulateKeystrokes(win, "enter");
+    WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+    TestSimulateKeystrokes(win, "space");
+    WindowKeyUp(win, KeySpace, false, false, false, false, false);
+    utassert(entity.Get(app)->calls == 2);
+    TestAppFree(app);
+}
+
 void TestAccessibility() {
     AMissingSemanticOwnerIsReportedWithoutPanicking();
     TextViewPublishesItsRenderedBodyToAccessibility();
@@ -2229,6 +2265,7 @@ void TestAccessibility() {
     ABreadcrumbIsANavigationLandmark();
     ADisabledBreadcrumbItemMarksItsNodeDisabled();
     ABreadcrumbItemExposesItsLabel();
+    AlertCloseIsANamedKeyboardButton();
     BaseControlsProjectTheirControlledState();
     TablesKeepCountsAndOneBasedIndices();
     SliderActionsUseTheSlidersOwnStep();

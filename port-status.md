@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1341eb033865e9fc59134612aedd529cff68a302` (2026-12-10,
-menu: Make group labels presentational for accessibility (#4553)).
-Make group labels presentational inside menus.
+Processed through `a94eb637730eeab9d366d5fc1773305a9f73184e` (2026-12-10,
+alert: Make the close control a named keyboard button (#4585)).
+Expose the alert close control as a named keyboard button.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
