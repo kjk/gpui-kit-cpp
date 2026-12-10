@@ -321,6 +321,7 @@ void ScrollOverscroll::Reset() {
     sampledAt = 0;
     lastPacketAt = 0;
     movedAt = 0;
+    wheelHeldAt = -1;
     velocity = 0;
     VecClear(moveDy);
     VecClear(moveAt);
@@ -330,6 +331,16 @@ void ScrollOverscroll::Reset() {
     resting = false;
     spent = false;
     touched = false;
+}
+
+bool ScrollOverscroll::HoldsWheel(gpui::TouchPhase phase, double now) const {
+    return phase != gpui::TouchPhase::Started && wheelHeldAt >= 0 &&
+           now - wheelHeldAt < kOverscrollGestureGap;
+}
+
+void ScrollOverscroll::HoldWheel(bool moved, gpui::TouchPhase phase,
+                                 double now) {
+    wheelHeldAt = (moved || HoldsWheel(phase, now)) ? now : -1;
 }
 
 static Bounds PositiveViewport(void* user) {
@@ -541,6 +552,8 @@ struct ScrollBounceState {
     // deeper scroller belongs to that scroller.
     int scrollId = 0;
 
+    static void CaptureOwnedWheel(ScrollBounceState* self, Ctx* cx,
+                                  const ScrollWheelEvent* ev);
     static void OnWheel(ScrollBounceState* self, Ctx* cx,
                         const ScrollWheelEvent* ev);
     static void OnOwnedWheel(ScrollBounceState* self, Ctx* cx,
@@ -582,27 +595,68 @@ static void BounceAfterChild(PaintCtx*, El* wrap, void* user) {
     ApplyContentShift(box, s->paintOffset);
 }
 
+bool ScrollWheelHasRoom(double offset, double max, float delta) {
+    return max > 0 && (delta == 0 || (delta < 0 && offset < max) ||
+                       (delta > 0 && offset > 0));
+}
+
+bool ScrollRectTakesVerticalWheel(const ScrollRect& s,
+                                  const ScrollWheelEvent& event) {
+    if ((!s.onScroll.IsValid() && !s.input) ||
+        s.virtualListWheelAxis == ScrollWheelAxis::Horizontal ||
+        (s.maskAxes != 0 && !(s.maskAxes & 2)) ||
+        fabsf(event.deltaX) > fabsf(event.deltaY)) {
+        return false;
+    }
+    float viewport = s.viewportH > 0 ? s.viewportH : s.bounds.h;
+    if (s.input && s.input->overscroll && s.input->scrollBounce &&
+        event.precise &&
+        (s.input->overscroll->Offset() != 0 ||
+         s.input->overscroll->HoldsWheel(event.phase, TimeNow()))) {
+        return s.contentH > viewport;
+    }
+    return ScrollWheelHasRoom(s.scrollY, s.contentH - viewport, event.deltaY);
+}
+
+static bool BounceTakesWheel(const ScrollOverscroll& over, float offset,
+                             float max, bool bounces, bool mayStretch,
+                             const ScrollWheelEvent& event, double now) {
+    if (max <= 0) return false;
+    if (bounces && (over.Offset() != 0 || over.HoldsWheel(event.phase, now))) {
+        return true;
+    }
+    return fabsf(event.deltaY) >= fabsf(event.deltaX) &&
+           (ScrollWheelHasRoom(offset, max, event.deltaY) ||
+            (bounces && mayStretch));
+}
+
 bool ScrollBounceOwnedWheel(ScrollOverscroll* over, OngoingScroll* lock,
                             ScrollbarHandle handle, bool enabled,
                             const ScrollWheelEvent* ev, Ctx* cx,
-                            Listener onScroll) {
+                            Listener onScroll, bool mayStretch) {
     if (!over || !ev || !cx) return false;
     float max = HandleMax(handle);
     if (max <= 0) {
         over->Reset();
         return false;
     }
+    double now = TimeNow();
+    float before = handle.Offset().y;
+    bool bounces = enabled && ev->precise && !MotionReduced(cx->app);
+    if (!BounceTakesWheel(*over, -before, max, bounces, mayStretch, *ev, now)) {
+        over->TouchPhase(ev->phase, now);
+        return false;
+    }
     Point delta = {ev->deltaX, ev->deltaY};
-    if (lock) lock->Filter(&delta, ev->phase);
+    if (lock && ev->precise) lock->Filter(&delta, ev->phase);
     if (fabsf(delta.x) > fabsf(delta.y)) {
         // The caller keeps this packet. Its phase still marks the stream,
         // so a swipe that starts sideways and turns vertical can bounce.
-        over->TouchPhase(ev->phase, TimeNow());
+        over->TouchPhase(ev->phase, now);
         return false;
     }
-    float before = handle.Offset().y;
     bool changed = false;
-    if (!enabled || MotionReduced(cx->app) || !ev->precise) {
+    if (!bounces) {
         bool displaced = over->Offset() != 0;
         over->Reset();
         Point next = handle.Offset();
@@ -618,8 +672,9 @@ bool ScrollBounceOwnedWheel(ScrollOverscroll* over, OngoingScroll* lock,
         OwnedScroll apply;
         apply.handle = handle;
         apply.max = max;
-        changed = over->Packet(delta.y, ev->phase, extent, TimeNow(),
-                               OwnedScrollBy, &apply);
+        over->HoldWheel(delta.y != 0, ev->phase, now);
+        changed = over->Packet(delta.y, ev->phase, extent, now, OwnedScrollBy,
+                               &apply);
     }
     bool scrolled = handle.Offset().y != before;
     const_cast<ScrollWheelEvent*>(ev)->propagate = false;
@@ -647,50 +702,57 @@ float ScrollBounceOwnedOffset(ScrollOverscroll* over, Window* win, bool enabled,
     return over->Offset();
 }
 
-// A scroll rect under the pointer, inside this bounce and not the bounce's
-// own box. The innermost one keeps the wheel, including at its end, so the
-// bounce must leave it for the scroll-rect pass.
-static bool DeeperVerticalScroll(Window* win, int selfId, const void* key,
-                                 float x, float y) {
+// Scroll rects are recorded parent first. The same handle can be registered
+// inside its bounce, so that box is excluded when looking for another owner.
+static bool NearbyVerticalScroll(Window* win, int selfId, const void* key,
+                                 const ScrollWheelEvent& event, bool around) {
     if (!win || selfId == 0) return false;
     const auto& scrolls = win->paint.scrolls;
     int own = 0;
     while (own < len(scrolls) && scrolls[own].id != selfId) own++;
     if (own == len(scrolls)) return false;
-    const Bounds& outer = scrolls[own].bounds;
-    // Scroll rects are recorded parent first. An ancestor sharing this
-    // viewport's bounds cannot displace the bounce around the list itself.
-    for (int i = len(scrolls) - 1; i > own; i--) {
+    const Bounds& ownBounds = scrolls[own].bounds;
+    int start = around ? 0 : own + 1;
+    int end = around ? own : len(scrolls);
+    for (int i = start; i < end; i++) {
         const ScrollRect& s = scrolls[i];
         if ((s.virtualListScrollKey && s.virtualListScrollKey == key) ||
-            !s.bounds.Contains({x, y})) {
+            !s.bounds.Contains({event.x, event.y})) {
             continue;
         }
-        bool inside = s.bounds.x + 0.5f >= outer.x &&
-                      s.bounds.y + 0.5f >= outer.y &&
-                      s.bounds.Right() <= outer.Right() + 0.5f &&
-                      s.bounds.Bottom() <= outer.Bottom() + 0.5f;
-        if (!inside) continue;
-        if (s.virtualListWheelAxis != ScrollWheelAxis::Any) {
-            if (s.virtualListWheelAxis == ScrollWheelAxis::Vertical &&
-                s.contentH > s.bounds.h)
-                return true;
-        } else if (s.contentH > s.bounds.h + 1.f || (s.maskAxes & 2)) {
-            return true;
-        }
+        Bounds inner = around ? ownBounds : s.bounds;
+        Bounds outer = around ? s.bounds : ownBounds;
+        bool inside = inner.x + 0.5f >= outer.x && inner.y + 0.5f >= outer.y &&
+                      inner.Right() <= outer.Right() + 0.5f &&
+                      inner.Bottom() <= outer.Bottom() + 0.5f;
+        if (inside && ScrollRectTakesVerticalWheel(s, event)) return true;
     }
     return false;
+}
+
+void ScrollBounceState::CaptureOwnedWheel(ScrollBounceState* self, Ctx* cx,
+                                          const ScrollWheelEvent* ev) {
+    double now = TimeNow();
+    if (ev->phase == TouchPhase::Started) self->overscroll.wheelHeldAt = -1;
+    bool enabled = self->enabled && ev->precise && !MotionReduced(cx->app);
+    bool mayStretch = !ev->bounceOwner.IsValid() &&
+                      !NearbyVerticalScroll(cx->win, self->scrollId,
+                                            self->handle.user, *ev, true);
+    if (BounceTakesWheel(self->overscroll, -self->handle.Offset().y,
+                         HandleMax(self->handle), enabled, mayStretch, *ev,
+                         now)) {
+        const_cast<ScrollWheelEvent*>(ev)->bounceOwner = cx->self;
+    }
 }
 
 void ScrollBounceState::OnOwnedWheel(ScrollBounceState* self, Ctx* cx,
                                      const ScrollWheelEvent* ev) {
     if (!self || !ev) return;
-    if (DeeperVerticalScroll(cx ? cx->win : nullptr, self->scrollId,
-                             self->handle.user, ev->x, ev->y)) {
+    if (ev->bounceOwner != cx->self ||
+        NearbyVerticalScroll(cx->win, self->scrollId, self->handle.user, *ev,
+                             false)) {
         return;
     }
-    // The hit chain is innermost first, which is the nesting rule: the
-    // area under the pointer keeps the gesture, including at its ends.
     ScrollBounceOwnedWheel(&self->overscroll, &self->wheelLock, self->handle,
                            self->enabled, ev, cx, self->onScroll);
 }
@@ -850,6 +912,10 @@ El* ScrollBounce::IntoEl() {
         wrap->OnScrollWheel(ListenTo(st, scrollWheel
                                              ? &ScrollBounceState::OnOwnedWheel
                                              : &ScrollBounceState::OnWheel));
+        if (scrollWheel) {
+            wrap->CaptureScrollWheel(
+                ListenTo(st, &ScrollBounceState::CaptureOwnedWheel));
+        }
     }
     return wrap->Child(child);
 }

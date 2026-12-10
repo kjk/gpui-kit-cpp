@@ -784,6 +784,8 @@ struct ScrollWheelEvent {
     // lets the gesture carry on to the scrolled box underneath. Unused by the
     // window-level `WindowOnScrollWheel`, which is the last thing to see it.
     bool propagate = true;
+    // The bouncing area chosen during this packet's capture pass.
+    EntityId bounceOwner = {};
 };
 
 struct TouchDragEvent {
@@ -6443,7 +6445,7 @@ bool InputUpdateScrollOffset(InputState* s, App* app, Window* win,
 // `precise` is ScrollDelta::Pixels. A line wheel never stretches.
 bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
                         float dy, TouchPhase phase = TouchPhase::Moved,
-                        bool precise = false);
+                        bool precise = false, bool mayStretch = true);
 // How far the text is drawn from its clamped scroll this frame. Steps the
 // spring and asks for another frame while it is moving.
 float InputBouncePaint(InputState* s, Window* win);

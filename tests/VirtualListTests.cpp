@@ -616,12 +616,17 @@ struct VirtualListWheelPage {
     ScrollBounceMetrics page;
     Axis axis = Axis::Vertical;
     bool ownBounce = false;
+    bool stretch = false;
     bool fillsPage = false;
     bool pageOwnsWheel = true;
     int listScrolls = 0;
     int bounceScrolls = 0;
 
-    static El* Row(void*, Ctx* cx, int) { return Div(cx->a)->W(20)->H(20); }
+    static El* Row(void*, Ctx* cx, int ix) {
+        El* row = Div(cx->a)->W(20)->H(20);
+        if (ix == 0) row->Click(HashClickId(StrL("wheel-list-row")));
+        return row;
+    }
 
     static void OnListScroll(VirtualListWheelPage* self, Ctx* cx,
                              const ScrollEvent* ev) {
@@ -657,6 +662,7 @@ struct VirtualListWheelPage {
         if (self->ownBounce) {
             list = ScrollBounce::New(cx, StrL("list-bounce"),
                                      VirtualListScrollbar(&self->list), list)
+                       ->Enabled(self->stretch)
                        ->OnScroll(Listen(cx, &OnBounceScroll))
                        ->IntoEl();
         }
@@ -675,7 +681,7 @@ struct VirtualListWheelPage {
                                  PositiveScrollHandle(&self->page.slot), page)
             ->OnScroll(Listen(cx, &OnPageScroll))
             ->Measure(&self->page.slot)
-            ->Enabled(false)
+            ->Enabled(self->stretch)
             ->ScrollWheel(self->pageOwnsWheel)
             ->IntoEl();
     }
@@ -694,6 +700,52 @@ static const VirtualListWheelPage* WheelOverVirtualList(
     TestSimulateScrollWheel(win, Point{50, 150}, delta);
     TestDraw(win);
     return self;
+}
+
+static void TheWheelAtTheListEndScrollsThePage() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<VirtualListWheelPage>(app);
+    auto* view = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 400, 400, 1);
+    float end = view->list.contentSize - view->list.viewport;
+    view->list.offset = end;
+    TestDraw(win);
+    PlatformInput lines =
+        InputScrollWheel(50, 150, 0, -48, false, {}, TouchPhase::Moved);
+    WindowDispatchInput(win, &lines);
+    TestDraw(win);
+    utassertnear(view->list.offset, end);
+    utassertnear(view->page.offset, 48.f);
+    TestAppFree(app);
+}
+
+static void ATrackpadPastABouncingListEdgeStillMovesSomething() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<VirtualListWheelPage>(app);
+    auto* view = entity.Get(app);
+    view->ownBounce = true;
+    view->stretch = true;
+    Window* win = TestWindowOpen(app, entity, 400, 400, 1);
+    auto firstRowY = [win]() {
+        for (const HitRect& hit : win->paint.hits) {
+            if (hit.id == HashClickId(StrL("wheel-list-row"))) {
+                return hit.bounds.y;
+            }
+        }
+        return -1.f;
+    };
+    float before = firstRowY();
+    PlatformInput start =
+        InputScrollWheel(50, 150, 0, 30, true, {}, TouchPhase::Started);
+    WindowDispatchInput(win, &start);
+    TestSimulateScrollWheel(win, {50, 150}, {0, 30});
+    TestDraw(win);
+    utassertnear(view->list.offset, 0.f);
+    utassertnear(view->page.offset, 0.f);
+    utassert(view->bounceScrolls == 0);
+    utassert(before >= 0);
+    utassert(firstRowY() > before);
+    TestAppFree(app);
 }
 
 // The five upstream wheel ownership cases, with positive-down offsets.
@@ -774,4 +826,6 @@ void TestVirtualList() {
 
     TestSuite("virtual_list/wheel");
     VirtualListWheelOwnership();
+    TheWheelAtTheListEndScrollsThePage();
+    ATrackpadPastABouncingListEdgeStillMovesSomething();
 }

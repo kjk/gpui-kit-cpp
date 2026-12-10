@@ -21,6 +21,7 @@
 #include "base/layout_direction.h"
 #include "base/theme.h"
 #include "base/scrollable_mask.h"
+#include "base/scroll_bounce.h"
 #include "base/text_selection.h"
 #include "base/tabs.h"
 #include "base/radio_group.h"
@@ -3853,11 +3854,11 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
     {
         Vec<int> chain;
         HitChain(win, in.x, in.y, &chain, true);
+        ScrollWheelEvent ev = in;
+        ev.propagate = true;
         for (int k = len(chain) - 1; k >= 0; k--) {
             Listener listener = win->paint.hits[chain[k]].captureScrollWheel;
             if (!listener.IsValid()) continue;
-            ScrollWheelEvent ev = in;
-            ev.propagate = true;
             ListenerCall(win->app, win, listener, &ev);
             if (!ev.propagate) {
                 VecReset(chain);
@@ -3870,8 +3871,6 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
             if (!hr.onScrollWheel.IsValid()) {
                 continue;
             }
-            ScrollWheelEvent ev = in;
-            ev.propagate = true;
             ListenerCall(win->app, win, hr.onScrollWheel, &ev);
             if (!ev.propagate) {
                 VecReset(chain);
@@ -3881,11 +3880,8 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         }
         VecReset(chain);
     }
-    // The field under the pointer takes the wheel before anything around it,
-    // the way its on_scroll_wheel does in Rust. It keeps the wheel when its
-    // offset moved, and also when the text has room to scroll on that axis,
-    // even where the text already ends. A single-line field still passes a
-    // mostly vertical wheel through.
+    // The field under the pointer scrolls before generic scroll boxes.
+    // A single-line field passes a mostly vertical wheel through.
     InputState* field = InputAtPosition(&win->paint, in.x, in.y);
     if (field) {
         float dx = in.deltaX;
@@ -3902,8 +3898,16 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                 dy = 0;
             }
         }
+        bool mayStretch = true;
+        for (const ScrollRect& s : win->paint.scrolls) {
+            if (s.input != field && s.bounds.Contains({in.x, in.y}) &&
+                ScrollRectTakesVerticalWheel(s, in)) {
+                mayStretch = false;
+                break;
+            }
+        }
         if (InputOnScrollWheel(field, win->app, win, dx, dy, in.phase,
-                               in.precise)) {
+                               in.precise, mayStretch)) {
             AppInvalidate(win);
             return;
         }
@@ -4059,6 +4063,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         float offX = 0, offY = 0;
         ScrollOffsetBy(s, canX, canY, dx, dy, &offX, &offY);
         if (offX == s.scrollX && offY == s.scrollY) {
+            if (dx != 0 || dy != 0) continue;
             AppInvalidate(win);
             return;
         }

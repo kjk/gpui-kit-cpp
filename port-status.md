@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8d3fdf64ada8a552725b956d617771f05c60d224` (2026-12-08,
-input: Use the palette selection token for unset editor selection (#4440)).
-Editors with no explicit selection fill use the palette token.
+Processed through `d9b93ffaf78e847d02b55b3c671d92f23f2fe5f8` (2026-12-08,
+scroll_bounce: Chain the wheel to the area around a scroll area at its edge (#4441)).
+A fresh wheel gesture at the edge reaches a surrounding area. A bouncing area keeps a gesture after it has started moving.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

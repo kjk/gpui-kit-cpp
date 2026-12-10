@@ -85,6 +85,7 @@ struct ScrollOverscroll {
     double sampledAt = 0;
     double lastPacketAt = 0;
     double movedAt = 0;
+    double wheelHeldAt = -1;
     float velocity = 0;
     Vec<float> moveDy;
     Vec<double> moveAt;
@@ -109,18 +110,26 @@ struct ScrollOverscroll {
     // Named for Rust's touch_phase. The parameter is qualified in the
     // out-of-line definition: this method hides the TouchPhase enum.
     void TouchPhase(TouchPhase phase, double now);
+    bool HoldsWheel(gpui::TouchPhase phase, double now) const;
+    void HoldWheel(bool moved, gpui::TouchPhase phase, double now);
     bool Step(double now);
     void Reset();
     ~ScrollOverscroll();
 };
 
-// One vertical wheel against a handle. The area keeps the gesture whenever
-// it can scroll, including at its ends. A horizontal-dominant wheel is left
-// alone. `lock` may be null. Returns whether the gesture was claimed.
+// A zero packet belongs to an overflowing area so it can observe the phase.
+bool ScrollWheelHasRoom(double offset, double max, float delta);
+
+// Whether a vertical scroll box takes the packet's direction.
+bool ScrollRectTakesVerticalWheel(const ScrollRect& rect,
+                                  const ScrollWheelEvent& event);
+
+// A held gesture stays with its bouncing area. A fresh packet may stretch
+// the edge when no enclosing area can take it. `lock` may be null.
 bool ScrollBounceOwnedWheel(ScrollOverscroll* over, OngoingScroll* lock,
                             ScrollbarHandle handle, bool enabled,
                             const ScrollWheelEvent* ev, Ctx* cx,
-                            Listener onScroll);
+                            Listener onScroll, bool mayStretch = true);
 
 // Step the return. The answer is how far to shift the content this frame,
 // and it is zero when bouncing is off, motion is reduced, or nothing

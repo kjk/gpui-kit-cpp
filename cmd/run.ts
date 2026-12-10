@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8d3fdf64ada8a552725b956d617771f05c60d224",
+  sha: "d9b93ffaf78e847d02b55b3c671d92f23f2fe5f8",
   date: "2026-12-08",
-  subject: "input: Use the palette selection token for unset editor selection (#4440)",
+  subject: "scroll_bounce: Chain the wheel to the area around a scroll area at its edge (#4441)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

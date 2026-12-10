@@ -8152,7 +8152,8 @@ static bool InputOverflowsVertically(const InputState* s) {
 }
 
 bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
-                        float dy, TouchPhase phase, bool precise) {
+                        float dy, TouchPhase phase, bool precise,
+                        bool mayStretch) {
     if (!s) {
         return false;
     }
@@ -8163,6 +8164,10 @@ bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
     double oldY = s->scrollY;
     bool overflowsV = InputOverflowsVertically(s);
     bool reduced = MotionReduced(app);
+    double now = TimeNow();
+    if (phase == TouchPhase::Started && s->overscroll) {
+        s->overscroll->wheelHeldAt = -1;
+    }
     if (!precise || !s->scrollBounce || reduced || !overflowsV) {
         ScrollOverscroll* over = s->overscroll;
         if (over && over->Offset() != 0) {
@@ -8170,20 +8175,24 @@ bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
             Notify(app, win);
         }
     }
-    bool bounces = s->scrollBounce && precise && !reduced &&
-                   fabsf(dy) >= fabsf(dx) && overflowsV;
+    bool vertical = fabsf(dy) >= fabsf(dx);
+    bool room = vertical ? ScrollWheelHasRoom(oldY, s->contentH - s->viewH, dy)
+                         : ScrollWheelHasRoom(oldX, s->contentW - s->viewW, dx);
+    bool held = s->overscroll && (s->overscroll->Offset() != 0 ||
+                                  s->overscroll->HoldsWheel(phase, now));
+    bool bounces = s->scrollBounce && precise && !reduced && overflowsV &&
+                   (held || (vertical && (room || mayStretch)));
     if (bounces) {
         ScrollOverscroll* over = InputOverscrollGet(s);
         InputScrollUser user = {s, app, win, dx};
         float extent = s->viewH > 1.f ? s->viewH : 1.f;
-        if (over->Packet(dy, phase, extent, TimeNow(), InputScrollRust,
-                         &user)) {
+        over->HoldWheel(dy != 0, phase, now);
+        if (over->Packet(dy, phase, extent, now, InputScrollRust, &user)) {
             Notify(app, win);
         }
     } else {
         // A sideways packet never reaches Packet. Its phase still marks
         // the stream, or a swipe that turns vertical stops flat on macOS.
-        double now = TimeNow();
         if (s->overscroll || phase != TouchPhase::Moved) {
             InputOverscrollGet(s)->TouchPhase(phase, now);
         }
@@ -8203,11 +8212,7 @@ bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
         Notify(app, win);
     }
     InputEditMenuOnScroll(s, app, win, phase);
-    // A gesture's start or end moves on neither axis. Text that can scroll
-    // vertically keeps it, so the area around the field does not.
-    bool vertical = fabsf(dy) >= fabsf(dx);
-    bool takes = vertical ? overflowsV : s->contentW > s->viewW;
-    return moved || takes;
+    return moved || room || bounces;
 }
 
 float InputBouncePaint(InputState* s, Window* win) {
