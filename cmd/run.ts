@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "70f21a121124d0889909b9c77b02c9256de233d7",
+  sha: "01a6c79b25e4678f796ae4185f14adca59ed5a76",
   date: "2026-12-09",
-  subject: "tooltip: Press a trigger without notifying the window state (#4475)",
+  subject: "highlighter: Count layer parses instead of timing the sync budget test (#4478)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

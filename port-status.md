@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `70f21a121124d0889909b9c77b02c9256de233d7` (2026-12-09,
-tooltip: Press a trigger without notifying the window state (#4475)).
-A tooltip trigger records a press and release without notifying observers of the window state.
+Processed through `01a6c79b25e4678f796ae4185f14adca59ed5a76` (2026-12-09,
+highlighter: Count layer parses instead of timing the sync budget test (#4478)).
+The Rust test now counts tree-sitter injection parses. The dependency-free C++ scanner has no injection parser and verifies that rapid edits settle on the latest result.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
