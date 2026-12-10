@@ -377,6 +377,33 @@ static void AManagedTooltipHidesTheNativeTooltipAroundIt() {
     TestAppFree(app);
 }
 
+// tooltip.rs a_press_away_dismisses_the_tooltip_during_its_grace_period and
+// a_right_press_dismisses_the_tooltip.
+static void AnyMousePressDismissesTheTooltip() {
+    for (MouseButton button : {MouseButton::Left, MouseButton::Right}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto buttons = EntityNew<TipButtons>(app);
+        auto root = gpui::Root::New(app, nullptr, buttons.id);
+        Window* win = TestWindowOpen(app, root, 400, 400);
+        Point at = {50, 25};
+        TestSimulateMouseMove(win, at);
+        TestAdvanceClock(app, 1000);
+        TestDraw(win);
+        utassert(TipVisible(win));
+        if (button == MouseButton::Left) {
+            at = {300, 300};
+            TestSimulateMouseMove(win, at);
+            TestDraw(win);
+            utassert(TipVisible(win));
+        }
+        TestSimulateMouseDown(win, at, button);
+        TestDraw(win);
+        utassert(!TipVisible(win));
+        TestAppFree(app);
+    }
+}
+
 void TestTooltip() {
     TestSuite("tooltip");
     RemovingButtonHidesVisibleTooltip();
@@ -386,6 +413,7 @@ void TestTooltip() {
     ActionTooltipKeepsTheShortcutThroughTheDelay();
     RemovingOldButtonPreservesNewTooltip();
     APressAndItsEndDoNotNotifyTheWindowState();
+    AnyMousePressDismissesTheTooltip();
     LongTextWrapsWithinTheTooltipWidth();
     RichTooltipsPaintParsedText();
     AManagedTooltipHidesTheNativeTooltipAroundIt();

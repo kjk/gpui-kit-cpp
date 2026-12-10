@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c420f9ed0095379bd4777babd9bae6f72d5581ad` (2026-12-10,
-tree: Select the first entry on the first Down press (#4588)).
-Select the first tree entry on the first Down press.
+Processed through `2a048112a85402c588b8b9a7d5479115b9357839` (2026-12-10,
+tooltip: Dismiss a managed tooltip on any mouse down (#4581)).
+Dismiss a managed tooltip from an outside mouse press.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

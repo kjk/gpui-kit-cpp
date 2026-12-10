@@ -3425,23 +3425,20 @@ static void DispatchMouseDown(Window* win, const MouseDownEvent& in) {
     // text_selection.rs resets this in capture phase. Controls that own the
     // press set it while the event bubbles; selection begins afterwards.
     BaseResetTextSelectionSuppression(win->app);
-    // ManagedTooltipExt hides the active overlay immediately on a primary
-    // press, and keeps it dismissed until the pointer leaves the trigger,
-    // even when the pointer remains over it.
-    if (in.IsFocusing()) {
-        TooltipHide(win);
-        win->tooltipPressedTrigger.w = -1;
-        Vec<int> tipChain;
-        HitChain(win, x, y, &tipChain);
-        for (int k = 0; k < len(tipChain); k++) {
-            const HitRect& hr = win->paint.hits[tipChain[k]];
-            if (hr.tooltip.s) {
-                win->tooltipPressedTrigger = hr.bounds;
-                break;
-            }
+    // Every mouse button dismisses both tooltip paths immediately. Hold the
+    // trigger's tooltip off until the pointer leaves it.
+    TooltipHide(win);
+    win->tooltipPressedTrigger.w = -1;
+    Vec<int> tipChain;
+    HitChain(win, x, y, &tipChain);
+    for (int k = 0; k < len(tipChain); k++) {
+        const HitRect& hr = win->paint.hits[tipChain[k]];
+        if (hr.tooltip.s) {
+            win->tooltipPressedTrigger = hr.bounds;
+            break;
         }
-        VecReset(tipChain);
     }
+    VecReset(tipChain);
     if (!in.fromNativeSurface) {
         for (const auto& surface : win->paintedNativeSurfaces) {
             if (surface.onMouseDown.IsValid()) {

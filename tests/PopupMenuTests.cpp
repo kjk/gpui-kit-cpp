@@ -925,7 +925,11 @@ static void ContextMenusKeepIndependentTooltipOverlays() {
         TooltipRequest::Text({270, 100, 40, 20}, StrL("Programmatic tip"));
     nativeTip->RequestShow(request.WithShowDelay(0), win, &cx);
     TestDraw(win);
-    RightClickAt(win, at);
+    // Opening from the keyboard exercises targeted dismissal without the
+    // native mouse-down rule, which clears both overlays.
+    FocusHandleFocus(win, view.Get(app)->triggerFocus);
+    utassert(TestDispatchAction(win, menu::ShowContextMenu()));
+    TestDraw(win);
     utassert(view.Get(app)->menu.Get(app)->open);
     utassert(rootTip && !rootTip->hasContent);
     utassert(nativeTip->hasContent &&
