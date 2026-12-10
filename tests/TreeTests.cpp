@@ -32,12 +32,28 @@ static void TheSelectionWraps() {
     utassert(TreeSelectPrev(0, 4) == 3);
 }
 
-static void NoSelectionCountsAsZeroBeforeStepping() {
-    // Rust takes selected.unwrap_or(0) and *then* steps, so the two
-    // directions land in different places from nothing: Up wraps off 0 to the
-    // last entry, Down steps off 0 to the second.
+static void TheFirstArrowKeySelectsFromTheMatchingEnd() {
     utassert(TreeSelectPrev(-1, 4) == 3);
-    utassert(TreeSelectNext(-1, 4) == 1);
+    utassert(TreeSelectNext(-1, 4) == 0);
+
+    App* app = TestAppNew();
+    Ctx cx = {app};
+    TreeState tree;
+    TreeAddItem(&tree, StrL("a"), StrL("a"), -1);
+    TreeAddItem(&tree, StrL("b"), StrL("b"), -1);
+    TreeAddItem(&tree, StrL("c"), StrL("c"), -1);
+    TreeRebuild(&tree);
+    TreePerform(&tree, &cx, TreeAction::SelectNext);
+    utassert(tree.selected == 0);
+    TreePerform(&tree, &cx, TreeAction::SelectPrev);
+    utassert(tree.selected == 2);
+    tree.selected = -1;
+    TreePerform(&tree, &cx, TreeAction::SelectPrev);
+    utassert(tree.selected == 2);
+    TreeSetItems(&tree, &cx, nullptr, 0);
+    TreePerform(&tree, &cx, TreeAction::SelectNext);
+    utassert(tree.selected == -1);
+    TestAppFree(app);
 }
 
 static void AnEmptyTreeHasNothingToSelect() {
@@ -560,7 +576,7 @@ void TestTree() {
     TestSuite("tree");
     TheKeyTable();
     TheSelectionWraps();
-    NoSelectionCountsAsZeroBeforeStepping();
+    TheFirstArrowKeySelectsFromTheMatchingEnd();
     AnEmptyTreeHasNothingToSelect();
     LeftAndRightEachActInOneDirectionOnly();
     OnlyOpenFoldersPutTheirChildrenOnScreen();

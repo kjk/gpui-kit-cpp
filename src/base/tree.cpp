@@ -61,8 +61,7 @@ int TreeSelectNext(int selected, int count) {
     if (count <= 0) {
         return -1;
     }
-    int ix = selected < 0 ? 0 : selected;
-    return ix + 1 < count ? ix + 1 : 0;
+    return selected >= 0 && selected < count - 1 ? selected + 1 : 0;
 }
 
 bool TreeCollapses(bool isFolder, bool isExpanded) {

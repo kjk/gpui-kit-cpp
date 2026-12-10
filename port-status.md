@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9555c76bfb13627f23f64fbad06316fb82ffce0f` (2026-12-10,
-stepper: Make step triggers keyboard focus stops (#4539)).
-Make each Stepper trigger a keyboard focus stop.
+Processed through `c420f9ed0095379bd4777babd9bae6f72d5581ad` (2026-12-10,
+tree: Select the first entry on the first Down press (#4588)).
+Select the first tree entry on the first Down press.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
