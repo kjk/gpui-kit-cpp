@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f7fab6ed6ccf98bee6d5be1a15c4d407d428011f",
+  sha: "19af62499fbb4c76c68533e22d47f647f40a1901",
   date: "2026-12-10",
-  subject: "sidebar: Disable a disabled item's submenu caret (#4543)",
+  subject: "combobox: Compare selection by value when adding an index (#4544)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

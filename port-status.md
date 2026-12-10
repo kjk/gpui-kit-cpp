@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f7fab6ed6ccf98bee6d5be1a15c4d407d428011f` (2026-12-10,
-sidebar: Disable a disabled item's submenu caret (#4543)).
-Disable the submenu caret on a disabled Sidebar item.
+Processed through `19af62499fbb4c76c68533e22d47f647f40a1901` (2026-12-10,
+combobox: Compare selection by value when adding an index (#4544)).
+Resolve selected Combobox indices against visible rows and deduplicate by value.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

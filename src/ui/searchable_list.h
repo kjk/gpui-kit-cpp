@@ -292,6 +292,7 @@ struct SearchableListState {
     void SelectedValues(Vec<Str>* out) const;
     bool IsOpen() const { return open; }
     const FocusHandle* Focus() const { return &triggerFocus; }
+    // Add a visible row, retaining selection by item value across searches.
     bool AddSelectedIndex(IndexPath index);
     bool RemoveSelectedIndex(IndexPath index);
     void SetSelectedIndices(const IndexPath* indices, int n);

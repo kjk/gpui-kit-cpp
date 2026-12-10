@@ -499,6 +499,34 @@ static void FilteredRowReplacementSelectsTheVisibleValue() {
     EntityDropAll(&app);
 }
 
+// combobox.rs test_add_selected_index_uses_value_identity_after_filtering.
+static void ComboboxAddsTheValueAtTheFilteredRow() {
+    using namespace gpui::component;
+    App* app = TestAppNew();
+    auto entity = ComboboxState::New(app);
+    auto* state = entity.Get(app)->Multiple(true);
+    SearchableListItem items[] = {
+        {StrL("React"), StrL("React")},
+        {StrL("Vue"), StrL("Vue")},
+        {StrL("Vue alias"), StrL("Vue")},
+    };
+    state->SetItems(items, dimofi(items));
+    IndexPath first = IndexPathNew(0);
+    Vec<Str> values;
+    utassert(state->AddSelectedIndex(first, nullptr));
+    state->SelectedValues(&values);
+    utassert(len(values) == 1 && StrEq(values[0], StrL("React")));
+
+    state->SetQuery(StrL("Vue"), nullptr);
+    utassert(state->AddSelectedIndex(first, nullptr));
+    utassert(!state->AddSelectedIndex(first, nullptr));
+    utassert(!state->AddSelectedIndex(IndexPathNew(1), nullptr));
+    state->SelectedValues(&values);
+    utassert(len(values) == 2 && StrEq(values[0], StrL("React")) &&
+             StrEq(values[1], StrL("Vue")));
+    TestAppFree(app);
+}
+
 static void ComboboxOwnsStateEventsAndTriggerContext() {
     using namespace gpui::component;
     App app;
@@ -1293,4 +1321,5 @@ void TestSelect() {
     RemovingASelectedIndexNotifiesTheCombobox();
     SingleSelectConfirmsDelegateReplacement();
     FilteredRowReplacementSelectsTheVisibleValue();
+    ComboboxAddsTheValueAtTheFilteredRow();
 }

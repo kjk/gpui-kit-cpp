@@ -500,18 +500,31 @@ void SearchableListState::SelectedValues(Vec<Str>* out) const {
     }
 }
 
-bool SearchableListState::AddSelectedIndex(IndexPath index) {
-    int flat = SearchableListFlatIndex(this, index);
+static int SelectionIndexOfValue(const SearchableListState* s,
+                                 const SearchableItem* items, int nItems,
+                                 Str value);
+
+static bool SearchableListAddValue(SearchableListState* s, int flat) {
     if (flat < 0) {
         return false;
     }
-    for (int i = 0; i < len(selected); i++) {
-        if (selected[i] == flat) {
-            return false;
+    Str value = s->items[flat].value;
+    if (SelectionIndexOfValue(s, s->items, s->nItems, value) >= 0) {
+        return false;
+    }
+    VecAppend(s->selected, flat);
+    return true;
+}
+
+bool SearchableListState::AddSelectedIndex(IndexPath index) {
+    int row = 0;
+    for (int i = 0; i < len(matches); i++) {
+        int flat = matches[i];
+        if (items[flat].section == index.section && row++ == index.row) {
+            return SearchableListAddValue(this, flat);
         }
     }
-    VecAppend(selected, flat);
-    return true;
+    return false;
 }
 
 bool SearchableListState::RemoveSelectedIndex(IndexPath index) {
@@ -532,7 +545,7 @@ bool SearchableListState::RemoveSelectedIndex(IndexPath index) {
 void SearchableListState::SetSelectedIndices(const IndexPath* indices, int n) {
     VecClear(selected);
     for (int i = 0; i < n; i++) {
-        AddSelectedIndex(indices[i]);
+        SearchableListAddValue(this, SearchableListFlatIndex(this, indices[i]));
     }
 }
 
