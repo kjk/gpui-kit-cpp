@@ -33,7 +33,7 @@ struct LifecycleView {
     bool siblings = false;
 
     static void Scrolled(LifecycleView* self, Ctx* cx, const ScrollEvent* ev,
-                         intptr_t area) {
+                         int64_t area) {
         auto* slot = area == 0   ? &self->outer
                      : area == 1 ? &self->inner
                                  : &self->later;
@@ -41,7 +41,7 @@ struct LifecycleView {
         Notify(cx);
     }
 
-    static El* Wrap(Ctx* cx, LifecycleArea* area, intptr_t index, Str id,
+    static El* Wrap(Ctx* cx, LifecycleArea* area, int64_t index, Str id,
                     float height, El* content) {
         area->slot = {&area->offset, &area->viewport, &area->content, true};
         auto* scroll = Div(cx->a)
