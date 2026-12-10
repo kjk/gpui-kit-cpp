@@ -3413,7 +3413,7 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
             element->lifecycle = ArenaNew<ElLifecycle>(cx->a);
         if (behavior.onWindowMouseMove) {
             element->lifecycle->observeMouseMove =
-                Listen(cx, &ScriptView::OnScriptMouseMove,
+                Listen(cx, &ScriptView::OnMouseMove,
                        (int64_t)behavior.onWindowMouseMove);
         }
         if (behavior.hasWindowMouseUp) {
