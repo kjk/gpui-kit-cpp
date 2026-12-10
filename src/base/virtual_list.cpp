@@ -613,6 +613,7 @@ static void VirtualListPrePaint(PaintCtx* ctx, El* e, void* user) {
         hadPending ? o.handle->pendingStrategy : ScrollStrategy::Top;
     if (o.handle) {
         o.handle->axis = axis;
+        o.handle->crossViewport = cross;
         VirtualListHandleLayout(o.handle, sizes, o.count, 0, viewport);
         offset = o.handle->offset;
         if (axis == Axis::Horizontal)

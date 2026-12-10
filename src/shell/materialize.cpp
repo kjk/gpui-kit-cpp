@@ -2651,8 +2651,13 @@ static El* Construct(Ctx* cx, ShellRuntime* runtime,
                 shell::RetainedEntry* scroll =
                     runtime->Retained(behavior.virtualScroll);
                 if (scroll &&
-                    scroll->kind == shell::RetainedKind::VirtualScroll)
+                    scroll->kind == shell::RetainedKind::VirtualScroll) {
                     opts.handle = &scroll->scroll;
+                    opts.scrollId = HashClickId(list->id);
+                    opts.onScroll =
+                        Listen(cx, &ScriptView::OnTrackedVirtualScroll,
+                               (int64_t)behavior.virtualScroll);
+                }
             }
             // Without track_scroll the list's position is its own, in
             // element state under its id, as GPUI keeps it: the wheel over

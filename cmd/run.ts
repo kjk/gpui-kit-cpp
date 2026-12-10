@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d301da4268accb3142267c06e794607d5a105d07",
+  sha: "0d366d8e3a733bbdbc2813b4215ab831d394f89f",
   date: "2026-12-08",
-  subject: "shell: Run the toast clock only while a toast is mounted (#4450)",
+  subject: "shell: Read a virtual list's scroll position and honour mode() on overflow scrollbars (#4451)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

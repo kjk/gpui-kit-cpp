@@ -10813,6 +10813,9 @@ globalThis.__gpui = (() => {
     __handle: handle,
     scroll_to_item: (index, strategy = "top") => __virtual_scroll_to_item(handle, Number(index), String(strategy)),
     scroll_to_bottom: () => __virtual_scroll_to_bottom(handle),
+    offset: () => __virtual_scroll_offset(handle),
+    content_size: () => __virtual_scroll_content_size(handle),
+    viewport_size: () => __virtual_scroll_viewport_size(handle),
     release: () => __virtual_scroll_release(handle),
   });
   // The three checks every lazy list makes. Only the render hint differs:
@@ -11142,6 +11145,33 @@ static JSValue JsPoint(JSContext* ctx, float x, float y) {
     JS_SetPropertyStr(ctx, object, "x", JS_NewFloat64(ctx, x));
     JS_SetPropertyStr(ctx, object, "y", JS_NewFloat64(ctx, y));
     return object;
+}
+
+enum class VirtualScrollMeasure {
+    Offset,
+    Content,
+    Viewport
+};
+
+static JSValue NativeVirtualScrollMeasure(JSContext* ctx, JSValueConst,
+                                          int argc, JSValueConst* argv,
+                                          int magic) {
+    shell::RetainedEntry* entry =
+        LiveRetainedArg(ctx, argc, argv, 1, shell::RetainedKind::VirtualScroll,
+                        "scroll handle");
+    if (!entry) return JS_EXCEPTION;
+    const VirtualListScrollHandle& scroll = entry->scroll;
+    bool horizontal = scroll.axis == Axis::Horizontal;
+    auto measure = (VirtualScrollMeasure)magic;
+    if (measure == VirtualScrollMeasure::Offset) {
+        float offset = std::max(scroll.offset, 0.f);
+        return horizontal ? JsPoint(ctx, offset, 0) : JsPoint(ctx, 0, offset);
+    }
+    float along = measure == VirtualScrollMeasure::Viewport
+                      ? scroll.viewport
+                      : std::max(scroll.contentSize, scroll.viewport);
+    return horizontal ? JsSize(ctx, along, scroll.crossViewport)
+                      : JsSize(ctx, scroll.crossViewport, along);
 }
 
 static JSValue JsBounds(JSContext* ctx, Bounds bounds) {
@@ -12860,6 +12890,15 @@ static bool InstallRuntime(ShellRuntimeImpl* impl, ShellError* error) {
                            NativeVirtualScrollOp, 3, 0);
     SetGlobalMagicFunction(impl->context, global, "__virtual_scroll_to_bottom",
                            NativeVirtualScrollOp, 1, 1);
+    SetGlobalMagicFunction(impl->context, global, "__virtual_scroll_offset",
+                           NativeVirtualScrollMeasure, 1,
+                           (int)VirtualScrollMeasure::Offset);
+    SetGlobalMagicFunction(
+        impl->context, global, "__virtual_scroll_content_size",
+        NativeVirtualScrollMeasure, 1, (int)VirtualScrollMeasure::Content);
+    SetGlobalMagicFunction(
+        impl->context, global, "__virtual_scroll_viewport_size",
+        NativeVirtualScrollMeasure, 1, (int)VirtualScrollMeasure::Viewport);
     SetGlobalFunction(impl->context, global, "__virtual_scroll_release",
                       NativeRetainedRelease, 1);
     SetGlobalMagicFunction(impl->context, global, "__v_virtual_list",

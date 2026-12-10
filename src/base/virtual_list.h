@@ -116,6 +116,8 @@ struct VirtualListScrollHandle {
     float offset = 0;
     float viewport = 0;
     float contentSize = 0;
+    // The unscrolled axis fills the same space in the viewport and content.
+    float crossViewport = 0;
     // The last scroll request, until a layout can answer it.
     bool pending = false;
     bool pendingBottom = false;

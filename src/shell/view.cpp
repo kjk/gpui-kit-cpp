@@ -281,6 +281,18 @@ void ScriptView::OnHover(ScriptView* self, Ctx* cx, const HoverEvent* event,
                                   cx->win, cx->app);
 }
 
+void ScriptView::OnTrackedVirtualScroll(ScriptView* self, Ctx* cx,
+                                        const ScrollEvent* event,
+                                        int64_t handle) {
+    if (!self || !self->runtime || !event) return;
+    auto* entry = self->runtime->Retained((shell::EntityHandle)handle);
+    if (!entry || entry->kind != shell::RetainedKind::VirtualScroll) return;
+    entry->scroll.offset = entry->scroll.axis == Axis::Horizontal
+                               ? event->offsetX
+                               : event->offsetY;
+    Notify(cx);
+}
+
 void ScriptView::OnScrollPosition(ScriptView*, Ctx* cx,
                                   const ScrollEvent* event, int64_t position) {
     auto* at = (ShellScrollPosition*)position;

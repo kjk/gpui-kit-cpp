@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d301da4268accb3142267c06e794607d5a105d07` (2026-12-08,
-shell: Run the toast clock only while a toast is mounted (#4450)).
-Shell only runs its toast timer while a toast is mounted.
+Processed through `0d366d8e3a733bbdbc2813b4215ab831d394f89f` (2026-12-08,
+shell: Read a virtual list's scroll position and honour mode() on overflow scrollbars (#4451)).
+Shell virtual lists report scroll geometry and accept wheel input through their tracked handle. Overflow scrollbars honor their selected mode.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -3053,6 +3053,85 @@ static const char kMeasuredListSource[] =
 
 // A 200px box of 20px rows shows about ten of them, and scrolling moves which
 // ten the script is asked for.
+// shell tests/render.rs: a_virtual_list_scroll_handle_reports_its_position.
+// The second child also exercises scroll.rs's overflow scrollbar mode.
+static void AVirtualListScrollHandleReportsItsPosition() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    Str source = StrL(R"JS(
+import { View, div } from 'gpui';
+import { v_flex, v_virtual_list, VirtualListScrollHandle } from 'gpui-base';
+export default class Rows extends View {
+    init() {
+        const scroll = VirtualListScrollHandle.new();
+        this.scroll = scroll;
+        globalThis.readScroll = () => {
+            const offset = scroll.offset();
+            const content = scroll.content_size();
+            const viewport = scroll.viewport_size();
+            return `at ${offset.x},${offset.y} content ${content.width}x${content.height} viewport ${viewport.width}x${viewport.height}`;
+        };
+        globalThis.beforeLayout = readScroll();
+    }
+    render() {
+        return v_flex().w(300).h(400)
+            .child(v_flex().h(200).child(
+                v_virtual_list('rows', 500, 20, index => String(index), range => {
+                    const items = [];
+                    for (let index = range.start; index < range.end; index++) {
+                        items.push(div().h(20).child(`row ${index}`));
+                    }
+                    return items;
+                }).track_scroll(this.scroll)
+            ))
+            .child(v_flex().id('always-scroll').h(100).w(100)
+                .overflow_y_scrollbar().mode('always')
+                .child(div().h(500).flex_shrink_0()));
+    }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("scroll-metrics.js"), source, &error)
+                : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Window* win = TestWindowOpen(app, view, 300, 400);
+        auto check = [&](Str expression, Str expected) {
+            Str test = fmt("if (%s !== '%s') throw new Error(%s)", expression,
+                           expected, expression);
+            bool ok = runtime
+                          ->Eval(test, StrL("check-scroll-metrics.js"), &error);
+            if (!ok)
+                fprintf(stderr, "scroll metric expected %.*s: %.*s\n",
+                        len(expected), expected.s, len(error.message),
+                        error.message.s);
+            utassert(ok);
+            ShellErrorClear(&error);
+        };
+        check(StrL("beforeLayout"), StrL("at 0,0 content 0x0 viewport 0x0"));
+        check(StrL("readScroll()"),
+              StrL("at 0,0 content 300x10000 viewport 300x200"));
+        TestSimulateScrollWheel(win, {25, 25}, {0, -200});
+        check(StrL("readScroll()"),
+              StrL("at 0,200 content 300x10000 viewport 300x200"));
+        bool modesMatch = false;
+        for (const ScrollRect& scroll : win->paint.scrolls) {
+            if (scroll.id == HashClickId(StrL("always-scroll"))) {
+                modesMatch = scroll.mode == ScrollbarMode::Always;
+                break;
+            }
+        }
+        utassert(modesMatch);
+    }
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+}
+
 static void AUniformListDescribesOnlyTheVisibleWindowAndFollowsTheScroll() {
     LazyListFixture f{Str(kUniformListSource)};
     utassert(f.Draw() != nullptr && !f.error.IsSet());
@@ -7683,6 +7762,7 @@ void TestShellCore() {
     NestedScriptViewsRetainUpdateRollbackAndRelease();
     VirtualListsRenderOneVisibleBatch();
     VirtualListRowsReportASecondaryPress();
+    AVirtualListScrollHandleReportsItsPosition();
     AUniformListDescribesOnlyTheVisibleWindowAndFollowsTheScroll();
     AUniformListReportsWhichRowWasClicked();
     AListMeasuresEachItemAndFollowsTheScroll();

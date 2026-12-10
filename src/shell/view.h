@@ -219,6 +219,9 @@ struct ScriptView {
     // track_scroll_position: a scrolled element's offset, kept in window
     // state under its identity and written back from its scroll events.
     // `position` is the ShellScrollPosition the element was built with.
+    static void OnTrackedVirtualScroll(ScriptView* self, Ctx* cx,
+                                       const ScrollEvent* event,
+                                       int64_t handle);
     static void OnScrollPosition(ScriptView* self, Ctx* cx,
                                  const ScrollEvent* event, int64_t position);
     static void OnScriptScrollWheel(ScriptView* self, Ctx* cx,
