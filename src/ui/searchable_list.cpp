@@ -3,6 +3,7 @@
 #include "base/actions.h"
 #include "base/list.h"
 #include "base/select.h"
+#include "base/virtual_list.h"
 #include "ui/select.h"
 #include "ui/input.h"
 #include "ui/label.h"
@@ -779,6 +780,30 @@ SearchableList* SearchableList::ScrollBounce(bool v) {
     return this;
 }
 
+struct SearchableListPane {
+    SearchableListState* state;
+    ScrollBounceMetrics* scroll;
+    El* reveal;
+
+    static void PrePaint(PaintCtx*, El* body, void* data) {
+        auto* self = (SearchableListPane*)data;
+        auto* list = self->state;
+        if (list->open && list->menuItemsMaxH < 0 &&
+            list->heldItemsHeight <= 0 && body->h > 0) {
+            list->heldItemsHeight = body->h;
+        }
+        if (self->reveal && self->scroll && body->h > 0) {
+            // Header and custom row heights are known after layout.
+            float origin = self->reveal->y - body->y + body->PhysicalScrollY();
+            float offset = VirtualListScrollTo(
+                origin, self->reveal->h, body->scrollY, body->h, body->contentH,
+                ScrollStrategy::Top);
+            self->scroll->offset = offset;
+            LayoutSetScrollY(body, offset);
+        }
+    }
+};
+
 El* SearchableList::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     SearchableListState* s = state.Get(cx);
@@ -864,6 +889,7 @@ El* SearchableList::IntoEl() {
                                           ->Fg(RgbaOpacity(th.mutedFg, 0.6f))));
     }
     Listener click = ListenTo(state, &SearchableListState::OnRowClick, 0);
+    El* reveal = nullptr;
     int lastSection = -1;
     for (int m = 0; m < len(s->matches); m++) {
         int ix = s->matches[m];
@@ -968,6 +994,9 @@ El* SearchableList::IntoEl() {
                           ListenerArg(click, m));
         }
         rows->Child(row);
+        if (revealSelected && len(s->selected) > 0 && ix == s->selected[0]) {
+            reveal = row;
+        }
     }
     Entity<ScrollBounceMetrics> met =
         ScrollBounceMetricsEntity(cx, StrL("searchable-list-bounce"), true);
@@ -987,14 +1016,10 @@ El* SearchableList::IntoEl() {
             s->heldItemsHeight > 0) {
             pane->MinH(std::min(maxH, s->heldItemsHeight));
         }
-        pane->customUser = s;
-        pane->prePaint = [](PaintCtx*, El* body, void* data) {
-            auto* list = (SearchableListState*)data;
-            if (list->open && list->menuItemsMaxH < 0 &&
-                list->heldItemsHeight <= 0 && body->h > 0) {
-                list->heldItemsHeight = body->h;
-            }
-        };
+        auto* probe = ArenaNew<SearchableListPane>(a);
+        *probe = {s, m, reveal};
+        pane->customUser = probe;
+        pane->prePaint = &SearchableListPane::PrePaint;
     }
     if (m) {
         gpui::ScrollBounce* bounce =

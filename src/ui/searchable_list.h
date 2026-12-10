@@ -232,6 +232,7 @@ struct SearchableListState {
     // multi-select one can have all of it picked.
     Vec<int> selected;
     bool open = false;
+    bool revealSelectedOnOpen = false;
     // The menu prefers its opening side. Above the trigger, the first items
     // height also holds so filtering does not move the search box.
     int8_t menuPlacement = -1;
@@ -435,6 +436,7 @@ struct SearchableList
     float w = 240;
     float maxH = 320;
     El** itemsPaneOut = nullptr;
+    bool revealSelected = false;
     // Whether a Select encloses this list. One inside a select leaves the
     // keyboard to the select's own context — escape there closes the popup
     // rather than clearing the highlight — while one standing on its own

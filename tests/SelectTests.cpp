@@ -840,7 +840,7 @@ static void DisabledItemsCannotBeConfirmed() {
 struct SelectMenuSideView {
     Entity<component::SelectState> select;
     InputState query;
-    component::SearchableItem items[30];
+    component::SearchableItem items[40];
     bool bottom = false;
 
     static El* Render(SelectMenuSideView* self, Ctx* cx) {
@@ -854,6 +854,39 @@ struct SelectMenuSideView {
                         ->IntoEl());
     }
 };
+
+// select.rs opening_the_menu_reveals_the_selected_item.
+static void OpeningTheMenuRevealsTheSelectedItem() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<SelectMenuSideView>(app);
+    auto* view = entity.Get(app);
+    view->select = component::SelectState::New(app);
+    for (int i = 0; i < dimofi(view->items); i++) {
+        Str name = i == 30 ? StrL("Item 30") : StrL("Other");
+        view->items[i].title = name;
+        view->items[i].value = name;
+    }
+    Window* win = TestWindowOpen(app, entity, 400, 420);
+    auto* state = view->select.Get(app);
+    Ctx cx = {app, win, win->frameArena, view->select.id};
+    state->SetSelectedIndex(30, &cx);
+    state->Focus(win);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "down");
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    utassert(state->state.open);
+    bool visible = false;
+    for (const auto& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::ListBoxOption &&
+            StrEq(node.info.label, StrL("Item 30")) && node.bounds.h > 0) {
+            visible = true;
+            break;
+        }
+    }
+    utassert(visible);
+    TestAppFree(app);
+}
 
 // select.rs the_menu_side_is_recorded_on_open_and_reset_on_close and
 // list/list.rs hold_items_height_keeps_the_list_height_when_items_shrink.
@@ -1229,6 +1262,7 @@ static void ThePopupClipsItsRows() {
 }
 
 void TestSelect() {
+    OpeningTheMenuRevealsTheSelectedItem();
     SelectMenuKeepsItsOpeningSideAndHoldsHeightAbove();
     AListWithoutRoomOnEitherSideIsShortenedBesideItsTrigger();
     AListKeptInItsWindowIsShortenedToTheWindow();

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9d3163b57c8e1508ee502e25e9fd1827f69600a6` (2026-12-10,
-sidebar: Keep the items added before `children` (#4525)).
-Preserve Sidebar rows added before children.
+Processed through `4bd858dceb6139f73a065e913fa60fcfc325f68f` (2026-12-10,
+select: Open the menu on the selected item (#4526)).
+Open a Select menu on its currently selected item.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
