@@ -903,6 +903,18 @@ static void ADisabledControlMarksItsNodeDisabled() {
     FreeAccessibilityFrame(&f);
 }
 
+// breadcrumb.rs a_breadcrumb_is_a_navigation_landmark.
+static void ABreadcrumbIsANavigationLandmark() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    El* trail = component::Breadcrumb::New(&f.cx)
+                    ->Child(StrL("Home"))
+                    ->Child(StrL("Documents"))
+                    ->IntoEl();
+    utassert(trail->accessibility.role == AccessibilityRole::Navigation);
+    FreeAccessibilityFrame(&f);
+}
+
 struct DisabledBreadcrumbView {
     bool clickable = false;
     int clicks = 0;
@@ -2214,6 +2226,7 @@ void TestAccessibility() {
     ExplicitOnlyNamesReachTheAnnouncedControl();
     ExplicitAriaFieldsSurviveCollection();
     ADisabledControlMarksItsNodeDisabled();
+    ABreadcrumbIsANavigationLandmark();
     ADisabledBreadcrumbItemMarksItsNodeDisabled();
     ABreadcrumbItemExposesItsLabel();
     BaseControlsProjectTheirControlledState();

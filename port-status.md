@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1616f920b49dbf304eb09e01e771adc10108852c` (2026-12-10,
-chart: Label every item for a zero tick margin (#4577)).
-Label all chart items when the tick margin is zero.
+Processed through `2f70b32a35e2762d83fdc7e2af1c1e45f30ff39c` (2026-12-10,
+breadcrumb: Expose the trail as a navigation landmark (#4578)).
+Expose the breadcrumb trail as a navigation landmark.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
