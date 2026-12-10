@@ -1611,6 +1611,28 @@ struct PressRecords {
     }
 };
 
+// table/state.rs: page_navigation_keeps_an_empty_table_unselected.
+static void PageNavigationKeepsAnEmptyTableUnselected() {
+    App app;
+    auto entity = EntityNewState<TableState>(&app);
+    auto records = EntityNewState<PressRecords>(&app);
+    SubscribeTo(&app, entity, records, &PressRecords::OnTable);
+    Ctx cx = {&app, nullptr, nullptr, entity.id};
+    TableState* table = entity.Get(&app);
+    table->colCount = 1;
+    const TableSelectionMode modes[] = {TableSelectionMode::Row,
+                                        TableSelectionMode::Cell};
+    for (TableSelectionMode mode : modes) {
+        table->mode = mode;
+        TablePerform(table, &cx, TableAction::SelectPageUp);
+        utassert(TableSelectionOf(table).kind == TableSelectionKind::None);
+        TablePerform(table, &cx, TableAction::SelectPageDown);
+        utassert(TableSelectionOf(table).kind == TableSelectionKind::None);
+    }
+    utassert(records.Get(&app)->nselected == 0);
+    EntityDropAll(&app);
+}
+
 struct TableBetweenButtons {
     Entity<TableState> table;
     FocusHandle before;
@@ -3143,6 +3165,7 @@ static void TableContextMenuLetsTheEnclosingMenuHandleEmptySpace() {
 }
 
 void TestDataTable() {
+    PageNavigationKeepsAnEmptyTableUnselected();
     TableContextMenuLetsTheEnclosingMenuHandleEmptySpace();
     ProgrammaticSelectionKeepsTheViewportButKeyboardReveals();
     AThemedTableRowKeepsItsOptionalHoverStyle();

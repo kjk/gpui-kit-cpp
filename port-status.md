@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `67b36e114e8c0a9b84f30719ade0d307207598a5` (2026-12-09,
-sidebar: Mark context-menu rows disabled for assistive technology (#4495)).
-Expose disabled Sidebar menu rows in the native accessibility tree.
+Processed through `c796408b6db670c29a1b218996e875d3f44a8ddf` (2026-12-09,
+table: Keep an empty table unselected on PageUp (#4496)).
+Leave an empty table unselected after PageUp.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
