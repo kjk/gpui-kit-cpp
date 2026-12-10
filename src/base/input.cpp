@@ -15376,6 +15376,19 @@ static Str MaskNumber(Arena* a, const MaskPattern& p, Str text, int* cursor) {
     return StrDup(a, result);
 }
 
+static bool MaskHasSeparator(const MaskPattern& p, uint32_t wanted) {
+    uint32_t sep = 0;
+    if (TokenOf(wanted, &sep) != MaskToken::Sep) return false;
+    for (int at = 0; at < len(p.pattern);) {
+        uint32_t ch = 0;
+        int n = RopeCharAt(p.pattern, at, &ch);
+        if (n <= 0) break;
+        if (ch == sep) return true;
+        at += n;
+    }
+    return false;
+}
+
 // Map the edit's UTF-8 byte offset by counting the input characters that
 // the mask keeps before it, without including newly inserted separators.
 Str MaskApplyWithCursor(Arena* a, const MaskPattern& p, Str text, int* cursor) {
@@ -15399,9 +15412,16 @@ Str MaskApplyWithCursor(Arena* a, const MaskPattern& p, Str text, int* cursor) {
         MaskTokenAt(p, pos, &tok, &sep);
         uint32_t ch = 0;
         int n = Utf8At(text, ti, &ch);
-        // Break if the expected character does not match.
-        if (tok != MaskToken::Sep && !MaskIsValidAt(p, ch, pos)) {
-            break;
+        if (tok != MaskToken::Sep) {
+            // An edit can leave a separator before the pattern expects it.
+            // Skip the separator while retaining the rest of the text.
+            while (n > 0 && !TokenIsMatch(tok, sep, ch) &&
+                   MaskHasSeparator(p, ch)) {
+                ti += n;
+                if (cursor && ti == *cursor) maskedCursor = len(out);
+                n = Utf8At(text, ti, &ch);
+            }
+            if (n <= 0 || !TokenIsMatch(tok, sep, ch)) break;
         }
         uint32_t masked = TokenMaskChar(tok, sep, ch);
         out.AppendUtf8(masked);

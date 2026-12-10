@@ -297,6 +297,12 @@ static void MaskWithCursor() {
     check(phone, StrL("(123)4"), 3, StrL("(123)4"), 3);
     check(phone, StrL("1234"), 0, StrL("(123)4"), 0);
     check(phone, StrL("12a4"), 4, StrL("(12"), 3);
+    check(phone, StrL("1239)4"), 4, StrL("(123)94"), 6);
+    MaskPatternFree(&phone);
+
+    phone = MaskPatternNew(StrL("999-999-999"));
+    check(phone, StrL("1239-456"), 4, StrL("123-945-6"), 5);
+    check(phone, StrL("1239-456"), 5, StrL("123-945-6"), 5);
     MaskPatternFree(&phone);
 
     MaskPattern date = MaskPatternNew(StrL("9999年99月"));

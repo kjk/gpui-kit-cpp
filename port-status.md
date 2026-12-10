@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a097e3e4d707d2636fab1189d50289fcf28c3461` (2026-12-10,
-otp_input: Split the digits evenly over the groups (#4551)).
-Distribute the OTP digits evenly among groups.
+Processed through `536bbdd668122d47ac72f884f817c44928265842` (2026-12-10,
+input: Skip a separator already in the text when masking (#4555)).
+Skip misplaced separators in previously masked text.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
