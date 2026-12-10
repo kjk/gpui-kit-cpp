@@ -30,11 +30,12 @@ static_assert((int)MouseButton::Left == 0 && (int)MouseButton::Right == 1 &&
 
 const char* ScriptMouseButtonName(MouseButton button) {
     int index = (int)button;
-    return index < dimof(kMouseButtonNames) ? kMouseButtonNames[index] : "left";
+    return index < dimofi(kMouseButtonNames) ? kMouseButtonNames[index]
+                                             : "left";
 }
 
 bool ScriptMouseButtonFromName(Str name, MouseButton* out) {
-    for (int i = 0; i < dimof(kMouseButtonNames); i++) {
+    for (int i = 0; i < dimofi(kMouseButtonNames); i++) {
         if (StrEq(name, kMouseButtonNames[i])) {
             *out = (MouseButton)i;
             return true;
