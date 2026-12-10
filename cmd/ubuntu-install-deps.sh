@@ -76,7 +76,10 @@ $SUDO apt-get update $APT_FLAGS
 # packages.microsoft.com, and every package below has no candidate. When the
 # distro archive is missing, add it ourselves and update again. Ubuntu only:
 # Debian's archive lives elsewhere and has not shown this.
-if ! apt-cache policy build-essential 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+# Capture first: under pipefail, grep -q exiting early SIGPIPEs apt-cache and
+# fails the pipeline even when the candidate is there.
+POLICY="$(apt-cache policy build-essential 2>/dev/null || true)"
+if ! grep -q 'Candidate: [0-9]' <<<"$POLICY"; then
   . /etc/os-release
   if [ "${ID:-}" = "ubuntu" ] && [ -n "${VERSION_CODENAME:-}" ]; then
     echo "==> no Ubuntu archive in apt sources; adding one for $VERSION_CODENAME"
