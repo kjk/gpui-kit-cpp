@@ -132,6 +132,11 @@ void TestTextBoundary() {
     CheckWord("café au lait", 4, "café");
 
     CheckWord("abc", 3, "abc");
+    CheckWord("Ελληνικά είναι ωραία", 2, "Ελληνικά");
+    CheckWord("Ελληνικά είναι ωραία", 31, "ωραία");
+    CheckWord("Ἑλληνικὴ γλῶσσα", 3, "Ἑλληνικὴ");
+    CheckWord("κάνεις; ναι", 2, "κάνεις");
+    CheckWord("κάνεις; ναι", 12, ";");
     WordRangeAtRtl();
     // text_boundary.rs test_word_range_at_hangul. The last word uses
     // conjoining jamo instead of precomposed Hangul syllables.

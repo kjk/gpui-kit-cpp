@@ -324,24 +324,40 @@ static constexpr WordCharacterRange kHebrewArabicWordRanges[] = {
     {0x10ec2, 0x10ec7}, {0x10efa, 0x10eff},
 };
 
+// Greek and Greek Extended letters, digits and nonspacing marks from the
+// same tables. Greek punctuation, including U+037E, stays a boundary.
+static constexpr WordCharacterRange kGreekWordRanges[] = {
+    {0x0370, 0x0374}, {0x0376, 0x0377}, {0x037a, 0x037d}, {0x037f, 0x037f},
+    {0x0386, 0x0386}, {0x0388, 0x038a}, {0x038c, 0x038c}, {0x038e, 0x03a1},
+    {0x03a3, 0x03f5}, {0x03f7, 0x03ff}, {0x1f00, 0x1f15}, {0x1f18, 0x1f1d},
+    {0x1f20, 0x1f45}, {0x1f48, 0x1f4d}, {0x1f50, 0x1f57}, {0x1f59, 0x1f59},
+    {0x1f5b, 0x1f5b}, {0x1f5d, 0x1f5d}, {0x1f5f, 0x1f7d}, {0x1f80, 0x1fb4},
+    {0x1fb6, 0x1fbc}, {0x1fbe, 0x1fbe}, {0x1fc2, 0x1fc4}, {0x1fc6, 0x1fcc},
+    {0x1fd0, 0x1fd3}, {0x1fd6, 0x1fdb}, {0x1fe0, 0x1fec}, {0x1ff2, 0x1ff4},
+    {0x1ff6, 0x1ffc},
+};
+
 // crates/base/src/text_boundary.rs. Two characters join into one word only
 // when they are the same kind and that kind is Word or Whitespace, so a double
 // click on a letter takes the word, one on a space takes the run of spaces,
 // and one on punctuation or a CJK character takes just that character.
 
 CharKind CharKindOf(uint32_t c) {
-    bool word = c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
-                (c >= 'A' && c <= 'Z') ||
-                // Latin-1 Supplement through Latin Extended-B, the combining
-                // marks, Cyrillic, and Latin Extended Additional: the ranges
-                // CharacterKind::from spells out.
-                (c >= 0x00C0 && c <= 0x024F) || (c >= 0x0300 && c <= 0x036F) ||
-                (c >= 0x0400 && c <= 0x04FF) || (c >= 0x1E00 && c <= 0x1EFF) ||
-                (c >= 0x0591 && BoundaryRangeAt(kHebrewArabicWordRanges, c)) ||
-                // Hangul syllables, conjoining and compatibility jamo form
-                // space-delimited words in Korean.
-                (c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F) ||
-                (c >= 0xAC00 && c <= 0xD7A3);
+    bool word =
+        c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+        (c >= 'A' && c <= 'Z') ||
+        // Latin-1 Supplement through Latin Extended-B, the combining
+        // marks, Cyrillic, and Latin Extended Additional: the ranges
+        // CharacterKind::from spells out.
+        (c >= 0x00C0 && c <= 0x024F) || (c >= 0x0300 && c <= 0x036F) ||
+        (c >= 0x0400 && c <= 0x04FF) || (c >= 0x1E00 && c <= 0x1EFF) ||
+        (c >= 0x0591 && BoundaryRangeAt(kHebrewArabicWordRanges, c)) ||
+        (((c >= 0x0370 && c <= 0x03ff) || (c >= 0x1f00 && c <= 0x1fff)) &&
+         BoundaryRangeAt(kGreekWordRanges, c)) ||
+        // Hangul syllables, conjoining and compatibility jamo form
+        // space-delimited words in Korean.
+        (c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F) ||
+        (c >= 0xAC00 && c <= 0xD7A3);
     if (word) {
         return CharKind::Word;
     }

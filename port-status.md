@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6a91f1292dc4fc565650562003e6e73182a89c38` (2026-12-10,
-menu: Open a keyboard context menu at the trigger's start corner in RTL (#4570)).
-Open keyboard context menus from the logical start corner in RTL.
+Processed through `c241a428453532b196b6212c68bb18b3d7dab754` (2026-12-10,
+input: Select whole Greek words on double-click (#4571)).
+Select Greek words as whole words on double-click.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
