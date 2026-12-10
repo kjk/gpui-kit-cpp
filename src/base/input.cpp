@@ -13182,7 +13182,11 @@ static bool PasteLinesToCursors(InputState* s, App* app, Window* win,
         while (end < len(text) && text.s[end] != '\n') {
             end++;
         }
-        parts[k] = Str(text.s + at, end - at);
+        int contentEnd = end;
+        if (contentEnd > at && text.s[contentEnd - 1] == '\r') {
+            contentEnd--;
+        }
+        parts[k] = Str(text.s + at, contentEnd - at);
         at = end + 1;
     }
     for (int i = 0; i < n; i++) {

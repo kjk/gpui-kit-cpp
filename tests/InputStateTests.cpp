@@ -14088,6 +14088,12 @@ static void MultiCursorPasteDistributesLines() {
     ViewAct(view, InputAction::Paste);
     Flush(view);
     utassert(CursorsAreD(view, "x|1\ny|2\nz|3"));
+
+    SetupCursorsD(view, "|1\n|2");
+    TestWriteToClipboard(StrL("x\r\ny"));
+    ViewAct(view, InputAction::Paste);
+    Flush(view);
+    utassert(CursorsAreD(view, "x|1\ny|2"));
     InputViewFree(&view);
 }
 
