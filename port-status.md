@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c05ed32cb474425c061052b60a7779c488bcd064` (2026-12-10,
-input: Exclude folded rows from the editor scroll height (#4597)).
-Verify scroll height and last-row visibility with folded editor rows.
+Processed through `87be3e5d4378743fe1880587c22800a93be1d9f6` (2026-12-10,
+input: Apply initial folds when their candidates are ready (#4599)).
+Wait for matching fold candidates before applying initial folds.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

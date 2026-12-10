@@ -7349,6 +7349,7 @@ static void TextSplice(InputState* s, int a, int b, Str ins) {
     if (!s->text.els) {
         return;
     }
+    VecClear(s->folds.pendingInitialFolds);
     InputDismissHover(s);
     HighlightLogEdit(s, a, b, insLen);
     memmove(s->text.els + a + insLen, s->text.els + b, (size_t)(n - b));
@@ -7370,6 +7371,7 @@ static void TextSet(InputState* s, Str v) {
     if (!s->text.els) {
         return;
     }
+    VecClear(s->folds.pendingInitialFolds);
     InputDismissHover(s);
     if (n > 0) {
         memmove(s->text.els, v.s, (size_t)n);
@@ -7549,11 +7551,14 @@ bool InputUnfoldAt(InputState* s, App* app, Window* win, RopePoint position) {
     return true;
 }
 
+static void ApplyInitialFolds(FoldMap* m);
+
 void InputSetFoldCandidates(InputState* s, const FoldRange* ranges, int n) {
     if (!s || !LayoutModeIsFolding(s->mode)) {
         return;
     }
     FoldMapSetCandidates(&s->folds, ranges, n);
+    ApplyInitialFolds(&s->folds);
 }
 
 // ─── fold map (display_map/fold_map.rs) ───────────────────────────────────
@@ -7561,6 +7566,28 @@ void InputSetFoldCandidates(InputState* s, const FoldRange* ranges, int n) {
 const FoldRange* InputFoldCandidates(const InputState* s, int* count) {
     if (count) *count = s ? len(s->folds.candidates) : 0;
     return s ? s->folds.candidates.els : nullptr;
+}
+
+void InputSetFolding(InputState* s, App* app, Window* win, bool enabled) {
+    if (!s || s->mode.kind != LayoutModeKind::CodeEditor) return;
+    s->mode.folding = enabled;
+    if (!enabled) FoldMapClearFolds(&s->folds);
+    Notify(app, win);
+}
+
+void InputSetInitialFoldedLines(InputState* s, App* app, Window* win,
+                                const int* lines, int count) {
+    if (!s || !LayoutModeIsFolding(s->mode)) return;
+    VecClear(s->folds.pendingInitialFolds);
+    int total = InputLinesLen(s);
+    for (int i = 0; lines && i < count; i++) {
+        int line = lines[i];
+        if (line >= 0 && line < total) {
+            VecAppend(s->folds.pendingInitialFolds, line);
+        }
+    }
+    ApplyInitialFolds(&s->folds);
+    Notify(app, win);
 }
 
 bool InputSetFolded(InputState* s, App* app, Window* win, int startLine,
@@ -7608,12 +7635,17 @@ void InputFoldAtLevel(InputState* s, App* app, Window* win, int level) {
 
 // The index of the range starting at `line`, or -1.
 static int FoldFindAt(const Vec<FoldRange>& v, int line) {
-    for (int i = 0; i < len(v); i++) {
-        if (v[i].startLine == line) {
-            return i;
+    int lo = 0;
+    int hi = len(v);
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (v[mid].startLine < line) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
-    return -1;
+    return lo < len(v) && v[lo].startLine == line ? lo : -1;
 }
 
 static void FoldRemoveAt(Vec<FoldRange>* v, int ix) {
@@ -7648,6 +7680,27 @@ static void FoldDedup(Vec<FoldRange>* v) {
         (*v)[out++] = (*v)[i];
     }
     v->len = out;
+}
+
+static void ApplyInitialFolds(FoldMap* m) {
+    int pending = 0;
+    int previous = len(m->folded);
+    for (int line : m->pendingInitialFolds) {
+        int candidate = FoldFindAt(m->candidates, line);
+        if (candidate < 0) {
+            m->pendingInitialFolds[pending++] = line;
+        } else {
+            VecAppend(m->folded, m->candidates[candidate]);
+        }
+    }
+    m->pendingInitialFolds.len = pending;
+    if (len(m->folded) == previous) return;
+    FoldSort(&m->folded);
+    FoldDedup(&m->folded);
+    if (len(m->folded) != previous) {
+        m->needsRebuild = true;
+        m->version++;
+    }
 }
 
 void FoldMapSetCandidates(FoldMap* m, const FoldRange* ranges, int n) {
@@ -7698,6 +7751,7 @@ void FoldMapSetFolded(FoldMap* m, int startLine, bool folded) {
 
 void FoldMapSetFoldedLines(FoldMap* m, const int* starts, int count) {
     if (!m) return;
+    VecClear(m->pendingInitialFolds);
     if (!starts || count <= 0) {
         FoldMapClearFolds(m);
         return;
@@ -7744,7 +7798,9 @@ bool FoldMapIsCandidate(const FoldMap* m, int startLine) {
 }
 
 void FoldMapClearFolds(FoldMap* m) {
-    if (m && len(m->folded) > 0) {
+    if (!m) return;
+    VecClear(m->pendingInitialFolds);
+    if (len(m->folded) > 0) {
         VecClear(m->folded);
         m->version++;
         m->needsRebuild = true;

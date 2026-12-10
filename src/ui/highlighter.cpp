@@ -1,6 +1,8 @@
 #include "ui/highlighter.h"
 #include "base/input.h"
 #include "base/json.h"
+#include "base/list.h"
+#include "gpui/paint.h"
 #include "gpui/platform.h"
 #include "ui/input.h"
 #include "ui/theme.h"
@@ -2168,7 +2170,7 @@ El* Highlighter::IntoEl() {
         // an EditorState, whose LayoutMode is CodeEditor — so it is what
         // says so, rather than every caller having to.
         state->mode.kind = LayoutModeKind::CodeEditor;
-        state->mode.folding = folding;
+        InputSetFolding(state, nullptr, nullptr, folding);
     }
     Str text = state ? InputValue(state) : Str{};
     if (state) {

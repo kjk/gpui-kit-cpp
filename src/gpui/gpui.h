@@ -5170,6 +5170,8 @@ struct FoldMap {
     Vec<FoldRange> candidates;
     // A subset of `candidates`, sorted the same way.
     Vec<FoldRange> folded;
+    // Header lines requested before their candidates arrive.
+    Vec<int> pendingInitialFolds;
     // The lines hidden by folding: sorted, disjoint and non-adjacent runs.
     // Kept as runs rather than a table per line, so rebuilding after an edit
     // costs the number of folds, not the length of the document, and both
@@ -7080,6 +7082,11 @@ bool InputUnfoldAt(InputState* s, App* app, Window* win, RopePoint position);
 // when this field is a code editor with folding on.
 void InputSetFoldCandidates(InputState* s, const FoldRange* ranges, int n);
 const FoldRange* InputFoldCandidates(const InputState* s, int* count);
+void InputSetFolding(InputState* s, App* app, Window* win, bool enabled);
+// Fold known headers now and wait for candidates for the remaining lines.
+// Call after loading the text. A new request replaces pending lines.
+void InputSetInitialFoldedLines(InputState* s, App* app, Window* win,
+                                const int* lines, int count);
 bool InputSetFolded(InputState* s, App* app, Window* win, int startLine,
                     bool folded);
 void InputFoldAll(InputState* s, App* app, Window* win);

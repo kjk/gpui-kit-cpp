@@ -14947,6 +14947,63 @@ static void ScrollToFoldedDocumentEndKeepsLastLineVisible() {
     ArenaDelete(a);
 }
 
+// state.rs: opening a document can request folds before syntax results arrive.
+static void InitialFoldsWaitForTheirCandidates() {
+    DecorationEditor d =
+        DecorationEditorOpen("a\nb\nc\nd\ne\nf\ng\nh\ni\nj", false);
+    InputState* s = d.editor;
+    const FoldRange candidates[] = {{0, 5}, {2, 4}, {6, 9}};
+    InputSetFoldCandidates(s, candidates, 2);
+    utassert(InputSetFolded(s, d.app, d.win, 0, true));
+
+    const int starts[] = {2, 2, 6, -1, 10};
+    InputSetInitialFoldedLines(s, d.app, d.win, starts, dimofi(starts));
+    utassert(len(s->folds.folded) == 2);
+    utassert(FoldMapIsFolded(&s->folds, 2));
+    utassert(InputSetFolded(s, d.app, d.win, 2, false));
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 2);
+    utassert(FoldMapIsFolded(&s->folds, 0));
+    utassert(FoldMapIsFolded(&s->folds, 6));
+    utassert(!FoldMapIsFolded(&s->folds, 2));
+    TestDraw(d.win);
+    utassert(FoldMapLineHidden(&s->folds, 7));
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[2], 1);
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 1);
+    utassert(FoldMapIsFolded(&s->folds, 6));
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputUnfoldAll(s, d.app, d.win);
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 0);
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputSetValue(s, StrL("w\nx\ny\nz"));
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 0);
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputInsert(s, d.app, d.win, StrL("new\n"));
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 0);
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputSetFolding(s, d.app, d.win, false);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputSetFolding(s, d.app, d.win, true);
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 0);
+    TestAppFree(d.app);
+}
+
 // element.rs geometric_decorations_clip_scrolled_viewport_and_cull_offscreen_
 // ranges.
 static void GeometricDecorationsClipScrolledViewportAndCullOffscreenRanges() {
@@ -16045,6 +16102,7 @@ static void RunElementWindowTests() {
     EditorLineNumberGutterResizesWithDocumentLines();
     DisplayRowOffsetsRespectWrapAffinity();
     ScrollToFoldedDocumentEndKeepsLastLineVisible();
+    InitialFoldsWaitForTheirCandidates();
     AFoldedLineShowsItsPlaceholderRightAfterTheTextAndUnfoldsOnClick();
     GeometricDecorationsClipScrolledViewportAndCullOffscreenRanges();
     GeometricDecorationsUseShapedWrapBoundariesAndNewlineCells();
