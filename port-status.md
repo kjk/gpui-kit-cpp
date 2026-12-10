@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ed79ecb5004212bcd42b195c580406bef737e2c3` (2026-12-10,
-slider: Keep a disabled slider's thumb on its value (#4521)).
-Keep the disabled slider thumb on the current value.
+Processed through `7b7ffc63aaadff29b03b8b6bb75a979335f91bb9` (2026-12-10,
+description_list: Clamp an item's span to the column count (#4529)).
+Clamp each description list span to the number of columns.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -76,6 +76,32 @@ static void BuildersPreserveVariantsAndLimits() {
     ArenaDelete(a);
 }
 
+// description_list.rs clamps an oversized first item to the column count.
+static void OversizedSpanFitsItsFirstRow() {
+    DescriptionItem items[] = {DlItem(StrL("wide"), 4), DlItem(StrL("next"))};
+    int counts[3] = {};
+    utassert(DescriptionGroupRows(items, dimofi(items), 3, counts,
+                                  dimofi(counts)) == 2);
+    utassert(counts[0] == 1 && counts[1] == 1);
+
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, nullptr, a, {}};
+    El* list = DescriptionList::New(&cx)
+                   ->Columns(3)
+                   ->Child(items[0])
+                   ->Child(items[1])
+                   ->IntoEl();
+    El* first = list->first ? list->first->first : nullptr;
+    El* last = list->last ? list->last->first : nullptr;
+    utassert(first && last && first != last);
+    utassertnear(first ? first->style.flexBasisFrac : 0, 1.f);
+    utassertnear(last ? last->style.flexBasisFrac : 0, 1.f / 3.f);
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
 static void RenderKeepsFractionalCellsAndSeparators() {
     App app = {};
     component::Init(&app);
@@ -133,4 +159,5 @@ void TestDescriptionList() {
     SeparatorOccupiesItsOwnFullSpanRow();
     BuildersPreserveVariantsAndLimits();
     RenderKeepsFractionalCellsAndSeparators();
+    OversizedSpanFitsItsFirstRow();
 }
