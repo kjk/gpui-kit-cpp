@@ -740,6 +740,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
         was.els = els;
     }
     VecClear(win->paint.scrolls);
+    VecClear(win->paint.ownScrollExtent);
     VecClear(win->paint.texts);
     VecClear(win->paint.textSourceHits);
     VecClear(win->paint.textSourceViews);
@@ -935,6 +936,18 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->paint.paintVirtualSelection = false;
     WindowSelectionRestoreReflow(win, selection);
     if (root) gFramePaintSecs = TimeNow() - tPaint0;
+    // A scroll offset layout clamped (the box grew past its content) is
+    // reported once the frame is painted: the listener sets its own state and
+    // asks for the frame that draws the corrected offset.
+    if (len(win->scrollClampNotes) > 0) {
+        for (int i = 0; i < len(win->scrollClampNotes); i++) {
+            Window::ScrollClampNote note = win->scrollClampNotes[i];
+            if (note.listener.IsValid()) {
+                ListenerCall(win->app, win, note.listener, &note.ev);
+            }
+        }
+        VecClear(win->scrollClampNotes);
+    }
     // Native children are external to the scene and do not disappear by
     // themselves when the element that painted them is omitted.
     for (int i = len(win->paintedNativeSurfaces) - 1; i >= 0; i--) {
