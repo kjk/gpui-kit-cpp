@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c5231d47e283373d6ccd2e5572d2b0dcd4db6dcf",
+  sha: "6a91f1292dc4fc565650562003e6e73182a89c38",
   date: "2026-12-10",
-  subject: "form: Show a field's label when it is set (#4569)",
+  subject: "menu: Open a keyboard context menu at the trigger's start corner in RTL (#4570)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -1166,7 +1166,11 @@ bool ContextMenuOpenFromKeyboard(Ctx* cx, Entity<ContextMenuState> state) {
         }
         Ctx menuCx = *cx;
         menuCx.self = state.id;
-        return ContextMenuOpenAt(context, &menuCx, bounds.x,
+        // The menu anchor is logical. The trigger's right edge is exclusive.
+        float x = LayoutIsRtl(cx->app)
+                      ? std::max(bounds.x, bounds.Right() - 1.f)
+                      : bounds.x;
+        return ContextMenuOpenAt(context, &menuCx, x,
                                  std::max(bounds.y, bounds.Bottom() - 1.f),
                                  bounds);
     }

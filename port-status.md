@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c5231d47e283373d6ccd2e5572d2b0dcd4db6dcf` (2026-12-10,
-form: Show a field's label when it is set (#4569)).
-Show an explicit form label even when label indentation is disabled.
+Processed through `6a91f1292dc4fc565650562003e6e73182a89c38` (2026-12-10,
+menu: Open a keyboard context menu at the trigger's start corner in RTL (#4570)).
+Open keyboard context menus from the logical start corner in RTL.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

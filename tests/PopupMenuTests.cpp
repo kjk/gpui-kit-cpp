@@ -2432,6 +2432,7 @@ struct KeyboardContextMenuRoot {
     FocusHandle field = {};
     Entity<ContextMenuState> context = {};
     bool received = false;
+    float inset = 0;
 
     static void RemoveTab(KeyboardContextMenuRoot* self, Ctx*,
                           const ActionEvent*) {
@@ -2452,6 +2453,7 @@ struct KeyboardContextMenuRoot {
         self->context = trigger->state;
         return Div(cx->a)
             ->SizeFull()
+            ->Pad(self->inset)
             ->OnAction(removeTab,
                        Listen(cx, &KeyboardContextMenuRoot::RemoveTab))
             ->Child(trigger->IntoEl());
@@ -2480,8 +2482,42 @@ static void ShiftF10OpensTheMenuOfTheFocusedElement() {
     TestAppFree(app);
 }
 
+// menu/context_menu.rs
+// shift_f10_opens_the_menu_from_the_triggers_start_corner_in_rtl.
+static void ShiftF10OpensTheMenuAtTheLogicalStartCorner() {
+    for (LayoutDirection direction :
+         {LayoutDirection::Ltr, LayoutDirection::Rtl}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        LayoutDirectionSetGlobal(app, direction);
+        auto entity = EntityNew<KeyboardContextMenuRoot>(app);
+        auto* view = entity.Get(app);
+        view->field = FocusHandleNew(app);
+        view->inset = 200;
+        Window* win = TestWindowOpen(app, entity, 640, 480);
+        TestFocus(win, view->field);
+        TestSimulateKeystrokes(win, "shift-f10");
+        TestDraw(win);
+        auto* context = view->context.Get(app);
+        bool rtl = direction == LayoutDirection::Rtl;
+        utassert(context && context->open);
+        if (context) {
+            const auto* menu = context->menu.Get(app);
+            utassertnear(context->position.x, rtl ? 99.f : 0.f);
+            utassertnear(context->position.y, 29);
+            utassert(menu && menu->bounds.w > 0);
+            if (menu) {
+                utassertnear(rtl ? menu->bounds.Right() : menu->bounds.x,
+                             context->windowPosition.x);
+            }
+        }
+        TestAppFree(app);
+    }
+}
+
 void TestPopupMenu() {
     ShiftF10OpensTheMenuOfTheFocusedElement();
+    ShiftF10OpensTheMenuAtTheLogicalStartCorner();
     AnItemIconKeepsTheSizeItWasGiven();
     TheBindingsAreTheOnesRustBinds();
     AScrollableMenuOpensOnItsCheckedItem();
