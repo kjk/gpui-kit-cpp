@@ -30,6 +30,7 @@ struct WinTouchpad;
 
 struct PlatWindow {
     HWND hwnd = nullptr;
+    int cornerPreference = -1;
     HWND nativeOverlay = nullptr;
     HWND nativeOverlayInput = nullptr;
     bool nativeOverlayWantsInput = false;
@@ -223,7 +224,7 @@ static float DrawDpi(UINT monitorDpi) {
     return monitorDpi > 0 ? (float)monitorDpi : 96.f;
 }
 
-static float HostDpi(HWND hwnd) {
+static UINT NativeWindowDpi(HWND hwnd) {
     static GetDpiForWindowFn getDpiForWindow = nullptr;
     if (!getDpiForWindow) {
         HMODULE user = GetModuleHandleW(L"user32.dll");
@@ -235,7 +236,12 @@ static float HostDpi(HWND hwnd) {
             getDpiForWindow = kNoDpiFn;
         }
     }
-    return DrawDpi(getDpiForWindow != kNoDpiFn ? getDpiForWindow(hwnd) : 96);
+    UINT dpi = getDpiForWindow != kNoDpiFn ? getDpiForWindow(hwnd) : 96;
+    return dpi ? dpi : 96;
+}
+
+static float HostDpi(HWND hwnd) {
+    return DrawDpi(NativeWindowDpi(hwnd));
 }
 
 // The primary monitor's dpi, for sizing a window before it exists.
@@ -247,11 +253,14 @@ static float SystemDpi() {
     return DrawDpi(getDpiForSystem ? getDpiForSystem() : 96);
 }
 
+static void ConfigureDwmCorners(Window* win, HWND hwnd);
+
 static void RenderFrame(Window* win) {
     HWND hwnd = Hwnd(win);
     if (!hwnd || IsIconic(hwnd)) {
         return;
     }
+    ConfigureDwmCorners(win, hwnd);
     RECT rc = {};
     GetClientRect(hwnd, &rc);
     win->paint.dpi = HostDpi(hwnd);
@@ -264,12 +273,15 @@ static void RenderFrame(Window* win) {
                     PxToDip(&win->paint, pxH));
 }
 
-static int BorderPx() {
-    return GetSystemMetrics(SM_CXFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
-}
-
-static int BorderYPx() {
-    return GetSystemMetrics(SM_CYFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+static int FrameBorderPx(HWND hwnd, int axisMetric) {
+    using MetricsForDpi = int(WINAPI*)(int, UINT);
+    static auto metrics = (MetricsForDpi)GetProcAddress(
+        GetModuleHandleW(L"user32.dll"), "GetSystemMetricsForDpi");
+    if (metrics) {
+        UINT dpi = NativeWindowDpi(hwnd);
+        return metrics(axisMetric, dpi) + metrics(SM_CXPADDEDBORDER, dpi);
+    }
+    return GetSystemMetrics(axisMetric) + GetSystemMetrics(SM_CXPADDEDBORDER);
 }
 
 // A window whose client area reaches the top edge because the view draws the
@@ -277,6 +289,18 @@ static int BorderYPx() {
 // the same thing here.
 static bool ClientDecorated(Window* win) {
     return win->opts.clientTitleBar || win->opts.borderless;
+}
+
+static void ConfigureDwmCorners(Window* win, HWND hwnd) {
+    if (!ClientDecorated(win) || !win->plat) {
+        return;
+    }
+    // See DWM_WINDOW_CORNER_PREFERENCE. Keep this compatible with older SDKs.
+    int preference = RuntimeStyleNow(win->app).windowRadius > 0 ? 2 : 1;
+    if (win->plat->cornerPreference != preference) {
+        DwmSetWindowAttribute(hwnd, 33, &preference, sizeof(preference));
+        win->plat->cornerPreference = preference;
+    }
 }
 
 // The window styles for `opts`. The defaults are WS_OVERLAPPEDWINDOW.
@@ -2356,21 +2380,23 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
                     lParam);
             return TRUE;
         case WM_NCCALCSIZE: {
-            // The client title bar owns the top edge: keep the frame the
-            // default handler puts on the other three sides but hand the
-            // caption band back, so the view paints from y = 0. Maximized,
-            // Windows sizes the window past the work area by the frame
-            // thickness, so that much of the top inset has to come back or
-            // the title bar lands under the screen edge.
+            // The view draws its own frame (WindowBorder) as well as its own
+            // title bar, so give the whole window to the client: the native
+            // caption band and the three resize borders would otherwise be
+            // non-client area that no element can paint over — which is why
+            // a close button's hover fill stopped a pixel or two short of
+            // the visible edge. Resize is kept by WM_NCHITTEST below.
+            // Maximized windows are placed past the work area by the frame
+            // thickness; inset those edges again so the client stays on the
+            // monitor, the same correction the old code applied to top.
             if (!ClientDecorated(win) || wParam == 0) {
                 break;
             }
             auto* p = (NCCALCSIZE_PARAMS*)lParam;
-            LONG top = p->rgrc[0].top;
-            DefWindowProcW(hwnd, msg, wParam, lParam);
-            p->rgrc[0].top = top;
             if (IsZoomed(hwnd)) {
-                p->rgrc[0].top += BorderYPx();
+                LONG top = p->rgrc[0].top;
+                DefWindowProcW(hwnd, msg, wParam, lParam);
+                p->rgrc[0].top = top + FrameBorderPx(hwnd, SM_CYFRAME);
             }
             // DefWindowProc answers WVR_VALIDRECTS and copies the old client
             // into the new one. With the caption inset removed, that copy is
@@ -2381,42 +2407,53 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
         }
         case WM_NCHITTEST: {
             LRESULT hit = DefWindowProcW(hwnd, msg, wParam, lParam);
-            if (hit != HTCLIENT) {
+            // The default handler still answers with the native frame's
+            // border hits even though WM_NCCALCSIZE has given those pixels to
+            // the client. Taking those hits here would swallow the pointer
+            // over a title-bar cell at the corner (the close button is one)
+            // and leave it without hover or click. For a client-decorated
+            // window our own bands and WindowChromeHit are authoritative.
+            if (hit != HTCLIENT && !ClientDecorated(win)) {
                 return hit;
             }
             POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
             ScreenToClient(hwnd, &pt);
-            // WM_NCCALCSIZE gave the top frame to the client, so the resize
-            // band along it is ours to report. The other three sides are
-            // still the default handler's, which answered above.
-            // The top band is client-drawn. A window that is not resizable
-            // does not offer it, matching window_border.rs.
-            if (ClientDecorated(win) && win->opts.resizable &&
-                !IsZoomed(hwnd) && pt.y < BorderYPx()) {
-                RECT rc = {};
-                GetClientRect(hwnd, &rc);
-                if (pt.x < BorderPx()) {
-                    return HTTOPLEFT;
-                }
-                if (pt.x >= rc.right - BorderPx()) {
-                    return HTTOPRIGHT;
-                }
-                return HTTOP;
-            }
             float dipX = PxToDip(&win->paint, pt.x);
             float dipY = PxToDip(&win->paint, pt.y);
-            switch (WindowChromeHit(win, dipX, dipY)) {
-                case ClickWinMin:
-                    return HTMINBUTTON;
-                case ClickWinMax:
-                    return HTMAXBUTTON;
-                case ClickWinClose:
-                    return HTCLOSE;
-                case ClickWinCaption:
-                    return HTCAPTION;
-                default:
-                    return HTCLIENT;
+            int chrome = WindowChromeHit(win, dipX, dipY);
+            // The caption buttons still work where they meet a resize band.
+            if (chrome == ClickWinMin) return HTMINBUTTON;
+            if (chrome == ClickWinMax) return HTMAXBUTTON;
+            if (chrome == ClickWinClose) return HTCLOSE;
+            // WM_NCCALCSIZE handed all four frame bands to the client, so all
+            // resize edges are ours to report now. A window that is not
+            // resizable, or one that is maximized, offers none of them —
+            // matching window_border.rs and the old top-band behaviour.
+            if (ClientDecorated(win) && win->opts.resizable &&
+                !IsZoomed(hwnd)) {
+                RECT rc = {};
+                GetClientRect(hwnd, &rc);
+                if (!PtInRect(&rc, pt)) {
+                    return hit;
+                }
+                int borderX = FrameBorderPx(hwnd, SM_CXFRAME);
+                int borderY = FrameBorderPx(hwnd, SM_CYFRAME);
+                bool left = pt.x < borderX;
+                bool right = pt.x >= rc.right - borderX;
+                bool top = pt.y < borderY;
+                bool bottom = pt.y >= rc.bottom - borderY;
+                if (left || right || top || bottom) {
+                    if (left && top) return HTTOPLEFT;
+                    if (right && top) return HTTOPRIGHT;
+                    if (left && bottom) return HTBOTTOMLEFT;
+                    if (right && bottom) return HTBOTTOMRIGHT;
+                    if (left) return HTLEFT;
+                    if (right) return HTRIGHT;
+                    if (top) return HTTOP;
+                    return HTBOTTOM;
+                }
             }
+            return chrome == ClickWinCaption ? HTCAPTION : HTCLIENT;
         }
         case WM_SETTINGCHANGE:
             // events.rs `handle_system_settings_changed`: wParam 0 is the

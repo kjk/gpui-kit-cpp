@@ -14,9 +14,15 @@ static El* ControlIcon(Ctx* cx, IconName icon, int clickId, Listener onClose) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
     bool isClose = clickId == ClickWinClose;
-    // The icon takes the theme foreground it would default to anyway, so the
-    // cell's hover color is the one that reaches it. Close needs that half:
-    // its hover fills with danger, which the default foreground vanishes into.
+    Rgba hoverFg = th.secondaryFg;
+    if (isClose) {
+        hoverFg = th.dangerFg;
+        int bg = RgbLuma709(th.danger.r, th.danger.g, th.danger.b);
+        int fg = RgbLuma709(hoverFg.r, hoverFg.g, hoverFg.b);
+        if (fg - bg < 128 && bg - fg < 128) {
+            hoverFg = bg > 127 ? Rgb(0, 0, 0) : Rgb(0xff, 0xff, 0xff);
+        }
+    }
     El* cell = Div(a)
                    ->W(kTitleBarHeight)
                    ->H(kFill)
@@ -24,7 +30,7 @@ static El* ControlIcon(Ctx* cx, IconName icon, int clickId, Listener onClose) {
                    ->ItemsCenter()
                    ->JustifyCenter()
                    ->HoverBg(isClose ? th.danger : th.secondaryHover)
-                   ->HoverFg(isClose ? th.dangerFg : th.secondaryFg);
+                   ->HoverFg(hoverFg);
     // Linux owns the close button. A listener replaces the window-manager
     // click; without one, the platform still closes the window. Other
     // platforms keep the chrome id either way (title_bar.rs cfg linux).

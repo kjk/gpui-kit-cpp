@@ -689,6 +689,7 @@ static void ThemeSyncRuntime(App* app, const AppThemeState* state) {
     style.legacySecondaryHover = ui.secondaryHover;
     style.legacySecondaryActive = ui.secondaryActive;
     style.radius = ui.radius;
+    style.windowRadius = ui.windowRadius;
     style.fontSize = ui.fontSize;
     style.scrollbarMode = ui.scrollbarMode;
     style.focusRing = ui.focusRing;
@@ -1167,6 +1168,18 @@ void ThemeSetRadius(App* app, float radius) {
         // the avatars and the slider thumbs too, rather than leaving a scatter
         // of permanently round elements behind.
         t->radiusFull = radius > 0 ? kRadiusFull : 0;
+    }
+    ThemeDidChange(app, state);
+}
+
+void ThemeSetWindowRadius(App* app, float radius) {
+    AppThemeState* state = ThemeStateOf(app);
+    if (!state) {
+        return;
+    }
+    float value = radius > 0 ? radius : 0.f;
+    for (int i = 0; i < 2; i++) {
+        state->active[i].windowRadius = value;
     }
     ThemeDidChange(app, state);
 }

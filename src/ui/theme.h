@@ -499,6 +499,9 @@ void ThemeInstall(App* app, ThemeMode mode, const Theme& t);
 // `radius_lg` follows Rust's rule: two more than the radius, or nothing when
 // the radius is nothing.
 void ThemeSetRadius(App* app, float radius);
+// The corner radius of client-decorated windows. Written to both light and
+// dark slots so a theme switch keeps the same window shape. 0 is square.
+void ThemeSetWindowRadius(App* app, float radius);
 // The root font size every element inherits from, and what an explicit size
 // is measured against: a `Font(12)` is twelve at the default 16, and grows
 // with it, which is what Rust gets for free by spelling its sizes in rems.
