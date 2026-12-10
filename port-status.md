@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bbe343f61223ffe6a5c9a361221265dd155a9ec6` (2026-12-10,
-combobox: Repaint after removing a selected index (#4516)).
-Notify after removing a selected Combobox index.
+Processed through `07fbdc38f3686d25dac71aeaff9768a6bf640ce5` (2026-12-10,
+toast: Give each stack child its own element id (#4517)).
+Give each toast stack item stable element identity.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

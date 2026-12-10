@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bbe343f61223ffe6a5c9a361221265dd155a9ec6",
+  sha: "07fbdc38f3686d25dac71aeaff9768a6bf640ce5",
   date: "2026-12-10",
-  subject: "combobox: Repaint after removing a selected index (#4516)",
+  subject: "toast: Give each stack child its own element id (#4517)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
