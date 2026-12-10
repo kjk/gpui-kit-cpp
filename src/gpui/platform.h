@@ -491,6 +491,9 @@ void PlatWatchWindowAppearance();
 void AppWindowAppearanceChanged(App* app);
 Str PlatClipboardGetText(Arena* a, Window* win);
 ClipboardItem PlatClipboardGetItem(Arena* a, Window* win);
+#else
+// Mobile hosts own appearance notifications and have no native driver loop.
+inline void AppWindowAppearanceChanged(App*) {}
 #endif
 #if GPUI_OS_WINDOWS
 void PlatInvalidate(Window* win);
