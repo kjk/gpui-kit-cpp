@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6e4deb2a1b253379d695ee71ac0dd8c1e27b8234` (2026-12-10,
-date_picker: Ignore editing keys while disabled (#4584)).
-Keep keyboard editing actions inert for a disabled DatePicker.
+Processed through `84ed8240997c9dbb4b764e499331babf355b4348` (2026-12-10,
+clipboard: Translate the default accessible name (#4586)).
+Translate the default clipboard action accessible name.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

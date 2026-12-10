@@ -114,6 +114,26 @@ static void PlaceholdersAreFilledInTheLocaleInForce() {
     utassert(LocaleSet(StrL("en")));
 }
 
+// component/clipboard.rs the_default_accessible_name_exists_in_every_locale.
+static void CopyHasAnEntryInEveryComponentLocale() {
+    const LocaleRow* copy = nullptr;
+    for (int i = 0; i < LocaleRowCount(); i++) {
+        const LocaleRow* row = LocaleRowAt(i);
+        if (StrEq(Str(row->key), StrL("Copy"))) {
+            copy = row;
+            break;
+        }
+    }
+    utassert(copy);
+    if (!copy) return;
+    const char* locales[] = {"en", "es",    "it",    "ja",   "pt-BR",
+                             "ru", "zh-CN", "zh-HK", "zh-TW"};
+    for (const char* locale : locales) {
+        int index = LocaleIndex(Str(locale));
+        utassert(index >= 0 && copy->values[index] && *copy->values[index]);
+    }
+}
+
 void TestI18n() {
     TestSuite("i18n");
     TheCatalogueLeadsWithEnglish();
@@ -121,5 +141,6 @@ void TestI18n() {
     AKeyAnswersInTheLocaleInForce();
     AnUnknownKeyAnswersWithItself();
     TheRowsAreSorted();
+    CopyHasAnEntryInEveryComponentLocale();
     PlaceholdersAreFilledInTheLocaleInForce();
 }

@@ -70,16 +70,16 @@ function readCatalogue(path: string, into: Catalogue) {
     if (level === 0) {
       section = name;
       key = "";
-    } else if (level === 1) {
+    } else if (level === 1 && !value) {
       key = name;
     } else {
-      if (!section || !key) {
+      if (!section || (level === 2 && !key)) {
         throw new Error(`value before its key in ${path}: ${raw}`);
       }
       if (!LOCALES.includes(name)) {
         throw new Error(`unknown locale ${name} in ${path}`);
       }
-      const full = `${section}.${key}`;
+      const full = level === 1 ? section : `${section}.${key}`;
       let row = into.get(full);
       if (!row) {
         row = new Map();

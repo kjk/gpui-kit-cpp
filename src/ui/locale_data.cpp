@@ -183,6 +183,9 @@ static const char* const kV_Command_placeholder[] = {
     "Digita un comando o cerca...",
     nullptr,
     "Escribe un comando o busca…"};
+static const char* const kV_Copy[] = {
+    "Copy", "コピー", "Copiar", "Скопировать", "复制",
+    "複製", "複製",   "Copia",  nullptr,       "Copiar"};
 static const char* const kV_DatePicker_placeholder[] = {
     "Select date",      "日付を選択",     "Escolha uma data",
     "Выберите дату",    "选择日期",       "選擇日期",
@@ -771,6 +774,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"ComboBox.search_placeholder", kV_ComboBox_search_placeholder},
     {"Command.empty", kV_Command_empty},
     {"Command.placeholder", kV_Command_placeholder},
+    {"Copy", kV_Copy},
     {"DatePicker.placeholder", kV_DatePicker_placeholder},
     {"DatePicker.time", kV_DatePicker_time},
     {"Dialog.cancel", kV_Dialog_cancel},
@@ -855,7 +859,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"Table.SortBy", kV_Table_SortBy},
     {"Table.SortPriority", kV_Table_SortPriority},
 };
-extern const int kLocaleRowCount = 125;
+extern const int kLocaleRowCount = 126;
 
 } // namespace component
 } // namespace gpui
