@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2dcb7434cfdab4266ef4f59ef3a604964a647748` (2026-12-10,
-chart: Keep the label gap when clamping a pie label to the top (#4565)).
-Preserve the pie chart label gap around clamped top labels.
+Processed through `5edb45d3ea12085c5435dfc3c8989cdbd8008f9d` (2026-12-10,
+button: Name an icon-only button after its tooltip (#4564)).
+Use a tooltip for an icon-only button accessible name.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

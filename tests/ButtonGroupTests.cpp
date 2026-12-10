@@ -1482,9 +1482,41 @@ static void ButtonGroupKeyboardActivationCallsTheGroup() {
     }
 }
 
+// button.rs an_icon_only_button_is_named_by_its_tooltip.
+static void AnIconOnlyButtonIsNamedByItsTooltip() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Arena* arena = ArenaNew();
+    Ctx cx = {app, nullptr, arena};
+    using component::Button;
+    El* icon = Button::New(&cx, StrL("icon-only"))
+                   ->Icon(IconName::Search)
+                   ->Tooltip(StrL("Search"))
+                   ->IntoEl();
+    utassert(StrEq(icon->accessibility.label, StrL("Search")));
+    utassert(!icon->accessibility.description.s);
+    El* labeled = Button::New(&cx, StrL("labelled"))
+                      ->Label(StrL("Save"))
+                      ->Tooltip(StrL("Save the document"))
+                      ->IntoEl();
+    utassert(StrEq(labeled->accessibility.label, StrL("Save")));
+    utassert(
+        StrEq(labeled->accessibility.description, StrL("Save the document")));
+    El* named = Button::New(&cx, StrL("named"))
+                    ->Icon(IconName::Plus)
+                    ->AccessibilityLabel(StrL("Create"))
+                    ->Tooltip(StrL("Adds an item"))
+                    ->IntoEl();
+    utassert(StrEq(named->accessibility.label, StrL("Create")));
+    utassert(StrEq(named->accessibility.description, StrL("Adds an item")));
+    ArenaDelete(arena);
+    TestAppFree(app);
+}
+
 void TestButtonGroup() {
     TestSuite("button_group");
     ButtonGroupKeyboardActivationCallsTheGroup();
+    AnIconOnlyButtonIsNamedByItsTooltip();
     DisabledGroupDisablesChildrenInAnyBuilderOrder();
     BaseButtonCentersOrdinaryChildGeometry();
     BaseTabAndToggleCenterOrdinaryChildGeometry();

@@ -895,8 +895,8 @@ El* Button::IntoEl() {
             shortcut = KbdFormatStr(cx, binding);
         }
         e->Tip(tooltip, shortcut);
-        // Like an HTML title, the tooltip describes the button.
-        e->AriaDescription(tooltip);
+        // A button named by its tooltip needs no repeated description.
+        if (accessibilityLabel.s || label.s) e->AriaDescription(tooltip);
         if (tooltipPlacement >= 0) {
             e->TipPlacement(tooltipPlacement);
         }
