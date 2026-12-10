@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f90ed1e9c6fde5575f3e94fb734ab1b4597f7087` (2026-12-10,
-rating: Make each star a named keyboard button (#4594)).
-Make each rating star a named keyboard button.
+Processed through `37961b59e68ca36aa9faee1b6b8b8ec042780d8e` (2026-12-10,
+root: Keep views that read the window state retained when Root renders (#4596)).
+Review retained views against the native Root and window state.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
@@ -431,6 +431,10 @@ The current update target is
   where GPUI Fast reuses the previous frame.
   Callers pass `WithDocumentOrder`. `begin_selection_frame` is a no-op
   and does not assign that order.
+- **Root preparation reads window layer state.** The C++ Root owns its layer
+  state and reads it during preparation without notifying an entity. Native
+  frames rebuild the element tree and can reuse layout and scene data.
+  GPUI Fast's retained view replay is specific to the Rust backend.
 - **Font families and fallback lists share a bounded registry.** The packed
   text key can hold 127 distinct family and list combinations. Mobile hosts
   read the list through `FontFamilyFallbacks` in `src/gpui/paint.h`.
