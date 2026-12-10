@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f5811c1fcc717a849f7cce733ed0528047754ceb",
+  sha: "67b36e114e8c0a9b84f30719ade0d307207598a5",
   date: "2026-12-09",
-  subject: "tab: Size tabs and their spacing in rems (#4490)",
+  subject: "sidebar: Mark context-menu rows disabled for assistive technology (#4495)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

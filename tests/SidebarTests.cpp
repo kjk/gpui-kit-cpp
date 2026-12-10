@@ -545,17 +545,22 @@ static void DisabledMenuItemsExposeTheirStateToAccessibility() {
     auto* menu =
         SidebarMenu::New(&cx)
             ->Child(SidebarMenuItem::New(&cx, StrL("Inbox")))
-            ->Child(SidebarMenuItem::New(&cx, StrL("Archive"))->Disabled(true));
+            ->Child(SidebarMenuItem::New(&cx, StrL("Archive"))->Disabled(true))
+            ->Child(SidebarMenuItem::New(&cx, StrL("Deleted"))
+                        ->Disabled(true)
+                        ->ContextMenu(component::PopupMenu::New(
+                            &cx, StrL("deleted-menu"))));
     AccessibilityCollect(menu->IntoEl(StrL("menu")), &win.accessibility);
     int items = 0;
     for (const auto& node : win.accessibility) {
         if (node.info.role != AccessibilityRole::TreeItem) continue;
-        bool disabled = StrEq(node.info.label, StrL("Archive"));
+        bool disabled = StrEq(node.info.label, StrL("Archive")) ||
+                        StrEq(node.info.label, StrL("Deleted"));
         utassert(disabled || StrEq(node.info.label, StrL("Inbox")));
         utassert((node.info.disabled != 0) == disabled);
         items++;
     }
-    utassert(items == 2);
+    utassert(items == 3);
     VecReset(win.accessibility);
     WindowKeyedFree(&win);
     EntityDropAll(&app);
@@ -628,6 +633,44 @@ static const AccessibilityNode* SidebarAccessNode(Window* win, Str label) {
         if (StrEq(node.info.label, label)) return &node;
     }
     return nullptr;
+}
+
+struct SidebarContextMenuView {
+    int clicks = 0;
+
+    static void Favorite(SidebarContextMenuView* self, Ctx*,
+                         const ClickEvent*) {
+        self->clicks++;
+    }
+
+    static El* Render(SidebarContextMenuView*, Ctx* cx) {
+        auto* menu = component::PopupMenu::New(cx, StrL("inbox-menu"));
+        menu->Menu(StrL("Favorite"))->OnClick(Listen(cx, &Favorite));
+        return SidebarMenu::New(cx)
+            ->Child(SidebarMenuItem::New(cx, StrL("Inbox"))->ContextMenu(menu))
+            ->IntoEl(StrL("menu"));
+    }
+};
+
+// sidebar/menu.rs: a_context_menu_row_still_opens_its_menu.
+static void AContextMenuRowStillOpensItsMenu() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<SidebarContextMenuView>(app);
+    Window* win = TestWindowOpen(app, entity, 320, 400);
+    const AccessibilityNode* row = SidebarAccessNode(win, StrL("Inbox"));
+    utassert(row && row->info.role == AccessibilityRole::TreeItem);
+    if (row) {
+        Point press = {row->bounds.x + 10.f, row->bounds.y + 10.f};
+        TestSimulateMouseDown(win, press, MouseButton::Right);
+        TestSimulateMouseUp(win, press, MouseButton::Right);
+        TestDraw(win);
+        Point item = {press.x + 30.f, press.y + 17.f};
+        TestSimulateMouseMove(win, item);
+        TestSimulateClick(win, item);
+        utassert(entity.Get(app)->clicks == 1);
+    }
+    TestAppFree(app);
 }
 
 static void ExpectSidebarActiveItem(Window* win, Str label) {
@@ -900,6 +943,7 @@ void TestSidebar() {
     SubmenuCaretIsNamedAfterTheItem();
     MenuExposesTheOpenSubmenuToAccessibility();
     DisabledMenuItemsExposeTheirStateToAccessibility();
+    AContextMenuRowStillOpensItsMenu();
     SidebarMenuNavigatesAndActivatesWithOneTabStop();
     SidebarMenuRevealsKeyboardFocusAndFollowsRtl();
     StoresAnExplicitItemId();

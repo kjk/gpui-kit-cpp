@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f5811c1fcc717a849f7cce733ed0528047754ceb` (2026-12-09,
-tab: Size tabs and their spacing in rems (#4490)).
-Scale tab size and spacing with the root font size.
+Processed through `67b36e114e8c0a9b84f30719ade0d307207598a5` (2026-12-09,
+sidebar: Mark context-menu rows disabled for assistive technology (#4495)).
+Expose disabled Sidebar menu rows in the native accessibility tree.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
