@@ -1,4 +1,5 @@
 #include "base/list.h"
+#include <algorithm>
 #include "base/actions.h"
 #include "gpui/keymap.h"
 
@@ -329,6 +330,27 @@ static Str TrimQuery(Str query) {
     return query;
 }
 
+void ListCountSource::Refresh(ListState* list) const {
+    Ctx cx = context;
+    int count = sections ? sections(&cx, data) : 1;
+    count = std::max(count, 1);
+    VecClear(list->sectionCounts);
+    list->count = 0;
+    for (int section = 0; section < count; section++) {
+        int rows = std::max(items(&cx, data, section), 0);
+        VecAppend(list->sectionCounts, rows);
+        list->count += rows;
+    }
+}
+
+bool ListCountSource::IsCurrent(Ctx* cx) const {
+    if (!items || context.win != cx->win || !cx->win) return false;
+    auto* win = cx->win;
+    uint64_t current = win->frameSeq + (win->inDrawFrame ? 1 : 0);
+    return frame == current && context.a == win->frameArena &&
+           (!context.self.IsValid() || EntityGet(cx->app, context.self));
+}
+
 static void StartSearch(ListState* s, Ctx* cx, Str query, bool dedupe,
                         bool highlightFirst = true) {
     query = TrimQuery(query);
@@ -339,10 +361,22 @@ static void StartSearch(ListState* s, Ctx* cx, Str query, bool dedupe,
         ListSearchRequest ev = {query};
         ListenerCall(cx->app, cx->win, s->onPerformSearch, &ev);
     }
-    // The Rust task may complete later; this port's standing async exclusion
-    // makes perform_search synchronous. Selection and scroll are nevertheless
-    // advanced at the same semantic point.
-    ListSetSelectedIndex(s, cx, highlightFirst && s->count > 0 ? 0 : -1, false);
+    s->highlightSearchResults = false;
+    if (highlightFirst && s->countSource.items) {
+        if (s->countSource.IsCurrent(cx)) {
+            s->countSource.Refresh(s);
+        } else {
+            // The next render can read new counts when no live delegate
+            // frame is available during the search.
+            s->highlightSearchResults = true;
+        }
+    }
+    if (s->highlightSearchResults) {
+        s->selected = -1;
+    } else {
+        ListSetSelectedIndex(s, cx, highlightFirst && s->count > 0 ? 0 : -1,
+                             false);
+    }
     s->scrollY = 0;
     StrFree(s->lastQuery);
     s->lastQuery = len(query) > 0 ? StrDup(query) : Str{};

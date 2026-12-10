@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `834b7e08fc16c8f984958223d28b9879037b9801` (2026-12-10,
-avatar: Count initials as characters, not bytes (#4535)).
-Count avatar initials as Unicode characters and apply Unicode uppercase.
+Processed through `3adf6cf93ac729ebaf621aa5ed448d8d77ddfee1` (2026-12-10,
+list: Select the first row of a search's results (#4593)).
+Highlight the first visible result of a list search.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

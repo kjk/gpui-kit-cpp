@@ -331,25 +331,16 @@ void ListSyncDelegate(Ctx* cx, ListState* s, const ListDelegate& delegate,
     s->onSetRightClickedIndex = delegate.setRightClickedIndex;
     s->onConfirm = delegate.confirm;
     s->onCancel = delegate.cancel;
+    s->countSource = {};
     if (delegateSet) {
         s->onLoadMore = delegate.loadMore;
-        int sections = delegate.sectionsCount
-                           ? delegate.sectionsCount(cx, delegate.data)
-                           : 1;
-        if (sections < 1) {
-            sections = 1;
-        }
         if (delegate.itemsCount) {
-            VecClear(s->sectionCounts);
-            s->count = 0;
-            for (int section = 0; section < sections; section++) {
-                int n = delegate.itemsCount(cx, delegate.data, section);
-                if (n < 0) {
-                    n = 0;
-                }
-                VecAppend(s->sectionCounts, n);
-                s->count += n;
-            }
+            auto* win = cx->win;
+            uint64_t frame =
+                win ? win->frameSeq + (win->inDrawFrame ? 1 : 0) : 0;
+            s->countSource = {*cx, frame, delegate.data, delegate.sectionsCount,
+                              delegate.itemsCount};
+            s->countSource.Refresh(s);
             s->sectionHeaders = delegate.renderSectionHeader != nullptr;
             s->sectionFooters = delegate.renderSectionFooter != nullptr;
         }
@@ -363,6 +354,10 @@ void ListSyncDelegate(Ctx* cx, ListState* s, const ListDelegate& delegate,
         if (s->loadMoreThreshold < 0) {
             s->loadMoreThreshold = 0;
         }
+    }
+    if (s->highlightSearchResults) {
+        s->highlightSearchResults = false;
+        ListSetSelectedIndex(s, cx, s->count > 0 ? 0 : -1, false);
     }
 }
 

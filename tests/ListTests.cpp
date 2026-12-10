@@ -374,6 +374,63 @@ static void MeasuresAnExistingRowWhenTheRequestedItemIsAbsent() {
     EntityDropAll(&app);
 }
 
+struct ListSearchResultsView {
+    Entity<ListState> list;
+    InputState query;
+    component::SearchableVec* source = nullptr;
+
+    ~ListSearchResultsView() { delete source; }
+
+    static void Search(ListSearchResultsView* self, Ctx*,
+                       const ListSearchRequest* request) {
+        self->source->PerformSearch(request->query);
+    }
+
+    static El* Render(ListSearchResultsView* self, Ctx* cx) {
+        component::ListDelegate delegate;
+        delegate.data = self->source;
+        delegate.itemsCount = [](Ctx*, void* data, int section) {
+            return ((component::SearchableVec*)data)->ItemsCount(section);
+        };
+        delegate.renderItem = [](Ctx* cx, void*, int, int, int) {
+            return component::ListItem::New(cx, Div(cx->a)->H(24));
+        };
+        delegate.performSearch = Listen(cx, &Search);
+        return component::List::New(cx, StrL("search-results"), self->list)
+            ->WithDelegate(delegate)
+            ->Searchable(&self->query, {})
+            ->H(300)
+            ->IntoEl();
+    }
+};
+
+// list.rs a_search_selects_the_first_row_of_its_results.
+static void ASearchSelectsTheFirstRowOfItsResults() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ListSearchResultsView>(app);
+    auto* view = entity.Get(app);
+    view->list = EntityNewState<ListState>(app);
+    component::SearchableListItem items[] = {
+        {StrL("Rust"), StrL("Rust")},
+        {StrL("Go"), StrL("Go")},
+        {StrL("Ruby"), StrL("Ruby")},
+    };
+    view->source = component::SearchableVec::New(items, 3);
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    Ctx cx = {app, win, win->frameArena, view->list.id};
+    ListState* list = view->list.Get(app);
+    utassert(ListRowCount(list) == 3);
+    ListSetQuery(list, &cx, StrL("zzz"));
+    utassert(!ListSelectedIndex(list, nullptr));
+    TestDraw(win);
+    utassert(ListRowCount(list) == 0);
+    ListSetQuery(list, &cx, StrL("ru"));
+    IndexPath selected;
+    utassert(ListSelectedIndex(list, &selected) && selected == IndexPathNew(0));
+    utassert(ListRowCount(list) == 2);
+    TestAppFree(app);
+}
+
 // A List with no height is `size_full()`, as Rust's is: it fills the box it
 // is given, its rows take what the query row leaves, and what it works out
 // before layout (scroll_to_item, load_more) is the viewport it was laid out
@@ -884,6 +941,7 @@ void TestList() {
     AListThatHasNotMeasuredHasNoHeights();
     TheDelegateTableOwnsTheWholeContract();
     MeasuresAnExistingRowWhenTheRequestedItemIsAbsent();
+    ASearchSelectsTheFirstRowOfItsResults();
     ListStateHasListRole();
     ListRowsAreNumberedAcrossSections();
     AListWithoutAHeightFillsItsBox();
