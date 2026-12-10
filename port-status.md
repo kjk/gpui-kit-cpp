@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `036ac64adaadb6006656161a3ba4ba6030074cb4` (2026-12-10,
-table: Keep the horizontal offset when scrolling to a left-fixed column (#4546)).
-Preserve the horizontal table offset when revealing a fixed-left column.
+Processed through `fee00e39bef04b86dabe393760311beef416d25a` (2026-12-10,
+carousel: Clamp a requested index on an empty carousel (#4547)).
+Keep empty carousel index requests bounded.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

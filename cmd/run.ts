@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "036ac64adaadb6006656161a3ba4ba6030074cb4",
+  sha: "fee00e39bef04b86dabe393760311beef416d25a",
   date: "2026-12-10",
-  subject: "table: Keep the horizontal offset when scrolling to a left-fixed column (#4546)",
+  subject: "carousel: Clamp a requested index on an empty carousel (#4547)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
