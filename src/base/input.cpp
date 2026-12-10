@@ -4697,8 +4697,9 @@ struct EditorUnderlay {
     Bounds textMask = {};
     El** lineBands = nullptr;
     Selection bandRows = {};
-    const int* indentGuides = nullptr;
+    const InputIndentGuideRow* indentGuides = nullptr;
     Rgba indentGuideColor = {};
+    Rgba activeIndentGuideColor = {};
     float indentGuideStep = 0;
     ArenaVec<LineDecorationBackground> lineBackgrounds;
     ArenaVec<EditorLineIcon> lineIcons;
@@ -4721,48 +4722,64 @@ static int GuideIndent(Str text, const Vec<int>& starts, int row, TabSize tab) {
     return -1;
 }
 
-int* InputIndentGuideRows(Arena* a, const InputState* state, Selection rows,
-                          int tabWidth) {
+InputIndentGuideRow* InputIndentGuideRows(Arena* a, const InputState* state,
+                                          Selection rows, int tabWidth,
+                                          int cursorRow) {
     const Vec<int>& starts = InputLineStarts(state);
     if (tabWidth <= 0 || rows.start < 0 || rows.end <= rows.start ||
         rows.end > len(starts)) {
         return nullptr;
     }
     int n = rows.end - rows.start;
-    auto* guides = (int*)Alloc(a, (int)sizeof(int) * n);
+    auto* guides =
+        (InputIndentGuideRow*)Alloc(a, (int)sizeof(InputIndentGuideRow) * n);
     if (!guides) return nullptr;
 
     constexpr int kContextScanLines = 200;
     constexpr int kHidden = INT32_MIN;
     Str text = InputValue(state);
     TabSize tab = {tabWidth};
-    auto context = [&](int row, int step) {
-        for (int i = 0; i < kContextScanLines && row >= 0 && row < len(starts);
-             i++, row += step) {
+    bool folding = LayoutModeIsFolding(state->mode);
+    auto hidden = [&](int row) {
+        return folding && FoldMapLineHidden(&state->folds, row);
+    };
+    auto context = [&](int row, int stop, int step, bool visible) {
+        for (; row != stop; row += step) {
+            if (visible && hidden(row)) continue;
             int indent = GuideIndent(text, starts, row, tab);
             if (indent >= 0) return indent;
         }
-        return 0;
+        return -1;
     };
-    bool folding = LayoutModeIsFolding(state->mode);
-    int previous = context(rows.start - 1, -1);
+    int above =
+        std::max(0, context(rows.start - 1,
+                            std::max(-1, rows.start - 1 - kContextScanLines),
+                            -1, false));
+    int below = std::max(0, context(rows.end,
+                                    rows.end + std::min(kContextScanLines,
+                                                        len(starts) - rows.end),
+                                    1, false));
+    int previous = above;
     for (int i = 0; i < n; i++) {
         int row = rows.start + i;
-        if (folding && FoldMapLineHidden(&state->folds, row)) {
-            guides[i] = kHidden;
+        if (hidden(row)) {
+            guides[i] = {kHidden, -1};
             continue;
         }
         int indent = GuideIndent(text, starts, row, tab);
         if (indent >= 0) previous = indent;
         // A negative entry stores the preceding nonblank indentation for
         // lookup during the reverse pass.
-        guides[i] = indent < 0 ? -1 - previous : indent;
+        guides[i] = {indent < 0 ? -1 - previous : indent, -1};
     }
-    int next = context(rows.end, 1);
+    int next = below;
+    auto guideCount = [&](int indent) {
+        return indent / tabWidth + (indent % tabWidth != 0);
+    };
     for (int i = n - 1; i >= 0; i--) {
-        int indent = guides[i];
+        int indent = guides[i].count;
         if (indent == kHidden) {
-            guides[i] = 0;
+            guides[i].count = 0;
             continue;
         }
         if (indent < 0) {
@@ -4773,7 +4790,43 @@ int* InputIndentGuideRows(Arena* a, const InputState* state, Selection rows,
         } else {
             next = indent;
         }
-        guides[i] = indent / tabWidth + (indent % tabWidth != 0);
+        guides[i].count = guideCount(indent);
+    }
+
+    if (cursorRow < rows.start || cursorRow >= rows.end || hidden(cursorRow)) {
+        return guides;
+    }
+    int cursor = cursorRow - rows.start;
+    int indent = GuideIndent(text, starts, cursorRow, tab);
+    int last = context(cursorRow - 1, rows.start - 1, -1, true);
+    int following = context(cursorRow + 1, rows.end, 1, true);
+    int level = guides[cursor].count - 1;
+    int start = cursor;
+    int end = cursor;
+    if (indent >= 0 && (following < 0 ? below : following) > indent) {
+        // The cursor line opens a block immediately below it.
+        level = guideCount(indent);
+        start = end = cursor + 1;
+    } else if (indent >= 0 && (last < 0 ? above : last) > indent) {
+        // The cursor line closes the block above it.
+        level = guideCount(indent);
+    }
+    if (level < 0) return guides;
+    // Hidden lines do not interrupt a block, since they occupy no rows.
+    if (start == cursor) {
+        while (start > 0 && (guides[start - 1].count > level ||
+                             hidden(rows.start + start - 1))) {
+            start--;
+        }
+    }
+    if (end != cursor || guides[cursor].count > level) {
+        while (end < n &&
+               (guides[end].count > level || hidden(rows.start + end))) {
+            end++;
+        }
+    }
+    for (int i = start; i < end; i++) {
+        if (guides[i].count > level) guides[i].active = level;
     }
     return guides;
 }
@@ -4980,12 +5033,16 @@ static void PaintEditorUnderlay(PaintCtx* ctx, El* e, void* user) {
         for (int i = 0; i < u->bandRows.end - u->bandRows.start; i++) {
             const El* band = u->lineBands[i];
             if (!EditorLineBandVisible(band, u->textMask)) continue;
-            if (first >= (float)u->indentGuides[i]) continue;
-            for (int level = (int)first; level < u->indentGuides[i]; level++) {
+            const auto& guides = u->indentGuides[i];
+            if (first >= (float)guides.count) continue;
+            for (int level = (int)first; level < guides.count; level++) {
                 float x = origin + u->indentGuideStep * (float)level;
                 if (x >= u->textMask.Right()) break;
-                CanvasFillRect(ctx, x, band->y, 1, band->h,
-                               u->indentGuideColor);
+                Rgba color = level == guides.active && u->activeIndentGuideColor
+                                                               .a != 0
+                                 ? u->activeIndentGuideColor
+                                 : u->indentGuideColor;
+                CanvasFillRect(ctx, x, band->y, 1, band->h, color);
             }
         }
         CanvasPopClip(ctx);
@@ -6182,10 +6239,13 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             TrackEditorLineBands(underlay, a, {firstRow, endRow});
         }
         if (guides && underlay->lineBands) {
-            underlay->indentGuides = InputIndentGuideRows(
-                a, state, {firstRow, endRow}, style.indentWidth);
+            int guideCursorRow = InputOffsetToPoint(state, cursor).row;
+            underlay->indentGuides =
+                InputIndentGuideRows(a, state, {firstRow, endRow},
+                                     style.indentWidth, guideCursorRow);
             Str spaces = TabSize{style.indentWidth}.ToString(a);
             underlay->indentGuideColor = style.indentGuide;
+            underlay->activeIndentGuideColor = style.activeIndentGuide;
             underlay->indentGuideStep =
                 MeasureText(inputPaint, spaces, laidFont, 0, false, bodyWord).w;
         }

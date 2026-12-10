@@ -5879,17 +5879,22 @@ static void EachRowCarriesItsIndentGuides() {
     InputSetValue(&state, StrL("{\n \t\r\n\tb\n        c\n   \t \r\n"
                                "        d\n\r\n    e\n}\n\n"));
     int expected[] = {0, 1, 1, 2, 2, 2, 2, 1, 0, 0, 0};
-    int* counts = InputIndentGuideRows(arena, &state, {0, 11}, 4);
-    utassert(counts && memcmp(counts, expected, sizeof(expected)) == 0);
+    auto check = [&](Selection band, int width, const int* expected) {
+        const auto* guides = InputIndentGuideRows(arena, &state, band, width);
+        utassert(guides);
+        for (int i = 0; guides && i < band.end - band.start; i++) {
+            utassert(guides[i].count == expected[i]);
+            utassert(guides[i].active == -1);
+        }
+    };
+    check({0, 11}, 4, expected);
 
     // At either viewport edge, blank rows consult the nearest nonblank
     // content that is out of view.
     int edge[] = {2, 2, 2};
-    counts = InputIndentGuideRows(arena, &state, {4, 7}, 4);
-    utassert(counts && memcmp(counts, edge, sizeof(edge)) == 0);
+    check({4, 7}, 4, edge);
     int narrower[] = {1, 1, 4};
-    counts = InputIndentGuideRows(arena, &state, {1, 4}, 2);
-    utassert(counts && memcmp(counts, narrower, sizeof(narrower)) == 0);
+    check({1, 4}, 2, narrower);
     utassert(!InputIndentGuideRows(arena, &state, {1, 4}, 0));
 
     StrBuilder distant;
@@ -5897,10 +5902,39 @@ static void EachRowCarriesItsIndentGuides() {
     for (int i = 0; i < 201; i++) distant.Append(StrL("\n"));
     distant.Append(StrL("            b"));
     InputSetValue(&state, Str(distant.els, len(distant)));
-    counts = InputIndentGuideRows(arena, &state, {201, 202}, 4);
-    utassert(counts && counts[0] == 1);
-    counts = InputIndentGuideRows(arena, &state, {200, 202}, 4);
-    utassert(counts && counts[0] == 3 && counts[1] == 3);
+    int beyondScan[] = {1};
+    int withinScan[] = {3, 3};
+    check({201, 202}, 4, beyondScan);
+    check({200, 202}, 4, withinScan);
+    ArenaDelete(arena);
+}
+
+// crates/base/src/input/editor/indent_guides.rs, active block tests.
+static void TheActiveIndentGuideFollowsTheCursorBlock() {
+    Arena* arena = ArenaNew();
+    InputState state;
+    state.kind = InputKind::Textarea;
+    InputSetValue(&state, StrL("{\n    {\n\n        a\n\n    }\n}\noutside"));
+    auto check = [&](Selection band, int cursor, const int* expected) {
+        const auto* guides =
+            InputIndentGuideRows(arena, &state, band, 4, cursor);
+        utassert(guides);
+        for (int i = 0; guides && i < band.end - band.start; i++) {
+            utassert(guides[i].active == expected[i]);
+        }
+    };
+    int inner[] = {-1, -1, 1, 1, 1, -1, -1, -1};
+    check({0, 8}, 1, inner); // opener
+    check({0, 8}, 2, inner); // blank
+    check({0, 8}, 3, inner); // body
+    check({0, 8}, 5, inner); // closer
+    int outer[] = {-1, 0, 0, 0, 0, 0, -1, -1};
+    check({0, 8}, 0, outer);
+    check({0, 8}, 6, outer);
+    int offscreen[] = {-1, -1, -1};
+    check({2, 5}, 1, offscreen);
+    int clipped[] = {1, 1, 1};
+    check({2, 5}, 3, clipped);
     ArenaDelete(arena);
 }
 
@@ -18306,6 +18340,7 @@ void TestInputState() {
     WhitespaceMarksFollowTheShapedGlyphs();
     IndentGuidesStandAtTheMeasuredIndentWidth();
     EachRowCarriesItsIndentGuides();
+    TheActiveIndentGuideFollowsTheCursorBlock();
     RepeatedPausesKeepCursorVisibleUntilIdle();
     PausingACursorThatIsNotBlinkingDoesNotStartIt();
     SetValueOnUnfocusedInputStaysQuiet();

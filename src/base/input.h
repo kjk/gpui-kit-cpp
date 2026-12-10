@@ -21,9 +21,15 @@ struct SemanticThemeTokens;
 // Indentation for Tab, Shift-Tab and inserted newlines.
 TabSize InputIndentTabSize(const InputState* state);
 
-// Guide count for each logical row in the requested band.
-int* InputIndentGuideRows(Arena* a, const InputState* state, Selection rows,
-                          int tabWidth);
+struct InputIndentGuideRow {
+    int count = 0;
+    int active = -1;
+};
+
+// Guide count and active guide for each logical row in the requested band.
+InputIndentGuideRow* InputIndentGuideRows(Arena* a, const InputState* state,
+                                          Selection rows, int tabWidth,
+                                          int cursorRow = -1);
 
 struct InputInlay {
     int offset = 0;
@@ -238,6 +244,7 @@ struct InputEditorStyle {
     // left padding, which upstream's wash covers as well as the gutter.
     float activeLineBleedL = 0;
     Rgba indentGuide = {0, 0, 0, 0};
+    Rgba activeIndentGuide = {0, 0, 0, 0};
     // How many columns an indent guide stands every, which is the language's
     // tab size.
     int indentWidth = 4;

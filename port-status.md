@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b161ce8cc6a0f5187575eec8ec662a9fc620e527` (2026-12-09,
-website: Give every App Stories app its own page (#4481)).
-The upstream change is confined to the gpui-kit documentation website.
+Processed through `628cde7bd75d584de7faf4e9a1304c6bfe58f362` (2026-12-09,
+input: Highlight the indent guide of the block at the cursor (#4488)).
+Highlight the guide for the indentation block that contains the editor cursor.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

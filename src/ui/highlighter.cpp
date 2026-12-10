@@ -2109,6 +2109,7 @@ El* Highlighter::IntoEl() {
     }
     if (indentGuides) {
         style.indentGuide = RgbaOpacity(th.border, 0.85f);
+        style.activeIndentGuide = RgbaOpacity(th.mutedFg, 0.6f);
         if (state) style.indentWidth = InputIndentTabSize(state).tabSize;
     }
     // EditorStyle::diagnostics — theme.danger, warning, info and the muted

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b161ce8cc6a0f5187575eec8ec662a9fc620e527",
+  sha: "628cde7bd75d584de7faf4e9a1304c6bfe58f362",
   date: "2026-12-09",
-  subject: "website: Give every App Stories app its own page (#4481)",
+  subject: "input: Highlight the indent guide of the block at the cursor (#4488)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
