@@ -8512,11 +8512,11 @@ inline Listener ListenerArg(Listener l, int64_t arg) {
 // The same, for the value a widget produces rather than one its caller chose:
 // which day of the calendar, the state a checkbox activation lands on. Rust
 // passes that beside whatever the closure captured, so a caller that already
-// bound its own — which of ten toggles this is — keeps it.
+// bound its own — which of ten toggles this is — keeps it. A listener without
+// a value parameter keeps its original calling convention.
 inline Listener ListenerFill(Listener l, int64_t v) {
-    if (l.IsValid() && !l.ArgBound()) {
+    if (l.IsValid() && l.HasArg() && !l.ArgBound()) {
         l.arg = v;
-        l.SetHasArg();
     }
     return l;
 }
