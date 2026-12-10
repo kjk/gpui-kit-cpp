@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d43226f5a7be968e640e9362e0c6c775a142fed7` (2026-12-10,
-highlighter: Keep the next line visible when a fold's node ends at column 0 (#4519)).
-Use the next Markdown heading as the exclusive end of the earlier section fold.
+Processed through `bbe343f61223ffe6a5c9a361221265dd155a9ec6` (2026-12-10,
+combobox: Repaint after removing a selected index (#4516)).
+Notify after removing a selected Combobox index.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

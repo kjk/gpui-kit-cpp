@@ -675,6 +675,39 @@ static void SelectAccessibilityValueTracksPlaceholderAndSelection() {
     EntityDropAll(&app);
 }
 
+struct ComboboxNotifyProbe {
+    int calls = 0;
+
+    static void OnNotify(ComboboxNotifyProbe* self, Ctx*, const EntityId*) {
+        self->calls++;
+    }
+};
+
+// combobox.rs: test_remove_selected_index_notifies.
+static void RemovingASelectedIndexNotifiesTheCombobox() {
+    using namespace gpui::component;
+    App app;
+    auto state = ComboboxState::New(&app);
+    Ctx cx = {&app, nullptr, nullptr, state.id};
+    ComboboxState* combo = state.Get(&app);
+    const SearchableListItem items[] = {
+        {StrL("React"), StrL("react")},
+        {StrL("Vue"), StrL("vue")},
+        {StrL("Angular"), StrL("angular")},
+    };
+    combo->SetItems(items, dimofi(items));
+    combo->Multiple(true);
+    const IndexPath initial[] = {IndexPathNew(0), IndexPathNew(1)};
+    combo->SetSelectedIndices(initial, dimofi(initial), &cx);
+    auto probe = EntityNewState<ComboboxNotifyProbe>(&app);
+    ObserveTo(&app, state, probe, &ComboboxNotifyProbe::OnNotify);
+    utassert(combo->RemoveSelectedIndex(IndexPathNew(0), &cx));
+    utassert(probe.Get(&app)->calls == 1);
+    utassert(!combo->RemoveSelectedIndex(IndexPathNew(0), &cx));
+    utassert(probe.Get(&app)->calls == 1);
+    EntityDropAll(&app);
+}
+
 // select.rs space_opens_and_confirms_a_non_searchable_select.
 static void SpaceOpensAndConfirmsANonSearchableSelect() {
     utassert(ForChord("space", false, false) == SelectAction::Open);
@@ -1223,6 +1256,7 @@ void TestSelect() {
     SelectEmitsOneDismissEventForEachOpenToClosedTransition();
     SourceSelectBuilderWritesItsOwnState();
     ComboboxOwnsStateEventsAndTriggerContext();
+    RemovingASelectedIndexNotifiesTheCombobox();
     SingleSelectConfirmsDelegateReplacement();
     FilteredRowReplacementSelectsTheVisibleValue();
 }

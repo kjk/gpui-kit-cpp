@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d43226f5a7be968e640e9362e0c6c775a142fed7",
+  sha: "bbe343f61223ffe6a5c9a361221265dd155a9ec6",
   date: "2026-12-10",
-  subject: "highlighter: Keep the next line visible when a fold's node ends at column 0 (#4519)",
+  subject: "combobox: Repaint after removing a selected index (#4516)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
