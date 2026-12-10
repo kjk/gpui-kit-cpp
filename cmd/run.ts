@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c796408b6db670c29a1b218996e875d3f44a8ddf",
+  sha: "3f055fa756ab18f5447085cd2d057fbdcc32427d",
   date: "2026-12-09",
-  subject: "table: Keep an empty table unselected on PageUp (#4496)",
+  subject: "date_picker: Honor DatePickerState::number_of_months (#4498)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

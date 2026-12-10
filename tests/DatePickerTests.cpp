@@ -134,6 +134,7 @@ struct KeyboardRangePickerView {
 struct PressDatePickerView {
     Entity<component::DatePickerState> state = {};
     bool open = false;
+    int numberOfMonthsOverride = 0;
 
     static void Toggle(PressDatePickerView* self, Ctx* cx, const ClickEvent*) {
         self->open = !self->open;
@@ -145,9 +146,36 @@ struct PressDatePickerView {
         if (!self->state.IsValid()) {
             picker->Open(self->open)->OnToggle(Listen(cx, &Toggle));
         }
+        if (self->numberOfMonthsOverride > 0) {
+            picker->NumberOfMonths(self->numberOfMonthsOverride);
+        }
         return Div(cx->a)->ItemsStart()->Child(picker->W(200)->IntoEl());
     }
 };
+
+// date_picker.rs: state_number_of_months_reaches_the_calendar.
+static void StateNumberOfMonthsReachesTheCalendar() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<PressDatePickerView>(app);
+    PressDatePickerView* view = entity.Get(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    view->state = component::DatePickerStateNew(&cx);
+    auto* state = view->state.Get(app);
+    component::DatePickerStateSetNumberOfMonths(state, 2, &cx);
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    TestSimulateClick(win, {state->bounds.CenterX(), state->bounds.CenterY()});
+    TestDraw(win);
+    TestDraw(win);
+    utassert(state->open);
+    utassert(state->calendar.Get(app)->numberOfMonths == 2);
+
+    view->numberOfMonthsOverride = 1;
+    TestDraw(win);
+    utassert(state->calendar.Get(app)->numberOfMonths == 1);
+    utassert(state->numberOfMonths == 2);
+    TestAppFree(app);
+}
 
 // date_picker.rs
 // the_calendar_closes_on_a_press_outside_and_the_field_toggles_it.
@@ -735,6 +763,7 @@ void TestDatePicker() {
     CalendarKeysChooseARangeInThePicker();
     CalendarClosesOnAnOutsidePress(true);
     CalendarClosesOnAnOutsidePress(false);
+    StateNumberOfMonthsReachesTheCalendar();
     RetainedFacadeUsesTheStateIdentity();
     DateTimePickerReportsEachEditAndStaysOpen();
     TwelveHourPickerTypesThePeriod();

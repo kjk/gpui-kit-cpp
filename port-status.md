@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c796408b6db670c29a1b218996e875d3f44a8ddf` (2026-12-09,
-table: Keep an empty table unselected on PageUp (#4496)).
-Leave an empty table unselected after PageUp.
+Processed through `3f055fa756ab18f5447085cd2d057fbdcc32427d` (2026-12-09,
+date_picker: Honor DatePickerState::number_of_months (#4498)).
+Use the configured default number of DatePicker months.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
