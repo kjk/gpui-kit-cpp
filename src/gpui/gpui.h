@@ -6330,6 +6330,8 @@ struct InputState {
     uint16_t longestLineWord = 0;
     int longestLineTab = 0;
     float longestLineW = 0;
+    struct InputLongLineCache* longLines = nullptr;
+    bool revealCellCaret = false;
     // scroll_bounce: precise scrolling stretches a multi-line field past its
     // ends. A line wheel only scrolls. The default follows the platform.
     bool scrollBounce = base::PlatScrollBounce();

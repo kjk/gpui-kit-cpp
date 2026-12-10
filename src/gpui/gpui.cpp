@@ -5889,7 +5889,7 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
                                                       e->input->align != 0);
         e->input->contentW = contentW;
         e->input->scrollX = e->scrollX;
-        if (inputScrollRequested) {
+        if (inputScrollRequested || hasScrollX) {
             e->input->viewW = viewW;
         }
     }

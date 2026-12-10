@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "dbadac3df557ac7159579384dc6f19b9706b19f0",
+  sha: "03d2078416be305975a888488f9f53bcce60e53c",
   date: "2026-12-09",
-  subject: "driver: Restore the original activation policy and stop moving windows to a secondary display (#4487)",
+  subject: "input: Shape long monospace lines one visible window at a time (#4348)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

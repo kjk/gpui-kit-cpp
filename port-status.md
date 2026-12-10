@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dbadac3df557ac7159579384dc6f19b9706b19f0` (2026-12-09,
-driver: Restore the original activation policy and stop moving windows to a secondary display (#4487)).
-The C++ driver restores the saved macOS activation policy and keeps a new window on the requested display, as verified in the native driver run.
+Processed through `03d2078416be305975a888488f9f53bcce60e53c` (2026-12-09,
+input: Shape long monospace lines one visible window at a time (#4348)).
+Shape only the visible horizontal band of eligible long monospace editor rows, preserving full source geometry and conservatively using native full-row shaping for complex runs.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

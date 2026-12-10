@@ -267,6 +267,9 @@ struct Editor {
 // newline: layout.visible_line_byte_offsets with each line's len().
 int InputLastPaintedRows(const InputState* s, const Window* win, Selection* out,
                          int cap);
+// The shaped byte window within a long line in the last painted frame.
+bool InputLastWindowedLine(const InputState* s, const Window* win, int start,
+                           Selection* shaped);
 // layout_range_corners: the corners `range` takes through those rows, one
 // per visual row it touches, a line's newline as a space-wide cell. 0 when
 // none of it is visible — Rust's None.

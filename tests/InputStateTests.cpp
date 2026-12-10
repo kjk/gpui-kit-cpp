@@ -11798,19 +11798,20 @@ struct MonoEditorRootC {
                         ->ClipY()
                         ->ScrollY(InputLayoutScrollY(s))
                         ->ScrollFromPath();
+        if (!s->softWrap) frame->ScrollX(s->scrollX);
         return Div(cx->a)
             ->SizeFull()
             ->Child(frame->Child(gpui::Editor::New(cx, s, style)));
     }
 };
 
-static InputView InputViewMonoEditorC() {
+static InputView InputViewMonoEditorC(float w = 1920, float h = 1080) {
     InputView v;
     v.app = TestAppNew();
     Entity<MonoEditorRootC> root = EntityNew<MonoEditorRootC>(v.app);
     v.input = &root.Get(v.app)->input;
     MakeCodeEditor(v.input);
-    v.win = TestWindowOpen(v.app, root);
+    v.win = TestWindowOpen(v.app, root, w, h);
     return v;
 }
 
@@ -14145,6 +14146,104 @@ static Str RepeatedText(Arena* a, const char* unit, int times) {
         sb.Append(Str(unit));
     }
     return sb.TakeStr();
+}
+
+// state.rs long_monospace_lines_shape_only_their_visible_window.
+static void LongMonospaceLinesShapeOnlyTheirVisibleWindow() {
+    StrBuilder source;
+    source.Append(StrL("short\n"));
+    int asciiStart = len(source);
+    for (int i = 0; i < 1000; ++i) source.Append(StrL("abcdefghij"));
+    int asciiEnd = len(source);
+    source.AppendChar('\n');
+    int latinStart = len(source);
+    for (int i = 0; i < 750; ++i) source.Append(StrL("é abc "));
+    source.Append(StrL("\nshort"));
+    Str text = source.TakeStr();
+    InputView view = InputViewMonoEditorC(240, 140);
+    InputSetValue(view.input, text);
+    StrFree(text);
+    InputState* s = view.input;
+    s->softWrap = false;
+    TestDraw(view.win);
+    TestDraw(view.win);
+    Selection window;
+    utassert(!InputLastWindowedLine(s, view.win, 0, &window));
+    bool ascii = InputLastWindowedLine(s, view.win, asciiStart, &window);
+#if GPUI_OS_WINDOWS || GPUI_OS_MAC || GPUI_OS_LINUX
+    utassert(ascii);
+#endif
+    if (ascii) {
+        utassert(window.start == 0 && window.end < 2000);
+        Bounds cell = {}, distant = {}, selected = {};
+        utassert(InputRangeToBounds(s, view.win, {asciiStart, asciiStart + 1},
+                                    &cell));
+        utassert(InputRangeToBounds(
+            s, view.win, {asciiStart + 3000, asciiStart + 3001}, &distant));
+        utassert(fabsf(distant.x - cell.x - cell.w * 3000) < 0.1f);
+        utassert(s->contentW >= cell.w * 10000);
+        utassert(InputRangeToBounds(
+            s, view.win, {asciiStart + 5, asciiStart + 2995}, &selected));
+        utassert(fabsf(selected.w - cell.w * 2990) < 0.1f);
+
+        bool latin = InputLastWindowedLine(s, view.win, latinStart, &window);
+#if GPUI_OS_WINDOWS
+        utassert(latin);
+#endif
+        if (latin) {
+            Bounds first = {}, later = {};
+            utassert(window.end < 2000);
+            utassert(InputRangeToBounds(s, view.win,
+                                        {latinStart, latinStart + 2}, &first));
+            utassert(InputRangeToBounds(
+                s, view.win, {latinStart + 3500, latinStart + 3502}, &later));
+            utassert(fabsf(later.x - first.x - first.w * 3000) < 0.1f);
+        }
+
+        InputFocus(s, view.app, view.win);
+        InputSetSelectedRange(s, view.app, view.win, asciiEnd, asciiEnd);
+        TestDraw(view.win);
+        utassert(InputLastWindowedLine(s, view.win, asciiStart, &window));
+        utassert(window.start > 0 && window.end == asciiEnd - asciiStart);
+        Bounds end = {};
+        utassert(
+            InputRangeToBounds(s, view.win, {asciiEnd - 1, asciiEnd}, &end));
+        utassert(InputIndexForPosition(s, &view.win->paint, end.CenterX(),
+                                       end.CenterY()) >= asciiEnd - 1);
+        utassert(s->scrollX > 0);
+    }
+    InputViewFree(&view);
+}
+
+static void LongLinesWithIncompatibleGeometryShapeInFull() {
+    Arena* a = ArenaNew();
+    for (const char* unit : {"abcdefghij\t", "abc אב", "a\u0301x"}) {
+        Str text = RepeatedText(a, unit, 450);
+        InputView view = InputViewMonoEditorC(240, 140);
+        view.input->softWrap = false;
+        InputSetValue(view.input, text);
+        TestDraw(view.win);
+        Selection shaped;
+        utassert(!InputLastWindowedLine(view.input, view.win, 0, &shaped));
+        InputViewFree(&view);
+    }
+    Str text = RepeatedText(a, "abcdefg ", 450);
+    InputView wrapped = InputViewMonoEditorC(240, 140);
+    wrapped.input->softWrap = true;
+    InputSetValue(wrapped.input, text);
+    TestDraw(wrapped.win);
+    Selection shaped;
+    utassert(!InputLastWindowedLine(wrapped.input, wrapped.win, 0, &shaped));
+    InputViewFree(&wrapped);
+    InputView proportional =
+        InputViewBuildWith(InputKind::Textarea, nullptr, 250, 140);
+    proportional.input->softWrap = false;
+    InputSetValue(proportional.input, text);
+    TestDraw(proportional.win);
+    utassert(!InputLastWindowedLine(proportional.input, proportional.win, 0,
+                                    &shaped));
+    TestAppFree(proportional.app);
+    ArenaDelete(a);
 }
 
 struct TestLineDecorations {
@@ -18120,6 +18219,9 @@ static void DraggingAfterTripleClickKeepsTheClickedLine() {
 }
 
 void TestInputState() {
+    TestSuite("editor windowed long lines");
+    LongMonospaceLinesShapeOnlyTheirVisibleWindow();
+    LongLinesWithIncompatibleGeometryShapeInFull();
     AFreedFieldLeavesThePaintedInputs();
     AFieldPaintedInTwoWindowsLeavesBoth();
     EditorGutterOverridesApplyOnlyToTheNumberLane();
