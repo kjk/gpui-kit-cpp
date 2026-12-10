@@ -1164,6 +1164,18 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
     gpui::WindowDispatchInput(win, &in);
 }
 
+- (void)prepareImeForMouseDown:(NSEvent*)event {
+    NSTextInputContext* context = [self inputContext];
+    if (!context) return;
+    // Let the IME commit into the existing marked range before the click
+    // moves the caret. An IME that leaves the click alone must stop composing
+    // so the next keystroke cannot replace text at the previous insertion.
+    if (![context handleEvent:event] && [self hasMarkedText]) {
+        [context discardMarkedText];
+        [self unmarkText];
+    }
+}
+
 - (void)mouseDown:(NSEvent*)event {
     NSPoint p = [self gpuiPoint:event];
     float x = (float)p.x;
@@ -1194,6 +1206,7 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
         [[self window] performWindowDragWithEvent:event];
         return;
     }
+    [self prepareImeForMouseDown:event];
     // first_mouse would be the press that activated the window; a Cocoa view
     // does not accept the first mouse, so that press never reaches here.
     gpui::PlatformInput in = gpui::InputMouseDown(
@@ -1202,6 +1215,7 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
 }
 
 - (void)press:(NSEvent*)event button:(gpui::MouseButton)button {
+    [self prepareImeForMouseDown:event];
     NSPoint p = [self gpuiPoint:event];
     float x = (float)p.x;
     float y = (float)p.y;

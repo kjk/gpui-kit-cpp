@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `80ff55bc6dedd303e9857619e1d2c48a0ef01c82` (2026-12-10,
-motion: Keep the last keyframe at a duplicated offset (#4574)).
-Keep the last frame at repeated keyframe offsets.
+Processed through `8ee238fcef5ab071529a628fb5a506eb86111144` (2026-12-10,
+build: migrate the default runtime to official standalone GPUI (#4576)).
+Track GPUI 0.3.0 and match image transfer limits and macOS composition behavior.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
@@ -490,8 +490,18 @@ The current update target is
 - **Upstream package names.** `crates/component` remains `src/ui/` here;
   `gpui.h` and `AppNew`/`ThemeSet` provide the Kit facade and initialization.
   Rust procedural macros and Cargo publishing have no C++ runtime counterpart.
-  The GPUI reference is `gpui-pre` 0.3.16 (Zed `344bcda06a42`). Layout is
-  taffy 0.16.1. The other ported dependency versions are unchanged.
+  The default Rust runtime is standalone GPUI 0.3.0 (`531fd5df2f7f`),
+  recorded separately from the earlier `gpui-pre` 0.3.16 reference
+  (Zed `344bcda06a42`). The C++ runtime uses its native platform adapters
+  and `src/sys/http.h` for the HTTP role of Rust's new native-http crate.
+  Layout remains taffy 0.16.1.
+  File-backed images use the official 128 MiB regular-file limit. Remote
+  image loads use 32 MiB and a 60-second deadline, with a 1 KiB error
+  response prefix. A failed image uses the existing failed state and
+  alternative text. Desktop and browser adapters keep their redirect
+  policies, and mobile HTTP limits depend on the embedding adapter.
+  The macOS content view consults the input context before dispatching
+  a mouse press. Wayland-specific changes apply to the Rust backend.
 - **Compressed SVG uses the shared gzip decoder.** Asset loading and
   `DrawOps` decode `.svgz` before parsing. SVG displacement filters remain
   an open renderer gap (`src/gpui/svg.cpp`).

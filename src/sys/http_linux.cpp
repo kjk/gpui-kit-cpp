@@ -22,6 +22,7 @@ struct CurlTransfer {
     HttpRsp* out = nullptr;
     CURL* curl = nullptr;
     int64_t sent = 0;
+    bool errorBodyComplete = false;
     // Every header line of every answer, as curl hands them over.
     StrBuilder rawHeaders;
 };
@@ -29,34 +30,36 @@ struct CurlTransfer {
 static size_t OnHeader(char* data, size_t size, size_t n, void* userp) {
     CurlTransfer* t = (CurlTransfer*)userp;
     size_t got = size * n;
-    return t->rawHeaders.Append(Str(data, (int)got)) ? got : 0;
+    Str line(data, (int)got);
+    if (t->req->maxBodyBytes > 0 && StrStartsWithI(line, "Content-Length:")) {
+        long status = 0;
+        curl_easy_getinfo(t->curl, CURLINFO_RESPONSE_CODE, &status);
+        constexpr int prefix = sizeof("Content-Length:") - 1;
+        if (HttpDeclaredBodyTooLarge(*t->req, (int)status,
+                                     Str(data + prefix, (int)got - prefix))) {
+            return 0;
+        }
+    }
+    return t->rawHeaders.Append(line) ? got : 0;
 }
 
 // Returns short of `n * size` to tell curl to stop, which is how a body over
 // the cap is refused rather than truncated.
 static size_t OnBody(char* data, size_t size, size_t n, void* userp) {
     CurlTransfer* t = (CurlTransfer*)userp;
-    HttpRsp* out = t->out;
     size_t want = size * n;
-    if (t->req->onBody && want > 0) {
-        long status = 0;
-        curl_easy_getinfo(t->curl, CURLINFO_RESPONSE_CODE, &status);
-        if (status >= 200 && status < 300) {
-            return t->req->onBody(t->req->onBodyCtx, (const uint8_t*)data,
-                                  (int)want)
-                       ? want
-                       : 0;
-        }
+    long status = 0;
+    curl_easy_getinfo(t->curl, CURLINFO_RESPONSE_CODE, &status);
+    if (t->req->onBody && want > 0 && status >= 200 && status < 300) {
+        return t->req->onBody(t->req->onBodyCtx, (const uint8_t*)data,
+                              (int)want)
+                   ? want
+                   : 0;
     }
-    if ((int64_t)len(out->body) + (int64_t)want > (int64_t)kHttpMaxBody) {
-        return 0;
-    }
-    uint8_t* dst = VecAppendBlanks(out->body, (int)want);
-    if (!dst) {
-        return 0;
-    }
-    memcpy(dst, data, want);
-    return want;
+    HttpBodyProgress progress = HttpAppendBufferedBody(
+        *t->req, (int)status, &t->out->body, data, (int)want);
+    t->errorBodyComplete = progress == HttpBodyProgress::Complete;
+    return progress == HttpBodyProgress::More ? want : 0;
 }
 
 // The streamed request body, a piece each time curl has room for one.
@@ -141,7 +144,9 @@ bool HttpSendPlatform(const HttpReq& req, HttpRsp* out) {
     transfer.curl = c;
     bool streamed = req.readBody || req.onBody;
     curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, (long)kHttpTimeoutMs);
-    if (streamed) {
+    if (req.totalTimeoutMs > 0) {
+        curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)req.totalTimeoutMs);
+    } else if (streamed) {
         // A large body may take as long as it takes, but not stand still,
         // unless the request has no limit at all.
         if (req.waitMs >= 0) {
@@ -233,7 +238,8 @@ bool HttpSendPlatform(const HttpReq& req, HttpRsp* out) {
     }
 
     CURLcode err = headersReady ? curl_easy_perform(c) : CURLE_OUT_OF_MEMORY;
-    bool ok = err == CURLE_OK;
+    bool ok = err == CURLE_OK ||
+              (err == CURLE_WRITE_ERROR && transfer.errorBodyComplete);
     if (!ok) {
         out->error = StrDup(Str(curl_easy_strerror(err)));
     }

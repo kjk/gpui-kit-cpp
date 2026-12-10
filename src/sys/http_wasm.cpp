@@ -26,7 +26,18 @@ namespace gpui {
 struct WasmHttpTransfer {
     Func1<HttpAsyncResult> done;
     HttpRsp response;
+    int maxBody = 0;
 };
+
+// JS owns these temporary buffers until completion. Explicit exports keep
+// both allocator entry points available in optimized Emscripten links.
+extern "C" EMSCRIPTEN_KEEPALIVE void* gpui_wasm_http_alloc(int bytes) {
+    return Alloc(nullptr, bytes);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void gpui_wasm_http_free(void* data) {
+    Free(nullptr, data);
+}
 
 // clang-format off
 EM_JS(int, GpJsHttpBegin,
@@ -49,7 +60,7 @@ EM_JS(int, GpJsHttpBegin,
                 return { ptr: 0, len: 0 };
             }
             const bytes = G.encoder.encode(text);
-            const ptr = _malloc(bytes.length);
+            const ptr = _gpui_wasm_http_alloc(bytes.length);
             if (!ptr) {
                 return { ptr: 0, len: 0 };
             }
@@ -65,7 +76,7 @@ EM_JS(int, GpJsHttpBegin,
             const headers = G.encoded(headerLines);
             if (bytes && bytes.length > 0) {
                 bodyLen = bytes.length;
-                body = _malloc(bodyLen);
+                body = _gpui_wasm_http_alloc(bodyLen);
                 if (body) {
                     HEAPU8.set(bytes, body);
                 } else {
@@ -77,13 +88,13 @@ EM_JS(int, GpJsHttpBegin,
                                  bodyLen, type.ptr, type.len, redirect.ptr,
                                  redirect.len, headers.ptr, headers.len);
             if (headers.ptr) {
-                _free(headers.ptr);
+                _gpui_wasm_http_free(headers.ptr);
             }
             if (type.ptr) {
-                _free(type.ptr);
+                _gpui_wasm_http_free(type.ptr);
             }
             if (redirect.ptr) {
-                _free(redirect.ptr);
+                _gpui_wasm_http_free(redirect.ptr);
             }
         };
         globalThis.__gpuiHttp = G;
@@ -113,7 +124,7 @@ EM_JS(void, GpJsHttpHeader,
 
 EM_JS(void, GpJsHttpStart,
       (int token, const uint8_t* body, int bodyLen, int timeoutMs,
-       int maxBody), {
+       int maxBody, int maxErrorBody), {
     const G = globalThis.__gpuiHttp;
     const request = G ? G.pending.get(token) : null;
     if (!request) {
@@ -128,6 +139,7 @@ EM_JS(void, GpJsHttpStart,
         const timeout = setTimeout(function() {
             controller.abort();
         }, timeoutMs);
+        let result = null;
         try {
             const headers = new Headers();
             for (const pair of request.headers) {
@@ -151,7 +163,9 @@ EM_JS(void, GpJsHttpStart,
                 throw new Error("the browser hid a manual redirect");
             }
             const length = Number(response.headers.get("content-length"));
-            if (Number.isFinite(length) && length > maxBody) {
+            const truncate = !response.ok && maxErrorBody > 0;
+            const limit = truncate ? maxErrorBody : maxBody;
+            if (!truncate && Number.isFinite(length) && length > limit) {
                 throw new Error("the response body is too large");
             }
             const chunks = [];
@@ -163,8 +177,15 @@ EM_JS(void, GpJsHttpStart,
                     if (part.done) {
                         break;
                     }
-                    total += part.value.byteLength;
-                    if (total > maxBody) {
+                    const count = part.value.byteLength;
+                    if (truncate && count >= limit - total) {
+                        chunks.push(part.value.subarray(0, limit - total));
+                        total = limit;
+                        await reader.cancel();
+                        break;
+                    }
+                    total += count;
+                    if (total > limit) {
                         await reader.cancel();
                         throw new Error("the response body is too large");
                     }
@@ -172,11 +193,12 @@ EM_JS(void, GpJsHttpStart,
                 }
             } else {
                 const whole = new Uint8Array(await response.arrayBuffer());
-                total = whole.byteLength;
-                if (total > maxBody) {
+                total = truncate ? Math.min(whole.byteLength, limit)
+                                 : whole.byteLength;
+                if (total > limit) {
                     throw new Error("the response body is too large");
                 }
-                chunks.push(whole);
+                chunks.push(whole.subarray(0, total));
             }
             const bytes = new Uint8Array(total);
             let at = 0;
@@ -196,13 +218,18 @@ EM_JS(void, GpJsHttpStart,
             response.headers.forEach(function(value, name) {
                 headerLines += name + ": " + value + String.fromCharCode(10);
             });
-            G.finish(token, true, response.status, bytes,
-                     response.headers.get("content-type") || "", redirectUrl,
-                     headerLines);
+            result = [response.status, bytes,
+                      response.headers.get("content-type") || "", redirectUrl,
+                      headerLines];
         } catch (error) {
-            G.finish(token, false, 0, null, "", "", "");
+            // Report the fetch failure after releasing the timeout.
         } finally {
             clearTimeout(timeout);
+        }
+        if (result) {
+            G.finish(token, true, ...result);
+        } else {
+            G.finish(token, false, 0, null, "", "", "");
         }
     });
 });
@@ -217,7 +244,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void gpui_wasm_http_done(
         Free(nullptr, body);
         return;
     }
-    if (bodyLen < 0 || bodyLen > kHttpMaxBody) {
+    if (bodyLen < 0 || bodyLen > transfer->maxBody) {
         Free(nullptr, body);
         body = nullptr;
         bodyLen = 0;
@@ -258,6 +285,8 @@ bool HttpAsyncLaunch(HttpAsyncJob* job) {
 bool HttpWasmSendAsync(const HttpReq& req, Func1<HttpAsyncResult> done) {
     WasmHttpTransfer* transfer = new WasmHttpTransfer();
     transfer->done = done;
+    int maxBody = HttpResponseBodyLimit(req, 200);
+    transfer->maxBody = std::max(maxBody, req.errorBodyBytes);
     int token = (int)(intptr_t)transfer;
     if (!GpJsHttpBegin(token, req.url.s, len(req.url), req.method.s,
                        len(req.method), req.noRedirect ? 1 : 0)) {
@@ -269,7 +298,8 @@ bool HttpWasmSendAsync(const HttpReq& req, Func1<HttpAsyncResult> done) {
                        req.headers[i].value.s, len(req.headers[i].value));
     }
     GpJsHttpStart(token, (const uint8_t*)req.body.s, len(req.body),
-                  kHttpTimeoutMs, kHttpMaxBody);
+                  req.totalTimeoutMs > 0 ? req.totalTimeoutMs : kHttpTimeoutMs,
+                  maxBody, req.errorBodyBytes);
     return true;
 }
 

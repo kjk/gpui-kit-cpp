@@ -20,6 +20,7 @@ void AssetsRemoveSource(int id);
 // Walk cwd and the exe directory looking for assets/<exampleName>.
 void AssetsAddDefaultRoots(Str exampleName);
 bool AssetsLoad(Str relPath, Vec<uint8_t>* out);
+bool AssetsLoadImage(Str relPath, Vec<uint8_t>* out);
 TempStr AssetsLoadTextTemp(Str relPath);
 // The first asset root that has `relDir` under it, as a native path. False
 // when no root does. AssetsLoad answers for one file; a caller that has to

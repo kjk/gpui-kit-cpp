@@ -162,8 +162,8 @@ void AssetsAddDefaultRoots(Str exampleName) {
     }
 }
 
-static bool ReadFileAll(const char* path, Vec<uint8_t>* out) {
-    FILE* f = PlatFileOpen(Str(path), "rb");
+static bool ReadFileAll(Str path, Vec<uint8_t>* out, int maxBytes) {
+    FILE* f = PlatFileOpenRegular(path);
     if (!f) {
         return false;
     }
@@ -172,7 +172,7 @@ static bool ReadFileAll(const char* path, Vec<uint8_t>* out) {
         return false;
     }
     long size = ftell(f);
-    if (size < 0 || size > 8 * 1024 * 1024) {
+    if (size < 0 || size > maxBytes) {
         fclose(f);
         return false;
     }
@@ -181,23 +181,29 @@ static bool ReadFileAll(const char* path, Vec<uint8_t>* out) {
         return false;
     }
     VecReset(*out);
-    int n = (int)size;
-    if (n == 0) {
-        fclose(f);
-        return true;
+    int initial = (int)size;
+    bool ok = true;
+    if (initial > 0) {
+        uint8_t* buf = VecAppendBlanks(*out, initial);
+        ok = buf && fread(buf, 1, (size_t)initial, f) == (size_t)initial;
     }
-    uint8_t* buf = VecAppendBlanks(*out, n);
-    if (!buf) {
-        fclose(f);
-        return false;
+    // The file may grow during the read. Reject it as soon as the first byte
+    // beyond the limit is observed.
+    uint8_t tail[4096];
+    while (ok && !feof(f)) {
+        int room = maxBytes - len(*out);
+        int got = (int)fread(tail, 1, (size_t)std::min(room + 1, 4096), f);
+        if (got > room || ferror(f)) {
+            ok = false;
+        } else if (got > 0) {
+            uint8_t* dst = VecAppendBlanks(*out, got);
+            if (dst) memcpy(dst, tail, (size_t)got);
+            ok = dst != nullptr;
+        }
     }
-    size_t got = fread(buf, 1, (size_t)n, f);
     fclose(f);
-    if ((int)got != n) {
-        VecReset(*out);
-        return false;
-    }
-    return true;
+    if (!ok) VecReset(*out);
+    return ok;
 }
 
 bool AssetsFindDir(Str relDir, char* out, int cap) {
@@ -227,7 +233,7 @@ static TempStr AssetRelPathTemp(Str relPath) {
     return rel;
 }
 
-bool AssetsLoad(Str relPath, Vec<uint8_t>* out) {
+static bool LoadAsset(Str relPath, Vec<uint8_t>* out, int maxFileBytes) {
     if (!relPath.s || len(relPath) <= 0 || !out) {
         return false;
     }
@@ -238,11 +244,21 @@ bool AssetsLoad(Str relPath, Vec<uint8_t>* out) {
 
     for (int i = 0; i < gRootN; i++) {
         TempStr full = JoinPathTemp(Str(gRoots[i]), rel);
-        if (ReadFileAll(full.s, out)) {
+        if (ReadFileAll(full, out, maxFileBytes)) {
             return true;
         }
     }
     return false;
+}
+
+bool AssetsLoad(Str relPath, Vec<uint8_t>* out) {
+    return LoadAsset(relPath, out, 8 * 1024 * 1024);
+}
+
+bool AssetsLoadImage(Str relPath, Vec<uint8_t>* out) {
+    // Official GPUI 0.3.0 caps file-backed images, but embedded sources are
+    // still supplied by the application's asset loader.
+    return LoadAsset(relPath, out, 128 * 1024 * 1024);
 }
 
 TempStr AssetsLoadTextTemp(Str relPath) {

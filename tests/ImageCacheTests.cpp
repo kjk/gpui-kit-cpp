@@ -116,6 +116,43 @@ static void AnEntityCacheIsNotTheAppStore() {
     EntityDrop(app, cache.id);
     AppFree(app);
 }
+
+// gpui 0.3.0 elements/img.rs accepts regular files through 128 MiB.
+static void LocalImageFilesHaveAnImageSpecificLimit() {
+    TestSuite("image file limits");
+    char cwd[kMaxPath] = {};
+    PlatGetCwd(cwd, dimofi(cwd));
+    Str name = StrDup(
+        fmt("gpui-image-limit-%llu.bin", (unsigned long long)PlatProcessId()));
+    FILE* file = PlatFileOpen(name, "wb");
+    utassert(file);
+    if (file) {
+        bool wrote = fseek(file, 8 * 1024 * 1024, SEEK_SET) == 0 &&
+                     fputc('x', file) == 'x';
+        utassert(fclose(file) == 0 && wrote);
+        AssetsClear();
+        AssetsAddRoot(Str(cwd));
+        Vec<uint8_t> bytes;
+        utassert(!AssetsLoad(name, &bytes));
+        utassert(AssetsLoadImage(name, &bytes));
+        utassert(len(bytes) == 8 * 1024 * 1024 + 1 &&
+                 bytes[len(bytes) - 1] == 'x');
+
+        file = PlatFileOpen(name, "rb+");
+        utassert(file);
+        if (file) {
+            wrote = fseek(file, 128 * 1024 * 1024, SEEK_SET) == 0 &&
+                    fputc('x', file) == 'x';
+            utassert(fclose(file) == 0 && wrote);
+            utassert(!AssetsLoadImage(name, &bytes));
+        }
+        utassert(!PlatFileOpenRegular(Str(cwd)));
+        utassert(PlatFileRemove(name));
+        AssetsClear();
+        AssetsAddDefaultRoots({});
+    }
+    StrFree(name);
+}
 #endif
 
 void TestImageCache() {
@@ -124,5 +161,6 @@ void TestImageCache() {
     EncodedImagesGrowPastTheOldProcessCap();
     AnAppStoreIsNotTheProcessFallback();
     AnEntityCacheIsNotTheAppStore();
+    LocalImageFilesHaveAnImageSpecificLimit();
 #endif
 }

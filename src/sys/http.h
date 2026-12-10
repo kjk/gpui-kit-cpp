@@ -121,10 +121,29 @@ struct HttpReq {
     // model, a voice). Connecting still gives up after `kHttpTimeoutMs`. The
     // browser keeps its own.
     int waitMs = 0;
+    // Optional whole-transfer deadline and buffered response size overrides.
+    // Zero retains the platform defaults. errorBodyBytes keeps only a prefix
+    // of a non-success response and finishes without waiting for its tail.
+    int totalTimeoutMs = 0;
+    int maxBodyBytes = 0;
+    int errorBodyBytes = 0;
 };
 
 // The limit `waitMs` asks for in milliseconds; 0 when there is none.
 int HttpWaitMs(const HttpReq& req);
+
+int HttpResponseBodyLimit(const HttpReq& req, int status);
+bool HttpTruncatesErrorBody(const HttpReq& req, int status);
+bool HttpDeclaredBodyTooLarge(const HttpReq& req, int status, Str value);
+
+enum class HttpBodyProgress : uint8_t {
+    More,
+    Complete,
+    Refused
+};
+HttpBodyProgress HttpAppendBufferedBody(const HttpReq& req, int status,
+                                        Vec<uint8_t>* body, const void* bytes,
+                                        int count);
 
 // Answers true when the transfer finished, whatever the status: `status` and
 // `body` are then the server's. False means it never got that far.

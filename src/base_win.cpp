@@ -3,6 +3,7 @@
 
 #include "base.h"
 
+#include <io.h>
 #include <psapi.h>
 
 namespace base {
@@ -103,6 +104,19 @@ FILE* PlatFileOpen(Str path, const char* mode) {
         wmode[i] = (WCHAR)(unsigned char)mode[i];
     }
     return _wfopen(ToCWstrTemp(path), wmode);
+}
+
+FILE* PlatFileOpenRegular(Str path) {
+    if (len(path) <= 0 || !PlatFileIsRegular(StrDupTemp(path).s)) {
+        return nullptr;
+    }
+    FILE* file = PlatFileOpen(path, "rb");
+    if (file &&
+        GetFileType((HANDLE)_get_osfhandle(_fileno(file))) != FILE_TYPE_DISK) {
+        fclose(file);
+        return nullptr;
+    }
+    return file;
 }
 
 bool PlatFileRemove(Str path) {

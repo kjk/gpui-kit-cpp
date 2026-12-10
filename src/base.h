@@ -156,6 +156,7 @@ TempStr ReadBoundedFileTemp(Str path, int limit);
 // char* path in the ANSI code page, so a user profile with a non-ASCII name
 // broke every file under it; these widen the path there instead.
 FILE* PlatFileOpen(Str path, const char* mode);
+FILE* PlatFileOpenRegular(Str path); // Read-only binary stream.
 bool PlatFileRemove(Str path);
 // Replaces nothing on Windows: remove the destination first if it may exist.
 bool PlatFileRename(Str from, Str to);

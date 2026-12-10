@@ -201,7 +201,7 @@ static SrcBytes BytesForSrc(Str src, Vec<uint8_t>* owned,
     // Local sources go through the asset system. A URI goes through the HTTP
     // client, matching GPUI's ImageSource::Resource dispatch.
     Str asset = ImageAssetFor(GetTempArena(), src);
-    if (asset.s && AssetsLoad(asset, owned) && len(owned) > 0) {
+    if (asset.s && AssetsLoadImage(asset, owned) && len(owned) > 0) {
         return SrcBytes::Yes;
     }
     VecReset(*owned);
