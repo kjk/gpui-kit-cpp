@@ -4338,15 +4338,15 @@ static void EnterIndentsEachCursorFromItsOwnLine() {
     InputAddCursorAt(&s, nullptr, nullptr, 12);
     utassert(InputCursorCount(&s) == 2);
     utassert(InputPerform(&s, nullptr, nullptr, InputAction::Enter, false));
-    utassert(ValueIs(s, "alpha\n\n  beta\n  "));
-    utassert(RangeIs(s, 6, 6) && ExtraIs(s, 0, 16, 16));
+    utassert(ValueIs(s, "alpha\n  \n  beta\n  "));
+    utassert(RangeIs(s, 8, 8) && ExtraIs(s, 0, 18, 18));
 
     utassert(InputPerform(&s, nullptr, nullptr, InputAction::Undo, false));
     utassert(ValueIs(s, "alpha\n  beta"));
     utassert(RangeIs(s, 5, 5) && ExtraIs(s, 0, 12, 12));
     utassert(InputPerform(&s, nullptr, nullptr, InputAction::Redo, false));
-    utassert(ValueIs(s, "alpha\n\n  beta\n  "));
-    utassert(RangeIs(s, 6, 6) && ExtraIs(s, 0, 16, 16));
+    utassert(ValueIs(s, "alpha\n  \n  beta\n  "));
+    utassert(RangeIs(s, 8, 8) && ExtraIs(s, 0, 18, 18));
 }
 
 // add_cursor_at: a second caret, and a keystroke writes at both.
@@ -13400,6 +13400,22 @@ static void EnterSmartIndentAfterBrace() {
     InputViewFree(&view);
 }
 
+// state.rs: the next logical line can contribute a deeper indent.
+static void EnterKeepsDeeperNextLineIndent() {
+    InputView view = InputViewNew();
+    SetupCursorsD(view, "  foo|\n      bar");
+    EnterD(view);
+    Flush(view);
+    utassert(CursorsAreD(view, "  foo\n      |\n      bar"));
+
+    view.input->mode.tabSize = 4;
+    SetupCursorsD(view, "  foo|\n\tbar");
+    EnterD(view);
+    Flush(view);
+    utassert(CursorsAreD(view, "  foo\n\t|\n\tbar"));
+    InputViewFree(&view);
+}
+
 // state.rs test_block_indent_tracks_all_preceding_edits.
 static void BlockIndentTracksAllPrecedingEdits() {
     InputView view = MultiLineD();
@@ -14172,6 +14188,7 @@ static void RunWindowTestsD() {
     BackspaceKeepsCloserWithContent();
     EnterSplitsBrackets();
     EnterSmartIndentAfterBrace();
+    EnterKeepsDeeperNextLineIndent();
     BlockIndentTracksAllPrecedingEdits();
     BlockOutdentClampsCursorInsideIndent();
     ImeRestoresOriginalSelection();

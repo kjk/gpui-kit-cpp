@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f2bf94a1c8e211e8288c6a4b78beaecc2a1da614` (2026-12-10,
-nav_stack: Key each page's presence by its position (#4580)).
-Key each NavStack position separately during presence transitions.
+Processed through `5820f9d533f0ecd25cd0c5e00347473be9669a70` (2026-12-10,
+input: Read the next line's indent when Enter continues a line (#4582)).
+Preserve the next logical row indent when Enter continues a line.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

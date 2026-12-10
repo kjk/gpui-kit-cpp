@@ -13585,12 +13585,26 @@ static Str InputNextLineIndent(InputState* s, App* app, Arena* a,
            all.s[lineStart - 1] != '\r') {
         lineStart--;
     }
-    int indentEnd = lineStart;
-    while (indentEnd < len(all) &&
-           (all.s[indentEnd] == ' ' || all.s[indentEnd] == '\t')) {
-        indentEnd++;
+    auto leadingIndent = [all](int start) {
+        int end = start;
+        while (end < len(all) && (all.s[end] == ' ' || all.s[end] == '\t')) {
+            end++;
+        }
+        return Str(all.s + start, end - start);
+    };
+    Str indent = leadingIndent(lineStart);
+    int lineEnd = cursor;
+    while (lineEnd < len(all) && all.s[lineEnd] != '\n' &&
+           all.s[lineEnd] != '\r') {
+        lineEnd++;
     }
-    Str indent(all.s + lineStart, indentEnd - lineStart);
+    int nextLineStart = lineEnd;
+    if (nextLineStart < len(all) && all.s[nextLineStart] == '\r') {
+        nextLineStart++;
+    }
+    if (nextLineStart < len(all) && all.s[nextLineStart] == '\n') {
+        nextLineStart++;
+    }
     LanguageConfig config = InputLanguageConfig(app, s->highlighter.Language());
     bool code = InputEditingContext(s, app, cursor) == SyntaxContext::Code;
     bool split = false;
@@ -13605,8 +13619,15 @@ static Str InputNextLineIndent(InputState* s, App* app, Arena* a,
             }
         }
     }
+    TabSize tabSize = InputIndentTabSize(s);
+    Str nextIndent = leadingIndent(nextLineStart);
+    bool copyNextIndent =
+        !split && tabSize.IndentCount(nextIndent) > tabSize.IndentCount(indent);
+    if (copyNextIndent) {
+        indent = nextIndent;
+    }
     bool increase = false;
-    if (s->smartIndent && code) {
+    if (!copyNextIndent && s->smartIndent && code) {
         Str before(all.s + lineStart, cursor - lineStart);
         before = StrTrimAscii(before);
         if (config.hasIndentationRules && config.indentation.increaseIndent) {
@@ -13628,12 +13649,7 @@ static Str InputNextLineIndent(InputState* s, App* app, Arena* a,
         }
     }
     Str tab = TabIndent(s);
-    if (!increase && !split && s->smartIndent && code) {
-        int lineEnd = cursor;
-        while (lineEnd < len(all) && all.s[lineEnd] != '\n' &&
-               all.s[lineEnd] != '\r') {
-            lineEnd++;
-        }
+    if (!copyNextIndent && !increase && !split && s->smartIndent && code) {
         Str after(all.s + cursor, lineEnd - cursor);
         bool decrease = false;
         if (config.hasIndentationRules && config.indentation.decreaseIndent) {
