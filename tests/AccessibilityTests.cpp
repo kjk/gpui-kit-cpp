@@ -2275,6 +2275,7 @@ struct RatingKeyboardView {
     bool disabled = false;
     int calls = 0;
     int values[2] = {};
+    El* firstStar = nullptr;
 
     static void Rate(RatingKeyboardView* self, Ctx*, const ClickEvent*,
                      int64_t value) {
@@ -2283,12 +2284,14 @@ struct RatingKeyboardView {
     }
 
     static El* Render(RatingKeyboardView* self, Ctx* cx) {
-        return component::Rating::New(cx, StrL("rating"))
-            ->Max(3)
-            ->Value(0)
-            ->Disabled(self->disabled)
-            ->OnClick(Listen(cx, &Rate))
-            ->IntoEl();
+        El* rating = component::Rating::New(cx, StrL("rating"))
+                         ->Max(3)
+                         ->Value(0)
+                         ->Disabled(self->disabled)
+                         ->OnClick(Listen(cx, &Rate))
+                         ->IntoEl();
+        self->firstStar = rating->first;
+        return rating;
     }
 };
 
@@ -2313,8 +2316,20 @@ static void RatingStarsAreNamedKeyboardButtons() {
                      StrEq(star->info.label, fmt("Rate %d out of 3", i + 1)));
             utassert(star && bool(star->info.disabled) == disabled);
         }
+        Bounds firstBounds = view->firstStar->Bounds();
+        utassert(view->firstStar->style.shadowCount == 0);
         TestSimulateKeystrokes(win, "tab");
+        TestDraw(win);
         utassert(WindowFocused(win).IsValid() == !disabled);
+        const Style& style = view->firstStar->style;
+        utassert(style.shadowCount == (disabled ? 0 : 1));
+        if (style.shadowCount == 1) {
+            utassertnear(style.shadows[0].spread, 2);
+            utassertnear(style.shadows[0].blur, 0);
+        }
+        Bounds focusedBounds = view->firstStar->Bounds();
+        utassertnear(focusedBounds.w, firstBounds.w);
+        utassertnear(focusedBounds.h, firstBounds.h);
         TestSimulateKeystrokes(win, "enter");
         WindowKeyUp(win, KeyReturn, false, false, false, false, false);
         TestSimulateKeystrokes(win, "tab space");

@@ -1,7 +1,6 @@
 #include "ui/rating.h"
 #include "base/layout_direction.h"
 #include "ui/i18n.h"
-#include "ui/styled.h"
 
 namespace gpui {
 
@@ -32,6 +31,17 @@ void RatingState::OnStarClick(RatingState* self, Ctx* cx, const ClickEvent*,
         ClickEvent ev = {};
         ListenerCall(cx->app, cx->win, ListenerFill(self->onClick, v), &ev);
     }
+}
+
+static void RatingStarFocusShadow(PaintCtx* paint, El* star, void*) {
+    if (!paint) return;
+    Window* win = paint->window;
+    if (!star->style.focusId || star->style.focusId != WindowFocusedId(win) ||
+        !WindowLastInputWasKeyboard(win)) {
+        return;
+    }
+    BoxShadow shadow{0, 0, 0, 2, ThemeNow(paint->app).ring};
+    star->Shadows(&shadow, 1);
 }
 
 Rating* Rating::New(Ctx* cx, Str id) {
@@ -111,9 +121,8 @@ El* Rating::IntoEl() {
                             ->Fg(lit ? activeC : th.foreground));
         if (!disabled) {
             star->OnHover(ListenTo(st, &RatingState::OnStarHover, i));
-            KeyboardFocusRing(star)
-                ->Radius(th.radius)
-                ->FocusLineStyle(FocusLine::Outside, th.ring);
+            star->Radius(th.radius);
+            star->prePaint = &RatingStarFocusShadow;
         }
         row->Child(star);
     }
