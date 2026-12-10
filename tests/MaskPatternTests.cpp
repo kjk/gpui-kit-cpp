@@ -89,6 +89,22 @@ static void Pattern1() {
     MaskPatternFree(&mask);
 }
 
+// mask_pattern.rs test_unmask_pattern_text_without_separators.
+static void UnmaskPatternTextWithoutSeparators() {
+    MaskPattern mask = MaskPatternNew(StrL("999-999"));
+    utassert(MaskIsValid(mask, StrL("123456")));
+    utassert(StrEq(MaskUnapply(Tmp(), mask, StrL("123456")), StrL("123456")));
+    MaskPatternFree(&mask);
+
+    mask = MaskPatternNew(StrL("(AA)999-999"));
+    utassert(MaskIsValid(mask, StrL("(AB)123456")));
+    utassert(
+        StrEq(MaskUnapply(Tmp(), mask, StrL("(AB)123456")), StrL("AB123456")));
+    utassert(
+        StrEq(MaskUnapply(Tmp(), mask, StrL("(AB)123-456")), StrL("AB123456")));
+    MaskPatternFree(&mask);
+}
+
 static void Pattern2() {
     MaskPattern mask = MaskPatternNew(StrL("999-999-******"));
     utassert(TokenIs(mask, 0, MaskToken::Digit, 0));
@@ -327,6 +343,7 @@ void TestMaskPattern() {
     MaskWithCursor();
     MaskNone();
     Pattern1();
+    UnmaskPatternTextWithoutSeparators();
     Pattern2();
     NumberWithGroupSeparator();
     NumberWithFractionDigits();

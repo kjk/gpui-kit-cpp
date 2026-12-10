@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5edb45d3ea12085c5435dfc3c8989cdbd8008f9d",
+  sha: "3cc4ea04df411ddc654bfa131ad51e4df8fe6875",
   date: "2026-12-10",
-  subject: "button: Name an icon-only button after its tooltip (#4564)",
+  subject: "input: Keep the characters when unmasking a valid text without separators (#4567)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

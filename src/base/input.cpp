@@ -15467,8 +15467,8 @@ Str MaskUnapply(Arena* a, const MaskPattern& p, Str maskText) {
     if (p.kind == MaskKind::None) {
         return StrDup(a, maskText);
     }
-    // Pattern: Rust walks the tokens against the *character* at the same
-    // index, so a separator drops out and everything else is kept.
+    // As in validation, an omitted separator leaves the current character
+    // for the next pattern token.
     StrBuilder out;
     int tokens = RopeOffsetToCharIndex(p.pattern, len(p.pattern));
     int ti = 0;
@@ -15481,9 +15481,8 @@ Str MaskUnapply(Arena* a, const MaskPattern& p, Str maskText) {
         MaskToken tok = MaskToken::Any;
         uint32_t sep = 0;
         MaskTokenAt(p, pos, &tok, &sep);
-        if (TokenUnmaskChar(tok)) {
-            out.AppendUtf8(ch);
-        }
+        if (!TokenIsMatch(tok, sep, ch)) continue;
+        if (TokenUnmaskChar(tok)) out.AppendUtf8(ch);
         ti += n;
     }
     return StrDup(a, Str(out.els, len(out)));

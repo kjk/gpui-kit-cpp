@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5edb45d3ea12085c5435dfc3c8989cdbd8008f9d` (2026-12-10,
-button: Name an icon-only button after its tooltip (#4564)).
-Use a tooltip for an icon-only button accessible name.
+Processed through `3cc4ea04df411ddc654bfa131ad51e4df8fe6875` (2026-12-10,
+input: Keep the characters when unmasking a valid text without separators (#4567)).
+Preserve valid unmasked text when separators are absent.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
