@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `19af62499fbb4c76c68533e22d47f647f40a1901` (2026-12-10,
-combobox: Compare selection by value when adding an index (#4544)).
-Resolve selected Combobox indices against visible rows and deduplicate by value.
+Processed through `86952a249254c7765f42116d0df3f1be6fa6a457` (2026-12-10,
+button_group: Let keyboard activation reach the group callback (#4545)).
+Forward keyboard activation into the ButtonGroup callback.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

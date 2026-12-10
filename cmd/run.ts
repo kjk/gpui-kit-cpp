@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "19af62499fbb4c76c68533e22d47f647f40a1901",
+  sha: "86952a249254c7765f42116d0df3f1be6fa6a457",
   date: "2026-12-10",
-  subject: "combobox: Compare selection by value when adding an index (#4544)",
+  subject: "button_group: Let keyboard activation reach the group callback (#4545)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

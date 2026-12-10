@@ -3,11 +3,22 @@
 #include "Test.h"
 
 struct ButtonGroupHarness {
+    bool multiple = false;
     int calls = 0;
     int count = 0;
     int selected[80] = {};
 
-    static El* Render(ButtonGroupHarness*, Ctx* cx) { return Div(cx->a); }
+    static El* Render(ButtonGroupHarness* self, Ctx* cx) {
+        return component::ButtonGroup::New(cx, StrL("keyboard-group"))
+            ->Multiple(self->multiple)
+            ->Child(component::Button::New(cx, StrL("first"))
+                        ->Label(StrL("First")))
+            ->Child(component::Button::New(cx, StrL("second"))
+                        ->Label(StrL("Second"))
+                        ->Selected(true))
+            ->OnClick(Listen(cx, &OnChange))
+            ->IntoEl();
+    }
 
     static void OnChange(ButtonGroupHarness* self, Ctx*,
                          const component::ButtonGroupEvent* ev) {
@@ -1452,8 +1463,28 @@ static void DisabledGroupDisablesChildrenInAnyBuilderOrder() {
     TestAppFree(app);
 }
 
+// button_group.rs keyboard_click_reaches_the_group_callback.
+static void ButtonGroupKeyboardActivationCallsTheGroup() {
+    for (bool multiple : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<ButtonGroupHarness>(app);
+        auto* view = entity.Get(app);
+        view->multiple = multiple;
+        Window* win = TestWindowOpen(app, entity, 400, 200);
+        TestSimulateKeystrokes(win, multiple ? "tab space" : "tab enter");
+        WindowKeyUp(win, multiple ? KeySpace : KeyReturn, false, false, false,
+                    false, false);
+        utassert(view->calls == 1 && view->count == (multiple ? 2 : 1));
+        utassert(view->selected[0] == (multiple ? 1 : 0));
+        if (multiple) utassert(view->selected[1] == 0);
+        TestAppFree(app);
+    }
+}
+
 void TestButtonGroup() {
     TestSuite("button_group");
+    ButtonGroupKeyboardActivationCallsTheGroup();
     DisabledGroupDisablesChildrenInAnyBuilderOrder();
     BaseButtonCentersOrdinaryChildGeometry();
     BaseTabAndToggleCenterOrdinaryChildGeometry();

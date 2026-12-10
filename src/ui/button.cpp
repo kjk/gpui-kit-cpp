@@ -1451,43 +1451,32 @@ ButtonGroup* ButtonGroup::OnClick(Listener l) {
     return this;
 }
 
-// The group's builder and its selected-index scratch are frame-owned, while a
-// child listener has to survive until input dispatch. Rust uses an Rc<Cell>
-// shared by the rendered children and group; a keyed entity is the equivalent
-// lifetime seam in this runtime.
+// The keyed entity holds the rendered selection shared by the child listeners.
+// Each activation derives its result from this snapshot.
 struct ButtonGroupState {
     Vec<int> selected;
     bool multiple = false;
     bool disabled = false;
     Listener onClick;
 
+    ~ButtonGroupState() { VecReset(selected); }
+
     static void OnChildClick(ButtonGroupState* self, Ctx* cx, const ClickEvent*,
                              int64_t childIndex) {
         if (self->disabled) return;
-        Vec<int> next = self->selected;
-        int at = -1;
-        for (int i = 0; i < len(next); i++) {
-            if (next[i] == (int)childIndex) {
-                at = i;
-                break;
-            }
-        }
+        Vec<int> next;
         if (self->multiple) {
-            if (at >= 0) {
-                for (int i = at + 1; i < len(next); i++) {
-                    next[i - 1] = next[i];
-                }
-                next.len--;
-            } else {
+            VecAppendVec(next, self->selected);
+            if (VecRemove(next, (int)childIndex) < 0) {
                 VecAppend(next, (int)childIndex);
             }
         } else {
-            VecClear(next);
             VecAppend(next, (int)childIndex);
         }
 
         ButtonGroupEvent ev{next.els, len(next)};
         ListenerCall(cx->app, cx->win, self->onClick, &ev);
+        VecReset(next);
     }
 };
 
