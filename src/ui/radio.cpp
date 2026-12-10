@@ -109,17 +109,13 @@ RadioGroup* RadioGroup::OnChange(Listener fn) {
 El* RadioGroup::IntoEl() {
     // Radio ids are local to the group, including their keyed mark animations.
     IdScope scope(cx, id);
-    // radio.rs puts the flex line inside the BaseRadioGroup rather than on
-    // it: the caller's own style — a width, a justification — lands on the
-    // group, and the radios stay packed at their gap_3 inside it.
     El* group = gpui::RadioGroup::New(
         cx, id, horizontal ? Axis::Horizontal : Axis::Vertical);
-    El* base = Div(cx->a)->Gap(Rems(cx, 0.75f));
-    group->Child(base);
+    group->Gap(Rems(cx, 0.75f));
     if (horizontal) {
-        base->FlexRowDir(cx->app)->W(kFill)->FlexWrap();
+        group->FlexRowDir(cx->app)->ItemsCenter()->FlexWrap();
     } else {
-        base->FlexCol();
+        group->FlexCol();
     }
     for (int i = 0; i < len(radios); i++) {
         Radio* r = radios[i];
@@ -131,7 +127,7 @@ El* RadioGroup::IntoEl() {
         if (onClick.IsValid()) {
             r->OnClick(ListenerArg(onClick, i));
         }
-        base->Child(
+        group->Child(
             r->IntoEl()->AriaPositionInSet(i + 1)->AriaSizeOfSet(len(radios)));
     }
     return group;

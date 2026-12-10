@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c8155317790b0576ec2ca4386f2d8f0bc984b89e` (2026-12-10,
-searchable list: Show a group's rows when its title matches (#4522)).
-Include a group and its rows when a search matches the group title.
+Processed through `18cef9cc7b9782c37a71ffaa7521ee3e5c255dbf` (2026-12-10,
+radio: Lay out a RadioGroup's radios on the group element (#4523)).
+Lay out the radio group on its semantic group element.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
