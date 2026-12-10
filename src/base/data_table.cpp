@@ -526,23 +526,32 @@ static int RowNext(const TableState* s) {
     return s->loopSelection ? 0 : last;
 }
 
-static int ColPrev(const TableState* s) {
-    int from = s->selectedCol < 0 ? 0 : s->selectedCol;
-    if (from > 0) {
-        return from - 1;
-    }
-    return s->loopSelection ? s->colCount - 1 : 0;
+static bool TableColumnSelectable(const TableState* s, int col) {
+    return col >= 0 && col < s->colCount &&
+           (col >= len(s->colFit) || s->colFit[col].selectable);
 }
 
-static int ColNext(const TableState* s) {
-    int last = s->colCount - 1;
-    if (s->selectedCol < 0) {
-        return 0;
+static int SelectableColumnFrom(const TableState* s, int display, int step) {
+    for (int d = display; d >= 0 && d < s->colCount; d += step) {
+        int col = TableColAt(s, d);
+        if (TableColumnSelectable(s, col)) return col;
     }
-    if (s->selectedCol < last) {
-        return s->selectedCol + 1;
+    return -1;
+}
+
+static int AdjacentSelectableColumn(const TableState* s, int current,
+                                    int step) {
+    if (current < 0 && step > 0) {
+        return SelectableColumnFrom(s, 0, 1);
     }
-    return s->loopSelection ? 0 : last;
+    int from = current < 0 ? 0 : TableDisplayOfCol(s, current);
+    int next = SelectableColumnFrom(s, from + step, step);
+    if (next >= 0) return next;
+    if (s->loopSelection) {
+        return SelectableColumnFrom(s, step > 0 ? 0 : s->colCount - 1, step);
+    }
+    if (current < 0) return SelectableColumnFrom(s, 0, 1);
+    return TableColumnSelectable(s, current) ? current : -1;
 }
 
 // The same pair over the row of a selected cell.
@@ -558,22 +567,6 @@ static int CellRowNext(const TableState* s) {
     int last = s->rowCount - 1;
     if (s->selectedCellRow < last) {
         return s->selectedCellRow + 1;
-    }
-    return s->loopSelection ? 0 : last;
-}
-
-static int CellColPrev(const TableState* s) {
-    int col = s->selectedCellCol;
-    if (col > 0) {
-        return col - 1;
-    }
-    return s->loopSelection ? s->colCount - 1 : col;
-}
-
-static int CellColNext(const TableState* s) {
-    int last = s->colCount - 1;
-    if (s->selectedCellCol < last) {
-        return s->selectedCellCol + 1;
     }
     return s->loopSelection ? 0 : last;
 }
@@ -595,7 +588,9 @@ void TablePerform(TableState* s, Ctx* cx, TableAction act) {
     // first one is.
     bool noCell = cellMode && s->selectedCellRow < 0;
     if (noCell) {
-        int col = act == TableAction::SelectLast ? s->colCount - 1 : 0;
+        int col = act == TableAction::SelectLast
+                      ? SelectableColumnFrom(s, s->colCount - 1, -1)
+                      : SelectableColumnFrom(s, 0, 1);
         TableSelectCell(s, cx, 0, col, true);
         return;
     }
@@ -619,39 +614,48 @@ void TablePerform(TableState* s, Ctx* cx, TableAction act) {
             break;
         case TableAction::SelectPrevColumn:
             if (cellMode) {
-                TableSelectCell(s, cx, s->selectedCellRow, CellColPrev(s),
-                                true);
+                TableSelectCell(
+                    s, cx, s->selectedCellRow,
+                    AdjacentSelectableColumn(s, s->selectedCellCol, -1), true);
             } else {
-                TableSelectCol(s, cx, ColPrev(s), true);
+                TableSelectCol(s, cx,
+                               AdjacentSelectableColumn(s, s->selectedCol, -1),
+                               true);
             }
             break;
         case TableAction::SelectNextColumn:
             if (cellMode) {
-                TableSelectCell(s, cx, s->selectedCellRow, CellColNext(s),
-                                true);
+                TableSelectCell(
+                    s, cx, s->selectedCellRow,
+                    AdjacentSelectableColumn(s, s->selectedCellCol, 1), true);
             } else {
-                TableSelectCol(s, cx, ColNext(s), true);
+                TableSelectCol(s, cx,
+                               AdjacentSelectableColumn(s, s->selectedCol, 1),
+                               true);
             }
             break;
         case TableAction::SelectFirst:
             // Cell mode stays on the current row. A selected row goes to the
             // first row, as in a list. Anything else is the first column.
             if (cellMode) {
-                TableSelectCell(s, cx, s->selectedCellRow, 0, true);
+                TableSelectCell(s, cx, s->selectedCellRow,
+                                SelectableColumnFrom(s, 0, 1), true);
             } else if (s->mode == TableSelectionMode::Row && s->rowSelectable) {
                 TableSelectRow(s, cx, 0, true);
             } else {
-                TableSelectCol(s, cx, 0, true);
+                TableSelectCol(s, cx, SelectableColumnFrom(s, 0, 1), true);
             }
             break;
         case TableAction::SelectLast:
             if (cellMode) {
-                TableSelectCell(s, cx, s->selectedCellRow, s->colCount - 1,
+                TableSelectCell(s, cx, s->selectedCellRow,
+                                SelectableColumnFrom(s, s->colCount - 1, -1),
                                 true);
             } else if (s->mode == TableSelectionMode::Row && s->rowSelectable) {
                 TableSelectRow(s, cx, last, true);
             } else {
-                TableSelectCol(s, cx, s->colCount - 1, true);
+                TableSelectCol(
+                    s, cx, SelectableColumnFrom(s, s->colCount - 1, -1), true);
             }
             break;
         case TableAction::SelectPageUp:
@@ -694,11 +698,6 @@ void TableState::OnRowClick(TableState* self, Ctx* cx, const ClickEvent* ev,
         TableEmit(self, cx, TableEventKind::DoubleClickedRow, (int)row, -1,
                   ColumnSort::Default);
     }
-}
-
-static bool TableColumnSelectable(const TableState* s, int col) {
-    return col >= 0 && col < s->colCount &&
-           (col >= len(s->colFit) || s->colFit[col].selectable);
 }
 
 void TableState::OnCellClick(TableState* self, Ctx* cx, const ClickEvent* ev,

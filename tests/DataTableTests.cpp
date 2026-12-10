@@ -854,6 +854,38 @@ static void ClickingACellInANonSelectableColumnKeepsTheSelection() {
     delete win;
 }
 
+// table/state.rs: keyboard_navigation_skips_non_selectable_columns.
+static void KeyboardNavigationSkipsNonSelectableColumns() {
+    TableState table;
+    table.cellSelectable = true;
+    table.loopSelection = true;
+    table.rowCount = 2;
+    table.colCount = 3;
+    TableEnsureCols(&table, table.colCount);
+    table.colFit[1].selectable = false;
+    Ctx cx = {};
+    TableSetSelectedCell(&table, &cx, 0, 0);
+    struct Move {
+        TableAction action;
+        int col;
+    };
+    const Move moves[] = {
+        {TableAction::SelectNextColumn, 2}, {TableAction::SelectNextColumn, 0},
+        {TableAction::SelectPrevColumn, 2}, {TableAction::SelectPrevColumn, 0},
+        {TableAction::SelectLast, 2},       {TableAction::SelectFirst, 0},
+    };
+    for (const Move& move : moves) {
+        TablePerform(&table, &cx, move.action);
+        const TableSelection expected = {TableSelectionKind::Cell, 0, move.col};
+        utassert(TableSelectionOf(&table) == expected);
+    }
+
+    TableSetSelectedCol(&table, &cx, 0);
+    TablePerform(&table, &cx, TableAction::SelectNextColumn);
+    const TableSelection column = {TableSelectionKind::Column, -1, 2};
+    utassert(TableSelectionOf(&table) == column);
+}
+
 static void TableRetainsNavigationPositionsWhenSelectionModeChanges() {
     TableState s;
     s.rowCount = 20;
@@ -3203,6 +3235,7 @@ static void TableContextMenuLetsTheEnclosingMenuHandleEmptySpace() {
 void TestDataTable() {
     PageNavigationKeepsAnEmptyTableUnselected();
     ClickingACellInANonSelectableColumnKeepsTheSelection();
+    KeyboardNavigationSkipsNonSelectableColumns();
     TableContextMenuLetsTheEnclosingMenuHandleEmptySpace();
     ProgrammaticSelectionKeepsTheViewportButKeyboardReveals();
     AThemedTableRowKeepsItsOptionalHoverStyle();

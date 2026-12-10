@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e7cf96dde1877d4276f852df662141cea7900e63` (2026-12-10,
-stepper: Expose step triggers as buttons to assistive technology (#4531)).
-Project Stepper triggers as buttons.
+Processed through `5837aa1f3841ac7eb3bc8b1f0831c61e4f12a27d` (2026-12-10,
+table: Keep non-selectable columns out of keyboard selection (#4534)).
+Skip non-selectable columns when moving table selection with the keyboard.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
