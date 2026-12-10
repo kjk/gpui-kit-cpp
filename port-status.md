@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `36e9c95bbc656fd3a74c38fa79cd43d4bf36a846` (2026-12-09,
-input: Draw indent guides through blank and wrapped lines (#4485)).
-Draw guides from surrounding indentation across whitespace-only lines, wrapped rows and viewport boundaries.
+Processed through `45adedabab7895d05c5cd994d4a787bdbce48e2a` (2026-12-09,
+color picker: Mark disabled controls disabled for assistive technology (#4486)).
+Carry the matching native widget behavior.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
