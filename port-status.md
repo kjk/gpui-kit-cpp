@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7b7ffc63aaadff29b03b8b6bb75a979335f91bb9` (2026-12-10,
-description_list: Clamp an item's span to the column count (#4529)).
-Clamp each description list span to the number of columns.
+Processed through `29a7ae872df3c9a3bba6e988b8c9b4536f6bc667` (2026-12-10,
+sheet: Keep the title bar a drag area over the overlay (#4533)).
+Keep the sheet title bar available to drag above the overlay.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

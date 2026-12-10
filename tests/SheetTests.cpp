@@ -323,6 +323,50 @@ static void AnOverlayLessSheetLeavesTheApplicationInteractive() {
     TestAppFree(app);
 }
 
+struct SheetTitleBarView {
+    bool open = true;
+    int clicks = 0;
+
+    static void Press(SheetTitleBarView* self, Ctx*, const ClickEvent*) {
+        self->clicks++;
+    }
+
+    static void Close(SheetTitleBarView* self, Ctx* cx, const ClickEvent*) {
+        self->open = false;
+        Notify(cx);
+    }
+
+    static El* Render(SheetTitleBarView* self, Ctx* cx) {
+        El* root = Div(cx->a)
+                       ->SizeFull()
+                       ->Child(Div(cx->a)
+                                   ->SizeFull()
+                                   ->PathClick(StrL("sheet-underlay"))
+                                   ->OnClick(Listen(cx, &Press)));
+        return root->Child(component::Sheet::New(cx)
+                               ->Open(self->open)
+                               ->Title(StrL("Inspector"))
+                               ->Body(TextEl(cx->a, StrL("Details")))
+                               ->OnClose(Listen(cx, &Close))
+                               ->IntoEl(WinSize{800, 600}));
+    }
+};
+
+// component/sheet.rs a_press_on_the_title_bar_does_not_dismiss_the_sheet.
+static void APressOnTheTitleBarDoesNotDismissTheSheet() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<SheetTitleBarView>(app);
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    auto* view = entity.Get(app);
+    utassert(WindowChromeHit(win, 100, 10) == ClickWinCaption);
+    TestSimulateClick(win, {100, 10});
+    utassert(view->open && view->clicks == 0);
+    utassert(WindowChromeHit(win, 100, 100) == 0);
+    TestSimulateClick(win, {100, 100});
+    utassert(!view->open && view->clicks == 0);
+    TestAppFree(app);
+}
+
 void TestSheet() {
     TheSheetCloseButtonIsNamed();
     TestSuite("sheet");
@@ -333,4 +377,5 @@ void TestSheet() {
     TheBuiltSheetOwnsDismissalAndFocus();
     SheetOverlayOptionsChangeTheActualCapture();
     ThemedSheetReadsItsMarginFromSheetSettings();
+    APressOnTheTitleBarDoesNotDismissTheSheet();
 }

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7b7ffc63aaadff29b03b8b6bb75a979335f91bb9",
+  sha: "29a7ae872df3c9a3bba6e988b8c9b4536f6bc667",
   date: "2026-12-10",
-  subject: "description_list: Clamp an item's span to the column count (#4529)",
+  subject: "sheet: Keep the title bar a drag area over the overlay (#4533)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

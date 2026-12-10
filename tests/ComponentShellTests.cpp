@@ -4665,8 +4665,9 @@ El* HandlerAbove(El* element, Str text, Listener El::* field,
     return nullptr;
 }
 
-void MouseDown(Host& host, El* element) {
+void MouseDown(Host& host, El* element, float y = 0) {
     MouseDownEvent event = {};
+    event.y = y;
     ListenerCall(&host.app, &host.window, element->onMouseDown, &event);
 }
 
@@ -6329,7 +6330,7 @@ void SheetsAndNotificationsKeepOpeningCallbacks() {
     for (El* child = sheet->first; child; child = child->next)
         if (child->onMouseDown.IsValid()) capture = child;
     utassert(capture != nullptr);
-    if (capture) MouseDown(host, capture);
+    if (capture) MouseDown(host, capture, capture->style.absTop + 1);
     auto* notes = layers->notifications.Get(&host.app);
     utassert(notes && len(notes->items) == 1);
     if (notes && len(notes->items) == 1) {
@@ -6425,7 +6426,7 @@ void RealClickEventsOpenNativeSurfacesAndBuildLazyContent() {
         if (child->onMouseDown.IsValid()) capture = child;
     }
     utassert(capture != nullptr);
-    if (capture) MouseDown(host, capture);
+    if (capture) MouseDown(host, capture, capture->style.absTop + 1);
     root = DrawWindow(host);
     utassert(!WindowHasActiveSheet(&cx));
 

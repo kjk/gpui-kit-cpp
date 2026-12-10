@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "7b7ffc63aaadff29b03b8b6bb75a979335f91bb9";
+const pinnedGpuiComponent = "29a7ae872df3c9a3bba6e988b8c9b4536f6bc667";
 
 const baseModules = `
 accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -713,7 +713,7 @@ const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256
   ui: {
     declaration: { count: 491, sha256: "7fb15c221c8d855d38edf09e93fc591181255533f32ede42dbdedb725f44ca79" },
     "pub-use": { count: 176, sha256: "2cc9abe5a97cd65bf0055c450968827d7055c53f21637a950d12617ee0a86acb" },
-    test: { count: 1120, sha256: "37a70ed2eb9cffd3ce8e7ada0d16cc52df1e830ea5514035059c432c290df499" },
+    test: { count: 1121, sha256: "3887280cefbe56a0ce347099360d83113bacde3582c68ae01ab8f7f272bb0101" },
   },
 };
 
