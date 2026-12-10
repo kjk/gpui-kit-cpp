@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d78b054b4b92b62aef49f76be56718bea279d7a2",
+  sha: "704b5b85a1536385296a4ec264bd9444251c61ef",
   date: "2026-12-08",
-  subject: "shell: Add on_size_change to report an element's border-box size (#4455)",
+  subject: 'chore: Fix typos "gam" and bounce-only scroll tests on Linux/Windows (#4467)',
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

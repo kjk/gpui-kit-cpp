@@ -694,6 +694,7 @@ static const VirtualListWheelPage* WheelOverVirtualList(
     auto* self = view.Get(app);
     self->axis = axis;
     self->ownBounce = ownBounce;
+    self->stretch = ownBounce;
     self->fillsPage = fillsPage;
     self->pageOwnsWheel = pageOwnsWheel;
     Window* win = TestWindowOpen(app, view, 400, 400, 1);

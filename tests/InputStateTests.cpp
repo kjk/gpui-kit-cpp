@@ -7777,6 +7777,7 @@ static Window* OpenScrollingPage(App** appOut, ScrollingPage** pageOut,
     page->single = single;
     if (!single) {
         page->text.kind = InputKind::Textarea;
+        InputSetScrollBounce(&page->text, true);
     }
     InputSetValue(&page->text, value);
     Window* win = TestWindowOpen(app, root, 480, 480);

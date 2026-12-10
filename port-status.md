@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d78b054b4b92b62aef49f76be56718bea279d7a2` (2026-12-08,
-shell: Add on_size_change to report an element's border-box size (#4455)).
-Shell elements report settled border-box dimensions through on_size_change, with unchanged reports deduplicated.
+Processed through `704b5b85a1536385296a4ec264bd9444251c61ef` (2026-12-08,
+chore: Fix typos "gam" and bounce-only scroll tests on Linux/Windows (#4467)).
+Nested scroll tests explicitly enable bounce for the same behavior on Windows, Linux and macOS.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
