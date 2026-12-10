@@ -269,6 +269,36 @@ static void APageCoveredBeforeItIsDrawnIsDroppedAtOnce() {
     utassert(!f.State()->hasTransit);
 }
 
+// nav_stack.rs pushing_a_view_over_itself_still_finishes_the_change.
+static void PushingAViewOverItselfFinishesTheChange() {
+    NavFixture f;
+    const double t0 = 100.0;
+    EntityId page = NavPush(f, f.Page(), NavMotion::Immediate);
+    NavDrawFrame(f, t0);
+    NavPush(f, page, NavMotion::Animated);
+    NavDrawFrame(f, t0);
+    utassert(f.State()->Depth() == 2 && f.State()->hasTransit);
+    NavDrawFrame(f, t0 + 0.100);
+    utassert(f.State()->hasTransit);
+    NavDrawFrame(f, t0 + 0.250);
+    utassert(!f.State()->hasTransit && f.State()->Current() == page);
+}
+
+// nav_stack.rs replacing_a_view_with_itself_does_not_start_a_change.
+static void ReplacingAViewWithItselfDoesNotStartAChange() {
+    NavFixture f;
+    const double t0 = 100.0;
+    EntityId page = NavPush(f, f.Page(), NavMotion::Immediate);
+    NavDrawFrame(f, t0);
+    utassert(NavStackReplace(f.State(), &f.cx, page, NavMotion::Animated) ==
+             page);
+    utassert(!f.State()->hasTransit);
+    NavDrawFrame(f, t0 + 0.250);
+    utassert(!f.State()->hasTransit && f.State()->Depth() == 1);
+    utassert(len(f.Events()) == 2 &&
+             f.Events()[1] == (int)NavStackEvent::Replaced);
+}
+
 // The paint order and the progress both pages of a change read, which is what
 // the item renderer is handed. Rust has no test for this; the C++ item is a
 // function rather than a closure, so it is cheap to check here.
@@ -323,6 +353,8 @@ void TestNavStack() {
     AnImmediateChangeRecordsItsMotionAndSupersedesTheRunningOne();
     ANewOperationReplacesTheRunningTransition();
     TheOutgoingViewIsDroppedOnceItsExitHasRun();
+    PushingAViewOverItselfFinishesTheChange();
+    ReplacingAViewWithItselfDoesNotStartAChange();
     APageCoveredBeforeItIsDrawnIsDroppedAtOnce();
     TheItemRendererSeesBothPagesOfAChange();
 }

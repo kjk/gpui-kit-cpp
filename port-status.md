@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `19d6d120ce12f50ae135d751ddc2a303c738fbd5` (2026-12-10,
-input: Keep CRLF line breaks whole when deleting to a line edge (#4579)).
-Keep CRLF line breaks whole when deleting at line edges.
+Processed through `f2bf94a1c8e211e8288c6a4b78beaecc2a1da614` (2026-12-10,
+nav_stack: Key each page's presence by its position (#4580)).
+Key each NavStack position separately during presence transitions.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
