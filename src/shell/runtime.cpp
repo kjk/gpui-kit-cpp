@@ -2630,22 +2630,19 @@ static bool IsCallbackMethod(Str name) {
     return false;
 }
 
-// The two element methods that take an argument *and* a handler. The button
-// is folded into the recorded op name — three fixed names GPUI's own
-// MouseButton maps onto — so the op stays the name-and-id pair every other
-// callback uses.
-static const char* MouseButtonCallbackName(Str method, Str button) {
-    bool down = StrEq(method, StrL("on_mouse_down"));
-    if (StrEq(button, StrL("left"))) {
-        return down ? "on_mouse_down_left" : "on_mouse_up_left";
-    }
-    if (StrEq(button, StrL("right"))) {
-        return down ? "on_mouse_down_right" : "on_mouse_up_right";
-    }
-    if (StrEq(button, StrL("middle"))) {
-        return down ? "on_mouse_down_middle" : "on_mouse_up_middle";
-    }
-    return nullptr;
+// Fold the button into the op name so pointer handlers use the same
+// name-and-id representation as the other callbacks.
+static const char* MouseButtonCallbackName(Str method, Str name) {
+    static const char* const downNames[] = {
+        "on_mouse_down_left", "on_mouse_down_right", "on_mouse_down_middle",
+        "on_mouse_down_back", "on_mouse_down_forward"};
+    static const char* const upNames[] = {
+        "on_mouse_up_left", "on_mouse_up_right", "on_mouse_up_middle",
+        "on_mouse_up_back", "on_mouse_up_forward"};
+    MouseButton button;
+    if (!shell::ScriptMouseButtonFromName(name, &button)) return nullptr;
+    return StrEq(method, StrL("on_mouse_down")) ? downNames[(int)button]
+                                                : upNames[(int)button];
 }
 
 // style.rs param_style_name.
@@ -4401,7 +4398,8 @@ static JSValue NativeApply(JSContext* ctx, JSValueConst, int argc,
                     ? "on_action(action, handler) expects the action's name "
                       "first, as a non-empty string"
                     : "%.*s(button, handler) expects a button first: "
-                      "\"left\", \"right\" or \"middle\"",
+                      "\"left\", \"right\", \"middle\", \"back\" or "
+                      "\"forward\"",
                 len(name), name.s);
             ArenaDelete(arena);
             return thrown;
@@ -4413,7 +4411,7 @@ static JSValue NativeApply(JSContext* ctx, JSValueConst, int argc,
                 JSValue thrown = JS_ThrowTypeError(
                     ctx,
                     "`%.*s` is not a mouse button; expected \"left\", "
-                    "\"right\" or \"middle\"",
+                    "\"right\", \"middle\", \"back\" or \"forward\"",
                     len(first), first.s);
                 ArenaDelete(arena);
                 return thrown;
@@ -13808,13 +13806,9 @@ void ShellRuntime::DispatchItemSecondaryClick(shell::CallbackId callback,
                                               const MouseDownEvent& event,
                                               Window* window, App* app) {
     JSValue payload = JS_NewObject(impl->context);
-    JS_SetPropertyStr(
-        impl->context, payload, "button",
-        JS_NewString(
-            impl->context,
-            event.button == MouseButton::Right
-                ? "right"
-                : (event.button == MouseButton::Middle ? "middle" : "left")));
+    JS_SetPropertyStr(impl->context, payload, "button",
+                      JS_NewString(impl->context,
+                                   shell::ScriptMouseButtonName(event.button)));
     JS_SetPropertyStr(impl->context, payload, "click_count",
                       JS_NewInt32(impl->context, event.clickCount));
     JS_SetPropertyStr(impl->context, payload, "position",
@@ -14010,10 +14004,7 @@ void ShellRuntime::DispatchMouseButton(shell::CallbackId callback,
                                        Bounds bounds, bool hasBounds,
                                        Window* window, App* app) {
     JSValue payload = JS_NewObject(impl->context);
-    const char* name =
-        button == MouseButton::Right
-            ? "right"
-            : (button == MouseButton::Middle ? "middle" : "left");
+    const char* name = shell::ScriptMouseButtonName(button);
     JS_SetPropertyStr(impl->context, payload, "button",
                       JS_NewString(impl->context, name));
     JS_SetPropertyStr(impl->context, payload, "click_count",

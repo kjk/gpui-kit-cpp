@@ -279,8 +279,11 @@ declare module "gpui-kit" {
     | "right_center"
     ;
 
-  /** Which pointer button opens a `Popover`. */
-  export type MouseButton = "left" | "right" | "middle";
+  /**
+   * A pointer button, for `on_mouse_down`, `on_mouse_up` and which one opens
+   * a `Popover`. `back` and `forward` are the mouse's side buttons.
+   */
+  export type MouseButton = "left" | "right" | "middle" | "back" | "forward";
 
   /**
    * The script-side context for one host call.
@@ -390,12 +393,12 @@ declare module "gpui-kit" {
      * Legal from `init`, an event handler or a task; creating one during
      * `render` or layout throws.
      */
-    new(Class: ViewClass, props?: import("gpui-shell").Props): Entity;
+)GPUI_DTS";
+static const char kShellTypes1[] = R"GPUI_DTS(    new(Class: ViewClass, props?: import("gpui-shell").Props): Entity;
 
     /**
      * Calls `body(cx)` and adopts the promise it returns, so a rejection is
-)GPUI_DTS";
-static const char kShellTypes1[] = R"GPUI_DTS(     * reported rather than swallowed. `App::spawn`.
+     * reported rather than swallowed. `App::spawn`.
      *
      * The `cx` the body receives is an [`AsyncContext`] — valid across `await`,
      * the way GPUI's `AsyncApp` is — so the whole body can keep using it.
@@ -674,11 +677,11 @@ static const char kShellTypes1[] = R"GPUI_DTS(     * reported rather than swallo
      *
      * Consumed exactly as `content` is — a slot element is not also drawn as a
      * child. Base renders this one when it is there and the `fallback` when it
-     * is not, so filling both is how a picture gets something to fall back to.
+)GPUI_DTS";
+static const char kShellTypes2[] = R"GPUI_DTS(     * is not, so filling both is how a picture gets something to fall back to.
      */
     image<Self extends Element>(this: Self, element: Element): Self;
-)GPUI_DTS";
-static const char kShellTypes2[] = R"GPUI_DTS(    /** Fills an `Avatar`'s `fallback` slot, which takes an `AvatarFallback`. */
+    /** Fills an `Avatar`'s `fallback` slot, which takes an `AvatarFallback`. */
     fallback<Self extends Element>(this: Self, element: Element): Self;
     /** Fills an `AccordionItem`'s `header` slot, which takes an `AccordionHeader`. */
     header<Self extends Element>(this: Self, element: Element): Self;
@@ -894,11 +897,11 @@ static const char kShellTypes2[] = R"GPUI_DTS(    /** Fills an `Avatar`'s `fallb
     /**
      * `handler(range, count, cx)` after a frame in which the items a `list`
      * shows, or how many it has, changed. `range` is the visible items as a
-     * half-open `[start, end)`, and `count` is the list's `item_count`.
+)GPUI_DTS";
+static const char kShellTypes3[] = R"GPUI_DTS(     * half-open `[start, end)`, and `count` is the list's `item_count`.
      *
      * It is called once the frame is done, as an event handler is, so it may
-)GPUI_DTS";
-static const char kShellTypes3[] = R"GPUI_DTS(     * change state and call `cx.notify()`: load the page above when
+     * change state and call `cx.notify()`: load the page above when
      * `range.start` reaches 0, or the next one when `range.end` reaches
      * `count`. The item renderer cannot do this, because it runs inside
      * layout.
@@ -1124,11 +1127,11 @@ static const char kShellTypes3[] = R"GPUI_DTS(     * change state and call `cx.n
      * `Tabs` and the table, group and progress parts, which base leaves out of
      * keyboard focus entirely.
      */
-    tab_index<Self extends Element>(this: Self, index: number): Self;
+)GPUI_DTS";
+static const char kShellTypes4[] = R"GPUI_DTS(    tab_index<Self extends Element>(this: Self, index: number): Self;
     /**
      * Whether Tab can land on this element. `false` keeps its place in the
-)GPUI_DTS";
-static const char kShellTypes4[] = R"GPUI_DTS(     * order without making it reachable, which is what a container that
+     * order without making it reachable, which is what a container that
      * forwards focus to its first child wants.
      */
     tab_stop<Self extends Element>(this: Self, value: boolean): Self;
@@ -1345,9 +1348,9 @@ static const char kShellTypes4[] = R"GPUI_DTS(     * order without making it rea
      * ignored, so a chain and a block body both work.
      */
     hover<Self extends Element>(this: Self, declare: (el: NativeElement) => NativeElement | void): Self;
-    /** Styles applied while the element is pressed. */
 )GPUI_DTS";
-static const char kShellTypes5[] = R"GPUI_DTS(    active<Self extends Element>(this: Self, declare: (el: NativeElement) => NativeElement | void): Self;
+static const char kShellTypes5[] = R"GPUI_DTS(    /** Styles applied while the element is pressed. */
+    active<Self extends Element>(this: Self, declare: (el: NativeElement) => NativeElement | void): Self;
     /** Styles applied while the element has focus. */
     focus<Self extends Element>(this: Self, declare: (el: NativeElement) => NativeElement | void): Self;
     /**
@@ -1538,10 +1541,10 @@ static const char kShellTypes5[] = R"GPUI_DTS(    active<Self extends Element>(t
     /**
      * Sets the position of the element to `absolute`.
      *
-     * [Docs](https://tailwindcss.com/docs/position)
-     */
 )GPUI_DTS";
-static const char kShellTypes6[] = R"GPUI_DTS(    absolute<Self extends Element>(this: Self): Self;
+static const char kShellTypes6[] = R"GPUI_DTS(     * [Docs](https://tailwindcss.com/docs/position)
+     */
+    absolute<Self extends Element>(this: Self): Self;
     /**
      * Sets the aspect ratio of the element to 1/1 – equal width and height.
      *
@@ -1881,9 +1884,9 @@ static const char kShellTypes6[] = R"GPUI_DTS(    absolute<Self extends Element>
      */
     border_r_10<Self extends Element>(this: Self): Self;
     /**
-     * Sets the border width of the right side of the element. [Docs](https://tailwindcss.com/docs/border-width#individual-sides)
 )GPUI_DTS";
-static const char kShellTypes7[] = R"GPUI_DTS(     *
+static const char kShellTypes7[] = R"GPUI_DTS(     * Sets the border width of the right side of the element. [Docs](https://tailwindcss.com/docs/border-width#individual-sides)
+     *
      * 11px
      */
     border_r_11<Self extends Element>(this: Self): Self;
@@ -2198,10 +2201,10 @@ static const char kShellTypes7[] = R"GPUI_DTS(     *
      *
      * 12px
      */
-    border_y_12<Self extends Element>(this: Self): Self;
-    /**
 )GPUI_DTS";
-static const char kShellTypes8[] = R"GPUI_DTS(     * Sets the border width of the horizontal sides of the element. [Docs](https://tailwindcss.com/docs/border-width#horizontal-and-vertical-sides)
+static const char kShellTypes8[] = R"GPUI_DTS(    border_y_12<Self extends Element>(this: Self): Self;
+    /**
+     * Sets the border width of the horizontal sides of the element. [Docs](https://tailwindcss.com/docs/border-width#horizontal-and-vertical-sides)
      *
      * 16px
      */
@@ -2530,9 +2533,9 @@ static const char kShellTypes8[] = R"GPUI_DTS(     * Sets the border width of th
      * 384px (24rem)
      */
     bottom_96<Self extends Element>(this: Self): Self;
-    /**
 )GPUI_DTS";
-static const char kShellTypes9[] = R"GPUI_DTS(     * Sets the bottom value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
+static const char kShellTypes9[] = R"GPUI_DTS(    /**
+     * Sets the bottom value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
      * Auto
      */

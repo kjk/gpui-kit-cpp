@@ -272,9 +272,7 @@ static void ResolveBehavior(const shell::SpecNode* node,
                 out->onKeyDown = op.callback;
             else if (StrEq(op.name, StrL("on_key_up")))
                 out->onKeyUp = op.callback;
-            // The button is carried in the op name rather than beside it:
-            // three fixed names cost nothing next to widening every op to
-            // carry an argument only these six use.
+            // These callback op names carry the button as a suffix.
             else if (StrEq(op.name, StrL("on_mouse_down_left"))) {
                 out->mouseDown.left = op.callback;
                 out->hasMouseDown = true;
@@ -284,6 +282,12 @@ static void ResolveBehavior(const shell::SpecNode* node,
             } else if (StrEq(op.name, StrL("on_mouse_down_middle"))) {
                 out->mouseDown.middle = op.callback;
                 out->hasMouseDown = true;
+            } else if (StrEq(op.name, StrL("on_mouse_down_back"))) {
+                out->mouseDown.back = op.callback;
+                out->hasMouseDown = true;
+            } else if (StrEq(op.name, StrL("on_mouse_down_forward"))) {
+                out->mouseDown.forward = op.callback;
+                out->hasMouseDown = true;
             } else if (StrEq(op.name, StrL("on_mouse_up_left"))) {
                 out->mouseUp.left = op.callback;
                 out->hasMouseUp = true;
@@ -292,6 +296,12 @@ static void ResolveBehavior(const shell::SpecNode* node,
                 out->hasMouseUp = true;
             } else if (StrEq(op.name, StrL("on_mouse_up_middle"))) {
                 out->mouseUp.middle = op.callback;
+                out->hasMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_mouse_up_back"))) {
+                out->mouseUp.back = op.callback;
+                out->hasMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_mouse_up_forward"))) {
+                out->mouseUp.forward = op.callback;
                 out->hasMouseUp = true;
             } else if (StrEq(op.name, StrL("on_mouse_down_out"))) {
                 out->onMouseDownOut = op.callback;
@@ -420,12 +430,8 @@ static void ResolveBehavior(const shell::SpecNode* node,
         } else if (StrEq(op.name, StrL("frame_budget"))) {
             out->fpsFrameBudget = AsNumber(op, 0) / 1000.f;
         } else if (StrEq(op.name, StrL("mouse_button"))) {
-            Str button = AsString(op, 0);
-            out->mouseButton =
-                StrEq(button, StrL("right"))
-                    ? MouseButton::Right
-                    : (StrEq(button, StrL("middle")) ? MouseButton::Middle
-                                                     : MouseButton::Left);
+            shell::ScriptMouseButtonFromName(AsString(op, 0),
+                                             &out->mouseButton);
         } else if (StrEq(op.name, StrL("open_delay"))) {
             out->openDelayMs = (int)AsNumber(op, 0, 600);
         } else if (StrEq(op.name, StrL("close_delay"))) {

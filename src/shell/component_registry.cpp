@@ -21,7 +21,27 @@ static const char* const kAnchorNames[] = {
     "bottom_center", "bottom_right", "left_center", "right_center"};
 static const char* const kAxisNames[] = {"horizontal", "vertical"};
 static const char* const kModeNames[] = {"scrolling", "hover", "always"};
-static const char* const kMouseButtonNames[] = {"left", "right", "middle"};
+static const char* const kMouseButtonNames[] = {"left", "right", "middle",
+                                                "back", "forward"};
+static_assert((int)MouseButton::Left == 0 && (int)MouseButton::Right == 1 &&
+              (int)MouseButton::Middle == 2 &&
+              (int)MouseButton::NavigateBack == 3 &&
+              (int)MouseButton::NavigateForward == 4);
+
+const char* ScriptMouseButtonName(MouseButton button) {
+    int index = (int)button;
+    return index < dimof(kMouseButtonNames) ? kMouseButtonNames[index] : "left";
+}
+
+bool ScriptMouseButtonFromName(Str name, MouseButton* out) {
+    for (int i = 0; i < dimof(kMouseButtonNames); i++) {
+        if (StrEq(name, kMouseButtonNames[i])) {
+            *out = (MouseButton)i;
+            return true;
+        }
+    }
+    return false;
+}
 
 // The prototype entry wins over the generic descriptor dispatch, so a
 // descriptor that declares one of these names inherits that check. If the two

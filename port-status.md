@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0f8e66667f58931183e3e3fb8be58e9c943cc178` (2026-12-08,
-shell: Add native frames() and spin(), painted by ShellRoot (#4448)).
-Shell elements support native frame-sequence and continuous spin motions. The retained scene updates native motion without asking the script to render.
+Processed through `2394e9babf3c53bbec576f36de5c453600abf68b` (2026-12-08,
+shell: Handle the mouse back and forward side buttons (#4449)).
+Shell mouse handlers receive the native back and forward side buttons.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

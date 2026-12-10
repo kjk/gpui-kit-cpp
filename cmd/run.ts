@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0f8e66667f58931183e3e3fb8be58e9c943cc178",
+  sha: "2394e9babf3c53bbec576f36de5c453600abf68b",
   date: "2026-12-08",
-  subject: "shell: Add native frames() and spin(), painted by ShellRoot (#4448)",
+  subject: "shell: Handle the mouse back and forward side buttons (#4449)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

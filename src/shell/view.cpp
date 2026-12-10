@@ -504,6 +504,8 @@ static shell::CallbackId MouseButtonCallback(
     if (!binding) return 0;
     if (button == MouseButton::Right) return binding->right;
     if (button == MouseButton::Middle) return binding->middle;
+    if (button == MouseButton::NavigateBack) return binding->back;
+    if (button == MouseButton::NavigateForward) return binding->forward;
     return binding->left;
 }
 

@@ -73,8 +73,6 @@ struct ShellNumberBinding {
     shell::CallbackId onStep = 0;
 };
 
-// The three buttons an element listened for, and the handler for each.
-//
 // GPUI takes the button as an argument to on_mouse_down and installs one
 // listener per button; the port's element carries one listener per event, so
 // the filtering moves here. Arena-allocated with the frame that built the
@@ -84,10 +82,13 @@ struct ShellPinchBinding {
     const El* target = nullptr; // The hit listener and target share a frame.
 };
 
+// An element can register one callback for each button.
 struct ShellMouseButtonBinding {
     shell::CallbackId left = 0;
     shell::CallbackId right = 0;
     shell::CallbackId middle = 0;
+    shell::CallbackId back = 0;
+    shell::CallbackId forward = 0;
 };
 
 // One element's action handlers. GPUI keys a listener by the action's type and

@@ -644,6 +644,56 @@ static void ScriptInputHandlersReachTheElementTheyWereWrittenOn() {
     delete snapshot;
 }
 
+// shell tests/render.rs: a_script_hears_the_back_and_forward_buttons.
+static void AScriptHearsTheBackAndForwardButtons() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    Str source = StrL(R"JS(
+import { View, div } from 'gpui';
+globalThis.sideButtons = [];
+export default class Surface extends View {
+    render() {
+        return div().w(120).h(80)
+            .on_mouse_down('back', event => sideButtons.push('down:' + event.button))
+            .on_mouse_up('back', event => sideButtons.push('up:' + event.button))
+            .on_mouse_down('forward', event => sideButtons.push('down:' + event.button));
+    }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("side-buttons.js"), source, &error)
+                : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Window* win = TestWindowOpen(app, view, 120, 80);
+        auto check = [&](Str expected) {
+            Str source =
+                fmt("if (sideButtons.join(',') !== '%s') "
+                    "throw new Error(sideButtons.join(','));",
+                    expected);
+            utassert(runtime
+                         ->Eval(source, StrL("check-side-buttons.js"), &error));
+            ShellErrorClear(&error);
+        };
+        TestSimulateClick(win, {25, 25});
+        check(StrL(""));
+        TestSimulateMouseDown(win, {25, 25}, MouseButton::NavigateBack);
+        check(StrL("down:back"));
+        TestSimulateMouseUp(win, {25, 25}, MouseButton::NavigateBack);
+        check(StrL("down:back,up:back"));
+        TestSimulateMouseDown(win, {25, 25}, MouseButton::NavigateForward);
+        TestSimulateMouseUp(win, {25, 25}, MouseButton::NavigateForward);
+        check(StrL("down:back,up:back,down:forward"));
+    }
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+}
+
 // A bad mouse button and a bad action name are refused at the line that wrote
 // them rather than silently doing nothing.
 static void ScriptInputHandlersRefuseWhatTheyCannotMean() {
@@ -824,6 +874,7 @@ void TestShellDock() {
     ADockRefusesLayoutChangesFromRender();
     AScriptBindsAChordAndDispatchesItsAction();
     ScriptInputHandlersReachTheElementTheyWereWrittenOn();
+    AScriptHearsTheBackAndForwardButtons();
     ScriptInputHandlersRefuseWhatTheyCannotMean();
     TheWindowAnswersItsMeasurementsAndRefusesChangesDuringRender();
     EveryAddedScriptApiIsReachableUnderItsDocumentedName();
