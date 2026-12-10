@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2a048112a85402c588b8b9a7d5479115b9357839` (2026-12-10,
-tooltip: Dismiss a managed tooltip on any mouse down (#4581)).
-Dismiss a managed tooltip from an outside mouse press.
+Processed through `a0b3f49ebe838fa9c02e2cddcbc77e690b1c2ff4` (2026-12-10,
+menu: Forget which items were options when rebuilding a menu (#4552)).
+Clear option roles when rebuilding a menu.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
