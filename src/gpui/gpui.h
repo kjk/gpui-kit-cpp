@@ -3434,7 +3434,7 @@ struct El {
     // Pointer presses on this element keep the selection for its click.
     El* KeepTextSelection();
     // Text inside this element selects together independently of other regions.
-    El* ContainTextSelection(Str id);
+    El* ContainTextSelection(Str name);
     El* OnDrop(Str acceptKind, Listener l);
     // StyleRefinement, applied at layout time rather than as the caller
     // chains: a semantic state — selected, disabled — is meant to win over the

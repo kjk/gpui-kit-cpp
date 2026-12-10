@@ -2056,9 +2056,9 @@ El* El::KeepTextSelection() {
     keepTextSelection = true;
     return this;
 }
-El* El::ContainTextSelection(Str id) {
+El* El::ContainTextSelection(Str name) {
     if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
-    lifecycle->selectionContainmentName = id;
+    lifecycle->selectionContainmentName = name;
     return this;
 }
 El* El::OnMouseUpOut(Listener l) {
