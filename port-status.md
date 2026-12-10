@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `18cef9cc7b9782c37a71ffaa7521ee3e5c255dbf` (2026-12-10,
-radio: Lay out a RadioGroup's radios on the group element (#4523)).
-Lay out the radio group on its semantic group element.
+Processed through `9d3163b57c8e1508ee502e25e9fd1827f69600a6` (2026-12-10,
+sidebar: Keep the items added before `children` (#4525)).
+Preserve Sidebar rows added before children.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

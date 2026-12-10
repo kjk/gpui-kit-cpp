@@ -132,6 +132,7 @@ struct SidebarMenuItem {
     SidebarMenuItem* ClickToToggle(bool v);
     SidebarMenuItem* Suffix(El* e);
     SidebarMenuItem* Child(SidebarMenuItem* item);
+    SidebarMenuItem* Children(SidebarMenuItem* const* additions, int count);
     SidebarMenuItem* OnClick(Listener fn);
     // context_menu(..): the menu a right press on this row opens.
     SidebarMenuItem* ContextMenu(PopupMenu* menu);
@@ -155,6 +156,7 @@ struct SidebarMenu : StyledBuilder<SidebarMenu> {
     ElRefiner refiner = {};
 
     SidebarMenu* Child(SidebarMenuItem* item);
+    SidebarMenu* Children(SidebarMenuItem* const* additions, int count);
     El* IntoEl(Str id);
 };
 

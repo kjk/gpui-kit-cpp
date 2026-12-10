@@ -925,7 +925,39 @@ static void OpenSidebarSubmenusFollowTheirIdsAcrossInsertions() {
     TestAppFree(app);
 }
 
+// crates/component/src/sidebar/menu.rs:
+// children_keeps_the_items_added_before_it.
+static void ChildrenKeepsTheItemsAddedBeforeIt() {
+    App app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, nullptr, arena, {}};
+    SidebarMenuItem* archive[] = {SidebarMenuItem::New(&cx, StrL("Archive"))};
+    SidebarMenu* menu = SidebarMenu::New(&cx)
+                            ->Child(SidebarMenuItem::New(&cx, StrL("Inbox")))
+                            ->Children(archive, dimof(archive))
+                            ->Child(SidebarMenuItem::New(&cx, StrL("Trash")));
+    utassert(len(menu->items) == 3);
+    if (len(menu->items) == 3) {
+        utassert(StrEq(menu->items[0]->label, StrL("Inbox")));
+        utassert(StrEq(menu->items[1]->label, StrL("Archive")));
+        utassert(StrEq(menu->items[2]->label, StrL("Trash")));
+    }
+    SidebarMenuItem* design[] = {SidebarMenuItem::New(&cx, StrL("Design"))};
+    SidebarMenuItem* engineering[] = {
+        SidebarMenuItem::New(&cx, StrL("Engineering"))};
+    SidebarMenuItem* projects = SidebarMenuItem::New(&cx, StrL("Projects"))
+                                    ->Children(design, dimof(design))
+                                    ->Children(engineering, dimof(engineering));
+    utassert(len(projects->children) == 2);
+    if (len(projects->children) == 2) {
+        utassert(StrEq(projects->children[0]->label, StrL("Design")));
+        utassert(StrEq(projects->children[1]->label, StrL("Engineering")));
+    }
+    ArenaDelete(arena);
+}
+
 void TestSidebar() {
+    ChildrenKeepsTheItemsAddedBeforeIt();
     TestSuite("sidebar");
     BoolCollapsibleRemainsBackwardCompatible();
     IconCollapsedUsesTheIconWidth();
