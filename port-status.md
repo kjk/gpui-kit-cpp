@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `cf7c3a390d75d9f2f8eb391ef6aaa0727051ad45` (2026-12-10,
-color: Weight every channel the same in Hsla::mix (#4536)).
-Use the same interpolation direction for all HSLA channels.
+Processed through `f8c210375036fb573ca0c8706db81376c8c61779` (2026-12-10,
+switch: Do not animate a disabled switch's thumb (#4538)).
+Snap a disabled Switch thumb and stop its spring.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -154,19 +154,12 @@ El* Switch::IntoEl() {
             track->TipShowDelay(tooltipShowDelayMs);
         }
     }
-    // The thumb slides rather than jumping: Rust animates `left` from one end
-    // to the other over 150 ms whenever the checked flag turns over. A
-    // disabled switch does not animate there, and does not here.
     float inset = 2.f;
     float maxX = trackW - thumb - inset * 2;
-    float x = checked ? maxX : 0.f;
-    if (!disabled) {
-        // spring_move: a switch is toggled again long before the thumb has
-        // finished travelling, and a spring turns it around from where it is
-        // rather than restarting the curve.
-        x = SpringValue(cx, MotionId(id, StrL("switch-thumb")), x,
-                        th.motion.springMove);
-    }
+    // Keep the spring in sync even when a disabled switch snaps to its target.
+    float x = SpringValue(cx, MotionId(id, StrL("switch-thumb")),
+                          checked ? maxX : 0.f,
+                          th.motion.springMove.WithTravel(!disabled));
     // Absolutely placed, since what moves is an offset rather than which end
     // of the track the thumb is packed against.
     // The thumb keeps its own colour in every state; only the track fades.

@@ -271,6 +271,49 @@ static void LabelSidePlacesLabelBeforeOrAfterTrack() {
     }
 }
 
+struct DisabledSwitchMotionView {
+    Bounds thumb = {};
+    bool disabled = false;
+    bool checked = false;
+
+    static El* Render(DisabledSwitchMotionView* self, Ctx* cx) {
+        El* control = component::Switch::New(cx, StrL("switch"))
+                          ->Disabled(self->disabled)
+                          ->Checked(self->checked)
+                          ->IntoEl();
+        control->first->first->BoundsOut(&self->thumb);
+        return Div(cx->a)->Child(control);
+    }
+};
+
+// switch.rs a_disabled_switch_adopts_the_new_thumb_position_without_animating.
+static void DisabledSwitchSnapsToItsNewThumbPosition() {
+    for (bool disabled : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        MotionSetReduced(false, app);
+        auto entity = EntityNew<DisabledSwitchMotionView>(app);
+        auto* view = entity.Get(app);
+        Window* win = TestWindowOpen(app, entity, 200, 100);
+        // The absolute thumb's origin includes the C++ track border. The
+        // intended travel from the unchecked position is 16 DIP.
+        float targetX = view->thumb.x + 16.f;
+        view->disabled = disabled;
+        view->checked = true;
+        TestDraw(win);
+        utassert(view->thumb.w > 0);
+        if (disabled) {
+            utassertnear(view->thumb.x, targetX);
+            view->disabled = false;
+            TestDraw(win);
+            utassertnear(view->thumb.x, targetX);
+        } else {
+            utassert(view->thumb.x < targetX);
+        }
+        TestAppFree(app);
+    }
+}
+
 // button.rs disabling_focused_button_preserves_bidirectional_traversal.
 // Three buttons in paint order. The middle one disables itself on click.
 struct DisableDuringFocus {
@@ -608,6 +651,7 @@ void TestClick() {
     SwitchActivationProducesTheControlledNextValue();
     LongLabelsPreserveTrackSizeInNarrowContainers();
     LabelSidePlacesLabelBeforeOrAfterTrack();
+    DisabledSwitchSnapsToItsNewThumbPosition();
     SwitchPaintsItsTrackRingOnlyInKeyboardModality();
     DisablingFocusedButtonPreservesBidirectionalTraversal();
     AListenerArgumentIsSixtyFourBits();
