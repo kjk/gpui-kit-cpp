@@ -4697,6 +4697,16 @@ static taffy::SizeF LayoutMeasureSizeOf(taffy::SizeFOpt known,
     PaintCtx* ctx = mc ? mc->ctx : nullptr;
     float font = e->laidFont;
 
+    if (e->lifecycle && e->lifecycle->layoutMeasureSize) {
+        Size named{taffy::UnwrapOr(known.w, kAuto),
+                   taffy::UnwrapOr(known.h, kAuto)};
+        Size offered{avail.width.IsDefinite() ? avail.width.value : kAuto,
+                     avail.height.IsDefinite() ? avail.height.value : kAuto};
+        Size size = e->lifecycle->layoutMeasureSize(ctx, e, named, offered);
+        return {taffy::UnwrapOr(known.w, size.w),
+                taffy::UnwrapOr(known.h, size.h)};
+    }
+
     switch (e->kind) {
         case ElKind::Text: {
             float measW = TextMeasureWidth(e, known, avail);
@@ -4807,6 +4817,7 @@ static taffy::Optf LayoutFirstBaseline(void* nodeContext, taffy::SizeF size,
 // A childless Div is still a box with a size; only these kinds have content
 // of their own to measure.
 static bool ElIsMeasured(const El* e) {
+    if (e->lifecycle && e->lifecycle->layoutMeasureSize) return true;
     if (e->kind == ElKind::Image && e->imageReplacement) {
         return false;
     }
@@ -5367,6 +5378,13 @@ static uint64_t LayoutMeasureKey(PaintCtx* ctx, El* e) {
         h = Fnv1a64(h, &lifecycle.layoutBaselineOffset, sizeof(float));
         h = Fnv1a64(h, &lifecycle.layoutBaselineFraction, sizeof(float));
     }
+    if (e->lifecycle && e->lifecycle->layoutMeasureSize) {
+        const auto& measure = *e->lifecycle;
+        h = Fnv1a64(h, &measure.layoutMeasureSize,
+                    sizeof(measure.layoutMeasureSize));
+        return Fnv1a64(h, &measure.layoutMeasureKey,
+                       sizeof(measure.layoutMeasureKey));
+    }
     if (e->kind == ElKind::Progress) {
         // Progress answers with a constant, so nothing about it moves it.
         return h;
@@ -5410,11 +5428,13 @@ static void LayoutDropUnreachable(taffy::NodeId id, void* user) {
 // The root's own style is stretched to fill the space it was given — Rust's
 // `stretch_auto_size_to_fill` — and that has to happen before the comparison
 // below, or the root would differ from itself every frame.
-static void StretchRootStyle(taffy::Style* ts, float availW, float availH) {
+static void StretchRootStyle(taffy::Style* ts, const El* e, float availW,
+                             float availH) {
     if (ts->size.width.IsAuto() && availW > 0) {
         ts->size.width = taffy::Dimension::Length(availW);
     }
-    if (ts->size.height.IsAuto() && availH > 0) {
+    bool intrinsicHeight = e->lifecycle && e->lifecycle->layoutIntrinsicHeight;
+    if (!intrinsicHeight && ts->size.height.IsAuto() && availH > 0) {
         ts->size.height = taffy::Dimension::Length(availH);
     }
 }
@@ -5483,7 +5503,7 @@ static taffy::NodeId LayoutBuild(LayoutSyncCtx* sc, El* e, bool isRoot) {
     LayoutCache* lc = sc->lc;
     taffy::Style ts = ToTaffyStyle(e);
     if (isRoot) {
-        StretchRootStyle(&ts, sc->availW, sc->availH);
+        StretchRootStyle(&ts, e, sc->availW, sc->availH);
     }
     LayoutNode* rec = LayoutNodeTake(lc, e);
     sc->hasBaseline |= rec->hasBaseline;
@@ -5534,7 +5554,7 @@ static taffy::NodeId LayoutSync(LayoutSyncCtx* sc, El* e, taffy::NodeId prev,
 
     taffy::Style ts = ToTaffyStyle(e);
     if (isRoot) {
-        StretchRootStyle(&ts, sc->availW, sc->availH);
+        StretchRootStyle(&ts, e, sc->availW, sc->availH);
     }
     bool restyled = false;
     if (!(ts == lc->tree.GetStyle(prev))) {

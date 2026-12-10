@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c82204131471bb8ddb61f6a6d8c50f66875f7f72",
+  sha: "38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f",
   date: "2026-12-10",
-  subject: "input: Make Textarea undo history optional (#4480)",
+  subject: "input: Lay out a new auto-grow Textarea at its wrapped height in its first frame (#4601)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

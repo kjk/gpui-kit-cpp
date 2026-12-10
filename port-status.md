@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c82204131471bb8ddb61f6a6d8c50f66875f7f72` (2026-12-10,
-input: Make Textarea undo history optional (#4480)).
-Allow a Textarea to disable its undo history.
+Processed through `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f` (2026-12-10,
+input: Lay out a new auto-grow Textarea at its wrapped height in its first frame (#4601)).
+Measure a wrapping auto-grow Textarea at its actual first-frame width.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -8658,6 +8658,51 @@ static void AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit() {
     TestAppFree(app);
 }
 
+// element.rs: a new field in an existing window starts at its wrapped height.
+static void AutoGrowTextareaStartsAtItsWrappedHeight() {
+    struct Host {
+        InputState input;
+        Bounds below{};
+        bool attached = false;
+
+        static El* Render(Host* self, Ctx* cx) {
+            El* column = Div(cx->a)->W(240)->FlexCol();
+            if (self->attached) {
+                column->Child(component::Textarea::New(cx, StrL("new-textarea"),
+                                                       &self->input)
+                                  ->IntoEl());
+            }
+            return column->Child(Div(cx->a)->H(12)->BoundsOut(&self->below));
+        }
+    };
+
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<Host>(app);
+    Host* host = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 560, 360);
+    TestDraw(win);
+    InputState* input = &host->input;
+    input->kind = InputKind::Textarea;
+    TextareaSetAutoGrow(input, 1, 20);
+    InputDefaultValue(input, StrL("5277e49f-ad10-4d1c-9ce1-0123456789ab-"
+                                  "5277e49f-ad10-4d1c-9ce1-0123456789ab"));
+    host->attached = true;
+    AppInvalidate(win);
+    TestDraw(win);
+    float firstHeight = input->viewH;
+    float firstBelow = host->below.y;
+    int rows = InputWrapRowCount(InputDisplayMap(input));
+    utassert(rows > 1);
+    utassert(firstHeight >= rows * input->lastLineH - 0.01f);
+
+    AppInvalidate(win);
+    TestDraw(win);
+    utassertnear(input->viewH, firstHeight);
+    utassertnear(host->below.y, firstBelow);
+    TestAppFree(app);
+}
+
 // input/base/element.rs auto_grow_textarea_follows_rewrap_at_unchanged_width.
 static void AutoGrowTextareaFollowsRewrapAtUnchangedWidth() {
     struct Host {
@@ -12555,6 +12600,7 @@ static void RunWindowTestsC() {
     CustomContextMenuCanAppendSpellingActions();
     SetAutoGrowKeepsRowsFitted();
     AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit();
+    AutoGrowTextareaStartsAtItsWrappedHeight();
     AutoGrowTextareaFollowsRewrapAtUnchangedWidth();
     AutoGrowTextareaKeepsWrappedRowsInTheFrameAfterAnEdit();
     TextareaDevicePixelHeights();

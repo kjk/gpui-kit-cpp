@@ -2747,6 +2747,12 @@ struct ElLifecycle {
     float layoutBaselineOffset = 0;
     float layoutBaselineFraction = -1;
     bool layoutTextBaseline = false;
+    // Intrinsic content size of a custom leaf. Unspecified dimensions are
+    // kAuto. The caller supplies the key for all inputs to the measurement.
+    Size (*layoutMeasureSize)(PaintCtx*, const El*, Size known,
+                              Size available) = nullptr;
+    uint64_t layoutMeasureKey = 0;
+    bool layoutIntrinsicHeight = false;
     // on_pinch: rare, so here rather than in El
     Listener onPinch;
     // El::OnGesture, the same way

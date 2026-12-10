@@ -253,6 +253,7 @@ struct InputEditorStyle {
     // tab size.
     int indentWidth = 4;
     EditorLineNumberRenderer lineNumbers = {};
+    bool measureAutoGrow = false;
 };
 
 // Fill only colours the caller left unset. Keeping the projected style as

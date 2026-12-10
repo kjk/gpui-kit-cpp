@@ -1682,6 +1682,9 @@ El* Textarea::IntoEl() {
             !disabled && !readonly && !state->disabled && !state->readonly;
         ApplyFieldHooks(state, *this, editable, false);
         state->softWrap = softWrap;
+        editor.measureAutoGrow = height <= 0 && height != kFill && softWrap &&
+                                 state->mode.kind == LayoutModeKind::AutoGrow &&
+                                 len(InputValue(state)) > 0;
         if (rows > 0 && state->mode.kind != LayoutModeKind::AutoGrow) {
             LayoutModeSetRows(&state->mode, rows);
         }
@@ -1709,7 +1712,9 @@ El* Textarea::IntoEl() {
     // height means it, and kFill is the relative one — the inspector's pane
     // is what asks for it. Everything else is `rows` line boxes.
     float h = height;
-    if (height <= 0 && height != kFill) {
+    if (editor.measureAutoGrow) {
+        h = kAuto;
+    } else if (height <= 0 && height != kFill) {
         float dpi = cx->win ? cx->win->paint.dpi : 0.f;
         float textHeight =
             InputCeilToDevicePixel((float)shownRows * Rems(cx, 1.25f), dpi);
@@ -1746,6 +1751,10 @@ El* Textarea::IntoEl() {
                   ->ScrollFromPath();
     if (state && state->scrollbarRenderer) {
         box->prePaint = &EditorScrollbarPrePaint;
+    }
+    if (editor.measureAutoGrow) {
+        if (!box->lifecycle) box->lifecycle = ArenaNew<ElLifecycle>(a);
+        box->lifecycle->layoutIntrinsicHeight = true;
     }
     El* text = gpui::Textarea::New(cx, state, editor);
     // The rows clamp the document offset and establish the layout origin.

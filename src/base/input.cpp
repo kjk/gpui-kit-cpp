@@ -4960,6 +4960,37 @@ static void PaintEditorLineBackgrounds(PaintCtx* ctx, EditorUnderlay* u,
 
 static float InputViewportHeight(Ctx* cx, const InputState* state);
 
+struct AutoGrowTextareaMeasure {
+    EditorUnderlay* column = nullptr;
+    float font = 0;
+    float wrapFont = 0;
+    float lineHeight = 0;
+    uint16_t fontWord = 0;
+};
+
+static Size MeasureAutoGrowTextarea(PaintCtx* paint, const El* leaf, Size known,
+                                    Size available) {
+    const auto* measure = (const AutoGrowTextareaMeasure*)leaf->customUser;
+    EditorUnderlay* column = measure->column;
+    InputState* state = column->state;
+    float width = known.w >= 0 ? known.w : available.w;
+    LayoutMode mode = state->mode;
+    if (width >= 0) {
+        float wrapWidth =
+            std::max(1.f, width - column->textReservation - kEditorRightMargin);
+        MeasureTokenWidths(&column->cx, state, column->projected, measure->font,
+                           measure->lineHeight, wrapWidth);
+        InputUpdateWrapMap(state, paint, wrapWidth, measure->wrapFont,
+                           measure->fontWord);
+        int rows =
+            state->wrap.valid ? state->wrap.totalRows : InputLinesLen(state);
+        LayoutModeSetRows(&mode, rows);
+    }
+    float height = LayoutModeRows(mode) * measure->lineHeight;
+    return {std::max(0.f, width),
+            InputCeilToDevicePixel(height, paint ? paint->dpi : 0.f)};
+}
+
 // element.rs prepaint: wrap and resolve the requested scroll using the
 // bounds this frame laid out. A height change also asks for another frame
 // so the containing auto-grow field can follow.
@@ -4968,6 +4999,13 @@ static void LayoutEditorColumn(PaintCtx* ctx, El* e, void* user) {
     InputState* s = u ? u->state : nullptr;
     if (!s || e->w <= 0 || LayoutInScratchPass()) {
         return;
+    }
+    bool measured = e->first && e->first->lifecycle &&
+                    e->first->lifecycle
+                            ->layoutMeasureSize == &MeasureAutoGrowTextarea;
+    if (measured) {
+        InputRevealCaretOnResize(s, e->w, e->h, s->lastLineH);
+        s->viewH = e->h;
     }
     Selection finalBand =
         u->cellAdvance > 0
@@ -5010,7 +5048,7 @@ static void LayoutEditorColumn(PaintCtx* ctx, El* e, void* user) {
     IdsCollectChildren(e);
     e->y += oldScroll - InputLayoutScrollY(s);
     LayoutEl(ctx, e, e->x, e->y, e->w, 0, e->laidFont, e->style.color);
-    if (e->h != was && ctx->window) {
+    if (!measured && e->h != was && ctx->window) {
         AppInvalidate(ctx->window);
     }
 }
@@ -5729,6 +5767,35 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         underlay->lineNumbers = lineNumbers;
         col->customUser = underlay;
         col->prePaint = &LayoutEditorColumn;
+        if (style.measureAutoGrow) {
+            underlay->textReservation = textReservation;
+            auto* measure = ArenaNew<AutoGrowTextareaMeasure>(a);
+            measure->column = underlay;
+            measure->font = font;
+            measure->wrapFont = InputAutoGrowFontSize(cx, font);
+            measure->lineHeight = lineH;
+            measure->fontWord = bodyWord;
+            El* leaf = Div(a)->W(kFill);
+            leaf->customUser = measure;
+            leaf->lifecycle = ArenaNew<ElLifecycle>(a);
+            leaf->lifecycle->layoutMeasureSize = &MeasureAutoGrowTextarea;
+            const uint64_t versions[] = {(uintptr_t)state, state->docVersion,
+                                         InputDecorationsRevision(state)};
+            const float size[] = {measure->font, measure->wrapFont, lineH,
+                                  textReservation,
+                                  cx->win ? cx->win->paint.dpi : 0.f};
+            const int options[] = {bodyWord,
+                                   state->mode.minRows,
+                                   state->mode.maxRows,
+                                   state->mode.tabSize,
+                                   state->wrappingIndent,
+                                   state->masked};
+            uint64_t key = Fnv1a64(kFnv1aBasis64, versions, sizeof(versions));
+            key = Fnv1a64(key, size, sizeof(size));
+            leaf->lifecycle
+                ->layoutMeasureKey = Fnv1a64(key, options, sizeof(options));
+            return col->Child(leaf);
+        }
         double height = state->contentH > 0
                             ? state->contentH
                             : (double)InputLinesLen(state) * lineH;
