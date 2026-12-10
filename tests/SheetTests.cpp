@@ -326,6 +326,8 @@ static void AnOverlayLessSheetLeavesTheApplicationInteractive() {
 struct SheetTitleBarView {
     bool open = true;
     int clicks = 0;
+    FocusHandle outside;
+    Bounds closeBounds;
 
     static void Press(SheetTitleBarView* self, Ctx*, const ClickEvent*) {
         self->clicks++;
@@ -342,13 +344,16 @@ struct SheetTitleBarView {
                        ->Child(Div(cx->a)
                                    ->SizeFull()
                                    ->PathClick(StrL("sheet-underlay"))
+                                   ->TrackFocus(self->outside)
                                    ->OnClick(Listen(cx, &Press)));
-        return root->Child(component::Sheet::New(cx)
-                               ->Open(self->open)
-                               ->Title(StrL("Inspector"))
-                               ->Body(TextEl(cx->a, StrL("Details")))
-                               ->OnClose(Listen(cx, &Close))
-                               ->IntoEl(WinSize{800, 600}));
+        El* sheet = component::Sheet::New(cx)
+                        ->Open(self->open)
+                        ->Title(StrL("Inspector"))
+                        ->Body(TextEl(cx->a, StrL("Details")))
+                        ->OnClose(Listen(cx, &Close))
+                        ->IntoEl(WinSize{800, 600});
+        if (El* close = CloseNamed(sheet)) close->BoundsOut(&self->closeBounds);
+        return root->Child(sheet);
     }
 };
 
@@ -367,6 +372,27 @@ static void APressOnTheTitleBarDoesNotDismissTheSheet() {
     TestAppFree(app);
 }
 
+// component/sheet.rs close_button_reaches_the_sheet_when_focus_is_outside_it.
+static void CloseButtonReachesTheSheetWhenFocusIsOutsideIt() {
+    bool reduced = MotionReduced();
+    App* app = TestAppNew();
+    MotionSetReduced(true, app);
+    auto entity = EntityNew<SheetTitleBarView>(app);
+    auto* view = entity.Get(app);
+    view->outside = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    FocusHandleFocus(win, view->outside);
+    TestDraw(win);
+    utassert(FocusHandleIsFocused(win, view->outside));
+    Bounds close = view->closeBounds;
+    utassert(close.w > 0 && close.h > 0);
+    TestSimulateClick(win,
+                      {close.x + close.w * 0.5f, close.y + close.h * 0.5f});
+    utassert(!view->open);
+    TestAppFree(app);
+    MotionSetReduced(reduced);
+}
+
 void TestSheet() {
     TheSheetCloseButtonIsNamed();
     TestSuite("sheet");
@@ -378,4 +404,5 @@ void TestSheet() {
     SheetOverlayOptionsChangeTheActualCapture();
     ThemedSheetReadsItsMarginFromSheetSettings();
     APressOnTheTitleBarDoesNotDismissTheSheet();
+    CloseButtonReachesTheSheetWhenFocusIsOutsideIt();
 }

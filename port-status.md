@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c9a01b729eb7ce2bc3bc401abeaa96a21f94699e` (2026-12-10,
-label: Keep highlights on character boundaries when lowercasing changes length (#4540)).
-Map Unicode lowercase expansions back to complete label characters.
+Processed through `160537d42cd2b95feee2e82d37f9d7d490563ee3` (2026-12-10,
+sheet: Dispatch the close button on the sheet, not on focused content (#4541)).
+Close a sheet using its own button callback even when its content owns focus.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
