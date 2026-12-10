@@ -1558,6 +1558,8 @@ static void WorkingInTheSettingsEndsTheHold() {
 static void ARevealIsAnnounced() {
     SettingsRevealFixture f;
     f.Open();
+    // TestWindowOpen keeps the headless accessibility projection connected.
+    utassert(WindowAccessibilityActive(f.win));
     utassert(!f.Announcement());
     f.Reveal(StrL("line-height"));
     const AccessibilityNode* first = f.Announcement();

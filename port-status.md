@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `48a7fd7c0f0466d50fea5763b9895282d02fa819` (2026-12-10,
-table: Rebuild the group header layout after a column move (#4557)).
-Refresh table group widths when columns are moved.
+Processed through `184ed01a1a8bd5f9e05794b6e4f0b1e474b295e5` (2026-12-10,
+setting: Connect assistive technology in the reveal announcement test (#4558)).
+Check that the settings reveal test uses the connected accessibility projection.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
