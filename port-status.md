@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7d07f6afcae765432af6713eaea28b90ead388fc` (2026-12-10,
-tooltip: Dismiss a managed tooltip when its trigger moves (#4532)).
-Dismiss a managed tooltip when its trigger moves.
+Processed through `4b5ffe511f44a5696ff9268cfb281b9e82fbee58` (2026-12-10,
+toggle: Let keyboard activation reach the ToggleGroup callback (#4530)).
+Forward keyboard activation through the ToggleGroup callback.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

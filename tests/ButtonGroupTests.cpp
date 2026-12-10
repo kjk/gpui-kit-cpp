@@ -1146,9 +1146,16 @@ static void TestToggleGroupBuilder() {
 // is the second item; x=30 is the first.
 struct ToggleSelectionHarness {
     bool single = false;
+    bool hasGroupCallback = true;
     int calls = 0;
+    int itemCalls = 0;
     int count = 0;
     bool checked[8] = {};
+
+    static void OnItemClick(ToggleSelectionHarness* self, Ctx*,
+                            const ClickEvent*) {
+        self->itemCalls++;
+    }
 
     static void OnChange(ToggleSelectionHarness* self, Ctx*,
                          const component::ToggleGroupEvent* event) {
@@ -1164,17 +1171,21 @@ struct ToggleSelectionHarness {
             component::ToggleGroup::New(cx, StrL("selection"))->Segmented();
         if (self->single) group->Single();
         group
-            ->Child(component::Toggle::New(cx, StrL("one"))
-                        ->Label(StrL("One"))
-                        ->W(60)
-                        ->Checked(true))
+            ->Child(
+                component::Toggle::New(cx, StrL("one"))
+                    ->Label(StrL("One"))
+                    ->W(60)
+                    ->OnClick(Listen(cx, &ToggleSelectionHarness::OnItemClick))
+                    ->Checked(true))
             ->Child(component::Toggle::New(cx, StrL("two"))
                         ->Label(StrL("Two"))
                         ->W(60))
             ->Child(component::Toggle::New(cx, StrL("three"))
                         ->Label(StrL("Three"))
-                        ->W(60))
-            ->OnClick(Listen(cx, &ToggleSelectionHarness::OnChange));
+                        ->W(60));
+        if (self->hasGroupCallback) {
+            group->OnClick(Listen(cx, &ToggleSelectionHarness::OnChange));
+        }
         return group->IntoEl();
     }
 };
@@ -1222,6 +1233,34 @@ static void MultiToggleGroupKeepsTheOtherCheckedItems() {
     ToggleSelectionHarness* state = OpenToggleSelection(app, false, &win);
     TestSimulateClick(win, Point{90.f, 16.f});
     ExpectToggleChecks(state, true, true, false);
+    TestAppFree(app);
+}
+
+// toggle.rs toggle_group_keyboard_click_reaches_the_group_callback and
+// a_keyboard_click_on_a_single_group_clears_the_checked_item.
+static void ToggleGroupKeyboardActivationCallsTheGroup() {
+    for (bool single : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        Window* win = nullptr;
+        auto* state = OpenToggleSelection(app, single, &win);
+        TestSimulateKeystrokes(win, "tab enter");
+        ExpectToggleChecks(state, false, false, false);
+        utassert(state->itemCalls == 0);
+        TestAppFree(app);
+    }
+}
+
+static void ToggleGroupConsumesItemActivationWithoutACallback() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<ToggleSelectionHarness>(app);
+    auto* state = entity.Get(app);
+    state->hasGroupCallback = false;
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    TestSimulateKeystrokes(win, "tab enter");
+    TestSimulateClick(win, {30, 16});
+    utassert(state->calls == 0 && state->itemCalls == 0);
     TestAppFree(app);
 }
 
@@ -1391,6 +1430,8 @@ void TestButtonGroup() {
     SingleToggleGroupMovesTheCheckToTheClickedItem();
     SingleToggleGroupClearsTheCheckedItemWhenItIsClicked();
     MultiToggleGroupKeepsTheOtherCheckedItems();
+    ToggleGroupKeyboardActivationCallsTheGroup();
+    ToggleGroupConsumesItemActivationWithoutACallback();
     AnItemUncheckedFromElsewhereDropsItsHoverColor();
     ButtonGroupsAssignSourceCornersWithoutAWrapperClip();
     ASplitButtonBordersOnlyTheVariantsRustBorders();

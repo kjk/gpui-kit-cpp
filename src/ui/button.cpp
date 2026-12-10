@@ -1188,18 +1188,19 @@ struct ToggleGroupState {
 
     static void OnChildClick(ToggleGroupState* self, Ctx* cx, const ClickEvent*,
                              int64_t ix) {
-        if (ix < 0 || ix >= len(self->checked)) return;
-        // A single group clears every other item. Clicking its checked item
-        // still flips that one off, using the value from before the clear.
-        bool was = self->checked[(int)ix];
-        if (self->single) {
-            for (int i = 0; i < len(self->checked); i++) {
-                self->checked[i] = false;
-            }
+        int count = len(self->checked);
+        if (ix < 0 || ix >= count) return;
+        // The current render supplies one shared snapshot for the group.
+        // Every activation derives its result from that snapshot.
+        Vec<bool> next;
+        VecResize(next, count);
+        for (int i = 0; i < count; i++) {
+            next[i] = !self->single && self->checked[i];
         }
-        self->checked[(int)ix] = !was;
-        ToggleGroupEvent event{self->checked.els, len(self->checked)};
+        next[(int)ix] = !self->checked[(int)ix];
+        ToggleGroupEvent event{next.els, count};
         ListenerCall(cx->app, cx->win, self->onClick, &event);
+        VecReset(next);
     }
 };
 
@@ -1240,9 +1241,9 @@ El* ToggleGroup::IntoEl() {
                     ->BorderEdges(true, true, true, false);
             }
         }
-        if (stored) {
-            item->OnClick(ListenTo(state, &ToggleGroupState::OnChildClick, i));
-        }
+        item->OnClick(stored
+                          ? ListenTo(state, &ToggleGroupState::OnChildClick, i)
+                          : Listener{});
         row->Child(item->IntoEl());
     }
     if (segmented && n > 1) {
