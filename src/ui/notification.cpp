@@ -1022,23 +1022,24 @@ El* NotificationList::IntoEl() {
                         break;
                 }
             }
-            bool hasIcon = iconName != IconName::None;
-            if (hasIcon) {
-                // top(px(18.)).left_4(); the icon is the 1rem text size.
+            // The icon's box and the first line of text share a height.
+            constexpr float firstLineRems = 1.25f;
+            constexpr float textLineHeight = firstLineRems / 0.875f;
+            if (iconName != IconName::None) {
                 card->Child(Div(a)
-                                ->Absolute()
-                                ->Top(18)
-                                ->InsetS(Rems(cx, 1.f), cx->app)
+                                ->FlexRow()
+                                ->Shrink0()
+                                ->SelfStart()
+                                ->H(Rems(cx, firstLineRems))
+                                ->ItemsCenter()
                                 ->Child(IconEl(a, iconName, Rems(cx, 1.f))
                                             ->Fg(iconFg)));
             }
             El* body = Div(a)->FlexCol()->Flex1()->ClipX()->ClipY();
-            if (hasIcon) {
-                body->PadS(Rems(cx, 1.5f), cx->app); // pl_6
-            }
             if (len(item.title) > 0) {
                 body->Child(TextEl(a, item.title)
                                 ->Font(14)
+                                ->LineHeight(textLineHeight)
                                 ->Semibold()
                                 ->Fg(th.foreground)
                                 ->Wrap()
@@ -1047,6 +1048,7 @@ El* NotificationList::IntoEl() {
             if (len(item.message) > 0) {
                 body->Child(TextEl(a, item.message)
                                 ->Font(14)
+                                ->LineHeight(textLineHeight)
                                 ->Fg(th.foreground)
                                 ->Wrap()
                                 ->W(kFill));

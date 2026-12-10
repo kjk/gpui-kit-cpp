@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `03d2078416be305975a888488f9f53bcce60e53c` (2026-12-09,
-input: Shape long monospace lines one visible window at a time (#4348)).
-Shape only the visible horizontal band of eligible long monospace editor rows, preserving full source geometry and conservatively using native full-row shaping for complex runs.
+Processed through `044f40594e8fc48e4abb4dd0af44078bc00f6a62` (2026-12-09,
+notification: Centre the icon on the first line at any font size (#4406)).
+This source update carries the matching native widget behavior.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

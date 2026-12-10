@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "03d2078416be305975a888488f9f53bcce60e53c",
+  sha: "044f40594e8fc48e4abb4dd0af44078bc00f6a62",
   date: "2026-12-09",
-  subject: "input: Shape long monospace lines one visible window at a time (#4348)",
+  subject: "notification: Centre the icon on the first line at any font size (#4406)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
