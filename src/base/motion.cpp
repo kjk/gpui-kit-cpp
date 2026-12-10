@@ -661,8 +661,8 @@ PresenceSample PresenceAdvance(PresenceState* st, bool present,
         bool reversing = target == st->from;
         float factor = 1.f;
         if (reversing) {
-            factor = ClampF01(eased * st->reversingFactor +
-                              (1.f - st->reversingFactor));
+            factor = ClampF01(fabsf(eased * st->reversingFactor +
+                                    (1.f - st->reversingFactor)));
         }
         float duration = transition.durationMs * factor;
         st->from = sampled;

@@ -1310,6 +1310,23 @@ static void PresenceEntersExitsAndUnmountsOnlyAfterItsExit() {
                  .phase == PresencePhase::Present);
 }
 
+// presence_reversal_keeps_an_anticipating_easing_continuous.
+static void PresenceReversalKeepsAnAnticipatingEasingContinuous() {
+    PresenceState state;
+    auto policy = motion::Transition::New(100)
+                      .Ease([](float t) { return t < 0.5f ? -t : t; });
+    PresenceAdvance(&state, true, policy, 0, false);
+    auto entering = PresenceAdvance(&state, true, policy, 0.025, false);
+    utassertnear(entering.progress, -0.25f);
+    auto exiting = PresenceAdvance(&state, false, policy, 0.025, false);
+    utassert(exiting.phase == PresencePhase::Exiting);
+    utassertnear(exiting.progress, -0.25f);
+    utassert(PresenceAdvance(&state, false, policy, 0.037, false)
+                 .phase == PresencePhase::Exiting);
+    utassert(PresenceAdvance(&state, false, policy, 0.050, false)
+                 .phase == PresencePhase::Absent);
+}
+
 // presence_first_sampled_absent_is_absent_without_a_pending_frame. Sampled
 // through a window, so a request for another frame would show.
 static void PresenceFirstSampledAbsentIsAbsentWithoutAPendingFrame() {
@@ -1751,6 +1768,7 @@ void TestMotion() {
     SequenceStepsAdvanceAtTheirBoundaries();
     SequenceHandlesInstantStepsAndReducedMotion();
     PresenceEntersExitsAndUnmountsOnlyAfterItsExit();
+    PresenceReversalKeepsAnAnticipatingEasingContinuous();
     PresenceFirstSampledAbsentIsAbsentWithoutAPendingFrame();
     KeyedKeyframesFollowTheirTimingAndThenStop();
     AMeasuredRevealClipsToItsProgress();

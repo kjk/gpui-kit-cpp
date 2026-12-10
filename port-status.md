@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5820f9d533f0ecd25cd0c5e00347473be9669a70` (2026-12-10,
-input: Read the next line's indent when Enter continues a line (#4582)).
-Preserve the next logical row indent when Enter continues a line.
+Processed through `87f304de427df2480d5aecfef7ae6a28b36f2fe5` (2026-12-10,
+motion: Keep a Presence reversal continuous when the easing anticipates (#4583)).
+Keep a Presence reversal continuous through anticipation.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

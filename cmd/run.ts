@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5820f9d533f0ecd25cd0c5e00347473be9669a70",
+  sha: "87f304de427df2480d5aecfef7ae6a28b36f2fe5",
   date: "2026-12-10",
-  subject: "input: Read the next line's indent when Enter continues a line (#4582)",
+  subject: "motion: Keep a Presence reversal continuous when the easing anticipates (#4583)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
