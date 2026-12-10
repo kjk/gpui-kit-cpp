@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ef75ffab97d9e90919f33e6f5470f586d8d6948b` (2026-12-09,
-select: Name popup rows after their item titles for assistive technology (#4492)).
-Carry the matching native widget behavior.
+Processed through `7c598f01aab62aa541caa421616dec3973afea63` (2026-12-09,
+editor: Follow a Cmd/Ctrl-click definition while a hover popover is showing (#4494)).
+Dismiss the hover popover while preserving an armed secondary-click definition.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

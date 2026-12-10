@@ -101,8 +101,13 @@ struct InputMenuViewState {
     }
 
     static void PopoverOutside(InputMenuViewState* self, Ctx* cx,
-                               const MouseDownEvent*) {
+                               const MouseDownEvent* event) {
         if (!self || !self->input) return;
+        // The overlay sees the press before the editor. Keep the armed
+        // definition available for the same secondary click.
+        if (!event || !event->modifiers.Secondary() || event->modifiers.alt) {
+            InputClearHoverDefinition(self->input);
+        }
         InputDismissHover(self->input);
         self->input->hoverDiagnostic = -1;
         self->input->popoverBounds = {};

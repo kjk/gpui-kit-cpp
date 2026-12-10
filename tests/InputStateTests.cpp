@@ -1486,6 +1486,44 @@ static void SecondaryClickFollowsDefinitionAfterThePointerRests() {
     TestAppFree(app);
 }
 
+// kit/tests/integration/input/completions.rs:
+// secondary_click_follows_definition_while_a_hover_popover_is_showing.
+static void SecondaryClickFollowsDefinitionWithHoverPopover() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<StationaryDefinitionView>(app);
+    auto* view = entity.Get(app);
+    InputState* editor = &view->editor;
+    editor->kind = InputKind::Editor;
+    InputSetValue(editor, StrL("source target"));
+    editor->definitionProvider = &StationaryDefinitionView::Definitions;
+    editor->definitionData = view;
+    Window* win = TestWindowOpen(app, entity, 400, 240, 1);
+    TestFocus(win, editor->focus);
+
+    Bounds symbol = {};
+    utassert(InputRangeToBounds(editor, win, {2, 3}, &symbol));
+    Point at = {symbol.CenterX(), symbol.CenterY()};
+    TestSimulateMouseMove(win, at);
+    InputPresentHover(editor, {0, 6}, StrL("Documentation for source."));
+    AppInvalidate(win);
+    TestDraw(win);
+    utassert(editor->popoverBounds.w > 0);
+
+    Modifiers secondary;
+    if (PlatSecondaryIsCommand()) {
+        secondary.platform = true;
+    } else {
+        secondary.control = true;
+    }
+    TestSimulateModifiersChange(win, secondary);
+    utassert(view->requests == 1 && len(editor->hoverDef.locations) == 1);
+    TestSimulateClick(win, at, secondary);
+    utassert(len(editor->hoverText) == 0);
+    utassert(RangeIs(*editor, 7, 13));
+    TestAppFree(app);
+}
+
 // definitions.rs on_action_go_to_definition (#3256): the keyboard action
 // asks the provider about the caret, with no hover before it.
 static void TheActionAsksAboutTheCaretWithoutAHover() {
@@ -18358,6 +18396,7 @@ void TestInputState() {
     AHoveredSymbolIsAskedAboutOnce();
     ASecondaryClickFollowsTheDefinition();
     SecondaryClickFollowsDefinitionAfterThePointerRests();
+    SecondaryClickFollowsDefinitionWithHoverPopover();
     TheActionAsksAboutTheCaretWithoutAHover();
     VerticalSelectionReachesDocumentEdges();
     EditsAndEscapeDropStaleProviderResponses();
