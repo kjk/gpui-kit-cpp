@@ -93,10 +93,72 @@ static void leaving_the_token_without_editing_releases_the_keyboard() {
     TestAppFree(app);
 }
 
+struct EditorMenuActions {
+    InputState editor;
+    int parentDowns = 0;
+
+    static void OnDown(EditorMenuActions* self, Ctx*, const ActionEvent*) {
+        self->parentDowns++;
+    }
+
+    static El* Render(EditorMenuActions* self, Ctx* cx) {
+        return Div(cx->a)
+            ->SizeFull()
+            ->OnAction(input::MoveDown(),
+                       Listen(cx, &EditorMenuActions::OnDown))
+            ->Child(component::Editor::New(cx, StrL("editor"), &self->editor)
+                        ->IntoEl());
+    }
+};
+
+static void OneDownIsConsumedByTheEditorMenu(bool completion) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<EditorMenuActions>(app);
+    EditorMenuActions* view = entity.Get(app);
+    view->editor.kind = InputKind::Editor;
+    view->editor.mode.kind = LayoutModeKind::CodeEditor;
+    Window* win = TestWindowOpen(app, entity, 800, 400);
+    InputFocus(&view->editor, app, win);
+    if (completion) {
+        CompletionItem items[3];
+        items[0].label = StrL("alpha");
+        items[1].label = StrL("beta");
+        items[2].label = StrL("gamma");
+        InputPresentCompletionItems(&view->editor, 0, StrL(""), items,
+                                    dimofi(items));
+    } else {
+        CodeActionItem item;
+        item.title = StrL("Fix");
+        InputPresentCodeActions(&view->editor, &item, 1);
+    }
+    TestDraw(win);
+
+    TestSimulateKeystrokes(win, "down");
+    utassert(view->parentDowns == 0);
+    if (completion) {
+        TestSimulateKeystrokes(win, "enter");
+        utassert(StrEq(Str(InputCStr(&view->editor)), StrL("beta")));
+    }
+    TestAppFree(app);
+}
+
+// completion_menu.rs: one_down_selects_the_next_completion.
+static void OneDownSelectsTheNextCompletion() {
+    OneDownIsConsumedByTheEditorMenu(true);
+}
+
+// completion_menu.rs: one_down_does_not_propagate_from_the_code_action_menu.
+static void OneDownDoesNotPropagateFromTheCodeActionMenu() {
+    OneDownIsConsumedByTheEditorMenu(false);
+}
+
 void TestInputCompletion() {
     TestSuite("input_completion");
     trigger_opens_at_line_start_and_after_whitespace();
     ranking_puts_prefix_matches_first();
     keyboard_selects_and_accepts_a_candidate();
     leaving_the_token_without_editing_releases_the_keyboard();
+    OneDownSelectsTheNextCompletion();
+    OneDownDoesNotPropagateFromTheCodeActionMenu();
 }
