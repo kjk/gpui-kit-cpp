@@ -328,6 +328,22 @@ static void DeleteToWordAndLineBoundaries() {
     InputSetSelectedRange(&s, nullptr, nullptr, 5, 5);
     Act(&s, InputAction::DeleteToEndOfLine);
     utassert(ValueIs(s, "hello"));
+
+    s.kind = InputKind::Textarea;
+    InputSetValue(&s, StrL("one\r\ntwo"));
+    InputSetSelectedRange(&s, nullptr, nullptr, 3, 3);
+    Act(&s, InputAction::DeleteToEndOfLine);
+    utassert(ValueIs(s, "onetwo"));
+
+    InputSetValue(&s, StrL("one\r\ntwo"));
+    InputSetSelectedRange(&s, nullptr, nullptr, 5, 5);
+    Act(&s, InputAction::DeleteToBeginningOfLine);
+    utassert(ValueIs(s, "onetwo"));
+
+    InputSetValue(&s, StrL("one\r\ntwo"));
+    InputSetSelectedRange(&s, nullptr, nullptr, 1, 1);
+    Act(&s, InputAction::DeleteToEndOfLine);
+    utassert(ValueIs(s, "o\r\ntwo"));
 }
 
 static void TypeChars(InputState* s, const char* text) {

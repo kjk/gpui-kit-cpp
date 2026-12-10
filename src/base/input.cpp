@@ -14086,7 +14086,7 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             }
             int offset = InputStartOfLine(s, win);
             if (offset == InputCursor(s) && offset > 0) {
-                offset--;
+                offset = InputCursorBoundary(s, offset - 1, Bias::Left);
             }
             DeleteRange(s, app, win, offset, InputCursor(s));
             return true;
@@ -14097,11 +14097,18 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
                 PauseBlink(s, app, win);
                 return true;
             }
-            int offset = InputEndOfLine(s, win);
-            if (offset == InputCursor(s)) {
-                offset = offset + 1 > len(t) ? len(t) : offset + 1;
+            int cursor = InputCursor(s);
+            int end = InputEndOfLine(s, win);
+            if (end > cursor && end < len(t) && t.s[end] == '\n' &&
+                t.s[end - 1] == '\r') {
+                end--;
             }
-            DeleteRange(s, app, win, InputCursor(s), offset);
+            if (end == cursor && end < len(t)) {
+                bool crlf = end + 1 < len(t) && t.s[end] == '\r' &&
+                            t.s[end + 1] == '\n';
+                end += crlf ? 2 : 1;
+            }
+            DeleteRange(s, app, win, cursor, end);
             return true;
         }
         case InputAction::DeleteToPreviousWordStart: {
