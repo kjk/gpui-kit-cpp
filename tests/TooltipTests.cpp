@@ -11,6 +11,11 @@ struct TipButtons {
     bool shown[2] = {true, false};
     int delay = 0;
     uint32_t action = 0;
+    int rootNotifies = 0;
+
+    static void OnRootNotify(TipButtons* self, Ctx*, const EntityId*) {
+        self->rootNotifies++;
+    }
 
     static El* Render(TipButtons* self, Ctx* cx) {
         El* row = Div(cx->a)->W(400)->H(200)->FlexRow()->Gap(20);
@@ -159,6 +164,35 @@ static void RemovingOldButtonPreservesNewTooltip() {
     TestAppFree(app);
 }
 
+// tooltip.rs: a_press_and_its_end_do_not_notify_the_window_state. The
+// component window state lives on the Root plugin here.
+static void APressAndItsEndDoNotNotifyTheWindowState() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto buttons = EntityNew<TipButtons>(app);
+    auto root = gpui::Root::New(app, nullptr, buttons.id);
+    Window* win = TestWindowOpen(app, root, 400, 400);
+    const Point at = {50, 25};
+    const Point drift = {51, 25};
+    TestSimulateMouseMove(win, at);
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(TipVisible(win));
+
+    ObserveTo(app, root, buttons, &TipButtons::OnRootNotify);
+    TestSimulateMouseDown(win, at);
+    TestSimulateMouseMove(win, drift, true, MouseButton::Left);
+    TestSimulateMouseUp(win, drift);
+    TestSimulateMouseMove(win, {300, 300});
+    utassert(buttons.Get(app)->rootNotifies == 0);
+
+    TestSimulateMouseMove(win, at);
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(TipVisible(win));
+    TestAppFree(app);
+}
+
 struct WrappingTooltip {
     Str text;
     Bounds surface;
@@ -263,6 +297,7 @@ void TestTooltip() {
     PendingButtonShowsAfterTheDelay();
     ActionTooltipKeepsTheShortcutThroughTheDelay();
     RemovingOldButtonPreservesNewTooltip();
+    APressAndItsEndDoNotNotifyTheWindowState();
     LongTextWrapsWithinTheTooltipWidth();
     AManagedTooltipHidesTheNativeTooltipAroundIt();
 }

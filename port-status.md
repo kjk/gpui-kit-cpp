@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3` (2026-12-09,
-sidebar: Make `COLLAPSED_WIDTH` public (#4469)).
-The port already exports the public collapsed sidebar width as kSidebarCollapsedWidth.
+Processed through `70f21a121124d0889909b9c77b02c9256de233d7` (2026-12-09,
+tooltip: Press a trigger without notifying the window state (#4475)).
+A tooltip trigger records a press and release without notifying observers of the window state.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
