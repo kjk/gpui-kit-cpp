@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `819d8332e8dad9d6f9c383400e96fc1eef8252e2` (2026-12-10,
-list: Select the first row when the first section is empty (#4502)).
-Skip empty list sections when selecting the first item.
+Processed through `4605f5f9549351c1cf0bec49a9c4d52e979ee7dc` (2026-12-10,
+table: Keep non-selectable columns out of cell selection (#4503)).
+Skip non-selectable columns when selecting a table cell.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

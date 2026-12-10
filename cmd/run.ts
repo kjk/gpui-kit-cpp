@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "819d8332e8dad9d6f9c383400e96fc1eef8252e2",
+  sha: "4605f5f9549351c1cf0bec49a9c4d52e979ee7dc",
   date: "2026-12-10",
-  subject: "list: Select the first row when the first section is empty (#4502)",
+  subject: "table: Keep non-selectable columns out of cell selection (#4503)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

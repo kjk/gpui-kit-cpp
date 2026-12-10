@@ -1228,6 +1228,7 @@ El* DataTable::BuildEl() {
             TableSetColEdge(s, c, columns[c].resizable, columns[c].hasPaddings,
                             columns[c].paddings.left,
                             columns[c].paddings.right);
+            s->colFit[c].selectable = columns[c].selectable;
             if (s->sortCol < 0 && columns[c].hasSort &&
                 columns[c].sort != ColumnSort::Default) {
                 s->sortCol = c;

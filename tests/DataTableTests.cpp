@@ -818,6 +818,42 @@ static void TableSelectionGettersFollowTheActiveMode() {
 }
 
 // table_retains_navigation_positions_when_selection_mode_changes
+// table/state.rs:
+// clicking_a_cell_in_a_non_selectable_column_keeps_the_selection.
+static void ClickingACellInANonSelectableColumnKeepsTheSelection() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    auto entity = EntityNewState<TableState>(&app);
+    Ctx cx = {&app, win, arena, entity.id};
+    TableState* state = entity.Get(&app);
+    state->cellSelectable = true;
+    const component::TableColumn columns[] = {
+        component::TableColumn::New(StrL("col-0"), StrL("Col 0")).Width(120),
+        component::TableColumn::New(StrL("col-1"), StrL("Col 1"))
+            .Width(120)
+            .Selectable(false),
+    };
+    component::DataTable::New(&cx, StrL("table"), entity)
+        ->Columns(columns, dimofi(columns))
+        ->Rows(3, nullptr, [](Ctx* cx, void*, int, int) { return Div(cx->a); })
+        ->IntoEl();
+    ClickEvent click = {};
+    click.clickCount = 1;
+    TableState::OnCellClick(state, &cx, &click, TableCellPack(0, 1));
+    utassert(TableSelectionOf(state).kind == TableSelectionKind::None);
+    TableState::OnCellClick(state, &cx, &click, TableCellPack(0, 0));
+    const TableSelection selected = {TableSelectionKind::Cell, 0, 0};
+    utassert(TableSelectionOf(state) == selected);
+
+    WindowKeyedFree(win);
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+    ArenaDelete(arena);
+    delete win;
+}
+
 static void TableRetainsNavigationPositionsWhenSelectionModeChanges() {
     TableState s;
     s.rowCount = 20;
@@ -3166,6 +3202,7 @@ static void TableContextMenuLetsTheEnclosingMenuHandleEmptySpace() {
 
 void TestDataTable() {
     PageNavigationKeepsAnEmptyTableUnselected();
+    ClickingACellInANonSelectableColumnKeepsTheSelection();
     TableContextMenuLetsTheEnclosingMenuHandleEmptySpace();
     ProgrammaticSelectionKeepsTheViewportButKeyboardReveals();
     AThemedTableRowKeepsItsOptionalHoverStyle();

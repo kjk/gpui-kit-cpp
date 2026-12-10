@@ -696,13 +696,22 @@ void TableState::OnRowClick(TableState* self, Ctx* cx, const ClickEvent* ev,
     }
 }
 
+static bool TableColumnSelectable(const TableState* s, int col) {
+    return col >= 0 && col < s->colCount &&
+           (col >= len(s->colFit) || s->colFit[col].selectable);
+}
+
 void TableState::OnCellClick(TableState* self, Ctx* cx, const ClickEvent* ev,
                              int64_t packed) {
     if (!self->cellSelectable) {
         return;
     }
+    WindowStopPropagation(cx);
     int row = TableCellRow(packed);
     int col = TableCellCol(packed);
+    if (!TableColumnSelectable(self, col)) {
+        return;
+    }
     bool isDouble = ev->clickCount == 2;
     if (TableEscalatesToRow(self, row, col, isDouble,
                             ev ? ev->modifiers : Modifiers{})) {

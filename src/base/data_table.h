@@ -115,6 +115,7 @@ struct TableVisibleRange {
 struct TableColEdge {
     uint8_t resizable = 1;
     uint8_t hasPaddings = 0;
+    uint8_t selectable = 1;
     float padL = 0;
     float padR = 0;
 };
@@ -203,8 +204,8 @@ struct TableState {
     // The padding fit_col adds when a column has none of its own. The
     // themed table writes the size's cell padding here as it builds.
     Edges cellPadding = Edges::New(8, 8, 4, 4);
-    // Per-column resize flag and padding. Grown with the other column
-    // arrays. A column that has not been written answers as not
+    // Per-column resize flag, padding and selectability. Grown with the other
+    // column arrays. A column that has not been written answers as not
     // resizable, which is what a missing col group does.
     Vec<TableColEdge> colFit;
     // col_groups, as the order the columns are shown in: `colOrder[i]` is the
