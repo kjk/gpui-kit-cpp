@@ -550,6 +550,45 @@ static void NonLeftPressDoesNotFocusButton() {
     TestAppFree(app);
 }
 
+struct CheckboxLineHeightHarness {
+    Bounds lines[4];
+    Bounds rows[4];
+    static El* Render(CheckboxLineHeightHarness* self, Ctx* cx) {
+        El* root = Div(cx->a)->FlexCol();
+        const UiSize sizes[] = {UiSize::XSmall, UiSize::Small, UiSize::Medium,
+                                UiSize::Large};
+        for (int i = 0; i < dimof(sizes); i++) {
+            El* line = TextEl(cx->a, StrL("Remember me"))
+                           ->Font(UiInputFontPx(sizes[i]))
+                           ->LineHeight(1.25f);
+            line->boundsOut = &self->lines[i];
+            root->Child(line);
+            El* row = component::Checkbox::New(cx, fmt("check-%d", i))
+                          ->Label(StrL("Remember me"))
+                          ->WithSize(sizes[i])
+                          ->IntoEl();
+            row->boundsOut = &self->rows[i];
+            root->Child(row);
+        }
+        return root;
+    }
+};
+
+// crates/component/src/checkbox.rs:
+// a_checkbox_row_is_no_taller_than_its_label_line.
+static void ACheckboxRowIsNoTallerThanItsLabelLine() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CheckboxLineHeightHarness>(app);
+    TestWindowOpen(app, view, 400, 250);
+    auto* self = view.Get(app);
+    for (int i = 0; i < dimof(self->rows); i++) {
+        utassert(self->lines[i].h > 0);
+        utassertnear(self->rows[i].h, self->lines[i].h);
+    }
+    TestAppFree(app);
+}
+
 void TestClick() {
     TestSuite("click");
     NonLeftPressDoesNotFocusButton();
@@ -564,6 +603,7 @@ void TestClick() {
     FocusThatMovedBetweenTheHalvesTakesTheClick();
     AControlCanOwnThePressWithoutACallback();
     CheckboxActivationProducesTheControlledNextState();
+    ACheckboxRowIsNoTallerThanItsLabelLine();
     TheCheckMarkAsksTheIconResolverForItsPath();
     SwitchActivationProducesTheControlledNextValue();
     LongLabelsPreserveTrackSizeInNarrowContainers();

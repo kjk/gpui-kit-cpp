@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fc1d941d71bca2cb3f03872a18c128c314424a44` (2026-12-10,
-dropdown_button: Report whether the menu is expanded (#4527)).
-Project a DropdownButton menu expanded state to accessibility.
+Processed through `dc4cf8324cfec6991670a473b9ca87fdda589f83` (2026-12-10,
+checkbox: Center the indicator on the label line (#4528)).
+Center a checkbox indicator on the first line of its label.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

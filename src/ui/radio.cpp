@@ -49,8 +49,8 @@ El* Radio::IntoEl() {
     refiner.Apply(row);
     row->Child(dot);
     if (label.s || hint.s || len(children) > 0) {
-        El* col =
-            ChoiceLabelColumn(cx, dot, box, label, hint, size, disabled, false);
+        dot->MarginT(box * 0.125f);
+        El* col = ChoiceLabelColumn(cx, label, hint, size, disabled, false);
         for (El* child : children) {
             col->Child(child);
         }

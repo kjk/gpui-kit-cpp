@@ -130,8 +130,8 @@ El* ChoiceMark(Ctx* cx, Str id, IconName mark, bool disabled, float size);
 // hint, with the indicator nudged down to the label's first line. The caller
 // adds what goes under them and puts the column in the row. `wrapLabel` lets
 // the label wrap, which a checkbox's does and a radio's does not.
-El* ChoiceLabelColumn(Ctx* cx, El* indicator, float box, Str label, Str hint,
-                      UiSize size, bool disabled, bool wrapLabel);
+El* ChoiceLabelColumn(Ctx* cx, Str label, Str hint, UiSize size, bool disabled,
+                      bool wrapLabel, float labelFont = 0);
 
 } // namespace component
 } // namespace gpui
