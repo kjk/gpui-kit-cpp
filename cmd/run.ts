@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "86952a249254c7765f42116d0df3f1be6fa6a457",
+  sha: "036ac64adaadb6006656161a3ba4ba6030074cb4",
   date: "2026-12-10",
-  subject: "button_group: Let keyboard activation reach the group callback (#4545)",
+  subject: "table: Keep the horizontal offset when scrolling to a left-fixed column (#4546)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

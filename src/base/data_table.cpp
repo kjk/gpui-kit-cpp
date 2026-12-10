@@ -1078,18 +1078,16 @@ void TableScrollToCol(TableState* s, int col, ScrollStrategy strategy) {
     int d = TableDisplayOfCol(s, col);
     int first = 0, end = 0;
     ScrollableSpan(s, &first, &end);
-    // A caller can request a logical column before either the delegate's
-    // columns or the horizontal viewport have been laid out.
-    if (s->bodyBounds.w <= 0 && (s->colCount == 0 || (d >= 0 && d < end))) {
+    // Both fixed ranges are already visible. A new request to either also
+    // supersedes any scroll waiting for the first layout.
+    bool scrollable = d >= first && d < end;
+    if (s->bodyBounds.w <= 0 && (s->colCount == 0 || scrollable)) {
         s->pendingScrollCol = col;
         s->pendingScrollStrategy = strategy;
         return;
     }
     s->pendingScrollCol = -1;
-    if (d < 0 || d >= end || first == end) return;
-    // Right-fixed columns are already visible. For a left-fixed column,
-    // request the start of the scrollable range, as Rust's saturating_sub.
-    d = std::max(first, d);
+    if (!scrollable) return;
     float base = TableColOrigin(s, first);
     float left = TableColOrigin(s, d);
     float width = TableColOrigin(s, d + 1) - left;

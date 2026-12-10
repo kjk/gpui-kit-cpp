@@ -624,8 +624,8 @@ static void VisibleScrollableColumnRangeEdges() {
 }
 
 // scroll_to_col, which is what set_selected_col and set_selected_cell go
-// through. The offset is over the columns that move, so a pinned one asks
-// for the start of them and nothing else.
+// through. The offset is over the columns that move, so a pinned one leaves
+// it alone.
 static void ScrollingToAColumnBringsItIn() {
     TableState s;
     s.colCount = 6;
@@ -647,12 +647,11 @@ static void ScrollingToAColumnBringsItIn() {
     TableScrollToCol(&s, 0, ScrollStrategy::Top);
     utassert(s.scrollX == 0);
 
-    // Pinned columns are not in the window at all: asking for one asks for
-    // the first that moves, which is Rust's saturating_sub.
+    // Left-fixed columns stay visible at every offset.
     s.fixedCols = 2;
     s.scrollX = 200;
     TableScrollToCol(&s, 0, ScrollStrategy::Top);
-    utassert(s.scrollX == 0);
+    utassert(s.scrollX == 200);
     // The last column, with two pinned: four move, so the content is 400
     // wide and the offset can reach 150.
     TableScrollToCol(&s, 5, ScrollStrategy::Top);
@@ -683,10 +682,10 @@ static void ScrollingToAColumnBringsItIn() {
     utassert(s.scrollX == 0);
     TableScrollToCol(&s, 6, ScrollStrategy::Top);
     utassert(s.scrollX == 350);
-    // A left-fixed column still asks for the start of what moves.
+    // The left-fixed column is just as visible as the right-fixed one.
     s.scrollX = 80;
     TableScrollToCol(&s, 0, ScrollStrategy::Top);
-    utassert(s.scrollX == 0);
+    utassert(s.scrollX == 80);
 }
 
 // refresh / prepare_col_groups: the table drops what it worked out for
@@ -2687,6 +2686,8 @@ struct RightPinView {
     int columns = 8;
     float colWidth = 180;
     bool pins = true;
+    int leftPins = 1;
+    bool rightPin = true;
     int ends[8] = {};
     int nends = 0;
 
@@ -2705,9 +2706,13 @@ struct RightPinView {
                           .Width(self->colWidth);
         }
         if (self->pins) {
-            cols[0] = cols[0].FixedLeft();
-            int last = self->columns - 1;
-            cols[last] = cols[last].FixedRight();
+            for (int i = 0; i < self->leftPins; i++) {
+                cols[i] = cols[i].FixedLeft();
+            }
+            if (self->rightPin) {
+                int last = self->columns - 1;
+                cols[last] = cols[last].FixedRight();
+            }
         }
         return component::DataTable::New(cx, StrL("t"), self->table)
             ->Columns(cols, self->columns)
@@ -2733,6 +2738,30 @@ static bool FindCol(const Window* win, AccessibilityRole role, int col,
 
 static bool SameBounds(Bounds a, Bounds b) {
     return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+}
+
+// table/state.rs scroll_to_a_left_fixed_column_keeps_the_horizontal_offset.
+static void ScrollingToALeftFixedColumnKeepsTheHorizontalOffset() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<RightPinView>(app);
+    auto* view = entity.Get(app);
+    view->table = EntityNewState<TableState>(app);
+    view->columns = 10;
+    view->colWidth = 100;
+    view->leftPins = 2;
+    view->rightPin = false;
+    Window* win = TestWindowOpen(app, entity, 320, 200);
+    TestDraw(win);
+    TableState* table = view->table.Get(app);
+    TableScrollToCol(table, 8, ScrollStrategy::Top);
+    TestDraw(win);
+    float offset = table->scrollX;
+    utassert(offset > 0);
+    TableScrollToCol(table, 0, ScrollStrategy::Top);
+    TestDraw(win);
+    utassertnear(table->scrollX, offset);
+    TestAppFree(app);
 }
 
 static void RightFixedColumnsStayPutWhileScrolling() {
@@ -3289,6 +3318,7 @@ void TestDataTable() {
     AHeadDragNeverCrossesTheRightFixedBoundary();
     TheFirstRightFixedColumnHasNoLeadingHandle();
     RightFixedColumnsStayPutWhileScrolling();
+    ScrollingToALeftFixedColumnKeepsTheHorizontalOffset();
     AMovedColumnLandsInTheGap();
     LoadMoreAsksNearTheEnd();
     TheKeyTable();

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `86952a249254c7765f42116d0df3f1be6fa6a457` (2026-12-10,
-button_group: Let keyboard activation reach the group callback (#4545)).
-Forward keyboard activation into the ButtonGroup callback.
+Processed through `036ac64adaadb6006656161a3ba4ba6030074cb4` (2026-12-10,
+table: Keep the horizontal offset when scrolling to a left-fixed column (#4546)).
+Preserve the horizontal table offset when revealing a fixed-left column.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
