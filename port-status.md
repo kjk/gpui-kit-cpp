@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a3aa9bdf5b9191e7cbf90965d66322959ebd5552` (2026-12-08,
-component-macros: Handle numeric-leading icon filenames (#4460)).
-The C++ SVG bytecode generator accepts a numeric-leading icon name as a lookup string. The Rust enum generation change has no C++ counterpart.
+Processed through `16dbd6440e4591079c092997b50b8df29e53c837` (2026-12-08,
+input: Select whole Korean words on double-click (#4461)).
+Double-click selects whole Korean words in both precomposed and jamo text.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -337,7 +337,11 @@ CharKind CharKindOf(uint32_t c) {
                 // CharacterKind::from spells out.
                 (c >= 0x00C0 && c <= 0x024F) || (c >= 0x0300 && c <= 0x036F) ||
                 (c >= 0x0400 && c <= 0x04FF) || (c >= 0x1E00 && c <= 0x1EFF) ||
-                (c >= 0x0591 && BoundaryRangeAt(kHebrewArabicWordRanges, c));
+                (c >= 0x0591 && BoundaryRangeAt(kHebrewArabicWordRanges, c)) ||
+                // Hangul syllables, conjoining and compatibility jamo form
+                // space-delimited words in Korean.
+                (c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F) ||
+                (c >= 0xAC00 && c <= 0xD7A3);
     if (word) {
         return CharKind::Word;
     }

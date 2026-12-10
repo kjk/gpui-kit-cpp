@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a3aa9bdf5b9191e7cbf90965d66322959ebd5552",
+  sha: "16dbd6440e4591079c092997b50b8df29e53c837",
   date: "2026-12-08",
-  subject: "component-macros: Handle numeric-leading icon filenames (#4460)",
+  subject: "input: Select whole Korean words on double-click (#4461)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

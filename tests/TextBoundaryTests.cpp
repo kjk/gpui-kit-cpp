@@ -133,6 +133,12 @@ void TestTextBoundary() {
 
     CheckWord("abc", 3, "abc");
     WordRangeAtRtl();
+    // text_boundary.rs test_word_range_at_hangul. The last word uses
+    // conjoining jamo instead of precomposed Hangul syllables.
+    const char* text = "GPUI 안녕하세요, ㅋㅋㅋ 한글";
+    CheckWord(text, StrFind(Str(text), "녕하"), "안녕하세요");
+    CheckWord(text, StrFind(Str(text), "ㅋ"), "ㅋㅋㅋ");
+    CheckWord(text, StrFind(Str(text), "ᅡ"), "한글");
 
     // text_boundary.rs, line_range_at: the logical line, not the visual row.
     CheckLine("first line\nsecond line\nthird", 15, 11, 22);
