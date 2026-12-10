@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e8228d39f4ab2031b94f265143b967d5f65f585f` (2026-12-10,
-title_bar: Keep the fullscreen inset after the start controls in right-to-left (#4556)).
-Use the logical-start control inset in the RTL fullscreen title bar.
+Processed through `48a7fd7c0f0466d50fea5763b9895282d02fa819` (2026-12-10,
+table: Rebuild the group header layout after a column move (#4557)).
+Refresh table group widths when columns are moved.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

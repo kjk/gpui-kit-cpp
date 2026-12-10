@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e8228d39f4ab2031b94f265143b967d5f65f585f",
+  sha: "48a7fd7c0f0466d50fea5763b9895282d02fa819",
   date: "2026-12-10",
-  subject: "title_bar: Keep the fullscreen inset after the start controls in right-to-left (#4556)",
+  subject: "table: Rebuild the group header layout after a column move (#4557)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

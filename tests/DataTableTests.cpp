@@ -289,6 +289,56 @@ static void TheSourceDelegateDrivesTheTable() {
     EntityDropAll(&app);
 }
 
+// table/state.rs moving_a_column_rebuilds_the_group_header_layout.
+static void MovingAColumnRebuildsTheGroupHeaderWidths() {
+    App* app = TestAppNew();
+    Arena* arena = ArenaNew();
+    auto entity = EntityNewState<TableState>(app);
+    Ctx cx = {app, nullptr, arena, entity.id};
+    float widths[2] = {};
+    component::TableDelegate delegate;
+    delegate.data = widths;
+    delegate.columnsCount = [](Ctx*, void*) { return 4; };
+    delegate.rowsCount = [](Ctx*, void*) { return 1; };
+    delegate.column = [](Ctx* cx, void*, int col) {
+        Str name = StrDup(cx->a, fmt("Col %d", col));
+        return component::Column::New(name, name).Width((float)(col + 1) * 100);
+    };
+    delegate.groupHeaders = [](Ctx*, void*, component::DataTable* table) {
+        component::ColumnGroup groups[] = {
+            component::ColumnGroup::New(StrL("First"), 2),
+            component::ColumnGroup::New(StrL("Second"), 2),
+        };
+        table->GroupHeader(groups, 2);
+    };
+    delegate
+        .renderGroupTh = [](Ctx* cx, void* data, Str label, int, float width) {
+        ((float*)data)[StrEq(label, StrL("First")) ? 0 : 1] = width;
+        return Div(cx->a);
+    };
+    auto build = [&]() {
+        arena->Reset();
+        component::DataTable::New(&cx, StrL("grouped-widths"), entity)
+            ->Delegate(delegate)
+            ->BuildEl();
+    };
+    build();
+    utassertnear(widths[0], 300);
+    utassertnear(widths[1], 700);
+    TableState* table = entity.Get(app);
+    // Rust moves to a destination index. This helper takes the insertion gap.
+    utassert(TableMoveColumn(table, 0, 3));
+    const float origins[] = {0, 200, 500, 600, 1000};
+    for (int i = 0; i < dimofi(origins); i++) {
+        utassertnear(TableColOrigin(table, i), origins[i]);
+    }
+    build();
+    utassertnear(widths[0], 500);
+    utassertnear(widths[1], 500);
+    ArenaDelete(arena);
+    TestAppFree(app);
+}
+
 // Four columns of a hundred, side by side.
 static void SeedCols(TableState* s, Bounds* b, int n) {
     s->colCount = n;
@@ -3320,6 +3370,7 @@ void TestDataTable() {
     RightFixedColumnsStayPutWhileScrolling();
     ScrollingToALeftFixedColumnKeepsTheHorizontalOffset();
     AMovedColumnLandsInTheGap();
+    MovingAColumnRebuildsTheGroupHeaderWidths();
     LoadMoreAsksNearTheEnd();
     TheKeyTable();
     TableKeepsFocusWhenACellSelectsItsRowOnMouseDown();
