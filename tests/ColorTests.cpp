@@ -117,6 +117,9 @@ static void MixWalksTheShorterHueArc() {
     utassert(Is(RgbaMixHsl(red, blue, 0.5f), 0xff00ff));
     utassert(Is(RgbaMixHsl(green, red, 0.5f), 0xffff00));
     utassert(Is(RgbaMixHsl(blue, yellow, 0.2f), 0x0098ff));
+    Rgba gray = Rgba8(0x20, 0x20, 0x20, 0);
+    utassert(RgbaEq(RgbaMixHsl(green, gray, 0), green));
+    utassert(RgbaEq(RgbaMixHsl(green, gray, 1), gray));
     // The plain channel blend is a different function and stays one: the same
     // two colours mixed in RGB come out half-lit, where the arc through HSL
     // keeps the lightness and lands on magenta.

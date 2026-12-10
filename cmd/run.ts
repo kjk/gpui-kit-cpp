@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "29a7ae872df3c9a3bba6e988b8c9b4536f6bc667",
+  sha: "cf7c3a390d75d9f2f8eb391ef6aaa0727051ad45",
   date: "2026-12-10",
-  subject: "sheet: Keep the title bar a drag area over the overlay (#4533)",
+  subject: "color: Weight every channel the same in Hsla::mix (#4536)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

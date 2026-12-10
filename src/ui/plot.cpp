@@ -96,7 +96,7 @@ bool CrossLine::ShowHorizontal() const {
 
 El* CrossLine::IntoEl(Ctx* cx) const {
     const Theme& theme = ThemeNow(cx->app);
-    Rgba color = dashed ? RgbaMixHsl(theme.border, theme.foreground, .8f)
+    Rgba color = dashed ? RgbaMixHsl(theme.border, theme.foreground, .2f)
                         : RgbaOpacity(theme.foreground, .08f);
     float width = dashed ? 0 : thickness;
     El* root = Div(cx->a)->SizeFull()->Absolute()->Top(0)->Left(0);

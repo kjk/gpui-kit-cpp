@@ -187,7 +187,7 @@ Rgba RgbaHsla(float h, float s, float l, float a01);
 // Colorize::hue: the same color turned to a new hue, keeping its saturation,
 // lightness and alpha.
 Rgba RgbaWithHue(Rgba c, float h01);
-// Colorize::mix: the two colours interpolated in HSL, weighted toward `a`,
+// Colorize::mix: the two colours interpolated in HSL, weighted toward `b`,
 // with the hue taking the shorter way round the circle — so red mixed with
 // blue is magenta and not the grey the same mix in RGB gives.
 Rgba RgbaMixHsl(Rgba a, Rgba b, float factor);

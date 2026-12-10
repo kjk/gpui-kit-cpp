@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `29a7ae872df3c9a3bba6e988b8c9b4536f6bc667` (2026-12-10,
-sheet: Keep the title bar a drag area over the overlay (#4533)).
-Keep the sheet title bar available to drag above the overlay.
+Processed through `cf7c3a390d75d9f2f8eb391ef6aaa0727051ad45` (2026-12-10,
+color: Weight every channel the same in Hsla::mix (#4536)).
+Use the same interpolation direction for all HSLA channels.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

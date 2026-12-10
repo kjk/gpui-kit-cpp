@@ -157,7 +157,7 @@ Rgba RgbaHsla(float h, float s, float l, float a01) {
 }
 
 // Colorize::mix, which is bevy's HSL mix: the hue takes the shorter arc, the
-// other three interpolate straight, and `factor` weights the receiver.
+// other three interpolate straight, and `factor` weights the second color.
 Rgba RgbaMixHsl(Rgba a, Rgba b, float factor) {
     factor = Clamp01(factor);
     float inv = 1.f - factor;
@@ -174,8 +174,8 @@ Rgba RgbaMixHsl(Rgba a, Rgba b, float factor) {
     if (h < 0) {
         h += 360.f;
     }
-    return HslaToRgba(Hsla{h / 360.f, x.s * factor + y.s * inv,
-                           x.l * factor + y.l * inv, x.a * factor + y.a * inv});
+    return HslaToRgba(Hsla{h / 360.f, x.s * inv + y.s * factor,
+                           x.l * inv + y.l * factor, x.a * inv + y.a * factor});
 }
 
 Rgba RgbaWithHue(Rgba c, float h01) {
