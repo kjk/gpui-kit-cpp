@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fee00e39bef04b86dabe393760311beef416d25a` (2026-12-10,
-carousel: Clamp a requested index on an empty carousel (#4547)).
-Keep empty carousel index requests bounded.
+Processed through `a00cb77fd99b1e57a63ee2612b9f313b1e45c9af` (2026-12-10,
+link: Honor the disabled state (#4548)).
+Honor disabled links in native widgets and Shell.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -36,18 +36,9 @@ Link* Link::Child(El* e) {
 
 El* Link::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
-    // gpui_base::Link owns identity, focus and activation; the href is this
-    // layer's, which is where Rust's injected open strategy would read it.
-    //
-    // link.rs keeps `disabled` and reads it nowhere: its own test
-    // (legacy_link_preserves_disabled_behavior) clicks a disabled link and
-    // expects the href opened and on_click run. So the base link is never
-    // disabled here, and a disabled one looks like any other.
-    El* e = gpui::Link::New(cx, id, false, onOpen);
-    // link.rs sets cursor_pointer on the div itself rather than inside the
-    // `when(!disabled)` beside it, so a disabled link keeps the hand there
-    // too; this keeps that.
-    e->Cursor(CursorKind::Pointer);
+    El* e = gpui::Link::New(cx, id, disabled, onOpen);
+    e->Cursor(disabled ? CursorKind::NotAllowed : CursorKind::Pointer);
+    if (disabled) e->Opacity(0.5f);
     if (len(children) > 0) {
         // The colour and underline go on the link itself, as link.rs sets
         // them, for the children to take.
