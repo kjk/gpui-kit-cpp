@@ -522,7 +522,8 @@ bool WindowSelectionHasEntity(const Window* win, EntityId owner);
 struct Span;
 bool WindowSelectionRetainedSourceRange(const Window* win, EntityId owner,
                                         Span* out);
-void WindowSelectionSelectAll(Window* win, EntityId owner);
+void WindowSelectionSelectAll(Window* win, EntityId owner,
+                              bool refreshGeometry = false);
 // TextSelection::select_all for the touch edit menu: the participant the
 // gesture started in, keeping the handles and the menu over the result.
 void WindowSelectionSelectAllTouched(Window* win);

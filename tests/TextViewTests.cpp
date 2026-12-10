@@ -13998,6 +13998,8 @@ static void TextViewReportsSettledSelections() {
              !root->last.hasPosition && root->last.hasSourceRange &&
              root->last.sourceRange.start == 0 &&
              root->last.sourceRange.end == 15);
+    TestDraw(win);
+    utassert(root->reports == 5);
     TextSelection::Clear(win, app);
     TestDraw(win);
     utassert(root->reports == 6 && !root->hasSelection);
@@ -14011,6 +14013,8 @@ static void TextViewReportsSettledSelections() {
     }
     utassert(root->reports == 7 && root->hasSelection &&
              !root->last.hasPosition);
+    TestDraw(win);
+    utassert(root->reports == 7);
     state->ClearSelection(win, app);
     TestDraw(win);
     utassert(root->reports == 8 && !root->hasSelection);

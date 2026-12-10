@@ -2618,7 +2618,8 @@ int WindowSelectionTextForEntity(Window* win, EntityId owner, char* out,
                                 selection->containment, builder);
 }
 
-void WindowSelectionSelectAll(Window* win, EntityId owner) {
+void WindowSelectionSelectAll(Window* win, EntityId owner,
+                              bool refreshGeometry) {
     if (!win || !owner.IsValid()) return;
     WindowSelection* selection = WindowSelectionOf(win);
     if (!selection) return;
@@ -2670,10 +2671,12 @@ void WindowSelectionSelectAll(Window* win, EntityId owner) {
     selection->unitHeld = false;
     TextSelectionBegin(&selection->gesture, true);
     TextSelectionEnd(&selection->gesture);
-    ++selection->settledRevision;
-    selection->settledMultiClick = false;
+    if (!refreshGeometry) {
+        ++selection->settledRevision;
+        selection->settledMultiClick = false;
+    }
     WindowSelectionPublish(win);
-    AppInvalidate(win);
+    if (!refreshGeometry) AppInvalidate(win);
 }
 
 void WindowSelectionSelectAllTouched(Window* win) {

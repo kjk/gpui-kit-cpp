@@ -9601,7 +9601,7 @@ void TextView::RevealPainted(PaintCtx* ctx, El* element, void* data) {
     if (!managed) return;
     const WindowSelection* selection = ctx->window ? ctx->window->sel : nullptr;
     if (selection && selection->selectAllOwner == managed->self) {
-        managed->SelectAll(ctx->window, ctx->app);
+        WindowSelectionSelectAll(ctx->window, managed->self, true);
     }
     if (view->selectable) {
         WindowSelectionPaintTouchHandles(ctx, managed->self,
