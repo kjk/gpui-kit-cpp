@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c0616ddda0ce07414ba0d41bf7721f206c4513e6` (2026-12-09,
-text: Keep Markdown and HTML parsers out of plain-text builds (#4501)).
-Keep the Markdown and HTML parser objects outside the reach of plain text renderer callers.
+Processed through `c0c1a73a51efff5e50f57cfe00555639b9511997` (2026-12-10,
+list: Number rows across sections for assistive technology (#4499)).
+Number list rows across all sections in the accessibility projection.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

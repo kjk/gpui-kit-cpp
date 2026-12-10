@@ -609,7 +609,7 @@ El* List::IntoEl() {
                         cx, u->delegate.data, path);
                     if (label.s) el->AriaLabel(label);
                 }
-                el->AriaPositionInSet(row.row + 1)->AriaSizeOfSet(s->count);
+                el->AriaPositionInSet(row.entry + 1)->AriaSizeOfSet(s->count);
             }
         }
         return el;

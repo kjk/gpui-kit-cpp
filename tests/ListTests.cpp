@@ -497,6 +497,49 @@ static void ListStateHasListRole() {
     EntityDropAll(&app);
 }
 
+struct NumberedList {
+    Entity<ListState> state;
+    MeasureProbe counts = {{2, 3}};
+
+    static El* Render(NumberedList* self, Ctx* cx) {
+        component::ListDelegate delegate;
+        delegate.data = &self->counts;
+        delegate.sectionsCount = &MeasureSections;
+        delegate.itemsCount = &MeasureItems;
+        delegate.renderItem = &MeasureItem;
+        delegate.renderSectionHeader = [](Ctx* cx, void*, int) {
+            return Div(cx->a)->H(16);
+        };
+        delegate.itemAccessibilityLabel = [](Ctx* cx, void*, IndexPath path) {
+            return StrDup(cx->a, fmt("%d/%d", path.section, path.row));
+        };
+        return component::List::New(cx, StrL("list"), self->state)
+            ->WithDelegate(delegate)
+            ->H(300)
+            ->IntoEl();
+    }
+};
+
+// list/list.rs: list_rows_are_numbered_across_sections.
+static void ListRowsAreNumberedAcrossSections() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<NumberedList>(app);
+    entity.Get(app)->state = EntityNewState<ListState>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    const Str labels[] = {StrL("0/0"), StrL("0/1"), StrL("1/0"), StrL("1/1"),
+                          StrL("1/2")};
+    int rows = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::ListItem) continue;
+        utassert(rows < dimofi(labels) && StrEq(node.info.label, labels[rows]));
+        utassert(node.info.positionInSet == ++rows);
+        utassert(node.info.sizeOfSet == dimofi(labels));
+    }
+    utassert(rows == dimofi(labels));
+    TestAppFree(app);
+}
+
 static void TheDelegateTableOwnsTheWholeContract() {
     component::ListDelegate defaults;
     utassert(defaults.sectionsCount == nullptr);
@@ -828,6 +871,7 @@ void TestList() {
     TheDelegateTableOwnsTheWholeContract();
     MeasuresAnExistingRowWhenTheRequestedItemIsAbsent();
     ListStateHasListRole();
+    ListRowsAreNumberedAcrossSections();
     AListWithoutAHeightFillsItsBox();
     ListItemReportsDisabledAccessibilityState();
     ListItemAccentSelectionUsesAccentForeground();
