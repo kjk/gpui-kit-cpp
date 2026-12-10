@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4605f5f9549351c1cf0bec49a9c4d52e979ee7dc` (2026-12-10,
-table: Keep non-selectable columns out of cell selection (#4503)).
-Skip non-selectable columns when selecting a table cell.
+Processed through `e254ea0d23b7724348f16e2600f290f249103183` (2026-12-10,
+breadcrumb: Name items after their labels for assistive technology (#4513)).
+Name breadcrumb items using their visible labels.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -965,6 +965,15 @@ static void ADisabledBreadcrumbItemMarksItsNodeDisabled() {
     TestAppFree(app);
 }
 
+// breadcrumb.rs: a_breadcrumb_item_exposes_its_label.
+static void ABreadcrumbItemExposesItsLabel() {
+    AccessibilityFrame frame = NewAccessibilityFrame();
+    const El* item =
+        component::BreadcrumbItem::New(&frame.cx, StrL("Documents"))->IntoEl();
+    utassert(StrEq(item->accessibility.label, StrL("Documents")));
+    FreeAccessibilityFrame(&frame);
+}
+
 static void BaseControlsProjectTheirControlledState() {
     AccessibilityFrame f = NewAccessibilityFrame();
     El* root = Div(f.arena)
@@ -2117,6 +2126,7 @@ void TestAccessibility() {
     ExplicitAriaFieldsSurviveCollection();
     ADisabledControlMarksItsNodeDisabled();
     ADisabledBreadcrumbItemMarksItsNodeDisabled();
+    ABreadcrumbItemExposesItsLabel();
     BaseControlsProjectTheirControlledState();
     TablesKeepCountsAndOneBasedIndices();
     SliderActionsUseTheSlidersOwnStep();
