@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `41df09397f54f7777dcd16982cad202301f3aa1d` (2026-12-10,
-color_picker: Honor the anchor builder (#4562)).
-Honor the ColorPicker popup anchor.
+Processed through `2298dc9f9ed77272ab05ddba17ca03d3b39f702c` (2026-12-10,
+text: Keep a paragraph end tag when content follows it (#4563)).
+Keep paragraph end tags when more markup follows.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

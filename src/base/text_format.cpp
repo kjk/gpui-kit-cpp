@@ -10,6 +10,49 @@ static bool HtmlSpace(char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
 }
 
+static int HtmlCommentEnd(Str source, int at) {
+    int end = StrFind(Str(source.s + at + 4, len(source) - at - 4), "-->");
+    return end < 0 ? len(source) : at + 4 + end + 3;
+}
+
+static bool HtmlTagNameEnd(char c) {
+    return HtmlSpace(c) || c == '/' || c == '>';
+}
+
+// html5minify's optional paragraph end, using the next significant token
+// in this source-pass minifier.
+static int HtmlParagraphEndOmission(Str source, int at, bool preserveComments) {
+    while (at < len(source)) {
+        if (HtmlSpace(source.s[at])) {
+            ++at;
+        } else if (!preserveComments &&
+                   StrStartsWith(Str(source.s + at, len(source) - at),
+                                 "<!--")) {
+            at = HtmlCommentEnd(source, at);
+        } else {
+            break;
+        }
+    }
+    if (at == len(source)) return at;
+    if (source.s[at] != '<') return -1;
+    int start = at + 1;
+    int end = start;
+    while (end < len(source) && !HtmlTagNameEnd(source.s[end])) ++end;
+    Str name(source.s + start, end - start);
+    static const char* const blocks[] = {
+        "address", "article", "aside", "blockquote", "div", "dl", "fieldset",
+        "footer",  "form",    "h1",    "h2",         "h3",  "h4", "h5",
+        "h6",      "header",  "hr",    "menu",       "nav", "ol", "p",
+        "pre",     "section", "table", "ul",
+    };
+    for (const char* block : blocks) {
+        if (StrEqI(name, block)) return at;
+    }
+    // Keep an explicit end before another end tag. A source scan cannot
+    // assume a malformed or unmatched end tag closes the paragraph.
+    return -1;
+}
+
 Minifier& Minifier::OmitDoctype(bool value) {
     omitDoctype = value;
     return *this;
@@ -64,13 +107,7 @@ Str Minifier::Minify(Arena* a, Str source) {
     Str raw = {};
     while (at < len(source)) {
         if (StrStartsWithI(Str(source.s + at, len(source) - at), "<!--")) {
-            int end = at + 4;
-            while (end + 2 < len(source) &&
-                   !(source.s[end] == '-' && source.s[end + 1] == '-' &&
-                     source.s[end + 2] == '>')) {
-                end++;
-            }
-            end = end + 2 < len(source) ? end + 3 : len(source);
+            int end = HtmlCommentEnd(source, at);
             if (preserveComments) {
                 memcpy(out + n, source.s + at, (size_t)(end - at));
                 n += end - at;
@@ -110,6 +147,15 @@ Str Minifier::Minify(Arena* a, Str source) {
                 nameEnd++;
             }
             Str name(source.s + nameAt, nameEnd - nameAt);
+            if (!raw.s && close && StrEqI(name, "p") && nameEnd < len(source) &&
+                HtmlTagNameEnd(source.s[nameEnd])) {
+                int next =
+                    HtmlParagraphEndOmission(source, end, preserveComments);
+                if (next >= 0) {
+                    at = collapseWhitespace ? next : end;
+                    continue;
+                }
+            }
             if (!close && (StrEqI(name, "pre") || StrEqI(name, "textarea") ||
                            StrEqI(name, "script") || StrEqI(name, "style"))) {
                 raw = name;

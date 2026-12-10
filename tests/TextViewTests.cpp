@@ -2167,11 +2167,35 @@ static void TestHtmlMinifier(Arena* a) {
     Str minified =
         minifier.Minify(a, StrL("<!doctype html><p> a   b </p><!-- gone -->"
                                 "<pre> x   y </pre>"));
-    utassert(base::StrEq(minified, StrL("<p> a b </p><pre> x   y </pre>")));
+    utassert(base::StrEq(minified, StrL("<p> a b <pre> x   y </pre>")));
     minifier = {};
     minifier.PreserveComments();
     utassert(base::StrEq(minifier.Minify(a, StrL("<p>x</p><!-- keep -->")),
                          StrL("<p>x</p><!-- keep -->")));
+}
+
+// html5minify/mod.rs test_minify: content after a paragraph stays outside it.
+static void HtmlMinifierKeepsParagraphEndsBeforeContent(Arena* a) {
+    struct Case {
+        Str input;
+        Str expected;
+        bool preserveComments = false;
+    };
+    const Case cases[] = {
+        {StrL("<p>A</p>B"), StrL("<p>A</p>B")},
+        {StrL("<p>A</p>B<div>C</div>"), StrL("<p>A</p>B<div>C</div>")},
+        {StrL("<p>A</p> <div>C</div>"), StrL("<p>A<div>C</div>")},
+        {StrL("<p>A</p><!--x--><div>C</div>"),
+         StrL("<p>A</p><!--x--><div>C</div>"), true},
+        {StrL("<p>A</p><!--x--><div>C</div>"), StrL("<p>A<div>C</div>")},
+        {StrL("<p>A</p><!--x--> <div>C</div>"), StrL("<p>A<div>C</div>")},
+        {StrL("<p>A</p>"), StrL("<p>A")},
+    };
+    for (const Case& test : cases) {
+        Minifier minifier;
+        minifier.OmitDoctype().PreserveComments(test.preserveComments);
+        utassert(StrEq(minifier.Minify(a, test.input), test.expected));
+    }
 }
 
 static int gParseTimePluginCalls = 0;
@@ -15001,6 +15025,7 @@ void TestTextView() {
     TestTextCollectionsGrowWithTheDocument(a);
     TestSourceShapedTextValues(a);
     TestHtmlMinifier(a);
+    HtmlMinifierKeepsParagraphEndsBeforeContent(a);
     TestTextViewKeys();
     TestEqualBlockCountReplacementRemeasures();
     TestTextViewStyleIsReadableWithoutATheme();
