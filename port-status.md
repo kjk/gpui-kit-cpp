@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a0b3f49ebe838fa9c02e2cddcbc77e690b1c2ff4` (2026-12-10,
-menu: Forget which items were options when rebuilding a menu (#4552)).
-Clear option roles when rebuilding a menu.
+Processed through `c05ed32cb474425c061052b60a7779c488bcd064` (2026-12-10,
+input: Exclude folded rows from the editor scroll height (#4597)).
+Verify scroll height and last-row visibility with folded editor rows.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

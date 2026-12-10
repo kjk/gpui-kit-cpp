@@ -14917,6 +14917,36 @@ static void DisplayRowOffsetsRespectWrapAffinity() {
     ArenaDelete(a);
 }
 
+// element.rs: scrolling to the end of a folded document still displays its
+// last row. Both wrapped and unwrapped C++ paths count the folded projection.
+static void ScrollToFoldedDocumentEndKeepsLastLineVisible() {
+    Arena* a = ArenaNew();
+    StrBuilder source(a);
+    for (int i = 0; i < 80; i++) {
+        if (i > 0) source.AppendChar('\n');
+        source.Append(fmt("line %d", i));
+    }
+    Str text = source.TakeStr();
+    for (bool wrap : {false, true}) {
+        DecorationEditor d = DecorationEditorOpen(text.s, wrap);
+        InputState* s = d.editor;
+        s->scrollBeyondLastLine = 0;
+        TestDraw(d.win);
+        FoldRange fold = {0, 61};
+        InputSetFoldCandidates(s, &fold, 1);
+        utassert(InputSetFolded(s, d.app, d.win, 0, true));
+        InputSetScrollOffset(s, d.app, d.win, {0, 10000});
+        TestDraw(d.win);
+        utassertnear((float)s->contentH, s->lastLineH * 20);
+        Bounds row{};
+        int last = InputLineStartOffset(s, 79);
+        utassert(InputRangeToBounds(s, d.win, {last, last + 1}, &row));
+        utassert(s->inputBounds.Contains({row.CenterX(), row.CenterY()}));
+        TestAppFree(d.app);
+    }
+    ArenaDelete(a);
+}
+
 // element.rs geometric_decorations_clip_scrolled_viewport_and_cull_offscreen_
 // ranges.
 static void GeometricDecorationsClipScrolledViewportAndCullOffscreenRanges() {
@@ -16014,6 +16044,7 @@ static void RunElementWindowTests() {
     EmptyEditorShowsItsFirstLine();
     EditorLineNumberGutterResizesWithDocumentLines();
     DisplayRowOffsetsRespectWrapAffinity();
+    ScrollToFoldedDocumentEndKeepsLastLineVisible();
     AFoldedLineShowsItsPlaceholderRightAfterTheTextAndUnfoldsOnClick();
     GeometricDecorationsClipScrolledViewportAndCullOffscreenRanges();
     GeometricDecorationsUseShapedWrapBoundariesAndNewlineCells();

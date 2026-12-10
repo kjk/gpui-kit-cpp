@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a0b3f49ebe838fa9c02e2cddcbc77e690b1c2ff4",
+  sha: "c05ed32cb474425c061052b60a7779c488bcd064",
   date: "2026-12-10",
-  subject: "menu: Forget which items were options when rebuilding a menu (#4552)",
+  subject: "input: Exclude folded rows from the editor scroll height (#4597)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
