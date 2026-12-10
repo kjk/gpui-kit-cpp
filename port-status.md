@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a00cb77fd99b1e57a63ee2612b9f313b1e45c9af` (2026-12-10,
-link: Honor the disabled state (#4548)).
-Honor disabled links in native widgets and Shell.
+Processed through `38dc7720703a4e3fa7864cfb8fa0e511414f3aa0` (2026-12-10,
+theme: Report malformed HSL channels instead of panicking (#4549)).
+Validate finite HSL channels before generating the C++ theme data.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

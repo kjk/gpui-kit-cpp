@@ -53,6 +53,31 @@ function hexToU32(hex: string): number {
   return parseInt(h, 16);
 }
 
+export function validHslChannel(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const channels = value.split(/\p{White_Space}+/u).filter(Boolean);
+  return (
+    channels.length === 3 &&
+    channels.every((channel) => {
+      const number = channel.replace(/%+$/, "");
+      return (
+        /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(number) && Number.isFinite(Math.fround(Number(number)))
+      );
+    })
+  );
+}
+
+function validateHslChannels(colors: Record<string, unknown>) {
+  for (const [name, scale] of Object.entries(colors)) {
+    if (typeof scale !== "object" || scale === null) continue;
+    for (const color of Array.isArray(scale) ? scale : [scale]) {
+      if (!color || !validHslChannel(color.hsla === undefined ? color.hslChannel : color.hsla)) {
+        throw new Error(`Invalid HSL channels for ${name}. Expected three finite numbers such as "210 40% 98%".`);
+      }
+    }
+  }
+}
+
 function cLiteral(s: string): string {
   const escaped = s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n");
   return '"' + escaped + '"';
@@ -60,6 +85,7 @@ function cLiteral(s: string): string {
 
 function main() {
   const colors = JSON.parse(readFileSync(join(themeDir, "default-colors.json"), "utf8"));
+  validateHslChannels(colors);
   const themeJson = readFileSync(join(themeDir, "default-theme.json"), "utf8");
 
   const out: string[] = [];
@@ -136,4 +162,4 @@ function main() {
   console.log(`wrote ${dest}: ${HUES.length} hues, ${themeJson.length} bytes of default theme`);
 }
 
-main();
+if (import.meta.main) main();

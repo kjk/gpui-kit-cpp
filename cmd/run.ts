@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a00cb77fd99b1e57a63ee2612b9f313b1e45c9af",
+  sha: "38dc7720703a4e3fa7864cfb8fa0e511414f3aa0",
   date: "2026-12-10",
-  subject: "link: Honor the disabled state (#4548)",
+  subject: "theme: Report malformed HSL channels instead of panicking (#4549)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
