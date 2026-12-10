@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8edb07fdedc1450cfa3ab000e29821f79ad2e000` (2026-12-09,
-dock: Fix to keep resize tracker mounted when dragging zero-strip bottom dock to 0px (#4482)).
-Keep the dock resize hit target mounted after collapsing the visible strip.
+Processed through `36e9c95bbc656fd3a74c38fa79cd43d4bf36a846` (2026-12-09,
+input: Draw indent guides through blank and wrapped lines (#4485)).
+Draw guides from surrounding indentation across whitespace-only lines, wrapped rows and viewport boundaries.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

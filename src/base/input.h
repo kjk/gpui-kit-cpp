@@ -21,6 +21,10 @@ struct SemanticThemeTokens;
 // Indentation for Tab, Shift-Tab and inserted newlines.
 TabSize InputIndentTabSize(const InputState* state);
 
+// Guide count for each logical row in the requested band.
+int* InputIndentGuideRows(Arena* a, const InputState* state, Selection rows,
+                          int tabWidth);
+
 struct InputInlay {
     int offset = 0;
     Str label = {};

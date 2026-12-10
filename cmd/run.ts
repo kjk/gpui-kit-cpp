@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8edb07fdedc1450cfa3ab000e29821f79ad2e000",
+  sha: "36e9c95bbc656fd3a74c38fa79cd43d4bf36a846",
   date: "2026-12-09",
-  subject: "dock: Fix to keep resize tracker mounted when dragging zero-strip bottom dock to 0px (#4482)",
+  subject: "input: Draw indent guides through blank and wrapped lines (#4485)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

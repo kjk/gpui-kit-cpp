@@ -4264,19 +4264,7 @@ struct InputCellRowPaint {
     El* run;
     int caret;
     bool firstRow;
-    Rgba guideColor;
-    int indent;
-    int tab;
 };
-
-static void PaintInputCellRowGuides(PaintCtx* ctx, El* box, void* data) {
-    const auto& row = *static_cast<const InputCellRowPaint*>(data);
-    float xs[64];
-    int n = IndentGuideXs(row.cells->advance * row.tab, row.indent, row.tab, xs,
-                          dimofi(xs));
-    for (int i = 0; i < n; ++i)
-        CanvasFillRect(ctx, box->x + xs[i], box->y, 1, box->h, row.guideColor);
-}
 
 static void InputCellRowPainted(PaintCtx*, El* box, void* data) {
     const auto& row = *static_cast<const InputCellRowPaint*>(data);
@@ -4709,6 +4697,9 @@ struct EditorUnderlay {
     Bounds textMask = {};
     El** lineBands = nullptr;
     Selection bandRows = {};
+    const int* indentGuides = nullptr;
+    Rgba indentGuideColor = {};
+    float indentGuideStep = 0;
     ArenaVec<LineDecorationBackground> lineBackgrounds;
     ArenaVec<EditorLineIcon> lineIcons;
     // layout_folded_lines: one quad per folded line, painted under the text
@@ -4718,8 +4709,76 @@ struct EditorUnderlay {
     Rgba foldColor = {};
 };
 
-static void TrackLineDecorationBands(EditorUnderlay* u, Arena* a,
-                                     Selection rows) {
+static int GuideIndent(Str text, const Vec<int>& starts, int row, TabSize tab) {
+    int start = starts[row];
+    int end = row + 1 < len(starts) ? starts[row + 1] - 1 : len(text);
+    for (int i = start; i < end; i++) {
+        char ch = text.s[i];
+        if (ch != ' ' && ch != '\t' && ch != '\r') {
+            return tab.IndentCount(Str(text.s + start, end - start));
+        }
+    }
+    return -1;
+}
+
+int* InputIndentGuideRows(Arena* a, const InputState* state, Selection rows,
+                          int tabWidth) {
+    const Vec<int>& starts = InputLineStarts(state);
+    if (tabWidth <= 0 || rows.start < 0 || rows.end <= rows.start ||
+        rows.end > len(starts)) {
+        return nullptr;
+    }
+    int n = rows.end - rows.start;
+    auto* guides = (int*)Alloc(a, (int)sizeof(int) * n);
+    if (!guides) return nullptr;
+
+    constexpr int kContextScanLines = 200;
+    constexpr int kHidden = INT32_MIN;
+    Str text = InputValue(state);
+    TabSize tab = {tabWidth};
+    auto context = [&](int row, int step) {
+        for (int i = 0; i < kContextScanLines && row >= 0 && row < len(starts);
+             i++, row += step) {
+            int indent = GuideIndent(text, starts, row, tab);
+            if (indent >= 0) return indent;
+        }
+        return 0;
+    };
+    bool folding = LayoutModeIsFolding(state->mode);
+    int previous = context(rows.start - 1, -1);
+    for (int i = 0; i < n; i++) {
+        int row = rows.start + i;
+        if (folding && FoldMapLineHidden(&state->folds, row)) {
+            guides[i] = kHidden;
+            continue;
+        }
+        int indent = GuideIndent(text, starts, row, tab);
+        if (indent >= 0) previous = indent;
+        // A negative entry stores the preceding nonblank indentation for
+        // lookup during the reverse pass.
+        guides[i] = indent < 0 ? -1 - previous : indent;
+    }
+    int next = context(rows.end, 1);
+    for (int i = n - 1; i >= 0; i--) {
+        int indent = guides[i];
+        if (indent == kHidden) {
+            guides[i] = 0;
+            continue;
+        }
+        if (indent < 0) {
+            previous = -1 - indent;
+            int low = std::min(previous, next);
+            int high = std::max(previous, next);
+            indent = low + std::min(tabWidth, high - low);
+        } else {
+            next = indent;
+        }
+        guides[i] = indent / tabWidth + (indent % tabWidth != 0);
+    }
+    return guides;
+}
+
+static void TrackEditorLineBands(EditorUnderlay* u, Arena* a, Selection rows) {
     int count = rows.end - rows.start;
     u->lineBands = (El**)Alloc(a, (int)sizeof(El*) * count);
     if (u->lineBands) {
@@ -4910,6 +4969,26 @@ static void PaintEditorUnderlay(PaintCtx* ctx, El* e, void* user) {
     for (const EditorLineIcon& icon : u->lineIcons) {
         SvgDraw(ctx, icon.path, gutterX + u->iconX, icon.y, u->iconSize,
                 PaintFade(ctx, icon.color));
+    }
+    if (u->indentGuides && u->indentGuideStep > 0 && u->textMask.w > 0) {
+        CanvasPushClip(ctx, u->textMask.x, u->textMask.y, u->textMask.w,
+                       u->textMask.h);
+        float origin = e->x + u->textOriginOffset;
+        // Skip guides left of the visible text column in scrolled rows.
+        float first =
+            std::max(0.f, (u->textMask.x - origin) / u->indentGuideStep);
+        for (int i = 0; i < u->bandRows.end - u->bandRows.start; i++) {
+            const El* band = u->lineBands[i];
+            if (!EditorLineBandVisible(band, u->textMask)) continue;
+            if (first >= (float)u->indentGuides[i]) continue;
+            for (int level = (int)first; level < u->indentGuides[i]; level++) {
+                float x = origin + u->indentGuideStep * (float)level;
+                if (x >= u->textMask.Right()) break;
+                CanvasFillRect(ctx, x, band->y, 1, band->h,
+                               u->indentGuideColor);
+            }
+        }
+        CanvasPopClip(ctx);
     }
     RangeDecorationPaint* p = u->decorations;
     if (!p) {
@@ -5442,7 +5521,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             if (underlay) {
                 underlay->state = state;
                 underlay->cx = *cx;
-                TrackLineDecorationBands(underlay, a, {0, 1});
+                TrackEditorLineBands(underlay, a, {0, 1});
                 if (underlay->lineBands) {
                     underlay->lineBands[0] = col;
                     col->customPaint = &PaintEditorUnderlay;
@@ -5620,11 +5699,6 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     bool caretFolded =
         folding && caret &&
         FoldMapLineHidden(&state->folds, InputOffsetToPoint(state, cursor).row);
-    // layout_indent_guides' last_indents: an empty line carries the guides
-    // of the line built above it, so a blank line inside a block does not
-    // break the block's guides.
-    bool indentGuides = style.indentGuide.a != 0 && style.indentWidth > 0;
-    int lastIndent = 0;
     // Only the rows the box can show are built. Rust lays out the display
     // rows in the visible range and nothing else; without that, a document of
     // ten thousand lines is ten thousand elements a frame, which is more than
@@ -6103,8 +6177,17 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         underlay->gutterGap = numberGap;
         memcpy(underlay->laneX, laneX, sizeof(laneX));
         memcpy(underlay->laneWidths, laneWidths, sizeof(laneWidths));
-        if (InputHasLineDecorationProviders(state)) {
-            TrackLineDecorationBands(underlay, a, {firstRow, endRow});
+        bool guides = style.indentGuide.a != 0 && style.indentWidth > 0;
+        if (guides || InputHasLineDecorationProviders(state)) {
+            TrackEditorLineBands(underlay, a, {firstRow, endRow});
+        }
+        if (guides && underlay->lineBands) {
+            underlay->indentGuides = InputIndentGuideRows(
+                a, state, {firstRow, endRow}, style.indentWidth);
+            Str spaces = TabSize{style.indentWidth}.ToString(a);
+            underlay->indentGuideColor = style.indentGuide;
+            underlay->indentGuideStep =
+                MeasureText(inputPaint, spaces, laidFont, 0, false, bodyWord).w;
         }
         col->customPaint = &PaintEditorUnderlay;
         col->customUser = underlay;
@@ -6512,26 +6595,6 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                 RowExtraCursors(a, el, state, style, runStart, runLen, caret,
                                 lastSeg, showSel, shown.map);
             }
-            // indent_guides: a hairline every tab stop of the line's leading
-            // whitespace (a tab counts as a whole stop), drawn by the line's
-            // first run behind its text at the width its font gives
-            // `indentWidth` spaces -- Rust's measure_indent_width, not a
-            // guessed column.
-            int guideIndent = 0;
-            if (indentGuides && firstSeg) {
-                guideIndent = lastIndent;
-                if (len(lineText) > 0) {
-                    guideIndent = TabSize{style.indentWidth}
-                                      .IndentCount(lineText);
-                    lastIndent = guideIndent;
-                }
-                eachTextRun([&](El* target, int from, int, const TabShown&) {
-                    if (!cells && from == start &&
-                        (!hintLine || target == el->first))
-                        target->IndentGuides(style.indentGuide, guideIndent,
-                                             style.indentWidth);
-                });
-            }
             // show_whitespaces: the row's own run paints a mark over each
             // space and tab, measured against the glyphs it shaped (the same
             // x_for_index Rust uses). editor_invisible is not in this tree's
@@ -6544,14 +6607,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                 auto* paint = ArenaNew<InputCellRowPaint>(a);
                 int cellCaret = caretFolded ? (row == caretRow ? 0 : -1)
                                             : (caretHere ? cursor - start : -1);
-                *paint = {state,       cells,
-                          el,          cellCaret,
-                          row == 0,    style.indentGuide,
-                          guideIndent, style.indentWidth};
-                if (guideIndent > 0) {
-                    box->customPaint = &PaintInputCellRowGuides;
-                    box->customUser = paint;
-                }
+                *paint = {state, cells, el, cellCaret, row == 0};
                 box->lifecycle = ArenaNew<ElLifecycle>(a);
                 box->lifecycle->afterPaint = &InputCellRowPainted;
                 box->lifecycle->user = paint;

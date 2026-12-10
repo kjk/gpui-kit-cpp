@@ -5833,43 +5833,37 @@ static void IndentGuidesStandAtTheMeasuredIndentWidth() {
     utassert(IndentGuideXs(30.f, 0, 4, xs, 8) == 0);
 }
 
-static void CollectGuideCounts(El* e, Vec<int>* out) {
-    for (; e; e = e->next) {
-        if (e->kind == ElKind::Text && e->indentGuideColor.a != 0) {
-            VecAppend(*out, (int)e->indentGuideCount);
-        }
-        CollectGuideCounts(e->first, out);
-    }
-}
-
-// Each row's own run carries its guides, counted the way indent_count
-// counts (a tab is a whole stop), and an empty line carries the guides of
-// the line above it — Rust's last_indents.
+// crates/base/src/input/editor/indent_guides.rs, row_guides tests.
 static void EachRowCarriesItsIndentGuides() {
-    App app;
-    Window* win = new Window();
-    win->app = &app;
     Arena* arena = ArenaNew();
-    Ctx cx = {&app, win, arena, {}};
     InputState state;
     state.kind = InputKind::Textarea;
-    state.softWrap = false; // This test inspects unwrapped row guide counts.
-    InputSetValue(&state, StrL("a\n    b\n\n\tc\n  d"));
-    InputEditorStyle style;
-    style.indentGuide = Rgba{10, 20, 30, 255};
-    style.indentWidth = 4;
-    Vec<int> counts;
-    CollectGuideCounts(Textarea::New(&cx, &state, style), &counts);
-    utassert(len(counts) == 4);
-    if (len(counts) == 4) {
-        utassert(counts[0] == 4);
-        utassert(counts[1] == 4);
-        utassert(counts[2] == 4);
-        utassert(counts[3] == 2);
-    }
-    VecReset(counts);
+    InputSetValue(&state, StrL("{\n \t\r\n\tb\n        c\n   \t \r\n"
+                               "        d\n\r\n    e\n}\n\n"));
+    int expected[] = {0, 1, 1, 2, 2, 2, 2, 1, 0, 0, 0};
+    int* counts = InputIndentGuideRows(arena, &state, {0, 11}, 4);
+    utassert(counts && memcmp(counts, expected, sizeof(expected)) == 0);
+
+    // At either viewport edge, blank rows consult the nearest nonblank
+    // content that is out of view.
+    int edge[] = {2, 2, 2};
+    counts = InputIndentGuideRows(arena, &state, {4, 7}, 4);
+    utassert(counts && memcmp(counts, edge, sizeof(edge)) == 0);
+    int narrower[] = {1, 1, 4};
+    counts = InputIndentGuideRows(arena, &state, {1, 4}, 2);
+    utassert(counts && memcmp(counts, narrower, sizeof(narrower)) == 0);
+    utassert(!InputIndentGuideRows(arena, &state, {1, 4}, 0));
+
+    StrBuilder distant;
+    distant.Append(StrL("            a\n"));
+    for (int i = 0; i < 201; i++) distant.Append(StrL("\n"));
+    distant.Append(StrL("            b"));
+    InputSetValue(&state, Str(distant.els, len(distant)));
+    counts = InputIndentGuideRows(arena, &state, {201, 202}, 4);
+    utassert(counts && counts[0] == 1);
+    counts = InputIndentGuideRows(arena, &state, {200, 202}, 4);
+    utassert(counts && counts[0] == 3 && counts[1] == 3);
     ArenaDelete(arena);
-    delete win;
 }
 
 // ─── window-driven tests ─────────────────────────────────────────────────

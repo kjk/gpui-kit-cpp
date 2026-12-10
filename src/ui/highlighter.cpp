@@ -2103,7 +2103,8 @@ El* Highlighter::IntoEl() {
         style.activeLine = RgbaOpacity(th.accent, 0.4f);
     }
     if (indentGuides) {
-        style.indentGuide = RgbaOpacity(th.border, 0.8f);
+        style.indentGuide = RgbaOpacity(th.border, 0.85f);
+        if (state) style.indentWidth = InputIndentTabSize(state).tabSize;
     }
     // EditorStyle::diagnostics — theme.danger, warning, info and the muted
     // foreground a hint is drawn in.
