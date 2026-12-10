@@ -1,6 +1,7 @@
 #include "ui/highlighter.h"
 #include "base/input.h"
 #include "base/json.h"
+#include "gpui/platform.h"
 #include "ui/input.h"
 #include "ui/theme.h"
 #include "ui/popover.h"
@@ -105,7 +106,10 @@ struct InputMenuViewState {
         if (!self || !self->input) return;
         // The overlay sees the press before the editor. Keep the armed
         // definition available for the same secondary click.
-        if (!event || !event->modifiers.Secondary() || event->modifiers.alt) {
+        Modifiers modifiers =
+            event ? WindowPointerModifiers(cx->win, event->modifiers)
+                  : Modifiers{};
+        if (!modifiers.Secondary() || modifiers.alt) {
             InputClearHoverDefinition(self->input);
         }
         InputDismissHover(self->input);

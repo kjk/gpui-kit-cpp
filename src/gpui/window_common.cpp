@@ -1751,6 +1751,13 @@ void WindowModifiersChanged(Window* win, Modifiers m) {
     }
 }
 
+Modifiers WindowPointerModifiers(const Window* win, Modifiers event) {
+    if (win && !win->active && win->readPointerModifiers) {
+        return win->readPointerModifiers();
+    }
+    return event;
+}
+
 bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
                    bool platform, bool function, KeyDownFlags flags) {
     if (!win) {
@@ -2364,8 +2371,10 @@ static void InputPress(Window* win, const MouseDownEvent& in) {
     // `M::on_click(..)`, which is go-to-definition and returns true when it
     // took the press — so the same click does not also move the caret.
     // Alt is the multi-cursor modifier, so alt+secondary is not a jump.
+    Modifiers definitionMods = WindowPointerModifiers(win, in.modifiers);
     if (InputClickDefinition(s, win->app, win, offset,
-                             in.modifiers.Secondary() && !in.modifiers.alt)) {
+                             definitionMods.Secondary() && !definitionMods
+                                                                .alt)) {
         return;
     }
     if (in.clickCount >= 3) {

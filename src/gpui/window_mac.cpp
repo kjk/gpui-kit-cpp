@@ -832,8 +832,7 @@ namespace gpui {
 
 // GPUI's Modifiers, out of an NSEvent's flags. `platform` is Command, and
 // macOS is the one platform that reports Fn.
-static Modifiers ModsOf(NSEvent* event) {
-    NSEventModifierFlags f = [event modifierFlags];
+static Modifiers ModsOf(NSEventModifierFlags f) {
     Modifiers m;
     m.control = (f & NSEventModifierFlagControl) != 0;
     m.alt = (f & NSEventModifierFlagOption) != 0;
@@ -841,6 +840,15 @@ static Modifiers ModsOf(NSEvent* event) {
     m.platform = (f & NSEventModifierFlagCommand) != 0;
     m.function = (f & NSEventModifierFlagFunction) != 0;
     return m;
+}
+
+static Modifiers ModsOf(NSEvent* event) {
+    return ModsOf([event modifierFlags]);
+}
+
+static Modifiers NativePointerModifiers() {
+    // AppKit still knows which keys are held after another app takes focus.
+    return ModsOf([NSEvent modifierFlags]);
 }
 
 Modifiers MacEventModifiers(void* event) {
@@ -4409,6 +4417,8 @@ Window* WindowOpen(App* app, Str title, int dipW, int dipH, WinOpts opts) {
         pw->view = view;
         pw->delegate = del;
         win->plat = pw;
+        win->active = window.isKeyWindow;
+        win->readPointerModifiers = &NativePointerModifiers;
 
         [window setContentView:view];
         [window makeFirstResponder:view];

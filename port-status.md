@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `628cde7bd75d584de7faf4e9a1304c6bfe58f362` (2026-12-09,
-input: Highlight the indent guide of the block at the cursor (#4488)).
-Highlight the guide for the indentation block that contains the editor cursor.
+Processed through `8ab6d8e01b64ee95158726c6c1a5cb4598a17252` (2026-12-09,
+input: Read the held modifiers for Cmd-hover and Cmd-click while the window is inactive (#4489)).
+Read the actual macOS modifier state for definition hover and clicks in inactive editor windows.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

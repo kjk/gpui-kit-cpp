@@ -8117,6 +8117,7 @@ struct Window {
     // is_window_active: whether this window has the focus. A client-decorated
     // frame dims its border when it does not.
     bool active = true;
+    Modifiers (*readPointerModifiers)() = nullptr;
     bool running = true;
     WindowShouldCloseFn shouldClose = nullptr;
     void* shouldCloseData = nullptr;

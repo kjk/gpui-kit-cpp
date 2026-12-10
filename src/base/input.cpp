@@ -17,6 +17,7 @@
 #include "base/theme.h"
 #include "gpui/bidi.h"
 #include "gpui/paint.h"
+#include "gpui/platform.h"
 #include "gpui/svg.h"
 #include "sys/executor.h"
 
@@ -5956,6 +5957,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             state->kind == InputKind::Editor && cx->win->input == state
                 ? cx->win->modifiers
                 : cx->win->mouseModifiers;
+        if (state->kind == InputKind::Editor) {
+            hoverMods = WindowPointerModifiers(cx->win, hoverMods);
+        }
         bool secondary = inside && cx->win->pointerInWindow &&
                          !state->disabled && !state->selecting &&
                          !cx->win->activeDrag.IsValid() &&
@@ -5985,7 +5989,8 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             // popover stays live over the union of trigger and popover.
         } else if (!state->hoverProvider || state->disabled || !inside ||
                    state->selecting || state->hoverDiagnostic >= 0 ||
-                   secondary) {
+                   secondary ||
+                   (state->kind == InputKind::Editor && hoverMods.alt)) {
             state->hoverText = Str{};
             state->hoverRange = Selection{};
             state->hoverAsked = true;

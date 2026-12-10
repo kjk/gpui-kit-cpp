@@ -219,6 +219,8 @@ void WindowKeyUp(Window* win, int key, bool shift, bool ctrl, bool alt,
 // takes them, and a change is dispatched as ModifiersChanged to the
 // El::OnModifiersChanged listeners on the focus path.
 void WindowModifiersChanged(Window* win, Modifiers modifiers);
+// Editor pointer shortcuts may need the keyboard state of an inactive window.
+Modifiers WindowPointerModifiers(const Window* win, Modifiers event);
 // A typed character, already decoded to a codepoint.
 void WindowChar(Window* win, uint32_t ch, bool ctrl, bool alt);
 // GPUI's Window::dispatch_event: every mouse event the platform produces

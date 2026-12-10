@@ -1524,6 +1524,57 @@ static void SecondaryClickFollowsDefinitionWithHoverPopover() {
     TestAppFree(app);
 }
 
+static Modifiers HeldSecondaryModifier() {
+    Modifiers result;
+    result.platform = PlatSecondaryIsCommand();
+    result.control = !result.platform;
+    return result;
+}
+
+// crates/base/src/input/editor/lsp/pointer_modifiers.rs and base/state.rs:
+// test_modifier_hover_and_click_while_the_window_is_inactive.
+static void PointerModifiersUseThePlatformOnlyWhileInactive() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<StationaryDefinitionView>(app);
+    auto* view = entity.Get(app);
+    InputState* editor = &view->editor;
+    editor->kind = InputKind::Editor;
+    InputSetValue(editor, StrL("source target"));
+    editor->definitionProvider = &StationaryDefinitionView::Definitions;
+    editor->definitionData = view;
+    Window* win = TestWindowOpen(app, entity, 400, 240, 1);
+    TestFocus(win, editor->focus);
+
+    Bounds symbol = {};
+    utassert(InputRangeToBounds(editor, win, {2, 3}, &symbol));
+    Point at = {symbol.CenterX(), symbol.CenterY()};
+
+    win->readPointerModifiers = &HeldSecondaryModifier;
+    TestSimulateMouseMove(win, at);
+    utassert(view->requests == 0);
+
+    InputPresentHover(editor, {0, 6}, StrL("Documentation for source."));
+    AppInvalidate(win);
+    TestDraw(win);
+    utassert(editor->popoverBounds.w > 0);
+
+    WindowSetActive(win, false);
+    TestSimulateMouseMove(win, at);
+    utassert(view->requests == 1 && len(editor->hoverDef.locations) == 1);
+    TestSimulateClick(win, at);
+    utassert(RangeIs(*editor, 7, 13));
+
+    const Modifiers secondary = HeldSecondaryModifier();
+    win->readPointerModifiers = []() -> Modifiers { return {}; };
+    TestSimulateMouseMove(win, at, false, MouseButton::Left, secondary);
+    utassert(len(editor->hoverDef.locations) == 0);
+    win->readPointerModifiers = nullptr;
+    TestSimulateMouseMove(win, at, false, MouseButton::Left, secondary);
+    utassert(len(editor->hoverDef.locations) == 1);
+    TestAppFree(app);
+}
+
 // definitions.rs on_action_go_to_definition (#3256): the keyboard action
 // asks the provider about the caret, with no hover before it.
 static void TheActionAsksAboutTheCaretWithoutAHover() {
@@ -18432,6 +18483,7 @@ void TestInputState() {
     ASecondaryClickFollowsTheDefinition();
     SecondaryClickFollowsDefinitionAfterThePointerRests();
     SecondaryClickFollowsDefinitionWithHoverPopover();
+    PointerModifiersUseThePlatformOnlyWhileInactive();
     TheActionAsksAboutTheCaretWithoutAHover();
     VerticalSelectionReachesDocumentEdges();
     EditsAndEscapeDropStaleProviderResponses();
