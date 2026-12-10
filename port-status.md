@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8e36254bfe69e702dca475809f14b36ebbc948a5` (2026-12-08,
-text_selection: Add ElementExt::contain_text_selection (#4437)).
-A named element can contain text selection. Pointer selection, copied text, highlighting, and scroll continuation stay within its originating containment.
+Processed through `48bf6fba63e951391bb2a778182ade9e2c014f0b` (2026-12-08,
+base: Replace instant with web-time (#4438)).
+Upstream replaced instant with web-time. The port already uses its system monotonic clock abstraction on every target, including wasm.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

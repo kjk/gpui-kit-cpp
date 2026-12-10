@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8e36254bfe69e702dca475809f14b36ebbc948a5",
+  sha: "48bf6fba63e951391bb2a778182ade9e2c014f0b",
   date: "2026-12-08",
-  subject: "text_selection: Add ElementExt::contain_text_selection (#4437)",
+  subject: "base: Replace instant with web-time (#4438)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
