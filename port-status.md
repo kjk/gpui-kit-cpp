@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `305d5880f51be6761d298a7d81099ae3eb843a65` (2026-12-08,
-shell: Add ShellRoot::set_fit_content for content-sized floating roots (#4456)).
-Shell roots can size to their content for floating panels.
+Processed through `d78b054b4b92b62aef49f76be56718bea279d7a2` (2026-12-08,
+shell: Add on_size_change to report an element's border-box size (#4455)).
+Shell elements report settled border-box dimensions through on_size_change, with unchanged reports deduplicated.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

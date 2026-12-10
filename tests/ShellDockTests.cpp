@@ -881,6 +881,73 @@ export default class Files extends View {
         StrEq(ShellDraggedPathsLabelTemp(paths, 3), StrL("report.md (+2)")));
 }
 
+// shell tests/render.rs: an_element_reports_its_size_when_it_changes.
+static void AnElementReportsItsSizeWhenItChanges() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    Str source = StrL(R"JS(
+import { View, div } from "gpui-kit";
+import { v_flex } from "gpui-base";
+
+export default class Sized extends View {
+  init(_props, _cx) {
+    this.wide = false;
+    this.log = [];
+  }
+
+  render(_cx) {
+    return v_flex()
+      .w(400)
+      .h(300)
+      .child(
+        div()
+          .id("box")
+          .w(this.wide ? 200 : 100)
+          .h(50)
+          .border_4()
+          .p(6)
+          .on_size_change((size, cx) => {
+            this.log.push(`${size.width}x${size.height}`);
+            cx.notify();
+          })
+          .on_click((_event, cx) => {
+            this.wide = true;
+            cx.notify();
+          }),
+      )
+      .child(div().child(`log=${this.log.join(" ")}`));
+  }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("element-size.js"), source, &error)
+                : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Window* win = TestWindowOpen(app, view, 400, 300);
+        auto check = [&](Str expected, Str duplicate) {
+            for (int i = 0; i < 3; i++) {
+                TestDraw(win);
+                TestRunUntilParked(app);
+            }
+            const RenderSnapshot* snapshot = view.Get(app)->snapshot;
+            Str tree = snapshot ? snapshot->DebugTree(win->frameArena) : Str{};
+            utassert(StrContains(tree, expected));
+            utassert(!StrContains(tree, duplicate));
+        };
+        check(StrL("log=100x50"), StrL("100x50 100x50"));
+        TestSimulateClick(win, {20, 20});
+        check(StrL("log=100x50 200x50"), StrL("200x50 200x50"));
+    }
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+}
+
 // A bad mouse button and a bad action name are refused at the line that wrote
 // them rather than silently doing nothing.
 static void ScriptInputHandlersRefuseWhatTheyCannotMean() {
@@ -1064,6 +1131,7 @@ void TestShellDock() {
     AScriptHearsTheBackAndForwardButtons();
     ADragHearsTheReleaseAfterLeavingItsElement();
     APathDropReceivesDesktopFilesAndDraggedRows();
+    AnElementReportsItsSizeWhenItChanges();
     ScriptInputHandlersRefuseWhatTheyCannotMean();
     TheWindowAnswersItsMeasurementsAndRefusesChangesDuringRender();
     EveryAddedScriptApiIsReachableUnderItsDocumentedName();

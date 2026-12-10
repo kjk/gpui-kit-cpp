@@ -2696,6 +2696,7 @@ struct ElLifecycle {
     // Observe the window's pointer without contributing to hit testing.
     Listener observeMouseMove;
     Listener observeMouseUp;
+    Listener observeSize;
     double animationDeadline = 0;
     // A shell SVG whose angle can be sampled when the scene is replayed.
     const bool* retainIconRotation = nullptr;

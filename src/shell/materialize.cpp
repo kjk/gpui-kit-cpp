@@ -66,6 +66,7 @@ struct MaterialBehavior {
     const shell::SpecOp* frames = nullptr;
     const shell::SpecOp* dragPaths = nullptr;
     shell::CallbackId onPathDrop = 0;
+    shell::CallbackId onSizeChange = 0;
     float spinMs = 0;
     bool disabled = false;
     bool selected = false;
@@ -261,6 +262,8 @@ static void ResolveBehavior(const shell::SpecNode* node,
                 out->onStep = op.callback;
             else if (StrEq(op.name, StrL("on_resize")))
                 out->onResize = op.callback;
+            else if (StrEq(op.name, StrL("on_size_change")))
+                out->onSizeChange = op.callback;
             else if (StrEq(op.name, StrL("on_item_click")))
                 out->onItemClick = op.callback;
             else if (StrEq(op.name, StrL("on_link_click")))
@@ -2902,6 +2905,45 @@ static El* MaterializeRegistered(Ctx* cx, ShellRuntime* runtime,
     return element;
 }
 
+struct ShellSizeObservation {
+    Entity<ScriptView> view;
+    shell::CallbackId callback;
+    uint32_t application;
+};
+
+struct ShellSizeObserver {
+    ShellSizeObservation listener = {};
+    Size last = {};
+    bool measured = false;
+    bool pending = false;
+
+    static void Deliver(ShellSizeObserver* self, Ctx* cx, const void*) {
+        self->pending = false;
+        ScriptView* view = self->listener.view.Get(cx->app);
+        if (view && view->runtime) {
+            view->runtime->DispatchSizeChange(self->listener.callback,
+                                              self->last, cx->win, cx->app);
+        }
+    }
+
+    static void Observe(ShellSizeObserver* self, Ctx* cx, const Size* size,
+                        int64_t data) {
+        auto* listener = (const ShellSizeObservation*)data;
+        bool changed = !self->measured || self->last.w != size->w ||
+                       self->last.h != size->h ||
+                       self->listener.view.id != listener->view.id ||
+                       self->listener.application != listener->application;
+        self->listener = *listener;
+        if (!changed) return;
+        self->measured = true;
+        self->last = *size;
+        if (!self->pending) {
+            self->pending = true;
+            WindowPost(cx->win, Listen(cx, &ShellSizeObserver::Deliver));
+        }
+    }
+};
+
 static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
                            const shell::SpecArena* specs, shell::SpecId id,
                            ShellError* error) {
@@ -3413,6 +3455,25 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
         *buttons = behavior.mouseUp;
         element->OnMouseUp(
             Listen(cx, &ScriptView::OnScriptMouseUp, (int64_t)buttons));
+    }
+    shell::ComponentKind kind = node->component.kind;
+    if (behavior.onSizeChange && runtime && cx->win && cx->win->inDrawFrame &&
+        !gMaterializeErrorFrame &&
+        (kind == shell::ComponentKind::Div ||
+         kind == shell::ComponentKind::HFlex ||
+         kind == shell::ComponentKind::VFlex)) {
+        Str identity = MotionIdentity(cx, node, id, behavior);
+        uint32_t key = IdFoldName(KeyedName(cx, identity), StrL("shell-size"));
+        key = KeyedKey(KeyedKey(key, (uint32_t)cx->self.index), cx->self.gen);
+        auto observer = KeyedEntity<ShellSizeObserver>(cx, key);
+        auto* listener = ArenaNew<ShellSizeObservation>(cx->a);
+        *listener = {
+            Entity<ScriptView>{cx->self}, behavior.onSizeChange,
+            runtime->CallbackApplicationGeneration(behavior.onSizeChange)};
+        if (!element->lifecycle)
+            element->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        element->lifecycle->observeSize =
+            ListenTo(observer, &ShellSizeObserver::Observe, (int64_t)listener);
     }
     if (!behavior.disabled && behavior.dragPaths) {
         const shell::SpecOp& op = *behavior.dragPaths;

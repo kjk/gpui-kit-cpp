@@ -5935,6 +5935,10 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
     if (e->lifecycle && e->lifecycle->afterLayout) {
         e->lifecycle->afterLayout(ctx, e, e->lifecycle->user);
     }
+    if (e->lifecycle && e->lifecycle->observeSize.IsValid() && ctx->window) {
+        Size size = {e->w, e->h};
+        ListenerCall(ctx->app, ctx->window, e->lifecycle->observeSize, &size);
+    }
     // After prepaint, so a column that rebuilds its rows there (soft wrap)
     // has already written the caret run back. Fixed menus are written back
     // after the whole tree, and read this.

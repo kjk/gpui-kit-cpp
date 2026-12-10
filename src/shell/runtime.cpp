@@ -2616,7 +2616,8 @@ static bool IsCallbackMethod(Str name) {
         "on_click\0on_mouse_move\0on_window_mouse_move\0on_hover\0on_item_"
         "click\0"
         "on_item_secondary_click\0on_visible_range_change\0on_change\0"
-        "on_open_change\0on_confirm\0on_dismiss\0on_step\0on_resize\0"
+        "on_open_change\0on_confirm\0on_dismiss\0on_step\0on_resize\0on_size_"
+        "change\0"
         "on_key_down\0on_key_up\0on_mouse_down_out\0on_drop\0on_scroll_wheel\0"
         "on_pinch\0"
         "on_link_click\0token\0on_token_click\0on_token_hover\0"
@@ -13888,6 +13889,18 @@ void ShellRuntime::DispatchVisibleRange(shell::CallbackId callback, int start,
                       JS_NewInt32(impl->context, end));
     JSValue leading[2] = {range, JS_NewInt32(impl->context, count)};
     DispatchArgs(this, callback, leading, 2, window, app);
+}
+
+uint32_t ShellRuntime::CallbackApplicationGeneration(
+    shell::CallbackId callback) const {
+    const CallbackEntry* entry = impl->callbacks.Get(callback);
+    return entry && entry->application ? entry->application->generation : 0;
+}
+
+void ShellRuntime::DispatchSizeChange(shell::CallbackId callback, Size size,
+                                      Window* window, App* app) {
+    Dispatch(this, callback, JsSize(impl->context, size.w, size.h), window,
+             app);
 }
 
 void ShellRuntime::DispatchPathDrop(shell::CallbackId callback,
