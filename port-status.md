@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `cde390f7750656299c07141b7120027febd8b79d` (2026-12-10,
-dialog: Fade the backdrop in with the dialog entrance (#4497)).
-Fade the modal backdrop in during the dialog entrance.
+Processed through `819d8332e8dad9d6f9c383400e96fc1eef8252e2` (2026-12-10,
+list: Select the first row when the first section is empty (#4502)).
+Skip empty list sections when selecting the first item.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

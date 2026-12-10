@@ -61,6 +61,19 @@ static void AnEmptyListHasNowhereToGo() {
     utassert(ListPrevIndex(&s) == -1);
 }
 
+// list/cache.rs: next_from_nothing_skips_empty_leading_sections.
+static void NextFromNothingSkipsEmptyLeadingSections() {
+    ListState state;
+    const int emptyLeading[] = {0, 2, 1};
+    ListSetSections(&state, emptyLeading, dimofi(emptyLeading), true, true);
+    utassert(ListIndexPathOf(&state, ListNextIndex(&state)) == IndexPathNew(0)
+                                                                   .Section(1));
+
+    const int allPopulated[] = {2, 1};
+    ListSetSections(&state, allPopulated, dimofi(allPopulated), true, true);
+    utassert(ListIndexPathOf(&state, ListNextIndex(&state)) == IndexPathNew(0));
+}
+
 static void TheFlattenedRowsAreHeaderItemsFooter() {
     ListState s;
     const int counts[] = {2, 3};
@@ -861,6 +874,7 @@ void TestList() {
     TheKeyTable();
     NextAndPrevWrap();
     AnEmptyListHasNowhereToGo();
+    NextFromNothingSkipsEmptyLeadingSections();
     TheFlattenedRowsAreHeaderItemsFooter();
     AnEmptySectionTakesItsHeaderWithIt();
     AListWithNoSectionsIsOneSection();
