@@ -431,6 +431,45 @@ static void ASearchSelectsTheFirstRowOfItsResults() {
     TestAppFree(app);
 }
 
+// list.rs measures_section_chrome_from_a_section_that_renders.
+static void MeasuresSectionChromeFromASectionThatRenders() {
+    App* app = TestAppNew();
+    Arena* arena = ArenaNew();
+    auto entity = EntityNewState<ListState>(app);
+    Ctx cx = {app, nullptr, arena, {}};
+    MeasureProbe probe;
+    component::ListDelegate delegate;
+    delegate.data = &probe;
+    delegate.sectionsCount = &MeasureSections;
+    delegate.itemsCount = &MeasureItems;
+    delegate.renderItem = &MeasureItem;
+    delegate.renderSectionHeader = [](Ctx* cx, void* data, int section) -> El* {
+        return MeasureItems(cx, data, section) ? Div(cx->a)->H(24) : nullptr;
+    };
+    delegate.renderSectionFooter = [](Ctx* cx, void* data, int section) -> El* {
+        return MeasureItems(cx, data, section) ? Div(cx->a)->H(16) : nullptr;
+    };
+    for (int section = 1; section >= 0; section--) {
+        probe.counts[section] = 2;
+        probe.counts[1 - section] = 0;
+        arena->Reset();
+        component::List::New(&cx, StrL("section-chrome"), entity)
+            ->WithDelegate(delegate)
+            ->ScrollbarVisible(false)
+            ->H(300)
+            ->IntoEl();
+        ListState* list = entity.Get(app);
+        const float* heights = ListRowHeights(list);
+        utassert(ListRowCount(list) == 4);
+        utassert(ListRowAt(list, 0).section == section);
+        utassert(ListRowAt(list, 3).section == section);
+        utassert(heights && TestNear(heights[0], 24));
+        utassert(heights && TestNear(heights[3], 16));
+    }
+    ArenaDelete(arena);
+    TestAppFree(app);
+}
+
 // A List with no height is `size_full()`, as Rust's is: it fills the box it
 // is given, its rows take what the query row leaves, and what it works out
 // before layout (scroll_to_item, load_more) is the viewport it was laid out
@@ -942,6 +981,7 @@ void TestList() {
     TheDelegateTableOwnsTheWholeContract();
     MeasuresAnExistingRowWhenTheRequestedItemIsAbsent();
     ASearchSelectsTheFirstRowOfItsResults();
+    MeasuresSectionChromeFromASectionThatRenders();
     ListStateHasListRole();
     ListRowsAreNumberedAcrossSections();
     AListWithoutAHeightFillsItsBox();

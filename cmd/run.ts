@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "52dbb981a611c65bffcf864b2ea619625ab70aec",
+  sha: "09d16b30ff10074c0ab8ed3108710d564a7b87dc",
   date: "2026-12-10",
-  subject: "tab: Start a right-to-left bar at its first tab (#4507)",
+  subject: "list: Measure section chrome from a rendered section (#4509)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

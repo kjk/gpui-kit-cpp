@@ -513,10 +513,12 @@ El* List::IntoEl() {
     if (measureEntry < 0 && s->count > 0) {
         measureEntry = 0;
     }
+    ListRow measured = measureEntry >= 0
+                           ? ListRowAt(s, ListRowOfEntry(s, measureEntry))
+                           : ListRow{};
     if (delegate.renderItem && measureEntry >= 0) {
-        ListRow m = ListRowAt(s, ListRowOfEntry(s, measureEntry));
-        ListItem* probe =
-            delegate.renderItem(cx, delegate.data, m.section, m.row, m.entry);
+        ListItem* probe = delegate.renderItem(
+            cx, delegate.data, measured.section, measured.row, measured.entry);
         if (probe) {
             float got = MeasureEl(cx->win ? &cx->win->paint : nullptr,
                                   probe->IntoEl(StrL("list-measure"), {}, {}))
@@ -526,22 +528,25 @@ El* List::IntoEl() {
             }
         }
     }
+    // Measure chrome in the sample row's section, which renders even when
+    // leading sections are empty.
+    int measureSection = measureEntry >= 0 ? measured.section : 0;
     float headerH = s->sectionHeaders ? s->headerH : 0;
     if (s->sectionHeaders && delegate.renderSectionHeader) {
-        float got =
-            MeasureEl(cx->win ? &cx->win->paint : nullptr,
-                      delegate.renderSectionHeader(cx, delegate.data, 0))
-                .h;
+        float got = MeasureEl(cx->win ? &cx->win->paint : nullptr,
+                              delegate.renderSectionHeader(cx, delegate.data,
+                                                           measureSection))
+                        .h;
         if (got > 0) {
             headerH = got;
         }
     }
     float footerH = s->sectionFooters ? s->footerH : 0;
     if (s->sectionFooters && delegate.renderSectionFooter) {
-        float got =
-            MeasureEl(cx->win ? &cx->win->paint : nullptr,
-                      delegate.renderSectionFooter(cx, delegate.data, 0))
-                .h;
+        float got = MeasureEl(cx->win ? &cx->win->paint : nullptr,
+                              delegate.renderSectionFooter(cx, delegate.data,
+                                                           measureSection))
+                        .h;
         if (got > 0) {
             footerH = got;
         }

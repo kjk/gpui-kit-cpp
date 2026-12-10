@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `52dbb981a611c65bffcf864b2ea619625ab70aec` (2026-12-10,
-tab: Start a right-to-left bar at its first tab (#4507)).
-Start an RTL tab bar at its logical first tab.
+Processed through `09d16b30ff10074c0ab8ed3108710d564a7b87dc` (2026-12-10,
+list: Measure section chrome from a rendered section (#4509)).
+Measure list section chrome using the rendered section.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
