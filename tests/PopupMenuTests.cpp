@@ -1476,8 +1476,7 @@ static void CustomMenuItemPreservesMouseEvent() {
 
 // menu.rs: activating_a_submenu_enters_it_without_dismissing_its_parent
 // and submenu_activation_skips_disabled_items. Click and Enter both enter
-// an enabled submenu, select its first clickable row and focus it. A
-// disabled row can be hovered, and confirmation leaves it alone.
+// an enabled submenu, select its first clickable row and focus it.
 struct SubmenuActivationMenu {
     bool saved = false;
     Entity<PopupMenuState> menu;
@@ -1571,7 +1570,7 @@ static void ActivatingASubmenuEntersItWithoutDismissingItsParent() {
     RightClickAt(win, {40, 40});
     box = menu->bounds;
     TestSimulateMouseMove(win, MenuRowPoint(box, 0));
-    utassert(menu->selected == 0);
+    utassert(menu->selected == -1);
     TestSimulateKeystrokes(win, "enter");
     utassert(menu->open && !self->saved);
 
@@ -1583,19 +1582,38 @@ static void ActivatingASubmenuEntersItWithoutDismissingItsParent() {
     Bounds child = commands->bounds;
     utassert(child.w > 20);
     TestSimulateMouseMove(win, MenuRowPoint(child, 0));
-    utassert(commands->selected == 0);
-    TestSimulateKeystrokes(win, "enter");
+    utassert(commands->selected == 1);
     utassert(menu->open && menu->openSubmenu == 4);
     utassert(!self->saved);
 
     PopupMenuState* nope = self->nope.Get(app);
     TestSimulateMouseMove(win, MenuRowPoint(box, 3));
-    utassert(menu->selected == 3 && menu->openSubmenu == 3);
+    utassert(menu->selected == 4 && menu->openSubmenu == 4);
     utassert(nope && !FocusHandleContainsFocused(win, nope->focus));
-    TestSimulateKeystrokes(win, "enter");
     utassert(menu->open);
     utassert(!FocusHandleContainsFocused(win, nope->focus));
     utassert(!self->saved);
+    TestAppFree(app);
+}
+
+// popup_menu.rs a_disabled_submenu_does_not_open_on_hover.
+static void ADisabledSubmenuDoesNotOpenOnHover() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<SubmenuActivationMenu>(app);
+    Window* win = TestWindowOpen(app, entity, 640, 480);
+    RightClickAt(win, {40, 40});
+    auto* self = entity.Get(app);
+    auto* menu = self->menu.Get(app);
+    auto* disabled = self->nope.Get(app);
+    Bounds box = menu->bounds;
+    TestSimulateMouseMove(win, MenuRowPoint(box, 3));
+    TestDraw(win);
+    utassert(menu->selected == -1);
+    utassert(menu->openSubmenu == -1);
+    utassert(disabled && !disabled->open);
+    TestSimulateMouseMove(win, MenuRowPoint(box, 1));
+    TestDraw(win);
+    utassert(menu->selected == 1);
     TestAppFree(app);
 }
 
@@ -2515,6 +2533,7 @@ void TestPopupMenu() {
     OpenWithoutDismissReleasesTheMenu();
     CustomMenuItemPreservesMouseEvent();
     ActivatingASubmenuEntersItWithoutDismissingItsParent();
+    ADisabledSubmenuDoesNotOpenOnHover();
     AFilterableMenuNarrowsToTheTypedText();
     SpaceTogglesACheckableRowInAFilterableMenu();
 }

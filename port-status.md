@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c5f1895d259bb93a6085731e1c577ca065aa98c2` (2026-12-10,
-docs: Document turning off the gpui-kit assets feature (#4413)).
-The documentation covers omitting a Rust Cargo feature. Native asset packaging is selected by the C++ build and application.
+Processed through `58a579fd34b1a1039bd3a2432694dbcae1a9d5f0` (2026-12-10,
+menu: Do not select a disabled row on hover (#4500)).
+Keep disabled menu rows out of hover selection.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

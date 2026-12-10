@@ -867,31 +867,22 @@ El* PopupMenu::IntoEl() {
                             ->Shrink0());
         }
         if (it.kind != PopupMenuItem::Label) {
-            if (it.submenu) {
-                // Disabled rows still hover-select, so the child is shown.
-                // Only an enabled row accepts the click that enters it.
-                if (!it.disabled) {
-                    BindClick(row, StrDup(a, fmt("%d", i)),
-                              ListenerArg(submenuClick, i));
-                } else {
-                    // A disabled row is still hovered. The id is what puts
-                    // it in the hit chain; it has no click.
-                    row->PathId(StrDup(a, fmt("%d", i)));
-                }
+            if (it.disabled) {
+                row->PathId(StrDup(a, fmt("%d", i)));
+            } else if (it.submenu) {
+                BindClick(row, StrDup(a, fmt("%d", i)),
+                          ListenerArg(submenuClick, i));
                 row->OnHover(ListenerArg(submenuHover, i));
-            } else if (!it.disabled && it.isLink && it.href.s) {
+            } else if (it.isLink && it.href.s) {
                 BindClick(row, StrDup(a, fmt("%d", i)),
                           ListenerArg(linkClick, (int64_t)&it.href));
                 row->OnHover(ListenerArg(hover, i));
-            } else if (!it.disabled) {
+            } else {
                 BindClick(row, StrDup(a, fmt("%d", i)), ListenerArg(click, i));
                 // The action is on the row, and this click confirms it.
                 // Confirm dispatches from MenuActionFocus — the focus this
                 // used to attach with OnClickAction — so the hit must not
                 // dispatch that action a second time after the listener.
-                row->OnHover(ListenerArg(hover, i));
-            } else {
-                row->PathId(StrDup(a, fmt("%d", i)));
                 row->OnHover(ListenerArg(hover, i));
             }
         }

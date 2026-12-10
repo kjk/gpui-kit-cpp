@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c5f1895d259bb93a6085731e1c577ca065aa98c2",
+  sha: "58a579fd34b1a1039bd3a2432694dbcae1a9d5f0",
   date: "2026-12-10",
-  subject: "docs: Document turning off the gpui-kit assets feature (#4413)",
+  subject: "menu: Do not select a disabled row on hover (#4500)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
