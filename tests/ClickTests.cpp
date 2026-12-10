@@ -161,8 +161,8 @@ static void SwitchActivationProducesTheControlledNextValue() {
     Arena* a = ArenaNew();
     Ctx cx = {};
     cx.a = a;
-    Listener change = {};
-    change.SetFn(&SwitchActivationProducesTheControlledNextValue);
+    Listener change =
+        Listen(&cx, +[](void*, Ctx*, const ClickEvent*, int64_t) {});
     El* off = Switch::New(&cx, StrL("off"), false, false, change);
     El* on = Switch::New(&cx, StrL("on"), true, false, change);
     El* disabled = Switch::New(&cx, StrL("disabled"), false, true, change);
