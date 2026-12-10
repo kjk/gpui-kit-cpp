@@ -815,8 +815,11 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   tree-sitter's place: comments, strings, numbers, keywords, type names, and
   what position alone settles. Nothing that needs a tree (rename, semantic
   scope) can be asked of it. Folding scans bracket pairs, SQL SELECT clauses,
-  Python suites, continued Python statements, and Python operator and
-  adjacent-string expressions (`src/ui/highlighter.cpp`). The editor scans
+  Python suites, continued Python statements, Python operator and
+  adjacent-string expressions, and ATX Markdown sections
+  (`src/ui/highlighter.cpp`). Each section ends before the next heading at
+  its level or above. Setext and other grammar-specific heading forms remain
+  covered by the Rust parser. The editor scans
   supported Markdown fences with their language scanner. Unknown languages
   and Markdown inside Markdown fences stay literal. Rust budgets and defers
   Tree-sitter injection queries. The editor's lexical scan runs over the
