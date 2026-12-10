@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `704b5b85a1536385296a4ec264bd9444251c61ef` (2026-12-08,
-chore: Fix typos "gam" and bounce-only scroll tests on Linux/Windows (#4467)).
-Nested scroll tests explicitly enable bounce for the same behavior on Windows, Linux and macOS.
+Processed through `cf1355c8be7f6d017b037fd1383e2fb657d28bd9` (2026-12-09,
+avatar: Give the initials a text size at a custom size (#4470)).
+Custom-size avatars set the initials font to 40 percent of their size.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

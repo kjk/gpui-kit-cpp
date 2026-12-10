@@ -62,6 +62,8 @@ Avatar* Avatar::Bg(Background c) {
 }
 Avatar* Avatar::Size(float v) {
     size = v;
+    textPx = -1;
+    textSemibold = false;
     return this;
 }
 // crates/ui/src/avatar/mod.rs: avatar_size + avatar_text_size. Avatars do not
@@ -229,8 +231,10 @@ El* Avatar::IntoEl() {
         text = identity.foreground;
         identityBorder = identity.border;
     }
-    float txt = textPx > 0 ? textPx : size * 0.35f;
-    El* inner = named ? TextEl(a, initials)->Font(txt)->Fg(text)
+    // Two wide initials such as "MW" are close to 1.9 em wide.
+    // At 0.4 of the avatar size they fit inside the border on one line.
+    float font = textPx >= 0 ? textPx : FontPx(cx, size * 0.4f);
+    El* inner = named ? TextEl(a, initials)->Font(font)->Fg(text)
                       : IconEl(a, placeholder, size * 0.6f)->Fg(text);
     if (named && textSemibold) inner->Semibold();
     El* fb = AvatarFallback::New(cx)

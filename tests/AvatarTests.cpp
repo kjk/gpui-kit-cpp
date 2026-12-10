@@ -69,10 +69,29 @@ static void NonSquarePicturesCoverTheAvatar() {
     RenderImageRelease(landscape);
 }
 
+// avatar/mod.rs: a_custom_size_gives_the_initials_a_text_size_and_no_box.
+static void ACustomSizeGivesTheInitialsATextSizeAndNoBox() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Arena* arena = ArenaNew();
+    Ctx cx = {app, nullptr, arena, {}};
+    El* avatar = component::Avatar::New(&cx)
+                     ->Initials(StrL("MW"))
+                     ->WithSize(UiSize::Large)
+                     ->Size(32)
+                     ->IntoEl();
+    const El* initials = avatar->first->first;
+    utassertnear(initials->style.fontSize, 12.8f);
+    utassert(initials->style.width == kAuto && initials->style.height == kAuto);
+    ArenaDelete(arena);
+    TestAppFree(app);
+}
+
 void TestAvatar() {
     TestSuite("avatar");
     CheckInitials("Jason Lee", "JL");
     CheckInitials("Foo Bar Dar", "FB");
     CheckInitials("huacnlee", "HU");
     NonSquarePicturesCoverTheAvatar();
+    ACustomSizeGivesTheInitialsATextSizeAndNoBox();
 }
