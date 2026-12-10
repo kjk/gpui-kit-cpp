@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "022aeaacb64d64bc767f9347c0bbe1bc120e1070",
+  sha: "992d2fa0af1e58d465c2f4e7bb4486d7b220e5ba",
   date: "2026-12-10",
-  subject: "input: Accept f32 rounding between table and shaped widths in monospace detection (#4572)",
+  subject: "motion: Hold a zero-iteration animation at its first iteration (#4591)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

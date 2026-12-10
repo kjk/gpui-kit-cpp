@@ -981,6 +981,24 @@ static void AlternateDirectionReversesTheOddIterations() {
 
 // ─── motion/keyframes.rs ──────────────────────────────────────────────────
 
+// zero_iterations_hold_the_start_of_the_first_iteration.
+static void ZeroIterationsHoldTheStartOfTheFirstIteration() {
+    const PlaybackDirection directions[] = {
+        PlaybackDirection::Normal, PlaybackDirection::Reverse,
+        PlaybackDirection::Alternate, PlaybackDirection::AlternateReverse};
+    for (int i = 0; i < dimofi(directions); i++) {
+        TimingSample sample = Timing::New(100)
+                                  .Iterations(IterationCount::Finite(0))
+                                  .Direction(directions[i])
+                                  .Ease(Easing::Linear())
+                                  .Sample(50);
+        utassert(sample.phase == MotionPhase::After);
+        utassert(sample.iteration == 0);
+        utassertnear(sample.directedProgress, (float)(i % 2));
+        utassert(sample.finished && !sample.active);
+    }
+}
+
 // keyframes_validate_offsets_and_sample_each_segments_easing.
 static void KeyframesValidateOffsetsAndSampleTheirSegments() {
     const Keyframe<float> noStart[] = {Keyframe<float>::New(0.2f, 0.f),
@@ -1709,6 +1727,7 @@ void TestMotion() {
     LinearStopsFillTheirOmittedPositions();
     ANegativeDelayStartsInsideTheActiveInterval();
     AlternateDirectionReversesTheOddIterations();
+    ZeroIterationsHoldTheStartOfTheFirstIteration();
     KeyframesValidateOffsetsAndSampleTheirSegments();
     DiscreteValuesSwitchOnlyAtTheirSwitchPoint();
     StaggerOriginsProduceStableDelays();

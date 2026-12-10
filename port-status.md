@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `022aeaacb64d64bc767f9347c0bbe1bc120e1070` (2026-12-10,
-input: Accept f32 rounding between table and shaped widths in monospace detection (#4572)).
-Accept f32 width rounding during monospace eligibility checks.
+Processed through `992d2fa0af1e58d465c2f4e7bb4486d7b220e5ba` (2026-12-10,
+motion: Hold a zero-iteration animation at its first iteration (#4591)).
+Hold the start of the directed first iteration for zero iterations.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

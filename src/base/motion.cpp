@@ -273,9 +273,10 @@ float Timing::Directed(uint64_t iteration, float progress) const {
 
 TimingSample Timing::AfterSample(uint64_t count) const {
     uint64_t iteration = count > 0 ? count - 1 : 0;
+    float progress = count > 0 ? 1.f : 0.f;
     TimingSample s;
     s.phase = MotionPhase::After;
-    s.directedProgress = easing.Sample(Directed(iteration, 1.f));
+    s.directedProgress = easing.Sample(Directed(iteration, progress));
     s.iteration = iteration;
     s.active = false;
     s.finished = true;
