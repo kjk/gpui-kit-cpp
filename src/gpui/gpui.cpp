@@ -8294,6 +8294,13 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     if (paintDx != 0 || paintDy != 0) {
         ShiftElTree(e, paintDx, paintDy);
     }
+    if (e->lifecycle && (e->lifecycle->observeMouseMove.IsValid() ||
+                         e->lifecycle->observeMouseUp.IsValid())) {
+        VecAppend(
+            ctx->mouseObservers,
+            PaintCtx::MouseObserver{e->Bounds(), e->lifecycle->observeMouseMove,
+                                    e->lifecycle->observeMouseUp});
+    }
     // The inspector picking an element. GPUI offers the topmost *hitbox*
     // under the pointer; the nearest thing to a hitbox here is an element
     // that draws something or answers to an id, which is what keeps an

@@ -719,6 +719,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->paint.hoveredTextLink = HoveredTextLink(win);
     win->paint.nextTextLinkHoverId = 0;
     VecClear(win->paint.hits);
+    VecClear(win->paint.mouseObservers);
     win->paint.hasLinkTooltipHits = false;
     win->paint.hasLinkHoverColorHits = false;
     // Last frame's scroll boxes are kept one frame more, for a lazy list to
@@ -2935,6 +2936,24 @@ static void UpdateCursor(Window* win, float x, float y) {
     WindowApplyCursor(win, want, wantImage);
 }
 
+template <typename Event>
+static void DispatchMouseObservers(Window* win, const Event& input,
+                                   Listener PaintCtx::MouseObserver::* member) {
+    // Capture before the target handles the event. An observer cannot take
+    // it away from another element, even if its handler stops propagation.
+    bool stop = win->stopPropagation;
+    bool prevented = win->defaultPrevented;
+    for (const PaintCtx::MouseObserver& observer : win->paint.mouseObservers) {
+        Listener listener = observer.*member;
+        if (!listener.IsValid()) continue;
+        Event event = input;
+        event.el = observer.bounds;
+        ListenerCall(win->app, win, listener, &event);
+        win->stopPropagation = stop;
+        win->defaultPrevented = prevented;
+    }
+}
+
 static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
     float x = in.x;
     float y = in.y;
@@ -2961,6 +2980,7 @@ static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
     }
     win->mouseModifiers = in.modifiers;
     win->modifiers = in.modifiers;
+    DispatchMouseObservers(win, in, &PaintCtx::MouseObserver::move);
     if (HoverDefAt(win, x, y)) {
         WindowApplyCursor(win, CursorKind::Pointer, nullptr);
         AppInvalidate(win);
@@ -3613,6 +3633,8 @@ static void DispatchMouseUp(Window* win, const MouseUpEvent& in,
     // End the selection before capture and bubble handlers can consume the
     // release.
     WindowSelectionRelease(win);
+    if (!canceled)
+        DispatchMouseObservers(win, in, &PaintCtx::MouseObserver::up);
     if (!canceled && win->onMouseUp.IsValid()) {
         ListenerCall(win->app, win, win->onMouseUp, &in);
     }

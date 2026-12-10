@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8ddc7d57ace9077f023896f02e0ba1c49d579106` (2026-12-08,
-dock: Drop the tab bar divider when no control follows it (#4457)).
-An empty Dock tab strip omits the divider when no dock controls follow it.
+Processed through `bc284bd352944715185c33dd5492490836a6a83a` (2026-12-08,
+shell: Add on_window_mouse_move and on_window_mouse_up for drags that leave the element (#4452)).
+Shell element handlers can observe mouse movement and release through the window when a drag leaves their bounds.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

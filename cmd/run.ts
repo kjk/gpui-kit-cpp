@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8ddc7d57ace9077f023896f02e0ba1c49d579106",
+  sha: "bc284bd352944715185c33dd5492490836a6a83a",
   date: "2026-12-08",
-  subject: "dock: Drop the tab bar divider when no control follows it (#4457)",
+  subject: "shell: Add on_window_mouse_move and on_window_mouse_up for drags that leave the element (#4452)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

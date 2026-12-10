@@ -694,6 +694,86 @@ export default class Surface extends View {
     TestAppFree(app);
 }
 
+// shell tests/render.rs: a_drag_hears_the_release_after_leaving_its_element.
+static void ADragHearsTheReleaseAfterLeavingItsElement() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    Str source = StrL(R"JS(
+import { View, div } from "gpui-kit";
+import { v_flex } from "gpui-base";
+
+export default class Surface extends View {
+  init(_props, _cx) {
+    this.log = [];
+  }
+
+  render(_cx) {
+    return v_flex()
+      .w(300)
+      .h(200)
+      .child(
+        div()
+          .id("handle")
+          .w(100)
+          .h(50)
+          .on_mouse_down("left", (_event, cx) => {
+            this.log.push("down");
+            cx.notify();
+          })
+          .on_window_mouse_move((event, cx) => {
+            this.log.push(`move:${event.pressed_button ?? "none"}:${event.local_position.y}`);
+            cx.notify();
+          })
+          .on_window_mouse_up("left", (event, cx) => {
+            this.log.push(`up:${event.button}:${event.local_position.y}`);
+            // Ignored: an observer cannot take the release from the blocker.
+            cx.stop_propagation();
+            cx.notify();
+          }),
+      )
+      .child(
+        div()
+          .id("blocker")
+          .w(100)
+          .h(50)
+          .on_mouse_up("left", (_event, cx) => {
+            this.log.push("blocker");
+            cx.stop_propagation();
+            cx.notify();
+          }),
+      )
+      .child(div().child(`log=${this.log.join(" ")}`));
+  }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("window-mouse.js"), source, &error)
+                : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Window* win = TestWindowOpen(app, view, 300, 200);
+        Point start = {20, 20};
+        Point blocker = {20, 80};
+        TestSimulateMouseMove(win, start);
+        TestSimulateMouseDown(win, start);
+        TestSimulateMouseMove(win, blocker, true);
+        TestSimulateMouseUp(win, blocker);
+        TestSimulateMouseMove(win, {30, 90});
+        const RenderSnapshot* snapshot = view.Get(app)->snapshot;
+        utassert(snapshot &&
+                 StrContains(snapshot->DebugTree(win->frameArena),
+                             StrL("log=move:none:20 down move:left:80 "
+                                  "up:left:80 blocker move:none:90")));
+    }
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+}
+
 // A bad mouse button and a bad action name are refused at the line that wrote
 // them rather than silently doing nothing.
 static void ScriptInputHandlersRefuseWhatTheyCannotMean() {
@@ -875,6 +955,7 @@ void TestShellDock() {
     AScriptBindsAChordAndDispatchesItsAction();
     ScriptInputHandlersReachTheElementTheyWereWrittenOn();
     AScriptHearsTheBackAndForwardButtons();
+    ADragHearsTheReleaseAfterLeavingItsElement();
     ScriptInputHandlersRefuseWhatTheyCannotMean();
     TheWindowAnswersItsMeasurementsAndRefusesChangesDuringRender();
     EveryAddedScriptApiIsReachableUnderItsDocumentedName();

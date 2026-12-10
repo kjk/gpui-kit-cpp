@@ -2613,7 +2613,8 @@ static JSValue NativeSlot(JSContext* ctx, JSValueConst, int argc,
 
 static bool IsCallbackMethod(Str name) {
     static const char names[] =
-        "on_click\0on_mouse_move\0on_hover\0on_item_click\0"
+        "on_click\0on_mouse_move\0on_window_mouse_move\0on_hover\0on_item_"
+        "click\0"
         "on_item_secondary_click\0on_visible_range_change\0on_change\0"
         "on_open_change\0on_confirm\0on_dismiss\0on_step\0on_resize\0"
         "on_key_down\0on_key_up\0on_mouse_down_out\0on_scroll_wheel\0"
@@ -2639,10 +2640,15 @@ static const char* MouseButtonCallbackName(Str method, Str name) {
     static const char* const upNames[] = {
         "on_mouse_up_left", "on_mouse_up_right", "on_mouse_up_middle",
         "on_mouse_up_back", "on_mouse_up_forward"};
+    static const char* const windowUpNames[] = {
+        "on_window_mouse_up_left", "on_window_mouse_up_right",
+        "on_window_mouse_up_middle", "on_window_mouse_up_back",
+        "on_window_mouse_up_forward"};
     MouseButton button;
     if (!shell::ScriptMouseButtonFromName(name, &button)) return nullptr;
-    return StrEq(method, StrL("on_mouse_down")) ? downNames[(int)button]
-                                                : upNames[(int)button];
+    if (StrEq(method, StrL("on_mouse_down"))) return downNames[(int)button];
+    if (StrEq(method, StrL("on_mouse_up"))) return upNames[(int)button];
+    return windowUpNames[(int)button];
 }
 
 // style.rs param_style_name.
@@ -4363,10 +4369,11 @@ static JSValue NativeApply(JSContext* ctx, JSValueConst, int argc,
     // pointer builders that take a button before theirs. Both are rewritten
     // into the ordinary shapes before the table below sees them: an action is
     // an ActionCallback carrying the name, a button press is a Callback under
-    // one of six fixed names.
+    // the op name for its button and action.
     bool actionCallback = StrEq(name, StrL("on_action"));
-    bool buttonCallback =
-        StrEq(name, StrL("on_mouse_down")) || StrEq(name, StrL("on_mouse_up"));
+    bool buttonCallback = StrEq(name, StrL("on_mouse_down")) ||
+                          StrEq(name, StrL("on_mouse_up")) ||
+                          StrEq(name, StrL("on_window_mouse_up"));
     if (actionCallback || buttonCallback) {
         // An interactive inline renderer (Rust's interactive_inline_layout,
         // tokenRender here) keeps its handlers until the next frame replaces
@@ -13893,6 +13900,14 @@ void ShellRuntime::DispatchMouseMove(shell::CallbackId callback,
                       JS_NewBool(impl->context, event.Dragging()));
     JS_SetPropertyStr(impl->context, payload, "modifiers",
                       ModifiersObject(impl->context, event.modifiers));
+    if (event.pressed && (event.pressedButton == MouseButton::Left ||
+                          event.pressedButton == MouseButton::Right ||
+                          event.pressedButton == MouseButton::Middle)) {
+        JS_SetPropertyStr(
+            impl->context, payload, "pressed_button",
+            JS_NewString(impl->context,
+                         shell::ScriptMouseButtonName(event.pressedButton)));
+    }
     Dispatch(this, callback, payload, window, app);
 }
 

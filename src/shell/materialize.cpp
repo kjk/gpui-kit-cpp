@@ -122,6 +122,7 @@ struct MaterialBehavior {
     shell::CallbackId onChange = 0;
     shell::CallbackId onHover = 0;
     shell::CallbackId onMouseMove = 0;
+    shell::CallbackId onWindowMouseMove = 0;
     shell::CallbackId onOpenChange = 0;
     shell::CallbackId onConfirm = 0;
     shell::CallbackId onDismiss = 0;
@@ -155,6 +156,8 @@ struct MaterialBehavior {
     // element's job.
     ShellMouseButtonBinding mouseDown = {};
     ShellMouseButtonBinding mouseUp = {};
+    ShellMouseButtonBinding windowMouseUp = {};
+    bool hasWindowMouseUp = false;
     bool hasMouseDown = false;
     bool hasMouseUp = false;
     shell::CallbackId onMouseDownOut = 0;
@@ -244,6 +247,8 @@ static void ResolveBehavior(const shell::SpecNode* node,
                 out->onHover = op.callback;
             else if (StrEq(op.name, StrL("on_mouse_move")))
                 out->onMouseMove = op.callback;
+            else if (StrEq(op.name, StrL("on_window_mouse_move")))
+                out->onWindowMouseMove = op.callback;
             else if (StrEq(op.name, StrL("on_open_change")))
                 out->onOpenChange = op.callback;
             else if (StrEq(op.name, StrL("on_confirm")))
@@ -303,6 +308,21 @@ static void ResolveBehavior(const shell::SpecNode* node,
             } else if (StrEq(op.name, StrL("on_mouse_up_forward"))) {
                 out->mouseUp.forward = op.callback;
                 out->hasMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_left"))) {
+                out->windowMouseUp.left = op.callback;
+                out->hasWindowMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_right"))) {
+                out->windowMouseUp.right = op.callback;
+                out->hasWindowMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_middle"))) {
+                out->windowMouseUp.middle = op.callback;
+                out->hasWindowMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_back"))) {
+                out->windowMouseUp.back = op.callback;
+                out->hasWindowMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_forward"))) {
+                out->windowMouseUp.forward = op.callback;
+                out->hasWindowMouseUp = true;
             } else if (StrEq(op.name, StrL("on_mouse_down_out"))) {
                 out->onMouseDownOut = op.callback;
             } else if (StrEq(op.name, StrL("on_scroll_wheel"))) {
@@ -3387,6 +3407,21 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
         *buttons = behavior.mouseUp;
         element->OnMouseUp(
             Listen(cx, &ScriptView::OnScriptMouseUp, (int64_t)buttons));
+    }
+    if (behavior.onWindowMouseMove || behavior.hasWindowMouseUp) {
+        if (!element->lifecycle)
+            element->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        if (behavior.onWindowMouseMove) {
+            element->lifecycle->observeMouseMove =
+                Listen(cx, &ScriptView::OnScriptMouseMove,
+                       (int64_t)behavior.onWindowMouseMove);
+        }
+        if (behavior.hasWindowMouseUp) {
+            auto* buttons = ArenaNew<ShellMouseButtonBinding>(cx->a);
+            *buttons = behavior.windowMouseUp;
+            element->lifecycle->observeMouseUp =
+                Listen(cx, &ScriptView::OnScriptMouseUp, (int64_t)buttons);
+        }
     }
     if (behavior.onMouseDownOut)
         element->OnMouseDownOut(Listen(cx, &ScriptView::OnScriptMouseDownOut,

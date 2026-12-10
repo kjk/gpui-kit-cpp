@@ -2684,6 +2684,9 @@ struct InlineTextFragment {
 struct FocusRingLayer;
 
 struct ElLifecycle {
+    // Observe the window's pointer without contributing to hit testing.
+    Listener observeMouseMove;
+    Listener observeMouseUp;
     double animationDeadline = 0;
     // A shell SVG whose angle can be sampled when the scene is replayed.
     const bool* retainIconRotation = nullptr;
@@ -4351,6 +4354,12 @@ struct PaintCtx {
     int pickTier = 0;
     InspectorPick pick = {};
     Vec<HitRect> hits;
+    struct MouseObserver {
+        Bounds bounds;
+        Listener move;
+        Listener up;
+    };
+    Vec<MouseObserver> mouseObservers;
     bool hasLinkTooltipHits = false;
     bool hasLinkHoverColorHits = false;
     uint32_t hoveredTextLink = 0;
