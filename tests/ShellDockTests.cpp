@@ -835,7 +835,7 @@ export default class Files extends View {
   }
 }
 )JS")};
-    for (int i = 0; i < dimof(sources); i++) {
+    for (int i = 0; i < dimofi(sources); i++) {
         ViewType* type = runtime
                              ? runtime->LoadSource(fmt("drag-paths-%d.js", i),
                                                    sources[i], &error)
