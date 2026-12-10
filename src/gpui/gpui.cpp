@@ -8277,6 +8277,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     if (e->style.invisible || e->style.display == Display::None) {
         return;
     }
+    if (e->lifecycle && e->lifecycle->animationDeadline > 0) {
+        WindowRequestAnimationFrameAt(ctx->window, e->lifecycle
+                                                       ->animationDeadline);
+    }
     // SliderIndicator::on_prepaint. Layout is over by the time an element
     // paints, so its box is final and the slider can map a position onto it.
     if (e->sliderBounds) {
@@ -9042,7 +9046,40 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
             // rewrites its own paths leaves that one alone. A native menu
             // does not come through here.
             path = IconPathResolve(path, ctx->app, e->arena);
-            SvgDraw(ctx, path, e->x, e->y, s, c, e->style.rotate);
+            const ElLifecycle* animation = e->lifecycle;
+            if (animation && animation->iconRotationMs > 0 && ctx->window) {
+                Window* win = ctx->window;
+                bool retain = SceneOn() && animation->retainIconRotation &&
+                              *animation->retainIconRotation;
+                double due = win->frameNow + scene::kSvgSpinStep;
+                bool drawn = false;
+                if (retain && scene::Recording()) {
+                    drawn = scene::RecSpinningSvg(ctx, path, e->x, e->y, s, c,
+                                                  animation->iconRotationMs,
+                                                  animation->iconRotationEpoch);
+                } else if (ctx->headless) {
+                    int opsLen = 0;
+                    drawn = maskedBounds.w > 0 && maskedBounds.h > 0 &&
+                            SvgDrawOpsFor(path, &opsLen) && opsLen > 0;
+                } else if (!retain || !scene::Recording()) {
+                    double elapsed = std::max(
+                        win->frameNow - animation->iconRotationEpoch, 0.0);
+                    float turns = (float)(fmod(elapsed * 1000,
+                                               animation->iconRotationMs) /
+                                          animation->iconRotationMs);
+                    drawn = maskedBounds.w > 0 && maskedBounds.h > 0 &&
+                            SvgDraw(ctx, path, e->x, e->y, s, c, turns);
+                    retain = false;
+                }
+                if (drawn) {
+                    if (retain)
+                        WindowRequestSceneAnimationFrameAt(win, due);
+                    else
+                        WindowRequestAnimationFrameAt(win, due);
+                }
+            } else {
+                SvgDraw(ctx, path, e->x, e->y, s, c, e->style.rotate);
+            }
         }
     } else if (e->kind == ElKind::Progress) {
         const RuntimeStyle& th = RuntimeStyleNow(ctx->app);

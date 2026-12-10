@@ -2664,7 +2664,8 @@ static bool IsBehavior(Str name) {
         "panel_visible\0panel_size\0size_range\0set_position\0pressed\0"
         "start\0value\0indeterminate\0axis\0row_count\0column_count\0"
         "open\0default_open\0overlay_closable\0anchor\0mouse_button\0"
-        "open_delay\0close_delay\0transition\0spring\0loop\0selectable\0"
+        "open_delay\0close_delay\0transition\0spring\0loop\0frames\0spin\0"
+        "selectable\0"
         "scrollable\0"
         "with_item_to_measure_index\0with_follow_mode\0close\0"
         "key_context\0aria_level\0keep_mounted\0"
@@ -9802,6 +9803,21 @@ globalThis.__gpui = (() => {
       throw new TypeError("loop easing must be linear, ease-in, ease-out or ease-in-out; got " + JSON.stringify(easing));
     }
     __apply(this.__id, "loop", [property, policy.from, policy.to, duration, easing]);
+    return this;
+  };
+  explicit.frames = function (list, interval) {
+    if (!Array.isArray(list) || list.length === 0 || !list.every((s) => typeof s === "string")) {
+      throw new TypeError("frames(list, interval) expects a non-empty array of strings");
+    }
+    const step = finitePositive(interval, "frames interval");
+    if (step < 16) throw new RangeError("frames interval must be at least 16 milliseconds");
+    __apply(this.__id, "frames", [step, ...list]);
+    return this;
+  };
+  explicit.spin = function (duration) {
+    const period = finitePositive(duration, "spin duration");
+    if (period < 100) throw new RangeError("spin duration must be at least 100 milliseconds");
+    __apply(this.__id, "spin", [period]);
     return this;
   };
   explicit.spring = function (property, options = {}) {

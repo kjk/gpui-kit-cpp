@@ -2684,6 +2684,11 @@ struct InlineTextFragment {
 struct FocusRingLayer;
 
 struct ElLifecycle {
+    double animationDeadline = 0;
+    // A shell SVG whose angle can be sampled when the scene is replayed.
+    const bool* retainIconRotation = nullptr;
+    double iconRotationEpoch = 0;
+    float iconRotationMs = 0;
     void (*prepareStyle)(PaintCtx* ctx, El* e, Rgba inherited,
                          void* user) = nullptr;
     void (*afterLayout)(PaintCtx* ctx, El* e, void* user) = nullptr;
@@ -4256,6 +4261,8 @@ struct PaintCtx {
     // records its hit rect, focus and geometry, and every drawing call finds
     // `rt` null and draws nothing.
     bool headless = false;
+    // The following present only advances retained SVG rotations.
+    bool sceneReplayOnly = false;
     // WinOpts::transparent: the frame starts from nothing instead of the
     // theme's background, and the target keeps each pixel's alpha.
     bool transparent = false;
@@ -8092,6 +8099,8 @@ struct Window {
     bool animFrame = false;
     // The earliest step or capped frame requested by the last render.
     double animationDeadline = 0;
+    double sceneAnimationDeadline = 0;
+    bool sceneAnimationPending = false;
     // invalidate_character_coordinates callbacks waiting for the next frame.
     int imeCoordinateCallbacks = 0;
     bool inDrawFrame = false;
@@ -9281,6 +9290,7 @@ void AppRequestAnim(Window* win, bool on);
 // render.
 void WindowRequestAnimationFrame(Window* win);
 void WindowRequestAnimationFrameAt(Window* win, double deadline);
+void WindowRequestSceneAnimationFrameAt(Window* win, double deadline);
 // invalidate_character_coordinates: the caret moved, so the next frame
 // tells the platform where the IME panel goes. WindowFlushImeCoordinates
 // runs the ones still waiting and answers how many, which is

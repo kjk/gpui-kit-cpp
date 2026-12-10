@@ -889,6 +889,24 @@ void SpecArena::WriteTree(StrBuilder* out, SpecId id, int depth) const {
                 out->Append(fmt("(%s, %g..%g, %gms, %s)", op.args[0].string,
                                 op.args[1].number, op.args[2].number,
                                 op.args[3].number, op.args[4].string));
+            } else if (StrEq(op.name, StrL("frames"))) {
+                if (op.argCount && op.args[0].kind == BridgedKind::Number) {
+                    out->Append(fmt("(%gms, ", op.args[0].number));
+                    for (int i = 1; i < op.argCount; i++) {
+                        if (i > 1) out->AppendChar('|');
+                        out->Append(op.args[i].kind == BridgedKind::String
+                                        ? op.args[i].string
+                                        : StrL("?"));
+                    }
+                    out->AppendChar(')');
+                } else {
+                    out->Append(StrL("(?)"));
+                }
+            } else if (StrEq(op.name, StrL("spin"))) {
+                if (op.argCount == 1 && op.args[0].kind == BridgedKind::Number)
+                    out->Append(fmt("(%gms)", op.args[0].number));
+                else
+                    out->Append(StrL("(?)"));
             } else {
                 AppendArgs(out, op);
             }

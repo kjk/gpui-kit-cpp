@@ -2509,7 +2509,7 @@ static void ALoopSwingsBetweenItsValuesWithoutTheScript() {
 
 // shell tests/render.rs:
 // motion_rejects_non_finite_or_physically_invalid_policies.
-static void LoopsRejectMissingValuesOrNonpositiveDuration() {
+static void MotionRejectsInvalidRepeatingPolicies() {
     App app;
     Window window;
     window.app = &app;
@@ -2520,21 +2520,25 @@ static void LoopsRejectMissingValuesOrNonpositiveDuration() {
         ShellErrorClear(&error);
         return;
     }
-    struct InvalidLoop {
-        Str policy;
+    struct InvalidMotion {
+        Str method;
         Str message;
     };
-    const InvalidLoop cases[] = {
-        {StrL("{duration: 600}"), StrL("needs finite numbers for from and to")},
-        {StrL("{from: 0.4, to: 1, duration: 0}"),
+    const InvalidMotion cases[] = {
+        {StrL("loop('opacity', {duration: 600})"),
+         StrL("needs finite numbers for from and to")},
+        {StrL("loop('opacity', {from: 0.4, to: 1, duration: 0})"),
          StrL("loop duration must be a finite positive number")},
+        {StrL("frames([], 100)"), StrL("expects a non-empty array of strings")},
+        {StrL("frames(['a'], 5)"), StrL("at least 16 milliseconds")},
+        {StrL("spin(50)"), StrL("at least 100 milliseconds")},
     };
-    for (const InvalidLoop& entry : cases) {
+    for (const InvalidMotion& entry : cases) {
         Str source =
             fmt("import { View, div } from 'gpui'; "
                 "export default class Pulse extends View { render() { "
-                "return div().loop('opacity', %s); } }",
-                entry.policy);
+                "return div().%s; } }",
+                entry.method);
         ViewType* type =
             runtime->LoadSource(StrL("invalid-loop.js"), source, &error);
         ViewObject* object =
@@ -2552,6 +2556,102 @@ static void LoopsRejectMissingValuesOrNonpositiveDuration() {
     }
     runtime->Release();
     AppGlobalClear(&app);
+}
+
+// shell tests/render.rs: frames_and_spin_survive_the_script_render.
+static void FramesAndSpinSurviveTheScriptRender() {
+    App app;
+    Window window;
+    window.app = &app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    Str source = StrL(R"JS(
+import { View, div, svg } from 'gpui';
+export default class Busy extends View {
+    render() {
+        return div().child(div().frames(['a', 'b'], 80))
+                    .child(svg('icons/loader.svg').spin(900));
+    }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("frames-spin.js"), source, &error)
+                : nullptr;
+    ViewObject* object =
+        type ? runtime->Instantiate(type, &window, &app, nullptr, &error)
+             : nullptr;
+    RenderSnapshot* snapshot =
+        object
+            ? runtime->BuildSnapshot(object, &window, &app, {}, nullptr, &error)
+            : nullptr;
+    utassert(snapshot != nullptr);
+    if (snapshot) {
+        Arena* arena = ArenaNew();
+        Str tree = snapshot->DebugTree(arena);
+        utassert(StrContains(tree, StrL(":frames(80ms, a|b)")));
+        utassert(StrContains(tree, StrL(":spin(900ms)")));
+        ArenaDelete(arena);
+        snapshot->Release();
+    }
+    ViewObjectRelease(object);
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    AppGlobalClear(&app);
+}
+
+// shell tests/snapshot.rs: one simulated second of idle, inline spin,
+// root-hosted spin and text frames, measured after the initial draw.
+static void NativeRepeatingMotionCosts() {
+    struct SpinnerCase {
+        const char* element;
+        int minMaterializations;
+        int maxMaterializations;
+        int minFrames;
+    };
+    const SpinnerCase cases[] = {
+        {"div().child('idle')", 0, 0, 0},
+        {"div().hover(el => el.opacity(0.9))"
+         ".child(svg('icons/loader.svg').size(16).spin(1000))",
+         25, 31, 25},
+        {"div().child(svg('icons/loader.svg').size(16).spin(1000))", 0, 0, 25},
+        {"div().id('dots').frames(['a', 'b', 'c', 'd'], 100)", 9, 11, 9},
+    };
+    for (const SpinnerCase& entry : cases) {
+        App* app = TestAppNew();
+        component::Init(app);
+        ShellError error = {};
+        ShellRuntime* runtime = ShellRuntime::New(app, &error);
+        Str source =
+            fmt("import { View, div, svg } from 'gpui'; "
+                "export default class Busy extends View { render() { "
+                "return %s; } }",
+                Str(entry.element));
+        ViewType* type =
+            runtime ? runtime->LoadSource(StrL("repeat.js"), source, &error)
+                    : nullptr;
+        utassert(type != nullptr);
+        if (type) {
+            Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+            Entity<ShellRoot> root = ShellRoot::New(app, view.id);
+            Window* win = TestWindowOpen(app, root, 120, 100, 1);
+            TestRunUntilParked(app);
+            RuntimeMetrics before = runtime->ReadMetrics();
+            uint64_t frame = win->frameSeq;
+            TestAdvanceClock(app, 1000);
+            RuntimeMetrics after = runtime->ReadMetrics();
+            uint64_t materializations =
+                after.materializations - before.materializations;
+            utassert(after.scriptRenders == before.scriptRenders);
+            utassert(materializations >= (uint64_t)entry.minMaterializations &&
+                     materializations <= (uint64_t)entry.maxMaterializations);
+            utassert(win->frameSeq - frame >= (uint64_t)entry.minFrames);
+        }
+        ViewTypeRelease(type);
+        if (runtime) runtime->Release();
+        ShellErrorClear(&error);
+        TestAppFree(app);
+    }
 }
 
 static void RetainedScriptStateSurvivesFramesAndDispatchesEvents() {
@@ -7576,7 +7676,9 @@ void TestShellCore() {
     ShellRootHostsDialogsSheetsAndToasts();
     ScriptViewsReuseSnapshotsUntilNotified();
     ALoopSwingsBetweenItsValuesWithoutTheScript();
-    LoopsRejectMissingValuesOrNonpositiveDuration();
+    MotionRejectsInvalidRepeatingPolicies();
+    FramesAndSpinSurviveTheScriptRender();
+    NativeRepeatingMotionCosts();
     RetainedScriptStateSurvivesFramesAndDispatchesEvents();
     NestedScriptViewsRetainUpdateRollbackAndRelease();
     VirtualListsRenderOneVisibleBatch();

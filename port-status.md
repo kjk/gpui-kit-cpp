@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dde416d9cde8354c4e11a6029a15325a761abcbf` (2026-12-08,
-text_selection: Resolve a blank press's containment from where it lands (#4447)).
-A press in blank space uses the innermost containment at that point. It excludes text in other panes, including when Shift extends a previous selection.
+Processed through `0f8e66667f58931183e3e3fb8be58e9c943cc178` (2026-12-08,
+shell: Add native frames() and spin(), painted by ShellRoot (#4448)).
+Shell elements support native frame-sequence and continuous spin motions. The retained scene updates native motion without asking the script to render.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

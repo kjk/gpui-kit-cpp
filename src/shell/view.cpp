@@ -2,6 +2,7 @@
 #include "shell/action.h"
 #include "shell/capability.h"
 #include "shell/component_registry.h"
+#include "shell/root.h"
 #include "shell/theme_tokens.h"
 #include "base/resizable.h"
 #include "base/select.h"
@@ -165,8 +166,9 @@ El* ScriptView::Render(ScriptView* self, Ctx* cx) {
     }
     NestingGuard nesting(self->self, height);
     if (self->snapshot && !reloadFailed && !renderFailed) {
-        return ShellMaterialize(cx, self->runtime, self->snapshot,
-                                &self->error);
+        ShellRoot* root = ShellRootOf(cx->win, cx->app);
+        return ShellMaterialize(cx, self->runtime, self->snapshot, &self->error,
+                                root && root->content == cx->self);
     }
     // Keep the script's message: materialize writes its own into the
     // error it is given, and a banner must not lose the throw.

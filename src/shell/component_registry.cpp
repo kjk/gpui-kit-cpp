@@ -819,7 +819,9 @@ void AppendComponentDeclarations(StrBuilder* out,
                                     "role",
                                     "transition",
                                     "spring",
-                                    "loop"};
+                                    "loop",
+                                    "frames",
+                                    "spin"};
         const char* withheld[dimof(candidates)] = {};
         int withheldCount = 0;
         for (const char* behavior : candidates) {

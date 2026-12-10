@@ -10,7 +10,7 @@ namespace gpui {
 // to ScriptView for a later event dispatch.
 El* ShellMaterialize(Ctx* cx, ShellRuntime* runtime,
                      const RenderSnapshot* snapshot,
-                     ShellError* error = nullptr);
+                     ShellError* error = nullptr, bool retainSpinners = false);
 El* ShellMaterializeSpec(Ctx* cx, ShellRuntime* runtime,
                          const shell::SpecArena* specs, shell::SpecId root,
                          ShellError* error = nullptr);

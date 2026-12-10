@@ -63,6 +63,8 @@ struct MaterialBehavior {
     Str key;
     Str accessibilityLabel;
     Str href;
+    const shell::SpecOp* frames = nullptr;
+    float spinMs = 0;
     bool disabled = false;
     bool selected = false;
     bool checked = false;
@@ -182,6 +184,11 @@ struct MaterialBehavior {
     const shell::SpecOp* dockCommands[8] = {};
     int dockCommandCount = 0;
 };
+
+// Shared by the spinning icons in one ShellRoot content build, so any
+// overlay or interactive visibility found later also keeps earlier icons
+// in the ordinary paint walk.
+static bool* gRetainedShellSpinners = nullptr;
 
 static const shell::Bridged* Arg(const shell::SpecOp& op, int at) {
     return at >= 0 && at < op.argCount ? &op.args[at] : nullptr;
@@ -323,8 +330,17 @@ static void ResolveBehavior(const shell::SpecNode* node,
         }
         if (StrEq(op.name, StrL("id")))
             out->key = AsString(op, 0);
-        else if (StrEq(op.name, StrL("accessibility_label")) ||
-                 StrEq(op.name, StrL("aria_label")))
+        else if (StrEq(op.name, StrL("frames")) && op.argCount > 1 &&
+                 op.args[0].kind == shell::BridgedKind::Number &&
+                 isfinite(op.args[0].number) && op.args[0].number > 0)
+            out->frames = &op;
+        else if (StrEq(op.name, StrL("spin")) && op.argCount == 1 &&
+                 op.args[0].kind == shell::BridgedKind::Number) {
+            float duration = AsNumber(op, 0);
+            if (isfinite(duration) && duration > 0)
+                out->spinMs = std::max(duration, 100.f);
+        } else if (StrEq(op.name, StrL("accessibility_label")) ||
+                   StrEq(op.name, StrL("aria_label")))
             out->accessibilityLabel = AsString(op, 0);
         else if (StrEq(op.name, StrL("href")))
             out->href = AsString(op, 0);
@@ -567,6 +583,15 @@ static void ApplyStateNode(Ctx* cx, const shell::SpecNode* state, El* target,
     El* resolved = Div(cx->a);
     uint32_t fields = 0;
     ApplyStyleNode(cx->a, state, resolved, &fields, error);
+    if (gRetainedShellSpinners && *gRetainedShellSpinners) {
+        if (fields & StyleFieldOpacity) *gRetainedShellSpinners = false;
+        for (const shell::SpecOp& op : state->ops) {
+            if (StrEq(op.name, StrL("visible")) ||
+                StrEq(op.name, StrL("invisible"))) {
+                *gRetainedShellSpinners = false;
+            }
+        }
+    }
     StateStyle style;
     style.style = resolved->style;
     style.set = fields;
@@ -2715,6 +2740,38 @@ void ShellApplyNodeStyle(Ctx* cx, const shell::SpecArena* specs,
 // lands in the check's frame instead of in a nested one.
 static ShellError* gMaterializeErrorFrame = nullptr;
 
+struct ShellRepeatClock {
+    double epoch = -1;
+};
+
+static double ShellRepeatEpoch(Ctx* cx, double now) {
+    auto* clock = AppGlobalEnsure<ShellRepeatClock>(cx->app);
+    if (!clock) return now;
+    if (clock->epoch < 0) clock->epoch = now;
+    return clock->epoch;
+}
+
+static Str ShellFrameText(Ctx* cx, const shell::SpecOp& frames, El* element) {
+    double step = std::max((double)AsNumber(frames, 0), 16.0);
+    if (!isfinite(step) || gMaterializeErrorFrame || !cx->win)
+        return AsString(frames, 1);
+    double now = MotionNow(cx);
+    double epoch = ShellRepeatEpoch(cx, now);
+    // Work in whole nanoseconds so a wake on a step boundary cannot draw
+    // the same string for a second interval.
+    double elapsed = round(std::max(now - epoch, 0.0) * 1e9);
+    double stepNs = round(step * 1e6);
+    double index = floor(elapsed / stepNs);
+    double next = epoch + (index + 1) * stepNs / 1e9;
+    if (cx->win->inDrawFrame) {
+        if (!element->lifecycle)
+            element->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        element->lifecycle->animationDeadline = next;
+    }
+    int item = (int)fmod(index, frames.argCount - 1);
+    return AsString(frames, item + 1);
+}
+
 // materialize.rs materialize_registered_component: builds the request, hands
 // it to the descriptor's materializer, and reports what it left unread.
 static El* MaterializeRegistered(Ctx* cx, ShellRuntime* runtime,
@@ -3164,6 +3221,27 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
     if (plainBox && !borderColored)
         element->style.borderColor = Rgba{0, 0, 0, 0};
     ApplyMotions(cx, node, id, behavior, element);
+    if (gRetainedShellSpinners && *gRetainedShellSpinners) {
+        shell::ComponentKind kind = node->component.kind;
+        if (element->style.absolute || kind == shell::ComponentKind::Popover ||
+            kind == shell::ComponentKind::HoverCard ||
+            kind == shell::ComponentKind::Popup ||
+            kind == shell::ComponentKind::Select ||
+            kind == shell::ComponentKind::Combobox ||
+            kind == shell::ComponentKind::DatePicker) {
+            *gRetainedShellSpinners = false;
+        }
+    }
+    if (behavior.spinMs > 0 &&
+        node->component.kind == shell::ComponentKind::Svg &&
+        !gMaterializeErrorFrame && cx->win && cx->win->inDrawFrame) {
+        if (!element->lifecycle)
+            element->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        element->lifecycle->iconRotationMs = behavior.spinMs;
+        element->lifecycle
+            ->iconRotationEpoch = ShellRepeatEpoch(cx, MotionNow(cx));
+        element->lifecycle->retainIconRotation = gRetainedShellSpinners;
+    }
     if (node->component.kind == shell::ComponentKind::SliderThumb) {
         SliderState* state = RetainedSlider(runtime, node->component.handle);
         if (state) {
@@ -3334,7 +3412,10 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
             "the item renderer returns\n",
             Str(shell::ComponentName(node->component)));
     }
-    if (!childrenConsumed && !lazyList) {
+    if (behavior.frames && !childrenConsumed && !lazyList) {
+        element->Child(
+            TextEl(cx->a, ShellFrameText(cx, *behavior.frames, element)));
+    } else if (!childrenConsumed && !lazyList) {
         for (shell::SpecId child : node->children) {
             element->Child(MaterializeNode(cx, runtime, specs, child, error));
         }
@@ -3343,7 +3424,8 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
 }
 
 El* ShellMaterialize(Ctx* cx, ShellRuntime* runtime,
-                     const RenderSnapshot* snapshot, ShellError* error) {
+                     const RenderSnapshot* snapshot, ShellError* error,
+                     bool retainSpinners) {
     if (!cx || !snapshot || !snapshot->Specs()) {
         ShellErrorSet(error,
                       StrL("cannot materialize an empty shell snapshot"));
@@ -3351,8 +3433,14 @@ El* ShellMaterialize(Ctx* cx, ShellRuntime* runtime,
     }
     if (runtime) runtime->BeginTokenFrame();
     double started = TimeNow();
+    bool* outerSpinners = gRetainedShellSpinners;
+    gRetainedShellSpinners = retainSpinners && !gMaterializeErrorFrame
+                                 ? ArenaNew<bool>(cx->a)
+                                 : nullptr;
+    if (gRetainedShellSpinners) *gRetainedShellSpinners = true;
     El* result = ShellMaterializeSpec(cx, runtime, snapshot->Specs(),
                                       snapshot->Root(), error);
+    gRetainedShellSpinners = outerSpinners;
     double elapsed = TimeNow() - started;
     if (runtime) {
         runtime

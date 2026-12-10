@@ -611,6 +611,16 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->animFrame = false;
     double animationDeadline = win->animationDeadline;
     win->animationDeadline = 0;
+    bool sceneFrameAsked = win->sceneAnimationPending;
+    win->sceneAnimationPending = false;
+    win->sceneAnimationDeadline = 0;
+    win->paint.sceneReplayOnly =
+        sceneFrameAsked && win->invalidations == 1 && SceneOn() &&
+        !animFrameAsked && !win->anim && !win->opts.anim &&
+        !(animationDeadline > 0 && animationDeadline <= drawStart) &&
+        !len(win->paintedNativeSurfaces) && !win->inspector.on &&
+        win->paint.viewW == dipW && win->paint.viewH == dipH &&
+        (!headless || !scene::Recording());
     // Before the target is opened, because opening it starts the scene's
     // frame and the scene culls and clips against this size. A window that
     // has just grown would otherwise draw one frame culled to the size it
@@ -623,9 +633,6 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     }
     win->paint.viewW = dipW;
     win->paint.viewH = dipH;
-    // Root/WindowBorder writes the client-decorated inset while rendering.
-    // Clear the last frame first so removing that wrapper removes the inset.
-    win->paint.clientInset = 0;
     win->paint.headless = headless;
     if (!headless && !PaintTargetBegin(&win->paint, native, pxW, pxH)) {
         // No frame was drawn, so the animation frame that asked for this
@@ -636,8 +643,42 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
         if (animationDeadline > 0) {
             WindowRequestAnimationFrameAt(win, animationDeadline);
         }
+        if (sceneFrameAsked)
+            WindowRequestSceneAnimationFrameAt(win,
+                                               drawStart + scene::kSvgSpinStep);
         return;
     }
+    if (win->paint.sceneReplayOnly) {
+        bool targetEnded = true;
+        if (headless)
+            WindowRequestSceneAnimationFrameAt(win,
+                                               drawStart + scene::kSvgSpinStep);
+        else
+            targetEnded = PaintTargetEnd(&win->paint);
+        win->paint.sceneReplayOnly = false;
+        double drawEnd = TimeNow();
+        FrameTiming timing;
+        timing.drawAt = drawStart;
+        timing.drawSecs = (float)(drawEnd - drawStart);
+        timing.paintSecs = timing.drawSecs;
+        timing.invalidations = win->invalidations;
+        timing.presentAt =
+            targetEnded && !headless && !scene::SkipPresent(&win->paint)
+                ? drawEnd
+                : -1;
+        win->frameTrace[win->frameSeq % (uint64_t)kFrameTraceCap] = timing;
+        win->lastDrawTime = drawEnd;
+        win->frameSeq++;
+        win->invalidations = 0;
+        if (animationDeadline > 0)
+            WindowRequestAnimationFrameAt(win, animationDeadline);
+        if (!targetEnded) AppInvalidate(win);
+        return;
+    }
+
+    // Root/WindowBorder writes the client-decorated inset while rendering.
+    // Clear the last frame first so removing that wrapper removes the inset.
+    win->paint.clientInset = 0;
 
     TextSelectionReflow selection = WindowSelectionCaptureReflow(win);
 
@@ -5437,7 +5478,13 @@ void WindowTimerTick(Window* win) {
     if (continuousAnimationDue) {
         WindowSelectionAutoScrollTick(win);
     }
-    if (continuousAnimationDue ||
+    bool sceneAnimationDue =
+        win->sceneAnimationDeadline > 0 && win->sceneAnimationDeadline <= now;
+    if (sceneAnimationDue) {
+        win->sceneAnimationDeadline = 0;
+        win->sceneAnimationPending = true;
+    }
+    if (sceneAnimationDue || continuousAnimationDue ||
         (win->animationDeadline > 0 && win->animationDeadline <= now)) {
         AppInvalidate(win);
     }
@@ -5464,6 +5511,9 @@ int WindowChromeHit(Window* win, float x, float y) {
 
 double WindowTimersDue(const Window* win) {
     double soonest = win->animationDeadline > 0 ? win->animationDeadline : -1;
+    double sceneDeadline = win->sceneAnimationDeadline;
+    if (sceneDeadline > 0 && (soonest < 0 || sceneDeadline < soonest))
+        soonest = sceneDeadline;
     for (int i = 0; i < len(win->timers); i++) {
         double due = win->timers[i].dueAt;
         if (due > 0 && (soonest < 0 || due < soonest)) {
@@ -6056,6 +6106,16 @@ void WindowRequestAnimationFrameAt(Window* win, double deadline) {
         return;
     }
     win->animationDeadline = deadline;
+    PlatSetTimer(win, WindowTimerMs(win));
+}
+
+void WindowRequestSceneAnimationFrameAt(Window* win, double deadline) {
+    if (!win || !(deadline > 0) ||
+        (win->sceneAnimationDeadline > 0 &&
+         win->sceneAnimationDeadline <= deadline)) {
+        return;
+    }
+    win->sceneAnimationDeadline = deadline;
     PlatSetTimer(win, WindowTimerMs(win));
 }
 

@@ -8,6 +8,7 @@
    the top of each Paint.h entry point. */
 
 #include "gpui/scene.h"
+#include "gpui/svg.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -65,7 +66,8 @@ enum PrimKind : uint8_t {
     kPTextSpans,
     // Not drawn. The scroll container's viewport and content offset, so a
     // later frame can tell a pure scroll from a real change.
-    kPScroll
+    kPScroll,
+    kPSpinningSvg,
 };
 
 enum PrimFlag : uint8_t {
@@ -545,6 +547,8 @@ void FrameBegin(PaintCtx* ctx) {
     if (!gActive) {
         return;
     }
+    if (ctx->sceneReplayOnly && gHavePrev) return;
+    ctx->sceneReplayOnly = false;
     gRecording = true;
     gSkipPresent = false;
     ReleaseResources(gActive);
@@ -572,6 +576,45 @@ void FrameBegin(PaintCtx* ctx) {
     gStats.framePathBuildMs = 0;
     gStats.maskCacheHits = 0;
     gStats.maskCacheMisses = 0;
+}
+
+struct SpinningSvg {
+    const uint8_t* ops;
+    int opsLen;
+    double epoch;
+};
+
+static float SpinTurns(const PaintCtx* ctx, const Prim& p) {
+    const auto* svg = (const SpinningSvg*)p.ref;
+    double elapsed = std::max(ctx->window->frameNow - svg->epoch, 0.0);
+    return (float)(fmod(elapsed * 1000, p.e0) / p.e0);
+}
+
+bool RecSpinningSvg(PaintCtx* ctx, Str path, float x, float y, float size,
+                    Rgba color, float durationMs, double epoch) {
+    if (!Recording() || !ctx->window) return false;
+    int opsLen = 0;
+    const uint8_t* ops = SvgDrawOpsFor(path, &opsLen);
+    if (!ops || !opsLen) return false;
+    if (!gActive->textArena) gActive->textArena = ArenaNew();
+    Arena* arena = gActive->textArena;
+    auto* data = ArenaNew<SpinningSvg>(arena);
+    auto* bytes = (uint8_t*)Alloc(arena, opsLen);
+    memcpy(bytes, ops, opsLen);
+    *data = {bytes, opsLen, epoch};
+
+    // A file can draw outside its viewBox. Preserve its content mask when
+    // computing damage as well as when replaying the drawing.
+    Prim* p = Emit(ctx, kPSpinningSvg, gClip);
+    p->g0 = x;
+    p->g1 = y;
+    p->g2 = size;
+    p->color = PaintFade(ctx, color);
+    p->resourceGeneration = HashBytes(kHashSeed, ops, opsLen);
+    p->ref = data;
+    p->e0 = durationMs;
+    p->e1 = SpinTurns(ctx, *p);
+    return p->bbox.w > 0 && p->bbox.h > 0;
 }
 
 void RecClear(PaintCtx* ctx, Rgba c) {
@@ -1887,6 +1930,8 @@ static void ScrollCommit() {
     gActive->scrollPlan = plan;
 }
 
+static bool EndOrderedFrame(PaintCtx* ctx, Bounds* damage);
+
 bool FrameEnd(PaintCtx* ctx, Bounds* damage) {
     State* s = StateFor(ctx, false);
     if (!s) {
@@ -1901,7 +1946,10 @@ bool FrameEnd(PaintCtx* ctx, Bounds* damage) {
     for (int i = 0; i < len(gCur); i++) gCur[i] = ordered[i];
     VecReset(ordered);
     OrderHits(ctx);
+    return EndOrderedFrame(ctx, damage);
+}
 
+static bool EndOrderedFrame(PaintCtx* ctx, Bounds* damage) {
     uint64_t frameHash = kHashSeed;
     for (int i = 0; i < len(gCur); i++) {
         gCur[i].hash = HashPrim(gCur[i]);
@@ -2154,6 +2202,12 @@ void Replay(PaintCtx* ctx, const Bounds* damage, ReplayLayers layers) {
                                 Bounds{p.g0, p.g1, p.g2, p.g3}, p.imageBounds,
                                 (int)p.e2, p.e0, p.e1 != 0);
                 break;
+            case kPSpinningSvg: {
+                const auto* svg = (const SpinningSvg*)p.ref;
+                SvgDrawOps(ctx, svg->ops, svg->opsLen, p.g0, p.g1, p.g2, p.g2,
+                           p.color, p.e1);
+                break;
+            }
             case kPText:
                 TextLayoutDraw(ctx, (TextLayout*)p.ref, p.g0, p.g1, p.color,
                                (p.flags & kFClip) != 0, p.e0);
@@ -2212,6 +2266,26 @@ void Replay(PaintCtx* ctx, const Bounds* damage, ReplayLayers layers) {
         if (gMasks[i].image) gStats.maskCacheLive++;
     }
     ctx->opacity = saved;
+}
+
+bool ReplayAnimated(PaintCtx* ctx) {
+    State* s = StateFor(ctx, false);
+    if (!s || s->recording || !ctx->window) return false;
+    gActive = s;
+    gFrameNo++;
+    bool visible = false;
+    for (Prim& p : gCur) {
+        if (p.kind == kPSpinningSvg && p.bbox.w > 0 && p.bbox.h > 0) {
+            p.e1 = SpinTurns(ctx, p);
+            visible = true;
+        }
+    }
+    if (visible)
+        WindowRequestSceneAnimationFrameAt(
+            ctx->window, ctx->window->frameNow + kSvgSpinStep);
+    Bounds damage;
+    if (EndOrderedFrame(ctx, &damage)) Replay(ctx, &damage);
+    return !gSkipPresent;
 }
 
 static bool ScrollVerifyOn() {
