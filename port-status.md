@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c0c1a73a51efff5e50f57cfe00555639b9511997` (2026-12-10,
-list: Number rows across sections for assistive technology (#4499)).
-Number list rows across all sections in the accessibility projection.
+Processed through `cde390f7750656299c07141b7120027febd8b79d` (2026-12-10,
+dialog: Fade the backdrop in with the dialog entrance (#4497)).
+Fade the modal backdrop in during the dialog entrance.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
