@@ -71,6 +71,31 @@ APT_FLAGS="-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-conf
 echo "==> apt-get update"
 $SUDO apt-get update $APT_FLAGS
 
+# GitHub's ubuntu-26.04 runner image 20261207.23.1 shipped with no Ubuntu
+# archive in its apt sources: the update above reads only
+# packages.microsoft.com, and every package below has no candidate. When the
+# distro archive is missing, add it ourselves and update again. Ubuntu only:
+# Debian's archive lives elsewhere and has not shown this.
+if ! apt-cache policy build-essential 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+  . /etc/os-release
+  if [ "${ID:-}" = "ubuntu" ] && [ -n "${VERSION_CODENAME:-}" ]; then
+    echo "==> no Ubuntu archive in apt sources; adding one for $VERSION_CODENAME"
+    ls -l /etc/apt/sources.list /etc/apt/sources.list.d 2>&1 || true
+    case "$(dpkg --print-architecture)" in
+    amd64 | i386) ARCHIVE="http://archive.ubuntu.com/ubuntu" ;;
+    *) ARCHIVE="http://ports.ubuntu.com/ubuntu-ports" ;;
+    esac
+    $SUDO tee /etc/apt/sources.list.d/gpui-ubuntu-archive.sources >/dev/null <<EOF
+Types: deb
+URIs: $ARCHIVE
+Suites: $VERSION_CODENAME $VERSION_CODENAME-updates $VERSION_CODENAME-security
+Components: main restricted universe multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+    $SUDO apt-get update $APT_FLAGS
+  fi
+fi
+
 echo "==> apt-get install"
 $SUDO apt-get install $APT_FLAGS --no-install-recommends \
   build-essential \
