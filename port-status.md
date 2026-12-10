@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e254ea0d23b7724348f16e2600f290f249103183` (2026-12-10,
-breadcrumb: Name items after their labels for assistive technology (#4513)).
-Name breadcrumb items using their visible labels.
+Processed through `6df04956eee780e389a65559ee2c571f84f6a3d8` (2026-12-10,
+input: Replace a reopened completion from its own trigger (#4512)).
+Use the reopened completion query trigger as the edit start.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

@@ -180,7 +180,9 @@ CompletionMenu* CompletionMenu::New(Ctx* cx, InputState* editor) {
 
 CompletionMenu* CompletionMenu::UpdateQuery(int startOffset, Str value) {
     query = value;
-    if (editor && editor->completion.triggerStart < 0) {
+    // A provider can replace the menu without an intervening closed frame.
+    // The new query supplies its own replacement range.
+    if (editor) {
         editor->completion.triggerStart = startOffset;
     }
     return this;

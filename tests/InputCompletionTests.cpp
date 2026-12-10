@@ -153,6 +153,32 @@ static void OneDownDoesNotPropagateFromTheCodeActionMenu() {
     OneDownIsConsumedByTheEditorMenu(false);
 }
 
+// input/overlay.rs: a_reopened_completion_inserts_over_the_new_trigger.
+static void AReopenedCompletionInsertsOverTheNewTrigger() {
+    Arena* arena = ArenaNew();
+    Ctx cx = {nullptr, nullptr, arena, {}};
+    InputState editor;
+    editor.kind = InputKind::Editor;
+    InputSetValue(&editor, StrL("foo bar"));
+    InputSetSelectedRange(&editor, nullptr, nullptr, 3, 3);
+    auto* menu = component::CompletionMenu::New(&cx, &editor);
+    CompletionItem first = {};
+    first.label = StrL("first");
+    menu->UpdateQuery(0, StrL("foo"))->Show(3, &first, 1);
+    utassert(editor.completion.open);
+
+    // Replace the visible menu directly, as when the provider replies
+    // before the overlay has rendered a closed frame.
+    InputSetSelectedRange(&editor, nullptr, nullptr, 7, 7);
+    CompletionItem second = {};
+    second.label = StrL("second");
+    menu->UpdateQuery(4, StrL("bar"))->Show(7, &second, 1);
+    utassert(editor.completion.open);
+    utassert(menu->HandleAction(InputAction::Enter));
+    utassert(StrEq(InputValue(&editor), StrL("foo second")));
+    ArenaDelete(arena);
+}
+
 void TestInputCompletion() {
     TestSuite("input_completion");
     trigger_opens_at_line_start_and_after_whitespace();
@@ -161,4 +187,5 @@ void TestInputCompletion() {
     leaving_the_token_without_editing_releases_the_keyboard();
     OneDownSelectsTheNextCompletion();
     OneDownDoesNotPropagateFromTheCodeActionMenu();
+    AReopenedCompletionInsertsOverTheNewTrigger();
 }
