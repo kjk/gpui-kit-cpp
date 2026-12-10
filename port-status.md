@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4bd858dceb6139f73a065e913fa60fcfc325f68f` (2026-12-10,
-select: Open the menu on the selected item (#4526)).
-Open a Select menu on its currently selected item.
+Processed through `7d07f6afcae765432af6713eaea28b90ead388fc` (2026-12-10,
+tooltip: Dismiss a managed tooltip when its trigger moves (#4532)).
+Dismiss a managed tooltip when its trigger moves.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

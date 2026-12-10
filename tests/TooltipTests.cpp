@@ -58,6 +58,38 @@ static bool TipPending(Window* win) {
     return overlay && overlay->hasPending;
 }
 
+struct MovingTooltipTrigger {
+    float left = 10;
+    static El* Render(MovingTooltipTrigger* self, Ctx* cx) {
+        return Div(cx->a)->SizeFull()->Child(Div(cx->a)
+                                                 ->PathClick(StrL("trigger"))
+                                                 ->Absolute()
+                                                 ->Left(self->left)
+                                                 ->Top(10)
+                                                 ->W(100)
+                                                 ->H(30)
+                                                 ->Tip(StrL("tip")));
+    }
+};
+
+// crates/component/src/tooltip.rs:
+// moving_a_hovered_trigger_dismisses_its_tooltip.
+static void MovingAHoveredTriggerDismissesItsTooltip() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(true, app);
+    auto view = EntityNew<MovingTooltipTrigger>(app);
+    Window* win = TestWindowOpen(app, view, 400, 220);
+    TestSimulateMouseMove(win, {50, 25});
+    TestAdvanceClock(app, kTooltipShowDelayMs + 50);
+    utassert(TipVisible(win));
+    view.Get(app)->left = 20;
+    TestDraw(win);
+    TestRunUntilParked(app);
+    utassert(!TipVisible(win));
+    TestAppFree(app);
+}
+
 // removing_button_hides_visible_tooltip. A redraw while the button is
 // still there keeps the tooltip. Removing the button drops it.
 static void RemovingButtonHidesVisibleTooltip() {
@@ -348,6 +380,7 @@ static void AManagedTooltipHidesTheNativeTooltipAroundIt() {
 void TestTooltip() {
     TestSuite("tooltip");
     RemovingButtonHidesVisibleTooltip();
+    MovingAHoveredTriggerDismissesItsTooltip();
     RemovingButtonCancelsPendingTooltip();
     PendingButtonShowsAfterTheDelay();
     ActionTooltipKeepsTheShortcutThroughTheDelay();
