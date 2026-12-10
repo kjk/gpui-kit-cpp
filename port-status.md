@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8ee238fcef5ab071529a628fb5a506eb86111144` (2026-12-10,
-build: migrate the default runtime to official standalone GPUI (#4576)).
-Track GPUI 0.3.0 and match image transfer limits and macOS composition behavior.
+Processed through `1616f920b49dbf304eb09e01e771adc10108852c` (2026-12-10,
+chart: Label every item for a zero tick margin (#4577)).
+Label all chart items when the tick margin is zero.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

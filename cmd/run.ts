@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8ee238fcef5ab071529a628fb5a506eb86111144",
+  sha: "1616f920b49dbf304eb09e01e771adc10108852c",
   date: "2026-12-10",
-  subject: "build: migrate the default runtime to official standalone GPUI (#4576)",
+  subject: "chart: Label every item for a zero tick margin (#4577)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

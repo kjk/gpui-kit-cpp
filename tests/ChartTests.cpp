@@ -629,6 +629,13 @@ static void ALabelCountSpreadsLabelsFromTheFirstItemToTheLast() {
     utassert(Shown(4, -1, 2, ix) == 2 && ix[0] == 1 && ix[1] == 3);
 }
 
+// chart/mod.rs a_zero_tick_margin_labels_every_item_instead_of_panicking.
+static void AZeroTickMarginLabelsEveryItem() {
+    bool labeled[3] = {};
+    ChartLabeledItems(3, -1, 0, labeled);
+    utassert(labeled[0] && labeled[1] && labeled[2]);
+}
+
 // chart/mod.rs: a_tick_reads_the_value_at_its_height. The top tick reads past
 // the highest value by the padding above it.
 static void ATickReadsTheValueAtItsHeight() {
@@ -1463,6 +1470,7 @@ void TestChart() {
     MinLengthExtendsAwayFromZero();
     TheDefaultTicksKeepTheGridInPlace();
     ALabelCountSpreadsLabelsFromTheFirstItemToTheLast();
+    AZeroTickMarginLabelsEveryItem();
     ATickReadsTheValueAtItsHeight();
     ValueTickLabelsWalkTheDomainFromTheFarEnd();
     NiceExtentRoundsTheAxis();
