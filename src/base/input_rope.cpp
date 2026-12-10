@@ -100,7 +100,7 @@ int RopeExt::ClipOffset(int offset, Bias bias) const {
 bool RopeExt::WordRange(int offset, Selection* out) const {
     int start = 0;
     int end = 0;
-    if (!TextWordRangeAt(text, offset, &start, &end)) {
+    if (!TextIdentifierWordRangeAt(text, offset, &start, &end)) {
         return false;
     }
     if (out) {

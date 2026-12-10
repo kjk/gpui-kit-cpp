@@ -6064,7 +6064,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                    at >= state->hoverRange.end || state->hoverRange.IsEmpty()) {
             Str doc = InputValue(state);
             int a0 = at, b0 = at;
-            if (!TextWordRangeAt(doc, at, &a0, &b0)) {
+            if (!TextIdentifierWordRangeAt(doc, at, &a0, &b0)) {
                 a0 = b0 = at;
             }
             Selection word = {a0, b0};
@@ -11437,7 +11437,7 @@ void InputShowHover(InputState* s, App* app, Window* win) {
 
     Str text = InputValue(s);
     Selection word = {offset, offset};
-    TextWordRangeAt(text, offset, &word.start, &word.end);
+    TextIdentifierWordRangeAt(text, offset, &word.start, &word.end);
     uint64_t version = s->docVersion;
     uint64_t request = ++s->hoverRequestVersion;
     s->hoverWaitForMouse = true;
@@ -11970,7 +11970,7 @@ void InputHoverDefinition(InputState* s, int offset) {
     // The word under the pointer is what is underlined, unless the first
     // location named a range of its own.
     int a0 = offset, b0 = offset;
-    if (!TextWordRangeAt(text, offset, &a0, &b0)) {
+    if (!TextIdentifierWordRangeAt(text, offset, &a0, &b0)) {
         a0 = b0 = offset;
     }
     Selection symbol = {a0, b0};

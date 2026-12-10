@@ -1,5 +1,6 @@
 #include "base/text_boundary.h"
 #include "base/grapheme_data.h"
+#include "base/identifier_word_data.h"
 #include "base/word_break_data.h"
 
 namespace gpui {
@@ -733,6 +734,28 @@ bool TextWordRangeAt(Str s, int off, int* outA, int* outB) {
     }
     *outA = a;
     *outB = b;
+    return true;
+}
+
+bool TextIdentifierWordRangeAt(Str text, int offset, int* start, int* end) {
+    int clipped = Utf8ClipLeft(text, offset);
+    int a = clipped;
+    int b = clipped;
+    uint32_t code = 0;
+    while (a > 0) {
+        int previous = Utf8Prev(text, a);
+        Utf8At(text, previous, &code);
+        if (!BoundaryRangeAt(kIdentifierWordRanges, code)) break;
+        a = previous;
+    }
+    while (b < len(text)) {
+        int count = Utf8At(text, b, &code);
+        if (count <= 0 || !BoundaryRangeAt(kIdentifierWordRanges, code)) break;
+        b += count;
+    }
+    if (a == b) return false;
+    *start = a;
+    *end = b;
     return true;
 }
 

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4e725763826e85097cbd941c03c77cc7879e5e03` (2026-12-10,
-tree: Keep a disabled entry inert to the keyboard (#4587)).
-Keep disabled tree entries inert during keyboard navigation.
+Processed through `4f1e1cb6d2cdf200f94a3af41fa71de4f09dccf3` (2026-12-10,
+input: Keep combining marks in the word under the pointer (#4590)).
+Include combining marks in editor hover and definition words.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
