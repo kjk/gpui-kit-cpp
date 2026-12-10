@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `16dbd6440e4591079c092997b50b8df29e53c837` (2026-12-08,
-input: Select whole Korean words on double-click (#4461)).
-Double-click selects whole Korean words in both precomposed and jamo text.
+Processed through `054a190e6b91280a71ac9f02de45ec9186190dc6` (2026-12-08,
+script: Reject unpinned string-form gpui-pre dependencies (#4462)).
+The upstream pin validator rejects floating string requirements for gpui-pre. C++ stores the exact upstream revisions and crate checksums already.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
