@@ -1361,6 +1361,7 @@ struct InputCellLine {
     uint64_t frame = 0;
     float advance = 0;
     Selection checked = {-1, -1};
+    Vec<TextFontRange> checkedFonts;
     bool usable = false;
 
     ~InputCellLine() { StrFree(text); }
@@ -1396,8 +1397,31 @@ struct InputCellLine {
     float X(int byte) const { return (float)Column(byte) * advance; }
     float Width() const { return (float)columns * advance; }
     int Hit(float x) const {
-        return Byte(
-            (int)ClampF(floorf(x / advance + 0.5f), 0.f, (float)columns));
+        double column = floor((double)x / advance + 0.5);
+        if (column >= columns) return len(text);
+        return column > 0 ? Byte((int)column) : 0;
+    }
+
+    bool Checked(Selection band, TextFontRanges fonts) const {
+        if (checked.start != band.start || checked.end != band.end ||
+            len(checkedFonts) != fonts.count)
+            return false;
+        for (int i = 0; i < fonts.count; ++i) {
+            const TextFontRange& previous = checkedFonts[i];
+            const TextFontRange& current = fonts.ranges[i];
+            if (previous.lo != current.lo || previous.hi != current.hi ||
+                previous.weight != current.weight ||
+                previous.style != current.style)
+                return false;
+        }
+        return true;
+    }
+
+    void Remember(Selection band, TextFontRanges fonts) {
+        checked = band;
+        if (VecResize(checkedFonts, fonts.count) && fonts.count)
+            memcpy(checkedFonts.els, fonts.ranges,
+                   (size_t)fonts.count * sizeof(TextFontRange));
     }
 };
 
@@ -1424,9 +1448,12 @@ struct InputLongLineCache {
 // checked so missing glyphs, bidi, combining, ligatures and off-grid
 // advances cannot turn into cell geometry.
 static float InputCellGrid(PaintCtx* ctx, Str text, float font, uint16_t word,
-                           float advance) {
+                           float advance, TextFontRanges fonts = {}) {
+    TextFontRanges previous = ctx->textFontRanges;
+    ctx->textFontRanges = fonts;
     TextLayout* layout =
         TextLayoutNew(ctx, text, font, 0, false, word, 0, nullptr);
+    ctx->textFontRanges = previous;
     if (!layout) return 0;
     Vec<TextGlyphBox> boxes;
     TextGlyphBoxes(layout, text, &boxes);
@@ -1552,10 +1579,12 @@ static InputCellLine* InputCellIndex(InputLongLineCache* cache, PaintCtx* ctx,
         delete line;
     }
     line = new InputCellLine;
-    if (found)
+    if (found) {
         cache->lines[lo] = line;
-    else
-        VecInsertAt(cache->lines, lo, line);
+    } else if (!VecInsertAt(cache->lines, lo, line)) {
+        delete line;
+        return nullptr;
+    }
     line->text = StrDup(text);
     line->row = row;
     line->advance = cache->advance;
@@ -1572,8 +1601,9 @@ static InputCellLine* InputCellIndex(InputLongLineCache* cache, PaintCtx* ctx,
             if (size <= 0 ||
                 !InputCellCharacter(cache, ctx, Str(text.s + at, size), ch))
                 return nullptr;
-            if (line->columns % kInputCellCheckpoint == 0)
-                VecAppend(line->checkpoints, at);
+            if (line->columns % kInputCellCheckpoint == 0 &&
+                !VecAppend(line->checkpoints, at))
+                return nullptr;
             ++line->columns;
             at += size;
         }
@@ -4184,6 +4214,26 @@ static void ApplyInputDocumentSpans(El* el, const TextSpan* spans, int count,
     if (n > 0) ApplyInputRowSpans(el, clipped, n);
 }
 
+static TextFontRanges InputCellWindowFonts(Arena* a, Str text,
+                                           const TextSpan* spans, int count,
+                                           int first, int start) {
+    int end = start + len(text);
+    for (int i = first; i < count && spans[i].lo < end; ++i) {
+        const TextSpan& span = spans[i];
+        if (span.hi <= start || (span.fontWeight == FontWeight{} &&
+                                 span.fontStyle == HighlightFontStyle::Inherit))
+            continue;
+        // Use the same clipping and font-range construction as the real run.
+        // Its colours and other paint metadata do not affect the check.
+        El* probe = TextEl(a, text);
+        ApplyInputDocumentSpans(probe, spans, count, start, end,
+                                TabShown{text, nullptr, len(text)}, &first);
+        return probe->lifecycle ? probe->lifecycle->fontRanges
+                                : TextFontRanges{};
+    }
+    return {};
+}
+
 // element.rs layout_range_decorations and its paint. Rust builds one path per
 // decoration in prepaint from the shaped lines and paints the fills, then the
 // frames, below the selection. The rows here are elements the flex column
@@ -6381,30 +6431,26 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                 painted && painted->geometry.rows) {
                 cells = InputCellIndex(cellCache, inputPaint, row,
                                        state->docVersion, line);
-                // Style runs can use a face with different advances. Those
-                // lines keep their native geometry, including off screen.
-                for (int i = spanAt;
-                     cells && len(line) <= kMaxInputHighlightLineLen &&
-                     i < nDocSpans && docSpans[i].lo < start + len(line);
-                     ++i) {
-                    if (docSpans[i].hi > start &&
-                        (docSpans[i].fontWeight != FontWeight{} ||
-                         docSpans[i].fontStyle != HighlightFontStyle::Inherit))
-                        cells = nullptr;
-                }
                 if (cells) {
                     int from = cells->Byte(cellBand.start);
                     int to = cells->Byte(cellBand.end);
                     Str part = Str(line.s + from, to - from);
-                    if (from != cells->checked.start || to != cells->checked
-                                                                  .end) {
+                    // A font-changing highlight may still use the same
+                    // cells. Check its shaped band against the native grid.
+                    TextFontRanges fonts =
+                        len(line) <= kMaxInputHighlightLineLen
+                            ? InputCellWindowFonts(a, part, docSpans, nDocSpans,
+                                                   spanAt, start + from)
+                            : TextFontRanges{};
+                    Selection bytes = {from, to};
+                    if (!cells->Checked(bytes, fonts)) {
                         if (len(part) &&
                             !InputCellGrid(inputPaint, part, laidFont, bodyWord,
-                                           cells->advance)) {
+                                           cells->advance, fonts)) {
                             cells->usable = false;
                             cells = nullptr;
                         } else {
-                            cells->checked = {from, to};
+                            cells->Remember(bytes, fonts);
                         }
                     }
                     if (cells) {

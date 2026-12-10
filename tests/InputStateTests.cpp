@@ -14310,6 +14310,14 @@ static void LongMonospaceLinesShapeOnlyTheirVisibleWindow() {
             s, view.win, {asciiStart + 5, asciiStart + 2995}, &selected));
         utassert(fabsf(selected.w - cell.w * 2990) < 0.1f);
 
+        TextSpan normal;
+        normal.fontWeight = FontWeight::Normal;
+        TextDecoration style =
+            TextDecoration::New({asciiStart + 5, asciiStart + 12}, normal);
+        InputTextareaSetDecorations(s, &style, 1, nullptr);
+        TestDraw(view.win);
+        utassert(InputLastWindowedLine(s, view.win, asciiStart, &window));
+
         bool latin = InputLastWindowedLine(s, view.win, latinStart, &window);
 #if GPUI_OS_WINDOWS
         utassert(latin);
