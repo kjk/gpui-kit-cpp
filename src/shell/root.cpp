@@ -6,6 +6,7 @@
 #include "base/text_selection.h"
 #include "base/theme.h"
 #include "base/tooltip.h"
+#include "gpui/platform.h"
 #include "shell/scope.h"
 
 namespace gpui {

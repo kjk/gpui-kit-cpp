@@ -749,6 +749,8 @@ bool AppMenuActionAvailable(int id);
 bool PathPatternExts(Str patterns, Vec<Str>* exts);
 // `path` with "." + `ext` added when its file name has no extension.
 TempStr PathWithDefaultExtTemp(Str path, Str ext);
+
+Str PathFileName(Str path);
 // Rust's macOS Sequoia workaround (zed#16969): the save panel sometimes adds
 // an extension again, "a.sql" becoming "a.sql.s"; a name of three parts whose
 // second starts with its third loses the third.
