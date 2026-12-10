@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `48bf6fba63e951391bb2a778182ade9e2c014f0b` (2026-12-08,
-base: Replace instant with web-time (#4438)).
-Upstream replaced instant with web-time. The port already uses its system monotonic clock abstraction on every target, including wasm.
+Processed through `c5913c234fc3144bc60e3dd2fa26b978ad166ec2` (2026-12-08,
+virtual_list: Resolve scroll_to_bottom on the next frame and snap item sizes to device pixels (#4439)).
+Virtual lists resolve a tail request in the next frame and snap item sizes and the gap to the current device scale. The logical ListState adapter retains its caller-owned offsets and extents.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

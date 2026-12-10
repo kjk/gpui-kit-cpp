@@ -12,6 +12,9 @@
 
 namespace gpui {
 
+// Round a logical coordinate to the nearest device pixel, with ties to zero.
+float SnapToDevice(float value, float scale);
+
 #if GPUI_OS_WINDOWS
 // A top-down 32-bit BGRA DIB section, w x h, with its pixels in `bits`; null,
 // with nothing to free, when it could not be made. Defined in window_win.cpp.

@@ -283,6 +283,99 @@ static El* CaptureVirtualRow(void* user, Ctx* cx, int ix) {
     return Div(cx->a)->W(20)->H(10);
 }
 
+struct VirtualListGeometryView {
+    VirtualListScrollHandle scroll;
+    BuiltRows rows;
+    El* list = nullptr;
+    int count = 20;
+    float rowHeight = 20;
+    float gap = 0;
+    bool variable = false;
+
+    static El* Render(VirtualListGeometryView* self, Ctx* cx) {
+        self->rows.count = 0;
+        VirtualListOpts opts;
+        opts.count = self->count;
+        opts.rowH = self->rowHeight;
+        opts.gap = self->gap;
+        opts.viewW = 120;
+        opts.viewH = 100;
+        opts.handle = &self->scroll;
+        opts.row = &CaptureVirtualRow;
+        opts.user = &self->rows;
+        if (self->variable) {
+            float* extents = (float*)Alloc(cx->a, sizeof(float) * self->count);
+            for (int i = 0; i < self->count; i++) extents[i] = self->rowHeight;
+            opts.sizes = extents;
+        }
+        self->list = v_virtual_list(cx, StrL("geometry"), opts);
+        return self->list;
+    }
+
+    bool Drew(int index) const {
+        for (int i = 0; i < rows.count; i++) {
+            if (rows.indices[i] == index) return true;
+        }
+        return false;
+    }
+};
+
+static void ScrollToBottomLandsOnTheLastItemDrawnNext() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<VirtualListGeometryView>(app);
+    auto* view = entity.Get(app);
+    VirtualListScrollToBottomDeferred(&view->scroll);
+    Window* win = TestWindowOpen(app, entity, 120, 100);
+    utassert(view->Drew(19));
+    utassertnear(view->scroll.offset, 300.f);
+
+    view->count = 30;
+    VirtualListScrollToBottomDeferred(&view->scroll);
+    TestDraw(win);
+    utassert(view->Drew(29));
+    utassertnear(view->scroll.offset, 500.f);
+
+    VirtualListScrollToBottomDeferred(&view->scroll);
+    VirtualListScrollToItemDeferred(&view->scroll, 0, ScrollStrategy::Top);
+    TestDraw(win);
+    utassertnear(view->scroll.offset, 0.f);
+    VirtualListScrollToItemDeferred(&view->scroll, 0, ScrollStrategy::Top);
+    VirtualListScrollToBottomDeferred(&view->scroll);
+    TestDraw(win);
+    utassertnear(view->scroll.offset, 500.f);
+    AppFree(app);
+}
+
+static void FractionalItemSizesAreSnappedToDevicePixels() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<VirtualListGeometryView>(app);
+    auto* view = entity.Get(app);
+    view->count = 3;
+    view->rowHeight = 10.3f;
+    view->gap = .4f;
+    Window* win = TestWindowOpen(app, entity, 120, 100, 2.f);
+    const bool variants[] = {false, true};
+    const float scales[] = {2.f, 1.5f};
+    for (bool variable : variants) {
+        view->variable = variable;
+        for (float scale : scales) {
+            win->paint.dpi = 96.f * scale;
+            TestDraw(win);
+            El* first = view->list->first;
+            El* second = first ? first->next : nullptr;
+            El* third = second ? second->next : nullptr;
+            utassert(third);
+            if (!third) continue;
+            float stride = scale == 2 ? 11.f : 16.f / 1.5f;
+            utassertnear(second->y - first->y, stride);
+            utassertnear(third->y - second->y, stride);
+            utassertnear(view->scroll.contentSize,
+                         2 * stride + (scale == 2 ? 10.5f : 10.f));
+        }
+    }
+    AppFree(app);
+}
+
 static void InvokePrePaint(El* e, App* app, Window* win) {
     if (!e || !e->prePaint) return;
     PaintCtx paint = {};
@@ -667,6 +760,8 @@ void TestVirtualList() {
     AScrollRequestWaitsForTheLayout();
     AnOffsetScrollsToALaterItem();
     ScrollToBottomGoesAsFarAsThereIs();
+    ScrollToBottomLandsOnTheLastItemDrawnNext();
+    FractionalItemSizesAreSnappedToDevicePixels();
     TheOffsetIsClampedToTheList();
     TheHandleAnswersTheVisibleRange();
     ItemPositionsFarDownALongList();

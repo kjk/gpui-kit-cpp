@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "48bf6fba63e951391bb2a778182ade9e2c014f0b",
+  sha: "c5913c234fc3144bc60e3dd2fa26b978ad166ec2",
   date: "2026-12-08",
-  subject: "base: Replace instant with web-time (#4438)",
+  subject: "virtual_list: Resolve scroll_to_bottom on the next frame and snap item sizes to device pixels (#4439)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

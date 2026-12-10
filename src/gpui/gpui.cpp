@@ -6866,7 +6866,7 @@ static float EdgeEnd(PaintCtx* ctx, float v) {
 }
 
 // util.rs round_to_device_pixel: half-way rounds toward zero.
-static float SnapToDevice(float v, float scale) {
+float SnapToDevice(float v, float scale) {
     float px = v * scale;
     float r = px >= 0 ? ceilf(px - 0.5f) : floorf(px + 0.5f);
     return r / scale;
