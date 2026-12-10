@@ -21618,6 +21618,9 @@ static const char kShellTypes63[] = R"GPUI_DTS(   * as highlighted, and give it 
     replace_with_token(token: InlineToken): void;
     replace_range_with_token(range: InputRange, token: InlineToken): void;
     set_selected_range(range: InputRange): void;
+    /** The active selection in UTF-16 offsets; `start` equals `end` at a plain caret. */
+    selected_range(): InputRange;
+    /** Replaces the selection with `text`, as typing would (one undo step). */
     replace(text: string): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
@@ -21670,12 +21673,12 @@ static const char kShellTypes63[] = R"GPUI_DTS(   * as highlighted, and give it 
 
   /**
    * Retained multi-line text state, created once and kept on the view.
-   *
+)GPUI_DTS";
+static const char kShellTypes64[] = R"GPUI_DTS(   *
    * Like `InputState.new(...)` this needs a live host call, so it belongs in
    * `init` or in an event handler — never in `render`.
    *
-)GPUI_DTS";
-static const char kShellTypes64[] = R"GPUI_DTS(   * Give it a height. Being multi-line is carried by the state's mode rather
+   * Give it a height. Being multi-line is carried by the state's mode rather
    * than by its layout, so the layout default is a single row even here: a
    * textarea that says nothing else is the height of an input. Pass `rows`,
    * call `set_auto_grow(...)`, or size the element with `.h(...)`.
@@ -21686,6 +21689,9 @@ static const char kShellTypes64[] = R"GPUI_DTS(   * Give it a height. Being mult
     replace_with_token(token: InlineToken): void;
     replace_range_with_token(range: InputRange, token: InlineToken): void;
     set_selected_range(range: InputRange): void;
+    /** The active selection in UTF-16 offsets; `start` equals `end` at a plain caret. */
+    selected_range(): InputRange;
+    /** Replaces the selection with `text`, as typing would (one undo step). */
     replace(text: string): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
@@ -21950,7 +21956,8 @@ static const char kShellTypes64[] = R"GPUI_DTS(   * Give it a height. Being mult
     readonly placement: Placement | null;
     /** The hovered group's content box, in window coordinates. */
     readonly bounds: import("gpui-shell").ElementBounds;
-    /** Where the placeholder starts, relative to `bounds`. */
+)GPUI_DTS";
+static const char kShellTypes65[] = R"GPUI_DTS(    /** Where the placeholder starts, relative to `bounds`. */
     readonly from: import("gpui-shell").ElementBounds;
     /** Where it settles. */
     readonly to: import("gpui-shell").ElementBounds;
@@ -21960,8 +21967,7 @@ static const char kShellTypes64[] = R"GPUI_DTS(   * Give it a height. Being mult
   export interface DockPanelOptions {
     /**
      * What the panel is filed under in a saved layout, and what
-)GPUI_DTS";
-static const char kShellTypes65[] = R"GPUI_DTS(     * `DockArea.register_panel` finds it again by. Required.
+     * `DockArea.register_panel` finds it again by. Required.
      */
     name: string;
     /** Default `"center"`. */
@@ -22229,7 +22235,8 @@ declare module "gpui-shell" {
 
   /** Element-local event bounds assembled by the shell. */
   export interface ElementBounds extends import("gpui-kit").Point {
-    width: number;
+)GPUI_DTS";
+static const char kShellTypes66[] = R"GPUI_DTS(    width: number;
     height: number;
   }
 
@@ -22247,8 +22254,7 @@ declare module "gpui-shell" {
   }
 
   export interface TaskOptions {
-)GPUI_DTS";
-static const char kShellTypes66[] = R"GPUI_DTS(    /** Defaults to the running view; `null` outlives every view. */
+    /** Defaults to the running view; `null` outlives every view. */
     owner?: import("gpui-kit").View | null;
   }
 
@@ -22528,7 +22534,8 @@ declare module "websocket" {
   }
   export interface WebSocketConnectOptions {
     /** Additional protocol headers. Credential and WebSocket control headers are refused. */
-    headers?: Readonly<Record<string, string>>;
+)GPUI_DTS";
+static const char kShellTypes67[] = R"GPUI_DTS(    headers?: Readonly<Record<string, string>>;
   }
   export interface WebSocketType {
     connect(url: string, options?: WebSocketConnectOptions): Promise<WebSocketSocket>;
@@ -22539,8 +22546,7 @@ declare module "websocket" {
 interface ShellFetchResponse {
   readonly status: number;
   readonly ok: boolean;
-)GPUI_DTS";
-static const char kShellTypes67[] = R"GPUI_DTS(  readonly url: string;
+  readonly url: string;
   text(): Promise<string>;
   json(): Promise<unknown>;
   arrayBuffer(): Promise<ArrayBuffer>;

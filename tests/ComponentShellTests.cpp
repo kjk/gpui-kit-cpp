@@ -3543,6 +3543,111 @@ void LocalImageAndRetainedEditorCrossThePublicHost() {
     }
 }
 
+// shell tests/integration/media_public_host.rs: EditorState's read-only
+// UTF-16 selection and value, selection edits, and in-place wrap changes.
+static void EditorStateReadsSetsAndReplacesItsSelectionInUtf16() {
+    Host host(StrL(R"JS(
+import { div, View } from 'gpui-kit';
+import { EditorState, Editor } from 'gpui-component';
+export default class Code extends View {
+    init() {
+        this.editor = EditorState('héllo \u{1f642} world');
+        this.caret = this.editor.selected_range();
+        this.editor.set_selected_range({ start: 6, end: 8 });
+        this.picked = this.editor.selected_range();
+        this.editor.replace('nice');
+        this.after = this.editor.selected_range();
+        this.editor.set_soft_wrap(true);
+        this.editor.set_tab_size(4, true);
+    }
+    render() {
+        const range = r => `${r.start}-${r.end}`;
+        return div().child(new Editor(this.editor).h(120)).child(
+            `caret ${range(this.caret)} picked ${range(this.picked)} after ${range(this.after)} now ${range(this.editor.selected_range())} value ${this.editor.value()}`);
+    }
+}
+)JS"));
+    El* root = host.Render();
+    utassert(root && !host.error.IsSet() && !host.ViewError());
+    Str tree = DebugTreeTemp(host);
+    utassert(StrContains(tree, StrL("caret 0-0 picked 6-8 after 10-10 now "
+                                    "10-10 value héllo nice world")));
+    InputState* inputs[2] = {};
+    int count = 0;
+    CollectInputs(root, inputs, &count, 2);
+    utassert(count == 1 && inputs[0]->softWrap && inputs[0]->mode.hardTabs &&
+             inputs[0]->mode.tabSize == 4);
+}
+
+static void EditorStateIndentsByItsTabSize() {
+    struct Case {
+        Str configure;
+        Str expected;
+    };
+    const Case cases[] = {
+        {StrL(""), StrL("  x")},
+        {StrL("this.editor.set_tab_size(4);"), StrL("    x")},
+        {StrL("this.editor.set_tab_size(4, true);"), StrL("\tx")},
+        {StrL(
+             "this.editor.set_tab_size(8, true); this.editor.set_tab_size(3);"),
+         StrL("   x")},
+    };
+    for (const Case& test : cases) {
+        App* app = TestAppNew();
+        component_shell::Init(app);
+        ShellError error = {};
+        ShellRuntime* runtime =
+            ShellRuntime::New(app, &error, component_shell::Components());
+        Str source = fmt(R"JS(
+import { View } from 'gpui-kit';
+import { EditorState, Editor } from 'gpui-component';
+export default class Code extends View {
+    init() { this.editor = EditorState('x'); %s }
+    render() { return new Editor(this.editor).h(120); }
+}
+)JS",
+                         test.configure);
+        ViewType* type =
+            runtime ? runtime->LoadSource(StrL("indent.js"), source, &error)
+                    : nullptr;
+        utassert(type != nullptr);
+        if (type) {
+            Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+            Window* win = TestWindowOpen(app, view, 300, 200);
+            utassert(len(win->paint.inputs) == 1);
+            if (len(win->paint.inputs) == 1) {
+                InputState* input = win->paint.inputs[0];
+                InputFocus(input, app, win);
+                InputSetSelectedRange(input, app, win, 0, 0);
+                TestDraw(win);
+                TestSimulateKeystrokes(win, "tab");
+                utassert(StrEq(InputValue(input), test.expected));
+            }
+        }
+        ViewTypeRelease(type);
+        if (runtime) runtime->Release();
+        ShellErrorClear(&error);
+        TestAppFree(app);
+    }
+}
+
+static void EditorStateRefusesTabSizeOutsideWholeColumns() {
+    Str bad[] = {StrL("0"), StrL("17"), StrL("2.5"), StrL("'4'")};
+    for (Str value : bad) {
+        Host host(fmt(R"JS(
+import { View, div } from 'gpui-kit';
+import { EditorState } from 'gpui-component';
+export default class Bad extends View {
+    init() { this.editor = EditorState('x'); this.editor.set_tab_size(%s); }
+    render() { return div(); }
+}
+)JS",
+                      value));
+        host.Render();
+        utassert(StrContains(host.ViewError(), StrL("set_tab_size")));
+    }
+}
+
 // The recorders' own refusals, and an Image refusing its children.
 void MediaRecordersRefuseWhatRustRefuses() {
     Str message = CallErrorTemp("Image", "new Image('../x.png')");
@@ -9020,6 +9125,9 @@ void TestComponentShell() {
     APageWithoutANetworkGrantDoesNotLoad();
     CatalogExposesOnlyRenderableMediaSurfaces();
     LocalImageAndRetainedEditorCrossThePublicHost();
+    EditorStateReadsSetsAndReplacesItsSelectionInUtf16();
+    EditorStateIndentsByItsTabSize();
+    EditorStateRefusesTabSizeOutsideWholeColumns();
     MediaRecordersRefuseWhatRustRefuses();
 
     TestSuite("scroll");

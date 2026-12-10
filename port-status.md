@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7c598f01aab62aa541caa421616dec3973afea63` (2026-12-09,
-editor: Follow a Cmd/Ctrl-click definition while a hover popover is showing (#4494)).
-Dismiss the hover popover while preserving an armed secondary-click definition.
+Processed through `f0107a118d762817c5c66ee1be75fe3d9b6b5518` (2026-12-09,
+shell: Add selection, soft wrap and tab size operations to EditorState (#4458)).
+Expose Shell editor selection, wrapping and indentation settings with validated tab widths.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

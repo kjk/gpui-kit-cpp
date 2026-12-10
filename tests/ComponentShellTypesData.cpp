@@ -79,6 +79,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     replace_with_token(token: InlineToken): void;
     replace_range_with_token(range: InputRange, token: InlineToken): void;
     set_selected_range(range: InputRange): void;
+    selected_range(): InputRange;
     replace(text: string): void;
     /** `change`, `submit` (Enter), `focus` or `blur`, as on `gpui-base`'s `InputState`. */
     on(event: "change" | "submit" | "focus" | "blur", handler: (event: InputEvent, cx: Context) => void): boolean;
@@ -159,6 +160,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     replace_with_token(token: InlineToken): void;
     replace_range_with_token(range: InputRange, token: InlineToken): void;
     set_selected_range(range: InputRange): void;
+    selected_range(): InputRange;
     replace(text: string): void;
     /** `change`, `submit` (Enter), `focus` or `blur`, as on `gpui-base`'s `InputState`. */
     on(event: "change" | "submit" | "focus" | "blur", handler: (event: InputEvent, cx: Context) => void): boolean;
@@ -169,13 +171,19 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
    */
   export const TextareaState: { (initial_value?: string): TextareaState; new: (initial_value?: string) => TextareaState };
   /**
-   * Retained source-editor state initialized with local text and a syntax language.
+   * Retained source-editor state initialized with local text and a syntax language. Selection ranges use UTF-16 offsets; `set_tab_size` takes 1 to 16 columns (default 2, spaces) and `hard_tabs` makes Tab insert a tab character.
    */
   export interface EditorState { readonly __gpuiComponentState: unique symbol;
+    value(): string;
+    selected_range(): InputRange;
+    set_selected_range(range: InputRange): void;
+    replace(text: string): void;
+    set_soft_wrap(wrap: boolean): void;
+    set_tab_size(tab_size: number, hard_tabs?: boolean): void;
     /** Releases the state and its subscriptions now rather than with the application. Returns `false` when it was already released; a method called afterwards throws. Not allowed during render. */
     release(): boolean }
   /**
-   * Retained source-editor state initialized with local text and a syntax language.
+   * Retained source-editor state initialized with local text and a syntax language. Selection ranges use UTF-16 offsets; `set_tab_size` takes 1 to 16 columns (default 2, spaces) and `hard_tabs` makes Tab insert a tab character.
    */
   export const EditorState: { (initial_value: string, language?: "rust" | "json"): EditorState; new: (initial_value: string, language?: "rust" | "json") => EditorState };
   /**
@@ -204,7 +212,8 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     /** Releases the state and its subscriptions now rather than with the application. Returns `false` when it was already released; a method called afterwards throws. Not allowed during render. */
     release(): boolean }
   /**
-   * A retained native web page loaded from an http or https URL. The application needs the network grant `fetch` would need to GET each page it shows. The page posts text to the script with `window.ipc.postMessage(text)`.
+)GPUI_DTS";
+static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native web page loaded from an http or https URL. The application needs the network grant `fetch` would need to GET each page it shows. The page posts text to the script with `window.ipc.postMessage(text)`.
    */
   export const WebViewState: { (url: string): WebViewState; new: (url: string) => WebViewState };
   /**
@@ -214,8 +223,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     /** Releases the state and its subscriptions now rather than with the application. Returns `false` when it was already released; a method called afterwards throws. Not allowed during render. */
     release(): boolean }
   /**
-)GPUI_DTS";
-static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll capability owned by one Scroll viewport and shared with any Scrollbar elements that control it.
+   * A retained native scroll capability owned by one Scroll viewport and shared with any Scrollbar elements that control it.
    */
   export const ScrollbarHandle: { (): ScrollbarHandle; new: () => ScrollbarHandle };
   /**
@@ -477,7 +485,8 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
   /**
    * A message bubble whose ordinary children form its visible content.
    */
-  export type BubbleElement = Omit<NativeElement, "alignment" | "variant" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
+)GPUI_DTS";
+static const char kComponentModule2[] = R"GPUI_DTS(  export type BubbleElement = Omit<NativeElement, "alignment" | "variant" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the message-edge alignment.
      */
@@ -494,8 +503,7 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
      * Not available on this component: `Bubble` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
-)GPUI_DTS";
-static const char kComponentModule2[] = R"GPUI_DTS(    /**
+    /**
      * Not available on this component: `Bubble` does not declare `on_click`, and the runtime refuses it.
      */
     on_click(unavailable: never): never;
@@ -769,7 +777,8 @@ static const char kComponentModule2[] = R"GPUI_DTS(    /**
      */
     selected(unavailable: never): never;
     /**
-     * Not available on this component: `Empty` does not declare `on_click`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this component: `Empty` does not declare `on_click`, and the runtime refuses it.
      */
     on_click(unavailable: never): never;
     /**
@@ -789,8 +798,7 @@ static const char kComponentModule2[] = R"GPUI_DTS(    /**
      */
     loop(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this component: `Empty` does not declare `frames`, and the runtime refuses it.
+     * Not available on this component: `Empty` does not declare `frames`, and the runtime refuses it.
      */
     frames(unavailable: never): never;
     /**
@@ -1048,7 +1056,8 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
    */
   export type InputGroupElement = Omit<NativeElement, "addon" | "disabled" | "readonly" | "invalid" | "focus_ring" | "aria_label" | "size" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
-     * Appends an InputGroupAddon at its logical side.
+)GPUI_DTS";
+static const char kComponentModule4[] = R"GPUI_DTS(     * Appends an InputGroupAddon at its logical side.
      */
     addon(addon: Element): InputGroupElement;
     /**
@@ -1072,8 +1081,7 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
      */
     aria_label(aria_label: string): InputGroupElement;
     /**
-)GPUI_DTS";
-static const char kComponentModule4[] = R"GPUI_DTS(     * Sets the group's semantic control size.
+     * Sets the group's semantic control size.
      */
     size(size: "xsmall" | "small" | "medium" | "large"): InputGroupElement;
     /**
@@ -1304,7 +1312,8 @@ static const char kComponentModule4[] = R"GPUI_DTS(     * Sets the group's seman
      */
     role(unavailable: never): never;
     /**
-     * Not available on this component: `InputGroupInput` does not declare `transition`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this component: `InputGroupInput` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
     /**
@@ -1325,8 +1334,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(     * Sets the group's seman
     spin(unavailable: never): never;
   }
   /**
-)GPUI_DTS";
-static const char kComponentModule5[] = R"GPUI_DTS(   * An unframed single-line input using the existing retained InputState and native editing engine.
+   * An unframed single-line input using the existing retained InputState and native editing engine.
    */
   export const InputGroupInput: { new(state: InputState): InputGroupInputElement; new: (state: InputState) => InputGroupInputElement };
   /**
@@ -1601,7 +1609,8 @@ static const char kComponentModule5[] = R"GPUI_DTS(   * An unframed single-line 
      */
     selected(unavailable: never): never;
     /**
-     * Not available on this component: `Checkbox` does not declare `on_click`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this component: `Checkbox` does not declare `on_click`, and the runtime refuses it.
      */
     on_click(unavailable: never): never;
     /**
@@ -1621,8 +1630,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(   * An unframed single-line 
      */
     loop(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this component: `Checkbox` does not declare `frames`, and the runtime refuses it.
+     * Not available on this component: `Checkbox` does not declare `frames`, and the runtime refuses it.
      */
     frames(unavailable: never): never;
     /**
@@ -1903,7 +1911,8 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this 
    */
   export type LabelElement = Omit<NativeElement, "on_click" | "disabled" | "secondary" | "masked" | "highlights" | "selected" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
-     * Invokes the callback when this component is activated.
+)GPUI_DTS";
+static const char kComponentModule7[] = R"GPUI_DTS(     * Invokes the callback when this component is activated.
      */
     on_click(callback: (event: ClickEvent, cx: Context) => void): LabelElement;
     /**
@@ -1927,8 +1936,7 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this 
      */
     selected(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule7[] = R"GPUI_DTS(     * Not available on this component: `Label` does not declare `role`, and the runtime refuses it.
+     * Not available on this component: `Label` does not declare `role`, and the runtime refuses it.
      */
     role(unavailable: never): never;
     /**
@@ -2198,7 +2206,8 @@ static const char kComponentModule7[] = R"GPUI_DTS(     * Not available on this 
     spring(unavailable: never): never;
     /**
      * Not available on this component: `Combobox` does not declare `loop`, and the runtime refuses it.
-     */
+)GPUI_DTS";
+static const char kComponentModule8[] = R"GPUI_DTS(     */
     loop(unavailable: never): never;
     /**
      * Not available on this component: `Combobox` does not declare `frames`, and the runtime refuses it.
@@ -2212,8 +2221,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(     * Not available on this 
   /**
    * Native retained single-select searchable Combobox backed by immutable `{id,label,disabled?}` snapshots.
    */
-)GPUI_DTS";
-static const char kComponentModule8[] = R"GPUI_DTS(  export const Combobox: { new(id: string, rows: () => readonly { id: string; label: string; disabled?: boolean }[], on_change: (value: string, cx: Context) => void, on_confirm: (value: string, cx: Context) => void): ComboboxElement; new: (id: string, rows: () => readonly { id: string; label: string; disabled?: boolean }[], on_change: (value: string, cx: Context) => void, on_confirm: (value: string, cx: Context) => void) => ComboboxElement };
+  export const Combobox: { new(id: string, rows: () => readonly { id: string; label: string; disabled?: boolean }[], on_change: (value: string, cx: Context) => void, on_confirm: (value: string, cx: Context) => void): ComboboxElement; new: (id: string, rows: () => readonly { id: string; label: string; disabled?: boolean }[], on_change: (value: string, cx: Context) => void, on_confirm: (value: string, cx: Context) => void) => ComboboxElement };
   /**
    * Native retained single-value Select backed by immutable `{id,label,disabled?}` snapshots and a lazy row renderer.
    */
@@ -2462,7 +2470,8 @@ static const char kComponentModule8[] = R"GPUI_DTS(  export const Combobox: { ne
      */
     transition(unavailable: never): never;
     /**
-     * Not available on this component: `Breadcrumb` does not declare `spring`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule9[] = R"GPUI_DTS(     * Not available on this component: `Breadcrumb` does not declare `spring`, and the runtime refuses it.
      */
     spring(unavailable: never): never;
     /**
@@ -2474,8 +2483,7 @@ static const char kComponentModule8[] = R"GPUI_DTS(  export const Combobox: { ne
      */
     frames(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule9[] = R"GPUI_DTS(     * Not available on this component: `Breadcrumb` does not declare `spin`, and the runtime refuses it.
+     * Not available on this component: `Breadcrumb` does not declare `spin`, and the runtime refuses it.
      */
     spin(unavailable: never): never;
   }
@@ -2750,15 +2758,15 @@ static const char kComponentModule9[] = R"GPUI_DTS(     * Not available on this 
     /**
      * Not available on this component: `TitleBar` does not declare `frames`, and the runtime refuses it.
      */
-    frames(unavailable: never): never;
+)GPUI_DTS";
+static const char kComponentModule10[] = R"GPUI_DTS(    frames(unavailable: never): never;
     /**
      * Not available on this component: `TitleBar` does not declare `spin`, and the runtime refuses it.
      */
     spin(unavailable: never): never;
   }
   /**
-)GPUI_DTS";
-static const char kComponentModule10[] = R"GPUI_DTS(   * The window title bar, rendered as the first child of the application's root view. It draws the window controls, drags and zooms the window, and lays its children out between the leading edge and the controls; stop mouse-down propagation on interactive children so pressing them does not start a window move.
+   * The window title bar, rendered as the first child of the application's root view. It draws the window controls, drags and zooms the window, and lays its children out between the leading edge and the controls; stop mouse-down propagation on interactive children so pressing them does not start a window move.
    */
   export const TitleBar: { new(): TitleBarElement; new: () => TitleBarElement };
   /**
@@ -3045,10 +3053,10 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * The window title bar, r
   /**
    * A controlled radio control; selected and disabled common behavior is supported.
    */
-  export type RadioElement = Omit<NativeElement, "label" | "accessibility_label" | "checked" | "tab_stop" | "size" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
-    /**
 )GPUI_DTS";
-static const char kComponentModule11[] = R"GPUI_DTS(     * Sets the visible label.
+static const char kComponentModule11[] = R"GPUI_DTS(  export type RadioElement = Omit<NativeElement, "label" | "accessibility_label" | "checked" | "tab_stop" | "size" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
+    /**
+     * Sets the visible label.
      */
     label(label: string): RadioElement;
     /**
@@ -3343,15 +3351,15 @@ static const char kComponentModule11[] = R"GPUI_DTS(     * Sets the visible labe
     /**
      * Controls the selected zero-based tab index.
      */
-    selected_index(index: number): TabBarElement;
+)GPUI_DTS";
+static const char kComponentModule12[] = R"GPUI_DTS(    selected_index(index: number): TabBarElement;
     /**
      * Sets one of the component's five tab variants.
      */
     variant(variant: "tab" | "outline" | "pill" | "segmented" | "underline"): TabBarElement;
     /**
      * Enables the overflow menu.
-)GPUI_DTS";
-static const char kComponentModule12[] = R"GPUI_DTS(     */
+     */
     menu(menu: boolean): TabBarElement;
     /**
      * Sets the semantic component size.
@@ -3642,14 +3650,14 @@ static const char kComponentModule12[] = R"GPUI_DTS(     */
     /**
      * Not available on this component: `MenuSeparator` does not declare `loop`, and the runtime refuses it.
      */
-    loop(unavailable: never): never;
+)GPUI_DTS";
+static const char kComponentModule13[] = R"GPUI_DTS(    loop(unavailable: never): never;
     /**
      * Not available on this component: `MenuSeparator` does not declare `frames`, and the runtime refuses it.
      */
     frames(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule13[] = R"GPUI_DTS(     * Not available on this component: `MenuSeparator` does not declare `spin`, and the runtime refuses it.
+     * Not available on this component: `MenuSeparator` does not declare `spin`, and the runtime refuses it.
      */
     spin(unavailable: never): never;
   }
@@ -3923,14 +3931,14 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Not available on this
      */
     transition(unavailable: never): never;
     /**
-     * Not available on this component: `CommandGroup` does not declare `spring`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this component: `CommandGroup` does not declare `spring`, and the runtime refuses it.
      */
     spring(unavailable: never): never;
     /**
      * Not available on this component: `CommandGroup` does not declare `loop`, and the runtime refuses it.
      */
-)GPUI_DTS";
-static const char kComponentModule14[] = R"GPUI_DTS(    loop(unavailable: never): never;
+    loop(unavailable: never): never;
     /**
      * Not available on this component: `CommandGroup` does not declare `frames`, and the runtime refuses it.
      */
@@ -4192,13 +4200,13 @@ static const char kComponentModule14[] = R"GPUI_DTS(    loop(unavailable: never)
      * Not available on this component: `NativeMenuTrigger` does not declare `role`, and the runtime refuses it.
      */
     role(unavailable: never): never;
-    /**
+)GPUI_DTS";
+static const char kComponentModule15[] = R"GPUI_DTS(    /**
      * Not available on this component: `NativeMenuTrigger` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule15[] = R"GPUI_DTS(     * Not available on this component: `NativeMenuTrigger` does not declare `spring`, and the runtime refuses it.
+     * Not available on this component: `NativeMenuTrigger` does not declare `spring`, and the runtime refuses it.
      */
     spring(unavailable: never): never;
     /**
@@ -4471,10 +4479,10 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Not available on this
    */
   export const Notification: { new(id: string, label: string, on_effect_error: (message: string, cx: Context) => void): NotificationElement; new: (id: string, label: string, on_effect_error: (message: string, cx: Context) => void) => NotificationElement };
   /**
-   * A hover-triggered card. Supply trigger_element(element) and lazy content(element).
-   */
 )GPUI_DTS";
-static const char kComponentModule16[] = R"GPUI_DTS(  export type HoverCardElement = Omit<NativeElement, "trigger_element" | "card_anchor" | "open_delay" | "close_delay" | "appearance" | "on_open_change" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
+static const char kComponentModule16[] = R"GPUI_DTS(   * A hover-triggered card. Supply trigger_element(element) and lazy content(element).
+   */
+  export type HoverCardElement = Omit<NativeElement, "trigger_element" | "card_anchor" | "open_delay" | "close_delay" | "appearance" | "on_open_change" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the element that owns the hover interaction.
      */
@@ -4754,10 +4762,10 @@ static const char kComponentModule16[] = R"GPUI_DTS(  export type HoverCardEleme
     /**
      * Not available on this component: `NumberInput` does not declare `transition`, and the runtime refuses it.
      */
-    transition(unavailable: never): never;
-    /**
 )GPUI_DTS";
-static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this component: `NumberInput` does not declare `spring`, and the runtime refuses it.
+static const char kComponentModule17[] = R"GPUI_DTS(    transition(unavailable: never): never;
+    /**
+     * Not available on this component: `NumberInput` does not declare `spring`, and the runtime refuses it.
      */
     spring(unavailable: never): never;
     /**
@@ -5042,9 +5050,9 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
      * Controls whether the form control accepts interaction.
      */
     disabled(disabled: boolean): TimeFieldElement;
-    /**
 )GPUI_DTS";
-static const char kComponentModule18[] = R"GPUI_DTS(     * Not available on this component: `TimeField` does not declare `selected`, and the runtime refuses it.
+static const char kComponentModule18[] = R"GPUI_DTS(    /**
+     * Not available on this component: `TimeField` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
     /**

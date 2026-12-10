@@ -22,11 +22,7 @@ namespace gpui::component_shell::media::editor {
 // InputState in its editor mode, and the syntax language the Rust state
 // carries is kept beside it, since here the Editor frame value is what binds
 // a language to the state.
-struct EditorStateValue {
-    shell::TextStateEntity text;
-    // "rust" or "json", or null for none.
-    const char* language = nullptr;
-};
+using EditorStateValue = shell::EditorStateValue;
 
 // require_leaf: "Editor does not accept children".
 bool RequireLeaf(int children, Str* error);

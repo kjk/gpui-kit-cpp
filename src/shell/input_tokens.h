@@ -43,6 +43,13 @@ struct TextStateEntity {
 // `input` member of a TextStateEntity.
 void TextStateNotify(InputState* state, const InputEvent* event, Ctx* cx);
 
+// EditorState uses the same native text engine as the input states, with
+// editor layout and an optional catalog syntax language.
+struct EditorStateValue {
+    TextStateEntity text;
+    const char* language = nullptr;
+};
+
 // Starts a new text state: its focus handle, and for a textarea the
 // multi-line mode. `placeholder` and `value` may be empty.
 void TextStateInit(TextStateEntity* state, App* app, bool textarea,
@@ -67,9 +74,11 @@ ComponentDataValue InlineTokenHoverData(Arena* a,
 
 // input_token_state_methods / textarea_token_state_methods: value, set_value,
 // content, tokens, replace_with_token, replace_range_with_token,
-// set_selected_range, replace. The state value is a TextStateEntity.
-extern const StateMethodDescriptor kInputTokenStateMethods[8];
-extern const StateMethodDescriptor kTextareaTokenStateMethods[8];
+// set_selected_range, selected_range, replace. The state value is a
+// TextStateEntity.
+extern const StateMethodDescriptor kInputTokenStateMethods[9];
+extern const StateMethodDescriptor kTextareaTokenStateMethods[9];
+extern const StateMethodDescriptor kEditorStateMethods[6];
 
 // InlineTokenCallbacks: script callbacks for one input's tokens, adapted to
 // the native renderer and click listener. Frame-allocated; `apply` is the

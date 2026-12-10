@@ -5907,6 +5907,17 @@ static JSValue NativeInputReplaceRangeWithToken(JSContext* ctx, JSValueConst,
     return JS_UNDEFINED;
 }
 
+static JSValue NativeInputSelectedRange(JSContext* ctx, JSValueConst, int argc,
+                                        JSValueConst* argv) {
+    shell::EntityHandle handle = 0;
+    if (argc < 1 || !JsHandle(ctx, argv[0], &handle)) return JS_EXCEPTION;
+    shell::RetainedEntry* entry = LiveTextState(ctx, handle);
+    if (!entry) return JS_EXCEPTION;
+    const InputState* input = entry->input;
+    return RangeJs(ctx, InputValue(input), input->selectedRange.start,
+                   input->selectedRange.end);
+}
+
 static JSValue NativeInputSetSelectedRange(JSContext* ctx, JSValueConst,
                                            int argc, JSValueConst* argv) {
     shell::RetainedEntry* entry =
@@ -10556,6 +10567,7 @@ globalThis.__gpui = (() => {
     replace_with_token: (token) => __input_replace_with_token(handle, token),
     replace_range_with_token: (range, token) => __input_replace_range_with_token(handle, range, token),
     set_selected_range: (range) => __input_set_selected_range(handle, range),
+    selected_range: () => __input_selected_range(handle),
     replace: (text) => __input_replace(handle, String(text ?? "")),
     set_step: (value) => __input_set_step(handle, value == null ? null : Number(value)),
     set_min: (value) => __input_set_min(handle, value == null ? null : Number(value)),
@@ -10574,6 +10586,7 @@ globalThis.__gpui = (() => {
     replace_with_token: (token) => __textarea_replace_with_token(handle, token),
     replace_range_with_token: (range, token) => __textarea_replace_range_with_token(handle, range, token),
     set_selected_range: (range) => __textarea_set_selected_range(handle, range),
+    selected_range: () => __textarea_selected_range(handle),
     replace: (text) => __textarea_replace(handle, String(text ?? "")),
     set_rows: (rows) => __textarea_set_rows(handle, Number(rows)),
     set_auto_grow: (min, max) => __textarea_set_auto_grow(handle, Number(min), Number(max)),
@@ -12829,8 +12842,12 @@ static bool InstallRuntime(ShellRuntimeImpl* impl, ShellError* error) {
     SetGlobalFunction(impl->context, global,
                       "__textarea_replace_range_with_token",
                       NativeInputReplaceRangeWithToken, 3);
+    SetGlobalFunction(impl->context, global, "__input_selected_range",
+                      NativeInputSelectedRange, 1);
     SetGlobalFunction(impl->context, global, "__input_set_selected_range",
                       NativeInputSetSelectedRange, 2);
+    SetGlobalFunction(impl->context, global, "__textarea_selected_range",
+                      NativeInputSelectedRange, 1);
     SetGlobalFunction(impl->context, global, "__textarea_set_selected_range",
                       NativeInputSetSelectedRange, 2);
     SetGlobalFunction(impl->context, global, "__input_replace",

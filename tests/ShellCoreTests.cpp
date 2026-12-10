@@ -2654,6 +2654,61 @@ static void NativeRepeatingMotionCosts() {
     }
 }
 
+// shell tests/render.rs: input_and_textarea_states_read_back_their_selection.
+static void InputAndTextareaStatesReadBackTheirSelection() {
+    App app;
+    Window window;
+    window.app = &app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    Str source = StrL(R"JS(
+import { View, div } from 'gpui-kit';
+import { InputState, TextareaState } from 'gpui-base';
+const range = r => `${r.start}-${r.end}`;
+export default class Format extends View {
+    init() {
+        this.title = InputState.new({value: '\u{1f642} bold'});
+        this.body = TextareaState.new({value: 'one\ntwo'});
+        this.caret = range(this.title.selected_range());
+        this.title.set_selected_range({start: 3, end: 7});
+        const picked = this.title.selected_range();
+        this.picked = range(picked);
+        this.title.replace(`**${this.title.value().slice(picked.start, picked.end)}**`);
+        this.body.set_selected_range({start: 4, end: 7});
+        this.lines = range(this.body.selected_range());
+    }
+    render() {
+        return div().child(`caret ${this.caret} picked ${this.picked} after ${range(this.title.selected_range())} value ${this.title.value()} lines ${this.lines}`);
+    }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("selection.js"), source, &error)
+                : nullptr;
+    ViewObject* object =
+        type ? runtime->Instantiate(type, &window, &app, nullptr, &error)
+             : nullptr;
+    RenderSnapshot* snapshot =
+        object
+            ? runtime->BuildSnapshot(object, &window, &app, {}, nullptr, &error)
+            : nullptr;
+    utassert(snapshot != nullptr);
+    if (snapshot) {
+        Arena* arena = ArenaNew();
+        Str tree = snapshot->DebugTree(arena);
+        utassert(
+            StrContains(tree, StrL("caret 7-7 picked 3-7 after 11-11 value ")));
+        utassert(StrContains(tree, StrL("**bold** lines 4-7")));
+        ArenaDelete(arena);
+        snapshot->Release();
+    }
+    ViewObjectRelease(object);
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    AppGlobalClear(&app);
+}
+
 static void RetainedScriptStateSurvivesFramesAndDispatchesEvents() {
     App app;
     Window window;
@@ -7759,6 +7814,7 @@ void TestShellCore() {
     FramesAndSpinSurviveTheScriptRender();
     NativeRepeatingMotionCosts();
     RetainedScriptStateSurvivesFramesAndDispatchesEvents();
+    InputAndTextareaStatesReadBackTheirSelection();
     NestedScriptViewsRetainUpdateRollbackAndRelease();
     VirtualListsRenderOneVisibleBatch();
     VirtualListRowsReportASecondaryPress();
