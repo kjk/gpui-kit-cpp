@@ -158,6 +158,8 @@ class ShellRuntime {
 
     void DispatchClick(shell::CallbackId callback, const ClickEvent& event,
                        Window* window, App* app);
+    void DispatchPathDrop(shell::CallbackId callback, const DropEvent& event,
+                          Window* window, App* app);
     void DispatchMouseMove(shell::CallbackId callback,
                            const MouseMoveEvent& event, Window* window,
                            App* app);

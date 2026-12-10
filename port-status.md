@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bc284bd352944715185c33dd5492490836a6a83a` (2026-12-08,
-shell: Add on_window_mouse_move and on_window_mouse_up for drags that leave the element (#4452)).
-Shell element handlers can observe mouse movement and release through the window when a drag leaves their bounds.
+Processed through `ab440929b39f853d40bf44d16be69a28ac74ea3b` (2026-12-08,
+shell: Add on_drop for dropped paths and a drag_paths drag source (#4454)).
+Shell on_drop receives paths from native file drops and in-window drag_paths sources. The browser supplies file names for incoming drops.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

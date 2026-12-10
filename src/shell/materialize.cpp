@@ -64,6 +64,8 @@ struct MaterialBehavior {
     Str accessibilityLabel;
     Str href;
     const shell::SpecOp* frames = nullptr;
+    const shell::SpecOp* dragPaths = nullptr;
+    shell::CallbackId onPathDrop = 0;
     float spinMs = 0;
     bool disabled = false;
     bool selected = false;
@@ -325,6 +327,8 @@ static void ResolveBehavior(const shell::SpecNode* node,
                 out->hasWindowMouseUp = true;
             } else if (StrEq(op.name, StrL("on_mouse_down_out"))) {
                 out->onMouseDownOut = op.callback;
+            } else if (StrEq(op.name, StrL("on_drop"))) {
+                out->onPathDrop = op.callback;
             } else if (StrEq(op.name, StrL("on_scroll_wheel"))) {
                 out->onScrollWheel = op.callback;
             } else if (StrEq(op.name, StrL("on_pinch"))) {
@@ -374,6 +378,8 @@ static void ResolveBehavior(const shell::SpecNode* node,
             out->accessibilityLabel = AsString(op, 0);
         else if (StrEq(op.name, StrL("href")))
             out->href = AsString(op, 0);
+        else if (StrEq(op.name, StrL("drag_paths")) && op.argCount > 0)
+            out->dragPaths = &op;
         else if (StrEq(op.name, StrL("disabled")))
             out->disabled = AsBool(op, 0, true);
         else if (StrEq(op.name, StrL("selected")))
@@ -3407,6 +3413,20 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
         *buttons = behavior.mouseUp;
         element->OnMouseUp(
             Listen(cx, &ScriptView::OnScriptMouseUp, (int64_t)buttons));
+    }
+    if (!behavior.disabled && behavior.dragPaths) {
+        const shell::SpecOp& op = *behavior.dragPaths;
+        auto* paths = (Str*)Alloc(cx->a, op.argCount * sizeof(Str));
+        for (int i = 0; i < op.argCount; i++) paths[i] = AsString(op, i);
+        auto* payload = ArenaNew<DraggedPaths>(cx->a);
+        *payload = {paths, op.argCount};
+        element->OnDrag(kDraggedPathsKind, 0, payload);
+    }
+    if (behavior.onPathDrop) {
+        element->OnDrop(StrL("ExternalPaths"),
+                        Listen(cx, &ScriptView::OnScriptPathDrop,
+                               (int64_t)behavior.onPathDrop),
+                        kDraggedPathsKind);
     }
     if (behavior.onWindowMouseMove || behavior.hasWindowMouseUp) {
         if (!element->lifecycle)

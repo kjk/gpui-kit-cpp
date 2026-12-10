@@ -521,6 +521,13 @@ static shell::CallbackId MouseButtonCallback(
     return binding->left;
 }
 
+void ScriptView::OnScriptPathDrop(ScriptView* self, Ctx* cx,
+                                  const DropEvent* event, int64_t callback) {
+    if (!self || !self->runtime || !event) return;
+    self->runtime->DispatchPathDrop((shell::CallbackId)callback, *event,
+                                    cx->win, cx->app);
+}
+
 void ScriptView::OnScriptMouseDown(ScriptView* self, Ctx* cx,
                                    const MouseDownEvent* event,
                                    int64_t binding) {

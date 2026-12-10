@@ -774,6 +774,113 @@ export default class Surface extends View {
     TestAppFree(app);
 }
 
+// shell tests/render.rs:
+// a_drop_zone_receives_desktop_files_and_dragged_path_rows and
+// drag_paths_refuses_an_empty_list.
+static void APathDropReceivesDesktopFilesAndDraggedRows() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    const Str sources[] = {StrL(R"JS(
+import { View, div } from "gpui-kit";
+import { v_flex } from "gpui-base";
+
+export default class Files extends View {
+  init(_props, _cx) {
+    this.log = [];
+  }
+
+  render(_cx) {
+    return v_flex()
+      .w(300)
+      .h(300)
+      .child(
+        div()
+          .id("row")
+          .w(300)
+          .h(50)
+          .drag_paths(["/tmp/a/report.md", "/tmp/b"])
+          .on_click((_event, cx) => {
+            this.log.push("click");
+            cx.notify();
+          }),
+      )
+      .child(
+        div()
+          .id("zone")
+          .w(300)
+          .h(100)
+          .on_drop((event, cx) => {
+            this.log.push(`drop:${event.paths.join(",")}`);
+            cx.notify();
+          }),
+      )
+      .child(div().child(`log=${this.log.join(" ")}`));
+  }
+}
+)JS"),
+                           StrL(R"JS(
+import { View, div } from "gpui-kit";
+
+export default class Files extends View {
+  render(_cx) {
+    let message = "none";
+    try {
+      div().id("row").drag_paths([]);
+    } catch (error) {
+      message = `${error.name}`;
+    }
+    return div().child(`error=${message}`);
+  }
+}
+)JS")};
+    for (int i = 0; i < dimof(sources); i++) {
+        ViewType* type = runtime
+                             ? runtime->LoadSource(fmt("drag-paths-%d.js", i),
+                                                   sources[i], &error)
+                             : nullptr;
+        utassert(type != nullptr);
+        if (!type) continue;
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Entity<ShellRoot> root = ShellRoot::New(app, view.id);
+        Window* win = TestWindowOpen(app, root, 300, 300);
+        if (i == 0) {
+            Point row = {20, 20};
+            Point drop = {20, 100};
+            TestSimulateClick(win, row);
+            auto enter = InputFileDrop(FileDropPhase::Entered, drop.x, drop.y,
+                                       StrL("/Users/me/photo.png"));
+            TestDispatchInputRaw(win, enter);
+            auto submit =
+                InputFileDrop(FileDropPhase::Submit, drop.x, drop.y, {});
+            TestDispatchInputRaw(win, submit);
+            TestSimulateMouseMove(win, row);
+            TestSimulateMouseDown(win, row);
+            TestSimulateMouseMove(win, {40, 60}, true);
+            TestSimulateMouseMove(win, drop, true);
+            TestSimulateMouseUp(win, drop);
+        }
+        TestRunUntilParked(app);
+        const RenderSnapshot* snapshot = view.Get(app)->snapshot;
+        Str expected = i == 0 ? StrL(
+                                    "log=click drop:/Users/me/photo.png "
+                                    "drop:/tmp/a/report.md,/tmp/b")
+                              : StrL("error=TypeError");
+        utassert(snapshot &&
+                 StrContains(snapshot->DebugTree(win->frameArena), expected));
+        ViewTypeRelease(type);
+    }
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+    const Str paths[] = {StrL("/tmp/a/report.md"), StrL("/tmp/b"),
+                         StrL("/tmp/c")};
+    utassert(StrEq(ShellDraggedPathsLabelTemp(paths, 1), StrL("report.md")));
+    utassert(
+        StrEq(ShellDraggedPathsLabelTemp(paths, 3), StrL("report.md (+2)")));
+}
+
 // A bad mouse button and a bad action name are refused at the line that wrote
 // them rather than silently doing nothing.
 static void ScriptInputHandlersRefuseWhatTheyCannotMean() {
@@ -956,6 +1063,7 @@ void TestShellDock() {
     ScriptInputHandlersReachTheElementTheyWereWrittenOn();
     AScriptHearsTheBackAndForwardButtons();
     ADragHearsTheReleaseAfterLeavingItsElement();
+    APathDropReceivesDesktopFilesAndDraggedRows();
     ScriptInputHandlersRefuseWhatTheyCannotMean();
     TheWindowAnswersItsMeasurementsAndRefusesChangesDuringRender();
     EveryAddedScriptApiIsReachableUnderItsDocumentedName();

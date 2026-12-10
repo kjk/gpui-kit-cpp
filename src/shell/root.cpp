@@ -758,6 +758,35 @@ Entity<ShellRoot> ShellRoot::New(App* app, EntityId content) {
     return root;
 }
 
+TempStr ShellDraggedPathsLabelTemp(const Str* paths, int count) {
+    if (!paths || count <= 0) return {};
+    Str name = PathFileName(paths[0]);
+    if (!name) name = paths[0];
+    return count == 1 ? StrDupTemp(name) : fmt("%s (+%d)", name, count - 1);
+}
+
+static El* DraggedPathsPreview(Ctx* cx, const SemanticThemeTokens& t) {
+    const DragPayload* drag = WindowActiveDrag(cx);
+    if (!drag || !StrEq(drag->kind, kDraggedPathsKind) || !drag->data ||
+        !cx->win->pressedMoved)
+        return nullptr;
+    auto* paths = (const DraggedPaths*)drag->data;
+    TempStr label = ShellDraggedPathsLabelTemp(paths->paths, paths->count);
+    return Div(cx->a)
+        ->Absolute()
+        ->Left(cx->win->mouseX + 12)
+        ->Top(cx->win->mouseY + 12)
+        ->PadX(8)
+        ->PadY(4)
+        ->Radius(6)
+        ->Border(1, t.colors.border)
+        ->Bg(t.colors.surface)
+        ->Fg(t.colors.surfaceForeground)
+        ->Deferred()
+        ->ZIndex(kToastPriority + 1)
+        ->Child(TextEl(cx->a, StrDup(cx->a, label)));
+}
+
 El* ShellRoot::Render(ShellRoot* self, Ctx* cx) {
     if (!self) return Div(cx->a)->SizeFull();
     if (ShellRootWindowState* state = RootWindowState(cx->win))
@@ -800,6 +829,7 @@ El* ShellRoot::Render(ShellRoot* self, Ctx* cx) {
             root->Child(dialog);
     }
     if (El* toasts = ToastLayer(self, cx, tokens)) root->Child(toasts);
+    if (El* drag = DraggedPathsPreview(cx, tokens)) root->Child(drag);
     // The HUD, when a script has asked for one. Above every other layer: it
     // is a diagnostic, and a dialog over it would hide the reading the
     // dialog's own frames are producing.

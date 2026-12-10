@@ -623,6 +623,14 @@ struct DragPayload {
     bool IsValid() const { return kind.s != nullptr; }
 };
 
+// The typed data carried by a drag with kDraggedPathsKind. The window
+// copies it into storage that survives successive frames of the drag.
+inline constexpr Str kDraggedPathsKind = StrL("DraggedPaths");
+struct DraggedPaths {
+    const Str* paths = nullptr;
+    int count = 0;
+};
+
 // DragMoveEvent<T>: what is being dragged, and the move that carried it.
 struct DragMoveEvent {
     DragPayload drag = {};
@@ -2684,6 +2692,7 @@ struct InlineTextFragment {
 struct FocusRingLayer;
 
 struct ElLifecycle {
+    Str alternateDropKind = {};
     // Observe the window's pointer without contributing to hit testing.
     Listener observeMouseMove;
     Listener observeMouseUp;
@@ -3447,7 +3456,7 @@ struct El {
     // Text joins only the innermost marked element. IDs are local to the
     // nearest named ancestor.
     El* ContainTextSelection(Str name);
-    El* OnDrop(Str acceptKind, Listener l);
+    El* OnDrop(Str acceptKind, Listener l, Str alternateKind = {});
     // StyleRefinement, applied at layout time rather than as the caller
     // chains: a semantic state — selected, disabled — is meant to win over the
     // instance style underneath it, and the instance style is whatever the
@@ -3814,6 +3823,7 @@ struct HitRect {
     Listener onGesture;
     Listener onTouch;
     Str dropKind = {};
+    Str alternateDropKind = {};
     Listener onDrop;
     CursorKind cursor = CursorKind::Arrow;
     // El::CustomCursor; wins over `cursor` where the platform can draw it.
@@ -8171,6 +8181,7 @@ struct Window {
     int auxiliaryPressedId = 0;
     MouseButton auxiliaryPressedButton = MouseButton::Left;
     DragPayload activeDrag = {};
+    Arena* dragPathStorage = nullptr;
     int dragOverId = 0;
     // The OS file drag in flight, and the paths it entered with. Owned.
     // Cleared when the drag is dropped or leaves. `externalPaths` on the

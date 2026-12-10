@@ -2617,7 +2617,7 @@ static bool IsCallbackMethod(Str name) {
         "click\0"
         "on_item_secondary_click\0on_visible_range_change\0on_change\0"
         "on_open_change\0on_confirm\0on_dismiss\0on_step\0on_resize\0"
-        "on_key_down\0on_key_up\0on_mouse_down_out\0on_scroll_wheel\0"
+        "on_key_down\0on_key_up\0on_mouse_down_out\0on_drop\0on_scroll_wheel\0"
         "on_pinch\0"
         "on_link_click\0token\0on_token_click\0on_token_hover\0"
         // A dock's chrome handlers. They are callbacks like any other; what
@@ -2660,7 +2660,8 @@ static bool IsBehavior(Str name) {
     static const char names[] =
         "disabled\0selected\0checked\0accessibility_label\0tooltip\0role\0"
         "aria_selected\0aria_active_descendant\0track_focus\0track_scroll\0"
-        "content_focus_handle\0tab_index\0tab_stop\0href\0id\0group\0"
+        "content_focus_handle\0tab_index\0tab_stop\0href\0drag_"
+        "paths\0id\0group\0"
         "overflow_scroll\0overflow_x_scroll\0overflow_y_scroll\0"
         "overflow_scrollbar\0overflow_x_scrollbar\0overflow_y_scrollbar\0"
         "mode\0scroll_size\0viewport_from_layout\0controls_right\0"
@@ -9810,6 +9811,14 @@ globalThis.__gpui = (() => {
     __apply(this.__id, "loop", [property, policy.from, policy.to, duration, easing]);
     return this;
   };
+  explicit.drag_paths = function (paths) {
+    if (!Array.isArray(paths) || paths.length === 0 ||
+        !paths.every(path => typeof path === "string" && path.length > 0 && !path.includes("\0"))) {
+      throw new TypeError("drag_paths(paths) expects a non-empty array of non-empty path strings");
+    }
+    __apply(this.__id, "drag_paths", paths);
+    return this;
+  };
   explicit.frames = function (list, interval) {
     if (!Array.isArray(list) || list.length === 0 || !list.every((s) => typeof s === "string")) {
       throw new TypeError("frames(list, interval) expects a non-empty array of strings");
@@ -13879,6 +13888,33 @@ void ShellRuntime::DispatchVisibleRange(shell::CallbackId callback, int start,
                       JS_NewInt32(impl->context, end));
     JSValue leading[2] = {range, JS_NewInt32(impl->context, count)};
     DispatchArgs(this, callback, leading, 2, window, app);
+}
+
+void ShellRuntime::DispatchPathDrop(shell::CallbackId callback,
+                                    const DropEvent& event, Window* window,
+                                    App* app) {
+    JSContext* ctx = impl->context;
+    JSValue list = JS_NewArray(ctx);
+    int count = 0;
+    auto append = [&](Str path) {
+        JS_SetPropertyUint32(ctx, list, count++,
+                             JS_NewStringLen(ctx, path.s, len(path)));
+    };
+    if (StrEq(event.drag.kind, kDraggedPathsKind) && event.drag.data) {
+        auto* paths = (const DraggedPaths*)event.drag.data;
+        for (int i = 0; i < paths->count; i++) append(paths->paths[i]);
+    } else {
+        Str paths = event.externalPaths;
+        int start = 0;
+        for (int i = 0; i <= len(paths); i++) {
+            if (i < len(paths) && paths.s[i] != '\n') continue;
+            if (i > start) append(Str(paths.s + start, i - start));
+            start = i + 1;
+        }
+    }
+    JSValue payload = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, payload, "paths", list);
+    Dispatch(this, callback, payload, window, app);
 }
 
 void ShellRuntime::DispatchMouseMove(shell::CallbackId callback,

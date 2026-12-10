@@ -3492,7 +3492,20 @@ static void DispatchMouseDown(Window* win, const MouseDownEvent& in) {
     win->pressedId = id;
     // window.active_drag: a press on an element with a payload starts the
     // drag, and it lasts until the button comes back up.
+    if (win->dragPathStorage) win->dragPathStorage->Reset();
     win->activeDrag = hit ? hit->drag : DragPayload{};
+    if (StrEq(win->activeDrag.kind, kDraggedPathsKind) && win->activeDrag
+                                                              .data) {
+        if (!win->dragPathStorage) win->dragPathStorage = ArenaNew();
+        Arena* storage = win->dragPathStorage;
+        auto* source = (const DraggedPaths*)win->activeDrag.data;
+        auto* paths = (Str*)Alloc(storage, source->count * sizeof(Str));
+        for (int i = 0; i < source->count; i++)
+            paths[i] = StrDup(storage, source->paths[i]);
+        auto* copied = ArenaNew<DraggedPaths>(storage);
+        *copied = {paths, source->count};
+        win->activeDrag.data = copied;
+    }
     win->dragOverId = 0;
     // cursor_offset, which GPUI takes as the drag starts: how far into the
     // element the press was.
@@ -5705,6 +5718,7 @@ Window::~Window() {
     input = nullptr;
     prevInput = nullptr;
     scene::Free(&paint);
+    ArenaDelete(dragPathStorage);
     StrFree(fileDropPaths);
     fileDropPaths = {};
     StrFree(fileDropText);
@@ -6966,7 +6980,7 @@ bool PathPatternExts(Str patterns, Vec<Str>* exts) {
 }
 
 // The file name part: after the last '/' (or '\\', a Windows path).
-static Str PathFileName(Str path) {
+Str PathFileName(Str path) {
     int i = len(path);
     while (i > 0 && path.s[i - 1] != '/' && path.s[i - 1] != '\\') {
         i--;

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bc284bd352944715185c33dd5492490836a6a83a",
+  sha: "ab440929b39f853d40bf44d16be69a28ac74ea3b",
   date: "2026-12-08",
-  subject: "shell: Add on_window_mouse_move and on_window_mouse_up for drags that leave the element (#4452)",
+  subject: "shell: Add on_drop for dropped paths and a drag_paths drag source (#4454)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

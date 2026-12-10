@@ -2065,8 +2065,12 @@ El* El::OnMouseUpOut(Listener l) {
     onMouseUpOut = l;
     return this;
 }
-El* El::OnDrop(Str acceptKind, Listener l) {
+El* El::OnDrop(Str acceptKind, Listener l, Str alternateKind) {
     dropKind = acceptKind;
+    if (alternateKind || lifecycle) {
+        if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
+        lifecycle->alternateDropKind = alternateKind;
+    }
     onDrop = l;
     return this;
 }
@@ -8415,6 +8419,8 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         hr.onGesture = e->lifecycle ? e->lifecycle->onGesture : Listener{};
         hr.onTouch = e->lifecycle ? e->lifecycle->onTouch : Listener{};
         hr.dropKind = e->dropKind;
+        if (e->lifecycle)
+            hr.alternateDropKind = e->lifecycle->alternateDropKind;
         hr.onDrop = e->onDrop;
         hr.cursor = e->cursor;
         hr.cursorImage = e->lifecycle ? e->lifecycle->cursorImage : nullptr;
@@ -9505,7 +9511,8 @@ const HitRect* HitTestDrop(PaintCtx* ctx, float x, float y, Str kind) {
         if (!h.onDrop.IsValid() || h.dropKind.s == nullptr) {
             continue;
         }
-        if (!base::StrEq(h.dropKind, kind)) {
+        if (!base::StrEq(h.dropKind, kind) &&
+            !base::StrEq(h.alternateDropKind, kind)) {
             continue;
         }
         if (h.bounds.Contains({x, y})) {

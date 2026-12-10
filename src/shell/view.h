@@ -207,6 +207,8 @@ struct ScriptView {
     // keyboard, which makes track_focus(handle) half of the registration.
     static void OnScriptKey(ScriptView* self, Ctx* cx, const KeyEvent* event,
                             int64_t callback);
+    static void OnScriptPathDrop(ScriptView* self, Ctx* cx,
+                                 const DropEvent* event, int64_t callback);
     static void OnScriptMouseDown(ScriptView* self, Ctx* cx,
                                   const MouseDownEvent* event, int64_t binding);
     static void OnScriptMouseUp(ScriptView* self, Ctx* cx,
