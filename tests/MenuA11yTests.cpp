@@ -40,7 +40,7 @@ struct SortMenuAccessibilityView {
     }
 };
 
-static void AMenuIsNamedAndNumbersItsItemsWithoutSeparators() {
+static void AMenuIsNamedAndNumbersItsItemsWithoutSeparatorsOrLabels() {
     App* app = TestAppNew();
     component::Init(app);
     auto view = EntityNew<SortMenuAccessibilityView>(app);
@@ -51,8 +51,7 @@ static void AMenuIsNamedAndNumbersItsItemsWithoutSeparators() {
                       {trigger.x + trigger.w / 2, trigger.y + trigger.h / 2});
     TestDraw(win);
 
-    const char* labels[] = {"Order",  "Name",     "Date",
-                            "Custom", "Group by", "Reset"};
+    const char* labels[] = {"Name", "Date", "Custom", "Group by", "Reset"};
     constexpr int expectedCount = (int)dimof(labels);
     int menu = -1;
     int count = 0;
@@ -136,6 +135,6 @@ static void ADisabledItemMarksItsNodeDisabled() {
 
 void TestMenuA11y() {
     TestSuite("menu_a11y");
-    AMenuIsNamedAndNumbersItsItemsWithoutSeparators();
+    AMenuIsNamedAndNumbersItsItemsWithoutSeparatorsOrLabels();
     ADisabledItemMarksItsNodeDisabled();
 }

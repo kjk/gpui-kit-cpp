@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `84ed8240997c9dbb4b764e499331babf355b4348` (2026-12-10,
-clipboard: Translate the default accessible name (#4586)).
-Translate the default clipboard action accessible name.
+Processed through `1341eb033865e9fc59134612aedd529cff68a302` (2026-12-10,
+menu: Make group labels presentational for accessibility (#4553)).
+Make group labels presentational inside menus.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

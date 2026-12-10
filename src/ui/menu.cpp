@@ -149,6 +149,10 @@ PopupMenu* PopupMenu::ItemAccessibilityLabel(Str label) {
     }
     return this;
 }
+bool MenuItem::IsMenuItem() const {
+    return kind != MenuItemKind::Separator && kind != MenuItemKind::Label;
+}
+
 Str MenuItem::A11yLabel() const {
     if (kind == MenuItemKind::Separator) return {};
     return kind == MenuItemKind::ElementItem ? accessibilityLabel : label;
@@ -497,13 +501,12 @@ El* PopupMenu::IntoEl() {
     int nItems = len(items);
     bool* shown = (bool*)Alloc(a, nItems + 1);
     bool anyShown = false;
-    // Count only the rows shown by the C++ menu's filter. Separators draw a
-    // rule with no accessibility role.
+    // Number visible items, excluding separators and group labels.
     int setSize = 0;
     for (int k = 0; k < nItems; k++) {
         shown[k] = !filtering || MenuItemMatches(items[k], f);
         anyShown |= shown[k];
-        if (shown[k] && items[k].kind != MenuItemKind::Separator) {
+        if (shown[k] && items[k].IsMenuItem()) {
             setSize++;
         }
     }
@@ -736,30 +739,31 @@ El* PopupMenu::IntoEl() {
         }
         bool lit =
             selected == i && !it.disabled && it.kind != PopupMenuItem::Label;
-        El* row =
-            Div(a)
-                ->Role(AccessibilityRole::MenuItem)
+        El* row = Div(a)
+                      ->FlexRowDir(cx->app)
+                      ->W(kFill)
+                      ->MinH(itemH)
+                      ->PadX(Rems(cx, 0.5f))
+                      ->Gap(gap) // gap_x_1
+                      ->ItemsCenter()
+                      ->JustifyBetween()
+                      ->Radius(radius)
+                      // Buttons do this so a click does not start a selection,
+                      // and so the arrow stays over the row instead of the
+                      // I-beam of selectable text on the page the menu covers.
+                      ->SuppressTextSelection();
+        if (it.IsMenuItem()) {
+            row->Role(AccessibilityRole::MenuItem)
                 ->AriaLabel(it.A11yLabel())
                 ->AriaPositionInSet(++position)
                 ->AriaSizeOfSet(setSize)
                 ->AriaSelected(lit)
-                ->AriaDisabled(it.disabled || it.kind == MenuItemKind::Label)
+                ->AriaDisabled(it.disabled)
                 ->AriaToggled((it.checked || it.checkable)
                                   ? (it.checked ? AccessibilityToggled::True
                                                 : AccessibilityToggled::False)
-                                  : AccessibilityToggled::Unset)
-                ->FlexRowDir(cx->app)
-                ->W(kFill)
-                ->MinH(itemH)
-                ->PadX(Rems(cx, 0.5f))
-                ->Gap(gap) // gap_x_1
-                ->ItemsCenter()
-                ->JustifyBetween()
-                ->Radius(radius)
-                // Buttons do this so a click does not start a selection, and
-                // so the arrow stays over the row instead of the I-beam of
-                // selectable text on the page the menu covers.
-                ->SuppressTextSelection();
+                                  : AccessibilityToggled::Unset);
+        }
         bool danger = it.kind == MenuItemKind::Item && it.danger;
         if (lit) {
             row->Bg(danger ? Background(RgbaOpacity(th.danger, 0.12f))

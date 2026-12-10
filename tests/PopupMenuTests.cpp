@@ -294,6 +294,24 @@ static void SourceMenuItemKindsRemainDistinct() {
     utassert(separator != item);
 }
 
+// menu/popup_menu.rs only_actionable_rows_are_menu_items.
+static void OnlyActionableRowsAreMenuItems() {
+    Arena* arena = ArenaNew();
+    PopupMenu menu;
+    menu.a = arena;
+    menu.Menu(StrL("Fast"))
+        ->Menu(StrL("Off"))
+        ->Disabled(true)
+        ->Submenu(StrL("More"), nullptr)
+        ->Element(Div(arena))
+        ->Label(StrL("Recommended"))
+        ->Separator();
+    for (int i = 0; i < len(menu.items); i++) {
+        utassert(menu.items[i].IsMenuItem() == (i < 4));
+    }
+    ArenaDelete(arena);
+}
+
 // menu/popup_menu.rs popup_menu_item_a11y_label_uses_visible_label.
 static void PopupMenuItemA11yLabelUsesVisibleLabel() {
     Arena* arena = ArenaNew();
@@ -2543,6 +2561,7 @@ void TestPopupMenu() {
     ATriggerTogglesTheMenuAsItWasDrawn();
     TheMenuBarWrapsBothWays();
     SourceMenuItemKindsRemainDistinct();
+    OnlyActionableRowsAreMenuItems();
     DangerItemSetsDangerFlag();
     DangerItemsUseThemeDangerColorOnlyWhenActionable();
     PopupMenuItemA11yLabelUsesVisibleLabel();

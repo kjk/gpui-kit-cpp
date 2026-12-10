@@ -64,6 +64,7 @@ struct MenuItem {
     Str accessibilityLabel = {};
 
     Str A11yLabel() const;
+    bool IsMenuItem() const;
 };
 
 // A row's icon (MenuItem's or NativeMenuItem's) from the Icon a builder was
