@@ -14791,11 +14791,11 @@ void TestTextView() {
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();
     TestNumberedMarkdownFootnotes(a);
+    HtmlQuotesRenderAtTheirNestingDepth(a);
 #if GPUI_MARKDOWN_FULL
     HtmlImageVerticalAlignAttributes(a);
     InlineImageVerticalAlignFollowsTheBodyLine();
     TallInlineImagesGrowTheLineAwayFromTheAlignedEdge();
-    HtmlQuotesRenderAtTheirNestingDepth(a);
     LoneImageUsesItsDeclaredHeight();
     if (TestMarkdownIsFull()) {
         TestSuite("Markdown source hit testing");
