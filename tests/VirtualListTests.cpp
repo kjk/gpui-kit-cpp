@@ -794,6 +794,61 @@ static void VirtualListWheelOwnership() {
     TestAppFree(app);
 }
 
+// scroll_bounce.rs wheel_lifecycle, list and wrapped-list participants.
+static void VirtualListGestureBoundaries() {
+    bool reduced = MotionReduced();
+    MotionSetReduced(false);
+    for (bool wrapped : {false, true}) {
+        for (TouchPhase terminal : {TouchPhase::Ended, TouchPhase::Cancelled}) {
+            App* app = TestAppNew();
+            auto entity = EntityNew<VirtualListWheelPage>(app);
+            auto* view = entity.Get(app);
+            view->ownBounce = wrapped;
+            view->stretch = true;
+            Window* win = TestWindowOpen(app, entity, 400, 400, 1);
+            auto firstRowY = [win]() {
+                for (const HitRect& hit : win->paint.hits) {
+                    if (hit.id == HashClickId(StrL("wheel-list-row"))) {
+                        return hit.bounds.y;
+                    }
+                }
+                return -1.f;
+            };
+            float origin = firstRowY();
+            utassert(origin >= 0);
+            auto packet = [win](float dy, TouchPhase phase) {
+                PlatformInput input =
+                    InputScrollWheel(50, 150, 0, dy, true, {}, phase);
+                WindowDispatchInput(win, &input);
+            };
+            packet(0, TouchPhase::Started);
+            packet(30, TouchPhase::Moved);
+            TestDraw(win);
+            utassertnear(view->page.offset, 0);
+            utassertnear(view->list.offset, 0);
+            utassert(firstRowY() > origin);
+            packet(0, terminal);
+            for (int i = 0; i < 120; i++) {
+                TestAdvanceClock(app, 16);
+                TestDraw(win);
+            }
+            utassertnear(firstRowY(), origin);
+            utassertnear(view->page.offset, 0);
+            utassertnear(view->list.offset, 0);
+            if (wrapped) {
+                packet(-20, TouchPhase::Started);
+                packet(-30, terminal);
+                TestDraw(win);
+                utassertnear(view->list.offset, 50);
+                utassertnear(view->page.offset, 0);
+                utassert(view->listScrolls == 2 && view->bounceScrolls == 2);
+            }
+            TestAppFree(app);
+        }
+    }
+    MotionSetReduced(reduced);
+}
+
 void TestVirtualList() {
     TestSuite("virtual_list");
     AHorizontalListInfersItsHeightFromItsItems();
@@ -829,4 +884,5 @@ void TestVirtualList() {
     VirtualListWheelOwnership();
     TheWheelAtTheListEndScrollsThePage();
     ATrackpadPastABouncingListEdgeStillMovesSomething();
+    VirtualListGestureBoundaries();
 }

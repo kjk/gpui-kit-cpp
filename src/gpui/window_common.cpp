@@ -3946,6 +3946,7 @@ static Point ScrollMaskDelta(Window* win, const ScrollRect& s,
 }
 
 static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
+    ScrollWheelScope wheel(win, in);
     // div().on_scroll_wheel: the element chain under the pointer, innermost
     // first, before anything scrolls. GPUI offers the gesture to the
     // interactive elements it passes through and only then to whatever would
@@ -3960,6 +3961,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
             if (!listener.IsValid()) continue;
             ListenerCall(win->app, win, listener, &ev);
             if (!ev.propagate) {
+                wheel.TookPacket();
                 VecReset(chain);
                 AppInvalidate(win);
                 return;
@@ -3972,6 +3974,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
             }
             ListenerCall(win->app, win, hr.onScrollWheel, &ev);
             if (!ev.propagate) {
+                wheel.TookPacket();
                 VecReset(chain);
                 AppInvalidate(win);
                 return;
@@ -4007,6 +4010,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         }
         if (InputOnScrollWheel(field, win->app, win, dx, dy, in.phase,
                                in.precise, mayStretch)) {
+            wheel.TookPacket();
             AppInvalidate(win);
             return;
         }
@@ -4060,6 +4064,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                 }
                 if (next != current) {
                     ScrollbarEmit(win, &s, next, s.scrollY);
+                    wheel.TookPacket();
                     return;
                 }
             }
@@ -4120,6 +4125,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                 }
                 // Horizontal masks trap the gesture even at the edge: GPUI
                 // would otherwise remap it onto a vertical-only ancestor.
+                wheel.TookPacket();
                 return;
             }
             if (takeY) {
@@ -4131,6 +4137,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                     continue;
                 }
                 ScrollbarEmit(win, &s, s.scrollX, offY);
+                wheel.TookPacket();
                 return;
             }
             // Dominated by an axis this mask does not own.
@@ -4167,6 +4174,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
             return;
         }
         ScrollbarEmit(win, &s, offX, offY);
+        wheel.TookPacket();
         return;
     }
     if (win->onScrollWheel.IsValid()) {

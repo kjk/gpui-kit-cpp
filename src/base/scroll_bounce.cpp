@@ -169,9 +169,115 @@ void ScrollOverscroll::SetMotion(ScrollBounceMotion value) {
     physics.motion = value;
 }
 
+struct ScrollWheelGesture {
+    ScrollOverscroll* owner = nullptr;
+    Window* window = nullptr;
+    bool pendingStart = false;
+
+    ~ScrollWheelGesture() {
+        if (owner) owner->wheelGesture = nullptr;
+    }
+};
+
 ScrollOverscroll::~ScrollOverscroll() {
+    DetachWheel();
     VecReset(moveDy);
     VecReset(moveAt);
+}
+
+void ScrollOverscroll::DetachWheel() {
+    if (wheelGesture && wheelGesture->owner == this) {
+        wheelGesture->owner = nullptr;
+    }
+    wheelGesture = nullptr;
+}
+
+void ScrollOverscroll::InterruptWheel(double now) {
+    DetachWheel();
+    wheelHeldAt = -1;
+    if (!physics.IsDragging()) return;
+    resting = false;
+    physics.LetGo(0);
+    spent = Offset() != 0;
+    sampledAt = now;
+    hasSampled = physics.IsMoving();
+}
+
+void ScrollOverscroll::TrackWheel(Window* win) {
+    if (!win || wheelHeldAt < 0) {
+        DetachWheel();
+        return;
+    }
+    auto* gesture = AppGlobalEnsure<ScrollWheelGesture>(win->app);
+    if (!gesture) return;
+    if (physics.IsDragging()) gesture->pendingStart = false;
+    if (gesture->owner == this) return;
+    if (gesture->owner) {
+        gesture->owner->InterruptWheel(TimeNow());
+        AppRefreshWindows(win->app);
+    }
+    DetachWheel();
+    wheelGesture = gesture;
+    gesture->owner = this;
+    gesture->window = win;
+}
+
+static bool WheelTerminal(TouchPhase phase) {
+    return phase == TouchPhase::Ended || phase == TouchPhase::Cancelled;
+}
+
+ScrollWheelScope::ScrollWheelScope(Window* window,
+                                   const ScrollWheelEvent& packet)
+    : win(window), event(packet) {
+    auto* gesture = AppGlobalEnsure<ScrollWheelGesture>(win->app);
+    if (!gesture) return;
+    if (gesture->window != win || !event.precise ||
+        event.phase == TouchPhase::Started) {
+        if (gesture->owner) {
+            gesture->owner->InterruptWheel(TimeNow());
+            AppRefreshWindows(win->app);
+        }
+        gesture->window = win;
+        gesture->pendingStart =
+            event.precise && event.phase == TouchPhase::Started;
+    } else if (event.phase == TouchPhase::Moved && event.deltaX == 0 &&
+               event.deltaY == 0) {
+        gesture->pendingStart = false;
+    }
+}
+
+ScrollWheelScope::~ScrollWheelScope() {
+    auto* gesture = AppGlobalGet<ScrollWheelGesture>(win->app);
+    if (!gesture || gesture->window != win) return;
+    bool terminal = WheelTerminal(event.phase);
+    if (terminal) gesture->pendingStart = false;
+    ScrollOverscroll* owner = gesture->owner;
+    if (!owner || !owner->physics.IsDragging()) return;
+    bool zeroRest = event.phase == TouchPhase::Moved && event.deltaX == 0 &&
+                    event.deltaY == 0 && owner->resting;
+    if (terminal || zeroRest) {
+        double now = TimeNow();
+        // The listener that consumed the packet already applied its movement.
+        // A skipped owner receives only the phase.
+        if (owner->Packet(0, event.phase, owner->physics.extent, now, nullptr,
+                          nullptr)) {
+            AppInvalidate(win);
+        }
+        owner->wheelHeldAt = now;
+    }
+}
+
+void ScrollWheelScope::TookPacket() {
+    if (event.deltaX == 0 && event.deltaY == 0) return;
+    ScrollWheelTakeStart(win, event.phase);
+}
+
+bool ScrollWheelTakeStart(Window* win, TouchPhase phase) {
+    auto* gesture = win ? AppGlobalGet<ScrollWheelGesture>(win->app) : nullptr;
+    if (!gesture || gesture->window != win || !gesture->pendingStart)
+        return false;
+    gesture->pendingStart = false;
+    return phase != TouchPhase::Started;
 }
 
 static void OverscrollStartGesture(ScrollOverscroll* self) {
@@ -315,6 +421,7 @@ bool ScrollOverscroll::Step(double now) {
 }
 
 void ScrollOverscroll::Reset() {
+    DetachWheel();
     ScrollBounceMotion keep = physics.motion;
     physics.Reset();
     physics.motion = keep;
@@ -335,7 +442,7 @@ void ScrollOverscroll::Reset() {
 
 bool ScrollOverscroll::HoldsWheel(gpui::TouchPhase phase, double now) const {
     return phase != gpui::TouchPhase::Started && wheelHeldAt >= 0 &&
-           now - wheelHeldAt < kOverscrollGestureGap;
+           (physics.IsDragging() || now - wheelHeldAt < kOverscrollGestureGap);
 }
 
 void ScrollOverscroll::HoldWheel(bool moved, gpui::TouchPhase phase,
@@ -596,8 +703,8 @@ static void BounceAfterChild(PaintCtx*, El* wrap, void* user) {
 }
 
 bool ScrollWheelHasRoom(double offset, double max, float delta) {
-    return max > 0 && (delta == 0 || (delta < 0 && offset < max) ||
-                       (delta > 0 && offset > 0));
+    return max > 0 &&
+           ((delta < 0 && offset < max) || (delta > 0 && offset > 0));
 }
 
 bool ScrollRectTakesVerticalWheel(const ScrollRect& s,
@@ -648,8 +755,11 @@ bool ScrollBounceOwnedWheel(ScrollOverscroll* over, OngoingScroll* lock,
         return false;
     }
     Point delta = {ev->deltaX, ev->deltaY};
+    bool start = (delta.x != 0 || delta.y != 0) &&
+                 ScrollWheelTakeStart(cx->win, ev->phase);
+    if (start && lock && ev->precise) lock->Filter(&delta, TouchPhase::Started);
     if (lock && ev->precise) lock->Filter(&delta, ev->phase);
-    if (fabsf(delta.x) > fabsf(delta.y)) {
+    if (fabsf(delta.x) > fabsf(delta.y) && !WheelTerminal(ev->phase)) {
         // The caller keeps this packet. Its phase still marks the stream,
         // so a swipe that starts sideways and turns vertical can bounce.
         over->TouchPhase(ev->phase, now);
@@ -666,15 +776,23 @@ bool ScrollBounceOwnedWheel(ScrollOverscroll* over, OngoingScroll* lock,
         next.y = y;
         handle.SetOffset(next);
         changed = displaced;
+    } else if (ev->phase == TouchPhase::Started && delta.y == 0 &&
+               over->Offset() == 0) {
+        over->Reset();
     } else {
         float extent = handle.ViewportBounds().h;
         if (extent < 1.f) extent = 1.f;
         OwnedScroll apply;
         apply.handle = handle;
         apply.max = max;
-        over->HoldWheel(delta.y != 0, ev->phase, now);
+        if (start) {
+            over->Packet(0, TouchPhase::Started, extent, now, nullptr, nullptr);
+        }
         changed = over->Packet(delta.y, ev->phase, extent, now, OwnedScrollBy,
                                &apply);
+        over->HoldWheel(delta.y != 0 || over->physics.IsDragging(), ev->phase,
+                        now);
+        over->TrackWheel(cx->win);
     }
     bool scrolled = handle.Offset().y != before;
     const_cast<ScrollWheelEvent*>(ev)->propagate = false;
@@ -735,6 +853,8 @@ void ScrollBounceState::CaptureOwnedWheel(ScrollBounceState* self, Ctx* cx,
     double now = TimeNow();
     if (ev->phase == TouchPhase::Started) self->overscroll.wheelHeldAt = -1;
     bool enabled = self->enabled && ev->precise && !MotionReduced(cx->app);
+    bool held = enabled && self->overscroll.HoldsWheel(ev->phase, now);
+    if (ev->bounceHeld && !held) return;
     bool mayStretch = !ev->bounceOwner.IsValid() &&
                       !NearbyVerticalScroll(cx->win, self->scrollId,
                                             self->handle.user, *ev, true);
@@ -742,6 +862,7 @@ void ScrollBounceState::CaptureOwnedWheel(ScrollBounceState* self, Ctx* cx,
                          HandleMax(self->handle), enabled, mayStretch, *ev,
                          now)) {
         const_cast<ScrollWheelEvent*>(ev)->bounceOwner = cx->self;
+        const_cast<ScrollWheelEvent*>(ev)->bounceHeld = held;
     }
 }
 
@@ -749,8 +870,9 @@ void ScrollBounceState::OnOwnedWheel(ScrollBounceState* self, Ctx* cx,
                                      const ScrollWheelEvent* ev) {
     if (!self || !ev) return;
     if (ev->bounceOwner != cx->self ||
-        NearbyVerticalScroll(cx->win, self->scrollId, self->handle.user, *ev,
-                             false)) {
+        (!ev->bounceHeld &&
+         NearbyVerticalScroll(cx->win, self->scrollId, self->handle.user, *ev,
+                              false))) {
         return;
     }
     ScrollBounceOwnedWheel(&self->overscroll, &self->wheelLock, self->handle,

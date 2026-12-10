@@ -794,6 +794,7 @@ struct ScrollWheelEvent {
     bool propagate = true;
     // The bouncing area chosen during this packet's capture pass.
     EntityId bounceOwner = {};
+    bool bounceHeld = false;
 };
 
 struct TouchDragEvent {

@@ -8581,7 +8581,6 @@ struct InputScrollUser {
     InputState* state = nullptr;
     App* app = nullptr;
     Window* win = nullptr;
-    float dx = 0;
 };
 
 // `dy` is negative-down. Positive moves toward the start, which lowers the
@@ -8589,7 +8588,7 @@ struct InputScrollUser {
 static float InputScrollRust(void* user, float dy) {
     InputScrollUser* u = (InputScrollUser*)user;
     double before = u->state->scrollY;
-    InputApplyScrollOffset(u->state, u->app, u->win, u->state->scrollX - u->dx,
+    InputApplyScrollOffset(u->state, u->app, u->win, u->state->scrollX,
                            before - dy);
     return (float)(before - u->state->scrollY);
 }
@@ -8629,14 +8628,29 @@ bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
                                   s->overscroll->HoldsWheel(phase, now));
     bool bounces = s->scrollBounce && precise && !reduced && overflowsV &&
                    (held || (vertical && (room || mayStretch)));
-    if (bounces) {
+    if (bounces && phase == TouchPhase::Started && dx == 0 && dy == 0 &&
+        (!s->overscroll || s->overscroll->Offset() == 0)) {
+        // A resting start has no owner. Dispatch keeps it for the first
+        // consumer that actually moves.
+        if (s->overscroll) s->overscroll->Reset();
+    } else if (bounces) {
         ScrollOverscroll* over = InputOverscrollGet(s);
-        InputScrollUser user = {s, app, win, dx};
+        InputScrollUser user = {s, app, win};
         float extent = s->viewH > 1.f ? s->viewH : 1.f;
-        over->HoldWheel(dy != 0, phase, now);
+        if ((dx != 0 || dy != 0) && ScrollWheelTakeStart(win, phase)) {
+            over->Packet(0, TouchPhase::Started, extent, now, nullptr, nullptr);
+        }
         if (over->Packet(dy, phase, extent, now, InputScrollRust, &user)) {
             Notify(app, win);
         }
+        // An existing edge can absorb an entire vertical packet without a
+        // logical scroll call. The horizontal delta still moves once.
+        if (dx != 0) {
+            InputApplyScrollOffset(s, app, win, oldX - dx, s->scrollY);
+        }
+        over->HoldWheel(dx != 0 || dy != 0 || over->physics.IsDragging(), phase,
+                        now);
+        over->TrackWheel(win);
     } else {
         // A sideways packet never reaches Packet. Its phase still marks
         // the stream, or a swipe that turns vertical stops flat on macOS.
@@ -8645,7 +8659,7 @@ bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
         }
         if ((phase == TouchPhase::Ended || phase == TouchPhase::Cancelled) &&
             s->overscroll && s->overscroll->Offset() != 0) {
-            InputScrollUser user = {s, app, win, 0};
+            InputScrollUser user = {s, app, win};
             float extent = s->viewH > 1.f ? s->viewH : 1.f;
             s->overscroll
                 ->Packet(0, phase, extent, now, InputScrollRust, &user);

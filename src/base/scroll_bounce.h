@@ -80,6 +80,8 @@ struct ScrollBouncePhysics {
 // Boundary displacement shared by inputs and scroll viewports.
 // crates/base/src/overscroll.rs. Logical scroll stays clamped; this is only
 // how far the text is drawn from where it scrolled to.
+struct ScrollWheelGesture;
+
 struct ScrollOverscroll {
     ScrollBouncePhysics physics;
     double sampledAt = 0;
@@ -97,6 +99,7 @@ struct ScrollOverscroll {
     // A touch or a lift in this stream. Phaseless packets after it are
     // trackpad momentum. A smooth-scrolling mouse never sends one.
     bool touched = false;
+    ScrollWheelGesture* wheelGesture = nullptr;
 
     void SetMotion(ScrollBounceMotion value);
     float Offset() const { return physics.Offset(); }
@@ -112,12 +115,27 @@ struct ScrollOverscroll {
     void TouchPhase(TouchPhase phase, double now);
     bool HoldsWheel(gpui::TouchPhase phase, double now) const;
     void HoldWheel(bool moved, gpui::TouchPhase phase, double now);
+    void TrackWheel(Window* win);
+    void InterruptWheel(double now);
+    void DetachWheel();
     bool Step(double now);
     void Reset();
     ~ScrollOverscroll();
 };
 
-// A zero packet belongs to an overflowing area so it can observe the phase.
+// The dispatcher observes each packet once, independent of which listener
+// stops capture or bubble. An unclaimed start waits for actual movement.
+struct ScrollWheelScope {
+    Window* win;
+    const ScrollWheelEvent& event;
+    ScrollWheelScope(Window* window, const ScrollWheelEvent& packet);
+    ~ScrollWheelScope();
+    void TookPacket();
+};
+
+bool ScrollWheelTakeStart(Window* win, gpui::TouchPhase phase);
+
+// Whether there is logical movement in the supplied direction.
 bool ScrollWheelHasRoom(double offset, double max, float delta);
 
 // Whether a vertical scroll box takes the packet's direction.

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `202d06f41fea2c34f3035460be9c3089bad4a49c` (2026-12-09,
-text: Add TextViewState::is_parsing (#4474)).
-Expose whether a rich text view is parsing an asynchronous text replacement.
+Processed through `5ac8a172ad81449bd675ac051c1c456abf0b1c02` (2026-12-09,
+scroll_bounce: Preserve nested wheel starts and releases (#4479)).
+Keep nested wheel gesture ownership through terminal phases, and apply each scroll delta once when dispatch crosses another handler.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

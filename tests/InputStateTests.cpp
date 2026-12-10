@@ -7787,11 +7787,15 @@ static Window* OpenScrollingPage(App** appOut, ScrollingPage** pageOut,
 }
 
 // One scroll packet over the field, after the pointer moves onto it.
-static void ScrollOverField(Window* win, InputState* text, float dx, float dy) {
+static void ScrollOverField(Window* win, InputState* text, float dx, float dy,
+                            TouchPhase phase = TouchPhase::Moved) {
     Bounds b = text->inputBounds;
     Point at = {b.x + b.w * 0.5f, b.y + b.h * 0.5f};
     TestSimulateMouseMove(win, at);
-    TestSimulateScrollWheel(win, at, Point{dx, dy});
+    PlatformInput packet =
+        InputScrollWheel(at.x, at.y, dx, dy, true, {}, phase);
+    WindowDispatchInput(win, &packet);
+    TestDraw(win);
 }
 
 static Str FortyLines(StrBuilder* b) {
@@ -7804,6 +7808,8 @@ static Str FortyLines(StrBuilder* b) {
 
 // textarea.rs scrolling_past_the_end_of_a_textarea_does_not_scroll_the_page.
 static void ScrollingPastTheEndOfATextareaDoesNotScrollThePage() {
+    bool reduced = MotionReduced();
+    MotionSetReduced(false);
     StrBuilder lines;
     App* app = nullptr;
     ScrollingPage* page = nullptr;
@@ -7811,18 +7817,19 @@ static void ScrollingPastTheEndOfATextareaDoesNotScrollThePage() {
     utassert(page->text.inputBounds.h > 0);
     utassert(page->text.contentH > page->text.viewH);
     // A swipe that runs far past the end of the text, then its momentum.
-    ScrollOverField(win, &page->text, 0, -40);
+    ScrollOverField(win, &page->text, 0, -40, TouchPhase::Started);
     ScrollOverField(win, &page->text, 0, -2000);
     double end = page->text.scrollY;
     utassert(end > 0);
-    ScrollOverField(win, &page->text, 0, 0);
+    ScrollOverField(win, &page->text, 0, 0, TouchPhase::Ended);
     ScrollOverField(win, &page->text, 0, -300);
     // A wheel flick, or a new swipe, that starts at the end.
     ScrollOverField(win, &page->text, 0, -40);
-    ScrollOverField(win, &page->text, 0, -40);
+    ScrollOverField(win, &page->text, 0, -40, TouchPhase::Started);
     utassert(fabs(page->text.scrollY - (end)) < 0.001);
     utassertnear(page->pageY, 0);
     TestAppFree(app);
+    MotionSetReduced(reduced);
 }
 
 // textarea.rs scrolling_over_a_textarea_whose_text_fits_scrolls_the_page.
