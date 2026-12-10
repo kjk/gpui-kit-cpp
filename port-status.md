@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `536bbdd668122d47ac72f884f817c44928265842` (2026-12-10,
-input: Skip a separator already in the text when masking (#4555)).
-Skip misplaced separators in previously masked text.
+Processed through `e8228d39f4ab2031b94f265143b967d5f65f585f` (2026-12-10,
+title_bar: Keep the fullscreen inset after the start controls in right-to-left (#4556)).
+Use the logical-start control inset in the RTL fullscreen title bar.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

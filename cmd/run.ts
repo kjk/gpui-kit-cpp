@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "536bbdd668122d47ac72f884f817c44928265842",
+  sha: "e8228d39f4ab2031b94f265143b967d5f65f585f",
   date: "2026-12-10",
-  subject: "input: Skip a separator already in the text when masking (#4555)",
+  subject: "title_bar: Keep the fullscreen inset after the start controls in right-to-left (#4556)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
