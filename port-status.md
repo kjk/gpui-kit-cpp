@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c241a428453532b196b6212c68bb18b3d7dab754` (2026-12-10,
-input: Select whole Greek words on double-click (#4571)).
-Select Greek words as whole words on double-click.
+Processed through `022aeaacb64d64bc767f9347c0bbe1bc120e1070` (2026-12-10,
+input: Accept f32 rounding between table and shaped widths in monospace detection (#4572)).
+Accept f32 width rounding during monospace eligibility checks.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

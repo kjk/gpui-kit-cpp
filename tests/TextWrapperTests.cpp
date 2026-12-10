@@ -820,7 +820,16 @@ static void FontSpansFollowEditsLikeDecorations() {
     utassert(spans[0].weight == kFontWeightBold);
 }
 
+// monospace/tests.rs line widths may differ only by f32 rounding.
+static void MonospaceWrapWidthsAcceptFloatRounding() {
+    utassert(InputWrapMonospaceWidthsAgree(85.68001f, 85.68f));
+    utassert(InputWrapMonospaceWidthsAgree(783.36005f, 783.3596f));
+    utassert(!InputWrapMonospaceWidthsAgree(49.f, 49.01f));
+    utassert(!InputWrapMonospaceWidthsAgree(0.f, 0.0001f));
+}
+
 void TestTextWrapper() {
+    MonospaceWrapWidthsAcceptFloatRounding();
     TestSuite("text_wrapper");
     TextReplacedBeforeTheFirstLayoutDropsOldWrappedRows();
     FontSpansFollowEditsLikeDecorations();

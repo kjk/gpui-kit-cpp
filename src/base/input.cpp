@@ -21,6 +21,7 @@
 #include "gpui/svg.h"
 #include "sys/executor.h"
 
+#include <float.h>
 #include <math.h>
 
 namespace gpui {
@@ -1228,10 +1229,19 @@ static float WrapMonoCount(WrapMeasure* wm, WrapMonoFont* font, int count) {
     return entry;
 }
 
+bool InputWrapMonospaceWidthsAgree(float table, float shaped) {
+    // Positions in a long run and widths of standalone runs accumulate
+    // rounding differently, even when both use the same cell advance.
+    constexpr float steps = 16.f;
+    return fabsf(table - shaped) <=
+           std::max(1.f, fabsf(table)) * steps * FLT_EPSILON;
+}
+
 static bool WrapMonoSample(WrapMeasure* wm, WrapMonoFont* font, Str text) {
     float width;
-    return WrapAdvance(wm, text, &width) &&
-           width == WrapMonoCount(wm, font, len(text)) && width > 0;
+    return WrapAdvance(wm, text, &width) && width > 0 &&
+           InputWrapMonospaceWidthsAgree(WrapMonoCount(wm, font, len(text)),
+                                         width);
 }
 
 static bool DetectWrapMonospace(WrapMeasure* wm, WrapMonoFont* font) {

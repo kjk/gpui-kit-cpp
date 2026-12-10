@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c241a428453532b196b6212c68bb18b3d7dab754",
+  sha: "022aeaacb64d64bc767f9347c0bbe1bc120e1070",
   date: "2026-12-10",
-  subject: "input: Select whole Greek words on double-click (#4571)",
+  subject: "input: Accept f32 rounding between table and shaped widths in monospace detection (#4572)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
