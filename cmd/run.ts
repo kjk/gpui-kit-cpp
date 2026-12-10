@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6df04956eee780e389a65559ee2c571f84f6a3d8",
+  sha: "8ae2dfb1d63d158edb33e397aa9b77b15a1284cb",
   date: "2026-12-10",
-  subject: "input: Replace a reopened completion from its own trigger (#4512)",
+  subject: "markdown: Expose soft-break ranges on inline runs (#4510)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

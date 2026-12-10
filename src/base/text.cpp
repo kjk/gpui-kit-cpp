@@ -2127,6 +2127,22 @@ static MdRun* NewRun(MdBuild* b) {
     return r;
 }
 
+static void AddMdSoftBreakRanges(Arena* a, MdRun* run, const Vec<Span>* ranges,
+                                 int offset) {
+    if (!ranges || !len(*ranges)) return;
+    int existing = run->softBreakRangeCount;
+    int total = existing + len(*ranges);
+    auto* all = TextArenaArray<Span>(a, total);
+    if (!all) return;
+    for (int i = 0; i < existing; ++i) all[i] = run->softBreakRanges[i];
+    for (int i = 0; i < len(*ranges); ++i) {
+        Span range = (*ranges)[i];
+        all[existing + i] = {range.start + offset, range.end + offset};
+    }
+    run->softBreakRanges = all;
+    run->softBreakRangeCount = total;
+}
+
 // Appends to the run being built when the marks match and the text is the
 // next byte of the source; otherwise starts a new run. Most of a paragraph is
 // one uninterrupted stretch of source, so this usually collapses to one run
@@ -2137,7 +2153,8 @@ static MdRun* NewRun(MdBuild* b) {
 // by what it already held — merge_children_with_mark's
 // `merged_source_segments`.
 static void AddText(MdBuild* b, Str s,
-                    const Vec<SourceSegment>* segments = nullptr) {
+                    const Vec<SourceSegment>* segments = nullptr,
+                    const Vec<Span>* softBreakRanges = nullptr) {
     if (len(s) <= 0) {
         return;
     }
@@ -2168,11 +2185,13 @@ static void AddText(MdBuild* b, Str s,
                 r->segmentCount = total;
             }
         }
+        AddMdSoftBreakRanges(b->a, r, softBreakRanges, len(r->text));
         r->text.len += len(s);
         return;
     }
     r = NewRun(b);
     r->text = s;
+    AddMdSoftBreakRanges(b->a, r, softBreakRanges, 0);
     if (added > 0) {
         SourceSegment* copy = TextArenaArray<SourceSegment>(b->a, added);
         if (copy) {
@@ -2778,7 +2797,7 @@ static bool MarkdownEastAsianWide(uint32_t c) {
 
 // Fold prose whitespace after mdast has separated hard breaks and code
 // nodes. A soft break between wide East Asian characters joins them.
-static Str CollapseMarkdownSpace(Arena* a, Str value) {
+static Str CollapseMarkdownSpace(Arena* a, Str value, Vec<Span>* softBreaks) {
     bool spaced = false;
     int changed = 0;
     for (; changed < len(value); changed++) {
@@ -2791,34 +2810,45 @@ static Str CollapseMarkdownSpace(Arena* a, Str value) {
     if (changed == len(value)) return value;
     StrBuilder text(a);
     text.Reserve(len(value));
-    auto isSpace = [](char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+    auto isSpace = [](char c) { return c == ' ' || c == '\t'; };
+    auto append = [&](int start, int end) {
+        for (int i = start; i < end; ++i) {
+            if (!isSpace(value.s[i]))
+                text.AppendChar(value.s[i]);
+            else if (text.LastChar() != ' ')
+                text.AppendChar(' ');
+        }
     };
-    for (int i = 0; i < len(value);) {
-        int start = i;
-        if (!isSpace(value.s[i])) {
-            do {
-                i++;
-            } while (i < len(value) && !isSpace(value.s[i]));
-            text.Append(Str(value.s + start, i - start));
-            continue;
+    int start = 0;
+    for (int i = 0; i < len(value); ++i) {
+        char c = value.s[i];
+        if (c != '\n' && c != '\r') continue;
+        append(start, i);
+        if (c == '\r' && i + 1 < len(value) && value.s[i + 1] == '\n') ++i;
+        start = i + 1;
+        int next = start;
+        while (next < len(value) && isSpace(value.s[next])) ++next;
+        int end = len(text);
+        if (end > 0 && text.LastChar() == ' ') --end;
+        uint32_t before = 0;
+        uint32_t after = 0;
+        Str line(text.els, end);
+        if (end > 0) Utf8At(line, Utf8Prev(line, end), &before);
+        if (next < len(value)) Utf8At(value, next, &after);
+        if (MarkdownEastAsianWide(before) && MarkdownEastAsianWide(after)) {
+            if (end < len(text)) text.RemoveLast();
+            for (int j = len(*softBreaks) - 1;
+                 j >= 0 && (*softBreaks)[j].end > end; --j)
+                (*softBreaks)[j] = {end, end};
+            VecAppend(*softBreaks, Span{end, end});
+            i = next - 1;
+            start = next;
+        } else {
+            if (text.LastChar() != ' ') text.AppendChar(' ');
+            VecAppend(*softBreaks, Span{len(text) - 1, len(text)});
         }
-        int breaks = 0;
-        do {
-            char c = value.s[i++];
-            if (c == '\r' && i < len(value) && value.s[i] == '\n') i++;
-            if (c == '\r' || c == '\n') breaks++;
-        } while (i < len(value) && isSpace(value.s[i]));
-        if (breaks == 1 && start > 0 && i < len(value)) {
-            uint32_t before = 0;
-            uint32_t after = 0;
-            Utf8At(value, Utf8Prev(value, start), &before);
-            Utf8At(value, i, &after);
-            if (MarkdownEastAsianWide(before) && MarkdownEastAsianWide(after))
-                continue;
-        }
-        text.AppendChar(' ');
     }
+    append(start, len(value));
     return text.TakeStr();
 }
 
@@ -2830,11 +2860,12 @@ static void MdInlineNode(MdBuild* b, const md::Node* n) {
     }
     switch (n->kind) {
         case md::NodeKind::Text: {
-            Str rendered =
-                CollapseMarkdownSpace(b->a, V(b, n, md::NodeStrKind::Value));
+            Vec<Span> softBreaks;
+            Str rendered = CollapseMarkdownSpace(
+                b->a, V(b, n, md::NodeStrKind::Value), &softBreaks);
             Vec<SourceSegment> segments;
             MdSourceSegments(b, n, rendered, true, segments);
-            AddText(b, rendered, &segments);
+            AddText(b, rendered, &segments, &softBreaks);
             break;
         }
         case md::NodeKind::Emphasis:
@@ -2945,6 +2976,11 @@ static void MdInlineNode(MdBuild* b, const md::Node* n) {
 
 static void TrimMarkdownRunStart(Arena* a, MdRun* run, int count) {
     run->text = Str(run->text.s + count, len(run->text) - count);
+    for (int i = 0; i < run->softBreakRangeCount; ++i) {
+        Span& range = run->softBreakRanges[i];
+        range.start = std::max(0, range.start - count);
+        range.end = std::max(0, range.end - count);
+    }
     if (!run->segmentCount) return;
     auto* kept = TextArenaArray<SourceSegment>(a, run->segmentCount);
     int keptCount = 0;

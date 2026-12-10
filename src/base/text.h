@@ -342,6 +342,13 @@ struct MdRun {
     // definition's label), which selected_source_range reads as unmapped.
     const SourceSegment* segments = nullptr;
     int segmentCount = 0;
+    Span* softBreakRanges = nullptr;
+    int softBreakRangeCount = 0;
+    // UTF-8 byte ranges in text. A CJK join is a zero-length range.
+    const Span* SoftBreakRanges(int* count) const {
+        if (count) *count = softBreakRangeCount;
+        return softBreakRanges;
+    }
     // ImageNode::span, for an image run: the whole `![alt](url)`.
     Span imgSpan = {};
     bool hasImgSpan = false;

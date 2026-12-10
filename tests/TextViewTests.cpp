@@ -1194,11 +1194,57 @@ static void TestMarkdownSoftBreak(Arena* a) {
                              "this sentence\rcontinues as a soft wrap"};
     for (const char* source : sources) {
         MdNode* doc = MdParse(a, Str(source));
+        MdNode* paragraph = Child(doc, 0);
         utassert(
-            TextIs(a, Child(doc, 0), "this sentence continues as a soft wrap"));
+            TextIs(a, paragraph, "this sentence continues as a soft wrap"));
+        int count = 0;
+        const Span* ranges = paragraph && paragraph->runFirst
+                                 ? paragraph->runFirst->SoftBreakRanges(&count)
+                                 : nullptr;
+        utassert(count == 1 && ranges[0].start == 13 && ranges[0].end == 14);
     }
     MdNode* doc = MdParse(a, StrL("a\nb  \nc"));
-    utassert(TextIs(a, Child(doc, 0), "a b\nc"));
+    MdNode* paragraph = Child(doc, 0);
+    utassert(TextIs(a, paragraph, "a b\nc"));
+    if (paragraph && paragraph->runFirst && paragraph->runFirst->next) {
+        int count = 0;
+        const Span* ranges = paragraph->runFirst->SoftBreakRanges(&count);
+        utassert(count == 1 && ranges[0].start == 1 && ranges[0].end == 2);
+        paragraph->runFirst->next->SoftBreakRanges(&count);
+        utassert(count == 0);
+    }
+}
+
+// markdown.rs editor_host_can_distinguish_soft_breaks_from_typed_spaces.
+static void EditorHostCanDistinguishSoftBreaksFromTypedSpaces(Arena* a) {
+    MdNode* paragraph =
+        Child(MdParse(a, StrL("# T\n\nLine four.\nLine five.\n")), 1);
+    utassert(TextIs(a, paragraph, "Line four. Line five."));
+    int count = 0;
+    const Span* ranges = paragraph && paragraph->runFirst
+                             ? paragraph->runFirst->SoftBreakRanges(&count)
+                             : nullptr;
+    utassert(count == 1 && ranges[0].start == 10 && ranges[0].end == 11);
+}
+
+// markdown.rs soft_break_ranges_follow_marked_runs_and_cjk_joins.
+static void SoftBreakRangesFollowMarkedRunsAndCjkJoins(Arena* a) {
+    MdNode* paragraph =
+        Child(MdParse(a, StrL("**甲*乙丙\n丁戊* tail\nend**")), 0);
+    utassert(TextIs(a, paragraph, "甲乙丙丁戊 tail end"));
+    if (!paragraph) return;
+    Vec<Span> ranges;
+    int offset = 0;
+    for (const MdRun* run = paragraph->runFirst; run; run = run->next) {
+        int count = 0;
+        const Span* local = run->SoftBreakRanges(&count);
+        for (int i = 0; i < count; ++i)
+            VecAppend(ranges,
+                      Span{local[i].start + offset, local[i].end + offset});
+        offset += len(run->text);
+    }
+    utassert(len(ranges) == 2 && ranges[0].start == 9 && ranges[0].end == 9 &&
+             ranges[1].start == 20 && ranges[1].end == 21);
 }
 
 // markdown.rs soft_break_between_cjk_characters_joins_without_a_space.
@@ -14932,6 +14978,8 @@ void TestTextView() {
     TestHtmlTrailingBreaksAtTextBlocks(a);
     TestMarkdownHardBreak(a);
     TestMarkdownSoftBreak(a);
+    EditorHostCanDistinguishSoftBreaksFromTypedSpaces(a);
+    SoftBreakRangesFollowMarkedRunsAndCjkJoins(a);
     TestMarkdownCjkSoftBreak(a);
     if (TestMarkdownIsFull()) TestMarkdownWhitespaceFoldsLikeHtml(a);
     TestMarkdownWhitespaceKeepsLeadingCodeSpaces(a);

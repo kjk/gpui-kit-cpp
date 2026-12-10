@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6df04956eee780e389a65559ee2c571f84f6a3d8` (2026-12-10,
-input: Replace a reopened completion from its own trigger (#4512)).
-Use the reopened completion query trigger as the edit start.
+Processed through `8ae2dfb1d63d158edb33e397aa9b77b15a1284cb` (2026-12-10,
+markdown: Expose soft-break ranges on inline runs (#4510)).
+Expose Markdown soft-break source ranges on inline runs.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
