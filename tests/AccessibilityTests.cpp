@@ -2026,7 +2026,68 @@ static void ActiveDescendantFollowsItsFocusedAncestor() {
     TestAppFree(app);
 }
 
+struct SnapshotFrame {
+    FocusHandle focus;
+    static El* Render(SnapshotFrame* self, Ctx* cx) {
+        El* frame = Div(cx->a)
+                        ->W(80)
+                        ->H(20)
+                        ->Role(AccessibilityRole::Group)
+                        ->AccessibilityId(StrL("frame"));
+        return Div(cx->a)->FlexCol()->Child(frame)->Child(
+            Div(cx->a)
+                ->W(30)
+                ->H(16)
+                ->Role(AccessibilityRole::Button)
+                ->TrackFocus(self->focus)
+                ->AccessibilityId(StrL("late-focus")));
+    }
+};
+
+// crates/base/src/test_support.rs:
+// an_unpainted_semantic_owner_is_an_error_for_try_find_all.
+static void AMissingSemanticOwnerIsReportedWithoutPanicking() {
+    App* app = TestAppNew();
+    BaseInit(app);
+    auto view = EntityNew<SnapshotFrame>(app);
+    view.Get(app)->focus = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    Vec<TestElementSnapshot> matches;
+    StrBuilder error;
+    utassert(!TestTryFindAll(win, StrL("frame"), &matches, &error,
+                             StrL("never-painted")));
+    utassert(len(matches) == 0 &&
+             StrContains(Str(error.els, len(error)), StrL("was not observed")));
+    error.Reset();
+    utassert(TestTryFindAll(win, StrL("frame"), &matches, &error,
+                            StrL("late-focus")));
+    utassert(len(matches) == 1);
+    if (len(matches) == 1) {
+        const TestElementSnapshot& frame = matches[0];
+        bool observed, focused;
+        utassert(frame.target->bounds.w == 80 && frame.semantic->bounds
+                                                         .w == 30);
+        utassert(frame.TryFocused(win, &observed, &focused, &error) &&
+                 observed && !focused);
+        FocusHandleFocus(win, view.Get(app)->focus);
+        utassert(frame.TryFocused(win, &observed, &focused, &error) && focused);
+
+        // The native projector only advertises Focus after reading the
+        // complete element. Probe an inconsistent snapshot directly to
+        // exercise the missed-binding diagnosis from kit integration/window.rs.
+        AccessibilityNode missing = *frame.semantic;
+        missing.focusId = 0;
+        TestElementSnapshot bad = {frame.target, &missing};
+        error.Reset();
+        utassert(!bad.TryFocused(win, &observed, &focused, &error));
+        utassert(StrContains(Str(error.els, len(error)),
+                             StrL("focus binding was not observed")));
+    }
+    TestAppFree(app);
+}
+
 void TestAccessibility() {
+    AMissingSemanticOwnerIsReportedWithoutPanicking();
     TextViewPublishesItsRenderedBodyToAccessibility();
     ButtonExposesOptionalDisclosureState();
     AMixedCheckboxUsesTheDashAndRequestsChecked();

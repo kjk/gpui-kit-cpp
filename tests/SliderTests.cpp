@@ -866,7 +866,36 @@ static void AccessibilitySetsTheReportedThumbAndEmitsBothEvents() {
     TestAppFree(app);
 }
 
+struct SnapshotVolume {
+    SliderState slider = SliderStateNew(-50, 100, SliderSingle(-20));
+    static El* Render(SnapshotVolume* self, Ctx* cx) {
+        return Slider::New(cx, &self->slider);
+    }
+};
+
+// crates/base/src/slider.rs: the_test_support_snapshot_reads_the_numeric_value.
+static void TheTestSupportSnapshotReadsTheNumericValue() {
+    App* app = TestAppNew();
+    BaseInit(app);
+    auto view = EntityNew<SnapshotVolume>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    Vec<TestElementSnapshot> matches;
+    utassert(TestTryFindAll(win, {}, &matches, nullptr));
+    bool found = false;
+    for (const TestElementSnapshot& node : matches) {
+        if (node.semantic->info.role != AccessibilityRole::Slider) continue;
+        double value = 0;
+        utassert(node.NumericValue(&value) && value == -20);
+        utassert(!node.Value());
+        found = true;
+        break;
+    }
+    utassert(found);
+    TestAppFree(app);
+}
+
 void TestSlider() {
+    TheTestSupportSnapshotReadsTheNumericValue();
     TestSuite("slider");
     ValueConversionsAndClampingArePreserved();
     LinearStateKeepsPercentageAndRangeOrdering();

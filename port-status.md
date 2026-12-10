@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `14c0b0b06bdd8683bde2e230c56970321a7ba518` (2026-12-09,
-kit: Add `gpui_kit::driver` to drive real windows without moving the pointer or, on macOS, taking the foreground (#4468)).
-Debug applications support in-process driver commands over stdin and Unix sockets, with native screenshots, timed input and Linux and macOS recording.
+Processed through `9a291ba8439d3a8ab2033c416439e8aea6d89d15` (2026-12-09,
+base: Add non-panicking `try_focused` and `try_find_all`, and `numeric_value`, to test-support snapshots (#4483)).
+Add accessibility queries and snapshots to headless widget tests.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

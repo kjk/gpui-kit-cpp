@@ -50,6 +50,26 @@ Window* TestWindowOpen(App* app, Entity<T> root, float w = 1920, float h = 1080,
 
 // window.draw(cx).clear(cx): one frame, whether or not anything asked for it.
 void TestDraw(Window* win);
+// A borrowed view of the current native accessibility projection. Read it
+// before drawing another frame. An explicit semantic owner can supply the
+// facts while the matched node supplies its bounds and identity.
+struct TestElementSnapshot {
+    const AccessibilityNode* target = nullptr;
+    const AccessibilityNode* semantic = nullptr;
+
+    bool NumericValue(double* value) const;
+    Str Value() const;
+    bool TryFocused(const Window* win, bool* observed, bool* focused,
+                    StrBuilder* error) const;
+};
+
+// Match painted nodes by their explicit accessibility ID and sort by bounds
+// origin. An empty ID matches all nodes. No matches is a successful query.
+// A requested semantic owner must name a projected node for each match.
+bool TestTryFindAll(const Window* win, Str accessibilityId,
+                    Vec<TestElementSnapshot>* matches, StrBuilder* error,
+                    Str semanticOwnerId = {});
+
 // window.simulate_next_frame: run the callbacks the last draw scheduled for
 // the next frame, and answer how many ran.
 int TestSimulateNextFrame(Window* win);

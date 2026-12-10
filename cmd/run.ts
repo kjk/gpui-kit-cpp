@@ -532,10 +532,10 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "14c0b0b06bdd8683bde2e230c56970321a7ba518",
+  sha: "9a291ba8439d3a8ab2033c416439e8aea6d89d15",
   date: "2026-12-09",
   subject:
-    "kit: Add `gpui_kit::driver` to drive real windows without moving the pointer or, on macOS, taking the foreground (#4468)",
+    "base: Add non-panicking `try_focused` and `try_find_all`, and `numeric_value`, to test-support snapshots (#4483)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
