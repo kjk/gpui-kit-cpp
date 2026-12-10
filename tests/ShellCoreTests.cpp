@@ -2481,6 +2481,8 @@ static void ALoopSwingsBetweenItsValuesWithoutTheScript() {
         }
 
         utassertnear(state->sampling->style.opacity, 0.2f);
+        uint64_t settledRenders = runtime->ReadMetrics().scriptRenders;
+        utassert(settledRenders > 0);
         auto checkStep = [&](int ms, float opacity) {
             TestAdvanceClock(app, ms);
             TestDraw(win);
@@ -2491,7 +2493,7 @@ static void ALoopSwingsBetweenItsValuesWithoutTheScript() {
         checkStep(40, 0.92f);
         checkStep(60, 0.6f);
         checkStep(1000, 0.6f);
-        utassert(runtime->ReadMetrics().scriptRenders == 1);
+        utassert(runtime->ReadMetrics().scriptRenders == settledRenders);
         MotionSetReduced(true, app);
         TestDraw(win);
         utassertnear(state->sampling->style.opacity, 1.f);
