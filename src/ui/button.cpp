@@ -1374,6 +1374,7 @@ El* DropdownButton::IntoEl() {
                             ->AccessibilityLabel(menuName)
                             ->Selected(isSelected)
                             ->Disabled(disabled)
+                            ->AriaExpanded(menuOpen)
                             ->WithSize(sz);
         if (v == ButtonVariant::Custom)
             caret->Custom(customValue);

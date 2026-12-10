@@ -904,6 +904,43 @@ static void DropdownButtonNamesItsMenuTrigger() {
     AppGlobalClear(&app);
 }
 
+struct DropdownExpandedHarness {
+    static El* Render(DropdownExpandedHarness*, Ctx* cx) {
+        return component::DropdownButton::New(cx, StrL("expanded-dropdown"))
+            ->Button_(component::Button::New(cx, StrL("action"))
+                          ->Label(StrL("Action")))
+            ->Menu(component::PopupMenu::New(cx, StrL("expanded-menu"))
+                       ->Menu(StrL("Settings")))
+            ->IntoEl();
+    }
+};
+
+// crates/component/src/button/dropdown_button.rs:
+// the_menu_trigger_reports_whether_its_menu_is_expanded.
+static void TheMenuTriggerReportsWhetherItsMenuIsExpanded() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<DropdownExpandedHarness>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    auto trigger = [&]() -> const AccessibilityNode* {
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.info.role == AccessibilityRole::Button &&
+                StrEq(node.info.label, StrL("More options")))
+                return &node;
+        }
+        return nullptr;
+    };
+    const AccessibilityNode* closed = trigger();
+    utassert(closed && closed->info.hasExpanded && !closed->info.expanded);
+    if (closed) {
+        TestSimulateClick(win,
+                          {closed->bounds.CenterX(), closed->bounds.CenterY()});
+        const AccessibilityNode* open = trigger();
+        utassert(open && open->info.hasExpanded && open->info.expanded);
+    }
+    TestAppFree(app);
+}
+
 // button.rs caller_owned_focus_handle_drives_focus_and_keyboard_activation:
 // the application's handle is what the button focuses as, and Enter on
 // that handle activates it.
@@ -1443,6 +1480,7 @@ void TestButtonGroup() {
     ClipboardButtonsAcceptTheSharedSizeContract();
     AnOpenTriggerIsStoredApartFromASelectedOne();
     DropdownButtonNamesItsMenuTrigger();
+    TheMenuTriggerReportsWhetherItsMenuIsExpanded();
     AnUnsetButtonKeepsNoCallerFocus();
     CallerOwnedFocusHandleDrivesFocusAndKeyboardActivation();
 }

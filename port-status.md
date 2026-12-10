@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4b5ffe511f44a5696ff9268cfb281b9e82fbee58` (2026-12-10,
-toggle: Let keyboard activation reach the ToggleGroup callback (#4530)).
-Forward keyboard activation through the ToggleGroup callback.
+Processed through `fc1d941d71bca2cb3f03872a18c128c314424a44` (2026-12-10,
+dropdown_button: Report whether the menu is expanded (#4527)).
+Project a DropdownButton menu expanded state to accessibility.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

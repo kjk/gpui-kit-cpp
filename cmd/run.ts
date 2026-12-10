@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4b5ffe511f44a5696ff9268cfb281b9e82fbee58",
+  sha: "fc1d941d71bca2cb3f03872a18c128c314424a44",
   date: "2026-12-10",
-  subject: "toggle: Let keyboard activation reach the ToggleGroup callback (#4530)",
+  subject: "dropdown_button: Report whether the menu is expanded (#4527)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
