@@ -557,6 +557,8 @@ static El* FindTabId(El* e, const char* id) {
 struct ClickRevealTabs {
     bool group = true;
     float scroll = 0;
+    int tabCount = 5;
+    float tabWidth = 60;
 
     static void OnScroll(ClickRevealTabs* self, Ctx*, const ScrollEvent* ev) {
         self->scroll = ev->offsetX;
@@ -569,9 +571,9 @@ struct ClickRevealTabs {
                          Listen(cx, &ClickRevealTabs::OnScroll));
         static const char* kLabels[] = {"Tab 0", "Tab 1", "Tab 2", "Tab 3",
                                         "Tab 4"};
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < self->tabCount; i++) {
             Style width = {};
-            width.width = 60;
+            width.width = self->tabWidth;
             component::Tab* tab = component::Tab::New(cx, Str(kLabels[i]))
                                       ->Refine(width, StyleFieldWidth);
             if (!self->group) {
@@ -592,6 +594,31 @@ static El* LaidOut(Window* win) {
     LayoutEl(&win->paint, root, 0, 0, win->paint.viewW, win->paint.viewH,
              th.fontSize, th.foreground);
     return root;
+}
+
+// tab_bar.rs: a_right_to_left_reveal_shows_a_wide_tabs_start_edge.
+static void ARightToLeftRevealShowsAWideTabsStartEdge() {
+    App* app = TestAppNew();
+    Init(app);
+    MotionSetReduced(true, app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<ClickRevealTabs>(app);
+    auto* view = entity.Get(app);
+    view->tabCount = 1;
+    view->tabWidth = 150;
+    Window* win = TestWindowOpen(app, entity, 100, 40);
+    El* root = LaidOut(win);
+    El* tab = FindTabId(root, "0");
+    El* strip = FindTabId(root, "tabs-inner");
+    utassert(tab && strip && tab->w > strip->w);
+    TestSimulateClick(win, {tab->Bounds().CenterX(), tab->Bounds().CenterY()});
+    TestDraw(win);
+    root = LaidOut(win);
+    tab = FindTabId(root, "0");
+    strip = FindTabId(root, "tabs-inner");
+    utassertnear(tab->Bounds().Right(), strip->Bounds().Right());
+    utassertnear(view->scroll, strip->contentW - strip->w);
+    TestAppFree(app);
 }
 
 // clicking_a_clipped_tab_reveals_it_and_part_of_the_next, with motion reduced
@@ -1229,6 +1256,7 @@ void TestTab() {
     FolderTabPaintsItsShapeAndTheNextSeparator();
     TabSpacingFollowsTheWindowRemSize();
     ClickingAClippedTabRevealsItAndPartOfTheNext();
+    ARightToLeftRevealShowsAWideTabsStartEdge();
     ClickingTheLastTabRevealsTheEndOfTheBar();
     RevealAnimatesAndYieldsToManualScrolling();
     ABarShownLaterDrawsItsIndicatorOnTheNextFrame();

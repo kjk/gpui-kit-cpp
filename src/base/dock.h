@@ -287,7 +287,8 @@ void TabRevealCommit(TabRevealRun* run, float sprung);
 // the neighbour the click heads toward wins over the one behind it.
 float TabRevealOffset(float offset, float maxOffset, TabRevealBox viewport,
                       TabRevealBox tab, bool hasPrev, TabRevealBox prev,
-                      bool hasNext, TabRevealBox next, float peek);
+                      bool hasNext, TabRevealBox next, float peek,
+                      bool rtl = false);
 // Steps `run` and answers the positive scroll offset to install.
 float TabRevealStep(Ctx* cx, uint32_t key, TabRevealRun* run, float scrollX,
                     const Spring& spring);

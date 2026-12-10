@@ -813,7 +813,7 @@ struct TabBarScrollState {
             hasPrev ? Unscrolled(self->tabs[left], scrollX) : TabRevealBox{},
             hasNext,
             hasNext ? Unscrolled(self->tabs[right], scrollX) : TabRevealBox{},
-            self->peek);
+            self->peek, self->rtl);
 
         float current = -scrollX;
         if (!self->run.active && to == current) {

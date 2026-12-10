@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8ae2dfb1d63d158edb33e397aa9b77b15a1284cb` (2026-12-10,
-markdown: Expose soft-break ranges on inline runs (#4510)).
-Expose Markdown soft-break source ranges on inline runs.
+Processed through `aac572499fa645d3a6bd5675c0aba17e565bd266` (2026-12-10,
+tab: Reveal a wide tab from its start edge in right-to-left (#4514)).
+Reveal an oversized RTL tab from its logical start edge.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
