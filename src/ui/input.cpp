@@ -2103,11 +2103,10 @@ El* OtpInput::IntoEl() {
     } else if (size == UiSize::Small || size == UiSize::XSmall) {
         cell = Rems(cx, 1.5f);
     }
-    int nGroups = groups < 1 ? 1 : (groups > slots ? slots : groups);
-    int per = (slots + nGroups - 1) / nGroups;
-    if (per < 1) {
-        per = 1;
-    }
+    int nSlots = std::max(0, slots);
+    int nGroups = std::min(std::max(1, groups), std::max(1, nSlots));
+    int groupSize = nSlots / nGroups;
+    int extra = nSlots % nGroups;
     Rgba fg = disabled ? th.mutedFg : th.secondaryFg;
     // gap_5 between the groups, gap_1 inside one.
     Str rowId = id.s ? id : StrL("otp");
@@ -2120,39 +2119,41 @@ El* OtpInput::IntoEl() {
     if (onFocus.IsValid() && !disabled) {
         row->OnClick(onFocus);
     }
-    El* group = nullptr;
-    for (int i = 0; i < slots; i++) {
-        if (i % per == 0) {
-            group = Div(a)->FlexRow()->ItemsCenter()->Gap(Rems(cx, 0.25f));
-            row->Child(group);
-        }
-        El* box = Div(a)
-                      ->W(cell)
-                      ->H(cell)
-                      ->ItemsCenter()
-                      ->JustifyCenter()
-                      ->Radius(th.radius)
-                      ->Bg(disabled ? th.muted : th.inputBg)
-                      ->Border(1, th.inputBorder);
-        // The caret sits in the first empty cell of a focused field, which is
-        // where the next digit lands.
-        OtpState* st = state.Get(cx);
-        if (st && st->focused && i == st->len && !disabled &&
-            OtpCursorVisible(st, cx->app)) {
-            box->Border(1, th.ring);
-        }
-        if (value && i < len) {
-            if (masked) {
-                box->Child(IconEl(a, IconName::Asterisk, text)->Fg(fg));
-            } else {
-                Str ch(value + i, 1);
-                box->Child(TextEl(a, StrDup(a, ch))
-                               ->Font(cellPx > 0 ? FontPx(cx, text) : text)
-                               ->LineHeight(1.f)
-                               ->Fg(fg));
+    int i = 0;
+    for (int g = 0; g < nGroups; g++) {
+        El* group = Div(a)->FlexRow()->ItemsCenter()->Gap(Rems(cx, 0.25f));
+        row->Child(group);
+        // The first groups get one extra slot when the division is uneven.
+        int end = i + groupSize + (g < extra ? 1 : 0);
+        for (; i < end; i++) {
+            El* box = Div(a)
+                          ->W(cell)
+                          ->H(cell)
+                          ->ItemsCenter()
+                          ->JustifyCenter()
+                          ->Radius(th.radius)
+                          ->Bg(disabled ? th.muted : th.inputBg)
+                          ->Border(1, th.inputBorder);
+            // The caret sits in the first empty cell of a focused field, which
+            // is where the next digit lands.
+            OtpState* st = state.Get(cx);
+            if (st && st->focused && i == st->len && !disabled &&
+                OtpCursorVisible(st, cx->app)) {
+                box->Border(1, th.ring);
             }
+            if (value && i < len) {
+                if (masked) {
+                    box->Child(IconEl(a, IconName::Asterisk, text)->Fg(fg));
+                } else {
+                    Str ch(value + i, 1);
+                    box->Child(TextEl(a, StrDup(a, ch))
+                                   ->Font(cellPx > 0 ? FontPx(cx, text) : text)
+                                   ->LineHeight(1.f)
+                                   ->Fg(fg));
+                }
+            }
+            group->Child(box);
         }
-        group->Child(box);
     }
     return row;
 }

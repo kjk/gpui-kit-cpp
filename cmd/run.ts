@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "38dc7720703a4e3fa7864cfb8fa0e511414f3aa0",
+  sha: "a097e3e4d707d2636fab1189d50289fcf28c3461",
   date: "2026-12-10",
-  subject: "theme: Report malformed HSL channels instead of panicking (#4549)",
+  subject: "otp_input: Split the digits evenly over the groups (#4551)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `38dc7720703a4e3fa7864cfb8fa0e511414f3aa0` (2026-12-10,
-theme: Report malformed HSL channels instead of panicking (#4549)).
-Validate finite HSL channels before generating the C++ theme data.
+Processed through `a097e3e4d707d2636fab1189d50289fcf28c3461` (2026-12-10,
+otp_input: Split the digits evenly over the groups (#4551)).
+Distribute the OTP digits evenly among groups.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
