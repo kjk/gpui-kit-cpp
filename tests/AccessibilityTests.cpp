@@ -903,6 +903,18 @@ static void ADisabledControlMarksItsNodeDisabled() {
     FreeAccessibilityFrame(&f);
 }
 
+// breadcrumb.rs a_breadcrumb_is_a_navigation_landmark.
+static void ABreadcrumbIsANavigationLandmark() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    El* trail = component::Breadcrumb::New(&f.cx)
+                    ->Child(StrL("Home"))
+                    ->Child(StrL("Documents"))
+                    ->IntoEl();
+    utassert(trail->accessibility.role == AccessibilityRole::Navigation);
+    FreeAccessibilityFrame(&f);
+}
+
 struct DisabledBreadcrumbView {
     bool clickable = false;
     int clicks = 0;
@@ -963,6 +975,15 @@ static void ADisabledBreadcrumbItemMarksItsNodeDisabled() {
         utassert(self->clicks == 1);
     }
     TestAppFree(app);
+}
+
+// breadcrumb.rs: a_breadcrumb_item_exposes_its_label.
+static void ABreadcrumbItemExposesItsLabel() {
+    AccessibilityFrame frame = NewAccessibilityFrame();
+    const El* item =
+        component::BreadcrumbItem::New(&frame.cx, StrL("Documents"))->IntoEl();
+    utassert(StrEq(item->accessibility.label, StrL("Documents")));
+    FreeAccessibilityFrame(&frame);
 }
 
 static void BaseControlsProjectTheirControlledState() {
@@ -1315,10 +1336,55 @@ static void SelectionContainersExposeTheirSelectedItems() {
 // disabling it leaves that item disabled. The Rust clicks the triggers; here
 // the trigger's projected disabled state and its missing click are the seam.
 struct AccordionToggleView {
-    static El* Render(AccordionToggleView*, Ctx* cx) { return Div(cx->a); }
-    static void Toggle(AccordionToggleView*, Ctx*, const ClickEvent*, int64_t) {
+    bool disabled = false;
+    bool open = false;
+    int calls = 0;
+    int64_t item = -1;
+
+    static El* Render(AccordionToggleView* self, Ctx* cx) {
+        return component::Accordion::New(cx, StrL("accordion-keyboard"))
+            ->OnToggle(Listen(cx, &Toggle))
+            ->Item(component::AccordionItem::New(cx)
+                       ->Title(StrL("Section"))
+                       ->Open(self->open)
+                       ->Disabled(self->disabled)
+                       ->Child(Div(cx->a)->H(40)))
+            ->IntoEl();
+    }
+
+    static void Toggle(AccordionToggleView* self, Ctx* cx, const ClickEvent*,
+                       int64_t item) {
+        self->open = !self->open;
+        self->item = item;
+        self->calls++;
+        Notify(cx);
     }
 };
+
+// accordion.rs a_header_is_a_keyboard_focus_stop_and_toggles and
+// a_disabled_header_is_not_a_keyboard_focus_stop.
+static void AccordionHeadersUseKeyboardFocusStops() {
+    for (bool disabled : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<AccordionToggleView>(app);
+        auto* view = entity.Get(app);
+        view->disabled = disabled;
+        Window* win = TestWindowOpen(app, entity, 300, 240);
+        TestSimulateKeystrokes(win, "tab");
+        utassert(WindowFocused(win).IsValid() == !disabled);
+        TestSimulateKeystrokes(win, "enter");
+        WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+        utassert(view->calls == (disabled ? 0 : 1));
+        if (!disabled) {
+            utassert(view->open && view->item == 0);
+            TestSimulateKeystrokes(win, "space");
+            WindowKeyUp(win, KeySpace, false, false, false, false, false);
+            utassert(!view->open && view->calls == 2);
+        }
+        TestAppFree(app);
+    }
+}
 
 static void AccordionPreservesDisabledItemsWhenTheGroupIsEnabled() {
     const bool groupDisabled[] = {false, true, false};
@@ -1494,6 +1560,89 @@ static void StepperItemExposesItsDisabledState() {
         utassert(node && (node->info.disabled != 0) == disabled);
     }
     FreeAccessibilityFrame(&f);
+}
+
+// crates/component/src/stepper/trigger.rs:
+// a_step_trigger_is_a_button_that_reports_its_disabled_state.
+static void AStepTriggerIsAButtonThatReportsItsDisabledState() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    for (bool disabled : {false, true}) {
+        auto* item = component::StepperItem::New(&f.cx)->Disabled(disabled);
+        item->onClick = ListenTo(
+            EntityNewState<int>(&f.app), +[](int*, Ctx*, const ClickEvent*) {});
+        AccessibilityCollect(item->IntoEl(), &f.win->accessibility);
+        const auto* node =
+            RoleNode(f.win->accessibility, AccessibilityRole::Button);
+        utassert(node && (node->info.disabled != 0) == disabled);
+        utassert(node && ((node->actions & AccessibilityActionDefault) != 0) ==
+                             !disabled);
+    }
+    FreeAccessibilityFrame(&f);
+}
+
+// crates/component/src/stepper: a_stepper_is_a_list and
+// a_stepper_item_reports_its_position_and_set_size.
+static void StepperReportsAListWithPositionAndSetSizeOnEachItem() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    auto* stepper = component::Stepper::New(&f.cx, StrL("steps"));
+    for (int i = 0; i < 3; i++)
+        stepper->Item(component::StepperItem::New(&f.cx));
+    AccessibilityCollect(stepper->IntoEl(), &f.win->accessibility);
+    const auto* list = RoleNode(f.win->accessibility, AccessibilityRole::List);
+    utassert(list && !list->info.hasSizeOfSet);
+    int position = 0;
+    for (const AccessibilityNode& node : f.win->accessibility) {
+        if (node.info.role != AccessibilityRole::ListItem) continue;
+        ++position;
+        utassert(node.info.hasPositionInSet &&
+                 node.info.positionInSet == position);
+        utassert(node.info.hasSizeOfSet && node.info.sizeOfSet == 3);
+    }
+    utassert(position == 3);
+    FreeAccessibilityFrame(&f);
+}
+
+struct StepperKeyboardHarness {
+    bool disabled = false;
+    int clicks = 0;
+
+    static void Click(StepperKeyboardHarness* self, Ctx*, const ClickEvent*) {
+        self->clicks++;
+    }
+    static El* Render(StepperKeyboardHarness* self, Ctx* cx) {
+        return component::Stepper::New(cx, StrL("stepper"))
+            ->Disabled(self->disabled)
+            ->Item(component::StepperItem::New(cx))
+            ->Item(component::StepperItem::New(cx))
+            ->OnClick(Listen(cx, &StepperKeyboardHarness::Click))
+            ->IntoEl();
+    }
+};
+
+// crates/component/src/stepper/tests.rs: keyboard activation, disabled focus
+// and the distinction between pointer and keyboard focus rings.
+static void StepperTriggersAreFocusableAndKeyboardAccessible() {
+    for (bool disabled : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto view = EntityNew<StepperKeyboardHarness>(app);
+        auto* self = view.Get(app);
+        self->disabled = disabled;
+        Window* win = TestWindowOpen(app, view, 400, 200);
+        utassert((FocusNext(win, 0, false) != 0) == !disabled);
+        TestDraw(win);
+        utassert(TestPaintFocusRings(win) == 0);
+        TestSimulateKeystrokes(win, "enter");
+        WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+        TestSimulateKeystrokes(win, "space");
+        WindowKeyUp(win, KeySpace, false, false, false, false, false);
+        utassert(self->clicks == (disabled ? 0 : 2));
+        TestSimulateKeystrokes(win, "tab");
+        utassert(TestPaintFocusRings(win) == (disabled ? 0 : 1));
+        TestAppFree(app);
+    }
 }
 
 static void ButtonExposesOptionalDisclosureState() {
@@ -2026,12 +2175,182 @@ static void ActiveDescendantFollowsItsFocusedAncestor() {
     TestAppFree(app);
 }
 
+struct SnapshotFrame {
+    FocusHandle focus;
+    static El* Render(SnapshotFrame* self, Ctx* cx) {
+        El* frame = Div(cx->a)
+                        ->W(80)
+                        ->H(20)
+                        ->Role(AccessibilityRole::Group)
+                        ->AccessibilityId(StrL("frame"));
+        return Div(cx->a)->FlexCol()->Child(frame)->Child(
+            Div(cx->a)
+                ->W(30)
+                ->H(16)
+                ->Role(AccessibilityRole::Button)
+                ->TrackFocus(self->focus)
+                ->AccessibilityId(StrL("late-focus")));
+    }
+};
+
+// crates/base/src/test_support.rs:
+// an_unpainted_semantic_owner_is_an_error_for_try_find_all.
+static void AMissingSemanticOwnerIsReportedWithoutPanicking() {
+    App* app = TestAppNew();
+    BaseInit(app);
+    auto view = EntityNew<SnapshotFrame>(app);
+    view.Get(app)->focus = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    Vec<TestElementSnapshot> matches;
+    StrBuilder error;
+    utassert(!TestTryFindAll(win, StrL("frame"), &matches, &error,
+                             StrL("never-painted")));
+    utassert(len(matches) == 0 &&
+             StrContains(Str(error.els, len(error)), StrL("was not observed")));
+    error.Reset();
+    utassert(TestTryFindAll(win, StrL("frame"), &matches, &error,
+                            StrL("late-focus")));
+    utassert(len(matches) == 1);
+    if (len(matches) == 1) {
+        const TestElementSnapshot& frame = matches[0];
+        bool observed, focused;
+        utassert(frame.target->bounds.w == 80 && frame.semantic->bounds
+                                                         .w == 30);
+        utassert(frame.TryFocused(win, &observed, &focused, &error) &&
+                 observed && !focused);
+        FocusHandleFocus(win, view.Get(app)->focus);
+        utassert(frame.TryFocused(win, &observed, &focused, &error) && focused);
+
+        // The native projector only advertises Focus after reading the
+        // complete element. Probe an inconsistent snapshot directly to
+        // exercise the missed-binding diagnosis from kit integration/window.rs.
+        AccessibilityNode missing = *frame.semantic;
+        missing.focusId = 0;
+        TestElementSnapshot bad = {frame.target, &missing};
+        error.Reset();
+        utassert(!bad.TryFocused(win, &observed, &focused, &error));
+        utassert(StrContains(Str(error.els, len(error)),
+                             StrL("focus binding was not observed")));
+    }
+    TestAppFree(app);
+}
+
+struct AlertCloseView {
+    int calls = 0;
+
+    static void Close(AlertCloseView* self, Ctx*, const ClickEvent*) {
+        self->calls++;
+    }
+
+    static El* Render(AlertCloseView*, Ctx* cx) {
+        return component::Alert::Info(
+                   cx, StrL("alert"),
+                   StrL("Maintenance starts Friday at 22:00 UTC."))
+            ->Title(StrL("Scheduled maintenance"))
+            ->OnClose(Listen(cx, &Close))
+            ->IntoEl();
+    }
+};
+
+// alert.rs the_close_control_is_a_named_keyboard_button.
+static void AlertCloseIsANamedKeyboardButton() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<AlertCloseView>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    const auto* close =
+        RoleNode(win->accessibility, AccessibilityRole::Button, 0);
+    utassert(close && StrEq(close->info.label, StrL("Close")));
+    TestSimulateKeystrokes(win, "tab");
+    utassert(WindowFocused(win).IsValid());
+    TestSimulateKeystrokes(win, "enter");
+    WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+    TestSimulateKeystrokes(win, "space");
+    WindowKeyUp(win, KeySpace, false, false, false, false, false);
+    utassert(entity.Get(app)->calls == 2);
+    TestAppFree(app);
+}
+
+struct RatingKeyboardView {
+    bool disabled = false;
+    int calls = 0;
+    int values[2] = {};
+    El* firstStar = nullptr;
+
+    static void Rate(RatingKeyboardView* self, Ctx*, const ClickEvent*,
+                     int64_t value) {
+        if (self->calls < 2) self->values[self->calls] = (int)value;
+        self->calls++;
+    }
+
+    static El* Render(RatingKeyboardView* self, Ctx* cx) {
+        El* rating = component::Rating::New(cx, StrL("rating"))
+                         ->Max(3)
+                         ->Value(0)
+                         ->Disabled(self->disabled)
+                         ->OnClick(Listen(cx, &Rate))
+                         ->IntoEl();
+        self->firstStar = rating->first;
+        return rating;
+    }
+};
+
+// rating.rs every_star_is_a_named_button,
+// enter_and_space_select_the_focused_star and
+// a_disabled_rating_is_not_keyboard_reachable.
+static void RatingStarsAreNamedKeyboardButtons() {
+    Str language = component::LocaleNow();
+    component::LocaleSet(StrL("en"));
+    for (bool disabled : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        component::LocaleSet(StrL("en"));
+        auto entity = EntityNew<RatingKeyboardView>(app);
+        auto* view = entity.Get(app);
+        view->disabled = disabled;
+        Window* win = TestWindowOpen(app, entity, 400, 200);
+        for (int i = 0; i < 3; i++) {
+            const auto* star =
+                RoleNode(win->accessibility, AccessibilityRole::Button, i);
+            utassert(star &&
+                     StrEq(star->info.label, fmt("Rate %d out of 3", i + 1)));
+            utassert(star && bool(star->info.disabled) == disabled);
+        }
+        Bounds firstBounds = view->firstStar->Bounds();
+        utassert(view->firstStar->style.shadowCount == 0);
+        TestSimulateKeystrokes(win, "tab");
+        TestDraw(win);
+        utassert(WindowFocused(win).IsValid() == !disabled);
+        const Style& style = view->firstStar->style;
+        utassert(style.shadowCount == (disabled ? 0 : 1));
+        if (style.shadowCount == 1) {
+            utassertnear(style.shadows[0].spread, 2);
+            utassertnear(style.shadows[0].blur, 0);
+        }
+        Bounds focusedBounds = view->firstStar->Bounds();
+        utassertnear(focusedBounds.w, firstBounds.w);
+        utassertnear(focusedBounds.h, firstBounds.h);
+        TestSimulateKeystrokes(win, "enter");
+        WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+        TestSimulateKeystrokes(win, "tab space");
+        WindowKeyUp(win, KeySpace, false, false, false, false, false);
+        utassert(view->calls == (disabled ? 0 : 2));
+        if (!disabled) utassert(view->values[0] == 1 && view->values[1] == 2);
+        TestAppFree(app);
+    }
+    component::LocaleSet(language);
+}
+
 void TestAccessibility() {
+    AMissingSemanticOwnerIsReportedWithoutPanicking();
     TextViewPublishesItsRenderedBodyToAccessibility();
     ButtonExposesOptionalDisclosureState();
     AMixedCheckboxUsesTheDashAndRequestsChecked();
     UncheckedControlsUseTheMutedForegroundBorder();
     StepperItemExposesItsDisabledState();
+    AStepTriggerIsAButtonThatReportsItsDisabledState();
+    StepperReportsAListWithPositionAndSetSizeOnEachItem();
+    StepperTriggersAreFocusableAndKeyboardAccessible();
     TestSuite("accessibility");
 #if GPUI_OS_WINDOWS
     utassert(AccessibilityWinAriaSmokeTest());
@@ -2055,7 +2374,11 @@ void TestAccessibility() {
     ExplicitOnlyNamesReachTheAnnouncedControl();
     ExplicitAriaFieldsSurviveCollection();
     ADisabledControlMarksItsNodeDisabled();
+    ABreadcrumbIsANavigationLandmark();
     ADisabledBreadcrumbItemMarksItsNodeDisabled();
+    ABreadcrumbItemExposesItsLabel();
+    AlertCloseIsANamedKeyboardButton();
+    RatingStarsAreNamedKeyboardButtons();
     BaseControlsProjectTheirControlledState();
     TablesKeepCountsAndOneBasedIndices();
     SliderActionsUseTheSlidersOwnStep();
@@ -2071,6 +2394,7 @@ void TestAccessibility() {
     ConditionalAndCompositeRolesMatchUpstream();
     ADisabledAccordionTriggerMarksItsNodeDisabled();
     AccordionPreservesDisabledItemsWhenTheGroupIsEnabled();
+    AccordionHeadersUseKeyboardFocusStops();
     ASettledClosedPanelUnmountsItsContent();
     MaskToggleIsNamedForTheActionItTakes();
     MaskedInputIsAPasswordField();

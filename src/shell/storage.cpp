@@ -39,6 +39,8 @@ void Storage::ResetEntries() {
         delete entries[i];
     }
     VecReset(entries);
+    VecReset(buckets);
+    encodedBytes = 2;
 }
 
 bool Storage::SetPath(Str value, Str* error) {
@@ -107,21 +109,16 @@ bool Storage::Load(Str* error) {
             ok = false;
             break;
         }
-        StorageEntry* entry = new StorageEntry();
-        entry->key = StrDup(item->key);
-        entry->value = StrDup(item->str);
-        if ((!entry->key.s && len(item->key)) ||
-            (!entry->value.s && len(item->str)) || !VecAppend(entries, entry)) {
-            StrFree(entry->key);
-            StrFree(entry->value);
-            delete entry;
+        uint64_t hash =
+            Fnv1a64(kFnv1aBasis64, item->key.s, (size_t)len(item->key));
+        int valueBytes = (int)JsonStringEncodedSize(item->str);
+        if (!Insert(item->key, hash, item->str, valueBytes, error)) {
             ok = false;
             break;
         }
     }
     ArenaDelete(arena);
     Free(nullptr, bytes);
-    if (ok) ok = ValidateEncoded(error);
     if (!ok) {
         ResetEntries();
         if (!error || !*error) {
@@ -132,46 +129,102 @@ bool Storage::Load(Str* error) {
     return ok;
 }
 
-Str Storage::Get(Str key) const {
-    for (int i = 0; i < len(entries); i++) {
-        if (StrEq(entries[i]->key, key)) return entries[i]->value;
+static int StorageBucket(uint64_t hash, int count) {
+    return (int)(hash & (uint64_t)(count - 1));
+}
+
+StorageEntry* Storage::Find(Str key, uint64_t hash) const {
+    if (!len(buckets)) return nullptr;
+    for (StorageEntry* entry = buckets[StorageBucket(hash, len(buckets))];
+         entry; entry = entry->nextInBucket) {
+        if (entry->hash == hash && StrEq(entry->key, key)) return entry;
     }
-    return {};
+    return nullptr;
+}
+
+Str Storage::Get(Str key) const {
+    StorageEntry* entry =
+        Find(key, Fnv1a64(kFnv1aBasis64, key.s, (size_t)len(key)));
+    return entry ? entry->value : Str{};
+}
+
+bool Storage::GrowBuckets() {
+    int capacity = len(buckets) ? len(buckets) * 2 : 8;
+    if (!VecResize(buckets, capacity)) return false;
+    memset(buckets.els, 0, (size_t)capacity * sizeof(StorageEntry*));
+    for (int i = len(entries) - 1; i >= 0; i--) {
+        StorageEntry* entry = entries[i];
+        StorageEntry*& first = buckets[StorageBucket(entry->hash, capacity)];
+        entry->nextInBucket = first;
+        first = entry;
+    }
+    return true;
 }
 
 bool Storage::Encode(Str* encoded, Str* error) const {
-    if (encoded) {
-        StrFree(*encoded);
-        *encoded = {};
-    }
+    StrFree(*encoded);
+    *encoded = {};
     StrBuilder body;
+    if (!body.Reserve(encodedBytes)) {
+        StorageError(error, StrL("allocating the encoded storage file failed"));
+        return false;
+    }
     JsonWriter writer;
     writer.out = &body;
     writer.BeginObject();
     for (int i = 0; i < len(entries); i++) {
-        writer.String(entries[i]->key.s, entries[i]->value);
+        writer.String(entries[i]->key, entries[i]->value);
     }
     writer.EndObject();
-    Str result = body.TakeStr();
-    if (!result.s && len(result) != 0) {
-        StorageError(error, StrL("allocating the encoded storage file failed"));
+    if (len(body) != encodedBytes) {
+        StorageError(error, StrL("encoding the storage file failed"));
         return false;
     }
-    if (len(result) > kMaxStorageBytes) {
-        StorageError(error,
-                     StrL("the encoded storage file exceeds the 8 MiB limit"));
-        StrFree(result);
-        return false;
-    }
-    if (encoded)
-        *encoded = result;
-    else
-        StrFree(result);
+    *encoded = body.TakeStr();
     return true;
 }
 
-bool Storage::ValidateEncoded(Str* error) const {
-    return Encode(nullptr, error);
+static bool StorageFitsEncodedSize(int bytes, Str* error) {
+    if (bytes <= kMaxStorageBytes) return true;
+    StorageError(error,
+                 StrL("the encoded storage file exceeds the 8 MiB limit"));
+    return false;
+}
+
+bool Storage::Insert(Str key, uint64_t hash, Str value, int valueBytes,
+                     Str* error) {
+    if (len(entries) >= kMaxStorageKeys) {
+        StorageError(error, StrL("storage reached its 4096-key limit"));
+        return false;
+    }
+    int keyBytes = (int)JsonStringEncodedSize(key);
+    int total = encodedBytes + keyBytes + 1 + valueBytes + (len(entries) > 0);
+    if (!StorageFitsEncodedSize(total, error)) return false;
+    if (len(entries) == len(buckets) && !GrowBuckets()) {
+        StorageError(error, StrL("allocating the storage index failed"));
+        return false;
+    }
+
+    StorageEntry* entry = new StorageEntry();
+    entry->key = StrDup(key.s ? key : StrL(""));
+    entry->value = StrDup(value);
+    entry->hash = hash;
+    entry->keyBytes = keyBytes;
+    entry->valueBytes = valueBytes;
+    if (!entry->key.s || (!entry->value.s && len(value)) ||
+        !VecAppend(entries, entry)) {
+        StrFree(entry->key);
+        StrFree(entry->value);
+        delete entry;
+        StorageError(error, StrL("allocating the storage entry failed"));
+        return false;
+    }
+    // Keep an older disk file with duplicate keys readable in insertion order.
+    StorageEntry** link = &buckets[StorageBucket(hash, len(buckets))];
+    while (*link) link = &(*link)->nextInBucket;
+    *link = entry;
+    encodedBytes = total;
+    return true;
 }
 
 void Storage::Touch() {
@@ -187,46 +240,24 @@ bool Storage::Set(Str key, Str value, Str* error) {
                      StrL("a storage key or value exceeds the 1 MiB limit"));
         return false;
     }
-    Str copy = StrDup(value);
-    if (!copy.s && len(value) != 0) {
-        StorageError(error, StrL("allocating the storage value failed"));
-        return false;
-    }
-    for (int i = 0; i < len(entries); i++) {
-        if (!StrEq(entries[i]->key, key)) continue;
-        Str old = entries[i]->value;
-        entries[i]->value = copy;
-        if (!ValidateEncoded(error)) {
-            entries[i]->value = old;
-            StrFree(copy);
+    int valueBytes = (int)JsonStringEncodedSize(value);
+    uint64_t hash = Fnv1a64(kFnv1aBasis64, key.s, (size_t)len(key));
+    if (StorageEntry* entry = Find(key, hash)) {
+        int total = encodedBytes - entry->valueBytes + valueBytes;
+        if (!StorageFitsEncodedSize(total, error)) return false;
+        Str copy = StrDup(value);
+        if (!copy.s && len(value)) {
+            StorageError(error, StrL("allocating the storage value failed"));
             return false;
         }
-        StrFree(old);
+        StrFree(entry->value);
+        entry->value = copy;
+        entry->valueBytes = valueBytes;
+        encodedBytes = total;
         Touch();
         return true;
     }
-    if (len(entries) >= kMaxStorageKeys) {
-        StrFree(copy);
-        StorageError(error, StrL("storage reached its 4096-key limit"));
-        return false;
-    }
-    StorageEntry* entry = new StorageEntry();
-    entry->key = StrDup(key);
-    entry->value = copy;
-    if ((!entry->key.s && len(key) != 0) || !VecAppend(entries, entry)) {
-        StrFree(entry->key);
-        StrFree(entry->value);
-        delete entry;
-        StorageError(error, StrL("allocating the storage entry failed"));
-        return false;
-    }
-    if (!ValidateEncoded(error)) {
-        entries.len--;
-        StrFree(entry->key);
-        StrFree(entry->value);
-        delete entry;
-        return false;
-    }
+    if (!Insert(key, hash, value, valueBytes, error)) return false;
     Touch();
     return true;
 }
@@ -236,6 +267,12 @@ bool Storage::Remove(Str key, Str* error) {
     for (int i = 0; i < len(entries); i++) {
         if (!StrEq(entries[i]->key, key)) continue;
         StorageEntry* entry = entries[i];
+        encodedBytes -=
+            entry->keyBytes + 1 + entry->valueBytes + (len(entries) > 1);
+        StorageEntry** link =
+            &buckets[StorageBucket(entry->hash, len(buckets))];
+        while (*link != entry) link = &(*link)->nextInBucket;
+        *link = entry->nextInBucket;
         for (int j = i + 1; j < len(entries); j++) entries[j - 1] = entries[j];
         entries.len--;
         StrFree(entry->key);

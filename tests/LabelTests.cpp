@@ -138,6 +138,31 @@ static void HighlightsUseByteRangesInComposedUnicodeText() {
     ArenaDelete(a);
 }
 
+// label.rs
+// highlights_stay_on_character_boundaries_when_lowercasing_changes_length.
+static void LowercaseHighlightsMapBackToWholeCharacters() {
+    Arena* a = ArenaNew();
+    Ctx cx = LabelTestCx(nullptr, a);
+    Selection ranges[2] = {};
+    auto* label = Label::New(&cx, StrL("\xc4\xb0stanbul"));
+    for (bool prefix : {false, true}) {
+        label->Highlights(StrL("i"), prefix);
+        utassert(label->HighlightRanges(9, ranges, dimofi(ranges)) == 1);
+        utassert(ranges[0].start == 0 && ranges[0].end == 2);
+    }
+
+    label = Label::New(&cx, StrL("\xe1\xba\x9ex"))->Highlights(StrL("x"));
+    utassert(label->HighlightRanges(4, ranges, dimofi(ranges)) == 1);
+    utassert(ranges[0].start == 3 && ranges[0].end == 4);
+
+    label = Label::New(&cx, StrL("\xc4\xb0\xc4\xb0"))
+                ->Highlights(StrL("\xc4\xb0"));
+    utassert(label->HighlightRanges(4, ranges, dimofi(ranges)) == 2);
+    utassert(ranges[0].start == 0 && ranges[0].end == 2);
+    utassert(ranges[1].start == 2 && ranges[1].end == 4);
+    ArenaDelete(a);
+}
+
 static void RenderUsesOneStyledRunAndRealBullets() {
     App app = {};
     component::Init(&app);
@@ -276,6 +301,7 @@ void TestLabel() {
     FullMatchesAreCaseInsensitiveAndOverlap();
     PrefixAndSecondaryRangesMatchRust();
     HighlightsUseByteRangesInComposedUnicodeText();
+    LowercaseHighlightsMapBackToWholeCharacters();
     RenderUsesOneStyledRunAndRealBullets();
     MaskedSecondaryTextAndHighlightsRender();
     ALabelInACenteredColumnIsItsTextsWidth();

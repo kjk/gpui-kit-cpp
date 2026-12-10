@@ -11,11 +11,29 @@
 #include "base/input_lsp.h"
 #include "base/input_rope.h"
 #include "base/input_tokens.h"
+#include "base/styled.h"
 #include "base/touch_selection.h"
 
 namespace gpui {
 
 struct SemanticThemeTokens;
+
+// Indentation for Tab, Shift-Tab and inserted newlines.
+TabSize InputIndentTabSize(const InputState* state);
+
+struct InputIndentGuideRow {
+    int count = 0;
+    int active = -1;
+};
+
+// Guide count and active guide for each logical row in the requested band.
+InputIndentGuideRow* InputIndentGuideRows(Arena* a, const InputState* state,
+                                          Selection rows, int tabWidth,
+                                          int cursorRow = -1);
+
+// Validation for shaped monospace measurements used by the wrap map.
+bool InputWrapMonospaceWidthsAgree(float table, float shaped);
+bool InputWrapAdditiveCharacter(uint32_t c);
 
 struct InputInlay {
     int offset = 0;
@@ -94,6 +112,11 @@ struct InputBase {
                    AccessibilityRole role = AccessibilityRole::TextInput);
     static El* New(Ctx* cx, Str id, const InputPresentation& presentation,
                    const InputStyles& styles = {});
+    // The enclosed editor owns its text node. An explicit frame role can
+    // still give surrounding controls a separate accessibility group.
+    static El* WithSemanticOwner(Ctx* cx, Str id, bool interactive,
+                                 const InputState* editor,
+                                 RoleOverride role = {});
 };
 
 // InputAccessibility: data for the editor's keyboard-focus boundary. The
@@ -225,10 +248,12 @@ struct InputEditorStyle {
     // left padding, which upstream's wash covers as well as the gutter.
     float activeLineBleedL = 0;
     Rgba indentGuide = {0, 0, 0, 0};
+    Rgba activeIndentGuide = {0, 0, 0, 0};
     // How many columns an indent guide stands every, which is the language's
     // tab size.
     int indentWidth = 4;
     EditorLineNumberRenderer lineNumbers = {};
+    bool measureAutoGrow = false;
 };
 
 // Fill only colours the caller left unset. Keeping the projected style as
@@ -261,6 +286,9 @@ struct Editor {
 // newline: layout.visible_line_byte_offsets with each line's len().
 int InputLastPaintedRows(const InputState* s, const Window* win, Selection* out,
                          int cap);
+// The shaped byte window within a long line in the last painted frame.
+bool InputLastWindowedLine(const InputState* s, const Window* win, int start,
+                           Selection* shaped);
 // layout_range_corners: the corners `range` takes through those rows, one
 // per visual row it touches, a line's newline as a space-wide cell. 0 when
 // none of it is visible — Rust's None.

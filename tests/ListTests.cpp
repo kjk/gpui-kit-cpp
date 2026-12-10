@@ -61,6 +61,19 @@ static void AnEmptyListHasNowhereToGo() {
     utassert(ListPrevIndex(&s) == -1);
 }
 
+// list/cache.rs: next_from_nothing_skips_empty_leading_sections.
+static void NextFromNothingSkipsEmptyLeadingSections() {
+    ListState state;
+    const int emptyLeading[] = {0, 2, 1};
+    ListSetSections(&state, emptyLeading, dimofi(emptyLeading), true, true);
+    utassert(ListIndexPathOf(&state, ListNextIndex(&state)) == IndexPathNew(0)
+                                                                   .Section(1));
+
+    const int allPopulated[] = {2, 1};
+    ListSetSections(&state, allPopulated, dimofi(allPopulated), true, true);
+    utassert(ListIndexPathOf(&state, ListNextIndex(&state)) == IndexPathNew(0));
+}
+
 static void TheFlattenedRowsAreHeaderItemsFooter() {
     ListState s;
     const int counts[] = {2, 3};
@@ -361,6 +374,102 @@ static void MeasuresAnExistingRowWhenTheRequestedItemIsAbsent() {
     EntityDropAll(&app);
 }
 
+struct ListSearchResultsView {
+    Entity<ListState> list;
+    InputState query;
+    component::SearchableVec* source = nullptr;
+
+    ~ListSearchResultsView() { delete source; }
+
+    static void Search(ListSearchResultsView* self, Ctx*,
+                       const ListSearchRequest* request) {
+        self->source->PerformSearch(request->query);
+    }
+
+    static El* Render(ListSearchResultsView* self, Ctx* cx) {
+        component::ListDelegate delegate;
+        delegate.data = self->source;
+        delegate.itemsCount = [](Ctx*, void* data, int section) {
+            return ((component::SearchableVec*)data)->ItemsCount(section);
+        };
+        delegate.renderItem = [](Ctx* cx, void*, int, int, int) {
+            return component::ListItem::New(cx, Div(cx->a)->H(24));
+        };
+        delegate.performSearch = Listen(cx, &Search);
+        return component::List::New(cx, StrL("search-results"), self->list)
+            ->WithDelegate(delegate)
+            ->Searchable(&self->query, {})
+            ->H(300)
+            ->IntoEl();
+    }
+};
+
+// list.rs a_search_selects_the_first_row_of_its_results.
+static void ASearchSelectsTheFirstRowOfItsResults() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ListSearchResultsView>(app);
+    auto* view = entity.Get(app);
+    view->list = EntityNewState<ListState>(app);
+    component::SearchableListItem items[] = {
+        {StrL("Rust"), StrL("Rust")},
+        {StrL("Go"), StrL("Go")},
+        {StrL("Ruby"), StrL("Ruby")},
+    };
+    view->source = component::SearchableVec::New(items, 3);
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    Ctx cx = {app, win, win->frameArena, view->list.id};
+    ListState* list = view->list.Get(app);
+    utassert(ListRowCount(list) == 3);
+    ListSetQuery(list, &cx, StrL("zzz"));
+    utassert(!ListSelectedIndex(list, nullptr));
+    TestDraw(win);
+    utassert(ListRowCount(list) == 0);
+    ListSetQuery(list, &cx, StrL("ru"));
+    IndexPath selected;
+    utassert(ListSelectedIndex(list, &selected) && selected == IndexPathNew(0));
+    utassert(ListRowCount(list) == 2);
+    TestAppFree(app);
+}
+
+// list.rs measures_section_chrome_from_a_section_that_renders.
+static void MeasuresSectionChromeFromASectionThatRenders() {
+    App* app = TestAppNew();
+    Arena* arena = ArenaNew();
+    auto entity = EntityNewState<ListState>(app);
+    Ctx cx = {app, nullptr, arena, {}};
+    MeasureProbe probe;
+    component::ListDelegate delegate;
+    delegate.data = &probe;
+    delegate.sectionsCount = &MeasureSections;
+    delegate.itemsCount = &MeasureItems;
+    delegate.renderItem = &MeasureItem;
+    delegate.renderSectionHeader = [](Ctx* cx, void* data, int section) -> El* {
+        return MeasureItems(cx, data, section) ? Div(cx->a)->H(24) : nullptr;
+    };
+    delegate.renderSectionFooter = [](Ctx* cx, void* data, int section) -> El* {
+        return MeasureItems(cx, data, section) ? Div(cx->a)->H(16) : nullptr;
+    };
+    for (int section = 1; section >= 0; section--) {
+        probe.counts[section] = 2;
+        probe.counts[1 - section] = 0;
+        arena->Reset();
+        component::List::New(&cx, StrL("section-chrome"), entity)
+            ->WithDelegate(delegate)
+            ->ScrollbarVisible(false)
+            ->H(300)
+            ->IntoEl();
+        ListState* list = entity.Get(app);
+        const float* heights = ListRowHeights(list);
+        utassert(ListRowCount(list) == 4);
+        utassert(ListRowAt(list, 0).section == section);
+        utassert(ListRowAt(list, 3).section == section);
+        utassert(heights && TestNear(heights[0], 24));
+        utassert(heights && TestNear(heights[3], 16));
+    }
+    ArenaDelete(arena);
+    TestAppFree(app);
+}
+
 // A List with no height is `size_full()`, as Rust's is: it fills the box it
 // is given, its rows take what the query row leaves, and what it works out
 // before layout (scroll_to_item, load_more) is the viewport it was laid out
@@ -495,6 +604,49 @@ static void ListStateHasListRole() {
     delete win;
     ArenaDelete(arena);
     EntityDropAll(&app);
+}
+
+struct NumberedList {
+    Entity<ListState> state;
+    MeasureProbe counts = {{2, 3}};
+
+    static El* Render(NumberedList* self, Ctx* cx) {
+        component::ListDelegate delegate;
+        delegate.data = &self->counts;
+        delegate.sectionsCount = &MeasureSections;
+        delegate.itemsCount = &MeasureItems;
+        delegate.renderItem = &MeasureItem;
+        delegate.renderSectionHeader = [](Ctx* cx, void*, int) {
+            return Div(cx->a)->H(16);
+        };
+        delegate.itemAccessibilityLabel = [](Ctx* cx, void*, IndexPath path) {
+            return StrDup(cx->a, fmt("%d/%d", path.section, path.row));
+        };
+        return component::List::New(cx, StrL("list"), self->state)
+            ->WithDelegate(delegate)
+            ->H(300)
+            ->IntoEl();
+    }
+};
+
+// list/list.rs: list_rows_are_numbered_across_sections.
+static void ListRowsAreNumberedAcrossSections() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<NumberedList>(app);
+    entity.Get(app)->state = EntityNewState<ListState>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    const Str labels[] = {StrL("0/0"), StrL("0/1"), StrL("1/0"), StrL("1/1"),
+                          StrL("1/2")};
+    int rows = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::ListItem) continue;
+        utassert(rows < dimofi(labels) && StrEq(node.info.label, labels[rows]));
+        utassert(node.info.positionInSet == ++rows);
+        utassert(node.info.sizeOfSet == dimofi(labels));
+    }
+    utassert(rows == dimofi(labels));
+    TestAppFree(app);
 }
 
 static void TheDelegateTableOwnsTheWholeContract() {
@@ -818,6 +970,7 @@ void TestList() {
     TheKeyTable();
     NextAndPrevWrap();
     AnEmptyListHasNowhereToGo();
+    NextFromNothingSkipsEmptyLeadingSections();
     TheFlattenedRowsAreHeaderItemsFooter();
     AnEmptySectionTakesItsHeaderWithIt();
     AListWithNoSectionsIsOneSection();
@@ -827,7 +980,10 @@ void TestList() {
     AListThatHasNotMeasuredHasNoHeights();
     TheDelegateTableOwnsTheWholeContract();
     MeasuresAnExistingRowWhenTheRequestedItemIsAbsent();
+    ASearchSelectsTheFirstRowOfItsResults();
+    MeasuresSectionChromeFromASectionThatRenders();
     ListStateHasListRole();
+    ListRowsAreNumberedAcrossSections();
     AListWithoutAHeightFillsItsBox();
     ListItemReportsDisabledAccessibilityState();
     ListItemAccentSelectionUsesAccentForeground();

@@ -796,10 +796,7 @@ El* Dialog::IntoEl(WinSize size) {
                        ->W(viewW)
                        ->H(viewH);
     if (paintOverlay) {
-        backdrop->Bg(th.tokens.overlay);
-        if (closing) {
-            backdrop->Opacity(delta);
-        }
+        backdrop->Bg(th.tokens.overlay)->Opacity(mounted ? delta : 1.f);
     }
     if (closable) {
         backdrop->PathClick(LayerId(StrL("dialog-backdrop")))
@@ -899,12 +896,9 @@ El* Dialog::IntoEl(WinSize size) {
     // The host shares the visible frame with its fixed backdrop and popup.
     // The area reserved for shadows stays outside the dialog layer.
     host->Top(windowPadding.top)->Left(windowPadding.left)->W(viewW)->H(viewH);
-    // The layer fades with the surface. An entrance that is not animated
-    // leaves the layer opaque.
-    if (mounted) {
-        return host->Opacity(delta);
-    }
-    return animated ? host->Opacity(delta) : host;
+    // The mounted surface and its backdrop already carry the fade. Applying
+    // it at the host too would multiply their opacity during deferred paint.
+    return animated && !mounted ? host->Opacity(delta) : host;
 }
 
 AlertDialog* AlertDialog::New(Ctx* cx) {

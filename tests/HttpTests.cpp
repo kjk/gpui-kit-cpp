@@ -106,8 +106,42 @@ static void HeadersComeFromTheLastAnswer() {
     utassert(len(HttpHeadersFromRaw(StrL(""))) == 0);
 }
 
+// gpui 0.3.0 elements/img.rs caps declared and actual image bytes and keeps
+// only a prefix of a failed response.
+static void ImageResponseLimitsArePerRequest() {
+    HttpReq req;
+    utassert(HttpResponseBodyLimit(req, 200) == 16 * 1024 * 1024);
+    utassert(HttpResponseBodyLimit(req, 409) == 16 * 1024 * 1024);
+    utassert(!HttpDeclaredBodyTooLarge(req, 200, StrL("9999999999")));
+
+    req.maxBodyBytes = 32 * 1024 * 1024;
+    req.errorBodyBytes = 1024;
+    utassert(!HttpDeclaredBodyTooLarge(req, 200, StrL("33554432")));
+    utassert(HttpDeclaredBodyTooLarge(req, 200, StrL(" 33554433\r\n")));
+    utassert(HttpDeclaredBodyTooLarge(req, 200, StrL("99999999999999999999")));
+    utassert(!HttpDeclaredBodyTooLarge(req, 200, StrL("33554433oops")));
+    utassert(!HttpDeclaredBodyTooLarge(req, 409, StrL("33554433")));
+
+    // Use a small limit to exercise both sides without a large allocation.
+    req.maxBodyBytes = 5;
+    Vec<uint8_t> body;
+    utassert(HttpAppendBufferedBody(req, 200, &body, "hello", 5) ==
+             HttpBodyProgress::More);
+    utassert(HttpAppendBufferedBody(req, 200, &body, "!", 1) ==
+             HttpBodyProgress::Refused);
+    utassert(len(body) == 5);
+    VecClear(body);
+    req.errorBodyBytes = 5;
+    utassert(HttpAppendBufferedBody(req, 409, &body, "he", 2) ==
+             HttpBodyProgress::More);
+    utassert(HttpAppendBufferedBody(req, 409, &body, "llo!", 4) ==
+             HttpBodyProgress::Complete);
+    utassert(StrEq(Str((const char*)body.els, len(body)), StrL("hello")));
+}
+
 void TestHttp() {
     TestSuite("http");
+    ImageResponseLimitsArePerRequest();
     HeadersComeFromTheLastAnswer();
     AStreamedRequestIsNotSentAsync();
     HttpOnlyKnowsTwoSchemes();

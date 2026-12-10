@@ -1,6 +1,9 @@
 #include "ui/highlighter.h"
 #include "base/input.h"
 #include "base/json.h"
+#include "base/list.h"
+#include "gpui/paint.h"
+#include "gpui/platform.h"
 #include "ui/input.h"
 #include "ui/theme.h"
 #include "ui/popover.h"
@@ -101,8 +104,16 @@ struct InputMenuViewState {
     }
 
     static void PopoverOutside(InputMenuViewState* self, Ctx* cx,
-                               const MouseDownEvent*) {
+                               const MouseDownEvent* event) {
         if (!self || !self->input) return;
+        // The overlay sees the press before the editor. Keep the armed
+        // definition available for the same secondary click.
+        Modifiers modifiers =
+            event ? WindowPointerModifiers(cx->win, event->modifiers)
+                  : Modifiers{};
+        if (!modifiers.Secondary() || modifiers.alt) {
+            InputClearHoverDefinition(self->input);
+        }
         InputDismissHover(self->input);
         self->input->hoverDiagnostic = -1;
         self->input->popoverBounds = {};
@@ -171,7 +182,9 @@ CompletionMenu* CompletionMenu::New(Ctx* cx, InputState* editor) {
 
 CompletionMenu* CompletionMenu::UpdateQuery(int startOffset, Str value) {
     query = value;
-    if (editor && editor->completion.triggerStart < 0) {
+    // A provider can replace the menu without an intervening closed frame.
+    // The new query supplies its own replacement range.
+    if (editor) {
         editor->completion.triggerStart = startOffset;
     }
     return this;
@@ -1464,6 +1477,17 @@ static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
     int at = 0;
     bool sql = StrEq(SyntaxLangName(lang), StrL("sql"));
     bool python = StrEq(SyntaxLangName(lang), StrL("python"));
+    bool markdown = StrEq(SyntaxLangName(lang), StrL("markdown"));
+    int headingStarts[6] = {-1, -1, -1, -1, -1, -1};
+    auto closeHeadings = [&](int depth, int end) {
+        for (int i = depth; i < dimofi(headingStarts); i++) {
+            int start = headingStarts[i];
+            if (start >= 0 && end - start >= 2) {
+                VecAppend(*folds, FoldRange{start, end});
+            }
+            headingStarts[i] = -1;
+        }
+    };
     PythonFoldScanner pythonScanner;
     pythonScanner.text = text;
     pythonScanner.folds = folds;
@@ -1487,6 +1511,15 @@ static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
                 lineStart = at + 1;
             }
         }
+        if (markdown && lx.tok == SyntaxTok::Title) {
+            int heading = SyntaxMarkdownHeadingLevel(lx.text) - 1;
+            if (heading >= 0) {
+                // This heading begins at the exclusive end of any section
+                // at its level or deeper, so folding leaves it visible.
+                closeHeadings(heading, line);
+                headingStarts[heading] = line;
+            }
+        }
         bool literal =
             lx.tok == SyntaxTok::String || lx.tok == SyntaxTok::Comment;
         if (sql && nOpen == 0 && lx.tok == SyntaxTok::Keyword) {
@@ -1497,7 +1530,14 @@ static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
                 sqlFrom = line;
             }
         }
+        // A multiline string or comment can keep folding in one token long
+        // after the token-boundary check. Count that work against the budget.
+        int nextByteCheck = deadline ? 4096 : INT_MAX;
         for (int i = 0; i < len(lx.text); i++) {
+            if (i == nextByteCheck) {
+                if (ClockMonotonicSecondsSinceStart() >= deadline) return false;
+                nextByteCheck += 4096;
+            }
             char c = lx.text.s[i];
             int offset = tokStart + i;
             if (sqlStart >= 0 && lx.tok != SyntaxTok::Comment &&
@@ -1574,24 +1614,28 @@ static bool SynHlLexInto(SyntaxLang lang, Str text, Vec<HlRun>* runs,
         run.tok = lx.tok;
         VecAppend(*runs, run);
     }
+    if (deadline && ClockMonotonicSecondsSinceStart() >= deadline) return false;
     AppendSqlSelectFolds(folds, sqlStart, sqlFrom, lastSqlLine, false);
     if (python) {
         pythonScanner.FinishLine();
         while (len(pythonScanner.stack)) pythonScanner.PopSuite();
-        // Rust traverses parents first. A suite with the same start row as
-        // a bracket or nested statement takes precedence.
-        if (len(*folds) > 1) {
-            qsort(folds->els, (size_t)len(*folds), sizeof(FoldRange),
-                  [](const void* a, const void* b) {
-                      auto& x = *static_cast<const FoldRange*>(a);
-                      auto& y = *static_cast<const FoldRange*>(b);
-                      if (x.startLine != y.startLine)
-                          return x.startLine < y.startLine ? -1 : 1;
-                      return x.endLine == y.endLine  ? 0
-                             : x.endLine > y.endLine ? -1
-                                                     : 1;
-                  });
-        }
+    }
+    if (markdown) {
+        closeHeadings(0, line + (text.s[len(text) - 1] != '\n'));
+    }
+    // Rust traverses parents first, so an enclosing section or suite
+    // precedes a bracket or statement starting on the same row.
+    if ((python || markdown) && len(*folds) > 1) {
+        qsort(folds->els, (size_t)len(*folds), sizeof(FoldRange),
+              [](const void* a, const void* b) {
+                  auto& x = *static_cast<const FoldRange*>(a);
+                  auto& y = *static_cast<const FoldRange*>(b);
+                  if (x.startLine != y.startLine)
+                      return x.startLine < y.startLine ? -1 : 1;
+                  return x.endLine == y.endLine  ? 0
+                         : x.endLine > y.endLine ? -1
+                                                 : 1;
+              });
     }
     return !deadline || ClockMonotonicSecondsSinceStart() < deadline;
 }
@@ -2095,7 +2139,9 @@ El* Highlighter::IntoEl() {
         style.activeLine = RgbaOpacity(th.accent, 0.4f);
     }
     if (indentGuides) {
-        style.indentGuide = RgbaOpacity(th.border, 0.8f);
+        style.indentGuide = RgbaOpacity(th.border, 0.85f);
+        style.activeIndentGuide = RgbaOpacity(th.mutedFg, 0.6f);
+        if (state) style.indentWidth = InputIndentTabSize(state).tabSize;
     }
     // EditorStyle::diagnostics — theme.danger, warning, info and the muted
     // foreground a hint is drawn in.
@@ -2124,7 +2170,7 @@ El* Highlighter::IntoEl() {
         // an EditorState, whose LayoutMode is CodeEditor — so it is what
         // says so, rather than every caller having to.
         state->mode.kind = LayoutModeKind::CodeEditor;
-        state->mode.folding = folding;
+        InputSetFolding(state, nullptr, nullptr, folding);
     }
     Str text = state ? InputValue(state) : Str{};
     if (state) {

@@ -289,6 +289,56 @@ static void TheSourceDelegateDrivesTheTable() {
     EntityDropAll(&app);
 }
 
+// table/state.rs moving_a_column_rebuilds_the_group_header_layout.
+static void MovingAColumnRebuildsTheGroupHeaderWidths() {
+    App* app = TestAppNew();
+    Arena* arena = ArenaNew();
+    auto entity = EntityNewState<TableState>(app);
+    Ctx cx = {app, nullptr, arena, entity.id};
+    float widths[2] = {};
+    component::TableDelegate delegate;
+    delegate.data = widths;
+    delegate.columnsCount = [](Ctx*, void*) { return 4; };
+    delegate.rowsCount = [](Ctx*, void*) { return 1; };
+    delegate.column = [](Ctx* cx, void*, int col) {
+        Str name = StrDup(cx->a, fmt("Col %d", col));
+        return component::Column::New(name, name).Width((float)(col + 1) * 100);
+    };
+    delegate.groupHeaders = [](Ctx*, void*, component::DataTable* table) {
+        component::ColumnGroup groups[] = {
+            component::ColumnGroup::New(StrL("First"), 2),
+            component::ColumnGroup::New(StrL("Second"), 2),
+        };
+        table->GroupHeader(groups, 2);
+    };
+    delegate
+        .renderGroupTh = [](Ctx* cx, void* data, Str label, int, float width) {
+        ((float*)data)[StrEq(label, StrL("First")) ? 0 : 1] = width;
+        return Div(cx->a);
+    };
+    auto build = [&]() {
+        arena->Reset();
+        component::DataTable::New(&cx, StrL("grouped-widths"), entity)
+            ->Delegate(delegate)
+            ->BuildEl();
+    };
+    build();
+    utassertnear(widths[0], 300);
+    utassertnear(widths[1], 700);
+    TableState* table = entity.Get(app);
+    // Rust moves to a destination index. This helper takes the insertion gap.
+    utassert(TableMoveColumn(table, 0, 3));
+    const float origins[] = {0, 200, 500, 600, 1000};
+    for (int i = 0; i < dimofi(origins); i++) {
+        utassertnear(TableColOrigin(table, i), origins[i]);
+    }
+    build();
+    utassertnear(widths[0], 500);
+    utassertnear(widths[1], 500);
+    ArenaDelete(arena);
+    TestAppFree(app);
+}
+
 // Four columns of a hundred, side by side.
 static void SeedCols(TableState* s, Bounds* b, int n) {
     s->colCount = n;
@@ -624,8 +674,8 @@ static void VisibleScrollableColumnRangeEdges() {
 }
 
 // scroll_to_col, which is what set_selected_col and set_selected_cell go
-// through. The offset is over the columns that move, so a pinned one asks
-// for the start of them and nothing else.
+// through. The offset is over the columns that move, so a pinned one leaves
+// it alone.
 static void ScrollingToAColumnBringsItIn() {
     TableState s;
     s.colCount = 6;
@@ -647,12 +697,11 @@ static void ScrollingToAColumnBringsItIn() {
     TableScrollToCol(&s, 0, ScrollStrategy::Top);
     utassert(s.scrollX == 0);
 
-    // Pinned columns are not in the window at all: asking for one asks for
-    // the first that moves, which is Rust's saturating_sub.
+    // Left-fixed columns stay visible at every offset.
     s.fixedCols = 2;
     s.scrollX = 200;
     TableScrollToCol(&s, 0, ScrollStrategy::Top);
-    utassert(s.scrollX == 0);
+    utassert(s.scrollX == 200);
     // The last column, with two pinned: four move, so the content is 400
     // wide and the offset can reach 150.
     TableScrollToCol(&s, 5, ScrollStrategy::Top);
@@ -683,10 +732,10 @@ static void ScrollingToAColumnBringsItIn() {
     utassert(s.scrollX == 0);
     TableScrollToCol(&s, 6, ScrollStrategy::Top);
     utassert(s.scrollX == 350);
-    // A left-fixed column still asks for the start of what moves.
+    // The left-fixed column is just as visible as the right-fixed one.
     s.scrollX = 80;
     TableScrollToCol(&s, 0, ScrollStrategy::Top);
-    utassert(s.scrollX == 0);
+    utassert(s.scrollX == 80);
 }
 
 // refresh / prepare_col_groups: the table drops what it worked out for
@@ -818,6 +867,74 @@ static void TableSelectionGettersFollowTheActiveMode() {
 }
 
 // table_retains_navigation_positions_when_selection_mode_changes
+// table/state.rs:
+// clicking_a_cell_in_a_non_selectable_column_keeps_the_selection.
+static void ClickingACellInANonSelectableColumnKeepsTheSelection() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    auto entity = EntityNewState<TableState>(&app);
+    Ctx cx = {&app, win, arena, entity.id};
+    TableState* state = entity.Get(&app);
+    state->cellSelectable = true;
+    const component::TableColumn columns[] = {
+        component::TableColumn::New(StrL("col-0"), StrL("Col 0")).Width(120),
+        component::TableColumn::New(StrL("col-1"), StrL("Col 1"))
+            .Width(120)
+            .Selectable(false),
+    };
+    component::DataTable::New(&cx, StrL("table"), entity)
+        ->Columns(columns, dimofi(columns))
+        ->Rows(3, nullptr, [](Ctx* cx, void*, int, int) { return Div(cx->a); })
+        ->IntoEl();
+    ClickEvent click = {};
+    click.clickCount = 1;
+    TableState::OnCellClick(state, &cx, &click, TableCellPack(0, 1));
+    utassert(TableSelectionOf(state).kind == TableSelectionKind::None);
+    TableState::OnCellClick(state, &cx, &click, TableCellPack(0, 0));
+    const TableSelection selected = {TableSelectionKind::Cell, 0, 0};
+    utassert(TableSelectionOf(state) == selected);
+
+    WindowKeyedFree(win);
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+    ArenaDelete(arena);
+    delete win;
+}
+
+// table/state.rs: keyboard_navigation_skips_non_selectable_columns.
+static void KeyboardNavigationSkipsNonSelectableColumns() {
+    TableState table;
+    table.cellSelectable = true;
+    table.loopSelection = true;
+    table.rowCount = 2;
+    table.colCount = 3;
+    TableEnsureCols(&table, table.colCount);
+    table.colFit[1].selectable = false;
+    Ctx cx = {};
+    TableSetSelectedCell(&table, &cx, 0, 0);
+    struct Move {
+        TableAction action;
+        int col;
+    };
+    const Move moves[] = {
+        {TableAction::SelectNextColumn, 2}, {TableAction::SelectNextColumn, 0},
+        {TableAction::SelectPrevColumn, 2}, {TableAction::SelectPrevColumn, 0},
+        {TableAction::SelectLast, 2},       {TableAction::SelectFirst, 0},
+    };
+    for (const Move& move : moves) {
+        TablePerform(&table, &cx, move.action);
+        const TableSelection expected = {TableSelectionKind::Cell, 0, move.col};
+        utassert(TableSelectionOf(&table) == expected);
+    }
+
+    TableSetSelectedCol(&table, &cx, 0);
+    TablePerform(&table, &cx, TableAction::SelectNextColumn);
+    const TableSelection column = {TableSelectionKind::Column, -1, 2};
+    utassert(TableSelectionOf(&table) == column);
+}
+
 static void TableRetainsNavigationPositionsWhenSelectionModeChanges() {
     TableState s;
     s.rowCount = 20;
@@ -1610,6 +1727,28 @@ struct PressRecords {
             ->IntoEl();
     }
 };
+
+// table/state.rs: page_navigation_keeps_an_empty_table_unselected.
+static void PageNavigationKeepsAnEmptyTableUnselected() {
+    App app;
+    auto entity = EntityNewState<TableState>(&app);
+    auto records = EntityNewState<PressRecords>(&app);
+    SubscribeTo(&app, entity, records, &PressRecords::OnTable);
+    Ctx cx = {&app, nullptr, nullptr, entity.id};
+    TableState* table = entity.Get(&app);
+    table->colCount = 1;
+    const TableSelectionMode modes[] = {TableSelectionMode::Row,
+                                        TableSelectionMode::Cell};
+    for (TableSelectionMode mode : modes) {
+        table->mode = mode;
+        TablePerform(table, &cx, TableAction::SelectPageUp);
+        utassert(TableSelectionOf(table).kind == TableSelectionKind::None);
+        TablePerform(table, &cx, TableAction::SelectPageDown);
+        utassert(TableSelectionOf(table).kind == TableSelectionKind::None);
+    }
+    utassert(records.Get(&app)->nselected == 0);
+    EntityDropAll(&app);
+}
 
 struct TableBetweenButtons {
     Entity<TableState> table;
@@ -2597,6 +2736,8 @@ struct RightPinView {
     int columns = 8;
     float colWidth = 180;
     bool pins = true;
+    int leftPins = 1;
+    bool rightPin = true;
     int ends[8] = {};
     int nends = 0;
 
@@ -2615,9 +2756,13 @@ struct RightPinView {
                           .Width(self->colWidth);
         }
         if (self->pins) {
-            cols[0] = cols[0].FixedLeft();
-            int last = self->columns - 1;
-            cols[last] = cols[last].FixedRight();
+            for (int i = 0; i < self->leftPins; i++) {
+                cols[i] = cols[i].FixedLeft();
+            }
+            if (self->rightPin) {
+                int last = self->columns - 1;
+                cols[last] = cols[last].FixedRight();
+            }
         }
         return component::DataTable::New(cx, StrL("t"), self->table)
             ->Columns(cols, self->columns)
@@ -2643,6 +2788,30 @@ static bool FindCol(const Window* win, AccessibilityRole role, int col,
 
 static bool SameBounds(Bounds a, Bounds b) {
     return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+}
+
+// table/state.rs scroll_to_a_left_fixed_column_keeps_the_horizontal_offset.
+static void ScrollingToALeftFixedColumnKeepsTheHorizontalOffset() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<RightPinView>(app);
+    auto* view = entity.Get(app);
+    view->table = EntityNewState<TableState>(app);
+    view->columns = 10;
+    view->colWidth = 100;
+    view->leftPins = 2;
+    view->rightPin = false;
+    Window* win = TestWindowOpen(app, entity, 320, 200);
+    TestDraw(win);
+    TableState* table = view->table.Get(app);
+    TableScrollToCol(table, 8, ScrollStrategy::Top);
+    TestDraw(win);
+    float offset = table->scrollX;
+    utassert(offset > 0);
+    TableScrollToCol(table, 0, ScrollStrategy::Top);
+    TestDraw(win);
+    utassertnear(table->scrollX, offset);
+    TestAppFree(app);
 }
 
 static void RightFixedColumnsStayPutWhileScrolling() {
@@ -3143,6 +3312,9 @@ static void TableContextMenuLetsTheEnclosingMenuHandleEmptySpace() {
 }
 
 void TestDataTable() {
+    PageNavigationKeepsAnEmptyTableUnselected();
+    ClickingACellInANonSelectableColumnKeepsTheSelection();
+    KeyboardNavigationSkipsNonSelectableColumns();
     TableContextMenuLetsTheEnclosingMenuHandleEmptySpace();
     ProgrammaticSelectionKeepsTheViewportButKeyboardReveals();
     AThemedTableRowKeepsItsOptionalHoverStyle();
@@ -3196,7 +3368,9 @@ void TestDataTable() {
     AHeadDragNeverCrossesTheRightFixedBoundary();
     TheFirstRightFixedColumnHasNoLeadingHandle();
     RightFixedColumnsStayPutWhileScrolling();
+    ScrollingToALeftFixedColumnKeepsTheHorizontalOffset();
     AMovedColumnLandsInTheGap();
+    MovingAColumnRebuildsTheGroupHeaderWidths();
     LoadMoreAsksNearTheEnd();
     TheKeyTable();
     TableKeepsFocusWhenACellSelectsItsRowOnMouseDown();

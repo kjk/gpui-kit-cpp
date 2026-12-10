@@ -175,6 +175,26 @@ static void SourceRopeFacadesIterateAndDescribeEdits() {
     utassert(edit.newEndPosition.row == 2 && edit.newEndPosition.column == 4);
 }
 
+// rope_ext.rs word_range includes nonspacing marks even before a delimiter.
+static void WordsKeepCombiningMarks() {
+    RopeExt rope = RopeExt::Of(StrL("cafe\u0301 time"));
+    Selection range{};
+    utassert(rope.WordRange(4, &range));
+    utassert(range.start == 0 && range.end == 6);
+    utassert(StrEq(rope.WordAt(4), StrL("cafe\u0301")));
+    utassert(StrEq(rope.WordAt(0), StrL("cafe\u0301")));
+    utassert(rope.WordRange(6, &range));
+    utassert(range.start == 0 && range.end == 6);
+    utassert(!RopeExt::Of(StrL(" a")).WordRange(0, &range));
+
+    rope = RopeExt::Of(StrL("שָׁלוֹם world"));
+    utassert(StrEq(rope.WordAt(2), StrL("שָׁלוֹם")));
+    rope = RopeExt::Of(StrL("مَرْحَبًا!"));
+    utassert(StrEq(rope.WordAt(1), StrL("مَرْحَبًا")));
+    rope = RopeExt::Of(StrL("日本語\u1ab0!"));
+    utassert(StrEq(rope.WordAt(9), StrL("日本語\u1ab0")));
+}
+
 static void TabSizeCountsAndBuildsIndent() {
     Arena* arena = ArenaNew();
     TabSize soft;
@@ -254,5 +274,6 @@ void TestRope() {
     GraphemeBoundariesAcrossLongText();
     CharIndexToOffset();
     SourceRopeFacadesIterateAndDescribeEdits();
+    WordsKeepCombiningMarks();
     TabSizeCountsAndBuildsIndent();
 }

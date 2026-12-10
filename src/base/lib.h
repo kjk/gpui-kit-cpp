@@ -9,6 +9,7 @@
 #include "base/animation.h"
 #include "base/auto_scroll.h"
 #include "base/avatar.h"
+#include "base/beyond_window.h"
 #include "base/button.h"
 #include "base/calendar.h"
 #include "base/checkbox.h"

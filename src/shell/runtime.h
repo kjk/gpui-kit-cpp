@@ -123,6 +123,7 @@ class ShellRuntime {
     void RecordMaterialize(uint64_t nanos);
     void RecordStructure(bool repeated);
     int LiveCallbacks() const;
+    int LiveCallbackGenerations() const;
     // QuickJS `malloc_limit`. Zero or negative means the host set no ceiling.
     int64_t MallocLimit() const;
     int LiveEntities() const;
@@ -157,6 +158,11 @@ class ShellRuntime {
 
     void DispatchClick(shell::CallbackId callback, const ClickEvent& event,
                        Window* window, App* app);
+    uint32_t CallbackApplicationGeneration(shell::CallbackId callback) const;
+    void DispatchSizeChange(shell::CallbackId callback, Size size,
+                            Window* window, App* app);
+    void DispatchPathDrop(shell::CallbackId callback, const DropEvent& event,
+                          Window* window, App* app);
     void DispatchMouseMove(shell::CallbackId callback,
                            const MouseMoveEvent& event, Window* window,
                            App* app);

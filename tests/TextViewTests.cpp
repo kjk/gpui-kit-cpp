@@ -4,6 +4,9 @@
 
 #include "Test.h"
 
+// state.rs MAX_SYNC_FULL_REPLACE_BYTES.
+static const int kMaxSyncFullReplaceBytes = 4 * 1024;
+
 // run_until_parked for a fixture with no test platform: every parse in
 // flight lands, and whatever it posted back runs.
 static void RhPark() {
@@ -872,6 +875,45 @@ static void TestScriptLayoutAndSelection() {
     TestAppFree(app);
 }
 
+// A styled paragraph is laid out word by word; a word's trailing space hangs
+// past the line end as in a browser, so a word that fits without its space
+// stays on the line (and adding a space after the last word doesn't rewrap the
+// words before it).
+static void TestInlineTrailingSpaceHangs() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ScriptTextView>(app);
+    ScriptTextView* view = entity.Get(app);
+    view->source = StrL("<p>aaaa <b>bbbb</b> cccc dd</p>");
+    view->width = 400;
+    Window* win = TestWindowOpen(app, entity, 500, 250);
+    TestDraw(win);
+    const TextHit* first = ScriptTestHit(win, StrL("aaaa"));
+    const TextHit* word = ScriptTestHit(win, StrL("cccc"));
+    float advance = 0;
+    utassert(first && word &&
+             TextMeasureAdvance(&win->paint, StrL("cccc"), 16,
+                                kFontWeightNormal, &advance));
+    if (first && word) {
+        float y = first->bounds.y;
+        float right = word->bounds.x - view->bounds.x + advance;
+        utassertnear(word->bounds.y, y);
+        view->width = ceilf(right) + 0.5f;
+        TestDraw(win);
+        word = ScriptTestHit(win, StrL("cccc"));
+        const TextHit* last = ScriptTestHit(win, StrL("dd"));
+        utassert(word && last);
+        if (word && last) {
+            utassertnear(word->bounds.y, y);
+            utassert(last->bounds.y > y);
+        }
+        view->width = floorf(right) - 1;
+        TestDraw(win);
+        word = ScriptTestHit(win, StrL("cccc"));
+        utassert(word && word->bounds.y > y);
+    }
+    TestAppFree(app);
+}
+
 // text_view.rs superscript_digit_paints_smaller_and_higher_than_its_body.
 static void TestMarkdownSuperscriptPaint() {
     App* app = TestAppNew();
@@ -1152,11 +1194,57 @@ static void TestMarkdownSoftBreak(Arena* a) {
                              "this sentence\rcontinues as a soft wrap"};
     for (const char* source : sources) {
         MdNode* doc = MdParse(a, Str(source));
+        MdNode* paragraph = Child(doc, 0);
         utassert(
-            TextIs(a, Child(doc, 0), "this sentence continues as a soft wrap"));
+            TextIs(a, paragraph, "this sentence continues as a soft wrap"));
+        int count = 0;
+        const Span* ranges = paragraph && paragraph->runFirst
+                                 ? paragraph->runFirst->SoftBreakRanges(&count)
+                                 : nullptr;
+        utassert(count == 1 && ranges[0].start == 13 && ranges[0].end == 14);
     }
     MdNode* doc = MdParse(a, StrL("a\nb  \nc"));
-    utassert(TextIs(a, Child(doc, 0), "a b\nc"));
+    MdNode* paragraph = Child(doc, 0);
+    utassert(TextIs(a, paragraph, "a b\nc"));
+    if (paragraph && paragraph->runFirst && paragraph->runFirst->next) {
+        int count = 0;
+        const Span* ranges = paragraph->runFirst->SoftBreakRanges(&count);
+        utassert(count == 1 && ranges[0].start == 1 && ranges[0].end == 2);
+        paragraph->runFirst->next->SoftBreakRanges(&count);
+        utassert(count == 0);
+    }
+}
+
+// markdown.rs editor_host_can_distinguish_soft_breaks_from_typed_spaces.
+static void EditorHostCanDistinguishSoftBreaksFromTypedSpaces(Arena* a) {
+    MdNode* paragraph =
+        Child(MdParse(a, StrL("# T\n\nLine four.\nLine five.\n")), 1);
+    utassert(TextIs(a, paragraph, "Line four. Line five."));
+    int count = 0;
+    const Span* ranges = paragraph && paragraph->runFirst
+                             ? paragraph->runFirst->SoftBreakRanges(&count)
+                             : nullptr;
+    utassert(count == 1 && ranges[0].start == 10 && ranges[0].end == 11);
+}
+
+// markdown.rs soft_break_ranges_follow_marked_runs_and_cjk_joins.
+static void SoftBreakRangesFollowMarkedRunsAndCjkJoins(Arena* a) {
+    MdNode* paragraph =
+        Child(MdParse(a, StrL("**甲*乙丙\n丁戊* tail\nend**")), 0);
+    utassert(TextIs(a, paragraph, "甲乙丙丁戊 tail end"));
+    if (!paragraph) return;
+    Vec<Span> ranges;
+    int offset = 0;
+    for (const MdRun* run = paragraph->runFirst; run; run = run->next) {
+        int count = 0;
+        const Span* local = run->SoftBreakRanges(&count);
+        for (int i = 0; i < count; ++i)
+            VecAppend(ranges,
+                      Span{local[i].start + offset, local[i].end + offset});
+        offset += len(run->text);
+    }
+    utassert(len(ranges) == 2 && ranges[0].start == 9 && ranges[0].end == 9 &&
+             ranges[1].start == 20 && ranges[1].end == 21);
 }
 
 // markdown.rs soft_break_between_cjk_characters_joins_without_a_space.
@@ -2079,11 +2167,45 @@ static void TestHtmlMinifier(Arena* a) {
     Str minified =
         minifier.Minify(a, StrL("<!doctype html><p> a   b </p><!-- gone -->"
                                 "<pre> x   y </pre>"));
-    utassert(base::StrEq(minified, StrL("<p> a b </p><pre> x   y </pre>")));
+    utassert(base::StrEq(minified, StrL("<p> a b <pre> x   y </pre>")));
     minifier = {};
     minifier.PreserveComments();
     utassert(base::StrEq(minifier.Minify(a, StrL("<p>x</p><!-- keep -->")),
                          StrL("<p>x</p><!-- keep -->")));
+}
+
+// html5minify/mod.rs test_minify: content after a paragraph stays outside it.
+static void HtmlMinifierKeepsParagraphEndsBeforeContent(Arena* a) {
+    struct Case {
+        Str input;
+        Str expected;
+        bool preserveComments = false;
+    };
+    const Case cases[] = {
+        {StrL("<p>A</p>B"), StrL("<p>A</p>B")},
+        {StrL("<p>A</p>B<div>C</div>"), StrL("<p>A</p>B<div>C</div>")},
+        {StrL("<p>A</p> <div>C</div>"), StrL("<p>A<div>C</div>")},
+        {StrL("<p>A</p><!--x--><div>C</div>"),
+         StrL("<p>A</p><!--x--><div>C</div>"), true},
+        {StrL("<p>A</p><!--x--><div>C</div>"), StrL("<p>A<div>C</div>")},
+        {StrL("<p>A</p><!--x--> <div>C</div>"), StrL("<p>A<div>C</div>")},
+        {StrL("<p>A</p>"), StrL("<p>A")},
+    };
+    for (const Case& test : cases) {
+        Minifier minifier;
+        minifier.OmitDoctype().PreserveComments(test.preserveComments);
+        utassert(StrEq(minifier.Minify(a, test.input), test.expected));
+    }
+}
+
+// html5minify/mod.rs test_unquoted_attribute_values_escape_markup.
+static void HtmlMinifierEscapesMarkupInUnquotedAttributes(Arena* a) {
+    Minifier minifier;
+    minifier.OmitDoctype();
+    utassert(StrEq(minifier.Minify(a, StrL("<a href=\"x&amp;amp;y\">x</a>")),
+                   StrL("<a href=x&#38;amp;y>x</a>")));
+    utassert(StrEq(minifier.Minify(a, StrL("<a title=\"a&lt;b&gt;c\">x</a>")),
+                   StrL("<a title=a&lt;b&gt;c>x</a>")));
 }
 
 static int gParseTimePluginCalls = 0;
@@ -4592,22 +4714,28 @@ static void AFadeRepaintsOnATimerUntilNothingFades() {
 }
 
 // stream_fade.rs: stagger_holds_while_the_update_lights_up_within_one_fade
-// and an_update_too_large_to_light_up_in_one_fade_fades_as_one_chunk.
+// and stagger_compresses_so_the_last_word_starts_within_one_fade.
 static void TestStreamFadeStaggerStep() {
     TextViewMotion motion =
         TextViewMotion{}.WithStreamFade(600.f).WithStreamFadeStagger(100.f);
+    utassert(motion.StaggerStepMs(0) == 0.f);
     utassert(motion.StaggerStepMs(1) == 0.f);
     utassert(motion.StaggerStepMs(3) == 100.f);
     // The 7th word starts at 600 ms, exactly one fade in -- still the
     // stagger as asked.
     utassert(motion.StaggerStepMs(7) == 100.f);
-    // An 8th word would start past the fade: that is a sweep, not typing.
-    utassert(motion.StaggerStepMs(8) == 0.f);
-    utassert(motion.StaggerStepMs(200) == 0.f);
+    utassertnear((float)motion.StaggerStepMs(8), 600.f / 7);
+    utassertnear((float)(motion.StaggerStepMs(8) * 7), 600.f);
+    utassert(motion.StaggerStepMs(31) == 20.f);
+    utassert(motion.StaggerStepMs(201) == 3.f);
+    TextViewMotion wide = motion.WithStreamFade(500.f)
+                              .WithStreamFadeStagger(600.f);
+    utassert(wide.StaggerStepMs(2) == 500.f);
     // Without a stagger nothing changes -- every update was already one
     // chunk.
     TextViewMotion plain = TextViewMotion{}.WithStreamFade(600.f);
     utassert(plain.StaggerStepMs(200) == 0.f);
+    utassert(motion.WithStreamFade(0.f).StaggerStepMs(10) == 0.f);
 }
 
 // ─── selected_source_range
@@ -5221,6 +5349,46 @@ static Str BlockTreeText(Arena* a, const MdNode* node) {
     return text.TakeStr();
 }
 
+// markdown.rs q_is_drawn_in_quotation_marks.
+static void HtmlQuotesRenderAtTheirNestingDepth(Arena* a) {
+    const Str html =
+        StrL("<p>A <q>quotation</q> and <q>a <q>nested</q> one</q>.</p>");
+    const Str htmlExpected = StrL("A “quotation” and “a ‘nested’ one”.");
+    utassert(StrEq(BlockTreeText(a, HtmlParse(a, html)), htmlExpected));
+
+    Str source =
+        fmt("A <q>quotation</q> in a line, and one "
+            "<q>with a <q>quotation</q> in it</q>, "
+            "<strong><q>bold</q></strong>.\n\n%s\n",
+            html);
+    const auto* doc = MdParse(a, source);
+    if (!TestMarkdownIsFull()) {
+        utassert(StrContains(BlockTreeText(a, doc), StrL("<q>quotation</q>")));
+        return;
+    }
+    utassert(doc && doc->first && doc->first != doc->last);
+    if (!doc || !doc->first || doc->first == doc->last) return;
+    utassert(StrEq(BlockTreeText(a, doc->first),
+                   StrL("A “quotation” in a line, and one “with a ‘quotation’ "
+                        "in it”, “bold”.")));
+    utassert(StrEq(BlockTreeText(a, doc->last), htmlExpected));
+    const MdRun* opening = nullptr;
+    int bold = 0;
+    for (const MdRun* run = doc->first->runFirst; run; run = run->next) {
+        if (!opening && StrEq(run->text, StrL("“"))) opening = run;
+        if (run->marks & MdBold) bold += len(run->text);
+    }
+    utassert(bold == len(StrL("“bold”")));
+    utassert(opening && opening->segmentCount == 1);
+    if (opening && opening->segmentCount == 1) {
+        const auto& segment = opening->segments[0];
+        utassert(segment.renderedStart == 0 &&
+                 segment.renderedEnd == len(StrL("“")));
+        utassert(segment.sourceStart == 2 && segment.sourceEnd == 5 &&
+                 !segment.linear);
+    }
+}
+
 static int CheckFootnoteLinks(const MdNode* paragraph, const Str* labels,
                               const Str* hrefs, int count) {
     int linked = 0;
@@ -5610,6 +5778,48 @@ static El* FindNthImageEl(El* e, int n) {
     };
     if (e) walk(walk, e->first);
     return found;
+}
+
+// kit/tests/rendering.rs a_lone_image_takes_its_height.
+static void LoneImageUsesItsDeclaredHeight() {
+    if (!TestMarkdownIsFull()) return;
+    const Str red = StrL(
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJ"
+        "AAAAb0lEQVR4nO3PAQkAAAyEwO9feoshgnABdLep8QUNyPEFDcjxBQ3I8QUNyPEFD"
+        "cjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFD"
+        "cjxBQ3I8QUNyPEFDcjxBQ3IPanc8OLDQitxAAAAAElFTkSuQmCC");
+    struct LoneImageView {
+        Entity<TextViewState> state;
+        El* image = nullptr;
+        static El* Render(LoneImageView* self, Ctx* cx) {
+            El* view = TextView::New(cx, self->state)->IntoEl();
+            self->image = FindImageEl(view);
+            return Div(cx->a)->SizeFull()->Pad(8)->Child(view);
+        }
+    };
+    App* app = TestAppNew();
+    auto entity = EntityNew<LoneImageView>(app);
+    auto* root = entity.Get(app);
+    root->state = TextViewState::Markdown(
+        app, fmt("<img src=\"%s\" height=\"40\">\n\n"
+                 "The paragraph above has only a picture in it.\n\n"
+                 "<q>quotation</q>\n",
+                 red));
+    Window* win = TestWindowOpen(app, entity, 320, 200, 1);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    const El* image = root->image;
+    utassert(image != nullptr);
+    if (image) {
+        // Node and the headless mobile adapter have no native PNG decoder.
+#if !GPUI_OS_WASM && !GPUI_OS_ANDROID && !GPUI_OS_IOS
+        utassert(image->imageLoadState == ImageLoadState::Ready &&
+                 !image->imageReplacement);
+#endif
+        utassert(fabsf(image->Bounds().h - 40.f) <= 1.f);
+        utassert(fabsf(image->Bounds().w - 40.f) <= 1.f);
+    }
+    TestAppFree(app);
 }
 
 // inline_flow.rs
@@ -7306,9 +7516,6 @@ static bool TswNothingFades(const TswView& v, double at = -1) {
     return count == 0;
 }
 
-// state.rs MAX_SYNC_FULL_REPLACE_BYTES.
-static const int kMaxSyncFullReplaceBytes = 4 * 1024;
-
 // state.rs stream_commits_a_parse_that_a_newer_chunk_overtook
 static void StreamCommitsAParseThatANewerChunkOvertook() {
     App* app = TestAppNew();
@@ -7509,6 +7716,37 @@ static void WordsOfOneUpdateStartOneAfterAnother() {
     TswClose(&v);
 }
 
+// state.rs large_update_compresses_stagger_instead_of_fading_as_one_chunk.
+static void LargeUpdateCompressesTheStagger() {
+    TswView v = TswFadingState("hello");
+    v.State()->SetMotion(TextViewMotion{}
+                             .WithStreamFade(kTswFadeMs)
+                             .WithStreamFadeStagger(4000.f)
+                             .WithStreamFadeEasing(Easing::Linear()),
+                         v.app, v.win);
+    TswPushStr(v, " one two three four");
+    TestRunUntilParked(v.app);
+
+    Arena* a = ArenaNew();
+    StreamFadeRange* ranges = nullptr;
+    double now = TestClockNow();
+    double fade = kTswFadeMs / 1000.0;
+    int n = v.State()->StreamFadeFrame(a, now + fade - 1, &ranges);
+    utassert(n == 4);
+    if (n == 4) {
+        const int boundaries[] = {5, 10, 14, 20, 24};
+        for (int i = 0; i < n; i++) {
+            utassert(ranges[i].key == TextLeafKey::Block(0));
+            utassert(ranges[i].range.start == boundaries[i] &&
+                     ranges[i].range.end == boundaries[i + 1]);
+            if (i > 0) utassert(ranges[i - 1].fadeOut < ranges[i].fadeOut);
+        }
+    }
+    utassert(v.State()->StreamFadeFrame(a, now + 2 * fade + 1, &ranges) == 0);
+    ArenaDelete(a);
+    TswClose(&v);
+}
+
 // state.rs a_new_paragraph_fades_as_a_whole
 static void ANewParagraphFadesAsAWhole() {
     TswView v = TswFadingState("first");
@@ -7641,6 +7879,7 @@ static void LargeMarkdownAndHtmlFullReplacementsWaitForBackgroundExecutor() {
     Entity<gpui::TextViewState> htState = gpui::TextViewState::Html(app, ht);
     gpui::TextViewState* m = mdState.Get(app);
     gpui::TextViewState* h = htState.Get(app);
+    utassert(m->IsParsing() && h->IsParsing());
     utassert(StrEq(m->text, md) && len(m->Source()) == 0);
     utassert(m->ParsedBlockCount() == 0);
     utassert(StrEq(h->text, ht) && len(h->Source()) == 0);
@@ -7648,6 +7887,7 @@ static void LargeMarkdownAndHtmlFullReplacementsWaitForBackgroundExecutor() {
 
     TestRunUntilParked(app);
 
+    utassert(!m->IsParsing() && !h->IsParsing());
     utassert(StrEq(m->Source(), md) && m->ParsedBlockCount() > 0);
     utassert(StrEq(h->Source(), ht) && h->ParsedBlockCount() > 0);
     StrFree(md);
@@ -11637,6 +11877,7 @@ static void TestTextStateWindow() {
     CompletedMarkupRefadesFromTheDivergence();
     WithoutStaggerAnUpdateFadesAsOneChunk();
     WordsOfOneUpdateStartOneAfterAnother();
+    LargeUpdateCompressesTheStagger();
     ANewParagraphFadesAsAWhole();
     CodeBlockTextFadesByBlock();
     TableCellsFadeByOrdinal();
@@ -13752,6 +13993,116 @@ static const TextHit* ExactLabel(Window* win, const char* label) {
     return nullptr;
 }
 
+// text_view.rs selection_change_tests.
+static void TextViewReportsSettledSelections() {
+    struct Root {
+        Entity<TextViewState> state;
+        TextViewSelection last;
+        char text[64] = {};
+        int reports = 0;
+        bool hasSelection = false;
+
+        static void OnSelection(Root* self, Ctx*, const TextViewSelection* ev) {
+            ++self->reports;
+            self->hasSelection = ev != nullptr;
+            self->last = ev ? *ev : TextViewSelection{};
+            StrCopyCapped(self->text, dimofi(self->text), self->last.text);
+            self->last.text = Str(self->text);
+        }
+
+        static El* Render(Root* self, Ctx* cx) {
+            return Div(cx->a)
+                ->W(400)
+                ->Child(TextSelectionLayer::New(cx))
+                ->Child(TextView::New(cx, self->state)
+                            ->OnSelectionChange(Listen(cx, &OnSelection))
+                            ->IntoEl());
+        }
+    };
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<Root>(app);
+    Root* root = entity.Get(app);
+    root->state = TextViewState::Markdown(app, StrL("hello world again"));
+    Window* win = TestWindowOpen(app, entity, 440, 100, 1);
+    TextViewState* state = root->state.Get(app);
+    const TextHit* hit = ExactLabel(win, "hello world again");
+    utassert(hit != nullptr && root->reports == 0);
+    if (!hit) {
+        TestAppFree(app);
+        return;
+    }
+    Point start = TextHitCaretPoint(&win->paint, *hit, 0, false);
+    Point end = TextHitCaretPoint(&win->paint, *hit, 11, true);
+    Point word = TextHitCaretPoint(&win->paint, *hit, 8, false);
+    Point other = TextHitCaretPoint(&win->paint, *hit, 14, false);
+
+    TestSimulateClick(win, other);
+    TestDraw(win);
+    utassert(root->reports == 0);
+    TestSimulateMouseDown(win, start);
+    TestSimulateMouseMove(win, end, true);
+    TestDraw(win);
+    utassert(root->reports == 0);
+    TestSimulateMouseUp(win, end);
+    TestDraw(win);
+    utassert(root->reports == 1 && root->hasSelection);
+    utassert(StrEq(root->last.text, StrL("hello world")));
+    utassert(root->last.hasPosition && root->last.position.x == end.x &&
+             root->last.position.y == end.y);
+    if (TestMarkdownIsFull())
+        utassert(root->last.hasSourceRange &&
+                 root->last.sourceRange.start == 0 &&
+                 root->last.sourceRange.end == 11);
+
+    TestSimulateClick(win, other);
+    TestDraw(win);
+    utassert(root->reports == 2 && !root->hasSelection);
+    TestSimulateMouseDown(win, word, MouseButton::Left, {}, 2);
+    TestDraw(win);
+    utassert(root->reports == 3 && root->hasSelection);
+    utassert(StrEq(root->last.text, StrL("world")) && root->last.hasPosition);
+    if (TestMarkdownIsFull())
+        utassert(root->last.hasSourceRange &&
+                 root->last.sourceRange.start == 6 &&
+                 root->last.sourceRange.end == 11);
+    TestSimulateMouseUp(win, word, MouseButton::Left, {}, 2);
+    TestDraw(win);
+    utassert(root->reports == 3);
+
+    state->SetText(StrL("hello **world**"), app, win);
+    TestDraw(win);
+    utassert(root->reports == 4 && !root->hasSelection);
+    state->SelectAll(win, app);
+    TestDraw(win);
+    utassert(root->reports == 5 && root->hasSelection);
+    utassert(StrEq(root->last.text, StrL("hello world")) &&
+             !root->last.hasPosition && root->last.hasSourceRange &&
+             root->last.sourceRange.start == 0 &&
+             root->last.sourceRange.end == 15);
+    TestDraw(win);
+    utassert(root->reports == 5);
+    TextSelection::Clear(win, app);
+    TestDraw(win);
+    utassert(root->reports == 6 && !root->hasSelection);
+    state->ClearSelection(win, app);
+    TestDraw(win);
+    utassert(root->reports == 6);
+    utassert(len(win->focusEls) == 1);
+    if (len(win->focusEls) == 1) {
+        TestFocus(win, FocusHandle{win->focusEls[0].id});
+        utassert(TestDispatchAction(win, input::SelectAll()));
+    }
+    utassert(root->reports == 7 && root->hasSelection &&
+             !root->last.hasPosition);
+    TestDraw(win);
+    utassert(root->reports == 7);
+    state->ClearSelection(win, app);
+    TestDraw(win);
+    utassert(root->reports == 8 && !root->hasSelection);
+    TestAppFree(app);
+}
+
 // Clicks each checkbox, then the word Open. Returns container clicks.
 static int ClickTaskList(bool collect, TaskListHost** hostOut) {
     App* app = TestAppNew();
@@ -14176,6 +14527,31 @@ static void FirstFrameShapesTextAroundTheDecodedInlineImage() {
             if (width == 200) {
                 utassertnear(before->bounds.y, after->bounds.y);
                 utassert(after->bounds.x - before->bounds.Right() > 180);
+                // inline.rs: a drag can start above the glyphs beside the
+                // picture and keep the Markdown source mapping.
+                for (const TextHit& hit : win->paint.texts) {
+                    if (!hit.atom) continue;
+                    Point start = {before->bounds.x + 1, hit.bounds.y + 2};
+                    Point end = {after->bounds.Right(), after->bounds
+                                                            .CenterY()};
+                    utassert(start.y < before->bounds.y);
+                    utassert(
+                        TextSelectionIsSelectableAt(win, start.x, start.y));
+                    utassert(!TextSelectionIsSelectableAt(
+                        win, hit.bounds.CenterX(), start.y));
+                    TestSimulateMouseDown(win, start);
+                    TestSimulateMouseMove(win, end, true);
+                    TestSimulateMouseUp(win, end);
+                    TestDraw(win);
+                    TextViewState* state = self->text.Get(app);
+                    utassert(state->HasSelection(win));
+                    if (TestMarkdownIsFull()) {
+                        Span range;
+                        utassert(state->SelectedSourceRange(win, &range));
+                        utassert(range.start == 0 && range.end == 31);
+                    }
+                    break;
+                }
             } else {
                 utassert(after->bounds.y > before->bounds.y);
             }
@@ -14483,7 +14859,31 @@ static void HoveringALinkTakesTheLinkHoverColor(ThemeMode mode) {
 #endif
 }
 
+// state.rs is_parsing_covers_only_pending_large_replacements.
+static void IsParsingCoversOnlyPendingLargeReplacements() {
+    App* app = TestAppNew();
+    auto entity = TextViewState::Markdown(app, StrL("# small"));
+    TextViewState* state = entity.Get(app);
+    utassert(!state->IsParsing());
+    state->PushStr(StrL("\n\nmore"), app, nullptr);
+    utassert(!state->IsParsing());
+    StrBuilder large;
+    for (int i = 0; i < kMaxSyncFullReplaceBytes / 5 + 1; ++i)
+        large.Append(StrL("# x\n\n"));
+    Str source = large.TakeStr();
+    state->SetText(source, app, nullptr);
+    utassert(state->IsParsing());
+    TestRunUntilParked(app);
+    utassert(!state->IsParsing());
+    StrFree(source);
+    TestAppFree(app);
+}
+
 void TestTextView() {
+    TestSuite("TextView settled selection");
+    TextViewReportsSettledSelections();
+    TestSuite("TextView is parsing");
+    IsParsingCoversOnlyPendingLargeReplacements();
     TestSuite("TextView link hover");
     AHoveredLinkKeepsTheLinkColorUntilGivenItsOwn();
     OnlyTheHoveredLinkTakesTheHoverColor();
@@ -14495,10 +14895,12 @@ void TestTextView() {
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();
     TestNumberedMarkdownFootnotes(a);
+    HtmlQuotesRenderAtTheirNestingDepth(a);
 #if GPUI_MARKDOWN_FULL
     HtmlImageVerticalAlignAttributes(a);
     InlineImageVerticalAlignFollowsTheBodyLine();
     TallInlineImagesGrowTheLineAwayFromTheAlignedEdge();
+    LoneImageUsesItsDeclaredHeight();
     if (TestMarkdownIsFull()) {
         TestSuite("Markdown source hit testing");
         SourceHitKeepsItsCaretSide();
@@ -14572,6 +14974,7 @@ void TestTextView() {
     TestHtmlBlockAlign(a);
     TestScriptMarks(a, false);
     TestScriptLayoutAndSelection();
+    TestInlineTrailingSpaceHangs();
     if (TestMarkdownIsFull()) {
         TestScriptMarks(a, true);
         TestMarkdownSuperscriptPaint();
@@ -14609,6 +15012,8 @@ void TestTextView() {
     TestHtmlTrailingBreaksAtTextBlocks(a);
     TestMarkdownHardBreak(a);
     TestMarkdownSoftBreak(a);
+    EditorHostCanDistinguishSoftBreaksFromTypedSpaces(a);
+    SoftBreakRangesFollowMarkedRunsAndCjkJoins(a);
     TestMarkdownCjkSoftBreak(a);
     if (TestMarkdownIsFull()) TestMarkdownWhitespaceFoldsLikeHtml(a);
     TestMarkdownWhitespaceKeepsLeadingCodeSpaces(a);
@@ -14630,6 +15035,8 @@ void TestTextView() {
     TestTextCollectionsGrowWithTheDocument(a);
     TestSourceShapedTextValues(a);
     TestHtmlMinifier(a);
+    HtmlMinifierKeepsParagraphEndsBeforeContent(a);
+    HtmlMinifierEscapesMarkupInUnquotedAttributes(a);
     TestTextViewKeys();
     TestEqualBlockCountReplacementRemeasures();
     TestTextViewStyleIsReadableWithoutATheme();

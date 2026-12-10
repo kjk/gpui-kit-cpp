@@ -219,6 +219,8 @@ void WindowKeyUp(Window* win, int key, bool shift, bool ctrl, bool alt,
 // takes them, and a change is dispatched as ModifiersChanged to the
 // El::OnModifiersChanged listeners on the focus path.
 void WindowModifiersChanged(Window* win, Modifiers modifiers);
+// Editor pointer shortcuts may need the keyboard state of an inactive window.
+Modifiers WindowPointerModifiers(const Window* win, Modifiers event);
 // A typed character, already decoded to a codepoint.
 void WindowChar(Window* win, uint32_t ch, bool ctrl, bool alt);
 // GPUI's Window::dispatch_event: every mouse event the platform produces
@@ -489,6 +491,9 @@ void PlatWatchWindowAppearance();
 void AppWindowAppearanceChanged(App* app);
 Str PlatClipboardGetText(Arena* a, Window* win);
 ClipboardItem PlatClipboardGetItem(Arena* a, Window* win);
+#else
+// Mobile hosts own appearance notifications and have no native driver loop.
+inline void AppWindowAppearanceChanged(App*) {}
 #endif
 #if GPUI_OS_WINDOWS
 void PlatInvalidate(Window* win);
@@ -749,6 +754,8 @@ bool AppMenuActionAvailable(int id);
 bool PathPatternExts(Str patterns, Vec<Str>* exts);
 // `path` with "." + `ext` added when its file name has no extension.
 TempStr PathWithDefaultExtTemp(Str path, Str ext);
+
+Str PathFileName(Str path);
 // Rust's macOS Sequoia workaround (zed#16969): the save panel sometimes adds
 // an extension again, "a.sql" becoming "a.sql.s"; a name of three parts whose
 // second starts with its third loses the third.

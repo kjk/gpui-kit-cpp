@@ -112,28 +112,8 @@ Str Label::FullText() const {
     return Str(out, n);
 }
 
-// The Label builder uses its original, equal-width UTF-8 slices. Match
-// spans are byte offsets into the displayed string, including when one
-// lowercase scalar would need more bytes.
-static bool LabelEqI(Str left, Str right) {
-    if (len(left) != len(right)) {
-        return false;
-    }
-    int li = 0;
-    int ri = 0;
-    while (li < len(left) && ri < len(right)) {
-        uint32_t lc = 0;
-        uint32_t rc = 0;
-        int ln = Utf8At(left, li, &lc);
-        int rn = Utf8At(right, ri, &rc);
-        if (ln <= 0 || rn <= 0 || CharLowerSimple(lc) != CharLowerSimple(rc)) {
-            return false;
-        }
-        li += ln;
-        ri += rn;
-    }
-    return li == len(left) && ri == len(right);
-}
+static bool LowerLabelText(Str text, Vec<uint32_t>& lowered,
+                           Vec<Selection>* offsets = nullptr);
 
 static int LabelHighlightRanges(const Label* label, Str full, int totalLength,
                                 Selection* out, int capacity) {
@@ -152,41 +132,21 @@ static int LabelHighlightRanges(const Label* label, Str full, int totalLength,
         return count;
     }
 
-    Str needle = label->highlight.AsStr();
-    if (!full.s || len(needle) > len(full)) {
+    Vec<uint32_t> needle;
+    Vec<uint32_t> haystack;
+    Vec<Selection> offsets;
+    if (!LowerLabelText(label->highlight.AsStr(), needle) ||
+        !LowerLabelText(full, haystack, &offsets)) {
         return count;
     }
-    if (label->highlight.IsPrefix()) {
-        if (LabelEqI(Str(full.s, len(needle)), needle)) {
-            append(0, len(needle));
-        }
-        return count;
-    }
-
-    int search = 0;
-    while (search + len(needle) <= len(full)) {
-        int match = -1;
-        for (int at = search; at + len(needle) <= len(full);) {
-            if (LabelEqI(Str(full.s + at, len(needle)), needle)) {
-                match = at;
-                break;
-            }
-            uint32_t c = 0;
-            int n = Utf8At(full, at, &c);
-            at += n > 0 ? n : 1;
-        }
-        if (match < 0) {
-            break;
-        }
-        append(match, match + len(needle));
-        // Rust advances one byte from the match and then moves to the next
-        // character boundary, which deliberately retains overlapping hits.
-        search = match + 1;
-        while (search < len(full) && ((uint8_t)full.s[search] & 0xc0) == 0x80) {
-            search++;
-        }
-        if (search >= len(full)) {
-            break;
+    // Test every lowercased scalar boundary, including overlaps and matches
+    // that cover part of an expansion. Project both ends to the source.
+    int last = len(haystack) - len(needle);
+    if (label->highlight.IsPrefix()) last = std::min(last, 0);
+    for (int at = 0; at <= last; at++) {
+        if (memcmp(&haystack[at], needle.els,
+                   (size_t)len(needle) * sizeof(uint32_t)) == 0) {
+            append(offsets[at].start, offsets[at + len(needle) - 1].end);
         }
     }
     return count;
@@ -321,7 +281,8 @@ static int LabelMatchEnd(Str text, int start, const Vec<uint32_t>& query) {
     return -1;
 }
 
-static bool LowerLabelText(Str text, Vec<uint32_t>& lowered) {
+static bool LowerLabelText(Str text, Vec<uint32_t>& lowered,
+                           Vec<Selection>* offsets) {
     for (int at = 0; at < len(text);) {
         uint32_t cp = 0;
         int bytes = Utf8At(text, at, &cp);
@@ -330,6 +291,7 @@ static bool LowerLabelText(Str text, Vec<uint32_t>& lowered) {
         int count = LowerLabelCharacter(cp, lower);
         for (int i = 0; i < count; i++) {
             VecAppend(lowered, lower[i]);
+            if (offsets) VecAppend(*offsets, Selection{at, at + bytes});
         }
         at += bytes;
     }
@@ -366,7 +328,7 @@ bool LabelQueryMatches(Str text, Str query) {
     if (!len(query)) return true;
     if (AsciiLabel(text) && AsciiLabel(query)) return StrContainsI(text, query);
     // Search over the lowered string, where a query can match part of a
-    // character expansion. Highlighting requires whole source characters.
+    // character expansion.
     Vec<uint32_t> haystack;
     Vec<uint32_t> needle;
     if (!LowerLabelText(text, haystack) || !LowerLabelText(query, needle)) {

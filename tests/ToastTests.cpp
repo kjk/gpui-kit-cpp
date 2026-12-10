@@ -248,6 +248,27 @@ static void ToastRootOwnsTheExposedTransitionStatus() {
     ArenaDelete(a);
 }
 
+// toast.rs: separately_extended_stack_children_keep_distinct_ids.
+static void SeparatelyAddedStackChildrenKeepDistinctIds() {
+    Arena* arena = ArenaNew();
+    Ctx cx = {nullptr, nullptr, arena, {}};
+    ToastStackState state;
+    ToastStack* stack = ToastStack::New(&cx, StrL("stack"), &state)
+                            ->Child(Div(arena)->H(10))
+                            ->Child(Div(arena)->H(20));
+    stack->Child(Div(arena)->H(30));
+    stack->Child(Div(arena)->H(40));
+    utassert(len(stack->children) == 4);
+    for (int i = 0; i < len(stack->children); i++) {
+        Str id = ElementIdNamed(arena, StrL("toast-stack-child"), (uint64_t)i);
+        utassert(StrEq(stack->children[i].id, id));
+        for (int j = 0; j < i; j++) {
+            utassert(stack->children[i].key != stack->children[j].key);
+        }
+    }
+    ArenaDelete(arena);
+}
+
 void TestToast() {
     TestSuite("toast");
     AToastAnimatesInThenCountsDownThenLeaves();
@@ -262,4 +283,5 @@ void TestToast() {
     ManagerReplacesLimitsAndDismissesLikeTheSource();
     StackBuilderUsesStableMeasurementsAndSourceMotion();
     ToastRootOwnsTheExposedTransitionStatus();
+    SeparatelyAddedStackChildrenKeepDistinctIds();
 }

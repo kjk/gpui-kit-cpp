@@ -53,6 +53,7 @@ int JsonLen(const JsonValue* v);
 double JsonNumber(const JsonValue* v, double fallback = 0);
 bool JsonBool(const JsonValue* v, bool fallback = false);
 Str JsonString(const JsonValue* v, Str fallback = {});
+int64_t JsonStringEncodedSize(Str value);
 
 // The writer. It tracks whether a comma is due, so a caller writes members and
 // elements without keeping count.
@@ -69,6 +70,7 @@ struct JsonWriter {
     void Number(const char* key, double v);
     void Bool(const char* key, bool v);
     void String(const char* key, Str v);
+    void String(Str key, Str v);
     void Null(const char* key);
     // A caller that already validated a complete JSON value may preserve it
     // without turning it into a quoted string. Value writes a parsed tree in

@@ -17,6 +17,11 @@ uint64_t PaintResourceGenerationNew() {
 }
 
 bool PaintSceneFinish(PaintCtx* ctx, bool replayUnchanged) {
+    if (ctx && ctx->sceneReplayOnly) {
+        bool drawn = scene::ReplayAnimated(ctx);
+        if (!drawn && replayUnchanged) scene::Replay(ctx, nullptr);
+        return drawn;
+    }
     if (!SceneOn() || !scene::Recording()) {
         return true;
     }

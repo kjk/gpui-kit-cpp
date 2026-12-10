@@ -121,6 +121,43 @@ static void EditingEmitsChangeAndThenComplete() {
     EntityDropAll(&app);
 }
 
+// component/input/otp_input.rs groups_split_the_digits_evenly.
+static void GroupsSplitTheDigitsEvenly() {
+    App app = {};
+    component::Init(&app);
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, nullptr, arena, {}};
+    auto verify = [&](int digits, int groups, int expectedGroups) {
+        El* row = component::OtpInput::New(&cx, nullptr, 0)
+                      ->Slots(digits)
+                      ->Groups(groups)
+                      ->IntoEl();
+        int index = 0;
+        int total = 0;
+        for (const El* group = row->first; group; group = group->next) {
+            int count = 0;
+            for (const El* cell = group->first; cell; cell = cell->next)
+                count++;
+            int expected = digits / expectedGroups +
+                           (index < digits % expectedGroups ? 1 : 0);
+            utassert(count == expected);
+            index++;
+            total += count;
+        }
+        utassert(index == expectedGroups && total == digits);
+    };
+    verify(0, 0, 1);
+    verify(0, 8, 1);
+    verify(4, 8, 4);
+    for (int digits = 1; digits <= 12; digits++) {
+        for (int groups = 1; groups <= digits; groups++) {
+            verify(digits, groups, groups);
+        }
+    }
+    ArenaDelete(arena);
+    AppGlobalClear(&app);
+}
+
 void TestOtpInput() {
     TestSuite("otp_input");
     OnlyDigitsAreTaken();
@@ -129,4 +166,5 @@ void TestOtpInput() {
     AFullCodeRefusesMore();
     ALongCodeFillsToItsOwnLength();
     EditingEmitsChangeAndThenComplete();
+    GroupsSplitTheDigitsEvenly();
 }

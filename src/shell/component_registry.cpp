@@ -21,7 +21,28 @@ static const char* const kAnchorNames[] = {
     "bottom_center", "bottom_right", "left_center", "right_center"};
 static const char* const kAxisNames[] = {"horizontal", "vertical"};
 static const char* const kModeNames[] = {"scrolling", "hover", "always"};
-static const char* const kMouseButtonNames[] = {"left", "right", "middle"};
+static const char* const kMouseButtonNames[] = {"left", "right", "middle",
+                                                "back", "forward"};
+static_assert((int)MouseButton::Left == 0 && (int)MouseButton::Right == 1 &&
+              (int)MouseButton::Middle == 2 &&
+              (int)MouseButton::NavigateBack == 3 &&
+              (int)MouseButton::NavigateForward == 4);
+
+const char* ScriptMouseButtonName(MouseButton button) {
+    int index = (int)button;
+    return index < dimofi(kMouseButtonNames) ? kMouseButtonNames[index]
+                                             : "left";
+}
+
+bool ScriptMouseButtonFromName(Str name, MouseButton* out) {
+    for (int i = 0; i < dimofi(kMouseButtonNames); i++) {
+        if (StrEq(name, kMouseButtonNames[i])) {
+            *out = (MouseButton)i;
+            return true;
+        }
+    }
+    return false;
+}
 
 // The prototype entry wins over the generic descriptor dispatch, so a
 // descriptor that declares one of these names inherits that check. If the two
@@ -813,11 +834,17 @@ void AppendComponentDeclarations(StrBuilder* out,
         // Two reasons a name leaves `Element`: a declared method is declared
         // again below with the descriptor's own signature, and an undeclared
         // common behavior is refused at run time for a registered component.
-        const char* withheld[5] = {};
+        const char* candidates[] = {kRegisteredCommonBehaviors[0],
+                                    kRegisteredCommonBehaviors[1],
+                                    kRegisteredCommonBehaviors[2],
+                                    "role",
+                                    "transition",
+                                    "spring",
+                                    "loop",
+                                    "frames",
+                                    "spin"};
+        const char* withheld[dimof(candidates)] = {};
         int withheldCount = 0;
-        const char* candidates[5] = {
-            kRegisteredCommonBehaviors[0], kRegisteredCommonBehaviors[1],
-            kRegisteredCommonBehaviors[2], "role", "transition"};
         for (const char* behavior : candidates) {
             bool declared = false;
             for (const MethodDescriptor& method : d->methods) {

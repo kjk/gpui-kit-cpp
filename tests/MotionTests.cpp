@@ -981,6 +981,38 @@ static void AlternateDirectionReversesTheOddIterations() {
 
 // ─── motion/keyframes.rs ──────────────────────────────────────────────────
 
+// zero_iterations_hold_the_start_of_the_first_iteration.
+static void ZeroIterationsHoldTheStartOfTheFirstIteration() {
+    const PlaybackDirection directions[] = {
+        PlaybackDirection::Normal, PlaybackDirection::Reverse,
+        PlaybackDirection::Alternate, PlaybackDirection::AlternateReverse};
+    for (int i = 0; i < dimofi(directions); i++) {
+        TimingSample sample = Timing::New(100)
+                                  .Iterations(IterationCount::Finite(0))
+                                  .Direction(directions[i])
+                                  .Ease(Easing::Linear())
+                                  .Sample(50);
+        utassert(sample.phase == MotionPhase::After);
+        utassert(sample.iteration == 0);
+        utassertnear(sample.directedProgress, (float)(i % 2));
+        utassert(sample.finished && !sample.active);
+    }
+}
+
+// a_duplicate_keyframe_offset_keeps_its_last_frame.
+static void DuplicateOffsetsKeepTheirLastKeyframe() {
+    const Keyframe<float> frames[] = {
+        Keyframe<float>::New(0.f, 0.f),
+        Keyframe<float>::New(0.5f, 10.f),
+        Keyframe<float>::New(0.5f, 20.f),
+        Keyframe<float>::New(1.f, 30.f),
+    };
+    auto track = Keyframes<float>::TryNew(frames, dimofi(frames)).Unwrap();
+    utassertnear(track.Sample(0.25f), 10.f);
+    utassertnear(track.Sample(0.5f), 20.f);
+    utassertnear(track.Sample(0.75f), 25.f);
+}
+
 // keyframes_validate_offsets_and_sample_each_segments_easing.
 static void KeyframesValidateOffsetsAndSampleTheirSegments() {
     const Keyframe<float> noStart[] = {Keyframe<float>::New(0.2f, 0.f),
@@ -1276,6 +1308,23 @@ static void PresenceEntersExitsAndUnmountsOnlyAfterItsExit() {
     PresenceState none;
     utassert(PresenceAdvance(&none, true, motion::Transition::New(0), 0, false)
                  .phase == PresencePhase::Present);
+}
+
+// presence_reversal_keeps_an_anticipating_easing_continuous.
+static void PresenceReversalKeepsAnAnticipatingEasingContinuous() {
+    PresenceState state;
+    auto policy = motion::Transition::New(100)
+                      .Ease([](float t) { return t < 0.5f ? -t : t; });
+    PresenceAdvance(&state, true, policy, 0, false);
+    auto entering = PresenceAdvance(&state, true, policy, 0.025, false);
+    utassertnear(entering.progress, -0.25f);
+    auto exiting = PresenceAdvance(&state, false, policy, 0.025, false);
+    utassert(exiting.phase == PresencePhase::Exiting);
+    utassertnear(exiting.progress, -0.25f);
+    utassert(PresenceAdvance(&state, false, policy, 0.037, false)
+                 .phase == PresencePhase::Exiting);
+    utassert(PresenceAdvance(&state, false, policy, 0.050, false)
+                 .phase == PresencePhase::Absent);
 }
 
 // presence_first_sampled_absent_is_absent_without_a_pending_frame. Sampled
@@ -1709,7 +1758,9 @@ void TestMotion() {
     LinearStopsFillTheirOmittedPositions();
     ANegativeDelayStartsInsideTheActiveInterval();
     AlternateDirectionReversesTheOddIterations();
+    ZeroIterationsHoldTheStartOfTheFirstIteration();
     KeyframesValidateOffsetsAndSampleTheirSegments();
+    DuplicateOffsetsKeepTheirLastKeyframe();
     DiscreteValuesSwitchOnlyAtTheirSwitchPoint();
     StaggerOriginsProduceStableDelays();
     GeometryInterpolatesChannelByChannel();
@@ -1717,6 +1768,7 @@ void TestMotion() {
     SequenceStepsAdvanceAtTheirBoundaries();
     SequenceHandlesInstantStepsAndReducedMotion();
     PresenceEntersExitsAndUnmountsOnlyAfterItsExit();
+    PresenceReversalKeepsAnAnticipatingEasingContinuous();
     PresenceFirstSampledAbsentIsAbsentWithoutAPendingFrame();
     KeyedKeyframesFollowTheirTimingAndThenStop();
     AMeasuredRevealClipsToItsProgress();

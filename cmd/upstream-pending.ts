@@ -16,7 +16,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "./build.ts";
-import { gpuiComponent, rustTreeDir } from "./run.ts";
+import { gpuiComponent, rustTreeDir, standaloneGpui } from "./run.ts";
 
 // Cargo.lock package names whose versions a checkin can move under us: the
 // ported crates, the Zed GPUI reference, and the gpui-kit workspace's own.
@@ -29,6 +29,7 @@ const watched = [
   "autocorrect",
   "unicode-linebreak",
   "gpui-pre",
+  ...Object.keys(standaloneGpui.crates),
   ...Object.keys(gpuiComponent.crates),
 ];
 

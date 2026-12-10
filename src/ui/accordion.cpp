@@ -1,6 +1,7 @@
 #include "ui/accordion.h"
 #include "base/layout_direction.h"
 #include "base/motion.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -174,9 +175,16 @@ El* AccordionItem::IntoEl() {
     float font = AccordionFontPx(size);
     float padY = 0, padX = 0;
     AccordionPad(cx, size, &padY, &padX);
-    El* trig = AccordionTrigger::New(
-        cx, ElementIdNamed(a, StrL("trigger"), (uint64_t)index), open, disabled,
-        onToggle);
+    Str triggerId = ElementIdNamed(a, StrL("trigger"), (uint64_t)index);
+    El* trig = AccordionTrigger::New(cx, triggerId, open, disabled, onToggle);
+    FocusHandle* focus = KeyedState<FocusHandle>(cx, KeyedName(cx, triggerId));
+    if (focus) {
+        if (!focus->IsValid()) *focus = FocusHandleNew(cx);
+        if (!disabled || FocusHandleIsFocused(cx->win, *focus)) {
+            trig->TrackFocus(*focus)->TabStop(!disabled);
+        }
+    }
+    KeyboardFocusRing(trig)->FocusLineStyle(FocusLine::Edge, th.ring);
     // AccordionTrigger: h_flex justify_between gap_3 font_medium, and the
     // open one paints its title in foreground.
     trig->FlexRowDir(cx->app)

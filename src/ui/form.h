@@ -47,8 +47,7 @@ struct Field {
     // visible(false): the field is built and then left out, which is what
     // lets a form keep its shape while a field comes and goes.
     bool visible = true;
-    // label_indent(false): no label column at all, so the control starts at
-    // the form's edge.
+    // Reserve the label column when the field has no label.
     bool labelIndent = true;
     FieldAlign align = FieldAlign::Center;
     // ParentElement: children beyond `control`, drawn after it in the

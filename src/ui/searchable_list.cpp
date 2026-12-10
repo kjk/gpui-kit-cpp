@@ -3,6 +3,7 @@
 #include "base/actions.h"
 #include "base/list.h"
 #include "base/select.h"
+#include "base/virtual_list.h"
 #include "ui/select.h"
 #include "ui/input.h"
 #include "ui/label.h"
@@ -166,14 +167,19 @@ SearchableGroup* SearchableGroup::Items(const SearchableListItem* values,
 }
 
 bool SearchableGroup::MatchedRows(Str query, Vec<int>* rows) const {
-    int found = 0;
+    int before = len(*rows);
     for (int i = 0; i < len(items); i++) {
         if (SearchableItemMatches(&items[i], query)) {
             VecAppend(*rows, i);
-            found++;
         }
     }
-    return found > 0 || LabelQueryMatches(title, query);
+    if (len(*rows) != before) return true;
+    if (!LabelQueryMatches(title, query)) return false;
+    // An empty section is skipped, so a title-only match shows every row.
+    for (int i = 0; i < len(items); i++) {
+        VecAppend(*rows, i);
+    }
+    return true;
 }
 
 bool SearchableGroup::Matches(Str query) const {
@@ -494,18 +500,31 @@ void SearchableListState::SelectedValues(Vec<Str>* out) const {
     }
 }
 
-bool SearchableListState::AddSelectedIndex(IndexPath index) {
-    int flat = SearchableListFlatIndex(this, index);
+static int SelectionIndexOfValue(const SearchableListState* s,
+                                 const SearchableItem* items, int nItems,
+                                 Str value);
+
+static bool SearchableListAddValue(SearchableListState* s, int flat) {
     if (flat < 0) {
         return false;
     }
-    for (int i = 0; i < len(selected); i++) {
-        if (selected[i] == flat) {
-            return false;
+    Str value = s->items[flat].value;
+    if (SelectionIndexOfValue(s, s->items, s->nItems, value) >= 0) {
+        return false;
+    }
+    VecAppend(s->selected, flat);
+    return true;
+}
+
+bool SearchableListState::AddSelectedIndex(IndexPath index) {
+    int row = 0;
+    for (int i = 0; i < len(matches); i++) {
+        int flat = matches[i];
+        if (items[flat].section == index.section && row++ == index.row) {
+            return SearchableListAddValue(this, flat);
         }
     }
-    VecAppend(selected, flat);
-    return true;
+    return false;
 }
 
 bool SearchableListState::RemoveSelectedIndex(IndexPath index) {
@@ -526,7 +545,7 @@ bool SearchableListState::RemoveSelectedIndex(IndexPath index) {
 void SearchableListState::SetSelectedIndices(const IndexPath* indices, int n) {
     VecClear(selected);
     for (int i = 0; i < n; i++) {
-        AddSelectedIndex(indices[i]);
+        SearchableListAddValue(this, SearchableListFlatIndex(this, indices[i]));
     }
 }
 
@@ -774,6 +793,30 @@ SearchableList* SearchableList::ScrollBounce(bool v) {
     return this;
 }
 
+struct SearchableListPane {
+    SearchableListState* state;
+    ScrollBounceMetrics* scroll;
+    El* reveal;
+
+    static void PrePaint(PaintCtx*, El* body, void* data) {
+        auto* self = (SearchableListPane*)data;
+        auto* list = self->state;
+        if (list->open && list->menuItemsMaxH < 0 &&
+            list->heldItemsHeight <= 0 && body->h > 0) {
+            list->heldItemsHeight = body->h;
+        }
+        if (self->reveal && self->scroll && body->h > 0) {
+            // Header and custom row heights are known after layout.
+            float origin = self->reveal->y - body->y + body->PhysicalScrollY();
+            float offset = VirtualListScrollTo(
+                origin, self->reveal->h, body->scrollY, body->h, body->contentH,
+                ScrollStrategy::Top);
+            self->scroll->offset = offset;
+            LayoutSetScrollY(body, offset);
+        }
+    }
+};
+
 El* SearchableList::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     SearchableListState* s = state.Get(cx);
@@ -859,6 +902,7 @@ El* SearchableList::IntoEl() {
                                           ->Fg(RgbaOpacity(th.mutedFg, 0.6f))));
     }
     Listener click = ListenTo(state, &SearchableListState::OnRowClick, 0);
+    El* reveal = nullptr;
     int lastSection = -1;
     for (int m = 0; m < len(s->matches); m++) {
         int ix = s->matches[m];
@@ -963,6 +1007,9 @@ El* SearchableList::IntoEl() {
                           ListenerArg(click, m));
         }
         rows->Child(row);
+        if (revealSelected && len(s->selected) > 0 && ix == s->selected[0]) {
+            reveal = row;
+        }
     }
     Entity<ScrollBounceMetrics> met =
         ScrollBounceMetricsEntity(cx, StrL("searchable-list-bounce"), true);
@@ -982,14 +1029,10 @@ El* SearchableList::IntoEl() {
             s->heldItemsHeight > 0) {
             pane->MinH(std::min(maxH, s->heldItemsHeight));
         }
-        pane->customUser = s;
-        pane->prePaint = [](PaintCtx*, El* body, void* data) {
-            auto* list = (SearchableListState*)data;
-            if (list->open && list->menuItemsMaxH < 0 &&
-                list->heldItemsHeight <= 0 && body->h > 0) {
-                list->heldItemsHeight = body->h;
-            }
-        };
+        auto* probe = ArenaNew<SearchableListPane>(a);
+        *probe = {s, m, reveal};
+        pane->customUser = probe;
+        pane->prePaint = &SearchableListPane::PrePaint;
     }
     if (m) {
         gpui::ScrollBounce* bounce =

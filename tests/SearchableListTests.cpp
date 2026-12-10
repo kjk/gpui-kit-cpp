@@ -185,10 +185,10 @@ static void SearchableGroupKeepsMatchedRows() {
              path == IndexPathNew(0));
     utassert(!groups->Position(StrL("Blueberry"), &path));
 
-    // A title match keeps the section, with only its matching rows.
+    // A title-only match keeps the section and its rows.
     groups->PerformSearch(StrL("nuts"));
     utassert(groups->SectionsCount() == 1);
-    utassert(groups->ItemsCount(0) == 0);
+    utassert(groups->ItemsCount(0) == 1);
 
     groups->PerformSearch(StrL("b"));
     utassert(groups->SectionsCount() == 2);
@@ -474,6 +474,28 @@ static void RowsReceiveTheMatchQueryOnlyWhenEnabled() {
     delete win;
 }
 
+// vec.rs test_searchable_group_title_match_shows_its_rows.
+static void SearchableGroupTitleMatchShowsItsRows() {
+    SearchableListItem fruits[] = {SlNamed("Apple"), SlNamed("Banana")};
+    SearchableListItem nuts[] = {SlNamed("Almond"), SlNamed("Walnut")};
+    SearchableGroup* all[] = {
+        SearchableGroup::New(StrL("Fruits"))->Items(fruits, 2),
+        SearchableGroup::New(StrL("Nuts"))->Items(nuts, 2),
+    };
+    SearchableGroupVec* groups = SearchableGroupVec::New(all, 2);
+    groups->PerformSearch(StrL("nuts"));
+    utassert(groups->SectionsCount() == 1);
+    utassert(groups->ItemsCount(0) == 2);
+    const auto* almond = groups->Item(IndexPathNew(0));
+    const auto* walnut = groups->Item(IndexPathNew(1));
+    utassert(almond && StrEq(almond->value, StrL("Almond")));
+    utassert(walnut && StrEq(walnut->value, StrL("Walnut")));
+    IndexPath path;
+    utassert(groups->Position(StrL("Walnut"), &path) &&
+             path == IndexPathNew(1));
+    delete groups;
+}
+
 void TestSearchableList() {
     RowsReceiveTheMatchQueryOnlyWhenEnabled();
     TestSuite("searchable_list");
@@ -486,6 +508,7 @@ void TestSearchableList() {
     SearchableVecRebuildsItsMatchedView();
     SearchableVecMapsMatchedRowsToItems();
     SearchableGroupKeepsMatchedRows();
+    SearchableGroupTitleMatchShowsItsRows();
     ItemElementReservesItsCheckAndUsesListSizing();
     ItemElementReportsDisabledAccessibilityState();
     SearchableListCursorAndHoverRowsUseAccentForeground();

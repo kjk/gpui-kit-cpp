@@ -1,5 +1,6 @@
 #include "ui/alert.h"
 #include "base/layout_direction.h"
+#include "ui/button.h"
 #include "ui/text.h"
 
 namespace gpui {
@@ -180,19 +181,14 @@ El* Alert::IntoEl() {
     inner->Child(col);
     row->Child(inner);
     if (onClose.IsValid()) {
-        // p_0p5 + rounded, icon at max(size, Medium) in the alert's color.
-        float closeIcon =
-            UiIconPx(cx, size < UiSize::Medium ? UiSize(UiSize::Medium) : size);
-        El* x = Div(a)
-                    ->Pad(Rems(cx, 0.125f))
-                    ->Radius(th.radius)
-                    ->ItemsCenter()
-                    ->JustifyCenter()
-                    ->Shrink0()
-                    ->HoverBg(RgbaOpacity(bg, 0.8f))
-                    ->Child(IconEl(a, IconName::X, closeIcon)->Fg(fg));
-        BindClick(x, StrL("alert-close"), onClose);
-        row->Child(x);
+        row->Child(Button::New(cx, StrL("alert-close"))
+                       ->Icon(IconName::Close)
+                       ->AccessibilityLabel(StrL("Close"))
+                       ->Ghost()
+                       ->WithSize(UiSize::XSmall)
+                       ->OnClick(onClose)
+                       ->IntoEl()
+                       ->Shrink0());
     }
     return row;
 }

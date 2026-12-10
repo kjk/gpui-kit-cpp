@@ -342,6 +342,13 @@ struct MdRun {
     // definition's label), which selected_source_range reads as unmapped.
     const SourceSegment* segments = nullptr;
     int segmentCount = 0;
+    Span* softBreakRanges = nullptr;
+    int softBreakRangeCount = 0;
+    // UTF-8 byte ranges in text. A CJK join is a zero-length range.
+    const Span* SoftBreakRanges(int* count) const {
+        if (count) *count = softBreakRangeCount;
+        return softBreakRanges;
+    }
     // ImageNode::span, for an image run: the whole `![alt](url)`.
     Span imgSpan = {};
     bool hasImgSpan = false;
@@ -781,19 +788,14 @@ struct TextViewMotion {
         out.streamFadeEasing = easing;
         return out;
     }
-    // stagger_step: the start offset between consecutive words of an update
-    // `words` long — the stagger as asked, or nothing. Staggering only reads
-    // as words arriving one after another while the whole update lights up
-    // within one stream fade; once the last word would start later than
-    // that, the update was not typed, so it fades as one chunk.
-    float StaggerStepMs(int words) const {
+    // Keep the requested stagger while the last word starts within one fade.
+    // Compress the interval to fit when an update contains more words.
+    double StaggerStepMs(int words) const {
         if (words < 2) {
             return 0;
         }
-        if (streamFadeStaggerMs * (float)(words - 1) > streamFadeMs) {
-            return 0;
-        }
-        return streamFadeStaggerMs;
+        return std::min<double>(streamFadeStaggerMs,
+                                (double)streamFadeMs / (words - 1));
     }
 };
 
@@ -1093,6 +1095,15 @@ struct TaskToggleEvent {
     Span MarkerRange() const { return Span{markerStart, markerEnd}; }
 };
 
+// A settled selection in one TextView. The text belongs to the callback.
+struct TextViewSelection {
+    Str text;
+    Span sourceRange = {};
+    Point position = {};
+    bool hasSourceRange = false;
+    bool hasPosition = false;
+};
+
 struct TextViewState {
     EntityId self = {};
     Str text = {};
@@ -1217,6 +1228,9 @@ struct TextViewState {
     bool CopyDocumentReady() const {
         return committedRevision >= fullUpdateRevision;
     }
+    // The view still lays out the previous document while a large full
+    // replacement parses. A pending append leaves this false.
+    bool IsParsing() const { return !CopyDocumentReady(); }
     // state.rs selected_source_range: the byte range of the Markdown source
     // behind the rendered selection, so identical text maps to the
     // occurrence actually selected. One contiguous range, taking in any
@@ -1301,6 +1315,11 @@ struct TextViewState {
     // The view copies its task-toggle handler here for the frame, and the
     // checkbox click reads `taskToggles[arg]`. Rebuilt every render.
     Listener onTaskToggle;
+    Listener onSelectionChange;
+    Window* selectionReportWindow = nullptr;
+    uint64_t selectionReportRevision = 0;
+    bool selectionReportAttached = false;
+    bool reportedSelection = false;
     Vec<TaskToggleEvent> taskToggles;
     static void OnTaskClick(TextViewState* self, Ctx* cx, const ClickEvent*,
                             int64_t arg);
@@ -1489,6 +1508,8 @@ const LeafGeometry* EditorHostLeaf(uint64_t key);
 int EditorHostLeafCount();
 
 struct TextView {
+    // Installed by New so plain Text can render without linking this renderer.
+    El* (*renderIntoEl)(TextView*) = nullptr;
     Arena* a = nullptr;
     Ctx* cx = nullptr;
     Str source = {};
@@ -1521,6 +1542,7 @@ struct TextView {
     bool onLinkHasContext = false;
     // text_view.rs task_toggle_handler. Copied onto the state while rendering.
     Listener onTaskToggle;
+    Listener onSelectionChange;
     CodeBlockActionsFn codeActions = nullptr;
     // text_view.rs code_block_highlighter. Unset falls back to the one
     // TextViewDefaults installed, and then to no highlighting at all.
@@ -1690,6 +1712,8 @@ struct TextView {
     // reports a TaskToggleEvent and does not change the source. Without
     // one, the checkbox is not a click target.
     TextView* OnTaskToggle(Listener fn);
+    // Called after a selection settles. The event is null when it clears.
+    TextView* OnSelectionChange(Listener fn);
     // text_view.rs on_reveal: scroll a container that does not follow
     // scroll requests to the line of TextViewState::RevealRange. After a
     // frame in which the line was painted but not visible, the listener gets
@@ -1961,7 +1985,8 @@ SourceRangeSelection MdSelectedSourceRange(const MdNode* n, int start, int end);
 // The same mapping over a frame's painted runs: every run `owner` painted
 // in `scope` that the selection [selA, selB) reaches, merged.
 SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
-                                         int selB, int scope, EntityId owner);
+                                         int selB, int scope, EntityId owner,
+                                         int containment = -1);
 
 // The window's cached parse of `source`, which is what a TextView renders
 // from. Exposed so a test can ask whether two frames of a view that rebuilt

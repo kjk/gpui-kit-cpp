@@ -109,8 +109,8 @@ El* Sheet::IntoEl(WinSize win) {
     // against the edge and rules the footer off across the whole width.
     // theme.sheet.margin_top: a sheet that hangs from the top starts under
     // the title bar rather than over it. One rising from the bottom does not.
-    float marginTop =
-        placement == SheetPlacement::Bottom ? 0.f : th.sheet.marginTop;
+    float titleBarH = th.sheet.marginTop;
+    float marginTop = placement == SheetPlacement::Bottom ? 0.f : titleBarH;
     El* surface = Div(a)
                       ->Id(StrL("sheet-content"))
                       ->Click(HashClickId(StrL("sheet-content")))
@@ -205,9 +205,14 @@ El* Sheet::IntoEl(WinSize win) {
     if (overlay) {
         backdrop = Div(a)->Absolute()->Top(0)->Left(0)->W(viewW)->H(viewH)->Bg(
             th.overlay);
+        // The title-bar band is window chrome even while the overlay is up.
+        backdrop->Child(
+            Div(a)->Absolute()->Top(0)->Left(0)->W(viewW)->H(titleBarH)->Click(
+                ClickWinCaption));
     }
     return gpui::Sheet::New(cx)
         ->Overlay(backdrop)
+        ->DismissBeforeY(titleBarH)
         ->OverlayInteractive(overlay)
         ->OverlayClosable(overlay && overlayClosable)
         ->Surface(surface)

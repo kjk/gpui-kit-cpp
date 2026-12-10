@@ -3,6 +3,7 @@
 /* Themed color picker — crates/ui/src/color_picker.rs */
 
 #include "ui/sizing.h"
+#include "base/popup.h"
 
 namespace gpui {
 
@@ -23,6 +24,7 @@ struct ColorPicker {
     // icon(): the trigger is that icon rather than a square of the value.
     IconName icon = IconName::None;
     UiSize size = UiSize::Medium;
+    PopupAnchor anchor = PopupAnchor::TopLeft;
     // featured_colors(): the top row of the palette panel. Null is the
     // theme's own twelve — the six base hues and their light halves.
     const uint32_t* featured = nullptr;
@@ -47,6 +49,7 @@ struct ColorPicker {
     ColorPicker* AccessibilityLabel(Str s);
     ColorPicker* Icon(IconName v);
     ColorPicker* WithSize(UiSize s);
+    ColorPicker* Anchor(PopupAnchor value);
     ColorPicker* FeaturedColors(const uint32_t* colors, int n);
     ColorPicker* OnChange(Listener fn);
     ColorPicker* Refine(const Style& s, uint32_t fields);

@@ -499,6 +499,34 @@ static void FilteredRowReplacementSelectsTheVisibleValue() {
     EntityDropAll(&app);
 }
 
+// combobox.rs test_add_selected_index_uses_value_identity_after_filtering.
+static void ComboboxAddsTheValueAtTheFilteredRow() {
+    using namespace gpui::component;
+    App* app = TestAppNew();
+    auto entity = ComboboxState::New(app);
+    auto* state = entity.Get(app)->Multiple(true);
+    SearchableListItem items[] = {
+        {StrL("React"), StrL("React")},
+        {StrL("Vue"), StrL("Vue")},
+        {StrL("Vue alias"), StrL("Vue")},
+    };
+    state->SetItems(items, dimofi(items));
+    IndexPath first = IndexPathNew(0);
+    Vec<Str> values;
+    utassert(state->AddSelectedIndex(first, nullptr));
+    state->SelectedValues(&values);
+    utassert(len(values) == 1 && StrEq(values[0], StrL("React")));
+
+    state->SetQuery(StrL("Vue"), nullptr);
+    utassert(state->AddSelectedIndex(first, nullptr));
+    utassert(!state->AddSelectedIndex(first, nullptr));
+    utassert(!state->AddSelectedIndex(IndexPathNew(1), nullptr));
+    state->SelectedValues(&values);
+    utassert(len(values) == 2 && StrEq(values[0], StrL("React")) &&
+             StrEq(values[1], StrL("Vue")));
+    TestAppFree(app);
+}
+
 static void ComboboxOwnsStateEventsAndTriggerContext() {
     using namespace gpui::component;
     App app;
@@ -675,6 +703,39 @@ static void SelectAccessibilityValueTracksPlaceholderAndSelection() {
     EntityDropAll(&app);
 }
 
+struct ComboboxNotifyProbe {
+    int calls = 0;
+
+    static void OnNotify(ComboboxNotifyProbe* self, Ctx*, const EntityId*) {
+        self->calls++;
+    }
+};
+
+// combobox.rs: test_remove_selected_index_notifies.
+static void RemovingASelectedIndexNotifiesTheCombobox() {
+    using namespace gpui::component;
+    App app;
+    auto state = ComboboxState::New(&app);
+    Ctx cx = {&app, nullptr, nullptr, state.id};
+    ComboboxState* combo = state.Get(&app);
+    const SearchableListItem items[] = {
+        {StrL("React"), StrL("react")},
+        {StrL("Vue"), StrL("vue")},
+        {StrL("Angular"), StrL("angular")},
+    };
+    combo->SetItems(items, dimofi(items));
+    combo->Multiple(true);
+    const IndexPath initial[] = {IndexPathNew(0), IndexPathNew(1)};
+    combo->SetSelectedIndices(initial, dimofi(initial), &cx);
+    auto probe = EntityNewState<ComboboxNotifyProbe>(&app);
+    ObserveTo(&app, state, probe, &ComboboxNotifyProbe::OnNotify);
+    utassert(combo->RemoveSelectedIndex(IndexPathNew(0), &cx));
+    utassert(probe.Get(&app)->calls == 1);
+    utassert(!combo->RemoveSelectedIndex(IndexPathNew(0), &cx));
+    utassert(probe.Get(&app)->calls == 1);
+    EntityDropAll(&app);
+}
+
 // select.rs space_opens_and_confirms_a_non_searchable_select.
 static void SpaceOpensAndConfirmsANonSearchableSelect() {
     utassert(ForChord("space", false, false) == SelectAction::Open);
@@ -807,7 +868,7 @@ static void DisabledItemsCannotBeConfirmed() {
 struct SelectMenuSideView {
     Entity<component::SelectState> select;
     InputState query;
-    component::SearchableItem items[30];
+    component::SearchableItem items[40];
     bool bottom = false;
 
     static El* Render(SelectMenuSideView* self, Ctx* cx) {
@@ -821,6 +882,39 @@ struct SelectMenuSideView {
                         ->IntoEl());
     }
 };
+
+// select.rs opening_the_menu_reveals_the_selected_item.
+static void OpeningTheMenuRevealsTheSelectedItem() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<SelectMenuSideView>(app);
+    auto* view = entity.Get(app);
+    view->select = component::SelectState::New(app);
+    for (int i = 0; i < dimofi(view->items); i++) {
+        Str name = i == 30 ? StrL("Item 30") : StrL("Other");
+        view->items[i].title = name;
+        view->items[i].value = name;
+    }
+    Window* win = TestWindowOpen(app, entity, 400, 420);
+    auto* state = view->select.Get(app);
+    Ctx cx = {app, win, win->frameArena, view->select.id};
+    state->SetSelectedIndex(30, &cx);
+    state->Focus(win);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "down");
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    utassert(state->state.open);
+    bool visible = false;
+    for (const auto& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::ListBoxOption &&
+            StrEq(node.info.label, StrL("Item 30")) && node.bounds.h > 0) {
+            visible = true;
+            break;
+        }
+    }
+    utassert(visible);
+    TestAppFree(app);
+}
 
 // select.rs the_menu_side_is_recorded_on_open_and_reset_on_close and
 // list/list.rs hold_items_height_keeps_the_list_height_when_items_shrink.
@@ -893,8 +987,10 @@ struct ShortDropdownView {
     }
 };
 
-static void ShortDropdownFitsBesideItsTrigger(bool combobox) {
+static void ShortDropdownFitsBesideItsTrigger(bool combobox,
+                                              bool beyondWindow = true) {
     App* app = TestAppNew();
+    SetPopupsBeyondWindow(beyondWindow, app);
     component::Init(app);
     auto view = EntityNew<ShortDropdownView>(app);
     auto* host = view.Get(app);
@@ -954,20 +1050,39 @@ static void AListWithoutRoomOnEitherSideIsShortenedBesideTheField() {
     ShortDropdownFitsBesideItsTrigger(true);
 }
 
+// select.rs a_list_kept_in_its_window_is_shortened_to_the_window.
+static void AListKeptInItsWindowIsShortenedToTheWindow() {
+    ShortDropdownFitsBesideItsTrigger(false, false);
+}
+
 // A delegate's items are flattened for the open list. SearchableListSearch
 // keeps a pointer to them that the next frame reads (the trigger's title),
 // so they must not live on the frame arena that frame starts by resetting.
 struct DelegateSelectView {
     Entity<component::SelectState> select;
     component::SearchableItem items[3];
+    bool starred = false;
+
+    static El* StarredItem(void*, Ctx* cx, IndexPath,
+                           const component::SearchableItem* item) {
+        return Div(cx->a)
+            ->FlexRow()
+            ->Child(TextEl(cx->a, StrL("\u2605")))
+            ->Child(TextEl(cx->a, item->title));
+    }
 
     static El* Render(DelegateSelectView* self, Ctx* cx) {
-        return Div(cx->a)->SizeFull()->Child(
+        auto delegate = component::SearchableListDelegate::Items(
+            self->items, dimof(self->items));
+        auto* select =
             component::Select::New(cx, StrL("delegate-picker"), self->select)
-                ->Delegate(component::SearchableListDelegate::Items(
-                    self->items, dimof(self->items)))
-                ->W(200)
-                ->IntoEl());
+                ->W(200);
+        if (self->starred) {
+            delegate.renderItemContent = &StarredItem;
+            select->Items(self->items, dimof(self->items));
+        }
+        return Div(cx->a)->SizeFull()->Child(select->Delegate(delegate)
+                                                 ->IntoEl());
     }
 };
 
@@ -990,6 +1105,44 @@ static void ADelegateSelectKeepsItsItemsAcrossFrames() {
     utassert(list.items == list.delegateItems.els);
     TestDraw(win);
     utassert(list.items && base::StrEq(list.items[1].title, StrL("Beta")));
+    TestAppFree(app);
+}
+
+// select.rs: the_popup_rows_are_named_after_their_titles. Searchable rows
+// carry the platform's listbox option role in the C++ port.
+static void ThePopupRowsAreNamedAfterTheirTitles() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<DelegateSelectView>(app);
+    auto* view = entity.Get(app);
+    view->select = component::SelectState::New(app);
+    view->starred = true;
+    const Str titles[] = {StrL("Rust"), StrL("Go"), StrL("C++")};
+    for (int i = 0; i < dimofi(titles); i++) {
+        view->items[i].title = titles[i];
+        view->items[i].value = titles[i];
+    }
+    Window* win = TestWindowOpen(app, entity, 400, 300);
+    auto* state = view->select.Get(app);
+    Ctx cx = {app, win, win->frameArena, view->select.id};
+    state->SetSelectedIndex(1, &cx);
+    state->SetOpen(true, &cx);
+    TestAdvanceClock(app, 200);
+    TestDraw(win);
+
+    Bounds rust = {};
+    int rows = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::ListBoxOption) continue;
+        utassert(rows < dimofi(titles) && StrEq(node.info.label, titles[rows]));
+        utassert(bool(node.info.selected) == (rows == 1));
+        if (StrEq(node.info.label, StrL("Rust"))) rust = node.bounds;
+        rows++;
+    }
+    utassert(rows == dimofi(titles));
+    utassert(rust.w > 0);
+    TestSimulateClick(win, {rust.CenterX(), rust.CenterY()});
+    utassert(StrEq(state->SelectedValue(), StrL("Rust")));
     TestAppFree(app);
 }
 
@@ -1137,10 +1290,13 @@ static void ThePopupClipsItsRows() {
 }
 
 void TestSelect() {
+    OpeningTheMenuRevealsTheSelectedItem();
     SelectMenuKeepsItsOpeningSideAndHoldsHeightAbove();
     AListWithoutRoomOnEitherSideIsShortenedBesideItsTrigger();
+    AListKeptInItsWindowIsShortenedToTheWindow();
     AListWithoutRoomOnEitherSideIsShortenedBesideTheField();
     ADelegateSelectKeepsItsItemsAcrossFrames();
+    ThePopupRowsAreNamedAfterTheirTitles();
     TestSuite("select");
     ThePopupClipsItsRows();
     TheRootProjectsApplicationOwnedAccessibleState();
@@ -1162,6 +1318,8 @@ void TestSelect() {
     SelectEmitsOneDismissEventForEachOpenToClosedTransition();
     SourceSelectBuilderWritesItsOwnState();
     ComboboxOwnsStateEventsAndTriggerContext();
+    RemovingASelectedIndexNotifiesTheCombobox();
     SingleSelectConfirmsDelegateReplacement();
     FilteredRowReplacementSelectsTheVisibleValue();
+    ComboboxAddsTheValueAtTheFilteredRow();
 }

@@ -1,4 +1,5 @@
 #include "ui/tooltip.h"
+#include "base/text.h"
 
 namespace gpui {
 
@@ -11,6 +12,12 @@ Tooltip* Tooltip::New(Ctx* cx, Str text) {
     t->cx = cx;
     t->text = text;
     return t;
+}
+
+Tooltip* Tooltip::New(Ctx* cx, Text text) {
+    Tooltip* tooltip = New(cx, text.string);
+    tooltip->textView = text.view;
+    return tooltip;
 }
 
 Tooltip* Tooltip::MaxW(float value) {
@@ -28,6 +35,8 @@ El* Tooltip::IntoEl() {
         {0, 4.f, 6.f, -1.f, ink, false},
         {0, 2.f, 4.f, -2.f, ink, false},
     };
+    El* label = Text{text, textView}.IntoEl(cx);
+    if (!textView) label->Wrap();
     El* popup = gpui::Tooltip::New(cx, StrL("tooltip-popup"))
                     ->FlexRow()
                     ->ItemsCenter()
@@ -43,8 +52,7 @@ El* Tooltip::IntoEl() {
                     ->Font(14)
                     ->Gap(Rems(cx, 0.75f))
                     ->MaxW(maxWidth)
-                    ->Child(Div(a)->MinW(0)->ClipX()->ClipY()->Child(
-                        TextEl(a, text)->Wrap()));
+                    ->Child(Div(a)->MinW(0)->ClipX()->ClipY()->Child(label));
     return Div(a)->Child(popup);
 }
 

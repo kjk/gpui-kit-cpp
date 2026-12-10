@@ -140,10 +140,14 @@ struct ShellRoot {
     // The performance HUD, while a script has asked for one.
     bool fpsHudVisible = false;
     FpsHudRequest fpsHud = {};
+    bool fitContent = false;
 
     ~ShellRoot();
 
     static Entity<ShellRoot> New(App* app, EntityId content);
+    // Use the content's intrinsic size and let its host provide the background.
+    void SetFitContent(bool fit, Ctx* cx);
+    bool FitsContent() const { return fitContent; }
     static El* Render(ShellRoot* self, Ctx* cx);
     static void OnToastTick(ShellRoot* self, Ctx* cx, const TickEvent* event);
     // blur_on_background_press: a press nothing took leaves no field or
@@ -213,6 +217,8 @@ bool ShellRootRemoveToast(Ctx* cx, Str id);
 void ShellRootClearToasts(Ctx* cx);
 // How many toasts are mounted, including ones playing their exit.
 int ShellRootToastCount(Ctx* cx);
+bool ShellRootToastClockRunning(Ctx* cx);
+TempStr ShellDraggedPathsLabelTemp(const Str* paths, int count);
 // Advances the toast lifecycle to `nowMs` on the root's clock (TimeNow, in
 // milliseconds) — what the root's own timer does every 50ms, split out so the
 // lifecycle can be driven without waiting for it.

@@ -63,6 +63,11 @@ struct MaterialBehavior {
     Str key;
     Str accessibilityLabel;
     Str href;
+    const shell::SpecOp* frames = nullptr;
+    const shell::SpecOp* dragPaths = nullptr;
+    shell::CallbackId onPathDrop = 0;
+    shell::CallbackId onSizeChange = 0;
+    float spinMs = 0;
     bool disabled = false;
     bool selected = false;
     bool checked = false;
@@ -120,6 +125,7 @@ struct MaterialBehavior {
     shell::CallbackId onChange = 0;
     shell::CallbackId onHover = 0;
     shell::CallbackId onMouseMove = 0;
+    shell::CallbackId onWindowMouseMove = 0;
     shell::CallbackId onOpenChange = 0;
     shell::CallbackId onConfirm = 0;
     shell::CallbackId onDismiss = 0;
@@ -153,6 +159,8 @@ struct MaterialBehavior {
     // element's job.
     ShellMouseButtonBinding mouseDown = {};
     ShellMouseButtonBinding mouseUp = {};
+    ShellMouseButtonBinding windowMouseUp = {};
+    bool hasWindowMouseUp = false;
     bool hasMouseDown = false;
     bool hasMouseUp = false;
     shell::CallbackId onMouseDownOut = 0;
@@ -182,6 +190,11 @@ struct MaterialBehavior {
     const shell::SpecOp* dockCommands[8] = {};
     int dockCommandCount = 0;
 };
+
+// Shared by the spinning icons in one ShellRoot content build, so any
+// overlay or interactive visibility found later also keeps earlier icons
+// in the ordinary paint walk.
+static bool* gRetainedShellSpinners = nullptr;
 
 static const shell::Bridged* Arg(const shell::SpecOp& op, int at) {
     return at >= 0 && at < op.argCount ? &op.args[at] : nullptr;
@@ -237,6 +250,8 @@ static void ResolveBehavior(const shell::SpecNode* node,
                 out->onHover = op.callback;
             else if (StrEq(op.name, StrL("on_mouse_move")))
                 out->onMouseMove = op.callback;
+            else if (StrEq(op.name, StrL("on_window_mouse_move")))
+                out->onWindowMouseMove = op.callback;
             else if (StrEq(op.name, StrL("on_open_change")))
                 out->onOpenChange = op.callback;
             else if (StrEq(op.name, StrL("on_confirm")))
@@ -247,6 +262,8 @@ static void ResolveBehavior(const shell::SpecNode* node,
                 out->onStep = op.callback;
             else if (StrEq(op.name, StrL("on_resize")))
                 out->onResize = op.callback;
+            else if (StrEq(op.name, StrL("on_size_change")))
+                out->onSizeChange = op.callback;
             else if (StrEq(op.name, StrL("on_item_click")))
                 out->onItemClick = op.callback;
             else if (StrEq(op.name, StrL("on_link_click")))
@@ -265,9 +282,7 @@ static void ResolveBehavior(const shell::SpecNode* node,
                 out->onKeyDown = op.callback;
             else if (StrEq(op.name, StrL("on_key_up")))
                 out->onKeyUp = op.callback;
-            // The button is carried in the op name rather than beside it:
-            // three fixed names cost nothing next to widening every op to
-            // carry an argument only these six use.
+            // These callback op names carry the button as a suffix.
             else if (StrEq(op.name, StrL("on_mouse_down_left"))) {
                 out->mouseDown.left = op.callback;
                 out->hasMouseDown = true;
@@ -276,6 +291,12 @@ static void ResolveBehavior(const shell::SpecNode* node,
                 out->hasMouseDown = true;
             } else if (StrEq(op.name, StrL("on_mouse_down_middle"))) {
                 out->mouseDown.middle = op.callback;
+                out->hasMouseDown = true;
+            } else if (StrEq(op.name, StrL("on_mouse_down_back"))) {
+                out->mouseDown.back = op.callback;
+                out->hasMouseDown = true;
+            } else if (StrEq(op.name, StrL("on_mouse_down_forward"))) {
+                out->mouseDown.forward = op.callback;
                 out->hasMouseDown = true;
             } else if (StrEq(op.name, StrL("on_mouse_up_left"))) {
                 out->mouseUp.left = op.callback;
@@ -286,8 +307,31 @@ static void ResolveBehavior(const shell::SpecNode* node,
             } else if (StrEq(op.name, StrL("on_mouse_up_middle"))) {
                 out->mouseUp.middle = op.callback;
                 out->hasMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_mouse_up_back"))) {
+                out->mouseUp.back = op.callback;
+                out->hasMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_mouse_up_forward"))) {
+                out->mouseUp.forward = op.callback;
+                out->hasMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_left"))) {
+                out->windowMouseUp.left = op.callback;
+                out->hasWindowMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_right"))) {
+                out->windowMouseUp.right = op.callback;
+                out->hasWindowMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_middle"))) {
+                out->windowMouseUp.middle = op.callback;
+                out->hasWindowMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_back"))) {
+                out->windowMouseUp.back = op.callback;
+                out->hasWindowMouseUp = true;
+            } else if (StrEq(op.name, StrL("on_window_mouse_up_forward"))) {
+                out->windowMouseUp.forward = op.callback;
+                out->hasWindowMouseUp = true;
             } else if (StrEq(op.name, StrL("on_mouse_down_out"))) {
                 out->onMouseDownOut = op.callback;
+            } else if (StrEq(op.name, StrL("on_drop"))) {
+                out->onPathDrop = op.callback;
             } else if (StrEq(op.name, StrL("on_scroll_wheel"))) {
                 out->onScrollWheel = op.callback;
             } else if (StrEq(op.name, StrL("on_pinch"))) {
@@ -323,11 +367,22 @@ static void ResolveBehavior(const shell::SpecNode* node,
         }
         if (StrEq(op.name, StrL("id")))
             out->key = AsString(op, 0);
-        else if (StrEq(op.name, StrL("accessibility_label")) ||
-                 StrEq(op.name, StrL("aria_label")))
+        else if (StrEq(op.name, StrL("frames")) && op.argCount > 1 &&
+                 op.args[0].kind == shell::BridgedKind::Number &&
+                 isfinite(op.args[0].number) && op.args[0].number > 0)
+            out->frames = &op;
+        else if (StrEq(op.name, StrL("spin")) && op.argCount == 1 &&
+                 op.args[0].kind == shell::BridgedKind::Number) {
+            float duration = AsNumber(op, 0);
+            if (isfinite(duration) && duration > 0)
+                out->spinMs = std::max(duration, 100.f);
+        } else if (StrEq(op.name, StrL("accessibility_label")) ||
+                   StrEq(op.name, StrL("aria_label")))
             out->accessibilityLabel = AsString(op, 0);
         else if (StrEq(op.name, StrL("href")))
             out->href = AsString(op, 0);
+        else if (StrEq(op.name, StrL("drag_paths")) && op.argCount > 0)
+            out->dragPaths = &op;
         else if (StrEq(op.name, StrL("disabled")))
             out->disabled = AsBool(op, 0, true);
         else if (StrEq(op.name, StrL("selected")))
@@ -404,12 +459,8 @@ static void ResolveBehavior(const shell::SpecNode* node,
         } else if (StrEq(op.name, StrL("frame_budget"))) {
             out->fpsFrameBudget = AsNumber(op, 0) / 1000.f;
         } else if (StrEq(op.name, StrL("mouse_button"))) {
-            Str button = AsString(op, 0);
-            out->mouseButton =
-                StrEq(button, StrL("right"))
-                    ? MouseButton::Right
-                    : (StrEq(button, StrL("middle")) ? MouseButton::Middle
-                                                     : MouseButton::Left);
+            shell::ScriptMouseButtonFromName(AsString(op, 0),
+                                             &out->mouseButton);
         } else if (StrEq(op.name, StrL("open_delay"))) {
             out->openDelayMs = (int)AsNumber(op, 0, 600);
         } else if (StrEq(op.name, StrL("close_delay"))) {
@@ -567,6 +618,15 @@ static void ApplyStateNode(Ctx* cx, const shell::SpecNode* state, El* target,
     El* resolved = Div(cx->a);
     uint32_t fields = 0;
     ApplyStyleNode(cx->a, state, resolved, &fields, error);
+    if (gRetainedShellSpinners && *gRetainedShellSpinners) {
+        if (fields & StyleFieldOpacity) *gRetainedShellSpinners = false;
+        for (const shell::SpecOp& op : state->ops) {
+            if (StrEq(op.name, StrL("visible")) ||
+                StrEq(op.name, StrL("invisible"))) {
+                *gRetainedShellSpinners = false;
+            }
+        }
+    }
     StateStyle style;
     style.style = resolved->style;
     style.set = fields;
@@ -811,7 +871,8 @@ static const shell::SpecOp* MotionFor(const shell::SpecNode* node,
     if (!node) return nullptr;
     for (const shell::SpecOp& op : node->ops) {
         if ((!StrEq(op.name, StrL("transition")) &&
-             !StrEq(op.name, StrL("spring"))) ||
+             !StrEq(op.name, StrL("spring")) &&
+             !StrEq(op.name, StrL("loop"))) ||
             !StrEq(AsString(op, 0), property))
             continue;
         found = &op;
@@ -928,6 +989,34 @@ static Str MotionIdentity(Ctx* cx, const shell::SpecNode* node,
     return StrDup(cx->a, fmt("gpui-shell-spec-%u", specId));
 }
 
+static float SampleShellLoop(Ctx* cx, uint32_t key, const shell::SpecOp& op) {
+    float from = AsNumber(op, 1);
+    float to = AsNumber(op, 2);
+    float duration = AsNumber(op, 3);
+    // Rust converts the duration to whole nanoseconds.
+    if (!isfinite(from) || !isfinite(to) || !isfinite(duration) ||
+        duration < 0.0000005f) {
+        return isfinite(to) ? to : 0.f;
+    }
+    Str value = AsString(op, 4);
+    Easing easing = Easing::EaseInOut();
+    if (StrEq(value, StrL("linear")))
+        easing = Easing::Linear();
+    else if (StrEq(value, StrL("ease-in")))
+        easing = Easing::EaseIn();
+    else if (StrEq(value, StrL("ease-out")))
+        easing = Easing::EaseOut();
+
+    Keyframe<float> frames[] = {Keyframe<float>::New(0, from),
+                                Keyframe<float>::New(1, to)};
+    auto track = Keyframes<float>::TryNew(frames, dimof(frames)).Unwrap();
+    auto timing = Timing::New(duration)
+                      .Iterations(IterationCount::Infinite())
+                      .Direction(PlaybackDirection::Alternate)
+                      .Ease(easing);
+    return AnimateKeyframes(cx, key, track, timing).value;
+}
+
 static void ApplyMotions(Ctx* cx, const shell::SpecNode* node,
                          shell::SpecId specId, const MaterialBehavior& behavior,
                          El* element) {
@@ -936,9 +1025,30 @@ static void ApplyMotions(Ctx* cx, const shell::SpecNode* node,
     Str identity = MotionIdentity(cx, node, specId, behavior);
     for (Str property : properties) {
         const shell::SpecOp* op = MotionFor(node, property);
-        float target = 0;
-        if (!op || !MotionTarget(node, property, element->style, &target))
+        if (!op) continue;
+        if (StrEq(op->name, StrL("loop"))) {
+            uint32_t key = IdFoldName(KeyedName(cx, identity), property);
+            if (cx->self.IsValid())
+                key = KeyedKey(KeyedKey(key, (uint32_t)cx->self.index),
+                               cx->self.gen);
+            // Value transitions have a different retained state type.
+            float value =
+                SampleShellLoop(cx, IdFoldName(key, StrL("shell-loop")), *op);
+            if (StrEq(property, StrL("opacity")))
+                element->style.opacity = ClampF(value, 0.f, 1.f);
+            else if (StrEq(property, StrL("width")))
+                element->WFrac(0)->W(std::max(value, 0.f));
+            else if (StrEq(property, StrL("height"))) {
+                element->style.heightFrac = 0;
+                element->H(std::max(value, 0.f));
+            } else if (StrEq(property, StrL("left")))
+                element->LeftRel(0)->Left(value);
+            else
+                element->TopRel(0)->Top(value);
             continue;
+        }
+        float target = 0;
+        if (!MotionTarget(node, property, element->style, &target)) continue;
         uint32_t key = MotionId(identity, property);
         float sampled = target;
         if (StrEq(op->name, StrL("spring"))) {
@@ -2570,8 +2680,13 @@ static El* Construct(Ctx* cx, ShellRuntime* runtime,
                 shell::RetainedEntry* scroll =
                     runtime->Retained(behavior.virtualScroll);
                 if (scroll &&
-                    scroll->kind == shell::RetainedKind::VirtualScroll)
+                    scroll->kind == shell::RetainedKind::VirtualScroll) {
                     opts.handle = &scroll->scroll;
+                    opts.scrollId = HashClickId(list->id);
+                    opts.onScroll =
+                        Listen(cx, &ScriptView::OnTrackedVirtualScroll,
+                               (int64_t)behavior.virtualScroll);
+                }
             }
             // Without track_scroll the list's position is its own, in
             // element state under its id, as GPUI keeps it: the wheel over
@@ -2665,6 +2780,38 @@ void ShellApplyNodeStyle(Ctx* cx, const shell::SpecArena* specs,
 // lands in the check's frame instead of in a nested one.
 static ShellError* gMaterializeErrorFrame = nullptr;
 
+struct ShellRepeatClock {
+    double epoch = -1;
+};
+
+static double ShellRepeatEpoch(Ctx* cx, double now) {
+    auto* clock = AppGlobalEnsure<ShellRepeatClock>(cx->app);
+    if (!clock) return now;
+    if (clock->epoch < 0) clock->epoch = now;
+    return clock->epoch;
+}
+
+static Str ShellFrameText(Ctx* cx, const shell::SpecOp& frames, El* element) {
+    double step = std::max((double)AsNumber(frames, 0), 16.0);
+    if (!isfinite(step) || gMaterializeErrorFrame || !cx->win)
+        return AsString(frames, 1);
+    double now = MotionNow(cx);
+    double epoch = ShellRepeatEpoch(cx, now);
+    // Work in whole nanoseconds so a wake on a step boundary cannot draw
+    // the same string for a second interval.
+    double elapsed = round(std::max(now - epoch, 0.0) * 1e9);
+    double stepNs = round(step * 1e6);
+    double index = floor(elapsed / stepNs);
+    double next = epoch + (index + 1) * stepNs / 1e9;
+    if (cx->win->inDrawFrame) {
+        if (!element->lifecycle)
+            element->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        element->lifecycle->animationDeadline = next;
+    }
+    int item = (int)fmod(index, frames.argCount - 1);
+    return AsString(frames, item + 1);
+}
+
 // materialize.rs materialize_registered_component: builds the request, hands
 // it to the descriptor's materializer, and reports what it left unread.
 static El* MaterializeRegistered(Ctx* cx, ShellRuntime* runtime,
@@ -2757,6 +2904,45 @@ static El* MaterializeRegistered(Ctx* cx, ShellRuntime* runtime,
     }
     return element;
 }
+
+struct ShellSizeObservation {
+    Entity<ScriptView> view;
+    shell::CallbackId callback;
+    uint32_t application;
+};
+
+struct ShellSizeObserver {
+    ShellSizeObservation listener = {};
+    Size last = {};
+    bool measured = false;
+    bool pending = false;
+
+    static void Deliver(ShellSizeObserver* self, Ctx* cx, const void*) {
+        self->pending = false;
+        ScriptView* view = self->listener.view.Get(cx->app);
+        if (view && view->runtime) {
+            view->runtime->DispatchSizeChange(self->listener.callback,
+                                              self->last, cx->win, cx->app);
+        }
+    }
+
+    static void Observe(ShellSizeObserver* self, Ctx* cx, const Size* size,
+                        int64_t data) {
+        auto* listener = (const ShellSizeObservation*)data;
+        bool changed = !self->measured || self->last.w != size->w ||
+                       self->last.h != size->h ||
+                       self->listener.view.id != listener->view.id ||
+                       self->listener.application != listener->application;
+        self->listener = *listener;
+        if (!changed) return;
+        self->measured = true;
+        self->last = *size;
+        if (!self->pending) {
+            self->pending = true;
+            WindowPost(cx->win, Listen(cx, &ShellSizeObserver::Deliver));
+        }
+    }
+};
 
 static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
                            const shell::SpecArena* specs, shell::SpecId id,
@@ -3114,6 +3300,27 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
     if (plainBox && !borderColored)
         element->style.borderColor = Rgba{0, 0, 0, 0};
     ApplyMotions(cx, node, id, behavior, element);
+    if (gRetainedShellSpinners && *gRetainedShellSpinners) {
+        shell::ComponentKind kind = node->component.kind;
+        if (element->style.absolute || kind == shell::ComponentKind::Popover ||
+            kind == shell::ComponentKind::HoverCard ||
+            kind == shell::ComponentKind::Popup ||
+            kind == shell::ComponentKind::Select ||
+            kind == shell::ComponentKind::Combobox ||
+            kind == shell::ComponentKind::DatePicker) {
+            *gRetainedShellSpinners = false;
+        }
+    }
+    if (behavior.spinMs > 0 &&
+        node->component.kind == shell::ComponentKind::Svg &&
+        !gMaterializeErrorFrame && cx->win && cx->win->inDrawFrame) {
+        if (!element->lifecycle)
+            element->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        element->lifecycle->iconRotationMs = behavior.spinMs;
+        element->lifecycle
+            ->iconRotationEpoch = ShellRepeatEpoch(cx, MotionNow(cx));
+        element->lifecycle->retainIconRotation = gRetainedShellSpinners;
+    }
     if (node->component.kind == shell::ComponentKind::SliderThumb) {
         SliderState* state = RetainedSlider(runtime, node->component.handle);
         if (state) {
@@ -3249,6 +3456,54 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
         element->OnMouseUp(
             Listen(cx, &ScriptView::OnScriptMouseUp, (int64_t)buttons));
     }
+    shell::ComponentKind kind = node->component.kind;
+    if (behavior.onSizeChange && runtime && cx->win && cx->win->inDrawFrame &&
+        !gMaterializeErrorFrame &&
+        (kind == shell::ComponentKind::Div ||
+         kind == shell::ComponentKind::HFlex ||
+         kind == shell::ComponentKind::VFlex)) {
+        Str identity = MotionIdentity(cx, node, id, behavior);
+        uint32_t key = IdFoldName(KeyedName(cx, identity), StrL("shell-size"));
+        key = KeyedKey(KeyedKey(key, (uint32_t)cx->self.index), cx->self.gen);
+        auto observer = KeyedEntity<ShellSizeObserver>(cx, key);
+        auto* listener = ArenaNew<ShellSizeObservation>(cx->a);
+        *listener = {
+            Entity<ScriptView>{cx->self}, behavior.onSizeChange,
+            runtime->CallbackApplicationGeneration(behavior.onSizeChange)};
+        if (!element->lifecycle)
+            element->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        element->lifecycle->observeSize =
+            ListenTo(observer, &ShellSizeObserver::Observe, (int64_t)listener);
+    }
+    if (!behavior.disabled && behavior.dragPaths) {
+        const shell::SpecOp& op = *behavior.dragPaths;
+        auto* paths = (Str*)Alloc(cx->a, op.argCount * sizeof(Str));
+        for (int i = 0; i < op.argCount; i++) paths[i] = AsString(op, i);
+        auto* payload = ArenaNew<DraggedPaths>(cx->a);
+        *payload = {paths, op.argCount};
+        element->OnDrag(kDraggedPathsKind, 0, payload);
+    }
+    if (behavior.onPathDrop) {
+        element->OnDrop(StrL("ExternalPaths"),
+                        Listen(cx, &ScriptView::OnScriptPathDrop,
+                               (int64_t)behavior.onPathDrop),
+                        kDraggedPathsKind);
+    }
+    if (behavior.onWindowMouseMove || behavior.hasWindowMouseUp) {
+        if (!element->lifecycle)
+            element->lifecycle = ArenaNew<ElLifecycle>(cx->a);
+        if (behavior.onWindowMouseMove) {
+            element->lifecycle->observeMouseMove =
+                Listen(cx, &ScriptView::OnMouseMove,
+                       (int64_t)behavior.onWindowMouseMove);
+        }
+        if (behavior.hasWindowMouseUp) {
+            auto* buttons = ArenaNew<ShellMouseButtonBinding>(cx->a);
+            *buttons = behavior.windowMouseUp;
+            element->lifecycle->observeMouseUp =
+                Listen(cx, &ScriptView::OnScriptMouseUp, (int64_t)buttons);
+        }
+    }
     if (behavior.onMouseDownOut)
         element->OnMouseDownOut(Listen(cx, &ScriptView::OnScriptMouseDownOut,
                                        (int64_t)behavior.onMouseDownOut));
@@ -3284,7 +3539,10 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
             "the item renderer returns\n",
             Str(shell::ComponentName(node->component)));
     }
-    if (!childrenConsumed && !lazyList) {
+    if (behavior.frames && !childrenConsumed && !lazyList) {
+        element->Child(
+            TextEl(cx->a, ShellFrameText(cx, *behavior.frames, element)));
+    } else if (!childrenConsumed && !lazyList) {
         for (shell::SpecId child : node->children) {
             element->Child(MaterializeNode(cx, runtime, specs, child, error));
         }
@@ -3293,7 +3551,8 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
 }
 
 El* ShellMaterialize(Ctx* cx, ShellRuntime* runtime,
-                     const RenderSnapshot* snapshot, ShellError* error) {
+                     const RenderSnapshot* snapshot, ShellError* error,
+                     bool retainSpinners) {
     if (!cx || !snapshot || !snapshot->Specs()) {
         ShellErrorSet(error,
                       StrL("cannot materialize an empty shell snapshot"));
@@ -3301,8 +3560,14 @@ El* ShellMaterialize(Ctx* cx, ShellRuntime* runtime,
     }
     if (runtime) runtime->BeginTokenFrame();
     double started = TimeNow();
+    bool* outerSpinners = gRetainedShellSpinners;
+    gRetainedShellSpinners = retainSpinners && !gMaterializeErrorFrame
+                                 ? ArenaNew<bool>(cx->a)
+                                 : nullptr;
+    if (gRetainedShellSpinners) *gRetainedShellSpinners = true;
     El* result = ShellMaterializeSpec(cx, runtime, snapshot->Specs(),
                                       snapshot->Root(), error);
+    gRetainedShellSpinners = outerSpinners;
     double elapsed = TimeNow() - started;
     if (runtime) {
         runtime

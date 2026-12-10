@@ -994,7 +994,7 @@ static void RevealShowRight(float* offset, float right, float viewRight) {
 
 float TabRevealOffset(float offset, float maxOffset, TabRevealBox viewport,
                       TabRevealBox tab, bool hasPrev, TabRevealBox prev,
-                      bool hasNext, TabRevealBox next, float peek) {
+                      bool hasNext, TabRevealBox next, float peek, bool rtl) {
     float wantLeft =
         hasPrev ? std::max(prev.right - peek, prev.left) : viewport.left;
     float wantRight = hasNext ? std::min(next.left + peek, next.right)
@@ -1010,8 +1010,14 @@ float TabRevealOffset(float offset, float maxOffset, TabRevealBox viewport,
         RevealShowRight(&offset, wantRight, viewport.right);
         RevealShowLeft(&offset, wantLeft, viewport.left);
     }
-    RevealShowRight(&offset, tab.right, viewport.right);
-    RevealShowLeft(&offset, tab.left, viewport.left);
+    // A wide tab shows its logical start edge if both edges cannot fit.
+    if (rtl) {
+        RevealShowLeft(&offset, tab.left, viewport.left);
+        RevealShowRight(&offset, tab.right, viewport.right);
+    } else {
+        RevealShowRight(&offset, tab.right, viewport.right);
+        RevealShowLeft(&offset, tab.left, viewport.left);
+    }
     if (offset > 0) {
         offset = 0;
     }
@@ -1291,6 +1297,7 @@ void DockToggleSide(DockState* s, Ctx* cx, DockPlacement p) {
     if (!side || !side->collapsible) {
         return;
     }
+    side->SetLiveSize(-1);
     side->open = !side->open;
     DockEmit(s, cx);
 }
@@ -1363,8 +1370,10 @@ void DockSetDockSize(DockState* s, Ctx* cx, DockPlacement p, float size) {
         return;
     }
     float previous = side->GetSize();
+    bool hadLiveSize = side->LiveSize() >= 0;
+    side->SetLiveSize(-1);
     side->SetSize(size);
-    if (side->GetSize() == previous) {
+    if (side->GetSize() == previous && !hadLiveSize) {
         return;
     }
     DockEmit(s, cx);

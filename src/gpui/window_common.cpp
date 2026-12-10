@@ -3,6 +3,7 @@
    here; nothing here calls back out except through Platform.h. */
 
 #include "gpui/platform.h"
+#include "gpui/driver.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -21,6 +22,7 @@
 #include "base/layout_direction.h"
 #include "base/theme.h"
 #include "base/scrollable_mask.h"
+#include "base/scroll_bounce.h"
 #include "base/text_selection.h"
 #include "base/tabs.h"
 #include "base/radio_group.h"
@@ -525,9 +527,9 @@ static void AccessibilityProject(Window* win, El* root, bool headless) {
         win->onAccessibilityAnnouncement = {};
         win->accessibilityAnnouncementInitial = false;
     }
-    if (headless || PlatAccessibilityWanted(win) ||
+    if (headless || win->driverObserved || PlatAccessibilityWanted(win) ||
         win->onAccessibilityAnnouncement.IsValid()) {
-        AccessibilityCollect(root, &win->accessibility);
+        AccessibilityCollect(root, &win->accessibility, win->driverObserved);
         if (!headless) PlatAccessibilityAddWindowRoot(win);
         AccessibilityRetainIds(win);
         uint64_t hash = AccessibilityTreeHash(win->accessibility);
@@ -610,6 +612,16 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->animFrame = false;
     double animationDeadline = win->animationDeadline;
     win->animationDeadline = 0;
+    bool sceneFrameAsked = win->sceneAnimationPending;
+    win->sceneAnimationPending = false;
+    win->sceneAnimationDeadline = 0;
+    win->paint.sceneReplayOnly =
+        sceneFrameAsked && win->invalidations == 1 && SceneOn() &&
+        !animFrameAsked && !win->anim && !win->opts.anim &&
+        !(animationDeadline > 0 && animationDeadline <= drawStart) &&
+        !len(win->paintedNativeSurfaces) && !win->inspector.on &&
+        win->paint.viewW == dipW && win->paint.viewH == dipH &&
+        (!headless || !scene::Recording());
     // Before the target is opened, because opening it starts the scene's
     // frame and the scene culls and clips against this size. A window that
     // has just grown would otherwise draw one frame culled to the size it
@@ -622,9 +634,6 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     }
     win->paint.viewW = dipW;
     win->paint.viewH = dipH;
-    // Root/WindowBorder writes the client-decorated inset while rendering.
-    // Clear the last frame first so removing that wrapper removes the inset.
-    win->paint.clientInset = 0;
     win->paint.headless = headless;
     if (!headless && !PaintTargetBegin(&win->paint, native, pxW, pxH)) {
         // No frame was drawn, so the animation frame that asked for this
@@ -635,8 +644,42 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
         if (animationDeadline > 0) {
             WindowRequestAnimationFrameAt(win, animationDeadline);
         }
+        if (sceneFrameAsked)
+            WindowRequestSceneAnimationFrameAt(win,
+                                               drawStart + scene::kSvgSpinStep);
         return;
     }
+    if (win->paint.sceneReplayOnly) {
+        bool targetEnded = true;
+        if (headless)
+            WindowRequestSceneAnimationFrameAt(win,
+                                               drawStart + scene::kSvgSpinStep);
+        else
+            targetEnded = PaintTargetEnd(&win->paint);
+        win->paint.sceneReplayOnly = false;
+        double drawEnd = TimeNow();
+        FrameTiming timing;
+        timing.drawAt = drawStart;
+        timing.drawSecs = (float)(drawEnd - drawStart);
+        timing.paintSecs = timing.drawSecs;
+        timing.invalidations = win->invalidations;
+        timing.presentAt =
+            targetEnded && !headless && !scene::SkipPresent(&win->paint)
+                ? drawEnd
+                : -1;
+        win->frameTrace[win->frameSeq % (uint64_t)kFrameTraceCap] = timing;
+        win->lastDrawTime = drawEnd;
+        win->frameSeq++;
+        win->invalidations = 0;
+        if (animationDeadline > 0)
+            WindowRequestAnimationFrameAt(win, animationDeadline);
+        if (!targetEnded) AppInvalidate(win);
+        return;
+    }
+
+    // Root/WindowBorder writes the client-decorated inset while rendering.
+    // Clear the last frame first so removing that wrapper removes the inset.
+    win->paint.clientInset = 0;
 
     TextSelectionReflow selection = WindowSelectionCaptureReflow(win);
 
@@ -677,6 +720,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->paint.hoveredTextLink = HoveredTextLink(win);
     win->paint.nextTextLinkHoverId = 0;
     VecClear(win->paint.hits);
+    VecClear(win->paint.mouseObservers);
     win->paint.hasLinkTooltipHits = false;
     win->paint.hasLinkHoverColorHits = false;
     // Last frame's scroll boxes are kept one frame more, for a lazy list to
@@ -700,6 +744,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     VecClear(win->paint.texts);
     VecClear(win->paint.textSourceHits);
     VecClear(win->paint.textSourceViews);
+    win->paint.textViewSelectionReports = {};
     win->paint.textSourceView = -1;
     VecClear(win->paint.selectionSourceBlocks);
     VecClear(win->paint.tableCells);
@@ -1028,6 +1073,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     if (!targetEnded) {
         AppInvalidate(win);
     }
+    TextViewSelectionReportsFinishFrame(win);
 }
 
 bool WindowIsTransparent(const Window* win) {
@@ -1075,7 +1121,7 @@ void ClipboardSetText(Window* win, Str text) {
 }
 
 WindowAppearance AppWindowAppearance(App* app) {
-    (void)app;
+    if (app && app->driverAppearanceOverridden) return app->driverAppearance;
     return PlatWindowAppearance();
 }
 
@@ -1085,7 +1131,7 @@ void AppOnWindowAppearanceChanged(App* app, WindowAppearanceFn fn) {
     }
     bool first = !app->onWindowAppearance;
     app->onWindowAppearance = fn;
-    app->lastWindowAppearance = PlatWindowAppearance();
+    app->lastWindowAppearance = AppWindowAppearance(app);
     if (first && fn) {
         PlatWatchWindowAppearance();
     }
@@ -1095,7 +1141,7 @@ void AppWindowAppearanceChanged(App* app) {
     if (!app || !app->onWindowAppearance) {
         return;
     }
-    WindowAppearance now = PlatWindowAppearance();
+    WindowAppearance now = AppWindowAppearance(app);
     if (now == app->lastWindowAppearance) {
         return;
     }
@@ -1216,6 +1262,26 @@ void WindowDrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
 void WindowDrawFrameHeadless(Window* win, float dipW, float dipH) {
     DrawFrameOnce(win, nullptr, 0, 0, dipW, dipH, true);
 }
+
+#if GPUI_DRIVER_RECORDING
+bool DriverCaptureFrame(Window* win, int pxW, int pxH, uint8_t* bgra) {
+    if (!win || !win->running || win->inDrawFrame || !bgra) return false;
+    float scale = win->paint.dpi > 0 ? win->paint.dpi / 96.f : 1.f;
+    PaintCtx offscreen;
+    offscreen.pa = win->app->paint;
+    if (!PaintTargetBeginOffscreenScaled(&offscreen, pxW, pxH, scale)) {
+        return false;
+    }
+    PaintTarget* native = win->paint.rt;
+    win->paint.rt = offscreen.rt;
+    WindowRequestAnimationFrame(win);
+    WindowDrawFrameHeadless(win, win->paint.viewW, win->paint.viewH);
+    win->paint.rt = native;
+    bool captured = PaintTargetEndOffscreen(&offscreen, bgra);
+    if (win->plat) AppInvalidate(win);
+    return captured;
+}
+#endif
 
 // The hit rect an element id painted, from the last frame. The tree is
 // Whether the frame gave this id a focus handle. CollectFocus walks the tree
@@ -1696,6 +1762,13 @@ void WindowModifiersChanged(Window* win, Modifiers m) {
         ev.modifiers = m;
         WindowDispatchModifiersChanged(win, &ev);
     }
+}
+
+Modifiers WindowPointerModifiers(const Window* win, Modifiers event) {
+    if (win && !win->active && win->readPointerModifiers) {
+        return win->readPointerModifiers();
+    }
+    return event;
 }
 
 bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
@@ -2311,8 +2384,10 @@ static void InputPress(Window* win, const MouseDownEvent& in) {
     // `M::on_click(..)`, which is go-to-definition and returns true when it
     // took the press — so the same click does not also move the caret.
     // Alt is the multi-cursor modifier, so alt+secondary is not a jump.
+    Modifiers definitionMods = WindowPointerModifiers(win, in.modifiers);
     if (InputClickDefinition(s, win->app, win, offset,
-                             in.modifiers.Secondary() && !in.modifiers.alt)) {
+                             definitionMods.Secondary() && !definitionMods
+                                                                .alt)) {
         return;
     }
     if (in.clickCount >= 3) {
@@ -2904,6 +2979,24 @@ static void UpdateCursor(Window* win, float x, float y) {
     WindowApplyCursor(win, want, wantImage);
 }
 
+template <typename Event>
+static void DispatchMouseObservers(Window* win, const Event& input,
+                                   Listener PaintCtx::MouseObserver::* member) {
+    // Capture before the target handles the event. An observer cannot take
+    // it away from another element, even if its handler stops propagation.
+    bool stop = win->stopPropagation;
+    bool prevented = win->defaultPrevented;
+    for (const PaintCtx::MouseObserver& observer : win->paint.mouseObservers) {
+        Listener listener = observer.*member;
+        if (!listener.IsValid()) continue;
+        Event event = input;
+        event.el = observer.bounds;
+        ListenerCall(win->app, win, listener, &event);
+        win->stopPropagation = stop;
+        win->defaultPrevented = prevented;
+    }
+}
+
 static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
     float x = in.x;
     float y = in.y;
@@ -2930,6 +3023,7 @@ static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
     }
     win->mouseModifiers = in.modifiers;
     win->modifiers = in.modifiers;
+    DispatchMouseObservers(win, in, &PaintCtx::MouseObserver::move);
     if (HoverDefAt(win, x, y)) {
         WindowApplyCursor(win, CursorKind::Pointer, nullptr);
         AppInvalidate(win);
@@ -3344,23 +3438,20 @@ static void DispatchMouseDown(Window* win, const MouseDownEvent& in) {
     // text_selection.rs resets this in capture phase. Controls that own the
     // press set it while the event bubbles; selection begins afterwards.
     BaseResetTextSelectionSuppression(win->app);
-    // ManagedTooltipExt hides the active overlay immediately on a primary
-    // press, and keeps it dismissed until the pointer leaves the trigger,
-    // even when the pointer remains over it.
-    if (in.IsFocusing()) {
-        TooltipHide(win);
-        win->tooltipPressedTrigger.w = -1;
-        Vec<int> tipChain;
-        HitChain(win, x, y, &tipChain);
-        for (int k = 0; k < len(tipChain); k++) {
-            const HitRect& hr = win->paint.hits[tipChain[k]];
-            if (hr.tooltip.s) {
-                win->tooltipPressedTrigger = hr.bounds;
-                break;
-            }
+    // Every mouse button dismisses both tooltip paths immediately. Hold the
+    // trigger's tooltip off until the pointer leaves it.
+    TooltipHide(win);
+    win->tooltipPressedTrigger.w = -1;
+    Vec<int> tipChain;
+    HitChain(win, x, y, &tipChain);
+    for (int k = 0; k < len(tipChain); k++) {
+        const HitRect& hr = win->paint.hits[tipChain[k]];
+        if (hr.tooltip.s) {
+            win->tooltipPressedTrigger = hr.bounds;
+            break;
         }
-        VecReset(tipChain);
     }
+    VecReset(tipChain);
     if (!in.fromNativeSurface) {
         for (const auto& surface : win->paintedNativeSurfaces) {
             if (surface.onMouseDown.IsValid()) {
@@ -3441,7 +3532,20 @@ static void DispatchMouseDown(Window* win, const MouseDownEvent& in) {
     win->pressedId = id;
     // window.active_drag: a press on an element with a payload starts the
     // drag, and it lasts until the button comes back up.
+    if (win->dragPathStorage) win->dragPathStorage->Reset();
     win->activeDrag = hit ? hit->drag : DragPayload{};
+    if (StrEq(win->activeDrag.kind, kDraggedPathsKind) && win->activeDrag
+                                                              .data) {
+        if (!win->dragPathStorage) win->dragPathStorage = ArenaNew();
+        Arena* storage = win->dragPathStorage;
+        auto* source = (const DraggedPaths*)win->activeDrag.data;
+        auto* paths = (Str*)Alloc(storage, source->count * sizeof(Str));
+        for (int i = 0; i < source->count; i++)
+            paths[i] = StrDup(storage, source->paths[i]);
+        auto* copied = ArenaNew<DraggedPaths>(storage);
+        *copied = {paths, source->count};
+        win->activeDrag.data = copied;
+    }
     win->dragOverId = 0;
     // cursor_offset, which GPUI takes as the drag starts: how far into the
     // element the press was.
@@ -3579,7 +3683,11 @@ static void DispatchMouseUp(Window* win, const MouseUpEvent& in,
         win->scrollDragGrab = 0;
         win->scrollDragInput = nullptr;
     }
+    // End the selection before capture and bubble handlers can consume the
+    // release.
     WindowSelectionRelease(win);
+    if (!canceled)
+        DispatchMouseObservers(win, in, &PaintCtx::MouseObserver::up);
     if (!canceled && win->onMouseUp.IsValid()) {
         ListenerCall(win->app, win, win->onMouseUp, &in);
     }
@@ -3857,6 +3965,7 @@ static Point ScrollMaskDelta(Window* win, const ScrollRect& s,
 }
 
 static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
+    ScrollWheelScope wheel(win, in);
     // div().on_scroll_wheel: the element chain under the pointer, innermost
     // first, before anything scrolls. GPUI offers the gesture to the
     // interactive elements it passes through and only then to whatever would
@@ -3864,13 +3973,14 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
     {
         Vec<int> chain;
         HitChain(win, in.x, in.y, &chain, true);
+        ScrollWheelEvent ev = in;
+        ev.propagate = true;
         for (int k = len(chain) - 1; k >= 0; k--) {
             Listener listener = win->paint.hits[chain[k]].captureScrollWheel;
             if (!listener.IsValid()) continue;
-            ScrollWheelEvent ev = in;
-            ev.propagate = true;
             ListenerCall(win->app, win, listener, &ev);
             if (!ev.propagate) {
+                wheel.TookPacket();
                 VecReset(chain);
                 AppInvalidate(win);
                 return;
@@ -3881,10 +3991,9 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
             if (!hr.onScrollWheel.IsValid()) {
                 continue;
             }
-            ScrollWheelEvent ev = in;
-            ev.propagate = true;
             ListenerCall(win->app, win, hr.onScrollWheel, &ev);
             if (!ev.propagate) {
+                wheel.TookPacket();
                 VecReset(chain);
                 AppInvalidate(win);
                 return;
@@ -3892,11 +4001,8 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         }
         VecReset(chain);
     }
-    // The field under the pointer takes the wheel before anything around it,
-    // the way its on_scroll_wheel does in Rust. It keeps the wheel when its
-    // offset moved, and also when the text has room to scroll on that axis,
-    // even where the text already ends. A single-line field still passes a
-    // mostly vertical wheel through.
+    // The field under the pointer scrolls before generic scroll boxes.
+    // A single-line field passes a mostly vertical wheel through.
     InputState* field = InputAtPosition(&win->paint, in.x, in.y);
     if (field) {
         float dx = in.deltaX;
@@ -3913,8 +4019,17 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                 dy = 0;
             }
         }
+        bool mayStretch = true;
+        for (const ScrollRect& s : win->paint.scrolls) {
+            if (s.input != field && s.bounds.Contains({in.x, in.y}) &&
+                ScrollRectTakesVerticalWheel(s, in)) {
+                mayStretch = false;
+                break;
+            }
+        }
         if (InputOnScrollWheel(field, win->app, win, dx, dy, in.phase,
-                               in.precise)) {
+                               in.precise, mayStretch)) {
+            wheel.TookPacket();
             AppInvalidate(win);
             return;
         }
@@ -3968,6 +4083,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                 }
                 if (next != current) {
                     ScrollbarEmit(win, &s, next, s.scrollY);
+                    wheel.TookPacket();
                     return;
                 }
             }
@@ -4028,6 +4144,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                 }
                 // Horizontal masks trap the gesture even at the edge: GPUI
                 // would otherwise remap it onto a vertical-only ancestor.
+                wheel.TookPacket();
                 return;
             }
             if (takeY) {
@@ -4039,6 +4156,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                     continue;
                 }
                 ScrollbarEmit(win, &s, s.scrollX, offY);
+                wheel.TookPacket();
                 return;
             }
             // Dominated by an axis this mask does not own.
@@ -4070,10 +4188,12 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         float offX = 0, offY = 0;
         ScrollOffsetBy(s, canX, canY, dx, dy, &offX, &offY);
         if (offX == s.scrollX && offY == s.scrollY) {
+            if (dx != 0 || dy != 0) continue;
             AppInvalidate(win);
             return;
         }
         ScrollbarEmit(win, &s, offX, offY);
+        wheel.TookPacket();
         return;
     }
     if (win->onScrollWheel.IsValid()) {
@@ -5441,7 +5561,13 @@ void WindowTimerTick(Window* win) {
     if (continuousAnimationDue) {
         WindowSelectionAutoScrollTick(win);
     }
-    if (continuousAnimationDue ||
+    bool sceneAnimationDue =
+        win->sceneAnimationDeadline > 0 && win->sceneAnimationDeadline <= now;
+    if (sceneAnimationDue) {
+        win->sceneAnimationDeadline = 0;
+        win->sceneAnimationPending = true;
+    }
+    if (sceneAnimationDue || continuousAnimationDue ||
         (win->animationDeadline > 0 && win->animationDeadline <= now)) {
         AppInvalidate(win);
     }
@@ -5468,6 +5594,9 @@ int WindowChromeHit(Window* win, float x, float y) {
 
 double WindowTimersDue(const Window* win) {
     double soonest = win->animationDeadline > 0 ? win->animationDeadline : -1;
+    double sceneDeadline = win->sceneAnimationDeadline;
+    if (sceneDeadline > 0 && (soonest < 0 || sceneDeadline < soonest))
+        soonest = sceneDeadline;
     for (int i = 0; i < len(win->timers); i++) {
         double due = win->timers[i].dueAt;
         if (due > 0 && (soonest < 0 || due < soonest)) {
@@ -5637,6 +5766,7 @@ Window::~Window() {
     input = nullptr;
     prevInput = nullptr;
     scene::Free(&paint);
+    ArenaDelete(dragPathStorage);
     StrFree(fileDropPaths);
     fileDropPaths = {};
     StrFree(fileDropText);
@@ -5656,6 +5786,8 @@ Window::~Window() {
 // across frames. Idempotent, so a window released when it closed is
 // released again by AppRelease harmlessly.
 static void WindowReleaseResources(Window* w) {
+    StrFree(w->driverTitle);
+    w->driverTitle = {};
     if (w->frameArena) {
         ArenaDelete(w->frameArena);
         w->frameArena = nullptr;
@@ -5992,6 +6124,7 @@ static void AppRelease(App* app, bool platform) {
     if (!app) {
         return;
     }
+    DriverStop(app);
     // Cancel queued image fetches and tell running ones to discard their
     // results while their App callback is still valid. Then stop the executor;
     // a request still inside the OS client owns only its job and static slot.
@@ -6060,6 +6193,16 @@ void WindowRequestAnimationFrameAt(Window* win, double deadline) {
         return;
     }
     win->animationDeadline = deadline;
+    PlatSetTimer(win, WindowTimerMs(win));
+}
+
+void WindowRequestSceneAnimationFrameAt(Window* win, double deadline) {
+    if (!win || !(deadline > 0) ||
+        (win->sceneAnimationDeadline > 0 &&
+         win->sceneAnimationDeadline <= deadline)) {
+        return;
+    }
+    win->sceneAnimationDeadline = deadline;
     PlatSetTimer(win, WindowTimerMs(win));
 }
 
@@ -6276,9 +6419,11 @@ void WindowClampToDisplay(int* dipW, int* dipH, int screenW, int screenH) {
 
 Window* WindowOpenView(App* app, Str title, int dipW, int dipH, EntityId root,
                        WinOpts opts) {
+    DriverPrepareWindow(&dipW, &dipH, &opts);
     Window* win = WindowOpen(app, title, dipW, dipH, opts);
     if (win) {
         win->root = root;
+        DriverWindowReady(win, title, dipW, dipH);
         if (gInspectorAsked) {
             WindowToggleInspector(win);
         }
@@ -6888,7 +7033,7 @@ bool PathPatternExts(Str patterns, Vec<Str>* exts) {
 }
 
 // The file name part: after the last '/' (or '\\', a Windows path).
-static Str PathFileName(Str path) {
+Str PathFileName(Str path) {
     int i = len(path);
     while (i > 0 && path.s[i - 1] != '/' && path.s[i - 1] != '\\') {
         i--;

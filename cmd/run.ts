@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6f1aca47d92c741be3b980a7b879e58035e0abad",
-  date: "2026-12-08",
-  subject: "text: Walk wrapped rows instead of every character when projecting a selection (#4423)",
+  sha: "38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f",
+  date: "2026-12-10",
+  subject: "input: Lay out a new auto-grow Textarea at its wrapped height in its first frame (#4601)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
@@ -542,13 +542,13 @@ export const gpuiComponent = {
     "gpui-component-story": "0.13.0",
     "gpui-webview": "0.13.0",
     "gpui-shell": "0.13.0",
+    "gpui-kit-native-http": "0.13.0",
   },
   dir: ".work/gpui-component",
 } as const;
 
 /**
- * Zed reference snapshot recorded in gpui-pre 0.3.16's package metadata.
- * Cargo.lock now resolves registry packages rather than a Zed git source.
+ * Earlier Zed reference snapshot recorded in gpui-pre 0.3.16's metadata.
  */
 export const zedGpui = {
   repo: "https://github.com/zed-industries/zed",
@@ -561,6 +561,30 @@ export const zedGpui = {
     "gpui-pre-macros": "0.3.16",
   },
   lock: "registry+https://github.com/rust-lang/crates.io-index#gpui-pre@0.3.16",
+} as const;
+
+/** Default Rust runtime, from the published crates' Cargo VCS metadata. */
+export const standaloneGpui = {
+  repo: "https://github.com/zed-industries/gpui",
+  sha: "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9",
+  date: "2026-12-09",
+  subject: "Prepare v0.3.0 release",
+  crates: {
+    gpui: "0.3.0",
+    gpui_platform: "0.3.0",
+    gpui_platform_apple: "0.3.0",
+    gpui_platform_ios: "0.3.0",
+    "gpui-macros": "0.3.0",
+    gpui_http_client: "0.3.0",
+    gpui_platform_linux: "0.3.0",
+    gpui_platform_macos: "0.3.0",
+    gpui_platform_windows: "0.3.0",
+    gpui_platform_web: "0.3.0",
+  },
+  crateSha256: {
+    gpui: "92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c",
+    gpui_platform: "7efcdfacb024cdf0e542353fb81900d74208ccf616cae844d9e7442a106d42d1",
+  },
 } as const;
 
 /**
@@ -740,7 +764,8 @@ function printVersions(): never {
   console.log("gpui-kit      ", gpuiComponent.sha, gpuiComponent.date);
   console.log("  ", gpuiComponent.subject);
   console.log("  crates", gpuiComponent.crates);
-  console.log("zed gpui     ", zedGpui.sha, zedGpui.date, "(reference only)");
+  console.log("gpui runtime ", standaloneGpui.crates.gpui, standaloneGpui.sha, standaloneGpui.date);
+  console.log("zed gpui     ", zedGpui.sha, zedGpui.date, "(earlier reference)");
   console.log("crates ported", `taffy ${taffy.version} -> ${taffy.dir}`);
   console.log("             ", `markdown ${markdown.version} -> ${markdown.dir}`);
   console.log("             ", `html5ever ${html5ever.version} -> ${html5ever.dir}`);

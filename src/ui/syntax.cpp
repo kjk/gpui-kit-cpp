@@ -452,6 +452,21 @@ static void SyntaxScanTripleQuote(SyntaxLexer* lx, char quote) {
 // Supported code languages are scanned directly inside the fence. Emphasis
 // still needs the grammar because its styling is more than a token colour.
 
+int SyntaxMarkdownHeadingLevel(Str line) {
+    int start = 0;
+    while (start < len(line) && line.s[start] == ' ') start++;
+    if (start > 3) return 0;
+    int after = start;
+    while (after < len(line) && line.s[after] == '#') after++;
+    int level = after - start;
+    if (level > 6) return 0;
+    if (after < len(line) && line.s[after] != ' ' && line.s[after] != '\t' &&
+        line.s[after] != '\r' && line.s[after] != '\n') {
+        return 0;
+    }
+    return level;
+}
+
 static Str MdFenceMarker(Str line) {
     int first = 0;
     while (first < len(line) &&
@@ -590,7 +605,7 @@ static bool SyntaxNextMarkdown(SyntaxLexer* lx) {
             SyntaxEmit(lx, start, SyntaxTok::Literal);
             return true;
         }
-        if (c == '#') {
+        if (SyntaxMarkdownHeadingLevel(line) > 0) {
             // An ATX heading is the whole line, hashes and all — `@title`.
             lx->at = end;
             SyntaxEmit(lx, start, SyntaxTok::Title);

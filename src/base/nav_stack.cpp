@@ -137,6 +137,11 @@ EntityId NavStackReplace(NavStackState* s, Ctx* cx, EntityId view,
         return {};
     }
     s->history.ReplaceCurrent(NavEntryNew(view));
+    if (replaced == view) {
+        // The current page remains mounted in the same position.
+        NavEmit(s, cx, NavStackEvent::Replaced);
+        return replaced;
+    }
     NavFinish(s, cx, true, replaced, index, NavOperation::Replace, motion,
               NavStackEvent::Replaced);
     return replaced;
@@ -159,11 +164,12 @@ static PresenceSample NavSamplePresence(Ctx* cx, uint32_t key, bool present,
     return Presence::New(key, present).Transition(t).Sample(cx);
 }
 
-// fn page_id(view): ("nav-stack", view.entity_id()), then presence.rs's
-// ElementId::NamedChild(id, "__presence").
-static uint32_t NavPageKey(EntityId view) {
+// Position distinguishes separate stack entries that mount the same view.
+// The outgoing page keeps the position its presence previously used.
+static uint32_t NavPageKey(EntityId view, int index) {
     uint32_t id = (uint32_t)HashClickId(StrL("nav-stack")) * 31u +
                   ((uint32_t)view.index * 2654435761u ^ view.gen);
+    id = id * 31u + (uint32_t)index;
     return id * 31u + (uint32_t)HashClickId(StrL("__presence"));
 }
 
@@ -223,7 +229,7 @@ El* NavStack::IntoEl() {
     s->self = state;
 
     EntityId current = s->Current();
-    int depth = s->Depth();
+    int index = s->Depth() - 1;
     NavTransit transit = s->transit;
     bool hasTransit = s->hasTransit;
 
@@ -238,8 +244,8 @@ El* NavStack::IntoEl() {
     bool changing = false;
     float progress = 1.f;
     if (hasTransit) {
-        PresenceSample sample =
-            NavSamplePresence(cx, NavPageKey(transit.outgoing), false, timing);
+        PresenceSample sample = NavSamplePresence(
+            cx, NavPageKey(transit.outgoing, transit.index), false, timing);
         if (sample.ShouldRender()) {
             changing = true;
             progress = 1.f - sample.progress;
@@ -255,14 +261,13 @@ El* NavStack::IntoEl() {
     if (current.IsValid()) {
         motion::Transition enter =
             changing ? timing : motion::Transition::New(0);
-        NavSamplePresence(cx, NavPageKey(current), true, enter);
+        NavSamplePresence(cx, NavPageKey(current, index), true, enter);
     }
 
     if (!current.IsValid()) {
         return root;
     }
 
-    int index = depth - 1;
     if (!changing) {
         root->Child(NavBuildPage(this, current, index, PresencePhase::Present,
                                  false, NavOperation::Push, 1.f));

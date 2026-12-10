@@ -6,7 +6,7 @@ namespace gpui::shell {
 
 static const char kShellTypes0[] = R"GPUI_DTS(// Auto-generated — add `gpui-kit.d.ts` to your .gitignore.
 //
-// The built-in modules, as TypeScript declarations, for gpui-shell 0.11.0.
+// The built-in modules, as TypeScript declarations, for gpui-shell 0.13.0.
 // Do not edit: gpui-shell rewrites this on every run, in every directory that
 // imports one of them, from the runtime that is about to execute the script. A
 // committed copy could only ever be the stale one.
@@ -279,8 +279,11 @@ declare module "gpui-kit" {
     | "right_center"
     ;
 
-  /** Which pointer button opens a `Popover`. */
-  export type MouseButton = "left" | "right" | "middle";
+  /**
+   * A pointer button, for `on_mouse_down`, `on_mouse_up` and which one opens
+   * a `Popover`. `back` and `forward` are the mouse's side buttons.
+   */
+  export type MouseButton = "left" | "right" | "middle" | "back" | "forward";
 
   /**
    * The script-side context for one host call.
@@ -390,12 +393,12 @@ declare module "gpui-kit" {
      * Legal from `init`, an event handler or a task; creating one during
      * `render` or layout throws.
      */
-    new(Class: ViewClass, props?: import("gpui-shell").Props): Entity;
+)GPUI_DTS";
+static const char kShellTypes1[] = R"GPUI_DTS(    new(Class: ViewClass, props?: import("gpui-shell").Props): Entity;
 
     /**
      * Calls `body(cx)` and adopts the promise it returns, so a rejection is
-)GPUI_DTS";
-static const char kShellTypes1[] = R"GPUI_DTS(     * reported rather than swallowed. `App::spawn`.
+     * reported rather than swallowed. `App::spawn`.
      *
      * The `cx` the body receives is an [`AsyncContext`] — valid across `await`,
      * the way GPUI's `AsyncApp` is — so the whole body can keep using it.
@@ -490,6 +493,8 @@ static const char kShellTypes1[] = R"GPUI_DTS(     * reported rather than swallo
     local_position: Point;
     bounds: import("gpui-shell").ElementBounds;
     modifiers: Modifiers;
+    /** The button held during the move, if it is left, right or middle. */
+    pressed_button?: MouseButton;
   }
 
   /**
@@ -595,9 +600,9 @@ static const char kShellTypes1[] = R"GPUI_DTS(     * reported rather than swallo
    * this synchronous-looking call.
    *
    * A failed `update` has a bounded shell rollback:
-   * - ordinary reachable properties, including callable objects, are restored only while their post-update descriptors remain legally redefinable or deletable;
+   * - the view instance's own properties are restored only while their post-update descriptors remain legally redefinable or deletable;
    * - shell-owned entities, tasks and nested views newly created by the update are released.
-   * Unsupported mutations include JavaScript private fields and internal slots;
+   * Unsupported mutations include nested objects reached from the instance, JavaScript private fields and internal slots;
    * newly added non-configurable properties; making an existing configurable property non-configurable;
    * and pre-existing native handles explicitly released by update.
    */
@@ -672,13 +677,13 @@ static const char kShellTypes1[] = R"GPUI_DTS(     * reported rather than swallo
     /**
      * Fills an `Avatar`'s `image` slot, which takes an `AvatarImage`.
      *
-     * Consumed exactly as `content` is — a slot element is not also drawn as a
+)GPUI_DTS";
+static const char kShellTypes2[] = R"GPUI_DTS(     * Consumed exactly as `content` is — a slot element is not also drawn as a
      * child. Base renders this one when it is there and the `fallback` when it
      * is not, so filling both is how a picture gets something to fall back to.
      */
     image<Self extends Element>(this: Self, element: Element): Self;
-)GPUI_DTS";
-static const char kShellTypes2[] = R"GPUI_DTS(    /** Fills an `Avatar`'s `fallback` slot, which takes an `AvatarFallback`. */
+    /** Fills an `Avatar`'s `fallback` slot, which takes an `AvatarFallback`. */
     fallback<Self extends Element>(this: Self, element: Element): Self;
     /** Fills an `AccordionItem`'s `header` slot, which takes an `AccordionHeader`. */
     header<Self extends Element>(this: Self, element: Element): Self;
@@ -747,6 +752,16 @@ static const char kShellTypes2[] = R"GPUI_DTS(    /** Fills an `Avatar`'s `fallb
     on_click<Self extends Element>(this: Self, handler: (event: ClickEvent, cx: Context) => void): Self;
     /** GPUI `InteractiveElement::on_mouse_move`, delivered while this element is hovered. */
     on_mouse_move<Self extends Element>(this: Self, handler: (event: MouseMoveEvent, cx: Context) => void): Self;
+    /**
+     * Every pointer move in the window, wherever the pointer is, with
+     * `local_position` against this element's box: for a drag that keeps
+     * following the pointer after it leaves the element it started on. It only
+     * observes, so the element under the pointer still gets the move, and
+     * `cx.stop_propagation()` has no effect here. Check
+     * `pressed_button` to end a drag whose release happened where no event
+     * reached the window.
+     */
+    on_window_mouse_move<Self extends Element>(this: Self, handler: (event: MouseMoveEvent, cx: Context) => void): Self;
     /** GPUI `InteractiveElement::on_hover`; reports both pointer entry and exit. */
     on_hover<Self extends Element>(this: Self, handler: (hovered: boolean, cx: Context) => void): Self;
     /**
@@ -795,6 +810,16 @@ static const char kShellTypes2[] = R"GPUI_DTS(    /** Fills an `Avatar`'s `fallb
       handler: (event: MouseButtonEvent, cx: Context) => void,
     ): Self;
     /**
+     * A release of `button` anywhere in the window, even over another element
+     * that handles it, so a drag that left this element still ends. It only
+     * observes, so the element under the pointer still gets the release, and
+     * `cx.stop_propagation()` has no effect here.
+     */
+    on_window_mouse_up<Self extends Element>(this: Self,
+      button: MouseButton,
+      handler: (event: MouseButtonEvent, cx: Context) => void,
+    ): Self;
+    /**
      * GPUI `InteractiveElement::on_mouse_down_out`: a press anywhere *outside*
      * this element, delivered during the capture phase.
      *
@@ -803,6 +828,20 @@ static const char kShellTypes2[] = R"GPUI_DTS(    /** Fills an `Avatar`'s `fallb
      * for any button.
      */
     on_mouse_down_out<Self extends Element>(this: Self, handler: (event: MouseButtonEvent, cx: Context) => void): Self;
+    /**
+     * Paths dropped on this element, as `{ paths }`: files dragged in from the
+     * desktop, or a `drag_paths` source in the same window. Like HTML's `drop`
+     * event, but the paths are absolute strings rather than file handles.
+     * Use on a plain `div`, `h_flex` or `v_flex`.
+     */
+    on_drop<Self extends Element>(this: Self, handler: (event: { paths: string[] }, cx: Context) => void): Self;
+    /**
+     * Makes this element a drag source for `paths`: dragging it shows a small
+     * badge and drops on any `on_drop` in the window. A click that does not
+     * move still reaches `on_click`. Needs a stable `id`. Paths are not
+     * checked; the receiver decides what to do with them.
+     */
+    drag_paths<Self extends Element>(this: Self, paths: string[]): Self;
     /**
      * GPUI `InteractiveElement::on_scroll_wheel`: wheel and trackpad scrolling
      * over this element.
@@ -859,7 +898,8 @@ static const char kShellTypes2[] = R"GPUI_DTS(    /** Fills an `Avatar`'s `fallb
      *
      * A key rather than an index, because the two stop agreeing exactly when it
      * matters: the box was captured on the frame the row was drawn, and a
-     * filter or a sort can reorder the list before the click is delivered. The
+)GPUI_DTS";
+static const char kShellTypes3[] = R"GPUI_DTS(     * filter or a sort can reorder the list before the click is delivered. The
      * key names the item that was pressed; the index would name whatever slid
      * into its place.
      *
@@ -897,8 +937,7 @@ static const char kShellTypes2[] = R"GPUI_DTS(    /** Fills an `Avatar`'s `fallb
      * half-open `[start, end)`, and `count` is the list's `item_count`.
      *
      * It is called once the frame is done, as an event handler is, so it may
-)GPUI_DTS";
-static const char kShellTypes3[] = R"GPUI_DTS(     * change state and call `cx.notify()`: load the page above when
+     * change state and call `cx.notify()`: load the page above when
      * `range.start` reaches 0, or the next one when `range.end` reaches
      * `count`. The item renderer cannot do this, because it runs inside
      * layout.
@@ -1085,7 +1124,8 @@ static const char kShellTypes3[] = R"GPUI_DTS(     * change state and call `cx.n
      * the id it was built with — which is the same place a `Scrollbar` named
      * after that id looks, so the bar works either way.
      */
-    track_scroll<Self extends Element>(this: Self, handle: import("gpui-base").VirtualListScrollHandle): Self;
+)GPUI_DTS";
+static const char kShellTypes4[] = R"GPUI_DTS(    track_scroll<Self extends Element>(this: Self, handle: import("gpui-base").VirtualListScrollHandle): Self;
     /**
      * Which item a virtual list measures to infer its size across the axis it
      * scrolls: a vertical list takes its width from this item, a horizontal
@@ -1127,8 +1167,7 @@ static const char kShellTypes3[] = R"GPUI_DTS(     * change state and call `cx.n
     tab_index<Self extends Element>(this: Self, index: number): Self;
     /**
      * Whether Tab can land on this element. `false` keeps its place in the
-)GPUI_DTS";
-static const char kShellTypes4[] = R"GPUI_DTS(     * order without making it reachable, which is what a container that
+     * order without making it reachable, which is what a container that
      * forwards focus to its first child wants.
      */
     tab_stop<Self extends Element>(this: Self, value: boolean): Self;
@@ -1168,8 +1207,8 @@ static const char kShellTypes4[] = R"GPUI_DTS(     * order without making it rea
     /** Scrolls vertically and paints a base-layer scrollbar. */
     overflow_y_scrollbar<Self extends Element>(this: Self): Self;
     /**
-     * A `Scrollbar`'s visibility policy. Omitted, it follows the theme, which
-     * is what every bar painted by `overflow_*_scrollbar` does.
+     * The visibility policy of a `Scrollbar`, or of the bar an
+     * `overflow_*_scrollbar` element paints. Omitted, it follows the theme.
      */
     mode<Self extends Element>(this: Self, value: import("gpui-base").ScrollbarMode): Self;
     /**
@@ -1204,6 +1243,15 @@ static const char kShellTypes4[] = R"GPUI_DTS(     * order without making it rea
      * the group resize.
      */
     on_resize<Self extends Element>(this: Self, handler: (sizes: number[], cx: Context) => void): Self;
+    /**
+     * `handler(size, cx)` with this element's size in logical pixels, border
+     * included: once after its first layout, then whenever the size changes,
+     * whatever caused it (a window resize, a parent, its own content). Like
+     * the web's `ResizeObserver` with `box: "border-box"`. It runs after
+     * layout, so a `cx.notify()` from it lays out again on the next frame.
+     * Use on a plain `div`, `h_flex` or `v_flex` with a stable `id`.
+     */
+    on_size_change<Self extends Element>(this: Self, handler: (size: { width: number; height: number }, cx: Context) => void): Self;
     /**
      * The orientation a `RadioGroup` or `ToggleGroup` announces.
      *
@@ -1274,12 +1322,32 @@ static const char kShellTypes4[] = R"GPUI_DTS(     * order without making it rea
     close_delay<Self extends Element>(this: Self, ms: number): Self;
     /** Animates later target changes entirely in native GPUI code. */
     transition<Self extends Element>(this: Self, property: import("gpui-shell").MotionProperty, policy: number | import("gpui-shell").TransitionPolicy): Self;
+    /**
+     * Swings the property between `from` and `to` forever, there and back,
+     * entirely in native GPUI code: the script is not called again to move
+     * it, and it costs nothing while the element is not drawn. It replaces
+     * the element's own value for the property.
+     */
+    loop<Self extends Element>(this: Self, property: import("gpui-shell").MotionProperty, policy: import("gpui-shell").LoopPolicy): Self;
+    /**
+     * Shows one string of `list` after another as the element's text, one
+     * every `interval` milliseconds (at least 16), forever: a text spinner.
+     * Runs in native GPUI code and redraws only when the next string is due.
+     */
+    frames<Self extends Element>(this: Self, list: string[], interval: number): Self;
+    /**
+     * Turns an `svg` once every `duration` milliseconds (at least 100),
+     * linearly, forever: a spinner. Runs in native GPUI code; in the view a
+     * window shows, a step repaints only the spinner, not the view.
+     */
+    spin<Self extends Element>(this: Self, duration: number): Self;
     /** Springs later target changes entirely in native GPUI code. */
     spring<Self extends Element>(this: Self, property: import("gpui-shell").MotionProperty, policy?: import("gpui-shell").SpringPolicy): Self;
 
     /**
      * Which thumb of a range slider a `SliderThumb` is: the one at the start
-     * of the range, or the one at its end. Default `false`, the end — which
+)GPUI_DTS";
+static const char kShellTypes5[] = R"GPUI_DTS(     * of the range, or the one at its end. Default `false`, the end — which
      * is the only thumb a single-value slider has.
      */
     start<Self extends Element>(this: Self, value: boolean): Self;
@@ -1344,8 +1412,7 @@ static const char kShellTypes4[] = R"GPUI_DTS(     * order without making it rea
      * element out from its own state; one that only paints, such as an
      * opacity or a color, does not.
      */
-)GPUI_DTS";
-static const char kShellTypes5[] = R"GPUI_DTS(    group_hover<Self extends Element>(this: Self, name: string, declare: (el: NativeElement) => NativeElement | void): Self;
+    group_hover<Self extends Element>(this: Self, name: string, declare: (el: NativeElement) => NativeElement | void): Self;
     /**
      * Displays the tab at `index` in `group` when this element is clicked.
      *
@@ -1477,7 +1544,8 @@ static const char kShellTypes5[] = R"GPUI_DTS(    group_hover<Self extends Eleme
     /** Sets the padding on the left and right. */
     px<Self extends Element>(this: Self, value: DefiniteLength): Self;
     /** Sets the padding on the top and bottom. */
-    py<Self extends Element>(this: Self, value: DefiniteLength): Self;
+)GPUI_DTS";
+static const char kShellTypes6[] = R"GPUI_DTS(    py<Self extends Element>(this: Self, value: DefiniteLength): Self;
     /** Sets the right offset of a positioned element. */
     right<Self extends Element>(this: Self, value: Length): Self;
     /** Sets the corner radius on all four corners. */
@@ -1553,8 +1621,7 @@ static const char kShellTypes5[] = R"GPUI_DTS(    group_hover<Self extends Eleme
      */
     border_10<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes6[] = R"GPUI_DTS(     * Sets the border width of the element. [Docs](https://tailwindcss.com/docs/border-width)
+     * Sets the border width of the element. [Docs](https://tailwindcss.com/docs/border-width)
      *
      * 11px
      */
@@ -1790,7 +1857,8 @@ static const char kShellTypes6[] = R"GPUI_DTS(     * Sets the border width of th
      */
     border_l_20<Self extends Element>(this: Self): Self;
     /**
-     * Sets the border width of the left side of the element. [Docs](https://tailwindcss.com/docs/border-width#individual-sides)
+)GPUI_DTS";
+static const char kShellTypes7[] = R"GPUI_DTS(     * Sets the border width of the left side of the element. [Docs](https://tailwindcss.com/docs/border-width#individual-sides)
      *
      * 24px
      */
@@ -1892,8 +1960,7 @@ static const char kShellTypes6[] = R"GPUI_DTS(     * Sets the border width of th
      */
     border_r_20<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes7[] = R"GPUI_DTS(     * Sets the border width of the right side of the element. [Docs](https://tailwindcss.com/docs/border-width#individual-sides)
+     * Sets the border width of the right side of the element. [Docs](https://tailwindcss.com/docs/border-width#individual-sides)
      *
      * 24px
      */
@@ -2112,7 +2179,8 @@ static const char kShellTypes7[] = R"GPUI_DTS(     * Sets the border width of th
      * Sets the border width of the vertical sides of the element. [Docs](https://tailwindcss.com/docs/border-width#horizontal-and-vertical-sides)
      *
      * 32px
-     */
+)GPUI_DTS";
+static const char kShellTypes8[] = R"GPUI_DTS(     */
     border_x_32<Self extends Element>(this: Self): Self;
     /**
      * Sets the border width of the vertical sides of the element. [Docs](https://tailwindcss.com/docs/border-width#horizontal-and-vertical-sides)
@@ -2205,8 +2273,7 @@ static const char kShellTypes7[] = R"GPUI_DTS(     * Sets the border width of th
      */
     border_y_24<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes8[] = R"GPUI_DTS(     * Sets the border width of the horizontal sides of the element. [Docs](https://tailwindcss.com/docs/border-width#horizontal-and-vertical-sides)
+     * Sets the border width of the horizontal sides of the element. [Docs](https://tailwindcss.com/docs/border-width#horizontal-and-vertical-sides)
      *
      * 3px
      */
@@ -2435,7 +2502,8 @@ static const char kShellTypes8[] = R"GPUI_DTS(     * Sets the border width of th
     bottom_40<Self extends Element>(this: Self): Self;
     /**
      * Sets the bottom value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
-     *
+)GPUI_DTS";
+static const char kShellTypes9[] = R"GPUI_DTS(     *
      * 192px (12rem)
      */
     bottom_48<Self extends Element>(this: Self): Self;
@@ -2540,8 +2608,7 @@ static const char kShellTypes8[] = R"GPUI_DTS(     * Sets the border width of th
      *
      * 4px (0.25rem)
      */
-)GPUI_DTS";
-static const char kShellTypes9[] = R"GPUI_DTS(    bottom_neg_1<Self extends Element>(this: Self): Self;
+    bottom_neg_1<Self extends Element>(this: Self): Self;
     /**
      * Sets the bottom value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
@@ -2775,7 +2842,8 @@ static const char kShellTypes9[] = R"GPUI_DTS(    bottom_neg_1<Self extends Elem
      *
      * 36px (2.25rem)
      */
-    bottom_neg_9<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes10[] = R"GPUI_DTS(    bottom_neg_9<Self extends Element>(this: Self): Self;
     /**
      * Sets the bottom value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
@@ -2867,8 +2935,7 @@ static const char kShellTypes9[] = R"GPUI_DTS(    bottom_neg_1<Self extends Elem
      */
     cursor_alias<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes10[] = R"GPUI_DTS(     * Sets cursor style when hovering over an element to `col-resize`.
+     * Sets cursor style when hovering over an element to `col-resize`.
      *
      * [Docs](https://tailwindcss.com/docs/cursor)
      */
@@ -3103,7 +3170,8 @@ static const char kShellTypes10[] = R"GPUI_DTS(     * Sets cursor style when hov
      *
      * [Docs](https://tailwindcss.com/docs/flex-wrap#wrap-reversed)
      */
-    flex_wrap_reverse<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes11[] = R"GPUI_DTS(    flex_wrap_reverse<Self extends Element>(this: Self): Self;
     /** Sets the font weight to black (900). */
     font_black<Self extends Element>(this: Self): Self;
     /** Sets the font weight to bold (700). */
@@ -3201,8 +3269,7 @@ static const char kShellTypes10[] = R"GPUI_DTS(     * Sets cursor style when hov
      */
     gap_1_4<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes11[] = R"GPUI_DTS(     * Sets the gap between rows and columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap)
+     * Sets the gap between rows and columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap)
      *
      * 20% (1/5)
      */
@@ -3454,7 +3521,8 @@ static const char kShellTypes11[] = R"GPUI_DTS(     * Sets the gap between rows 
      */
     gap_neg_1_2<Self extends Element>(this: Self): Self;
     /**
-     * Sets the gap between rows and columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap)
+)GPUI_DTS";
+static const char kShellTypes12[] = R"GPUI_DTS(     * Sets the gap between rows and columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap)
      *
      * 33% (1/3)
      */
@@ -3562,8 +3630,7 @@ static const char kShellTypes11[] = R"GPUI_DTS(     * Sets the gap between rows 
      */
     gap_neg_4<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes12[] = R"GPUI_DTS(     * Sets the gap between rows and columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap)
+     * Sets the gap between rows and columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap)
      *
      * 160px (10rem)
      */
@@ -3791,7 +3858,8 @@ static const char kShellTypes12[] = R"GPUI_DTS(     * Sets the gap between rows 
      */
     gap_x_2_4<Self extends Element>(this: Self): Self;
     /**
-     * Sets the gap between columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
+)GPUI_DTS";
+static const char kShellTypes13[] = R"GPUI_DTS(     * Sets the gap between columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
      *
      * 40% (2/5)
      */
@@ -3885,8 +3953,7 @@ static const char kShellTypes12[] = R"GPUI_DTS(     * Sets the gap between rows 
      *
      * 256px (16rem)
      */
-)GPUI_DTS";
-static const char kShellTypes13[] = R"GPUI_DTS(    gap_x_64<Self extends Element>(this: Self): Self;
+    gap_x_64<Self extends Element>(this: Self): Self;
     /**
      * Sets the gap between columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
      *
@@ -4096,7 +4163,8 @@ static const char kShellTypes13[] = R"GPUI_DTS(    gap_x_64<Self extends Element
      *
      * 14px (0.875rem)
      */
-    gap_x_neg_3p5<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes14[] = R"GPUI_DTS(    gap_x_neg_3p5<Self extends Element>(this: Self): Self;
     /**
      * Sets the gap between columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
      *
@@ -4188,8 +4256,7 @@ static const char kShellTypes13[] = R"GPUI_DTS(    gap_x_64<Self extends Element
      */
     gap_x_neg_96<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes14[] = R"GPUI_DTS(     * Sets the gap between columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
+     * Sets the gap between columns in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
      *
      * 100%
      */
@@ -4405,7 +4472,8 @@ static const char kShellTypes14[] = R"GPUI_DTS(     * Sets the gap between colum
      */
     gap_y_5<Self extends Element>(this: Self): Self;
     /**
-     * Sets the gap between rows in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
+)GPUI_DTS";
+static const char kShellTypes15[] = R"GPUI_DTS(     * Sets the gap between rows in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
      *
      * 224px (14rem)
      */
@@ -4500,8 +4568,7 @@ static const char kShellTypes14[] = R"GPUI_DTS(     * Sets the gap between colum
      * 44px (2.75rem)
      */
     gap_y_neg_11<Self extends Element>(this: Self): Self;
-)GPUI_DTS";
-static const char kShellTypes15[] = R"GPUI_DTS(    /**
+    /**
      * Sets the gap between rows in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
      *
      * 448px (28rem)
@@ -4712,7 +4779,8 @@ static const char kShellTypes15[] = R"GPUI_DTS(    /**
      */
     gap_y_neg_8<Self extends Element>(this: Self): Self;
     /**
-     * Sets the gap between rows in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
+)GPUI_DTS";
+static const char kShellTypes16[] = R"GPUI_DTS(     * Sets the gap between rows in flex layouts. [Docs](https://tailwindcss.com/docs/gap#changing-row-and-column-gaps-independently)
      *
      * 320px (20rem)
      */
@@ -4829,8 +4897,7 @@ static const char kShellTypes15[] = R"GPUI_DTS(    /**
      * Sets the height of the element. [Docs](https://tailwindcss.com/docs/height)
      *
      * 25% (1/4)
-)GPUI_DTS";
-static const char kShellTypes16[] = R"GPUI_DTS(     */
+     */
     h_1_4<Self extends Element>(this: Self): Self;
     /**
      * Sets the height of the element. [Docs](https://tailwindcss.com/docs/height)
@@ -5103,7 +5170,8 @@ static const char kShellTypes16[] = R"GPUI_DTS(     */
      */
     h_neg_12<Self extends Element>(this: Self): Self;
     /**
-     * Sets the height of the element. [Docs](https://tailwindcss.com/docs/height)
+)GPUI_DTS";
+static const char kShellTypes17[] = R"GPUI_DTS(     * Sets the height of the element. [Docs](https://tailwindcss.com/docs/height)
      *
      * 512px (32rem)
      */
@@ -5229,8 +5297,7 @@ static const char kShellTypes16[] = R"GPUI_DTS(     */
      */
     h_neg_3p5<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes17[] = R"GPUI_DTS(     * Sets the height of the element. [Docs](https://tailwindcss.com/docs/height)
+     * Sets the height of the element. [Docs](https://tailwindcss.com/docs/height)
      *
      * 16px (1rem)
      */
@@ -5468,7 +5535,8 @@ static const char kShellTypes17[] = R"GPUI_DTS(     * Sets the height of the ele
      *
      * 50% (2/4)
      */
-    inset_2_4<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes18[] = R"GPUI_DTS(    inset_2_4<Self extends Element>(this: Self): Self;
     /**
      * Sets the top, right, bottom, and left values of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
@@ -5565,8 +5633,7 @@ static const char kShellTypes17[] = R"GPUI_DTS(     * Sets the height of the ele
      * 256px (16rem)
      */
     inset_64<Self extends Element>(this: Self): Self;
-)GPUI_DTS";
-static const char kShellTypes18[] = R"GPUI_DTS(    /**
+    /**
      * Sets the top, right, bottom, and left values of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
      * 28px (1.75rem)
@@ -5775,7 +5842,8 @@ static const char kShellTypes18[] = R"GPUI_DTS(    /**
      *
      * 60% (3/5)
      */
-    inset_neg_3_5<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes19[] = R"GPUI_DTS(    inset_neg_3_5<Self extends Element>(this: Self): Self;
     /**
      * Sets the top, right, bottom, and left values of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
@@ -5871,8 +5939,7 @@ static const char kShellTypes18[] = R"GPUI_DTS(    /**
      *
      * 384px (24rem)
      */
-)GPUI_DTS";
-static const char kShellTypes19[] = R"GPUI_DTS(    inset_neg_96<Self extends Element>(this: Self): Self;
+    inset_neg_96<Self extends Element>(this: Self): Self;
     /**
      * Sets the top, right, bottom, and left values of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
@@ -6098,7 +6165,8 @@ static const char kShellTypes19[] = R"GPUI_DTS(    inset_neg_96<Self extends Ele
      *
      * 66% (2/3)
      */
-    left_2_3<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes20[] = R"GPUI_DTS(    left_2_3<Self extends Element>(this: Self): Self;
     /**
      * Sets the left value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
@@ -6208,8 +6276,7 @@ static const char kShellTypes19[] = R"GPUI_DTS(    inset_neg_96<Self extends Ele
      */
     left_7<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes20[] = R"GPUI_DTS(     * Sets the left value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
+     * Sets the left value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
      * 288px (18rem)
      */
@@ -6443,7 +6510,8 @@ static const char kShellTypes20[] = R"GPUI_DTS(     * Sets the left value of a p
      */
     left_neg_4_5<Self extends Element>(this: Self): Self;
     /**
-     * Sets the left value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
+)GPUI_DTS";
+static const char kShellTypes21[] = R"GPUI_DTS(     * Sets the left value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
      * 20px (1.25rem)
      */
@@ -6555,8 +6623,7 @@ static const char kShellTypes20[] = R"GPUI_DTS(     * Sets the left value of a p
      *
      * 40px (2.5rem)
      */
-)GPUI_DTS";
-static const char kShellTypes21[] = R"GPUI_DTS(    m_10<Self extends Element>(this: Self): Self;
+    m_10<Self extends Element>(this: Self): Self;
     /**
      * Sets the margin of the element. [Docs](https://tailwindcss.com/docs/margin)
      *
@@ -6834,7 +6901,8 @@ static const char kShellTypes21[] = R"GPUI_DTS(    m_10<Self extends Element>(th
      */
     m_neg_11<Self extends Element>(this: Self): Self;
     /**
-     * Sets the margin of the element. [Docs](https://tailwindcss.com/docs/margin)
+)GPUI_DTS";
+static const char kShellTypes22[] = R"GPUI_DTS(     * Sets the margin of the element. [Docs](https://tailwindcss.com/docs/margin)
      *
      * 448px (28rem)
      */
@@ -6960,8 +7028,7 @@ static const char kShellTypes21[] = R"GPUI_DTS(    m_10<Self extends Element>(th
      */
     m_neg_3_4<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes22[] = R"GPUI_DTS(     * Sets the margin of the element. [Docs](https://tailwindcss.com/docs/margin)
+     * Sets the margin of the element. [Docs](https://tailwindcss.com/docs/margin)
      *
      * 60% (3/5)
      */
@@ -7225,7 +7292,8 @@ static const char kShellTypes22[] = R"GPUI_DTS(     * Sets the margin of the ele
      */
     max_h_3<Self extends Element>(this: Self): Self;
     /**
-     * Sets the maximum height of the element. [Docs](https://tailwindcss.com/docs/max-height)
+)GPUI_DTS";
+static const char kShellTypes23[] = R"GPUI_DTS(     * Sets the maximum height of the element. [Docs](https://tailwindcss.com/docs/max-height)
      *
      * 128px (8rem)
      */
@@ -7344,8 +7412,7 @@ static const char kShellTypes22[] = R"GPUI_DTS(     * Sets the margin of the ele
      * Auto
      */
     max_h_auto<Self extends Element>(this: Self): Self;
-)GPUI_DTS";
-static const char kShellTypes23[] = R"GPUI_DTS(    /**
+    /**
      * Sets the maximum height of the element. [Docs](https://tailwindcss.com/docs/max-height)
      *
      * 100%
@@ -7596,7 +7663,8 @@ static const char kShellTypes23[] = R"GPUI_DTS(    /**
      *
      * 320px (20rem)
      */
-    max_h_neg_80<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes24[] = R"GPUI_DTS(    max_h_neg_80<Self extends Element>(this: Self): Self;
     /**
      * Sets the maximum height of the element. [Docs](https://tailwindcss.com/docs/max-height)
      *
@@ -7736,8 +7804,7 @@ static const char kShellTypes23[] = R"GPUI_DTS(    /**
      */
     max_size_20<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes24[] = R"GPUI_DTS(     * Sets the maximum width and height of the element.
+     * Sets the maximum width and height of the element.
      *
      * 96px (6rem)
      */
@@ -8046,7 +8113,8 @@ static const char kShellTypes24[] = R"GPUI_DTS(     * Sets the maximum width and
      * Sets the maximum width and height of the element.
      *
      * 128px (8rem)
-     */
+)GPUI_DTS";
+static const char kShellTypes25[] = R"GPUI_DTS(     */
     max_size_neg_32<Self extends Element>(this: Self): Self;
     /**
      * Sets the maximum width and height of the element.
@@ -8187,8 +8255,7 @@ static const char kShellTypes24[] = R"GPUI_DTS(     * Sets the maximum width and
      */
     max_w_0p5<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes25[] = R"GPUI_DTS(     * Sets the maximum width of the element. [Docs](https://tailwindcss.com/docs/max-width)
+     * Sets the maximum width of the element. [Docs](https://tailwindcss.com/docs/max-width)
      *
      * 4px (0.25rem)
      */
@@ -8446,7 +8513,8 @@ static const char kShellTypes25[] = R"GPUI_DTS(     * Sets the maximum width of 
      */
     max_w_full<Self extends Element>(this: Self): Self;
     /**
-     * Sets the maximum width of the element. [Docs](https://tailwindcss.com/docs/max-width)
+)GPUI_DTS";
+static const char kShellTypes26[] = R"GPUI_DTS(     * Sets the maximum width of the element. [Docs](https://tailwindcss.com/docs/max-width)
      *
      * 0px
      */
@@ -8564,8 +8632,7 @@ static const char kShellTypes25[] = R"GPUI_DTS(     * Sets the maximum width of 
      *
      * 66% (2/3)
      */
-)GPUI_DTS";
-static const char kShellTypes26[] = R"GPUI_DTS(    max_w_neg_2_3<Self extends Element>(this: Self): Self;
+    max_w_neg_2_3<Self extends Element>(this: Self): Self;
     /**
      * Sets the maximum width of the element. [Docs](https://tailwindcss.com/docs/max-width)
      *
@@ -8811,7 +8878,8 @@ static const char kShellTypes26[] = R"GPUI_DTS(    max_w_neg_2_3<Self extends El
      *
      * 16% (1/6)
      */
-    mb_1_6<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes27[] = R"GPUI_DTS(    mb_1_6<Self extends Element>(this: Self): Self;
     /**
      * Sets the bottom margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
@@ -8917,8 +8985,7 @@ static const char kShellTypes26[] = R"GPUI_DTS(    max_w_neg_2_3<Self extends El
     /**
      * Sets the bottom margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
-)GPUI_DTS";
-static const char kShellTypes27[] = R"GPUI_DTS(     * 20px (1.25rem)
+     * 20px (1.25rem)
      */
     mb_5<Self extends Element>(this: Self): Self;
     /**
@@ -9148,7 +9215,8 @@ static const char kShellTypes27[] = R"GPUI_DTS(     * 20px (1.25rem)
      *
      * 75% (3/4)
      */
-    mb_neg_3_4<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes28[] = R"GPUI_DTS(    mb_neg_3_4<Self extends Element>(this: Self): Self;
     /**
      * Sets the bottom margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
@@ -9252,8 +9320,7 @@ static const char kShellTypes27[] = R"GPUI_DTS(     * 20px (1.25rem)
      */
     mb_neg_96<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes28[] = R"GPUI_DTS(     * Sets the bottom margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
+     * Sets the bottom margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
      * 100%
      */
@@ -9509,7 +9576,8 @@ static const char kShellTypes28[] = R"GPUI_DTS(     * Sets the bottom margin of 
      *
      * 32px (2rem)
      */
-    min_h_8<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes29[] = R"GPUI_DTS(    min_h_8<Self extends Element>(this: Self): Self;
     /**
      * Sets the minimum height of the element. [Docs](https://tailwindcss.com/docs/min-height)
      *
@@ -9625,8 +9693,7 @@ static const char kShellTypes28[] = R"GPUI_DTS(     * Sets the bottom margin of 
      */
     min_h_neg_1_5<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes29[] = R"GPUI_DTS(     * Sets the minimum height of the element. [Docs](https://tailwindcss.com/docs/min-height)
+     * Sets the minimum height of the element. [Docs](https://tailwindcss.com/docs/min-height)
      *
      * 16% (1/6)
      */
@@ -9894,7 +9961,8 @@ static const char kShellTypes29[] = R"GPUI_DTS(     * Sets the minimum height of
      *
      * 25% (1/4)
      */
-    min_size_1_4<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes30[] = R"GPUI_DTS(    min_size_1_4<Self extends Element>(this: Self): Self;
     /**
      * Sets the minimum width and height of the element.
      *
@@ -10038,8 +10106,7 @@ static const char kShellTypes29[] = R"GPUI_DTS(     * Sets the minimum height of
      *
      * 256px (16rem)
      */
-)GPUI_DTS";
-static const char kShellTypes30[] = R"GPUI_DTS(    min_size_64<Self extends Element>(this: Self): Self;
+    min_size_64<Self extends Element>(this: Self): Self;
     /**
      * Sets the minimum width and height of the element.
      *
@@ -10347,7 +10414,8 @@ static const char kShellTypes30[] = R"GPUI_DTS(    min_size_64<Self extends Elem
      */
     min_size_neg_96<Self extends Element>(this: Self): Self;
     /**
-     * Sets the minimum width and height of the element.
+)GPUI_DTS";
+static const char kShellTypes31[] = R"GPUI_DTS(     * Sets the minimum width and height of the element.
      *
      * 100%
      */
@@ -10469,8 +10537,7 @@ static const char kShellTypes30[] = R"GPUI_DTS(    min_size_64<Self extends Elem
     /**
      * Sets the minimum width of the element. [Docs](https://tailwindcss.com/docs/min-width)
      *
-)GPUI_DTS";
-static const char kShellTypes31[] = R"GPUI_DTS(     * 80px (5rem)
+     * 80px (5rem)
      */
     min_w_20<Self extends Element>(this: Self): Self;
     /**
@@ -10729,7 +10796,8 @@ static const char kShellTypes31[] = R"GPUI_DTS(     * 80px (5rem)
      * Sets the minimum width of the element. [Docs](https://tailwindcss.com/docs/min-width)
      *
      * 6px (0.375rem)
-     */
+)GPUI_DTS";
+static const char kShellTypes32[] = R"GPUI_DTS(     */
     min_w_neg_1p5<Self extends Element>(this: Self): Self;
     /**
      * Sets the minimum width of the element. [Docs](https://tailwindcss.com/docs/min-width)
@@ -10846,8 +10914,7 @@ static const char kShellTypes31[] = R"GPUI_DTS(     * 80px (5rem)
      */
     min_w_neg_5_6<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes32[] = R"GPUI_DTS(     * Sets the minimum width of the element. [Docs](https://tailwindcss.com/docs/min-width)
+     * Sets the minimum width of the element. [Docs](https://tailwindcss.com/docs/min-width)
      *
      * 24px (1.5rem)
      */
@@ -11087,7 +11154,8 @@ static const char kShellTypes32[] = R"GPUI_DTS(     * Sets the minimum width of 
      */
     ml_4<Self extends Element>(this: Self): Self;
     /**
-     * Sets the left margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
+)GPUI_DTS";
+static const char kShellTypes33[] = R"GPUI_DTS(     * Sets the left margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
      * 160px (10rem)
      */
@@ -11195,8 +11263,7 @@ static const char kShellTypes32[] = R"GPUI_DTS(     * Sets the minimum width of 
      */
     ml_neg_0p5<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes33[] = R"GPUI_DTS(     * Sets the left margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
+     * Sets the left margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
      * 4px (0.25rem)
      */
@@ -11424,7 +11491,8 @@ static const char kShellTypes33[] = R"GPUI_DTS(     * Sets the left margin of th
      */
     ml_neg_8<Self extends Element>(this: Self): Self;
     /**
-     * Sets the left margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
+)GPUI_DTS";
+static const char kShellTypes34[] = R"GPUI_DTS(     * Sets the left margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
      * 320px (20rem)
      */
@@ -11532,8 +11600,7 @@ static const char kShellTypes33[] = R"GPUI_DTS(     * Sets the left margin of th
      */
     mr_1_3<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes34[] = R"GPUI_DTS(     * Sets the right margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
+     * Sets the right margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
      * 25% (1/4)
      */
@@ -11765,7 +11832,8 @@ static const char kShellTypes34[] = R"GPUI_DTS(     * Sets the right margin of t
      *
      * 448px (28rem)
      */
-    mr_neg_112<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes35[] = R"GPUI_DTS(    mr_neg_112<Self extends Element>(this: Self): Self;
     /**
      * Sets the right margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
@@ -11871,8 +11939,7 @@ static const char kShellTypes34[] = R"GPUI_DTS(     * Sets the right margin of t
     /**
      * Sets the right margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
-)GPUI_DTS";
-static const char kShellTypes35[] = R"GPUI_DTS(     * 12px (0.75rem)
+     * 12px (0.75rem)
      */
     mr_neg_3<Self extends Element>(this: Self): Self;
     /**
@@ -12104,7 +12171,8 @@ static const char kShellTypes35[] = R"GPUI_DTS(     * 12px (0.75rem)
      */
     mt_1p5<Self extends Element>(this: Self): Self;
     /**
-     * Sets the top margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
+)GPUI_DTS";
+static const char kShellTypes36[] = R"GPUI_DTS(     * Sets the top margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
      * 8px (0.5rem)
      */
@@ -12212,8 +12280,7 @@ static const char kShellTypes35[] = R"GPUI_DTS(     * 12px (0.75rem)
      */
     mt_56<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes36[] = R"GPUI_DTS(     * Sets the top margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
+     * Sets the top margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
      * 80% (5/6)
      */
@@ -12447,7 +12514,8 @@ static const char kShellTypes36[] = R"GPUI_DTS(     * Sets the top margin of the
      */
     mt_neg_3p5<Self extends Element>(this: Self): Self;
     /**
-     * Sets the top margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
+)GPUI_DTS";
+static const char kShellTypes37[] = R"GPUI_DTS(     * Sets the top margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-margin-to-a-single-side)
      *
      * 16px (1rem)
      */
@@ -12553,8 +12621,7 @@ static const char kShellTypes36[] = R"GPUI_DTS(     * Sets the top margin of the
      *
      * 1px
      */
-)GPUI_DTS";
-static const char kShellTypes37[] = R"GPUI_DTS(    mt_px<Self extends Element>(this: Self): Self;
+    mt_px<Self extends Element>(this: Self): Self;
     /**
      * Sets the horizontal margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-horizontal-margin)
      *
@@ -12790,7 +12857,8 @@ static const char kShellTypes37[] = R"GPUI_DTS(    mt_px<Self extends Element>(t
      */
     mx_72<Self extends Element>(this: Self): Self;
     /**
-     * Sets the horizontal margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-horizontal-margin)
+)GPUI_DTS";
+static const char kShellTypes38[] = R"GPUI_DTS(     * Sets the horizontal margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-horizontal-margin)
      *
      * 32px (2rem)
      */
@@ -12896,8 +12964,7 @@ static const char kShellTypes37[] = R"GPUI_DTS(    mt_px<Self extends Element>(t
      *
      * 33% (1/3)
      */
-)GPUI_DTS";
-static const char kShellTypes38[] = R"GPUI_DTS(    mx_neg_1_3<Self extends Element>(this: Self): Self;
+    mx_neg_1_3<Self extends Element>(this: Self): Self;
     /**
      * Sets the horizontal margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-horizontal-margin)
      *
@@ -13129,7 +13196,8 @@ static const char kShellTypes38[] = R"GPUI_DTS(    mx_neg_1_3<Self extends Eleme
     /**
      * Sets the vertical margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-vertical-margin)
      *
-     * 44px (2.75rem)
+)GPUI_DTS";
+static const char kShellTypes39[] = R"GPUI_DTS(     * 44px (2.75rem)
      */
     my_11<Self extends Element>(this: Self): Self;
     /**
@@ -13239,8 +13307,7 @@ static const char kShellTypes38[] = R"GPUI_DTS(    mx_neg_1_3<Self extends Eleme
      *
      * 10px (0.625rem)
      */
-)GPUI_DTS";
-static const char kShellTypes39[] = R"GPUI_DTS(    my_2p5<Self extends Element>(this: Self): Self;
+    my_2p5<Self extends Element>(this: Self): Self;
     /**
      * Sets the vertical margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-vertical-margin)
      *
@@ -13478,7 +13545,8 @@ static const char kShellTypes39[] = R"GPUI_DTS(    my_2p5<Self extends Element>(
     /**
      * Sets the vertical margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-vertical-margin)
      *
-     * 80px (5rem)
+)GPUI_DTS";
+static const char kShellTypes40[] = R"GPUI_DTS(     * 80px (5rem)
      */
     my_neg_20<Self extends Element>(this: Self): Self;
     /**
@@ -13584,8 +13652,7 @@ static const char kShellTypes39[] = R"GPUI_DTS(    my_2p5<Self extends Element>(
      */
     my_neg_5_6<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes40[] = R"GPUI_DTS(     * Sets the vertical margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-vertical-margin)
+     * Sets the vertical margin of the element. [Docs](https://tailwindcss.com/docs/margin#add-vertical-margin)
      *
      * 24px (1.5rem)
      */
@@ -13845,7 +13912,8 @@ static const char kShellTypes40[] = R"GPUI_DTS(     * Sets the vertical margin o
     /**
      * Sets the padding of the element. [Docs](https://tailwindcss.com/docs/padding)
      *
-     * 16px (1rem)
+)GPUI_DTS";
+static const char kShellTypes41[] = R"GPUI_DTS(     * 16px (1rem)
      */
     p_4<Self extends Element>(this: Self): Self;
     /**
@@ -13968,8 +14036,7 @@ static const char kShellTypes40[] = R"GPUI_DTS(     * Sets the vertical margin o
      * 44px (2.75rem)
      */
     p_neg_11<Self extends Element>(this: Self): Self;
-)GPUI_DTS";
-static const char kShellTypes41[] = R"GPUI_DTS(    /**
+    /**
      * Sets the padding of the element. [Docs](https://tailwindcss.com/docs/padding)
      *
      * 448px (28rem)
@@ -14240,7 +14307,8 @@ static const char kShellTypes41[] = R"GPUI_DTS(    /**
      */
     pb_10<Self extends Element>(this: Self): Self;
     /**
-     * Sets the bottom padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
+)GPUI_DTS";
+static const char kShellTypes42[] = R"GPUI_DTS(     * Sets the bottom padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
      * 44px (2.75rem)
      */
@@ -14342,8 +14410,7 @@ static const char kShellTypes41[] = R"GPUI_DTS(    /**
      */
     pb_2_4<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes42[] = R"GPUI_DTS(     * Sets the bottom padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
+     * Sets the bottom padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
      * 40% (2/5)
      */
@@ -14573,7 +14640,8 @@ static const char kShellTypes42[] = R"GPUI_DTS(     * Sets the bottom padding of
     /**
      * Sets the bottom padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
-     * 6px (0.375rem)
+)GPUI_DTS";
+static const char kShellTypes43[] = R"GPUI_DTS(     * 6px (0.375rem)
      */
     pb_neg_1p5<Self extends Element>(this: Self): Self;
     /**
@@ -14673,8 +14741,7 @@ static const char kShellTypes42[] = R"GPUI_DTS(     * Sets the bottom padding of
      */
     pb_neg_4_5<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes43[] = R"GPUI_DTS(     * Sets the bottom padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
+     * Sets the bottom padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
      * 20px (1.25rem)
      */
@@ -14908,7 +14975,8 @@ static const char kShellTypes43[] = R"GPUI_DTS(     * Sets the bottom padding of
      */
     pl_32<Self extends Element>(this: Self): Self;
     /**
-     * Sets the left padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
+)GPUI_DTS";
+static const char kShellTypes44[] = R"GPUI_DTS(     * Sets the left padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
      * 75% (3/4)
      */
@@ -15010,8 +15078,7 @@ static const char kShellTypes43[] = R"GPUI_DTS(     * Sets the bottom padding of
      */
     pl_9<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes44[] = R"GPUI_DTS(     * Sets the left padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
+     * Sets the left padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
      * 384px (24rem)
      */
@@ -15243,7 +15310,8 @@ static const char kShellTypes44[] = R"GPUI_DTS(     * Sets the left padding of t
      *
      * 256px (16rem)
      */
-    pl_neg_64<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes45[] = R"GPUI_DTS(    pl_neg_64<Self extends Element>(this: Self): Self;
     /**
      * Sets the left padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
@@ -15343,8 +15411,7 @@ static const char kShellTypes44[] = R"GPUI_DTS(     * Sets the left padding of t
     /**
      * Sets the right padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
-)GPUI_DTS";
-static const char kShellTypes45[] = R"GPUI_DTS(     * 512px (32rem)
+     * 512px (32rem)
      */
     pr_128<Self extends Element>(this: Self): Self;
     /**
@@ -15580,7 +15647,8 @@ static const char kShellTypes45[] = R"GPUI_DTS(     * 512px (32rem)
      *
      * 4px (0.25rem)
      */
-    pr_neg_1<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes46[] = R"GPUI_DTS(    pr_neg_1<Self extends Element>(this: Self): Self;
     /**
      * Sets the right padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
@@ -15678,8 +15746,7 @@ static const char kShellTypes45[] = R"GPUI_DTS(     * 512px (32rem)
      */
     pr_neg_24<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes46[] = R"GPUI_DTS(     * Sets the right padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
+     * Sets the right padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
      * 66% (2/3)
      */
@@ -15913,7 +15980,8 @@ static const char kShellTypes46[] = R"GPUI_DTS(     * Sets the right padding of 
      */
     pt_1_3<Self extends Element>(this: Self): Self;
     /**
-     * Sets the top padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
+)GPUI_DTS";
+static const char kShellTypes47[] = R"GPUI_DTS(     * Sets the top padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
      * 25% (1/4)
      */
@@ -16015,8 +16083,7 @@ static const char kShellTypes46[] = R"GPUI_DTS(     * Sets the right padding of 
      */
     pt_4<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes47[] = R"GPUI_DTS(     * Sets the top padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
+     * Sets the top padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
      * 160px (10rem)
      */
@@ -16250,7 +16317,8 @@ static const char kShellTypes47[] = R"GPUI_DTS(     * Sets the top padding of th
      */
     pt_neg_3<Self extends Element>(this: Self): Self;
     /**
-     * Sets the top padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
+)GPUI_DTS";
+static const char kShellTypes48[] = R"GPUI_DTS(     * Sets the top padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
      * 128px (8rem)
      */
@@ -16350,8 +16418,7 @@ static const char kShellTypes47[] = R"GPUI_DTS(     * Sets the top padding of th
      *
      * 320px (20rem)
      */
-)GPUI_DTS";
-static const char kShellTypes48[] = R"GPUI_DTS(    pt_neg_80<Self extends Element>(this: Self): Self;
+    pt_neg_80<Self extends Element>(this: Self): Self;
     /**
      * Sets the top padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-padding-to-a-single-side)
      *
@@ -16587,7 +16654,8 @@ static const char kShellTypes48[] = R"GPUI_DTS(    pt_neg_80<Self extends Elemen
      */
     px_56<Self extends Element>(this: Self): Self;
     /**
-     * Sets the horizontal padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-horizontal-padding)
+)GPUI_DTS";
+static const char kShellTypes49[] = R"GPUI_DTS(     * Sets the horizontal padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-horizontal-padding)
      *
      * 80% (5/6)
      */
@@ -16689,8 +16757,7 @@ static const char kShellTypes48[] = R"GPUI_DTS(    pt_neg_80<Self extends Elemen
      */
     px_neg_12<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes49[] = R"GPUI_DTS(     * Sets the horizontal padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-horizontal-padding)
+     * Sets the horizontal padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-horizontal-padding)
      *
      * 512px (32rem)
      */
@@ -16920,7 +16987,8 @@ static const char kShellTypes49[] = R"GPUI_DTS(     * Sets the horizontal paddin
     /**
      * Sets the horizontal padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-horizontal-padding)
      *
-     * 1px
+)GPUI_DTS";
+static const char kShellTypes50[] = R"GPUI_DTS(     * 1px
      */
     px_px<Self extends Element>(this: Self): Self;
     /**
@@ -17026,8 +17094,7 @@ static const char kShellTypes49[] = R"GPUI_DTS(     * Sets the horizontal paddin
      */
     py_2<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes50[] = R"GPUI_DTS(     * Sets the vertical padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-vertical-padding)
+     * Sets the vertical padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-vertical-padding)
      *
      * 80px (5rem)
      */
@@ -17265,7 +17332,8 @@ static const char kShellTypes50[] = R"GPUI_DTS(     * Sets the vertical padding 
      *
      * 25% (1/4)
      */
-    py_neg_1_4<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes51[] = R"GPUI_DTS(    py_neg_1_4<Self extends Element>(this: Self): Self;
     /**
      * Sets the vertical padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-vertical-padding)
      *
@@ -17367,8 +17435,7 @@ static const char kShellTypes50[] = R"GPUI_DTS(     * Sets the vertical padding 
      *
      * 160px (10rem)
      */
-)GPUI_DTS";
-static const char kShellTypes51[] = R"GPUI_DTS(    py_neg_40<Self extends Element>(this: Self): Self;
+    py_neg_40<Self extends Element>(this: Self): Self;
     /**
      * Sets the vertical padding of the element. [Docs](https://tailwindcss.com/docs/padding#add-vertical-padding)
      *
@@ -17608,7 +17675,8 @@ static const char kShellTypes51[] = R"GPUI_DTS(    py_neg_40<Self extends Elemen
      *
      * 10px (0.625rem)
      */
-    right_2p5<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes52[] = R"GPUI_DTS(    right_2p5<Self extends Element>(this: Self): Self;
     /**
      * Sets the right value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
@@ -17712,8 +17780,7 @@ static const char kShellTypes51[] = R"GPUI_DTS(    py_neg_40<Self extends Elemen
      */
     right_8<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes52[] = R"GPUI_DTS(     * Sets the right value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
+     * Sets the right value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
      * 320px (20rem)
      */
@@ -17949,7 +18016,8 @@ static const char kShellTypes52[] = R"GPUI_DTS(     * Sets the right value of a 
     /**
      * Sets the right value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
-     * 80% (5/6)
+)GPUI_DTS";
+static const char kShellTypes53[] = R"GPUI_DTS(     * 80% (5/6)
      */
     right_neg_5_6<Self extends Element>(this: Self): Self;
     /**
@@ -18049,8 +18117,7 @@ static const char kShellTypes52[] = R"GPUI_DTS(     * Sets the right value of a 
      */
     rounded_b_full<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes53[] = R"GPUI_DTS(     * Sets the border radius of the bottom side of the element. [Docs](https://tailwindcss.com/docs/border-radius#rounding-sides-separately)
+     * Sets the border radius of the bottom side of the element. [Docs](https://tailwindcss.com/docs/border-radius#rounding-sides-separately)
      *
      * 8px (0.5rem)
      */
@@ -18254,7 +18321,8 @@ static const char kShellTypes53[] = R"GPUI_DTS(     * Sets the border radius of 
      */
     rounded_l_xs<Self extends Element>(this: Self): Self;
     /**
-     * Sets the border radius of the element. [Docs](https://tailwindcss.com/docs/border-radius)
+)GPUI_DTS";
+static const char kShellTypes54[] = R"GPUI_DTS(     * Sets the border radius of the element. [Docs](https://tailwindcss.com/docs/border-radius)
      *
      * 8px (0.5rem)
      */
@@ -18348,8 +18416,7 @@ static const char kShellTypes53[] = R"GPUI_DTS(     * Sets the border radius of 
      *
      * 9999px
      */
-)GPUI_DTS";
-static const char kShellTypes54[] = R"GPUI_DTS(    rounded_t_full<Self extends Element>(this: Self): Self;
+    rounded_t_full<Self extends Element>(this: Self): Self;
     /**
      * Sets the border radius of the top side of the element. [Docs](https://tailwindcss.com/docs/border-radius#rounding-sides-separately)
      *
@@ -18557,7 +18624,8 @@ static const char kShellTypes54[] = R"GPUI_DTS(    rounded_t_full<Self extends E
     /**
      * Sets the box shadow of the element.
      *
-     * [Docs](https://tailwindcss.com/docs/box-shadow)
+)GPUI_DTS";
+static const char kShellTypes55[] = R"GPUI_DTS(     * [Docs](https://tailwindcss.com/docs/box-shadow)
      */
     shadow_2xl<Self extends Element>(this: Self): Self;
     /**
@@ -18697,8 +18765,7 @@ static const char kShellTypes54[] = R"GPUI_DTS(    rounded_t_full<Self extends E
      *
      * 6px (0.375rem)
      */
-)GPUI_DTS";
-static const char kShellTypes55[] = R"GPUI_DTS(    size_1p5<Self extends Element>(this: Self): Self;
+    size_1p5<Self extends Element>(this: Self): Self;
     /**
      * Sets the width and height of the element.
      *
@@ -19040,7 +19107,8 @@ static const char kShellTypes55[] = R"GPUI_DTS(    size_1p5<Self extends Element
      *
      * 14px (0.875rem)
      */
-    size_neg_3p5<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes56[] = R"GPUI_DTS(    size_neg_3p5<Self extends Element>(this: Self): Self;
     /**
      * Sets the width and height of the element.
      *
@@ -19176,8 +19244,7 @@ static const char kShellTypes55[] = R"GPUI_DTS(    size_1p5<Self extends Element
      */
     text_decoration_0<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes56[] = R"GPUI_DTS(     * Sets the text decoration to be 1px thick.
+     * Sets the text decoration to be 1px thick.
      *
      * [Docs](https://tailwindcss.com/docs/text-decoration-thickness)
      */
@@ -19417,7 +19484,8 @@ static const char kShellTypes56[] = R"GPUI_DTS(     * Sets the text decoration t
      *
      * 128px (8rem)
      */
-    top_32<Self extends Element>(this: Self): Self;
+)GPUI_DTS";
+static const char kShellTypes57[] = R"GPUI_DTS(    top_32<Self extends Element>(this: Self): Self;
     /**
      * Sets the top value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
@@ -19523,8 +19591,7 @@ static const char kShellTypes56[] = R"GPUI_DTS(     * Sets the text decoration t
     /**
      * Sets the top value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
-)GPUI_DTS";
-static const char kShellTypes57[] = R"GPUI_DTS(     * 384px (24rem)
+     * 384px (24rem)
      */
     top_96<Self extends Element>(this: Self): Self;
     /**
@@ -19764,7 +19831,8 @@ static const char kShellTypes57[] = R"GPUI_DTS(     * 384px (24rem)
     /**
      * Sets the top value of a positioned element. [Docs](https://tailwindcss.com/docs/top-right-bottom-left)
      *
-     * 28px (1.75rem)
+)GPUI_DTS";
+static const char kShellTypes58[] = R"GPUI_DTS(     * 28px (1.75rem)
      */
     top_neg_7<Self extends Element>(this: Self): Self;
     /**
@@ -19874,8 +19942,7 @@ static const char kShellTypes57[] = R"GPUI_DTS(     * 384px (24rem)
     /**
      * Sets the width of the element. [Docs](https://tailwindcss.com/docs/width)
      *
-)GPUI_DTS";
-static const char kShellTypes58[] = R"GPUI_DTS(     * 448px (28rem)
+     * 448px (28rem)
      */
     w_112<Self extends Element>(this: Self): Self;
     /**
@@ -20161,7 +20228,8 @@ static const char kShellTypes58[] = R"GPUI_DTS(     * 448px (28rem)
      */
     w_neg_128<Self extends Element>(this: Self): Self;
     /**
-     * Sets the width of the element. [Docs](https://tailwindcss.com/docs/width)
+)GPUI_DTS";
+static const char kShellTypes59[] = R"GPUI_DTS(     * Sets the width of the element. [Docs](https://tailwindcss.com/docs/width)
      *
      * 64px (4rem)
      */
@@ -20287,8 +20355,7 @@ static const char kShellTypes58[] = R"GPUI_DTS(     * 448px (28rem)
      */
     w_neg_4<Self extends Element>(this: Self): Self;
     /**
-)GPUI_DTS";
-static const char kShellTypes59[] = R"GPUI_DTS(     * Sets the width of the element. [Docs](https://tailwindcss.com/docs/width)
+     * Sets the width of the element. [Docs](https://tailwindcss.com/docs/width)
      *
      * 160px (10rem)
      */
@@ -20505,7 +20572,8 @@ static const char kShellTypes59[] = R"GPUI_DTS(     * Sets the width of the elem
    * its content rather than a number in the script. `render(range, cx)` is
    * called with the visible interval and returns one element per item in it,
    * so one frame is one call however many rows are on screen — the same
-   * bargain `v_virtual_list` makes, and the reason to prefer this over `list`
+)GPUI_DTS";
+static const char kShellTypes60[] = R"GPUI_DTS(   * bargain `v_virtual_list` makes, and the reason to prefer this over `list`
    * whenever the rows really are the same height.
    */
   export function uniform_list(
@@ -20577,8 +20645,7 @@ static const char kShellTypes59[] = R"GPUI_DTS(     * Sets the width of the elem
     stop(color: Color, percentage: number): BackgroundStop;
     linear_gradient(angle: number, from: Color | BackgroundStop, to: Color | BackgroundStop): Background;
     pattern_slash(color: Color, width: number, interval: number): Background;
-)GPUI_DTS";
-static const char kShellTypes60[] = R"GPUI_DTS(    checkerboard(color: Color, size: number): Background;
+    checkerboard(color: Color, size: number): Background;
   };
 
   /**
@@ -20766,7 +20833,8 @@ static const char kShellTypes60[] = R"GPUI_DTS(    checkerboard(color: Color, si
    * **Values are strings.** `setItem` converts whatever it is handed, exactly
    * as the browser does, so an object is stored as `"[object Object]"` unless
    * you `JSON.stringify` it — and reading it back is `JSON.parse`. That is not
-   * an omission; it is the API this mirrors.
+)GPUI_DTS";
+static const char kShellTypes61[] = R"GPUI_DTS(   * an omission; it is the API this mirrors.
    *
    * Storage is per application. The host places the file, because an
    * application that could name its own storage location could name another
@@ -20877,8 +20945,7 @@ declare module "gpui-base" {
     bounds: { x: number; y: number; width: number; height: number };
     modifiers: { shift: boolean; alt: boolean; control: boolean; platform: boolean };
   }
-)GPUI_DTS";
-static const char kShellTypes61[] = R"GPUI_DTS(  export interface InlineTokenHoverEvent extends InlineTokenSpan {
+  export interface InlineTokenHoverEvent extends InlineTokenSpan {
     hovered: boolean;
     bounds: { x: number; y: number; width: number; height: number };
   }
@@ -21076,7 +21143,8 @@ static const char kShellTypes61[] = R"GPUI_DTS(  export interface InlineTokenHov
    * ```
    *
    * Dates are `"YYYY-MM-DD"` — sortable as text, and readable by `new Date(s)`
-   * when you need a weekday name or a localized month label.
+)GPUI_DTS";
+static const char kShellTypes62[] = R"GPUI_DTS(   * when you need a weekday name or a localized month label.
    */
   export const CalendarState: { new(): CalendarStateHandle };
   /** A selected date: one day, a `[start, end]` range, or nothing. */
@@ -21168,8 +21236,7 @@ static const char kShellTypes61[] = R"GPUI_DTS(  export interface InlineTokenHov
   export const ToggleGroup: ComponentType;
 
   /**
-)GPUI_DTS";
-static const char kShellTypes62[] = R"GPUI_DTS(   * A semantic table root, composed the way HTML composes one: no data source
+   * A semantic table root, composed the way HTML composes one: no data source
    * and no delegate, just the groups, rows and cells the script nests itself.
    * No styling — draw the grid, the padding and the header weight yourself.
    *
@@ -21334,7 +21401,8 @@ static const char kShellTypes62[] = R"GPUI_DTS(   * A semantic table root, compo
    * **The highlighted option marks itself.** GPUI puts the active descendant on
    * the option element rather than on the container, so the root cannot mark
    * one for you: call `aria_active_descendant()` on whichever option you drew
-   * as highlighted, and give it a `role`.
+)GPUI_DTS";
+static const char kShellTypes63[] = R"GPUI_DTS(   * as highlighted, and give it a `role`.
    *
    * ```js
    * Select.new("country")
@@ -21422,8 +21490,7 @@ static const char kShellTypes62[] = R"GPUI_DTS(   * A semantic table root, compo
 
   /**
    * A list that describes only what is on screen.
-)GPUI_DTS";
-static const char kShellTypes63[] = R"GPUI_DTS(   *
+   *
    * `render(range, cx)` is called with the visible interval and returns one
    * element per item in it — so a ten-thousand-row list costs the script what a
    * twenty-row one costs. It is the only callback in this API that is not an
@@ -21498,7 +21565,8 @@ static const char kShellTypes63[] = R"GPUI_DTS(   *
    * it. Create it in `init()` and hand it to the list with `track_scroll`.
    *
    * A list without one still scrolls, and a `Scrollbar` named after the list
-   * still drives it; this is only needed to scroll it from code.
+   * still drives it; this is only needed to scroll it from code, or to read
+   * where it is.
    */
   export interface VirtualListScrollHandle {
     /**
@@ -21507,6 +21575,20 @@ static const char kShellTypes63[] = R"GPUI_DTS(   *
      */
     scroll_to_item(index: number, strategy?: "top" | "center"): void;
     scroll_to_bottom(): void;
+    /**
+     * How far the list has scrolled from its start, in pixels: `{ x: 0, y: 0 }`
+     * there, never negative. Values are the last layout's; a `scroll_to_*`
+     * request shows here once the list has run it. All zero before the first
+     * frame.
+     */
+    offset(): import("gpui-kit").Point;
+    /** The scrollable extent, in pixels, at least as large as the viewport. */
+    content_size(): import("gpui-kit").Size;
+    /**
+     * The size of the part on screen, in pixels. The list is at its end when
+     * `offset().y + viewport_size().height >= content_size().height - 1`.
+     */
+    viewport_size(): import("gpui-kit").Size;
     /** Releases the handle. Using it afterwards throws. */
     release(): boolean;
   }
@@ -21536,6 +21618,9 @@ static const char kShellTypes63[] = R"GPUI_DTS(   *
     replace_with_token(token: InlineToken): void;
     replace_range_with_token(range: InputRange, token: InlineToken): void;
     set_selected_range(range: InputRange): void;
+    /** The active selection in UTF-16 offsets; `start` equals `end` at a plain caret. */
+    selected_range(): InputRange;
+    /** Replaces the selection with `text`, as typing would (one undo step). */
     replace(text: string): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
@@ -21588,7 +21673,8 @@ static const char kShellTypes63[] = R"GPUI_DTS(   *
 
   /**
    * Retained multi-line text state, created once and kept on the view.
-   *
+)GPUI_DTS";
+static const char kShellTypes64[] = R"GPUI_DTS(   *
    * Like `InputState.new(...)` this needs a live host call, so it belongs in
    * `init` or in an event handler — never in `render`.
    *
@@ -21603,6 +21689,9 @@ static const char kShellTypes63[] = R"GPUI_DTS(   *
     replace_with_token(token: InlineToken): void;
     replace_range_with_token(range: InputRange, token: InlineToken): void;
     set_selected_range(range: InputRange): void;
+    /** The active selection in UTF-16 offsets; `start` equals `end` at a plain caret. */
+    selected_range(): InputRange;
+    /** Replaces the selection with `text`, as typing would (one undo step). */
     replace(text: string): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
@@ -21698,8 +21787,7 @@ static const char kShellTypes63[] = R"GPUI_DTS(   *
    *
    * All four are needed and all four take the same state. The root announces
    * the value and owns the release; the track takes the press and the drag;
-)GPUI_DTS";
-static const char kShellTypes64[] = R"GPUI_DTS(   * the indicator records the box every pointer position is measured against —
+   * the indicator records the box every pointer position is measured against —
    * **a slider with no `SliderIndicator` cannot be moved at all**, which is
    * reported in the log rather than drawn; the thumb drags itself.
    *
@@ -21868,7 +21956,8 @@ static const char kShellTypes64[] = R"GPUI_DTS(   * the indicator records the bo
     readonly placement: Placement | null;
     /** The hovered group's content box, in window coordinates. */
     readonly bounds: import("gpui-shell").ElementBounds;
-    /** Where the placeholder starts, relative to `bounds`. */
+)GPUI_DTS";
+static const char kShellTypes65[] = R"GPUI_DTS(    /** Where the placeholder starts, relative to `bounds`. */
     readonly from: import("gpui-shell").ElementBounds;
     /** Where it settles. */
     readonly to: import("gpui-shell").ElementBounds;
@@ -21981,8 +22070,7 @@ static const char kShellTypes64[] = R"GPUI_DTS(   * the indicator records the bo
      * - `deserialize(data)` is handed back whatever `serialize()` wrote, right
      *   after the view is built, with a real host call available.
      *
-)GPUI_DTS";
-static const char kShellTypes65[] = R"GPUI_DTS(     * Registering the same name twice replaces the class, which is what a hot
+     * Registering the same name twice replaces the class, which is what a hot
      * reload does.
      */
     register_panel: (name: string, Class: import("gpui-kit").ViewClass) => string;
@@ -22147,7 +22235,8 @@ declare module "gpui-shell" {
 
   /** Element-local event bounds assembled by the shell. */
   export interface ElementBounds extends import("gpui-kit").Point {
-    width: number;
+)GPUI_DTS";
+static const char kShellTypes66[] = R"GPUI_DTS(    width: number;
     height: number;
   }
 
@@ -22176,6 +22265,14 @@ declare module "gpui-shell" {
     duration: number;
     /** Delay in milliseconds. */
     delay?: number;
+    easing?: MotionEasing;
+  }
+  export interface LoopPolicy {
+    from: number;
+    to: number;
+    /** Milliseconds for one leg, `from` to `to`; the way back takes as long. */
+    duration: number;
+    /** Default `"ease-in-out"`. */
     easing?: MotionEasing;
   }
   export interface SpringPolicy {
@@ -22276,8 +22373,7 @@ interface Console {
  * to `tracing` under the `gpui_shell::script` target.
  */
 declare const console: Console;
-)GPUI_DTS";
-static const char kShellTypes66[] = R"GPUI_DTS(declare module "console" {
+declare module "console" {
   const console: Console;
   export default console;
 }
@@ -22438,7 +22534,8 @@ declare module "websocket" {
   }
   export interface WebSocketConnectOptions {
     /** Additional protocol headers. Credential and WebSocket control headers are refused. */
-    headers?: Readonly<Record<string, string>>;
+)GPUI_DTS";
+static const char kShellTypes67[] = R"GPUI_DTS(    headers?: Readonly<Record<string, string>>;
   }
   export interface WebSocketType {
     connect(url: string, options?: WebSocketConnectOptions): Promise<WebSocketSocket>;
@@ -22587,6 +22684,7 @@ void AppendBuiltinTypeDeclarations(StrBuilder* out) {
     out->Append(Str(kShellTypes64, (int)sizeof(kShellTypes64) - 1));
     out->Append(Str(kShellTypes65, (int)sizeof(kShellTypes65) - 1));
     out->Append(Str(kShellTypes66, (int)sizeof(kShellTypes66) - 1));
+    out->Append(Str(kShellTypes67, (int)sizeof(kShellTypes67) - 1));
 }
 
 } // namespace gpui::shell

@@ -211,7 +211,7 @@ static El* FieldRender(Ctx* cx, const Field& fld, const FieldProps& props) {
     } else {
         head->FlexCol();
     }
-    bool hasLabel = fld.labelIndent;
+    bool hasLabel = fld.label.IsSet() || fld.labelIndent;
     if (hasLabel) {
         El* label =
             Div(a)->FlexRowDir(cx->app)->Gap(Rems(cx, 0.25f))->ItemsCenter();

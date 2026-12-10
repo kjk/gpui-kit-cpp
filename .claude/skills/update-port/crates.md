@@ -174,3 +174,16 @@ The commit is named after the gpui-kit checkin that moved it:
 build, the matching Zed checkout is also at
 `%USERPROFILE%\.cargo\git\checkouts\zed-*\<sha prefix>\` when the lock names
 a git source rather than the registry.
+
+## Standalone GPUI - default Rust reference
+
+Starting with gpui-kit `8ee238fc`, the default runtime resolves published
+`gpui`, `gpui_platform` and their companion crates. The Cargo feature
+name `gpui-pre` remains. `standaloneGpui` in `cmd/run.ts` records this
+reference separately from the earlier Zed snapshot.
+
+When these pins move, compare the newly resolved registry crates against
+the old ones. Check the archive checksums against `Cargo.lock` and take
+the source revision from each archive's `.cargo_vcs_info.json`. Review
+changes that reach GPUI Kit through the port's own platform, layout and
+input seams. Rust's native-http crate maps to `src/sys/http.h`.

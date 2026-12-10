@@ -73,8 +73,6 @@ struct ShellNumberBinding {
     shell::CallbackId onStep = 0;
 };
 
-// The three buttons an element listened for, and the handler for each.
-//
 // GPUI takes the button as an argument to on_mouse_down and installs one
 // listener per button; the port's element carries one listener per event, so
 // the filtering moves here. Arena-allocated with the frame that built the
@@ -84,10 +82,13 @@ struct ShellPinchBinding {
     const El* target = nullptr; // The hit listener and target share a frame.
 };
 
+// An element can register one callback for each button.
 struct ShellMouseButtonBinding {
     shell::CallbackId left = 0;
     shell::CallbackId right = 0;
     shell::CallbackId middle = 0;
+    shell::CallbackId back = 0;
+    shell::CallbackId forward = 0;
 };
 
 // One element's action handlers. GPUI keys a listener by the action's type and
@@ -115,6 +116,8 @@ struct ScriptView {
     // Delegate-built descriptions survive through the frame; an opened
     // native surface can retain one beyond the next render.
     Vec<RenderSnapshot*> frameSnapshots;
+    // Plain delegate elements borrow their description through this frame.
+    Vec<shell::SpecArena*> frameDescriptions;
     Policy* policy = nullptr;
     ShellError error = {};
     // A failed rebuild leaves the last snapshot up. This is that failure,
@@ -204,6 +207,8 @@ struct ScriptView {
     // keyboard, which makes track_focus(handle) half of the registration.
     static void OnScriptKey(ScriptView* self, Ctx* cx, const KeyEvent* event,
                             int64_t callback);
+    static void OnScriptPathDrop(ScriptView* self, Ctx* cx,
+                                 const DropEvent* event, int64_t callback);
     static void OnScriptMouseDown(ScriptView* self, Ctx* cx,
                                   const MouseDownEvent* event, int64_t binding);
     static void OnScriptMouseUp(ScriptView* self, Ctx* cx,
@@ -216,6 +221,9 @@ struct ScriptView {
     // track_scroll_position: a scrolled element's offset, kept in window
     // state under its identity and written back from its scroll events.
     // `position` is the ShellScrollPosition the element was built with.
+    static void OnTrackedVirtualScroll(ScriptView* self, Ctx* cx,
+                                       const ScrollEvent* event,
+                                       int64_t handle);
     static void OnScrollPosition(ScriptView* self, Ctx* cx,
                                  const ScrollEvent* event, int64_t position);
     static void OnScriptScrollWheel(ScriptView* self, Ctx* cx,

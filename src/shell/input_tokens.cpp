@@ -341,6 +341,16 @@ static bool SetSelectedRange(StateCall* call, void* state,
     return true;
 }
 
+static bool SelectedRange(StateCall* call, void* state,
+                          const ComponentDataValue*, int count) {
+    if (!Arity(call, count, 0, "selected_range")) return false;
+    const InputState* input = Input(state);
+    Selection selected = input->selectedRange;
+    call->out =
+        RangeData(call->a, InputValue(input), selected.start, selected.end);
+    return true;
+}
+
 static bool Replace(StateCall* call, void* state,
                     const ComponentDataValue* args, int count) {
     if (!Arity(call, count, 1, "replace")) return false;
@@ -348,6 +358,47 @@ static bool Replace(StateCall* call, void* state,
     if (!StringOf(call, &args[0], &text)) return false;
     InputReplaceTextInRange(Input(state), call->app, call->window, nullptr,
                             text);
+    Changed(call);
+    call->out = ComponentDataValue::Null();
+    return true;
+}
+
+template <StateMethod operation>
+static bool EditorText(StateCall* call, void* state,
+                       const ComponentDataValue* args, int count) {
+    auto* editor = (EditorStateValue*)state;
+    return operation(call, &editor->text, args, count);
+}
+
+static bool SetSoftWrap(StateCall* call, void* state,
+                        const ComponentDataValue* args, int count) {
+    if (count != 1 || args[0].kind != DataKind::Boolean)
+        return call->Fail(StrL("set_soft_wrap expects (wrap: boolean)"));
+    auto* editor = (EditorStateValue*)state;
+    editor->text.input.softWrap = args[0].boolean;
+    Changed(call);
+    call->out = ComponentDataValue::Null();
+    return true;
+}
+
+static bool SetTabSize(StateCall* call, void* state,
+                       const ComponentDataValue* args, int count) {
+    if (count < 1 || count > 2 || args[0].kind != DataKind::Number ||
+        (count == 2 && args[1].kind != DataKind::Boolean &&
+         args[1].kind != DataKind::Null)) {
+        return call->Fail(StrL(
+            "set_tab_size expects (tab_size: number, hard_tabs?: boolean)"));
+    }
+    double size = args[0].number;
+    if (!(size >= 1 && size <= 16) || floor(size) != size) {
+        return call->Fail(fmt(
+            "set_tab_size tab_size must be a whole number from 1 to 16, got %g",
+            size));
+    }
+    auto* editor = (EditorStateValue*)state;
+    editor->text.input.mode.tabSize = (int)size;
+    editor->text.input.mode.hardTabs =
+        count == 2 && args[1].kind == DataKind::Boolean && args[1].boolean;
     Changed(call);
     call->out = ComponentDataValue::Null();
     return true;
@@ -370,15 +421,32 @@ static bool Replace(StateCall* call, void* state,
              &input_tokens::ReplaceRangeWithToken},                           \
             {"set_selected_range", "(range: InputRange): void", false,        \
              &input_tokens::SetSelectedRange},                                \
+            {"selected_range", "(): InputRange", true,                        \
+             &input_tokens::SelectedRange},                                   \
         {                                                                     \
             "replace", "(text: string): void", false, &input_tokens::Replace  \
         }                                                                     \
     }
 
-const StateMethodDescriptor kInputTokenStateMethods[8] =
+const StateMethodDescriptor kInputTokenStateMethods[9] =
     GPUI_INPUT_TOKEN_STATE_METHODS;
-const StateMethodDescriptor kTextareaTokenStateMethods[8] =
+const StateMethodDescriptor kTextareaTokenStateMethods[9] =
     GPUI_INPUT_TOKEN_STATE_METHODS;
+
+const StateMethodDescriptor kEditorStateMethods[6] = {
+    {"value", "(): string", true,
+     &input_tokens::EditorText<&input_tokens::Value>},
+    {"selected_range", "(): InputRange", true,
+     &input_tokens::EditorText<&input_tokens::SelectedRange>},
+    {"set_selected_range", "(range: InputRange): void", false,
+     &input_tokens::EditorText<&input_tokens::SetSelectedRange>},
+    {"replace", "(text: string): void", false,
+     &input_tokens::EditorText<&input_tokens::Replace>},
+    {"set_soft_wrap", "(wrap: boolean): void", false,
+     &input_tokens::SetSoftWrap},
+    {"set_tab_size", "(tab_size: number, hard_tabs?: boolean): void", false,
+     &input_tokens::SetTabSize},
+};
 
 #undef GPUI_INPUT_TOKEN_STATE_METHODS
 

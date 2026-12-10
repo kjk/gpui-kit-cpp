@@ -232,6 +232,26 @@ static void TitleBarFullscreenInsetAndExplicitPadding() {
     TestAppFree(app);
 }
 
+// title_bar.rs fullscreen_adds_the_inset_after_the_start_controls_in_rtl.
+static void FullscreenAddsTheInsetAfterTheStartControlsInRtl() {
+    if (!WindowGetButtonLayout().physicalSides) return;
+    App* app = TestAppNew();
+    component::Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<TitleBarGeometryView>(app);
+    auto* view = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 520, 200);
+    WindowSetRemSize(win, 20);
+    TestDraw(win);
+    float oldStart = view->content.x;
+    utassertnear(oldStart, view->band.x);
+    win->fullScreen = true;
+    TestDraw(win);
+    float inset = WindowRemSize(win) * 0.75f;
+    utassertnear(view->content.x, oldStart + inset);
+    TestAppFree(app);
+}
+
 void TestTitleBar() {
     DesktopButtonLayoutKeepsBothSidesAndOrder();
     TestSuite("title_bar");
@@ -240,4 +260,5 @@ void TestTitleBar() {
     TheTitleBarBuilderDefaultsToWindowControls();
     WindowControlsCanBeTurnedOff();
     TitleBarFullscreenInsetAndExplicitPadding();
+    FullscreenAddsTheInsetAfterTheStartControlsInRtl();
 }

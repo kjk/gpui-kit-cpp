@@ -7,6 +7,9 @@
 
 namespace gpui {
 
+struct Text;
+struct TextView;
+
 namespace component {
 
 using TooltipDefaults = ::gpui::TooltipDefaults;
@@ -15,9 +18,11 @@ struct Tooltip {
     Arena* a = nullptr;
     Ctx* cx = nullptr;
     Str text = {};
+    TextView* textView = nullptr;
     float maxWidth = kAuto;
 
     static Tooltip* New(Ctx* cx, Str text);
+    static Tooltip* New(Ctx* cx, Text text);
     Tooltip* MaxW(float value);
     El* IntoEl();
 };

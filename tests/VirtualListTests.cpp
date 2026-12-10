@@ -283,6 +283,99 @@ static El* CaptureVirtualRow(void* user, Ctx* cx, int ix) {
     return Div(cx->a)->W(20)->H(10);
 }
 
+struct VirtualListGeometryView {
+    VirtualListScrollHandle scroll;
+    BuiltRows rows;
+    El* list = nullptr;
+    int count = 20;
+    float rowHeight = 20;
+    float gap = 0;
+    bool variable = false;
+
+    static El* Render(VirtualListGeometryView* self, Ctx* cx) {
+        self->rows.count = 0;
+        VirtualListOpts opts;
+        opts.count = self->count;
+        opts.rowH = self->rowHeight;
+        opts.gap = self->gap;
+        opts.viewW = 120;
+        opts.viewH = 100;
+        opts.handle = &self->scroll;
+        opts.row = &CaptureVirtualRow;
+        opts.user = &self->rows;
+        if (self->variable) {
+            float* extents = (float*)Alloc(cx->a, sizeof(float) * self->count);
+            for (int i = 0; i < self->count; i++) extents[i] = self->rowHeight;
+            opts.sizes = extents;
+        }
+        self->list = v_virtual_list(cx, StrL("geometry"), opts);
+        return self->list;
+    }
+
+    bool Drew(int index) const {
+        for (int i = 0; i < rows.count; i++) {
+            if (rows.indices[i] == index) return true;
+        }
+        return false;
+    }
+};
+
+static void ScrollToBottomLandsOnTheLastItemDrawnNext() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<VirtualListGeometryView>(app);
+    auto* view = entity.Get(app);
+    VirtualListScrollToBottomDeferred(&view->scroll);
+    Window* win = TestWindowOpen(app, entity, 120, 100);
+    utassert(view->Drew(19));
+    utassertnear(view->scroll.offset, 300.f);
+
+    view->count = 30;
+    VirtualListScrollToBottomDeferred(&view->scroll);
+    TestDraw(win);
+    utassert(view->Drew(29));
+    utassertnear(view->scroll.offset, 500.f);
+
+    VirtualListScrollToBottomDeferred(&view->scroll);
+    VirtualListScrollToItemDeferred(&view->scroll, 0, ScrollStrategy::Top);
+    TestDraw(win);
+    utassertnear(view->scroll.offset, 0.f);
+    VirtualListScrollToItemDeferred(&view->scroll, 0, ScrollStrategy::Top);
+    VirtualListScrollToBottomDeferred(&view->scroll);
+    TestDraw(win);
+    utassertnear(view->scroll.offset, 500.f);
+    AppFree(app);
+}
+
+static void FractionalItemSizesAreSnappedToDevicePixels() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<VirtualListGeometryView>(app);
+    auto* view = entity.Get(app);
+    view->count = 3;
+    view->rowHeight = 10.3f;
+    view->gap = .4f;
+    Window* win = TestWindowOpen(app, entity, 120, 100, 2.f);
+    const bool variants[] = {false, true};
+    const float scales[] = {2.f, 1.5f};
+    for (bool variable : variants) {
+        view->variable = variable;
+        for (float scale : scales) {
+            win->paint.dpi = 96.f * scale;
+            TestDraw(win);
+            El* first = view->list->first;
+            El* second = first ? first->next : nullptr;
+            El* third = second ? second->next : nullptr;
+            utassert(third);
+            if (!third) continue;
+            float stride = scale == 2 ? 11.f : 16.f / 1.5f;
+            utassertnear(second->y - first->y, stride);
+            utassertnear(third->y - second->y, stride);
+            utassertnear(view->scroll.contentSize,
+                         2 * stride + (scale == 2 ? 10.5f : 10.f));
+        }
+    }
+    AppFree(app);
+}
+
 static void InvokePrePaint(El* e, App* app, Window* win) {
     if (!e || !e->prePaint) return;
     PaintCtx paint = {};
@@ -523,12 +616,17 @@ struct VirtualListWheelPage {
     ScrollBounceMetrics page;
     Axis axis = Axis::Vertical;
     bool ownBounce = false;
+    bool stretch = false;
     bool fillsPage = false;
     bool pageOwnsWheel = true;
     int listScrolls = 0;
     int bounceScrolls = 0;
 
-    static El* Row(void*, Ctx* cx, int) { return Div(cx->a)->W(20)->H(20); }
+    static El* Row(void*, Ctx* cx, int ix) {
+        El* row = Div(cx->a)->W(20)->H(20);
+        if (ix == 0) row->Click(HashClickId(StrL("wheel-list-row")));
+        return row;
+    }
 
     static void OnListScroll(VirtualListWheelPage* self, Ctx* cx,
                              const ScrollEvent* ev) {
@@ -564,6 +662,7 @@ struct VirtualListWheelPage {
         if (self->ownBounce) {
             list = ScrollBounce::New(cx, StrL("list-bounce"),
                                      VirtualListScrollbar(&self->list), list)
+                       ->Enabled(self->stretch)
                        ->OnScroll(Listen(cx, &OnBounceScroll))
                        ->IntoEl();
         }
@@ -582,7 +681,7 @@ struct VirtualListWheelPage {
                                  PositiveScrollHandle(&self->page.slot), page)
             ->OnScroll(Listen(cx, &OnPageScroll))
             ->Measure(&self->page.slot)
-            ->Enabled(false)
+            ->Enabled(self->stretch)
             ->ScrollWheel(self->pageOwnsWheel)
             ->IntoEl();
     }
@@ -595,12 +694,59 @@ static const VirtualListWheelPage* WheelOverVirtualList(
     auto* self = view.Get(app);
     self->axis = axis;
     self->ownBounce = ownBounce;
+    self->stretch = ownBounce;
     self->fillsPage = fillsPage;
     self->pageOwnsWheel = pageOwnsWheel;
     Window* win = TestWindowOpen(app, view, 400, 400, 1);
     TestSimulateScrollWheel(win, Point{50, 150}, delta);
     TestDraw(win);
     return self;
+}
+
+static void TheWheelAtTheListEndScrollsThePage() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<VirtualListWheelPage>(app);
+    auto* view = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 400, 400, 1);
+    float end = view->list.contentSize - view->list.viewport;
+    view->list.offset = end;
+    TestDraw(win);
+    PlatformInput lines =
+        InputScrollWheel(50, 150, 0, -48, false, {}, TouchPhase::Moved);
+    WindowDispatchInput(win, &lines);
+    TestDraw(win);
+    utassertnear(view->list.offset, end);
+    utassertnear(view->page.offset, 48.f);
+    TestAppFree(app);
+}
+
+static void ATrackpadPastABouncingListEdgeStillMovesSomething() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<VirtualListWheelPage>(app);
+    auto* view = entity.Get(app);
+    view->ownBounce = true;
+    view->stretch = true;
+    Window* win = TestWindowOpen(app, entity, 400, 400, 1);
+    auto firstRowY = [win]() {
+        for (const HitRect& hit : win->paint.hits) {
+            if (hit.id == HashClickId(StrL("wheel-list-row"))) {
+                return hit.bounds.y;
+            }
+        }
+        return -1.f;
+    };
+    float before = firstRowY();
+    PlatformInput start =
+        InputScrollWheel(50, 150, 0, 30, true, {}, TouchPhase::Started);
+    WindowDispatchInput(win, &start);
+    TestSimulateScrollWheel(win, {50, 150}, {0, 30});
+    TestDraw(win);
+    utassertnear(view->list.offset, 0.f);
+    utassertnear(view->page.offset, 0.f);
+    utassert(view->bounceScrolls == 0);
+    utassert(before >= 0);
+    utassert(firstRowY() > before);
+    TestAppFree(app);
 }
 
 // The five upstream wheel ownership cases, with positive-down offsets.
@@ -648,6 +794,61 @@ static void VirtualListWheelOwnership() {
     TestAppFree(app);
 }
 
+// scroll_bounce.rs wheel_lifecycle, list and wrapped-list participants.
+static void VirtualListGestureBoundaries() {
+    bool reduced = MotionReduced();
+    MotionSetReduced(false);
+    for (bool wrapped : {false, true}) {
+        for (TouchPhase terminal : {TouchPhase::Ended, TouchPhase::Cancelled}) {
+            App* app = TestAppNew();
+            auto entity = EntityNew<VirtualListWheelPage>(app);
+            auto* view = entity.Get(app);
+            view->ownBounce = wrapped;
+            view->stretch = true;
+            Window* win = TestWindowOpen(app, entity, 400, 400, 1);
+            auto firstRowY = [win]() {
+                for (const HitRect& hit : win->paint.hits) {
+                    if (hit.id == HashClickId(StrL("wheel-list-row"))) {
+                        return hit.bounds.y;
+                    }
+                }
+                return -1.f;
+            };
+            float origin = firstRowY();
+            utassert(origin >= 0);
+            auto packet = [win](float dy, TouchPhase phase) {
+                PlatformInput input =
+                    InputScrollWheel(50, 150, 0, dy, true, {}, phase);
+                WindowDispatchInput(win, &input);
+            };
+            packet(0, TouchPhase::Started);
+            packet(30, TouchPhase::Moved);
+            TestDraw(win);
+            utassertnear(view->page.offset, 0);
+            utassertnear(view->list.offset, 0);
+            utassert(firstRowY() > origin);
+            packet(0, terminal);
+            for (int i = 0; i < 120; i++) {
+                TestAdvanceClock(app, 16);
+                TestDraw(win);
+            }
+            utassertnear(firstRowY(), origin);
+            utassertnear(view->page.offset, 0);
+            utassertnear(view->list.offset, 0);
+            if (wrapped) {
+                packet(-20, TouchPhase::Started);
+                packet(-30, terminal);
+                TestDraw(win);
+                utassertnear(view->list.offset, 50);
+                utassertnear(view->page.offset, 0);
+                utassert(view->listScrolls == 2 && view->bounceScrolls == 2);
+            }
+            TestAppFree(app);
+        }
+    }
+    MotionSetReduced(reduced);
+}
+
 void TestVirtualList() {
     TestSuite("virtual_list");
     AHorizontalListInfersItsHeightFromItsItems();
@@ -667,6 +868,8 @@ void TestVirtualList() {
     AScrollRequestWaitsForTheLayout();
     AnOffsetScrollsToALaterItem();
     ScrollToBottomGoesAsFarAsThereIs();
+    ScrollToBottomLandsOnTheLastItemDrawnNext();
+    FractionalItemSizesAreSnappedToDevicePixels();
     TheOffsetIsClampedToTheList();
     TheHandleAnswersTheVisibleRange();
     ItemPositionsFarDownALongList();
@@ -679,4 +882,7 @@ void TestVirtualList() {
 
     TestSuite("virtual_list/wheel");
     VirtualListWheelOwnership();
+    TheWheelAtTheListEndScrollsThePage();
+    ATrackpadPastABouncingListEdgeStillMovesSomething();
+    VirtualListGestureBoundaries();
 }

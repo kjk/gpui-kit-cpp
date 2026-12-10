@@ -860,6 +860,8 @@ struct ExitPage {
     }
 };
 
+static const Rgba kDialogFadeProbeColor = Rgb(255, 0, 153);
+
 struct ExitDialog {
     component::DialogEntrance entrance = component::DialogEntrance::SlideDown;
     float marginTop = 300;
@@ -869,6 +871,7 @@ struct ExitDialog {
     bool renderNothing = false;
     bool listenForConfirm = false;
     bool closeOnConfirm = false;
+    bool tintSurface = false;
     int buttonClicks = 0;
     int confirms = 0;
     float bodyHeight = 0;
@@ -893,6 +896,9 @@ struct ExitDialog {
                 ->OverlayClosable(self->overlayClosable);
         if (self->hasMargin) {
             dialog->MarginTop(self->marginTop);
+        }
+        if (self->tintSurface) {
+            dialog->Bg(kDialogFadeProbeColor);
         }
         if (self->withButton) {
             dialog->Footer(Div(cx->a)->W(120)->H(32)->Click(4242)->OnClick(
@@ -1723,6 +1729,55 @@ static void ClosingFadesTheDialogSurface() {
     delete win;
 }
 
+struct DialogFadePaint {
+    int backdropAlpha = 0;
+    int surfaceAlpha = 0;
+
+    static void Visit(DialogFadePaint* self, const scene::PaintedShape& shape) {
+        int alpha = shape.color.a;
+        if (alpha < 255 && shape.visible.Contains({5, 5})) {
+            self->backdropAlpha = std::max(self->backdropAlpha, alpha);
+        }
+        if (shape.color.r == kDialogFadeProbeColor.r &&
+            shape.color.g == kDialogFadeProbeColor.g &&
+            shape.color.b == kDialogFadeProbeColor.b) {
+            self->surfaceAlpha = std::max(self->surfaceAlpha, alpha);
+        }
+    }
+};
+
+// dialog.rs: the_backdrop_fades_in_with_the_surface.
+static void TheBackdropFadesInWithTheSurface() {
+    const component::DialogEntrance entrances[] = {
+        component::DialogEntrance::SlideDown, component::DialogEntrance::Fade,
+        component::DialogEntrance::FadeSlide};
+    for (component::DialogEntrance entrance : entrances) {
+        App* app = TestAppNew();
+        component::Init(app);
+        MotionSetReduced(false, app);
+        Window* win = OpenExitWindow(app, EntityNew<ExitPage>(app));
+        auto dialog = EntityNew<ExitDialog>(app);
+        dialog.Get(app)->entrance = entrance;
+        dialog.Get(app)->tintSurface = true;
+        Ctx cx = {app, win, nullptr, {}};
+        WindowOpenDialog(&cx, dialog);
+        TestDraw(win);
+        TestAdvanceClock(app, 20);
+        scene::FrameBegin(&win->paint);
+        TestDraw(win);
+        scene::FrameEnd(&win->paint, nullptr);
+        DialogFadePaint paint;
+        scene::VisitPaintedShapes(&win->paint,
+                                  MkFunc1(&DialogFadePaint::Visit, &paint));
+        const Theme& theme = ThemeNow(app);
+        float expected =
+            theme.tokens.overlay.color.a * (paint.surfaceAlpha / 255.f);
+        utassert(paint.surfaceAlpha > 0 && paint.surfaceAlpha < 242);
+        utassert(fabsf(paint.backdropAlpha - expected) < 1.5f);
+        TestAppFree(app);
+    }
+}
+
 static const AccessibilityNode* FindDialogNode(Window* win,
                                                AccessibilityRole role) {
     for (const AccessibilityNode& node : win->accessibility) {
@@ -1921,4 +1976,5 @@ void TestDialog() {
     ADeferredCloseThatRemovesItsTriggerFocusesTheSheet();
     AClosingDialogDoesNotDisplaceItsReplacement();
     ClosingFadesTheDialogSurface();
+    TheBackdropFadesInWithTheSurface();
 }

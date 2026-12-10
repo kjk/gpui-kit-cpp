@@ -351,6 +351,7 @@ struct TextSelectionReflow {
     EntityId cursorOwner = {};
     uint64_t cursorReplacement = 0;
     int scope = 0;
+    int containment = 0;
     int offsets[2] = {-1, -1};
     TextSelectionSourcePoint endpoints[2];
     Bounds bounds[2];
@@ -393,6 +394,9 @@ struct TextSelectionAnchorCopy {
 // application only has to say `Selectable()` on the text.
 struct WindowSelection {
     TextSelectionGesture gesture;
+    uint64_t settledRevision = 0;
+    Point settledPosition = {};
+    bool settledMultiClick = false;
     // SelectionEndpoint::anchor / cursor, as document offsets. -1 is none.
     int anchor = -1;
     int cursor = -1;
@@ -405,6 +409,7 @@ struct WindowSelection {
     // TextSelectionScopeId: the trap the gesture began in. Extending stays
     // inside it, and so does what gets painted and copied.
     int scope = 0;
+    int containment = 0;
     TextSelectionScopeId activeScope = {};
     Point anchorPoint = {};
     Point cursorPoint = {};
@@ -414,6 +419,7 @@ struct WindowSelection {
     // from, and the participant it resolved to, so an extension from an
     // anchor whose participant has since been swept starts afresh instead.
     bool anchorInsideText = false;
+    bool anchorFollowsText = false;
     EntityId anchorParticipant = {};
     AutoScroll autoScroll;
     Point autoScrollPointer = {};
@@ -510,12 +516,14 @@ int WindowSelectionText(Window* win, char* out, int cap);
 int WindowSelectionTextAs(Window* win, char* out, int cap, SelectionFormat fmt);
 // TextViewState's view-local projection of the window selection.
 int WindowSelectionTextForEntity(Window* win, EntityId owner, char* out,
-                                 int cap, SelectionFormat fmt);
+                                 int cap, SelectionFormat fmt,
+                                 StrBuilder* builder = nullptr);
 bool WindowSelectionHasEntity(const Window* win, EntityId owner);
 struct Span;
 bool WindowSelectionRetainedSourceRange(const Window* win, EntityId owner,
                                         Span* out);
-void WindowSelectionSelectAll(Window* win, EntityId owner);
+void WindowSelectionSelectAll(Window* win, EntityId owner,
+                              bool refreshGeometry = false);
 // TextSelection::select_all for the touch edit menu: the participant the
 // gesture started in, keeping the handles and the menu over the result.
 void WindowSelectionSelectAllTouched(Window* win);
@@ -537,6 +545,7 @@ bool WindowSelectionBlockRange(const PaintCtx* paint, EntityId owner, int block,
 void WindowSelectionApply(Window* win);
 // Sweeps participant registrations not renewed while this frame rendered.
 void WindowSelectionFinishFrame(Window* win);
+void TextViewSelectionReportsFinishFrame(Window* win);
 // WindowSelectionState::existing: whether a TextSelectionLayer rendered in
 // this frame or the last, which is what a participant's registration needs.
 // The window's own selection of painted runs does not: it works in a window

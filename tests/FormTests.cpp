@@ -95,6 +95,36 @@ static void HorizontalLabelIndentExistsWithoutLabel() {
     AppGlobalClear(&app);
 }
 
+// form/tests.rs
+// label_indent_off_keeps_a_set_label_and_still_skips_an_empty_column.
+static void LabelIndentOffKeepsTheLabelAndSkipsAnEmptyColumn() {
+    App app = {};
+    component::Init(&app);
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.headless = true;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+    El* label = Div(arena)->W(40)->H(20);
+    El* labeled = Div(arena)->W(40)->H(20);
+    El* unlabeled = Div(arena)->W(40)->H(20);
+    El* indented = Div(arena)->W(40)->H(20);
+    El* form = h_form(&cx)
+                   ->LabelWidth(80)
+                   ->Child(field(labeled).Label(label).LabelIndent(false))
+                   ->Child(field(unlabeled).LabelIndent(false))
+                   ->Child(field(indented))
+                   ->IntoEl();
+    LayoutEl(&win->paint, form, 0, 0, 240, 150, 14, {});
+    utassertnear(label->w, 40.f);
+    utassertnear(label->x, unlabeled->x);
+    utassert(indented->x > unlabeled->x);
+    utassertnear(labeled->x, indented->x);
+    ArenaDelete(arena);
+    delete win;
+    AppGlobalClear(&app);
+}
+
 static void FormConventionsExposeLabelLayoutAndFooter() {
     App app;
     component::Init(&app);
@@ -294,6 +324,7 @@ void TestForm() {
     FieldBuilderAndStandaloneFieldKeepSourceState();
     FormAxesUseSourceSpacingAndLabelWidths();
     HorizontalLabelIndentExistsWithoutLabel();
+    LabelIndentOffKeepsTheLabelAndSkipsAnEmptyColumn();
     FormConventionsExposeLabelLayoutAndFooter();
     FormAppliesStyledRefinements();
     HiddenFieldsAreNotRendered();

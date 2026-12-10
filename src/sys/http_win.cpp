@@ -159,8 +159,85 @@ static bool StreamBody(HINTERNET req, const HttpReq& request) {
     return ok;
 }
 
+// Buffered requests with a deadline use WinHTTP callbacks so a blocked read
+// can be cancelled. The worker waits for the final close notification before
+// releasing the callback state or any request and response buffers.
+struct WinHttpWait {
+    HANDLE ready = nullptr;
+    HANDLE closed = nullptr;
+    ULONGLONG deadline = 0;
+    DWORD error = 0;
+    DWORD bytes = 0;
+
+    ~WinHttpWait() {
+        if (ready) CloseHandle(ready);
+        if (closed) CloseHandle(closed);
+    }
+
+    static void CALLBACK Status(HINTERNET, DWORD_PTR context, DWORD status,
+                                void* info, DWORD size) {
+        WinHttpWait* self = (WinHttpWait*)context;
+        if (!self) return;
+        switch (status) {
+            case WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING:
+                SetEvent(self->closed);
+                return;
+            case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR:
+                self->error = ((const WINHTTP_ASYNC_RESULT*)info)->dwError;
+                break;
+            case WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE:
+                self->bytes = *(const DWORD*)info;
+                break;
+            case WINHTTP_CALLBACK_STATUS_READ_COMPLETE:
+                self->bytes = size;
+                break;
+            case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+            case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE:
+                break;
+            default:
+                return;
+        }
+        SetEvent(self->ready);
+    }
+
+    bool Attach(HINTERNET request, ULONGLONG until) {
+        deadline = until;
+        ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        closed = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        DWORD_PTR context = (DWORD_PTR)this;
+        return ready && closed &&
+               WinHttpSetOption(request, WINHTTP_OPTION_CONTEXT_VALUE, &context,
+                                sizeof(context)) &&
+               WinHttpSetStatusCallback(request, Status,
+                                        WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS |
+                                            WINHTTP_CALLBACK_FLAG_HANDLES,
+                                        0) != WINHTTP_INVALID_STATUS_CALLBACK;
+    }
+
+    bool Receive(BOOL started) const {
+        if (!started) return false;
+        ULONGLONG now = GetTickCount64();
+        if (now >= deadline ||
+            WaitForSingleObject(ready, (DWORD)(deadline - now)) !=
+                WAIT_OBJECT_0 ||
+            GetTickCount64() >= deadline) {
+            SetLastError(ERROR_WINHTTP_TIMEOUT);
+            return false;
+        }
+        if (error) SetLastError(error);
+        return error == 0;
+    }
+
+    void Close(WinHttpHandle* request) const {
+        WinHttpCloseHandle(request->h);
+        request->h = nullptr;
+        WaitForSingleObject(closed, INFINITE);
+    }
+};
+
 static bool ReadResponse(HINTERNET req, const wchar_t* base,
-                         const HttpReq& request, HttpRsp* out) {
+                         const HttpReq& request, const WinHttpWait* wait,
+                         HttpRsp* out) {
     bool noRedirect = request.noRedirect;
     DWORD status = 0;
     DWORD size = sizeof(status);
@@ -172,6 +249,10 @@ static bool ReadResponse(HINTERNET req, const wchar_t* base,
     }
     out->status = (int)status;
     ReadHeaders(req, out);
+    if (HttpDeclaredBodyTooLarge(request, out->status,
+                                 HttpRspHeader(*out, StrL("Content-Length")))) {
+        return false;
+    }
     if (noRedirect && status >= 300 && status < 400) {
         ReadRedirect(req, base, out);
     }
@@ -190,26 +271,37 @@ static bool ReadResponse(HINTERNET req, const wchar_t* base,
         return StreamBody(req, request);
     }
 
+    int cap = HttpResponseBodyLimit(request, out->status);
+    bool truncate = HttpTruncatesErrorBody(request, out->status);
     for (;;) {
+        int at = len(out->body);
+        if (truncate && at == cap) return true;
         DWORD avail = 0;
-        if (!WinHttpQueryDataAvailable(req, &avail)) {
+        BOOL available =
+            WinHttpQueryDataAvailable(req, wait ? nullptr : &avail);
+        if (wait) {
+            if (!wait->Receive(available)) return false;
+            avail = wait->bytes;
+        } else if (!available)
             return false;
-        }
         if (avail == 0) {
             return true;
         }
-        if ((int64_t)len(out->body) + (int64_t)avail > (int64_t)kHttpMaxBody) {
-            return false; // refused, not truncated
+        if (avail > (DWORD)(cap - at)) {
+            if (!truncate) return false;
+            avail = (DWORD)(cap - at);
         }
-        int at = len(out->body);
         uint8_t* dst = VecAppendBlanks(out->body, (int)avail);
         if (!dst) {
             return false;
         }
         DWORD got = 0;
-        if (!WinHttpReadData(req, dst, avail, &got)) {
+        BOOL read = WinHttpReadData(req, dst, avail, wait ? nullptr : &got);
+        if (wait) {
+            if (!wait->Receive(read)) return false;
+            got = wait->bytes;
+        } else if (!read)
             return false;
-        }
         out->body.len = at + (int)got;
     }
 }
@@ -252,6 +344,10 @@ bool HttpSendPlatform(const HttpReq& req, HttpRsp* out) {
     if (!out || !HttpUrlIsRemote(url)) {
         return false;
     }
+    ULONGLONG deadline = req.totalTimeoutMs > 0
+                             ? GetTickCount64() + (DWORD)req.totalTimeoutMs
+                             : 0;
+    bool timed = deadline && !req.readBody && !req.onBody;
     wchar_t* wurl = ToWide(url);
     if (!wurl) {
         return false;
@@ -350,7 +446,8 @@ bool HttpSendPlatform(const HttpReq& req, HttpRsp* out) {
         }
         session.h = WinHttpOpen(L"gpui/1.0", access,
                                 named ? named : WINHTTP_NO_PROXY_NAME,
-                                bypass ? bypass : WINHTTP_NO_PROXY_BYPASS, 0);
+                                bypass ? bypass : WINHTTP_NO_PROXY_BYPASS,
+                                timed ? WINHTTP_FLAG_ASYNC : 0);
         if (named) {
             Free(nullptr, named);
         }
@@ -363,8 +460,10 @@ bool HttpSendPlatform(const HttpReq& req, HttpRsp* out) {
         }
         if (session.h) {
             // 0 for sending and receiving is no limit
-            WinHttpSetTimeouts(session.h, kHttpTimeoutMs, kHttpTimeoutMs,
-                               HttpWaitMs(req), HttpWaitMs(req));
+            int idle =
+                timed && req.waitMs == 0 ? req.totalTimeoutMs : HttpWaitMs(req);
+            WinHttpSetTimeouts(session.h, kHttpTimeoutMs, kHttpTimeoutMs, idle,
+                               idle);
             WinHttpHandle conn;
             conn.h = WinHttpConnect(session.h, host, uc.nPort, 0);
             if (!conn.h) {
@@ -418,20 +517,31 @@ bool HttpSendPlatform(const HttpReq& req, HttpRsp* out) {
                 DWORD total = hugeBody   ? WINHTTP_IGNORE_REQUEST_TOTAL_LENGTH
                               : streamed ? (DWORD)req.bodyLen
                                          : (DWORD)len(req.body);
+                WinHttpWait wait;
+                bool attached =
+                    timed && request.h && wait.Attach(request.h, deadline);
+                WinHttpWait* pending = attached ? &wait : nullptr;
                 if (request.h && redirectReady && headersReady &&
-                    (!streamed || req.bodyLen >= 0) &&
-                    WinHttpSendRequest(
+                    (!timed || attached) && (!streamed || req.bodyLen >= 0)) {
+                    BOOL sent = WinHttpSendRequest(
                         request.h,
                         headers ? headers : WINHTTP_NO_ADDITIONAL_HEADERS,
                         headers ? (DWORD)-1 : 0,
                         hasBody ? (void*)req.body.s : WINHTTP_NO_REQUEST_DATA,
-                        hasBody ? (DWORD)len(req.body) : 0, total, 0) &&
-                    (!streamed || WriteBody(request.h, req)) &&
-                    WinHttpReceiveResponse(request.h, nullptr)) {
-                    ok = ReadResponse(request.h, wurl, req, out);
-                } else {
-                    failure = GetLastError();
+                        hasBody ? (DWORD)len(req.body) : 0, total,
+                        (DWORD_PTR)pending);
+                    if ((pending ? pending->Receive(sent) : sent != FALSE) &&
+                        (!streamed || WriteBody(request.h, req))) {
+                        BOOL received =
+                            WinHttpReceiveResponse(request.h, nullptr);
+                        if (pending ? pending->Receive(received)
+                                    : received != FALSE)
+                            ok = ReadResponse(request.h, wurl, req, pending,
+                                              out);
+                    }
                 }
+                if (!ok) failure = GetLastError();
+                if (attached) wait.Close(&request);
                 Free(nullptr, headers);
                 Free(nullptr, verb);
             }

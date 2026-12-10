@@ -520,6 +520,17 @@ struct PieSlice {
     Str tooltipValue = {};
 };
 
+// A pie label and the position it will paint at, relative to the center.
+struct PieLabelLayout {
+    float arcX = 0;
+    float arcY = 0;
+    float labelX = 0;
+    float y = 0;
+    Str text = {};
+};
+
+void PieSpreadLabels(ArenaVec<PieLabelLayout>& items, float top, float bottom);
+
 struct PieChart : ChartBuilder<PieChart> {
     ArenaVec<PieSlice> slices;
     // 0 until OuterRadius is set: the ring is then 40% of the laid-out

@@ -49,6 +49,8 @@ bool TestNear(float a, float b) {
     return fabsf(a - b) < 0.001f;
 }
 
+void TestDriver();
+
 int GpuiMain(int argc, char** argv) {
     const char* trace = getenv("GPUI_TEST_TRACE");
     gTestTrace = trace && *trace && *trace != '0';
@@ -65,6 +67,7 @@ int GpuiMain(int argc, char** argv) {
     // the whole run and the fetch table starts nothing.
     HttpSetEnabled(false);
 
+    TestDriverTransport();
     TestBackground();
     TestIndexPath();
     TestAutoScroll();
@@ -92,6 +95,8 @@ int GpuiMain(int argc, char** argv) {
     TestScrollbar();
     TestInputCompletion();
     TestScrollBounce();
+    TestScrollBounceLifecycle();
+    TestDriver();
     TestTouchSelection();
     TestThemeSettings();
     TestResizable();

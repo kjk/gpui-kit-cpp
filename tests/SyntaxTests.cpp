@@ -388,6 +388,66 @@ struct FoldLineView {
     }
 };
 
+// input_adapter.rs
+// large_file_rapid_edits_coalesce_and_match_fresh_parse_after_debounce.
+static void RapidLargeEditsPublishTheSettledSnapshot() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ThemeSet(app, ThemeMode::Dark);
+    StrBuilder source;
+    source.Append(StrL("// typing\n"));
+    while (len(source) < 260 * 1024) {
+        source
+            .Append(StrL("fn log() {\n    println!(\"ordinary line\");\n}\n"));
+    }
+    int start = len(source);
+    source.Append(StrL("fn tail() {\n    println!(\"last\");\n}\n"));
+
+    auto entity = EntityNew<FoldLineView>(app);
+    FoldLineView* view = entity.Get(app);
+    view->input.kind = InputKind::Editor;
+    view->language = StrL("rust");
+    InputSetValue(&view->input, Str(source.els, len(source)));
+    Window* win = TestWindowOpen(app, entity, 420, 300);
+    TestRunUntilParked(app);
+    TestDraw(win);
+
+    for (int i = 0; i < 12; i++) {
+        InputSetSelectedRange(&view->input, app, win, 3, 3);
+        InputInsert(&view->input, app, win, StrL("x"));
+        TestDraw(win);
+        TestAdvanceClock(app, 10);
+    }
+    Window* freshWindow = nullptr;
+    auto freshEntity = EntityNew<FoldLineView>(app);
+    FoldLineView* fresh = freshEntity.Get(app);
+    fresh->language = view->language;
+    fresh->input.kind = InputKind::Editor;
+    Str edited = InputValue(&view->input);
+    InputSetValue(&fresh->input, edited);
+    freshWindow = TestWindowOpen(app, freshEntity, 420, 300);
+    TestAdvanceClock(app, 200);
+    TestDraw(win);
+    TestDraw(freshWindow);
+
+    Arena* a = ArenaNew();
+    Selection tail = {start + 12, len(edited)};
+    TextSpan* actual = nullptr;
+    TextSpan* expected = nullptr;
+    int n = view->input.highlighter.Styles(tail, nullptr, a, &actual);
+    int count = fresh->input.highlighter.Styles(tail, nullptr, a, &expected);
+    utassert(n > 0 && n == count);
+    for (int i = 0; i < n && i < count; i++) {
+        utassert(actual[i].lo == expected[i].lo &&
+                 actual[i].hi == expected[i].hi &&
+                 RgbaEq(actual[i].color, expected[i].color));
+    }
+    utassert(len(view->input.folds.candidates) ==
+             len(fresh->input.folds.candidates));
+    ArenaDelete(a);
+    TestAppFree(app);
+}
+
 // highlighter/input_adapter.rs first_parse. The scanner can finish the
 // larger tree-sitter example synchronously, so the background case crosses
 // the same 256 KiB synchronous size cap.
@@ -599,6 +659,16 @@ static void FoldCandidatesCoverTheirLastLineWhenItCanBeHidden() {
         int count;
     };
     const Case cases[] = {
+        // section_fold_keeps_the_next_heading_visible.
+        {"markdown",
+         "## Test\n\n### Level 3\n\n## Next Week\n\n### Thursday\n",
+         {{0, 4}, {2, 4}, {4, 7}},
+         3},
+        {"markdown",
+         "  ## First\n```text\n## fenced\n```\n##not-a-heading\n"
+         "## Next\nbody",
+         {{0, 5}, {5, 7}},
+         2},
         {"sql", "SELECT id\nFROM users\nWHERE id = 1;\n", {{0, 3}, {1, 3}}, 2},
         {"sql", "SELECT 1\nFROM t\nWHERE a = 1", {{0, 3}, {1, 3}}, 2},
         {"sql", "SELECT 1\nFROM t\nWHERE a = 1; SELECT 3\n", {{0, 2}}, 1},
@@ -827,6 +897,7 @@ void TestSyntax() {
     TestSyntaxUnknownLang();
     TestSyntaxColors();
     TheLexDebounceIsOneTimer();
+    RapidLargeEditsPublishTheSettledSnapshot();
     EditorFirstParseUsesTheFirstFrameBudget();
     CppHighlightsCShapedConstructs();
     RetainedViewportRunsResolveAgainstEachCurrentPalette();

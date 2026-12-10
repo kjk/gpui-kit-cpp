@@ -10,14 +10,14 @@
 using namespace gpui;
 using namespace gpui::component;
 
-// English is the fallback and the language the keys are written in, so it is
-// first; the story adds French to the same keys, so it is last.
+// English is the fallback and the language in which the keys are written.
 static void TheCatalogueLeadsWithEnglish() {
     utassert(LocaleCount() >= 2);
     utassert(base::StrEq(LocaleAt(0), StrL("en")));
     utassert(LocaleIndex(StrL("en")) == 0);
     utassert(LocaleIndex(StrL("zh-CN")) > 0);
     utassert(LocaleIndex(StrL("fr")) > 0);
+    utassert(LocaleIndex(StrL("es")) > 0);
     utassert(LocaleIndex(StrL("kl")) == -1);
     utassert(len(LocaleAt(-1)) == 0);
     utassert(len(LocaleAt(LocaleCount())) == 0);
@@ -57,6 +57,10 @@ static void AKeyAnswersInTheLocaleInForce() {
     utassert(LocaleSet(StrL("pt-BR")));
     utassert(base::StrEq(Tr("Attachment.Remove"), StrL("Remover")));
     utassert(base::StrEq(Tr("Calendar.week.0"), StrL("Do")));
+
+    utassert(LocaleSet(StrL("es")));
+    utassert(base::StrEq(Tr("Attachment.Remove"), StrL("Quitar")));
+    utassert(base::StrEq(Tr("Calendar.month.January"), StrL("Enero")));
 
     utassert(LocaleSet(StrL("zh-CN")));
     utassert(base::StrEq(Tr("Calendar.week.0"), StrL("日")));
@@ -102,10 +106,32 @@ static void PlaceholdersAreFilledInTheLocaleInForce() {
     utassert(StrEq(TrFmtTemp("Carousel.slide", args, 2), StrL("Slide 2 of 5")));
     utassert(StrEq(TrFmtTemp("Carousel.slide", args, 1),
                    StrL("Slide 2 of %{total}")));
-    utassert(LocaleSet(StrL("ja")));
+    utassert(LocaleSet(StrL("es")));
     utassert(StrEq(TrFmtTemp("Carousel.slide", args, 2),
-                   StrL("スライド 2/5")));
+                   StrL("Diapositiva 2 de 5")));
+    utassert(LocaleSet(StrL("ja")));
+    utassert(StrEq(TrFmtTemp("Carousel.slide", args, 2), StrL("スライド 2/5")));
     utassert(LocaleSet(StrL("en")));
+}
+
+// component/clipboard.rs the_default_accessible_name_exists_in_every_locale.
+static void CopyHasAnEntryInEveryComponentLocale() {
+    const LocaleRow* copy = nullptr;
+    for (int i = 0; i < LocaleRowCount(); i++) {
+        const LocaleRow* row = LocaleRowAt(i);
+        if (StrEq(Str(row->key), StrL("Copy"))) {
+            copy = row;
+            break;
+        }
+    }
+    utassert(copy);
+    if (!copy) return;
+    const char* locales[] = {"en", "es",    "it",    "ja",   "pt-BR",
+                             "ru", "zh-CN", "zh-HK", "zh-TW"};
+    for (const char* locale : locales) {
+        int index = LocaleIndex(Str(locale));
+        utassert(index >= 0 && copy->values[index] && *copy->values[index]);
+    }
 }
 
 void TestI18n() {
@@ -115,5 +141,6 @@ void TestI18n() {
     AKeyAnswersInTheLocaleInForce();
     AnUnknownKeyAnswersWithItself();
     TheRowsAreSorted();
+    CopyHasAnEntryInEveryComponentLocale();
     PlaceholdersAreFilledInTheLocaleInForce();
 }

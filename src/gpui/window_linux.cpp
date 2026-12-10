@@ -3632,10 +3632,14 @@ ScreenBounds WindowFrameBounds(Window* win) {
     if (c.IsEmpty()) {
         return {};
     }
-    FrameExtentsPx e = ReadFrameExtents(XwinOf(win));
+    // the extents WindowSetFrameBounds places by, so setting the frame this
+    // returns leaves the window where it is
+    FrameExtentsPx e = PlacementExtents(win->opts, XwinOf(win));
     return {c.x - e.left, c.y - e.top, c.w + e.left + e.right,
             c.h + e.top + e.bottom};
 }
+
+static void SetFixedSizeHints(XWindow xwin, int w, int h);
 
 void WindowSetFrameBounds(Window* win, ScreenBounds outer) {
     XWindow xwin = XwinOf(win);
@@ -3645,6 +3649,11 @@ void WindowSetFrameBounds(Window* win, ScreenBounds outer) {
     FrameExtentsPx e = PlacementExtents(win->opts, xwin);
     int w = std::max(outer.w - e.left - e.right, 1);
     int h = std::max(outer.h - e.top - e.bottom, 1);
+    // a fixed window's min and max size pin it; the manager would refuse
+    // the new size
+    if (!win->opts.resizable) {
+        SetFixedSizeHints(xwin, w, h);
+    }
     win->plat->requested = outer;
     win->plat->settling = true;
     win->plat->settleCount = 0;
@@ -3838,6 +3847,17 @@ void PlatWindowSetModal(Window* dlg, Window* parent, bool on) {
         }
     }
     XFlush(gDpy);
+}
+
+// A fixed window's min and max size, keeping the other hints it has.
+static void SetFixedSizeHints(XWindow xwin, int w, int h) {
+    XSizeHints hints = {};
+    long supplied = 0;
+    XGetWMNormalHints(gDpy, xwin, &hints, &supplied);
+    hints.flags |= PMinSize | PMaxSize;
+    hints.min_width = hints.max_width = w;
+    hints.min_height = hints.max_height = h;
+    XSetWMNormalHints(gDpy, xwin, &hints);
 }
 
 // WM_NORMAL_HINTS keeps the other hints the window has.
@@ -4322,10 +4342,17 @@ Window* WindowOpen(App* app, Str title, int dipW, int dipH, WinOpts opts) {
     // WindowOptions::is_resizable == false. The edge band also refuses the
     // grab; the hints stop the window manager from resizing it another way.
     // A placed window asks to be left where it was put.
-    if (!opts.resizable || placed) {
+    // StaticGravity: a position given to X is the client area's, as
+    // WindowOpen and WindowSetFrameBounds compute it. With the default
+    // NorthWestGravity the manager puts its frame there instead, and each
+    // WindowSetFrameBounds(WindowFrameBounds()) moves the window down by
+    // its title bar.
+    {
         XSizeHints hints = {};
+        hints.flags = PWinGravity;
+        hints.win_gravity = StaticGravity;
         if (!opts.resizable) {
-            hints.flags = PMinSize | PMaxSize;
+            hints.flags |= PMinSize | PMaxSize;
             hints.min_width = hints.max_width = dipW;
             hints.min_height = hints.max_height = dipH;
         }

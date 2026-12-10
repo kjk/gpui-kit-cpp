@@ -294,6 +294,24 @@ static void SourceMenuItemKindsRemainDistinct() {
     utassert(separator != item);
 }
 
+// menu/popup_menu.rs only_actionable_rows_are_menu_items.
+static void OnlyActionableRowsAreMenuItems() {
+    Arena* arena = ArenaNew();
+    PopupMenu menu;
+    menu.a = arena;
+    menu.Menu(StrL("Fast"))
+        ->Menu(StrL("Off"))
+        ->Disabled(true)
+        ->Submenu(StrL("More"), nullptr)
+        ->Element(Div(arena))
+        ->Label(StrL("Recommended"))
+        ->Separator();
+    for (int i = 0; i < len(menu.items); i++) {
+        utassert(menu.items[i].IsMenuItem() == (i < 4));
+    }
+    ArenaDelete(arena);
+}
+
 // menu/popup_menu.rs popup_menu_item_a11y_label_uses_visible_label.
 static void PopupMenuItemA11yLabelUsesVisibleLabel() {
     Arena* arena = ArenaNew();
@@ -907,7 +925,11 @@ static void ContextMenusKeepIndependentTooltipOverlays() {
         TooltipRequest::Text({270, 100, 40, 20}, StrL("Programmatic tip"));
     nativeTip->RequestShow(request.WithShowDelay(0), win, &cx);
     TestDraw(win);
-    RightClickAt(win, at);
+    // Opening from the keyboard exercises targeted dismissal without the
+    // native mouse-down rule, which clears both overlays.
+    FocusHandleFocus(win, view.Get(app)->triggerFocus);
+    utassert(TestDispatchAction(win, menu::ShowContextMenu()));
+    TestDraw(win);
     utassert(view.Get(app)->menu.Get(app)->open);
     utassert(rootTip && !rootTip->hasContent);
     utassert(nativeTip->hasContent &&
@@ -1476,8 +1498,7 @@ static void CustomMenuItemPreservesMouseEvent() {
 
 // menu.rs: activating_a_submenu_enters_it_without_dismissing_its_parent
 // and submenu_activation_skips_disabled_items. Click and Enter both enter
-// an enabled submenu, select its first clickable row and focus it. A
-// disabled row can be hovered, and confirmation leaves it alone.
+// an enabled submenu, select its first clickable row and focus it.
 struct SubmenuActivationMenu {
     bool saved = false;
     Entity<PopupMenuState> menu;
@@ -1571,7 +1592,7 @@ static void ActivatingASubmenuEntersItWithoutDismissingItsParent() {
     RightClickAt(win, {40, 40});
     box = menu->bounds;
     TestSimulateMouseMove(win, MenuRowPoint(box, 0));
-    utassert(menu->selected == 0);
+    utassert(menu->selected == -1);
     TestSimulateKeystrokes(win, "enter");
     utassert(menu->open && !self->saved);
 
@@ -1583,19 +1604,38 @@ static void ActivatingASubmenuEntersItWithoutDismissingItsParent() {
     Bounds child = commands->bounds;
     utassert(child.w > 20);
     TestSimulateMouseMove(win, MenuRowPoint(child, 0));
-    utassert(commands->selected == 0);
-    TestSimulateKeystrokes(win, "enter");
+    utassert(commands->selected == 1);
     utassert(menu->open && menu->openSubmenu == 4);
     utassert(!self->saved);
 
     PopupMenuState* nope = self->nope.Get(app);
     TestSimulateMouseMove(win, MenuRowPoint(box, 3));
-    utassert(menu->selected == 3 && menu->openSubmenu == 3);
+    utassert(menu->selected == 4 && menu->openSubmenu == 4);
     utassert(nope && !FocusHandleContainsFocused(win, nope->focus));
-    TestSimulateKeystrokes(win, "enter");
     utassert(menu->open);
     utassert(!FocusHandleContainsFocused(win, nope->focus));
     utassert(!self->saved);
+    TestAppFree(app);
+}
+
+// popup_menu.rs a_disabled_submenu_does_not_open_on_hover.
+static void ADisabledSubmenuDoesNotOpenOnHover() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<SubmenuActivationMenu>(app);
+    Window* win = TestWindowOpen(app, entity, 640, 480);
+    RightClickAt(win, {40, 40});
+    auto* self = entity.Get(app);
+    auto* menu = self->menu.Get(app);
+    auto* disabled = self->nope.Get(app);
+    Bounds box = menu->bounds;
+    TestSimulateMouseMove(win, MenuRowPoint(box, 3));
+    TestDraw(win);
+    utassert(menu->selected == -1);
+    utassert(menu->openSubmenu == -1);
+    utassert(disabled && !disabled->open);
+    TestSimulateMouseMove(win, MenuRowPoint(box, 1));
+    TestDraw(win);
+    utassert(menu->selected == 1);
     TestAppFree(app);
 }
 
@@ -2414,6 +2454,7 @@ struct KeyboardContextMenuRoot {
     FocusHandle field = {};
     Entity<ContextMenuState> context = {};
     bool received = false;
+    float inset = 0;
 
     static void RemoveTab(KeyboardContextMenuRoot* self, Ctx*,
                           const ActionEvent*) {
@@ -2434,6 +2475,7 @@ struct KeyboardContextMenuRoot {
         self->context = trigger->state;
         return Div(cx->a)
             ->SizeFull()
+            ->Pad(self->inset)
             ->OnAction(removeTab,
                        Listen(cx, &KeyboardContextMenuRoot::RemoveTab))
             ->Child(trigger->IntoEl());
@@ -2462,8 +2504,42 @@ static void ShiftF10OpensTheMenuOfTheFocusedElement() {
     TestAppFree(app);
 }
 
+// menu/context_menu.rs
+// shift_f10_opens_the_menu_from_the_triggers_start_corner_in_rtl.
+static void ShiftF10OpensTheMenuAtTheLogicalStartCorner() {
+    for (LayoutDirection direction :
+         {LayoutDirection::Ltr, LayoutDirection::Rtl}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        LayoutDirectionSetGlobal(app, direction);
+        auto entity = EntityNew<KeyboardContextMenuRoot>(app);
+        auto* view = entity.Get(app);
+        view->field = FocusHandleNew(app);
+        view->inset = 200;
+        Window* win = TestWindowOpen(app, entity, 640, 480);
+        TestFocus(win, view->field);
+        TestSimulateKeystrokes(win, "shift-f10");
+        TestDraw(win);
+        auto* context = view->context.Get(app);
+        bool rtl = direction == LayoutDirection::Rtl;
+        utassert(context && context->open);
+        if (context) {
+            const auto* menu = context->menu.Get(app);
+            utassertnear(context->position.x, rtl ? 99.f : 0.f);
+            utassertnear(context->position.y, 29);
+            utassert(menu && menu->bounds.w > 0);
+            if (menu) {
+                utassertnear(rtl ? menu->bounds.Right() : menu->bounds.x,
+                             context->windowPosition.x);
+            }
+        }
+        TestAppFree(app);
+    }
+}
+
 void TestPopupMenu() {
     ShiftF10OpensTheMenuOfTheFocusedElement();
+    ShiftF10OpensTheMenuAtTheLogicalStartCorner();
     AnItemIconKeepsTheSizeItWasGiven();
     TheBindingsAreTheOnesRustBinds();
     AScrollableMenuOpensOnItsCheckedItem();
@@ -2489,6 +2565,7 @@ void TestPopupMenu() {
     ATriggerTogglesTheMenuAsItWasDrawn();
     TheMenuBarWrapsBothWays();
     SourceMenuItemKindsRemainDistinct();
+    OnlyActionableRowsAreMenuItems();
     DangerItemSetsDangerFlag();
     DangerItemsUseThemeDangerColorOnlyWhenActionable();
     PopupMenuItemA11yLabelUsesVisibleLabel();
@@ -2515,6 +2592,7 @@ void TestPopupMenu() {
     OpenWithoutDismissReleasesTheMenu();
     CustomMenuItemPreservesMouseEvent();
     ActivatingASubmenuEntersItWithoutDismissingItsParent();
+    ADisabledSubmenuDoesNotOpenOnHover();
     AFilterableMenuNarrowsToTheTypedText();
     SpaceTogglesACheckableRowInAFilterableMenu();
 }

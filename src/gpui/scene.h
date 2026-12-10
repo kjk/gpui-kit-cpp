@@ -92,6 +92,11 @@ enum class ReplayLayers : uint8_t {
 // layers. Null damage redraws the whole area.
 void Replay(PaintCtx* ctx, const Bounds* damage,
             ReplayLayers layers = ReplayLayers::All);
+// A rotating SVG retains its actual element stacking and content mask.
+inline constexpr double kSvgSpinStep = 0.033;
+bool RecSpinningSvg(PaintCtx* ctx, Str path, float x, float y, float size,
+                    Rgba color, float durationMs, double epoch);
+bool ReplayAnimated(PaintCtx* ctx);
 // An offscreen target opened inside a frame — a menu icon being rasterized —
 // draws for its own sake and not for the window's, so the recorder steps
 // aside for it. SuspendBegin hands back what to give SuspendEnd.

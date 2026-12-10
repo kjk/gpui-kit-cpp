@@ -6,8 +6,7 @@
 #include "Test.h"
 
 static El* FindRadio(El* group, Str id) {
-    El* column = group ? group->first : nullptr;
-    for (El* row = column ? column->first : nullptr; row; row = row->next) {
+    for (El* row = group ? group->first : nullptr; row; row = row->next) {
         if (StrEq(row->id, id)) return row;
     }
     return nullptr;
@@ -310,9 +309,38 @@ static void RadioFocusMovesWithoutChangingTheCallersSelection() {
     utassert(FocusHandleIsFocused(f.win, f.view->radio[0]));
 }
 
+struct HorizontalRadioGroupLayout {
+    El* group = nullptr;
+
+    static El* Render(HorizontalRadioGroupLayout* self, Ctx* cx) {
+        self->group = component::RadioGroup::Horizontal(cx, StrL("billing"))
+                          ->Child(component::Radio::New(cx, StrL("monthly"))
+                                      ->Label(StrL("Monthly")))
+                          ->Child(component::Radio::New(cx, StrL("yearly"))
+                                      ->Label(StrL("Yearly")))
+                          ->IntoEl()
+                          ->W(300)
+                          ->JustifyBetween();
+        return self->group;
+    }
+};
+
+// crates/component/src/radio.rs:
+// a_horizontal_group_lays_out_its_radios_with_its_own_styles.
+static void AHorizontalGroupLaysOutItsRadiosWithItsOwnStyles() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<HorizontalRadioGroupLayout>(app);
+    TestWindowOpen(app, view, 400, 200);
+    El* yearly = FindRadio(view.Get(app)->group, StrL("yearly"));
+    utassert(yearly && yearly->Bounds().Right() >= 299.f);
+    TestAppFree(app);
+}
+
 void TestRadio() {
     TestSuite("radio");
     RadioGroupKeepsADisabledItemDisabled();
+    AHorizontalGroupLaysOutItsRadiosWithItsOwnStyles();
     RadiosInAGroupKeepTheirIds();
     TabEntersOnTheCheckedRadioAndLeavesWithOnePress();
     WithoutACheckedRadioTheFirstEnabledRadioIsTheStop();

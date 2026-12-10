@@ -1172,9 +1172,9 @@ void IdentityControlsRejectEmptyIds() {
     utassert(RendersCleanly("Link", "new Link('save').child('Save')", "Save"));
 }
 
-// link.rs legacy_link_preserves_disabled_behavior: `disabled` is stored
-// and inert, so a disabled Link still runs its handler, in the link colour.
-void ADisabledLinkStillTakesItsClick() {
+// link.rs legacy_link_ignores_activation_when_disabled and
+// a_disabled_link_is_marked_disabled_for_assistive_technology.
+void ADisabledLinkIgnoresActivation() {
     Host host(
         StrL("import { View, div } from 'gpui-kit';\n"
              "import { Link } from 'gpui-component';\n"
@@ -1183,6 +1183,7 @@ void ADisabledLinkStillTakesItsClick() {
              "  render() {\n"
              "    return div()\n"
              "      .child(new Link('legacy-link').disabled(true)\n"
+             "        .href('https://example.com')\n"
              "        .on_click((_event, cx) => { this.hits += 1; "
              "cx.notify(); })\n"
              "        .child('Visible link'))\n"
@@ -1191,16 +1192,24 @@ void ADisabledLinkStillTakesItsClick() {
              "}\n"));
     El* root = host.Render();
     utassert(root && !host.error.IsSet() && len(host.ViewError()) == 0);
-    El* link = ListenerAbove(root, StrL("Visible link"));
+    El* link = FindParentOfText(root, StrL("Visible link"));
     utassert(link != nullptr);
     if (link) {
         utassert(link->style.hasColor &&
                  link->style.color.r == ThemeNow(&host.app).link.r &&
                  link->style.color.b == ThemeNow(&host.app).link.b);
-        Click(host, link);
+        utassert(!link->listener.IsValid() && !link->onClick.IsValid());
+        utassert(link->cursor == CursorKind::NotAllowed);
     }
-    root = host.Render();
-    utassert(FindText(root, StrL("Hits: 1")) != nullptr);
+    Vec<AccessibilityNode> nodes;
+    AccessibilityCollect(root, &nodes);
+    bool disabled = false;
+    for (const AccessibilityNode& node : nodes) {
+        if (node.info.role == AccessibilityRole::Link)
+            disabled = node.info.disabled;
+    }
+    utassert(disabled);
+    utassert(FindText(root, StrL("Hits: 0")) != nullptr);
 }
 
 // button_operations_replay_in_recorded_order_on_a_real_component
@@ -3543,6 +3552,111 @@ void LocalImageAndRetainedEditorCrossThePublicHost() {
     }
 }
 
+// shell tests/integration/media_public_host.rs: EditorState's read-only
+// UTF-16 selection and value, selection edits, and in-place wrap changes.
+static void EditorStateReadsSetsAndReplacesItsSelectionInUtf16() {
+    Host host(StrL(R"JS(
+import { div, View } from 'gpui-kit';
+import { EditorState, Editor } from 'gpui-component';
+export default class Code extends View {
+    init() {
+        this.editor = EditorState('héllo \u{1f642} world');
+        this.caret = this.editor.selected_range();
+        this.editor.set_selected_range({ start: 6, end: 8 });
+        this.picked = this.editor.selected_range();
+        this.editor.replace('nice');
+        this.after = this.editor.selected_range();
+        this.editor.set_soft_wrap(true);
+        this.editor.set_tab_size(4, true);
+    }
+    render() {
+        const range = r => `${r.start}-${r.end}`;
+        return div().child(new Editor(this.editor).h(120)).child(
+            `caret ${range(this.caret)} picked ${range(this.picked)} after ${range(this.after)} now ${range(this.editor.selected_range())} value ${this.editor.value()}`);
+    }
+}
+)JS"));
+    El* root = host.Render();
+    utassert(root && !host.error.IsSet() && !host.ViewError());
+    Str tree = DebugTreeTemp(host);
+    utassert(StrContains(tree, StrL("caret 0-0 picked 6-8 after 10-10 now "
+                                    "10-10 value héllo nice world")));
+    InputState* inputs[2] = {};
+    int count = 0;
+    CollectInputs(root, inputs, &count, 2);
+    utassert(count == 1 && inputs[0]->softWrap && inputs[0]->mode.hardTabs &&
+             inputs[0]->mode.tabSize == 4);
+}
+
+static void EditorStateIndentsByItsTabSize() {
+    struct Case {
+        Str configure;
+        Str expected;
+    };
+    const Case cases[] = {
+        {StrL(""), StrL("  x")},
+        {StrL("this.editor.set_tab_size(4);"), StrL("    x")},
+        {StrL("this.editor.set_tab_size(4, true);"), StrL("\tx")},
+        {StrL(
+             "this.editor.set_tab_size(8, true); this.editor.set_tab_size(3);"),
+         StrL("   x")},
+    };
+    for (const Case& test : cases) {
+        App* app = TestAppNew();
+        component_shell::Init(app);
+        ShellError error = {};
+        ShellRuntime* runtime =
+            ShellRuntime::New(app, &error, component_shell::Components());
+        Str source = fmt(R"JS(
+import { View } from 'gpui-kit';
+import { EditorState, Editor } from 'gpui-component';
+export default class Code extends View {
+    init() { this.editor = EditorState('x'); %s }
+    render() { return new Editor(this.editor).h(120); }
+}
+)JS",
+                         test.configure);
+        ViewType* type =
+            runtime ? runtime->LoadSource(StrL("indent.js"), source, &error)
+                    : nullptr;
+        utassert(type != nullptr);
+        if (type) {
+            Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+            Window* win = TestWindowOpen(app, view, 300, 200);
+            utassert(len(win->paint.inputs) == 1);
+            if (len(win->paint.inputs) == 1) {
+                InputState* input = win->paint.inputs[0];
+                InputFocus(input, app, win);
+                InputSetSelectedRange(input, app, win, 0, 0);
+                TestDraw(win);
+                TestSimulateKeystrokes(win, "tab");
+                utassert(StrEq(InputValue(input), test.expected));
+            }
+        }
+        ViewTypeRelease(type);
+        if (runtime) runtime->Release();
+        ShellErrorClear(&error);
+        TestAppFree(app);
+    }
+}
+
+static void EditorStateRefusesTabSizeOutsideWholeColumns() {
+    Str bad[] = {StrL("0"), StrL("17"), StrL("2.5"), StrL("'4'")};
+    for (Str value : bad) {
+        Host host(fmt(R"JS(
+import { View, div } from 'gpui-kit';
+import { EditorState } from 'gpui-component';
+export default class Bad extends View {
+    init() { this.editor = EditorState('x'); this.editor.set_tab_size(%s); }
+    render() { return div(); }
+}
+)JS",
+                      value));
+        host.Render();
+        utassert(StrContains(host.ViewError(), StrL("set_tab_size")));
+    }
+}
+
 // The recorders' own refusals, and an Image refusing its children.
 void MediaRecordersRefuseWhatRustRefuses() {
     Str message = CallErrorTemp("Image", "new Image('../x.png')");
@@ -4560,8 +4674,9 @@ El* HandlerAbove(El* element, Str text, Listener El::* field,
     return nullptr;
 }
 
-void MouseDown(Host& host, El* element) {
+void MouseDown(Host& host, El* element, float y = 0) {
     MouseDownEvent event = {};
+    event.y = y;
     ListenerCall(&host.app, &host.window, element->onMouseDown, &event);
 }
 
@@ -6224,7 +6339,7 @@ void SheetsAndNotificationsKeepOpeningCallbacks() {
     for (El* child = sheet->first; child; child = child->next)
         if (child->onMouseDown.IsValid()) capture = child;
     utassert(capture != nullptr);
-    if (capture) MouseDown(host, capture);
+    if (capture) MouseDown(host, capture, capture->style.absTop + 1);
     auto* notes = layers->notifications.Get(&host.app);
     utassert(notes && len(notes->items) == 1);
     if (notes && len(notes->items) == 1) {
@@ -6320,7 +6435,7 @@ void RealClickEventsOpenNativeSurfacesAndBuildLazyContent() {
         if (child->onMouseDown.IsValid()) capture = child;
     }
     utassert(capture != nullptr);
-    if (capture) MouseDown(host, capture);
+    if (capture) MouseDown(host, capture, capture->style.absTop + 1);
     root = DrawWindow(host);
     utassert(!WindowHasActiveSheet(&cx));
 
@@ -8873,7 +8988,7 @@ void TestComponentShell() {
     ControlsRegisterTheSupportedPublicExports();
     EveryControlDocumentsItsSurface();
     IdentityControlsRejectEmptyIds();
-    ADisabledLinkStillTakesItsClick();
+    ADisabledLinkIgnoresActivation();
     ButtonOperationsReplayInRecordedOrder();
     BadgeNumbersRejectFractionalNegativeAndOverflow();
     LaterTagVariantPreservesEarlierSizeOutlineAndRounding();
@@ -9020,6 +9135,9 @@ void TestComponentShell() {
     APageWithoutANetworkGrantDoesNotLoad();
     CatalogExposesOnlyRenderableMediaSurfaces();
     LocalImageAndRetainedEditorCrossThePublicHost();
+    EditorStateReadsSetsAndReplacesItsSelectionInUtf16();
+    EditorStateIndentsByItsTabSize();
+    EditorStateRefusesTabSizeOutsideWholeColumns();
     MediaRecordersRefuseWhatRustRefuses();
 
     TestSuite("scroll");

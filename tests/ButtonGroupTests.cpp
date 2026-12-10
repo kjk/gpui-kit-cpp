@@ -3,11 +3,22 @@
 #include "Test.h"
 
 struct ButtonGroupHarness {
+    bool multiple = false;
     int calls = 0;
     int count = 0;
     int selected[80] = {};
 
-    static El* Render(ButtonGroupHarness*, Ctx* cx) { return Div(cx->a); }
+    static El* Render(ButtonGroupHarness* self, Ctx* cx) {
+        return component::ButtonGroup::New(cx, StrL("keyboard-group"))
+            ->Multiple(self->multiple)
+            ->Child(component::Button::New(cx, StrL("first"))
+                        ->Label(StrL("First")))
+            ->Child(component::Button::New(cx, StrL("second"))
+                        ->Label(StrL("Second"))
+                        ->Selected(true))
+            ->OnClick(Listen(cx, &OnChange))
+            ->IntoEl();
+    }
 
     static void OnChange(ButtonGroupHarness* self, Ctx*,
                          const component::ButtonGroupEvent* ev) {
@@ -904,6 +915,43 @@ static void DropdownButtonNamesItsMenuTrigger() {
     AppGlobalClear(&app);
 }
 
+struct DropdownExpandedHarness {
+    static El* Render(DropdownExpandedHarness*, Ctx* cx) {
+        return component::DropdownButton::New(cx, StrL("expanded-dropdown"))
+            ->Button_(component::Button::New(cx, StrL("action"))
+                          ->Label(StrL("Action")))
+            ->Menu(component::PopupMenu::New(cx, StrL("expanded-menu"))
+                       ->Menu(StrL("Settings")))
+            ->IntoEl();
+    }
+};
+
+// crates/component/src/button/dropdown_button.rs:
+// the_menu_trigger_reports_whether_its_menu_is_expanded.
+static void TheMenuTriggerReportsWhetherItsMenuIsExpanded() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<DropdownExpandedHarness>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    auto trigger = [&]() -> const AccessibilityNode* {
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.info.role == AccessibilityRole::Button &&
+                StrEq(node.info.label, StrL("More options")))
+                return &node;
+        }
+        return nullptr;
+    };
+    const AccessibilityNode* closed = trigger();
+    utassert(closed && closed->info.hasExpanded && !closed->info.expanded);
+    if (closed) {
+        TestSimulateClick(win,
+                          {closed->bounds.CenterX(), closed->bounds.CenterY()});
+        const AccessibilityNode* open = trigger();
+        utassert(open && open->info.hasExpanded && open->info.expanded);
+    }
+    TestAppFree(app);
+}
+
 // button.rs caller_owned_focus_handle_drives_focus_and_keyboard_activation:
 // the application's handle is what the button focuses as, and Enter on
 // that handle activates it.
@@ -1038,6 +1086,68 @@ static void KeyboardFocusInAGroupDrawsAFocusLine() {
     TestAppFree(app);
 }
 
+static constexpr Rgba kSecondSegmentPaint = {25, 115, 98, 255};
+
+struct FilledToggleFocusHarness {
+    static El* Render(FilledToggleFocusHarness*, Ctx* cx) {
+        return Div(cx->a)->Pad(10)->ItemsStart()->Child(
+            component::ToggleGroup::New(cx, StrL("filled"))
+                ->Segmented()
+                ->Single()
+                ->Outline()
+                ->Child(component::Toggle::New(cx, StrL("one"))
+                            ->Label(StrL("One"))
+                            ->Checked(true)
+                            ->W(60))
+                ->Child(
+                    component::Toggle::New(cx, StrL("two"))
+                        ->Child(Div(cx->a)->W(4)->H(4)->Bg(kSecondSegmentPaint))
+                        ->W(60))
+                ->IntoEl());
+    }
+};
+
+struct SegmentPaintOrder {
+    Rgba focusColor;
+    Bounds ring;
+    int step = 0;
+    int secondSegment = -1;
+    int focusRing = -1;
+
+    static void Visit(SegmentPaintOrder* self,
+                      const scene::PaintedShape& shape) {
+        if (RgbaEq(shape.color, kSecondSegmentPaint)) {
+            self->secondSegment = self->step;
+        } else if (RgbaEq(shape.color, self->focusColor)) {
+            self->ring = shape.bounds;
+            self->focusRing = self->step;
+        }
+        self->step++;
+    }
+};
+
+// toggle.rs the_first_segment_keeps_its_whole_outside_ring.
+static void FirstSegmentPaintsItsEntireRingAboveItsNeighbor() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<FilledToggleFocusHarness>(app);
+    Window* win = TestWindowOpen(app, entity, 320, 120, 1);
+    TestSimulateKeystrokes(win, "tab");
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    SegmentPaintOrder order = {};
+    order.focusColor = RgbaOpacity(RuntimeStyleNow(app).ring, 0.5f);
+    scene::VisitPaintedShapes(&win->paint,
+                              MkFunc1(&SegmentPaintOrder::Visit, &order), true);
+    utassert(order.secondSegment >= 0);
+    utassert(order.focusRing > order.secondSegment);
+    utassert(order.ring.x < 10.f);
+    utassert(order.ring.x + order.ring.w > 70.f);
+    utassert(order.ring.x + order.ring.w < 80.f);
+    TestAppFree(app);
+}
+
 // toggle.rs test_toggle_group_builder.
 static void ToggleGroupBuilderNop(ToggleGroupHarness*, Ctx*,
                                   const component::ToggleGroupEvent*) {}
@@ -1084,9 +1194,16 @@ static void TestToggleGroupBuilder() {
 // is the second item; x=30 is the first.
 struct ToggleSelectionHarness {
     bool single = false;
+    bool hasGroupCallback = true;
     int calls = 0;
+    int itemCalls = 0;
     int count = 0;
     bool checked[8] = {};
+
+    static void OnItemClick(ToggleSelectionHarness* self, Ctx*,
+                            const ClickEvent*) {
+        self->itemCalls++;
+    }
 
     static void OnChange(ToggleSelectionHarness* self, Ctx*,
                          const component::ToggleGroupEvent* event) {
@@ -1102,17 +1219,21 @@ struct ToggleSelectionHarness {
             component::ToggleGroup::New(cx, StrL("selection"))->Segmented();
         if (self->single) group->Single();
         group
-            ->Child(component::Toggle::New(cx, StrL("one"))
-                        ->Label(StrL("One"))
-                        ->W(60)
-                        ->Checked(true))
+            ->Child(
+                component::Toggle::New(cx, StrL("one"))
+                    ->Label(StrL("One"))
+                    ->W(60)
+                    ->OnClick(Listen(cx, &ToggleSelectionHarness::OnItemClick))
+                    ->Checked(true))
             ->Child(component::Toggle::New(cx, StrL("two"))
                         ->Label(StrL("Two"))
                         ->W(60))
             ->Child(component::Toggle::New(cx, StrL("three"))
                         ->Label(StrL("Three"))
-                        ->W(60))
-            ->OnClick(Listen(cx, &ToggleSelectionHarness::OnChange));
+                        ->W(60));
+        if (self->hasGroupCallback) {
+            group->OnClick(Listen(cx, &ToggleSelectionHarness::OnChange));
+        }
         return group->IntoEl();
     }
 };
@@ -1160,6 +1281,36 @@ static void MultiToggleGroupKeepsTheOtherCheckedItems() {
     ToggleSelectionHarness* state = OpenToggleSelection(app, false, &win);
     TestSimulateClick(win, Point{90.f, 16.f});
     ExpectToggleChecks(state, true, true, false);
+    TestAppFree(app);
+}
+
+// toggle.rs toggle_group_keyboard_click_reaches_the_group_callback and
+// a_keyboard_click_on_a_single_group_clears_the_checked_item.
+static void ToggleGroupKeyboardActivationCallsTheGroup() {
+    for (bool single : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        Window* win = nullptr;
+        auto* state = OpenToggleSelection(app, single, &win);
+        TestSimulateKeystrokes(win, "tab enter");
+        WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+        ExpectToggleChecks(state, false, false, false);
+        utassert(state->itemCalls == 0);
+        TestAppFree(app);
+    }
+}
+
+static void ToggleGroupConsumesItemActivationWithoutACallback() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<ToggleSelectionHarness>(app);
+    auto* state = entity.Get(app);
+    state->hasGroupCallback = false;
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    TestSimulateKeystrokes(win, "tab enter");
+    WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+    TestSimulateClick(win, {30, 16});
+    utassert(state->calls == 0 && state->itemCalls == 0);
     TestAppFree(app);
 }
 
@@ -1312,8 +1463,60 @@ static void DisabledGroupDisablesChildrenInAnyBuilderOrder() {
     TestAppFree(app);
 }
 
+// button_group.rs keyboard_click_reaches_the_group_callback.
+static void ButtonGroupKeyboardActivationCallsTheGroup() {
+    for (bool multiple : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<ButtonGroupHarness>(app);
+        auto* view = entity.Get(app);
+        view->multiple = multiple;
+        Window* win = TestWindowOpen(app, entity, 400, 200);
+        TestSimulateKeystrokes(win, multiple ? "tab space" : "tab enter");
+        WindowKeyUp(win, multiple ? KeySpace : KeyReturn, false, false, false,
+                    false, false);
+        utassert(view->calls == 1 && view->count == (multiple ? 2 : 1));
+        utassert(view->selected[0] == (multiple ? 1 : 0));
+        if (multiple) utassert(view->selected[1] == 0);
+        TestAppFree(app);
+    }
+}
+
+// button.rs an_icon_only_button_is_named_by_its_tooltip.
+static void AnIconOnlyButtonIsNamedByItsTooltip() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Arena* arena = ArenaNew();
+    Ctx cx = {app, nullptr, arena};
+    using component::Button;
+    El* icon = Button::New(&cx, StrL("icon-only"))
+                   ->Icon(IconName::Search)
+                   ->Tooltip(StrL("Search"))
+                   ->IntoEl();
+    utassert(StrEq(icon->accessibility.label, StrL("Search")));
+    utassert(!icon->accessibility.description.s);
+    El* labeled = Button::New(&cx, StrL("labelled"))
+                      ->Label(StrL("Save"))
+                      ->Tooltip(StrL("Save the document"))
+                      ->IntoEl();
+    utassert(StrEq(labeled->accessibility.label, StrL("Save")));
+    utassert(
+        StrEq(labeled->accessibility.description, StrL("Save the document")));
+    El* named = Button::New(&cx, StrL("named"))
+                    ->Icon(IconName::Plus)
+                    ->AccessibilityLabel(StrL("Create"))
+                    ->Tooltip(StrL("Adds an item"))
+                    ->IntoEl();
+    utassert(StrEq(named->accessibility.label, StrL("Create")));
+    utassert(StrEq(named->accessibility.description, StrL("Adds an item")));
+    ArenaDelete(arena);
+    TestAppFree(app);
+}
+
 void TestButtonGroup() {
     TestSuite("button_group");
+    ButtonGroupKeyboardActivationCallsTheGroup();
+    AnIconOnlyButtonIsNamedByItsTooltip();
     DisabledGroupDisablesChildrenInAnyBuilderOrder();
     BaseButtonCentersOrdinaryChildGeometry();
     BaseTabAndToggleCenterOrdinaryChildGeometry();
@@ -1325,9 +1528,12 @@ void TestButtonGroup() {
     TestToggleGroupBuilder();
     TheLabelNamesTheToggleAndTheTooltipFallsBack();
     KeyboardFocusInAGroupDrawsAFocusLine();
+    FirstSegmentPaintsItsEntireRingAboveItsNeighbor();
     SingleToggleGroupMovesTheCheckToTheClickedItem();
     SingleToggleGroupClearsTheCheckedItemWhenItIsClicked();
     MultiToggleGroupKeepsTheOtherCheckedItems();
+    ToggleGroupKeyboardActivationCallsTheGroup();
+    ToggleGroupConsumesItemActivationWithoutACallback();
     AnItemUncheckedFromElsewhereDropsItsHoverColor();
     ButtonGroupsAssignSourceCornersWithoutAWrapperClip();
     ASplitButtonBordersOnlyTheVariantsRustBorders();
@@ -1339,6 +1545,7 @@ void TestButtonGroup() {
     ClipboardButtonsAcceptTheSharedSizeContract();
     AnOpenTriggerIsStoredApartFromASelectedOne();
     DropdownButtonNamesItsMenuTrigger();
+    TheMenuTriggerReportsWhetherItsMenuIsExpanded();
     AnUnsetButtonKeepsNoCallerFocus();
     CallerOwnedFocusHandleDrivesFocusAndKeyboardActivation();
 }

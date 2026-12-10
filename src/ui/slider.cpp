@@ -144,7 +144,7 @@ El* Slider::IntoEl() {
             return thumb;
         }
         bool active = (focused && !start) ||
-                      (cx->win && cx->win->hoverId == thumbId) ||
+                      (!disabled && cx->win && cx->win->hoverId == thumbId) ||
                       (bind && bind->dragging && bind->dragStart == start);
         // spring_control: a click presses and releases faster than the ring
         // finishes growing, so it is sprung to decelerate through the
@@ -197,18 +197,17 @@ El* Slider::IntoEl() {
         for (int i = 0; i < (range ? 2 : 1); i++) {
             float at = (range && i == 0) ? low : hi;
             int thumbId = ThumbClickId(vid, i);
-            vtrack->Child(ThumbRing(SliderThumb::New(cx)
-                                        ->Absolute()
-                                        ->Left((kH - kThumb) * 0.5f)
-                                        ->Top(w * (1.f - at) - kThumb * 0.5f)
-                                        ->W(kThumb)
-                                        ->H(kThumb)
-                                        ->Radius(th.radiusFull)
-                                        ->Bg(th.tokens.sliderThumb)
-                                        ->Border(1, thumbBorder)
-                                        ->Click(thumbId)
-                                        ->BindSlider(bind, axis),
-                                    thumbId, range && i == 0));
+            El* thumb = SliderThumb::New(cx)
+                            ->Absolute()
+                            ->Left((kH - kThumb) * 0.5f)
+                            ->Top(w * (1.f - at) - kThumb * 0.5f)
+                            ->W(kThumb)
+                            ->H(kThumb)
+                            ->Radius(th.radiusFull)
+                            ->Bg(th.tokens.sliderThumb)
+                            ->Border(1, thumbBorder);
+            if (!disabled) thumb->Click(thumbId)->BindSlider(bind, axis);
+            vtrack->Child(ThumbRing(thumb, thumbId, range && i == 0));
         }
         return root->W(kH)->H(w)->Child(vtrack);
     }
@@ -270,7 +269,7 @@ El* Slider::IntoEl() {
         // The click id is what makes the window report the thumb as hovered;
         // the binding is what keeps a press on it starting the drag, since a
         // hit rect of its own would otherwise shadow the track's.
-        thumb->Click(thumbId)->BindSlider(bind, axis);
+        if (!disabled) thumb->Click(thumbId)->BindSlider(bind, axis);
         track->Child(ThumbRing(thumb, thumbId, range && i == 0));
     }
     root->H(kH)->Child(track);

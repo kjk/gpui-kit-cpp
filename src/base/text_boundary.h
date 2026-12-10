@@ -21,6 +21,9 @@ CharKind CharKindOf(uint32_t c);
 // the original. Rust's `char::to_lowercase` covers the rest of Unicode and
 // has a few expanding mappings (U+0130); those stay unmapped here.
 uint32_t CharLowerSimple(uint32_t c);
+
+// Unicode 17 uppercase for a single scalar, including expanding mappings.
+int CharUpper(uint32_t c, uint32_t out[3]);
 // clip_offset_left: into the string, then back to a character boundary.
 int Utf8ClipLeft(Str s, int off);
 
@@ -38,6 +41,9 @@ int TextNextUnicodeWordBoundary(Str text, int offset);
 // — a run of word characters, or the run of spaces when the offset is in
 // one, or the single character otherwise. False when there is nothing there.
 bool TextWordRangeAt(Str s, int off, int* outA, int* outB);
+// RopeExt::word_range: the contiguous identifier touching a byte offset.
+// Includes Unicode letters, numbers, nonspacing marks and underscores.
+bool TextIdentifierWordRangeAt(Str text, int offset, int* start, int* end);
 // The same for the line: back to the previous newline, on to the next.
 void TextLineRangeAt(Str s, int off, int* outA, int* outB);
 

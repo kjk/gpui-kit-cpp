@@ -494,6 +494,51 @@ static void FolderTabPaintsItsShapeAndTheNextSeparator() {
     AppGlobalClear(&app);
 }
 
+static void TabSpacingFollowsTheWindowRemSize() {
+    App app;
+    ThemeSet(&app, ThemeMode::Light);
+    Window* win = new Window();
+    win->app = &app;
+    WindowSetRemSize(win, 24.f);
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+
+    El* underline = TabBar::New(&cx, StrL("rem-underline"))
+                        ->Underline()
+                        ->Tab(StrL("Settings"))
+                        ->IntoEl();
+    const El* strip = FindNamedTab(underline, "tabs-inner");
+    const El* first = FindNamedTab(underline, "0");
+    utassertnear(underline->style.height, 54.f);
+    utassertnear(strip->style.gapX, 24.f);
+    utassertnear(first->style.pad.top, 4.5f);
+    utassertnear(first->style.pad.bottom, 6.f);
+    utassertnear(first->first->style.height, 39.f);
+
+    El* folder = TabBar::New(&cx, StrL("rem-folder"))
+                     ->Folder()
+                     ->Selected(0)
+                     ->Tab(StrL("Account"))
+                     ->Tab(StrL("Profile"))
+                     ->Tab(StrL("Mail"))
+                     ->IntoEl();
+    const El* folderStrip = FindNamedTab(folder, "tabs-inner");
+    El* next = FindNamedTab(folder, "1");
+    const El* separator = FindWidth(next, 1.f);
+    utassertnear(folder->style.height, 54.f);
+    utassertnear(folderStrip->style.gapX, 6.f);
+    utassertnear(next->style.pad.left, 18.f);
+    utassert(separator && separator->style.height == 24.f &&
+             separator->style.absRight == -3.f);
+
+    WindowMotionFree(win);
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+}
+
 static El* FindTabId(El* e, const char* id) {
     if (!e) {
         return nullptr;
@@ -512,6 +557,8 @@ static El* FindTabId(El* e, const char* id) {
 struct ClickRevealTabs {
     bool group = true;
     float scroll = 0;
+    int tabCount = 5;
+    float tabWidth = 60;
 
     static void OnScroll(ClickRevealTabs* self, Ctx*, const ScrollEvent* ev) {
         self->scroll = ev->offsetX;
@@ -524,9 +571,9 @@ struct ClickRevealTabs {
                          Listen(cx, &ClickRevealTabs::OnScroll));
         static const char* kLabels[] = {"Tab 0", "Tab 1", "Tab 2", "Tab 3",
                                         "Tab 4"};
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < self->tabCount; i++) {
             Style width = {};
-            width.width = 60;
+            width.width = self->tabWidth;
             component::Tab* tab = component::Tab::New(cx, Str(kLabels[i]))
                                       ->Refine(width, StyleFieldWidth);
             if (!self->group) {
@@ -547,6 +594,50 @@ static El* LaidOut(Window* win) {
     LayoutEl(&win->paint, root, 0, 0, win->paint.viewW, win->paint.viewH,
              th.fontSize, th.foreground);
     return root;
+}
+
+// tab_bar.rs: a_right_to_left_bar_starts_at_the_first_tab.
+static void ARightToLeftBarStartsAtTheFirstTab() {
+    App* app = TestAppNew();
+    Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<ClickRevealTabs>(app);
+    Window* win = TestWindowOpen(app, entity, 100, 40);
+    TestDraw(win);
+    float scroll = entity.Get(app)->scroll;
+    utassert(scroll > 0);
+    El* root = LaidOut(win);
+    El* tab = FindTabId(root, "0");
+    El* strip = FindTabId(root, "tabs-inner");
+    utassertnear(scroll, strip->contentW - strip->w);
+    utassert(tab->x >= strip->x);
+    utassert(tab->Bounds().Right() <= strip->Bounds().Right());
+    TestAppFree(app);
+}
+
+// tab_bar.rs: a_right_to_left_reveal_shows_a_wide_tabs_start_edge.
+static void ARightToLeftRevealShowsAWideTabsStartEdge() {
+    App* app = TestAppNew();
+    Init(app);
+    MotionSetReduced(true, app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<ClickRevealTabs>(app);
+    auto* view = entity.Get(app);
+    view->tabCount = 1;
+    view->tabWidth = 150;
+    Window* win = TestWindowOpen(app, entity, 100, 40);
+    El* root = LaidOut(win);
+    El* tab = FindTabId(root, "0");
+    El* strip = FindTabId(root, "tabs-inner");
+    utassert(tab && strip && tab->w > strip->w);
+    TestSimulateClick(win, {tab->Bounds().CenterX(), tab->Bounds().CenterY()});
+    TestDraw(win);
+    root = LaidOut(win);
+    tab = FindTabId(root, "0");
+    strip = FindTabId(root, "tabs-inner");
+    utassertnear(tab->Bounds().Right(), strip->Bounds().Right());
+    utassertnear(view->scroll, strip->contentW - strip->w);
+    TestAppFree(app);
 }
 
 // clicking_a_clipped_tab_reveals_it_and_part_of_the_next, with motion reduced
@@ -818,6 +909,7 @@ struct TabKeyboardView {
     FocusHandle before;
     FocusHandle after;
     bool styled = false;
+    bool tabStop = true;
 
     static void Activate(TabKeyboardView* self, Ctx* cx, const ClickEvent*,
                          int64_t index) {
@@ -853,7 +945,7 @@ struct TabKeyboardView {
                        ->Disabled(2)
                        ->IntoEl();
         } else {
-            list = gpui::Tabs::New(cx, StrL("tabs"), self->axis);
+            list = gpui::Tabs::New(cx, StrL("tabs"), self->axis, self->tabStop);
             if (self->axis == Axis::Vertical) {
                 list->FlexCol();
             } else {
@@ -900,7 +992,7 @@ struct TabKeyboardFixture {
     ~TabKeyboardFixture() { TestAppFree(app); }
 
     void Open(int selected, Axis axis = Axis::Horizontal, bool rtl = false,
-              bool styled = false, bool nested = false) {
+              bool styled = false, bool nested = false, bool tabStop = true) {
         app = TestAppNew();
         component::Init(app);
         if (rtl) LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
@@ -909,6 +1001,7 @@ struct TabKeyboardFixture {
         view->selected = selected;
         view->axis = axis;
         view->styled = styled;
+        view->tabStop = tabStop;
         view->before = FocusHandleNew(app);
         view->after = FocusHandleNew(app);
         if (nested) view->nested = FocusHandleNew(app);
@@ -952,6 +1045,24 @@ static void TabEntersOnTheSelectedTabAndLeavesInOnePress() {
     utassert(FocusHandleIsFocused(f.win, f.view->after));
     f.Press("shift-tab");
     utassert(f.FocusedTab() == 1);
+}
+
+// tabs.rs tab_skips_a_list_that_is_not_a_tab_stop.
+static void TabSkipsAListThatIsNotATabStop() {
+    TabKeyboardFixture f;
+    f.Open(1, Axis::Horizontal, false, false, false, false);
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
+    utassert(f.FocusedTab() == -1);
+    f.Press("shift-tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->before));
+
+    TestSimulateClick(f.win, f.TabCenter(1));
+    utassert(f.FocusedTab() == 1);
+    f.Press("right");
+    utassert(f.FocusedTab() == 3);
+    TestFocus(f.win, f.view->before);
+    f.Press("tab");
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
 }
 
 static void ArrowsSkipDisabledTabsAndWrapWithoutActivating() {
@@ -1162,7 +1273,10 @@ void TestTab() {
     FlexTabsGrowForEveryVariant();
     IconOnlyTabsKeepTheirWidth();
     FolderTabPaintsItsShapeAndTheNextSeparator();
+    TabSpacingFollowsTheWindowRemSize();
     ClickingAClippedTabRevealsItAndPartOfTheNext();
+    ARightToLeftRevealShowsAWideTabsStartEdge();
+    ARightToLeftBarStartsAtTheFirstTab();
     ClickingTheLastTabRevealsTheEndOfTheBar();
     RevealAnimatesAndYieldsToManualScrolling();
     ABarShownLaterDrawsItsIndicatorOnTheNextFrame();
@@ -1170,6 +1284,7 @@ void TestTab() {
     OverflowMenuRunsTheTabCallbackWithoutABarCallback();
     OverflowMenuPrefersTheBarCallback();
     TabEntersOnTheSelectedTabAndLeavesInOnePress();
+    TabSkipsAListThatIsNotATabStop();
     ArrowsSkipDisabledTabsAndWrapWithoutActivating();
     ActivatingATabKeepsItsFocusThroughTheSelectionUpdate();
     TabsRoveAlongTheirAxisAndRightToLeftDirection();

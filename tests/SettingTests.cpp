@@ -1558,6 +1558,8 @@ static void WorkingInTheSettingsEndsTheHold() {
 static void ARevealIsAnnounced() {
     SettingsRevealFixture f;
     f.Open();
+    // TestWindowOpen keeps the headless accessibility projection connected.
+    utassert(WindowAccessibilityActive(f.win));
     utassert(!f.Announcement());
     f.Reveal(StrL("line-height"));
     const AccessibilityNode* first = f.Announcement();
@@ -1571,8 +1573,120 @@ static void ARevealIsAnnounced() {
     f.Free();
 }
 
+struct SettingsFoldedPageHost {
+    Entity<SettingsState> state;
+
+    static El* Render(SettingsFoldedPageHost* self, Ctx* cx) {
+        return Settings::New(cx, StrL("folded-page"), self->state)
+            ->Page(StrL("General"))
+            ->Group({})
+            ->Item(StrL("Language"), {})
+            ->Page(StrL("Appearance"))
+            ->Group({})
+            ->Item(StrL("Theme"), {})
+            ->Page(StrL("Editor"))
+            ->Group(StrL("Fonts"))
+            ->Item(StrL("Font"), {})
+            ->Group(StrL("Tabs"))
+            ->Item(StrL("Tab size"), {})
+            ->Group(StrL("Cursor"))
+            ->Item(StrL("Cursor style"), {})
+            ->ItemId(StrL("cursor-style"))
+            ->IntoEl();
+    }
+};
+
+struct SettingsFoldedPageFixture {
+    App* app = nullptr;
+    Window* win = nullptr;
+    SettingsState* state = nullptr;
+    Ctx cx;
+
+    void Open(bool revealBeforeFirstFrame = false) {
+        app = TestAppNew();
+        component::Init(app);
+        auto host = EntityNew<SettingsFoldedPageHost>(app);
+        auto view = host.Get(app);
+        view->state = SettingsState::New(app);
+        state = view->state.Get(app);
+        if (revealBeforeFirstFrame)
+            state->RevealItem(StrL("cursor-style"), nullptr);
+        win = TestWindowOpen(app, host, 1000, 620, 1);
+        cx = {app, win, win->frameArena, host.id};
+        TestRunUntilParked(app);
+    }
+
+    const AccessibilityNode* Row(Str label) const {
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.info.role == AccessibilityRole::TreeItem &&
+                StrEq(node.info.label, label)) {
+                return &node;
+            }
+        }
+        return nullptr;
+    }
+
+    bool Expanded(Str label, bool yes) const {
+        const auto* row = Row(label);
+        return row && row->info.hasExpanded && (bool)row->info.expanded == yes;
+    }
+
+    bool Selected(Str label) const {
+        const auto* row = Row(label);
+        return row && row->info.hasSelected && row->info.selected;
+    }
+};
+
+// setting/tests.rs: the_sidebar_unfolds_the_page_the_state_goes_to.
+static void TheSidebarUnfoldsThePageTheStateGoesTo() {
+    SettingsFoldedPageFixture f;
+    f.Open();
+    Str editor = StrL("Editor"), tabs = StrL("Tabs"), cursor = StrL("Cursor");
+    utassert(f.Expanded(editor, false));
+    utassert(!f.Row(tabs));
+
+    f.state->SetSelectedIndex({2, 1}, &f.cx);
+    TestRunUntilParked(f.app);
+    utassert(f.Expanded(editor, true));
+    utassert(f.Selected(tabs));
+
+    const AccessibilityNode* row = f.Row(editor);
+    utassert(row != nullptr);
+    if (row) {
+        Bounds box = row->bounds;
+        TestSimulateClick(f.win, {box.x + 16, box.CenterY()});
+    }
+    TestRunUntilParked(f.app);
+    utassert(f.Expanded(editor, false));
+    TestDraw(f.win);
+    TestDraw(f.win);
+    utassert(f.Expanded(editor, false));
+    utassert(f.Selected(editor));
+
+    f.state->SetSelectedIndex({}, &f.cx);
+    TestRunUntilParked(f.app);
+    f.state->RevealItem(StrL("cursor-style"), &f.cx);
+    TestRunUntilParked(f.app);
+    SelectIndex revealed = {2, 2};
+    utassert(f.state->SelectedIndex() == revealed);
+    utassert(f.Expanded(editor, true));
+    utassert(f.Selected(cursor));
+    TestAppFree(f.app);
+}
+
+// setting/tests.rs: a_reveal_before_the_first_frame_unfolds_its_page.
+static void ARevealBeforeTheFirstFrameUnfoldsItsPage() {
+    SettingsFoldedPageFixture f;
+    f.Open(true);
+    utassert(f.Expanded(StrL("Editor"), true));
+    utassert(f.Selected(StrL("Cursor")));
+    TestAppFree(f.app);
+}
+
 void TestSetting() {
     TestSuite("setting");
+    TheSidebarUnfoldsThePageTheStateGoesTo();
+    ARevealBeforeTheFirstFrameUnfoldsItsPage();
     RevealingAnItemShowsItsPageAndScrollsItIntoView();
     RevealingAnUnknownIdChangesNothing();
     AnIdFollowsItsItemWhenASiblingIsAddedBeforeIt();

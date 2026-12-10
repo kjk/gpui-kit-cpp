@@ -545,17 +545,22 @@ static void DisabledMenuItemsExposeTheirStateToAccessibility() {
     auto* menu =
         SidebarMenu::New(&cx)
             ->Child(SidebarMenuItem::New(&cx, StrL("Inbox")))
-            ->Child(SidebarMenuItem::New(&cx, StrL("Archive"))->Disabled(true));
+            ->Child(SidebarMenuItem::New(&cx, StrL("Archive"))->Disabled(true))
+            ->Child(SidebarMenuItem::New(&cx, StrL("Deleted"))
+                        ->Disabled(true)
+                        ->ContextMenu(component::PopupMenu::New(
+                            &cx, StrL("deleted-menu"))));
     AccessibilityCollect(menu->IntoEl(StrL("menu")), &win.accessibility);
     int items = 0;
     for (const auto& node : win.accessibility) {
         if (node.info.role != AccessibilityRole::TreeItem) continue;
-        bool disabled = StrEq(node.info.label, StrL("Archive"));
+        bool disabled = StrEq(node.info.label, StrL("Archive")) ||
+                        StrEq(node.info.label, StrL("Deleted"));
         utassert(disabled || StrEq(node.info.label, StrL("Inbox")));
         utassert((node.info.disabled != 0) == disabled);
         items++;
     }
-    utassert(items == 2);
+    utassert(items == 3);
     VecReset(win.accessibility);
     WindowKeyedFree(&win);
     EntityDropAll(&app);
@@ -628,6 +633,44 @@ static const AccessibilityNode* SidebarAccessNode(Window* win, Str label) {
         if (StrEq(node.info.label, label)) return &node;
     }
     return nullptr;
+}
+
+struct SidebarContextMenuView {
+    int clicks = 0;
+
+    static void Favorite(SidebarContextMenuView* self, Ctx*,
+                         const ClickEvent*) {
+        self->clicks++;
+    }
+
+    static El* Render(SidebarContextMenuView*, Ctx* cx) {
+        auto* menu = component::PopupMenu::New(cx, StrL("inbox-menu"));
+        menu->Menu(StrL("Favorite"))->OnClick(Listen(cx, &Favorite));
+        return SidebarMenu::New(cx)
+            ->Child(SidebarMenuItem::New(cx, StrL("Inbox"))->ContextMenu(menu))
+            ->IntoEl(StrL("menu"));
+    }
+};
+
+// sidebar/menu.rs: a_context_menu_row_still_opens_its_menu.
+static void AContextMenuRowStillOpensItsMenu() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<SidebarContextMenuView>(app);
+    Window* win = TestWindowOpen(app, entity, 320, 400);
+    const AccessibilityNode* row = SidebarAccessNode(win, StrL("Inbox"));
+    utassert(row && row->info.role == AccessibilityRole::TreeItem);
+    if (row) {
+        Point press = {row->bounds.x + 10.f, row->bounds.y + 10.f};
+        TestSimulateMouseDown(win, press, MouseButton::Right);
+        TestSimulateMouseUp(win, press, MouseButton::Right);
+        TestDraw(win);
+        Point item = {press.x + 30.f, press.y + 17.f};
+        TestSimulateMouseMove(win, item);
+        TestSimulateClick(win, item);
+        utassert(entity.Get(app)->clicks == 1);
+    }
+    TestAppFree(app);
 }
 
 static void ExpectSidebarActiveItem(Window* win, Str label) {
@@ -744,6 +787,34 @@ static void SidebarMenuRevealsKeyboardFocusAndFollowsRtl() {
         utassert(SidebarProjectsExpanded(win));
         utassert(len(self->activations) == 0);
     }
+    TestAppFree(app);
+}
+
+struct DisabledSidebarCaretView {
+    static El* Render(DisabledSidebarCaretView*, Ctx* cx) {
+        return SidebarMenu::New(cx)
+            ->Child(SidebarMenuItem::New(cx, StrL("Archived"))
+                        ->Disabled(true)
+                        ->Child(SidebarMenuItem::New(cx, StrL("Old"))))
+            ->IntoEl(StrL("disabled-menu"));
+    }
+};
+
+// sidebar/menu.rs a_disabled_item_caret_keeps_its_submenu_closed.
+static void ADisabledItemCaretKeepsItsSubmenuClosed() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<DisabledSidebarCaretView>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 240);
+    const auto* caret = SidebarAccessNode(win, StrL("Toggle Archived submenu"));
+    utassert(caret && caret->info.disabled);
+    if (caret) {
+        Bounds b = caret->bounds;
+        TestSimulateClick(win, {b.x + b.w * 0.5f, b.y + b.h * 0.5f});
+        TestDraw(win);
+    }
+    utassert(!SidebarAccessNode(win, StrL("Old")));
+    const auto* row = SidebarAccessNode(win, StrL("Archived"));
+    utassert(row && row->info.hasExpanded && !row->info.expanded);
     TestAppFree(app);
 }
 
@@ -882,7 +953,39 @@ static void OpenSidebarSubmenusFollowTheirIdsAcrossInsertions() {
     TestAppFree(app);
 }
 
+// crates/component/src/sidebar/menu.rs:
+// children_keeps_the_items_added_before_it.
+static void ChildrenKeepsTheItemsAddedBeforeIt() {
+    App app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, nullptr, arena, {}};
+    SidebarMenuItem* archive[] = {SidebarMenuItem::New(&cx, StrL("Archive"))};
+    SidebarMenu* menu = SidebarMenu::New(&cx)
+                            ->Child(SidebarMenuItem::New(&cx, StrL("Inbox")))
+                            ->Children(archive, dimof(archive))
+                            ->Child(SidebarMenuItem::New(&cx, StrL("Trash")));
+    utassert(len(menu->items) == 3);
+    if (len(menu->items) == 3) {
+        utassert(StrEq(menu->items[0]->label, StrL("Inbox")));
+        utassert(StrEq(menu->items[1]->label, StrL("Archive")));
+        utassert(StrEq(menu->items[2]->label, StrL("Trash")));
+    }
+    SidebarMenuItem* design[] = {SidebarMenuItem::New(&cx, StrL("Design"))};
+    SidebarMenuItem* engineering[] = {
+        SidebarMenuItem::New(&cx, StrL("Engineering"))};
+    SidebarMenuItem* projects = SidebarMenuItem::New(&cx, StrL("Projects"))
+                                    ->Children(design, dimof(design))
+                                    ->Children(engineering, dimof(engineering));
+    utassert(len(projects->children) == 2);
+    if (len(projects->children) == 2) {
+        utassert(StrEq(projects->children[0]->label, StrL("Design")));
+        utassert(StrEq(projects->children[1]->label, StrL("Engineering")));
+    }
+    ArenaDelete(arena);
+}
+
 void TestSidebar() {
+    ChildrenKeepsTheItemsAddedBeforeIt();
     TestSuite("sidebar");
     BoolCollapsibleRemainsBackwardCompatible();
     IconCollapsedUsesTheIconWidth();
@@ -898,8 +1001,10 @@ void TestSidebar() {
     CollapsedTooltipRequiresAnIconAndContentScrolls();
     ItemsCarryTheirAccessibleNames();
     SubmenuCaretIsNamedAfterTheItem();
+    ADisabledItemCaretKeepsItsSubmenuClosed();
     MenuExposesTheOpenSubmenuToAccessibility();
     DisabledMenuItemsExposeTheirStateToAccessibility();
+    AContextMenuRowStillOpensItsMenu();
     SidebarMenuNavigatesAndActivatesWithOneTabStop();
     SidebarMenuRevealsKeyboardFocusAndFollowsRtl();
     StoresAnExplicitItemId();

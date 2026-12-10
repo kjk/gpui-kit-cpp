@@ -161,8 +161,8 @@ static void SwitchActivationProducesTheControlledNextValue() {
     Arena* a = ArenaNew();
     Ctx cx = {};
     cx.a = a;
-    Listener change = {};
-    change.SetFn(&SwitchActivationProducesTheControlledNextValue);
+    Listener change =
+        Listen(&cx, +[](void*, Ctx*, const ClickEvent*, int64_t) {});
     El* off = Switch::New(&cx, StrL("off"), false, false, change);
     El* on = Switch::New(&cx, StrL("on"), true, false, change);
     El* disabled = Switch::New(&cx, StrL("disabled"), false, true, change);
@@ -266,6 +266,49 @@ static void LabelSidePlacesLabelBeforeOrAfterTrack() {
             bool labelOnLeft = (i == 2) != rtl;
             utassert(labelOnLeft ? label.Right() <= track.x
                                  : label.x >= track.Right());
+        }
+        TestAppFree(app);
+    }
+}
+
+struct DisabledSwitchMotionView {
+    Bounds thumb = {};
+    bool disabled = false;
+    bool checked = false;
+
+    static El* Render(DisabledSwitchMotionView* self, Ctx* cx) {
+        El* control = component::Switch::New(cx, StrL("switch"))
+                          ->Disabled(self->disabled)
+                          ->Checked(self->checked)
+                          ->IntoEl();
+        control->first->first->BoundsOut(&self->thumb);
+        return Div(cx->a)->Child(control);
+    }
+};
+
+// switch.rs a_disabled_switch_adopts_the_new_thumb_position_without_animating.
+static void DisabledSwitchSnapsToItsNewThumbPosition() {
+    for (bool disabled : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        MotionSetReduced(false, app);
+        auto entity = EntityNew<DisabledSwitchMotionView>(app);
+        auto* view = entity.Get(app);
+        Window* win = TestWindowOpen(app, entity, 200, 100);
+        // The absolute thumb's origin includes the C++ track border. The
+        // intended travel from the unchecked position is 16 DIP.
+        float targetX = view->thumb.x + 16.f;
+        view->disabled = disabled;
+        view->checked = true;
+        TestDraw(win);
+        utassert(view->thumb.w > 0);
+        if (disabled) {
+            utassertnear(view->thumb.x, targetX);
+            view->disabled = false;
+            TestDraw(win);
+            utassertnear(view->thumb.x, targetX);
+        } else {
+            utassert(view->thumb.x < targetX);
         }
         TestAppFree(app);
     }
@@ -550,6 +593,45 @@ static void NonLeftPressDoesNotFocusButton() {
     TestAppFree(app);
 }
 
+struct CheckboxLineHeightHarness {
+    Bounds lines[4];
+    Bounds rows[4];
+    static El* Render(CheckboxLineHeightHarness* self, Ctx* cx) {
+        El* root = Div(cx->a)->FlexCol();
+        const UiSize sizes[] = {UiSize::XSmall, UiSize::Small, UiSize::Medium,
+                                UiSize::Large};
+        for (int i = 0; i < dimofi(sizes); i++) {
+            El* line = TextEl(cx->a, StrL("Remember me"))
+                           ->Font(UiInputFontPx(sizes[i]))
+                           ->LineHeight(1.25f);
+            line->boundsOut = &self->lines[i];
+            root->Child(line);
+            El* row = component::Checkbox::New(cx, fmt("check-%d", i))
+                          ->Label(StrL("Remember me"))
+                          ->WithSize(sizes[i])
+                          ->IntoEl();
+            row->boundsOut = &self->rows[i];
+            root->Child(row);
+        }
+        return root;
+    }
+};
+
+// crates/component/src/checkbox.rs:
+// a_checkbox_row_is_no_taller_than_its_label_line.
+static void ACheckboxRowIsNoTallerThanItsLabelLine() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CheckboxLineHeightHarness>(app);
+    TestWindowOpen(app, view, 400, 250);
+    auto* self = view.Get(app);
+    for (int i = 0; i < dimofi(self->rows); i++) {
+        utassert(self->lines[i].h > 0);
+        utassertnear(self->rows[i].h, self->lines[i].h);
+    }
+    TestAppFree(app);
+}
+
 void TestClick() {
     TestSuite("click");
     NonLeftPressDoesNotFocusButton();
@@ -564,10 +646,12 @@ void TestClick() {
     FocusThatMovedBetweenTheHalvesTakesTheClick();
     AControlCanOwnThePressWithoutACallback();
     CheckboxActivationProducesTheControlledNextState();
+    ACheckboxRowIsNoTallerThanItsLabelLine();
     TheCheckMarkAsksTheIconResolverForItsPath();
     SwitchActivationProducesTheControlledNextValue();
     LongLabelsPreserveTrackSizeInNarrowContainers();
     LabelSidePlacesLabelBeforeOrAfterTrack();
+    DisabledSwitchSnapsToItsNewThumbPosition();
     SwitchPaintsItsTrackRingOnlyInKeyboardModality();
     DisablingFocusedButtonPreservesBidirectionalTraversal();
     AListenerArgumentIsSixtyFourBits();

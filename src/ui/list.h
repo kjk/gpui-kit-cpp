@@ -79,6 +79,9 @@ struct ListDelegate {
     Listener confirm = {};
     Listener cancel = {};
     Listener loadMore = {};
+
+    // Accessible name for the row carrying the list item role, when provided.
+    Str (*itemAccessibilityLabel)(Ctx* cx, void* data, IndexPath ix) = nullptr;
 };
 
 // Synchronizes delegate facts both in a standalone list and when an

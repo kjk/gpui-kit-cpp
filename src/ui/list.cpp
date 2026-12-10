@@ -331,25 +331,16 @@ void ListSyncDelegate(Ctx* cx, ListState* s, const ListDelegate& delegate,
     s->onSetRightClickedIndex = delegate.setRightClickedIndex;
     s->onConfirm = delegate.confirm;
     s->onCancel = delegate.cancel;
+    s->countSource = {};
     if (delegateSet) {
         s->onLoadMore = delegate.loadMore;
-        int sections = delegate.sectionsCount
-                           ? delegate.sectionsCount(cx, delegate.data)
-                           : 1;
-        if (sections < 1) {
-            sections = 1;
-        }
         if (delegate.itemsCount) {
-            VecClear(s->sectionCounts);
-            s->count = 0;
-            for (int section = 0; section < sections; section++) {
-                int n = delegate.itemsCount(cx, delegate.data, section);
-                if (n < 0) {
-                    n = 0;
-                }
-                VecAppend(s->sectionCounts, n);
-                s->count += n;
-            }
+            auto* win = cx->win;
+            uint64_t frame =
+                win ? win->frameSeq + (win->inDrawFrame ? 1 : 0) : 0;
+            s->countSource = {*cx, frame, delegate.data, delegate.sectionsCount,
+                              delegate.itemsCount};
+            s->countSource.Refresh(s);
             s->sectionHeaders = delegate.renderSectionHeader != nullptr;
             s->sectionFooters = delegate.renderSectionFooter != nullptr;
         }
@@ -363,6 +354,10 @@ void ListSyncDelegate(Ctx* cx, ListState* s, const ListDelegate& delegate,
         if (s->loadMoreThreshold < 0) {
             s->loadMoreThreshold = 0;
         }
+    }
+    if (s->highlightSearchResults) {
+        s->highlightSearchResults = false;
+        ListSetSelectedIndex(s, cx, s->count > 0 ? 0 : -1, false);
     }
 }
 
@@ -518,10 +513,12 @@ El* List::IntoEl() {
     if (measureEntry < 0 && s->count > 0) {
         measureEntry = 0;
     }
+    ListRow measured = measureEntry >= 0
+                           ? ListRowAt(s, ListRowOfEntry(s, measureEntry))
+                           : ListRow{};
     if (delegate.renderItem && measureEntry >= 0) {
-        ListRow m = ListRowAt(s, ListRowOfEntry(s, measureEntry));
-        ListItem* probe =
-            delegate.renderItem(cx, delegate.data, m.section, m.row, m.entry);
+        ListItem* probe = delegate.renderItem(
+            cx, delegate.data, measured.section, measured.row, measured.entry);
         if (probe) {
             float got = MeasureEl(cx->win ? &cx->win->paint : nullptr,
                                   probe->IntoEl(StrL("list-measure"), {}, {}))
@@ -531,22 +528,25 @@ El* List::IntoEl() {
             }
         }
     }
+    // Measure chrome in the sample row's section, which renders even when
+    // leading sections are empty.
+    int measureSection = measureEntry >= 0 ? measured.section : 0;
     float headerH = s->sectionHeaders ? s->headerH : 0;
     if (s->sectionHeaders && delegate.renderSectionHeader) {
-        float got =
-            MeasureEl(cx->win ? &cx->win->paint : nullptr,
-                      delegate.renderSectionHeader(cx, delegate.data, 0))
-                .h;
+        float got = MeasureEl(cx->win ? &cx->win->paint : nullptr,
+                              delegate.renderSectionHeader(cx, delegate.data,
+                                                           measureSection))
+                        .h;
         if (got > 0) {
             headerH = got;
         }
     }
     float footerH = s->sectionFooters ? s->footerH : 0;
     if (s->sectionFooters && delegate.renderSectionFooter) {
-        float got =
-            MeasureEl(cx->win ? &cx->win->paint : nullptr,
-                      delegate.renderSectionFooter(cx, delegate.data, 0))
-                .h;
+        float got = MeasureEl(cx->win ? &cx->win->paint : nullptr,
+                              delegate.renderSectionFooter(cx, delegate.data,
+                                                           measureSection))
+                        .h;
         if (got > 0) {
             footerH = got;
         }
@@ -600,11 +600,16 @@ El* List::IntoEl() {
             if (it) {
                 it->selected = s->selectable && s->selected == row.entry;
                 it->secondarySelected = s->rightClicked == row.entry;
-                el =
-                    it->IntoEl(StrDup(cx->a, IndexPathIdStr(cx->a, row.Path())),
-                               ListenerArg(u->click, row.entry),
-                               ListenerArg(u->down, row.entry));
-                el->AriaPositionInSet(row.row + 1)->AriaSizeOfSet(s->count);
+                IndexPath path = row.Path();
+                el = it->IntoEl(StrDup(cx->a, IndexPathIdStr(cx->a, path)),
+                                ListenerArg(u->click, row.entry),
+                                ListenerArg(u->down, row.entry));
+                if (u->delegate.itemAccessibilityLabel) {
+                    Str label = u->delegate.itemAccessibilityLabel(
+                        cx, u->delegate.data, path);
+                    if (label.s) el->AriaLabel(label);
+                }
+                el->AriaPositionInSet(row.entry + 1)->AriaSizeOfSet(s->count);
             }
         }
         return el;

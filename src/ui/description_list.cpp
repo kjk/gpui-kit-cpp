@@ -62,6 +62,10 @@ DescriptionItem& DescriptionItem::Span(int spanValue) {
     return *this;
 }
 
+static int DescriptionSpan(const DescriptionItem& item, int columns) {
+    return item.separator ? columns : std::min(item.span, columns);
+}
+
 int DescriptionGroupRows(const DescriptionItem* items, int n, int columns,
                          int* rowCounts, int capacity) {
     if (!items || n <= 0) {
@@ -82,7 +86,7 @@ int DescriptionGroupRows(const DescriptionItem* items, int n, int columns,
         currentSpan = 0;
     };
     for (int i = 0; i < n; i++) {
-        int span = items[i].separator ? columns : items[i].span;
+        int span = DescriptionSpan(items[i], columns);
         if (rows == 0) {
             addRow();
         }
@@ -94,9 +98,6 @@ int DescriptionGroupRows(const DescriptionItem* items, int n, int columns,
         }
         currentSpan += span;
     }
-    // Rust removes empty rows only from the end. The algorithm above cannot
-    // produce a trailing empty one, but it can deliberately retain a leading
-    // empty row for an over-wide first item.
     return rows;
 }
 
@@ -220,7 +221,8 @@ El* DescriptionList::IntoEl() {
             // neither percentage resolves, so each starts from its text.
             El* cell = Div(a)
                            ->Flex1Rel()
-                           ->BasisFrac((float)it.span / (float)columns)
+                           ->BasisFrac((float)DescriptionSpan(it, columns) /
+                                       (float)columns)
                            ->ClipX();
             cell = vertical ? cell->FlexCol()
                             : cell->FlexRowDir(cx->app)->H(kFill);

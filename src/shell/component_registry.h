@@ -494,6 +494,8 @@ struct CheckedVocabulary {
     Slice<const char*> accepted;
 };
 Slice<CheckedVocabulary> PreludeCheckedVocabularies();
+const char* ScriptMouseButtonName(MouseButton button);
+bool ScriptMouseButtonFromName(Str name, MouseButton* out);
 
 // The retained component states of one runtime: Rust's RetainedStateStore.
 constexpr int kMaxRetainedComponentStates = 4096;

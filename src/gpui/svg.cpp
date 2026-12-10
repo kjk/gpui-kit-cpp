@@ -1445,10 +1445,10 @@ const uint8_t* SvgDrawOpsFor(Str assetPath, int* lenOut) {
     // its own means that one, the way Rust's AssetSource does. Only when no
     // root has the file does the compiled-in table answer — which is every
     // lucide icon in a binary shipped without its assets folder beside it.
-    TempStr xml = AssetsLoadTextTemp(assetPath);
-    if (xml.s) {
+    Vec<uint8_t> bytes;
+    if (AssetsLoadImage(assetPath, &bytes) && len(bytes) > 0) {
         DrawOpsBuilder b;
-        if (SvgToDrawOps(xml, &b)) {
+        if (SvgToDrawOps(Str((const char*)bytes.els, len(bytes)), &b)) {
             uint8_t* buf = AllocArray<uint8_t>(len(b.data));
             if (!buf) {
                 return nullptr;

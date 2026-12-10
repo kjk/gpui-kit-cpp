@@ -351,6 +351,36 @@ static void AToastRetiresItselfWhenItsTimeoutElapses() {
     utassert(ShellRootToastCount(&f.cx) == 0);
 }
 
+// root.rs the_toast_clock_runs_only_while_a_toast_is_mounted.
+static void TheToastClockRunsOnlyWhileAToastIsMounted() {
+    RootWindow w(false);
+    Ctx cx = w.Cx();
+    TestAdvanceClock(w.app, 1000);
+    int idleTimers = len(w.win->timers);
+    utassert(!ShellRootToastClockRunning(&cx));
+
+    ToastRequest toast;
+    toast.title = StrL("Saved");
+    toast.timeoutMs = 1000;
+    utassert(ShellRootPushToast(&cx, toast));
+    toast.title = StrL("Copied");
+    utassert(ShellRootPushToast(&cx, toast));
+    utassert(ShellRootToastClockRunning(&cx));
+    utassert(len(w.win->timers) == idleTimers + 1);
+
+    TestAdvanceClock(w.app, 3000);
+    utassert(ShellRootToastCount(&cx) == 0);
+    utassert(!ShellRootToastClockRunning(&cx));
+    utassert(len(w.win->timers) == idleTimers);
+    TestAdvanceClock(w.app, 10000);
+    utassert(!ShellRootToastClockRunning(&cx));
+    utassert(len(w.win->timers) == idleTimers);
+
+    toast.title = StrL("Again");
+    utassert(ShellRootPushToast(&cx, toast));
+    utassert(ShellRootToastClockRunning(&cx));
+}
+
 static void APersistentToastStaysUntilDismissed() {
     RootFixture f;
     ToastRequest saved;
@@ -429,8 +459,48 @@ static void TheRootReadsOnlyBaseTokens() {
              root->style.bg.color.g == 2 && root->style.bg.color.b == 3);
 }
 
+struct FittedShellContent {
+    static El* Render(FittedShellContent*, Ctx* cx) {
+        return Div(cx->a)->W(120)->H(40);
+    }
+};
+
+struct FittedShellHost {
+    Entity<ShellRoot> root;
+    Bounds below;
+    static El* Render(FittedShellHost* self, Ctx* cx) {
+        El* marker = Div(cx->a)->W(10)->H(10)->Shrink0();
+        marker->boundsOut = &self->below;
+        return Div(cx->a)
+            ->FlexCol()
+            ->W(400)
+            ->H(300)
+            ->Child(EntityRender(cx->app, cx->win, cx->a, self->root.id))
+            ->Child(marker);
+    }
+};
+
+// root.rs a_fitted_root_takes_its_contents_size.
+static void AFittedRootTakesItsContentsSize() {
+    App* app = TestAppNew();
+    BaseInit(app);
+    Entity<FittedShellHost> host = EntityNew<FittedShellHost>(app);
+    FittedShellHost* self = host.Get(app);
+    self->root = ShellRoot::New(app, EntityNew<FittedShellContent>(app).id);
+    Window* win = TestWindowOpen(app, host, 400, 300);
+    utassertnear(self->below.y, 290.f);
+    Ctx cx = {app, win, win->frameArena, self->root.id};
+    ShellRoot* root = self->root.Get(app);
+    root->SetFitContent(true, &cx);
+    TestRunUntilParked(app);
+    utassert(root->FitsContent());
+    utassertnear(self->below.y, 40.f);
+    TestAppFree(app);
+}
+
 void TestShellRoot() {
     TestSuite("shell_root");
+    AFittedRootTakesItsContentsSize();
     APressOnTheBackgroundClearsTheKeyboard();
     APressOnAFocusableElementDoesNotClearIt();
     EscapeClosesOnlyTheTopmostDialog();
@@ -444,6 +514,7 @@ void TestShellRoot() {
     EveryLayerDrawsTogether();
     ADismissedToastIsUnmountedOnceItsExitCompletes();
     AToastRetiresItselfWhenItsTimeoutElapses();
+    TheToastClockRunsOnlyWhileAToastIsMounted();
     APersistentToastStaysUntilDismissed();
     PushingTheSameToastIdReplacesIt();
     ToastsPushedWithoutAnIdStack();

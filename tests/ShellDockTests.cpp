@@ -644,6 +644,310 @@ static void ScriptInputHandlersReachTheElementTheyWereWrittenOn() {
     delete snapshot;
 }
 
+// shell tests/render.rs: a_script_hears_the_back_and_forward_buttons.
+static void AScriptHearsTheBackAndForwardButtons() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    Str source = StrL(R"JS(
+import { View, div } from 'gpui';
+globalThis.sideButtons = [];
+export default class Surface extends View {
+    render() {
+        return div().w(120).h(80)
+            .on_mouse_down('back', event => sideButtons.push('down:' + event.button))
+            .on_mouse_up('back', event => sideButtons.push('up:' + event.button))
+            .on_mouse_down('forward', event => sideButtons.push('down:' + event.button));
+    }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("side-buttons.js"), source, &error)
+                : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Window* win = TestWindowOpen(app, view, 120, 80);
+        auto check = [&](Str expected) {
+            Str source =
+                fmt("if (sideButtons.join(',') !== '%s') "
+                    "throw new Error(sideButtons.join(','));",
+                    expected);
+            utassert(runtime
+                         ->Eval(source, StrL("check-side-buttons.js"), &error));
+            ShellErrorClear(&error);
+        };
+        TestSimulateClick(win, {25, 25});
+        check(StrL(""));
+        TestSimulateMouseDown(win, {25, 25}, MouseButton::NavigateBack);
+        check(StrL("down:back"));
+        TestSimulateMouseUp(win, {25, 25}, MouseButton::NavigateBack);
+        check(StrL("down:back,up:back"));
+        TestSimulateMouseDown(win, {25, 25}, MouseButton::NavigateForward);
+        TestSimulateMouseUp(win, {25, 25}, MouseButton::NavigateForward);
+        check(StrL("down:back,up:back,down:forward"));
+    }
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+}
+
+// shell tests/render.rs: a_drag_hears_the_release_after_leaving_its_element.
+static void ADragHearsTheReleaseAfterLeavingItsElement() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    Str source = StrL(R"JS(
+import { View, div } from "gpui-kit";
+import { v_flex } from "gpui-base";
+
+export default class Surface extends View {
+  init(_props, _cx) {
+    this.log = [];
+  }
+
+  render(_cx) {
+    return v_flex()
+      .w(300)
+      .h(200)
+      .child(
+        div()
+          .id("handle")
+          .w(100)
+          .h(50)
+          .on_mouse_down("left", (_event, cx) => {
+            this.log.push("down");
+            cx.notify();
+          })
+          .on_window_mouse_move((event, cx) => {
+            this.log.push(`move:${event.pressed_button ?? "none"}:${event.local_position.y}`);
+            cx.notify();
+          })
+          .on_window_mouse_up("left", (event, cx) => {
+            this.log.push(`up:${event.button}:${event.local_position.y}`);
+            // Ignored: an observer cannot take the release from the blocker.
+            cx.stop_propagation();
+            cx.notify();
+          }),
+      )
+      .child(
+        div()
+          .id("blocker")
+          .w(100)
+          .h(50)
+          .on_mouse_up("left", (_event, cx) => {
+            this.log.push("blocker");
+            cx.stop_propagation();
+            cx.notify();
+          }),
+      )
+      .child(div().child(`log=${this.log.join(" ")}`));
+  }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("window-mouse.js"), source, &error)
+                : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Window* win = TestWindowOpen(app, view, 300, 200);
+        Point start = {20, 20};
+        Point blocker = {20, 80};
+        TestSimulateMouseMove(win, start);
+        TestSimulateMouseDown(win, start);
+        TestSimulateMouseMove(win, blocker, true);
+        TestSimulateMouseUp(win, blocker);
+        TestSimulateMouseMove(win, {30, 90});
+        const RenderSnapshot* snapshot = view.Get(app)->snapshot;
+        utassert(snapshot &&
+                 StrContains(snapshot->DebugTree(win->frameArena),
+                             StrL("log=move:none:20 down move:left:80 "
+                                  "up:left:80 blocker move:none:90")));
+    }
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+}
+
+// shell tests/render.rs:
+// a_drop_zone_receives_desktop_files_and_dragged_path_rows and
+// drag_paths_refuses_an_empty_list.
+static void APathDropReceivesDesktopFilesAndDraggedRows() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    const Str sources[] = {StrL(R"JS(
+import { View, div } from "gpui-kit";
+import { v_flex } from "gpui-base";
+
+export default class Files extends View {
+  init(_props, _cx) {
+    this.log = [];
+  }
+
+  render(_cx) {
+    return v_flex()
+      .w(300)
+      .h(300)
+      .child(
+        div()
+          .id("row")
+          .w(300)
+          .h(50)
+          .drag_paths(["/tmp/a/report.md", "/tmp/b"])
+          .on_click((_event, cx) => {
+            this.log.push("click");
+            cx.notify();
+          }),
+      )
+      .child(
+        div()
+          .id("zone")
+          .w(300)
+          .h(100)
+          .on_drop((event, cx) => {
+            this.log.push(`drop:${event.paths.join(",")}`);
+            cx.notify();
+          }),
+      )
+      .child(div().child(`log=${this.log.join(" ")}`));
+  }
+}
+)JS"),
+                           StrL(R"JS(
+import { View, div } from "gpui-kit";
+
+export default class Files extends View {
+  render(_cx) {
+    let message = "none";
+    try {
+      div().id("row").drag_paths([]);
+    } catch (error) {
+      message = `${error.name}`;
+    }
+    return div().child(`error=${message}`);
+  }
+}
+)JS")};
+    for (int i = 0; i < dimofi(sources); i++) {
+        ViewType* type = runtime
+                             ? runtime->LoadSource(fmt("drag-paths-%d.js", i),
+                                                   sources[i], &error)
+                             : nullptr;
+        utassert(type != nullptr);
+        if (!type) continue;
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Entity<ShellRoot> root = ShellRoot::New(app, view.id);
+        Window* win = TestWindowOpen(app, root, 300, 300);
+        if (i == 0) {
+            Point row = {20, 20};
+            Point drop = {20, 100};
+            TestSimulateClick(win, row);
+            auto enter = InputFileDrop(FileDropPhase::Entered, drop.x, drop.y,
+                                       StrL("/Users/me/photo.png"));
+            TestDispatchInputRaw(win, enter);
+            auto submit =
+                InputFileDrop(FileDropPhase::Submit, drop.x, drop.y, {});
+            TestDispatchInputRaw(win, submit);
+            TestSimulateMouseMove(win, row);
+            TestSimulateMouseDown(win, row);
+            TestSimulateMouseMove(win, {40, 60}, true);
+            TestSimulateMouseMove(win, drop, true);
+            TestSimulateMouseUp(win, drop);
+        }
+        TestRunUntilParked(app);
+        const RenderSnapshot* snapshot = view.Get(app)->snapshot;
+        Str expected = i == 0 ? StrL(
+                                    "log=click drop:/Users/me/photo.png "
+                                    "drop:/tmp/a/report.md,/tmp/b")
+                              : StrL("error=TypeError");
+        utassert(snapshot &&
+                 StrContains(snapshot->DebugTree(win->frameArena), expected));
+        ViewTypeRelease(type);
+    }
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+    const Str paths[] = {StrL("/tmp/a/report.md"), StrL("/tmp/b"),
+                         StrL("/tmp/c")};
+    utassert(StrEq(ShellDraggedPathsLabelTemp(paths, 1), StrL("report.md")));
+    utassert(
+        StrEq(ShellDraggedPathsLabelTemp(paths, 3), StrL("report.md (+2)")));
+}
+
+// shell tests/render.rs: an_element_reports_its_size_when_it_changes.
+static void AnElementReportsItsSizeWhenItChanges() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    Str source = StrL(R"JS(
+import { View, div } from "gpui-kit";
+import { v_flex } from "gpui-base";
+
+export default class Sized extends View {
+  init(_props, _cx) {
+    this.wide = false;
+    this.log = [];
+  }
+
+  render(_cx) {
+    return v_flex()
+      .w(400)
+      .h(300)
+      .child(
+        div()
+          .id("box")
+          .w(this.wide ? 200 : 100)
+          .h(50)
+          .border_4()
+          .p(6)
+          .on_size_change((size, cx) => {
+            this.log.push(`${size.width}x${size.height}`);
+            cx.notify();
+          })
+          .on_click((_event, cx) => {
+            this.wide = true;
+            cx.notify();
+          }),
+      )
+      .child(div().child(`log=${this.log.join(" ")}`));
+  }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("element-size.js"), source, &error)
+                : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Window* win = TestWindowOpen(app, view, 400, 300);
+        auto check = [&](Str expected, Str duplicate) {
+            for (int i = 0; i < 3; i++) {
+                TestDraw(win);
+                TestRunUntilParked(app);
+            }
+            const RenderSnapshot* snapshot = view.Get(app)->snapshot;
+            Str tree = snapshot ? snapshot->DebugTree(win->frameArena) : Str{};
+            utassert(StrContains(tree, expected));
+            utassert(!StrContains(tree, duplicate));
+        };
+        check(StrL("log=100x50"), StrL("100x50 100x50"));
+        TestSimulateClick(win, {20, 20});
+        check(StrL("log=100x50 200x50"), StrL("200x50 200x50"));
+    }
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+}
+
 // A bad mouse button and a bad action name are refused at the line that wrote
 // them rather than silently doing nothing.
 static void ScriptInputHandlersRefuseWhatTheyCannotMean() {
@@ -824,6 +1128,10 @@ void TestShellDock() {
     ADockRefusesLayoutChangesFromRender();
     AScriptBindsAChordAndDispatchesItsAction();
     ScriptInputHandlersReachTheElementTheyWereWrittenOn();
+    AScriptHearsTheBackAndForwardButtons();
+    ADragHearsTheReleaseAfterLeavingItsElement();
+    APathDropReceivesDesktopFilesAndDraggedRows();
+    AnElementReportsItsSizeWhenItChanges();
     ScriptInputHandlersRefuseWhatTheyCannotMean();
     TheWindowAnswersItsMeasurementsAndRefusesChangesDuringRender();
     EveryAddedScriptApiIsReachableUnderItsDocumentedName();

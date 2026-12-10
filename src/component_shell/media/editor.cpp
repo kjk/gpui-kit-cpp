@@ -69,7 +69,7 @@ static bool NewEditorState(shell::StateBuild* build,
     input->kind = InputKind::Editor;
     input->mode.kind = LayoutModeKind::CodeEditor;
     input->focus = FocusHandleNew(build->app);
-    if (len(args[0].string)) InputSetValue(input, args[0].string);
+    if (len(args[0].string)) InputDefaultValue(input, args[0].string);
     state->language = language;
     return true;
 }
@@ -92,9 +92,11 @@ static constexpr shell::StateDescriptor kState = {
     "EditorState",
     kStateArgs,
     "Retained source-editor state initialized with local text and a syntax "
-    "language.",
+    "language. Selection ranges use UTF-16 offsets; `set_tab_size` takes 1 to "
+    "16 columns (default 2, spaces) and `hard_tabs` makes Tab insert a tab "
+    "character.",
     &NewEditorState,
-    {}};
+    shell::kEditorStateMethods};
 
 static constexpr ArgumentDescriptor kConstructorArgs[] = {
     {"state", SchemaEntity("EditorState")}};

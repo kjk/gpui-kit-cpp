@@ -2,6 +2,7 @@
 #include "shell/action.h"
 #include "shell/capability.h"
 #include "shell/component_registry.h"
+#include "shell/root.h"
 #include "shell/theme_tokens.h"
 #include "base/resizable.h"
 #include "base/select.h"
@@ -17,6 +18,7 @@ ScriptView::~ScriptView() {
         runtime->ReleaseOwnedEntities(self);
     }
     for (auto* batch : frameSnapshots) batch->Release();
+    for (auto* batch : frameDescriptions) delete batch;
     if (snapshot) snapshot->Release();
     ViewObjectRelease(object);
     ViewTypeRelease(type);
@@ -109,6 +111,8 @@ El* ScriptView::Render(ScriptView* self, Ctx* cx) {
     }
     for (auto* batch : self->frameSnapshots) batch->Release();
     VecClear(self->frameSnapshots);
+    for (auto* batch : self->frameDescriptions) delete batch;
+    VecClear(self->frameDescriptions);
     uint32_t revision = shell::ThemeTokensSync(cx->app);
     if (revision != self->themeRevision) {
         self->themeRevision = revision;
@@ -162,8 +166,9 @@ El* ScriptView::Render(ScriptView* self, Ctx* cx) {
     }
     NestingGuard nesting(self->self, height);
     if (self->snapshot && !reloadFailed && !renderFailed) {
-        return ShellMaterialize(cx, self->runtime, self->snapshot,
-                                &self->error);
+        ShellRoot* root = ShellRootOf(cx->win, cx->app);
+        return ShellMaterialize(cx, self->runtime, self->snapshot, &self->error,
+                                root && root->content == cx->self);
     }
     // Keep the script's message: materialize writes its own into the
     // error it is given, and a banner must not lose the throw.
@@ -274,6 +279,18 @@ void ScriptView::OnHover(ScriptView* self, Ctx* cx, const HoverEvent* event,
     if (!self || !self->runtime || !event) return;
     self->runtime->DispatchChange((shell::CallbackId)callback, event->hovered,
                                   cx->win, cx->app);
+}
+
+void ScriptView::OnTrackedVirtualScroll(ScriptView* self, Ctx* cx,
+                                        const ScrollEvent* event,
+                                        int64_t handle) {
+    if (!self || !self->runtime || !event) return;
+    auto* entry = self->runtime->Retained((shell::EntityHandle)handle);
+    if (!entry || entry->kind != shell::RetainedKind::VirtualScroll) return;
+    entry->scroll.offset = entry->scroll.axis == Axis::Horizontal
+                               ? event->offsetX
+                               : event->offsetY;
+    Notify(cx);
 }
 
 void ScriptView::OnScrollPosition(ScriptView*, Ctx* cx,
@@ -499,7 +516,16 @@ static shell::CallbackId MouseButtonCallback(
     if (!binding) return 0;
     if (button == MouseButton::Right) return binding->right;
     if (button == MouseButton::Middle) return binding->middle;
+    if (button == MouseButton::NavigateBack) return binding->back;
+    if (button == MouseButton::NavigateForward) return binding->forward;
     return binding->left;
+}
+
+void ScriptView::OnScriptPathDrop(ScriptView* self, Ctx* cx,
+                                  const DropEvent* event, int64_t callback) {
+    if (!self || !self->runtime || !event) return;
+    self->runtime->DispatchPathDrop((shell::CallbackId)callback, *event,
+                                    cx->win, cx->app);
 }
 
 void ScriptView::OnScriptMouseDown(ScriptView* self, Ctx* cx,

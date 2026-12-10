@@ -240,7 +240,6 @@ void PopupMenuPerform(PopupMenuState* s, Ctx* cx, PopupMenuAction act,
         }
         case PopupMenuAction::Confirm:
             // A separator, a label or a disabled row is not clickable.
-            // Hover can still select it; confirmation refuses it.
             if (s->selected >= 0 && s->selected < n && clickable[s->selected]) {
                 if (hasSubmenu && hasSubmenu[s->selected]) {
                     PopupMenuEnterSubmenu(s, cx, s->selected);

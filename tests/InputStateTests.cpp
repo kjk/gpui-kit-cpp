@@ -328,6 +328,22 @@ static void DeleteToWordAndLineBoundaries() {
     InputSetSelectedRange(&s, nullptr, nullptr, 5, 5);
     Act(&s, InputAction::DeleteToEndOfLine);
     utassert(ValueIs(s, "hello"));
+
+    s.kind = InputKind::Textarea;
+    InputSetValue(&s, StrL("one\r\ntwo"));
+    InputSetSelectedRange(&s, nullptr, nullptr, 3, 3);
+    Act(&s, InputAction::DeleteToEndOfLine);
+    utassert(ValueIs(s, "onetwo"));
+
+    InputSetValue(&s, StrL("one\r\ntwo"));
+    InputSetSelectedRange(&s, nullptr, nullptr, 5, 5);
+    Act(&s, InputAction::DeleteToBeginningOfLine);
+    utassert(ValueIs(s, "onetwo"));
+
+    InputSetValue(&s, StrL("one\r\ntwo"));
+    InputSetSelectedRange(&s, nullptr, nullptr, 1, 1);
+    Act(&s, InputAction::DeleteToEndOfLine);
+    utassert(ValueIs(s, "o\r\ntwo"));
 }
 
 static void TypeChars(InputState* s, const char* text) {
@@ -1486,6 +1502,95 @@ static void SecondaryClickFollowsDefinitionAfterThePointerRests() {
     TestAppFree(app);
 }
 
+// kit/tests/integration/input/completions.rs:
+// secondary_click_follows_definition_while_a_hover_popover_is_showing.
+static void SecondaryClickFollowsDefinitionWithHoverPopover() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<StationaryDefinitionView>(app);
+    auto* view = entity.Get(app);
+    InputState* editor = &view->editor;
+    editor->kind = InputKind::Editor;
+    InputSetValue(editor, StrL("source target"));
+    editor->definitionProvider = &StationaryDefinitionView::Definitions;
+    editor->definitionData = view;
+    Window* win = TestWindowOpen(app, entity, 400, 240, 1);
+    TestFocus(win, editor->focus);
+
+    Bounds symbol = {};
+    utassert(InputRangeToBounds(editor, win, {2, 3}, &symbol));
+    Point at = {symbol.CenterX(), symbol.CenterY()};
+    TestSimulateMouseMove(win, at);
+    InputPresentHover(editor, {0, 6}, StrL("Documentation for source."));
+    AppInvalidate(win);
+    TestDraw(win);
+    utassert(editor->popoverBounds.w > 0);
+
+    Modifiers secondary;
+    if (PlatSecondaryIsCommand()) {
+        secondary.platform = true;
+    } else {
+        secondary.control = true;
+    }
+    TestSimulateModifiersChange(win, secondary);
+    utassert(view->requests == 1 && len(editor->hoverDef.locations) == 1);
+    TestSimulateClick(win, at, secondary);
+    utassert(len(editor->hoverText) == 0);
+    utassert(RangeIs(*editor, 7, 13));
+    TestAppFree(app);
+}
+
+static Modifiers HeldSecondaryModifier() {
+    Modifiers result;
+    result.platform = PlatSecondaryIsCommand();
+    result.control = !result.platform;
+    return result;
+}
+
+// crates/base/src/input/editor/lsp/pointer_modifiers.rs and base/state.rs:
+// test_modifier_hover_and_click_while_the_window_is_inactive.
+static void PointerModifiersUseThePlatformOnlyWhileInactive() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<StationaryDefinitionView>(app);
+    auto* view = entity.Get(app);
+    InputState* editor = &view->editor;
+    editor->kind = InputKind::Editor;
+    InputSetValue(editor, StrL("source target"));
+    editor->definitionProvider = &StationaryDefinitionView::Definitions;
+    editor->definitionData = view;
+    Window* win = TestWindowOpen(app, entity, 400, 240, 1);
+    TestFocus(win, editor->focus);
+
+    Bounds symbol = {};
+    utassert(InputRangeToBounds(editor, win, {2, 3}, &symbol));
+    Point at = {symbol.CenterX(), symbol.CenterY()};
+
+    win->readPointerModifiers = &HeldSecondaryModifier;
+    TestSimulateMouseMove(win, at);
+    utassert(view->requests == 0);
+
+    InputPresentHover(editor, {0, 6}, StrL("Documentation for source."));
+    AppInvalidate(win);
+    TestDraw(win);
+    utassert(editor->popoverBounds.w > 0);
+
+    WindowSetActive(win, false);
+    TestSimulateMouseMove(win, at);
+    utassert(view->requests == 1 && len(editor->hoverDef.locations) == 1);
+    TestSimulateClick(win, at);
+    utassert(RangeIs(*editor, 7, 13));
+
+    const Modifiers secondary = HeldSecondaryModifier();
+    win->readPointerModifiers = []() -> Modifiers { return {}; };
+    TestSimulateMouseMove(win, at, false, MouseButton::Left, secondary);
+    utassert(len(editor->hoverDef.locations) == 0);
+    win->readPointerModifiers = nullptr;
+    TestSimulateMouseMove(win, at, false, MouseButton::Left, secondary);
+    utassert(len(editor->hoverDef.locations) == 1);
+    TestAppFree(app);
+}
+
 // definitions.rs on_action_go_to_definition (#3256): the keyboard action
 // asks the provider about the caret, with no hover before it.
 static void TheActionAsksAboutTheCaretWithoutAHover() {
@@ -1760,7 +1865,31 @@ static void DraggingCannotEatIntoTheSelectedWord() {
     utassert(RangeIs(s, 6, 11));
 
     InputSelectTo(&s, nullptr, nullptr, 15);
-    utassert(RangeIs(s, 6, 15));
+    utassert(RangeIs(s, 6, 17));
+}
+
+// input/base/state.rs test_dragging_after_double_click_extends_by_words and
+// test_dragging_after_a_single_click_extends_by_characters.
+static void DraggingAfterDoubleClickExtendsByWords() {
+    InputState s;
+    s.kind = InputKind::Textarea;
+    InputSetValue(&s, StrL("one two three\nfour five"));
+    InputSelectWord(&s, nullptr, nullptr, 5);
+    utassert(RangeIs(s, 4, 7));
+    InputSelectTo(&s, nullptr, nullptr, 10);
+    utassert(RangeIs(s, 4, 13));
+    InputSelectTo(&s, nullptr, nullptr, 8);
+    utassert(RangeIs(s, 4, 8));
+    InputSelectTo(&s, nullptr, nullptr, 5);
+    utassert(RangeIs(s, 4, 7));
+    InputSelectTo(&s, nullptr, nullptr, 1);
+    utassert(RangeIs(s, 0, 7));
+    InputSelectTo(&s, nullptr, nullptr, 16);
+    utassert(RangeIs(s, 4, 18));
+
+    InputMoveTo(&s, nullptr, nullptr, 5);
+    InputSelectTo(&s, nullptr, nullptr, 10);
+    utassert(RangeIs(s, 5, 10));
 }
 
 // readonly and disabled reject what the user does, not what the program does.
@@ -4209,15 +4338,15 @@ static void EnterIndentsEachCursorFromItsOwnLine() {
     InputAddCursorAt(&s, nullptr, nullptr, 12);
     utassert(InputCursorCount(&s) == 2);
     utassert(InputPerform(&s, nullptr, nullptr, InputAction::Enter, false));
-    utassert(ValueIs(s, "alpha\n\n  beta\n  "));
-    utassert(RangeIs(s, 6, 6) && ExtraIs(s, 0, 16, 16));
+    utassert(ValueIs(s, "alpha\n  \n  beta\n  "));
+    utassert(RangeIs(s, 8, 8) && ExtraIs(s, 0, 18, 18));
 
     utassert(InputPerform(&s, nullptr, nullptr, InputAction::Undo, false));
     utassert(ValueIs(s, "alpha\n  beta"));
     utassert(RangeIs(s, 5, 5) && ExtraIs(s, 0, 12, 12));
     utassert(InputPerform(&s, nullptr, nullptr, InputAction::Redo, false));
-    utassert(ValueIs(s, "alpha\n\n  beta\n  "));
-    utassert(RangeIs(s, 6, 6) && ExtraIs(s, 0, 16, 16));
+    utassert(ValueIs(s, "alpha\n  \n  beta\n  "));
+    utassert(RangeIs(s, 8, 8) && ExtraIs(s, 0, 18, 18));
 }
 
 // add_cursor_at: a second caret, and a keystroke writes at both.
@@ -5229,6 +5358,27 @@ static int ButtonFocusIdOf(El* e, Str id) {
     return 0;
 }
 
+// input/base/mod.rs semantic_owner_downgrades_implicit_role_to_presentational.
+static void InputSemanticOwnerMakesTheFramePresentational() {
+    App app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, nullptr, arena, {}};
+    InputState editor;
+    utassert(InputBase::New(&cx, StrL("default"))
+                 ->accessibility.role == AccessibilityRole::TextInput);
+    utassert(InputBase::WithSemanticOwner(&cx, StrL("delegated"), true, &editor)
+                 ->accessibility.role == AccessibilityRole::None);
+    utassert(InputBase::WithSemanticOwner(
+                 &cx, StrL("explicit"), true, &editor,
+                 RoleOverride::Explicit(AccessibilityRole::Group))
+                 ->accessibility.role == AccessibilityRole::Group);
+    utassert(InputBase::WithSemanticOwner(&cx, StrL("presentational"), true,
+                                          &editor,
+                                          RoleOverride::Presentational())
+                 ->accessibility.role == AccessibilityRole::None);
+    ArenaDelete(arena);
+}
+
 static void InputFocusCyclesThroughInputsAndAddons() {
     for (int buttons = 0; buttons < 2; buttons++) {
         App app;
@@ -5260,6 +5410,14 @@ static void InputFocusCyclesThroughInputsAndAddons() {
         }
         IdsCollect(root);
         FocusCollect(win, root);
+        AccessibilityCollect(root, &win->accessibility);
+        int textNodes = 0;
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.info.role == AccessibilityRole::TextInput) {
+                textNodes++;
+            }
+        }
+        utassert(textNodes == 3);
         int first = InputFocusIdOf(root, &states[0]);
         int second = InputFocusIdOf(root, &states[1]);
         int third = InputFocusIdOf(root, &states[2]);
@@ -5780,43 +5938,71 @@ static void IndentGuidesStandAtTheMeasuredIndentWidth() {
     utassert(IndentGuideXs(30.f, 0, 4, xs, 8) == 0);
 }
 
-static void CollectGuideCounts(El* e, Vec<int>* out) {
-    for (; e; e = e->next) {
-        if (e->kind == ElKind::Text && e->indentGuideColor.a != 0) {
-            VecAppend(*out, (int)e->indentGuideCount);
-        }
-        CollectGuideCounts(e->first, out);
-    }
-}
-
-// Each row's own run carries its guides, counted the way indent_count
-// counts (a tab is a whole stop), and an empty line carries the guides of
-// the line above it — Rust's last_indents.
+// crates/base/src/input/editor/indent_guides.rs, row_guides tests.
 static void EachRowCarriesItsIndentGuides() {
-    App app;
-    Window* win = new Window();
-    win->app = &app;
     Arena* arena = ArenaNew();
-    Ctx cx = {&app, win, arena, {}};
     InputState state;
     state.kind = InputKind::Textarea;
-    state.softWrap = false; // This test inspects unwrapped row guide counts.
-    InputSetValue(&state, StrL("a\n    b\n\n\tc\n  d"));
-    InputEditorStyle style;
-    style.indentGuide = Rgba{10, 20, 30, 255};
-    style.indentWidth = 4;
-    Vec<int> counts;
-    CollectGuideCounts(Textarea::New(&cx, &state, style), &counts);
-    utassert(len(counts) == 4);
-    if (len(counts) == 4) {
-        utassert(counts[0] == 4);
-        utassert(counts[1] == 4);
-        utassert(counts[2] == 4);
-        utassert(counts[3] == 2);
-    }
-    VecReset(counts);
+    InputSetValue(&state, StrL("{\n \t\r\n\tb\n        c\n   \t \r\n"
+                               "        d\n\r\n    e\n}\n\n"));
+    int expected[] = {0, 1, 1, 2, 2, 2, 2, 1, 0, 0, 0};
+    auto check = [&](Selection band, int width, const int* expected) {
+        const auto* guides = InputIndentGuideRows(arena, &state, band, width);
+        utassert(guides);
+        for (int i = 0; guides && i < band.end - band.start; i++) {
+            utassert(guides[i].count == expected[i]);
+            utassert(guides[i].active == -1);
+        }
+    };
+    check({0, 11}, 4, expected);
+
+    // At either viewport edge, blank rows consult the nearest nonblank
+    // content that is out of view.
+    int edge[] = {2, 2, 2};
+    check({4, 7}, 4, edge);
+    int narrower[] = {1, 1, 4};
+    check({1, 4}, 2, narrower);
+    utassert(!InputIndentGuideRows(arena, &state, {1, 4}, 0));
+
+    StrBuilder distant;
+    distant.Append(StrL("            a\n"));
+    for (int i = 0; i < 201; i++) distant.Append(StrL("\n"));
+    distant.Append(StrL("            b"));
+    InputSetValue(&state, Str(distant.els, len(distant)));
+    int beyondScan[] = {1};
+    int withinScan[] = {3, 3};
+    check({201, 202}, 4, beyondScan);
+    check({200, 202}, 4, withinScan);
     ArenaDelete(arena);
-    delete win;
+}
+
+// crates/base/src/input/editor/indent_guides.rs, active block tests.
+static void TheActiveIndentGuideFollowsTheCursorBlock() {
+    Arena* arena = ArenaNew();
+    InputState state;
+    state.kind = InputKind::Textarea;
+    InputSetValue(&state, StrL("{\n    {\n\n        a\n\n    }\n}\noutside"));
+    auto check = [&](Selection band, int cursor, const int* expected) {
+        const auto* guides =
+            InputIndentGuideRows(arena, &state, band, 4, cursor);
+        utassert(guides);
+        for (int i = 0; guides && i < band.end - band.start; i++) {
+            utassert(guides[i].active == expected[i]);
+        }
+    };
+    int inner[] = {-1, -1, 1, 1, 1, -1, -1, -1};
+    check({0, 8}, 1, inner); // opener
+    check({0, 8}, 2, inner); // blank
+    check({0, 8}, 3, inner); // body
+    check({0, 8}, 5, inner); // closer
+    int outer[] = {-1, 0, 0, 0, 0, 0, -1, -1};
+    check({0, 8}, 0, outer);
+    check({0, 8}, 6, outer);
+    int offscreen[] = {-1, -1, -1};
+    check({2, 5}, 1, offscreen);
+    int clipped[] = {1, 1, 1};
+    check({2, 5}, 3, clipped);
+    ArenaDelete(arena);
 }
 
 // ─── window-driven tests ─────────────────────────────────────────────────
@@ -7724,6 +7910,7 @@ static Window* OpenScrollingPage(App** appOut, ScrollingPage** pageOut,
     page->single = single;
     if (!single) {
         page->text.kind = InputKind::Textarea;
+        InputSetScrollBounce(&page->text, true);
     }
     InputSetValue(&page->text, value);
     Window* win = TestWindowOpen(app, root, 480, 480);
@@ -7733,11 +7920,15 @@ static Window* OpenScrollingPage(App** appOut, ScrollingPage** pageOut,
 }
 
 // One scroll packet over the field, after the pointer moves onto it.
-static void ScrollOverField(Window* win, InputState* text, float dx, float dy) {
+static void ScrollOverField(Window* win, InputState* text, float dx, float dy,
+                            TouchPhase phase = TouchPhase::Moved) {
     Bounds b = text->inputBounds;
     Point at = {b.x + b.w * 0.5f, b.y + b.h * 0.5f};
     TestSimulateMouseMove(win, at);
-    TestSimulateScrollWheel(win, at, Point{dx, dy});
+    PlatformInput packet =
+        InputScrollWheel(at.x, at.y, dx, dy, true, {}, phase);
+    WindowDispatchInput(win, &packet);
+    TestDraw(win);
 }
 
 static Str FortyLines(StrBuilder* b) {
@@ -7750,6 +7941,8 @@ static Str FortyLines(StrBuilder* b) {
 
 // textarea.rs scrolling_past_the_end_of_a_textarea_does_not_scroll_the_page.
 static void ScrollingPastTheEndOfATextareaDoesNotScrollThePage() {
+    bool reduced = MotionReduced();
+    MotionSetReduced(false);
     StrBuilder lines;
     App* app = nullptr;
     ScrollingPage* page = nullptr;
@@ -7757,18 +7950,19 @@ static void ScrollingPastTheEndOfATextareaDoesNotScrollThePage() {
     utassert(page->text.inputBounds.h > 0);
     utassert(page->text.contentH > page->text.viewH);
     // A swipe that runs far past the end of the text, then its momentum.
-    ScrollOverField(win, &page->text, 0, -40);
+    ScrollOverField(win, &page->text, 0, -40, TouchPhase::Started);
     ScrollOverField(win, &page->text, 0, -2000);
     double end = page->text.scrollY;
     utassert(end > 0);
-    ScrollOverField(win, &page->text, 0, 0);
+    ScrollOverField(win, &page->text, 0, 0, TouchPhase::Ended);
     ScrollOverField(win, &page->text, 0, -300);
     // A wheel flick, or a new swipe, that starts at the end.
     ScrollOverField(win, &page->text, 0, -40);
-    ScrollOverField(win, &page->text, 0, -40);
+    ScrollOverField(win, &page->text, 0, -40, TouchPhase::Started);
     utassert(fabs(page->text.scrollY - (end)) < 0.001);
     utassertnear(page->pageY, 0);
     TestAppFree(app);
+    MotionSetReduced(reduced);
 }
 
 // textarea.rs scrolling_over_a_textarea_whose_text_fits_scrolls_the_page.
@@ -8461,6 +8655,51 @@ static void AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit() {
     InputSetValue(s, Str{});
     draw();
     utassert(LayoutModeRows(s->mode) == 1);
+    TestAppFree(app);
+}
+
+// element.rs: a new field in an existing window starts at its wrapped height.
+static void AutoGrowTextareaStartsAtItsWrappedHeight() {
+    struct Host {
+        InputState input;
+        Bounds below{};
+        bool attached = false;
+
+        static El* Render(Host* self, Ctx* cx) {
+            El* column = Div(cx->a)->W(240)->FlexCol();
+            if (self->attached) {
+                column->Child(component::Textarea::New(cx, StrL("new-textarea"),
+                                                       &self->input)
+                                  ->IntoEl());
+            }
+            return column->Child(Div(cx->a)->H(12)->BoundsOut(&self->below));
+        }
+    };
+
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<Host>(app);
+    Host* host = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 560, 360);
+    TestDraw(win);
+    InputState* input = &host->input;
+    input->kind = InputKind::Textarea;
+    TextareaSetAutoGrow(input, 1, 20);
+    InputDefaultValue(input, StrL("5277e49f-ad10-4d1c-9ce1-0123456789ab-"
+                                  "5277e49f-ad10-4d1c-9ce1-0123456789ab"));
+    host->attached = true;
+    AppInvalidate(win);
+    TestDraw(win);
+    float firstHeight = input->viewH;
+    float firstBelow = host->below.y;
+    int rows = InputWrapRowCount(InputDisplayMap(input));
+    utassert(rows > 1);
+    utassert(firstHeight >= rows * input->lastLineH - 0.01f);
+
+    AppInvalidate(win);
+    TestDraw(win);
+    utassertnear(input->viewH, firstHeight);
+    utassertnear(host->below.y, firstBelow);
     TestAppFree(app);
 }
 
@@ -11744,19 +11983,20 @@ struct MonoEditorRootC {
                         ->ClipY()
                         ->ScrollY(InputLayoutScrollY(s))
                         ->ScrollFromPath();
+        if (!s->softWrap) frame->ScrollX(s->scrollX);
         return Div(cx->a)
             ->SizeFull()
             ->Child(frame->Child(gpui::Editor::New(cx, s, style)));
     }
 };
 
-static InputView InputViewMonoEditorC() {
+static InputView InputViewMonoEditorC(float w = 1920, float h = 1080) {
     InputView v;
     v.app = TestAppNew();
     Entity<MonoEditorRootC> root = EntityNew<MonoEditorRootC>(v.app);
     v.input = &root.Get(v.app)->input;
     MakeCodeEditor(v.input);
-    v.win = TestWindowOpen(v.app, root);
+    v.win = TestWindowOpen(v.app, root, w, h);
     return v;
 }
 
@@ -12360,6 +12600,7 @@ static void RunWindowTestsC() {
     CustomContextMenuCanAppendSpellingActions();
     SetAutoGrowKeepsRowsFitted();
     AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit();
+    AutoGrowTextareaStartsAtItsWrappedHeight();
     AutoGrowTextareaFollowsRewrapAtUnchangedWidth();
     AutoGrowTextareaKeepsWrappedRowsInTheFrameAfterAnEdit();
     TextareaDevicePixelHeights();
@@ -13205,6 +13446,22 @@ static void EnterSmartIndentAfterBrace() {
     InputViewFree(&view);
 }
 
+// state.rs: the next logical line can contribute a deeper indent.
+static void EnterKeepsDeeperNextLineIndent() {
+    InputView view = InputViewNew();
+    SetupCursorsD(view, "  foo|\n      bar");
+    EnterD(view);
+    Flush(view);
+    utassert(CursorsAreD(view, "  foo\n      |\n      bar"));
+
+    view.input->mode.tabSize = 4;
+    SetupCursorsD(view, "  foo|\n\tbar");
+    EnterD(view);
+    Flush(view);
+    utassert(CursorsAreD(view, "  foo\n\t|\n\tbar"));
+    InputViewFree(&view);
+}
+
 // state.rs test_block_indent_tracks_all_preceding_edits.
 static void BlockIndentTracksAllPrecedingEdits() {
     InputView view = MultiLineD();
@@ -13693,6 +13950,16 @@ static void TabInsertsLiteralWhenIndentWithTabIsOff() {
     utassert(CursorsAreD(view, "|abc"));
     TestSimulateKeystrokes(view.win, "tab");
     utassert(CursorsAreD(view, "\t|abc"));
+
+    SetupCursorsD(view, "|1\n|2");
+    ViewAct(view, InputAction::IndentInline);
+    utassert(CursorsAreD(view, "\t|1\n\t|2"));
+    ViewAct(view, InputAction::Undo);
+    utassert(CursorsAreD(view, "|1\n|2"));
+
+    view.input->readonly = true;
+    ViewAct(view, InputAction::IndentInline);
+    utassert(CursorsAreD(view, "|1\n|2"));
     InputViewFree(&view);
 }
 
@@ -13877,6 +14144,12 @@ static void MultiCursorPasteDistributesLines() {
     ViewAct(view, InputAction::Paste);
     Flush(view);
     utassert(CursorsAreD(view, "x|1\ny|2\nz|3"));
+
+    SetupCursorsD(view, "|1\n|2");
+    TestWriteToClipboard(StrL("x\r\ny"));
+    ViewAct(view, InputAction::Paste);
+    Flush(view);
+    utassert(CursorsAreD(view, "x|1\ny|2"));
     InputViewFree(&view);
 }
 
@@ -13977,6 +14250,7 @@ static void RunWindowTestsD() {
     BackspaceKeepsCloserWithContent();
     EnterSplitsBrackets();
     EnterSmartIndentAfterBrace();
+    EnterKeepsDeeperNextLineIndent();
     BlockIndentTracksAllPrecedingEdits();
     BlockOutdentClampsCursorInsideIndent();
     ImeRestoresOriginalSelection();
@@ -14091,6 +14365,112 @@ static Str RepeatedText(Arena* a, const char* unit, int times) {
         sb.Append(Str(unit));
     }
     return sb.TakeStr();
+}
+
+// state.rs long_monospace_lines_shape_only_their_visible_window.
+static void LongMonospaceLinesShapeOnlyTheirVisibleWindow() {
+    StrBuilder source;
+    source.Append(StrL("short\n"));
+    int asciiStart = len(source);
+    for (int i = 0; i < 1000; ++i) source.Append(StrL("abcdefghij"));
+    int asciiEnd = len(source);
+    source.AppendChar('\n');
+    int latinStart = len(source);
+    for (int i = 0; i < 750; ++i) source.Append(StrL("é abc "));
+    source.Append(StrL("\nshort"));
+    Str text = source.TakeStr();
+    InputView view = InputViewMonoEditorC(240, 140);
+    InputSetValue(view.input, text);
+    StrFree(text);
+    InputState* s = view.input;
+    s->softWrap = false;
+    TestDraw(view.win);
+    TestDraw(view.win);
+    Selection window;
+    utassert(!InputLastWindowedLine(s, view.win, 0, &window));
+    bool ascii = InputLastWindowedLine(s, view.win, asciiStart, &window);
+#if GPUI_OS_WINDOWS || GPUI_OS_MAC || GPUI_OS_LINUX
+    utassert(ascii);
+#endif
+    if (ascii) {
+        utassert(window.start == 0 && window.end < 2000);
+        Bounds cell = {}, distant = {}, selected = {};
+        utassert(InputRangeToBounds(s, view.win, {asciiStart, asciiStart + 1},
+                                    &cell));
+        utassert(InputRangeToBounds(
+            s, view.win, {asciiStart + 3000, asciiStart + 3001}, &distant));
+        utassert(fabsf(distant.x - cell.x - cell.w * 3000) < 0.1f);
+        utassert(s->contentW >= cell.w * 10000);
+        utassert(InputRangeToBounds(
+            s, view.win, {asciiStart + 5, asciiStart + 2995}, &selected));
+        utassert(fabsf(selected.w - cell.w * 2990) < 0.1f);
+
+        TextSpan normal;
+        normal.fontWeight = FontWeight::Normal;
+        TextDecoration style =
+            TextDecoration::New({asciiStart + 5, asciiStart + 12}, normal);
+        InputTextareaSetDecorations(s, &style, 1, nullptr);
+        TestDraw(view.win);
+        utassert(InputLastWindowedLine(s, view.win, asciiStart, &window));
+
+        bool latin = InputLastWindowedLine(s, view.win, latinStart, &window);
+#if GPUI_OS_WINDOWS
+        utassert(latin);
+#endif
+        if (latin) {
+            Bounds first = {}, later = {};
+            utassert(window.end < 2000);
+            utassert(InputRangeToBounds(s, view.win,
+                                        {latinStart, latinStart + 2}, &first));
+            utassert(InputRangeToBounds(
+                s, view.win, {latinStart + 3500, latinStart + 3502}, &later));
+            utassert(fabsf(later.x - first.x - first.w * 3000) < 0.1f);
+        }
+
+        InputFocus(s, view.app, view.win);
+        InputSetSelectedRange(s, view.app, view.win, asciiEnd, asciiEnd);
+        TestDraw(view.win);
+        utassert(InputLastWindowedLine(s, view.win, asciiStart, &window));
+        utassert(window.start > 0 && window.end == asciiEnd - asciiStart);
+        Bounds end = {};
+        utassert(
+            InputRangeToBounds(s, view.win, {asciiEnd - 1, asciiEnd}, &end));
+        utassert(InputIndexForPosition(s, &view.win->paint, end.CenterX(),
+                                       end.CenterY()) >= asciiEnd - 1);
+        utassert(s->scrollX > 0);
+    }
+    InputViewFree(&view);
+}
+
+static void LongLinesWithIncompatibleGeometryShapeInFull() {
+    Arena* a = ArenaNew();
+    for (const char* unit : {"abcdefghij\t", "abc אב", "a\u0301x"}) {
+        Str text = RepeatedText(a, unit, 450);
+        InputView view = InputViewMonoEditorC(240, 140);
+        view.input->softWrap = false;
+        InputSetValue(view.input, text);
+        TestDraw(view.win);
+        Selection shaped;
+        utassert(!InputLastWindowedLine(view.input, view.win, 0, &shaped));
+        InputViewFree(&view);
+    }
+    Str text = RepeatedText(a, "abcdefg ", 450);
+    InputView wrapped = InputViewMonoEditorC(240, 140);
+    wrapped.input->softWrap = true;
+    InputSetValue(wrapped.input, text);
+    TestDraw(wrapped.win);
+    Selection shaped;
+    utassert(!InputLastWindowedLine(wrapped.input, wrapped.win, 0, &shaped));
+    InputViewFree(&wrapped);
+    InputView proportional =
+        InputViewBuildWith(InputKind::Textarea, nullptr, 250, 140);
+    proportional.input->softWrap = false;
+    InputSetValue(proportional.input, text);
+    TestDraw(proportional.win);
+    utassert(!InputLastWindowedLine(proportional.input, proportional.win, 0,
+                                    &shaped));
+    TestAppFree(proportional.app);
+    ArenaDelete(a);
 }
 
 struct TestLineDecorations {
@@ -14581,6 +14961,93 @@ static void DisplayRowOffsetsRespectWrapAffinity() {
     }
     TestAppFree(d.app);
     ArenaDelete(a);
+}
+
+// element.rs: scrolling to the end of a folded document still displays its
+// last row. Both wrapped and unwrapped C++ paths count the folded projection.
+static void ScrollToFoldedDocumentEndKeepsLastLineVisible() {
+    Arena* a = ArenaNew();
+    StrBuilder source(a);
+    for (int i = 0; i < 80; i++) {
+        if (i > 0) source.AppendChar('\n');
+        source.Append(fmt("line %d", i));
+    }
+    Str text = source.TakeStr();
+    for (bool wrap : {false, true}) {
+        DecorationEditor d = DecorationEditorOpen(text.s, wrap);
+        InputState* s = d.editor;
+        s->scrollBeyondLastLine = 0;
+        TestDraw(d.win);
+        FoldRange fold = {0, 61};
+        InputSetFoldCandidates(s, &fold, 1);
+        utassert(InputSetFolded(s, d.app, d.win, 0, true));
+        InputSetScrollOffset(s, d.app, d.win, {0, 10000});
+        TestDraw(d.win);
+        utassertnear((float)s->contentH, s->lastLineH * 20);
+        Bounds row{};
+        int last = InputLineStartOffset(s, 79);
+        utassert(InputRangeToBounds(s, d.win, {last, last + 1}, &row));
+        utassert(s->inputBounds.Contains({row.CenterX(), row.CenterY()}));
+        TestAppFree(d.app);
+    }
+    ArenaDelete(a);
+}
+
+// state.rs: opening a document can request folds before syntax results arrive.
+static void InitialFoldsWaitForTheirCandidates() {
+    DecorationEditor d =
+        DecorationEditorOpen("a\nb\nc\nd\ne\nf\ng\nh\ni\nj", false);
+    InputState* s = d.editor;
+    const FoldRange candidates[] = {{0, 5}, {2, 4}, {6, 9}};
+    InputSetFoldCandidates(s, candidates, 2);
+    utassert(InputSetFolded(s, d.app, d.win, 0, true));
+
+    const int starts[] = {2, 2, 6, -1, 10};
+    InputSetInitialFoldedLines(s, d.app, d.win, starts, dimofi(starts));
+    utassert(len(s->folds.folded) == 2);
+    utassert(FoldMapIsFolded(&s->folds, 2));
+    utassert(InputSetFolded(s, d.app, d.win, 2, false));
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 2);
+    utassert(FoldMapIsFolded(&s->folds, 0));
+    utassert(FoldMapIsFolded(&s->folds, 6));
+    utassert(!FoldMapIsFolded(&s->folds, 2));
+    TestDraw(d.win);
+    utassert(FoldMapLineHidden(&s->folds, 7));
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[2], 1);
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 1);
+    utassert(FoldMapIsFolded(&s->folds, 6));
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputUnfoldAll(s, d.app, d.win);
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 0);
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputSetValue(s, StrL("w\nx\ny\nz"));
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 0);
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputInsert(s, d.app, d.win, StrL("new\n"));
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 0);
+
+    InputSetFoldCandidates(s, nullptr, 0);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputSetFolding(s, d.app, d.win, false);
+    InputSetInitialFoldedLines(s, d.app, d.win, &starts[0], 1);
+    InputSetFolding(s, d.app, d.win, true);
+    InputSetFoldCandidates(s, candidates, dimofi(candidates));
+    utassert(len(s->folds.folded) == 0);
+    TestAppFree(d.app);
 }
 
 // element.rs geometric_decorations_clip_scrolled_viewport_and_cull_offscreen_
@@ -15680,6 +16147,8 @@ static void RunElementWindowTests() {
     EmptyEditorShowsItsFirstLine();
     EditorLineNumberGutterResizesWithDocumentLines();
     DisplayRowOffsetsRespectWrapAffinity();
+    ScrollToFoldedDocumentEndKeepsLastLineVisible();
+    InitialFoldsWaitForTheirCandidates();
     AFoldedLineShowsItsPlaceholderRightAfterTheTextAndUnfoldsOnClick();
     GeometricDecorationsClipScrolledViewportAndCullOffscreenRanges();
     GeometricDecorationsUseShapedWrapBoundariesAndNewlineCells();
@@ -16449,6 +16918,10 @@ static void PrewrapUsesTheConfiguredTabStops() {
         s.kind = InputKind::Editor;
         s.softWrap = true;
         s.mode.tabSize = tabs[i];
+        s.mode.hardTabs = i % 2 != 0;
+        TabSize indent = InputIndentTabSize(&s);
+        utassert(indent.tabSize == tabs[i] && indent.hardTabs == s.mode
+                                                                     .hardTabs);
         InputSetValue(&s, StrL("\t\t"));
         // Five spaces, plus the editor's right margin, is the rust width.
         // Without a paint context a space is 0.6 of the font.
@@ -16629,8 +17102,7 @@ static void AccessibilityActionsRecheckLiveEditability() {
     utassert(ViewValueIs(view, "updated🦀"));
     for (int i = 0; i < 2; i++) {
         bool disabled = i == 1;
-        view.input->disabled = disabled;
-        view.input->readonly = !disabled;
+        InputSetEditability(view.input, disabled, !disabled);
         InputBlur(view.input, view.app, view.win);
         InputAccessibilityFocus(view.input, view.win);
         utassert(FocusHandleIsFocused(view.win, view.input->focus) ==
@@ -16640,16 +17112,72 @@ static void AccessibilityActionsRecheckLiveEditability() {
                                              &rejected));
         utassert(ViewValueIs(view, "updated🦀"));
     }
-    view.input->disabled = false;
-    view.input->readonly = false;
+    InputSetEditability(view.input, false, false);
     InputAccessibilityFocus(view.input, view.win);
     TestDraw(view.win);
-    utassert(ViewAct(view, InputAction::Undo));
-    utassert(ViewValueIs(view, "initial"));
+    utassert(!ViewAct(view, InputAction::Undo));
+    utassert(StrEq(InputValue(view.input), updated));
     view.input->masked = true;
     utassert(
         InputAccessibilitySetValue(view.input, view.app, view.win, &updated));
     utassert(ViewValueIs(view, "updated🦀"));
+    InputViewFree(&view);
+}
+
+static void ReadonlyTextareaKeepsProgrammaticEditsWithoutHistory() {
+    InputView view = InputViewBuildTextarea();
+    InputState* s = view.input;
+    InputSetEditability(s, false, true);
+    InputSetValue(s, StrL("first\nold"));
+    InputSetSelectedRange(s, view.app, view.win, 6, 9);
+    InputReplace(s, view.app, view.win, StrL("new"));
+    InputInsert(s, view.app, view.win, StrL("\nlast"));
+    utassert(ViewValueIs(view, "first\nnew\nlast"));
+    utassert(len(s->undo.undos) == 0);
+    InputReplaceAll(s, view.app, view.win, StrL("replacement"));
+    utassert(ViewValueIs(view, "replacement"));
+    utassert(len(s->undo.undos) == 0);
+    InputViewFree(&view);
+}
+
+static void LeavingEditableModeClearsUndoAndRedo() {
+    InputView view = InputViewBuild();
+    InputState* s = view.input;
+    InputSetValue(s, StrL("original"));
+    InputInsert(s, view.app, view.win, StrL(" one"));
+    InputInsert(s, view.app, view.win, StrL(" two"));
+    utassert(ViewAct(view, InputAction::Undo));
+    utassert(ViewValueIs(view, "original one"));
+    utassert(len(s->undo.undos) == 1 && len(s->undo.redos) == 1);
+    InputSetEditability(s, false, true);
+    utassert(len(s->undo.undos) == 0 && len(s->undo.redos) == 0);
+    InputSetEditability(s, true, false);
+    InputInsert(s, view.app, view.win, StrL(" disabled"));
+    utassert(ViewValueIs(view, "original one disabled"));
+    InputSetEditability(s, false, false);
+    utassert(!ViewAct(view, InputAction::Redo));
+    InputInsert(s, view.app, view.win, StrL(" editable"));
+    utassert(ViewAct(view, InputAction::Undo));
+    utassert(ViewValueIs(view, "original one disabled"));
+    utassert(ViewAct(view, InputAction::Redo));
+    utassert(ViewValueIs(view, "original one disabled editable"));
+    InputViewFree(&view);
+}
+
+static void CompositionResumesAfterReadonlyMode() {
+    InputView view = InputViewBuild();
+    InputState* s = view.input;
+    InputSetValue(s, StrL("a"));
+    InputReplaceAndMarkText(s, view.app, view.win, nullptr, StrL("s"), nullptr);
+    InputSetEditability(s, false, true);
+    InputSetEditability(s, false, false);
+    InputReplaceAndMarkText(s, view.app, view.win, nullptr, StrL("sh"),
+                            nullptr);
+    InputReplaceTextInRange(s, view.app, view.win, nullptr, StrL("?"));
+    utassert(ViewValueIs(view, "a?"));
+    utassert(ViewAct(view, InputAction::Undo));
+    utassert(ViewValueIs(view, "as"));
+    utassert(!ViewAct(view, InputAction::Undo));
     InputViewFree(&view);
 }
 
@@ -18054,8 +18582,8 @@ static void DraggingAfterTripleClickKeepsTheClickedLine() {
     TestSimulateMouseMove(view.win, clicked, true);
     utassert(ViewRangeIs(view, 4, 7));
     TestSimulateMouseMove(view.win, below, true);
-    utassert(ViewRangeIs(view, 4, 9));
-    utassert(!view.input->selectionReversed && InputCursor(view.input) == 9);
+    utassert(ViewRangeIs(view, 4, 11));
+    utassert(!view.input->selectionReversed && InputCursor(view.input) == 11);
     TestSimulateMouseUp(view.win, below);
 
     TestSimulateMouseDown(view.win, clicked);
@@ -18066,6 +18594,9 @@ static void DraggingAfterTripleClickKeepsTheClickedLine() {
 }
 
 void TestInputState() {
+    TestSuite("editor windowed long lines");
+    LongMonospaceLinesShapeOnlyTheirVisibleWindow();
+    LongLinesWithIncompatibleGeometryShapeInFull();
     AFreedFieldLeavesThePaintedInputs();
     AFieldPaintedInTwoWindowsLeavesBoth();
     EditorGutterOverridesApplyOnlyToTheNumberLane();
@@ -18102,11 +18633,15 @@ void TestInputState() {
     CharacterIndexForPointFindsEachDrawnLetter();
     TapAsksForTheVirtualKeyboard();
     AccessibilityActionsRecheckLiveEditability();
+    ReadonlyTextareaKeepsProgrammaticEditsWithoutHistory();
+    LeavingEditableModeClearsUndoAndRedo();
+    CompositionResumesAfterReadonlyMode();
     AccessibilitySetValuePreservesExactEditorText();
     PasswordContentTypesKeepAccessibilityValuesPrivate();
     WhitespaceMarksFollowTheShapedGlyphs();
     IndentGuidesStandAtTheMeasuredIndentWidth();
     EachRowCarriesItsIndentGuides();
+    TheActiveIndentGuideFollowsTheCursorBlock();
     RepeatedPausesKeepCursorVisibleUntilIdle();
     PausingACursorThatIsNotBlinkingDoesNotStartIt();
     SetValueOnUnfocusedInputStaysQuiet();
@@ -18197,6 +18732,8 @@ void TestInputState() {
     AHoveredSymbolIsAskedAboutOnce();
     ASecondaryClickFollowsTheDefinition();
     SecondaryClickFollowsDefinitionAfterThePointerRests();
+    SecondaryClickFollowsDefinitionWithHoverPopover();
+    PointerModifiersUseThePlatformOnlyWhileInactive();
     TheActionAsksAboutTheCaretWithoutAHover();
     VerticalSelectionReachesDocumentEdges();
     EditsAndEscapeDropStaleProviderResponses();
@@ -18214,6 +18751,7 @@ void TestInputState() {
     SelectWordRtl();
     DraggingCannotEatIntoTheSelectedWord();
     DraggingAfterTripleClickKeepsTheClickedLine();
+    DraggingAfterDoubleClickExtendsByWords();
     ReadonlyRejectsUserEditsOnly();
     ACompositionReplacesItselfUntilItCommits();
     ACommitReplacesWhatWasMarked();
@@ -18277,6 +18815,7 @@ void TestInputState() {
     AClickInAScrolledEditorMapsThroughScrollY();
     AClickInAWrappedScrolledEditorIgnoresStaleWindowY();
     ScrollToCursorUsesDocumentYNotStaleWindowY();
+    InputSemanticOwnerMakesTheFramePresentational();
     InputFocusCyclesThroughInputsAndAddons();
     TabLeavesTheFieldThePressFocused();
     APressIsMeasuredInTheFaceTheRunPaintsIn();

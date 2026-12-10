@@ -656,10 +656,21 @@ void TooltipDismissRemoved(Window* win) {
     }
     for (int i = 0; i < len(win->paint.hits); i++) {
         const HitRect& hr = win->paint.hits[i];
-        if (hr.pathId == win->tooltipOwnerPath && hr.tooltip.s) return;
+        if (hr.pathId != win->tooltipOwnerPath || !hr.tooltip.s) continue;
+        const TooltipRequest& request =
+            showing->hasPending && showing->pending.triggerPath == hr.pathId
+                ? showing->pending
+                : showing->content;
+        const Bounds& old = request.triggerBounds;
+        const Bounds& now = hr.bounds;
+        bool moved = old.x != now.x || old.y != now.y || old.w != now.w ||
+                     old.h != now.h;
+        if (!moved || !now.Contains({win->mouseX, win->mouseY})) return;
+        break;
     }
     TooltipHide(win);
     win->tooltipOwner = false;
+    win->redrawAfterFrame = true;
 }
 
 void TooltipHide(Window* win) {

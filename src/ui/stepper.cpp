@@ -1,5 +1,6 @@
 #include "ui/stepper.h"
 #include "base/layout_direction.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -129,7 +130,10 @@ static El* StepperTrigger(Arena* a, const Theme& th, StepperItem* it) {
         }
     }
 
-    El* trig = Div(a);
+    El* trig = Div(a)
+                   ->Id(ElementIdNamed(a, StrL("trigger"), (uint64_t)it->step))
+                   ->Role(AccessibilityRole::Button)
+                   ->AriaDisabled(it->disabled);
     if (it->layout == Axis::Horizontal) {
         trig->FlexCol()->Gap(Rems(it->cx, 0.25f));
     } else {
@@ -154,6 +158,7 @@ El* StepperItem::IntoEl() {
                    ->Role(AccessibilityRole::ListItem)
                    ->AriaPositionInSet(step + 1)
                    ->AriaDisabled(disabled);
+    if (totalItems > 0) root->AriaSizeOfSet(totalItems);
     if (layout == Axis::Horizontal) {
         root->FlexRowDir(cx->app);
     } else {
@@ -169,9 +174,21 @@ El* StepperItem::IntoEl() {
     }
     refiner.Apply(root);
     El* trig = StepperTrigger(a, th, this);
+    if (cx->win) {
+        uint32_t key = KeyedKey(KeyedName(cx, trig->id),
+                                (uint32_t)HashClickId(StrL("stepper-focus")));
+        FocusHandle* focus = KeyedState<FocusHandle>(cx, key);
+        if (!focus->IsValid()) *focus = FocusHandleNew(cx->app);
+        if (!disabled || FocusHandleIsFocused(cx->win, *focus)) {
+            KeyboardFocusRing(trig)
+                ->TrackFocus(*focus)
+                ->TabIndex(0)
+                ->TabStop(!disabled)
+                ->FocusOnPress(!disabled);
+        }
+    }
     if (!disabled) {
-        BindClick(trig, ElementIdNamed(a, StrL("trigger"), (uint64_t)step),
-                  ListenerFill(onClick, step));
+        BindClick(trig, trig->id, ListenerFill(onClick, step));
     }
     root->Child(trig);
     if (!isLast) {
@@ -234,7 +251,8 @@ Stepper* Stepper::OnClick(Listener fn) {
 }
 
 El* Stepper::IntoEl() {
-    El* root = Div(a)->W(width);
+    IdScope scope(cx, id);
+    El* root = Div(a)->Id(id)->Role(AccessibilityRole::List)->W(width);
     if (layout == Axis::Horizontal) {
         root->FlexRowDir(cx->app);
     } else {
@@ -247,6 +265,7 @@ El* Stepper::IntoEl() {
         StepperItem* it = items[i];
         it->step = i;
         it->checkedStep = step;
+        it->totalItems = len(items);
         it->layout = layout;
         it->size = size;
         it->textCenter = textCenter;

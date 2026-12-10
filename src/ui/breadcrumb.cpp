@@ -63,8 +63,12 @@ Breadcrumb* Breadcrumb::Child(Str label) {
 
 El* Breadcrumb::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
-    El* row = Div(a)->FlexRowDir(cx->app)->ItemsCenter()->Gap(
-        Rems(cx, 0.375f)); // gap_1p5
+    El* row = Div(a)
+                  ->Id(StrL("breadcrumb"))
+                  ->Role(AccessibilityRole::Navigation)
+                  ->FlexRowDir(cx->app)
+                  ->ItemsCenter()
+                  ->Gap(Rems(cx, 0.375f)); // gap_1p5
     for (int i = 0; i < len(items); i++) {
         if (i) {
             row->Child(

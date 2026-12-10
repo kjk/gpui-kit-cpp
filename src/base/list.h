@@ -103,6 +103,20 @@ struct ListRow {
     IndexPath Path() const { return IndexPath{section, row, 0}; }
 };
 
+struct ListState;
+
+// The UI delegate's count callbacks are valid during its rendered frame.
+struct ListCountSource {
+    Ctx context;
+    uint64_t frame = 0;
+    void* data = nullptr;
+    int (*sections)(Ctx*, void*) = nullptr;
+    int (*items)(Ctx*, void*, int) = nullptr;
+
+    void Refresh(ListState* list) const;
+    bool IsCurrent(Ctx* cx) const;
+};
+
 // What a list is between frames. Rust splits this across ListState and the
 // delegate; the rows themselves stay with the caller either way, so this is
 // the part that answers keys and clicks.
@@ -167,6 +181,8 @@ struct ListState {
     Listener onConfirm = {};
     Listener onCancel = {};
     Listener onLoadMore = {};
+    ListCountSource countSource;
+    bool highlightSearchResults = false;
     // query_input and last_query. UI supplies the InputState when searchable;
     // the owned copy makes repeated Change events with the same trimmed value
     // no-ops, matching on_query_input_event.

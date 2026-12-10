@@ -28,19 +28,18 @@ static void EscapeOnlyCloses() {
     utassert(ForChord("escape", false, false) == DatePickerAction::None);
 }
 
-static void OnlyTheConfirmHandlerChecksDisabled() {
+static void DisabledPickerStillDismissesOnEscape() {
     utassert(ForChord("enter", false, true) == DatePickerAction::None);
     // Rust's Cancel handler has no disabled check, so Escape still closes a
     // disabled picker rather than trapping it open.
     utassert(ForChord("escape", true, true) == DatePickerAction::Dismiss);
 }
 
-// on_delete: Delete and Backspace clear the date, open or shut. Rust's
-// handler has no disabled check, and neither does this.
+// on_delete: Delete and Backspace clear the date in an enabled picker.
 static void DeleteClearsTheDate() {
     utassert(ForChord("delete", false, false) == DatePickerAction::Clear);
     utassert(ForChord("backspace", true, false) == DatePickerAction::Clear);
-    utassert(ForChord("delete", false, true) == DatePickerAction::Clear);
+    utassert(ForChord("delete", false, true) == DatePickerAction::None);
 }
 
 static void OtherKeysAreNotThePickers() {
@@ -134,6 +133,8 @@ struct KeyboardRangePickerView {
 struct PressDatePickerView {
     Entity<component::DatePickerState> state = {};
     bool open = false;
+    int numberOfMonthsOverride = 0;
+    bool disabled = false;
 
     static void Toggle(PressDatePickerView* self, Ctx* cx, const ClickEvent*) {
         self->open = !self->open;
@@ -145,9 +146,66 @@ struct PressDatePickerView {
         if (!self->state.IsValid()) {
             picker->Open(self->open)->OnToggle(Listen(cx, &Toggle));
         }
-        return Div(cx->a)->ItemsStart()->Child(picker->W(200)->IntoEl());
+        if (self->numberOfMonthsOverride > 0) {
+            picker->NumberOfMonths(self->numberOfMonthsOverride);
+        }
+        return Div(cx->a)
+            ->ItemsStart()
+            ->Child(picker->Disabled(self->disabled)->W(200)->IntoEl());
     }
 };
+
+// date_picker.rs: state_number_of_months_reaches_the_calendar.
+static void StateNumberOfMonthsReachesTheCalendar() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<PressDatePickerView>(app);
+    PressDatePickerView* view = entity.Get(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    view->state = component::DatePickerStateNew(&cx);
+    auto* state = view->state.Get(app);
+    component::DatePickerStateSetNumberOfMonths(state, 2, &cx);
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    TestSimulateClick(win, {state->bounds.CenterX(), state->bounds.CenterY()});
+    TestDraw(win);
+    TestDraw(win);
+    utassert(state->open);
+    utassert(state->calendar.Get(app)->numberOfMonths == 2);
+
+    view->numberOfMonthsOverride = 1;
+    TestDraw(win);
+    utassert(state->calendar.Get(app)->numberOfMonths == 1);
+    utassert(state->numberOfMonths == 2);
+    TestAppFree(app);
+}
+
+// time/date_picker.rs a_disabled_picker_ignores_editing_keys.
+static void ADisabledPickerIgnoresEditingKeys() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<PressDatePickerView>(app);
+    auto* view = entity.Get(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    view->state = component::DatePickerStateNew(&cx);
+    view->disabled = true;
+    auto* state = view->state.Get(app);
+    LocalDate date = D(2025, 3, 4);
+    component::DatePickerStateSetDate(state, Date::Single(date), &cx);
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    Bounds field = state->bounds;
+    TestSimulateClick(win, {field.CenterX(), field.CenterY()});
+    utassert(FocusHandleIsFocused(win, state->focus));
+    for (const char* key : {"delete", "backspace"}) {
+        TestSimulateKeystrokes(win, key);
+        utassert(state->date.IsComplete() && SameDate(state->date.start, date));
+    }
+    view->disabled = false;
+    AppInvalidate(win);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "delete");
+    utassert(!state->date.IsComplete());
+    TestAppFree(app);
+}
 
 // date_picker.rs
 // the_calendar_closes_on_a_press_outside_and_the_field_toggles_it.
@@ -726,8 +784,9 @@ void TestDatePicker() {
     TestSuite("date_picker");
     EnterOpensAndCloses();
     EscapeOnlyCloses();
-    OnlyTheConfirmHandlerChecksDisabled();
+    DisabledPickerStillDismissesOnEscape();
     DeleteClearsTheDate();
+    ADisabledPickerIgnoresEditingKeys();
     OtherKeysAreNotThePickers();
     MatchersKeepTheirRustSemantics();
     RangeSelectionRestartsAndCompletes();
@@ -735,6 +794,7 @@ void TestDatePicker() {
     CalendarKeysChooseARangeInThePicker();
     CalendarClosesOnAnOutsidePress(true);
     CalendarClosesOnAnOutsidePress(false);
+    StateNumberOfMonthsReachesTheCalendar();
     RetainedFacadeUsesTheStateIdentity();
     DateTimePickerReportsEachEditAndStaysOpen();
     TwelveHourPickerTypesThePeriod();

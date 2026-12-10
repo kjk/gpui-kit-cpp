@@ -349,6 +349,12 @@ SidebarMenuItem* SidebarMenuItem::Child(SidebarMenuItem* item) {
     }
     return this;
 }
+SidebarMenuItem* SidebarMenuItem::Children(SidebarMenuItem* const* additions,
+                                           int count) {
+    for (int i = 0; i < count; i++) Child(additions[i]);
+    return this;
+}
+
 SidebarMenuItem* SidebarMenuItem::OnClick(Listener fn) {
     onClick = fn;
     return this;
@@ -373,6 +379,7 @@ El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
                 s->seeded = true;
                 s->open = defaultOpen;
             }
+            if (openRequest) s->open = true;
             s->clickToOpen = clickToOpen;
             s->clickToToggle = clickToToggle;
             s->onClick = onClick;
@@ -461,11 +468,15 @@ El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
                     ->Ghost()
                     ->WithSize(UiSize::XSmall)
                     ->TabStop(navigation == nullptr)
+                    ->Disabled(disabled)
                     // The caret is icon-only, so assistive tech needs the
                     // item it toggles: "Toggle {label} submenu".
                     ->AccessibilityLabel(fmt("Toggle %s submenu", label))
                     ->AriaExpanded(isOpen)
-                    ->OnClick(ListenTo(st, &SidebarMenuState::OnCaretClick))
+                    ->OnClick(
+                        disabled
+                            ? Listener{}
+                            : ListenTo(st, &SidebarMenuState::OnCaretClick))
                     ->IntoEl()
                     // "without being a click on the item" is what
                     // stop_propagation says now that a click bubbles.
@@ -545,6 +556,12 @@ SidebarMenu* SidebarMenu::Child(SidebarMenuItem* item) {
     }
     return this;
 }
+SidebarMenu* SidebarMenu::Children(SidebarMenuItem* const* additions,
+                                   int count) {
+    for (int i = 0; i < count; i++) Child(additions[i]);
+    return this;
+}
+
 El* SidebarMenu::IntoEl(Str id) {
     IdScope scope(cx, id);
     El* col = Div(a)

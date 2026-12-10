@@ -80,11 +80,14 @@ struct ScrollBouncePhysics {
 // Boundary displacement shared by inputs and scroll viewports.
 // crates/base/src/overscroll.rs. Logical scroll stays clamped; this is only
 // how far the text is drawn from where it scrolled to.
+struct ScrollWheelGesture;
+
 struct ScrollOverscroll {
     ScrollBouncePhysics physics;
     double sampledAt = 0;
     double lastPacketAt = 0;
     double movedAt = 0;
+    double wheelHeldAt = -1;
     float velocity = 0;
     Vec<float> moveDy;
     Vec<double> moveAt;
@@ -96,6 +99,7 @@ struct ScrollOverscroll {
     // A touch or a lift in this stream. Phaseless packets after it are
     // trackpad momentum. A smooth-scrolling mouse never sends one.
     bool touched = false;
+    ScrollWheelGesture* wheelGesture = nullptr;
 
     void SetMotion(ScrollBounceMotion value);
     float Offset() const { return physics.Offset(); }
@@ -109,18 +113,41 @@ struct ScrollOverscroll {
     // Named for Rust's touch_phase. The parameter is qualified in the
     // out-of-line definition: this method hides the TouchPhase enum.
     void TouchPhase(TouchPhase phase, double now);
+    bool HoldsWheel(gpui::TouchPhase phase, double now) const;
+    void HoldWheel(bool moved, gpui::TouchPhase phase, double now);
+    void TrackWheel(Window* win);
+    void InterruptWheel(double now);
+    void DetachWheel();
     bool Step(double now);
     void Reset();
     ~ScrollOverscroll();
 };
 
-// One vertical wheel against a handle. The area keeps the gesture whenever
-// it can scroll, including at its ends. A horizontal-dominant wheel is left
-// alone. `lock` may be null. Returns whether the gesture was claimed.
+// The dispatcher observes each packet once, independent of which listener
+// stops capture or bubble. An unclaimed start waits for actual movement.
+struct ScrollWheelScope {
+    Window* win;
+    const ScrollWheelEvent& event;
+    ScrollWheelScope(Window* window, const ScrollWheelEvent& packet);
+    ~ScrollWheelScope();
+    void TookPacket();
+};
+
+bool ScrollWheelTakeStart(Window* win, gpui::TouchPhase phase);
+
+// Whether there is logical movement in the supplied direction.
+bool ScrollWheelHasRoom(double offset, double max, float delta);
+
+// Whether a vertical scroll box takes the packet's direction.
+bool ScrollRectTakesVerticalWheel(const ScrollRect& rect,
+                                  const ScrollWheelEvent& event);
+
+// A held gesture stays with its bouncing area. A fresh packet may stretch
+// the edge when no enclosing area can take it. `lock` may be null.
 bool ScrollBounceOwnedWheel(ScrollOverscroll* over, OngoingScroll* lock,
                             ScrollbarHandle handle, bool enabled,
                             const ScrollWheelEvent* ev, Ctx* cx,
-                            Listener onScroll);
+                            Listener onScroll, bool mayStretch = true);
 
 // Step the return. The answer is how far to shift the content this frame,
 // and it is zero when bouncing is off, motion is reduced, or nothing

@@ -401,6 +401,7 @@ void SelectToggleOpen(SearchableListState* s, Ctx* cx) {
         return;
     }
     s->open = !s->open;
+    s->revealSelectedOnOpen = s->open;
     // The focus goes into the list that came up and comes back to the trigger
     // when it goes away — `content_focus_handle.focus(..)` on the way in and
     // `previous.focus(..)` on the way out, which is Rust's toggle. Focus that
@@ -605,6 +606,10 @@ El* Select::IntoEl() {
             maxItemsHeight = fminf(maxItemsHeight, s->menuItemsMaxH);
         list->MaxH(maxItemsHeight);
         list->itemsPaneOut = &itemsPane;
+        if (s) {
+            list->revealSelected = s->revealSelectedOnOpen;
+            s->revealSelectedOnOpen = false;
+        }
         if (scrollBounce >= 0) list->ScrollBounce(scrollBounce == 1);
         if (emptyEl) {
             list->Empty(emptyEl);

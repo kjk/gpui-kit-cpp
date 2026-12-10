@@ -187,7 +187,7 @@ Rgba RgbaHsla(float h, float s, float l, float a01);
 // Colorize::hue: the same color turned to a new hue, keeping its saturation,
 // lightness and alpha.
 Rgba RgbaWithHue(Rgba c, float h01);
-// Colorize::mix: the two colours interpolated in HSL, weighted toward `a`,
+// Colorize::mix: the two colours interpolated in HSL, weighted toward `b`,
 // with the hue taking the shorter way round the circle — so red mixed with
 // blue is magenta and not the grey the same mix in RGB gives.
 Rgba RgbaMixHsl(Rgba a, Rgba b, float factor);
@@ -623,6 +623,14 @@ struct DragPayload {
     bool IsValid() const { return kind.s != nullptr; }
 };
 
+// The typed data carried by a drag with kDraggedPathsKind. The window
+// copies it into storage that survives successive frames of the drag.
+inline constexpr Str kDraggedPathsKind = StrL("DraggedPaths");
+struct DraggedPaths {
+    const Str* paths = nullptr;
+    int count = 0;
+};
+
 // DragMoveEvent<T>: what is being dragged, and the move that carried it.
 struct DragMoveEvent {
     DragPayload drag = {};
@@ -784,6 +792,9 @@ struct ScrollWheelEvent {
     // lets the gesture carry on to the scrolled box underneath. Unused by the
     // window-level `WindowOnScrollWheel`, which is the last thing to see it.
     bool propagate = true;
+    // The bouncing area chosen during this packet's capture pass.
+    EntityId bounceOwner = {};
+    bool bounceHeld = false;
 };
 
 struct TouchDragEvent {
@@ -2679,7 +2690,19 @@ struct InlineTextFragment {
     bool strike = false;
 };
 
+struct FocusRingLayer;
+
 struct ElLifecycle {
+    Str alternateDropKind = {};
+    // Observe the window's pointer without contributing to hit testing.
+    Listener observeMouseMove;
+    Listener observeMouseUp;
+    Listener observeSize;
+    double animationDeadline = 0;
+    // A shell SVG whose angle can be sampled when the scene is replayed.
+    const bool* retainIconRotation = nullptr;
+    double iconRotationEpoch = 0;
+    float iconRotationMs = 0;
     void (*prepareStyle)(PaintCtx* ctx, El* e, Rgba inherited,
                          void* user) = nullptr;
     void (*afterLayout)(PaintCtx* ctx, El* e, void* user) = nullptr;
@@ -2706,6 +2729,12 @@ struct ElLifecycle {
     bool inlineTextGroup = false;
     bool inlineImageGroup = false;
     bool inlineCodeBox = false;
+    const Bounds* inlineSelectionRow = nullptr;
+    // A word of an inline flow, or a group whose last word, ends in spaces,
+    // which hang past the end of the line as in a browser: before layout
+    // their width goes to taffy as the item's flexHangEnd.
+    bool inlineHangSpaces = false;
+    float inlineHangEnd = 0;
     // How far an inline code box's text moves down so its baseline meets the
     // words beside it. Set in prePaint.
     float inlineCodeDrop = 0;
@@ -2718,6 +2747,12 @@ struct ElLifecycle {
     float layoutBaselineOffset = 0;
     float layoutBaselineFraction = -1;
     bool layoutTextBaseline = false;
+    // Intrinsic content size of a custom leaf. Unspecified dimensions are
+    // kAuto. The caller supplies the key for all inputs to the measurement.
+    Size (*layoutMeasureSize)(PaintCtx*, const El*, Size known,
+                              Size available) = nullptr;
+    uint64_t layoutMeasureKey = 0;
+    bool layoutIntrinsicHeight = false;
     // on_pinch: rare, so here rather than in El
     Listener onPinch;
     // El::OnGesture, the same way
@@ -2737,12 +2772,15 @@ struct ElLifecycle {
     AnchoredSideAttachment* anchorAttachment = nullptr;
     const Rgba* paintOverlays = nullptr;
     int paintOverlayCount = 0;
+    FocusRingLayer* focusRingLayer = nullptr;
     bool auxiliaryClick = false;
     bool auxiliaryRightClick = false;
     // Suppress default primary press handling when this is the live top hit.
     bool preventDefaultOnMouseDown = false;
     bool deferOutsideParent = false;
+    Str selectionContainmentName;
     bool wheelHitOnly = false;
+    bool skipTabsInTabOrder = false;
 };
 
 using LinkTooltipFn = El* (*)(Ctx * cx, Str url, void* data);
@@ -3423,7 +3461,10 @@ struct El {
     El* SuppressTextSelection();
     // Pointer presses on this element keep the selection for its click.
     El* KeepTextSelection();
-    El* OnDrop(Str acceptKind, Listener l);
+    // Text joins only the innermost marked element. IDs are local to the
+    // nearest named ancestor.
+    El* ContainTextSelection(Str name);
+    El* OnDrop(Str acceptKind, Listener l, Str alternateKind = {});
     // StyleRefinement, applied at layout time rather than as the caller
     // chains: a semantic state — selected, disabled — is meant to win over the
     // instance style underneath it, and the instance style is whatever the
@@ -3790,6 +3831,7 @@ struct HitRect {
     Listener onGesture;
     Listener onTouch;
     Str dropKind = {};
+    Str alternateDropKind = {};
     Listener onDrop;
     CursorKind cursor = CursorKind::Arrow;
     // El::CustomCursor; wins over `cursor` where the platform can draw it.
@@ -3837,6 +3879,8 @@ struct HitRect {
 // by index in the same Vec; visual-only boxes are skipped without flattening
 // their semantic descendants out of the hierarchy. The action payload is a
 // frame copy of the element behavior so an OS adapter can invoke it later.
+struct PaintIdLink;
+
 struct AccessibilityNode {
     uint32_t id = 0;
     uint32_t elementPath = 0;
@@ -3845,6 +3889,9 @@ struct AccessibilityNode {
     int parent = -1;
     Bounds bounds = {};
     AccessibilityInfo info = {};
+    Str elementName = {};
+    // Recorded only for a window participating in the debug driver.
+    const PaintIdLink* driverPath = nullptr;
     uint8_t actions = AccessibilityActionNone;
     int clickId = 0;
     int focusId = 0;
@@ -3968,6 +4015,8 @@ struct ScrollEvent {
 
 struct TextHit {
     Bounds bounds = {};
+    // A one-line inline fragment can hit above or below its glyph box.
+    Bounds selectionBounds = {};
     Bounds contentMask = {};
     Str text;
     float font = 14;
@@ -4007,6 +4056,7 @@ struct TextHit {
     // page itself. A selection belongs to one scope, so a drag that started
     // in a dialog does not run on into the page behind it.
     int scope = 0;
+    int containment = 0;
     // PaintCtx::paintLayer when this run was recorded. Cursor I-beam ignores
     // runs behind the stacking layer the pointer is actually in.
     int paintLayer = 0;
@@ -4215,6 +4265,14 @@ struct SelectionSourceBlock {
     int start;
     int end;
     int index = -1;
+    int containment = 0;
+};
+
+struct TextContainmentRegion {
+    Bounds bounds;
+    int id;
+    int depth;
+    int afterChildHits;
 };
 
 struct TextSelectionReflow;
@@ -4229,6 +4287,8 @@ struct PaintCtx {
     // records its hit rect, focus and geometry, and every drawing call finds
     // `rt` null and draws nothing.
     bool headless = false;
+    // The following present only advances retained SVG rotations.
+    bool sceneReplayOnly = false;
     // WinOpts::transparent: the frame starts from nothing instead of the
     // theme's background, and the target keeps each pixel's alpha.
     bool transparent = false;
@@ -4317,6 +4377,12 @@ struct PaintCtx {
     int pickTier = 0;
     InspectorPick pick = {};
     Vec<HitRect> hits;
+    struct MouseObserver {
+        Bounds bounds;
+        Listener move;
+        Listener up;
+    };
+    Vec<MouseObserver> mouseObservers;
     bool hasLinkTooltipHits = false;
     bool hasLinkHoverColorHits = false;
     uint32_t hoveredTextLink = 0;
@@ -4326,6 +4392,8 @@ struct PaintCtx {
         El* element;
         const PaintDismissScope* dismissScope;
         const El* paragraph;
+        int containment;
+        int containmentDepth;
     };
     Vec<DeferredPaint> deferredPaint;
     struct NativeSurfacePaint {
@@ -4343,12 +4411,16 @@ struct PaintCtx {
     // rect covers only what they drew, so layout must not clamp their offset
     // to it. Marked while the frame is built; cleared with scrolls.
     Vec<TextHit> texts;
+    ArenaVec<EntityId> textViewSelectionReports;
     Vec<TextHit> textSourceHits;
     Vec<PaintedTextSourceView> textSourceViews;
     int textSourceView = -1;
     Vec<SelectionSourceBlock> selectionSourceBlocks;
     Vec<const El*> ownScrollExtent;
     const El* selectionParagraph = nullptr;
+    int textContainment = 0;
+    int textContainmentDepth = 0;
+    Vec<TextContainmentRegion> textContainmentRegions;
     // Markdown table cells painted this frame, innermost last while painting.
     Vec<Bounds> tableCells;
     Bounds tableCell = {};
@@ -4368,6 +4440,8 @@ struct PaintCtx {
     // Which scope the range above belongs to; -1 paints it wherever it
     // falls, which is what a caller that knows of no scopes wants.
     int selScope = -1;
+    int selContainment = -1;
+    bool selAnchorFollowsText = false;
     // Window selection endpoints in the same coordinates as TextHit::bounds.
     // A block plugin is selected from these, not from a character offset.
     float selX0 = 0;
@@ -4632,6 +4706,7 @@ struct UndoTransaction {
 struct UndoManager {
     Vec<UndoTransaction> undos;
     Vec<UndoTransaction> redos;
+    bool enabled = true;
     bool ignoring = false;
     // transaction_depth: how many begin_transaction brackets are open. Only
     // the outermost commit pushes, so a multi-cursor edit that brackets its
@@ -4669,6 +4744,7 @@ void UndoCommitTransaction(UndoManager* m);
 // keeps the default unlimited grouping; zero keeps transactions separate.
 void UndoSetGroupInterval(UndoManager* m, double milliseconds);
 void UndoBreakCoalescing(UndoManager* m);
+void UndoSetEnabled(UndoManager* m, bool enabled);
 void UndoSetIgnoring(UndoManager* m, bool ignoring);
 bool UndoIsIgnoring(const UndoManager* m);
 void UndoClear(UndoManager* m);
@@ -4783,6 +4859,7 @@ struct LayoutMode {
     int maxRows = 0; // 0 = usize::MAX
     // TabSize::default(): two spaces, in every mode that indents.
     int tabSize = 2;
+    bool hardTabs = false;
     bool lineNumber = true;
     // LayoutMode::CodeEditor { folding }. Rust defaults it on and the story
     // turns it off; it is off here until something asks, because a plain
@@ -5106,6 +5183,8 @@ struct FoldMap {
     Vec<FoldRange> candidates;
     // A subset of `candidates`, sorted the same way.
     Vec<FoldRange> folded;
+    // Header lines requested before their candidates arrive.
+    Vec<int> pendingInitialFolds;
     // The lines hidden by folding: sorted, disjoint and non-adjacent runs.
     // Kept as runs rather than a table per line, so rebuilding after an edit
     // costs the number of folds, not the length of the document, and both
@@ -5878,9 +5957,10 @@ struct InputState {
     Str imeOriginal = {};
     Selection selectedRange = {};
     bool selectionReversed = false;
-    // selected_word_range: what a double click took, kept so dragging out of
-    // it cannot shrink back inside the word.
+    // The word or line selected by a double or triple click. Dragging keeps
+    // this range selected and extends by units of the same kind.
     bool hasSelectedWordRange = false;
+    bool selectedRangeIsLine = false;
     Selection selectedWordRange = {};
     // selections.rs: the cursors other than the active one, in the order
     // they were added. Multi-line fields only; every single-cursor path
@@ -6267,6 +6347,8 @@ struct InputState {
     uint16_t longestLineWord = 0;
     int longestLineTab = 0;
     float longestLineW = 0;
+    struct InputLongLineCache* longLines = nullptr;
+    bool revealCellCaret = false;
     // scroll_bounce: precise scrolling stretches a multi-line field past its
     // ends. A line wheel only scrolls. The default follows the platform.
     bool scrollBounce = base::PlatScrollBounce();
@@ -6431,7 +6513,7 @@ bool InputUpdateScrollOffset(InputState* s, App* app, Window* win,
 // `precise` is ScrollDelta::Pixels. A line wheel never stretches.
 bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
                         float dy, TouchPhase phase = TouchPhase::Moved,
-                        bool precise = false);
+                        bool precise = false, bool mayStretch = true);
 // How far the text is drawn from its clamped scroll this frame. Steps the
 // spring and asks for another frame while it is moving.
 float InputBouncePaint(InputState* s, Window* win);
@@ -6462,6 +6544,8 @@ Str InputSelectedValue(const InputState* s);
 bool InputIsMultiLine(const InputState* s);
 bool InputIsSingleLine(const InputState* s);
 bool InputIsEditable(const InputState* s);
+// Leaving editable mode discards undo and redo history.
+void InputSetEditability(InputState* s, bool disabled, bool readonly);
 // Returns true if an IME composition is in progress.
 bool InputIsComposing(const InputState* s);
 // state.rs PasteTarget: the document and selections a Paste was asked to
@@ -7013,6 +7097,11 @@ bool InputUnfoldAt(InputState* s, App* app, Window* win, RopePoint position);
 // when this field is a code editor with folding on.
 void InputSetFoldCandidates(InputState* s, const FoldRange* ranges, int n);
 const FoldRange* InputFoldCandidates(const InputState* s, int* count);
+void InputSetFolding(InputState* s, App* app, Window* win, bool enabled);
+// Fold known headers now and wait for candidates for the remaining lines.
+// Call after loading the text. A new request replaces pending lines.
+void InputSetInitialFoldedLines(InputState* s, App* app, Window* win,
+                                const int* lines, int count);
 bool InputSetFolded(InputState* s, App* app, Window* win, int startLine,
                     bool folded);
 void InputFoldAll(InputState* s, App* app, Window* win);
@@ -7428,7 +7517,8 @@ int TextHitOffsetAt(PaintCtx* ctx, float x, float y, bool nearest);
 // layer below it, so a popup does not inherit the I-beam of the page.
 int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
                     int* outScope, int minLayer = 0,
-                    const Bounds* cell = nullptr);
+                    const Bounds* cell = nullptr, int containment = -1,
+                    int* outContainment = nullptr);
 int TextHitLocal(PaintCtx* ctx, const TextHit* hit, Point relative);
 Bounds TextHitCaretBounds(PaintCtx* ctx, const TextHit& hit, int offset,
                           bool trailing);
@@ -7445,15 +7535,17 @@ bool CustomBlockIsSelected(Bounds bounds, Point start, Point end);
 // carries a SelSource — the Markdown it was rendered from.
 int CopyTextHitsIn(PaintCtx* ctx, int selA, int selB, int scope, char* out,
                    int cap, SelectionFormat fmt = SelectionFormat::Plain,
-                   const Bounds* cell = nullptr);
+                   const Bounds* cell = nullptr, int containment = -1);
 int CopyTextHitsIn(PaintCtx* ctx, int selA, int selB, int scope,
-                   StrBuilder* out, SelectionFormat fmt, const Bounds* cell);
+                   StrBuilder* out, SelectionFormat fmt, const Bounds* cell,
+                   int containment = -1);
 bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
-                                   EntityId owner);
+                                   EntityId owner, int containment = -1);
 int CopyTextHitsInEntity(PaintCtx* ctx, int selA, int selB, int scope,
                          EntityId owner, char* out, int cap,
                          SelectionFormat fmt = SelectionFormat::Plain,
-                         const Bounds* cell = nullptr);
+                         const Bounds* cell = nullptr, int containment = -1,
+                         StrBuilder* builder = nullptr);
 // points_for_multi_click: the document range a press of `clickCount` selects
 // under (x, y) — 2 takes the word, 3 or more the whole run — in the same
 // offsets TextHitOffsetAt and CopyTextHits speak. False for a single click,
@@ -7462,7 +7554,8 @@ bool TextMultiClickRange(PaintCtx* ctx, float x, float y, int clickCount,
                          int* outA, int* outB);
 bool TextMultiClickRangeIn(PaintCtx* ctx, float x, float y, int clickCount,
                            int scope, int* outA, int* outB, int* outScope,
-                           Point* paragraphEnds = nullptr);
+                           Point* paragraphEnds = nullptr,
+                           int containment = -1);
 int HashClickId(Str s);
 // FNV-1a, the hash element ids, action names and content keys are taken with.
 // Each continues from h over n bytes at p; a fresh hash starts from the offset
@@ -7812,6 +7905,8 @@ struct App {
     // AppOnWindowAppearanceChanged, and the appearance it was last told of
     void (*onWindowAppearance)(App*, WindowAppearance) = nullptr;
     WindowAppearance lastWindowAppearance = WindowAppearance::Light;
+    bool driverAppearanceOverridden = false;
+    WindowAppearance driverAppearance = WindowAppearance::Light;
     // AppOnWindowClosed.
     void (*onWindowClosed)(void* data, Window* win) = nullptr;
     void* onWindowClosedData = nullptr;
@@ -7875,6 +7970,10 @@ struct ScrollFade;
 struct Window {
     App* app = nullptr;
     PlatWindow* plat = nullptr;
+    Str driverTitle = {};
+    int driverId = 0;
+    bool driverObserved = false;
+    bool driverInputDenied = false;
     PaintCtx paint = {};
     // paint.inputs has listed a field, so this window is in the list a freed
     // field searches.
@@ -8045,6 +8144,7 @@ struct Window {
     // is_window_active: whether this window has the focus. A client-decorated
     // frame dims its border when it does not.
     bool active = true;
+    Modifiers (*readPointerModifiers)() = nullptr;
     bool running = true;
     WindowShouldCloseFn shouldClose = nullptr;
     void* shouldCloseData = nullptr;
@@ -8063,6 +8163,8 @@ struct Window {
     bool animFrame = false;
     // The earliest step or capped frame requested by the last render.
     double animationDeadline = 0;
+    double sceneAnimationDeadline = 0;
+    bool sceneAnimationPending = false;
     // invalidate_character_coordinates callbacks waiting for the next frame.
     int imeCoordinateCallbacks = 0;
     bool inDrawFrame = false;
@@ -8123,6 +8225,7 @@ struct Window {
     int auxiliaryPressedId = 0;
     MouseButton auxiliaryPressedButton = MouseButton::Left;
     DragPayload activeDrag = {};
+    Arena* dragPathStorage = nullptr;
     int dragOverId = 0;
     // The OS file drag in flight, and the paths it entered with. Owned.
     // Cleared when the drag is dropped or leaves. `externalPaths` on the
@@ -8429,11 +8532,11 @@ inline Listener ListenerArg(Listener l, int64_t arg) {
 // The same, for the value a widget produces rather than one its caller chose:
 // which day of the calendar, the state a checkbox activation lands on. Rust
 // passes that beside whatever the closure captured, so a caller that already
-// bound its own — which of ten toggles this is — keeps it.
+// bound its own — which of ten toggles this is — keeps it. A listener without
+// a value parameter keeps its original calling convention.
 inline Listener ListenerFill(Listener l, int64_t v) {
-    if (l.IsValid() && !l.ArgBound()) {
+    if (l.IsValid() && l.HasArg() && !l.ArgBound()) {
         l.arg = v;
-        l.SetHasArg();
     }
     return l;
 }
@@ -9262,6 +9365,7 @@ void AppRequestAnim(Window* win, bool on);
 // render.
 void WindowRequestAnimationFrame(Window* win);
 void WindowRequestAnimationFrameAt(Window* win, double deadline);
+void WindowRequestSceneAnimationFrameAt(Window* win, double deadline);
 // invalidate_character_coordinates: the caret moved, so the next frame
 // tells the platform where the IME panel goes. WindowFlushImeCoordinates
 // runs the ones still waiting and answers how many, which is
@@ -9317,7 +9421,15 @@ void IdsCollect(El* root);
 // The same fold over children an element built after IdsCollect ran — at
 // prepaint, from its laid-out box — under the path it already has.
 void IdsCollectChildren(El* e);
-void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out);
+void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out,
+                          bool includePaths = false);
+
+// Keep a window available to driver queries and capture while refusing its
+// synthetic pointer, key and text input.
+void DriverDenyInput(Window* win);
+// Let adjacent controls retain their own focus border and share an outer
+// ring painted above all the children of the group.
+void PaintChildFocusRingsAbove(El* group);
 // Whether controls should compute their accessibility-only labels this frame.
 bool WindowAccessibilityActive(Window* win);
 // Subscribe to live-region announcements, for hosts that deliver native

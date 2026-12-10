@@ -4,6 +4,8 @@
 #include "base/input_keys.h"
 #include "base/motion.h"
 #include "base/scrollbar.h"
+#include "base/state_style.h"
+#include "base/text_selection.h"
 #include "gpui/image.h"
 #include "gpui/paint.h"
 #include "gpui/paint_backend.h"
@@ -157,7 +159,7 @@ Rgba RgbaHsla(float h, float s, float l, float a01) {
 }
 
 // Colorize::mix, which is bevy's HSL mix: the hue takes the shorter arc, the
-// other three interpolate straight, and `factor` weights the receiver.
+// other three interpolate straight, and `factor` weights the second color.
 Rgba RgbaMixHsl(Rgba a, Rgba b, float factor) {
     factor = Clamp01(factor);
     float inv = 1.f - factor;
@@ -174,8 +176,8 @@ Rgba RgbaMixHsl(Rgba a, Rgba b, float factor) {
     if (h < 0) {
         h += 360.f;
     }
-    return HslaToRgba(Hsla{h / 360.f, x.s * factor + y.s * inv,
-                           x.l * factor + y.l * inv, x.a * factor + y.a * inv});
+    return HslaToRgba(Hsla{h / 360.f, x.s * inv + y.s * factor,
+                           x.l * inv + y.l * factor, x.a * inv + y.a * factor});
 }
 
 Rgba RgbaWithHue(Rgba c, float h01) {
@@ -2071,12 +2073,21 @@ El* El::KeepTextSelection() {
     keepTextSelection = true;
     return this;
 }
+El* El::ContainTextSelection(Str name) {
+    if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
+    lifecycle->selectionContainmentName = name;
+    return this;
+}
 El* El::OnMouseUpOut(Listener l) {
     onMouseUpOut = l;
     return this;
 }
-El* El::OnDrop(Str acceptKind, Listener l) {
+El* El::OnDrop(Str acceptKind, Listener l, Str alternateKind) {
     dropKind = acceptKind;
+    if (alternateKind || lifecycle) {
+        if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
+        lifecycle->alternateDropKind = alternateKind;
+    }
     onDrop = l;
     return this;
 }
@@ -4477,6 +4488,9 @@ static taffy::Style ToTaffyStyle(const El* e) {
 
     t.flexGrow = s.flexGrow;
     t.flexShrink = s.flexShrink;
+    if (e->lifecycle) {
+        t.flexHangEnd = e->lifecycle->inlineHangEnd;
+    }
     // An auto basis makes the main size the item's own size style, which is
     // what a plain `W()` means. `flex_1()` names zero instead, and taffy then
     // splits the whole line by the grow factors rather than only the slack.
@@ -4700,6 +4714,16 @@ static taffy::SizeF LayoutMeasureSizeOf(taffy::SizeFOpt known,
     PaintCtx* ctx = mc ? mc->ctx : nullptr;
     float font = e->laidFont;
 
+    if (e->lifecycle && e->lifecycle->layoutMeasureSize) {
+        Size named{taffy::UnwrapOr(known.w, kAuto),
+                   taffy::UnwrapOr(known.h, kAuto)};
+        Size offered{avail.width.IsDefinite() ? avail.width.value : kAuto,
+                     avail.height.IsDefinite() ? avail.height.value : kAuto};
+        Size size = e->lifecycle->layoutMeasureSize(ctx, e, named, offered);
+        return {taffy::UnwrapOr(known.w, size.w),
+                taffy::UnwrapOr(known.h, size.h)};
+    }
+
     switch (e->kind) {
         case ElKind::Text: {
             float measW = TextMeasureWidth(e, known, avail);
@@ -4810,6 +4834,7 @@ static taffy::Optf LayoutFirstBaseline(void* nodeContext, taffy::SizeF size,
 // A childless Div is still a box with a size; only these kinds have content
 // of their own to measure.
 static bool ElIsMeasured(const El* e) {
+    if (e->lifecycle && e->lifecycle->layoutMeasureSize) return true;
     if (e->kind == ElKind::Image && e->imageReplacement) {
         return false;
     }
@@ -4992,6 +5017,35 @@ static void PrepareInlineTextFragment(PaintCtx* ctx, El* element) {
                        nullptr, TextAlign::Left, ElTextFontRanges(element));
     if (layout) TextLayoutRelease(layout);
     if (size.w > 0) element->style.width = size.w;
+}
+
+// The width of the spaces ending an inline flow's word, or a group's last
+// word, which hang past the end of a line (ElLifecycle::inlineHangSpaces).
+// Word by word, a line would otherwise break one word earlier than the same
+// text laid out whole, where the platform's line breaking lets them hang.
+static void PrepareInlineHang(PaintCtx* ctx, El* e) {
+    if (!ctx || !e->lifecycle || !e->lifecycle->inlineHangSpaces) return;
+    e->lifecycle->inlineHangEnd = 0;
+    El* word = e->lifecycle->inlineTextGroup ? e->last : e;
+    if (!word || word->kind != ElKind::Text || !word->text.s) return;
+    int end = len(word->text);
+    int trimmed = end;
+    while (trimmed > 0 && word->text.s[trimmed - 1] == ' ') trimmed--;
+    if (trimmed == end) return;
+    TextLayout* layout =
+        TextMeasLayout(ctx, word->text, word->laidFont, 0, false,
+                       ElTextWeight(word), word->style.lineHeight, nullptr,
+                       nullptr, TextAlign::Left, ElTextFontRanges(word));
+    if (!layout) return;
+    float endX = 0, endY = 0, trimmedX = 0, trimmedY = 0, h = 0;
+    bool measured = TextLayoutPointAt(layout, word->text, false, end, &endX,
+                                      &endY, &h, true) &&
+                    TextLayoutPointAt(layout, word->text, false, trimmed,
+                                      &trimmedX, &trimmedY, &h, true);
+    TextLayoutRelease(layout);
+    if (measured && endY == trimmedY && endX > trimmedX) {
+        e->lifecycle->inlineHangEnd = endX - trimmedX;
+    }
 }
 
 // Resolve style refinements, inspector edits and inherited typography before
@@ -5251,6 +5305,8 @@ static void PrepareEl(PaintCtx* ctx, El* e, float inheritFont, Rgba inheritFg,
     for (El* c = e->first; c; c = c->next, childIndex++) {
         PrepareEl(ctx, c, font, fg, MixGroupPath(path, childIndex), groups);
     }
+    // After the children: a group hangs its last word's spaces.
+    PrepareInlineHang(ctx, e);
     if (ctx) ctx->namedGroupDepth = namedMark;
     if (pushed) {
         ctx->window->imageCacheStack.len--;
@@ -5339,6 +5395,13 @@ static uint64_t LayoutMeasureKey(PaintCtx* ctx, El* e) {
         h = Fnv1a64(h, &lifecycle.layoutBaselineOffset, sizeof(float));
         h = Fnv1a64(h, &lifecycle.layoutBaselineFraction, sizeof(float));
     }
+    if (e->lifecycle && e->lifecycle->layoutMeasureSize) {
+        const auto& measure = *e->lifecycle;
+        h = Fnv1a64(h, &measure.layoutMeasureSize,
+                    sizeof(measure.layoutMeasureSize));
+        return Fnv1a64(h, &measure.layoutMeasureKey,
+                       sizeof(measure.layoutMeasureKey));
+    }
     if (e->kind == ElKind::Progress) {
         // Progress answers with a constant, so nothing about it moves it.
         return h;
@@ -5382,11 +5445,13 @@ static void LayoutDropUnreachable(taffy::NodeId id, void* user) {
 // The root's own style is stretched to fill the space it was given — Rust's
 // `stretch_auto_size_to_fill` — and that has to happen before the comparison
 // below, or the root would differ from itself every frame.
-static void StretchRootStyle(taffy::Style* ts, float availW, float availH) {
+static void StretchRootStyle(taffy::Style* ts, const El* e, float availW,
+                             float availH) {
     if (ts->size.width.IsAuto() && availW > 0) {
         ts->size.width = taffy::Dimension::Length(availW);
     }
-    if (ts->size.height.IsAuto() && availH > 0) {
+    bool intrinsicHeight = e->lifecycle && e->lifecycle->layoutIntrinsicHeight;
+    if (!intrinsicHeight && ts->size.height.IsAuto() && availH > 0) {
         ts->size.height = taffy::Dimension::Length(availH);
     }
 }
@@ -5455,7 +5520,7 @@ static taffy::NodeId LayoutBuild(LayoutSyncCtx* sc, El* e, bool isRoot) {
     LayoutCache* lc = sc->lc;
     taffy::Style ts = ToTaffyStyle(e);
     if (isRoot) {
-        StretchRootStyle(&ts, sc->availW, sc->availH);
+        StretchRootStyle(&ts, e, sc->availW, sc->availH);
     }
     LayoutNode* rec = LayoutNodeTake(lc, e);
     sc->hasBaseline |= rec->hasBaseline;
@@ -5506,7 +5571,7 @@ static taffy::NodeId LayoutSync(LayoutSyncCtx* sc, El* e, taffy::NodeId prev,
 
     taffy::Style ts = ToTaffyStyle(e);
     if (isRoot) {
-        StretchRootStyle(&ts, sc->availW, sc->availH);
+        StretchRootStyle(&ts, e, sc->availW, sc->availH);
     }
     bool restyled = false;
     if (!(ts == lc->tree.GetStyle(prev))) {
@@ -5861,7 +5926,7 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
                                                       e->input->align != 0);
         e->input->contentW = contentW;
         e->input->scrollX = e->scrollX;
-        if (inputScrollRequested) {
+        if (inputScrollRequested || hasScrollX) {
             e->input->viewW = viewW;
         }
     }
@@ -5953,6 +6018,10 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
     }
     if (e->lifecycle && e->lifecycle->afterLayout) {
         e->lifecycle->afterLayout(ctx, e, e->lifecycle->user);
+    }
+    if (e->lifecycle && e->lifecycle->observeSize.IsValid() && ctx->window) {
+        Size size = {e->w, e->h};
+        ListenerCall(ctx->app, ctx->window, e->lifecycle->observeSize, &size);
     }
     // After prepaint, so a column that rebuilds its rows there (soft wrap)
     // has already written the caret run back. Fixed menus are written back
@@ -6782,6 +6851,46 @@ static void StrokeCorners(PaintCtx* ctx, float x, float y, float w, float h,
 // styled.rs FOCUS_RING_WIDTH and FOCUS_RING_OPACITY.
 static const float kFocusRingOpacity = 0.5f;
 
+struct FocusRingLayer {
+    Bounds bounds;
+    float radius = 0;
+    float opacity = 0;
+};
+
+static void PaintFocusBand(PaintCtx* ctx, Bounds bounds, float radius) {
+    DrawRoundStroke(
+        ctx, bounds.x, bounds.y, bounds.w, bounds.h, radius, kFocusRingWidth,
+        RgbaOpacity(RuntimeStyleNow(ctx->app).ring, kFocusRingOpacity));
+}
+
+static void PaintFocusRingLayer(PaintCtx* ctx, El*, void* data) {
+    auto* ring = (FocusRingLayer*)data;
+    if (ring->opacity <= 0.f) {
+        return;
+    }
+    float opacity = ctx->opacity;
+    ctx->opacity = ring->opacity;
+    PaintFocusBand(ctx, ring->bounds, ring->radius);
+    ctx->opacity = opacity;
+    ring->opacity = 0.f;
+}
+
+void PaintChildFocusRingsAbove(El* group) {
+    Arena* a = group->arena;
+    auto* layer = ArenaNew<FocusRingLayer>(a);
+    for (El* child = group->first; child; child = child->next) {
+        if (!child->lifecycle) {
+            child->lifecycle = ArenaNew<ElLifecycle>(a);
+        }
+        child->lifecycle->focusRingLayer = layer;
+    }
+    if (!group->lifecycle) {
+        group->lifecycle = ArenaNew<ElLifecycle>(a);
+    }
+    group->lifecycle->afterPaint = &PaintFocusRingLayer;
+    group->lifecycle->user = layer;
+}
+
 // GPUI's renderer blurs an alpha mask for a box shadow. The portable paint
 // seam has no filter primitive, so approximate the same Gaussian falloff by
 // painting nested rounded masks from the blur's outside edge inward. Each
@@ -6849,7 +6958,7 @@ static float EdgeEnd(PaintCtx* ctx, float v) {
 }
 
 // util.rs round_to_device_pixel: half-way rounds toward zero.
-static float SnapToDevice(float v, float scale) {
+float SnapToDevice(float v, float scale) {
     float px = v * scale;
     float r = px >= 0 ? ceilf(px - 0.5f) : floorf(px + 0.5f);
     return r / scale;
@@ -7717,6 +7826,7 @@ static void PaintCaret(PaintCtx* ctx, El* e, float font) {
 
 void PaintEl(PaintCtx* ctx, El* e) {
     VecClear(ctx->deferredPaint);
+    VecClear(ctx->textContainmentRegions);
     VecClear(ctx->nativeSurfacePaints);
     VecClear(ctx->nativeOverlayBounds);
     PaintElNode(ctx, e, true);
@@ -7759,6 +7869,8 @@ void PaintEl(PaintCtx* ctx, El* e) {
         int parent = scene::ContextPush(ctx, ctx->paintLayer);
         ctx->dismissScope = entry.dismissScope;
         ctx->selectionParagraph = entry.paragraph;
+        ctx->textContainment = entry.containment;
+        ctx->textContainmentDepth = entry.containmentDepth;
         PaintElNode(ctx, overlay, false, true);
         scene::ContextPop(ctx, parent);
         // Window-wide popups discovered inside this overlay follow it and
@@ -7781,6 +7893,8 @@ void PaintEl(PaintCtx* ctx, El* e) {
     VecClear(overlays);
     ctx->dismissScope = nullptr;
     ctx->selectionParagraph = nullptr;
+    ctx->textContainment = 0;
+    ctx->textContainmentDepth = 0;
     ctx->paintLayer = kPaintLayerTree;
 }
 
@@ -7986,6 +8100,12 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
     th.bounds = ElTextContentBounds(e);
     th.contentMask =
         ctx->hasHitMask ? ctx->hitMask : Bounds{0, 0, ctx->viewW, ctx->viewH};
+    if (e->lifecycle && e->lifecycle->inlineSelectionRow) {
+        const Bounds& row = *e->lifecycle->inlineSelectionRow;
+        float top = std::min(th.bounds.y, row.y);
+        float bottom = std::max(th.bounds.Bottom(), row.Bottom());
+        th.selectionBounds = {th.bounds.x, top, th.bounds.w, bottom - top};
+    }
     if (ElTextFontRanges(e).count) th.highlightedElement = e;
     th.docOff = docOff;
     th.owner = e->selectionOwner;
@@ -7993,6 +8113,7 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
     th.src = e->selSrc;
     th.map = e->selMap;
     th.scope = ElSelectionScope(ctx, e);
+    th.containment = ctx->textContainment;
     th.paintLayer = ctx->paintLayer;
     if (ctx->tableCellDepth > 0) {
         th.inCell = true;
@@ -8018,12 +8139,23 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
     if (IsOverlay(e) && (skipOverlay || (!isDeferredRoot && e->lifecycle &&
                                          e->lifecycle->deferOutsideParent))) {
         VecAppend(ctx->deferredPaint,
-                  PaintCtx::DeferredPaint{e, ctx->dismissScope,
-                                          ctx->selectionParagraph});
+                  PaintCtx::DeferredPaint{
+                      e, ctx->dismissScope, ctx->selectionParagraph,
+                      ctx->textContainment, ctx->textContainmentDepth});
         return;
     }
     const El* outerParagraph = ctx->selectionParagraph;
     if (e->selectionParagraph) ctx->selectionParagraph = e;
+    int outerContainment = ctx->textContainment;
+    bool marksContainment = e->lifecycle && e->lifecycle
+                                                ->selectionContainmentName.s;
+    if (marksContainment) {
+        uint32_t folded = IdFoldName(e->pathId ^ (uint32_t)outerContainment,
+                                     e->lifecycle->selectionContainmentName);
+        ctx->textContainment = (int)(folded & 0x7fffffffu);
+        if (!ctx->textContainment) ctx->textContainment = 1;
+        ctx->textContainmentDepth++;
+    }
     const PaintDismissScope* outerDismissScope = ctx->dismissScope;
     const PaintDismissScope* outerPopupDismissScope = ctx->popupDismissScope;
     if (e->style.deferred) {
@@ -8064,13 +8196,14 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
         SelectionSourceBlock block{
             source,          e->selectionOwner, ElSelectionScope(ctx, e),
             len(ctx->texts), len(ctx->texts),   ctx->textDocLen,
-            ctx->textDocLen, blockIndex};
+            ctx->textDocLen, blockIndex,        ctx->textContainment};
         return VecAppend(ctx->selectionSourceBlocks, block) ? index : -1;
     };
     int sourceBlock = -1;
     int previousSelectionStart = ctx->selA;
     int previousSelectionEnd = ctx->selB;
     int previousSelectionScope = ctx->selScope;
+    int previousSelectionContainment = ctx->selContainment;
     if (e->lifecycle) {
         if (const auto* prefix = e->lifecycle->selectionBlockPrefix) {
             for (Str source : *prefix) addSourceBlock(source, -1);
@@ -8083,6 +8216,7 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
         if (WindowSelectionBlockRange(ctx, e->selectionOwner, blockIndex, scope,
                                       &ctx->selA, &ctx->selB)) {
             ctx->selScope = scope;
+            ctx->selContainment = ctx->textContainment;
         }
     }
 #ifndef NDEBUG
@@ -8148,6 +8282,15 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
                 .end = len(ctx->textSourceHits);
         ctx->textSourceView = parentSourceView;
     }
+    if (marksContainment) {
+        // A child painted inside the region can occlude its siblings. Only
+        // occluders painted after this region can cover the region itself.
+        VecAppend(ctx->textContainmentRegions,
+                  TextContainmentRegion{
+                      HitMaskedBounds(ctx, e->Bounds()), ctx->textContainment,
+                      ctx->textContainmentDepth, len(ctx->hits)});
+        ctx->textContainmentDepth--;
+    }
     if (paintMask) {
         CanvasPopClip(ctx);
         ctx->hitMask = previousMask;
@@ -8161,6 +8304,7 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
     ctx->selA = previousSelectionStart;
     ctx->selB = previousSelectionEnd;
     ctx->selScope = previousSelectionScope;
+    ctx->selContainment = previousSelectionContainment;
 #ifndef NDEBUG
     if (e->debugBelow) {
         ctx->debugBelow--;
@@ -8177,6 +8321,7 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
     ctx->dismissScope = outerDismissScope;
     ctx->popupDismissScope = outerPopupDismissScope;
     ctx->selectionParagraph = outerParagraph;
+    ctx->textContainment = outerContainment;
     scene::ContextPop(ctx, parentContext);
 }
 
@@ -8224,6 +8369,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     if (e->style.invisible || e->style.display == Display::None) {
         return;
     }
+    if (e->lifecycle && e->lifecycle->animationDeadline > 0) {
+        WindowRequestAnimationFrameAt(ctx->window, e->lifecycle
+                                                       ->animationDeadline);
+    }
     // SliderIndicator::on_prepaint. Layout is over by the time an element
     // paints, so its box is final and the slider can map a position onto it.
     if (e->sliderBounds) {
@@ -8236,6 +8385,13 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     float paintDy = e->paintDy;
     if (paintDx != 0 || paintDy != 0) {
         ShiftElTree(e, paintDx, paintDy);
+    }
+    if (e->lifecycle && (e->lifecycle->observeMouseMove.IsValid() ||
+                         e->lifecycle->observeMouseUp.IsValid())) {
+        VecAppend(
+            ctx->mouseObservers,
+            PaintCtx::MouseObserver{e->Bounds(), e->lifecycle->observeMouseMove,
+                                    e->lifecycle->observeMouseUp});
     }
     // The inspector picking an element. GPUI offers the topmost *hitbox*
     // under the pointer; the nearest thing to a hitbox here is an element
@@ -8351,6 +8507,8 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         hr.onGesture = e->lifecycle ? e->lifecycle->onGesture : Listener{};
         hr.onTouch = e->lifecycle ? e->lifecycle->onTouch : Listener{};
         hr.dropKind = e->dropKind;
+        if (e->lifecycle)
+            hr.alternateDropKind = e->lifecycle->alternateDropKind;
         hr.onDrop = e->onDrop;
         hr.cursor = e->cursor;
         hr.cursorImage = e->lifecycle ? e->lifecycle->cursorImage : nullptr;
@@ -8695,8 +8853,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
             }
             int a = e->selectable ? ctx->selA : -1;
             int b = e->selectable ? ctx->selB : -1;
-            if (ctx->selScope >= 0 &&
-                ctx->selScope != ElSelectionScope(ctx, e)) {
+            if ((ctx->selScope >= 0 &&
+                 ctx->selScope != ElSelectionScope(ctx, e)) ||
+                (ctx->selContainment >= 0 &&
+                 ctx->selContainment != ctx->textContainment)) {
                 a = -1;
                 b = -1;
             }
@@ -8987,7 +9147,40 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
             // rewrites its own paths leaves that one alone. A native menu
             // does not come through here.
             path = IconPathResolve(path, ctx->app, e->arena);
-            SvgDraw(ctx, path, e->x, e->y, s, c, e->style.rotate);
+            const ElLifecycle* animation = e->lifecycle;
+            if (animation && animation->iconRotationMs > 0 && ctx->window) {
+                Window* win = ctx->window;
+                bool retain = SceneOn() && animation->retainIconRotation &&
+                              *animation->retainIconRotation;
+                double due = win->frameNow + scene::kSvgSpinStep;
+                bool drawn = false;
+                if (retain && scene::Recording()) {
+                    drawn = scene::RecSpinningSvg(ctx, path, e->x, e->y, s, c,
+                                                  animation->iconRotationMs,
+                                                  animation->iconRotationEpoch);
+                } else if (ctx->headless) {
+                    int opsLen = 0;
+                    drawn = maskedBounds.w > 0 && maskedBounds.h > 0 &&
+                            SvgDrawOpsFor(path, &opsLen) && opsLen > 0;
+                } else if (!retain || !scene::Recording()) {
+                    double elapsed = std::max(
+                        win->frameNow - animation->iconRotationEpoch, 0.0);
+                    float turns = (float)(fmod(elapsed * 1000,
+                                               animation->iconRotationMs) /
+                                          animation->iconRotationMs);
+                    drawn = maskedBounds.w > 0 && maskedBounds.h > 0 &&
+                            SvgDraw(ctx, path, e->x, e->y, s, c, turns);
+                    retain = false;
+                }
+                if (drawn) {
+                    if (retain)
+                        WindowRequestSceneAnimationFrameAt(win, due);
+                    else
+                        WindowRequestAnimationFrameAt(win, due);
+                }
+            } else {
+                SvgDraw(ctx, path, e->x, e->y, s, c, e->style.rotate);
+            }
         }
     } else if (e->kind == ElKind::Progress) {
         const RuntimeStyle& th = RuntimeStyleNow(ctx->app);
@@ -9073,7 +9266,9 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     ctx->tableCellDepth = savedTableCellDepth;
     // The selection wash goes over the plugin, as CustomBlockElement paints
     // its quad after the content.
-    if (pluginOffset >= 0 && ctx->selA != ctx->selB) {
+    if (pluginOffset >= 0 && ctx->selA != ctx->selB &&
+        (ctx->selContainment < 0 ||
+         ctx->selContainment == ctx->textContainment)) {
         Point start = {ctx->selX0, ctx->selY0};
         Point end = {ctx->selX1, ctx->selY1};
         bool selected = ctx->selPoints
@@ -9374,10 +9569,14 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         // Which is why `Theme::focus_ring` exists: an application that clips
         // its containers turns the ring off and keeps the border above.
         Bounds ring = e->Bounds().Inset(-kFocusRingWidth);
-        DrawRoundStroke(
-            ctx, ring.x, ring.y, ring.w, ring.h,
-            e->style.radius + kFocusRingWidth, kFocusRingWidth,
-            RgbaOpacity(RuntimeStyleNow(ctx->app).ring, kFocusRingOpacity));
+        float radius = e->style.radius + kFocusRingWidth;
+        FocusRingLayer* layer =
+            e->lifecycle ? e->lifecycle->focusRingLayer : nullptr;
+        if (layer) {
+            *layer = {ring, radius, ctx->opacity};
+        } else {
+            PaintFocusBand(ctx, ring, radius);
+        }
     }
 }
 
@@ -9400,7 +9599,8 @@ const HitRect* HitTestDrop(PaintCtx* ctx, float x, float y, Str kind) {
         if (!h.onDrop.IsValid() || h.dropKind.s == nullptr) {
             continue;
         }
-        if (!base::StrEq(h.dropKind, kind)) {
+        if (!base::StrEq(h.dropKind, kind) &&
+            !base::StrEq(h.alternateDropKind, kind)) {
             continue;
         }
         if (h.bounds.Contains({x, y})) {
@@ -9452,7 +9652,8 @@ static bool TextHitInCell(const TextHit& hit, const Bounds* cell) {
 static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
                                   Point* outRel, int scope = -1,
                                   int minLayer = 0,
-                                  const Bounds* cell = nullptr) {
+                                  const Bounds* cell = nullptr,
+                                  int containment = -1) {
     if (!ctx) {
         return nullptr;
     }
@@ -9463,14 +9664,16 @@ static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
         if (h.paintLayer < minLayer) {
             continue;
         }
-        if (scope >= 0 && h.scope != scope) {
+        if ((scope >= 0 && h.scope != scope) ||
+            (containment >= 0 && h.containment != containment)) {
             continue;
         }
         if (!TextHitInCell(h, cell)) {
             continue;
         }
         // A run scrolled out of its clip is not under the pointer.
-        if (h.bounds.Contains({x, y}) && h.contentMask.Contains({x, y})) {
+        Bounds target = h.selectionBounds.h > 0 ? h.selectionBounds : h.bounds;
+        if (target.Contains({x, y}) && h.contentMask.Contains({x, y})) {
             best = &h;
             nearest = false;
             break;
@@ -9490,6 +9693,11 @@ static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
         return nullptr;
     }
     Point rel = {x - best->bounds.x, y - best->bounds.y};
+    if (!nearest && best->selectionBounds.h > 0 &&
+        (rel.y < 0 || rel.y > best->bounds.h)) {
+        // The native layout still measures offsets in the original glyph box.
+        rel.y = best->bounds.h * 0.5f;
+    }
     if (nearest) {
         if (rel.x < 0) {
             rel.x = 0;
@@ -9571,16 +9779,18 @@ int TextHitOffsetAt(PaintCtx* ctx, float x, float y, bool nearest) {
 }
 
 int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
-                    int* outScope, int minLayer, const Bounds* cell) {
+                    int* outScope, int minLayer, const Bounds* cell,
+                    int containment, int* outContainment) {
     Point rel = {};
-    const TextHit* h =
-        TextHitFind(ctx, x, y, nearest, &rel, scope, minLayer, cell);
+    const TextHit* h = TextHitFind(ctx, x, y, nearest, &rel, scope, minLayer,
+                                   cell, containment);
     if (!h) {
         return -1;
     }
     if (outScope) {
         *outScope = h->scope;
     }
+    if (outContainment) *outContainment = h->containment;
     return h->docOff + TextHitLocal(ctx, h, rel);
 }
 
@@ -9592,16 +9802,18 @@ bool TextMultiClickRange(PaintCtx* ctx, float x, float y, int clickCount,
 
 bool TextMultiClickRangeIn(PaintCtx* ctx, float x, float y, int clickCount,
                            int scope, int* outA, int* outB, int* outScope,
-                           Point* paragraphEnds) {
+                           Point* paragraphEnds, int containment) {
     if (clickCount < 2) {
         return false;
     }
     Point rel = {};
-    const TextHit* h = TextHitFind(ctx, x, y, false, &rel, scope);
+    const TextHit* h =
+        TextHitFind(ctx, x, y, false, &rel, scope, 0, nullptr, containment);
     if (!h && clickCount >= 3) {
         // Inter-word space in an inline flow belongs to the paragraph's
         // selection box.
-        const TextHit* nearest = TextHitFind(ctx, x, y, true, &rel, scope);
+        const TextHit* nearest =
+            TextHitFind(ctx, x, y, true, &rel, scope, 0, nullptr, containment);
         Point point = {x, y};
         if (nearest && nearest->paragraph &&
             nearest->paragraph->Bounds().Contains(point) &&
@@ -9616,7 +9828,8 @@ bool TextMultiClickRangeIn(PaintCtx* ctx, float x, float y, int clickCount,
         const TextHit* first = h;
         const TextHit* last = h;
         for (const TextHit& run : ctx->texts) {
-            if (run.paragraph != h->paragraph || run.scope != h->scope)
+            if (run.paragraph != h->paragraph || run.scope != h->scope ||
+                run.containment != h->containment)
                 continue;
             if (run.docOff < first->docOff) first = &run;
             if (run.docOff >= last->docOff) last = &run;
@@ -9841,8 +10054,12 @@ static bool AtomReached(const PaintCtx* ctx, int i, int a, int b,
     const TextHit* prev = i > 0 ? &ctx->texts[i - 1] : nullptr;
     const TextHit* next =
         i + 1 < len(ctx->texts) ? &ctx->texts[i + 1] : nullptr;
-    if (prev && !TextHitOwnerMatches(*prev, owner)) prev = nullptr;
-    if (next && !TextHitOwnerMatches(*next, owner)) next = nullptr;
+    if (prev && (!TextHitOwnerMatches(*prev, owner) ||
+                 prev->containment != t.containment))
+        prev = nullptr;
+    if (next && (!TextHitOwnerMatches(*next, owner) ||
+                 next->containment != t.containment))
+        next = nullptr;
     // Only a run of the same block is a run of this paragraph.
     if (prev && (!prev->src || prev->src->block != blk)) {
         prev = nullptr;
@@ -9875,7 +10092,7 @@ static bool AtomReached(const PaintCtx* ctx, int i, int a, int b,
 // never painted is not in this list; source copy is the non-scrollable path,
 // where every block the selection covers has painted.
 bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
-                                   EntityId owner) {
+                                   EntityId owner, int containment) {
     const SelSource* grp = nullptr;
     bool saw = false;
     auto anotherGroup = [&](const SelSource* mark) {
@@ -9887,6 +10104,7 @@ bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
     for (int i = 0; i < len(ctx->texts); i++) {
         const TextHit& t = ctx->texts[i];
         if ((scope >= 0 && t.scope != scope) ||
+            (containment >= 0 && t.containment != containment) ||
             !TextHitOwnerMatches(t, owner)) {
             continue;
         }
@@ -9917,7 +10135,7 @@ bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
 static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
                                 EntityId owner, char* out, int cap,
                                 SelectionFormat fmt, const Bounds* cell,
-                                StrBuilder* grow = nullptr) {
+                                int containment, StrBuilder* grow = nullptr) {
     if (!grow && (!out || cap <= 0)) {
         return 0;
     }
@@ -9934,9 +10152,10 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         b = t;
     }
     if (fmt == SelectionFormat::SourceAcrossStyles) {
-        fmt = TextHitsUseSourceAcrossStyles(ctx, a, b, scope, owner)
-                  ? SelectionFormat::Source
-                  : SelectionFormat::Plain;
+        fmt =
+            TextHitsUseSourceAcrossStyles(ctx, a, b, scope, owner, containment)
+                ? SelectionFormat::Source
+                : SelectionFormat::Plain;
     }
     bool src = fmt == SelectionFormat::Source;
     CopyOut o = {out, cap, 0, grow};
@@ -10023,6 +10242,7 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
             blockIx++;
             if (!block.source.s || block.firstHit != i || block.start <= a ||
                 block.end >= b || (scope >= 0 && block.scope != scope) ||
+                (containment >= 0 && block.containment != containment) ||
                 (owner.IsValid() && block.owner != owner)) {
                 continue;
             }
@@ -10032,6 +10252,7 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         if (i >= len(ctx->texts) || o.Full()) break;
         const TextHit& t = ctx->texts[i];
         if ((scope >= 0 && t.scope != scope) ||
+            (containment >= 0 && t.containment != containment) ||
             !TextHitOwnerMatches(t, owner) || !TextHitInCell(t, cell)) {
             continue;
         }
@@ -10060,7 +10281,11 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         int lo = a > pos ? a : pos;
         int hi = b < pos + plen ? b : pos + plen;
         int gap = pos + plen;
-        bool spansGap = i + 1 < len(ctx->texts) && a <= gap && b > gap;
+        // A blank press below a run anchors at its last caret. The first
+        // copied character then belongs to the next intersected run.
+        bool followsText = ctx->selAnchorFollowsText && ctx->selA == a;
+        bool spansGap = i + 1 < len(ctx->texts) && b > gap &&
+                        (a < gap || (a == gap && !followsText));
         // An inline image: no text to slice, so what says the selection has
         // reached it is the runs either side of it (AtomReached above). It
         // carries its whole `![alt](url)` in the group's `pre`, which the
@@ -10121,20 +10346,23 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
 }
 
 int CopyTextHitsIn(PaintCtx* ctx, int a, int b, int scope, char* out, int cap,
-                   SelectionFormat fmt, const Bounds* cell) {
-    return CopyTextHitsFiltered(ctx, a, b, scope, {}, out, cap, fmt, cell);
+                   SelectionFormat fmt, const Bounds* cell, int containment) {
+    return CopyTextHitsFiltered(ctx, a, b, scope, {}, out, cap, fmt, cell,
+                                containment);
 }
 
 int CopyTextHitsIn(PaintCtx* ctx, int a, int b, int scope, StrBuilder* out,
-                   SelectionFormat fmt, const Bounds* cell) {
+                   SelectionFormat fmt, const Bounds* cell, int containment) {
     return CopyTextHitsFiltered(ctx, a, b, scope, {}, nullptr, 0, fmt, cell,
-                                out);
+                                containment, out);
 }
 
 int CopyTextHitsInEntity(PaintCtx* ctx, int a, int b, int scope, EntityId owner,
                          char* out, int cap, SelectionFormat fmt,
-                         const Bounds* cell) {
-    return CopyTextHitsFiltered(ctx, a, b, scope, owner, out, cap, fmt, cell);
+                         const Bounds* cell, int containment,
+                         StrBuilder* builder) {
+    return CopyTextHitsFiltered(ctx, a, b, scope, owner, out, cap, fmt, cell,
+                                containment, builder);
 }
 
 // A trap is a property of the container, the way Rust hangs it off the one
@@ -11023,7 +11251,9 @@ static constexpr uint64_t kAccessibilityIdentitySeed = 0xcbf29ce484222325ull;
 
 static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
                                      int semanticParent, uint32_t* nextId,
-                                     uint64_t parentKey, int position) {
+                                     uint64_t parentKey, int position,
+                                     bool includePaths,
+                                     const PaintIdLink* path) {
     if (!e || !out || !nextId) {
         return;
     }
@@ -11031,6 +11261,12 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
     // are moved. Unnamed siblings inherit the anchor and use their order
     // among other unnamed siblings.
     bool named = len(e->id) && e->pathId;
+    if (includePaths && named) {
+        auto* entry = ArenaNew<PaintIdLink>(e->arena);
+        entry->parent = path;
+        entry->id = e->id;
+        path = entry;
+    }
     uint64_t key = named ? Fnv1a64(kAccessibilityIdentitySeed, &e->pathId,
                                    sizeof(e->pathId))
                          : Fnv1a64(parentKey, &position, sizeof(position));
@@ -11041,6 +11277,8 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
         node.parent = semanticParent;
         node.bounds = e->Bounds();
         node.info = e->accessibility;
+        node.elementName = includePaths ? e->id : Str{};
+        node.driverPath = path;
         node.elementPath = e->pathId;
         node.input = e->input;
         if (!node.input && node.info.role != AccessibilityRole::Document) {
@@ -11156,18 +11394,20 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
     int unnamed = 0;
     for (El* child = e->first; child; child = child->next) {
         int at = len(child->id) && child->pathId ? 0 : unnamed++;
-        AccessibilityCollectNode(child, out, childParent, nextId, key, at);
+        AccessibilityCollectNode(child, out, childParent, nextId, key, at,
+                                 includePaths, path);
     }
 }
 
-void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out) {
+void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out,
+                          bool includePaths) {
     if (!out) {
         return;
     }
     VecClear(*out);
     uint32_t nextId = 1;
     AccessibilityCollectNode(root, out, -1, &nextId, kAccessibilityIdentitySeed,
-                             0);
+                             0, includePaths, nullptr);
 }
 
 void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {

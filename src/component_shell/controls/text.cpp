@@ -198,9 +198,8 @@ static El* MaterializeLink(MaterializeRequest* request) {
     for (int i = 0; i < count; i++) link->Child(children[i]);
     El* element = link->IntoEl();
     // link.rs opens the href itself before running on_click; base's Link
-    // leaves navigation to its caller. `disabled` is inert there, so a
-    // disabled link opens it too.
-    if (link->href.s) {
+    // leaves navigation to its caller.
+    if (!link->disabled && link->href.s) {
         OpenHref* open = ArenaNew<OpenHref>(cx->a);
         open->href = link->href;
         element->OnClick(MkFunc0(&RunOpenHref, open));

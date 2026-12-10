@@ -23,8 +23,8 @@ const root = join(import.meta.dir, "..");
 const upstream = join(root, ".work", "gpui-component");
 
 // English first: it is the fallback, and the language the keys are written
-// in. The rest in the order they first appear across the two files.
-const LOCALES = ["en", "ja", "pt-BR", "ru", "zh-CN", "zh-HK", "zh-TW", "it", "fr"];
+// in. Add languages at the end so existing LocaleAt indexes stay stable.
+const LOCALES = ["en", "ja", "pt-BR", "ru", "zh-CN", "zh-HK", "zh-TW", "it", "fr", "es"];
 
 type Catalogue = Map<string, Map<string, string>>;
 
@@ -70,16 +70,16 @@ function readCatalogue(path: string, into: Catalogue) {
     if (level === 0) {
       section = name;
       key = "";
-    } else if (level === 1) {
+    } else if (level === 1 && !value) {
       key = name;
     } else {
-      if (!section || !key) {
+      if (!section || (level === 2 && !key)) {
         throw new Error(`value before its key in ${path}: ${raw}`);
       }
       if (!LOCALES.includes(name)) {
         throw new Error(`unknown locale ${name} in ${path}`);
       }
-      const full = `${section}.${key}`;
+      const full = level === 1 ? section : `${section}.${key}`;
       let row = into.get(full);
       if (!row) {
         row = new Map();
@@ -138,7 +138,7 @@ for (const key of keys) {
   out.push(`    {${cstr(key)}, kV_${ident}},`);
 }
 out.push("};");
-out.push(`extern const int kLocaleRowCount = ${keys.length};`);
+out.push("extern const int kLocaleRowCount = dimofi(kLocaleRows);");
 out.push("");
 out.push("} // namespace component");
 out.push("} // namespace gpui");

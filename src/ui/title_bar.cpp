@@ -123,10 +123,10 @@ TitleBar* TitleBar::New(Ctx* cx) {
     float inset = cx->win && cx->win->fullScreen ? Rems(cx, 0.75f) : 0.f;
     float pad = TitleBarLeftPad();
     if (physicalSides) {
-        // Linux's controls use physical sides. Keep the extra inset after
-        // the start controls, inside the content's own direction.
+        // Linux lays out the bar physically, including the inset after the
+        // controls on the left.
         t->bar->FlexRow()->PadL(pad);
-        t->content->PadS(inset, cx->app);
+        t->content->FlexRow()->PadL(inset);
     } else if (PlatSecondaryIsCommand() && LayoutIsRtl(cx->app)) {
         t->bar->PadL(pad)->PadR(inset);
     } else {

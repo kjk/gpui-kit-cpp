@@ -8,6 +8,7 @@
    drawing comes out crisp for free. */
 
 #include "gpui/platform.h"
+#include "gpui/driver.h"
 #include "base/input.h"
 #include "gpui/paint.h"
 #include "gpui/paint_backend.h"
@@ -831,8 +832,7 @@ namespace gpui {
 
 // GPUI's Modifiers, out of an NSEvent's flags. `platform` is Command, and
 // macOS is the one platform that reports Fn.
-static Modifiers ModsOf(NSEvent* event) {
-    NSEventModifierFlags f = [event modifierFlags];
+static Modifiers ModsOf(NSEventModifierFlags f) {
     Modifiers m;
     m.control = (f & NSEventModifierFlagControl) != 0;
     m.alt = (f & NSEventModifierFlagOption) != 0;
@@ -840,6 +840,15 @@ static Modifiers ModsOf(NSEvent* event) {
     m.platform = (f & NSEventModifierFlagCommand) != 0;
     m.function = (f & NSEventModifierFlagFunction) != 0;
     return m;
+}
+
+static Modifiers ModsOf(NSEvent* event) {
+    return ModsOf([event modifierFlags]);
+}
+
+static Modifiers NativePointerModifiers() {
+    // AppKit still knows which keys are held after another app takes focus.
+    return ModsOf([NSEvent modifierFlags]);
 }
 
 Modifiers MacEventModifiers(void* event) {
@@ -1155,6 +1164,18 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
     gpui::WindowDispatchInput(win, &in);
 }
 
+- (void)prepareImeForMouseDown:(NSEvent*)event {
+    NSTextInputContext* context = [self inputContext];
+    if (!context) return;
+    // Let the IME commit into the existing marked range before the click
+    // moves the caret. An IME that leaves the click alone must stop composing
+    // so the next keystroke cannot replace text at the previous insertion.
+    if (![context handleEvent:event] && [self hasMarkedText]) {
+        [context discardMarkedText];
+        [self unmarkText];
+    }
+}
+
 - (void)mouseDown:(NSEvent*)event {
     NSPoint p = [self gpuiPoint:event];
     float x = (float)p.x;
@@ -1185,6 +1206,7 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
         [[self window] performWindowDragWithEvent:event];
         return;
     }
+    [self prepareImeForMouseDown:event];
     // first_mouse would be the press that activated the window; a Cocoa view
     // does not accept the first mouse, so that press never reaches here.
     gpui::PlatformInput in = gpui::InputMouseDown(
@@ -1193,6 +1215,7 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
 }
 
 - (void)press:(NSEvent*)event button:(gpui::MouseButton)button {
+    [self prepareImeForMouseDown:event];
     NSPoint p = [self gpuiPoint:event];
     float x = (float)p.x;
     float y = (float)p.y;
@@ -4261,6 +4284,24 @@ static void UpdateImePosition(Window* win) {
     [context invalidateCharacterCoordinates];
 }
 
+#if GPUI_DRIVER_RUNTIME
+bool DriverSetBackground(bool background) {
+    static bool changed = false;
+    static NSApplicationActivationPolicy original =
+        NSApplicationActivationPolicyRegular;
+    if (!NSApp) return false;
+    if (background && !changed) {
+        original = [NSApp activationPolicy];
+        changed =
+            [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    } else if (!background && changed) {
+        [NSApp setActivationPolicy:original];
+        changed = false;
+    }
+    return background ? changed : true;
+}
+#endif
+
 bool PlatInit(App* app) {
     gPlatApp = app;
     PlatInstallImePositionUpdate(UpdateImePosition);
@@ -4275,6 +4316,8 @@ bool PlatInit(App* app) {
         // Regular, not accessory: the examples run straight from a terminal
         // with no bundle, and this is what gives them a Dock tile and focus.
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        bool driverBackground = DriverBackgroundRequested();
+        if (driverBackground) DriverSetBackground(true);
         // NSApp.delegate is weak: this is what keeps the object alive.
         if (!gAppDelegate) {
             gAppDelegate = [[GpuiAppDelegate alloc] init];
@@ -4289,7 +4332,7 @@ bool PlatInit(App* app) {
         // ⌘Q and the application menu's Quit row both call terminate:, which
         // the delegate turns into AppQuitAll.
         InstallDefaultAppMenu();
-        if (AppActivates()) {
+        if (AppActivates() && !driverBackground) {
             [NSApp activateIgnoringOtherApps:YES];
         }
     }
@@ -4388,6 +4431,8 @@ Window* WindowOpen(App* app, Str title, int dipW, int dipH, WinOpts opts) {
         pw->view = view;
         pw->delegate = del;
         win->plat = pw;
+        win->active = window.isKeyWindow;
+        win->readPointerModifiers = &NativePointerModifiers;
 
         [window setContentView:view];
         [window makeFirstResponder:view];

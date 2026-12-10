@@ -942,21 +942,74 @@ Str TextViewState::SelectAllText(gpui::SelectionFormat selection) const {
     return RenderedText().AsStr();
 }
 
-int TextViewState::SelectedText(Window* window, char* out, int cap) const {
-    if (!CopyDocumentReady()) {
+static int TextViewSelectedText(const TextViewState& view, Window* window,
+                                char* out, int cap,
+                                StrBuilder* builder = nullptr) {
+    if (!view.CopyDocumentReady()) {
         if (out && cap > 0) {
             out[0] = 0;
         }
         return 0;
     }
     const WindowSelection* selection = window ? window->sel : nullptr;
-    if (selection && selection->selectAllOwner == self) {
-        return StrCopyCapped(out, cap, SelectAllText(selectionFormat));
+    if (selection && selection->selectAllOwner == view.self) {
+        Str text = view.SelectAllText(view.selectionFormat);
+        if (builder) return builder->Append(text) ? len(text) : 0;
+        return StrCopyCapped(out, cap, text);
     }
-    bool plain = format == TextViewFormat::Html;
+    bool plain = view.format == TextViewFormat::Html;
     return WindowSelectionTextForEntity(
-        window, self, out, cap,
-        plain ? gpui::SelectionFormat::Plain : selectionFormat);
+        window, view.self, out, cap,
+        plain ? gpui::SelectionFormat::Plain : view.selectionFormat, builder);
+}
+
+int TextViewState::SelectedText(Window* window, char* out, int cap) const {
+    return TextViewSelectedText(*this, window, out, cap);
+}
+
+void TextViewSelectionReportsFinishFrame(Window* win) {
+    const WindowSelection* selection = win->sel;
+    if (!selection || !len(win->paint.textViewSelectionReports)) return;
+    struct Report {
+        Listener listener;
+        TextViewSelection selection;
+    };
+    ArenaVec<Report> reports;
+    for (EntityId owner : win->paint.textViewSelectionReports) {
+        auto* view = Entity<TextViewState>{owner}.Get(win->app);
+        if (!view || !view->onSelectionChange.IsValid()) continue;
+        if (view->selectionReportAttached &&
+            view->selectionReportRevision == selection->settledRevision &&
+            (view->selectable || !view->reportedSelection))
+            continue;
+        view->selectionReportAttached = true;
+        view->selectionReportRevision = selection->settledRevision;
+        Report report;
+        report.listener = view->onSelectionChange;
+        if (view->selectable &&
+            (!selection->gesture.selecting || selection->settledMultiClick)) {
+            StrBuilder text(win->frameArena);
+            TextViewSelectedText(*view, win, nullptr, 0, &text);
+            report.selection.text = StrTrim(text.TakeStr());
+            if (len(report.selection.text)) {
+                report.selection.hasSourceRange = view->SelectedSourceRange(
+                    win, &report.selection.sourceRange);
+                report.selection.hasPosition = selection
+                                                   ->selectAllOwner != owner;
+                report.selection.position = selection->settledPosition;
+            }
+        }
+        bool hadSelection = view->reportedSelection;
+        view->reportedSelection = len(report.selection.text) > 0;
+        if (view->reportedSelection || hadSelection)
+            reports.Append(win->frameArena, report);
+    }
+    // Collect before calling app code, since a callback may select or clear.
+    for (const Report& report : reports) {
+        if (win->closed) break;
+        ListenerCall(win->app, win, report.listener,
+                     len(report.selection.text) ? &report.selection : nullptr);
+    }
 }
 
 // ─── selected_source_range ────────────────────────────────────────────────
@@ -1131,7 +1184,8 @@ SourceRangeSelection MdSelectedSourceRange(const MdNode* n, int start,
 }
 
 SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
-                                         int selB, int scope, EntityId owner) {
+                                         int selB, int scope, EntityId owner,
+                                         int containment) {
     SourceRangeSelection selected;
     if (!ctx) {
         return selected;
@@ -1143,7 +1197,8 @@ SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
         // A run with no map is not Markdown content — a list marker, or a
         // plugin block that named no source span — and has no part in the
         // source range. A mapped plugin is decided below as a whole block.
-        if (hit.owner != owner || hit.scope != scope || !hit.map) {
+        if (hit.owner != owner || hit.scope != scope ||
+            (containment >= 0 && hit.containment != containment) || !hit.map) {
             continue;
         }
         const SelSourceMap* map = hit.map;
@@ -1171,8 +1226,8 @@ SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
                 while (at >= 0 && at < len(ctx->texts)) {
                     const TextHit& adjacent = ctx->texts[at];
                     if (adjacent.owner != owner || adjacent.scope != scope ||
-                        !hit.src || !adjacent.src ||
-                        adjacent.src->block != hit.src->block)
+                        adjacent.containment != hit.containment || !hit.src ||
+                        !adjacent.src || adjacent.src->block != hit.src->block)
                         break;
                     if (!adjacent.atom) {
                         int end = adjacent.docOff + len(adjacent.text);
@@ -1463,7 +1518,7 @@ bool TextViewState::SelectedSourceRange(const Window* window, Span* out) const {
     if (s->pendingReflow.owner == self)
         return WindowSelectionRetainedSourceRange(window, self, out);
     return TextHitsSourceRange(&window->paint, s->anchor, s->cursor, s->scope,
-                               self)
+                               self, s->containment)
         .IntoRange(out);
 }
 
@@ -1596,6 +1651,7 @@ struct MdBuild {
     MdNode* cur = nullptr;
     // The marks in effect, from the enclosing inline nodes.
     uint8_t marks = 0;
+    int quoteDepth = 0;
     TextScript script = TextScript::None;
     // The <mark> wash in effect with those marks. hasHighlight is the
     // Option: a default Rgba is opaque black.
@@ -2071,6 +2127,22 @@ static MdRun* NewRun(MdBuild* b) {
     return r;
 }
 
+static void AddMdSoftBreakRanges(Arena* a, MdRun* run, const Vec<Span>* ranges,
+                                 int offset) {
+    if (!ranges || !len(*ranges)) return;
+    int existing = run->softBreakRangeCount;
+    int total = existing + len(*ranges);
+    auto* all = TextArenaArray<Span>(a, total);
+    if (!all) return;
+    for (int i = 0; i < existing; ++i) all[i] = run->softBreakRanges[i];
+    for (int i = 0; i < len(*ranges); ++i) {
+        Span range = (*ranges)[i];
+        all[existing + i] = {range.start + offset, range.end + offset};
+    }
+    run->softBreakRanges = all;
+    run->softBreakRangeCount = total;
+}
+
 // Appends to the run being built when the marks match and the text is the
 // next byte of the source; otherwise starts a new run. Most of a paragraph is
 // one uninterrupted stretch of source, so this usually collapses to one run
@@ -2081,7 +2153,8 @@ static MdRun* NewRun(MdBuild* b) {
 // by what it already held — merge_children_with_mark's
 // `merged_source_segments`.
 static void AddText(MdBuild* b, Str s,
-                    const Vec<SourceSegment>* segments = nullptr) {
+                    const Vec<SourceSegment>* segments = nullptr,
+                    const Vec<Span>* softBreakRanges = nullptr) {
     if (len(s) <= 0) {
         return;
     }
@@ -2112,11 +2185,13 @@ static void AddText(MdBuild* b, Str s,
                 r->segmentCount = total;
             }
         }
+        AddMdSoftBreakRanges(b->a, r, softBreakRanges, len(r->text));
         r->text.len += len(s);
         return;
     }
     r = NewRun(b);
     r->text = s;
+    AddMdSoftBreakRanges(b->a, r, softBreakRanges, 0);
     if (added > 0) {
         SourceSegment* copy = TextArenaArray<SourceSegment>(b->a, added);
         if (copy) {
@@ -2388,6 +2463,18 @@ static bool MdItemTag(MdBuild* b, const MdInlineItem& item, bool* closing,
                            name, cap, attrs);
 }
 
+static void AddMdQuoteMark(MdBuild* b, const MdInlineItem& item, Str mark) {
+    b->positions = item.positions;
+    b->posShift = item.shift;
+    Vec<SourceSegment> map;
+    Span span;
+    if (MdNodeSpan(b, item.node, &span)) {
+        VecAppend(map,
+                  SourceSegment{0, len(mark), span.start, span.end, false});
+    }
+    AddText(b, mark, &map);
+}
+
 // markdown.rs matching_close_tag: the sibling that closes the tag opened at
 // `open`, counting nested tags of the same name. -1 when none does.
 static int MdMatchingCloseTag(MdBuild* b, const MdInlineItem* items, int count,
@@ -2434,9 +2521,20 @@ static void MdInlineItems(MdBuild* b, const MdInlineItem* items, int count) {
                 (!MdInlineHtmlAttr(attrs, "href", &href) || len(href) == 0)) {
                 mark = 0;
             }
-            int close = mark || script != TextScript::None
+            bool quote = strcmp(name, "q") == 0;
+            int close = mark || script != TextScript::None || quote
                             ? MdMatchingCloseTag(b, items, count, i, name)
                             : -1;
+            if (close >= 0 && quote) {
+                HtmlQuoteMarks marks = HtmlQuotesForDepth(b->quoteDepth);
+                AddMdQuoteMark(b, items[i], marks.open);
+                ++b->quoteDepth;
+                MdInlineItems(b, items + i + 1, close - i - 1);
+                --b->quoteDepth;
+                AddMdQuoteMark(b, items[close], marks.close);
+                i = close;
+                continue;
+            }
             if (close >= 0) {
                 uint8_t saved = b->marks;
                 TextScript savedScript = b->script;
@@ -2699,7 +2797,7 @@ static bool MarkdownEastAsianWide(uint32_t c) {
 
 // Fold prose whitespace after mdast has separated hard breaks and code
 // nodes. A soft break between wide East Asian characters joins them.
-static Str CollapseMarkdownSpace(Arena* a, Str value) {
+static Str CollapseMarkdownSpace(Arena* a, Str value, Vec<Span>* softBreaks) {
     bool spaced = false;
     int changed = 0;
     for (; changed < len(value); changed++) {
@@ -2712,34 +2810,45 @@ static Str CollapseMarkdownSpace(Arena* a, Str value) {
     if (changed == len(value)) return value;
     StrBuilder text(a);
     text.Reserve(len(value));
-    auto isSpace = [](char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+    auto isSpace = [](char c) { return c == ' ' || c == '\t'; };
+    auto append = [&](int start, int end) {
+        for (int i = start; i < end; ++i) {
+            if (!isSpace(value.s[i]))
+                text.AppendChar(value.s[i]);
+            else if (text.LastChar() != ' ')
+                text.AppendChar(' ');
+        }
     };
-    for (int i = 0; i < len(value);) {
-        int start = i;
-        if (!isSpace(value.s[i])) {
-            do {
-                i++;
-            } while (i < len(value) && !isSpace(value.s[i]));
-            text.Append(Str(value.s + start, i - start));
-            continue;
+    int start = 0;
+    for (int i = 0; i < len(value); ++i) {
+        char c = value.s[i];
+        if (c != '\n' && c != '\r') continue;
+        append(start, i);
+        if (c == '\r' && i + 1 < len(value) && value.s[i + 1] == '\n') ++i;
+        start = i + 1;
+        int next = start;
+        while (next < len(value) && isSpace(value.s[next])) ++next;
+        int end = len(text);
+        if (end > 0 && text.LastChar() == ' ') --end;
+        uint32_t before = 0;
+        uint32_t after = 0;
+        Str line(text.els, end);
+        if (end > 0) Utf8At(line, Utf8Prev(line, end), &before);
+        if (next < len(value)) Utf8At(value, next, &after);
+        if (MarkdownEastAsianWide(before) && MarkdownEastAsianWide(after)) {
+            if (end < len(text)) text.RemoveLast();
+            for (int j = len(*softBreaks) - 1;
+                 j >= 0 && (*softBreaks)[j].end > end; --j)
+                (*softBreaks)[j] = {end, end};
+            VecAppend(*softBreaks, Span{end, end});
+            i = next - 1;
+            start = next;
+        } else {
+            if (text.LastChar() != ' ') text.AppendChar(' ');
+            VecAppend(*softBreaks, Span{len(text) - 1, len(text)});
         }
-        int breaks = 0;
-        do {
-            char c = value.s[i++];
-            if (c == '\r' && i < len(value) && value.s[i] == '\n') i++;
-            if (c == '\r' || c == '\n') breaks++;
-        } while (i < len(value) && isSpace(value.s[i]));
-        if (breaks == 1 && start > 0 && i < len(value)) {
-            uint32_t before = 0;
-            uint32_t after = 0;
-            Utf8At(value, Utf8Prev(value, start), &before);
-            Utf8At(value, i, &after);
-            if (MarkdownEastAsianWide(before) && MarkdownEastAsianWide(after))
-                continue;
-        }
-        text.AppendChar(' ');
     }
+    append(start, len(value));
     return text.TakeStr();
 }
 
@@ -2751,11 +2860,12 @@ static void MdInlineNode(MdBuild* b, const md::Node* n) {
     }
     switch (n->kind) {
         case md::NodeKind::Text: {
-            Str rendered =
-                CollapseMarkdownSpace(b->a, V(b, n, md::NodeStrKind::Value));
+            Vec<Span> softBreaks;
+            Str rendered = CollapseMarkdownSpace(
+                b->a, V(b, n, md::NodeStrKind::Value), &softBreaks);
             Vec<SourceSegment> segments;
             MdSourceSegments(b, n, rendered, true, segments);
-            AddText(b, rendered, &segments);
+            AddText(b, rendered, &segments, &softBreaks);
             break;
         }
         case md::NodeKind::Emphasis:
@@ -2866,6 +2976,11 @@ static void MdInlineNode(MdBuild* b, const md::Node* n) {
 
 static void TrimMarkdownRunStart(Arena* a, MdRun* run, int count) {
     run->text = Str(run->text.s + count, len(run->text) - count);
+    for (int i = 0; i < run->softBreakRangeCount; ++i) {
+        Span& range = run->softBreakRanges[i];
+        range.start = std::max(0, range.start - count);
+        range.end = std::max(0, range.end - count);
+    }
     if (!run->segmentCount) return;
     auto* kept = TextArenaArray<SourceSegment>(a, run->segmentCount);
     int keptCount = 0;
@@ -5906,16 +6021,20 @@ static float InlineFlowTrailingSpaces(PaintCtx* ctx, El* last) {
     return measured && fullY == trimmedY ? std::max(0.f, fullX - trimmedX) : 0;
 }
 
+static El* InlineFlowLineLast(El* first) {
+    El* last = first;
+    // The flex layout has packed fragments from the left. A return to the
+    // start marks a new soft-wrapped row.
+    while (last->next && last->next->x + 0.01f >= last->Bounds().Right())
+        last = last->next;
+    return last;
+}
+
 static void PositionInlineFlowRows(PaintCtx* ctx, El* row) {
     uint8_t align = row->style.textAlign;
     if (align != MdAlignCenter && align != MdAlignRight) return;
     for (El* first = row->first; first;) {
-        El* last = first;
-        // The flex layout has already packed the fragments from the left.
-        // A return to the start marks a new soft-wrapped row.
-        while (last->next && last->next->x + 0.01f >= last->Bounds().Right()) {
-            last = last->next;
-        }
+        El* last = InlineFlowLineLast(first);
         float width = last->Bounds().Right() - row->x -
                       InlineFlowTrailingSpaces(ctx, last);
         float left = InlineFlowRowLeft(align, row->w, width);
@@ -5932,6 +6051,7 @@ static void PositionInlineFlowRows(PaintCtx* ctx, El* row) {
 struct InlineFlowRowStyle {
     bool shareProse = false;
     bool hasCode = false;
+    bool hasImages = false;
     float scriptBodyFont = 0;
     float imageBodyLineHeight = 0;
 };
@@ -5941,9 +6061,7 @@ struct InlineFlowRowStyle {
 // baseline group, so move that group within the line box flex just made.
 static void PositionBottomAlignedImageRows(El* row, float bodyLineHeight) {
     for (El* first = row->first; first;) {
-        El* last = first;
-        while (last->next && last->next->x + 0.01f >= last->Bounds().Right())
-            last = last->next;
+        El* last = InlineFlowLineLast(first);
         El* next = last->next;
         auto lineAligned = [](const El* e) {
             return e->lifecycle && e->lifecycle->inlineImageGroup &&
@@ -5998,6 +6116,57 @@ static void PositionInlineScripts(PaintCtx* ctx, El* row, float bodyFont) {
     }
 }
 
+static void SetInlineFlowSelectionRow(PaintCtx* ctx, El* fragment,
+                                      const Bounds* line) {
+    if (fragment->lifecycle && fragment->lifecycle->inlineTextGroup) {
+        for (El* c = fragment->first; c; c = c->next)
+            SetInlineFlowSelectionRow(ctx, c, line);
+        return;
+    }
+    if (!fragment->selectable || fragment->kind != ElKind::Text ||
+        !len(fragment->text))
+        return;
+    Bounds text = ElTextContentBounds(fragment);
+    if (text.y <= line->y && text.Bottom() >= line->Bottom()) return;
+    if (fragment->style.wrap) {
+        TextLayout* layout = ElTextLayout(ctx, fragment);
+        if (!layout) return;
+        float x = 0, top = 0, h = 0, bottom = 0;
+        bool singleLine =
+            TextLayoutPointAt(layout, fragment->text, true, 0, &x, &top, &h,
+                              false) &&
+            TextLayoutPointAt(layout, fragment->text, true, len(fragment->text),
+                              &x, &bottom, &h, true) &&
+            top == bottom;
+        TextLayoutRelease(layout);
+        if (!singleLine) return;
+    }
+    if (!fragment->lifecycle)
+        fragment->lifecycle = ArenaNew<ElLifecycle>(fragment->arena);
+    fragment->lifecycle->inlineSelectionRow = line;
+}
+
+static void SetInlineFlowSelectionRows(PaintCtx* ctx, El* row) {
+    for (El* first = row->first; first;) {
+        El* next = InlineFlowLineLast(first)->next;
+        float top = first->y;
+        float bottom = first->Bounds().Bottom();
+        bool hasImage = false;
+        for (El* c = first; c != next; c = c->next) {
+            top = std::min(top, c->y);
+            bottom = std::max(bottom, c->Bounds().Bottom());
+            hasImage |= c->lifecycle && c->lifecycle->inlineImageGroup;
+        }
+        if (hasImage) {
+            auto* line = ArenaNew<Bounds>(row->arena);
+            *line = {0, top, 0, bottom - top};
+            for (El* c = first; c != next; c = c->next)
+                SetInlineFlowSelectionRow(ctx, c, line);
+        }
+        first = next;
+    }
+}
+
 static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
     auto* style = static_cast<InlineFlowRowStyle*>(data);
     if (style->imageBodyLineHeight > 0)
@@ -6007,6 +6176,7 @@ static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
     if (style->hasCode) AlignInlineCodeRow(ctx, row, nullptr);
     if (style->scriptBodyFont > 0)
         PositionInlineScripts(ctx, row, style->scriptBodyFont);
+    if (style->hasImages) SetInlineFlowSelectionRows(ctx, row);
 }
 
 El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
@@ -6205,6 +6375,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         if (align != MdAlignDefault) row->style.textAlign = align;
         rowStyle = ArenaNew<InlineFlowRowStyle>(a);
         rowStyle->shareProse = hasObject;
+        rowStyle->hasImages = hasImages && selectable;
         if (hasImages) {
             row->style.align = FlexAlign::Baseline;
         }
@@ -6298,6 +6469,12 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             w->Wrap()->MaxWFrac(1.f)->MinW(0);
         }
         bool code = (marks & MdCode) != 0;
+        if (!shapeLine && !code && word[wordLen - 1] == ' ') {
+            // Its spaces hang past the end of a line, as they do when a line
+            // is shaped whole: adding a run doesn't move the words before it.
+            if (!w->lifecycle) w->lifecycle = ArenaNew<ElLifecycle>(a);
+            w->lifecycle->inlineHangSpaces = true;
+        }
         bool markOver = (marks & MdHighlight) && !fragmentText && !code;
         TextScript script = wordRun ? wordRun->script : TextScript::None;
         if (script != TextScript::None) {
@@ -6352,6 +6529,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 if (hasImages) pendingGroup->style.align = FlexAlign::Baseline;
                 pendingGroup->lifecycle = ArenaNew<ElLifecycle>(a);
                 pendingGroup->lifecycle->inlineTextGroup = true;
+                // the spaces ending its last word hang, as a word's do
+                pendingGroup->lifecycle->inlineHangSpaces = true;
                 pending = pendingGroup;
             }
             El* previous = pendingGroup->last;
@@ -9218,6 +9397,11 @@ void TextViewState::RecordStreamFade(const RenderedIndex* prev,
         VecClear(units);
         StreamFadeUnits(leafText, prefix, leafLen, &units);
         double step = motion.StaggerStepMs(len(units)) / 1000.0;
+        if (step <= 0.0) {
+            VecAppend(fadeSegments,
+                      StreamFadeSegment{leaf.key, Span{prefix, leafLen}, now});
+            continue;
+        }
         for (int u = 0; u < len(units); u++) {
             VecAppend(fadeSegments,
                       StreamFadeSegment{leaf.key, units[u], now + step * u});
@@ -9453,7 +9637,7 @@ void TextView::RevealPainted(PaintCtx* ctx, El* element, void* data) {
     if (!managed) return;
     const WindowSelection* selection = ctx->window ? ctx->window->sel : nullptr;
     if (selection && selection->selectAllOwner == managed->self) {
-        managed->SelectAll(ctx->window, ctx->app);
+        WindowSelectionSelectAll(ctx->window, managed->self, true);
     }
     if (view->selectable) {
         WindowSelectionPaintTouchHandles(ctx, managed->self,
@@ -10477,6 +10661,20 @@ El* TextView::IntoEl() {
         if (inheritedBuilder) inheritedBuilder->hitTestable = hitTestable;
         managed->selectable = selectable;
         managed->onTaskToggle = onTaskToggle;
+        if (onSelectionChange.IsValid() && cx->win) {
+            if (managed->selectionReportWindow != cx->win) {
+                managed->selectionReportWindow = cx->win;
+                managed->selectionReportAttached = false;
+                managed->reportedSelection = false;
+            }
+            managed->onSelectionChange = onSelectionChange;
+            cx->win->paint.textViewSelectionReports.Append(a, state.id);
+        } else if (managed->onSelectionChange.IsValid()) {
+            managed->onSelectionChange = {};
+            managed->selectionReportWindow = nullptr;
+            managed->selectionReportAttached = false;
+            managed->reportedSelection = false;
+        }
         VecClear(managed->taskToggles);
         managed->selectionFormat = selFormat;
         managed->scrollable = scrollable;
@@ -10716,6 +10914,7 @@ TextView* TextView::New(Ctx* cx, Str source) {
     t->a = a;
     t->cx = cx;
     t->source = source;
+    t->renderIntoEl = [](TextView* view) { return view->IntoEl(); };
     // Left unresolved: IntoEl picks the caller's style, the application's
     // defaults or the Base palette, in that order.
     t->textViewStyle = TextViewStyle::Default();
@@ -10755,9 +10954,7 @@ Str Text::GetText(const App* app) const {
 }
 
 El* Text::IntoEl(Ctx* cx) const {
-    if (view) {
-        return view->IntoEl();
-    }
+    if (view && view->renderIntoEl) return view->renderIntoEl(view);
     return TextEl(cx->a, string);
 }
 
@@ -10881,6 +11078,11 @@ TextView* TextView::OnLink(Listener fn) {
 
 TextView* TextView::OnTaskToggle(Listener fn) {
     onTaskToggle = fn;
+    return this;
+}
+
+TextView* TextView::OnSelectionChange(Listener fn) {
+    onSelectionChange = fn;
     return this;
 }
 

@@ -174,9 +174,6 @@ El* DockBindTab(const DockTabGroup* g, int ix, El* tab) {
                         ListenTo(g->state, &DockState::OnDropTab,
                                  DockPack(g->node, ix)));
         }
-        if (ix == DockActiveIx(s, g->node)) {
-            n.activeTabBoundsIx = ix;
-        }
     }
     // The click reveal wants every visible tab's box, in the order the strip
     // lays them out. The strip bind starts the list; each tab appends. The
@@ -197,7 +194,10 @@ El* DockBindTab(const DockTabGroup* g, int ix, El* tab) {
         }
     }
     Bounds* activeBox = nullptr;
-    if (!g->collapsed && ix == DockActiveIx(s, g->node)) {
+    // The collapsed strip still needs the selected tab's actual bounds for
+    // programmatic reveal, regardless of its visual selection and drag state.
+    if (ix == DockActiveIx(s, g->node)) {
+        n.activeTabBoundsIx = ix;
         activeBox = &n.activeTabBounds;
     }
     if (revealBox && activeBox) {
@@ -738,11 +738,13 @@ El* RenderDock(const AreaCtx& ac, DockPlacement p, const DockSide& side) {
             size = extent;
         }
     }
-    if (size <= 0) {
+    if (size <= 0 && side.liveSize < 0) {
         return Div(cx->a);
     }
 
-    El* content = RenderNode(ac, side.node);
+    // At zero extent the live resize keeps its chrome mounted so the same
+    // gesture can move away from the edge and still receive its release.
+    El* content = size <= 0 ? Div(cx->a) : RenderNode(ac, side.node);
     // The box is applied here rather than left to the renderer, and that is
     // the whole point of it being here. A dock's extent along its own axis
     // is not presentation -- it is what makes the dock a column beside the

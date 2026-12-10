@@ -17,8 +17,11 @@
 #include "base/theme.h"
 #include "gpui/bidi.h"
 #include "gpui/paint.h"
+#include "gpui/platform.h"
 #include "gpui/svg.h"
+#include "sys/executor.h"
 
+#include <float.h>
 #include <math.h>
 
 namespace gpui {
@@ -53,9 +56,7 @@ InputEditorStyle InputEditorStyleResolve(const InputEditorStyle& projected,
     }
     if (out.background.a == 0) out.background = colors.surface;
     if (out.border.a == 0) out.border = colors.border;
-    if (out.selection.a == 0) {
-        out.selection = RgbaOpacity(colors.accent, 0.4f);
-    }
+    if (out.selection.a == 0) out.selection = colors.selection;
     if (out.caret.a == 0) out.caret = out.foreground;
     if (out.diagnostics.error.a == 0)
         out.diagnostics.error = colors.destructive;
@@ -329,6 +330,15 @@ El* InputBase::New(Ctx* cx, Str id, const InputPresentation& presentation,
                  FocusHandleIsFocused(cx->win, presentation.focus),
                  presentation.disabled);
     return element;
+}
+
+El* InputBase::WithSemanticOwner(Ctx* cx, Str id, bool interactive,
+                                 const InputState* editor, RoleOverride role) {
+    AccessibilityRole resolved = AccessibilityRole::None;
+    role.Resolve(
+        editor ? AccessibilityRole::None : AccessibilityRole::TextInput,
+        &resolved);
+    return New(cx, id, interactive, resolved);
 }
 
 // The washes one row carries: the search matches that fall inside it, and the
@@ -1219,10 +1229,19 @@ static float WrapMonoCount(WrapMeasure* wm, WrapMonoFont* font, int count) {
     return entry;
 }
 
+bool InputWrapMonospaceWidthsAgree(float table, float shaped) {
+    // Positions in a long run and widths of standalone runs accumulate
+    // rounding differently, even when both use the same cell advance.
+    constexpr float steps = 16.f;
+    return fabsf(table - shaped) <=
+           std::max(1.f, fabsf(table)) * steps * FLT_EPSILON;
+}
+
 static bool WrapMonoSample(WrapMeasure* wm, WrapMonoFont* font, Str text) {
     float width;
-    return WrapAdvance(wm, text, &width) &&
-           width == WrapMonoCount(wm, font, len(text)) && width > 0;
+    return WrapAdvance(wm, text, &width) && width > 0 &&
+           InputWrapMonospaceWidthsAgree(WrapMonoCount(wm, font, len(text)),
+                                         width);
 }
 
 static bool DetectWrapMonospace(WrapMeasure* wm, WrapMonoFont* font) {
@@ -1299,21 +1318,309 @@ static float WrapAsciiWidth(void* user, Str text) {
 
 // The scalar ranges in char_widths.rs exclude contextual shaping and control
 // characters. Emoji, combining text, and scripts with ligatures use shaping.
-static bool WrapPrefixChar(uint32_t c) {
+bool InputWrapAdditiveCharacter(uint32_t c) {
     return (c >= 0x20 && c <= 0x7e) || c == '\t' || (c >= 0xa1 && c <= 0xac) ||
            (c >= 0xae && c <= 0x17f) || (c >= 0x391 && c <= 0x3a1) ||
            (c >= 0x3a3 && c <= 0x3c9) || c == 0x401 ||
            (c >= 0x410 && c <= 0x44f) || c == 0x451 ||
            (c >= 0x2010 && c <= 0x2027) || (c >= 0x2030 && c <= 0x203a) ||
-           (c >= 0x3000 && c <= 0x3029) || (c >= 0x3030 && c <= 0x303f) ||
-           (c >= 0x3041 && c <= 0x3096) || (c >= 0x30a1 && c <= 0x30fa) ||
-           c == 0x30fc || (c >= 0x3400 && c <= 0x4dbf) ||
-           (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7a3) ||
-           (c >= 0xff01 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6);
+           // Arrows, key symbols and geometric/box-drawing characters,
+           // excluding the default emoji presentation characters.
+           (c >= 0x2190 && c <= 0x22ff) || (c >= 0x2300 && c <= 0x2319) ||
+           (c >= 0x231c && c <= 0x23e8) || (c >= 0x23f4 && c <= 0x23f7) ||
+           (c >= 0x23fb && c <= 0x23ff) || (c >= 0x2500 && c <= 0x25fc) ||
+           c == 0x25ff || (c >= 0x3000 && c <= 0x3029) ||
+           (c >= 0x3030 && c <= 0x303f) || (c >= 0x3041 && c <= 0x3096) ||
+           (c >= 0x30a1 && c <= 0x30fa) || c == 0x30fc ||
+           (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) ||
+           (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xff01 && c <= 0xff60) ||
+           (c >= 0xffe0 && c <= 0xffe6);
 }
 
 static bool WrapWidthsAgree(double a, double b) {
     return fabs(a - b) <= std::max(0.01, fabs(b) * 1e-5);
+}
+
+// cell_index.rs and long_lines.rs. UTF-8 lines store one byte offset every
+// 64 columns; ASCII needs no index. The editor owns the cached text and keeps
+// candidates across edits when the bytes of a row have not changed.
+static constexpr int kInputWindowMinBytes = 2048;
+static constexpr int kInputCellCheckpoint = 64;
+
+static int InputCellNext(Str text, int byte) {
+    uint32_t ch = 0;
+    return byte + std::max(1, Utf8At(text, byte, &ch));
+}
+
+struct InputCellLine {
+    Str text;
+    Vec<int> checkpoints;
+    int row = 0;
+    int columns = 0;
+    uint64_t revision = 0;
+    uint64_t frame = 0;
+    float advance = 0;
+    Selection checked = {-1, -1};
+    Vec<TextFontRange> checkedFonts;
+    bool usable = false;
+
+    ~InputCellLine() { StrFree(text); }
+
+    int Byte(int column) const {
+        column = ClampI(column, 0, columns);
+        if (!len(checkpoints)) return column;
+        if (column == columns) return len(text);
+        int slot = column / kInputCellCheckpoint;
+        int byte = checkpoints[slot];
+        for (int i = slot * kInputCellCheckpoint; i < column; ++i)
+            byte = InputCellNext(text, byte);
+        return byte;
+    }
+
+    int Column(int byte) const {
+        byte = ClampI(byte, 0, len(text));
+        if (!len(checkpoints)) return byte;
+        int lo = 0, hi = len(checkpoints);
+        while (lo + 1 < hi) {
+            int mid = lo + (hi - lo) / 2;
+            if (checkpoints[mid] <= byte)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        int column = lo * kInputCellCheckpoint;
+        for (int at = checkpoints[lo]; at < byte; at = InputCellNext(text, at))
+            ++column;
+        return column;
+    }
+
+    float X(int byte) const { return (float)Column(byte) * advance; }
+    float Width() const { return (float)columns * advance; }
+    int Hit(float x) const {
+        double column = floor((double)x / advance + 0.5);
+        if (column >= columns) return len(text);
+        return column > 0 ? Byte((int)column) : 0;
+    }
+
+    bool Checked(Selection band, TextFontRanges fonts) const {
+        if (checked.start != band.start || checked.end != band.end ||
+            len(checkedFonts) != fonts.count)
+            return false;
+        for (int i = 0; i < fonts.count; ++i) {
+            const TextFontRange& previous = checkedFonts[i];
+            const TextFontRange& current = fonts.ranges[i];
+            if (previous.lo != current.lo || previous.hi != current.hi ||
+                previous.weight != current.weight ||
+                previous.style != current.style)
+                return false;
+        }
+        return true;
+    }
+
+    void Remember(Selection band, TextFontRanges fonts) {
+        checked = band;
+        if (VecResize(checkedFonts, fonts.count) && fonts.count)
+            memcpy(checkedFonts.els, fonts.ranges,
+                   (size_t)fonts.count * sizeof(TextFontRange));
+    }
+};
+
+struct InputLongLineCache {
+    Vec<InputCellLine*> lines;
+    Vec<uint8_t> characters;
+    float font = 0;
+    float dpi = 0;
+    uint16_t word = 0;
+    float advance = 0;
+    size_t bytes = 0;
+    uint64_t frame = UINT64_MAX;
+
+    ~InputLongLineCache() { Clear(); }
+    void Clear() {
+        for (InputCellLine* line : lines) delete line;
+        VecClear(lines);
+        VecClear(characters);
+        bytes = 0;
+    }
+};
+
+// Native glyph boxes come from the same layout as painting. Both edges are
+// checked so missing glyphs, bidi, combining, ligatures and off-grid
+// advances cannot turn into cell geometry.
+static float InputCellGrid(PaintCtx* ctx, Str text, float font, uint16_t word,
+                           float advance, TextFontRanges fonts = {}) {
+    TextFontRanges previous = ctx->textFontRanges;
+    ctx->textFontRanges = fonts;
+    TextLayout* layout =
+        TextLayoutNew(ctx, text, font, 0, false, word, 0, nullptr);
+    ctx->textFontRanges = previous;
+    if (!layout) return 0;
+    Vec<TextGlyphBox> boxes;
+    TextGlyphBoxes(layout, text, &boxes);
+    float width = TextLayoutSize(layout).w;
+    TextLayoutRelease(layout);
+    if (advance <= 0 && len(boxes)) advance = boxes[0].right;
+    constexpr float epsilon = 0.01f;
+    if (advance <= 0 || !len(boxes) ||
+        fabsf(width - advance * len(boxes)) > epsilon)
+        return 0;
+    int byte = 0;
+    for (int i = 0; i < len(boxes); ++i) {
+        const TextGlyphBox& glyph = boxes[i];
+        int next = InputCellNext(text, byte);
+        if (glyph.lo != byte || glyph.hi != next ||
+            fabsf(glyph.left - advance * i) > epsilon ||
+            fabsf(glyph.right - advance * (i + 1)) > epsilon)
+            return 0;
+        byte = next;
+    }
+    return byte == len(text) ? advance : 0;
+}
+
+static float DetectInputCellAdvance(PaintCtx* ctx, float font, uint16_t word) {
+    char ascii[95];
+    char pairs[dimofi(ascii) * 4];
+    for (int i = 0; i < dimofi(ascii); ++i) {
+        char ch = (char)(' ' + i);
+        ascii[i] = ch;
+        pairs[4 * i] = ch;
+        pairs[4 * i + 1] = 'W';
+        pairs[4 * i + 2] = ch;
+        pairs[4 * i + 3] = 'i';
+    }
+    float advance =
+        InputCellGrid(ctx, Str(ascii, dimofi(ascii)), font, word, 0);
+    return advance > 0 ? InputCellGrid(ctx, Str(pairs, dimofi(pairs)), font,
+                                       word, advance)
+                       : 0;
+}
+
+static InputLongLineCache* InputCellCache(InputState* state, PaintCtx* ctx,
+                                          float font, uint16_t word) {
+    if (!ctx || !ctx->window || LayoutInScratchPass() || state->softWrap ||
+        state->align != 0 || state->masked || InputTokensVisible(state))
+        return nullptr;
+    if (!state->longLines) state->longLines = new InputLongLineCache;
+    auto* cache = state->longLines;
+    if (cache->font != font || cache->word != word || cache->dpi != ctx->dpi) {
+        cache->Clear();
+        cache->font = font;
+        cache->word = word;
+        cache->dpi = ctx->dpi;
+        cache->advance = DetectInputCellAdvance(ctx, font, word);
+    }
+    uint64_t frame = ctx->window->frameSeq;
+    if (cache->frame != frame) {
+        // Keep last frame's lines if the owned text exceeds Rust's cap.
+        if (cache->bytes > 8 * 1024 * 1024) {
+            int n = 0;
+            for (InputCellLine* entry : cache->lines) {
+                if (entry->frame == cache->frame) {
+                    cache->lines[n++] = entry;
+                } else {
+                    cache->bytes -= len(entry->text);
+                    delete entry;
+                }
+            }
+            cache->lines.len = n;
+        }
+        cache->frame = frame;
+    }
+    return cache->advance > 0 ? cache : nullptr;
+}
+
+static bool InputCellCharacter(InputLongLineCache* cache, PaintCtx* ctx,
+                               Str bytes, uint32_t ch) {
+    if (ch >= ' ' && ch <= '~') return true;
+    if (!((ch >= 0xa0 && ch <= 0xac) || (ch >= 0xae && ch <= 0x24f) ||
+          (ch >= 0x370 && ch <= 0x4ff) || (ch >= 0x1e00 && ch <= 0x1eff) ||
+          (ch >= 0x2010 && ch <= 0x2027) || (ch >= 0x2030 && ch <= 0x205e) ||
+          (ch >= 0x20a0 && ch <= 0x20c0) || (ch >= 0x2190 && ch <= 0x21ff) ||
+          (ch >= 0x2500 && ch <= 0x259f)))
+        return false;
+    if (!len(cache->characters) && !VecResize(cache->characters, 0x25a0))
+        return false;
+    uint8_t& known = cache->characters[(int)ch];
+    if (!known) {
+        int size = len(bytes);
+        char sample[13];
+        memcpy(sample, bytes.s, size);
+        memcpy(sample + size, bytes.s, size);
+        sample[size * 2] = 'x';
+        memcpy(sample + size * 2 + 1, bytes.s, size);
+        known = InputCellGrid(ctx, Str(sample, size * 3 + 1), cache->font,
+                              cache->word, cache->advance)
+                    ? 1
+                    : 2;
+    }
+    return known == 1;
+}
+
+static InputCellLine* InputCellIndex(InputLongLineCache* cache, PaintCtx* ctx,
+                                     int row, uint64_t revision, Str text) {
+    if (!cache || len(text) < kInputWindowMinBytes) return nullptr;
+    int lo = 0, hi = len(cache->lines);
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (cache->lines[mid]->row < row)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    bool found = lo < len(cache->lines) && cache->lines[lo]->row == row;
+    InputCellLine* line = found ? cache->lines[lo] : nullptr;
+    if (line && (line->revision == revision || StrEq(text, line->text))) {
+        line->revision = revision;
+        line->frame = cache->frame;
+        return line->usable ? line : nullptr;
+    }
+    if (line) {
+        cache->bytes -= len(line->text);
+        delete line;
+    }
+    line = new InputCellLine;
+    if (found) {
+        cache->lines[lo] = line;
+    } else if (!VecInsertAt(cache->lines, lo, line)) {
+        delete line;
+        return nullptr;
+    }
+    line->text = StrDup(text);
+    line->row = row;
+    line->advance = cache->advance;
+    line->revision = revision;
+    line->frame = cache->frame;
+    cache->bytes += len(line->text);
+    if (len(line->text) != len(text)) return nullptr;
+    if (WrapPrintableAscii(text)) {
+        line->columns = len(text);
+    } else {
+        for (int at = 0; at < len(text);) {
+            uint32_t ch = 0;
+            int size = Utf8At(text, at, &ch);
+            if (size <= 0 ||
+                !InputCellCharacter(cache, ctx, Str(text.s + at, size), ch))
+                return nullptr;
+            if (line->columns % kInputCellCheckpoint == 0 &&
+                !VecAppend(line->checkpoints, at))
+                return nullptr;
+            ++line->columns;
+            at += size;
+        }
+    }
+    line->usable = true;
+    return line;
+}
+
+static Selection InputCellBand(float scroll, float width, float advance) {
+    constexpr int margin = 128;
+    constexpr int quantum = 256;
+    constexpr int limit = INT_MAX - 2 * quantum;
+    double left = floor((double)scroll / advance);
+    double right = ceil(((double)scroll + width) / advance);
+    int start = (int)std::min((double)limit, std::max(0., left - margin));
+    int end = (int)std::min((double)limit, std::max(0., right + margin));
+    return {start / quantum * quantum, (end + quantum - 1) / quantum * quantum};
 }
 
 static bool WrapAdditiveWidth(WrapMeasure* wm, Str bytes, uint32_t c,
@@ -1395,7 +1702,7 @@ static bool PrepareWrapWidthBatches(WrapMeasure* wm, Str text) {
     for (int at = 0; at < len(text);) {
         uint32_t c;
         int size = Utf8At(text, at, &c);
-        if (size <= 0 || !WrapPrefixChar(c)) return false;
+        if (size <= 0 || !InputWrapAdditiveCharacter(c)) return false;
         at += size;
         if (c < 128) continue;
         const auto* found = WrapOtherWidthFind(wm->map, c);
@@ -1486,7 +1793,7 @@ static bool BuildWrapPrefix(WrapPrefixLine* line) {
     for (int at = 0; at < len(line->line);) {
         uint32_t c;
         int size = Utf8At(line->line, at, &c);
-        if (size <= 0 || !WrapPrefixChar(c)) return false;
+        if (size <= 0 || !InputWrapAdditiveCharacter(c)) return false;
         if (c == '\t') {
             if (line->stop <= 0) return false;
             VecAppend(wm->tabs, at);
@@ -3172,7 +3479,10 @@ static InputRenderBasics InputRenderBegin(Ctx* cx, InputState* state,
                                           bool editorLeading) {
     InputRenderBasics b;
     b.style = InputBeginRender(cx, state, projected);
-    if (!LayoutInScratchPass()) state->spellingMask = b.style.mask;
+    if (!LayoutInScratchPass()) {
+        state->spellingMask = b.style.mask;
+        UndoSetEnabled(&state->undo, InputIsEditable(state));
+    }
     b.font = b.style.fontSize > 0 ? b.style.fontSize : 12.f;
     b.lineH = editorLeading && state->kind == InputKind::Editor
                   ? Rems(cx, roundf(b.font * 1.5f) / 16.f)
@@ -3907,6 +4217,26 @@ static void ApplyInputDocumentSpans(El* el, const TextSpan* spans, int count,
     if (n > 0) ApplyInputRowSpans(el, clipped, n);
 }
 
+static TextFontRanges InputCellWindowFonts(Arena* a, Str text,
+                                           const TextSpan* spans, int count,
+                                           int first, int start) {
+    int end = start + len(text);
+    for (int i = first; i < count && spans[i].lo < end; ++i) {
+        const TextSpan& span = spans[i];
+        if (span.hi <= start || (span.fontWeight == FontWeight{} &&
+                                 span.fontStyle == HighlightFontStyle::Inherit))
+            continue;
+        // Use the same clipping and font-range construction as the real run.
+        // Its colours and other paint metadata do not affect the check.
+        El* probe = TextEl(a, text);
+        ApplyInputDocumentSpans(probe, spans, count, start, end,
+                                TabShown{text, nullptr, len(text)}, &first);
+        return probe->lifecycle ? probe->lifecycle->fontRanges
+                                : TextFontRanges{};
+    }
+    return {};
+}
+
 // element.rs layout_range_decorations and its paint. Rust builds one path per
 // decoration in prepaint from the shaped lines and paints the fills, then the
 // frames, below the selection. The rows here are elements the flex column
@@ -3925,6 +4255,7 @@ struct RangeDecorationRow {
     int lineLen = 0;   // that line's length, without its newline
     bool first = true; // the line's first visual row
     bool last = true;  // the line's last visual row
+    const InputCellLine* cells = nullptr;
 
     int DisplayOffset(int source) const {
         return tabMap ? tabMap[source] : source;
@@ -3935,7 +4266,7 @@ struct RangeDecorationRow {
     }
 
     bool HasShapedPieces() const {
-        return pieceCount > 0 ||
+        return cells || pieceCount > 0 ||
                (text && text->lifecycle && text->lifecycle->fontRanges.count);
     }
 };
@@ -3950,6 +4281,7 @@ static int InputPieceHit(PaintCtx* ctx, const El* el, float x, float y) {
 
 static int ShapedInputRowHit(PaintCtx* ctx, const RangeDecorationRow& row,
                              float x, float y) {
+    if (row.cells) return row.cells->Hit(x - row.text->x);
     if (row.pieceCount == 0) {
         int display = InputPieceHit(ctx, row.text, x, y);
         return display < 0 ? -1 : row.SourceOffset(display);
@@ -3974,6 +4306,9 @@ static int ShapedInputRowHit(PaintCtx* ctx, const RangeDecorationRow& row,
 static Point ShapedInputRowCaretPoint(PaintCtx* ctx,
                                       const RangeDecorationRow& row, int offset,
                                       bool affinity) {
+    if (row.cells) {
+        return {row.text->x + row.cells->X(offset - row.start), row.text->y};
+    }
     if (row.pieceCount == 0) {
         return ElTextCaretPoint(
             ctx, row.text, row.DisplayOffset(offset - row.start), affinity);
@@ -3991,6 +4326,26 @@ static Point ShapedInputRowCaretPoint(PaintCtx* ctx,
         return {caret.x, row.text->y};
     }
     return {row.text->x, row.text->y};
+}
+
+struct InputCellRowPaint {
+    InputState* state;
+    const InputCellLine* cells;
+    El* run;
+    int caret;
+    bool firstRow;
+};
+
+static void InputCellRowPainted(PaintCtx*, El* box, void* data) {
+    const auto& row = *static_cast<const InputCellRowPaint*>(data);
+    if (row.firstRow) row.state->lastBounds = box->Bounds();
+    if (row.caret >= 0) {
+        row.state->caretX = row.cells->X(row.caret);
+        if (row.run->caretOff < 0) {
+            row.state->caretWinX = box->x + row.state->caretX;
+            row.state->caretWinY = box->Bounds().Bottom();
+        }
+    }
 }
 
 struct InlineCompletionAnchor {
@@ -4059,8 +4414,8 @@ static int RangeDecorationCorners(PaintCtx* ctx, const RangeDecorationPaint* p,
     int before = len(out);
     for (int r = 0; r < p->nRows; r++) {
         const RangeDecorationRow& row = p->rows[r];
-        if (!row.text ||
-            (row.text->kind != ElKind::Text && row.pieceCount == 0)) {
+        if (!row.text || (row.text->kind != ElKind::Text &&
+                          row.pieceCount == 0 && !row.cells)) {
             continue;
         }
         int rowEnd = row.start + row.len;
@@ -4077,7 +4432,10 @@ static int RangeDecorationCorners(PaintCtx* ctx, const RangeDecorationPaint* p,
         float right = row.text->x;
         Bounds rect = {};
         if (hasText) {
-            if (row.pieceCount > 0) {
+            if (row.cells) {
+                left += row.cells->X(startIx - row.start);
+                right += row.cells->X(endIx - row.start);
+            } else if (row.pieceCount > 0) {
                 hasText = InputTokenRangeEdges(ctx, row, startIx, endIx, &left,
                                                &right);
             } else if (ElTextRangeRects(ctx, row.text,
@@ -4098,7 +4456,9 @@ static int RangeDecorationCorners(PaintCtx* ctx, const RangeDecorationPaint* p,
         if (!hasText && row.len > 0) {
             // The newline cell alone, where the row's text ends.
             Bounds whole = {};
-            if (row.pieceCount > 0) {
+            if (row.cells) {
+                left = right = row.text->x + row.cells->Width();
+            } else if (row.pieceCount > 0) {
                 left = right =
                     row.pieces[row.pieceCount - 1].el->Bounds().Right();
             } else if (ElTextRangeRects(ctx, row.text, 0, len(row.text->text),
@@ -4107,7 +4467,8 @@ static int RangeDecorationCorners(PaintCtx* ctx, const RangeDecorationPaint* p,
             }
         }
         if (newline) {
-            right += ElTextSpaceWidth(ctx, row.text);
+            right += row.cells ? row.cells->advance
+                               : ElTextSpaceWidth(ctx, row.text);
         }
         float top = row.text->y;
         RangeCorners c;
@@ -4208,6 +4569,21 @@ static const RangeDecorationRow* LastShapedInputRow(const InputState* s,
         }
     }
     return nullptr;
+}
+
+bool InputLastWindowedLine(const InputState* s, const Window* win, int start,
+                           Selection* shaped) {
+    const InputPaintedRows* painted = LastPaintedRows(s, win);
+    if (!painted || painted->docVersion != s->docVersion || !shaped)
+        return false;
+    for (int i = 0; i < painted->geometry.nRows; ++i) {
+        const auto& row = painted->geometry.rows[i];
+        if (row.start == start && row.cells) {
+            *shaped = {row.cells->checked.start, row.cells->checked.end};
+            return true;
+        }
+    }
+    return false;
 }
 
 // Counts the rows last frame painted for which `want(row)` holds, handing
@@ -4368,6 +4744,9 @@ struct EditorUnderlay {
     Ctx cx = {};
     InputEditorStyle projected = {};
     float layoutViewH = 0;
+    Selection cellBand = {};
+    float cellAdvance = 0;
+    float textReservation = 0;
     bool lineNumbers = false;
     float textOriginOffset = 0;
     ArenaVec<El*> gutters;
@@ -4388,6 +4767,10 @@ struct EditorUnderlay {
     Bounds textMask = {};
     El** lineBands = nullptr;
     Selection bandRows = {};
+    const InputIndentGuideRow* indentGuides = nullptr;
+    Rgba indentGuideColor = {};
+    Rgba activeIndentGuideColor = {};
+    float indentGuideStep = 0;
     ArenaVec<LineDecorationBackground> lineBackgrounds;
     ArenaVec<EditorLineIcon> lineIcons;
     // layout_folded_lines: one quad per folded line, painted under the text
@@ -4397,8 +4780,128 @@ struct EditorUnderlay {
     Rgba foldColor = {};
 };
 
-static void TrackLineDecorationBands(EditorUnderlay* u, Arena* a,
-                                     Selection rows) {
+static int GuideIndent(Str text, const Vec<int>& starts, int row, TabSize tab) {
+    int start = starts[row];
+    int end = row + 1 < len(starts) ? starts[row + 1] - 1 : len(text);
+    for (int i = start; i < end; i++) {
+        char ch = text.s[i];
+        if (ch != ' ' && ch != '\t' && ch != '\r') {
+            return tab.IndentCount(Str(text.s + start, end - start));
+        }
+    }
+    return -1;
+}
+
+InputIndentGuideRow* InputIndentGuideRows(Arena* a, const InputState* state,
+                                          Selection rows, int tabWidth,
+                                          int cursorRow) {
+    const Vec<int>& starts = InputLineStarts(state);
+    if (tabWidth <= 0 || rows.start < 0 || rows.end <= rows.start ||
+        rows.end > len(starts)) {
+        return nullptr;
+    }
+    int n = rows.end - rows.start;
+    auto* guides =
+        (InputIndentGuideRow*)Alloc(a, (int)sizeof(InputIndentGuideRow) * n);
+    if (!guides) return nullptr;
+
+    constexpr int kContextScanLines = 200;
+    constexpr int kHidden = INT32_MIN;
+    Str text = InputValue(state);
+    TabSize tab = {tabWidth};
+    bool folding = LayoutModeIsFolding(state->mode);
+    auto hidden = [&](int row) {
+        return folding && FoldMapLineHidden(&state->folds, row);
+    };
+    auto context = [&](int row, int stop, int step, bool visible) {
+        for (; row != stop; row += step) {
+            if (visible && hidden(row)) continue;
+            int indent = GuideIndent(text, starts, row, tab);
+            if (indent >= 0) return indent;
+        }
+        return -1;
+    };
+    int above =
+        std::max(0, context(rows.start - 1,
+                            std::max(-1, rows.start - 1 - kContextScanLines),
+                            -1, false));
+    int below = std::max(0, context(rows.end,
+                                    rows.end + std::min(kContextScanLines,
+                                                        len(starts) - rows.end),
+                                    1, false));
+    int previous = above;
+    for (int i = 0; i < n; i++) {
+        int row = rows.start + i;
+        if (hidden(row)) {
+            guides[i] = {kHidden, -1};
+            continue;
+        }
+        int indent = GuideIndent(text, starts, row, tab);
+        if (indent >= 0) previous = indent;
+        // A negative entry stores the preceding nonblank indentation for
+        // lookup during the reverse pass.
+        guides[i] = {indent < 0 ? -1 - previous : indent, -1};
+    }
+    int next = below;
+    auto guideCount = [&](int indent) {
+        return indent / tabWidth + (indent % tabWidth != 0);
+    };
+    for (int i = n - 1; i >= 0; i--) {
+        int indent = guides[i].count;
+        if (indent == kHidden) {
+            guides[i].count = 0;
+            continue;
+        }
+        if (indent < 0) {
+            previous = -1 - indent;
+            int low = std::min(previous, next);
+            int high = std::max(previous, next);
+            indent = low + std::min(tabWidth, high - low);
+        } else {
+            next = indent;
+        }
+        guides[i].count = guideCount(indent);
+    }
+
+    if (cursorRow < rows.start || cursorRow >= rows.end || hidden(cursorRow)) {
+        return guides;
+    }
+    int cursor = cursorRow - rows.start;
+    int indent = GuideIndent(text, starts, cursorRow, tab);
+    int last = context(cursorRow - 1, rows.start - 1, -1, true);
+    int following = context(cursorRow + 1, rows.end, 1, true);
+    int level = guides[cursor].count - 1;
+    int start = cursor;
+    int end = cursor;
+    if (indent >= 0 && (following < 0 ? below : following) > indent) {
+        // The cursor line opens a block immediately below it.
+        level = guideCount(indent);
+        start = end = cursor + 1;
+    } else if (indent >= 0 && (last < 0 ? above : last) > indent) {
+        // The cursor line closes the block above it.
+        level = guideCount(indent);
+    }
+    if (level < 0) return guides;
+    // Hidden lines do not interrupt a block, since they occupy no rows.
+    if (start == cursor) {
+        while (start > 0 && (guides[start - 1].count > level ||
+                             hidden(rows.start + start - 1))) {
+            start--;
+        }
+    }
+    if (end != cursor || guides[cursor].count > level) {
+        while (end < n &&
+               (guides[end].count > level || hidden(rows.start + end))) {
+            end++;
+        }
+    }
+    for (int i = start; i < end; i++) {
+        if (guides[i].count > level) guides[i].active = level;
+    }
+    return guides;
+}
+
+static void TrackEditorLineBands(EditorUnderlay* u, Arena* a, Selection rows) {
     int count = rows.end - rows.start;
     u->lineBands = (El**)Alloc(a, (int)sizeof(El*) * count);
     if (u->lineBands) {
@@ -4457,6 +4960,37 @@ static void PaintEditorLineBackgrounds(PaintCtx* ctx, EditorUnderlay* u,
 
 static float InputViewportHeight(Ctx* cx, const InputState* state);
 
+struct AutoGrowTextareaMeasure {
+    EditorUnderlay* column = nullptr;
+    float font = 0;
+    float wrapFont = 0;
+    float lineHeight = 0;
+    uint16_t fontWord = 0;
+};
+
+static Size MeasureAutoGrowTextarea(PaintCtx* paint, const El* leaf, Size known,
+                                    Size available) {
+    const auto* measure = (const AutoGrowTextareaMeasure*)leaf->customUser;
+    EditorUnderlay* column = measure->column;
+    InputState* state = column->state;
+    float width = known.w >= 0 ? known.w : available.w;
+    LayoutMode mode = state->mode;
+    if (width >= 0) {
+        float wrapWidth =
+            std::max(1.f, width - column->textReservation - kEditorRightMargin);
+        MeasureTokenWidths(&column->cx, state, column->projected, measure->font,
+                           measure->lineHeight, wrapWidth);
+        InputUpdateWrapMap(state, paint, wrapWidth, measure->wrapFont,
+                           measure->fontWord);
+        int rows =
+            state->wrap.valid ? state->wrap.totalRows : InputLinesLen(state);
+        LayoutModeSetRows(&mode, rows);
+    }
+    float height = LayoutModeRows(mode) * measure->lineHeight;
+    return {std::max(0.f, width),
+            InputCeilToDevicePixel(height, paint ? paint->dpi : 0.f)};
+}
+
 // element.rs prepaint: wrap and resolve the requested scroll using the
 // bounds this frame laid out. A height change also asks for another frame
 // so the containing auto-grow field can follow.
@@ -4466,7 +5000,23 @@ static void LayoutEditorColumn(PaintCtx* ctx, El* e, void* user) {
     if (!s || e->w <= 0 || LayoutInScratchPass()) {
         return;
     }
-    if (!s->softWrap && u->layoutViewH == InputViewportHeight(&u->cx, s)) {
+    bool measured = e->first && e->first->lifecycle &&
+                    e->first->lifecycle
+                            ->layoutMeasureSize == &MeasureAutoGrowTextarea;
+    if (measured) {
+        InputRevealCaretOnResize(s, e->w, e->h, s->lastLineH);
+        s->viewH = e->h;
+    }
+    Selection finalBand =
+        u->cellAdvance > 0
+            ? InputCellBand(s->scrollX,
+                            std::max(0.f, s->viewW - u->textReservation),
+                            u->cellAdvance)
+            : Selection{};
+    bool sameBand = finalBand.start == u->cellBand.start &&
+                    finalBand.end == u->cellBand.end;
+    if (!s->softWrap && sameBand &&
+        u->layoutViewH == InputViewportHeight(&u->cx, s)) {
         return;
     }
     s->contentBox = e->Bounds();
@@ -4491,13 +5041,14 @@ static void LayoutEditorColumn(PaintCtx* ctx, El* e, void* user) {
         s->contentW = std::max(s->contentW, fresh->style.minW);
         float oldX = s->scrollX;
         s->scrollX = InputClampHorizontalScrollOffset(
-            s->deferredScrollX, s->contentW, s->viewW, s->align != 0);
+            s->hasDeferredScroll ? s->deferredScrollX : oldX, s->contentW,
+            s->viewW, s->align != 0);
         e->x += oldX - s->scrollX;
     }
     IdsCollectChildren(e);
     e->y += oldScroll - InputLayoutScrollY(s);
     LayoutEl(ctx, e, e->x, e->y, e->w, 0, e->laidFont, e->style.color);
-    if (e->h != was && ctx->window) {
+    if (!measured && e->h != was && ctx->window) {
         AppInvalidate(ctx->window);
     }
 }
@@ -4579,6 +5130,30 @@ static void PaintEditorUnderlay(PaintCtx* ctx, El* e, void* user) {
     for (const EditorLineIcon& icon : u->lineIcons) {
         SvgDraw(ctx, icon.path, gutterX + u->iconX, icon.y, u->iconSize,
                 PaintFade(ctx, icon.color));
+    }
+    if (u->indentGuides && u->indentGuideStep > 0 && u->textMask.w > 0) {
+        CanvasPushClip(ctx, u->textMask.x, u->textMask.y, u->textMask.w,
+                       u->textMask.h);
+        float origin = e->x + u->textOriginOffset;
+        // Skip guides left of the visible text column in scrolled rows.
+        float first =
+            std::max(0.f, (u->textMask.x - origin) / u->indentGuideStep);
+        for (int i = 0; i < u->bandRows.end - u->bandRows.start; i++) {
+            const El* band = u->lineBands[i];
+            if (!EditorLineBandVisible(band, u->textMask)) continue;
+            const auto& guides = u->indentGuides[i];
+            if (first >= (float)guides.count) continue;
+            for (int level = (int)first; level < guides.count; level++) {
+                float x = origin + u->indentGuideStep * (float)level;
+                if (x >= u->textMask.Right()) break;
+                Rgba color = level == guides.active && u->activeIndentGuideColor
+                                                               .a != 0
+                                 ? u->activeIndentGuideColor
+                                 : u->indentGuideColor;
+                CanvasFillRect(ctx, x, band->y, 1, band->h, color);
+            }
+        }
+        CanvasPopClip(ctx);
     }
     RangeDecorationPaint* p = u->decorations;
     if (!p) {
@@ -4664,7 +5239,7 @@ bool InputLastActiveLine(const InputState* s, const Window* win, Bounds* out) {
 // never lower it, so scrolling the wide line away keeps the extent.
 static void NoteUnwrappedExtent(InputState* state, PaintCtx* paint,
                                 float laidFont, uint16_t word, int firstRow,
-                                int endRow) {
+                                int endRow, InputLongLineCache* cells) {
     if (!state || state->softWrap) {
         return;
     }
@@ -4701,8 +5276,14 @@ static void NoteUnwrappedExtent(InputState* state, PaintCtx* paint,
     };
     float space = slice(&em, StrL(" "));
     float stop = space * (float)tab;
-    auto widened = [&](Str line, int start) -> float {
+    auto widened = [&](Str line, int row) -> float {
+        int start = starts[row];
         InlayRange hints = InlaysIn(state, start, start + len(line), true);
+        if (!hints.count) {
+            if (auto* index =
+                    InputCellIndex(cells, paint, row, state->docVersion, line))
+                return index->Width();
+        }
         float width = 0;
         int at = 0;
         for (int i = 0; i < hints.count; i++) {
@@ -4724,7 +5305,7 @@ static void NoteUnwrappedExtent(InputState* state, PaintCtx* paint,
     if (same) {
         width = state->longestLineW;
     } else if (n > 0) {
-        width = widened(longest, starts[row]);
+        width = widened(longest, row);
     }
     if (len(state->text) > 0) {
         int lo = firstRow < 0 ? 0 : firstRow;
@@ -4735,7 +5316,7 @@ static void NoteUnwrappedExtent(InputState* state, PaintCtx* paint,
                 continue;
             }
             Str line = InputSliceLine(state, i);
-            float w = widened(line, starts[i]);
+            float w = widened(line, i);
             if (w > width) {
                 width = w;
             }
@@ -5105,7 +5686,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             if (underlay) {
                 underlay->state = state;
                 underlay->cx = *cx;
-                TrackLineDecorationBands(underlay, a, {0, 1});
+                TrackEditorLineBands(underlay, a, {0, 1});
                 if (underlay->lineBands) {
                     underlay->lineBands[0] = col;
                     col->customPaint = &PaintEditorUnderlay;
@@ -5186,6 +5767,35 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         underlay->lineNumbers = lineNumbers;
         col->customUser = underlay;
         col->prePaint = &LayoutEditorColumn;
+        if (style.measureAutoGrow) {
+            underlay->textReservation = textReservation;
+            auto* measure = ArenaNew<AutoGrowTextareaMeasure>(a);
+            measure->column = underlay;
+            measure->font = font;
+            measure->wrapFont = InputAutoGrowFontSize(cx, font);
+            measure->lineHeight = lineH;
+            measure->fontWord = bodyWord;
+            El* leaf = Div(a)->W(kFill);
+            leaf->customUser = measure;
+            leaf->lifecycle = ArenaNew<ElLifecycle>(a);
+            leaf->lifecycle->layoutMeasureSize = &MeasureAutoGrowTextarea;
+            const uint64_t versions[] = {(uintptr_t)state, state->docVersion,
+                                         InputDecorationsRevision(state)};
+            const float size[] = {measure->font, measure->wrapFont, lineH,
+                                  textReservation,
+                                  cx->win ? cx->win->paint.dpi : 0.f};
+            const int options[] = {bodyWord,
+                                   state->mode.minRows,
+                                   state->mode.maxRows,
+                                   state->mode.tabSize,
+                                   state->wrappingIndent,
+                                   state->masked};
+            uint64_t key = Fnv1a64(kFnv1aBasis64, versions, sizeof(versions));
+            key = Fnv1a64(key, size, sizeof(size));
+            leaf->lifecycle
+                ->layoutMeasureKey = Fnv1a64(key, options, sizeof(options));
+            return col->Child(leaf);
+        }
         double height = state->contentH > 0
                             ? state->contentH
                             : (double)InputLinesLen(state) * lineH;
@@ -5283,11 +5893,6 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     bool caretFolded =
         folding && caret &&
         FoldMapLineHidden(&state->folds, InputOffsetToPoint(state, cursor).row);
-    // layout_indent_guides' last_indents: an empty line carries the guides
-    // of the line built above it, so a blank line inside a block does not
-    // break the block's guides.
-    bool indentGuides = style.indentGuide.a != 0 && style.indentWidth > 0;
-    int lastIndent = 0;
     // Only the rows the box can show are built. Rust lays out the display
     // rows in the visible range and nothing else; without that, a document of
     // ten thousand lines is ten thousand elements a frame, which is more than
@@ -5488,6 +6093,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             state->kind == InputKind::Editor && cx->win->input == state
                 ? cx->win->modifiers
                 : cx->win->mouseModifiers;
+        if (state->kind == InputKind::Editor) {
+            hoverMods = WindowPointerModifiers(cx->win, hoverMods);
+        }
         bool secondary = inside && cx->win->pointerInWindow &&
                          !state->disabled && !state->selecting &&
                          !cx->win->activeDrag.IsValid() &&
@@ -5517,7 +6125,8 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             // popover stays live over the union of trigger and popover.
         } else if (!state->hoverProvider || state->disabled || !inside ||
                    state->selecting || state->hoverDiagnostic >= 0 ||
-                   secondary) {
+                   secondary ||
+                   (state->kind == InputKind::Editor && hoverMods.alt)) {
             state->hoverText = Str{};
             state->hoverRange = Selection{};
             state->hoverAsked = true;
@@ -5525,7 +6134,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                    at >= state->hoverRange.end || state->hoverRange.IsEmpty()) {
             Str doc = InputValue(state);
             int a0 = at, b0 = at;
-            if (!TextWordRangeAt(doc, at, &a0, &b0)) {
+            if (!TextIdentifierWordRangeAt(doc, at, &a0, &b0)) {
                 a0 = b0 = at;
             }
             Selection word = {a0, b0};
@@ -5681,6 +6290,47 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     for (int row = firstRow; row < endRow; row++) {
         visualRows += InputWrapRows(state, row, nullptr, nullptr);
     }
+    PaintCtx* inputPaint = cx->win ? &cx->win->paint : nullptr;
+    float rem = cx->win ? WindowRemSize(cx->win) : 16.f;
+    float laidFont = font * rem / 16.f;
+    InputLongLineCache* cellCache =
+        len(text) >= kInputWindowMinBytes
+            ? InputCellCache(state, inputPaint, laidFont, bodyWord)
+            : nullptr;
+    float viewportW = state->viewW;
+    if (viewportW <= 0 && inputPaint) viewportW = inputPaint->viewW;
+    float cellViewportW = std::max(0.f, viewportW - textReservation);
+    if (state->revealCellCaret && !LayoutInScratchPass()) {
+        state->revealCellCaret = false;
+        if (cellCache && !state->hasDeferredScroll && cellViewportW > 0) {
+            int row = InputOffsetToPoint(state, cursor).row;
+            Str line = InputSliceLine(state, row);
+            int start = lineStarts[row];
+            if (!InlaysIn(state, start, start + len(line), true).count) {
+                if (auto* cells = InputCellIndex(cellCache, inputPaint, row,
+                                                 state->docVersion, line)) {
+                    float x = cells->X(cursor - start);
+                    float offset = state->scrollX;
+                    if (x < offset)
+                        offset = x - kEditorRightMargin;
+                    else if (x + kEditorRightMargin > offset + cellViewportW)
+                        offset = x + kEditorRightMargin - cellViewportW;
+                    offset = std::max(0.f, offset);
+                    if (offset != state->scrollX) {
+                        state->hasDeferredScroll = true;
+                        state->deferredScrollX = offset;
+                        state->deferredScrollY = state->scrollY;
+                    }
+                }
+            }
+        }
+    }
+    float cellScroll = state->hasDeferredScroll && !state->wrap.buildingRows
+                           ? state->deferredScrollX
+                           : state->scrollX;
+    Selection cellBand =
+        cellCache ? InputCellBand(cellScroll, cellViewportW, cellCache->advance)
+                  : Selection{};
     InputPaintedRows* painted = ArenaNew<InputPaintedRows>(a);
     state->paintedRows = painted;
     state->paintedRowsFrame = cx->win ? cx->win->frameSeq : 0;
@@ -5725,13 +6375,29 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         underlay->gutterGap = numberGap;
         memcpy(underlay->laneX, laneX, sizeof(laneX));
         memcpy(underlay->laneWidths, laneWidths, sizeof(laneWidths));
-        if (InputHasLineDecorationProviders(state)) {
-            TrackLineDecorationBands(underlay, a, {firstRow, endRow});
+        bool guides = style.indentGuide.a != 0 && style.indentWidth > 0;
+        if (guides || InputHasLineDecorationProviders(state)) {
+            TrackEditorLineBands(underlay, a, {firstRow, endRow});
+        }
+        if (guides && underlay->lineBands) {
+            int guideCursorRow = InputOffsetToPoint(state, cursor).row;
+            underlay->indentGuides =
+                InputIndentGuideRows(a, state, {firstRow, endRow},
+                                     style.indentWidth, guideCursorRow);
+            Str spaces = TabSize{style.indentWidth}.ToString(a);
+            underlay->indentGuideColor = style.indentGuide;
+            underlay->activeIndentGuideColor = style.activeIndentGuide;
+            underlay->indentGuideStep =
+                MeasureText(inputPaint, spaces, laidFont, 0, false, bodyWord).w;
         }
         col->customPaint = &PaintEditorUnderlay;
         col->customUser = underlay;
-        if (state->hasDeferredScroll && !state->wrap.buildingRows) {
+        if ((state->hasDeferredScroll || cellCache) && !state->wrap
+                                                            .buildingRows) {
             underlay->layoutViewH = vh;
+            underlay->cellBand = cellBand;
+            underlay->cellAdvance = cellCache ? cellCache->advance : 0;
+            underlay->textReservation = textReservation;
             col->prePaint = &LayoutEditorColumn;
         }
         if (painted) {
@@ -5828,6 +6494,43 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             bool hintLine = hints.count > 0;
             bool tokenLine = hintLine || LineHasVisibleTokens(
                                              state, start, start + len(line));
+            InputCellLine* cells = nullptr;
+            int runStart = start;
+            int runLen = len(line);
+            if (!tokenLine && nVis == 1 && rowAlign == TextAlign::Left &&
+                painted && painted->geometry.rows) {
+                cells = InputCellIndex(cellCache, inputPaint, row,
+                                       state->docVersion, line);
+                if (cells) {
+                    int from = cells->Byte(cellBand.start);
+                    int to = cells->Byte(cellBand.end);
+                    Str part = Str(line.s + from, to - from);
+                    // A font-changing highlight may still use the same
+                    // cells. Check its shaped band against the native grid.
+                    TextFontRanges fonts =
+                        len(line) <= kMaxInputHighlightLineLen
+                            ? InputCellWindowFonts(a, part, docSpans, nDocSpans,
+                                                   spanAt, start + from)
+                            : TextFontRanges{};
+                    Selection bytes = {from, to};
+                    if (!cells->Checked(bytes, fonts)) {
+                        if (len(part) &&
+                            !InputCellGrid(inputPaint, part, laidFont, bodyWord,
+                                           cells->advance, fonts)) {
+                            cells->usable = false;
+                            cells = nullptr;
+                        } else {
+                            cells->Remember(bytes, fonts);
+                        }
+                    }
+                    if (cells) {
+                        runStart += from;
+                        runLen = to - from;
+                        shown.text = part;
+                        shown.srcLen = runLen;
+                    }
+                }
+            }
             El* el = nullptr;
             RangeDecorationRow* paintedRow = nullptr;
             if (painted && painted->geometry.rows &&
@@ -5859,8 +6562,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                                       &tokenPieces);
                 }
             } else {
-                shown = ShowTabs(a, cx->win ? &cx->win->paint : nullptr, state,
-                                 line);
+                if (!cells) shown = ShowTabs(a, inputPaint, state, line);
                 bool placeholder = len(text) == 0 && !showPreview;
                 el = TextEl(a, placeholder ? state->placeholder : shown.text)
                          ->Font(font)
@@ -5876,6 +6578,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                 paintedRow->tabMap = shown.map;
                 paintedRow->pieces = flatPieces;
                 paintedRow->pieceCount = pieceCount;
+                paintedRow->cells = cells;
             }
             // element.rs MAX_HIGHLIGHT_LINE_LENGTH: a line longer than this --
             // minified output, generated code -- draws in the default style
@@ -5911,12 +6614,13 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                     const TextSpan* diagnostics = nullptr;
                     if (len(state->diagnostics) > 0) {
                         diagnostics = InputDiagnosticSpans(
-                            a, state->diagnostics, start, line, shown,
+                            a, state->diagnostics, runStart,
+                            Str(text.s + runStart, runLen), shown,
                             style.diagnostics, &nDiagnosticRuns);
                     }
-                    ApplyInputDocumentSpans(el, docSpans, rowSpanCount, start,
-                                            start + len(line), shown, &spanAt,
-                                            diagnostics, nDiagnosticRuns);
+                    ApplyInputDocumentSpans(
+                        el, docSpans, rowSpanCount, runStart, runStart + runLen,
+                        shown, &spanAt, diagnostics, nDiagnosticRuns);
                 }
             }
             if (paintedRow && paintedRow->HasShapedPieces())
@@ -5931,14 +6635,14 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                                 piece.Shown(), style.diagnostics.error);
                     }
                 } else {
-                    ApplySpellingUnderlines(el, misspellings, start,
-                                            start + len(line), shown,
+                    ApplySpellingUnderlines(el, misspellings, runStart,
+                                            runStart + runLen, shown,
                                             style.diagnostics.error);
                 }
             }
             auto eachTextRun = [&](auto&& apply) {
                 if (!tokenLine) {
-                    apply(el, start, start + len(line), shown);
+                    apply(el, runStart, runStart + runLen, shown);
                 } else if (hintLine) {
                     for (const InputTokenPiece& piece : tokenPieces) {
                         if (!piece.chip)
@@ -6008,7 +6712,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                 });
             }
             if (!tokenLine) {
-                RowMatchWashes(a, el, style, state, start, len(line), &matchAt,
+                RowMatchWashes(a, el, style, state, runStart, runLen, &matchAt,
                                shown.map);
             } else if (hintLine) {
                 for (const InputTokenPiece& piece : tokenPieces) {
@@ -6031,13 +6735,13 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                     el->BoundsOut(&state->lastBounds);
                 }
             }
-            int lo = sel.start - start;
-            int hi = sel.end - start;
+            int lo = sel.start - runStart;
+            int hi = sel.end - runStart;
             if (lo < 0) {
                 lo = 0;
             }
-            if (hi > len(line)) {
-                hi = len(line);
+            if (hi > runLen) {
+                hi = runLen;
             }
             if (!tokenLine && !sel.IsEmpty() && lo < hi) {
                 el->SelRange(MapTab(shown, lo), MapTab(shown, hi),
@@ -6065,43 +6769,28 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                                  caretFolded ? foldedHere : caretHere,
                                  foldedHere ? start : cursor);
             } else if (!tokenLine && caretFolded) {
-                if (row == caretRow && firstSeg) {
+                if (row == caretRow && firstSeg && runStart == start) {
                     el->Caret(0, style.caret);
                 }
-            } else if (!tokenLine && caret && caretHere) {
-                el->Caret(MapTab(shown, cursor - start), style.caret,
+            } else if (!tokenLine && caret && caretHere && cursor >= runStart &&
+                       cursor <= runStart + runLen) {
+                el->Caret(MapTab(shown, cursor - runStart), style.caret,
                           base::PlatCaretWidth(), state->cursorLineEndAffinity);
                 // Where it lands is the anchor a completion menu hangs off.
                 el->CaretOut(&state->caretWinX, &state->caretWinY);
-            } else if (!tokenLine && !caretFolded && caretHere) {
+            } else if (!tokenLine && !caretFolded && caretHere &&
+                       cursor >= runStart && cursor <= runStart + runLen) {
                 // cursor_bounds is laid out whether or not the caret shows --
                 // unfocused, or the dark half of the blink -- so
                 // cursor_layout() follows the selection all the same.
                 // Measured, not drawn.
-                el->Caret(MapTab(shown, cursor - start), Rgba{0, 0, 0, 0},
+                el->Caret(MapTab(shown, cursor - runStart), Rgba{0, 0, 0, 0},
                           base::PlatCaretWidth(), state->cursorLineEndAffinity);
                 el->CaretOut(&state->caretWinX, &state->caretWinY);
             }
             if (!tokenLine && len(state->extraCursors) > 0) {
-                RowExtraCursors(a, el, state, style, start, len(line), caret,
+                RowExtraCursors(a, el, state, style, runStart, runLen, caret,
                                 lastSeg, showSel, shown.map);
-            }
-            // indent_guides: a hairline every tab stop of the line's leading
-            // whitespace (a tab counts as a whole stop), drawn by the line's
-            // first run behind its text at the width its font gives
-            // `indentWidth` spaces -- Rust's measure_indent_width, not a
-            // guessed column.
-            if (indentGuides && firstSeg) {
-                int indent = lastIndent;
-                if (len(lineText) > 0) {
-                    indent = TabSize{style.indentWidth}.IndentCount(lineText);
-                    lastIndent = indent;
-                }
-                eachTextRun([&](El* target, int from, int, const TabShown&) {
-                    if (from == start && (!hintLine || target == el->first))
-                        target->IndentGuides(style.indentGuide, indent,
-                                             style.indentWidth);
-                });
             }
             // show_whitespaces: the row's own run paints a mark over each
             // space and tab, measured against the glyphs it shaped (the same
@@ -6109,6 +6798,20 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             // highlight theme; Rust falls back to muted_foreground without it.
             if (!tokenLine && state->showWhitespaces) {
                 el->Whitespaces(style.mutedForeground);
+            }
+            if (cells) {
+                El* box = Div(a)->W(cells->Width())->H(lineH)->Shrink0();
+                auto* paint = ArenaNew<InputCellRowPaint>(a);
+                int cellCaret = caretFolded ? (row == caretRow ? 0 : -1)
+                                            : (caretHere ? cursor - start : -1);
+                *paint = {state, cells, el, cellCaret, row == 0};
+                box->lifecycle = ArenaNew<ElLifecycle>(a);
+                box->lifecycle->afterPaint = &InputCellRowPainted;
+                box->lifecycle->user = paint;
+                box->Child(
+                    el->Absolute()->Left(cells->X(runStart - start))->Top(0));
+                paintedRow->text = box;
+                el = box;
             }
             float indent = vis > 0 ? wrapIndent : 0;
             if (rowAlign != TextAlign::Left) {
@@ -6139,12 +6842,17 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         if (foldedLine && state->foldPlaceholder.render && nVis > 0) {
             int segLo = wrapStarts[nVis - 1];
             Str lastText = Str(lineText.s + segLo, len(lineText) - segLo);
-            TabShown lastShown = ShowTabs(
-                a, cx->win ? &cx->win->paint : nullptr, state, lastText);
+            InputCellLine* cells =
+                nVis == 1 ? InputCellIndex(cellCache, inputPaint, row,
+                                           state->docVersion, lastText)
+                          : nullptr;
             float end =
-                MeasureText(cx->win ? &cx->win->paint : nullptr, lastShown.text,
-                            font, 0, false, InputFontWord(style))
-                    .w;
+                cells
+                    ? cells->Width()
+                    : MeasureText(inputPaint,
+                                  ShowTabs(a, inputPaint, state, lastText).text,
+                                  font, 0, false, InputFontWord(style))
+                          .w;
             float indent = nVis > 1 ? wrapIndent : 0;
             indent += TextAlignedRowLeft(
                 rowAlign, state->contentBox.w - textReservation, end);
@@ -6297,10 +7005,8 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     // stored width does not shrink when the wide line scrolls away.
     // Soft wrap keeps the viewport width and does not come through here.
     if (!state->softWrap) {
-        float rem = cx->win ? WindowRemSize(cx->win) : 16.f;
-        float laidFont = font * (rem / 16.f);
-        NoteUnwrappedExtent(state, cx->win ? &cx->win->paint : nullptr,
-                            laidFont, InputFontWord(style), firstRow, endRow);
+        NoteUnwrappedExtent(state, inputPaint, laidFont, bodyWord, firstRow,
+                            endRow, cellCache);
         if (state->longestLineW > 0) {
             // RIGHT_MARGIN rides along once the line overflows, which is
             // the scroll width element.rs publishes. A minimum on the
@@ -6510,6 +7216,7 @@ static void CancelInputContextMenuJobs(InputState* s);
 
 InputState::~InputState() {
     delete inlayHints;
+    delete longLines;
     CancelInputContextMenuJobs(this);
     // A Paste still waiting on the clipboard must not land in freed memory;
     // Rust's weak handle simply fails to upgrade.
@@ -6712,6 +7419,7 @@ static void TextSplice(InputState* s, int a, int b, Str ins) {
     if (!s->text.els) {
         return;
     }
+    VecClear(s->folds.pendingInitialFolds);
     InputDismissHover(s);
     HighlightLogEdit(s, a, b, insLen);
     memmove(s->text.els + a + insLen, s->text.els + b, (size_t)(n - b));
@@ -6733,6 +7441,7 @@ static void TextSet(InputState* s, Str v) {
     if (!s->text.els) {
         return;
     }
+    VecClear(s->folds.pendingInitialFolds);
     InputDismissHover(s);
     if (n > 0) {
         memmove(s->text.els, v.s, (size_t)n);
@@ -6912,11 +7621,14 @@ bool InputUnfoldAt(InputState* s, App* app, Window* win, RopePoint position) {
     return true;
 }
 
+static void ApplyInitialFolds(FoldMap* m);
+
 void InputSetFoldCandidates(InputState* s, const FoldRange* ranges, int n) {
     if (!s || !LayoutModeIsFolding(s->mode)) {
         return;
     }
     FoldMapSetCandidates(&s->folds, ranges, n);
+    ApplyInitialFolds(&s->folds);
 }
 
 // ─── fold map (display_map/fold_map.rs) ───────────────────────────────────
@@ -6924,6 +7636,28 @@ void InputSetFoldCandidates(InputState* s, const FoldRange* ranges, int n) {
 const FoldRange* InputFoldCandidates(const InputState* s, int* count) {
     if (count) *count = s ? len(s->folds.candidates) : 0;
     return s ? s->folds.candidates.els : nullptr;
+}
+
+void InputSetFolding(InputState* s, App* app, Window* win, bool enabled) {
+    if (!s || s->mode.kind != LayoutModeKind::CodeEditor) return;
+    s->mode.folding = enabled;
+    if (!enabled) FoldMapClearFolds(&s->folds);
+    Notify(app, win);
+}
+
+void InputSetInitialFoldedLines(InputState* s, App* app, Window* win,
+                                const int* lines, int count) {
+    if (!s || !LayoutModeIsFolding(s->mode)) return;
+    VecClear(s->folds.pendingInitialFolds);
+    int total = InputLinesLen(s);
+    for (int i = 0; lines && i < count; i++) {
+        int line = lines[i];
+        if (line >= 0 && line < total) {
+            VecAppend(s->folds.pendingInitialFolds, line);
+        }
+    }
+    ApplyInitialFolds(&s->folds);
+    Notify(app, win);
 }
 
 bool InputSetFolded(InputState* s, App* app, Window* win, int startLine,
@@ -6971,12 +7705,17 @@ void InputFoldAtLevel(InputState* s, App* app, Window* win, int level) {
 
 // The index of the range starting at `line`, or -1.
 static int FoldFindAt(const Vec<FoldRange>& v, int line) {
-    for (int i = 0; i < len(v); i++) {
-        if (v[i].startLine == line) {
-            return i;
+    int lo = 0;
+    int hi = len(v);
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (v[mid].startLine < line) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
-    return -1;
+    return lo < len(v) && v[lo].startLine == line ? lo : -1;
 }
 
 static void FoldRemoveAt(Vec<FoldRange>* v, int ix) {
@@ -7011,6 +7750,27 @@ static void FoldDedup(Vec<FoldRange>* v) {
         (*v)[out++] = (*v)[i];
     }
     v->len = out;
+}
+
+static void ApplyInitialFolds(FoldMap* m) {
+    int pending = 0;
+    int previous = len(m->folded);
+    for (int line : m->pendingInitialFolds) {
+        int candidate = FoldFindAt(m->candidates, line);
+        if (candidate < 0) {
+            m->pendingInitialFolds[pending++] = line;
+        } else {
+            VecAppend(m->folded, m->candidates[candidate]);
+        }
+    }
+    m->pendingInitialFolds.len = pending;
+    if (len(m->folded) == previous) return;
+    FoldSort(&m->folded);
+    FoldDedup(&m->folded);
+    if (len(m->folded) != previous) {
+        m->needsRebuild = true;
+        m->version++;
+    }
 }
 
 void FoldMapSetCandidates(FoldMap* m, const FoldRange* ranges, int n) {
@@ -7061,6 +7821,7 @@ void FoldMapSetFolded(FoldMap* m, int startLine, bool folded) {
 
 void FoldMapSetFoldedLines(FoldMap* m, const int* starts, int count) {
     if (!m) return;
+    VecClear(m->pendingInitialFolds);
     if (!starts || count <= 0) {
         FoldMapClearFolds(m);
         return;
@@ -7107,7 +7868,9 @@ bool FoldMapIsCandidate(const FoldMap* m, int startLine) {
 }
 
 void FoldMapClearFolds(FoldMap* m) {
-    if (m && len(m->folded) > 0) {
+    if (!m) return;
+    VecClear(m->pendingInitialFolds);
+    if (len(m->folded) > 0) {
         VecClear(m->folded);
         m->version++;
         m->needsRebuild = true;
@@ -7347,6 +8110,13 @@ bool InputIsCopyable(const InputState* s) {
 
 bool InputIsEditable(const InputState* s) {
     return !s->disabled && !s->readonly;
+}
+
+void InputSetEditability(InputState* s, bool disabled, bool readonly) {
+    if (!s) return;
+    s->disabled = disabled;
+    s->readonly = readonly;
+    UndoSetEnabled(&s->undo, InputIsEditable(s));
 }
 
 // ─── cursor and selection ─────────────────────────────────────────────────
@@ -8072,6 +8842,7 @@ void InputScrollToCursor(InputState* s, InputMoveDir dir) {
         s->revealSingleLineCaret = true;
         return;
     }
+    s->revealCellCaret = !s->softWrap && s->align == 0;
     float lineH = s->lastLineH > 0 ? s->lastLineH : kInputLineH;
     // offset_to_display_row: the soft-wrap row, with the caret's line-end
     // affinity, projected through a closed fold.
@@ -8127,7 +8898,6 @@ struct InputScrollUser {
     InputState* state = nullptr;
     App* app = nullptr;
     Window* win = nullptr;
-    float dx = 0;
 };
 
 // `dy` is negative-down. Positive moves toward the start, which lowers the
@@ -8135,7 +8905,7 @@ struct InputScrollUser {
 static float InputScrollRust(void* user, float dy) {
     InputScrollUser* u = (InputScrollUser*)user;
     double before = u->state->scrollY;
-    InputApplyScrollOffset(u->state, u->app, u->win, u->state->scrollX - u->dx,
+    InputApplyScrollOffset(u->state, u->app, u->win, u->state->scrollX,
                            before - dy);
     return (float)(before - u->state->scrollY);
 }
@@ -8145,7 +8915,8 @@ static bool InputOverflowsVertically(const InputState* s) {
 }
 
 bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
-                        float dy, TouchPhase phase, bool precise) {
+                        float dy, TouchPhase phase, bool precise,
+                        bool mayStretch) {
     if (!s) {
         return false;
     }
@@ -8156,6 +8927,10 @@ bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
     double oldY = s->scrollY;
     bool overflowsV = InputOverflowsVertically(s);
     bool reduced = MotionReduced(app);
+    double now = TimeNow();
+    if (phase == TouchPhase::Started && s->overscroll) {
+        s->overscroll->wheelHeldAt = -1;
+    }
     if (!precise || !s->scrollBounce || reduced || !overflowsV) {
         ScrollOverscroll* over = s->overscroll;
         if (over && over->Offset() != 0) {
@@ -8163,26 +8938,45 @@ bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
             Notify(app, win);
         }
     }
-    bool bounces = s->scrollBounce && precise && !reduced &&
-                   fabsf(dy) >= fabsf(dx) && overflowsV;
-    if (bounces) {
+    bool vertical = fabsf(dy) >= fabsf(dx);
+    bool room = vertical ? ScrollWheelHasRoom(oldY, s->contentH - s->viewH, dy)
+                         : ScrollWheelHasRoom(oldX, s->contentW - s->viewW, dx);
+    bool held = s->overscroll && (s->overscroll->Offset() != 0 ||
+                                  s->overscroll->HoldsWheel(phase, now));
+    bool bounces = s->scrollBounce && precise && !reduced && overflowsV &&
+                   (held || (vertical && (room || mayStretch)));
+    if (bounces && phase == TouchPhase::Started && dx == 0 && dy == 0 &&
+        (!s->overscroll || s->overscroll->Offset() == 0)) {
+        // A resting start has no owner. Dispatch keeps it for the first
+        // consumer that actually moves.
+        if (s->overscroll) s->overscroll->Reset();
+    } else if (bounces) {
         ScrollOverscroll* over = InputOverscrollGet(s);
-        InputScrollUser user = {s, app, win, dx};
+        InputScrollUser user = {s, app, win};
         float extent = s->viewH > 1.f ? s->viewH : 1.f;
-        if (over->Packet(dy, phase, extent, TimeNow(), InputScrollRust,
-                         &user)) {
+        if ((dx != 0 || dy != 0) && ScrollWheelTakeStart(win, phase)) {
+            over->Packet(0, TouchPhase::Started, extent, now, nullptr, nullptr);
+        }
+        if (over->Packet(dy, phase, extent, now, InputScrollRust, &user)) {
             Notify(app, win);
         }
+        // An existing edge can absorb an entire vertical packet without a
+        // logical scroll call. The horizontal delta still moves once.
+        if (dx != 0) {
+            InputApplyScrollOffset(s, app, win, oldX - dx, s->scrollY);
+        }
+        over->HoldWheel(dx != 0 || dy != 0 || over->physics.IsDragging(), phase,
+                        now);
+        over->TrackWheel(win);
     } else {
         // A sideways packet never reaches Packet. Its phase still marks
         // the stream, or a swipe that turns vertical stops flat on macOS.
-        double now = TimeNow();
         if (s->overscroll || phase != TouchPhase::Moved) {
             InputOverscrollGet(s)->TouchPhase(phase, now);
         }
         if ((phase == TouchPhase::Ended || phase == TouchPhase::Cancelled) &&
             s->overscroll && s->overscroll->Offset() != 0) {
-            InputScrollUser user = {s, app, win, 0};
+            InputScrollUser user = {s, app, win};
             float extent = s->viewH > 1.f ? s->viewH : 1.f;
             s->overscroll
                 ->Packet(0, phase, extent, now, InputScrollRust, &user);
@@ -8196,11 +8990,7 @@ bool InputOnScrollWheel(InputState* s, App* app, Window* win, float dx,
         Notify(app, win);
     }
     InputEditMenuOnScroll(s, app, win, phase);
-    // A gesture's start or end moves on neither axis. Text that can scroll
-    // vertically keeps it, so the area around the field does not.
-    bool vertical = fabsf(dy) >= fabsf(dx);
-    bool takes = vertical ? overflowsV : s->contentW > s->viewW;
-    return moved || takes;
+    return moved || room || bounces;
 }
 
 float InputBouncePaint(InputState* s, Window* win) {
@@ -8421,11 +9211,31 @@ void InputMoveTo(InputState* s, App* app, Window* win, int offset) {
     InputMoveToWithAffinity(s, app, win, offset, false);
 }
 
+static int InputSnapToSelectedUnit(const InputState* s, int offset) {
+    if (!s->hasSelectedWordRange) return offset;
+    Selection unit = s->selectedWordRange;
+    if (offset >= unit.start && offset <= unit.end) return offset;
+    bool forward = offset > unit.end;
+    Str text = InputValue(s);
+    int start = 0;
+    int end = 0;
+    if (s->selectedRangeIsLine) {
+        TextLineRangeAt(text, offset, &start, &end);
+    } else {
+        // Moving forward has already passed the character before the caret.
+        int at = forward ? Utf8Prev(text, offset) : offset;
+        if (s->masked || !TextWordRangeAt(text, at, &start, &end))
+            return offset;
+    }
+    return forward ? end : start;
+}
+
 void InputSelectToWithAffinity(InputState* s, App* app, Window* win, int offset,
                                bool lineEndAffinity) {
     InputDismissHover(s);
     InputClearInlineCompletion(s);
     offset = InputCursorBoundary(s, offset, Bias::Left);
+    offset = InputSnapToSelectedUnit(s, offset);
     s->cursorLineEndAffinity = lineEndAffinity;
     if (s->selectionReversed) {
         s->selectedRange.start = offset;
@@ -8611,6 +9421,7 @@ void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
     s->selectionReversed = false;
     s->selectedWordRange = s->selectedRange;
     s->hasSelectedWordRange = true;
+    s->selectedRangeIsLine = false;
     Notify(app, win);
 }
 
@@ -8626,6 +9437,7 @@ void InputSelectLine(InputState* s, App* app, Window* win, int offset) {
     s->selectionReversed = false;
     s->selectedWordRange = s->selectedRange;
     s->hasSelectedWordRange = true;
+    s->selectedRangeIsLine = true;
     Notify(app, win);
 }
 
@@ -10039,7 +10851,10 @@ void InputReplaceAndMarkText(InputState* s, App* app, Window* win,
                              const Selection* range, Str newText,
                              const Selection* sel) {
     HighlightChange highlightChange(s);
-    if (!s || !InputIsEditable(s)) {
+    if (!s) return;
+    bool editable = InputIsEditable(s);
+    UndoSetEnabled(&s->undo, editable);
+    if (!editable) {
         return;
     }
     bool hasIntent = s->undo.hasPendingIntent;
@@ -10047,7 +10862,8 @@ void InputReplaceAndMarkText(InputState* s, App* app, Window* win,
     s->undo.hasPendingIntent = false;
     Selection selBefore = s->selectedRange;
     bool startsComposition = !s->imeMarking;
-    if (startsComposition) {
+    bool opensTransaction = startsComposition || s->undo.transactionDepth == 0;
+    if (opensTransaction) {
         // "Even a canceled preedit separates the typing gestures on either
         // side; its no-op transaction must not reconnect those gestures."
         UndoBreakCoalescing(&s->undo);
@@ -10089,8 +10905,8 @@ void InputReplaceAndMarkText(InputState* s, App* app, Window* win,
                 StrFree(s->imeOriginal);
                 s->imeOriginal = {};
                 s->imeHaveOriginal = false;
-                UndoCommitTransaction(&s->undo);
             }
+            if (opensTransaction) UndoCommitTransaction(&s->undo);
             return;
         }
     }
@@ -10148,6 +10964,7 @@ struct EditsAllowed {
 
     explicit EditsAllowed(InputState* state)
         : s(state), wasDisabled(state->disabled), wasReadonly(state->readonly) {
+        UndoSetEnabled(&s->undo, !wasDisabled && !wasReadonly);
         s->disabled = false;
         s->readonly = false;
     }
@@ -10758,7 +11575,7 @@ void InputShowHover(InputState* s, App* app, Window* win) {
 
     Str text = InputValue(s);
     Selection word = {offset, offset};
-    TextWordRangeAt(text, offset, &word.start, &word.end);
+    TextIdentifierWordRangeAt(text, offset, &word.start, &word.end);
     uint64_t version = s->docVersion;
     uint64_t request = ++s->hoverRequestVersion;
     s->hoverWaitForMouse = true;
@@ -11291,7 +12108,7 @@ void InputHoverDefinition(InputState* s, int offset) {
     // The word under the pointer is what is underlined, unless the first
     // location named a range of its own.
     int a0 = offset, b0 = offset;
-    if (!TextWordRangeAt(text, offset, &a0, &b0)) {
+    if (!TextIdentifierWordRangeAt(text, offset, &a0, &b0)) {
         a0 = b0 = offset;
     }
     Selection symbol = {a0, b0};
@@ -12503,7 +13320,11 @@ static bool PasteLinesToCursors(InputState* s, App* app, Window* win,
         while (end < len(text) && text.s[end] != '\n') {
             end++;
         }
-        parts[k] = Str(text.s + at, end - at);
+        int contentEnd = end;
+        if (contentEnd > at && text.s[contentEnd - 1] == '\r') {
+            contentEnd--;
+        }
+        parts[k] = Str(text.s + at, contentEnd - at);
         at = end + 1;
     }
     for (int i = 0; i < n; i++) {
@@ -12671,13 +13492,14 @@ static bool ModeIsIndentable(const InputState* s) {
            s->mode.kind == LayoutModeKind::CodeEditor;
 }
 
-// TabSize::to_string. Soft tabs only: the mode carries a width, not the
-// hard_tabs flag Rust also has.
-static Str TabIndent(const InputState* s) {
+TabSize InputIndentTabSize(const InputState* s) {
     int n = s->mode.tabSize > 0 ? s->mode.tabSize : 2;
-    Str tab = AllocStrTemp(n);
-    memset(tab.s, ' ', (size_t)n);
-    return tab;
+    return {n, s->mode.hardTabs};
+}
+
+// TabSize::to_string, shared by inline, block and automatic indentation.
+static Str TabIndent(const InputState* s) {
+    return InputIndentTabSize(s).ToString(GetTempArena());
 }
 
 // A field that has nothing to indent returns false, which is cx.propagate().
@@ -12905,12 +13727,26 @@ static Str InputNextLineIndent(InputState* s, App* app, Arena* a,
            all.s[lineStart - 1] != '\r') {
         lineStart--;
     }
-    int indentEnd = lineStart;
-    while (indentEnd < len(all) &&
-           (all.s[indentEnd] == ' ' || all.s[indentEnd] == '\t')) {
-        indentEnd++;
+    auto leadingIndent = [all](int start) {
+        int end = start;
+        while (end < len(all) && (all.s[end] == ' ' || all.s[end] == '\t')) {
+            end++;
+        }
+        return Str(all.s + start, end - start);
+    };
+    Str indent = leadingIndent(lineStart);
+    int lineEnd = cursor;
+    while (lineEnd < len(all) && all.s[lineEnd] != '\n' &&
+           all.s[lineEnd] != '\r') {
+        lineEnd++;
     }
-    Str indent(all.s + lineStart, indentEnd - lineStart);
+    int nextLineStart = lineEnd;
+    if (nextLineStart < len(all) && all.s[nextLineStart] == '\r') {
+        nextLineStart++;
+    }
+    if (nextLineStart < len(all) && all.s[nextLineStart] == '\n') {
+        nextLineStart++;
+    }
     LanguageConfig config = InputLanguageConfig(app, s->highlighter.Language());
     bool code = InputEditingContext(s, app, cursor) == SyntaxContext::Code;
     bool split = false;
@@ -12925,8 +13761,15 @@ static Str InputNextLineIndent(InputState* s, App* app, Arena* a,
             }
         }
     }
+    TabSize tabSize = InputIndentTabSize(s);
+    Str nextIndent = leadingIndent(nextLineStart);
+    bool copyNextIndent =
+        !split && tabSize.IndentCount(nextIndent) > tabSize.IndentCount(indent);
+    if (copyNextIndent) {
+        indent = nextIndent;
+    }
     bool increase = false;
-    if (s->smartIndent && code) {
+    if (!copyNextIndent && s->smartIndent && code) {
         Str before(all.s + lineStart, cursor - lineStart);
         before = StrTrimAscii(before);
         if (config.hasIndentationRules && config.indentation.increaseIndent) {
@@ -12948,12 +13791,7 @@ static Str InputNextLineIndent(InputState* s, App* app, Arena* a,
         }
     }
     Str tab = TabIndent(s);
-    if (!increase && !split && s->smartIndent && code) {
-        int lineEnd = cursor;
-        while (lineEnd < len(all) && all.s[lineEnd] != '\n' &&
-               all.s[lineEnd] != '\r') {
-            lineEnd++;
-        }
+    if (!copyNextIndent && !increase && !split && s->smartIndent && code) {
         Str after(all.s + cursor, lineEnd - cursor);
         bool decrease = false;
         if (config.hasIndentationRules && config.indentation.decreaseIndent) {
@@ -13406,7 +14244,7 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             }
             int offset = InputStartOfLine(s, win);
             if (offset == InputCursor(s) && offset > 0) {
-                offset--;
+                offset = InputCursorBoundary(s, offset - 1, Bias::Left);
             }
             DeleteRange(s, app, win, offset, InputCursor(s));
             return true;
@@ -13417,11 +14255,18 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
                 PauseBlink(s, app, win);
                 return true;
             }
-            int offset = InputEndOfLine(s, win);
-            if (offset == InputCursor(s)) {
-                offset = offset + 1 > len(t) ? len(t) : offset + 1;
+            int cursor = InputCursor(s);
+            int end = InputEndOfLine(s, win);
+            if (end > cursor && end < len(t) && t.s[end] == '\n' &&
+                t.s[end - 1] == '\r') {
+                end--;
             }
-            DeleteRange(s, app, win, InputCursor(s), offset);
+            if (end == cursor && end < len(t)) {
+                bool crlf = end + 1 < len(t) && t.s[end] == '\r' &&
+                            t.s[end + 1] == '\n';
+                end += crlf ? 2 : 1;
+            }
+            DeleteRange(s, app, win, cursor, end);
             return true;
         }
         case InputAction::DeleteToPreviousWordStart: {
@@ -13501,11 +14346,15 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             if (InputAcceptInlineCompletion(s, app, win)) {
                 return true;
             }
-            if (!s->indentWithTab && InputIsMultiLine(s) &&
-                InputIsEditable(s)) {
+            if (!s->indentWithTab && InputIsMultiLine(s)) {
+                if (!InputIsEditable(s)) {
+                    return false;
+                }
+                s->undo.hasPendingIntent = true;
+                s->undo.pendingIntent = EditIntent::Atomic;
                 bool wasSilent = s->silentReplace;
                 s->silentReplace = true;
-                InputInsert(s, app, win, StrL("\t"));
+                InputReplaceTextInRange(s, app, win, nullptr, StrL("\t"));
                 s->silentReplace = wasSilent;
                 return true;
             }
@@ -14179,7 +15028,8 @@ int InputIndexForPosition(const InputState* s, PaintCtx* ctx, float x, float y,
                                  .x;
                 const El* fontRun =
                     run->pieceCount > 0 ? run->pieces[0].el : run->text;
-                float spaceW = ElTextSpaceWidth(ctx, fontRun);
+                float spaceW = run->cells ? run->cells->advance
+                                          : ElTextSpaceWidth(ctx, fontRun);
                 if (x > endX && spaceW > 0)
                     *columnsPastLineEnd = (int)((x - endX) / spaceW + 0.5f);
             }
@@ -14757,6 +15607,19 @@ static Str MaskNumber(Arena* a, const MaskPattern& p, Str text, int* cursor) {
     return StrDup(a, result);
 }
 
+static bool MaskHasSeparator(const MaskPattern& p, uint32_t wanted) {
+    uint32_t sep = 0;
+    if (TokenOf(wanted, &sep) != MaskToken::Sep) return false;
+    for (int at = 0; at < len(p.pattern);) {
+        uint32_t ch = 0;
+        int n = RopeCharAt(p.pattern, at, &ch);
+        if (n <= 0) break;
+        if (ch == sep) return true;
+        at += n;
+    }
+    return false;
+}
+
 // Map the edit's UTF-8 byte offset by counting the input characters that
 // the mask keeps before it, without including newly inserted separators.
 Str MaskApplyWithCursor(Arena* a, const MaskPattern& p, Str text, int* cursor) {
@@ -14780,9 +15643,16 @@ Str MaskApplyWithCursor(Arena* a, const MaskPattern& p, Str text, int* cursor) {
         MaskTokenAt(p, pos, &tok, &sep);
         uint32_t ch = 0;
         int n = Utf8At(text, ti, &ch);
-        // Break if the expected character does not match.
-        if (tok != MaskToken::Sep && !MaskIsValidAt(p, ch, pos)) {
-            break;
+        if (tok != MaskToken::Sep) {
+            // An edit can leave a separator before the pattern expects it.
+            // Skip the separator while retaining the rest of the text.
+            while (n > 0 && !TokenIsMatch(tok, sep, ch) &&
+                   MaskHasSeparator(p, ch)) {
+                ti += n;
+                if (cursor && ti == *cursor) maskedCursor = len(out);
+                n = Utf8At(text, ti, &ch);
+            }
+            if (n <= 0 || !TokenIsMatch(tok, sep, ch)) break;
         }
         uint32_t masked = TokenMaskChar(tok, sep, ch);
         out.AppendUtf8(masked);
@@ -14828,8 +15698,8 @@ Str MaskUnapply(Arena* a, const MaskPattern& p, Str maskText) {
     if (p.kind == MaskKind::None) {
         return StrDup(a, maskText);
     }
-    // Pattern: Rust walks the tokens against the *character* at the same
-    // index, so a separator drops out and everything else is kept.
+    // As in validation, an omitted separator leaves the current character
+    // for the next pattern token.
     StrBuilder out;
     int tokens = RopeOffsetToCharIndex(p.pattern, len(p.pattern));
     int ti = 0;
@@ -14842,9 +15712,8 @@ Str MaskUnapply(Arena* a, const MaskPattern& p, Str maskText) {
         MaskToken tok = MaskToken::Any;
         uint32_t sep = 0;
         MaskTokenAt(p, pos, &tok, &sep);
-        if (TokenUnmaskChar(tok)) {
-            out.AppendUtf8(ch);
-        }
+        if (!TokenIsMatch(tok, sep, ch)) continue;
+        if (TokenUnmaskChar(tok)) out.AppendUtf8(ch);
         ti += n;
     }
     return StrDup(a, Str(out.els, len(out)));
@@ -15338,7 +16207,7 @@ static void PushBatch(UndoManager* m, UndoTransaction batch,
 }
 
 void UndoRecordTransaction(UndoManager* m, Change change, EditIntent intent) {
-    if (m->ignoring) {
+    if (UndoIsIgnoring(m)) {
         ChangeFree(&change);
         return;
     }
@@ -15361,6 +16230,7 @@ void UndoRecordTransaction(UndoManager* m, Change change, EditIntent intent) {
 }
 
 void UndoBeginTransactionWith(UndoManager* m, EditIntent intent) {
+    if (!m->enabled) return;
     m->transactionDepth++;
     if (m->transactionDepth == 1) {
         TransactionFree(&m->pending);
@@ -15403,7 +16273,7 @@ static void CommitAllTransactions(UndoManager* m) {
 // last one recorded. None while undo is ignoring changes, or before anything
 // was recorded.
 static UndoTransaction* UndoRecordingTarget(UndoManager* m) {
-    if (m->ignoring) {
+    if (UndoIsIgnoring(m)) {
         return nullptr;
     }
     if (m->transactionDepth > 0) {
@@ -15481,7 +16351,13 @@ void UndoSetGroupInterval(UndoManager* m, double milliseconds) {
 }
 
 bool UndoIsIgnoring(const UndoManager* m) {
-    return m->ignoring;
+    return m->ignoring || !m->enabled;
+}
+
+void UndoSetEnabled(UndoManager* m, bool enabled) {
+    if (m->enabled == enabled) return;
+    m->enabled = enabled;
+    if (!enabled) UndoClear(m);
 }
 
 void UndoSetIgnoring(UndoManager* m, bool ignoring) {
@@ -15740,6 +16616,12 @@ int InputCharacterIndexForPoint(const InputState* s, Window* win, Point at) {
         const El* run = row.text;
         if (!run || at.y < run->y || at.y >= run->y + s->lastLineH) {
             continue;
+        }
+        if (row.cells) {
+            float x = at.x - run->x;
+            if (x < 0 || x >= row.cells->Width()) return -1;
+            int column = (int)floorf(x / row.cells->advance);
+            return Utf8OffsetToUtf16(text, row.start + row.cells->Byte(column));
         }
         if (row.HasShapedPieces()) {
             int hit = ShapedInputRowHit(ctx, row, at.x, at.y - run->y);

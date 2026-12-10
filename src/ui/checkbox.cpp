@@ -49,11 +49,10 @@ El* ChoiceRow(Ctx* cx, El* row, const ChoiceFields& f) {
     return row;
 }
 
-El* ChoiceLabelColumn(Ctx* cx, El* indicator, float box, Str label, Str hint,
-                      UiSize size, bool disabled, bool wrapLabel) {
+El* ChoiceLabelColumn(Ctx* cx, Str label, Str hint, UiSize size, bool disabled,
+                      bool wrapLabel, float labelFont) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
-    indicator->MarginT(box * 0.125f);
     El* col = Div(a)->FlexCol()->Gap(Rems(cx, 0.25f))->LineHeight(1.25f);
     if (label.s) {
         // input_text_size: the Input/Select ladder. A custom Size sets no
@@ -63,7 +62,7 @@ El* ChoiceLabelColumn(Ctx* cx, El* indicator, float box, Str label, Str hint,
             text->Wrap();
         }
         if (size != UiSize::Size) {
-            UiInputTextSize(text, size);
+            text->Font(labelFont > 0 ? labelFont : UiInputFontPx(size));
         }
         col->Child(text);
     }
@@ -102,11 +101,13 @@ El* ChoiceMark(Ctx* cx, Str id, IconName mark, bool disabled, float size) {
 
 El* Checkbox::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
-    // indicator_size: rems(0.75 / 0.875 / 1.125 / 1).
-    float box = Rems(cx, size == UiSize::XSmall  ? 0.75f
+    float indicatorRem = size == UiSize::XSmall  ? 0.75f
                          : size == UiSize::Small ? 0.875f
                          : size == UiSize::Large ? 1.125f
-                                                 : 1.f);
+                                                 : 1.f;
+    float labelRem = size == UiSize::Size ? 1.f : UiInputFontPx(size) / 16.f;
+    float box = Rems(cx, indicatorRem);
+    float labelFont = Rems(cx, labelRem);
     // The muted foreground gives an unchecked outline sufficient contrast.
     CheckboxState state = indeterminate ? CheckboxState::Indeterminate
                           : checked     ? CheckboxState::Checked
@@ -147,12 +148,15 @@ El* Checkbox::IntoEl() {
         row->W(w);
     }
     if (label.s || hint.s || child) {
+        // The text and indicator use different size ladders. Center on the
+        // first 1.25em line and keep the offset when the label wraps.
+        ind->MarginT(std::max((labelFont * 1.25f - box) * 0.5f, 0.f));
         // Rust also puts flex_1 on this column; here that would make every
         // checkbox row claim the whole width of whatever holds it, which lays
         // a row of them out as a column, so the label measures itself
         // instead.
         El* col =
-            ChoiceLabelColumn(cx, ind, box, label, hint, size, disabled, true);
+            ChoiceLabelColumn(cx, label, hint, size, disabled, true, labelFont);
         if (child) {
             col->Child(child);
         }

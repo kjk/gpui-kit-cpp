@@ -79,6 +79,12 @@ static void ConstructorsAndProgrammaticSettersClampWithoutEvents() {
     utassert(empty.SelectedIndex() == -1);
     utassert(!empty.HasPrevious());
     utassert(!empty.HasNext());
+
+    // carousel/state.rs an_empty_carousel_clamps_a_requested_index.
+    utassert(CarouselState::New(0).WithSelectedIndex(3).SelectedIndex() == -1);
+    Harness emptyView(0);
+    emptyView.s->SetSelectedIndex(3, &emptyView.cx);
+    utassert(emptyView.s->SelectedIndex() == -1);
 }
 
 static void GeometryProducesAxisSpecificSnapPoints() {

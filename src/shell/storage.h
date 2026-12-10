@@ -15,6 +15,10 @@ bool StorageReplaceFile(Str temporary, Str path, Str* error);
 struct StorageEntry {
     Str key;
     Str value;
+    uint64_t hash = 0;
+    StorageEntry* nextInBucket = nullptr;
+    int keyBytes = 0;
+    int valueBytes = 0;
 };
 
 struct StorageWrite {
@@ -67,9 +71,11 @@ class Storage {
 
   private:
     Vec<StorageEntry*> entries;
+    Vec<StorageEntry*> buckets;
     Vec<StorageWaiter*> waiters;
     Str path;
     bool persisted = false;
+    int encodedBytes = 2;
     uint64_t revision = 0;
     uint64_t written = 0;
     uint64_t inFlight = 0;
@@ -77,7 +83,9 @@ class Storage {
 
     bool Load(Str* error);
     bool Encode(Str* body, Str* error) const;
-    bool ValidateEncoded(Str* error) const;
+    StorageEntry* Find(Str key, uint64_t hash) const;
+    bool GrowBuckets();
+    bool Insert(Str key, uint64_t hash, Str value, int valueBytes, Str* error);
     void Touch();
     void ResetEntries();
     void ReadyThrough(uint64_t through, Vec<StorageWaiter*>* ready);

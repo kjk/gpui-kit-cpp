@@ -11,6 +11,11 @@ struct TipButtons {
     bool shown[2] = {true, false};
     int delay = 0;
     uint32_t action = 0;
+    int rootNotifies = 0;
+
+    static void OnRootNotify(TipButtons* self, Ctx*, const EntityId*) {
+        self->rootNotifies++;
+    }
 
     static El* Render(TipButtons* self, Ctx* cx) {
         El* row = Div(cx->a)->W(400)->H(200)->FlexRow()->Gap(20);
@@ -51,6 +56,38 @@ static bool TipVisible(Window* win) {
 static bool TipPending(Window* win) {
     const TooltipOverlay* overlay = TooltipShowing(win);
     return overlay && overlay->hasPending;
+}
+
+struct MovingTooltipTrigger {
+    float left = 10;
+    static El* Render(MovingTooltipTrigger* self, Ctx* cx) {
+        return Div(cx->a)->SizeFull()->Child(Div(cx->a)
+                                                 ->PathClick(StrL("trigger"))
+                                                 ->Absolute()
+                                                 ->Left(self->left)
+                                                 ->Top(10)
+                                                 ->W(100)
+                                                 ->H(30)
+                                                 ->Tip(StrL("tip")));
+    }
+};
+
+// crates/component/src/tooltip.rs:
+// moving_a_hovered_trigger_dismisses_its_tooltip.
+static void MovingAHoveredTriggerDismissesItsTooltip() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(true, app);
+    auto view = EntityNew<MovingTooltipTrigger>(app);
+    Window* win = TestWindowOpen(app, view, 400, 220);
+    TestSimulateMouseMove(win, {50, 25});
+    TestAdvanceClock(app, kTooltipShowDelayMs + 50);
+    utassert(TipVisible(win));
+    view.Get(app)->left = 20;
+    TestDraw(win);
+    TestRunUntilParked(app);
+    utassert(!TipVisible(win));
+    TestAppFree(app);
 }
 
 // removing_button_hides_visible_tooltip. A redraw while the button is
@@ -159,6 +196,35 @@ static void RemovingOldButtonPreservesNewTooltip() {
     TestAppFree(app);
 }
 
+// tooltip.rs: a_press_and_its_end_do_not_notify_the_window_state. The
+// component window state lives on the Root plugin here.
+static void APressAndItsEndDoNotNotifyTheWindowState() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto buttons = EntityNew<TipButtons>(app);
+    auto root = gpui::Root::New(app, nullptr, buttons.id);
+    Window* win = TestWindowOpen(app, root, 400, 400);
+    const Point at = {50, 25};
+    const Point drift = {51, 25};
+    TestSimulateMouseMove(win, at);
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(TipVisible(win));
+
+    ObserveTo(app, root, buttons, &TipButtons::OnRootNotify);
+    TestSimulateMouseDown(win, at);
+    TestSimulateMouseMove(win, drift, true, MouseButton::Left);
+    TestSimulateMouseUp(win, drift);
+    TestSimulateMouseMove(win, {300, 300});
+    utassert(buttons.Get(app)->rootNotifies == 0);
+
+    TestSimulateMouseMove(win, at);
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    utassert(TipVisible(win));
+    TestAppFree(app);
+}
+
 struct WrappingTooltip {
     Str text;
     Bounds surface;
@@ -206,6 +272,61 @@ static void LongTextWrapsWithinTheTooltipWidth() {
     utassert(shortTip.h > 0.f && shortTip.w < 200.f);
     utassertnear(longTip.w, 200.f);
     utassert(longTip.h > shortTip.h * 2.f);
+}
+
+// kit/tests/integration/painted_text.rs rich_tooltips_paint_parsed_text.
+static void RichTooltipsPaintParsedText() {
+    struct RichTooltipView {
+        bool html = false;
+
+        static El* Render(RichTooltipView*, Ctx* cx) {
+            return Div(cx->a)->SizeFull();
+        }
+
+        static El* Build(Ctx* cx, void* data) {
+            auto* self = (RichTooltipView*)data;
+            TextView* view =
+                self->html
+                    ? HtmlView(
+                          cx,
+                          StrL("<p><strong>Rendered HTML tooltip</strong></p>"))
+                    : MarkdownView(cx, StrL("**Rendered Markdown tooltip**"));
+            return component::Tooltip::New(cx, Text::FromView(view))->IntoEl();
+        }
+    };
+
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<RichTooltipView>(app);
+    auto* self = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 500, 300);
+    auto overlay = EntityNew<TooltipOverlay>(app);
+    win->tooltip = overlay.id;
+    overlay.Get(app)->enabled = true;
+    Ctx cx = {app, win, win->frameArena, overlay.id};
+    for (bool html : {false, true}) {
+        self->html = html;
+        Bounds trigger = {10, html ? 120.f : 50.f, 100, 30};
+        auto request =
+            TooltipRequest::New(trigger, &RichTooltipView::Build, self);
+        request.WithShowDelay(0);
+        overlay.Get(app)->RequestShow(request, win, &cx);
+        TestDraw(win);
+        TestAdvanceClock(app, 1000);
+        TestDraw(win);
+        Str expected = html ? StrL("Rendered HTML tooltip")
+                            : StrL("Rendered Markdown tooltip");
+        StrBuilder visible;
+        for (const TextHit& hit : win->paint.texts) {
+            if (hit.contentMask
+                    .Contains({hit.bounds.CenterX(), hit.bounds.CenterY()}))
+                visible.Append(hit.text);
+        }
+        Str painted = visible.TakeStr();
+        utassert(StrEq(painted, expected));
+        StrFree(painted);
+    }
+    TestAppFree(app);
 }
 
 struct NestedTooltipTriggers {
@@ -256,13 +377,44 @@ static void AManagedTooltipHidesTheNativeTooltipAroundIt() {
     TestAppFree(app);
 }
 
+// tooltip.rs a_press_away_dismisses_the_tooltip_during_its_grace_period and
+// a_right_press_dismisses_the_tooltip.
+static void AnyMousePressDismissesTheTooltip() {
+    for (MouseButton button : {MouseButton::Left, MouseButton::Right}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto buttons = EntityNew<TipButtons>(app);
+        auto root = gpui::Root::New(app, nullptr, buttons.id);
+        Window* win = TestWindowOpen(app, root, 400, 400);
+        Point at = {50, 25};
+        TestSimulateMouseMove(win, at);
+        TestAdvanceClock(app, 1000);
+        TestDraw(win);
+        utassert(TipVisible(win));
+        if (button == MouseButton::Left) {
+            at = {300, 300};
+            TestSimulateMouseMove(win, at);
+            TestDraw(win);
+            utassert(TipVisible(win));
+        }
+        TestSimulateMouseDown(win, at, button);
+        TestDraw(win);
+        utassert(!TipVisible(win));
+        TestAppFree(app);
+    }
+}
+
 void TestTooltip() {
     TestSuite("tooltip");
     RemovingButtonHidesVisibleTooltip();
+    MovingAHoveredTriggerDismissesItsTooltip();
     RemovingButtonCancelsPendingTooltip();
     PendingButtonShowsAfterTheDelay();
     ActionTooltipKeepsTheShortcutThroughTheDelay();
     RemovingOldButtonPreservesNewTooltip();
+    APressAndItsEndDoNotNotifyTheWindowState();
+    AnyMousePressDismissesTheTooltip();
     LongTextWrapsWithinTheTooltipWidth();
+    RichTooltipsPaintParsedText();
     AManagedTooltipHidesTheNativeTooltipAroundIt();
 }

@@ -29,9 +29,8 @@ enum class TabVariant : uint8_t {
     Folder
 };
 
-// The tables from `impl TabVariant`, which are what the look actually is.
-// They are functions rather than constants because every one of them is a
-// match on the variant and the size.
+// The tables from `impl TabVariant`. The length helpers return the value at
+// the default 16 px rem. TabBar scales them to the window's current rem.
 float TabHeight(TabVariant v, UiSize size);
 float TabInnerHeight(TabVariant v, UiSize size);
 // inner_paddings: the padding either side of the label. Underline has none —

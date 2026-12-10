@@ -895,8 +895,8 @@ El* Button::IntoEl() {
             shortcut = KbdFormatStr(cx, binding);
         }
         e->Tip(tooltip, shortcut);
-        // Like an HTML title, the tooltip describes the button.
-        e->AriaDescription(tooltip);
+        // A button named by its tooltip needs no repeated description.
+        if (accessibilityLabel.s || label.s) e->AriaDescription(tooltip);
         if (tooltipPlacement >= 0) {
             e->TipPlacement(tooltipPlacement);
         }
@@ -1188,18 +1188,19 @@ struct ToggleGroupState {
 
     static void OnChildClick(ToggleGroupState* self, Ctx* cx, const ClickEvent*,
                              int64_t ix) {
-        if (ix < 0 || ix >= len(self->checked)) return;
-        // A single group clears every other item. Clicking its checked item
-        // still flips that one off, using the value from before the clear.
-        bool was = self->checked[(int)ix];
-        if (self->single) {
-            for (int i = 0; i < len(self->checked); i++) {
-                self->checked[i] = false;
-            }
+        int count = len(self->checked);
+        if (ix < 0 || ix >= count) return;
+        // The current render supplies one shared snapshot for the group.
+        // Every activation derives its result from that snapshot.
+        Vec<bool> next;
+        VecResize(next, count);
+        for (int i = 0; i < count; i++) {
+            next[i] = !self->single && self->checked[i];
         }
-        self->checked[(int)ix] = !was;
-        ToggleGroupEvent event{self->checked.els, len(self->checked)};
+        next[(int)ix] = !self->checked[(int)ix];
+        ToggleGroupEvent event{next.els, count};
         ListenerCall(cx->app, cx->win, self->onClick, &event);
+        VecReset(next);
     }
 };
 
@@ -1240,10 +1241,13 @@ El* ToggleGroup::IntoEl() {
                     ->BorderEdges(true, true, true, false);
             }
         }
-        if (stored) {
-            item->OnClick(ListenTo(state, &ToggleGroupState::OnChildClick, i));
-        }
+        item->OnClick(stored
+                          ? ListenTo(state, &ToggleGroupState::OnChildClick, i)
+                          : Listener{});
         row->Child(item->IntoEl());
+    }
+    if (segmented && n > 1) {
+        PaintChildFocusRingsAbove(row);
     }
     return root->Child(row);
 }
@@ -1370,6 +1374,7 @@ El* DropdownButton::IntoEl() {
                             ->AccessibilityLabel(menuName)
                             ->Selected(isSelected)
                             ->Disabled(disabled)
+                            ->AriaExpanded(menuOpen)
                             ->WithSize(sz);
         if (v == ButtonVariant::Custom)
             caret->Custom(customValue);
@@ -1446,43 +1451,32 @@ ButtonGroup* ButtonGroup::OnClick(Listener l) {
     return this;
 }
 
-// The group's builder and its selected-index scratch are frame-owned, while a
-// child listener has to survive until input dispatch. Rust uses an Rc<Cell>
-// shared by the rendered children and group; a keyed entity is the equivalent
-// lifetime seam in this runtime.
+// The keyed entity holds the rendered selection shared by the child listeners.
+// Each activation derives its result from this snapshot.
 struct ButtonGroupState {
     Vec<int> selected;
     bool multiple = false;
     bool disabled = false;
     Listener onClick;
 
+    ~ButtonGroupState() { VecReset(selected); }
+
     static void OnChildClick(ButtonGroupState* self, Ctx* cx, const ClickEvent*,
                              int64_t childIndex) {
         if (self->disabled) return;
-        Vec<int> next = self->selected;
-        int at = -1;
-        for (int i = 0; i < len(next); i++) {
-            if (next[i] == (int)childIndex) {
-                at = i;
-                break;
-            }
-        }
+        Vec<int> next;
         if (self->multiple) {
-            if (at >= 0) {
-                for (int i = at + 1; i < len(next); i++) {
-                    next[i - 1] = next[i];
-                }
-                next.len--;
-            } else {
+            VecAppendVec(next, self->selected);
+            if (VecRemove(next, (int)childIndex) < 0) {
                 VecAppend(next, (int)childIndex);
             }
         } else {
-            VecClear(next);
             VecAppend(next, (int)childIndex);
         }
 
         ButtonGroupEvent ev{next.els, len(next)};
         ListenerCall(cx->app, cx->win, self->onClick, &ev);
+        VecReset(next);
     }
 };
 

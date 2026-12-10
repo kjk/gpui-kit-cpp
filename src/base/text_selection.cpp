@@ -13,6 +13,7 @@ namespace gpui {
 static bool AwaitingSelectionReflow(const WindowSelection* selection) {
     const TextSelectionReflow& saved = selection->pendingReflow;
     return saved.owner.IsValid() && saved.scope == selection->scope &&
+           saved.containment == selection->containment &&
            saved.offsets[0] == selection->anchor &&
            saved.offsets[1] == selection->cursor;
 }
@@ -38,6 +39,7 @@ struct TextSelectionParticipantState {
     Vec<TextSelectionRun> runs;
     Vec<Bounds> textBounds;
     TextSelectionRegistration registration = {};
+    int containment = 0;
     Window* window = nullptr;
     TextSelectionSnapshot snapshot = {};
     bool hasSnapshot = false;
@@ -242,7 +244,8 @@ static TextSelectionParticipantState* ParticipantAt(Window* window, Point point,
         TextSelectionParticipantState* state =
             (TextSelectionParticipantState*)EntityGet(window->app, id);
         if (!state || state->window != window || !state->registered ||
-            state->registration.scope != selection->activeScope) {
+            state->registration.scope != selection->activeScope ||
+            state->containment != selection->containment) {
             continue;
         }
         Bounds bounds = state->registration.bounds;
@@ -310,7 +313,8 @@ static bool ComputeParticipantSnapshot(TextSelectionParticipantState* receiver,
         !TextSelectionPublishes(&selection->gesture) || selection->anchor < 0 ||
         selection->cursor < 0 || selection->anchor == selection->cursor ||
         !selection->hasWindowPoints ||
-        receiver->registration.scope != selection->activeScope) {
+        receiver->registration.scope != selection->activeScope ||
+        receiver->containment != selection->containment) {
         return false;
     }
     EntityId anchorId = {}, cursorId = {};
@@ -498,14 +502,17 @@ static bool SelectionScrollAnchorOf(Window* win, SelectionScrollAnchor* out) {
     if (AwaitingSelectionReflow(selection)) return false;
     auto* participant = (TextSelectionParticipantState*)EntityGet(
         win->app, selection->anchorParticipant);
-    if (participant && participant->window == win && participant->registered) {
+    if (participant && participant->window == win && participant->registered &&
+        participant->containment == selection->containment) {
         const auto& registration = participant->registration;
         *out = {registration.bounds, registration.hitbox,
                 registration.scrollOffset, registration.selfScroll};
         return true;
     }
     for (const TextHit& hit : win->paint.texts) {
-        if (hit.scope == selection->scope && hit.docOff <= selection->anchor &&
+        if (hit.scope == selection->scope &&
+            hit.containment == selection->containment &&
+            hit.docOff <= selection->anchor &&
             hit.docOff + len(hit.text) >= selection->anchor && !hit.atom) {
             *out = {hit.bounds, hit.contentMask};
             return true;
@@ -544,7 +551,8 @@ static void WindowSelectionUpdateAutoScroll(Window* win, Point at) {
     float top = -kNoEdge;
     float bottom = kNoEdge;
     for (const TextHit& hit : win->paint.texts) {
-        if (hit.scope == selection->scope && !hit.atom) {
+        if (hit.scope == selection->scope &&
+            hit.containment == selection->containment && !hit.atom) {
             SelectionScrollEdges(hit.bounds, hit.contentMask, anchor.mask, &top,
                                  &bottom);
         }
@@ -552,7 +560,8 @@ static void WindowSelectionUpdateAutoScroll(Window* win, Point at) {
     for (EntityId id : selection->participants) {
         auto* p = (TextSelectionParticipantState*)EntityGet(win->app, id);
         if (p && p->window == win && p->registered &&
-            p->registration.scope == selection->activeScope) {
+            p->registration.scope == selection->activeScope &&
+            p->containment == selection->containment) {
             SelectionScrollEdges(p->registration.bounds, p->registration.hitbox,
                                  anchor.mask, &top, &bottom);
         }
@@ -665,6 +674,7 @@ void TextSelectionHandle::Register(TextSelectionRegistration value,
     participant->window = window;
     participant->registered = true;
     participant->registration = value;
+    participant->containment = window->paint.textContainment;
     VecReset(participant->textBounds);
     for (int i = 0; i < value.textBoundsCount; i++) {
         VecAppend(participant->textBounds, value.textBounds[i]);
@@ -1054,6 +1064,9 @@ void WindowSelectionClear(Window* win) {
         return;
     }
     s->clearing = true;
+    bool hadSelection = s->anchor != s->cursor || s->selectAllOwner.IsValid();
+    ++s->settledRevision;
+    s->settledMultiClick = false;
     TouchSelectionSource source = s->touchSource;
     s->touchSource = {};
     if (source.clear) {
@@ -1072,6 +1085,8 @@ void WindowSelectionClear(Window* win) {
     for (auto& copy : s->anchorCopies) ClearAnchorCopy(&copy);
     s->selectAllOwner = {};
     s->scope = 0;
+    s->containment = 0;
+    s->anchorFollowsText = false;
     s->hasWindowPoints = false;
     s->hasAnchorCell = false;
     s->touchActive = false;
@@ -1099,6 +1114,7 @@ void WindowSelectionClear(Window* win) {
     }
     s->clearing = false;
     WindowSelectionApply(win);
+    if (hadSelection) AppInvalidate(win);
 }
 
 bool WindowSelectionHas(const Window* win) {
@@ -1171,9 +1187,10 @@ static void SelectionUnitExtend(Window* win, float x, float y) {
     ClampDragToAnchorCell(s, &qx, &qy);
     const Bounds* cell = AnchorCellOf(s);
     TextSelectionExtend(
-        &s->gesture,
-        TextHitOffsetIn(ctx, qx, qy, false, s->scope, nullptr, 0, cell) >= 0);
-    int off = TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0, cell);
+        &s->gesture, TextHitOffsetIn(ctx, qx, qy, false, s->scope, nullptr, 0,
+                                     cell, s->containment) >= 0);
+    int off = TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0, cell,
+                              s->containment);
     s->cursorPoint = {qx, qy};
     s->hasWindowPoints = true;
     if (off < 0) {
@@ -1188,8 +1205,9 @@ static void SelectionUnitExtend(Window* win, float x, float y) {
     int edgeA = 0;
     int edgeB = 0;
     bool before = off < s->unitStart;
-    bool snapped = TextMultiClickRangeIn(ctx, qx, qy, s->unitClickCount,
-                                         s->scope, &edgeA, &edgeB, nullptr);
+    bool snapped =
+        TextMultiClickRangeIn(ctx, qx, qy, s->unitClickCount, s->scope, &edgeA,
+                              &edgeB, nullptr, nullptr, s->containment);
     if (before) {
         s->anchor = s->unitEnd;
         s->cursor = snapped ? edgeA : off;
@@ -1202,6 +1220,61 @@ static void SelectionUnitExtend(Window* win, float x, float y) {
 
 static bool ExtendUnpaintedSelection(Window* win, Point point);
 
+static int TextContainmentAt(const PaintCtx* paint, Point point) {
+    int occluder = -1;
+    for (int i = len(paint->hits) - 1; i >= 0; i--) {
+        const HitRect& hit = paint->hits[i];
+        if (hit.stopMouseDown && !hit.wheelHitOnly &&
+            hit.bounds.Contains(point)) {
+            occluder = i;
+            break;
+        }
+    }
+    int id = 0;
+    int depth = 0;
+    for (const TextContainmentRegion& region : paint->textContainmentRegions) {
+        if (region.depth >= depth && region.afterChildHits > occluder &&
+            region.bounds.Contains(point)) {
+            id = region.id;
+            depth = region.depth;
+        }
+    }
+    return id;
+}
+
+static int TextContainmentBlankOffset(PaintCtx* paint, Point point, int scope,
+                                      int containment, int* outScope,
+                                      Point* anchorPoint, bool* followsText) {
+    const TextHit* before = nullptr;
+    const TextHit* first = nullptr;
+    for (const TextHit& hit : paint->texts) {
+        if (hit.containment != containment ||
+            (scope >= 0 && hit.scope != scope) || !hit.text.s || hit.atom ||
+            hit.blockPlugin) {
+            continue;
+        }
+        if (!first || hit.bounds.y < first->bounds.y) first = &hit;
+        if (hit.bounds.y <= point.y &&
+            (!before || hit.bounds.y >= before->bounds.y)) {
+            before = &hit;
+        }
+    }
+    if (before && point.y >= before->bounds.Bottom()) {
+        *outScope = before->scope;
+        *followsText = true;
+        *anchorPoint =
+            TextHitCaretPoint(paint, *before, len(before->text), true);
+        return before->docOff + len(before->text);
+    }
+    if (first && !before) {
+        *outScope = first->scope;
+        *anchorPoint = TextHitCaretPoint(paint, *first, 0, false);
+        return first->docOff;
+    }
+    return TextHitOffsetIn(paint, point.x, point.y, true, scope, outScope, 0,
+                           nullptr, containment);
+}
+
 void WindowSelectionPress(Window* win, float x, float y, int clickCount,
                           bool extend) {
     if (WindowKeepsTextSelectionAt(win, {x, y})) return;
@@ -1213,6 +1286,30 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
     if (!s) {
         return;
     }
+    PaintCtx* ctx = &win->paint;
+    int activeScope =
+        s->activeScope.raw != 0 ? s->activeScope.RuntimeScope() : -1;
+    int containment = 0;
+    int pressScope = 0;
+    int pressAnchor = -1;
+    Point pressPoint = {x, y};
+    bool pressFollowsText = false;
+    if (len(ctx->textContainmentRegions)) {
+        const HitRect* hit = HitTestRect(ctx, x, y);
+        pressAnchor = TextHitOffsetIn(ctx, x, y, false, activeScope,
+                                      &pressScope, hit ? hit->paintLayer : 0,
+                                      nullptr, -1, &containment);
+        if (pressAnchor < 0) {
+            containment = TextContainmentAt(ctx, {x, y});
+            pressAnchor = TextContainmentBlankOffset(
+                ctx, {x, y}, activeScope, containment, &pressScope, &pressPoint,
+                &pressFollowsText);
+        }
+    } else {
+        pressAnchor = TextHitOffsetIn(ctx, x, y, true, activeScope, &pressScope,
+                                      0, nullptr, containment);
+    }
+    if (extend && containment != s->containment) extend = false;
     if (extend && ExtendUnpaintedSelection(win, {x, y})) return;
     // prepare_for_mouse_down: every press — a shift-click too — clears what
     // the participants hold (each hears Cleared and its clear handler runs,
@@ -1224,6 +1321,7 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         int scope = s->scope;
         Point anchorPoint = s->anchorPoint;
         bool anchorInsideText = s->anchorInsideText;
+        bool anchorFollowsText = s->anchorFollowsText;
         EntityId anchorParticipant = s->anchorParticipant;
         bool hasAnchorCell = s->hasAnchorCell;
         Bounds anchorCell = s->anchorCell;
@@ -1238,10 +1336,12 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
             s->anchor = anchor;
             s->cursor = anchor;
             s->scope = scope;
+            s->containment = containment;
             s->anchorPoint = anchorPoint;
             s->cursorPoint = anchorPoint;
             s->hasWindowPoints = true;
             s->anchorInsideText = anchorInsideText;
+            s->anchorFollowsText = anchorFollowsText;
             s->anchorParticipant = anchorParticipant;
             s->hasAnchorCell = hasAnchorCell;
             s->anchorCell = anchorCell;
@@ -1253,24 +1353,23 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
             }
         }
     }
-    PaintCtx* ctx = &win->paint;
     // A shift-click keeps the anchor and moves the cursor — Rust's
     // `begin_in_window(.., extend)` — and stays in the scope it began in.
     // It begins a gesture of its own, so a drag after it carries the cursor
     // on, and it has hit text if either end did. An anchor whose participant
     // has since been swept no longer resolves, and the press starts afresh.
     if (extend && s->anchor >= 0 && AnchorResolves(win, s)) {
-        float qx = x;
-        float qy = y;
+        float qx = pressPoint.x;
+        float qy = pressPoint.y;
         ClampDragToAnchorCell(s, &qx, &qy);
         int off = TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0,
-                                  AnchorCellOf(s));
+                                  AnchorCellOf(s), s->containment);
         if (off >= 0) {
             s->cursor = off;
             s->cursorPoint = {qx, qy};
             s->hasWindowPoints = true;
-            bool inside =
-                TextHitOffsetIn(ctx, x, y, false, s->scope, nullptr) >= 0;
+            bool inside = TextHitOffsetIn(ctx, x, y, false, s->scope, nullptr,
+                                          0, nullptr, s->containment) >= 0;
             TextSelectionBegin(&s->gesture, s->anchorInsideText || inside);
             if (s->unitHeld) {
                 SelectionUnitExtend(win, x, y);
@@ -1283,19 +1382,18 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
     // The gesture stays down so a drag, and a shift-click after it, extend
     // by that unit. A touch selects the unit and stops, the way a double
     // tap grows handles instead of a word-by-word drag.
-    int scope = 0;
     int a = 0;
     int b = 0;
-    int activeScope =
-        s->activeScope.raw != 0 ? s->activeScope.RuntimeScope() : -1;
     Point ends[] = {{x - 0.5f, y}, {x + 0.5f, y}};
     if (TextMultiClickRangeIn(ctx, x, y, clickCount, activeScope, &a, &b,
-                              &scope, ends)) {
-        s->scope = scope;
+                              &pressScope, ends, containment)) {
+        s->scope = pressScope;
+        s->containment = containment;
         s->anchor = a;
         s->cursor = b;
         if (s->activeScope.raw == 0) {
-            s->activeScope = TextSelectionScopeId::FromRaw((uint64_t)scope);
+            s->activeScope =
+                TextSelectionScopeId::FromRaw((uint64_t)pressScope);
         }
         s->anchorPoint = ends[0];
         s->cursorPoint = ends[1];
@@ -1305,6 +1403,9 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         ParticipantAt(win, s->anchorPoint, &s->anchorParticipant);
         s->hasAnchorCell = TextTableCellAt(ctx, x, y, &s->anchorCell);
         TextSelectionBegin(&s->gesture, true);
+        ++s->settledRevision;
+        s->settledPosition = {x, y};
+        s->settledMultiClick = true;
         if (BaseIsTouchPress(win->app)) {
             TextSelectionEnd(&s->gesture);
         } else {
@@ -1316,19 +1417,22 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
     // A press in the margin still begins a gesture, so a drag from beside a
     // paragraph into it selects; whether it was on a glyph is what decides
     // if anything is ever published.
-    int anchor = TextHitOffsetIn(ctx, x, y, true, activeScope, &scope);
-    if (anchor >= 0) {
-        s->scope = scope;
+    if (pressAnchor >= 0) {
+        s->scope = pressScope;
+        s->containment = containment;
         if (s->activeScope.raw == 0) {
-            s->activeScope = TextSelectionScopeId::FromRaw((uint64_t)scope);
+            s->activeScope =
+                TextSelectionScopeId::FromRaw((uint64_t)pressScope);
         }
-        s->anchor = anchor;
-        s->cursor = anchor;
-        s->anchorPoint = {x, y};
-        s->cursorPoint = {x, y};
+        s->anchor = pressAnchor;
+        s->cursor = pressAnchor;
+        s->anchorPoint = pressPoint;
+        s->cursorPoint = pressPoint;
+        s->anchorFollowsText = pressFollowsText;
         s->hasWindowPoints = true;
         s->anchorInsideText =
-            TextHitOffsetIn(ctx, x, y, false, scope, nullptr) >= 0;
+            TextHitOffsetIn(ctx, x, y, false, pressScope, nullptr, 0, nullptr,
+                            containment) >= 0;
         TextSelectionBegin(&s->gesture, s->anchorInsideText);
         EntityId participantId = {};
         TextSelectionParticipantState* participant =
@@ -1424,8 +1528,9 @@ static const TextHit* TouchEndpointHit(const PaintCtx* paint,
         const TextHit& hit = paint->texts[i];
         int local = offset - hit.docOff;
         if (local < 0) break;
-        if (hit.scope != selection.scope || hit.atom || hit.blockPlugin ||
-            !len(hit.text) || local > len(hit.text)) {
+        if (hit.scope != selection.scope ||
+            hit.containment != selection.containment || hit.atom ||
+            hit.blockPlugin || !len(hit.text) || local > len(hit.text)) {
             continue;
         }
         if (trailing ? local > 0 : local < len(hit.text)) return &hit;
@@ -1607,6 +1712,9 @@ static bool DragPendingVirtualSelection(Window* win, Point point);
 static void WindowSelectionDragAt(Window* win, float x, float y) {
     WindowSelection* s = win ? win->sel : nullptr;
     if (!s || !s->gesture.selecting) return;
+    if (s->settledMultiClick &&
+        (x != s->settledPosition.x || y != s->settledPosition.y))
+        s->settledMultiClick = false;
     if (AwaitingSelectionReflow(s)) {
         if (s->hasTouchEdgeDrag && !s->hasAnchorCell &&
             !s->pendingReflow.cursorOwner.IsValid()) {
@@ -1634,9 +1742,9 @@ static void WindowSelectionDragAt(Window* win, float x, float y) {
     } else {
         TextSelectionExtend(
             &s->gesture, TextHitOffsetIn(ctx, qx, qy, false, s->scope, nullptr,
-                                         0, cell) >= 0);
-        int off =
-            TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0, cell);
+                                         0, cell, s->containment) >= 0);
+        int off = TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0, cell,
+                                  s->containment);
         if (off >= 0 && (!s->hasTouchEdgeDrag || off != s->anchor)) {
             s->cursor = off;
             s->cursorPoint = {qx, qy};
@@ -1684,6 +1792,11 @@ void WindowSelectionRelease(Window* win) {
         s->autoScroll.Stop();
         s->autoScrollRelayout = false;
         ParticipantAutoScroll(win, s->cursorPoint, true);
+        if (s->gesture.selecting && !s->settledMultiClick) {
+            ++s->settledRevision;
+            s->settledPosition = s->cursorPoint;
+            AppInvalidate(win);
+        }
         TextSelectionEnd(&s->gesture);
         WindowSelectionPublish(win);
         WindowSelectionApply(win);
@@ -1720,10 +1833,11 @@ static const TextViewState* SelectAllTextView(Window* win) {
     return TextViewForSelectionOwner(win->app, win->sel->selectAllOwner);
 }
 
-static bool SelectionContainsHit(const TextHit& hit, int lo, int hi,
-                                 int scope) {
+static bool SelectionContainsHit(const TextHit& hit, int lo, int hi, int scope,
+                                 int containment) {
     int size = hit.atom || hit.blockPlugin ? 1 : len(hit.text);
-    return size > 0 && (scope < 0 || hit.scope == scope) && hit.docOff < hi &&
+    return size > 0 && (scope < 0 || hit.scope == scope) &&
+           hit.containment == containment && hit.docOff < hi &&
            hit.docOff + size > lo;
 }
 
@@ -1742,7 +1856,8 @@ static void CaptureSelectionCopy(Window* win, const TextViewState* view,
     for (const TextHit& hit : win->paint.texts) {
         if (hit.docOff >= hi) break;
         if (hit.owner != view->self &&
-            SelectionContainsHit(hit, lo, hi, selection.scope)) {
+            SelectionContainsHit(hit, lo, hi, selection.scope,
+                                 selection.containment)) {
             ClearCopyProjection(&copy);
             return;
         }
@@ -1764,15 +1879,17 @@ static void CaptureSelectionCopy(Window* win, const TextViewState* view,
     StrBuilder plain;
     StrBuilder source;
     CopyTextHitsIn(&win->paint, lo, hi, selection.scope, &plain,
-                   SelectionFormat::Plain, cell);
+                   SelectionFormat::Plain, cell, selection.containment);
     CopyTextHitsIn(&win->paint, lo, hi, selection.scope, &source,
-                   SelectionFormat::Source, cell);
+                   SelectionFormat::Source, cell, selection.containment);
     copy.plain = plain.TakeStr();
     copy.source = source.TakeStr();
-    copy.mixedStyles = TextHitsUseSourceAcrossStyles(
-        &win->paint, lo, hi, selection.scope, view->self);
+    copy.mixedStyles =
+        TextHitsUseSourceAcrossStyles(&win->paint, lo, hi, selection.scope,
+                                      view->self, selection.containment);
     Span range;
-    if (TextHitsSourceRange(&win->paint, lo, hi, selection.scope, view->self)
+    if (TextHitsSourceRange(&win->paint, lo, hi, selection.scope, view->self,
+                            selection.containment)
             .IntoRange(&range)) {
         copy.sourceStart = range.start;
         copy.sourceEnd = range.end;
@@ -1793,15 +1910,16 @@ static int FirstMapSegmentAt(const SelSourceMap& map, int offset) {
 }
 
 static const TextHit* CaptureSourcePoint(const PaintCtx& paint, int offset,
-                                         int scope, bool trailing,
+                                         int scope, int containment,
+                                         bool trailing,
                                          TextSelectionSourcePoint* out,
                                          const Bounds* cell = nullptr) {
     auto captureBlock = [&](const TextHit* hit) {
         int hitIndex = (int)(hit - paint.texts.els);
         for (const auto& block : paint.selectionSourceBlocks) {
             if (block.index >= 0 && block.owner == hit->owner &&
-                block.scope == scope && hitIndex >= block.firstHit &&
-                hitIndex < block.endHit) {
+                block.scope == scope && block.containment == containment &&
+                hitIndex >= block.firstHit && hitIndex < block.endHit) {
                 out->block = block.index;
                 out->blockByte = offset - block.start;
                 break;
@@ -1812,8 +1930,9 @@ static const TextHit* CaptureSourcePoint(const PaintCtx& paint, int offset,
     for (const TextHit& hit : paint.texts) {
         if (hit.docOff > offset) break;
         const SelSourceMap* map = hit.map;
-        if (hit.scope != scope || !hit.owner.IsValid() || hit.atom ||
-            hit.blockPlugin || offset > hit.docOff + len(hit.text)) {
+        if (hit.scope != scope || hit.containment != containment ||
+            !hit.owner.IsValid() || hit.atom || hit.blockPlugin ||
+            offset > hit.docOff + len(hit.text)) {
             continue;
         }
         if (cell &&
@@ -1876,6 +1995,7 @@ static bool CaptureAnchorCopy(Window* win, const TextViewState* view,
     if (AnchorCopyMatches(*copy, view, point)) return true;
     for (const auto& block : win->paint.selectionSourceBlocks) {
         if (block.owner != view->self || block.scope != selection.scope ||
+            block.containment != selection.containment ||
             block.index != point.block || offset < block.start ||
             offset > block.end) {
             continue;
@@ -1890,15 +2010,16 @@ static bool CaptureAnchorCopy(Window* win, const TextViewState* view,
             StrBuilder text;
             CopyTextHitsIn(&win->paint, offsets[i], offsets[i + 1],
                            selection.scope, &text, SelectionFormat::Plain,
-                           nullptr);
+                           nullptr, selection.containment);
             copy->plain[i] = text.TakeStr();
             CopyTextHitsIn(&win->paint, offsets[i], offsets[i + 1],
                            selection.scope, &text, SelectionFormat::Source,
-                           nullptr);
+                           nullptr, selection.containment);
             copy->source[i] = text.TakeStr();
             Span range;
             if (TextHitsSourceRange(&win->paint, offsets[i], offsets[i + 1],
-                                    selection.scope, view->self)
+                                    selection.scope, view->self,
+                                    selection.containment)
                     .IntoRange(&range)) {
                 copy->sourceStart[i] = range.start;
                 copy->sourceEnd[i] = range.end;
@@ -2030,11 +2151,12 @@ static void DragPendingTouchEdge(Window* win, Point point) {
         return;
     const auto& anchor = reflow.endpoints[0];
     if (anchor.block < 0) return;
-    int offset = TextHitOffsetIn(&win->paint, point.x, point.y, true,
-                                 reflow.scope, nullptr);
+    int offset =
+        TextHitOffsetIn(&win->paint, point.x, point.y, true, reflow.scope,
+                        nullptr, 0, nullptr, reflow.containment);
     TextSelectionSourcePoint cursor;
-    const TextHit* hit =
-        CaptureSourcePoint(win->paint, offset, reflow.scope, false, &cursor);
+    const TextHit* hit = CaptureSourcePoint(win->paint, offset, reflow.scope,
+                                            reflow.containment, false, &cursor);
     if (!hit || hit->owner != reflow.owner || cursor.block < 0 ||
         (anchor.block == cursor.block && anchor.blockByte == cursor
                                                                  .blockByte) ||
@@ -2059,11 +2181,12 @@ static bool ResolveUnpaintedEndpoint(Window* win, Point point,
     WindowSelection* selection = win->sel;
     auto anchor = reflow->endpoints[0];
     if (anchor.block < 0) return false;
-    int offset = TextHitOffsetIn(&win->paint, point.x, point.y, true,
-                                 reflow->scope, nullptr);
+    int offset =
+        TextHitOffsetIn(&win->paint, point.x, point.y, true, reflow->scope,
+                        nullptr, 0, nullptr, reflow->containment);
     TextSelectionSourcePoint cursor;
-    const TextHit* hit =
-        CaptureSourcePoint(win->paint, offset, reflow->scope, false, &cursor);
+    const TextHit* hit = CaptureSourcePoint(
+        win->paint, offset, reflow->scope, reflow->containment, false, &cursor);
     if (!hit || hit->owner != reflow->owner || cursor.block < 0) return false;
     if (selection->unitHeld) {
         const auto& first = reflow->unit[0];
@@ -2081,11 +2204,13 @@ static bool ResolveUnpaintedEndpoint(Window* win, Point point,
             int end = 0;
             if (TextMultiClickRangeIn(&win->paint, point.x, point.y,
                                       selection->unitClickCount, reflow->scope,
-                                      &start, &end, nullptr)) {
+                                      &start, &end, nullptr, nullptr,
+                                      reflow->containment)) {
                 TextSelectionSourcePoint snapped;
                 int target = before ? start : end;
-                const TextHit* edge = CaptureSourcePoint(
-                    win->paint, target, reflow->scope, !before, &snapped);
+                const TextHit* edge =
+                    CaptureSourcePoint(win->paint, target, reflow->scope,
+                                       reflow->containment, !before, &snapped);
                 if (edge && edge->owner == reflow->owner &&
                     snapped.block >= 0) {
                     hit = edge;
@@ -2155,6 +2280,7 @@ static bool ExtendUnpaintedSelection(Window* win, Point point) {
     selection->anchor = reflow.offsets[0];
     selection->cursor = reflow.offsets[1];
     selection->scope = reflow.scope;
+    selection->containment = reflow.containment;
     selection->anchorPoint = anchorPoint;
     selection->cursorPoint = point;
     selection->hasWindowPoints = true;
@@ -2176,13 +2302,15 @@ static const TextHit* RestoreSourcePoint(const PaintCtx& paint,
     if (key.source < 0 && key.block >= 0) {
         for (const auto& block : paint.selectionSourceBlocks) {
             if (block.owner != owner || block.scope != old.scope ||
+                block.containment != old.containment ||
                 block.index != key.block)
                 continue;
             int at = block.start + key.blockByte;
             for (int i = block.firstHit; i < block.endHit; i++) {
                 const TextHit& hit = paint.texts[i];
                 if (hit.owner == owner && hit.scope == old.scope &&
-                    at >= hit.docOff && at <= hit.docOff + len(hit.text)) {
+                    hit.containment == old.containment && at >= hit.docOff &&
+                    at <= hit.docOff + len(hit.text)) {
                     *offset = at;
                     return &hit;
                 }
@@ -2194,8 +2322,9 @@ static const TextHit* RestoreSourcePoint(const PaintCtx& paint,
     const TextHit* fallback = nullptr;
     for (const TextHit& hit : paint.texts) {
         const SelSourceMap* map = hit.map;
-        if (hit.owner != owner || hit.scope != old.scope || !map ||
-            map->atomic || hit.atom || hit.blockPlugin)
+        if (hit.owner != owner || hit.scope != old.scope ||
+            hit.containment != old.containment || !map || map->atomic ||
+            hit.atom || hit.blockPlugin)
             continue;
         for (int i = FirstMapSegmentAt(*map, map->offset); i < map->count;
              i++) {
@@ -2239,6 +2368,7 @@ bool WindowSelectionBlockRange(const PaintCtx* paint, EntityId owner, int block,
     if (!paint->paintVirtualSelection || block < 0) return false;
     const TextSelectionReflow* selection = paint->selectionReflow;
     if (!selection || selection->owner != owner || selection->scope != scope ||
+        selection->containment != paint->textContainment ||
         selection->cursorOwner.IsValid())
         return false;
     int first = selection->offsets[0] <= selection->offsets[1] ? 0 : 1;
@@ -2263,12 +2393,13 @@ TextSelectionReflow WindowSelectionCaptureReflow(Window* win) {
     out.offsets[0] = s->anchor;
     out.offsets[1] = s->cursor;
     out.scope = s->scope;
+    out.containment = s->containment;
     const Bounds* cell = AnchorCellOf(s);
     const TextHit* endpoints[2] = {};
     for (int i = 0; i < 2; i++) {
-        endpoints[i] = CaptureSourcePoint(win->paint, out.offsets[i], s->scope,
-                                          out.offsets[i] > out.offsets[1 - i],
-                                          &out.endpoints[i], cell);
+        endpoints[i] = CaptureSourcePoint(
+            win->paint, out.offsets[i], s->scope, s->containment,
+            out.offsets[i] > out.offsets[1 - i], &out.endpoints[i], cell);
         if (!endpoints[i]) return {};
         out.bounds[i] = endpoints[i]->bounds;
     }
@@ -2288,10 +2419,12 @@ TextSelectionReflow WindowSelectionCaptureReflow(Window* win) {
         CaptureSelectionCopy(win, view, out);
     }
     if (s->unitHeld) {
-        const TextHit* start = CaptureSourcePoint(
-            win->paint, s->unitStart, s->scope, false, &out.unit[0], cell);
-        const TextHit* end = CaptureSourcePoint(
-            win->paint, s->unitEnd, s->scope, true, &out.unit[1], cell);
+        const TextHit* start =
+            CaptureSourcePoint(win->paint, s->unitStart, s->scope,
+                               s->containment, false, &out.unit[0], cell);
+        const TextHit* end =
+            CaptureSourcePoint(win->paint, s->unitEnd, s->scope, s->containment,
+                               true, &out.unit[1], cell);
         if (!start || !end || start->owner != out.owner ||
             end->owner != out.owner)
             out.unit[0] = {};
@@ -2317,8 +2450,9 @@ TextSelectionReflow WindowSelectionCaptureReflow(Window* win) {
 void WindowSelectionRestoreReflow(Window* win, const TextSelectionReflow& old) {
     if (!old.owner.IsValid()) return;
     WindowSelection* s = win->sel;
-    if (!s || s->scope != old.scope || s->anchor != old.offsets[0] ||
-        s->cursor != old.offsets[1] || s->selectAllOwner.IsValid())
+    if (!s || s->scope != old.scope || s->containment != old.containment ||
+        s->anchor != old.offsets[0] || s->cursor != old.offsets[1] ||
+        s->selectAllOwner.IsValid())
         return;
     const TextViewState* view = TextViewForSelectionOwner(win->app, old.owner);
     bool wasPending = AwaitingSelectionReflow(s);
@@ -2418,7 +2552,7 @@ int WindowSelectionTextAs(Window* win, char* out, int cap,
     }
     WindowSelection* s = win->sel;
     return CopyTextHitsIn(&win->paint, s->anchor, s->cursor, s->scope, out, cap,
-                          fmt, AnchorCellOf(s));
+                          fmt, AnchorCellOf(s), s->containment);
 }
 
 int WindowSelectionText(Window* win, char* out, int cap) {
@@ -2443,7 +2577,9 @@ bool WindowSelectionHasEntity(const Window* win, EntityId owner) {
     const PaintCtx* paint = &win->paint;
     for (int i = 0; i < len(paint->texts); i++) {
         const TextHit& hit = paint->texts[i];
-        if (hit.owner != owner || hit.scope != selection->scope) continue;
+        if (hit.owner != owner || hit.scope != selection->scope ||
+            hit.containment != selection->containment)
+            continue;
         int n = hit.atom ? 1 : len(hit.text);
         if (a < hit.docOff + n && b > hit.docOff) return true;
     }
@@ -2461,23 +2597,34 @@ bool WindowSelectionRetainedSourceRange(const Window* win, EntityId owner,
 }
 
 int WindowSelectionTextForEntity(Window* win, EntityId owner, char* out,
-                                 int cap, SelectionFormat fmt) {
-    if (!out || cap <= 0) return 0;
-    out[0] = 0;
+                                 int cap, SelectionFormat fmt,
+                                 StrBuilder* builder) {
+    if (builder)
+        builder->Reset();
+    else if (out && cap > 0)
+        out[0] = 0;
+    else
+        return 0;
     if (!WindowSelectionHasEntity(win, owner)) return 0;
     WindowSelection* selection = win->sel;
-    if (AwaitingSelectionReflow(selection))
-        return StrCopyCapped(out, cap, RetainedSelectionText(win, fmt));
+    if (AwaitingSelectionReflow(selection)) {
+        Str text = RetainedSelectionText(win, fmt);
+        if (builder) return builder->Append(text) ? len(text) : 0;
+        return StrCopyCapped(out, cap, text);
+    }
     return CopyTextHitsInEntity(&win->paint, selection->anchor,
                                 selection->cursor, selection->scope, owner, out,
-                                cap, fmt, AnchorCellOf(selection));
+                                cap, fmt, AnchorCellOf(selection),
+                                selection->containment, builder);
 }
 
-void WindowSelectionSelectAll(Window* win, EntityId owner) {
+void WindowSelectionSelectAll(Window* win, EntityId owner,
+                              bool refreshGeometry) {
     if (!win || !owner.IsValid()) return;
     WindowSelection* selection = WindowSelectionOf(win);
     if (!selection) return;
     int scope = 0;
+    int containment = 0;
     bool found = false;
     int first = 0;
     int last = 0;
@@ -2495,10 +2642,11 @@ void WindowSelectionSelectAll(Window* win, EntityId owner) {
         if (!found) {
             found = true;
             scope = hit.scope;
+            containment = hit.containment;
             first = hit.docOff;
             firstBounds = hit.bounds;
         }
-        if (hit.scope != scope) continue;
+        if (hit.scope != scope || hit.containment != containment) continue;
         last = hit.docOff + (hit.atom ? 1 : len(hit.text));
         lastBounds = hit.bounds;
     }
@@ -2506,6 +2654,7 @@ void WindowSelectionSelectAll(Window* win, EntityId owner) {
     if ((!found || first == last) && !textView) return;
     if (!found && activeScope >= 0) scope = activeScope;
     selection->scope = scope;
+    selection->containment = containment;
     if (selection->activeScope.raw == 0) {
         selection->activeScope = TextSelectionScopeId::FromRaw((uint64_t)scope);
     }
@@ -2522,7 +2671,12 @@ void WindowSelectionSelectAll(Window* win, EntityId owner) {
     selection->unitHeld = false;
     TextSelectionBegin(&selection->gesture, true);
     TextSelectionEnd(&selection->gesture);
+    if (!refreshGeometry) {
+        ++selection->settledRevision;
+        selection->settledMultiClick = false;
+    }
     WindowSelectionPublish(win);
+    if (!refreshGeometry) AppInvalidate(win);
 }
 
 void WindowSelectionSelectAllTouched(Window* win) {
@@ -2535,7 +2689,8 @@ void WindowSelectionSelectAllTouched(Window* win) {
     int hi = s->anchor < s->cursor ? s->cursor : s->anchor;
     for (int i = 0; i < len(win->paint.texts); i++) {
         const TextHit& hit = win->paint.texts[i];
-        if (s->scope && hit.scope != s->scope) {
+        if ((s->scope && hit.scope != s->scope) ||
+            hit.containment != s->containment) {
             continue;
         }
         int hitEnd = hit.docOff + (hit.atom ? 1 : len(hit.text));
@@ -2663,7 +2818,8 @@ static int SelectedTextInto(Window* window, App* app, char* out, int cap,
                                                        : selection->anchor;
         for (int i = 0; i < len(window->paint.texts); i++) {
             const TextHit& hit = window->paint.texts[i];
-            if (!SelectionContainsHit(hit, lo, hi, selection->scope)) {
+            if (!SelectionContainsHit(hit, lo, hi, selection->scope,
+                                      selection->containment)) {
                 continue;
             }
             const TextViewState* view =
@@ -2679,7 +2835,7 @@ static int SelectedTextInto(Window* window, App* app, char* out, int cap,
         return CopyTextHitsIn(&window->paint, selection->anchor,
                               selection->cursor, selection->scope, paintedText,
                               WindowSelectionFormat(window),
-                              AnchorCellOf(selection));
+                              AnchorCellOf(selection), selection->containment);
     }
     return WindowSelectionText(window, out, cap);
 }
@@ -2743,7 +2899,8 @@ SelectionFormat WindowSelectionFormat(Window* win) {
         int hi = std::max(s->anchor, s->cursor);
         for (const TextHit& hit : win->paint.texts) {
             if (hit.docOff >= hi) break;
-            if (!SelectionContainsHit(hit, lo, hi, s->scope)) continue;
+            if (!SelectionContainsHit(hit, lo, hi, s->scope, s->containment))
+                continue;
             if (!hit.owner.IsValid() ||
                 (owner.IsValid() && hit.owner != owner)) {
                 return s->format;
@@ -2822,7 +2979,9 @@ void WindowSelectionApply(Window* win) {
     win->paint.selA = publishes ? s->anchor : -1;
     win->paint.selB = publishes ? s->cursor : -1;
     win->paint.selScope = publishes ? s->scope : -1;
+    win->paint.selContainment = publishes ? s->containment : -1;
     win->paint.selPoints = publishes && s->hasWindowPoints;
+    win->paint.selAnchorFollowsText = publishes && s->anchorFollowsText;
     if (win->paint.selPoints) {
         win->paint.selX0 = s->anchorPoint.x;
         win->paint.selY0 = s->anchorPoint.y;

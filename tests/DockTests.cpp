@@ -1381,6 +1381,52 @@ struct CollapsedDockView {
 };
 
 // crates/component/src/dock/tab_panel.rs:
+// selecting_a_tab_reveals_it_in_a_right_to_left_strip.
+static void SelectingATabRevealsItInARightToLeftStrip(bool collapsed) {
+    App* app = TestAppNew();
+    component::Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    entity.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    int group = DockNewTabs(dock);
+    dock->center = group;
+    for (int i = 0; i < 8; i++) {
+        DockPanelDef panel;
+        panel.title = StrL("A document tab");
+        DockTabsAdd(dock, group, DockAddPanelDef(dock, panel));
+    }
+    if (collapsed) {
+        dock->center = DockNewTabs(dock);
+        DockPanelDef panel;
+        panel.title = StrL("Center");
+        DockTabsAdd(dock, dock->center, DockAddPanelDef(dock, panel));
+        dock->bottom.node = group;
+        dock->bottom.open = false;
+    }
+    // Begin with another selection so revealing the first tab must scroll.
+    dock->nodes[group].activeIx = 1;
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    Ctx cx = {app, win, win->frameArena, state.id};
+    auto select = [&](int index) {
+        DockSelectPanel(dock, &cx, dock->panels[index].id);
+        TestDraw(win);
+        TestDraw(win);
+        const DockNode& tabs = dock->nodes[group];
+        utassert(tabs.activeIx == index && tabs.activeTabBoundsIx == index);
+        utassert(tabs.tabStripBounds.w > 0 && tabs.activeTabBounds.w > 0);
+        utassert(tabs.activeTabBounds.x >= tabs.tabStripBounds.x);
+        utassert(tabs.activeTabBounds.Right() <= tabs.tabStripBounds.Right());
+    };
+    select(0);
+    utassert(dock->nodes[group].tabScrollX > 0);
+    select(7);
+    if (collapsed) utassert(!dock->bottom.IsOpen());
+    TestAppFree(app);
+}
+
+// crates/component/src/dock/tab_panel.rs:
 // a_tab_dropped_on_a_one_panel_title_row_joins_that_group.
 static void ATabDroppedOnAOnePanelTitleRowJoinsThatGroup() {
     App* app = TestAppNew();
@@ -1630,6 +1676,61 @@ static void AClosedBottomDockTakesNoSpaceWithoutItsTabBar() {
     utassert(dock->bottom.IsOpen());
     utassertnear(dock->bottom.GetSize(), kDockPanelMinSize);
     ArenaDelete(arena);
+    TestAppFree(app);
+}
+
+// dock.rs: dragging_a_zero_strip_bottom_dock_to_the_bottom_recovers.
+static void DraggingAZeroStripBottomDockToTheBottomRecovers() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    entity.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    int a = 0, b = 0;
+    Seed(dock, &a, &b);
+    DockPanelDef panel;
+    panel.title = StrL("Bottom");
+    dock->bottom.node = DockNewTabs(dock);
+    DockTabsAdd(dock, dock->bottom.node, DockAddPanelDef(dock, panel));
+    dock->bottom.SetSize(200);
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    component::DockSkin::New(state).SetCollapsedTabBarVisible(app, win, false);
+    TestDraw(win);
+    float openCenterHeight = dock->nodes[a].bounds.h;
+
+    auto move = [&](float y) {
+        TestSimulateMouseMove(win, {400, y}, true);
+        TestDraw(win);
+    };
+    TestSimulateMouseDown(win, {400, 400.5f});
+    move(406);
+    move(600);
+    utassert(!dock->bottom.IsOpen());
+    utassert(dock->bottom.LiveSize() == 0.f);
+    move(450);
+    TestSimulateMouseUp(win, {400, 450});
+    TestDraw(win);
+    utassert(dock->bottom.IsOpen());
+    utassertnear(dock->bottom.GetSize(), 150.f);
+
+    TestSimulateMouseDown(win, {400, 450.5f});
+    move(456);
+    // The local drag dispatcher can apply the threshold-crossing move.
+    float savedHeight = dock->bottom.GetSize();
+    move(600);
+    TestSimulateMouseUp(win, {400, 600});
+    TestDraw(win);
+    utassert(!dock->bottom.IsOpen());
+    utassert(dock->bottom.LiveSize() < 0.f);
+    utassert(dock->nodes[a].bounds.h > openCenterHeight);
+
+    Ctx cx = {app, win, win->frameArena, state.id};
+    DockToggleSide(dock, &cx, DockPlacement::Bottom);
+    TestDraw(win);
+    utassert(dock->bottom.IsOpen());
+    utassertnear(dock->bottom.GetSize(), savedHeight);
+    utassert(dock->nodes[a].bounds.h < 600.f);
     TestAppFree(app);
 }
 
@@ -1954,7 +2055,8 @@ struct DockMenuTest {
     int node = -1;
     int panel = -1;
 
-    DockMenuTest(DockPanelControl zoom, DockMenuEntries entries, bool split) {
+    DockMenuTest(DockPanelControl zoom, DockMenuEntries entries, bool split,
+                 bool twoTabs = false) {
         component::Init(app);
         auto entity = EntityNew<DockMenuView>(app);
         view = entity.Get(app);
@@ -1971,6 +2073,11 @@ struct DockMenuTest {
         panel = DockAddPanelDef(state, def);
         node = DockNewTabs(state);
         DockTabsAdd(state, node, panel);
+        if (twoTabs) {
+            def.title = StrL("Second probe");
+            def.focus = FocusHandleNew(app);
+            DockTabsAdd(state, node, DockAddPanelDef(state, def));
+        }
         if (split) {
             DockPanelDef other;
             other.title = StrL("Other");
@@ -2009,6 +2116,26 @@ struct DockMenuTest {
         utassert(i == count);
     }
 };
+
+static float TabBarSuffixWidth(bool locked) {
+    DockMenuTest test(DockPanelControl::No, DockMenuEntries::Nothing, true,
+                      true);
+    test.state->locked = locked;
+    TestDraw(test.win);
+    El* suffix = FindNamedDk(test.view->root, "dock-tab-bar-suffix");
+    utassert(suffix);
+    return suffix ? suffix->w : -1;
+}
+
+// tab_panel.rs: a_tab_bar_without_controls_draws_no_divider.
+static void ATabBarWithoutControlsDrawsNoDivider() {
+    utassert(TabBarSuffixWidth(true) == 0);
+}
+
+// tab_panel.rs: a_tab_bar_with_controls_keeps_its_divider.
+static void ATabBarWithControlsKeepsItsDivider() {
+    utassert(TabBarSuffixWidth(false) > 0);
+}
 
 // tab_panel.rs: the five drawn visibility cases, plus Zoom dispatch from
 // the panel's own focus even when the only route is the toolbar.
@@ -2093,10 +2220,14 @@ static void TheDockMenuListsZoomOnlyWhenThePanelPutsItThere() {
 }
 
 void TestDock() {
+    SelectingATabRevealsItInARightToLeftStrip(false);
+    SelectingATabRevealsItInARightToLeftStrip(true);
     AMoveOfAnUnownedPanelIsIgnored();
     TabCloseButtonsFollowTheSkinAndThePanel();
     DockMenuVisibilityFollowsTheAvailableChoices();
     TheDockMenuListsZoomOnlyWhenThePanelPutsItThere();
+    ATabBarWithoutControlsDrawsNoDivider();
+    ATabBarWithControlsKeepsItsDivider();
     ADockIsItsOwnWidthUnderARendererThatDrawsNoChrome();
     RestoredSplitSharesSurviveResizeAndTabChanges();
     HiddenDockSplitSavesTheSizesItWillReturnTo();
@@ -2108,6 +2239,7 @@ void TestDock() {
     SetSplitSizesRestoresAShareAndReportsIt();
     DraggingTheBottomHandleBelowTheMinimumSnapsToTheNearerEnd();
     AClosedBottomDockTakesNoSpaceWithoutItsTabBar();
+    DraggingAZeroStripBottomDockToTheBottomRecovers();
     ATabDroppedOnAOnePanelTitleRowJoinsThatGroup();
     HostDragReportsTheTitleGroup();
     ATabDroppedOnTheEmptyPartOfATabStripJoinsThatGroup();

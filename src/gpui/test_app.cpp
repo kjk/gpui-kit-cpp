@@ -4,6 +4,8 @@
 
 #include "gpui/test_app.h"
 
+#include <stdlib.h>
+
 #include "gpui/keymap.h"
 #include "gpui/platform.h"
 #include "sys/executor.h"
@@ -267,6 +269,70 @@ void TestDraw(Window* win) {
         return;
     }
     WindowDrawFrameHeadless(win, win->paint.viewW, win->paint.viewH);
+}
+
+bool TestElementSnapshot::NumericValue(double* value) const {
+    if (!semantic || !semantic->info.hasNumericValue) return false;
+    if (value) *value = semantic->info.numericValue;
+    return true;
+}
+
+Str TestElementSnapshot::Value() const {
+    return semantic ? semantic->info.value : Str{};
+}
+
+bool TestElementSnapshot::TryFocused(const Window* win, bool* observed,
+                                     bool* focused, StrBuilder* error) const {
+    bool hasBinding = semantic && semantic->focusId != 0;
+    if (observed) *observed = hasBinding;
+    if (focused)
+        *focused = hasBinding && win && win->focusId == semantic->focusId;
+    if (!hasBinding && semantic &&
+        (semantic->actions & AccessibilityActionFocus)) {
+        if (error) error->Append(StrL("focus binding was not observed"));
+        return false;
+    }
+    return true;
+}
+
+static int CompareTestSnapshotOrigins(const void* a, const void* b) {
+    const Bounds& left = ((const TestElementSnapshot*)a)->target->bounds;
+    const Bounds& right = ((const TestElementSnapshot*)b)->target->bounds;
+    if (left.y != right.y) return left.y < right.y ? -1 : 1;
+    if (left.x != right.x) return left.x < right.x ? -1 : 1;
+    return 0;
+}
+
+bool TestTryFindAll(const Window* win, Str accessibilityId,
+                    Vec<TestElementSnapshot>* matches, StrBuilder* error,
+                    Str semanticOwnerId) {
+    VecClear(*matches);
+    if (!win) return true;
+    const AccessibilityNode* owner = nullptr;
+    if (semanticOwnerId) {
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (StrEq(node.info.authorId, semanticOwnerId)) {
+                owner = &node;
+                break;
+            }
+        }
+    }
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (accessibilityId && !StrEq(node.info.authorId, accessibilityId))
+            continue;
+        if (semanticOwnerId && !owner) {
+            if (error)
+                error->Append(
+                    fmt("semantic owner %s was not observed", semanticOwnerId));
+            return false;
+        }
+        VecAppend(*matches, TestElementSnapshot{&node, owner ? owner : &node});
+    }
+    if (len(*matches) > 1) {
+        qsort(matches->els, len(*matches), sizeof(TestElementSnapshot),
+              CompareTestSnapshotOrigins);
+    }
+    return true;
 }
 
 int TestSimulateNextFrame(Window* win) {

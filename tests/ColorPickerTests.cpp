@@ -318,6 +318,65 @@ static void FirstHexEditAfterSetValuePreviews() {
     delete win;
 }
 
+// crates/base/src/color_picker.rs: disabled_controls_mark_their_nodes_disabled.
+static void DisabledControlsMarkTheirNodesDisabled() {
+    Arena* arena = ArenaNew();
+    Ctx cx = {nullptr, nullptr, arena, {}};
+    const bool disabledStates[] = {false, true};
+    for (bool disabled : disabledStates) {
+        const El* picker = ColorPicker::New(
+            &cx, StrL("picker"), false, disabled, {}, AccessibilityRole::Button,
+            {}, {}, 0, true, nullptr);
+        const El* swatch = ColorSwatch::New(&cx, StrL("swatch"), {}, {},
+                                            0xff0000, false, disabled);
+        utassert(picker->accessibility.role == AccessibilityRole::Button);
+        utassert(bool(picker->accessibility.disabled) == disabled);
+        utassert(swatch->accessibility.role == AccessibilityRole::RadioButton);
+        utassert(bool(swatch->accessibility.disabled) == disabled);
+    }
+    ArenaDelete(arena);
+}
+
+struct ColorPickerAnchorView {
+    Entity<ColorPickerState> state = {};
+    PopupAnchor anchor = PopupAnchor::TopLeft;
+    Bounds panel = {};
+
+    static El* Render(ColorPickerAnchorView* self, Ctx* cx) {
+        if (!self->state.Get(cx->app)) {
+            self->state = ColorPickerStateNew(cx);
+            ColorPickerSetOpen(self->state.Get(cx->app), true);
+        }
+        El* picker = component::ColorPicker::New(cx, self->state)
+                         ->Anchor(self->anchor)
+                         ->IntoEl();
+        El* popup = picker->first;
+        if (popup->first != popup->last) {
+            popup->last->BoundsOut(&self->panel);
+        }
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(Div(cx->a)->Absolute()->Left(400)->Top(200)->Child(picker));
+    }
+};
+
+// crates/component/src/color_picker.rs
+// anchor_places_the_popover_on_the_named_corner.
+static void AnchorPlacesThePopoverOnTheNamedCorner() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<ColorPickerAnchorView>(app);
+    Window* win = TestWindowOpen(app, entity, 850, 600);
+    TestDraw(win);
+    auto* view = entity.Get(app);
+    Bounds topLeft = view->panel;
+    view->anchor = PopupAnchor::BottomRight;
+    TestDraw(win);
+    utassert(topLeft.w > 0 && view->panel.w > 0);
+    utassert(view->panel.x < topLeft.x - 50);
+    TestAppFree(app);
+}
+
 void TestColorPicker() {
     TestSuite("color_picker");
     FirstHexEditAfterSetValuePreviews();
@@ -332,4 +391,6 @@ void TestColorPicker() {
     ConfirmTogglesAndCancelDismisses();
     ColorSelectBuilder();
     AClickAnywhereOnTheColorSelectOpensThePicker();
+    DisabledControlsMarkTheirNodesDisabled();
+    AnchorPlacesThePopoverOnTheNamedCorner();
 }

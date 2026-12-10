@@ -16,13 +16,19 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6f1aca47d92c741be3b980a7b879e58035e0abad` (2026-12-08,
-text: Walk wrapped rows instead of every character when projecting a selection (#4423)).
-Verified text selection across wrapped visual rows in both directions, including RTL geometry. The C++ selection path already queries the native endpoints directly and paints one document range.
+Processed through `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f` (2026-12-10,
+input: Lay out a new auto-grow Textarea at its wrapped height in its first frame (#4601)).
+Measure a wrapping auto-grow Textarea at its actual first-frame width.
 The current update target is
-`4a82e129f4a10a3526c3b4ed0f87e4bf8dccefc3`.
+`38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
 ## Known gaps vs Rust
+
+- **Debug window driver.** Selectors use the port's native accessibility
+  projection and named element paths. Screenshots use the existing native
+  capture adapters. The encoder reads the GPUI frame offscreen on Linux
+  and macOS. Win32 uses stdin and can capture PNGs.
+
 
 - **Mobile LiveRegion announcements use a window listener.**
   `WindowOnAccessibilityAnnouncement` delivers nonempty changes with the
@@ -425,6 +431,10 @@ The current update target is
   where GPUI Fast reuses the previous frame.
   Callers pass `WithDocumentOrder`. `begin_selection_frame` is a no-op
   and does not assign that order.
+- **Root preparation reads window layer state.** The C++ Root owns its layer
+  state and reads it during preparation without notifying an entity. Native
+  frames rebuild the element tree and can reuse layout and scene data.
+  GPUI Fast's retained view replay is specific to the Rust backend.
 - **Font families and fallback lists share a bounded registry.** The packed
   text key can hold 127 distinct family and list combinations. Mobile hosts
   read the list through `FontFamilyFallbacks` in `src/gpui/paint.h`.
@@ -484,8 +494,18 @@ The current update target is
 - **Upstream package names.** `crates/component` remains `src/ui/` here;
   `gpui.h` and `AppNew`/`ThemeSet` provide the Kit facade and initialization.
   Rust procedural macros and Cargo publishing have no C++ runtime counterpart.
-  The GPUI reference is `gpui-pre` 0.3.16 (Zed `344bcda06a42`). Layout is
-  taffy 0.16.1. The other ported dependency versions are unchanged.
+  The default Rust runtime is standalone GPUI 0.3.0 (`531fd5df2f7f`),
+  recorded separately from the earlier `gpui-pre` 0.3.16 reference
+  (Zed `344bcda06a42`). The C++ runtime uses its native platform adapters
+  and `src/sys/http.h` for the HTTP role of Rust's new native-http crate.
+  Layout remains taffy 0.16.1.
+  File-backed images use the official 128 MiB regular-file limit. Remote
+  image loads use 32 MiB and a 60-second deadline, with a 1 KiB error
+  response prefix. A failed image uses the existing failed state and
+  alternative text. Desktop and browser adapters keep their redirect
+  policies, and mobile HTTP limits depend on the embedding adapter.
+  The macOS content view consults the input context before dispatching
+  a mouse press. Wayland-specific changes apply to the Rust backend.
 - **Compressed SVG uses the shared gzip decoder.** Asset loading and
   `DrawOps` decode `.svgz` before parsing. SVG displacement filters remain
   an open renderer gap (`src/gpui/svg.cpp`).
@@ -702,6 +722,14 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   atomic objects share an offset that also applies to hit testing and editor
   geometry. Oversized code spans retain their internal wrapping
   (`src/base/text.cpp`).
+- **Trailing spaces hang in word-by-word inline flow.** A word's trailing
+  spaces may extend past the line end, as they do in a browser, so adding a
+  space or a styled run at a paragraph's end doesn't rewrap the earlier text.
+  This uses a taffy style field that upstream taffy doesn't have,
+  `Style::flexHangEnd`: the end of the last item on a wrapping flex line may
+  overflow by that much without breaking the line or shrinking its items
+  (`src/taffy/compute_flexbox.cpp`, `PrepareInlineHang` in
+  `src/gpui/gpui.cpp`, `src/base/text.cpp`).
 - **Failed images stay single selection targets.** The inline image fallback
   displays the icon and alt text inside the original image bounds and keeps
   the image's link target. Image-only paragraphs, headings and cells reuse
@@ -801,8 +829,11 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   tree-sitter's place: comments, strings, numbers, keywords, type names, and
   what position alone settles. Nothing that needs a tree (rename, semantic
   scope) can be asked of it. Folding scans bracket pairs, SQL SELECT clauses,
-  Python suites, continued Python statements, and Python operator and
-  adjacent-string expressions (`src/ui/highlighter.cpp`). The editor scans
+  Python suites, continued Python statements, Python operator and
+  adjacent-string expressions, and ATX Markdown sections
+  (`src/ui/highlighter.cpp`). Each section ends before the next heading at
+  its level or above. Setext and other grammar-specific heading forms remain
+  covered by the Rust parser. The editor scans
   supported Markdown fences with their language scanner. Unknown languages
   and Markdown inside Markdown fences stay literal. Rust budgets and defers
   Tree-sitter injection queries. The editor's lexical scan runs over the

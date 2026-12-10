@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "6f1aca47d92c741be3b980a7b879e58035e0abad";
+const pinnedGpuiComponent = "38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f";
 
 const baseModules = `
 accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -89,7 +89,13 @@ const declarationReviewReason =
   "public-declaration spelling review has unresolved items; each needs a C++ mapping or deliberate-collapse record";
 
 const baseOverrides: Record<string, string[]> = {
-  beyond_window: ["src/base/positioner.h", "src/base/positioner.cpp", "src/base/popup.cpp"],
+  beyond_window: [
+    "src/base/beyond_window.h",
+    "src/base/beyond_window.cpp",
+    "src/base/positioner.h",
+    "src/base/positioner.cpp",
+    "src/base/popup.cpp",
+  ],
   async_util: [],
   // The doc-hidden extension and its wrapper share El::AriaDisabled here.
   a11y_disabled: ["src/gpui/gpui.h", "src/gpui/gpui.cpp", "src/base/time_field.cpp"],
@@ -208,6 +214,7 @@ const errors: string[] = [];
 // projected through this table individually; the digest then makes additions,
 // removals and renames at the pinned checkout deliberate review events.
 const testTargets: Record<string, string[]> = {
+  "base/test_support": ["tests/AccessibilityTests.cpp"],
   "base/a11y_disabled": ["tests/AccessibilityTests.cpp"],
   "base/accordion": ["tests/AccessibilityTests.cpp", "tests/BuilderCapacityTests.cpp"],
   "base/actions": ["tests/ClickTests.cpp", "tests/FocusTrapTests.cpp"],
@@ -299,6 +306,7 @@ const testTargets: Record<string, string[]> = {
   "base/tree": ["tests/TreeTests.cpp"],
   "base/virtual_list": ["tests/VirtualListTests.cpp"],
   "ui/accordion": ["tests/AccessibilityTests.cpp"],
+  "ui/alert": ["tests/AccessibilityTests.cpp"],
   "ui/attachment": ["tests/AttachmentTests.cpp"],
   "ui/avatar": ["tests/AvatarTests.cpp", "tests/AccessibilityTests.cpp"],
   "ui/bubble": ["tests/BubbleTests.cpp"],
@@ -359,6 +367,7 @@ const testTargets: Record<string, string[]> = {
   "ui/progress": ["tests/AccessibilityTests.cpp"],
   "ui/questionnaire": ["tests/QuestionnaireTests.cpp"],
   "ui/radio": ["tests/ClickTests.cpp", "tests/AccessibilityTests.cpp", "tests/RadioTests.cpp"],
+  "ui/rating": ["tests/AccessibilityTests.cpp"],
   "ui/root": ["tests/RootTests.cpp"],
   "ui/window_border": ["tests/WindowBorderTests.cpp"],
   "ui/toolbar": ["tests/ToolbarTests.cpp"],
@@ -403,6 +412,7 @@ type DeclarationMapping = {
 // This table grows as -missing-declarations is reviewed; putting a spelling
 // here is an explicit structural decision, not a fuzzy match.
 const declarationMappings: Record<string, DeclarationMapping> = {
+  "ui/sidebar/mod.rs::const COLLAPSED_WIDTH": { spellings: ["kSidebarCollapsedWidth"] },
   "base/a11y_disabled.rs::struct A11yDisabled": {
     collapse: "the element stores and projects its disabled accessibility state directly through El::AriaDisabled",
   },
@@ -698,14 +708,14 @@ function declarationSourceText(targets: string[]): string {
 // hash and forces this ledger to be reviewed with the pin update.
 const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256: string }>> = {
   base: {
-    declaration: { count: 639, sha256: "e4f86c5e92701b36c00de7ab1be6c9d0d17caaf8470a3b9188483bfd40607d52" },
-    "pub-use": { count: 186, sha256: "99becf9c3052f83ec98f02f4d76ad9d58140fb0910e4a8495fa07004eb7e1353" },
-    test: { count: 1988, sha256: "b6551d993ad088379e0fab659313cfc13cf3a66299b4af9b6e092653b8bdbf70" },
+    declaration: { count: 643, sha256: "4ee46b6ba6fb8eba0a68abc39eb062bb882c15a0ec4970357c085184197cd29b" },
+    "pub-use": { count: 188, sha256: "ebdc34ffc30c5b13e3a26a99b51fd0b26be78b620ee3745d96334c0d2540f383" },
+    test: { count: 2106, sha256: "fa83e9f129edd27d97fa51f828f0a68d98a86031980d820fdbce47dfe23ae0a8" },
   },
   ui: {
-    declaration: { count: 490, sha256: "b677cc0d8a5d0cec050f6478e8a5c97d37c8e075899941368a63bd8c980e5cfe" },
+    declaration: { count: 491, sha256: "7fb15c221c8d855d38edf09e93fc591181255533f32ede42dbdedb725f44ca79" },
     "pub-use": { count: 176, sha256: "2cc9abe5a97cd65bf0055c450968827d7055c53f21637a950d12617ee0a86acb" },
-    test: { count: 1071, sha256: "8e68c8fc4219b82407ab60fcce7adb5c13df408af5dbd5d3038ee6ec8ba1b3ef" },
+    test: { count: 1161, sha256: "de647aeebe6041457180dbd562f953cdf745f9b20169429f699810cc8c105ed0" },
   },
 };
 
@@ -911,7 +921,7 @@ for (const marker of [
   }
 }
 if (
-  !windowCommon.includes("AccessibilityCollect(root, &win->accessibility)") ||
+  !/AccessibilityCollect\(root, &win->accessibility(?:,|\))/.test(windowCommon) ||
   !windowCommon.includes("WindowAccessibilityPerform(")
 ) {
   errors.push("accessibility runtime: frame projection or action dispatch is not wired");

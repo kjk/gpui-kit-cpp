@@ -116,8 +116,11 @@ struct VirtualListScrollHandle {
     float offset = 0;
     float viewport = 0;
     float contentSize = 0;
-    // deferred_scroll_to_item: the request, until a layout can answer it.
+    // The unscrolled axis fills the same space in the viewport and content.
+    float crossViewport = 0;
+    // The last scroll request, until a layout can answer it.
     bool pending = false;
+    bool pendingBottom = false;
     int pendingIx = 0;
     // scroll_to_item_with_offset: how many items past the one named to bring
     // into view instead.
@@ -136,8 +139,7 @@ void VirtualListScrollToItemDeferred(VirtualListScrollHandle* h, int ix,
 void VirtualListScrollToItemDeferredWithOffset(VirtualListScrollHandle* h,
                                                int ix, ScrollStrategy strategy,
                                                int offset);
-// scroll_to_bottom: the last item, at the top of the view — which is as far
-// as the list goes.
+// scroll_to_bottom: resolve the last item against the next frame's count.
 void VirtualListScrollToBottomDeferred(VirtualListScrollHandle* h);
 
 // The handle as a ScrollbarHandle. Offset is reported negative-down.
@@ -173,7 +175,8 @@ struct ItemSizeLayout {
 
 void ItemSizeLayoutBuild(ItemSizeLayout* layout, Axis axis,
                          const float* itemSizes, int count,
-                         float uniformItemSize, float gap, float crossSize);
+                         float uniformItemSize, float gap, float crossSize,
+                         float scale = 0);
 
 // The per-frame state the source Element passes from request_layout through
 // prepaint to paint. Elements are arena children here, so their visible range

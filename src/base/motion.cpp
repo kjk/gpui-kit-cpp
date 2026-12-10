@@ -273,9 +273,10 @@ float Timing::Directed(uint64_t iteration, float progress) const {
 
 TimingSample Timing::AfterSample(uint64_t count) const {
     uint64_t iteration = count > 0 ? count - 1 : 0;
+    float progress = count > 0 ? 1.f : 0.f;
     TimingSample s;
     s.phase = MotionPhase::After;
-    s.directedProgress = easing.Sample(Directed(iteration, 1.f));
+    s.directedProgress = easing.Sample(Directed(iteration, progress));
     s.iteration = iteration;
     s.active = false;
     s.finished = true;
@@ -660,8 +661,8 @@ PresenceSample PresenceAdvance(PresenceState* st, bool present,
         bool reversing = target == st->from;
         float factor = 1.f;
         if (reversing) {
-            factor = ClampF01(eased * st->reversingFactor +
-                              (1.f - st->reversingFactor));
+            factor = ClampF01(fabsf(eased * st->reversingFactor +
+                                    (1.f - st->reversingFactor)));
         }
         float duration = transition.durationMs * factor;
         st->from = sampled;

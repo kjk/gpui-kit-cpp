@@ -110,6 +110,44 @@ int HttpWaitMs(const HttpReq& req) {
     return req.waitMs < 0 ? 0 : req.waitMs > 0 ? req.waitMs : kHttpTimeoutMs;
 }
 
+bool HttpTruncatesErrorBody(const HttpReq& req, int status) {
+    return req.errorBodyBytes > 0 && (status < 200 || status >= 300);
+}
+
+int HttpResponseBodyLimit(const HttpReq& req, int status) {
+    if (HttpTruncatesErrorBody(req, status)) return req.errorBodyBytes;
+    return req.maxBodyBytes > 0 ? req.maxBodyBytes : kHttpMaxBody;
+}
+
+bool HttpDeclaredBodyTooLarge(const HttpReq& req, int status, Str value) {
+    if (req.maxBodyBytes <= 0 || status < 200 || status >= 300) return false;
+    value = StrTrimAscii(value);
+    uint64_t count = 0;
+    for (int i = 0; i < len(value); i++) {
+        unsigned digit = (unsigned)(value.s[i] - '0');
+        if (digit > 9) return false;
+        // Saturate without overflowing, while still validating every digit.
+        if (count <= (uint64_t)req.maxBodyBytes) count = count * 10 + digit;
+    }
+    return count > (uint64_t)req.maxBodyBytes;
+}
+
+HttpBodyProgress HttpAppendBufferedBody(const HttpReq& req, int status,
+                                        Vec<uint8_t>* body, const void* bytes,
+                                        int count) {
+    int room = HttpResponseBodyLimit(req, status) - len(*body);
+    bool truncate = HttpTruncatesErrorBody(req, status);
+    if (count > room && !truncate) return HttpBodyProgress::Refused;
+    int take = std::min(count, room);
+    if (take > 0) {
+        uint8_t* dst = VecAppendBlanks(*body, take);
+        if (!dst) return HttpBodyProgress::Refused;
+        memcpy(dst, bytes, (size_t)take);
+    }
+    return truncate && count >= room ? HttpBodyProgress::Complete
+                                     : HttpBodyProgress::More;
+}
+
 bool HttpUrlIsRemote(Str url) {
     if (!url.s || len(url) <= 0) {
         return false;
@@ -161,12 +199,12 @@ static HttpAsyncJob* HttpAsyncJobNew(const HttpReq& req,
         HttpAsyncJobFree(job);
         return nullptr;
     }
+    job->req = req;
     job->req.url = job->url;
     job->req.method = job->method;
     job->req.headers = len(job->headers) ? job->headers.els : nullptr;
     job->req.nHeaders = len(job->headers);
     job->req.body = job->body;
-    job->req.noRedirect = req.noRedirect;
     job->done = done;
     return job;
 }
@@ -357,9 +395,19 @@ static void FetchDone(FetchJob* job, HttpAsyncResult result) {
 // slot on a pool thread. In particular, it does not leave a main-thread
 // callback holding heap state when ExecShutdown deliberately drops late
 // completions.
+static HttpReq ImageFetchRequest(Str url) {
+    // Official GPUI 0.3.0's ImageAssetLoader bounds downloaded image bytes.
+    HttpReq req;
+    req.url = url;
+    req.totalTimeoutMs = 60000;
+    req.maxBodyBytes = 32 * 1024 * 1024;
+    req.errorBodyBytes = 1024;
+    return req;
+}
+
 static void FetchWorker(FetchJob* job) {
     HttpRsp response;
-    bool ok = HttpGet(job->url, &response);
+    bool ok = HttpSend(ImageFetchRequest(job->url), &response);
     bool discard = FetchLand(job, ok, &response);
     Func0 done = job->done;
     HttpRspFree(&response);
@@ -450,9 +498,8 @@ FetchState HttpFetch(Str url, const uint8_t** bytes, int* len) {
     bool started = false;
     TaskId task = 0;
     if (base::PlatAsyncIo()) {
-        HttpReq req;
-        req.url = url;
-        started = HttpSendAsync(req, MkFunc1(FetchDone, job));
+        started =
+            HttpSendAsync(ImageFetchRequest(url), MkFunc1(FetchDone, job));
     } else {
         task = job->url.s ? ExecSpawn(MkFunc0(FetchWorker, job)) : 0;
         started = task != 0;

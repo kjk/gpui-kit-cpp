@@ -69,6 +69,7 @@ struct ComboboxState {
     const Vec<int>& Selection() const { return state.selected; }
     void SetSelectedValues(const Str* values, int nValues, Ctx* cx);
     void SetSelectedIndices(const IndexPath* indices, int n, Ctx* cx);
+    // Add the value currently at this visible row in its section.
     bool AddSelectedIndex(IndexPath index, Ctx* cx);
     bool RemoveSelectedIndex(IndexPath index, Ctx* cx);
     void ClearSelection(Ctx* cx);

@@ -1,5 +1,6 @@
 #include "ui/avatar.h"
 #include "base/layout_direction.h"
+#include "base/text_boundary.h"
 
 namespace gpui {
 
@@ -14,35 +15,41 @@ Avatar* Avatar::New(Ctx* cx) {
 }
 
 TempStr AvatarInitialsTemp(Str name) {
-    TempStr out = AllocStrTemp(2);
     // The first letter of each of the first two words.
+    uint32_t initials[2] = {};
     int n = 0;
     bool atWord = true;
-    for (int i = 0; i < len(name) && n < 2; i++) {
-        char c = name.s[i];
+    for (int i = 0; i < len(name) && n < dimofi(initials);) {
+        uint32_t c;
+        i += Utf8At(name, i, &c);
         if (c == ' ') {
             atWord = true;
             continue;
         }
         if (atWord) {
-            out.s[n++] = c;
+            initials[n++] = c;
             atWord = false;
         }
     }
     // One word only: its first two letters instead.
     if (n == 1) {
         n = 0;
-        for (int i = 0; i < len(name) && n < 2; i++) {
-            out.s[n++] = name.s[i];
+        for (int i = 0; i < len(name) && n < dimofi(initials);) {
+            i += Utf8At(name, i, &initials[n++]);
         }
     }
+    // Each of the two initials can uppercase to three four-byte scalars.
+    TempStr out = AllocStrTemp(2 * 3 * 4);
+    int length = 0;
     for (int i = 0; i < n; i++) {
-        if (out.s[i] >= 'a' && out.s[i] <= 'z') {
-            out.s[i] = (char)(out.s[i] - 'a' + 'A');
+        uint32_t upper[3];
+        int count = CharUpper(initials[i], upper);
+        for (int j = 0; j < count; j++) {
+            length += Utf8Encode(out.s + length, upper[j]);
         }
     }
-    out.s[n] = 0;
-    out.len = n;
+    out.s[length] = 0;
+    out.len = length;
     return out;
 }
 
@@ -62,6 +69,8 @@ Avatar* Avatar::Bg(Background c) {
 }
 Avatar* Avatar::Size(float v) {
     size = v;
+    textPx = -1;
+    textSemibold = false;
     return this;
 }
 // crates/ui/src/avatar/mod.rs: avatar_size + avatar_text_size. Avatars do not
@@ -229,8 +238,10 @@ El* Avatar::IntoEl() {
         text = identity.foreground;
         identityBorder = identity.border;
     }
-    float txt = textPx > 0 ? textPx : size * 0.35f;
-    El* inner = named ? TextEl(a, initials)->Font(txt)->Fg(text)
+    // Two wide initials such as "MW" are close to 1.9 em wide.
+    // At 0.4 of the avatar size they fit inside the border on one line.
+    float font = textPx >= 0 ? textPx : FontPx(cx, size * 0.4f);
+    El* inner = named ? TextEl(a, initials)->Font(font)->Fg(text)
                       : IconEl(a, placeholder, size * 0.6f)->Fg(text);
     if (named && textSemibold) inner->Semibold();
     El* fb = AvatarFallback::New(cx)

@@ -79,6 +79,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     replace_with_token(token: InlineToken): void;
     replace_range_with_token(range: InputRange, token: InlineToken): void;
     set_selected_range(range: InputRange): void;
+    selected_range(): InputRange;
     replace(text: string): void;
     /** `change`, `submit` (Enter), `focus` or `blur`, as on `gpui-base`'s `InputState`. */
     on(event: "change" | "submit" | "focus" | "blur", handler: (event: InputEvent, cx: Context) => void): boolean;
@@ -159,6 +160,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     replace_with_token(token: InlineToken): void;
     replace_range_with_token(range: InputRange, token: InlineToken): void;
     set_selected_range(range: InputRange): void;
+    selected_range(): InputRange;
     replace(text: string): void;
     /** `change`, `submit` (Enter), `focus` or `blur`, as on `gpui-base`'s `InputState`. */
     on(event: "change" | "submit" | "focus" | "blur", handler: (event: InputEvent, cx: Context) => void): boolean;
@@ -169,13 +171,19 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
    */
   export const TextareaState: { (initial_value?: string): TextareaState; new: (initial_value?: string) => TextareaState };
   /**
-   * Retained source-editor state initialized with local text and a syntax language.
+   * Retained source-editor state initialized with local text and a syntax language. Selection ranges use UTF-16 offsets; `set_tab_size` takes 1 to 16 columns (default 2, spaces) and `hard_tabs` makes Tab insert a tab character.
    */
   export interface EditorState { readonly __gpuiComponentState: unique symbol;
+    value(): string;
+    selected_range(): InputRange;
+    set_selected_range(range: InputRange): void;
+    replace(text: string): void;
+    set_soft_wrap(wrap: boolean): void;
+    set_tab_size(tab_size: number, hard_tabs?: boolean): void;
     /** Releases the state and its subscriptions now rather than with the application. Returns `false` when it was already released; a method called afterwards throws. Not allowed during render. */
     release(): boolean }
   /**
-   * Retained source-editor state initialized with local text and a syntax language.
+   * Retained source-editor state initialized with local text and a syntax language. Selection ranges use UTF-16 offsets; `set_tab_size` takes 1 to 16 columns (default 2, spaces) and `hard_tabs` makes Tab insert a tab character.
    */
   export const EditorState: { (initial_value: string, language?: "rust" | "json"): EditorState; new: (initial_value: string, language?: "rust" | "json") => EditorState };
   /**
@@ -204,7 +212,8 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     /** Releases the state and its subscriptions now rather than with the application. Returns `false` when it was already released; a method called afterwards throws. Not allowed during render. */
     release(): boolean }
   /**
-   * A retained native web page loaded from an http or https URL. The application needs the network grant `fetch` would need to GET each page it shows. The page posts text to the script with `window.ipc.postMessage(text)`.
+)GPUI_DTS";
+static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native web page loaded from an http or https URL. The application needs the network grant `fetch` would need to GET each page it shows. The page posts text to the script with `window.ipc.postMessage(text)`.
    */
   export const WebViewState: { (url: string): WebViewState; new: (url: string) => WebViewState };
   /**
@@ -214,8 +223,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     /** Releases the state and its subscriptions now rather than with the application. Returns `false` when it was already released; a method called afterwards throws. Not allowed during render. */
     release(): boolean }
   /**
-)GPUI_DTS";
-static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll capability owned by one Scroll viewport and shared with any Scrollbar elements that control it.
+   * A retained native scroll capability owned by one Scroll viewport and shared with any Scrollbar elements that control it.
    */
   export const ScrollbarHandle: { (): ScrollbarHandle; new: () => ScrollbarHandle };
   /**
@@ -241,7 +249,7 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
   /**
    * A cycling loading spinner.
    */
-  export type SpinnerElement = Omit<NativeElement, "size" | "icon" | "color" | "ease" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SpinnerElement = Omit<NativeElement, "size" | "icon" | "color" | "ease" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the spinner's semantic size.
      */
@@ -278,6 +286,22 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
      * Not available on this component: `Spinner` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Spinner` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Spinner` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Spinner` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Spinner` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A cycling loading spinner.
@@ -286,7 +310,7 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
   /**
    * A horizontal or vertical, solid or dashed separator.
    */
-  export type SeparatorElement = Omit<NativeElement, "label" | "color" | "dashed" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SeparatorElement = Omit<NativeElement, "label" | "color" | "dashed" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Displays text centered over the separator line.
      */
@@ -319,6 +343,22 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
      * Not available on this component: `Separator` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Separator` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Separator` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Separator` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Separator` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A horizontal or vertical, solid or dashed separator.
@@ -339,7 +379,7 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
   /**
    * An animated loading placeholder.
    */
-  export type SkeletonElement = Omit<NativeElement, "secondary" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SkeletonElement = Omit<NativeElement, "secondary" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Uses the secondary skeleton color.
      */
@@ -364,6 +404,22 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
      * Not available on this component: `Skeleton` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Skeleton` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Skeleton` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Skeleton` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Skeleton` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An animated loading placeholder.
@@ -372,7 +428,7 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
   /**
    * A file or image attachment. Ordinary children are composed into its metadata content slot.
    */
-  export type AttachmentElement = Omit<NativeElement, "status" | "axis" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type AttachmentElement = Omit<NativeElement, "status" | "axis" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the attachment lifecycle status.
      */
@@ -405,6 +461,22 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
      * Not available on this component: `Attachment` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Attachment` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Attachment` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Attachment` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Attachment` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A file or image attachment. Ordinary children are composed into its metadata content slot.
@@ -413,7 +485,8 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
   /**
    * A message bubble whose ordinary children form its visible content.
    */
-  export type BubbleElement = Omit<NativeElement, "alignment" | "variant" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+)GPUI_DTS";
+static const char kComponentModule2[] = R"GPUI_DTS(  export type BubbleElement = Omit<NativeElement, "alignment" | "variant" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the message-edge alignment.
      */
@@ -442,6 +515,22 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
      * Not available on this component: `Bubble` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Bubble` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Bubble` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Bubble` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Bubble` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A message bubble whose ordinary children form its visible content.
@@ -450,7 +539,7 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
   /**
    * A compact conversation status marker with composable children.
    */
-  export type MarkerElement = Omit<NativeElement, "variant" | "loading" | "loading_style" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type MarkerElement = Omit<NativeElement, "variant" | "loading" | "loading_style" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the marker treatment.
      */
@@ -483,6 +572,22 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
      * Not available on this component: `Marker` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Marker` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Marker` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Marker` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Marker` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A compact conversation status marker with composable children.
@@ -491,7 +596,7 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
   /**
    * A message row. Ordinary children are composed into its content slot.
    */
-  export type MessageElement = Omit<NativeElement, "alignment" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type MessageElement = Omit<NativeElement, "alignment" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the sender-edge alignment.
      */
@@ -501,8 +606,7 @@ static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native scroll
      */
     disabled(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this component: `Message` does not declare `selected`, and the runtime refuses it.
+     * Not available on this component: `Message` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
     /**
@@ -517,6 +621,22 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `Message` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Message` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Message` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Message` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Message` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A message row. Ordinary children are composed into its content slot.
@@ -525,7 +645,7 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
   /**
    * Theme-aware animated loading text.
    */
-  export type ShimmerTextElement = Omit<NativeElement, "id" | "duration_ms" | "spread" | "reverse" | "once" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ShimmerTextElement = Omit<NativeElement, "id" | "duration_ms" | "spread" | "reverse" | "once" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets an explicit stable animation identity.
      */
@@ -566,6 +686,22 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `ShimmerText` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `ShimmerText` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `ShimmerText` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `ShimmerText` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `ShimmerText` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Theme-aware animated loading text.
@@ -574,7 +710,7 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A virtualized message transcript with retained scroll and tail-following state.
    */
-  export type MessageScrollerElement = Omit<NativeElement, "scrollbar" | "jump_button" | "jump_button_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type MessageScrollerElement = Omit<NativeElement, "scrollbar" | "jump_button" | "jump_button_label" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Enables its virtual-list scrollbar.
      */
@@ -607,6 +743,22 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `MessageScroller` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `MessageScroller` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `MessageScroller` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `MessageScroller` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `MessageScroller` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A virtualized message transcript with retained scroll and tail-following state.
@@ -615,7 +767,7 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A stateless empty state. Ordinary children follow the header and content slots.
    */
-  export type EmptyElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type EmptyElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `Empty` does not declare `disabled`, and the runtime refuses it.
      */
@@ -625,7 +777,8 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      */
     selected(unavailable: never): never;
     /**
-     * Not available on this component: `Empty` does not declare `on_click`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this component: `Empty` does not declare `on_click`, and the runtime refuses it.
      */
     on_click(unavailable: never): never;
     /**
@@ -636,6 +789,22 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `Empty` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Empty` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Empty` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Empty` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Empty` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A stateless empty state. Ordinary children follow the header and content slots.
@@ -644,7 +813,7 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
   /**
    * An independently styled header. Accepts only named media, title, and description slots, in that order.
    */
-  export type EmptyHeaderElement = Omit<NativeElement, "media" | "title" | "description" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type EmptyHeaderElement = Omit<NativeElement, "media" | "title" | "description" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets an EmptyMedia, replacing the previous media.
      */
@@ -677,6 +846,22 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `EmptyHeader` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyHeader` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyHeader` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyHeader` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyHeader` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An independently styled header. Accepts only named media, title, and description slots, in that order.
@@ -685,7 +870,7 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A centered media part accepting arbitrary children such as an icon, avatar, or image.
    */
-  export type EmptyMediaElement = Omit<NativeElement, "variant" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type EmptyMediaElement = Omit<NativeElement, "variant" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the unframed default treatment or a muted icon frame.
      */
@@ -710,6 +895,22 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `EmptyMedia` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyMedia` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyMedia` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyMedia` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyMedia` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A centered media part accepting arbitrary children such as an icon, avatar, or image.
@@ -718,7 +919,7 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
   /**
    * An independently styled title with arbitrary children.
    */
-  export type EmptyTitleElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type EmptyTitleElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `EmptyTitle` does not declare `disabled`, and the runtime refuses it.
      */
@@ -739,6 +940,22 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `EmptyTitle` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyTitle` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyTitle` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyTitle` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyTitle` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An independently styled title with arbitrary children.
@@ -747,7 +964,7 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
   /**
    * An independently styled, wrapping description with arbitrary children.
    */
-  export type EmptyDescriptionElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type EmptyDescriptionElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `EmptyDescription` does not declare `disabled`, and the runtime refuses it.
      */
@@ -768,6 +985,22 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `EmptyDescription` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyDescription` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyDescription` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyDescription` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyDescription` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An independently styled, wrapping description with arbitrary children.
@@ -776,7 +1009,7 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
   /**
    * An independently styled content column for application-owned controls and actions.
    */
-  export type EmptyContentElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type EmptyContentElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `EmptyContent` does not declare `disabled`, and the runtime refuses it.
      */
@@ -790,14 +1023,29 @@ static const char kComponentModule2[] = R"GPUI_DTS(     * Not available on this 
      */
     on_click(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this component: `EmptyContent` does not declare `role`, and the runtime refuses it.
+     * Not available on this component: `EmptyContent` does not declare `role`, and the runtime refuses it.
      */
     role(unavailable: never): never;
     /**
      * Not available on this component: `EmptyContent` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyContent` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyContent` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyContent` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `EmptyContent` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An independently styled content column for application-owned controls and actions.
@@ -806,9 +1054,10 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A shared themed frame. The common input(...) slot accepts InputGroupInput or InputGroupTextarea; addons accumulate in insertion order.
    */
-  export type InputGroupElement = Omit<NativeElement, "addon" | "disabled" | "readonly" | "invalid" | "focus_ring" | "aria_label" | "size" | "selected" | "on_click" | "role" | "transition"> & {
+  export type InputGroupElement = Omit<NativeElement, "addon" | "disabled" | "readonly" | "invalid" | "focus_ring" | "aria_label" | "size" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
-     * Appends an InputGroupAddon at its logical side.
+)GPUI_DTS";
+static const char kComponentModule4[] = R"GPUI_DTS(     * Appends an InputGroupAddon at its logical side.
      */
     addon(addon: Element): InputGroupElement;
     /**
@@ -851,6 +1100,22 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `InputGroup` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroup` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroup` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroup` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroup` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A shared themed frame. The common input(...) slot accepts InputGroupInput or InputGroupTextarea; addons accumulate in insertion order.
@@ -859,7 +1124,7 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
   /**
    * An aligned addon. Children retain insertion order; direct InputGroupButton children inherit the group disabled state.
    */
-  export type InputGroupAddonElement = Omit<NativeElement, "align" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type InputGroupAddonElement = Omit<NativeElement, "align" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Places the addon relative to the control; default is inline-start.
      */
@@ -884,6 +1149,22 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `InputGroupAddon` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupAddon` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupAddon` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupAddon` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupAddon` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An aligned addon. Children retain insertion order; direct InputGroupButton children inherit the group disabled state.
@@ -892,7 +1173,7 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A native Button with compact input-group presentation and group disabled inheritance. Defaults to the ghost variant and xsmall size; a button with only an icon is square.
    */
-  export type InputGroupButtonElement = Omit<NativeElement, "disabled" | "on_click" | "label" | "icon" | "aria_label" | "tooltip" | "loading" | "outline" | "size" | "variant" | "selected" | "role" | "transition"> & {
+  export type InputGroupButtonElement = Omit<NativeElement, "disabled" | "on_click" | "label" | "icon" | "aria_label" | "tooltip" | "loading" | "outline" | "size" | "variant" | "selected" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls whether this component accepts interaction.
      */
@@ -945,6 +1226,22 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `InputGroupButton` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupButton` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupButton` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupButton` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupButton` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A native Button with compact input-group presentation and group disabled inheritance. Defaults to the ghost variant and xsmall size; a button with only an icon is square.
@@ -953,7 +1250,7 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
   /**
    * An unframed single-line input using the existing retained InputState and native editing engine.
    */
-  export type InputGroupInputElement = Omit<NativeElement, "disabled" | "readonly" | "aria_label" | "accessibility_id" | "value" | "placeholder" | "on_change" | "masked" | "content_type" | "token" | "on_token_click" | "on_token_hover" | "selected" | "on_click" | "role" | "transition"> & {
+  export type InputGroupInputElement = Omit<NativeElement, "disabled" | "readonly" | "aria_label" | "accessibility_id" | "value" | "placeholder" | "on_change" | "masked" | "content_type" | "token" | "on_token_click" | "on_token_hover" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls whether this component accepts interaction.
      */
@@ -1015,9 +1312,26 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
      */
     role(unavailable: never): never;
     /**
-     * Not available on this component: `InputGroupInput` does not declare `transition`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this component: `InputGroupInput` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupInput` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupInput` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupInput` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupInput` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An unframed single-line input using the existing retained InputState and native editing engine.
@@ -1026,7 +1340,7 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
   /**
    * An unframed multiline input using the existing retained TextareaState and native editing engine.
    */
-  export type InputGroupTextareaElement = Omit<NativeElement, "disabled" | "readonly" | "aria_label" | "accessibility_id" | "value" | "placeholder" | "on_change" | "rows" | "auto_grow" | "token" | "on_token_click" | "on_token_hover" | "selected" | "on_click" | "role" | "transition"> & {
+  export type InputGroupTextareaElement = Omit<NativeElement, "disabled" | "readonly" | "aria_label" | "accessibility_id" | "value" | "placeholder" | "on_change" | "rows" | "auto_grow" | "token" | "on_token_click" | "on_token_hover" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls whether this component accepts interaction.
      */
@@ -1042,8 +1356,7 @@ static const char kComponentModule3[] = R"GPUI_DTS(     * Not available on this 
     /**
      * Sets the developer-assigned accessibility identifier.
      */
-)GPUI_DTS";
-static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessibility_id: string): InputGroupTextareaElement;
+    accessibility_id(accessibility_id: string): InputGroupTextareaElement;
     /**
      * Controls the retained text. Equal values preserve the caret and undo history; programmatic changes do not emit on_change.
      */
@@ -1092,6 +1405,22 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      * Not available on this component: `InputGroupTextarea` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupTextarea` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupTextarea` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupTextarea` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupTextarea` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An unframed multiline input using the existing retained TextareaState and native editing engine.
@@ -1100,7 +1429,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
   /**
    * Muted text or rich helper content inside an input group.
    */
-  export type InputGroupTextElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type InputGroupTextElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `InputGroupText` does not declare `disabled`, and the runtime refuses it.
      */
@@ -1121,6 +1450,22 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      * Not available on this component: `InputGroupText` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupText` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupText` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupText` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `InputGroupText` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Muted text or rich helper content inside an input group.
@@ -1129,7 +1474,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
   /**
    * A stateless command button. Shell disabled, selected, children, style, and on_click operations are honored.
    */
-  export type ButtonElement = Omit<NativeElement, "on_click" | "disabled" | "label" | "accessibility_label" | "tooltip" | "loading" | "size" | "outline" | "primary" | "secondary" | "danger" | "success" | "warning" | "ghost" | "link" | "compact" | "selected" | "role" | "transition"> & {
+  export type ButtonElement = Omit<NativeElement, "on_click" | "disabled" | "label" | "accessibility_label" | "tooltip" | "loading" | "size" | "outline" | "primary" | "secondary" | "danger" | "success" | "warning" | "ghost" | "link" | "compact" | "selected" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Invokes the callback when this component is activated.
      */
@@ -1206,6 +1551,22 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      * Not available on this component: `Button` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Button` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Button` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Button` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Button` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A stateless command button. Shell disabled, selected, children, style, and on_click operations are honored.
@@ -1214,7 +1575,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
   /**
    * A controlled stateless boolean control. Provide checked explicitly; boolean change callbacks are not exposed until the shell callback facade can carry values.
    */
-  export type CheckboxElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "accessibility_label" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CheckboxElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "accessibility_label" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the visible control label.
      */
@@ -1248,7 +1609,8 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      */
     selected(unavailable: never): never;
     /**
-     * Not available on this component: `Checkbox` does not declare `on_click`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule6[] = R"GPUI_DTS(     * Not available on this component: `Checkbox` does not declare `on_click`, and the runtime refuses it.
      */
     on_click(unavailable: never): never;
     /**
@@ -1259,6 +1621,22 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      * Not available on this component: `Checkbox` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Checkbox` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Checkbox` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Checkbox` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Checkbox` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A controlled stateless boolean control. Provide checked explicitly; boolean change callbacks are not exposed until the shell callback facade can carry values.
@@ -1267,7 +1645,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
   /**
    * A controlled stateless boolean control. Provide checked explicitly; boolean change callbacks are not exposed until the shell callback facade can carry values.
    */
-  export type SwitchElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "accessibility_label" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SwitchElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "accessibility_label" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the visible control label.
      */
@@ -1312,6 +1690,22 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      * Not available on this component: `Switch` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Switch` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Switch` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Switch` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Switch` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A controlled stateless boolean control. Provide checked explicitly; boolean change callbacks are not exposed until the shell callback facade can carry values.
@@ -1320,7 +1714,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
   /**
    * A controlled stateless boolean control. Provide checked explicitly; boolean change callbacks are not exposed until the shell callback facade can carry values.
    */
-  export type ToggleElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "outline" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ToggleElement = Omit<NativeElement, "label" | "tooltip" | "checked" | "size" | "on_change" | "disabled" | "outline" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the visible control label.
      */
@@ -1350,8 +1744,7 @@ static const char kComponentModule4[] = R"GPUI_DTS(    accessibility_id(accessib
      */
     outline(): ToggleElement;
     /**
-)GPUI_DTS";
-static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this component: `Toggle` does not declare `selected`, and the runtime refuses it.
+     * Not available on this component: `Toggle` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
     /**
@@ -1366,6 +1759,22 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `Toggle` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Toggle` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Toggle` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Toggle` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Toggle` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A controlled stateless boolean control. Provide checked explicitly; boolean change callbacks are not exposed until the shell callback facade can carry values.
@@ -1374,7 +1783,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A count or dot badge positioned over its ordinary children.
    */
-  export type BadgeElement = Omit<NativeElement, "dot" | "count" | "max" | "color" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type BadgeElement = Omit<NativeElement, "dot" | "count" | "max" | "color" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Displays a dot instead of a numeric count.
      */
@@ -1415,6 +1824,22 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `Badge` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Badge` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Badge` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Badge` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Badge` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A count or dot badge positioned over its ordinary children.
@@ -1423,7 +1848,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A compact semantic status tag that renders ordinary children.
    */
-  export type TagElement = Omit<NativeElement, "variant" | "outline" | "rounded_full" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TagElement = Omit<NativeElement, "variant" | "outline" | "rounded_full" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the semantic tag variant.
      */
@@ -1460,6 +1885,22 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `Tag` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Tag` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Tag` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Tag` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Tag` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A compact semantic status tag that renders ordinary children.
@@ -1468,9 +1909,10 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A text label with optional secondary, masking, and highlight presentation.
    */
-  export type LabelElement = Omit<NativeElement, "on_click" | "disabled" | "secondary" | "masked" | "highlights" | "selected" | "role" | "transition"> & {
+  export type LabelElement = Omit<NativeElement, "on_click" | "disabled" | "secondary" | "masked" | "highlights" | "selected" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
-     * Invokes the callback when this component is activated.
+)GPUI_DTS";
+static const char kComponentModule7[] = R"GPUI_DTS(     * Invokes the callback when this component is activated.
      */
     on_click(callback: (event: ClickEvent, cx: Context) => void): LabelElement;
     /**
@@ -1501,6 +1943,22 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `Label` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Label` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Label` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Label` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Label` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A text label with optional secondary, masking, and highlight presentation.
@@ -1509,7 +1967,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
   /**
    * An external-resource link. Ordinary children, shell style, disabled state, and on_click are honored.
    */
-  export type LinkElement = Omit<NativeElement, "on_click" | "disabled" | "href" | "selected" | "role" | "transition"> & {
+  export type LinkElement = Omit<NativeElement, "on_click" | "disabled" | "href" | "selected" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Invokes the callback when this component is activated.
      */
@@ -1534,6 +1992,22 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `Link` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Link` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Link` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Link` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Link` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An external-resource link. Ordinary children, shell style, disabled state, and on_click are honored.
@@ -1542,7 +2016,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
   /**
    * A platform-formatted keyboard shortcut keycap.
    */
-  export type KbdElement = Omit<NativeElement, "appearance" | "outline" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type KbdElement = Omit<NativeElement, "appearance" | "outline" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls whether the keystroke uses keycap presentation.
      */
@@ -1571,6 +2045,22 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `Kbd` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Kbd` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Kbd` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Kbd` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Kbd` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A platform-formatted keyboard shortcut keycap.
@@ -1579,7 +2069,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
   /**
    * Text that screen readers announce whenever it changes. Keep the id stable.
    */
-  export type LiveRegionElement = Omit<NativeElement, "assertive" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type LiveRegionElement = Omit<NativeElement, "assertive" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Interrupts current speech instead of waiting for it.
      */
@@ -1604,6 +2094,22 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `LiveRegion` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `LiveRegion` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `LiveRegion` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `LiveRegion` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `LiveRegion` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Text that screen readers announce whenever it changes. Keep the id stable.
@@ -1612,7 +2118,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
   /**
    * Native retained List backed by an immutable rows snapshot. Each row is lazily rendered; object rows should provide a stable string `id`.
    */
-  export type ListElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ListElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `List` does not declare `disabled`, and the runtime refuses it.
      */
@@ -1633,6 +2139,22 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      * Not available on this component: `List` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `List` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `List` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `List` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `List` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Native retained List backed by an immutable rows snapshot. Each row is lazily rendered; object rows should provide a stable string `id`.
@@ -1641,7 +2163,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
   /**
    * Native retained single-select searchable Combobox backed by immutable `{id,label,disabled?}` snapshots.
    */
-  export type ComboboxElement = Omit<NativeElement, "placeholder" | "search_placeholder" | "searchable" | "disabled" | "menu_width" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ComboboxElement = Omit<NativeElement, "placeholder" | "search_placeholder" | "searchable" | "disabled" | "menu_width" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the text shown while nothing is selected.
      */
@@ -1651,8 +2173,7 @@ static const char kComponentModule5[] = R"GPUI_DTS(     * Not available on this 
      */
     search_placeholder(search_placeholder: string): ComboboxElement;
     /**
-)GPUI_DTS";
-static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field above the item list.
+     * Shows the search field above the item list.
      */
     searchable(searchable: boolean): ComboboxElement;
     /**
@@ -1679,6 +2200,23 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
      * Not available on this component: `Combobox` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Combobox` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Combobox` does not declare `loop`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule8[] = R"GPUI_DTS(     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Combobox` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Combobox` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Native retained single-select searchable Combobox backed by immutable `{id,label,disabled?}` snapshots.
@@ -1687,7 +2225,7 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
   /**
    * Native retained single-value Select backed by immutable `{id,label,disabled?}` snapshots and a lazy row renderer.
    */
-  export type SelectElement = Omit<NativeElement, "placeholder" | "menu_width" | "disabled" | "accessibility_label" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SelectElement = Omit<NativeElement, "placeholder" | "menu_width" | "disabled" | "accessibility_label" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the text shown while nothing is selected.
      */
@@ -1720,6 +2258,22 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
      * Not available on this component: `Select` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Select` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Select` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Select` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Select` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Native retained single-value Select backed by immutable `{id,label,disabled?}` snapshots and a lazy row renderer.
@@ -1728,7 +2282,7 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
   /**
    * A real retained native DataTable. Rows are captured as an immutable plain-data snapshot and visible cells are built lazily from (row, column). Style applies to the full-size table host.
    */
-  export type DataTableElement = Omit<NativeElement, "accessibility_label" | "stripe" | "bordered" | "scrollbar_visible" | "row_selectable" | "column_selectable" | "cell_selectable" | "row_header" | "sortable" | "column_resizable" | "column_movable" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type DataTableElement = Omit<NativeElement, "accessibility_label" | "stripe" | "bordered" | "scrollbar_visible" | "row_selectable" | "column_selectable" | "cell_selectable" | "row_header" | "sortable" | "column_resizable" | "column_movable" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Names the table for assistive technology.
      */
@@ -1793,6 +2347,22 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
      * Not available on this component: `DataTable` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `DataTable` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `DataTable` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `DataTable` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `DataTable` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A real retained native DataTable. Rows are captured as an immutable plain-data snapshot and visible cells are built lazily from (row, column). Style applies to the full-size table host.
@@ -1801,7 +2371,7 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
   /**
    * A message banner with semantic default, info, success, warning, and error constructors.
    */
-  export type AlertElement = Omit<NativeElement, "title" | "banner" | "visible" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type AlertElement = Omit<NativeElement, "title" | "banner" | "visible" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the alert title.
      */
@@ -1838,6 +2408,22 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
      * Not available on this component: `Alert` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Alert` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Alert` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Alert` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Alert` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A message banner with semantic default, info, success, warning, and error constructors.
@@ -1862,7 +2448,7 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
   /**
    * A navigation trail built from an ordered array of labels.
    */
-  export type BreadcrumbElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type BreadcrumbElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `Breadcrumb` does not declare `disabled`, and the runtime refuses it.
      */
@@ -1883,6 +2469,23 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
      * Not available on this component: `Breadcrumb` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+)GPUI_DTS";
+static const char kComponentModule9[] = R"GPUI_DTS(     * Not available on this component: `Breadcrumb` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Breadcrumb` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Breadcrumb` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Breadcrumb` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A navigation trail built from an ordered array of labels.
@@ -1891,7 +2494,7 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
   /**
    * A button that copies a configured string to the system clipboard.
    */
-  export type ClipboardElement = Omit<NativeElement, "value" | "tooltip" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ClipboardElement = Omit<NativeElement, "value" | "tooltip" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the text copied when the button is pressed.
      */
@@ -1919,12 +2522,27 @@ static const char kComponentModule6[] = R"GPUI_DTS(     * Shows the search field
     /**
      * Not available on this component: `Clipboard` does not declare `role`, and the runtime refuses it.
      */
-)GPUI_DTS";
-static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never): never;
+    role(unavailable: never): never;
     /**
      * Not available on this component: `Clipboard` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Clipboard` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Clipboard` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Clipboard` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Clipboard` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A button that copies a configured string to the system clipboard.
@@ -1933,7 +2551,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
   /**
    * A titled container for grouping related content.
    */
-  export type GroupBoxElement = Omit<NativeElement, "title" | "variant" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type GroupBoxElement = Omit<NativeElement, "title" | "variant" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the group title.
      */
@@ -1962,6 +2580,22 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
      * Not available on this component: `GroupBox` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `GroupBox` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `GroupBox` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `GroupBox` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `GroupBox` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A titled container for grouping related content.
@@ -1970,7 +2604,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
   /**
    * An interactive star rating with configurable value and maximum.
    */
-  export type RatingElement = Omit<NativeElement, "disabled" | "value" | "max" | "on_change" | "color" | "size" | "selected" | "on_click" | "role" | "transition"> & {
+  export type RatingElement = Omit<NativeElement, "disabled" | "value" | "max" | "on_change" | "color" | "size" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls whether this component accepts interaction.
      */
@@ -2011,6 +2645,22 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
      * Not available on this component: `Rating` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Rating` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Rating` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Rating` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Rating` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An interactive star rating with configurable value and maximum.
@@ -2019,7 +2669,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
   /**
    * A three-region status bar; ordinary children fill the center and named left/right slots pin content to each edge.
    */
-  export type StatusBarElement = Omit<NativeElement, "left_content" | "right_content" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type StatusBarElement = Omit<NativeElement, "left_content" | "right_content" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Appends content to the leading region.
      */
@@ -2048,6 +2698,22 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
      * Not available on this component: `StatusBar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `StatusBar` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `StatusBar` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `StatusBar` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `StatusBar` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A three-region status bar; ordinary children fill the center and named left/right slots pin content to each edge.
@@ -2056,7 +2722,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
   /**
    * The window title bar, rendered as the first child of the application's root view. It draws the window controls, drags and zooms the window, and lays its children out between the leading edge and the controls; stop mouse-down propagation on interactive children so pressing them does not start a window move.
    */
-  export type TitleBarElement = Omit<NativeElement, "on_close_window" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TitleBarElement = Omit<NativeElement, "on_close_window" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Runs the callback instead of closing the window when the title bar's own close button is clicked. Only Linux draws that button; elsewhere the system owns closing.
      */
@@ -2081,6 +2747,23 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
      * Not available on this component: `TitleBar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TitleBar` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TitleBar` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TitleBar` does not declare `frames`, and the runtime refuses it.
+     */
+)GPUI_DTS";
+static const char kComponentModule10[] = R"GPUI_DTS(    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TitleBar` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * The window title bar, rendered as the first child of the application's root view. It draws the window controls, drags and zooms the window, and lays its children out between the leading edge and the controls; stop mouse-down propagation on interactive children so pressing them does not start a window move.
@@ -2089,7 +2772,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
   /**
    * A transparent, sizable toolbar container whose controls render in source order.
    */
-  export type ToolbarElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ToolbarElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `Toolbar` does not declare `disabled`, and the runtime refuses it.
      */
@@ -2110,6 +2793,22 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
      * Not available on this component: `Toolbar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Toolbar` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Toolbar` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Toolbar` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Toolbar` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A transparent, sizable toolbar container whose controls render in source order.
@@ -2118,7 +2817,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
   /**
    * A circular avatar with a name-derived fallback.
    */
-  export type AvatarElement = Omit<NativeElement, "name" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type AvatarElement = Omit<NativeElement, "name" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the person's name and generated initials fallback.
      */
@@ -2147,6 +2846,22 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
      * Not available on this component: `Avatar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Avatar` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Avatar` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Avatar` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Avatar` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A circular avatar with a name-derived fallback.
@@ -2155,7 +2870,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
   /**
    * A trigger container with optional named `content` reveal content.
    */
-  export type CollapsibleElement = Omit<NativeElement, "open" | "motion_id" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CollapsibleElement = Omit<NativeElement, "open" | "motion_id" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls whether the content slot is revealed.
      */
@@ -2184,6 +2899,22 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
      * Not available on this component: `Collapsible` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Collapsible` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Collapsible` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Collapsible` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Collapsible` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A trigger container with optional named `content` reveal content.
@@ -2192,7 +2923,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
   /**
    * Controlled page navigation; disabled common behavior is supported.
    */
-  export type PaginationElement = Omit<NativeElement, "disabled" | "current_page" | "total_pages" | "visible_pages" | "on_change" | "compact" | "size" | "selected" | "on_click" | "role" | "transition"> & {
+  export type PaginationElement = Omit<NativeElement, "disabled" | "current_page" | "total_pages" | "visible_pages" | "on_change" | "compact" | "size" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls whether this component accepts interaction.
      */
@@ -2210,8 +2941,7 @@ static const char kComponentModule7[] = R"GPUI_DTS(    role(unavailable: never):
      */
     visible_pages(visible_pages: number): PaginationElement;
     /**
-)GPUI_DTS";
-static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the reader asked for, so the script can drive `currentPage`.
+     * Reports the page the reader asked for, so the script can drive `currentPage`.
      */
     on_change(on_change: (page: number, cx: Context) => void): PaginationElement;
     /**
@@ -2238,6 +2968,22 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
      * Not available on this component: `Pagination` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Pagination` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Pagination` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Pagination` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Pagination` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Controlled page navigation; disabled common behavior is supported.
@@ -2246,7 +2992,7 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
   /**
    * A linear determinate or indeterminate progress indicator.
    */
-  export type ProgressElement = Omit<NativeElement, "value" | "loading" | "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ProgressElement = Omit<NativeElement, "value" | "loading" | "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets percentage progress; the component clamps it to 0–100.
      */
@@ -2283,6 +3029,22 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
      * Not available on this component: `Progress` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Progress` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Progress` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Progress` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Progress` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A linear determinate or indeterminate progress indicator.
@@ -2291,7 +3053,8 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
   /**
    * A controlled radio control; selected and disabled common behavior is supported.
    */
-  export type RadioElement = Omit<NativeElement, "label" | "accessibility_label" | "checked" | "tab_stop" | "size" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+)GPUI_DTS";
+static const char kComponentModule11[] = R"GPUI_DTS(  export type RadioElement = Omit<NativeElement, "label" | "accessibility_label" | "checked" | "tab_stop" | "size" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the visible label.
      */
@@ -2336,6 +3099,22 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
      * Not available on this component: `Radio` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Radio` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Radio` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Radio` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Radio` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A controlled radio control; selected and disabled common behavior is supported.
@@ -2344,7 +3123,7 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
   /**
    * An accordion part accepted only as a direct Accordion child.
    */
-  export type AccordionItemElement = Omit<NativeElement, "title" | "open" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type AccordionItemElement = Omit<NativeElement, "title" | "open" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the interactive title row element.
      */
@@ -2373,6 +3152,22 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
      * Not available on this component: `AccordionItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `AccordionItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `AccordionItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `AccordionItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `AccordionItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An accordion part accepted only as a direct Accordion child.
@@ -2381,7 +3176,7 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
   /**
    * A typed accordion container accepting only AccordionItem children. Toggle callbacks are not exposed: the real component requires a Send + Sync handler, while shell callbacks are runtime-local.
    */
-  export type AccordionElement = Omit<NativeElement, "multiple" | "bordered" | "size" | "on_toggle" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type AccordionElement = Omit<NativeElement, "multiple" | "bordered" | "size" | "on_toggle" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Allows multiple items to remain open.
      */
@@ -2418,6 +3213,22 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
      * Not available on this component: `Accordion` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Accordion` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Accordion` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Accordion` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Accordion` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed accordion container accepting only AccordionItem children. Toggle callbacks are not exposed: the real component requires a Send + Sync handler, while shell callbacks are runtime-local.
@@ -2426,7 +3237,7 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
   /**
    * A controlled radio set accepting only registered Radio children.
    */
-  export type RadioGroupElement = Omit<NativeElement, "selected_index" | "disabled" | "on_change" | "selected" | "on_click" | "role" | "transition"> & {
+  export type RadioGroupElement = Omit<NativeElement, "selected_index" | "disabled" | "on_change" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls the selected zero-based radio index.
      */
@@ -2455,6 +3266,22 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
      * Not available on this component: `RadioGroup` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `RadioGroup` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `RadioGroup` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `RadioGroup` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `RadioGroup` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A controlled radio set accepting only registered Radio children.
@@ -2467,7 +3294,7 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
   /**
    * A tab accepted only as a direct TabBar child.
    */
-  export type TabElement = Omit<NativeElement, "label" | "aria_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TabElement = Omit<NativeElement, "label" | "aria_label" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the visible tab label.
      */
@@ -2496,6 +3323,22 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
      * Not available on this component: `Tab` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Tab` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Tab` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Tab` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Tab` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A tab accepted only as a direct TabBar child.
@@ -2504,11 +3347,12 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
   /**
    * A typed tab list accepting only Tab children; Tabs is a deprecated alias.
    */
-  export type TabBarElement = Omit<NativeElement, "selected_index" | "variant" | "menu" | "size" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TabBarElement = Omit<NativeElement, "selected_index" | "variant" | "menu" | "size" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls the selected zero-based tab index.
      */
-    selected_index(index: number): TabBarElement;
+)GPUI_DTS";
+static const char kComponentModule12[] = R"GPUI_DTS(    selected_index(index: number): TabBarElement;
     /**
      * Sets one of the component's five tab variants.
      */
@@ -2519,8 +3363,7 @@ static const char kComponentModule8[] = R"GPUI_DTS(     * Reports the page the r
     menu(menu: boolean): TabBarElement;
     /**
      * Sets the semantic component size.
-)GPUI_DTS";
-static const char kComponentModule9[] = R"GPUI_DTS(     */
+     */
     size(size: "xsmall" | "small" | "medium" | "large"): TabBarElement;
     /**
      * Reports the newly selected zero-based index.
@@ -2546,6 +3389,22 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
      * Not available on this component: `TabBar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TabBar` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TabBar` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TabBar` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TabBar` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed tab list accepting only Tab children; Tabs is a deprecated alias.
@@ -2559,7 +3418,7 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
   /**
    * A step part accepted only as a direct Stepper child.
    */
-  export type StepperItemElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type StepperItemElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Disables this step independently of its parent.
      */
@@ -2580,6 +3439,22 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
      * Not available on this component: `StepperItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `StepperItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `StepperItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `StepperItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `StepperItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A step part accepted only as a direct Stepper child.
@@ -2588,7 +3463,7 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
   /**
    * A typed progress stepper accepting only StepperItem children.
    */
-  export type StepperElement = Omit<NativeElement, "selected_index" | "vertical" | "text_center" | "disabled" | "size" | "on_change" | "selected" | "on_click" | "role" | "transition"> & {
+  export type StepperElement = Omit<NativeElement, "selected_index" | "vertical" | "text_center" | "disabled" | "size" | "on_change" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls the current zero-based step.
      */
@@ -2629,6 +3504,22 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
      * Not available on this component: `Stepper` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Stepper` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Stepper` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Stepper` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Stepper` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed progress stepper accepting only StepperItem children.
@@ -2637,7 +3528,7 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
   /**
    * A real gpui-component Button trigger with a managed text tooltip.
    */
-  export type TooltipElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TooltipElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `Tooltip` does not declare `disabled`, and the runtime refuses it.
      */
@@ -2658,6 +3549,22 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
      * Not available on this component: `Tooltip` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Tooltip` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Tooltip` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Tooltip` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Tooltip` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A real gpui-component Button trigger with a managed text tooltip.
@@ -2666,7 +3573,7 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
   /**
    * Typed application-menu action data.
    */
-  export type MenuItemElement = Omit<NativeElement, "disabled" | "checked" | "selected" | "on_click" | "role" | "transition"> & {
+  export type MenuItemElement = Omit<NativeElement, "disabled" | "checked" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets native menu item state.
      */
@@ -2691,6 +3598,22 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
      * Not available on this component: `MenuItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed application-menu action data.
@@ -2699,7 +3622,7 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
   /**
    * Typed application-menu separator data.
    */
-  export type MenuSeparatorElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type MenuSeparatorElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `MenuSeparator` does not declare `disabled`, and the runtime refuses it.
      */
@@ -2720,6 +3643,23 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
      * Not available on this component: `MenuSeparator` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuSeparator` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuSeparator` does not declare `loop`, and the runtime refuses it.
+     */
+)GPUI_DTS";
+static const char kComponentModule13[] = R"GPUI_DTS(    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuSeparator` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuSeparator` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed application-menu separator data.
@@ -2728,7 +3668,7 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
   /**
    * Typed top-level application menu data.
    */
-  export type MenuElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type MenuElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Disables the whole menu.
      */
@@ -2749,6 +3689,22 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
      * Not available on this component: `Menu` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Menu` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Menu` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Menu` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Menu` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed top-level application menu data.
@@ -2757,7 +3713,7 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
   /**
    * A generation-owned native and in-window application menu bar.
    */
-  export type MenuBarElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type MenuBarElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `MenuBar` does not declare `disabled`, and the runtime refuses it.
      */
@@ -2778,6 +3734,22 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
      * Not available on this component: `MenuBar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuBar` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuBar` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuBar` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `MenuBar` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A generation-owned native and in-window application menu bar.
@@ -2786,7 +3758,7 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
   /**
    * Typed native tree data item with a Tree-wide unique id, nested TreeItem children, and initial expanded/disabled state; style is rejected.
    */
-  export type TreeItemElement = Omit<NativeElement, "expanded" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TreeItemElement = Omit<NativeElement, "expanded" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets native tree item state.
      */
@@ -2811,16 +3783,31 @@ static const char kComponentModule9[] = R"GPUI_DTS(     */
      * Not available on this component: `TreeItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TreeItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TreeItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TreeItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TreeItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed native tree data item with a Tree-wide unique id, nested TreeItem children, and initial expanded/disabled state; style is rejected.
    */
   export const TreeItem: { new(id: string, label: string): TreeItemElement; new: (id: string, label: string) => TreeItemElement };
   /**
-)GPUI_DTS";
-static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree keyed only by a stable id that must be unique among Trees in the same window; label/structure/disabled data syncs by unique item id while native expansion, selection, focus, and scroll state persist.
+   * Native retained tree keyed only by a stable id that must be unique among Trees in the same window; label/structure/disabled data syncs by unique item id while native expansion, selection, focus, and scroll state persist.
    */
-  export type TreeElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TreeElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `Tree` does not declare `disabled`, and the runtime refuses it.
      */
@@ -2841,6 +3828,22 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
      * Not available on this component: `Tree` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Tree` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Tree` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Tree` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Tree` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Native retained tree keyed only by a stable id that must be unique among Trees in the same window; label/structure/disabled data syncs by unique item id while native expansion, selection, focus, and scroll state persist.
@@ -2849,7 +3852,7 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
   /**
    * Typed native CommandItem data. Action strings map to ShellAction; style and ordinary/typed children are rejected. Named content(element) is a repeatable lazy row factory.
    */
-  export type CommandItemElement = Omit<NativeElement, "disabled" | "keyword" | "checked" | "action" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CommandItemElement = Omit<NativeElement, "disabled" | "keyword" | "checked" | "action" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets common disabled state.
      */
@@ -2882,6 +3885,22 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
      * Not available on this component: `CommandItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed native CommandItem data. Action strings map to ShellAction; style and ordinary/typed children are rejected. Named content(element) is a repeatable lazy row factory.
@@ -2890,7 +3909,7 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
   /**
    * Typed native CommandGroup data accepting only CommandItem children; style is rejected.
    */
-  export type CommandGroupElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CommandGroupElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `CommandGroup` does not declare `disabled`, and the runtime refuses it.
      */
@@ -2911,6 +3930,23 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
      * Not available on this component: `CommandGroup` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+)GPUI_DTS";
+static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this component: `CommandGroup` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandGroup` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandGroup` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandGroup` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed native CommandGroup data accepting only CommandItem children; style is rejected.
@@ -2919,7 +3955,7 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
   /**
    * Typed Command separator data; style and children are rejected.
    */
-  export type CommandSeparatorElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CommandSeparatorElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `CommandSeparator` does not declare `disabled`, and the runtime refuses it.
      */
@@ -2940,6 +3976,22 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
      * Not available on this component: `CommandSeparator` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandSeparator` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandSeparator` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandSeparator` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `CommandSeparator` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed Command separator data; style and children are rejected.
@@ -2948,7 +4000,7 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
   /**
    * Styled retained native Command palette consuming CommandItem, CommandGroup and CommandSeparator in exact order. Named header/footer elements are repeatable lazy factories; native empty content remains unavailable because the shell has no common empty(element) named-slot route.
    */
-  export type CommandElement = Omit<NativeElement, "searchable" | "filterable" | "bordered" | "placeholder" | "max_height" | "on_query" | "on_select" | "on_confirm" | "on_cancel" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CommandElement = Omit<NativeElement, "searchable" | "filterable" | "bordered" | "placeholder" | "max_height" | "on_query" | "on_select" | "on_confirm" | "on_cancel" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets native Command behavior.
      */
@@ -3005,6 +4057,22 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
      * Not available on this component: `Command` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Command` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Command` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Command` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Command` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Styled retained native Command palette consuming CommandItem, CommandGroup and CommandSeparator in exact order. Named header/footer elements are repeatable lazy factories; native empty content remains unavailable because the shell has no common empty(element) named-slot route.
@@ -3013,7 +4081,7 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
   /**
    * Typed native-menu item data with last-call-wins checked/action; disabled+checked is rejected because the native API cannot express it. ShellAction dispatches selection.
    */
-  export type NativeMenuItemElement = Omit<NativeElement, "disabled" | "checked" | "action" | "selected" | "on_click" | "role" | "transition"> & {
+  export type NativeMenuItemElement = Omit<NativeElement, "disabled" | "checked" | "action" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Disables the native menu item.
      */
@@ -3042,6 +4110,22 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
      * Not available on this component: `NativeMenuItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed native-menu item data with last-call-wins checked/action; disabled+checked is rejected because the native API cannot express it. ShellAction dispatches selection.
@@ -3050,7 +4134,7 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
   /**
    * Typed native-menu separator data.
    */
-  export type NativeMenuSeparatorElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type NativeMenuSeparatorElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `NativeMenuSeparator` does not declare `disabled`, and the runtime refuses it.
      */
@@ -3071,6 +4155,22 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
      * Not available on this component: `NativeMenuSeparator` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuSeparator` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuSeparator` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuSeparator` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuSeparator` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed native-menu separator data.
@@ -3079,8 +4179,7 @@ static const char kComponentModule10[] = R"GPUI_DTS(   * Native retained tree ke
   /**
    * A real Button trigger that shows an OS NativeMenu (or fallback) in a keyed event effect. Last on_effect_error wins; typed item selection dispatches ShellAction.
    */
-)GPUI_DTS";
-static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTriggerElement = Omit<NativeElement, "disabled" | "on_effect_error" | "selected" | "on_click" | "role" | "transition"> & {
+  export type NativeMenuTriggerElement = Omit<NativeElement, "disabled" | "on_effect_error" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Disables the native menu trigger.
      */
@@ -3101,10 +4200,27 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
      * Not available on this component: `NativeMenuTrigger` does not declare `role`, and the runtime refuses it.
      */
     role(unavailable: never): never;
-    /**
+)GPUI_DTS";
+static const char kComponentModule15[] = R"GPUI_DTS(    /**
      * Not available on this component: `NativeMenuTrigger` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuTrigger` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuTrigger` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuTrigger` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `NativeMenuTrigger` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A real Button trigger that shows an OS NativeMenu (or fallback) in a keyed event effect. Last on_effect_error wins; typed item selection dispatches ShellAction.
@@ -3113,7 +4229,7 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
   /**
    * A real button-triggered native window effect; on_effect_error receives asynchronous effect failures.
    */
-  export type DialogElement = Omit<NativeElement, "title" | "on_ok" | "on_cancel" | "on_close" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type DialogElement = Omit<NativeElement, "title" | "on_ok" | "on_cancel" | "on_close" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Configures this native window effect.
      */
@@ -3150,6 +4266,22 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
      * Not available on this component: `Dialog` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Dialog` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Dialog` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Dialog` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Dialog` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A real button-triggered native window effect; on_effect_error receives asynchronous effect failures.
@@ -3158,7 +4290,7 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
   /**
    * A real button-triggered native window effect; on_effect_error receives asynchronous effect failures.
    */
-  export type AlertDialogElement = Omit<NativeElement, "title" | "description" | "show_cancel" | "on_ok" | "on_cancel" | "on_close" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type AlertDialogElement = Omit<NativeElement, "title" | "description" | "show_cancel" | "on_ok" | "on_cancel" | "on_close" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Configures this native window effect.
      */
@@ -3203,6 +4335,22 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
      * Not available on this component: `AlertDialog` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `AlertDialog` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `AlertDialog` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `AlertDialog` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `AlertDialog` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A real button-triggered native window effect; on_effect_error receives asynchronous effect failures.
@@ -3211,7 +4359,7 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
   /**
    * A real button-triggered native window effect; on_effect_error receives asynchronous effect failures.
    */
-  export type SheetElement = Omit<NativeElement, "title" | "placement" | "on_close" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SheetElement = Omit<NativeElement, "title" | "placement" | "on_close" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Configures this native window effect.
      */
@@ -3244,6 +4392,22 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
      * Not available on this component: `Sheet` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Sheet` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Sheet` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Sheet` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Sheet` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A real button-triggered native window effect; on_effect_error receives asynchronous effect failures.
@@ -3252,7 +4416,7 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
   /**
    * A real button-triggered native window effect; on_effect_error receives asynchronous effect failures.
    */
-  export type NotificationElement = Omit<NativeElement, "title" | "message" | "type" | "on_click" | "on_close" | "autohide" | "disabled" | "selected" | "role" | "transition"> & {
+  export type NotificationElement = Omit<NativeElement, "title" | "message" | "type" | "on_click" | "on_close" | "autohide" | "disabled" | "selected" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Configures this native window effect.
      */
@@ -3293,15 +4457,32 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
      * Not available on this component: `Notification` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Notification` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Notification` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Notification` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Notification` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A real button-triggered native window effect; on_effect_error receives asynchronous effect failures.
    */
   export const Notification: { new(id: string, label: string, on_effect_error: (message: string, cx: Context) => void): NotificationElement; new: (id: string, label: string, on_effect_error: (message: string, cx: Context) => void) => NotificationElement };
   /**
-   * A hover-triggered card. Supply trigger_element(element) and lazy content(element).
+)GPUI_DTS";
+static const char kComponentModule16[] = R"GPUI_DTS(   * A hover-triggered card. Supply trigger_element(element) and lazy content(element).
    */
-  export type HoverCardElement = Omit<NativeElement, "trigger_element" | "card_anchor" | "open_delay" | "close_delay" | "appearance" | "on_open_change" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type HoverCardElement = Omit<NativeElement, "trigger_element" | "card_anchor" | "open_delay" | "close_delay" | "appearance" | "on_open_change" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the element that owns the hover interaction.
      */
@@ -3346,6 +4527,22 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
      * Not available on this component: `HoverCard` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `HoverCard` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `HoverCard` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `HoverCard` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `HoverCard` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A hover-triggered card. Supply trigger_element(element) and lazy content(element).
@@ -3354,8 +4551,7 @@ static const char kComponentModule11[] = R"GPUI_DTS(  export type NativeMenuTrig
   /**
    * A button-triggered popover with lazy content(element).
    */
-)GPUI_DTS";
-static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement = Omit<NativeElement, "card_anchor" | "default_open" | "open" | "appearance" | "overlay_closable" | "on_open_change" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type PopoverElement = Omit<NativeElement, "card_anchor" | "default_open" | "open" | "appearance" | "overlay_closable" | "on_open_change" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Positions the popover relative to its trigger.
      */
@@ -3400,6 +4596,22 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
      * Not available on this component: `Popover` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Popover` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Popover` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Popover` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Popover` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A button-triggered popover with lazy content(element).
@@ -3408,7 +4620,7 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
   /**
    * A button-triggered native popup menu containing closed command items.
    */
-  export type DropdownMenuElement = Omit<NativeElement, "item" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type DropdownMenuElement = Omit<NativeElement, "item" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Appends a command item in script order.
      */
@@ -3433,6 +4645,22 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
      * Not available on this component: `DropdownMenu` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `DropdownMenu` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `DropdownMenu` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `DropdownMenu` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `DropdownMenu` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A button-triggered native popup menu containing closed command items.
@@ -3441,7 +4669,7 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
   /**
    * A retained single-line text field.
    */
-  export type InputElement = Omit<NativeElement, "aria_label" | "disabled" | "token" | "on_token_click" | "on_token_hover" | "on_change" | "selected" | "on_click" | "role" | "transition"> & {
+  export type InputElement = Omit<NativeElement, "aria_label" | "disabled" | "token" | "on_token_click" | "on_token_hover" | "on_change" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
@@ -3482,6 +4710,22 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
      * Not available on this component: `Input` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Input` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Input` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Input` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Input` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained single-line text field.
@@ -3490,7 +4734,7 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
   /**
    * A retained numeric text field with increment and decrement controls.
    */
-  export type NumberInputElement = Omit<NativeElement, "placeholder" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type NumberInputElement = Omit<NativeElement, "placeholder" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the empty-value prompt shown by the control.
      */
@@ -3518,7 +4762,24 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
     /**
      * Not available on this component: `NumberInput` does not declare `transition`, and the runtime refuses it.
      */
-    transition(unavailable: never): never;
+)GPUI_DTS";
+static const char kComponentModule17[] = R"GPUI_DTS(    transition(unavailable: never): never;
+    /**
+     * Not available on this component: `NumberInput` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `NumberInput` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `NumberInput` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `NumberInput` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained numeric text field with increment and decrement controls.
@@ -3527,7 +4788,7 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
   /**
    * A retained fixed-length one-time-password field. Shell styles apply to its dedicated wrapper because OtpInput itself is not Styled; ordinary children are rejected.
    */
-  export type OtpInputElement = Omit<NativeElement, "groups" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type OtpInputElement = Omit<NativeElement, "groups" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Splits the fixed-length code into the requested number of visual groups.
      */
@@ -3552,6 +4813,22 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
      * Not available on this component: `OtpInput` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `OtpInput` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `OtpInput` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `OtpInput` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `OtpInput` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained fixed-length one-time-password field. Shell styles apply to its dedicated wrapper because OtpInput itself is not Styled; ordinary children are rejected.
@@ -3560,7 +4837,7 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
   /**
    * A retained numeric slider using SliderState defaults.
    */
-  export type SliderElement = Omit<NativeElement, "vertical" | "reverse" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SliderElement = Omit<NativeElement, "vertical" | "reverse" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Uses a vertical track instead of the default horizontal track.
      */
@@ -3593,6 +4870,22 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
      * Not available on this component: `Slider` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Slider` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Slider` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Slider` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Slider` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained numeric slider using SliderState defaults.
@@ -3601,7 +4894,7 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
   /**
    * A retained color picker with preview and commit behavior.
    */
-  export type ColorPickerElement = Omit<NativeElement, "label" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ColorPickerElement = Omit<NativeElement, "label" | "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the visible label above the picker.
      */
@@ -3630,6 +4923,22 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
      * Not available on this component: `ColorPicker` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `ColorPicker` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `ColorPicker` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `ColorPicker` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `ColorPicker` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained color picker with preview and commit behavior.
@@ -3638,10 +4947,9 @@ static const char kComponentModule12[] = R"GPUI_DTS(  export type PopoverElement
   /**
    * A retained calendar for date navigation and selection.
    */
-  export type CalendarElement = Omit<NativeElement, "number_of_months" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CalendarElement = Omit<NativeElement, "number_of_months" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
-)GPUI_DTS";
-static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive number of adjacent months to display.
+     * Sets the positive number of adjacent months to display.
      */
     number_of_months(count: number): CalendarElement;
     /**
@@ -3664,6 +4972,22 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
      * Not available on this component: `Calendar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Calendar` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Calendar` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Calendar` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Calendar` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained calendar for date navigation and selection.
@@ -3672,7 +4996,7 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
   /**
    * A retained single-date picker backed by an internal calendar.
    */
-  export type DatePickerElement = Omit<NativeElement, "placeholder" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type DatePickerElement = Omit<NativeElement, "placeholder" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the empty-value prompt shown by the control.
      */
@@ -3697,6 +5021,22 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
      * Not available on this component: `DatePicker` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `DatePicker` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `DatePicker` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `DatePicker` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `DatePicker` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained single-date picker backed by an internal calendar.
@@ -3705,12 +5045,13 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
   /**
    * A retained segmented time-of-day field edited from the keyboard.
    */
-  export type TimeFieldElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TimeFieldElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Controls whether the form control accepts interaction.
      */
     disabled(disabled: boolean): TimeFieldElement;
-    /**
+)GPUI_DTS";
+static const char kComponentModule18[] = R"GPUI_DTS(    /**
      * Not available on this component: `TimeField` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
@@ -3726,6 +5067,22 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
      * Not available on this component: `TimeField` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TimeField` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TimeField` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TimeField` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TimeField` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained segmented time-of-day field edited from the keyboard.
@@ -3734,7 +5091,7 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
   /**
    * A retained native multi-line text editor. Shell style and common disabled state are honored; children are rejected.
    */
-  export type TextareaElement = Omit<NativeElement, "disabled" | "appearance" | "bordered" | "readonly" | "aria_label" | "token" | "on_token_click" | "on_token_hover" | "on_change" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TextareaElement = Omit<NativeElement, "disabled" | "appearance" | "bordered" | "readonly" | "aria_label" | "token" | "on_token_click" | "on_token_hover" | "on_change" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the common disabled state.
      */
@@ -3787,6 +5144,22 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
      * Not available on this component: `Textarea` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Textarea` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Textarea` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Textarea` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Textarea` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained native multi-line text editor. Shell style and common disabled state are honored; children are rejected.
@@ -3795,7 +5168,7 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
   /**
    * A typed resizable panel accepting ordinary children and shell style.
    */
-  export type ResizablePanelElement = Omit<NativeElement, "visible" | "size" | "size_range" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ResizablePanelElement = Omit<NativeElement, "visible" | "size" | "size_range" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets panel visibility.
      */
@@ -3828,6 +5201,22 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
      * Not available on this component: `ResizablePanel` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `ResizablePanel` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `ResizablePanel` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `ResizablePanel` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `ResizablePanel` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed resizable panel accepting ordinary children and shell style.
@@ -3836,7 +5225,7 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
   /**
    * A typed native resizable group accepting only ResizablePanel children. It owns keyed state internally.
    */
-  export type ResizableElement = Omit<NativeElement, "axis" | "cross_size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ResizableElement = Omit<NativeElement, "axis" | "cross_size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the resize axis.
      */
@@ -3865,6 +5254,22 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
      * Not available on this component: `Resizable` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Resizable` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Resizable` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Resizable` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Resizable` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed native resizable group accepting only ResizablePanel children. It owns keyed state internally.
@@ -3873,7 +5278,7 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
   /**
    * A local image loaded only from a relative path beneath the application asset root. URLs, absolute paths, traversal, and children are rejected; shell style is honored.
    */
-  export type ImageElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ImageElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `Image` does not declare `disabled`, and the runtime refuses it.
      */
@@ -3894,6 +5299,22 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
      * Not available on this component: `Image` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Image` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Image` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Image` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Image` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A local image loaded only from a relative path beneath the application asset root. URLs, absolute paths, traversal, and children are rejected; shell style is honored.
@@ -3902,7 +5323,7 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
   /**
    * A retained native source editor. Shell style and common disabled state are honored; children are rejected.
    */
-  export type EditorElement = Omit<NativeElement, "disabled" | "appearance" | "bordered" | "readonly" | "aria_label" | "selected" | "on_click" | "role" | "transition"> & {
+  export type EditorElement = Omit<NativeElement, "disabled" | "appearance" | "bordered" | "readonly" | "aria_label" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Disables the editor.
      */
@@ -3910,7 +5331,8 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
     /**
      * Controls the editor appearance.
      */
-    appearance(appearance: boolean): EditorElement;
+)GPUI_DTS";
+static const char kComponentModule19[] = R"GPUI_DTS(    appearance(appearance: boolean): EditorElement;
     /**
      * Controls the editor border.
      */
@@ -3928,8 +5350,7 @@ static const char kComponentModule13[] = R"GPUI_DTS(     * Sets the positive num
      */
     selected(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this component: `Editor` does not declare `on_click`, and the runtime refuses it.
+     * Not available on this component: `Editor` does not declare `on_click`, and the runtime refuses it.
      */
     on_click(unavailable: never): never;
     /**
@@ -3940,6 +5361,22 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `Editor` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Editor` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Editor` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Editor` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Editor` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained native source editor. Shell style and common disabled state are honored; children are rejected.
@@ -3948,7 +5385,7 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
   /**
    * A readonly patch viewer for one or more files. Shell style is honored; children are rejected.
    */
-  export type DiffElement = Omit<NativeElement, "line_number" | "syntax_highlight" | "header_visible" | "change_background" | "soft_wrap" | "hunk_separator" | "change_indicator" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type DiffElement = Omit<NativeElement, "line_number" | "syntax_highlight" | "header_visible" | "change_background" | "soft_wrap" | "hunk_separator" | "change_indicator" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Shows line numbers.
      */
@@ -3997,6 +5434,22 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `Diff` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Diff` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Diff` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Diff` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Diff` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A readonly patch viewer for one or more files. Shell style is honored; children are rejected.
@@ -4005,7 +5458,7 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
   /**
    * Places a WebViewState's page in the layout. Shell style sizes it; children are rejected. The native page draws above GPUI content it overlaps on Windows, and on Linux needs an X11 or XWayland window.
    */
-  export type WebViewElement = Omit<NativeElement, "on_message" | "on_load" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type WebViewElement = Omit<NativeElement, "on_message" | "on_load" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Receives the text a page sends with `window.ipc.postMessage(text)`.
      */
@@ -4034,6 +5487,22 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `WebView` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `WebView` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `WebView` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `WebView` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `WebView` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Places a WebViewState's page in the layout. Shell style sizes it; children are rejected. The native page draws above GPUI content it overlaps on Windows, and on Linux needs an X11 or XWayland window.
@@ -4042,7 +5511,7 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
   /**
    * Adapter wrapper for ScrollableElement overflow behavior. It shares a retained native handle, accepts ordinary children and shell style, and defaults to vertical scrolling.
    */
-  export type ScrollElement = Omit<NativeElement, "scroll_axis" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ScrollElement = Omit<NativeElement, "scroll_axis" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Selects the native scroll axes.
      */
@@ -4067,6 +5536,22 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `Scroll` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Scroll` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Scroll` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Scroll` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Scroll` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Adapter wrapper for ScrollableElement overflow behavior. It shares a retained native handle, accepts ordinary children and shell style, and defaults to vertical scrolling.
@@ -4075,7 +5560,7 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
   /**
    * The real native low-level Scrollbar sharing a retained handle. Its stable id must be window-unique; children and generic shell style are rejected.
    */
-  export type ScrollbarElement = Omit<NativeElement, "scroll_axis" | "mode" | "viewport_from_layout" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type ScrollbarElement = Omit<NativeElement, "scroll_axis" | "mode" | "viewport_from_layout" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Selects the native scroll axes.
      */
@@ -4108,15 +5593,32 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `Scrollbar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Scrollbar` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Scrollbar` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Scrollbar` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Scrollbar` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * The real native low-level Scrollbar sharing a retained handle. Its stable id must be window-unique; children and generic shell style are rejected.
    */
-  export const Scrollbar: { new(id: string, handle: ScrollbarHandle): ScrollbarElement; new: (id: string, handle: ScrollbarHandle) => ScrollbarElement };
+)GPUI_DTS";
+static const char kComponentModule20[] = R"GPUI_DTS(  export const Scrollbar: { new(id: string, handle: ScrollbarHandle): ScrollbarElement; new: (id: string, handle: ScrollbarHandle) => ScrollbarElement };
   /**
    * A typed native setting item requiring lazy content(element); style applies to the field.
    */
-  export type SettingItemElement = Omit<NativeElement, "description" | "layout" | "keywords" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SettingItemElement = Omit<NativeElement, "description" | "layout" | "keywords" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the supporting description shown under the title.
      */
@@ -4149,6 +5651,22 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `SettingItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed native setting item requiring lazy content(element); style applies to the field.
@@ -4157,7 +5675,7 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
   /**
    * A styled native setting group accepting only SettingItem children.
    */
-  export type SettingGroupElement = Omit<NativeElement, "title" | "description" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SettingGroupElement = Omit<NativeElement, "title" | "description" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the displayed title.
      */
@@ -4186,6 +5704,22 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `SettingGroup` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingGroup` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingGroup` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingGroup` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingGroup` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A styled native setting group accepting only SettingItem children.
@@ -4194,7 +5728,7 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
   /**
    * A typed native setting page accepting SettingGroup children and lazy content(element) as its title suffix; style is rejected.
    */
-  export type SettingPageElement = Omit<NativeElement, "description" | "default_open" | "resettable" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SettingPageElement = Omit<NativeElement, "description" | "default_open" | "resettable" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the supporting description shown under the title.
      */
@@ -4204,8 +5738,7 @@ static const char kComponentModule14[] = R"GPUI_DTS(     * Not available on this
      */
     default_open(default_open: boolean): SettingPageElement;
     /**
-)GPUI_DTS";
-static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control that restores the default value.
+     * Shows the control that restores the default value.
      */
     resettable(resettable: boolean): SettingPageElement;
     /**
@@ -4228,6 +5761,22 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
      * Not available on this component: `SettingPage` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingPage` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingPage` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingPage` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `SettingPage` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed native setting page accepting SettingGroup children and lazy content(element) as its title suffix; style is rejected.
@@ -4236,7 +5785,7 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
   /**
    * A native keyed-state settings container accepting only SettingPage children; style is rejected.
    */
-  export type SettingsElement = Omit<NativeElement, "size" | "sidebar_width" | "sidebar_size_range" | "default_selected_page" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SettingsElement = Omit<NativeElement, "size" | "sidebar_width" | "sidebar_size_range" | "default_selected_page" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the settings surface's semantic size.
      */
@@ -4273,6 +5822,22 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
      * Not available on this component: `Settings` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Settings` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Settings` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Settings` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Settings` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A native keyed-state settings container accepting only SettingPage children; style is rejected.
@@ -4281,7 +5846,7 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
   /**
    * A typed label/value child for DescriptionList. It accepts value(string) and span(number), but no children or common style methods because the native item is not an independently rendered element.
    */
-  export type DescriptionItemElement = Omit<NativeElement, "value" | "span" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type DescriptionItemElement = Omit<NativeElement, "value" | "span" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the item's textual value.
      */
@@ -4310,15 +5875,32 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
      * Not available on this component: `DescriptionItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `DescriptionItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `DescriptionItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `DescriptionItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `DescriptionItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
-   * A typed label/value child for DescriptionList. It accepts value(string) and span(number), but no children or common style methods because the native item is not an independently rendered element.
+)GPUI_DTS";
+static const char kComponentModule21[] = R"GPUI_DTS(   * A typed label/value child for DescriptionList. It accepts value(string) and span(number), but no children or common style methods because the native item is not an independently rendered element.
    */
   export const DescriptionItem: { new(label: string): DescriptionItemElement; new: (label: string) => DescriptionItemElement };
   /**
    * A structured label/value list accepting DescriptionItem children.
    */
-  export type DescriptionListElement = Omit<NativeElement, "vertical" | "bordered" | "columns" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type DescriptionListElement = Omit<NativeElement, "vertical" | "bordered" | "columns" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Uses the vertical label/value layout.
      */
@@ -4355,6 +5937,22 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
      * Not available on this component: `DescriptionList` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `DescriptionList` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `DescriptionList` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `DescriptionList` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `DescriptionList` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A structured label/value list accepting DescriptionItem children.
@@ -4363,7 +5961,7 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
   /**
    * A typed form field containing ordinary control children.
    */
-  export type FieldElement = Omit<NativeElement, "label" | "description" | "required" | "visible" | "label_indent" | "align" | "col_span" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type FieldElement = Omit<NativeElement, "label" | "description" | "required" | "visible" | "label_indent" | "align" | "col_span" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the field label.
      */
@@ -4412,6 +6010,22 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
      * Not available on this component: `Field` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Field` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Field` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Field` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Field` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed form field containing ordinary control children.
@@ -4420,7 +6034,7 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
   /**
    * A vertical or horizontal form accepting Field children.
    */
-  export type FormElement = Omit<NativeElement, "columns" | "label_width" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type FormElement = Omit<NativeElement, "columns" | "label_width" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the form grid's column count.
      */
@@ -4453,6 +6067,22 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
      * Not available on this component: `Form` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Form` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Form` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Form` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Form` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A vertical or horizontal form accepting Field children.
@@ -4469,7 +6099,7 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
   /**
    * A typed structural child in a simple Table.
    */
-  export type TableHeaderElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TableHeaderElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `TableHeader` does not declare `disabled`, and the runtime refuses it.
      */
@@ -4490,6 +6120,22 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
      * Not available on this component: `TableHeader` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TableHeader` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TableHeader` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TableHeader` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TableHeader` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed structural child in a simple Table.
@@ -4498,14 +6144,13 @@ static const char kComponentModule15[] = R"GPUI_DTS(     * Shows the control tha
   /**
    * A typed structural child in a simple Table.
    */
-  export type TableBodyElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TableBodyElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `TableBody` does not declare `disabled`, and the runtime refuses it.
      */
     disabled(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this component: `TableBody` does not declare `selected`, and the runtime refuses it.
+     * Not available on this component: `TableBody` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
     /**
@@ -4520,6 +6165,22 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `TableBody` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TableBody` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TableBody` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TableBody` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TableBody` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed structural child in a simple Table.
@@ -4528,11 +6189,12 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
   /**
    * A typed structural child in a simple Table.
    */
-  export type TableFooterElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TableFooterElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `TableFooter` does not declare `disabled`, and the runtime refuses it.
      */
-    disabled(unavailable: never): never;
+)GPUI_DTS";
+static const char kComponentModule22[] = R"GPUI_DTS(    disabled(unavailable: never): never;
     /**
      * Not available on this component: `TableFooter` does not declare `selected`, and the runtime refuses it.
      */
@@ -4549,6 +6211,22 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `TableFooter` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TableFooter` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TableFooter` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TableFooter` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TableFooter` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed structural child in a simple Table.
@@ -4557,7 +6235,7 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
   /**
    * A typed structural child in a simple Table.
    */
-  export type TableRowElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TableRowElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `TableRow` does not declare `disabled`, and the runtime refuses it.
      */
@@ -4578,6 +6256,22 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `TableRow` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TableRow` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TableRow` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TableRow` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TableRow` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed structural child in a simple Table.
@@ -4586,7 +6280,7 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
   /**
    * A typed structural child in a simple Table.
    */
-  export type TableHeadElement = Omit<NativeElement, "col_span" | "text_center" | "text_right" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TableHeadElement = Omit<NativeElement, "col_span" | "text_center" | "text_right" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the number of columns occupied by the cell.
      */
@@ -4619,6 +6313,22 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `TableHead` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TableHead` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TableHead` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TableHead` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TableHead` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed structural child in a simple Table.
@@ -4627,7 +6337,7 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
   /**
    * A typed structural child in a simple Table.
    */
-  export type TableCellElement = Omit<NativeElement, "col_span" | "text_center" | "text_right" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TableCellElement = Omit<NativeElement, "col_span" | "text_center" | "text_right" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the number of columns occupied by the cell.
      */
@@ -4660,6 +6370,22 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `TableCell` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TableCell` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TableCell` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TableCell` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TableCell` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed structural child in a simple Table.
@@ -4668,7 +6394,7 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
   /**
    * A typed structural child in a simple Table.
    */
-  export type TableCaptionElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TableCaptionElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `TableCaption` does not declare `disabled`, and the runtime refuses it.
      */
@@ -4689,6 +6415,22 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `TableCaption` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `TableCaption` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `TableCaption` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `TableCaption` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `TableCaption` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed structural child in a simple Table.
@@ -4697,7 +6439,7 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
   /**
    * A simple stateless table composed from typed table-part children.
    */
-  export type TableElement = Omit<NativeElement, "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TableElement = Omit<NativeElement, "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the table's screen-reader accessible name.
      */
@@ -4726,6 +6468,22 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `Table` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Table` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Table` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Table` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Table` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A simple stateless table composed from typed table-part children.
@@ -4734,7 +6492,8 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
   /**
    * An SVG icon loaded from a relative path beneath the application's asset root. Absolute paths and parent traversal are rejected.
    */
-  export type IconElement = Omit<NativeElement, "size" | "color" | "rotate" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+)GPUI_DTS";
+static const char kComponentModule23[] = R"GPUI_DTS(  export type IconElement = Omit<NativeElement, "size" | "color" | "rotate" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the semantic icon size.
      */
@@ -4767,6 +6526,22 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `Icon` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Icon` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Icon` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Icon` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Icon` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * An SVG icon loaded from a relative path beneath the application's asset root. Absolute paths and parent traversal are rejected.
@@ -4775,7 +6550,7 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
   /**
    * A typed navigation row accepted by SidebarMenu. Shell style operations are unsupported because the native SidebarMenuItem is not Styled.
    */
-  export type SidebarMenuItemElement = Omit<NativeElement, "on_click" | "accessibility_label" | "selected" | "default_open" | "click_to_open" | "click_to_toggle" | "disabled" | "icon" | "role" | "transition"> & {
+  export type SidebarMenuItemElement = Omit<NativeElement, "on_click" | "accessibility_label" | "selected" | "default_open" | "click_to_open" | "click_to_toggle" | "disabled" | "icon" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Invokes the callback when the control is activated.
      */
@@ -4809,14 +6584,29 @@ static const char kComponentModule16[] = R"GPUI_DTS(     * Not available on this
      */
     icon(icon: "home" | "components" | "settings" | "archive" | "account"): SidebarMenuItemElement;
     /**
-)GPUI_DTS";
-static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this component: `SidebarMenuItem` does not declare `role`, and the runtime refuses it.
+     * Not available on this component: `SidebarMenuItem` does not declare `role`, and the runtime refuses it.
      */
     role(unavailable: never): never;
     /**
      * Not available on this component: `SidebarMenuItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarMenuItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarMenuItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarMenuItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarMenuItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed navigation row accepted by SidebarMenu. Shell style operations are unsupported because the native SidebarMenuItem is not Styled.
@@ -4825,7 +6615,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
   /**
    * A typed Sidebar menu accepting SidebarMenuItem children.
    */
-  export type SidebarMenuElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SidebarMenuElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `SidebarMenu` does not declare `disabled`, and the runtime refuses it.
      */
@@ -4846,6 +6636,22 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `SidebarMenu` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarMenu` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarMenu` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarMenu` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarMenu` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed Sidebar menu accepting SidebarMenuItem children.
@@ -4854,7 +6660,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
   /**
    * A styled sidebar header accepting ordinary children.
    */
-  export type SidebarHeaderElement = Omit<NativeElement, "selected" | "disabled" | "on_click" | "role" | "transition"> & {
+  export type SidebarHeaderElement = Omit<NativeElement, "selected" | "disabled" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the selected presentation.
      */
@@ -4875,6 +6681,22 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `SidebarHeader` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarHeader` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarHeader` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarHeader` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarHeader` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A styled sidebar header accepting ordinary children.
@@ -4883,7 +6705,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
   /**
    * A styled sidebar footer accepting ordinary children.
    */
-  export type SidebarFooterElement = Omit<NativeElement, "selected" | "disabled" | "on_click" | "role" | "transition"> & {
+  export type SidebarFooterElement = Omit<NativeElement, "selected" | "disabled" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the selected presentation.
      */
@@ -4904,6 +6726,22 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `SidebarFooter` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarFooter` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarFooter` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarFooter` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarFooter` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A styled sidebar footer accepting ordinary children.
@@ -4912,7 +6750,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
   /**
    * A typed application sidebar accepting SidebarMenu children and named header/footer slots.
    */
-  export type SidebarElement = Omit<NativeElement, "side" | "collapsible" | "collapsed" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type SidebarElement = Omit<NativeElement, "side" | "collapsible" | "collapsed" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the physical side occupied by the sidebar control.
      */
@@ -4942,9 +6780,26 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
      */
     role(unavailable: never): never;
     /**
-     * Not available on this component: `Sidebar` does not declare `transition`, and the runtime refuses it.
+)GPUI_DTS";
+static const char kComponentModule24[] = R"GPUI_DTS(     * Not available on this component: `Sidebar` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Sidebar` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Sidebar` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Sidebar` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Sidebar` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A typed application sidebar accepting SidebarMenu children and named header/footer slots.
@@ -4953,7 +6808,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
   /**
    * A button that reflects sidebar side and collapsed state; on_click is forwarded. Shell style is applied to an explicit wrapper, and children are rejected.
    */
-  export type SidebarToggleButtonElement = Omit<NativeElement, "on_click" | "accessibility_label" | "side" | "collapsed" | "disabled" | "selected" | "role" | "transition"> & {
+  export type SidebarToggleButtonElement = Omit<NativeElement, "on_click" | "accessibility_label" | "side" | "collapsed" | "disabled" | "selected" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Invokes the callback when the control is activated.
      */
@@ -4986,6 +6841,22 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `SidebarToggleButton` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarToggleButton` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarToggleButton` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarToggleButton` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `SidebarToggleButton` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A button that reflects sidebar side and collapsed state; on_click is forwarded. Shell style is applied to an explicit wrapper, and children are rejected.
@@ -4994,7 +6865,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
   /**
    * Plain gpui-component Text content in a styleable shell wrapper. Text accepts no children.
    */
-  export type TextElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type TextElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `Text` does not declare `disabled`, and the runtime refuses it.
      */
@@ -5015,6 +6886,22 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `Text` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Text` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Text` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Text` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Text` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Plain gpui-component Text content in a styleable shell wrapper. Text accepts no children.
@@ -5023,7 +6910,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
   /**
    * A real split DropdownButton with an adapter-owned labeled action half and optional callback menu items. It accepts no children.
    */
-  export type DropdownButtonElement = Omit<NativeElement, "outline" | "disabled" | "selected" | "on_click" | "size" | "variant" | "menu_anchor" | "menu_item" | "role" | "transition"> & {
+  export type DropdownButtonElement = Omit<NativeElement, "outline" | "disabled" | "selected" | "on_click" | "size" | "variant" | "menu_anchor" | "menu_item" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Uses the outlined button treatment.
      */
@@ -5064,6 +6951,22 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `DropdownButton` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `DropdownButton` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `DropdownButton` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `DropdownButton` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `DropdownButton` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A real split DropdownButton with an adapter-owned labeled action half and optional callback menu items. It accepts no children.
@@ -5072,7 +6975,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
    */
-  export type BarChartElement = Omit<NativeElement, "grid" | "label_axis" | "value_axis" | "tick_margin" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type BarChartElement = Omit<NativeElement, "grid" | "label_axis" | "value_axis" | "tick_margin" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Configures this chart option.
      */
@@ -5093,8 +6996,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `BarChart` does not declare `disabled`, and the runtime refuses it.
      */
     disabled(unavailable: never): never;
-)GPUI_DTS";
-static const char kComponentModule18[] = R"GPUI_DTS(    /**
+    /**
      * Not available on this component: `BarChart` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
@@ -5110,6 +7012,22 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
      * Not available on this component: `BarChart` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `BarChart` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `BarChart` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `BarChart` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `BarChart` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
@@ -5118,7 +7036,7 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
    */
-  export type LineChartElement = Omit<NativeElement, "grid" | "x_axis" | "tick_margin" | "dot" | "natural" | "linear" | "step_after" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type LineChartElement = Omit<NativeElement, "grid" | "x_axis" | "tick_margin" | "dot" | "natural" | "linear" | "step_after" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Configures this chart option.
      */
@@ -5141,7 +7059,8 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
     natural(): LineChartElement;
     /**
      * Selects this chart rendering mode.
-     */
+)GPUI_DTS";
+static const char kComponentModule25[] = R"GPUI_DTS(     */
     linear(): LineChartElement;
     /**
      * Selects this chart rendering mode.
@@ -5167,6 +7086,22 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
      * Not available on this component: `LineChart` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `LineChart` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `LineChart` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `LineChart` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `LineChart` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
@@ -5175,7 +7110,7 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
    */
-  export type AreaChartElement = Omit<NativeElement, "grid" | "x_axis" | "tick_margin" | "natural" | "linear" | "step_after" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type AreaChartElement = Omit<NativeElement, "grid" | "x_axis" | "tick_margin" | "natural" | "linear" | "step_after" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Configures this chart option.
      */
@@ -5220,6 +7155,22 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
      * Not available on this component: `AreaChart` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `AreaChart` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `AreaChart` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `AreaChart` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `AreaChart` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
@@ -5228,7 +7179,7 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
    */
-  export type PieChartElement = Omit<NativeElement, "inner_radius" | "pad_angle" | "labels" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type PieChartElement = Omit<NativeElement, "inner_radius" | "pad_angle" | "labels" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Configures this chart option with a non-negative number.
      */
@@ -5261,6 +7212,22 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
      * Not available on this component: `PieChart` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `PieChart` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `PieChart` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `PieChart` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `PieChart` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
@@ -5269,7 +7236,7 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
    */
-  export type RadarChartElement = Omit<NativeElement, "grid" | "grid_levels" | "dot" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type RadarChartElement = Omit<NativeElement, "grid" | "grid_levels" | "dot" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Configures this chart option.
      */
@@ -5302,6 +7269,22 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
      * Not available on this component: `RadarChart` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `RadarChart` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `RadarChart` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `RadarChart` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `RadarChart` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A concrete native chart backed by one immutable plain-data snapshot per materialization. Rows require { label, value }; style applies to its full-size host.
@@ -5310,7 +7293,7 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
   /**
    * A retained snapping viewport composed from Carousel parts.
    */
-  export type CarouselElement = Omit<NativeElement, "accessibility_label" | "focus_ring" | "item_count" | "selected_index" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CarouselElement = Omit<NativeElement, "accessibility_label" | "focus_ring" | "item_count" | "selected_index" | "on_change" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
@@ -5351,6 +7334,23 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
      * Not available on this component: `Carousel` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Carousel` does not declare `spring`, and the runtime refuses it.
+     */
+)GPUI_DTS";
+static const char kComponentModule26[] = R"GPUI_DTS(    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Carousel` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Carousel` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Carousel` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A retained snapping viewport composed from Carousel parts.
@@ -5359,7 +7359,7 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
   /**
    * The clipped Carousel viewport; accepts only CarouselItem children.
    */
-  export type CarouselContentElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CarouselContentElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `CarouselContent` does not declare `disabled`, and the runtime refuses it.
      */
@@ -5369,8 +7369,7 @@ static const char kComponentModule18[] = R"GPUI_DTS(    /**
      */
     selected(unavailable: never): never;
     /**
-)GPUI_DTS";
-static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this component: `CarouselContent` does not declare `on_click`, and the runtime refuses it.
+     * Not available on this component: `CarouselContent` does not declare `on_click`, and the runtime refuses it.
      */
     on_click(unavailable: never): never;
     /**
@@ -5381,6 +7380,22 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `CarouselContent` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselContent` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselContent` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselContent` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselContent` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * The clipped Carousel viewport; accepts only CarouselItem children.
@@ -5389,7 +7404,7 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
   /**
    * One indexed Carousel slide that accepts ordinary content children.
    */
-  export type CarouselItemElement = Omit<NativeElement, "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CarouselItemElement = Omit<NativeElement, "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
@@ -5414,6 +7429,22 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `CarouselItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * One indexed Carousel slide that accepts ordinary content children.
@@ -5422,7 +7453,7 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
   /**
    * The previous-item control for a CarouselState.
    */
-  export type CarouselPreviousElement = Omit<NativeElement, "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CarouselPreviousElement = Omit<NativeElement, "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
@@ -5451,6 +7482,22 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `CarouselPrevious` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPrevious` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPrevious` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPrevious` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPrevious` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * The previous-item control for a CarouselState.
@@ -5459,7 +7506,7 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
   /**
    * The next-item control for a CarouselState.
    */
-  export type CarouselNextElement = Omit<NativeElement, "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CarouselNextElement = Omit<NativeElement, "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
@@ -5488,6 +7535,22 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `CarouselNext` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselNext` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselNext` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselNext` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselNext` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * The next-item control for a CarouselState.
@@ -5496,7 +7559,7 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
   /**
    * A container that accepts only CarouselPaginationItem children.
    */
-  export type CarouselPaginationElement = Omit<NativeElement, "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CarouselPaginationElement = Omit<NativeElement, "accessibility_label" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
@@ -5521,6 +7584,22 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `CarouselPagination` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPagination` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPagination` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPagination` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPagination` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A container that accepts only CarouselPaginationItem children.
@@ -5529,11 +7608,12 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
   /**
    * One indexed Carousel pagination control.
    */
-  export type CarouselPaginationItemElement = Omit<NativeElement, "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type CarouselPaginationItemElement = Omit<NativeElement, "accessibility_label" | "size" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
-    accessibility_label(accessibility_label: string): CarouselPaginationItemElement;
+)GPUI_DTS";
+static const char kComponentModule27[] = R"GPUI_DTS(    accessibility_label(accessibility_label: string): CarouselPaginationItemElement;
     /**
      * Sets the semantic control size.
      */
@@ -5558,6 +7638,22 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `CarouselPaginationItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPaginationItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPaginationItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPaginationItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `CarouselPaginationItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * One indexed Carousel pagination control.
@@ -5566,7 +7662,7 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
   /**
    * A grid whose items the user drags and resizes; accepts only GridItem children. Style its gaps with gap, gap_x and gap_y.
    */
-  export type GridLayoutElement = Omit<NativeElement, "accessibility_label" | "cols" | "compaction" | "row_height" | "prevent_collision" | "draggable" | "resizable" | "reflow" | "on_change" | "on_select" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type GridLayoutElement = Omit<NativeElement, "accessibility_label" | "cols" | "compaction" | "row_height" | "prevent_collision" | "draggable" | "resizable" | "reflow" | "on_change" | "on_select" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
@@ -5627,6 +7723,22 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
      * Not available on this component: `GridLayout` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `GridLayout` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `GridLayout` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `GridLayout` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `GridLayout` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * A grid whose items the user drags and resizes; accepts only GridItem children. Style its gaps with gap, gap_x and gap_y.
@@ -5635,8 +7747,7 @@ static const char kComponentModule19[] = R"GPUI_DTS(     * Not available on this
   /**
    * One GridLayout item that accepts ordinary content children.
    */
-)GPUI_DTS";
-static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElement = Omit<NativeElement, "accessibility_label" | "col" | "row" | "col_span" | "row_span" | "min_span" | "max_span" | "locked" | "drag_handle_only" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type GridItemElement = Omit<NativeElement, "accessibility_label" | "col" | "row" | "col_span" | "row_span" | "min_span" | "max_span" | "locked" | "drag_handle_only" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Sets the name announced by accessibility clients.
      */
@@ -5693,6 +7804,22 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
      * Not available on this component: `GridItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `GridItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `GridItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `GridItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `GridItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * One GridLayout item that accepts ordinary content children.
@@ -5701,7 +7828,7 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
   /**
    * The part of a GridItem the pointer moves it by, for an item set to drag_handle_only.
    */
-  export type GridDragHandleElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type GridDragHandleElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Not available on this component: `GridDragHandle` does not declare `disabled`, and the runtime refuses it.
      */
@@ -5722,6 +7849,22 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
      * Not available on this component: `GridDragHandle` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `GridDragHandle` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `GridDragHandle` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `GridDragHandle` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `GridDragHandle` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * The part of a GridItem the pointer moves it by, for an item set to drag_handle_only.
@@ -5730,7 +7873,7 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
   /**
    * Typed answer data for one questionnaire choice; style is rejected.
    */
-  export type QuestionnaireChoiceElement = Omit<NativeElement, "description" | "disabled" | "default_selected" | "selected" | "on_click" | "role" | "transition"> & {
+  export type QuestionnaireChoiceElement = Omit<NativeElement, "description" | "disabled" | "default_selected" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Adds secondary text under the choice label.
      */
@@ -5742,7 +7885,8 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
     /**
      * Selects the choice in the questionnaire's initial snapshot.
      */
-    default_selected(default_selected: boolean): QuestionnaireChoiceElement;
+)GPUI_DTS";
+static const char kComponentModule28[] = R"GPUI_DTS(    default_selected(default_selected: boolean): QuestionnaireChoiceElement;
     /**
      * Not available on this component: `QuestionnaireChoice` does not declare `selected`, and the runtime refuses it.
      */
@@ -5759,6 +7903,22 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
      * Not available on this component: `QuestionnaireChoice` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireChoice` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireChoice` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireChoice` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireChoice` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed answer data for one questionnaire choice; style is rejected.
@@ -5767,7 +7927,7 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
   /**
    * Typed data for one question, holding QuestionnaireChoice and QuestionnaireInput children; style is rejected.
    */
-  export type QuestionnaireItemElement = Omit<NativeElement, "description" | "required" | "multiple" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type QuestionnaireItemElement = Omit<NativeElement, "description" | "required" | "multiple" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Adds supporting text under the question title.
      */
@@ -5800,6 +7960,22 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
      * Not available on this component: `QuestionnaireItem` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireItem` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireItem` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireItem` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireItem` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed data for one question, holding QuestionnaireChoice and QuestionnaireInput children; style is rejected.
@@ -5808,7 +7984,7 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
   /**
    * Typed freeform-answer data for a question, backed by a retained InputState; style is rejected.
    */
-  export type QuestionnaireInputElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type QuestionnaireInputElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Keeps the freeform answer visible but not editable.
      */
@@ -5829,6 +8005,22 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
      * Not available on this component: `QuestionnaireInput` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireInput` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireInput` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireInput` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `QuestionnaireInput` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Typed freeform-answer data for a question, backed by a retained InputState; style is rejected.
@@ -5837,7 +8029,7 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
   /**
    * Native retained questionnaire keyed by a stable id: it owns answers, validation, navigation, focus and shortcuts, and renders progress, the active question and the navigation actions. Changing the questions rebuilds the flow.
    */
-  export type QuestionnaireElement = Omit<NativeElement, "shortcuts" | "disabled" | "selected" | "on_click" | "role" | "transition"> & {
+  export type QuestionnaireElement = Omit<NativeElement, "shortcuts" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
      * Hands each enabled choice of the active question a letter or number shortcut.
      */
@@ -5862,6 +8054,22 @@ static const char kComponentModule20[] = R"GPUI_DTS(  export type GridItemElemen
      * Not available on this component: `Questionnaire` does not declare `transition`, and the runtime refuses it.
      */
     transition(unavailable: never): never;
+    /**
+     * Not available on this component: `Questionnaire` does not declare `spring`, and the runtime refuses it.
+     */
+    spring(unavailable: never): never;
+    /**
+     * Not available on this component: `Questionnaire` does not declare `loop`, and the runtime refuses it.
+     */
+    loop(unavailable: never): never;
+    /**
+     * Not available on this component: `Questionnaire` does not declare `frames`, and the runtime refuses it.
+     */
+    frames(unavailable: never): never;
+    /**
+     * Not available on this component: `Questionnaire` does not declare `spin`, and the runtime refuses it.
+     */
+    spin(unavailable: never): never;
   }
   /**
    * Native retained questionnaire keyed by a stable id: it owns answers, validation, navigation, focus and shortcuts, and renders progress, the active question and the navigation actions. Changing the questions rebuilds the flow.
@@ -5894,6 +8102,14 @@ void AppendRustComponentDeclarations(StrBuilder* out) {
     out->Append(Str(kComponentModule18, (int)sizeof(kComponentModule18) - 1));
     out->Append(Str(kComponentModule19, (int)sizeof(kComponentModule19) - 1));
     out->Append(Str(kComponentModule20, (int)sizeof(kComponentModule20) - 1));
+    out->Append(Str(kComponentModule21, (int)sizeof(kComponentModule21) - 1));
+    out->Append(Str(kComponentModule22, (int)sizeof(kComponentModule22) - 1));
+    out->Append(Str(kComponentModule23, (int)sizeof(kComponentModule23) - 1));
+    out->Append(Str(kComponentModule24, (int)sizeof(kComponentModule24) - 1));
+    out->Append(Str(kComponentModule25, (int)sizeof(kComponentModule25) - 1));
+    out->Append(Str(kComponentModule26, (int)sizeof(kComponentModule26) - 1));
+    out->Append(Str(kComponentModule27, (int)sizeof(kComponentModule27) - 1));
+    out->Append(Str(kComponentModule28, (int)sizeof(kComponentModule28) - 1));
 }
 
 void AppendRustComponentElementUnion(StrBuilder* out) {

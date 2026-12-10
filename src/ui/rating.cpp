@@ -1,5 +1,6 @@
 #include "ui/rating.h"
 #include "base/layout_direction.h"
+#include "ui/i18n.h"
 
 namespace gpui {
 
@@ -30,6 +31,17 @@ void RatingState::OnStarClick(RatingState* self, Ctx* cx, const ClickEvent*,
         ClickEvent ev = {};
         ListenerCall(cx->app, cx->win, ListenerFill(self->onClick, v), &ev);
     }
+}
+
+static void RatingStarFocusShadow(PaintCtx* paint, El* star, void*) {
+    if (!paint) return;
+    Window* win = paint->window;
+    if (!star->style.focusId || star->style.focusId != WindowFocusedId(win) ||
+        !WindowLastInputWasKeyboard(win)) {
+        return;
+    }
+    BoxShadow shadow{0, 0, 0, 2, ThemeNow(paint->app).ring};
+    star->Shadows(&shadow, 1);
 }
 
 Rating* Rating::New(Ctx* cx, Str id) {
@@ -96,19 +108,21 @@ El* Rating::IntoEl() {
         // A hovered star and everything before it previews the value the
         // pointer is offering, without committing to it.
         bool lit = filled || hovered >= i;
+        TrArg args[] = {{"value", fmt("%d", i)}, {"max", fmt("%d", max)}};
         El* star =
-            Div(a)
+            gpui::Button::New(cx, ElementIdInteger(a, (uint64_t)i), disabled,
+                              ListenTo(st, &RatingState::OnStarClick, i))
+                ->AriaLabel(
+                    StrDup(a, TrFmtTemp("Rating.Star", args, dimofi(args))))
                 ->Pad(Rems(cx, 0.125f))
                 ->Shrink0()
                 ->Child(IconEl(a, filled ? IconName::StarFill : IconName::Star,
                                UiIconPx(cx, size))
                             ->Fg(lit ? activeC : th.foreground));
         if (!disabled) {
-            // `div().id(ix)`: the star is named by its number alone, which
-            // the row's own id scopes.
-            BindPathClick(star, StrDup(a, fmt("%d", i)),
-                          ListenTo(st, &RatingState::OnStarClick, i));
             star->OnHover(ListenTo(st, &RatingState::OnStarHover, i));
+            star->Radius(th.radius);
+            star->prePaint = &RatingStarFocusShadow;
         }
         row->Child(star);
     }

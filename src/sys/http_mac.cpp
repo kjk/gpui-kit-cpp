@@ -37,6 +37,7 @@
     dispatch_semaphore_t done;
     bool ok;
     bool refused;
+    bool errorBodyComplete;
 }
 @end
 
@@ -72,6 +73,15 @@
     (void)task;
     if ([rsp isKindOfClass:[NSHTTPURLResponse class]]) {
         response = (NSHTTPURLResponse*)rsp;
+        const char* declared =
+            [[response valueForHTTPHeaderField:@"Content-Length"] UTF8String];
+        if (declared &&
+            gpui::HttpDeclaredBodyTooLarge(*request, (int)[response statusCode],
+                                           gpui::Str(declared))) {
+            refused = true;
+            completionHandler(NSURLSessionResponseCancel);
+            return;
+        }
     }
     completionHandler(NSURLSessionResponseAllow);
 }
@@ -80,7 +90,7 @@
           dataTask:(NSURLSessionDataTask*)task
     didReceiveData:(NSData*)data {
     (void)session;
-    if (refused) {
+    if (refused || errorBodyComplete) {
         return;
     }
     NSInteger status = response ? [response statusCode] : 0;
@@ -92,22 +102,17 @@
           if (!request->onBody(request->onBodyCtx, (const uint8_t*)bytes, n)) {
               refused = true;
           }
-      } else if ((int64_t)gpui::len(out->body) + n >
-                 (int64_t)gpui::kHttpMaxBody) {
-          refused = true;
       } else {
-          uint8_t* dst = gpui::VecAppendBlanks(out->body, n);
-          if (dst) {
-              memcpy(dst, bytes, (size_t)n);
-          } else {
-              refused = true;
-          }
+          gpui::HttpBodyProgress progress = gpui::HttpAppendBufferedBody(
+              *request, (int)status, &out->body, bytes, n);
+          refused = progress == gpui::HttpBodyProgress::Refused;
+          errorBodyComplete = progress == gpui::HttpBodyProgress::Complete;
       }
-      if (refused) {
+      if (refused || errorBodyComplete) {
           *stop = YES;
       }
     }];
-    if (refused) {
+    if (refused || errorBodyComplete) {
         [task cancel];
     }
 }
@@ -117,7 +122,7 @@
     didCompleteWithError:(NSError*)error {
     (void)session;
     (void)task;
-    ok = !error && !refused && response != nil;
+    ok = (!error || errorBodyComplete) && !refused && response != nil;
     dispatch_semaphore_signal(done);
 }
 @end
@@ -190,7 +195,9 @@ static NSString* NSFromStr(Str s) {
 // session reads one end while this thread fills the other.
 // how long a request may stay idle: a week stands for no limit
 static NSTimeInterval IdleSeconds(const HttpReq& request) {
-    int ms = HttpWaitMs(request);
+    int ms = request.totalTimeoutMs > 0 && request.waitMs == 0
+                 ? request.totalTimeoutMs
+                 : HttpWaitMs(request);
     return ms > 0 ? (NSTimeInterval)ms / 1000.0 : 7 * 24 * 3600.0;
 }
 
@@ -217,6 +224,11 @@ static NSMutableURLRequest* NewUrlRequest(NSURL* u, const HttpReq& request) {
 
 static bool HttpSendStreamed(const HttpReq& request, HttpRsp* out) {
     @autoreleasepool {
+        dispatch_time_t deadline =
+            request.totalTimeoutMs > 0
+                ? dispatch_time(DISPATCH_TIME_NOW,
+                                (int64_t)request.totalTimeoutMs * NSEC_PER_MSEC)
+                : DISPATCH_TIME_FOREVER;
         NSURL* u = [NSURL URLWithString:NSFromStr(request.url)];
         if (!u || request.bodyLen < 0) {
             return false;
@@ -237,6 +249,10 @@ static bool HttpSendStreamed(const HttpReq& request, HttpRsp* out) {
             [req setValue:[NSString stringWithFormat:@"%lld", (long long)request
                                                                   .bodyLen]
                 forHTTPHeaderField:@"Content-Length"];
+        } else if (len(request.body) > 0) {
+            [req setHTTPBody:[NSData
+                                 dataWithBytes:request.body.s
+                                        length:(NSUInteger)len(request.body)]];
         }
 
         GpuiStreamDelegate* delegate = [[GpuiStreamDelegate alloc] init];
@@ -246,11 +262,15 @@ static bool HttpSendStreamed(const HttpReq& request, HttpRsp* out) {
         delegate->done = dispatch_semaphore_create(0);
         delegate->ok = false;
         delegate->refused = false;
-        NSURLSession* session = [NSURLSession
-            sessionWithConfiguration:[NSURLSessionConfiguration
-                                         defaultSessionConfiguration]
-                            delegate:delegate
-                       delegateQueue:nil];
+        NSURLSessionConfiguration* config =
+            [NSURLSessionConfiguration defaultSessionConfiguration];
+        if (request.totalTimeoutMs > 0) {
+            config.timeoutIntervalForResource =
+                (NSTimeInterval)request.totalTimeoutMs / 1000.0;
+        }
+        NSURLSession* session = [NSURLSession sessionWithConfiguration:config
+                                                              delegate:delegate
+                                                         delegateQueue:nil];
         NSURLSessionDataTask* task = [session dataTaskWithRequest:req];
         [task resume];
 
@@ -289,12 +309,17 @@ static bool HttpSendStreamed(const HttpReq& request, HttpRsp* out) {
                 [task cancel];
             }
         }
-        if (!finished) {
+        bool timedOut =
+            !finished && dispatch_semaphore_wait(delegate->done, deadline) != 0;
+        if (timedOut) {
+            [task cancel];
+            // The completion callback releases the delegate's borrow of the
+            // request and response. Keep both alive through cancellation.
             dispatch_semaphore_wait(delegate->done, DISPATCH_TIME_FOREVER);
         }
         [session finishTasksAndInvalidate];
         NSHTTPURLResponse* rsp = delegate->response;
-        if (!delegate->ok || !rsp) {
+        if (timedOut || !delegate->ok || !rsp) {
             VecReset(out->body);
             return false;
         }
@@ -309,7 +334,8 @@ bool HttpSendPlatform(const HttpReq& request, HttpRsp* out) {
     if (!out || !HttpUrlIsRemote(url)) {
         return false;
     }
-    if (request.readBody || request.onBody) {
+    if (request.readBody || request.onBody || request.maxBodyBytes > 0 ||
+        request.errorBodyBytes > 0 || request.totalTimeoutMs > 0) {
         return HttpSendStreamed(request, out);
     }
     @autoreleasepool {
