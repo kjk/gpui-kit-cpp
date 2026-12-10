@@ -600,7 +600,7 @@ struct CheckboxLineHeightHarness {
         El* root = Div(cx->a)->FlexCol();
         const UiSize sizes[] = {UiSize::XSmall, UiSize::Small, UiSize::Medium,
                                 UiSize::Large};
-        for (int i = 0; i < dimof(sizes); i++) {
+        for (int i = 0; i < dimofi(sizes); i++) {
             El* line = TextEl(cx->a, StrL("Remember me"))
                            ->Font(UiInputFontPx(sizes[i]))
                            ->LineHeight(1.25f);
@@ -625,7 +625,7 @@ static void ACheckboxRowIsNoTallerThanItsLabelLine() {
     auto view = EntityNew<CheckboxLineHeightHarness>(app);
     TestWindowOpen(app, view, 400, 250);
     auto* self = view.Get(app);
-    for (int i = 0; i < dimof(self->rows); i++) {
+    for (int i = 0; i < dimofi(self->rows); i++) {
         utassert(self->lines[i].h > 0);
         utassertnear(self->rows[i].h, self->lines[i].h);
     }
