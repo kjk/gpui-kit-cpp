@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f0107a118d762817c5c66ee1be75fe3d9b6b5518` (2026-12-09,
-shell: Add selection, soft wrap and tab size operations to EditorState (#4458)).
-Expose Shell editor selection, wrapping and indentation settings with validated tab widths.
+Processed through `b161ce8cc6a0f5187575eec8ec662a9fc620e527` (2026-12-09,
+website: Give every App Stories app its own page (#4481)).
+The upstream change is confined to the gpui-kit documentation website.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
