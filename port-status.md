@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `07fbdc38f3686d25dac71aeaff9768a6bf640ce5` (2026-12-10,
-toast: Give each stack child its own element id (#4517)).
-Give each toast stack item stable element identity.
+Processed through `0a70f6c27b56e9c7989f1c0e61133beec95a96e3` (2026-12-10,
+sheet: Do not occlude the app when the overlay is off (#4520)).
+Keep the app reachable behind a sheet without an overlay.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

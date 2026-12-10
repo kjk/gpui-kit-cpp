@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "07fbdc38f3686d25dac71aeaff9768a6bf640ce5",
+  sha: "0a70f6c27b56e9c7989f1c0e61133beec95a96e3",
   date: "2026-12-10",
-  subject: "toast: Give each stack child its own element id (#4517)",
+  subject: "sheet: Do not occlude the app when the overlay is off (#4520)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

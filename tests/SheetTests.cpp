@@ -277,10 +277,57 @@ static void TheSheetCloseButtonIsNamed() {
     AppGlobalClear(&app);
 }
 
+struct SheetOverlayHarness {
+    bool overlay = true;
+    int clicks = 0;
+
+    static void Click(SheetOverlayHarness* self, Ctx*, const ClickEvent*) {
+        self->clicks++;
+    }
+
+    static El* Render(SheetOverlayHarness* self, Ctx* cx) {
+        El* background = Div(cx->a)
+                             ->PathClick(StrL("background-target"))
+                             ->Absolute()
+                             ->Top(0)
+                             ->Left(0)
+                             ->W(kFill)
+                             ->H(200)
+                             ->OnClick(Listen(cx, &SheetOverlayHarness::Click));
+        El* sheet = component::Sheet::New(cx)
+                        ->Open(true)
+                        ->Overlay(self->overlay)
+                        ->Title(StrL("Inspector"))
+                        ->Child(TextEl(cx->a, StrL("Details")))
+                        ->IntoEl(WinSize{800, 600});
+        return Div(cx->a)->SizeFull()->Child(background)->Child(sheet);
+    }
+};
+
+// crates/component/src/sheet.rs:
+// an_overlay_less_sheet_leaves_the_application_interactive.
+static void AnOverlayLessSheetLeavesTheApplicationInteractive() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(true, app);
+    Entity<SheetOverlayHarness> view = EntityNew<SheetOverlayHarness>(app);
+    Window* win = TestWindowOpen(app, view, 800, 600);
+    SheetOverlayHarness* self = view.Get(app);
+    TestDraw(win);
+    TestSimulateClick(win, {100, 60});
+    utassert(self->clicks == 0);
+    self->overlay = false;
+    TestDraw(win);
+    TestSimulateClick(win, {100, 60});
+    utassert(self->clicks == 1);
+    TestAppFree(app);
+}
+
 void TestSheet() {
     TheSheetCloseButtonIsNamed();
     TestSuite("sheet");
     ASheetOverlayPressHasThreeOutcomes();
+    AnOverlayLessSheetLeavesTheApplicationInteractive();
     ThePressCutoffLeavesTheBandAboveAlone();
     EscapeClosesASheet();
     TheBuiltSheetOwnsDismissalAndFocus();
