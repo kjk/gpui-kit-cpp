@@ -1,5 +1,6 @@
 #include "ui/stepper.h"
 #include "base/layout_direction.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -173,9 +174,21 @@ El* StepperItem::IntoEl() {
     }
     refiner.Apply(root);
     El* trig = StepperTrigger(a, th, this);
+    if (cx->win) {
+        uint32_t key = KeyedKey(KeyedName(cx, trig->id),
+                                (uint32_t)HashClickId(StrL("stepper-focus")));
+        FocusHandle* focus = KeyedState<FocusHandle>(cx, key);
+        if (!focus->IsValid()) *focus = FocusHandleNew(cx->app);
+        if (!disabled || FocusHandleIsFocused(cx->win, *focus)) {
+            KeyboardFocusRing(trig)
+                ->TrackFocus(*focus)
+                ->TabIndex(0)
+                ->TabStop(!disabled)
+                ->FocusOnPress(!disabled);
+        }
+    }
     if (!disabled) {
-        BindClick(trig, ElementIdNamed(a, StrL("trigger"), (uint64_t)step),
-                  ListenerFill(onClick, step));
+        BindClick(trig, trig->id, ListenerFill(onClick, step));
     }
     root->Child(trig);
     if (!isLast) {
@@ -238,6 +251,7 @@ Stepper* Stepper::OnClick(Listener fn) {
 }
 
 El* Stepper::IntoEl() {
+    IdScope scope(cx, id);
     El* root = Div(a)->Id(id)->Role(AccessibilityRole::List)->W(width);
     if (layout == Axis::Horizontal) {
         root->FlexRowDir(cx->app);

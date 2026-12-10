@@ -1604,6 +1604,47 @@ static void StepperReportsAListWithPositionAndSetSizeOnEachItem() {
     FreeAccessibilityFrame(&f);
 }
 
+struct StepperKeyboardHarness {
+    bool disabled = false;
+    int clicks = 0;
+
+    static void Click(StepperKeyboardHarness* self, Ctx*, const ClickEvent*) {
+        self->clicks++;
+    }
+    static El* Render(StepperKeyboardHarness* self, Ctx* cx) {
+        return component::Stepper::New(cx, StrL("stepper"))
+            ->Disabled(self->disabled)
+            ->Item(component::StepperItem::New(cx))
+            ->Item(component::StepperItem::New(cx))
+            ->OnClick(Listen(cx, &StepperKeyboardHarness::Click))
+            ->IntoEl();
+    }
+};
+
+// crates/component/src/stepper/tests.rs: keyboard activation, disabled focus
+// and the distinction between pointer and keyboard focus rings.
+static void StepperTriggersAreFocusableAndKeyboardAccessible() {
+    for (bool disabled : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto view = EntityNew<StepperKeyboardHarness>(app);
+        auto* self = view.Get(app);
+        self->disabled = disabled;
+        Window* win = TestWindowOpen(app, view, 400, 200);
+        utassert((FocusNext(win, 0, false) != 0) == !disabled);
+        TestDraw(win);
+        utassert(TestPaintFocusRings(win) == 0);
+        TestSimulateKeystrokes(win, "enter");
+        WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+        TestSimulateKeystrokes(win, "space");
+        WindowKeyUp(win, KeySpace, false, false, false, false, false);
+        utassert(self->clicks == (disabled ? 0 : 2));
+        TestSimulateKeystrokes(win, "tab");
+        utassert(TestPaintFocusRings(win) == (disabled ? 0 : 1));
+        TestAppFree(app);
+    }
+}
+
 static void ButtonExposesOptionalDisclosureState() {
     AccessibilityFrame f = NewAccessibilityFrame();
     component::Init(&f.app);
@@ -2294,6 +2335,7 @@ void TestAccessibility() {
     StepperItemExposesItsDisabledState();
     AStepTriggerIsAButtonThatReportsItsDisabledState();
     StepperReportsAListWithPositionAndSetSizeOnEachItem();
+    StepperTriggersAreFocusableAndKeyboardAccessible();
     TestSuite("accessibility");
 #if GPUI_OS_WINDOWS
     utassert(AccessibilityWinAriaSmokeTest());

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "37961b59e68ca36aa9faee1b6b8b8ec042780d8e",
+  sha: "9555c76bfb13627f23f64fbad06316fb82ffce0f",
   date: "2026-12-10",
-  subject: "root: Keep views that read the window state retained when Root renders (#4596)",
+  subject: "stepper: Make step triggers keyboard focus stops (#4539)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

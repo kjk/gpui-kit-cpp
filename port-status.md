@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `37961b59e68ca36aa9faee1b6b8b8ec042780d8e` (2026-12-10,
-root: Keep views that read the window state retained when Root renders (#4596)).
-Review retained views against the native Root and window state.
+Processed through `9555c76bfb13627f23f64fbad06316fb82ffce0f` (2026-12-10,
+stepper: Make step triggers keyboard focus stops (#4539)).
+Make each Stepper trigger a keyboard focus stop.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
