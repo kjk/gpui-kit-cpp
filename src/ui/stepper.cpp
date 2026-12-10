@@ -129,7 +129,10 @@ static El* StepperTrigger(Arena* a, const Theme& th, StepperItem* it) {
         }
     }
 
-    El* trig = Div(a);
+    El* trig = Div(a)
+                   ->Id(ElementIdNamed(a, StrL("trigger"), (uint64_t)it->step))
+                   ->Role(AccessibilityRole::Button)
+                   ->AriaDisabled(it->disabled);
     if (it->layout == Axis::Horizontal) {
         trig->FlexCol()->Gap(Rems(it->cx, 0.25f));
     } else {

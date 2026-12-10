@@ -1505,6 +1505,25 @@ static void StepperItemExposesItsDisabledState() {
     FreeAccessibilityFrame(&f);
 }
 
+// crates/component/src/stepper/trigger.rs:
+// a_step_trigger_is_a_button_that_reports_its_disabled_state.
+static void AStepTriggerIsAButtonThatReportsItsDisabledState() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    for (bool disabled : {false, true}) {
+        auto* item = component::StepperItem::New(&f.cx)->Disabled(disabled);
+        item->onClick = ListenTo(
+            EntityNewState<int>(&f.app), +[](int*, Ctx*, const ClickEvent*) {});
+        AccessibilityCollect(item->IntoEl(), &f.win->accessibility);
+        const auto* node =
+            RoleNode(f.win->accessibility, AccessibilityRole::Button);
+        utassert(node && (node->info.disabled != 0) == disabled);
+        utassert(node && ((node->actions & AccessibilityActionDefault) != 0) ==
+                             !disabled);
+    }
+    FreeAccessibilityFrame(&f);
+}
+
 static void ButtonExposesOptionalDisclosureState() {
     AccessibilityFrame f = NewAccessibilityFrame();
     component::Init(&f.app);
@@ -2102,6 +2121,7 @@ void TestAccessibility() {
     AMixedCheckboxUsesTheDashAndRequestsChecked();
     UncheckedControlsUseTheMutedForegroundBorder();
     StepperItemExposesItsDisabledState();
+    AStepTriggerIsAButtonThatReportsItsDisabledState();
     TestSuite("accessibility");
 #if GPUI_OS_WINDOWS
     utassert(AccessibilityWinAriaSmokeTest());

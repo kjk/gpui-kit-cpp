@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dc4cf8324cfec6991670a473b9ca87fdda589f83` (2026-12-10,
-checkbox: Center the indicator on the label line (#4528)).
-Center a checkbox indicator on the first line of its label.
+Processed through `e7cf96dde1877d4276f852df662141cea7900e63` (2026-12-10,
+stepper: Expose step triggers as buttons to assistive technology (#4531)).
+Project Stepper triggers as buttons.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

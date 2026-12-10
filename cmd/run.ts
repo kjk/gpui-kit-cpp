@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "dc4cf8324cfec6991670a473b9ca87fdda589f83",
+  sha: "e7cf96dde1877d4276f852df662141cea7900e63",
   date: "2026-12-10",
-  subject: "checkbox: Center the indicator on the label line (#4528)",
+  subject: "stepper: Expose step triggers as buttons to assistive technology (#4531)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
