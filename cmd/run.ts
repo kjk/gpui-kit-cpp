@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a4901f0e1a8bd19dbd92d6da606ff2980cfda5af",
+  sha: "dbadac3df557ac7159579384dc6f19b9706b19f0",
   date: "2026-12-09",
-  subject: "story: Give each slider its caption as `accessibility_label` (#4484)",
+  subject: "driver: Restore the original activation policy and stop moving windows to a secondary display (#4487)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

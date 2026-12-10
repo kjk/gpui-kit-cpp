@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a4901f0e1a8bd19dbd92d6da606ff2980cfda5af` (2026-12-09,
-story: Give each slider its caption as `accessibility_label` (#4484)).
-Use upstream captions for the slider examples.
+Processed through `dbadac3df557ac7159579384dc6f19b9706b19f0` (2026-12-09,
+driver: Restore the original activation policy and stop moving windows to a secondary display (#4487)).
+The C++ driver restores the saved macOS activation policy and keeps a new window on the requested display, as verified in the native driver run.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
