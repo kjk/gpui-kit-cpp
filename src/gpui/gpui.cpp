@@ -10201,9 +10201,10 @@ int CopyTextHitsIn(PaintCtx* ctx, int a, int b, int scope, StrBuilder* out,
 
 int CopyTextHitsInEntity(PaintCtx* ctx, int a, int b, int scope, EntityId owner,
                          char* out, int cap, SelectionFormat fmt,
-                         const Bounds* cell, int containment) {
+                         const Bounds* cell, int containment,
+                         StrBuilder* builder) {
     return CopyTextHitsFiltered(ctx, a, b, scope, owner, out, cap, fmt, cell,
-                                containment);
+                                containment, builder);
 }
 
 // A trap is a property of the container, the way Rust hangs it off the one

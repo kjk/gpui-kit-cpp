@@ -942,21 +942,74 @@ Str TextViewState::SelectAllText(gpui::SelectionFormat selection) const {
     return RenderedText().AsStr();
 }
 
-int TextViewState::SelectedText(Window* window, char* out, int cap) const {
-    if (!CopyDocumentReady()) {
+static int TextViewSelectedText(const TextViewState& view, Window* window,
+                                char* out, int cap,
+                                StrBuilder* builder = nullptr) {
+    if (!view.CopyDocumentReady()) {
         if (out && cap > 0) {
             out[0] = 0;
         }
         return 0;
     }
     const WindowSelection* selection = window ? window->sel : nullptr;
-    if (selection && selection->selectAllOwner == self) {
-        return StrCopyCapped(out, cap, SelectAllText(selectionFormat));
+    if (selection && selection->selectAllOwner == view.self) {
+        Str text = view.SelectAllText(view.selectionFormat);
+        if (builder) return builder->Append(text) ? len(text) : 0;
+        return StrCopyCapped(out, cap, text);
     }
-    bool plain = format == TextViewFormat::Html;
+    bool plain = view.format == TextViewFormat::Html;
     return WindowSelectionTextForEntity(
-        window, self, out, cap,
-        plain ? gpui::SelectionFormat::Plain : selectionFormat);
+        window, view.self, out, cap,
+        plain ? gpui::SelectionFormat::Plain : view.selectionFormat, builder);
+}
+
+int TextViewState::SelectedText(Window* window, char* out, int cap) const {
+    return TextViewSelectedText(*this, window, out, cap);
+}
+
+void TextViewSelectionReportsFinishFrame(Window* win) {
+    const WindowSelection* selection = win->sel;
+    if (!selection || !len(win->paint.textViewSelectionReports)) return;
+    struct Report {
+        Listener listener;
+        TextViewSelection selection;
+    };
+    ArenaVec<Report> reports;
+    for (EntityId owner : win->paint.textViewSelectionReports) {
+        auto* view = Entity<TextViewState>{owner}.Get(win->app);
+        if (!view || !view->onSelectionChange.IsValid()) continue;
+        if (view->selectionReportAttached &&
+            view->selectionReportRevision == selection->settledRevision &&
+            (view->selectable || !view->reportedSelection))
+            continue;
+        view->selectionReportAttached = true;
+        view->selectionReportRevision = selection->settledRevision;
+        Report report;
+        report.listener = view->onSelectionChange;
+        if (view->selectable &&
+            (!selection->gesture.selecting || selection->settledMultiClick)) {
+            StrBuilder text(win->frameArena);
+            TextViewSelectedText(*view, win, nullptr, 0, &text);
+            report.selection.text = StrTrim(text.TakeStr());
+            if (len(report.selection.text)) {
+                report.selection.hasSourceRange = view->SelectedSourceRange(
+                    win, &report.selection.sourceRange);
+                report.selection.hasPosition = selection
+                                                   ->selectAllOwner != owner;
+                report.selection.position = selection->settledPosition;
+            }
+        }
+        bool hadSelection = view->reportedSelection;
+        view->reportedSelection = len(report.selection.text) > 0;
+        if (view->reportedSelection || hadSelection)
+            reports.Append(win->frameArena, report);
+    }
+    // Collect before calling app code, since a callback may select or clear.
+    for (const Report& report : reports) {
+        if (win->closed) break;
+        ListenerCall(win->app, win, report.listener,
+                     len(report.selection.text) ? &report.selection : nullptr);
+    }
 }
 
 // ─── selected_source_range ────────────────────────────────────────────────
@@ -10572,6 +10625,20 @@ El* TextView::IntoEl() {
         if (inheritedBuilder) inheritedBuilder->hitTestable = hitTestable;
         managed->selectable = selectable;
         managed->onTaskToggle = onTaskToggle;
+        if (onSelectionChange.IsValid() && cx->win) {
+            if (managed->selectionReportWindow != cx->win) {
+                managed->selectionReportWindow = cx->win;
+                managed->selectionReportAttached = false;
+                managed->reportedSelection = false;
+            }
+            managed->onSelectionChange = onSelectionChange;
+            cx->win->paint.textViewSelectionReports.Append(a, state.id);
+        } else if (managed->onSelectionChange.IsValid()) {
+            managed->onSelectionChange = {};
+            managed->selectionReportWindow = nullptr;
+            managed->selectionReportAttached = false;
+            managed->reportedSelection = false;
+        }
         VecClear(managed->taskToggles);
         managed->selectionFormat = selFormat;
         managed->scrollable = scrollable;
@@ -10972,6 +11039,11 @@ TextView* TextView::OnLink(Listener fn) {
 
 TextView* TextView::OnTaskToggle(Listener fn) {
     onTaskToggle = fn;
+    return this;
+}
+
+TextView* TextView::OnSelectionChange(Listener fn) {
+    onSelectionChange = fn;
     return this;
 }
 

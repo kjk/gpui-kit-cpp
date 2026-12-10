@@ -13911,6 +13911,112 @@ static const TextHit* ExactLabel(Window* win, const char* label) {
     return nullptr;
 }
 
+// text_view.rs selection_change_tests.
+static void TextViewReportsSettledSelections() {
+    struct Root {
+        Entity<TextViewState> state;
+        TextViewSelection last;
+        char text[64] = {};
+        int reports = 0;
+        bool hasSelection = false;
+
+        static void OnSelection(Root* self, Ctx*, const TextViewSelection* ev) {
+            ++self->reports;
+            self->hasSelection = ev != nullptr;
+            self->last = ev ? *ev : TextViewSelection{};
+            StrCopyCapped(self->text, dimofi(self->text), self->last.text);
+            self->last.text = Str(self->text);
+        }
+
+        static El* Render(Root* self, Ctx* cx) {
+            return Div(cx->a)
+                ->W(400)
+                ->Child(TextSelectionLayer::New(cx))
+                ->Child(TextView::New(cx, self->state)
+                            ->OnSelectionChange(Listen(cx, &OnSelection))
+                            ->IntoEl());
+        }
+    };
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<Root>(app);
+    Root* root = entity.Get(app);
+    root->state = TextViewState::Markdown(app, StrL("hello world again"));
+    Window* win = TestWindowOpen(app, entity, 440, 100, 1);
+    TextViewState* state = root->state.Get(app);
+    const TextHit* hit = ExactLabel(win, "hello world again");
+    utassert(hit != nullptr && root->reports == 0);
+    if (!hit) {
+        TestAppFree(app);
+        return;
+    }
+    Point start = TextHitCaretPoint(&win->paint, *hit, 0, false);
+    Point end = TextHitCaretPoint(&win->paint, *hit, 11, true);
+    Point word = TextHitCaretPoint(&win->paint, *hit, 8, false);
+    Point other = TextHitCaretPoint(&win->paint, *hit, 14, false);
+
+    TestSimulateClick(win, other);
+    TestDraw(win);
+    utassert(root->reports == 0);
+    TestSimulateMouseDown(win, start);
+    TestSimulateMouseMove(win, end, true);
+    TestDraw(win);
+    utassert(root->reports == 0);
+    TestSimulateMouseUp(win, end);
+    TestDraw(win);
+    utassert(root->reports == 1 && root->hasSelection);
+    utassert(StrEq(root->last.text, StrL("hello world")));
+    utassert(root->last.hasPosition && root->last.position.x == end.x &&
+             root->last.position.y == end.y);
+    if (TestMarkdownIsFull())
+        utassert(root->last.hasSourceRange &&
+                 root->last.sourceRange.start == 0 &&
+                 root->last.sourceRange.end == 11);
+
+    TestSimulateClick(win, other);
+    TestDraw(win);
+    utassert(root->reports == 2 && !root->hasSelection);
+    TestSimulateMouseDown(win, word, MouseButton::Left, {}, 2);
+    TestDraw(win);
+    utassert(root->reports == 3 && root->hasSelection);
+    utassert(StrEq(root->last.text, StrL("world")) && root->last.hasPosition);
+    if (TestMarkdownIsFull())
+        utassert(root->last.hasSourceRange &&
+                 root->last.sourceRange.start == 6 &&
+                 root->last.sourceRange.end == 11);
+    TestSimulateMouseUp(win, word, MouseButton::Left, {}, 2);
+    TestDraw(win);
+    utassert(root->reports == 3);
+
+    state->SetText(StrL("hello **world**"), app, win);
+    TestDraw(win);
+    utassert(root->reports == 4 && !root->hasSelection);
+    state->SelectAll(win, app);
+    TestDraw(win);
+    utassert(root->reports == 5 && root->hasSelection);
+    utassert(StrEq(root->last.text, StrL("hello world")) &&
+             !root->last.hasPosition && root->last.hasSourceRange &&
+             root->last.sourceRange.start == 0 &&
+             root->last.sourceRange.end == 15);
+    TextSelection::Clear(win, app);
+    TestDraw(win);
+    utassert(root->reports == 6 && !root->hasSelection);
+    state->ClearSelection(win, app);
+    TestDraw(win);
+    utassert(root->reports == 6);
+    utassert(len(win->focusEls) == 1);
+    if (len(win->focusEls) == 1) {
+        TestFocus(win, FocusHandle{win->focusEls[0].id});
+        utassert(TestDispatchAction(win, input::SelectAll()));
+    }
+    utassert(root->reports == 7 && root->hasSelection &&
+             !root->last.hasPosition);
+    state->ClearSelection(win, app);
+    TestDraw(win);
+    utassert(root->reports == 8 && !root->hasSelection);
+    TestAppFree(app);
+}
+
 // Clicks each checkbox, then the word Open. Returns container clicks.
 static int ClickTaskList(bool collect, TaskListHost** hostOut) {
     App* app = TestAppNew();
@@ -14668,6 +14774,8 @@ static void HoveringALinkTakesTheLinkHoverColor(ThemeMode mode) {
 }
 
 void TestTextView() {
+    TestSuite("TextView settled selection");
+    TextViewReportsSettledSelections();
     TestSuite("TextView link hover");
     AHoveredLinkKeepsTheLinkColorUntilGivenItsOwn();
     OnlyTheHoveredLinkTakesTheHoverColor();

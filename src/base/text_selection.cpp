@@ -1064,6 +1064,9 @@ void WindowSelectionClear(Window* win) {
         return;
     }
     s->clearing = true;
+    bool hadSelection = s->anchor != s->cursor || s->selectAllOwner.IsValid();
+    ++s->settledRevision;
+    s->settledMultiClick = false;
     TouchSelectionSource source = s->touchSource;
     s->touchSource = {};
     if (source.clear) {
@@ -1110,6 +1113,7 @@ void WindowSelectionClear(Window* win) {
     }
     s->clearing = false;
     WindowSelectionApply(win);
+    if (hadSelection) AppInvalidate(win);
 }
 
 bool WindowSelectionHas(const Window* win) {
@@ -1325,6 +1329,9 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         ParticipantAt(win, s->anchorPoint, &s->anchorParticipant);
         s->hasAnchorCell = TextTableCellAt(ctx, x, y, &s->anchorCell);
         TextSelectionBegin(&s->gesture, true);
+        ++s->settledRevision;
+        s->settledPosition = {x, y};
+        s->settledMultiClick = true;
         if (BaseIsTouchPress(win->app)) {
             TextSelectionEnd(&s->gesture);
         } else {
@@ -1630,6 +1637,9 @@ static bool DragPendingVirtualSelection(Window* win, Point point);
 static void WindowSelectionDragAt(Window* win, float x, float y) {
     WindowSelection* s = win ? win->sel : nullptr;
     if (!s || !s->gesture.selecting) return;
+    if (s->settledMultiClick &&
+        (x != s->settledPosition.x || y != s->settledPosition.y))
+        s->settledMultiClick = false;
     if (AwaitingSelectionReflow(s)) {
         if (s->hasTouchEdgeDrag && !s->hasAnchorCell &&
             !s->pendingReflow.cursorOwner.IsValid()) {
@@ -1707,6 +1717,11 @@ void WindowSelectionRelease(Window* win) {
         s->autoScroll.Stop();
         s->autoScrollRelayout = false;
         ParticipantAutoScroll(win, s->cursorPoint, true);
+        if (s->gesture.selecting && !s->settledMultiClick) {
+            ++s->settledRevision;
+            s->settledPosition = s->cursorPoint;
+            AppInvalidate(win);
+        }
         TextSelectionEnd(&s->gesture);
         WindowSelectionPublish(win);
         WindowSelectionApply(win);
@@ -2507,16 +2522,25 @@ bool WindowSelectionRetainedSourceRange(const Window* win, EntityId owner,
 }
 
 int WindowSelectionTextForEntity(Window* win, EntityId owner, char* out,
-                                 int cap, SelectionFormat fmt) {
-    if (!out || cap <= 0) return 0;
-    out[0] = 0;
+                                 int cap, SelectionFormat fmt,
+                                 StrBuilder* builder) {
+    if (builder)
+        builder->Reset();
+    else if (out && cap > 0)
+        out[0] = 0;
+    else
+        return 0;
     if (!WindowSelectionHasEntity(win, owner)) return 0;
     WindowSelection* selection = win->sel;
-    if (AwaitingSelectionReflow(selection))
-        return StrCopyCapped(out, cap, RetainedSelectionText(win, fmt));
-    return CopyTextHitsInEntity(
-        &win->paint, selection->anchor, selection->cursor, selection->scope,
-        owner, out, cap, fmt, AnchorCellOf(selection), selection->containment);
+    if (AwaitingSelectionReflow(selection)) {
+        Str text = RetainedSelectionText(win, fmt);
+        if (builder) return builder->Append(text) ? len(text) : 0;
+        return StrCopyCapped(out, cap, text);
+    }
+    return CopyTextHitsInEntity(&win->paint, selection->anchor,
+                                selection->cursor, selection->scope, owner, out,
+                                cap, fmt, AnchorCellOf(selection),
+                                selection->containment, builder);
 }
 
 void WindowSelectionSelectAll(Window* win, EntityId owner) {
@@ -2571,7 +2595,10 @@ void WindowSelectionSelectAll(Window* win, EntityId owner) {
     selection->unitHeld = false;
     TextSelectionBegin(&selection->gesture, true);
     TextSelectionEnd(&selection->gesture);
+    ++selection->settledRevision;
+    selection->settledMultiClick = false;
     WindowSelectionPublish(win);
+    AppInvalidate(win);
 }
 
 void WindowSelectionSelectAllTouched(Window* win) {

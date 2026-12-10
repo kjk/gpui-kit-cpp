@@ -4359,6 +4359,7 @@ struct PaintCtx {
     const PaintDismissScope* popupDismissScope = nullptr;
     Vec<ScrollRect> scrolls;
     Vec<TextHit> texts;
+    ArenaVec<EntityId> textViewSelectionReports;
     Vec<TextHit> textSourceHits;
     Vec<PaintedTextSourceView> textSourceViews;
     int textSourceView = -1;
@@ -7467,7 +7468,8 @@ bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
 int CopyTextHitsInEntity(PaintCtx* ctx, int selA, int selB, int scope,
                          EntityId owner, char* out, int cap,
                          SelectionFormat fmt = SelectionFormat::Plain,
-                         const Bounds* cell = nullptr, int containment = -1);
+                         const Bounds* cell = nullptr, int containment = -1,
+                         StrBuilder* builder = nullptr);
 // points_for_multi_click: the document range a press of `clickCount` selects
 // under (x, y) — 2 takes the word, 3 or more the whole run — in the same
 // offsets TextHitOffsetAt and CopyTextHits speak. False for a single click,

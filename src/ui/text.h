@@ -91,6 +91,7 @@ using TextViewMotion = gpui::TextViewMotion;
 using TextViewState = gpui::TextViewState;
 using TextViewLayoutState = gpui::TextViewLayoutState;
 using TextView = gpui::TextView;
+using TextViewSelection = gpui::TextViewSelection;
 using TextViewLink = gpui::TextViewLink;
 using TaskToggleEvent = gpui::TaskToggleEvent;
 // TextView::InlineCodeStyle, ListStyle and BlockquoteStyle: the component

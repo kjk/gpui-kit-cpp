@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b940226507eb6900785621d39bb4e91d23420091",
+  sha: "9aa0df21f33f9f7717cc538c7841f2fb8bea8f0b",
   date: "2026-12-08",
-  subject: "text: Hit-test text across the whole line box beside a tall inline image (#4443)",
+  subject: "text: Add TextView::on_selection_change for settled selections (#4444)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

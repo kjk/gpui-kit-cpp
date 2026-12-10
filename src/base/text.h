@@ -1088,6 +1088,15 @@ struct TaskToggleEvent {
     Span MarkerRange() const { return Span{markerStart, markerEnd}; }
 };
 
+// A settled selection in one TextView. The text belongs to the callback.
+struct TextViewSelection {
+    Str text;
+    Span sourceRange = {};
+    Point position = {};
+    bool hasSourceRange = false;
+    bool hasPosition = false;
+};
+
 struct TextViewState {
     EntityId self = {};
     Str text = {};
@@ -1296,6 +1305,11 @@ struct TextViewState {
     // The view copies its task-toggle handler here for the frame, and the
     // checkbox click reads `taskToggles[arg]`. Rebuilt every render.
     Listener onTaskToggle;
+    Listener onSelectionChange;
+    Window* selectionReportWindow = nullptr;
+    uint64_t selectionReportRevision = 0;
+    bool selectionReportAttached = false;
+    bool reportedSelection = false;
     Vec<TaskToggleEvent> taskToggles;
     static void OnTaskClick(TextViewState* self, Ctx* cx, const ClickEvent*,
                             int64_t arg);
@@ -1516,6 +1530,7 @@ struct TextView {
     bool onLinkHasContext = false;
     // text_view.rs task_toggle_handler. Copied onto the state while rendering.
     Listener onTaskToggle;
+    Listener onSelectionChange;
     CodeBlockActionsFn codeActions = nullptr;
     // text_view.rs code_block_highlighter. Unset falls back to the one
     // TextViewDefaults installed, and then to no highlighting at all.
@@ -1685,6 +1700,8 @@ struct TextView {
     // reports a TaskToggleEvent and does not change the source. Without
     // one, the checkbox is not a click target.
     TextView* OnTaskToggle(Listener fn);
+    // Called after a selection settles. The event is null when it clears.
+    TextView* OnSelectionChange(Listener fn);
     // text_view.rs on_reveal: scroll a container that does not follow
     // scroll requests to the line of TextViewState::RevealRange. After a
     // frame in which the line was painted but not visible, the listener gets

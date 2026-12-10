@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b940226507eb6900785621d39bb4e91d23420091` (2026-12-08,
-text: Hit-test text across the whole line box beside a tall inline image (#4443)).
-TextView selection beside tall inline content uses the complete line box for hit testing.
+Processed through `9aa0df21f33f9f7717cc538c7841f2fb8bea8f0b` (2026-12-08,
+text: Add TextView::on_selection_change for settled selections (#4444)).
+TextView reports settled selections and clears with owned text and an available source range.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 

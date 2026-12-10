@@ -700,6 +700,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     VecClear(win->paint.texts);
     VecClear(win->paint.textSourceHits);
     VecClear(win->paint.textSourceViews);
+    win->paint.textViewSelectionReports = {};
     win->paint.textSourceView = -1;
     VecClear(win->paint.selectionSourceBlocks);
     VecClear(win->paint.tableCells);
@@ -1016,6 +1017,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     if (!targetEnded) {
         AppInvalidate(win);
     }
+    TextViewSelectionReportsFinishFrame(win);
 }
 
 bool WindowIsTransparent(const Window* win) {

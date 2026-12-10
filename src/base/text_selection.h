@@ -394,6 +394,9 @@ struct TextSelectionAnchorCopy {
 // application only has to say `Selectable()` on the text.
 struct WindowSelection {
     TextSelectionGesture gesture;
+    uint64_t settledRevision = 0;
+    Point settledPosition = {};
+    bool settledMultiClick = false;
     // SelectionEndpoint::anchor / cursor, as document offsets. -1 is none.
     int anchor = -1;
     int cursor = -1;
@@ -512,7 +515,8 @@ int WindowSelectionText(Window* win, char* out, int cap);
 int WindowSelectionTextAs(Window* win, char* out, int cap, SelectionFormat fmt);
 // TextViewState's view-local projection of the window selection.
 int WindowSelectionTextForEntity(Window* win, EntityId owner, char* out,
-                                 int cap, SelectionFormat fmt);
+                                 int cap, SelectionFormat fmt,
+                                 StrBuilder* builder = nullptr);
 bool WindowSelectionHasEntity(const Window* win, EntityId owner);
 struct Span;
 bool WindowSelectionRetainedSourceRange(const Window* win, EntityId owner,
@@ -539,6 +543,7 @@ bool WindowSelectionBlockRange(const PaintCtx* paint, EntityId owner, int block,
 void WindowSelectionApply(Window* win);
 // Sweeps participant registrations not renewed while this frame rendered.
 void WindowSelectionFinishFrame(Window* win);
+void TextViewSelectionReportsFinishFrame(Window* win);
 // WindowSelectionState::existing: whether a TextSelectionLayer rendered in
 // this frame or the last, which is what a participant's registration needs.
 // The window's own selection of painted runs does not: it works in a window
