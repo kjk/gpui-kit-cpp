@@ -550,6 +550,51 @@ static void LoadingEmptyListIsNotPadded() {
     ArenaDelete(a);
 }
 
+// command/state.rs: a_right_to_left_command_puts_its_shortcut_on_the_left.
+static void ARightToLeftCommandPutsItsShortcutOnTheLeft() {
+    App app;
+    component::Init(&app);
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.app = &app;
+    win->paint.window = win;
+    Arena* arena = ArenaNew();
+    win->frameArena = arena;
+    Ctx cx = {&app, win, arena, {}};
+    auto entity = EntityNewState<CommandState>(&app);
+    CommandItem item = {};
+    item.label = StrL("Item");
+    item.action = ActionOf(StrL("test::OpenCommandItem"));
+    KeyBinding binding = {"ctrl-o", item.action, nullptr};
+    KeymapBind(&binding, 1);
+    const LayoutDirection directions[] = {LayoutDirection::Ltr,
+                                          LayoutDirection::Rtl};
+    for (LayoutDirection direction : directions) {
+        LayoutDirectionSetGlobal(&app, direction);
+        El* root = Command::New(&cx, StrL("command"), entity)
+                       ->Items(&item, 1)
+                       ->W(320)
+                       ->IntoEl();
+        LayoutEl(&win->paint, root, 0, 0, 320, 400, 14, Rgba{});
+        El* row = FindRole(root, AccessibilityRole::ListBoxOption);
+        El* hint = row ? row->last : nullptr;
+        utassert(hint && hint != row->first && hint->w > 0);
+        if (hint) {
+            if (direction == LayoutDirection::Rtl)
+                utassert(hint->Bounds().CenterX() < 160.f);
+            else
+                utassert(hint->Bounds().CenterX() > 160.f);
+        }
+    }
+
+    WindowKeyedFree(win);
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+    ArenaDelete(arena);
+    delete win;
+    KeymapClear();
+}
+
 // impl Styled for Command: `.refine_style(&self.options.style)` lands on the
 // palette's box after its popover surface and its border, so a caller's
 // `min_h` or `rounded` wins over what the palette chose. And
@@ -672,6 +717,7 @@ void TestCommand() {
     CommandHighlightsOnlyItsAppliedFilterQuery();
     TestSuite("command");
     CommandRowsAreNamedAfterTheirItems();
+    ARightToLeftCommandPutsItsShortcutOnTheLeft();
     CommandSearchNameIsIndependentOfItsPlaceholder();
     LoadingEmptyListIsNotPadded();
     ACommandIsStyled();

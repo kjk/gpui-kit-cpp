@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "aac572499fa645d3a6bd5675c0aba17e565bd266",
+  sha: "f0c483fddf36c589a38e62033e776f54283ba9b7",
   date: "2026-12-10",
-  subject: "tab: Reveal a wide tab from its start edge in right-to-left (#4514)",
+  subject: "command: Mirror the item row in right-to-left layouts (#4515)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

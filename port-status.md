@@ -16,9 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `aac572499fa645d3a6bd5675c0aba17e565bd266` (2026-12-10,
-tab: Reveal a wide tab from its start edge in right-to-left (#4514)).
-Reveal an oversized RTL tab from its logical start edge.
+Processed through `f0c483fddf36c589a38e62033e776f54283ba9b7` (2026-12-10,
+command: Mirror the item row in right-to-left layouts (#4515)).
+Mirror command item rows in right-to-left layouts.
 The current update target is
 `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
 
