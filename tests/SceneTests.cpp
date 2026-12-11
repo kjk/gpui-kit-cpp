@@ -622,6 +622,41 @@ static void ColoredTextSurvivesRecordingAndRestyling() {
 #endif
 }
 
+static void DynamicPathsAreSweptPromptly() {
+#if !GPUI_OS_WASM
+    TestSuite("scene dynamic path sweep");
+    PaintCtx paint = {};
+    paint.pa = PaintAppNew();
+    utassert(paint.pa);
+    if (!paint.pa) return;
+    paint.viewW = 120;
+    paint.viewH = 40;
+    paint.dpi = 96.f;
+    uint8_t pixels[120 * 40 * 4] = {};
+    for (int f = 0; f < 90; f++) {
+        scene::FrameBegin(&paint);
+        Path* p = PathNew(&paint, false);
+        utassert(p);
+        if (p) {
+            PathMoveTo(p, 0.f, 20.f);
+            PathLineTo(p, 40.f, (float)(f % 30));
+            PathLineTo(p, 110.f, (float)((f * 3) % 35));
+            PathStroke(&paint, p, 1.f, Rgba{0x33, 0x66, 0x99, 255});
+            PathFree(p);
+        }
+        Bounds damage = {};
+        scene::FrameEnd(&paint, &damage);
+        if (PaintTargetBeginOffscreen(&paint, 120, 40)) {
+            scene::Replay(&paint, nullptr);
+            utassert(PaintTargetEndOffscreen(&paint, pixels));
+        }
+    }
+    utassert(scene::Stats(&paint).pathCacheLive <= 60);
+    scene::Free(&paint);
+    PaintAppFree(paint.pa);
+#endif
+}
+
 void TestScene() {
     DeferredContentMaskClipsHitboxes();
     DeferredLayersReplayAboveNativeChildren();
@@ -639,4 +674,5 @@ void TestScene() {
     PathPlacementRemainsPartOfTheFrameHash();
     StackingContextKeepsItsDescendantsTogether();
     OffscreenPathMaskIsReused();
+    DynamicPathsAreSweptPromptly();
 }

@@ -1148,9 +1148,11 @@ static void CacheClear() {
 }
 
 // Everything not asked for in the last `kCacheAge` frames goes. A rehash of
-// the whole table, because open addressing cannot delete in place, and it
-// only runs when the table is filling up.
-static const int kCacheAge = 120;
+// the whole table, because open addressing cannot delete in place; runs when
+// the table is filling up or periodically so dynamic paths (such as live
+// graphs) do not hold backend geometries for hundreds of frames.
+static const int kCacheAge = 30;
+static const int kCacheSweepEvery = 30;
 static void CacheSweep() {
     CacheEntry* old = gSweepBuf;
     for (int i = 0; i < kCacheSlots; i++) {
@@ -1299,6 +1301,9 @@ static Path* PathFor(PaintCtx* ctx, const Prim& prim, bool* owned, float* dx,
         e->lastFrame = gFrameNo;
         gStats.pathCacheHits++;
         gStats.framePathCacheHits++;
+        if (prim.kind == kPPathFill) {
+            PathRealize(ctx, e->path);
+        }
         *owned = false;
         return e->path;
     }
@@ -1310,9 +1315,11 @@ static Path* PathFor(PaintCtx* ctx, const Prim& prim, bool* owned, float* dx,
         gStats.framePathBuildMs += (float)((TimeNow() - started) * 1000.0);
         return nullptr;
     }
-    // Realizing costs something, which is why it happens here and not on
-    // every path: a path worth caching is a path worth tessellating once.
-    PathRealize(ctx, p);
+    // Realizing tessellates for filled drawing only; stroked-only paths (such
+    // as live graphs) never use a filled realization.
+    if (prim.kind == kPPathFill) {
+        PathRealize(ctx, p);
+    }
     gStats.framePathBuildMs += (float)((TimeNow() - started) * 1000.0);
     if (e && !e->live) {
         e->hash = cacheHash;
@@ -2076,7 +2083,8 @@ static bool EndOrderedFrame(PaintCtx* ctx, Bounds* damage) {
     if (damage) {
         *damage = skip ? Bounds{0, 0, 0, 0} : dmg;
     }
-    if (gCacheLive > kCacheSlots / 2) {
+    if (gCacheLive > kCacheSlots / 2 ||
+        (gCacheLive > 0 && gFrameNo % kCacheSweepEvery == 0)) {
         CacheSweep();
     }
     gStats.pathCacheLive = gCacheLive;
