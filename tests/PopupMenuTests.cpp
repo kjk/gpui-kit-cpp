@@ -2537,7 +2537,46 @@ static void ShiftF10OpensTheMenuAtTheLogicalStartCorner() {
     }
 }
 
+struct AppMenuDismissView {
+    Entity<AppMenuBarState> bar;
+    FocusHandle editor;
+
+    static El* Render(AppMenuDismissView* self, Ctx* cx) {
+        self->bar =
+            KeyedEntity<AppMenuBarState>(cx, KeyedName(cx, StrL("bar")));
+        if (!self->editor.IsValid()) {
+            self->editor = FocusHandleNew(cx);
+        }
+        auto* menu = PopupMenu::New(cx, StrL("probe-menu"))->Menu(StrL("One"));
+        El* bar = AppMenuBar::New(cx, StrL("probe-bar"), self->bar)
+                      ->Menu(StrL("File"), menu)
+                      ->IntoEl();
+        return Div(cx->a)->FlexCol()->SizeFull()->Child(bar)->Child(
+            Div(cx->a)->H(40)->W(120)->TrackFocus(self->editor));
+    }
+};
+
+static void OutsideClickClosesAppMenuAndRestoresFocus() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<AppMenuDismissView>(app);
+    Window* win = TestWindowOpen(app, entity, 420, 300, 1);
+    auto* view = entity.Get(app);
+    auto* bar = view ? view->bar.Get(app) : nullptr;
+    utassert(bar);
+    if (bar) {
+        FocusHandleFocus(win, view->editor);
+        TestSimulateClick(win, {24, 14});
+        utassert(bar->selected == 0 && bar->openedMenu.IsValid());
+        TestSimulateClick(win, {345, 240});
+        utassert(bar->selected == -1 && !bar->openedMenu.IsValid());
+        utassert(WindowFocused(win) == view->editor);
+    }
+    TestAppFree(app);
+}
+
 void TestPopupMenu() {
+    OutsideClickClosesAppMenuAndRestoresFocus();
     ShiftF10OpensTheMenuOfTheFocusedElement();
     ShiftF10OpensTheMenuAtTheLogicalStartCorner();
     AnItemIconKeepsTheSizeItWasGiven();

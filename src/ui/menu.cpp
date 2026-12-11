@@ -1408,6 +1408,35 @@ AppMenuBar* AppMenuBar::Menu(Str title, PopupMenu* menu) {
     return this;
 }
 
+static void SyncAppMenuBarPopup(AppMenuBarState* s, Ctx* cx,
+                                const ArenaVec<AppMenuBarItem>& items) {
+    Entity<PopupMenuState> next;
+    if (s->selected >= 0 && s->selected < len(items) &&
+        items[s->selected].menu) {
+        next = items[s->selected].menu->state;
+    }
+    PopupMenuState* opened = s->openedMenu.Get(cx);
+    if (!(next.id == s->openedMenu.id)) {
+        if (opened && opened->open) {
+            PopupMenuDismiss(opened, cx);
+        }
+        s->openedMenu = next;
+        if (PopupMenuState* popup = next.Get(cx)) {
+            PopupMenuOpen(popup, cx);
+        }
+    } else if (opened && !opened->open) {
+        // A popup normally restores focus to the bar. If an action already
+        // focused another control, keep that focus when clearing the title.
+        FocusHandle focused = WindowFocused(cx->win);
+        if (focused.IsValid() &&
+            !FocusHandleContainsFocused(cx->win, s->focus)) {
+            s->previousFocus = {};
+        }
+        AppMenuBarSelect(s, cx, -1);
+        s->openedMenu = {};
+    }
+}
+
 El* AppMenuBar::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     AppMenuBarState* s = state.Get(cx);
@@ -1417,6 +1446,7 @@ El* AppMenuBar::IntoEl() {
     }
     if (s) {
         s->count = len(items);
+        SyncAppMenuBarPopup(s, cx, items);
     }
     // The bar carries the name, so a title is `0`, `1`, `2` inside it.
     IdScope scope(cx, id);
@@ -1434,6 +1464,11 @@ El* AppMenuBar::IntoEl() {
         bar->ScrollX(s->scrollX)
             ->ScrollFromPath()
             ->OnScroll(ListenTo(state, &AppMenuBarState::OnScroll));
+        // A deferred popup can extend past the titles. Its width should
+        // not show a thumb behind the open menu.
+        if (s->openedMenu.IsValid()) {
+            bar->HideScrollbarX();
+        }
         ScrollableMask::ApplyVerticalWheel(bar);
     }
     if (s) {

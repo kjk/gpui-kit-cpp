@@ -262,6 +262,8 @@ struct ContextMenuExt {
 struct AppMenuBarState {
     int selected = -1;
     int count = 0;
+    // The popup currently mounted under the selected title.
+    Entity<PopupMenuState> openedMenu = {};
     float scrollX = 0;
     FocusHandle focus = {};
     FocusHandle previousFocus = {};
