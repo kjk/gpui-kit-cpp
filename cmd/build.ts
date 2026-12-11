@@ -198,7 +198,7 @@ export const simpleExamples = [
 ];
 
 /** A directory of .cpp built as one binary. */
-export const dirExamples = ["showcase", "story", "gpui_perf"];
+export const dirExamples = ["showcase", "story", "gpui_perf", "workbench"];
 
 /** Not examples: console programs, so -all leaves them out. */
 export const consoleTargets = new Set(["tests", "bench", "gpui_shell"]);
