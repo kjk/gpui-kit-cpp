@@ -63,6 +63,13 @@ int LocaleIndex(Str name);
 int LocaleRowCount();
 const LocaleRow* LocaleRowAt(int i);
 
+// Register an extra process-wide catalogue on the UI thread. Tr() tries the
+// current locale and English there before consulting the component catalogue.
+// Rows contain one value per LocaleAt index, with null for missing values.
+// The caller keeps the rows, value arrays and strings alive until cleared.
+// Passing null clears the catalogue.
+void LocaleCatalogueSet(const LocaleRow* rows, int count);
+
 } // namespace component
 } // namespace gpui
 #endif // GPUI_UI_I18N_H_

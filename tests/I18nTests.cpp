@@ -134,6 +134,37 @@ static void CopyHasAnEntryInEveryComponentLocale() {
     }
 }
 
+static void AnAppCatalogueShadowsAndFallsBack() {
+    Vec<const char*> values;
+    VecResize(values, LocaleCount());
+    int zh = LocaleIndex(StrL("zh-CN"));
+    utassert(zh >= 0);
+    if (zh < 0) return;
+    values[zh] = "App zh";
+    values[0] = "App en";
+    Vec<const char*> missing;
+    VecResize(missing, LocaleCount());
+    LocaleRow rows[] = {
+        {"Copy", values.els},
+        {"Carousel.slide", missing.els},
+    };
+
+    utassert(LocaleSet(StrL("en")));
+    Str originalCopy = Tr("Copy");
+    Str originalSlide = Tr("Carousel.slide");
+    LocaleCatalogueSet(rows, dimof(rows));
+    utassert(StrEq(Tr("Copy"), StrL("App en")));
+    utassert(StrEq(Tr("Carousel.slide"), originalSlide));
+    utassert(LocaleSet(StrL("zh-CN")));
+    utassert(StrEq(Tr("Copy"), StrL("App zh")));
+    utassert(LocaleSet(StrL("es")));
+    utassert(StrEq(Tr("Copy"), StrL("App en")));
+
+    LocaleCatalogueSet(nullptr, 0);
+    utassert(LocaleSet(StrL("en")));
+    utassert(StrEq(Tr("Copy"), originalCopy));
+}
+
 void TestI18n() {
     TestSuite("i18n");
     TheCatalogueLeadsWithEnglish();
@@ -143,4 +174,5 @@ void TestI18n() {
     TheRowsAreSorted();
     CopyHasAnEntryInEveryComponentLocale();
     PlaceholdersAreFilledInTheLocaleInForce();
+    AnAppCatalogueShadowsAndFallsBack();
 }
