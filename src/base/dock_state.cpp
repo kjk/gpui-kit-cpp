@@ -57,6 +57,7 @@ void DockAreaState::Clear() {
     left = DockSideState{};
     right = DockSideState{};
     bottom = DockSideState{};
+    VecClear(floats);
 }
 
 int DockAreaState::NewNode(Str panelName) {
@@ -195,7 +196,20 @@ bool DockAreaStateParse(Arena* a, Str json, DockAreaState* out) {
               DockPlacement::Right);
     ParseDock(a, JsonGet(root, "bottom_dock"), out, &out->bottom,
               DockPlacement::Bottom);
-    return out->center >= 0;
+    const JsonValue* floats = JsonGet(root, "floats");
+    const JsonValue* first =
+        floats && floats->kind == JsonKind::Array ? floats->first : nullptr;
+    for (const JsonValue* f = first; f; f = f->next) {
+        int node = ParseNode(a, JsonGet(f, "panel"), out);
+        if (node >= 0) {
+            Bounds bounds{(float)JsonNumber(JsonGet(f, "x")),
+                          (float)JsonNumber(JsonGet(f, "y")),
+                          (float)JsonNumber(JsonGet(f, "width"), kDockFloatW),
+                          (float)JsonNumber(JsonGet(f, "height"), kDockFloatH)};
+            VecAppend(out->floats, DockFloatState{node, bounds});
+        }
+    }
+    return out->center >= 0 || len(out->floats) > 0;
 }
 
 static void WriteNode(JsonWriter* w, const char* key, const DockAreaState* s,
@@ -269,6 +283,19 @@ void DockAreaStateWrite(const DockAreaState* s, StrBuilder* out) {
     WriteDock(&w, "left_dock", s, s->left);
     WriteDock(&w, "right_dock", s, s->right);
     WriteDock(&w, "bottom_dock", s, s->bottom);
+    if (len(s->floats) > 0) {
+        w.BeginArray("floats");
+        for (const DockFloatState& f : s->floats) {
+            w.BeginObject(nullptr);
+            WriteNode(&w, "panel", s, f.node);
+            w.Number("x", f.bounds.x);
+            w.Number("y", f.bounds.y);
+            w.Number("width", f.bounds.w);
+            w.Number("height", f.bounds.h);
+            w.EndObject();
+        }
+        w.EndArray();
+    }
     w.EndObject();
 }
 
@@ -367,6 +394,13 @@ void DockDump(const DockState* s, DockAreaState* out) {
     DumpSide(s, out, s->left, DockPlacement::Left, &out->left);
     DumpSide(s, out, s->right, DockPlacement::Right, &out->right);
     DumpSide(s, out, s->bottom, DockPlacement::Bottom, &out->bottom);
+    for (const DockFloat& f : s->floats) {
+        if (!f.used) continue;
+        int node = DumpNode(s, out, f.node);
+        if (node >= 0) {
+            VecAppend(out->floats, DockFloatState{node, f.bounds});
+        }
+    }
 }
 
 // PanelRegistry::build_panel: the panel this name means, or an InvalidPanel
@@ -490,7 +524,10 @@ static void LoadSide(DockState* s, const DockAreaState* st,
 bool DockLoad(DockState* s, const DockAreaState* st, Arena* a,
               El* (*invalidRender)(Ctx* cx, void* data), App* app, Window* win,
               Entity<DockState> dockArea) {
-    if (!s || !st || st->center < 0) {
+    if (!s || !st || (st->center < 0 && len(st->floats) == 0)) {
+        return false;
+    }
+    if (len(st->floats) > 0 && !VecReserve(s->floats, len(st->floats))) {
         return false;
     }
     s->hasVersion = st->hasVersion;
@@ -503,22 +540,35 @@ bool DockLoad(DockState* s, const DockAreaState* st, Arena* a,
     s->zoomPanel = -1;
     s->dropNode = -1;
     s->menuNode = -1;
+    VecClear(s->floats);
+    s->floatDrag = s->floatResize = -1;
+    s->tabDragActive = false;
     s->left = DockSide{};
     s->right = DockSide{};
     s->bottom = DockSide{};
     s->left.node = -1;
     s->right.node = -1;
     s->bottom.node = -1;
-    s->center =
-        LoadNode(s, st, st->center, a, invalidRender, app, win, dockArea);
+    s->center = st->center >= 0 ? LoadNode(s, st, st->center, a, invalidRender,
+                                           app, win, dockArea)
+                                : DockNewTabs(s);
     LoadSide(s, st, st->left, a, invalidRender, &s->left, app, win, dockArea);
     LoadSide(s, st, st->right, a, invalidRender, &s->right, app, win, dockArea);
     LoadSide(s, st, st->bottom, a, invalidRender, &s->bottom, app, win,
              dockArea);
+    for (const DockFloatState& f : st->floats) {
+        int node =
+            LoadNode(s, st, f.node, a, invalidRender, app, win, dockArea);
+        if (node >= 0) {
+            VecAppend(s->floats, DockFloat{true, node, f.bounds});
+            DockFloatPlace(s, len(s->floats) - 1, f.bounds);
+        }
+    }
     // A file may hold any tree at all — an empty group, a split of one, a
     // split inside a split of the same axis — and the edits from here on
     // assume the canonical shape.
     DockNormalize(s);
+    DockFloatPrune(s);
     return s->center >= 0;
 }
 

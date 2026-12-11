@@ -591,7 +591,9 @@ struct MouseDownEvent : MouseButtonEvent {
     bool fromNativeSurface = false;
 };
 
-struct MouseUpEvent : MouseButtonEvent {};
+struct MouseUpEvent : MouseButtonEvent {
+    bool canceled = false;
+};
 
 struct MouseMoveEvent {
     float x = 0;

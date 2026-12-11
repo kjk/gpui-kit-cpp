@@ -2219,7 +2219,51 @@ static void TheDockMenuListsZoomOnlyWhenThePanelPutsItThere() {
     }
 }
 
+static void FloatingSplitSurvivesLayoutRoundTripAndDocksAllItsPanels() {
+    DockState dock;
+    dock.floatEnabled = true;
+    dock.center = DockNewTabs(&dock);
+    const char* names[] = {"first", "second", "third"};
+    for (const char* name : names) {
+        DockPanelDef panel;
+        panel.name = Str(name);
+        DockTabsAdd(&dock, dock.center, DockAddPanelDef(&dock, panel));
+    }
+    dock.bounds = {100, 50, 900, 600};
+    int floating = DockFloatPanel(&dock, nullptr, 0, {30, 20, 360, 240});
+    utassert(floating >= 0);
+    if (floating < 0) return;
+    int group = DockNodeOfPanel(&dock, 0);
+    utassert(DockMovePanelTo(&dock, 1, group, DockDrop::Bottom));
+    utassert(DockFloatOfPanel(&dock, 1) == floating);
+    utassert(DockFloatAt(&dock, 135, 75) == floating);
+
+    // Load into the same state to catch float roots left pointing into a
+    // node pool that the load has replaced.
+    DockAreaState saved;
+    DockDump(&dock, &saved);
+    StrBuilder json;
+    DockAreaStateWrite(&saved, &json);
+    Arena* arena = ArenaNew();
+    DockAreaState parsed;
+    utassert(DockAreaStateParse(arena, Str(json.els, len(json)), &parsed));
+    utassert(DockLoad(&dock, &parsed, arena));
+    int restored = DockFloatOfPanel(&dock, 0);
+    utassert(restored >= 0 && restored == DockFloatOfPanel(&dock, 1));
+    utassert(DockNodeOfPanel(&dock, 0) != DockNodeOfPanel(&dock, 1));
+    utassert(DockFloatAt(&dock, 135, 75) == restored);
+
+    DockUnfloat(&dock, nullptr, restored, DockPlacement::Center);
+    utassert(DockNodeOfPanel(&dock, 0) == dock.center);
+    utassert(DockNodeOfPanel(&dock, 1) == dock.center);
+    utassert(DockFloatOfPanel(&dock, 0) == -1);
+    DockDump(&dock, &saved);
+    utassert(len(saved.floats) == 0);
+    ArenaDelete(arena);
+}
+
 void TestDock() {
+    FloatingSplitSurvivesLayoutRoundTripAndDocksAllItsPanels();
     SelectingATabRevealsItInARightToLeftStrip(false);
     SelectingATabRevealsItInARightToLeftStrip(true);
     AMoveOfAnUnownedPanelIsIgnored();

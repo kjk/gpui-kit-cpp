@@ -75,6 +75,11 @@ struct DockSideState {
     bool open = true;
 };
 
+struct DockFloatState {
+    int node = -1;
+    Bounds bounds = {};
+};
+
 struct DockAreaState {
     // The version a layout was written with, so a reader can refuse one it
     // does not understand. Rust leaves it None when there is none.
@@ -85,6 +90,7 @@ struct DockAreaState {
     DockSideState left = {};
     DockSideState right = {};
     DockSideState bottom = {};
+    Vec<DockFloatState> floats;
 
     int NewNode(Str panelName);
     // Back to an empty layout, with the nodes' own arrays dropped. Assigning
@@ -130,8 +136,8 @@ struct DockInvalidPanel {
 // it was asked for so dumping it again writes the same layout back.
 //
 // `a` holds the strings the new panels keep, so it has to outlive the dock;
-// it is the arena the state was parsed into. False when the state has no
-// centre to build from, which leaves the dock as it was.
+// it is the arena the state was parsed into. False when it has neither a centre
+// nor a float to build from, which leaves the dock as it was.
 bool DockLoad(DockState* s, const DockAreaState* st, Arena* a,
               El* (*invalidRender)(Ctx* cx, void* data) = nullptr,
               App* app = nullptr, Window* win = nullptr,

@@ -3866,6 +3866,7 @@ void WindowCancelPointerGesture(Window* win) {
     win->auxiliaryPressedId = 0;
     if (!win->mouseDown) return;
     MouseUpEvent canceled;
+    canceled.canceled = true;
     canceled.button = win->pressedButton;
     canceled.x = win->mouseX;
     canceled.y = win->mouseY;

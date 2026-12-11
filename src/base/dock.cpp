@@ -8,6 +8,7 @@
 namespace gpui {
 
 const Str kDockPanelDrag = StrL("dock-panel");
+const Str kDockFloatDrag = StrL("dock-float");
 const Str kDockResizeDrag = StrL("dock-resize");
 
 static uint64_t gNextDockDragSession = 1;
@@ -186,6 +187,10 @@ static void DockEmit(DockState* s, Ctx* cx, const DockEvent& ev = {}) {
     Notify(cx);
 }
 
+void DockNotifyLayout(DockState* s, Ctx* cx) {
+    if (cx) DockEmit(s, cx);
+}
+
 // report_user_toggle: emit only when the dock's open state moved. A refused
 // toggle and a resize that leaves the dock open emit nothing.
 static void DockReportUserToggle(DockState* s, Ctx* cx, DockPlacement p,
@@ -249,7 +254,9 @@ static int DockNewNode(DockState* s) {
             return i;
         }
     }
-    VecAppend(s->nodes, DockNode{});
+    if (!VecAppend(s->nodes, DockNode{})) {
+        return -1;
+    }
     DockNode& added = s->nodes[len(s->nodes) - 1];
     added.id = id;
     added.used = true;
@@ -360,6 +367,12 @@ static void DockReplaceRoot(DockState* s, int oldNode, int newNode) {
     if (s->right.node == oldNode) {
         s->right.node = newNode;
     }
+    for (DockFloat& floating : s->floats) {
+        if (floating.used && floating.node == oldNode) {
+            floating.node = newNode;
+            floating.used = newNode >= 0;
+        }
+    }
 }
 
 // Put `newNode` where `oldNode` was, whether that is inside a split or at a
@@ -391,7 +404,8 @@ static void DockPrune(DockState* s, int node) {
     }
     DockNode& n = s->nodes[node];
     if (n.split) {
-        if (len(n.child) == 1) {
+        if (len(n.child) == 1 &&
+            (n.parent >= 0 || DockFloatOfNode(s, node) < 0)) {
             int only = n.child[0];
             DockReplace(s, node, only);
             n.used = false;
@@ -402,7 +416,7 @@ static void DockPrune(DockState* s, int node) {
         }
         return;
     }
-    if (len(n.panel) == 0 && n.parent >= 0) {
+    if (len(n.panel) == 0 && (n.parent >= 0 || DockFloatOfNode(s, node) >= 0)) {
         DockRemoveNode(s, node);
     }
 }
@@ -441,7 +455,8 @@ static void DockRemoveNode(DockState* s, int node) {
 
 static bool DockIsRootNode(const DockState* s, int node) {
     return s->center == node || s->left.node == node ||
-           s->bottom.node == node || s->right.node == node;
+           s->bottom.node == node || s->right.node == node ||
+           (s->nodes[node].parent < 0 && DockFloatOfNode(s, node) >= 0);
 }
 
 // Rule 3's arithmetic: `distribute_slot`. The children moving up a level
@@ -1213,7 +1228,7 @@ bool DockNodeLocked(const DockState* s, int node) {
     }
     // `self.stack_panel.is_none()`: a group with no split above it is the
     // root of its tree and cannot be taken apart.
-    return s->nodes[node].parent < 0;
+    return s->nodes[node].parent < 0 && DockFloatOfNode(s, node) < 0;
 }
 
 bool DockIsLastPanel(const DockState* s, int node) {
@@ -1463,22 +1478,24 @@ void DockState::OnToggleSide(DockState* self, Ctx* cx, const ClickEvent*,
     DockReportUserToggle(self, cx, p, wasOpen);
 }
 
-void DockState::OnTabDragMove(DockState* self, Ctx* cx,
-                              const DragMoveEvent* ev) {
-    if (!base::StrEq(ev->drag.kind, kDockPanelDrag) || self->locked) {
+void DockTrackDropZone(DockState* self, Ctx* cx, float x, float y,
+                       int movingFloat) {
+    if (!self || !cx) {
         return;
     }
     // The tab group under the pointer, and which of its five zones. Last
     // frame's boxes are what there is to ask; the ones Rust asks are just as
     // old.
     int found = -1;
+    Point pointer = {x, y};
+    int topFloat = DockFloatAt(self, x, y, movingFloat);
     for (int i = 0; i < len(self->nodes); i++) {
         const DockNode& n = self->nodes[i];
         if (!n.used || n.split) {
             continue;
         }
-        Point pointer = {ev->event.x, ev->event.y};
-        if (n.bounds.Contains(pointer)) {
+        int owner = DockFloatOfNode(self, i);
+        if (owner == topFloat && n.bounds.Contains(pointer)) {
             // The title row and the empty strip have their own merge
             // highlight. Keep the split placeholder off those targets.
             if (!n.tabBarMergeBounds.Contains(pointer)) found = i;
@@ -1487,7 +1504,7 @@ void DockState::OnTabDragMove(DockState* self, Ctx* cx,
     }
     DockDrop at = DockDrop::Center;
     if (found >= 0) {
-        at = DockDropAt(self->nodes[found].bounds, ev->event.x, ev->event.y);
+        at = DockDropAt(self->nodes[found].bounds, x, y);
     }
     if (self->dropNode == found && self->dropAt == at) {
         return;
@@ -1506,6 +1523,20 @@ void DockState::OnTabDragMove(DockState* self, Ctx* cx,
     Notify(cx);
 }
 
+void DockState::OnTabDragMove(DockState* self, Ctx* cx,
+                              const DragMoveEvent* ev) {
+    if (!base::StrEq(ev->drag.kind, kDockPanelDrag) || self->locked) {
+        return;
+    }
+    // A press that has moved is the only thing that can end as a float, and
+    // the release is delivered twice when it lands off the tab — once to the
+    // chain and once to the on_mouse_up_out walk. This is what OnTabDragEnd
+    // reads to float once and not twice.
+    self->tabDragActive =
+        self->floatEnabled && ev->drag.ix >= 0 && ev->drag.data == self;
+    DockTrackDropZone(self, cx, ev->event.x, ev->event.y);
+}
+
 // The drag has left its target, dropped or not. The placeholder's fly-in
 // origin goes with it: left pending, the next drag's placeholder would spring
 // in from where this one's tab was picked up.
@@ -1514,12 +1545,25 @@ static void DockDropEnd(DockState* self) {
     self->dropFromPending = false;
 }
 
-void DockState::OnTabDragEnd(DockState* self, Ctx* cx, const MouseUpEvent*) {
-    if (self->dropNode < 0) {
+void DockState::OnTabDragEnd(DockState* self, Ctx* cx, const MouseUpEvent* ev) {
+    if (!self) {
         return;
     }
+    bool hadDrop = self->dropNode >= 0;
     DockDropEnd(self);
-    Notify(cx);
+    if (self->tabDragActive) {
+        self->tabDragActive = false;
+        // Let go over nothing the dock owns: a workspace that floats panels
+        // takes that as "put it out on its own", which is what dragging a tool
+        // window off Visual Studio's edge does.
+        if (!hadDrop && ev && !ev->canceled && cx && cx->win &&
+            cx->win->pressedMoved) {
+            DockFloatFromDragEnd(self, cx, ev->x, ev->y);
+        }
+    }
+    if (hadDrop) {
+        Notify(cx);
+    }
 }
 
 // DockArea::move_panel's `self.panel(panel).is_none()`: a panel this area
@@ -1529,6 +1573,16 @@ void DockState::OnTabDragEnd(DockState* self, Ctx* cx, const MouseUpEvent*) {
 static bool DockOwnsDrag(const DockState* self, const DragPayload& drag) {
     return base::StrEq(drag.kind, kDockPanelDrag) && drag.ix >= 0 &&
            drag.data == self;
+}
+
+static bool DockDropFloat(DockState* s, Ctx* cx, const DropEvent* ev, int node,
+                          int at = -1) {
+    if (!StrEq(ev->drag.kind, kDockFloatDrag)) return false;
+    DockDropEnd(s);
+    if (ev->drag.data == s && s->zoomPanel < 0) {
+        DockUnfloatTo(s, cx, ev->drag.ix, node, at);
+    }
+    return true;
 }
 
 static bool DockEmitItemDrop(DockState* self, Ctx* cx, const DropEvent* ev,
@@ -1557,6 +1611,7 @@ static bool DockEmitItemDrop(DockState* self, Ctx* cx, const DropEvent* ev,
 void DockState::OnDropPanel(DockState* self, Ctx* cx, const DropEvent* ev,
                             int64_t node) {
     if (DockEmitItemDrop(self, cx, ev, (int)node, true)) return;
+    if (DockDropFloat(self, cx, ev, (int)node)) return;
     if (!DockOwnsDrag(self, ev->drag)) {
         return;
     }
@@ -1568,6 +1623,9 @@ void DockState::OnDropPanel(DockState* self, Ctx* cx, const DropEvent* ev,
 void DockState::OnDropTab(DockState* self, Ctx* cx, const DropEvent* ev,
                           int64_t nodeAndIx) {
     if (DockEmitItemDrop(self, cx, ev, DockUnpackNode(nodeAndIx))) return;
+    if (DockDropFloat(self, cx, ev, DockUnpackNode(nodeAndIx),
+                      DockUnpackIx(nodeAndIx)))
+        return;
     if (!DockOwnsDrag(self, ev->drag)) {
         return;
     }
@@ -1581,6 +1639,7 @@ void DockState::OnDropTab(DockState* self, Ctx* cx, const DropEvent* ev,
 void DockState::OnDropTitle(DockState* self, Ctx* cx, const DropEvent* ev,
                             int64_t node) {
     if (DockEmitItemDrop(self, cx, ev, (int)node)) return;
+    if (DockDropFloat(self, cx, ev, (int)node)) return;
     if (!DockOwnsDrag(self, ev->drag)) {
         return;
     }
@@ -1591,6 +1650,7 @@ void DockState::OnDropTitle(DockState* self, Ctx* cx, const DropEvent* ev,
 void DockState::OnDropTabBar(DockState* self, Ctx* cx, const DropEvent* ev,
                              int64_t node) {
     if (DockEmitItemDrop(self, cx, ev, (int)node)) return;
+    if (DockDropFloat(self, cx, ev, (int)node)) return;
     if (!DockOwnsDrag(self, ev->drag)) {
         return;
     }

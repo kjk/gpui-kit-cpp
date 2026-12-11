@@ -564,6 +564,10 @@ The current update target is
   caller-owned `AnyDrag` until release. `DockEvent::DragDrop` reports the
   stable group ID and its placement. Host drags share the tab strip and title
   highlights. The animated content placeholder follows panel drags.
+- **Floating dock panels are a C++ extension.** `DockState::floatEnabled`
+  lets a tab dragged out of the dock become a panel overlay. Floats share
+  the dock tree. The optional `floats` array in saved layouts retains
+  each floating subtree and its bounds.
 - **Dock writes its preferred node sizes to the saved layout.** Flex
   distributes space among the visible panes independently. The divider takes
   space from the rendered split (`src/base/dock_area.cpp`, `src/base/dock_state.cpp`).

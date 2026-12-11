@@ -30,10 +30,17 @@ const float kClosedBottomStrip = 29.f;
 // in from.
 const float kDockDragPreviewW = 96.f;
 const float kDockDragPreviewH = 30.f;
+// A floated panel's size: what one gets when dragged out, and the smallest a
+// float the user resizes may be.
+const float kDockFloatW = 420.f;
+const float kDockFloatH = 300.f;
+const float kDockFloatMinW = 180.f;
+const float kDockFloatMinH = 120.f;
 
 // What a press on a tab picks up, and what a press on a resize handle does.
 // `ix` is the panel for the first and the handle for the second.
 extern const Str kDockPanelDrag;
+extern const Str kDockFloatDrag;
 extern const Str kDockResizeDrag;
 
 // layout::NodeId / PanelId. These are stable values rather than pool
@@ -433,6 +440,17 @@ struct DockToggleEvent {
     bool IsOpen() const { return open; }
 };
 
+// A floated panel is a fifth place a panel can be, which this tree adds for
+// VS-shaped workspaces: dragging a tab off the area floats it instead of
+// dropping it. The float owns a node of the same tree (a split holding one
+// tab group), so its tabs keep the ordinary drag/drop behaviour. Off unless
+// DockState::floatEnabled is set.
+struct DockFloat {
+    bool used = false;
+    int node = -1;
+    Bounds bounds = {};
+};
+
 struct DockState {
     Vec<DockPanelDef> panels;
     // The node pool. A free slot is one whose `used` is false, and the pool
@@ -491,6 +509,21 @@ struct DockState {
     bool resizeStartedOpen = false;
     bool resizeTrackUser = false;
 
+    // ── floating panels ──────────────────────────────────────────────────
+    bool floatEnabled = false;
+    Vec<DockFloat> floats;
+    int floatDrag = -1;
+    Point floatDragFrom = {};
+    float floatGrabX = 0;
+    float floatGrabY = 0;
+    int floatResize = -1;
+    Bounds floatResizeFrom = {};
+    float floatResizeX = 0;
+    float floatResizeY = 0;
+    // A moved press that ended outside the tab is delivered twice; this
+    // keeps the second release from floating the same panel again.
+    bool tabDragActive = false;
+
     Listener onEvent;
     // DockToggleEvent. Separate from onEvent so a user's toggle is not the
     // same signal as DockEvent::LayoutChanged.
@@ -529,6 +562,23 @@ struct DockState {
                                int64_t node);
     static void OnResizeDrag(DockState* self, Ctx* cx, const DragMoveEvent* ev);
     static void OnResizeEnd(DockState* self, Ctx* cx, const MouseUpEvent* ev);
+    // A float's title bar, resize corner and dock-back button. The title is
+    // a drag source of the same kind a tab is, so dropping it on a dock
+    // already goes through the ordinary drop targets.
+    static void OnFloatTitleDrag(DockState* self, Ctx* cx,
+                                 const DragMoveEvent* ev, int64_t ix);
+    static void OnFloatTitleDown(DockState* self, Ctx* cx,
+                                 const MouseDownEvent* ev, int64_t ix);
+    static void OnFloatTitleUp(DockState* self, Ctx* cx, const MouseUpEvent* ev,
+                               int64_t ix);
+    static void OnFloatResizeDrag(DockState* self, Ctx* cx,
+                                  const DragMoveEvent* ev, int64_t ix);
+    static void OnFloatResizeDown(DockState* self, Ctx* cx,
+                                  const MouseDownEvent* ev, int64_t ix);
+    static void OnFloatResizeUp(DockState* self, Ctx* cx,
+                                const MouseUpEvent* ev, int64_t ix);
+    static void OnFloatDockClick(DockState* self, Ctx* cx, const ClickEvent* ev,
+                                 int64_t ix);
 
     ~DockState() {
         for (int i = 0; i < len(tabGeom); i++) {
@@ -608,6 +658,27 @@ void DockMovePanel(DockState* s, Ctx* cx, int panelIx, int to, DockDrop drop,
 bool DockClosePanelAt(DockState* s, int node, int ix);
 bool DockMovePanelTo(DockState* s, int panelIx, int to, DockDrop drop,
                      int atIx = -1, bool activate = true);
+
+// ── floating panels ───────────────────────────────────────────────────────
+int DockFirstTabs(DockState* s, int node);
+void DockTrackDropZone(DockState* s, Ctx* cx, float x, float y,
+                       int movingFloat = -1);
+int DockFloatOfNode(const DockState* s, int node);
+int DockFloatOfPanel(const DockState* s, int panelIx);
+int DockFloatAt(const DockState* s, float x, float y, int ignored = -1);
+int DockFloatPanel(DockState* s, Ctx* cx, int panelIx, Bounds box);
+void DockUnfloat(DockState* s, Ctx* cx, int floatIx, DockPlacement where);
+void DockUnfloatTo(DockState* s, Ctx* cx, int floatIx, int target,
+                   int atIx = -1);
+void DockNotifyLayout(DockState* s, Ctx* cx);
+void DockFloatPlace(DockState* s, int floatIx, Bounds box);
+void DockFloatDragTo(DockState* s, Ctx* cx, int floatIx, float x, float y);
+void DockFloatDragEnd(DockState* s, Ctx* cx, int floatIx);
+void DockFloatResizeTo(DockState* s, Ctx* cx, int floatIx, float x, float y);
+void DockFloatResizeEnd(DockState* s, Ctx* cx, int floatIx);
+void DockFloatPrune(DockState* s);
+void DockFloatFromDragEnd(DockState* s, Ctx* cx, float x, float y);
+
 // ScrollHandle::scroll_to_item: the sideways offset that brings `tab` inside
 // `strip`, from where the strip is scrolled now. A tab already inside asks for
 // nothing; one off either end is brought just inside that edge.
@@ -706,6 +777,19 @@ struct DockCtx {
 };
 
 using DockContext = DockCtx;
+
+// One float as the skin sees it: the box to draw and whether a press is moving
+// or resizing it. Base owns the box, the position and the drag; this hands the
+// themed skin the context it needs to draw the chrome and bind the gestures.
+struct DockFloatCtx {
+    Ctx* cx = nullptr;
+    Entity<DockState> state = {};
+    Str id = {};
+    int ix = -1;
+    Bounds bounds = {};
+    bool dragging = false;
+    bool resizing = false;
+};
 
 // dock_frame: the box a dock occupies — its extent along its own axis, full
 // across, and held at that size rather than stretched by the row it sits in.
@@ -840,6 +924,14 @@ El* DockBindResizeStrip(const DockCtx* d, El* e);
 // reports lands on the right panel.
 void DockGroupOpenMenu(const DockTabGroup* g, bool open);
 
+// A floating panel's three gestures, wired onto the elements the skin built:
+// a title strip the float is dragged by (also a panel drag source, so a dock's
+// own drop targets take it), the corner it is resized by, and the button that
+// docks it back into the centre. The element comes back so calls can chain.
+El* DockBindFloatTitle(const DockFloatCtx* f, El* e);
+El* DockBindFloatResize(const DockFloatCtx* f, El* e);
+El* DockBindFloatDock(const DockFloatCtx* f, El* e);
+
 // DockAreaRenderer + TabGroupRenderer, as one table. A null hook falls back
 // to a bare `Div`, so a skin only writes what it has an opinion about.
 struct DockRenderer {
@@ -880,6 +972,12 @@ struct DockRenderer {
     // Space a closed dock retains along its axis. The default reserves
     // kClosedBottomStrip for the bottom dock and zero for the side docks.
     float (*closedDockExtent)(void* data, const DockCtx* d) = nullptr;
+    // render_float: a floated panel's chrome. Base owns the float's box, its
+    // position and its drag; this draws the title, the dock-back button and
+    // the resize corner the DockBindFloat* hooks hang off. A null hook leaves
+    // the float's content with no chrome.
+    El* (*floatFrame)(Ctx* cx, void* data, const DockFloatCtx* f,
+                      El* content) = nullptr;
 };
 
 // Rust uses three object-safe renderer traits; one C++ table carries their
