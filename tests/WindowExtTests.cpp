@@ -15,6 +15,13 @@ struct ExtLayer {
 int ExtLayer::dropped = 0;
 
 struct ExtNotice {};
+struct FieldPage {
+    InputState field;
+    static El* Render(FieldPage* self, Ctx* cx) {
+        return Div(cx->a)->SizeFull()->Child(
+            component::Input::New(cx, StrL("field"), &self->field)->IntoEl());
+    }
+};
 } // namespace
 
 // A window with a Base Root around nothing, which is what holds the layers:
@@ -173,6 +180,27 @@ static bool CountClose(void* data, Window*) {
     return false;
 }
 
+// component::Input binds its state on a text element without a hitbox of
+// its own; asking whether a field is focused must not blur that field, or
+// the next typed character goes nowhere.
+static void AFocusedComponentInputStaysFocusedWhenQueried() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<FieldPage>(app);
+    Window* win = TestWindowOpen(app, entity, 320, 120);
+    InputState* field = &entity.Get(app)->field;
+    InputFocus(field, app, win);
+    TestDraw(win);
+    Arena* arena = ArenaNew();
+    Ctx cx = {app, win, arena, {}};
+    utassert(WindowFocusedInput(&cx) == field);
+    utassert(field->focused && win->input == field);
+    TestSimulateInput(win, StrL("ab"));
+    utassert(StrEq(InputValue(field), "ab"));
+    ArenaDelete(arena);
+    TestAppFree(app);
+}
+
 static void WindowCloseRequestCanBeVetoed() {
     Window window;
     int calls = 0;
@@ -255,5 +283,6 @@ void TestWindowExt() {
     WindowOwnsDialogAndSheetEntities();
     AWindowWithoutARootPanics();
     TypedRemovalAndForwardingMethodsUseWindowState();
+    AFocusedComponentInputStaysFocusedWhenQueried();
     WindowCloseRequestCanBeVetoed();
 }

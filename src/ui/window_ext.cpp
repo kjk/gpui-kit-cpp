@@ -396,10 +396,18 @@ InputState* WindowFocusedInput(Ctx* cx) {
             return input;
         }
     }
+    // component::Input binds the state on its text element, which has no
+    // hitbox of its own (the frame around it takes the clicks), so the
+    // element that tracks the state's focus handle registers it too.
+    for (int i = 0; registered && i < len(win->focusEls); i++) {
+        if (win->focusEls[i].input == input) {
+            return input;
+        }
+    }
     // Rust drops a focused_input registration lazily when its focus handle
-    // is no longer present. The frame's input hit records are that live
-    // registration here; a focused state removed from the tree is blurred
-    // on the first WindowExt query.
+    // is no longer present. The frame's input hit and focus records are that
+    // live registration here; a focused state removed from the tree is
+    // blurred on the first WindowExt query.
     InputBlur(input, cx->app, win);
     return nullptr;
 }
