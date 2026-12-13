@@ -67,6 +67,8 @@ type SvgShape = {
   strokePath: boolean;
   fill: number | null;
   stroke: number | null;
+  // its own stroke-width or a group's; 0 when the root's is the width
+  strokeW: number;
 };
 
 type SvgIcon = {
@@ -96,7 +98,8 @@ function newIcon(): SvgIcon {
     vbY: 0,
     vbW: 24,
     vbH: 24,
-    strokeW: 2,
+    // SVG's default; every Lucide icon says stroke-width="2" on its root.
+    strokeW: 1,
     // SVG's own defaults, which are what GPUI's renderer applies: fill black,
     // stroke none. So an icon that names neither -- github.svg is the one
     // here -- is filled and not stroked, a Lucide icon says fill="none"
@@ -611,7 +614,7 @@ function parseTransform(s: string): Mat {
   return out;
 }
 
-function endShape(ic: SvgIcon, start: number, tag: string, m: Mat): void {
+function endShape(ic: SvgIcon, start: number, tag: string, m: Mat, groupStrokeW: number): void {
   if (ic.ops.length <= start) return;
   // The groups this shape sits in, and its own transform after them.
   const own = getAttr(tag, "transform");
@@ -641,13 +644,20 @@ function endShape(ic: SvgIcon, start: number, tag: string, m: Mat): void {
   const strokeAttr = getAttr(tag, "stroke");
   const stroke = strokeAttr === null ? null : parseSvgColor(strokeAttr);
   if (fillAttr !== null || strokeAttr !== null) ic.hasShapePaint = true;
+  const strokePath = strokeAttr === null ? ic.stroked : strokeAttr.toLowerCase() !== "none";
+  // Unlike fill and stroke, a group's stroke-width is inherited.
+  const sw = attrF(tag, "stroke-width", 0);
+  const strokeW = sw > 0 ? sw : groupStrokeW;
+  // The single-path encoding has one width for the whole file.
+  if (strokePath && strokeW > 0 && strokeW !== ic.strokeW) ic.hasShapePaint = true;
   ic.shapes.push({
     start,
     count: ic.ops.length - start,
     fillPath: fillAttr === null ? ic.filled : fillAttr.toLowerCase() !== "none",
-    strokePath: strokeAttr === null ? ic.stroked : strokeAttr.toLowerCase() !== "none",
+    strokePath,
     fill,
     stroke,
+    strokeW,
   });
 }
 
@@ -695,8 +705,8 @@ function parseSvg(xml: string): SvgIcon {
   // How deep inside a <defs> / <clipPath> / <mask> / ... we are. Nothing is
   // drawn while this is above zero.
   let hidden = 0;
-  // The <g> transforms in force, innermost last.
-  const gstack: Mat[] = [];
+  // The <g> transforms and stroke widths in force, innermost last.
+  const gstack: { m: Mat; sw: number }[] = [];
   while (p < end) {
     if (xml[p] !== "<") {
       p++;
@@ -734,15 +744,18 @@ function parseSvg(xml: string): SvgIcon {
     // inherited; src/gpui/svg.cpp says why.
     if (isGroupTag(xml, tagStart)) {
       if (!selfClosing) {
-        let cur = gstack.length > 0 ? gstack[gstack.length - 1]! : identity;
+        const outer = gstack.length > 0 ? gstack[gstack.length - 1]! : { m: identity, sw: 0 };
+        let cur = outer.m;
         const tr = getAttr(tag, "transform");
         if (tr !== null) cur = matMul(cur, parseTransform(tr));
-        gstack.push(cur);
+        const sw = attrF(tag, "stroke-width", 0);
+        gstack.push({ m: cur, sw: sw > 0 ? sw : outer.sw });
       }
       continue;
     }
     // What the groups around this shape add up to.
-    const gm = gstack.length > 0 ? gstack[gstack.length - 1]! : identity;
+    const gm = gstack.length > 0 ? gstack[gstack.length - 1]!.m : identity;
+    const gsw = gstack.length > 0 ? gstack[gstack.length - 1]!.sw : 0;
 
     if (startsWithI(xml, tagStart, "svg")) {
       const vb = getAttr(tag, "viewBox");
@@ -778,7 +791,7 @@ function parseSvg(xml: string): SvgIcon {
       const start = ic.ops.length;
       const d = getAttr(tag, "d");
       if (d) parsePathD(ic, d);
-      endShape(ic, start, tag, gm);
+      endShape(ic, start, tag, gm, gsw);
       continue;
     }
     if (startsWithI(xml, tagStart, "rect")) {
@@ -791,28 +804,28 @@ function parseSvg(xml: string): SvgIcon {
         attrF(tag, "height", 0),
         attrF(tag, "rx", 0),
       );
-      endShape(ic, start, tag, gm);
+      endShape(ic, start, tag, gm, gsw);
       continue;
     }
     if (startsWithI(xml, tagStart, "polyline")) {
       const start = ic.ops.length;
       const pts = getAttr(tag, "points");
       if (pts) parsePolyline(ic, pts, false);
-      endShape(ic, start, tag, gm);
+      endShape(ic, start, tag, gm, gsw);
       continue;
     }
     if (startsWithI(xml, tagStart, "polygon")) {
       const start = ic.ops.length;
       const pts = getAttr(tag, "points");
       if (pts) parsePolyline(ic, pts, true);
-      endShape(ic, start, tag, gm);
+      endShape(ic, start, tag, gm, gsw);
       continue;
     }
     if (startsWithI(xml, tagStart, "line")) {
       const start = ic.ops.length;
       addMove(ic, attrF(tag, "x1", 0), attrF(tag, "y1", 0));
       addLine(ic, attrF(tag, "x2", 0), attrF(tag, "y2", 0));
-      endShape(ic, start, tag, gm);
+      endShape(ic, start, tag, gm, gsw);
       continue;
     }
     if (startsWithI(xml, tagStart, "circle")) {
@@ -821,14 +834,14 @@ function parseSvg(xml: string): SvgIcon {
         cy = attrF(tag, "cy", 0),
         r = attrF(tag, "r", 0);
       addRoundRect(ic, cx - r, cy - r, r * 2, r * 2, r);
-      endShape(ic, start, tag, gm);
+      endShape(ic, start, tag, gm, gsw);
       continue;
     }
     // No icon under assets/icons has one; a picture from anywhere else may.
     if (startsWithI(xml, tagStart, "ellipse")) {
       const start = ic.ops.length;
       addEllipse(ic, attrF(tag, "cx", 0), attrF(tag, "cy", 0), attrF(tag, "rx", 0), attrF(tag, "ry", 0));
-      endShape(ic, start, tag, gm);
+      endShape(ic, start, tag, gm, gsw);
       continue;
     }
   }
@@ -869,8 +882,10 @@ function encodeIcon(ic: SvgIcon): number[] {
   w.f(ic.vbY);
   w.f(ic.vbW);
   w.f(ic.vbH);
+  const rootW = ic.strokeW > 0 ? ic.strokeW : 1;
   w.op(OP_STROKE_WIDTH);
-  w.f(ic.strokeW > 0 ? ic.strokeW : 2);
+  w.f(rootW);
+  let curW = rootW;
   if (!ic.hasShapePaint) {
     emitOps(w, ic, 0, ic.ops.length);
     if (ic.filled || ic.stroked) w.op(pathOp(ic.filled, ic.stroked));
@@ -890,6 +905,12 @@ function encodeIcon(ic: SvgIcon): number[] {
     // A shape may be filled in one colour and drawn in another, and one op
     // carries one colour, so that is two passes over the same points.
     if (sh.strokePath) {
+      const sw = sh.strokeW > 0 ? sh.strokeW : rootW;
+      if (sw !== curW) {
+        w.op(OP_STROKE_WIDTH);
+        w.f(sw);
+        curW = sw;
+      }
       if (sh.stroke !== null) {
         w.op(OP_COLOR);
         w.u32(sh.stroke);

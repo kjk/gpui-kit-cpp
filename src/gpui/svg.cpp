@@ -45,6 +45,9 @@ struct SvgShape {
     // filled with, and the two are not the same question.
     bool hasStroke = false;
     Rgba stroke = {};
+    // The width it is stroked with, its own or a group's; 0 when neither
+    // named one and the root's is the width.
+    float strokeW = 0;
     // A <text> or <tspan> run rather than a path. It contributes no ops, so
     // `count` is zero and this is everything it draws. The string is a slice
     // of the file, which outlives the one conversion this struct exists for.
@@ -72,7 +75,9 @@ struct SvgGradient {
 // conversion; the bytes it turns into are what is kept.
 struct SvgIcon {
     float vbX = 0, vbY = 0, vbW = 24, vbH = 24;
-    float strokeW = 2;
+    // SVG's default. Every Lucide icon says stroke-width="2" on its root;
+    // a file that says nothing is drawn as a browser draws it.
+    float strokeW = 1;
     // What the root said to do with the one path. SVG's own defaults, which
     // are what GPUI's renderer applies: fill black, stroke none. So an icon
     // that names neither -- github.svg is the one here -- is filled and not
@@ -734,7 +739,8 @@ static SvgMatrix ParseTransform(Str s) {
 // One drawn element is done: where it landed, what it added, and the colours
 // it named. Every element gets one, `<line>` and `<polyline>` included — a
 // shape that is not on the list is a shape the per-colour encoding would drop.
-static void EndShape(SvgIcon* ic, int start, Str tag, const SvgMatrix& m) {
+static void EndShape(SvgIcon* ic, int start, Str tag, const SvgMatrix& m,
+                     float groupStrokeW) {
     if (len(ic->ops) <= start) {
         return;
     }
@@ -777,6 +783,15 @@ static void EndShape(SvgIcon* ic, int start, Str tag, const SvgMatrix& m) {
         if (sh.strokePath && ParseSvgPaint(ic, stroke, &sh.stroke)) {
             sh.hasStroke = true;
         }
+    }
+    // Unlike fill and stroke, the width a group names is inherited: it says
+    // nothing about colour, so it cannot pin an icon to one.
+    float sw = AttrF(tag, "stroke-width", 0);
+    sh.strokeW = sw > 0 ? sw : groupStrokeW;
+    // One width for the whole file is what the single-path encoding can
+    // say, so a stroke drawn with another one is drawn shape by shape.
+    if (sh.strokePath && sh.strokeW > 0 && sh.strokeW != ic->strokeW) {
+        ic->hasShapePaint = true;
     }
     VecAppend(ic->shapes, sh);
 }
@@ -837,6 +852,8 @@ struct SvgCtx {
     float fontSize = 0; // 0: nothing named one, so nothing is drawn
     float x = 0, y = 0;
     float textLength = 0;
+    // stroke-width, which shapes inherit; 0 when no container named one
+    float strokeW = 0;
     uint32_t anchor = kTextAnchorStart;
     bool bold = false;
     bool hasFill = false;
@@ -862,6 +879,13 @@ static SvgCtx RefineCtx(const SvgIcon* ic, const SvgCtx& outer, Str tag) {
         float v = StrToFloatUnchecked(value);
         if (v > 0) {
             cur.fontSize = v;
+        }
+    }
+    value = GetAttrTemp(tag, "stroke-width");
+    if (value) {
+        float v = StrToFloatUnchecked(value);
+        if (v > 0) {
+            cur.strokeW = v;
         }
     }
     value = GetAttrTemp(tag, "font-weight");
@@ -968,7 +992,7 @@ static void ParseSvg(Str xml, SvgIcon* ic) {
     ic->vbY = 0;
     ic->vbW = 24;
     ic->vbH = 24;
-    ic->strokeW = 2;
+    ic->strokeW = 1;
     // The same defaults the struct declares -- SVG's own: fill black, stroke
     // none. ParseSvg is reached with an icon that has been used before, so
     // every field it reads has to be put back here as well as declared there.
@@ -1127,6 +1151,7 @@ static void ParseSvg(Str xml, SvgIcon* ic) {
         }
         // What the groups around this shape add up to.
         const SvgMatrix& gm = outer.m;
+        float gsw = outer.strokeW;
 
         if (base::StrStartsWithI(tag, "svg")) {
             TempStr viewBox = GetAttrTemp(tag, "viewBox");
@@ -1173,7 +1198,7 @@ static void ParseSvg(Str xml, SvgIcon* ic) {
             if (d) {
                 ParsePathD(ic, d);
             }
-            EndShape(ic, start, tag, gm);
+            EndShape(ic, start, tag, gm, gsw);
             continue;
         }
         if (base::StrStartsWithI(tag, "rect")) {
@@ -1184,7 +1209,7 @@ static void ParseSvg(Str xml, SvgIcon* ic) {
             float h = AttrF(tag, "height", 0);
             float rx = AttrF(tag, "rx", 0);
             AddRoundRect(ic, x, y, w, h, rx);
-            EndShape(ic, start, tag, gm);
+            EndShape(ic, start, tag, gm, gsw);
             continue;
         }
         if (base::StrStartsWithI(tag, "polyline")) {
@@ -1193,7 +1218,7 @@ static void ParseSvg(Str xml, SvgIcon* ic) {
             if (pts) {
                 ParsePolyline(ic, pts, false);
             }
-            EndShape(ic, start, tag, gm);
+            EndShape(ic, start, tag, gm, gsw);
             continue;
         }
         if (base::StrStartsWithI(tag, "polygon")) {
@@ -1202,7 +1227,7 @@ static void ParseSvg(Str xml, SvgIcon* ic) {
             if (pts) {
                 ParsePolyline(ic, pts, true);
             }
-            EndShape(ic, start, tag, gm);
+            EndShape(ic, start, tag, gm, gsw);
             continue;
         }
         if (base::StrStartsWithI(tag, "line")) {
@@ -1213,7 +1238,7 @@ static void ParseSvg(Str xml, SvgIcon* ic) {
             float y2 = AttrF(tag, "y2", 0);
             AddMove(ic, x1, y1);
             AddLine(ic, x2, y2);
-            EndShape(ic, start, tag, gm);
+            EndShape(ic, start, tag, gm, gsw);
             continue;
         }
         if (base::StrStartsWithI(tag, "circle")) {
@@ -1222,7 +1247,7 @@ static void ParseSvg(Str xml, SvgIcon* ic) {
             float cy = AttrF(tag, "cy", 0);
             float r = AttrF(tag, "r", 0);
             AddRoundRect(ic, cx - r, cy - r, r * 2, r * 2, r);
-            EndShape(ic, start, tag, gm);
+            EndShape(ic, start, tag, gm, gsw);
             continue;
         }
         // No icon under assets/icons has one; a picture from anywhere else
@@ -1231,7 +1256,7 @@ static void ParseSvg(Str xml, SvgIcon* ic) {
             int start = len(ic->ops);
             AddEllipse(ic, AttrF(tag, "cx", 0), AttrF(tag, "cy", 0),
                        AttrF(tag, "rx", 0), AttrF(tag, "ry", 0));
-            EndShape(ic, start, tag, gm);
+            EndShape(ic, start, tag, gm, gsw);
             continue;
         }
     }
@@ -1272,7 +1297,9 @@ static DrawOp PathOp(bool filled, bool stroked) {
 
 static void EncodeIcon(const SvgIcon* ic, DrawOpsBuilder* b) {
     b->ViewBox(ic->vbX, ic->vbY, ic->vbW, ic->vbH);
-    b->StrokeWidth(ic->strokeW > 0 ? ic->strokeW : 2.f);
+    float rootW = ic->strokeW > 0 ? ic->strokeW : 1.f;
+    b->StrokeWidth(rootW);
+    float curW = rootW;
     if (!ic->hasShapePaint) {
         EmitOps(b, ic, 0, len(ic->ops));
         if (ic->filled || ic->stroked) {
@@ -1308,6 +1335,11 @@ static void EncodeIcon(const SvgIcon* ic, DrawOpsBuilder* b) {
         // op carries one colour, so that is two passes over the same points.
         // kOpFillStrokePath is the single-colour case and cannot say this.
         if (sh.strokePath) {
+            float w = sh.strokeW > 0 ? sh.strokeW : rootW;
+            if (w != curW) {
+                b->StrokeWidth(w);
+                curW = w;
+            }
             if (sh.hasStroke) {
                 b->Color(sh.stroke);
             }

@@ -229,6 +229,63 @@ static bool HasOp(const uint8_t* d, int len, uint16_t want) {
     return false;
 }
 
+// The stroke widths a stream sets, in order, up to `max` of them.
+static int StrokeWidths(const uint8_t* d, int len, float* out, int max) {
+    int at = 0;
+    int got = 0;
+    while (at + 2 <= len) {
+        uint16_t op = (uint16_t)(d[at] | (d[at + 1] << 8));
+        int n = OpArgCount(op);
+        if (n < 0 || at + 2 + n * 4 > len) {
+            break;
+        }
+        if (op == kOpStrokeWidth && got < max) {
+            out[got++] = ReadF(d + at + 2);
+        }
+        at += 2 + n * 4;
+        if (op == kOpEnd) {
+            break;
+        }
+    }
+    return got;
+}
+
+// A stroke that named no width was drawn 2 wide, Lucide's width, where SVG
+// and every browser draw it 1 wide; and a width on a shape or a <g> was not
+// read at all, so a hairline came out as thick as everything else.
+static void StrokeWidthIsSvgsAndIsReadPerShape() {
+    float w[4] = {};
+    DrawOpsBuilder plain;
+    utassert(SvgToDrawOps(StrL("<svg viewBox=\"0 0 24 24\" fill=\"none\">"
+                               "<path stroke=\"currentColor\" "
+                               "d=\"M2 3 L4 5\"/></svg>"),
+                          &plain));
+    utassert(StrokeWidths(plain.data.els, len(plain.data), w, 4) == 1);
+    utassertnear(w[0], 1.f);
+
+    DrawOpsBuilder root;
+    utassert(SvgToDrawOps(StrL("<svg viewBox=\"0 0 24 24\" fill=\"none\" "
+                               "stroke=\"currentColor\" stroke-width=\"2\">"
+                               "<path d=\"M2 3 L4 5\"/></svg>"),
+                          &root));
+    utassert(StrokeWidths(root.data.els, len(root.data), w, 4) == 1);
+    utassertnear(w[0], 2.f);
+
+    // Its own width, then one a group hands down, then the root's again.
+    DrawOpsBuilder mixed;
+    utassert(SvgToDrawOps(StrL("<svg viewBox=\"0 0 24 24\" fill=\"none\" "
+                               "stroke=\"currentColor\">"
+                               "<path stroke-width=\".5\" d=\"M2 3 L4 5\"/>"
+                               "<g stroke-width=\"3\"><path d=\"M6 7 L8 9\"/>"
+                               "</g><path d=\"M1 1 L2 2\"/></svg>"),
+                          &mixed));
+    utassert(StrokeWidths(mixed.data.els, len(mixed.data), w, 4) == 4);
+    utassertnear(w[0], 1.f);
+    utassertnear(w[1], .5f);
+    utassertnear(w[2], 3.f);
+    utassertnear(w[3], 1.f);
+}
+
 // transform= was read off nothing at all before this: a <g> that moved its
 // contents moved them nowhere. assets/icons/window-close.svg carries two
 // translates that cancel, which is why no icon ever showed it.
@@ -582,6 +639,7 @@ void TestDrawOps() {
     AnEllipseIsDrawnAndIsNotAStadium();
     AShapeKeepsTheColourItIsStrokedWith();
     ShapePaintOverridesRootPaint();
+    StrokeWidthIsSvgsAndIsReadPerShape();
     ATextRunIsReadAndPlaced();
     ArcFlagsMayRunIntoTheNextNumber();
     GzipCompressedSvgPreservesTheDrawing();
