@@ -5926,6 +5926,8 @@ struct InputState {
     Str accessibilityLabel = {};
     Str accessibilityPlaceholder = {};
     Str accessibilityAuthorId = {};
+    bool accessibilityHasExpanded = false;
+    bool accessibilityExpanded = false;
     bool accessibilityValueExposed = true;
     // Rust's `Rope`. NUL-terminated past `len` so a `const char*` reader still
     // works; the terminator is not counted.

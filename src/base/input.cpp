@@ -246,6 +246,13 @@ InputAccessibility InputAccessibility::WithAccessibilityId(Str value) const {
     return out;
 }
 
+InputAccessibility InputAccessibility::WithExpanded(bool value) const {
+    InputAccessibility out = *this;
+    out.hasExpanded = true;
+    out.expanded = value;
+    return out;
+}
+
 InputAccessibility InputAccessibility::WithValueExposed(bool exposed) const {
     InputAccessibility out = *this;
     out.valueExposed = exposed;
@@ -262,6 +269,8 @@ void InputSetAccessibility(InputState* state, const InputAccessibility& value) {
     state->accessibilityLabel = value.label;
     state->accessibilityPlaceholder = value.placeholder;
     state->accessibilityAuthorId = value.accessibilityId;
+    state->accessibilityHasExpanded = value.hasExpanded;
+    state->accessibilityExpanded = value.expanded;
     state->accessibilityValueExposed = value.valueExposed;
 }
 
@@ -306,6 +315,9 @@ static void ApplyEditorAccessibility(El* el, const InputState* state,
     }
     if (state->accessibilityAuthorId.s) {
         el->AccessibilityId(state->accessibilityAuthorId);
+    }
+    if (state->accessibilityHasExpanded) {
+        el->AriaExpanded(state->accessibilityExpanded);
     }
     if (state->accessibilityValueExposed && !masked) {
         el->AriaValue(value.s ? value : StrL(""));

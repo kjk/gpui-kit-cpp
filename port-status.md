@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9098a18cc7028b32862c7f01ffe37d201bedfe24` (2026-12-11,
-number_input: Report the minimum, maximum and step to assistive technology
-(#4611)).
-A number field reports its minimum, maximum and fixed step. A step that
-depends on the value, or that cannot move it, is left unset. Changing the
-step on the state re-renders the field.
+Processed through `1f73cba1fbf49ee0e09574c04625f3c87d2f5348` (2026-12-11,
+input: Add InputAccessibility::with_expanded for an editor that opens a
+popup (#4613)).
+An editor can report whether the popup it controls is open. Leaving the
+expanded state unset exposes nothing, which is what a plain field does.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

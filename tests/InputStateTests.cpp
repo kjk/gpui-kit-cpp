@@ -18593,8 +18593,41 @@ static void DraggingAfterTripleClickKeepsTheClickedLine() {
     InputViewFree(&view);
 }
 
+// state.rs accessibility_projects_the_expanded_state.
+static void AccessibilityProjectsTheExpandedState() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    InputState state;
+    AccessibilityRole role = AccessibilityRole::ComboBox;
+    bool values[] = {true, false};
+    for (bool expanded : values) {
+        InputSetAccessibility(&state, InputAccessibility::New(&role)
+                                          .WithLabel(StrL("Fruit"))
+                                          .WithExpanded(expanded));
+        El* editor = Input::New(&cx, &state);
+        utassert(editor);
+        if (!editor) continue;
+        utassert(editor->accessibility.role == AccessibilityRole::ComboBox);
+        utassert(StrEq(editor->accessibility.label, "Fruit"));
+        utassert(editor->accessibility.hasExpanded &&
+                 (editor->accessibility.expanded != 0) == expanded);
+    }
+    InputSetAccessibility(&state, InputAccessibility::New(&role)
+                                      .WithLabel(StrL("Fruit")));
+    El* closed = Input::New(&cx, &state);
+    utassert(closed && !closed->accessibility.hasExpanded);
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
+    AccessibilityProjectsTheExpandedState();
     LongMonospaceLinesShapeOnlyTheirVisibleWindow();
     LongLinesWithIncompatibleGeometryShapeInFull();
     AFreedFieldLeavesThePaintedInputs();

@@ -127,12 +127,17 @@ struct InputAccessibility {
     Str label = {};
     Str placeholder = {};
     Str accessibilityId = {};
+    // with_expanded: whether the popup this editor controls is open, as for
+    // a combo box. Unset exposes no expanded state.
+    bool hasExpanded = false;
+    bool expanded = false;
     bool valueExposed = true;
 
     static InputAccessibility New(const AccessibilityRole* role);
     InputAccessibility WithLabel(Str value) const;
     InputAccessibility WithPlaceholder(Str value) const;
     InputAccessibility WithAccessibilityId(Str value) const;
+    InputAccessibility WithExpanded(bool value) const;
     InputAccessibility WithValueExposed(bool exposed) const;
 };
 
