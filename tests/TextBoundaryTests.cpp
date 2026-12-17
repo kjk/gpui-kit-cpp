@@ -145,6 +145,12 @@ void TestTextBoundary() {
     CheckWord(text, StrFind(Str(text), "ㅋ"), "ㅋㅋㅋ");
     CheckWord(text, StrFind(Str(text), "ᅡ"), "한글");
 
+    // text_boundary.rs test_word_range_at_devanagari. Matras stay in the
+    // word; the danda is punctuation.
+    CheckWord("नमस्ते दुनिया", StrFind(Str("नमस्ते दुनिया"), "मस्त"), "नमस्ते");
+    CheckWord("नमस्ते दुनिया", StrFind(Str("नमस्ते दुनिया"), "निया"), "दुनिया");
+    CheckWord("नमस्ते। दुनिया", StrFind(Str("नमस्ते। दुनिया"), "स्ते"), "नमस्ते");
+
     // text_boundary.rs, line_range_at: the logical line, not the visual row.
     CheckLine("first line\nsecond line\nthird", 15, 11, 22);
     CheckLine("first line\nsecond line\nthird", 0, 0, 10);

@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `158263f76df91aa5d93a41d7d8f9916750940fbd` (2026-12-11,
-docs: Correct AlertDialog default width to 448px (#4609)).
-The alert dialog already used Dialog's 448 DIP width. The check locks that
-default. The website pages that named 420 are not part of this tree.
+Processed through `a44bddf11e0a99916c461751af3bb9c7805fcb7e` (2026-12-11,
+input: Select whole Devanagari words on double-click (#4610)).
+Letters, digits and marks in the Devanagari block form one word. The danda
+and the abbreviation sign stay boundaries, so a double-click stops there.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

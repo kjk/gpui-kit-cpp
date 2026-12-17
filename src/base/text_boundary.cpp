@@ -338,6 +338,16 @@ static constexpr WordCharacterRange kGreekWordRanges[] = {
     {0x1ff6, 0x1ffc},
 };
 
+// Devanagari letters, digits and marks. The danda (U+0964), double danda
+// (U+0965) and abbreviation sign (U+0970) stay boundaries. Ranges are the
+// block intersected with Rust is_alphanumeric, unicode-bidi 0.3.18 NSM, and
+// the spacing vowel signs the word function names.
+static constexpr WordCharacterRange kDevanagariWordRanges[] = {
+    {0x0900, 0x0963},
+    {0x0966, 0x096F},
+    {0x0971, 0x097F},
+};
+
 // crates/base/src/text_boundary.rs. Two characters join into one word only
 // when they are the same kind and that kind is Word or Whitespace, so a double
 // click on a letter takes the word, one on a space takes the run of spaces,
@@ -355,6 +365,8 @@ CharKind CharKindOf(uint32_t c) {
         (c >= 0x0591 && BoundaryRangeAt(kHebrewArabicWordRanges, c)) ||
         (((c >= 0x0370 && c <= 0x03ff) || (c >= 0x1f00 && c <= 0x1fff)) &&
          BoundaryRangeAt(kGreekWordRanges, c)) ||
+        ((c >= 0x0900 && c <= 0x097F) &&
+         BoundaryRangeAt(kDevanagariWordRanges, c)) ||
         // Hangul syllables, conjoining and compatibility jamo form
         // space-delimited words in Korean.
         (c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F) ||
