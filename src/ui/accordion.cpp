@@ -1,7 +1,6 @@
 #include "ui/accordion.h"
 #include "base/layout_direction.h"
 #include "base/motion.h"
-#include "ui/styled.h"
 
 namespace gpui {
 
@@ -10,6 +9,40 @@ namespace component {
 // accordion.rs names no spring of its own now: the panel expands under the
 // theme's `spring_control`. Critically damped, so the panel height never
 // overshoots the measured content height.
+
+// styled.rs focus_ring_inside. The shared ring is painted outside the
+// element, and this card clips its items, so that band never shows. The
+// header draws the same width and colour just inside its own edge: the
+// full ring when Theme::focus_ring is on, a 1px edge when it is off.
+// A uniform border strokes the centre of the box, so the band is inset by
+// half its width and the whole stroke lands inside, where GPUI's border
+// quad sits.
+static void FocusRingInside(El* element, const Ctx* cx) {
+    const Theme& th = ThemeNow(cx->app);
+    float width = 1.f;
+    Rgba color = th.ring;
+    if (ThemeFocusRing(cx->app)) {
+        width = kFocusRingWidth;
+        color = RgbaOpacity(th.ring, 0.5f);
+    }
+    float inset = width * 0.5f;
+    float radius = element->style.radius - inset;
+    if (radius < 0) {
+        radius = 0;
+    }
+    El* band = Div(cx->a)
+                   ->Absolute()
+                   ->Top(inset)
+                   ->Left(inset)
+                   ->Right(inset)
+                   ->Bottom(inset)
+                   ->FlexNone()
+                   ->Border(width, color);
+    if (radius > 0) {
+        band->Radius(radius);
+    }
+    element->Child(band);
+}
 
 // AccordionItem::render's text_size: rems(0.75) / rems(0.875) / rems(1.).
 // Not UiFontPx — the accordion runs its own scale, and Small shares Medium's.
@@ -178,13 +211,15 @@ El* AccordionItem::IntoEl() {
     Str triggerId = ElementIdNamed(a, StrL("trigger"), (uint64_t)index);
     El* trig = AccordionTrigger::New(cx, triggerId, open, disabled, onToggle);
     FocusHandle* focus = KeyedState<FocusHandle>(cx, KeyedName(cx, triggerId));
+    bool keyboardFocused = false;
     if (focus) {
         if (!focus->IsValid()) *focus = FocusHandleNew(cx);
         if (!disabled || FocusHandleIsFocused(cx->win, *focus)) {
             trig->TrackFocus(*focus)->TabStop(!disabled);
         }
+        keyboardFocused = FocusHandleIsFocused(cx->win, *focus) &&
+                          WindowLastInputWasKeyboard(cx->win);
     }
-    KeyboardFocusRing(trig)->FocusLineStyle(FocusLine::Edge, th.ring);
     // AccordionTrigger: h_flex justify_between gap_3 font_medium, and the
     // open one paints its title in foreground.
     trig->FlexRowDir(cx->app)
@@ -221,6 +256,11 @@ El* AccordionItem::IntoEl() {
                 ->Shrink0()
                 ->Fg(th.mutedFg)
                 ->Rotate(open ? 0.5f : 0.f));
+    }
+    // After the title, so the ring paints over it, and only for keyboard
+    // focus: a programmatic focus handle draws nothing.
+    if (keyboardFocused) {
+        FocusRingInside(trig, cx);
     }
     gpui::AccordionItem* it = gpui::AccordionItem::New(cx)->Open(open)->Header(
         gpui::AccordionHeader::New(cx, trig));

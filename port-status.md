@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2f0c4a3049437c9faf74d505fa5b1441845e9e4c` (2026-12-11,
-nav_stack: Finish both pages of an interrupted change (#4632)).
-An interrupted change reports each page's own progress and stays mounted
-until both the exit and the entrance have finished.
+Processed through `087321387c1ed0b2e237e6ccc83e64c35ad843da` (2026-12-11,
+accordion: Draw the header focus ring inside the clipped card (#4633)).
+A keyboard-focused header draws its ring inside the trigger, so the
+bordered card's clip no longer cuts the band off on every edge.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
@@ -34,7 +34,6 @@ The current update target is
   projection and named element paths. Screenshots use the existing native
   capture adapters. The encoder reads the GPUI frame offscreen on Linux
   and macOS. Win32 uses stdin and can capture PNGs.
-
 
 - **Mobile LiveRegion announcements use a window listener.**
   `WindowOnAccessibilityAnnouncement` delivers nonempty changes with the

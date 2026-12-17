@@ -1361,6 +1361,76 @@ struct AccordionToggleView {
     }
 };
 
+// accordion.rs a_keyboard_focused_header_paints_its_whole_focus_ring.
+// The ring is a stroke centred on its box; the painted outer edge is half
+// a ring-width outside that box, and the card's clip has to cover it.
+struct AccordionRingCoverage {
+    Rgba ink;
+    bool any = false;
+    float left = 0, top = 0, right = 0, bottom = 0;
+    float clipL = 0, clipT = 0, clipR = 0, clipB = 0;
+
+    static void Visit(AccordionRingCoverage* self,
+                      const scene::PaintedShape& shape) {
+        if (!RgbaEq(shape.color, self->ink)) {
+            return;
+        }
+        float half = kFocusRingWidth * 0.5f;
+        float l = shape.bounds.x - half;
+        float t = shape.bounds.y - half;
+        float r = shape.bounds.x + shape.bounds.w + half;
+        float b = shape.bounds.y + shape.bounds.h + half;
+        float vl = shape.visible.x;
+        float vt = shape.visible.y;
+        float vr = shape.visible.x + shape.visible.w;
+        float vb = shape.visible.y + shape.visible.h;
+        if (!self->any) {
+            self->left = l;
+            self->top = t;
+            self->right = r;
+            self->bottom = b;
+            self->clipL = vl;
+            self->clipT = vt;
+            self->clipR = vr;
+            self->clipB = vb;
+            self->any = true;
+            return;
+        }
+        if (l < self->left) self->left = l;
+        if (t < self->top) self->top = t;
+        if (r > self->right) self->right = r;
+        if (b > self->bottom) self->bottom = b;
+        if (vl < self->clipL) self->clipL = vl;
+        if (vt < self->clipT) self->clipT = vt;
+        if (vr > self->clipR) self->clipR = vr;
+        if (vb > self->clipB) self->clipB = vb;
+    }
+};
+
+static void AKeyboardFocusedHeaderPaintsItsWholeFocusRing() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<AccordionToggleView>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 240);
+    utassert(FocusNext(win, 0, false) != 0);
+    utassert(!WindowLastInputWasKeyboard(win));
+    utassert(TestPaintFocusRings(win) == 0);
+
+    TestSimulateKeystrokes(win, "down");
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    AccordionRingCoverage ring = {};
+    ring.ink = RgbaOpacity(RuntimeStyleNow(app).ring, 0.5f);
+    scene::VisitPaintedShapes(
+        &win->paint, MkFunc1(&AccordionRingCoverage::Visit, &ring), true);
+    utassert(ring.any);
+    utassert(ring.clipL <= ring.left + 0.5f && ring.clipT <= ring.top + 0.5f &&
+             ring.clipR >= ring.right - 0.5f &&
+             ring.clipB >= ring.bottom - 0.5f);
+    TestAppFree(app);
+}
+
 // accordion.rs a_header_is_a_keyboard_focus_stop_and_toggles and
 // a_disabled_header_is_not_a_keyboard_focus_stop.
 static void AccordionHeadersUseKeyboardFocusStops() {
@@ -2395,6 +2465,7 @@ void TestAccessibility() {
     ADisabledAccordionTriggerMarksItsNodeDisabled();
     AccordionPreservesDisabledItemsWhenTheGroupIsEnabled();
     AccordionHeadersUseKeyboardFocusStops();
+    AKeyboardFocusedHeaderPaintsItsWholeFocusRing();
     ASettledClosedPanelUnmountsItsContent();
     MaskToggleIsNamedForTheActionItTakes();
     MaskedInputIsAPasswordField();

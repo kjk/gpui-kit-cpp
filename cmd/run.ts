@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2f0c4a3049437c9faf74d505fa5b1441845e9e4c",
+  sha: "087321387c1ed0b2e237e6ccc83e64c35ad843da",
   date: "2026-12-11",
-  subject: "nav_stack: Finish both pages of an interrupted change (#4632)",
+  subject: "accordion: Draw the header focus ring inside the clipped card (#4633)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
