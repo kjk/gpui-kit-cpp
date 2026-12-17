@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3acdaee7eaf458e92867ed4a2d635d4563be1608` (2026-12-11,
-searchable list: Keep the selection when items are replaced (#4620)).
-Replacing a combobox's items keeps the cursor and the selection on the
-same values. A value the new list does not have is dropped, and the
-selection snapshot follows. Select already did this.
+Processed through `c74ab53472864cc9af7f1c541be1779381a5a85b` (2026-12-11,
+locales: Add Ukrainian (uk) (#4621)).
+Ukrainian is appended to the locale table, so existing LocaleAt indexes
+stay put. Component Copy strings include it. The story menu's language
+list is unchanged.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
