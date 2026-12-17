@@ -1508,6 +1508,28 @@ const uint8_t* SvgDrawOpsFor(Str assetPath, int* lenOut) {
     return built;
 }
 
+static bool gSnapStrokes = false;
+
+void SvgSetSnapStrokes(bool on) {
+    gSnapStrokes = on;
+}
+
+static bool DrawIconOps(PaintCtx* ctx, const uint8_t* ops, int len, float x,
+                        float y, float size, Rgba color, float turns) {
+    if (!ctx || !ctx->rt || size <= 0 || !ops || len <= 0) {
+        return false;
+    }
+    DrawOpsTarget t;
+    t.x = x;
+    t.y = y;
+    t.w = size;
+    t.h = size;
+    t.color = color;
+    t.turns = turns;
+    t.snapStrokes = gSnapStrokes;
+    return ExecuteDrawOps(ctx, ops, len, t);
+}
+
 bool SvgDrawOps(PaintCtx* ctx, const uint8_t* ops, int len, float x, float y,
                 float w, float h, Rgba color, float turns, bool grayscale) {
     if (!ctx || !ctx->rt || w <= 0 || h <= 0 || !ops || len <= 0) {
@@ -1528,7 +1550,7 @@ bool SvgDraw(PaintCtx* ctx, Str assetPath, float x, float y, float size,
              Rgba color, float turns) {
     int len = 0;
     const uint8_t* ops = SvgDrawOpsFor(assetPath, &len);
-    return SvgDrawOps(ctx, ops, len, x, y, size, size, color, turns);
+    return DrawIconOps(ctx, ops, len, x, y, size, color, turns);
 }
 
 // The source-backed half of the cache: `Icon::data` icons, kept by a hash of
@@ -1595,7 +1617,7 @@ bool SvgDrawXml(PaintCtx* ctx, Str xml, float x, float y, float size,
                 Rgba color, float turns) {
     int len = 0;
     const uint8_t* ops = SvgDrawOpsForXml(xml, &len);
-    return SvgDrawOps(ctx, ops, len, x, y, size, size, color, turns);
+    return DrawIconOps(ctx, ops, len, x, y, size, color, turns);
 }
 
 static void XmlCacheClear() {

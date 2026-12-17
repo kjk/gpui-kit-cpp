@@ -631,8 +631,71 @@ static void GzipCompressedSvgPreservesTheDrawing() {
     StrFree(compressed);
 }
 
+// The pixels of `svg` in white on nothing, drawn `px` square.
+static void DrawSquare(PaintApp* pa, Str svg, int px, bool snap,
+                       Vec<uint8_t>* out) {
+    VecReset(*out);
+    VecAppendBlanks(*out, px * px * 4);
+    SvgSetSnapStrokes(snap);
+    utassert(SvgRasterizeXml(pa, svg, px, Rgba{255, 255, 255, 255}, out->els));
+    SvgSetSnapStrokes(false);
+}
+
+// A 1 unit stroke of a 24 unit icon drawn 20 wide is 0.83 of a pixel and lies
+// across two of them, so it came out faint. Fitted, each line covers whole
+// pixels: one at 1x, two at 2x.
+static void SnappedStrokesCoverWholePixels() {
+    Str svg = StrL(
+        "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" "
+        "stroke-width=\"1\"><path d=\"M4 5H20M4 12H20M4 19H20\"/></svg>");
+    PaintApp* pa = PaintAppNew();
+    utassert(pa);
+    Vec<uint8_t> bits;
+    for (int scale = 1; scale <= 2; scale++) {
+        int px = 20 * scale;
+        for (int snap = 0; snap < 2; snap++) {
+            DrawSquare(pa, svg, px, snap != 0, &bits);
+            int full = 0, partial = 0;
+            for (int y = 0; y < px; y++) {
+                int a = bits[(y * px + px / 2) * 4 + 3];
+                full += a >= 250 ? 1 : 0;
+                partial += a > 5 && a < 250 ? 1 : 0;
+            }
+            if (snap) {
+                utassert(full == 3 * scale && partial == 0);
+            } else {
+                utassert(partial > 0);
+            }
+        }
+    }
+    // A small circle stays round, also when a straight line shares a side
+    // with it (Tabler's device-floppy).
+    Str floppy = StrL(
+        "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" "
+        "stroke-width=\"1\"><path d=\"M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 "
+        "0\"/><path d=\"M14 4v4h-6v-4\"/></svg>");
+    DrawSquare(pa, floppy, 40, true, &bits);
+    double sum = 0, mx = 0, my = 0, xx = 0, yy = 0;
+    for (int y = 17; y < 40; y++) {
+        for (int x = 0; x < 40; x++) {
+            double a = bits[(y * 40 + x) * 4 + 3];
+            sum += a;
+            mx += a * x;
+            my += a * y;
+            xx += a * x * x;
+            yy += a * y * y;
+        }
+    }
+    utassert(sum > 0);
+    double spreadX = xx / sum - (mx / sum) * (mx / sum);
+    double spreadY = yy / sum - (my / sum) * (my / sum);
+    utassert(fabs(spreadX / spreadY - 1) < 0.05);
+    PaintAppFree(pa);
+}
+
 void TestDrawOps() {
     TestSuite("DrawOps");
+    SnappedStrokesCoverWholePixels();
     BuilderRoundTrip();
     ShortStreamStops();
     AGroupTransformMovesWhatIsInsideIt();

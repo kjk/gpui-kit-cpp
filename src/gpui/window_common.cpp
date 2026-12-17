@@ -634,6 +634,8 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     }
     win->paint.viewW = dipW;
     win->paint.viewH = dipH;
+    win->paint.deviceScale =
+        pxW > 0 && dipW > 0 ? (float)pxW / dipW : win->paint.dpi / 96.f;
     win->paint.headless = headless;
     if (!headless && !PaintTargetBegin(&win->paint, native, pxW, pxH)) {
         // No frame was drawn, so the animation frame that asked for this

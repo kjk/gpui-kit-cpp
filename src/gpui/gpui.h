@@ -4315,6 +4315,9 @@ struct PaintCtx {
     // a subtree fades as one thing rather than each of its boxes separately.
     float opacity = 1;
     float dpi = 96;
+    // Device pixels per DIP of the frame being drawn. Not dpi / 96 on macOS,
+    // where dpi stays 96 on a Retina display. 0 when no window draws.
+    float deviceScale = 0;
     float viewW = 0;
     float viewH = 0;
     // Window::client_inset. A client-decorated Root writes its shadow inset

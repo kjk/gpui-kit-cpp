@@ -18,6 +18,11 @@ namespace gpui {
 // built rather than by the backend.
 bool SvgDraw(PaintCtx* ctx, Str assetPath, float x, float y, float size,
              Rgba color, float turns = 0);
+// Whether SvgDraw / SvgDrawXml fit an icon's strokes to device pixels
+// (DrawOpsTarget::snapStrokes). Off by default: Rust draws icons unfitted.
+// For an application whose icons are thin enough to look faint that way.
+// Process-wide, main thread.
+void SvgSetSnapStrokes(bool on);
 // The same for SVG source in hand rather than an asset path — `Icon::data`,
 // an icon embedded in the binary without registering an asset. Converted
 // once and kept by content, the way a path's file is kept by name.

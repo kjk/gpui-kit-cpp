@@ -92,6 +92,11 @@ struct DrawOpsTarget {
     Rgba color = {};
     float turns = 0;
     bool grayscale = false;
+    // Fit the strokes to device pixels: a whole number of pixels wide, at
+    // least one, with straight horizontal and vertical lines on pixel
+    // boundaries. What lies between two such lines moves with them, so curves
+    // stay joined. Ignored for a turned drawing.
+    bool snapStrokes = false;
 };
 
 // Walks `data` and paints it. False if there is nothing there to paint.

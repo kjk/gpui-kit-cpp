@@ -526,6 +526,10 @@ The current update target is
 - **Compressed SVG uses the shared gzip decoder.** Asset loading and
   `DrawOps` decode `.svgz` before parsing. SVG displacement filters remain
   an open renderer gap (`src/gpui/svg.cpp`).
+- **Icon strokes can be fitted to device pixels.** Not in Rust, off by
+  default. `SvgSetSnapStrokes(true)` draws an icon's strokes a whole number
+  of pixels wide with its straight lines on pixel boundaries, for icons thin
+  enough to look faint unfitted (`src/gpui/drawops.cpp`).
 - **Base Root's Tab and copy actions are the runtime's.** Base Root's Tab /
   shift-Tab / copy actions are the runtime's for every window (`FocusNext`,
   `WindowSelectionCopy`), and WindowState's tooltip overlay is the window's
