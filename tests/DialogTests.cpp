@@ -1963,6 +1963,57 @@ static void DefaultWidthIsTheDialogDefault() {
     delete win;
 }
 
+struct AlertOutsideFocus {
+    int ok = 0;
+    int cancel = 0;
+    FocusHandle outside = {};
+    Bounds action = {};
+    Bounds cancelBounds = {};
+
+    static void OnOk(AlertOutsideFocus* self, Ctx*, const ClickEvent*) {
+        self->ok++;
+    }
+    static void OnCancel(AlertOutsideFocus* self, Ctx*, const ClickEvent*) {
+        self->cancel++;
+    }
+    static El* Render(AlertOutsideFocus* self, Ctx* cx) {
+        if (!self->outside.IsValid()) {
+            self->outside = FocusHandleNew(cx);
+        }
+        El* action = AlertDialogAction::New(cx)->W(80)->H(30);
+        El* cancel = AlertDialogCancel::New(cx)->W(80)->H(30);
+        action->BoundsOut(&self->action);
+        cancel->BoundsOut(&self->cancelBounds);
+        El* popup =
+            Div(cx->a)->W(300)->H(200)->FlexRow()->Child(action)->Child(cancel);
+        DialogBindKeys(cx, popup, StrL("alert-outside"), Listen(cx, &OnCancel),
+                       Listen(cx, &OnOk), {});
+        El* dialog = AlertDialog::New(cx)->Popup(popup)->IntoEl();
+        El* outside =
+            Div(cx->a)->Absolute()->Left(0)->Top(0)->W(10)->H(10)->TrackFocus(
+                self->outside);
+        return Div(cx->a)->SizeFull()->Child(outside)->Child(dialog);
+    }
+};
+
+// alert_dialog.rs parts_reach_the_alert_dialog_when_focus_is_outside.
+static void PartsReachTheAlertDialogWhenFocusIsOutside() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<AlertOutsideFocus>(app);
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    TestDraw(win);
+    TestDraw(win);
+    auto* view = entity.Get(app);
+    FocusHandleFocus(win, view->outside);
+    utassert(WindowFocused(win).id == view->outside.id);
+    TestSimulateClick(win, {view->action.x + 4, view->action.y + 4});
+    utassert(view->ok == 1 && view->cancel == 0);
+    TestSimulateClick(win,
+                      {view->cancelBounds.x + 4, view->cancelBounds.y + 4});
+    utassert(view->ok == 1 && view->cancel == 1);
+    TestAppFree(app);
+}
+
 void TestDialog() {
     TheThemedDialogStaysInsideTheVisibleWindowFrame();
     TestSuite("dialog");
@@ -2005,4 +2056,5 @@ void TestDialog() {
     AClosingDialogDoesNotDisplaceItsReplacement();
     ClosingFadesTheDialogSurface();
     TheBackdropFadesInWithTheSurface();
+    PartsReachTheAlertDialogWhenFocusIsOutside();
 }

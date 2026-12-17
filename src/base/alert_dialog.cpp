@@ -21,22 +21,42 @@ El* AlertDialogDescription::New(Ctx* cx) {
     Arena* a = cx->a;
     return UiRoot(a, StrL("alert-dialog-description"), 0);
 }
-// The two answer parts. Rust gives each a click that dispatches Cancel or
-// Confirm, which is the same action the escape and enter bindings raise, so
-// they end in the dialog's own handlers rather than in one of their own.
-El* AlertDialogCancel::New(Ctx* cx) {
+// Dispatch from a node inside the alert dialog, not from whatever holds
+// focus. A web view or another window can take focus back; the click still
+// has to reach this dialog's Confirm or Cancel. The anchor is not a tab
+// stop. If it was never collected, dispatch falls back to the focused node.
+static El* AlertDispatchPart(Ctx* cx, Str id, uint32_t action) {
     Arena* a = cx->a;
-    Str id = StrL("alert-dialog-cancel");
-    // `div().id(..).on_click(..)` and nothing else: Rust's close parts carry
-    // no focus handle, so the dialog's own is what a keystroke reaches and
-    // neither button shows a focus ring when the dialog opens.
-    return Div(a)->PathClick(id)->OnClickAction(action::Cancel());
+    FocusHandle anchor = FocusHandleNew(cx);
+    El* mark =
+        Div(a)->Absolute()->W(0)->H(0)->TrackFocus(anchor)->TabStop(false);
+    return Div(a)->PathClick(id)->Child(mark)->OnClickActionAt(action, anchor);
+}
+// A click that already named its own anchor keeps it. One that did not —
+// a component OK or Cancel button — dispatches from the popup, which is
+// the dialog's focus node.
+static void AnchorUnsetDialogActions(El* el, int focusId) {
+    if (!el || !focusId) {
+        return;
+    }
+    if ((el->clickAction == action::Cancel() ||
+         el->clickAction == action::Confirm()) &&
+        !el->clickActionFocusId) {
+        el->clickActionFocusId = focusId;
+    }
+    for (El* child = el->first; child; child = child->next) {
+        AnchorUnsetDialogActions(child, focusId);
+    }
+}
+El* AlertDialogCancel::New(Ctx* cx) {
+    // Rust's close parts carry no focus handle of their own, so the dialog's
+    // is what a keystroke reaches and neither button shows a focus ring.
+    return AlertDispatchPart(cx, StrL("alert-dialog-cancel"), action::Cancel());
 }
 El* AlertDialogAction::New(Ctx* cx) {
-    Arena* a = cx->a;
-    Str id = StrL("alert-dialog-action");
     // `Confirm { secondary: false }`, which is the plain payload.
-    return Div(a)->PathClick(id)->OnClickAction(action::Confirm());
+    return AlertDispatchPart(cx, StrL("alert-dialog-action"),
+                             action::Confirm());
 }
 // The trigger takes the press, not the click, as its Rust counterpart does.
 El* AlertDialogTrigger::New(Ctx* cx, Listener onOpen, DialogHandle handle) {
@@ -53,6 +73,10 @@ AlertDialog* AlertDialog::Popup(El* popup) {
     if (popup) {
         int id = FocusTrapId(trap);
         popup->TrapId(id);
+        if (!popup->style.focusId) {
+            popup->FocusId(id)->TabStop(false);
+        }
+        AnchorUnsetDialogActions(popup, popup->style.focusId);
         FocusTrapArm(cx->win, id);
         root->Child(popup);
     }

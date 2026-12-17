@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ef39144c2f69b4407bcb83040691a82128e3a89e` (2026-12-11,
-rating: Report which stars are part of the rating (#4636)).
-Each star reports whether it is filled as both toggled and selected.
-The state follows the rating value, not the hover preview.
+Processed through `a84c72653831d90e42f7f101127a4026a26078de` (2026-12-11,
+alert dialog: Dispatch actions from the dialog, not focused content (#4637)).
+Confirm and Cancel dispatch from a node inside the alert dialog, so a
+click still reaches it when focus sits outside.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
