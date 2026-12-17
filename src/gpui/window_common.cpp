@@ -5516,6 +5516,16 @@ int WindowSetDisplayPaced(Window* win, bool on, int ms) {
     return ms > 0 ? WindowTimerMs(win) : ms;
 }
 
+double DisplayGridNext(double now, double period) {
+    if (!(period > 0)) {
+        period = 1.0 / 60;
+    }
+    double next = (floor(now / period) + 1) * period;
+    // That is the frame that just started, when the clock reads a hair before
+    // it.
+    return next - now < period * 0.1 ? next + period : next;
+}
+
 // on_next_frame callbacks. One asked for by a callback waits for the frame
 // after this one.
 static void WindowRunNextFrame(Window* win) {

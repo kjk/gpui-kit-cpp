@@ -279,6 +279,24 @@ static void TheDisplayPacesAnAnimation() {
     utassert(WindowFrameDue(&win) - win.lastDrawTime > 0.05);
 }
 
+// A display that does not announce its frames: one per period, never two for
+// the same one.
+static void CountedFramesAreOnePeriodApart() {
+    const double period = 1.0 / 144;
+    double now = 1234.5678;
+    double at = DisplayGridNext(now, period);
+    utassert(at > now && at <= now + period * 1.1);
+    for (int i = 0; i < 1000; i++) {
+        double next = DisplayGridNext(at, period);
+        utassert(fabs(next - at - period) < 1e-6);
+        // Asked again a little later, or a hair early, it is the same frame.
+        utassert(fabs(DisplayGridNext(at + period / 2, period) - next) < 1e-6);
+        utassert(fabs(DisplayGridNext(at - 1e-9, period) - next) < 1e-6);
+        at = next;
+    }
+    utassert(DisplayGridNext(10, 0) <= 10 + 1.1 / 60);
+}
+
 static void ThePercentileIsTheFrameAtTheNearestRank() {
     // Twenty frames, so the 95th percentile is rank 0.95 * 19 = 18.05, which
     // rounds to the second slowest.
@@ -708,6 +726,7 @@ void TestFrameSampler() {
     AnEarlyTimerWakeDoesNotProduceAnAnimationFrame();
     NextFrameCallbacksRunOncePerFrame();
     TheDisplayPacesAnAnimation();
+    CountedFramesAreOnePeriodApart();
     ThePercentileIsTheFrameAtTheNearestRank();
     ThePercentileSeparatesAStutterTheMeanAbsorbs();
     OneSlowFrameInTwentyDoesNotMoveThePercentile();

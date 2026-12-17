@@ -1103,6 +1103,15 @@ function linuxDeps(fail: (msg: string) => never): LinuxDeps {
   } else {
     console.log(`xi not found: touch and pen will be mouse input. Install it with: ${installDeps}`);
   }
+  // libXrandr tells the display's refresh rate, which animations run at; a
+  // soft dependency: without libxrandr-dev they run at 60 Hz.
+  const xrandr = Bun.spawnSync(["pkg-config", "--exists", "xrandr"], { stdout: "pipe", stderr: "pipe" });
+  if ((xrandr.exitCode ?? 1) === 0) {
+    cflags.push(...pkgConfig(["xrandr"], "--cflags", fail), "-DGPUI_HAVE_XRANDR=1");
+    libs.push(...pkgConfig(["xrandr"], "--libs", fail));
+  } else {
+    console.log(`xrandr not found: animations will run at 60 Hz. Install it with: ${installDeps}`);
+  }
   linuxDepsMemo = { cflags, libs };
   return linuxDepsMemo;
 }

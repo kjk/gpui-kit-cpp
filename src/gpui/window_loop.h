@@ -1,9 +1,9 @@
 #ifndef GPUI_GPUI_WINDOW_LOOP_H_
 #define GPUI_GPUI_WINDOW_LOOP_H_
 /* The steps of AppRun that the X11 and AppKit loops take the same way. Both
-   own their event loop, read the Window's `dirty` flag and keep a `nextTick`
-   deadline (TimeNow seconds, 0 when the timer is off) on their PlatWindow,
-   and go round:
+   own their event loop, read the Window's `dirty` flag and keep two
+   deadlines (TimeNow seconds, 0 for none) on their PlatWindow, `nextTick` for
+   the timer and `nextFrame` for a frame of the display, and go round:
 
      drain the OS's events -> RunLoopRedrawDirty -> RunLoopWaitFor -> block
      on the OS until the wait ends -> ExecDrain -> RunLoopTickDue
@@ -11,6 +11,8 @@
    PlatWindow is a different struct in each window_*.cpp, so these are
    templates over it, instantiated where it is complete:
    `RunLoopRedrawDirty<PlatWindow>(app, Redraw)`. */
+
+#include <algorithm>
 
 #include "gpui/platform.h"
 
@@ -45,10 +47,10 @@ double RunLoopWaitFor(App* app, bool* anyDirty) {
             *anyDirty = true;
         }
         if (plat->nextTick > 0) {
-            double d = plat->nextTick - now;
-            if (d < waitS) {
-                waitS = d;
-            }
+            waitS = std::min(waitS, plat->nextTick - now);
+        }
+        if (plat->nextFrame > 0) {
+            waitS = std::min(waitS, plat->nextFrame - now);
         }
     }
     return waitS;
@@ -61,11 +63,14 @@ void RunLoopTickDue(App* app) {
     for (int i = 0; i < len(app->windows); i++) {
         Window* w = app->windows[i];
         Plat* plat = w->plat;
-        if (!plat || plat->nextTick <= 0) {
+        if (!plat) {
             continue;
         }
-        if (now >= plat->nextTick) {
-            // WindowTimerTick re-arms through PlatSetTimer.
+        // Both re-arm through PlatSetTimer.
+        if (plat->nextFrame > 0 && now >= plat->nextFrame) {
+            plat->nextFrame = 0;
+            WindowFrameTick(w);
+        } else if (plat->nextTick > 0 && now >= plat->nextTick) {
             WindowTimerTick(w);
         }
     }
