@@ -222,6 +222,9 @@ struct TableState {
     // Where each head was last painted, which is what a drop position is
     // worked out against — Rust reads the same bounds off its col_groups.
     Vec<Bounds> colBounds;
+    // One box per group-header segment. A group that crosses a pinned
+    // column is clipped once in each section, in header-row order.
+    Vec<Bounds> groupClipBounds;
 
     // Freeze up to this many leading rows below the header.
     int frozenRows = 0;
@@ -296,6 +299,7 @@ struct TableState {
         VecReset(colMaxWidths);
         VecReset(colOrder);
         VecReset(colBounds);
+        VecReset(groupClipBounds);
         VecReset(colFit);
         delete overscroll;
     }

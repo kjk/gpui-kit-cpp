@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7757e9d698b75290c17c92059c34ed2a80afc922",
+  sha: "8364709c07467bd4cba3ce24f2f999cfa0be5cb0",
   date: "2026-12-11",
-  subject: "text: Copy overlapping marks once in Markdown source (#4623)",
+  subject: "table: Clip group header cells at fixed-column boundaries (#4630)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7757e9d698b75290c17c92059c34ed2a80afc922` (2026-12-11,
-text: Copy overlapping marks once in Markdown source (#4623)).
-A copied selection writes each byte once. A mark that covers several
-runs stays outside the shorter marks nested in it.
+Processed through `8364709c07467bd4cba3ce24f2f999cfa0be5cb0` (2026-12-11,
+table: Clip group header cells at fixed-column boundaries (#4630)).
+A group that crosses a pinned column is one clipped segment per section,
+shifted by the part of the group that lies before it, so the section stays
+as wide as its own columns.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -1368,6 +1368,16 @@ El* DataTable::BuildEl() {
         return e;
     };
 
+    if (s) {
+        VecClear(s->groupClipBounds);
+        int slots = 0;
+        for (int g = 0; g < len(groupHeaders); g++) {
+            slots += groupHeaders[g].n * 3;
+        }
+        if (slots > 0) {
+            VecReserve(s->groupClipBounds, slots);
+        }
+    }
     for (int g = 0; g < len(groupHeaders); g++) {
         // Every head row is header_row_height — state.rs renders the group
         // bands and the leaf heads through the same height, which is what
@@ -1395,34 +1405,74 @@ El* DataTable::BuildEl() {
         }
         int col = 0;
         const TableGroupCell* cells = groupHeaders[g].cells;
+        // state.rs render_group_row. Each header section lays out only its
+        // own columns, so a group that crosses a pinned boundary is one
+        // clipped segment per section. The cell keeps the full group width
+        // and is shifted by the part that lies before the section.
+        auto colsWidth = [&](int from, int to) {
+            float sum = 0;
+            if (from < 0) {
+                from = 0;
+            }
+            if (to > nColumns) {
+                to = nColumns;
+            }
+            for (int d = from; d < to; d++) {
+                sum += ColWidth(s, TableColAt(s, d));
+            }
+            return sum;
+        };
+        auto place = [&](El* parent, int groupStart, int groupEnd, int secStart,
+                         int secEnd, Str label, int span, bool lastInRow) {
+            int start = groupStart > secStart ? groupStart : secStart;
+            int end = groupEnd < secEnd ? groupEnd : secEnd;
+            if (!parent || start >= end) {
+                return;
+            }
+            float width = colsWidth(start, end);
+            float before = colsWidth(groupStart, start);
+            float full = colsWidth(groupStart, groupEnd);
+            bool atEnd = end == groupEnd;
+            El* th = hasDelegate && delegate.renderGroupTh
+                         ? delegate.renderGroupTh(cx, data, label, span, full)
+                         : nullptr;
+            if (!th) {
+                th = GroupBand(cx, label, full, !atEnd || lastInRow);
+            } else {
+                th->W(full)->H(kFill)->Shrink0();
+            }
+            El* shifted =
+                Div(a)->MarginL(-before)->H(kFill)->Shrink0()->Child(th);
+            El* clip =
+                Div(a)->W(width)->H(kFill)->Shrink0()->ClipX()->ClipY()->Child(
+                    shifted);
+            if (s && VecAppend(s->groupClipBounds, Bounds{})) {
+                clip->BoundsOut(
+                    &s->groupClipBounds[len(s->groupClipBounds) - 1]);
+            }
+            parent->Child(clip);
+        };
         for (int i = 0; i < groupHeaders[g].n; i++) {
             int span = cells[i].span;
-            float w = 0;
-            for (int k = 0; k < span && col + k < nColumns; k++) {
-                w += ColWidth(s, TableColAt(s, col + k));
+            if (span < 1) {
+                span = 1;
+            }
+            int groupEnd = col + span;
+            if (groupEnd > nColumns) {
+                groupEnd = nColumns;
             }
             bool last = i == groupHeaders[g].n - 1;
-            // A band that ends where the left-pinned columns do belongs to
-            // that pane, and one that starts in the right-pinned columns
-            // belongs there. One that straddles a seam rides with the
-            // scrolling side, which is where most of it is.
-            El* band =
-                hasDelegate && delegate.renderGroupTh
-                    ? delegate.renderGroupTh(cx, data, cells[i].label, span, w)
-                    : nullptr;
-            if (!band) {
-                band = GroupBand(cx, cells[i].label, w, last);
-            } else {
-                band->W(w)->H(kFill)->Shrink0();
+            int scrollEnd = nColumns - nRight;
+            if (nFixed > 0) {
+                place(gf, col, groupEnd, 0, nFixed, cells[i].label, span, last);
             }
-            if (col + span <= nFixed) {
-                gf->Child(band);
-            } else if (nRight > 0 && col >= nColumns - nRight) {
-                gr->Child(band);
-            } else {
-                gs->Child(band);
+            place(gs, col, groupEnd, nFixed, scrollEnd, cells[i].label, span,
+                  last);
+            if (nRight > 0) {
+                place(gr, col, groupEnd, scrollEnd, nColumns, cells[i].label,
+                      span, last);
             }
-            col += span;
+            col = groupEnd;
         }
         fixedPane->Child(gf);
         scrollPane->Child(gsWrap);

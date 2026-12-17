@@ -339,6 +339,73 @@ static void MovingAColumnRebuildsTheGroupHeaderWidths() {
     TestAppFree(app);
 }
 
+// state.rs a_group_across_a_fixed_boundary_keeps_header_columns_aligned.
+// Four 100px columns, the first pinned left, grouped 2+2. The group that
+// crosses the pin is one 100px segment in each section, and the leaf heads
+// stay on their column origins.
+struct GroupedFixedTable {
+    Entity<TableState> table;
+
+    static int Columns(Ctx*, void*) { return 4; }
+    static int Rows(Ctx*, void*) { return 1; }
+    static component::Column Column(Ctx* cx, void*, int col) {
+        Str name = StrDup(cx->a, fmt("Col %d", col));
+        component::Column column = component::Column::New(name, name)
+                                       .Width(100);
+        return col == 0 ? column.FixedLeft() : column;
+    }
+    static void Groups(Ctx*, void*, component::DataTable* table) {
+        component::ColumnGroup groups[] = {
+            component::ColumnGroup::New(StrL("First"), 2),
+            component::ColumnGroup::New(StrL("Second"), 2),
+        };
+        table->GroupHeader(groups, 2);
+    }
+    static El* Cell(Ctx* cx, void*, int, int) { return Div(cx->a); }
+
+    static El* Render(GroupedFixedTable* self, Ctx* cx) {
+        component::TableDelegate delegate;
+        delegate.columnsCount = Columns;
+        delegate.rowsCount = Rows;
+        delegate.column = Column;
+        delegate.groupHeaders = Groups;
+        delegate.renderTd = Cell;
+        return Div(cx->a)->W(400)->H(200)->Child(
+            component::DataTable::New(cx, StrL("grouped-fixed"), self->table)
+                ->Delegate(delegate)
+                ->Bordered(false)
+                ->IntoEl());
+    }
+};
+
+static void GroupAcrossAFixedBoundaryKeepsHeaderColumnsAligned() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<GroupedFixedTable>(app);
+    GroupedFixedTable* self = view.Get(app);
+    self->table = EntityNewState<TableState>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    TestDraw(win);
+    TableState* table = self->table.Get(app);
+    utassert(table && len(table->groupClipBounds) == 3 &&
+             len(table->colBounds) >= 4);
+    if (table && len(table->colBounds) >= 4 &&
+        len(table->groupClipBounds) == 3) {
+        for (int d = 0; d < 4; d++) {
+            utassertnear(table->colBounds[d].x,
+                         table->colBounds[0].x + TableColOrigin(table, d));
+        }
+        utassertnear(table->groupClipBounds[0].w, 100);
+        utassertnear(table->groupClipBounds[1].w, 100);
+        utassertnear(table->groupClipBounds[2].w, 200);
+        utassertnear(table->groupClipBounds[0].x, table->colBounds[0].x);
+        utassertnear(table->groupClipBounds[1].x, table->colBounds[1].x);
+        utassertnear(table->groupClipBounds[2].x, table->colBounds[2].x);
+        utassertnear(table->colBounds[0].w, 100);
+    }
+    TestAppFree(app);
+}
+
 // Four columns of a hundred, side by side.
 static void SeedCols(TableState* s, Bounds* b, int n) {
     s->colCount = n;
@@ -3371,6 +3438,7 @@ void TestDataTable() {
     ScrollingToALeftFixedColumnKeepsTheHorizontalOffset();
     AMovedColumnLandsInTheGap();
     MovingAColumnRebuildsTheGroupHeaderWidths();
+    GroupAcrossAFixedBoundaryKeepsHeaderColumnsAligned();
     LoadMoreAsksNearTheEnd();
     TheKeyTable();
     TableKeepsFocusWhenACellSelectsItsRowOnMouseDown();
