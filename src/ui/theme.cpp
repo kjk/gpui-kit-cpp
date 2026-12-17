@@ -521,13 +521,10 @@ const Theme& ThemeDefaultDark() {
         t.overlay = Rgba8(0, 0, 0, 0x33);
         t.groupBox = Rgb(0x0a, 0x0a, 0x0a);
         t.groupBoxFg = Rgb(0xfa, 0xfa, 0xfa);
-        // description_list.label.background: the window background with the
-        // border at 20% over it, which is what schema.rs falls back to. The
-        // key default-theme.json spells is not the one the schema reads.
-        t.descListLabel = Rgb(0x0f, 0x0f, 0x0f);
-        // description_list.label.foreground falls back to muted_foreground,
-        // not to the foreground: a label reads as a caption beside its value.
-        t.descListLabelFg = Rgb(0xa3, 0xa3, 0xa3);
+        // description_list.label.background / .foreground in the dark
+        // default theme.
+        t.descListLabel = Rgb(0x17, 0x17, 0x17);
+        t.descListLabelFg = Rgb(0xf5, 0xf5, 0xf5);
         ThemeSetSharedAliases(&t);
         ThemeFillDerived(&t, true);
         // The startup palette mirrors default-theme.json's link colors.
@@ -626,8 +623,11 @@ const Theme& ThemeDefaultLight() {
         t.overlay = Rgba8(0, 0, 0, 0x0d);
         t.groupBox = Rgb(0xf5, 0xf5, 0xf5);
         t.groupBoxFg = Rgb(0x17, 0x17, 0x17);
+        // description_list.label.background is unnamed, so the fallback
+        // stands: the window background with the border at 20%. The
+        // foreground is the file's #171717.
         t.descListLabel = Rgb(0xf9, 0xf9, 0xf9);
-        t.descListLabelFg = Rgb(0x73, 0x73, 0x73);
+        t.descListLabelFg = Rgb(0x17, 0x17, 0x17);
         ThemeSetSharedAliases(&t);
         ThemeFillDerived(&t, false);
         t.link = RgbaHex(0x0a0a0a);
@@ -1911,16 +1911,12 @@ static Rgba MixOklab(Rgba a, Rgba b, float factor) {
 // here is one colour, so they are the same read.
 // The keys some theme files still spell differently from the serde names the
 // schema declares (`chart_1` vs `chart.1`, `chart_bullish` vs `chart.bullish`,
-// `drag_border` vs `drag.border`). default-theme.json now uses the dotted
-// keys; the aliases keep older files applying. The second name is read after
-// the schema's own.
-//
-// `description_list_label.background` and `.foreground` were on this list and
-// are not any more. They are the two where reading the file's spelling makes
-// a *visible* difference from the app this tree is a port of: a label painted
-// in the foreground rather than in muted_foreground, which is what the Rust
-// gallery shows on every row of its DescriptionList page. Matching the
-// reference wins over honouring a key it ignores.
+// `drag_border` vs `drag.border`). default-theme.json uses the schema names
+// (`drag.border`, `progress.bar.background`, `slider.background`,
+// `description_list.label.*`). The aliases keep older files applying. The
+// second name is read after the schema's own. `description_list_label.*` and
+// `slider.bar.background` are not aliases: those spellings are not schema
+// names, and the default file no longer uses them.
 static const char* const kKeyAliases[][2] = {
     {"chart.1", "chart_1"},
     {"chart.2", "chart_2"},

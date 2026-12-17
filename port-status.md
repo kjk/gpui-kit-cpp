@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b763d4e6b86fabb732e346d049435e86130213b9` (2026-12-11,
-color_picker: Keep featured swatches square by wrapping the row (#4628)).
-The twelve featured swatches wrap inside the popover instead of being
-shrunk off the 20px square the palette rows keep.
+Processed through `b300a842749a30a0aef971bf64075388185dc29f` (2026-12-11,
+theme: Read the default theme's progress, slider, drag and description-list colors (#4660)).
+The default theme file spells those colors with the schema's names, so
+the description-list label takes the declared color instead of the
+muted fallback. Progress, drag and the slider bar already matched.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

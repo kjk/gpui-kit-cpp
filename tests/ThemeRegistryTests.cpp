@@ -159,6 +159,7 @@ static void TheDefaultThemeResolvesToTheDefaultPalette() {
         TOK(groupBoxFg),
         TOK(descListLabel),
         TOK(descListLabelFg),
+        TOK(sliderBar),
     };
 #undef TOK
 
@@ -804,12 +805,39 @@ static void ApplyConfigReadsTheListHighlightForegroundColor() {
     AppGlobalClear(&app);
 }
 
+// registry.rs the_default_theme_declares_only_color_keys_the_schema_reads.
+// Serde drops an unknown key, so a stale spelling kept the fallback.
+static void TheDefaultThemeDeclaresOnlyColorKeysTheSchemaReads() {
+    App app;
+    const ThemeConfig* light = ThemeRegistryFind(&app, StrL("Default Light"));
+    const ThemeConfig* dark = ThemeRegistryFind(&app, StrL("Default Dark"));
+    utassert(light && dark);
+    const char* both[] = {
+        "description_list.label.foreground",
+        "drag.border",
+        "progress.bar.background",
+        "slider.background",
+    };
+    for (const char* key : both) {
+        utassert(ThemeConfigNames(light, key));
+        utassert(ThemeConfigNames(dark, key));
+    }
+    utassert(!ThemeConfigNames(light, "description_list.label.background"));
+    utassert(ThemeConfigNames(dark, "description_list.label.background"));
+    utassert(!ThemeConfigNames(light, "drag_border"));
+    utassert(!ThemeConfigNames(light, "progress_bar.background"));
+    utassert(!ThemeConfigNames(light, "slider.bar.background"));
+    utassert(!ThemeConfigNames(light, "description_list_label.foreground"));
+    AppGlobalClear(&app);
+}
+
 void TestThemeRegistry() {
     ApplyConfigReadsTheListHighlightForegroundColor();
     TestSuite("theme_registry");
     AColourIsAHexOrAName();
     TheDefaultsAreInTheTable();
     TheDefaultThemeResolvesToTheDefaultPalette();
+    TheDefaultThemeDeclaresOnlyColorKeysTheSchemaReads();
     ABackgroundIsAColourOrAGradient();
     AGradientReachesTheTokenAndItsFallbacks();
     SelectionAlphaIsKeptAndOnlyTheFallbackIsCapped();
