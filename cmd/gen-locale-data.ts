@@ -24,7 +24,7 @@ const upstream = join(root, ".work", "gpui-component");
 
 // English first: it is the fallback, and the language the keys are written
 // in. Add languages at the end so existing LocaleAt indexes stay stable.
-const LOCALES = ["en", "ja", "pt-BR", "ru", "zh-CN", "zh-HK", "zh-TW", "it", "fr", "es"];
+const LOCALES = ["en", "ja", "pt-BR", "ru", "zh-CN", "zh-HK", "zh-TW", "it", "fr", "es", "ar"];
 
 type Catalogue = Map<string, Map<string, string>>;
 

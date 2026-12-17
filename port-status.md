@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7a8ce54e980347015ee0e18ea3079be29e1b0f9a` (2026-12-11,
-diff: Select whole Greek words on double-click (#4669)).
-Rust taught the diff view's own word test about Greek letters. The C++
-diff asks TextWordRangeAt, which already keeps those words together.
+Processed through `397789560709aed5e805f028e5803f31aca6670f` (2026-12-11,
+locales: Add Arabic (ar) (#4603)).
+Arabic is a catalogue column after the languages already shipped. The
+story language menu is unchanged; it still offers English, Simplified
+Chinese and French.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
