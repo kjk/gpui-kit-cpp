@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ac05f47a4d35a1c29c8c92e415d13c2b1098b68a",
+  sha: "b1323634aa64ac0a06ba59fd64b478f78781c96e",
   date: "2026-12-11",
-  subject: "chart: Keep a horizontal value axis's tick labels inside (#4617)",
+  subject: "base: Clear redo when a push is dropped by max_undos(0) (#4619)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

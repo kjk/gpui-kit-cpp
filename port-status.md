@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ac05f47a4d35a1c29c8c92e415d13c2b1098b68a` (2026-12-11,
-chart: Keep a horizontal value axis's tick labels inside (#4617)).
-A horizontal bar chart's value ticks sit on the bar scale, and each
-gutter grows to half the widest tick label. Labels centred on the end
-ticks stay inside the chart.
+Processed through `b1323634aa64ac0a06ba59fd64b478f78781c96e` (2026-12-11,
+base: Clear redo when a push is dropped by max_undos(0) (#4619)).
+A push while history is capped at zero still drops the redo branch. The
+change itself is not recorded. Raising the cap later does not bring that
+redo back.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

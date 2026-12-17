@@ -41,7 +41,15 @@ struct UndoHistory {
     bool CanUndo() const { return len(undos) > 0; }
     bool CanRedo() const { return len(redos) > 0; }
     void Push(T item) {
-        if (ignoring || maxUndos == 0) return;
+        if (ignoring) {
+            return;
+        }
+        // A new change invalidates the redo branch even when history is
+        // capped to zero and the change itself is not recorded.
+        ClearStack(redos);
+        if (maxUndos == 0) {
+            return;
+        }
         double now = TimeNow();
         bool group = grouping || (hasLastChangedAt && hasGroupInterval &&
                                   now - lastChangedAt <= groupInterval);
@@ -52,7 +60,6 @@ struct UndoHistory {
         VecAppend(*undos[len(undos) - 1], item);
         lastChangedAt = now;
         hasLastChangedAt = true;
-        ClearStack(redos);
     }
     Vec<T> Undo() { return Move(undos, redos, true); }
     Vec<T> Redo() {

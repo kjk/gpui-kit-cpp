@@ -168,14 +168,17 @@ static void TransactionHistory() {
     ExpectHistory(h.Undo(), 3);
     utassert(h.Undo().len == 0);
     h.Clear();
+    h.MaxUndos(1000);
     h.Push(1);
-    h.Undo();
+    ExpectHistory(h.Undo(), 1);
     h.MaxUndos(0);
+    // The change is not recorded, but it is still a new edit: the redo
+    // branch it was made on top of must not come back later.
     utassert(h.Redo().len == 0 && h.CanRedo());
     h.Push(2);
-    utassert(!h.CanUndo() && h.CanRedo());
+    utassert(!h.CanUndo() && !h.CanRedo());
     h.MaxUndos(1);
-    ExpectHistory(h.Redo(), 1);
+    utassert(!h.CanRedo() && h.Redo().len == 0);
     h.Clear();
     h.MaxUndos(0);
     h.Push(1);
