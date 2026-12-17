@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "21df0c33ff21a09d93185a312948b24d816c508e",
+  sha: "e6dd5ad4c1fb8a27e6008dc801e2a9520e62a8d2",
   date: "2026-12-11",
-  subject: "speech: Cache the macOS recognizer's availability between renders (#4602)",
+  subject: "text: Omit end tags only where the HTML spec allows it (#4606)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -16,15 +16,20 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `21df0c33ff21a09d93185a312948b24d816c508e` (2026-12-11,
-speech: Cache the macOS recognizer's availability between renders (#4602)).
-The macOS recognizer keeps its last availability answer for two seconds, so
-a speech button that asks on every render does not query tccd each time.
-Windows and the unsupported stub still answer immediately.
+Processed through `e6dd5ad4c1fb8a27e6008dc801e2a9520e62a8d2` (2026-12-11,
+text: Omit end tags only where the HTML spec allows it (#4606)).
+Optional end tags for list, definition, table and option elements are
+dropped only when the following content is one the spec names. A following
+element the rule does not name, or a comment that is kept, retains the tag.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
 ## Known gaps vs Rust
+
+- **HTML minifier keeps a paragraph end before a parent end tag.**
+  `HtmlParagraphEndOmission` in `src/base/text_format.cpp` is a source scan
+  and does not treat a following end tag as "no sibling". The parsed tree
+  omits `</p>` there. Other optional ends follow the spec's follower rules.
 
 - **Debug window driver.** Selectors use the port's native accessibility
   projection and named element paths. Screenshots use the existing native

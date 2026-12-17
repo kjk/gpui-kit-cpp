@@ -53,6 +53,101 @@ static int HtmlParagraphEndOmission(Str source, int at, bool preserveComments) {
     return -1;
 }
 
+// Whitespace, and comments this minifier drops, are not content for an
+// end-tag rule. A kept comment is.
+static int HtmlSkipInsignificant(Str source, int at, bool preserveComments) {
+    while (at < len(source)) {
+        if (HtmlSpace(source.s[at])) {
+            ++at;
+        } else if (!preserveComments &&
+                   StrStartsWith(Str(source.s + at, len(source) - at),
+                                 "<!--")) {
+            at = HtmlCommentEnd(source, at);
+        } else {
+            break;
+        }
+    }
+    return at;
+}
+
+// What the output keeps after an element, for its end tag rule.
+enum class HtmlFollowedBy {
+    Nothing,
+    Element,
+    Content
+};
+
+static HtmlFollowedBy HtmlFollowedByAt(Str source, int at,
+                                       bool preserveComments, Str* element) {
+    at = HtmlSkipInsignificant(source, at, preserveComments);
+    if (at >= len(source)) return HtmlFollowedBy::Nothing;
+    if (source.s[at] != '<') return HtmlFollowedBy::Content;
+    if (StrStartsWith(Str(source.s + at, len(source) - at), "<!--")) {
+        return HtmlFollowedBy::Content;
+    }
+    if (at + 1 < len(source) &&
+        (source.s[at + 1] == '/' || source.s[at + 1] == '!')) {
+        // A following end tag is the parent closing. In the parsed tree
+        // that is no sibling, which is when these ends may be omitted.
+        return source.s[at + 1] == '/' ? HtmlFollowedBy::Nothing
+                                       : HtmlFollowedBy::Content;
+    }
+    int start = at + 1;
+    int end = start;
+    while (end < len(source) && !HtmlTagNameEnd(source.s[end])) ++end;
+    if (element) *element = Str(source.s + start, end - start);
+    return HtmlFollowedBy::Element;
+}
+
+// html5minify end_tag_may_be_omitted. The spec allows omission only in the
+// situations each element lists; dropping the tag when anything else follows
+// moves that content inside the element.
+static bool HtmlEndTagMayBeOmitted(Str name, Str source, int after,
+                                   bool preserveComments) {
+    if (StrEqI(name, "basefont") || StrEqI(name, "frame") ||
+        StrEqI(name, "isindex")) {
+        return true;
+    }
+    if (StrEqI(name, "colgroup")) {
+        // Omitted only when the colgroup is not immediately followed by a
+        // space character or a comment.
+        if (after >= len(source)) return true;
+        if (StrStartsWith(Str(source.s + after, len(source) - after), "<!--")) {
+            return !preserveComments;
+        }
+        return source.s[after] != ' ';
+    }
+    Str nextName = {};
+    HtmlFollowedBy next =
+        HtmlFollowedByAt(source, after, preserveComments, &nextName);
+    if (next == HtmlFollowedBy::Content) return false;
+    bool none = next == HtmlFollowedBy::Nothing;
+    if (StrEqI(name, "li")) return none || StrEqI(nextName, "li");
+    if (StrEqI(name, "dt")) {
+        return !none && (StrEqI(nextName, "dt") || StrEqI(nextName, "dd"));
+    }
+    if (StrEqI(name, "dd")) {
+        return none || StrEqI(nextName, "dd") || StrEqI(nextName, "dt");
+    }
+    if (StrEqI(name, "option")) {
+        return none || StrEqI(nextName, "option") ||
+               StrEqI(nextName, "optgroup");
+    }
+    if (StrEqI(name, "td") || StrEqI(name, "th")) {
+        return none || StrEqI(nextName, "td") || StrEqI(nextName, "th");
+    }
+    if (StrEqI(name, "tr")) return none || StrEqI(nextName, "tr");
+    if (StrEqI(name, "thead")) {
+        return !none &&
+               (StrEqI(nextName, "tbody") || StrEqI(nextName, "tfoot"));
+    }
+    if (StrEqI(name, "tbody")) {
+        return none || StrEqI(nextName, "tbody") || StrEqI(nextName, "tfoot");
+    }
+    if (StrEqI(name, "tfoot")) return none;
+    return false;
+}
+
 Minifier& Minifier::OmitDoctype(bool value) {
     omitDoctype = value;
     return *this;
@@ -216,12 +311,20 @@ Str Minifier::Minify(Arena* a, Str source) {
                 nameEnd++;
             }
             Str name(source.s + nameAt, nameEnd - nameAt);
-            if (!raw.s && close && StrEqI(name, "p") && nameEnd < len(source) &&
+            if (!raw.s && close && len(name) && nameEnd < len(source) &&
                 HtmlTagNameEnd(source.s[nameEnd])) {
-                int next =
-                    HtmlParagraphEndOmission(source, end, preserveComments);
-                if (next >= 0) {
-                    at = collapseWhitespace ? next : end;
+                if (StrEqI(name, "p")) {
+                    int next =
+                        HtmlParagraphEndOmission(source, end, preserveComments);
+                    if (next >= 0) {
+                        at = collapseWhitespace ? next : end;
+                        continue;
+                    }
+                } else if (HtmlEndTagMayBeOmitted(name, source, end,
+                                                  preserveComments)) {
+                    at = collapseWhitespace ? HtmlSkipInsignificant(
+                                                  source, end, preserveComments)
+                                            : end;
                     continue;
                 }
             }

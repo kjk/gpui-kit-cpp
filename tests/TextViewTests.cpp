@@ -2190,6 +2190,25 @@ static void HtmlMinifierKeepsParagraphEndsBeforeContent(Arena* a) {
         {StrL("<p>A</p><!--x--><div>C</div>"), StrL("<p>A<div>C</div>")},
         {StrL("<p>A</p><!--x--> <div>C</div>"), StrL("<p>A<div>C</div>")},
         {StrL("<p>A</p>"), StrL("<p>A")},
+        // The same rule for the other optional end tags: a tag that does
+        // not close the element keeps its end tag.
+        {StrL("<ul><li>A</li><div>B</div></ul>"),
+         StrL("<ul><li>A</li><div>B</div></ul>")},
+        {StrL("<ul><li>A</li><span>B</span></ul>"),
+         StrL("<ul><li>A</li><span>B</span></ul>")},
+        // A source scan keeps a paragraph end before a parent end tag.
+        // The parsed tree has no sibling there and would omit it.
+        {StrL("<dl><dt>A</dt><p>B</p></dl>"),
+         StrL("<dl><dt>A</dt><p>B</p></dl>")},
+        {StrL("<ul><li>A</li><!--x--><li>B</li></ul>"),
+         StrL("<ul><li>A</li><!--x--><li>B</ul>"), true},
+        {StrL("<ul><li>A</li><!--x--><li>B</li></ul>"),
+         StrL("<ul><li>A<li>B</ul>")},
+        {StrL("<ul><li>A</li><li>B</li></ul>"), StrL("<ul><li>A<li>B</ul>")},
+        {StrL("<dl><dt>A</dt><dd>B</dd></dl>"), StrL("<dl><dt>A<dd>B</dl>")},
+        {StrL("<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>B</"
+              "td></tr></tbody></table>"),
+         StrL("<table><thead><tr><th>A<tbody><tr><td>B</table>")},
     };
     for (const Case& test : cases) {
         Minifier minifier;
