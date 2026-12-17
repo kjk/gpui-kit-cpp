@@ -5487,15 +5487,43 @@ bool BlinkVisible(App* app, EntityId handle) {
 // How long an animating window waits between frames: one 60Hz frame, whether
 // or not it is the active one, since `inactive_frame_interval` is unset.
 static const double kAnimationFrameInterval = 0.016;
+// The same for a window the display paces, which normally never waits this
+// long: WindowFrameTick comes first.
+static const double kDisplayPacedInterval = 0.1;
 
-static bool WindowAnimationDue(Window* win, double now) {
-    if (!win || !(win->anim || win->opts.anim || win->animFrame)) {
-        return false;
+static bool WindowAnimates(const Window* win) {
+    return win->anim || win->opts.anim || win->animFrame;
+}
+
+bool WindowWantsFrames(const Window* win) {
+    return win && (WindowAnimates(win) || len(win->nextFrame) > 0);
+}
+
+double WindowFrameDue(const Window* win) {
+    if (!WindowWantsFrames(win)) {
+        return -1;
     }
-    if (win->lastDrawTime <= 0) {
-        return true;
+    double last = std::max(win->lastDrawTime, win->lastFrameAt);
+    return last + (win->displayPaced ? kDisplayPacedInterval
+                                     : kAnimationFrameInterval);
+}
+
+int WindowSetDisplayPaced(Window* win, bool on, int ms) {
+    if (win->displayPaced == on) {
+        return ms;
     }
-    return now >= win->lastDrawTime + kAnimationFrameInterval;
+    win->displayPaced = on;
+    return ms > 0 ? WindowTimerMs(win) : ms;
+}
+
+// on_next_frame callbacks. One asked for by a callback waits for the frame
+// after this one.
+static void WindowRunNextFrame(Window* win) {
+    Vec<Listener> due = win->nextFrame;
+    win->nextFrame.len = 0;
+    for (int i = 0; i < len(due) && !win->closed; i++) {
+        ListenerCall(win->app, win, due[i], nullptr);
+    }
 }
 
 double TimerNextDue(double now, int ms, bool repeat) {
@@ -5506,7 +5534,7 @@ double TimerNextDue(double now, int ms, bool repeat) {
     return (floor((now + period * 0.5) / period) + 1) * period;
 }
 
-void WindowTimerTick(Window* win) {
+static void WindowTick(Window* win, bool displayFrame) {
     if (!win) {
         return;
     }
@@ -5558,7 +5586,13 @@ void WindowTimerTick(Window* win) {
     // deliberate, to avoid missing a display interval). A resource timer can
     // also be sooner than the next animation frame. Neither is permission to
     // draw early; the remaining deadline is re-armed below.
-    bool continuousAnimationDue = WindowAnimationDue(win, now);
+    double frameDue = WindowFrameDue(win);
+    bool frameStarts = frameDue >= 0 && (displayFrame || frameDue <= now);
+    bool continuousAnimationDue = frameStarts && WindowAnimates(win);
+    if (frameStarts) {
+        win->lastFrameAt = now;
+        WindowRunNextFrame(win);
+    }
     if (continuousAnimationDue) {
         WindowSelectionAutoScrollTick(win);
     }
@@ -5573,6 +5607,14 @@ void WindowTimerTick(Window* win) {
         AppInvalidate(win);
     }
     PlatSetTimer(win, WindowTimerMs(win));
+}
+
+void WindowTimerTick(Window* win) {
+    WindowTick(win, false);
+}
+
+void WindowFrameTick(Window* win) {
+    WindowTick(win, true);
 }
 
 int WindowChromeHit(Window* win, float x, float y) {
@@ -5628,7 +5670,7 @@ int WindowTimerMs(Window* win) {
     // if nothing does.
     double now = TimeNow();
     double soonest = -1;
-    if (win->anim || win->opts.anim || win->animFrame) {
+    if (WindowWantsFrames(win)) {
         // WindowOptions::inactive_frame_interval is unset: GPUI then paces
         // an inactive window's animation at the same 16 ms as an active
         // one's. The story app used to ask for 500 ms between inactive
@@ -5638,9 +5680,7 @@ int WindowTimerMs(Window* win) {
         // animation frames. A demand-driven frame from input or Notify is
         // invalidated immediately, as upstream does; Windows can send wheel
         // input to an inactive hovered window.
-        double target = (win->lastDrawTime > 0)
-                            ? (win->lastDrawTime + kAnimationFrameInterval)
-                            : now;
+        double target = WindowFrameDue(win);
         if (target < now) {
             target = now;
         }
@@ -5902,6 +5942,7 @@ void WindowClosed(Window* win) {
     win->closed = true;
     win->rendered.len = 0;
     win->timers.len = 0;
+    win->nextFrame.len = 0;
     if (!win->closeReapPending) {
         win->closeReapPending = true;
         if (len(gWindowsToReap) == 0) {
@@ -6185,6 +6226,14 @@ void WindowRequestAnimationFrame(Window* win) {
     win->animFrame = true;
     // Nothing else may be keeping the window awake: arm the clock now, the
     // way AppRequestAnim does.
+    PlatSetTimer(win, WindowTimerMs(win));
+}
+
+void WindowOnNextFrame(Window* win, Listener l) {
+    if (!win || !l.IsValid()) {
+        return;
+    }
+    VecAppend(win->nextFrame, l);
     PlatSetTimer(win, WindowTimerMs(win));
 }
 

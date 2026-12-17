@@ -378,12 +378,9 @@ void TestSimulateResize(Window* win, float w, float h) {
 // milliseconds: the simulated clock steps onto a deadline exactly.
 static double NextDeadline(Window* win) {
     double soonest = WindowTimersDue(win);
-    if (win->anim || win->opts.anim || win->animFrame) {
-        // WindowTimerTick's own pacing: one frame every 16 ms.
-        double due = win->lastDrawTime + 0.016;
-        if (soonest < 0 || due < soonest) {
-            soonest = due;
-        }
+    double due = WindowFrameDue(win);
+    if (due >= 0 && (soonest < 0 || due < soonest)) {
+        soonest = due;
     }
     return soonest;
 }

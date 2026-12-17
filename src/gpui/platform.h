@@ -360,6 +360,16 @@ int WindowCurrentClickCount(Window* win);
 // timers — repaint if that changed anything, and re-arm through PlatSetTimer
 // for the next deadline. The platform never computes an interval itself.
 void WindowTimerTick(Window* win);
+// The display starts a frame: the same as the timer, with the animation frame
+// due now whatever the clock says. For a window that is displayPaced.
+void WindowFrameTick(Window* win);
+// Whether something in the window asks for a frame after this one.
+bool WindowWantsFrames(const Window* win);
+// When the timer draws that frame, as a TimeNow() instant; -1 for none.
+double WindowFrameDue(const Window* win);
+// PlatSetTimer's first step on a platform that calls WindowFrameTick: turn
+// that on or off, and answer the `ms` to wait now.
+int WindowSetDisplayPaced(Window* win, bool on, int ms);
 // The window chrome under the cursor: ClickWinMin / Max / Close / Caption, or
 // 0 for ordinary content. Windows answers WM_NCHITTEST with it; X11 uses it
 // to route a press on the custom title bar.

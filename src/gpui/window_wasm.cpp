@@ -986,6 +986,8 @@ void PlatSetTimer(Window* win, int ms) {
     if (!win || !win->plat) {
         return;
     }
+    // Tick runs on the browser's animation frames, so it paces the window's.
+    ms = WindowSetDisplayPaced(win, WindowWantsFrames(win), ms);
     win->plat->nextTick = ms > 0 ? TimeNow() + ms / 1000.0 : 0;
 }
 
@@ -1848,6 +1850,10 @@ static void Tick(void* arg) {
     for (int i = 0; i < app->windows.len; i++) {
         Window* w = app->windows[i];
         if (!w->plat || w->plat->nextTick <= 0) {
+            continue;
+        }
+        if (w->displayPaced) {
+            WindowFrameTick(w);
             continue;
         }
         if (now >= w->plat->nextTick) {

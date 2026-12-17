@@ -8164,6 +8164,14 @@ struct Window {
     // so something that has finished moving stops asking. `anim` is the other
     // thing — a window that draws back to back until it is turned off.
     bool animFrame = false;
+    // window.on_next_frame(): callbacks the next frame runs, each once.
+    Vec<Listener> nextFrame;
+    // The platform calls WindowFrameTick on each frame of the display. Without
+    // it the window's timer paces frames, and with it the timer is only there
+    // for when those calls stop coming.
+    bool displayPaced = false;
+    // When frames were last asked for what they had to do.
+    double lastFrameAt = 0;
     // The earliest step or capped frame requested by the last render.
     double animationDeadline = 0;
     double sceneAnimationDeadline = 0;
@@ -9367,6 +9375,11 @@ void AppRequestAnim(Window* win, bool on);
 // One more frame, rather than every frame. Safe to call from inside a
 // render.
 void WindowRequestAnimationFrame(Window* win);
+// window.on_next_frame(): call `l` once, with a null event, when the next frame
+// starts and before it is drawn. It draws nothing by itself: a listener that
+// changed what is on screen calls Notify, and one that is still moving
+// something asks again.
+void WindowOnNextFrame(Window* win, Listener l);
 void WindowRequestAnimationFrameAt(Window* win, double deadline);
 void WindowRequestSceneAnimationFrameAt(Window* win, double deadline);
 // invalidate_character_coordinates: the caret moved, so the next frame

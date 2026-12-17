@@ -118,6 +118,11 @@ The current update target is
   when kept, make no mouse input (`PenContact`). Barrel buttons stay mouse
   buttons. Other platforms report none (`src/gpui/window_win.cpp`,
   `src/gpui/window_linux.cpp`, `src/gpui/window_common.cpp`).
+- **Only Windows and wasm draw in step with the display.** Windows waits on
+  `DwmFlush` like `vsync.rs`, on a thread that sleeps while no window wants a
+  frame; wasm uses the browser's animation frames. macOS and Linux pace
+  animation frames with a 16 ms timer, where Rust uses a display link and the
+  X11 refresh rate (`WindowFrameTick`, `src/gpui/window_common.cpp`).
 - **Window frame and placement differ from `WindowOptions` / `Window`.**
   Bounds are `ScreenBounds` in the platform's own unit (device pixels on
   Windows and X11, points on macOS), not logical `Pixels`, and are the outer

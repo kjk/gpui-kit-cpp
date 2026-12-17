@@ -225,6 +225,60 @@ static void AnEarlyTimerWakeDoesNotProduceAnAnimationFrame() {
     utassert(win.invalidations == 0);
 }
 
+struct FrameCounter {
+    int frames = 0;
+    int wanted = 0;
+    static void OnFrame(FrameCounter* self, Ctx* cx, const void*) {
+        self->frames++;
+        if (self->frames < self->wanted) {
+            WindowOnNextFrame(cx->win, Listen(cx, &FrameCounter::OnFrame));
+        }
+    }
+};
+
+// window.rs on_next_frame: each callback runs once, and one asked for by a
+// callback waits for the frame after. None of it draws by itself.
+static void NextFrameCallbacksRunOncePerFrame() {
+    App app;
+    Window win;
+    win.app = &app;
+    win.lastDrawTime = TimeNow() + 1.0;
+    Entity<FrameCounter> e = EntityNewState<FrameCounter>(&app);
+    e.Get(&app)->wanted = 2;
+    utassert(!WindowWantsFrames(&win));
+    WindowOnNextFrame(&win, ListenTo(e, &FrameCounter::OnFrame));
+    utassert(WindowWantsFrames(&win));
+
+    // An early timer does not start a frame; the display does.
+    WindowTimerTick(&win);
+    utassert(e.Get(&app)->frames == 0);
+    WindowFrameTick(&win);
+    utassert(e.Get(&app)->frames == 1 && WindowWantsFrames(&win));
+    WindowFrameTick(&win);
+    utassert(e.Get(&app)->frames == 2 && !WindowWantsFrames(&win));
+    WindowFrameTick(&win);
+    utassert(e.Get(&app)->frames == 2);
+    utassert(win.invalidations == 0);
+    EntityDropAll(&app);
+}
+
+// The display's frame draws a running animation whatever the timer would say,
+// and the timer stays out of the way while the display paces the window.
+static void TheDisplayPacesAnAnimation() {
+    App app;
+    Window win;
+    win.app = &app;
+    win.animFrame = true;
+    win.lastDrawTime = TimeNow() + 1.0;
+    WindowFrameTick(&win);
+    utassert(win.invalidations == 1);
+
+    double byTimer = WindowFrameDue(&win) - win.lastDrawTime;
+    utassert(fabs(byTimer - 0.016) < 1e-6);
+    WindowSetDisplayPaced(&win, true, 16);
+    utassert(WindowFrameDue(&win) - win.lastDrawTime > 0.05);
+}
+
 static void ThePercentileIsTheFrameAtTheNearestRank() {
     // Twenty frames, so the 95th percentile is rank 0.95 * 19 = 18.05, which
     // rounds to the second slowest.
@@ -652,6 +706,8 @@ void TestFrameSampler() {
     TheBacklogIsDroppedWithTheWarmUp();
     TheHeadlineRateIsWhatAFrameCostsAndThePanelAllows();
     AnEarlyTimerWakeDoesNotProduceAnAnimationFrame();
+    NextFrameCallbacksRunOncePerFrame();
+    TheDisplayPacesAnAnimation();
     ThePercentileIsTheFrameAtTheNearestRank();
     ThePercentileSeparatesAStutterTheMeanAbsorbs();
     OneSlowFrameInTwentyDoesNotMoveThePercentile();

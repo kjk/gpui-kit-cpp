@@ -3249,11 +3249,8 @@ void AppSetTitle(Window* win, Str title) {
 // re-arms from what is left, so an early wake costs one more pass through the
 // loop, while a late one is a frame that did not happen.
 //
-// GPUI does not use a timer here at all: its Windows backend waits on the
-// compositor clock (`DCompositionWaitForCompositorClock`), which is the
-// display's own cadence rather than an approximation of it. This lands within
-// a tick of the same rate without a second thread; what it does not get is
-// the phase, so a frame can still be handed to DWM just after a vblank.
+// This paces only a window the frame clock below does not: a hidden or
+// minimized one, or any when there is no thread for it.
 //
 // That round-down is only for a window that is actually animating. Anything
 // else asks for the delay it was given. Rounding a 16 ms interval down to the
@@ -3282,14 +3279,111 @@ static UINT TimerDelay(int ms, bool animating) {
     return whole >= 1.0 ? (UINT)whole : 1;
 }
 
+// ─── frame clock ──────────────────────────────────────────────────────────
+//
+// vsync.rs: a thread waits for the compositor's frames and tells the windows
+// that want one. GPUI's thread never rests; this one sleeps on an event while
+// no window moves anything.
+
+// The message-only window WakeInit makes, which its messages go to.
+static HWND gWakeHwnd = nullptr;
+static HANDLE gFrameClockOn = nullptr;
+static UINT gFrameMsg = 0;
+static App* gFrameApp = nullptr;
+// A posted gFrameMsg that was not handled yet.
+static volatile LONG gFramePosted = 0;
+
+static DWORD WINAPI FrameClockThread(void*) {
+    for (;;) {
+        WaitForSingleObject(gFrameClockOn, INFINITE);
+        LARGE_INTEGER from, to, freq;
+        QueryPerformanceFrequency(&freq);
+        QueryPerformanceCounter(&from);
+        HRESULT hr = DwmFlush();
+        QueryPerformanceCounter(&to);
+        // It does not wait when there is nothing to present to: a monitor
+        // that sleeps or was unplugged.
+        if (FAILED(hr) ||
+            (to.QuadPart - from.QuadPart) * 1000 < freq.QuadPart) {
+            Sleep(16);
+        }
+        HWND hwnd = gWakeHwnd;
+        if (!hwnd || InterlockedExchange(&gFramePosted, 1)) {
+            continue;
+        }
+        if (!PostMessageW(hwnd, gFrameMsg, 0, 0)) {
+            InterlockedExchange(&gFramePosted, 0);
+        }
+    }
+}
+
+// False when there is no clock and the window's timer has to do.
+static bool FrameClockStart(Window* win) {
+    if (!gWakeHwnd) {
+        return false;
+    }
+    gFrameApp = win->app;
+    if (!gFrameClockOn) {
+        HANDLE on = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!on) {
+            return false;
+        }
+        gFrameClockOn = on;
+        HANDLE thread =
+            CreateThread(nullptr, 0, FrameClockThread, nullptr, 0, nullptr);
+        if (!thread) {
+            CloseHandle(on);
+            gFrameClockOn = nullptr;
+            return false;
+        }
+        CloseHandle(thread);
+    }
+    SetEvent(gFrameClockOn);
+    return true;
+}
+
+static void OnDisplayFrame() {
+    App* app = gFrameApp;
+    bool more = false;
+    for (int i = 0; app && i < len(app->windows); i++) {
+        Window* win = app->windows[i];
+        if (!win || !win->plat || !win->displayPaced) {
+            continue;
+        }
+        more = true;
+        // Something pumped messages while it was drawing.
+        if (win->inDrawFrame) {
+            continue;
+        }
+        WindowFrameTick(win);
+        // A listener may have closed it.
+        if (i >= len(app->windows) || app->windows[i] != win) {
+            continue;
+        }
+        // WM_PAINT waits for every other message, which can be a frame or
+        // more.
+        if (win->dirty && Hwnd(win)) {
+            UpdateWindow(Hwnd(win));
+        }
+    }
+    if (!more && gFrameClockOn) {
+        ResetEvent(gFrameClockOn);
+    }
+    // Last, so input gets its turn when drawing takes longer than a frame.
+    InterlockedExchange(&gFramePosted, 0);
+}
+
 void PlatSetTimer(Window* win, int ms) {
     HWND hwnd = Hwnd(win);
     if (!hwnd) {
         return;
     }
+    bool paced = WindowWantsFrames(win) && IsWindowVisible(hwnd) &&
+                 !IsIconic(hwnd) && FrameClockStart(win);
+    ms = WindowSetDisplayPaced(win, paced, ms);
     if (ms > 0) {
-        bool animating = win->anim || win->opts.anim || win->animFrame;
-        SetTimer(hwnd, 1, TimerDelay(ms, animating), nullptr);
+        bool byTimer = WindowWantsFrames(win) && !paced;
+        SetTimer(hwnd, 1, TimerDelay(ms, byTimer), nullptr);
     } else {
         KillTimer(hwnd, 1);
     }
@@ -4272,13 +4366,16 @@ ClipboardItem PlatClipboardGetItem(Arena* a, Window* win) {
 // throws it away. A posted window message survives all of those: their
 // DispatchMessage finds the window and calls the proc below.
 
-static HWND gWakeHwnd = nullptr;
 static UINT gWakeMsg = 0;
 static const wchar_t* kWakeClass = L"GpuiExecDispatch";
 
 static LRESULT CALLBACK WakeProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == gWakeMsg && gWakeMsg != 0) {
         ExecDrain();
+        return 0;
+    }
+    if (msg == gFrameMsg && gFrameMsg != 0) {
+        OnDisplayFrame();
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -4291,6 +4388,7 @@ static void WakeInit() {
     // A registered window message rather than WM_APP+n: nothing else can be
     // using it, whatever else ends up on this queue.
     gWakeMsg = RegisterWindowMessageW(L"GpuiExecDrain");
+    gFrameMsg = RegisterWindowMessageW(L"GpuiDisplayFrame");
     static bool registered = false;
     if (!registered) {
         WNDCLASSEXW wc = {sizeof(wc)};
@@ -4308,8 +4406,15 @@ static void WakeShutdown() {
     if (!gWakeHwnd) {
         return;
     }
-    DestroyWindow(gWakeHwnd);
+    if (gFrameClockOn) {
+        ResetEvent(gFrameClockOn);
+    }
+    HWND hwnd = gWakeHwnd;
     gWakeHwnd = nullptr;
+    gFrameApp = nullptr;
+    DestroyWindow(hwnd);
+    // A frame posted to it is never handled.
+    InterlockedExchange(&gFramePosted, 0);
 }
 
 void PlatWake(App* app) {
