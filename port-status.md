@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `77bde51835afcaea274bc95699580473afb204b5` (2026-12-11,
-command: Measure rows lazily from template heights instead of laying out every row (#4604)).
-A command list seeds every row from a template height and lays out only
-the rows in view. An off-screen custom row is not built until a scroll
-reaches it. Matching still goes through LabelQueryMatches, which already
-case-folds ASCII and the rest.
+Processed through `d5ecaaa593a543d4432dd88c9e4f890eb8bce481` (2026-12-11,
+plot: End a step-after line and area at the last point (#4605)).
+A step-after line and area turn at the last point, so the last value is
+drawn. The same vertices are shared by both shapes.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

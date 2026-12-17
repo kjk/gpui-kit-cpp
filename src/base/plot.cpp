@@ -807,6 +807,21 @@ int Line::Points(Bounds bounds, Point* out, int capacity) const {
     return count;
 }
 
+void StepAfterVertices(const Point* points, int n, Vec<Point>* out) {
+    if (!out) {
+        return;
+    }
+    out->len = 0;
+    if (!points || n <= 0) {
+        return;
+    }
+    VecAppend(*out, points[0]);
+    for (int i = 1; i < n; i++) {
+        VecAppend(*out, Point{points[i].x, points[i - 1].y});
+        VecAppend(*out, points[i]);
+    }
+}
+
 static void PlotRun(Path* path, const Vec<Point>& points,
                     ::gpui::plot::Curve style) {
     if (!path || len(points) <= 0) {
@@ -823,12 +838,14 @@ static void PlotRun(Path* path, const Vec<Point>& points,
         return;
     }
     if (style == ::gpui::plot::Curve::StepAfter) {
-        for (int i = 0; i < len(points) - 1; i++) {
-            PathLineTo(path, points[i + 1].x, points[i].y);
-            if (i < len(points) - 2) {
-                PathLineTo(path, points[i + 1].x, points[i + 1].y);
-            }
+        // The final turn is part of the curve. Skipping it leaves the last
+        // datum's value undrawn, and a two-point curve flat at the first.
+        Vec<Point> vertices;
+        StepAfterVertices(points.els, len(points), &vertices);
+        for (int i = 1; i < len(vertices); i++) {
+            PathLineTo(path, vertices[i].x, vertices[i].y);
         }
+        VecReset(vertices);
         return;
     }
     for (int i = 0; i < len(points) - 1; i++) {

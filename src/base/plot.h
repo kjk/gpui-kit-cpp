@@ -199,6 +199,11 @@ enum class Curve : uint8_t {
     StepAfter
 };
 
+// step_after_vertices: d3's curveStepAfter. Each step holds the previous
+// value until the next x, then turns. The last point is included, so the
+// last value is drawn.
+void StepAfterVertices(const Point* points, int n, Vec<Point>* out);
+
 // plot::AxisLabelPlacement: where a chart draws the tick labels of its value
 // axis — in a gutter beside the plot, which the plot shrinks to make room
 // for (the default), or over the plot's edge beside the grid line each label

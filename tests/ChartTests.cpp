@@ -1447,8 +1447,31 @@ static void PieLabelsKeepTheirGapWhenTheClusterStartsAboveTheTop() {
     ArenaDelete(arena);
 }
 
+// shape.rs step_after_vertices_reach_the_last_point.
+static void StepAfterVerticesReachTheLastPoint() {
+    Vec<Point> out;
+    gpui::plot::StepAfterVertices(nullptr, 0, &out);
+    utassert(len(out) == 0);
+    Point one[] = {{0, 0}};
+    gpui::plot::StepAfterVertices(one, 1, &out);
+    utassert(len(out) == 1 && out[0].x == 0 && out[0].y == 0);
+    Point two[] = {{0, 0}, {10, 5}};
+    gpui::plot::StepAfterVertices(two, 2, &out);
+    utassert(len(out) == 3);
+    utassert(out[0].x == 0 && out[0].y == 0);
+    utassert(out[1].x == 10 && out[1].y == 0);
+    utassert(out[2].x == 10 && out[2].y == 5);
+    Point three[] = {{0, 0}, {10, 5}, {20, 1}};
+    gpui::plot::StepAfterVertices(three, 3, &out);
+    utassert(len(out) == 5);
+    utassert(out[3].x == 20 && out[3].y == 5);
+    utassert(out[4].x == 20 && out[4].y == 1);
+    VecReset(out);
+}
+
 void TestChart() {
     TestSuite("chart labels");
+    StepAfterVerticesReachTheLastPoint();
     RadarLabelsRetainTextAndElements();
     PlainRadarLabelsProjectToTheTaggedValue();
     SankeyLabelsCarryIndependentStylesAndDoNotCap();

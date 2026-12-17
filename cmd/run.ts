@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "77bde51835afcaea274bc95699580473afb204b5",
+  sha: "d5ecaaa593a543d4432dd88c9e4f890eb8bce481",
   date: "2026-12-11",
-  subject: "command: Measure rows lazily from template heights instead of laying out every row (#4604)",
+  subject: "plot: End a step-after line and area at the last point (#4605)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
