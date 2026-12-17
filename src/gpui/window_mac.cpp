@@ -17,6 +17,7 @@
 #include "sys/executor.h"
 
 #import <Cocoa/Cocoa.h>
+#import <QuartzCore/CADisplayLink.h>
 // Not WebKit.h: its legacy JavaScriptCore bridge collides with QuickJS in the
 // one-file dist (see wry_mac.cpp).
 #import <WebKit/WKWebView.h>
@@ -28,6 +29,7 @@
 
 @class GpuiView;
 @class GpuiWindowDelegate;
+@class GpuiFrameTarget;
 @class GpuiAccessibilityElement;
 @class GpuiAccessibilityPart;
 
@@ -78,6 +80,12 @@ struct PlatWindow {
     Vec<MacSelectionItem> accessibilitySelectionScratch;
     // Monotonic deadline for the next tick; 0 when the timer is off.
     double nextTick = 0;
+    // The display's next frame, when the window wants one; 0 otherwise.
+    double nextFrame = 0;
+    // macOS 14's CADisplayLink for the view, paused while no frame is wanted,
+    // and its target.
+    id frameLink = nil;
+    GpuiFrameTarget* frameTarget = nil;
     // Shown only after the first paint. Ordering front at creation puts an
     // empty window on screen for as long as the caller spends before AppRun.
     bool ordered = false;
@@ -1525,6 +1533,28 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
 
 // ─── the window delegate ──────────────────────────────────────────────────
 
+namespace gpui {
+static void WakeEventPost();
+}
+
+@interface GpuiFrameTarget : NSObject {
+  @public
+    gpui::PlatWindow* plat;
+}
+- (void)onFrame:(id)link;
+@end
+
+@implementation GpuiFrameTarget
+// Runs inside the event loop's wait: the event ends that, and the loop draws.
+- (void)onFrame:(id)link {
+    (void)link;
+    if (plat) {
+        plat->nextFrame = gpui::TimeNow();
+        gpui::WakeEventPost();
+    }
+}
+@end
+
 @interface GpuiWindowDelegate : NSObject <NSWindowDelegate> {
   @public
     gpui::Window* win;
@@ -1545,6 +1575,14 @@ static void GpuiAccessibilityActivate(gpui::Window* win) {
     if (plat) {
         [plat->moveEndPoll invalidate];
         plat->moveEndPoll = nil;
+        if (plat->frameTarget) {
+            plat->frameTarget->plat = nullptr;
+        }
+        if (@available(macOS 14.0, *)) {
+            // The run loop holds the link until then.
+            [(CADisplayLink*)plat->frameLink invalidate];
+        }
+        plat->frameLink = nil;
         for (GpuiAccessibilityElement* element in
              [plat->accessibilityElements allValues]) {
             element->gpuiWindow = nullptr;
@@ -2634,11 +2672,53 @@ void AppSetTitle(Window* win, Str title) {
     }
 }
 
+// The view's display link, which follows it from display to display; it
+// answers whether there is one. display_link.rs paces a Metal layer with
+// CAMetalDisplayLink, which this view does not have.
+static bool FrameLinkRun(PlatWindow* pw, bool run) {
+    if (@available(macOS 14.0, *)) {
+        // It does not fire for a window nobody sees or a display that sleeps.
+        if (run) {
+            NSNumber* display = [[[pw->window screen] deviceDescription]
+                objectForKey:@"NSScreenNumber"];
+            run =
+                ([pw->window occlusionState] & NSWindowOcclusionStateVisible) &&
+                display && !CGDisplayIsAsleep([display unsignedIntValue]);
+        }
+        CADisplayLink* link = (CADisplayLink*)pw->frameLink;
+        if (!link && run && pw->view) {
+            pw->frameTarget = [[GpuiFrameTarget alloc] init];
+            pw->frameTarget->plat = pw;
+            link = [pw->view displayLinkWithTarget:pw->frameTarget
+                                          selector:@selector(onFrame:)];
+            [link addToRunLoop:[NSRunLoop mainRunLoop]
+                       forMode:NSRunLoopCommonModes];
+            pw->frameLink = link;
+        }
+        if (link && [link isPaused] == run) {
+            [link setPaused:!run];
+        }
+        return link && run;
+    }
+    return false;
+}
+
 void PlatSetTimer(Window* win, int ms) {
     if (!win || !win->plat) {
         return;
     }
-    win->plat->nextTick = ms > 0 ? TimeNow() + ms / 1000.0 : 0;
+    PlatWindow* pw = win->plat;
+    bool wants = WindowWantsFrames(win);
+    ms = WindowSetDisplayPaced(win, wants, ms);
+    pw->nextTick = ms > 0 ? TimeNow() + ms / 1000.0 : 0;
+    bool linked = FrameLinkRun(pw, wants);
+    if (!wants) {
+        pw->nextFrame = 0;
+    } else if (!linked && pw->nextFrame <= 0) {
+        // Counted, as X11 does.
+        pw->nextFrame = DisplayGridNext(
+            TimeNow(), PlatDisplayRefreshPeriod(PlatWindowDisplay(win)));
+    }
 }
 
 void PlatSetMouseCapture(Window* win, bool capture) {

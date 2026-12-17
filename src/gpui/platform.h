@@ -370,6 +370,10 @@ double WindowFrameDue(const Window* win);
 // PlatSetTimer's first step on a platform that calls WindowFrameTick: turn
 // that on or off, and answer the `ms` to wait now.
 int WindowSetDisplayPaced(Window* win, bool on, int ms);
+// For a platform whose display does not announce its frames: the next one
+// after `now` on an even grid of `period` seconds, or of 60 Hz when the period
+// is not known (0).
+double DisplayGridNext(double now, double period);
 // The window chrome under the cursor: ClickWinMin / Max / Close / Caption, or
 // 0 for ordinary content. Windows answers WM_NCHITTEST with it; X11 uses it
 // to route a press on the custom title bar.
@@ -579,8 +583,8 @@ uint64_t PlatWindowDisplay(Window* win);
 // says which. 0 means nobody could say — a platform without a query here, a
 // virtual display, or a panel with no fixed rate — and the caller shows an
 // uncapped reading rather than one held to a guess. EnumDisplaySettingsW on
-// Windows, CGDisplayCopyDisplayMode on macOS; upstream's third query is
-// Wayland's and X11 has none, so Linux and the browser answer 0.
+// Windows, CGDisplayCopyDisplayMode on macOS, RandR's mode on X11 (upstream's
+// HUD asks Wayland only); the browser answers 0.
 double PlatDisplayRefreshPeriod(uint64_t display);
 
 // GPUI's `Window::window_handle()`, which Rust answers as a

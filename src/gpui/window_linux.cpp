@@ -38,6 +38,9 @@
 #if defined(GPUI_HAVE_XI) && GPUI_HAVE_XI
 #include <X11/extensions/XInput2.h>
 #endif
+#if defined(GPUI_HAVE_XRANDR) && GPUI_HAVE_XRANDR
+#include <X11/extensions/Xrandr.h>
+#endif
 #if defined(GPUI_HAVE_X11_NATIVE_OVERLAY)
 #include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrender.h>
@@ -121,6 +124,10 @@ struct PlatWindow {
     int pxH = 0;
     // Monotonic deadline for the next tick; 0 when the timer is off.
     double nextTick = 0;
+    // The display's next frame, when the window wants one; 0 otherwise.
+    double nextFrame = 0;
+    // What PlatDisplayRefreshPeriod says, as of the last animation's start.
+    double framePeriod = 0;
     // -1, or the _NET_WM_MOVERESIZE direction the pointer is currently over.
     // The shared move handler only asks for arrow or I-beam, so the edge
     // cursor has to be put back by hand once the pointer leaves the band, and
@@ -1592,9 +1599,116 @@ int PlatDoubleClickMs() {
     return 400;
 }
 
-// Upstream asks Wayland's outputs; this window is X11, whose core protocol
-// has no refresh rate to give (RandR would, and is a library this tree does
-// not take on). No query, so no cap.
+#if defined(GPUI_HAVE_XRANDR) && GPUI_HAVE_XRANDR
+
+// The monitors, asked for again when RandR says they changed.
+struct X11Display {
+    RRCrtc crtc;
+    int x, y, w, h;
+    double period;
+};
+static Vec<X11Display> gDisplays;
+static bool gDisplaysKnown = false;
+static int gRandrEvent = -1;
+
+// client.rs mode_refresh_rate
+static double ModePeriod(const XRRScreenResources* res, RRMode id) {
+    for (int i = 0; i < res->nmode; i++) {
+        const XRRModeInfo& m = res->modes[i];
+        if (m.id == id && m.dotClock > 0) {
+            return (double)m.hTotal * m.vTotal / (double)m.dotClock;
+        }
+    }
+    return 0;
+}
+
+static void ReadDisplays() {
+    if (gDisplaysKnown || !gDpy) {
+        return;
+    }
+    gDisplaysKnown = true;
+    gDisplays.len = 0;
+    int error = 0, major = 0, minor = 0;
+    // 1.3 has XRRGetScreenResourcesCurrent, which does not probe the outputs.
+    if (!XRRQueryExtension(gDpy, &gRandrEvent, &error) ||
+        !XRRQueryVersion(gDpy, &major, &minor) || major * 100 + minor < 103) {
+        gRandrEvent = -1;
+        return;
+    }
+    XRRSelectInput(gDpy, gRoot, RRScreenChangeNotifyMask);
+    XRRScreenResources* res = XRRGetScreenResourcesCurrent(gDpy, gRoot);
+    if (!res) {
+        return;
+    }
+    for (int i = 0; i < res->ncrtc; i++) {
+        XRRCrtcInfo* c = XRRGetCrtcInfo(gDpy, res, res->crtcs[i]);
+        if (!c) {
+            continue;
+        }
+        if (c->mode != None) {
+            X11Display d = {res->crtcs[i],  c->x,
+                            c->y,           (int)c->width,
+                            (int)c->height, ModePeriod(res, c->mode)};
+            VecAppend(gDisplays, d);
+        }
+        XRRFreeCrtcInfo(c);
+    }
+    XRRFreeScreenResources(res);
+}
+
+static bool HandleRandr(XEvent* ev) {
+    if (gRandrEvent < 0 || ev->type != gRandrEvent + RRScreenChangeNotify) {
+        return false;
+    }
+    XRRUpdateConfiguration(ev);
+    gDisplaysKnown = false;
+    return true;
+}
+
+// The one under the middle of the window, or the first.
+uint64_t PlatWindowDisplay(Window* win) {
+    if (!win || !win->plat) {
+        return 0;
+    }
+    ReadDisplays();
+    if (len(gDisplays) == 0) {
+        return 0;
+    }
+    if (len(gDisplays) > 1) {
+        // Moves keep lastFrame up to date, which saves two round trips.
+        ScreenBounds b = win->plat->lastFrame;
+        if (b.IsEmpty()) {
+            b = WindowContentBounds(win);
+        }
+        int x = b.x + b.w / 2;
+        int y = b.y + b.h / 2;
+        for (int i = 0; i < len(gDisplays); i++) {
+            const X11Display& d = gDisplays[i];
+            if (x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) {
+                return (uint64_t)d.crtc;
+            }
+        }
+    }
+    return (uint64_t)gDisplays[0].crtc;
+}
+
+double PlatDisplayRefreshPeriod(uint64_t display) {
+    ReadDisplays();
+    for (int i = 0; i < len(gDisplays); i++) {
+        if ((uint64_t)gDisplays[i].crtc == display) {
+            return gDisplays[i].period;
+        }
+    }
+    return 0;
+}
+
+#else
+
+static bool HandleRandr(XEvent*) {
+    return false;
+}
+
+// X11's core protocol has no refresh rate to give. No query, so no cap.
 uint64_t PlatWindowDisplay(Window*) {
     return 0;
 }
@@ -1602,6 +1716,8 @@ uint64_t PlatWindowDisplay(Window*) {
 double PlatDisplayRefreshPeriod(uint64_t) {
     return 0;
 }
+
+#endif
 
 // Only macOS has an NSWindow to teach; VoiceOver reaches the tree here through
 // the platform's own means.
@@ -3233,6 +3349,9 @@ static void HandleEvent(App* app, XEvent* ev) {
         HandleXi(app, ev);
         return;
     }
+    if (HandleRandr(ev)) {
+        return;
+    }
     if (ev->type == SelectionRequest) {
         OnSelectionRequest(&ev->xselectionrequest);
         return;
@@ -3999,7 +4118,20 @@ void PlatSetTimer(Window* win, int ms) {
     if (!win || !win->plat) {
         return;
     }
-    win->plat->nextTick = ms > 0 ? TimeNow() + ms / 1000.0 : 0;
+    PlatWindow* pw = win->plat;
+    bool wants = WindowWantsFrames(win);
+    if (wants && !win->displayPaced) {
+        pw->framePeriod = PlatDisplayRefreshPeriod(PlatWindowDisplay(win));
+    }
+    ms = WindowSetDisplayPaced(win, wants, ms);
+    pw->nextTick = ms > 0 ? TimeNow() + ms / 1000.0 : 0;
+    // client.rs start_refresh_loop: X11 does not tell when the display starts
+    // a frame, so they are counted from the rate it runs at.
+    if (!wants) {
+        pw->nextFrame = 0;
+    } else if (pw->nextFrame <= 0) {
+        pw->nextFrame = DisplayGridNext(TimeNow(), pw->framePeriod);
+    }
 }
 
 // ─── app lifecycle ────────────────────────────────────────────────────────
