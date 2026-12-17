@@ -1674,6 +1674,47 @@ static void TestSourceMarks() {
                          StrL("one two three")));
 }
 
+// node.rs paragraph_selected_source_keeps_overlapping_marks. A longer mark
+// stays outside the shorter one, and each byte is copied once.
+static void OverlappingMarksCopyOnce() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ScriptTextView>(app);
+    ScriptTextView* view = entity.Get(app);
+    view->markdown = true;
+    view->source = StrL("~~<u>ab</u>cd~~\n\n**bold `code`**");
+    Window* win = TestWindowOpen(app, entity, 480, 200);
+    TestDraw(win);
+    const TextHit* strike = nullptr;
+    const TextHit* bold = nullptr;
+    const TextHit* code = nullptr;
+    for (const TextHit& hit : win->paint.texts) {
+        if (!strike && StrContains(hit.text, StrL("abcd"))) {
+            strike = &hit;
+        }
+        if (!bold && StrContains(hit.text, StrL("bold"))) {
+            bold = &hit;
+        }
+        if (StrContains(hit.text, StrL("code"))) {
+            code = &hit;
+        }
+    }
+    auto copyRange = [&](const TextHit* from, const TextHit* to) -> TempStr {
+        if (!from || !to) {
+            return {};
+        }
+        char buf[128];
+        int n = CopyTextHitsIn(&win->paint, from->docOff,
+                               to->docOff + len(to->text), -1, buf,
+                               (int)sizeof(buf), SelectionFormat::Source);
+        return StrDupTemp(Str(buf, n));
+    };
+    utassert(strike &&
+             base::StrEq(copyRange(strike, strike), StrL("~~<u>ab</u>cd~~")));
+    utassert(bold && code &&
+             base::StrEq(copyRange(bold, code), StrL("**bold `code`**")));
+    TestAppFree(app);
+}
+
 // reconstruct_markdown: a partial selection inside a marked run still wraps
 // the slice.
 static void TestSourcePartialMark() {
@@ -15210,6 +15251,7 @@ void TestTextView() {
     TestHtmlImage(a);
     TestImageSrc();
     TestSourceMarks();
+    OverlappingMarksCopyOnce();
     TestSourceAcrossStyles();
     TestSourcePartialMark();
     TestSourceCodeAndLink();

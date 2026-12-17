@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `980ba72bda2a85f2020e28877da02bbc2684e81a` (2026-12-11,
-plot: Close an area baseline under its drawn points (#4622)).
-An area's baseline closes under the first and last point that was
-drawn. A datum an accessor skips no longer stretches that close out to
-an x the path never visited.
+Processed through `7757e9d698b75290c17c92059c34ed2a80afc922` (2026-12-11,
+text: Copy overlapping marks once in Markdown source (#4623)).
+A copied selection writes each byte once. A mark that covers several
+runs stays outside the shorter marks nested in it.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

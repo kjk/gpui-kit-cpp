@@ -10138,6 +10138,186 @@ bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
     return false;
 }
 
+// node.rs MarkdownSource::finish. Pieces carry one merged mark. The layer
+// that covers the most following pieces is written outside the rest, so a
+// parent mark is not repeated on every child and overlapping ranges are not
+// copied twice.
+struct MarkLayerPiece {
+    Str text = {};
+    uint8_t marks = 0;
+    // TextScript stored as 0 none, 1 super, 2 sub.
+    uint8_t script = 0;
+    Str href = {};
+};
+
+static bool MarkLayerOn(const MarkLayerPiece& p, int layer) {
+    switch (layer) {
+        case 0:
+            return (p.marks & MdLink) != 0;
+        case 1:
+            return (p.marks & MdHighlight) != 0;
+        case 2:
+            return (p.marks & MdUnderline) != 0;
+        case 3:
+            return p.script != 0;
+        case 4:
+            return (p.marks & MdDel) != 0;
+        case 5:
+            return (p.marks & MdBold) != 0;
+        case 6:
+            return (p.marks & MdItalic) != 0;
+        case 7:
+            return (p.marks & MdCode) != 0;
+        default:
+            return false;
+    }
+}
+
+static bool MarkLayerSame(const MarkLayerPiece& first, const MarkLayerPiece& p,
+                          int layer) {
+    if (!MarkLayerOn(p, layer)) {
+        return false;
+    }
+    if (layer == 0 && !StrEq(first.href, p.href)) {
+        return false;
+    }
+    if (layer == 3 && first.script != p.script) {
+        return false;
+    }
+    return true;
+}
+
+static void MarkLayerClear(MarkLayerPiece* p, int layer) {
+    switch (layer) {
+        case 0:
+            p->marks = (uint8_t)(p->marks & ~MdLink);
+            break;
+        case 1:
+            p->marks = (uint8_t)(p->marks & ~MdHighlight);
+            break;
+        case 2:
+            p->marks = (uint8_t)(p->marks & ~MdUnderline);
+            break;
+        case 3:
+            p->script = 0;
+            break;
+        case 4:
+            p->marks = (uint8_t)(p->marks & ~MdDel);
+            break;
+        case 5:
+            p->marks = (uint8_t)(p->marks & ~MdBold);
+            break;
+        case 6:
+            p->marks = (uint8_t)(p->marks & ~MdItalic);
+            break;
+        case 7:
+            p->marks = (uint8_t)(p->marks & ~MdCode);
+            break;
+        default:
+            break;
+    }
+}
+
+static void MarkLayerWrap(StrBuilder* out, Str inner, int layer, uint8_t script,
+                          Str href) {
+    if (len(inner) <= 0) {
+        return;
+    }
+    switch (layer) {
+        case 7:
+            out->AppendChar('`');
+            out->Append(inner);
+            out->AppendChar('`');
+            break;
+        case 6:
+            out->AppendChar('*');
+            out->Append(inner);
+            out->AppendChar('*');
+            break;
+        case 5:
+            out->Append(StrL("**"));
+            out->Append(inner);
+            out->Append(StrL("**"));
+            break;
+        case 4:
+            out->Append(StrL("~~"));
+            out->Append(inner);
+            out->Append(StrL("~~"));
+            break;
+        case 3:
+            out->Append(script == 2 ? StrL("<sub>") : StrL("<sup>"));
+            out->Append(inner);
+            out->Append(script == 2 ? StrL("</sub>") : StrL("</sup>"));
+            break;
+        case 2:
+            out->Append(StrL("<u>"));
+            out->Append(inner);
+            out->Append(StrL("</u>"));
+            break;
+        case 1:
+            out->Append(StrL("=="));
+            out->Append(inner);
+            out->Append(StrL("=="));
+            break;
+        case 0:
+            out->AppendChar('[');
+            out->Append(inner);
+            out->Append(StrL("]("));
+            out->Append(href);
+            out->AppendChar(')');
+            break;
+        default:
+            out->Append(inner);
+            break;
+    }
+}
+
+static void WriteMarkLayers(StrBuilder* out, MarkLayerPiece* pieces, int n) {
+    int offset = 0;
+    while (offset < n) {
+        int best = -1;
+        int bestCount = 0;
+        for (int layer = 0; layer < 8; layer++) {
+            if (!MarkLayerOn(pieces[offset], layer)) {
+                continue;
+            }
+            int count = 0;
+            while (
+                offset + count < n &&
+                MarkLayerSame(pieces[offset], pieces[offset + count], layer)) {
+                count++;
+            }
+            if (count > bestCount) {
+                bestCount = count;
+                best = layer;
+            }
+        }
+        if (best < 0) {
+            out->Append(pieces[offset].text);
+            offset++;
+            continue;
+        }
+        uint8_t script = pieces[offset].script;
+        Str href = pieces[offset].href;
+        for (int i = 0; i < bestCount; i++) {
+            MarkLayerClear(&pieces[offset + i], best);
+        }
+        StrBuilder inner(out->a);
+        WriteMarkLayers(&inner, pieces + offset, bestCount);
+        MarkLayerWrap(out, inner.TakeStr(), best, script, href);
+        offset += bestCount;
+    }
+}
+
+static Str MarkLayersSource(MarkLayerPiece* pieces, int n) {
+    if (n <= 0) {
+        return {};
+    }
+    StrBuilder out(GetTempArena());
+    WriteMarkLayers(&out, pieces, n);
+    return out.TakeStr();
+}
+
 static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
                                 EntityId owner, char* out, int cap,
                                 SelectionFormat fmt, const Bounds* cell,
@@ -10226,7 +10406,54 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         CopyPutLines(&o, piece, (src && blk) ? blk->linePre : Str{});
         any = true;
     };
+    Vec<MarkLayerPiece> markPieces;
+    const SelBlock* markBlock = nullptr;
+    bool markJoin = false;
+    // `sep` is the gap before the next run. A layered run is held until the
+    // following run decides whether it continues the same marks, so the gap
+    // that belonged in front of the held run has to be remembered separately
+    // from the gap the loop records after it.
+    bool markSep = false;
+    auto flushMarks = [&]() {
+        if (len(markPieces) == 0) {
+            return;
+        }
+        Str built = MarkLayersSource(markPieces.els, len(markPieces));
+        bool after = sep;
+        sep = markSep;
+        SelSource shell = {};
+        shell.block = markBlock;
+        emit(built, &shell, markJoin);
+        if (grp == &shell) {
+            grp = nullptr;
+        }
+        sep = after;
+        markPieces.len = 0;
+    };
+    auto emitOrLayer = [&](Str piece, const SelSource* s, bool join) {
+        if (src && s && s->layered && len(piece) > 0) {
+            if (len(markPieces) > 0 && (!join || s->block != markBlock)) {
+                flushMarks();
+            }
+            if (len(markPieces) == 0) {
+                markBlock = s->block;
+                markJoin = join;
+                markSep = sep;
+                sep = false;
+            }
+            MarkLayerPiece lp;
+            lp.text = piece;
+            lp.marks = s->marks;
+            lp.script = s->script;
+            lp.href = s->href;
+            VecAppend(markPieces, lp);
+            return;
+        }
+        flushMarks();
+        emit(piece, s, join);
+    };
     auto emitSourceBlock = [&](Str piece) {
+        flushMarks();
         int end = len(piece);
         while (end > 0 && piece.s[end - 1] == '\n') end--;
         if (!end) return;
@@ -10320,14 +10547,17 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
                 int start = std::max(lo - pos, span.start);
                 int end = std::min(hi - pos, span.end);
                 if (start >= end) continue;
-                emit(Str(t.text.s + start, end - start), span.source, join);
+                emitOrLayer(Str(t.text.s + start, end - start), span.source,
+                            join);
                 join = true;
             }
         } else {
-            emit(piece, s, t.join);
+            emitOrLayer(piece, s, t.join);
         }
         sep = spansGap;
     }
+    flushMarks();
+    VecReset(markPieces);
     if (src && grp) {
         CopyPut(&o, grp->post);
     }

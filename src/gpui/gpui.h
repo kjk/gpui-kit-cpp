@@ -2254,6 +2254,14 @@ struct SelSource {
     const SelBlock* block = nullptr;
     // A rendered inline object supplies its own source spelling.
     Str inlineSource = {};
+    // The marks this run was built from, so a copy can keep a mark that
+    // covers several runs outside the shorter marks inside them. Hand-built
+    // sources leave this false and keep pre/post as written.
+    uint8_t marks = 0;
+    // TextScript: 0 none, 1 super, 2 sub. text.h's enum is not visible here.
+    uint8_t script = 0;
+    Str href = {};
+    bool layered = false;
 };
 
 // text/node.rs SourceSegment: a stretch of rendered UTF-8 bytes paired with

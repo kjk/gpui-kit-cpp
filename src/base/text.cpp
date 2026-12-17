@@ -4414,6 +4414,10 @@ const SelSource* TextView::SrcMarkGroup(uint8_t marks, Str href,
         s->pre = SrcMarkPre(a, marks, script);
         s->post = SrcMarkPost(a, marks, href, script);
         s->block = srcBlock;
+        s->marks = marks;
+        s->script = (uint8_t)script;
+        s->href = href;
+        s->layered = true;
         srcRunLast = s;
         srcRunMarks = marks;
         srcRunScript = script;

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "980ba72bda2a85f2020e28877da02bbc2684e81a",
+  sha: "7757e9d698b75290c17c92059c34ed2a80afc922",
   date: "2026-12-11",
-  subject: "plot: Close an area baseline under its drawn points (#4622)",
+  subject: "text: Copy overlapping marks once in Markdown source (#4623)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
