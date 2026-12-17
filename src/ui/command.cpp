@@ -17,12 +17,12 @@ namespace gpui {
 
 namespace component {
 
-// The rows a palette is made of. Rust measures each one with
-// `layout_as_root` before handing the sizes to the virtual list, since a
-// custom row may be any height, and so does MeasureRows below. These are
-// what a row comes to when it cannot be laid out — a model installed without
-// a Ctx, as the tests do — and SEPARATOR_ROW_HEIGHT, which Rust does not
-// measure either: a one-pixel rule with a little air on either side.
+// The rows a palette is made of. Standard rows take a template height;
+// MeasureRows lays out only the visible ones, and a custom row outside that
+// range is not built. These are the heights a row takes when it cannot be
+// laid out — a model installed without a Ctx, as the tests do — and
+// SEPARATOR_ROW_HEIGHT, which Rust does not measure either: a one-pixel rule
+// with a little air on either side.
 //
 // An item row is px_2 py_1p5 over text_sm, a heading the same over text_xs:
 // their text's line box (GPUI's default phi line height) and py_1p5 above
@@ -373,51 +373,277 @@ static El* BuildCommandRow(Ctx* cx, CommandState* s, int rowIx,
                            Entity<CommandState> entity, float itemRadius,
                            bool interactive);
 
-// measure_rows: each row built and laid out on its own, at the width the
-// list's content had last frame (MinContent before it has been laid out) and
-// under the font its rows inherit there, before the sizes go to the virtual
-// list. Nothing is done while the sizes are still those of the rows, the
-// width, the rem size, the font and the keymap they were measured with. Without
-// a Ctx the rows cannot be built and take the standard heights.
+static bool SameStroke(const CommandRowMeasure& measured, bool has,
+                       const Keystroke& stroke) {
+    if (!measured.set || measured.hasStroke != has) {
+        return false;
+    }
+    if (!has) {
+        return true;
+    }
+    return measured.stroke.ctrl == stroke.ctrl &&
+           measured.stroke.alt == stroke.alt &&
+           measured.stroke.shift == stroke.shift &&
+           measured.stroke.platform == stroke.platform &&
+           StrEq(measured.stroke.key, stroke.key);
+}
+
+static bool RowBinding(const CommandState* s, int rowIx, Keystroke* out) {
+    if (!s || rowIx < 0 || rowIx >= len(s->rows) ||
+        s->rows[rowIx].kind != CommandRowKind::Item) {
+        return false;
+    }
+    const CommandItem* item = ItemOfMatch(s, s->rows[rowIx].match);
+    if (!item || !item->action) {
+        return false;
+    }
+    return KeystrokeForAction(item->action, item->actionContext, out);
+}
+
+// The rows a viewport of `view` shows, plus two past the end, the way
+// estimated_visible_rows does. No viewport means every row: a headless
+// install has nothing to scroll.
+static void VisibleRowRange(const CommandState* s, int* outStart, int* outEnd) {
+    int n = len(s->rows);
+    if (n == 0) {
+        *outStart = 0;
+        *outEnd = 0;
+        return;
+    }
+    float view = s->scroll.viewport > 0 ? s->scroll.viewport : s->listMaxH;
+    if (view <= 0) {
+        *outStart = 0;
+        *outEnd = n;
+        return;
+    }
+    if (s->pendingScroll >= 0) {
+        int anchor = s->pendingScroll < n ? s->pendingScroll : n - 1;
+        int start = anchor;
+        float above = 0;
+        while (start > 0 && above < view) {
+            start--;
+            above += s->rowSizes[start];
+        }
+        int end = anchor;
+        float below = 0;
+        while (end < n && below < view) {
+            below += s->rowSizes[end];
+            end++;
+        }
+        end += 2;
+        *outStart = start;
+        *outEnd = end < n ? end : n;
+        return;
+    }
+    float top = s->scroll.offset > 0 ? s->scroll.offset : 0;
+    float y = 0;
+    int start = 0;
+    while (start < n && y + s->rowSizes[start] <= top) {
+        y += s->rowSizes[start];
+        start++;
+    }
+    int end = start;
+    float bottom = top + view;
+    while (end < n && y < bottom) {
+        y += s->rowSizes[end];
+        end++;
+    }
+    end += 2;
+    *outStart = start;
+    *outEnd = end < n ? end : n;
+}
+
+static float MeasureRowHeight(CommandState* s, Ctx* cx, int rowIx) {
+    const CommandRow& row = s->rows[rowIx];
+    if (row.kind == CommandRowKind::Separator) {
+        return kSeparatorRowH;
+    }
+    float font = s->listFont > 0
+                     ? s->listFont
+                     : RuntimeStyleNow(cx ? cx->app : nullptr).fontSize;
+    bool canBuild = cx && cx->a && cx->app;
+    if (!canBuild) {
+        return RowHeight(row);
+    }
+    PaintCtx* paint = cx->win ? &cx->win->paint : nullptr;
+    El* made = BuildCommandRow(cx, s, rowIx, {}, -1, false);
+    if (!made) {
+        return RowHeight(row);
+    }
+    El* probe = Div(cx->a)->FlexCol()->Child(made);
+    if (s->listW >= 0) {
+        probe->W(s->listW);
+    }
+    float got = MeasureEl(paint, probe, font).h;
+    return got > 0 ? got : RowHeight(row);
+}
+
+static void RememberRow(CommandState* s, int rowIx, bool has,
+                        const Keystroke& stroke) {
+    if (rowIx < 0 || rowIx >= len(s->measuredRows)) {
+        return;
+    }
+    CommandRowMeasure& slot = s->measuredRows[rowIx];
+    slot.set = true;
+    slot.hasStroke = has;
+    slot.stroke = stroke;
+}
+
+// update_measured_row: lay one row out and keep the height when it differs
+// from the template. Answers whether `rowSizes` changed.
+static bool UpdateMeasuredRow(CommandState* s, Ctx* cx, int rowIx, bool mark) {
+    if (!s || rowIx < 0 || rowIx >= len(s->rows) ||
+        s->rows[rowIx].kind == CommandRowKind::Separator) {
+        return false;
+    }
+    Keystroke stroke = {};
+    bool has = RowBinding(s, rowIx, &stroke);
+    float h = MeasureRowHeight(s, cx, rowIx);
+    if (mark) {
+        RememberRow(s, rowIx, has, stroke);
+    }
+    if (rowIx < len(s->rowSizes) && s->rowSizes[rowIx] != h) {
+        s->rowSizes[rowIx] = h;
+        s->hasNonTemplateSizes = true;
+        return true;
+    }
+    return false;
+}
+
+static float TemplateHeight(CommandState* s, Ctx* cx, bool heading) {
+    float font = s->listFont > 0
+                     ? s->listFont
+                     : RuntimeStyleNow(cx ? cx->app : nullptr).fontSize;
+    float rem = Rems(cx, 1);
+    if (s->templateFont != font || s->templateRem != rem) {
+        s->templateHeading = 0;
+        s->templateItem = 0;
+        s->templateFont = font;
+        s->templateRem = rem;
+    }
+    float* slot = heading ? &s->templateHeading : &s->templateItem;
+    if (*slot > 0) {
+        return *slot;
+    }
+    float fallback = heading ? kHeadingRowH : kItemRowH;
+    if (!cx || !cx->a || !cx->app) {
+        return fallback;
+    }
+    Arena* a = cx->a;
+    El* row = nullptr;
+    if (heading) {
+        row = Div(a)
+                  ->W(kFill)
+                  ->PadX(Rems(cx, 0.5f))
+                  ->PadY(Rems(cx, 0.375f))
+                  ->Child(TextEl(a, StrL("M"))->Font(12)->Medium());
+    } else {
+        row =
+            Div(a)
+                ->FlexRowDir(cx->app)
+                ->W(kFill)
+                ->ItemsCenter()
+                ->Gap(Rems(cx, 0.5f))
+                ->PadX(Rems(cx, 0.5f))
+                ->PadY(Rems(cx, 0.375f))
+                ->Child(Div(a)->Flex1()->Child(TextEl(a, StrL("M"))->Font(14)));
+    }
+    PaintCtx* paint = cx->win ? &cx->win->paint : nullptr;
+    float got = MeasureEl(paint, row, font).h;
+    if (got <= 0) {
+        return fallback;
+    }
+    *slot = got;
+    return got;
+}
+
+// measure_rows: seed every row from the template heights, then lay out only
+// the rows estimated_visible_rows names. A custom row outside that range is
+// not built. A keymap change does not measure the list again; a visible row
+// whose hint changed is measured when it is drawn.
 static void MeasureRows(CommandState* s, Ctx* cx) {
     float font = s->listFont > 0
                      ? s->listFont
                      : RuntimeStyleNow(cx ? cx->app : nullptr).fontSize;
-    uint32_t keymap = KeymapGeneration();
     float rem = Rems(cx, 1);
     if (!s->needsMeasure && len(s->rowSizes) == len(s->rows) &&
         s->measuredW == s->listW && s->measuredRem == rem &&
-        s->measuredFont == font && s->measuredKeymap == keymap) {
+        s->measuredFont == font) {
         return;
     }
     s->needsMeasure = false;
     s->measuredW = s->listW;
     s->measuredRem = rem;
     s->measuredFont = font;
-    s->measuredKeymap = keymap;
     s->measureCount++;
-    s->rowSizes.len = 0;
-    bool canBuild = cx && cx->a && cx->app;
-    PaintCtx* paint = cx && cx->win ? &cx->win->paint : nullptr;
+
+    bool needHeading = false;
+    bool needItem = false;
     for (int i = 0; i < len(s->rows); i++) {
-        const CommandRow& row = s->rows[i];
-        float h = RowHeight(row);
-        if (canBuild && row.kind != CommandRowKind::Separator) {
-            El* made = BuildCommandRow(cx, s, i, {}, -1, false);
-            if (made) {
-                // `div().refine_style(&text_style).child(row)` laid out as a
-                // root: the wrapper is what carries the definite width.
-                El* probe = Div(cx->a)->FlexCol()->Child(made);
-                if (s->listW >= 0) {
-                    probe->W(s->listW);
-                }
-                float got = MeasureEl(paint, probe, font).h;
-                if (got > 0) {
-                    h = got;
-                }
-            }
+        if (s->rows[i].kind == CommandRowKind::Heading) {
+            needHeading = true;
+        } else if (s->rows[i].kind == CommandRowKind::Item) {
+            needItem = true;
+        }
+    }
+    float headingH = needHeading ? TemplateHeight(s, cx, true) : 0;
+    float itemH = needItem ? TemplateHeight(s, cx, false) : 0;
+
+    s->rowSizes.len = 0;
+    for (int i = 0; i < len(s->rows); i++) {
+        float h = kSeparatorRowH;
+        if (s->rows[i].kind == CommandRowKind::Heading) {
+            h = headingH;
+        } else if (s->rows[i].kind == CommandRowKind::Item) {
+            h = itemH;
         }
         VecAppend(s->rowSizes, h);
+    }
+    VecReset(s->measuredRows);
+    s->hasNonTemplateSizes = false;
+    for (int i = 0; i < len(s->rows); i++) {
+        CommandRowMeasure slot = {};
+        VecAppend(s->measuredRows, slot);
+    }
+
+    int start = 0;
+    int end = 0;
+    VisibleRowRange(s, &start, &end);
+    bool knownWidth = s->listW >= 0;
+    for (int i = start; i < end; i++) {
+        if (s->rows[i].kind == CommandRowKind::Heading) {
+            if (knownWidth) {
+                UpdateMeasuredRow(s, cx, i, true);
+            }
+        } else if (s->rows[i].kind == CommandRowKind::Item) {
+            const CommandItem* item = ItemOfMatch(s, s->rows[i].match);
+            bool custom = item && item->content;
+            if (knownWidth || custom) {
+                UpdateMeasuredRow(s, cx, i, knownWidth);
+            }
+        }
+    }
+}
+
+// render_visible_row's prepaint half: a row the list is about to draw that
+// has not been measured, or whose keybinding hint changed, is laid out now.
+static void MeasureVisibleRow(CommandState* s, Ctx* cx, int rowIx) {
+    if (!s || rowIx < 0 || rowIx >= len(s->rows) ||
+        s->rows[rowIx].kind == CommandRowKind::Separator) {
+        return;
+    }
+    Keystroke stroke = {};
+    bool has = RowBinding(s, rowIx, &stroke);
+    bool fresh = rowIx < len(s->measuredRows) && s->measuredRows[rowIx].set &&
+                 SameStroke(s->measuredRows[rowIx], has, stroke);
+    if (fresh) {
+        return;
+    }
+    if (UpdateMeasuredRow(s, cx, rowIx, true) && cx && cx->win) {
+        if (s->scrolledRow >= 0 && rowIx <= s->scrolledRow) {
+            s->pendingScroll = s->scrolledRow;
+        }
+        WindowRequestAnimationFrame(cx->win);
     }
 }
 
@@ -796,8 +1022,12 @@ static float CommandItemRadius(const Ctx* cx, const Theme& th, bool bordered) {
 static El* CommandRowEl(void* user, Ctx* cx, int rowIx) {
     CommandRowContext* rowCx = (CommandRowContext*)user;
     Entity<CommandState> entity = rowCx ? rowCx->state : Entity<CommandState>{};
-    return BuildCommandRow(cx, entity.Get(cx), rowIx, entity,
-                           rowCx ? rowCx->itemRadius : -1, true);
+    CommandState* s = entity.Get(cx);
+    if (s) {
+        MeasureVisibleRow(s, cx, rowIx);
+    }
+    return BuildCommandRow(cx, s, rowIx, entity, rowCx ? rowCx->itemRadius : -1,
+                           true);
 }
 
 // render_row: one row as the list shows it. Measuring builds the same row
@@ -968,7 +1198,9 @@ El* Command::IntoEl() {
                                        ? placeholder
                                        : Tr("Command.placeholder"));
     s->highlightMatches = highlightMatches;
+    s->listMaxH = maxH >= 0 ? maxH : Rems(cx, 18.75f);
     CommandInstall(s, cx, entries, nEntries, searchable, filterable);
+    s->scrolledRow = s->pendingScroll;
 
     if (headerFn) {
         box->Child(headerFn(cx, s));

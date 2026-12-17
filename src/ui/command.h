@@ -46,7 +46,7 @@ struct CommandItem {
     // default row adds. Rust's is a closure; a builder here is handed the
     // item it is drawing. The row may be any height: the palette lays it out
     // on its own to learn it, as Rust measures every row with
-    // `layout_as_root`.
+    // `layout_as_root` once they scroll into view.
     El* (*content)(Ctx* cx, const CommandItem* item) = nullptr;
     // What the caller knows the row by, for one that would rather not map an
     // IndexPath back to its own model. Rides along on every event.
@@ -133,6 +133,14 @@ struct CommandEvent {
 Str CommandContext();
 void CommandInitKeys();
 
+// measured_rows: one slot per row. `set` means it was laid out at the
+// current list width; `stroke` is the hint it showed then.
+struct CommandRowMeasure {
+    bool set = false;
+    bool hasStroke = false;
+    Keystroke stroke = {};
+};
+
 struct CommandState {
     // Rust's CommandState owns its query input and subscribes to its Change
     // event; the field is a member here, and a change is what `applied` no
@@ -151,13 +159,22 @@ struct CommandState {
     Str HighlightedQuery() const;
     Vec<CommandRow> rows;
     Vec<CommandMatch> matched;
-    // Each row's height, measured: Rust's `row_sizes`. Every row is built and
-    // laid out on its own when the model, the query, the list's width, the
-    // inherited font or the keymap changed — and not when a host re-render
-    // hands the palette an equal model, which is upstream's remeasure skip
-    // (#3268). A model with a custom row is never equal, since the row can
-    // read state outside the item.
+    // Each row's height: Rust's `row_sizes`. Standard rows start at the
+    // template height. Visible rows, and custom rows inside that range, are
+    // laid out on their own. An equal model is not measured again (#3268).
+    // A model with a custom row is never equal, since the row can read state
+    // outside the item.
     Vec<float> rowSizes;
+    // The list's max height, used to guess which rows are visible before the
+    // scroll handle has a viewport. -1 until a command render sets it.
+    float listMaxH = -1;
+    // The row a scroll this frame is bringing into view, so a resize of a
+    // row above it can ask for that scroll again.
+    int scrolledRow = -1;
+    bool hasNonTemplateSizes = false;
+    // measured_rows: whether each row has been laid out at the current width,
+    // and the keystroke its hint showed then.
+    Vec<CommandRowMeasure> measuredRows;
     bool needsMeasure = true;
     // CommandEntry::same_layout over the whole model, as a fingerprint of
     // what filters and measures: the caller's array may be gone by the next
@@ -174,10 +191,12 @@ struct CommandState {
     float measuredFont = 0;
     // The rem size the rows were measured at: their padding is in rems.
     float measuredRem = 0;
-    // Rust remeasures when a visible row's keybinding hint is no longer the
-    // one it was measured with; a hint here is the keymap's, so a new keymap
-    // generation is that.
-    uint32_t measuredKeymap = 0;
+    // Cached single-line template heights for the current font and rem size.
+    // 0 means not measured yet.
+    float templateHeading = 0;
+    float templateItem = 0;
+    float templateFont = -1;
+    float templateRem = -1;
     // How many times the rows have been measured, for the tests.
     int measureCount = 0;
     // Which match is highlighted, as an index into `matched`.
@@ -207,6 +226,7 @@ struct CommandState {
         VecReset(rows);
         VecReset(matched);
         VecReset(rowSizes);
+        VecReset(measuredRows);
         VecReset(applied);
     }
 };

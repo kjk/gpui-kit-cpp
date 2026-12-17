@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "397789560709aed5e805f028e5803f31aca6670f",
+  sha: "77bde51835afcaea274bc95699580473afb204b5",
   date: "2026-12-11",
-  subject: "locales: Add Arabic (ar) (#4603)",
+  subject: "command: Measure rows lazily from template heights instead of laying out every row (#4604)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -43,6 +43,15 @@ static void TheQueryIsACaseInsensitiveSubstringOfTheLabelOrAKeyword() {
     utassert(!CommandItemMatches(&kSuggestions[1], StrL("smiley")));
     // An empty query matches everything, as `contains("")` does.
     utassert(CommandItemMatches(&kSuggestions[2], StrL("")));
+
+    CommandItem unicode = {};
+    unicode.label = StrL("Über Settings");
+    const Str keywords[] = {StrL("命令面板")};
+    unicode.keywords = keywords;
+    unicode.nKeywords = 1;
+    utassert(CommandItemMatches(&unicode, StrL("über")));
+    utassert(CommandItemMatches(&unicode, StrL("命令")));
+    utassert(!CommandItemMatches(&unicode, StrL("missing")));
 }
 
 static void GroupsFlattenIntoHeadingsAndItems() {
@@ -363,6 +372,49 @@ static void ACustomRowIsMeasured() {
     utassert(w.measureCount == before + 1 && w.measuredW == 240.f);
     CommandInstall(&w, &cx, one, 1, true);
     utassert(w.measureCount == before + 1);
+
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
+// state.rs off_screen_custom_rows_are_not_measured_until_scrolled_into_view.
+// The last row is custom and below a 200px viewport, so installing the model
+// must not build it. Selecting it does.
+static int gOffscreenBuilds = 0;
+static El* OffscreenTall(Ctx* cx, const CommandItem*) {
+    gOffscreenBuilds++;
+    return Div(cx->a)->W(kFill)->H(72);
+}
+
+static void OffScreenCustomRowIsNotMeasuredUntilScrolled() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.app = &app;
+    cx.a = a;
+
+    CommandItem items[100] = {};
+    CommandEntry entries[100] = {};
+    for (int i = 0; i < 100; i++) {
+        items[i].label = StrL("Command item");
+    }
+    items[99].content = &OffscreenTall;
+    for (int i = 0; i < 100; i++) {
+        entries[i] = CommandEntryOf(items[i]);
+    }
+    CommandState s;
+    s.listMaxH = 200;
+    gOffscreenBuilds = 0;
+    CommandInstall(&s, &cx, entries, 100, false);
+    utassert(gOffscreenBuilds == 0);
+    utassert(len(s.rowSizes) == 100);
+
+    s.selected = 99;
+    s.pendingScroll = 99;
+    CommandInstall(&s, &cx, entries, 100, false);
+    utassert(gOffscreenBuilds > 0);
+    utassertnear(s.rowSizes[99], 84.f);
 
     AppGlobalClear(&app);
     ArenaDelete(a);
@@ -726,6 +778,7 @@ void TestCommand() {
     GroupsFlattenIntoHeadingsAndItems();
     ReinstallingAnUnchangedModelKeepsTheMeasuredRows();
     ACustomRowIsMeasured();
+    OffScreenCustomRowIsNotMeasuredUntilScrolled();
     AHeadingIsHiddenWhileItsGroupIsFilteredOut();
     UngroupedItemsKeepTheirGivenRow();
     AnUngroupedSectionComesBeforeTheGroups();
