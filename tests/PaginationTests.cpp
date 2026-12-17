@@ -261,6 +261,38 @@ static void ABadgeCountsInSixtyFourBits() {
     AppGlobalClear(&app);
 }
 
+// pagination.rs the_current_page_is_selected_for_assistive_technology.
+static void TheCurrentPageIsSelectedForAssistiveTechnology() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    El* pages = component::Pagination::New(&cx, 3, 10)->IntoEl();
+    auto selected = [&](const char* page) -> El* {
+        return FindNamedPg(pages, page);
+    };
+    El* current = selected("3");
+    El* first = selected("1");
+    El* second = selected("2");
+    El* fourth = selected("4");
+    utassert(current && first && second && fourth);
+    if (current && first && second && fourth) {
+        utassert(current->accessibility.hasSelected && current->accessibility
+                                                           .selected);
+        utassert(first->accessibility.hasSelected && !first->accessibility
+                                                          .selected);
+        utassert(second->accessibility.hasSelected && !second->accessibility
+                                                           .selected);
+        utassert(fourth->accessibility.hasSelected && !fourth->accessibility
+                                                           .selected);
+    }
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+}
+
 void TestPagination() {
     TestSuite("pagination");
     ClampsControlledValuesAndNavigationBoundaries();
@@ -269,6 +301,7 @@ void TestPagination() {
     EveryPageChangeRequestIsValidated();
     AScopeIsWhatMakesALocalNameItsOwn();
     TwoPaginationsHaveTwoEllipsisMenus();
+    TheCurrentPageIsSelectedForAssistiveTechnology();
     EllipsisMenuPagesStayNearTheCurrentPage();
     PagesPastTwoToTheThirtyFirstAreCounted();
     ABadgeCountsInSixtyFourBits();

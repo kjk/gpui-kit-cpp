@@ -189,6 +189,10 @@ struct Button {
     bool hasAccessibilityToggled = false;
     bool accessibilityExpanded = false;
     bool hasAccessibilityExpanded = false;
+    // aria_selected: the selected item of a set, separate from Selected,
+    // which is the visual selected style. Unset exposes no selected state.
+    bool accessibilitySelected = false;
+    bool hasAccessibilitySelected = false;
     El* extra = nullptr;
     ArenaVec<El*> children;
     // Size::Size(px), when the caller gave one instead of a Size.
@@ -288,6 +292,9 @@ struct Button {
     Button* Toggled(bool v = true);
     // Optional expanded state for the disclosure this button controls.
     Button* AriaExpanded(bool expanded);
+    // Whether this button is the selected item of a set, such as the
+    // current page of a pagination control. Separate from Selected.
+    Button* AriaSelected(bool value);
     Button* OnClick(Listener l);
     Button* OnHover(Listener l);
     Button* OnClickAction(uint32_t action, int64_t arg = 0);

@@ -193,7 +193,8 @@ El* Pagination::IntoEl() {
                     ->Label(StrDup(a, fmt("%lld", (long long)items[i].page)))
                     ->Compact()
                     ->WithSize(size)
-                    ->Disabled(disabled);
+                    ->Disabled(disabled)
+                    ->AriaSelected(selected);
             if (selected) {
                 b->Outline();
             } else {

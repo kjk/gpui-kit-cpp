@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e6dd5ad4c1fb8a27e6008dc801e2a9520e62a8d2` (2026-12-11,
-text: Omit end tags only where the HTML spec allows it (#4606)).
-Optional end tags for list, definition, table and option elements are
-dropped only when the following content is one the spec names. A following
-element the rule does not name, or a comment that is kept, retains the tag.
+Processed through `226d7cdf99f43b7b819f8f09dc3f8c0982ceb114` (2026-12-11,
+pagination: Expose the current page to assistive technology (#4607)).
+A page button reports whether it is the current page through aria-selected,
+apart from the outline that shows the same fact visually. Other pages
+report that they are not selected.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
