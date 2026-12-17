@@ -565,11 +565,12 @@ ImageSource ImageSource::FromRender(RenderImage* image) {
     return source;
 }
 
-ImageSource ImageSource::FromImage(const uint8_t* bytes, int len) {
+ImageSource ImageSource::FromImage(const uint8_t* bytes, int len, uint64_t id) {
     ImageSource source;
     source.kind = ImageSourceKind::Image;
     source.bytes = bytes;
     source.bytesLen = len;
+    source.imageId = id;
     return source;
 }
 
@@ -4564,6 +4565,12 @@ struct LayoutMeasureCtx {
 static float TextMeasureWidth(const El* e, taffy::SizeFOpt known,
                               taffy::SizeAvail avail) {
     if (taffy::IsSome(known.w)) {
+        // A known width is the box's, padding and border included; the
+        // constraint is the same width without them, which the run gets.
+        if (avail.width.IsDefinite() && avail.width.value > 0 &&
+            avail.width.value < known.w) {
+            return avail.width.value;
+        }
         return known.w;
     }
     if (!(e->style.wrap || e->style.truncate)) {

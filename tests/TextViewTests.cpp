@@ -8524,6 +8524,146 @@ static void ScrollableTextMeasuresAllBlocksAndBuildsOnlyTheViewport() {
     TestAppFree(app);
 }
 
+struct InsetTextView {
+    Entity<TextViewState> document;
+    float maxW = 0;
+    float line = 0;
+
+    static El* Render(InsetTextView* self, Ctx* cx) {
+        return TextView::New(cx, self->document)
+            ->Scrollable()
+            ->Selectable()
+            ->ContentInset(Edges::New(30, 20, 40, 50), self->maxW)
+            ->BodyLineHeight(self->line)
+            ->IntoEl();
+    }
+};
+
+static El* FindTextEl(El* e, const char* text);
+
+struct DecimalListView {
+    bool decimal = false;
+    El* list = nullptr;
+
+    static El* Render(DecimalListView* self, Ctx* cx) {
+        self->list =
+            TextView::New(cx, StrL("1. outer\n   1. inner\n   2. more"))
+                ->Selectable()
+                ->DecimalLists(self->decimal)
+                ->IntoEl();
+        return self->list;
+    }
+};
+
+static void DecimalListsNumberNestedItems() {
+    App* app = TestAppNew();
+    auto root = EntityNew<DecimalListView>(app);
+    Window* win = TestWindowOpen(app, root, 400, 200, 1);
+    TestDraw(win);
+    auto* view = root.Get(app);
+    utassert(FindTextEl(view->list, "B."));
+    view->decimal = true;
+    TestDraw(win);
+    utassert(!FindTextEl(view->list, "B."));
+    utassert(FindTextEl(view->list, "2."));
+    TestAppFree(app);
+}
+
+static void RevealRangeAtPlacesTheLine() {
+    App* app = TestAppNew();
+    auto root = EntityNew<InsetTextView>(app);
+    auto* view = root.Get(app);
+    StrBuilder markdown;
+    for (int i = 0; i < 60; i++)
+        markdown.Append(i == 30 ? StrL("# target\n\n") : StrL("Words.\n\n"));
+    view->document =
+        TextViewState::Markdown(app, Str(markdown.els, len(markdown)));
+    Window* win = TestWindowOpen(app, root, 400, 200, 1);
+    TestDraw(win);
+    TextViewState* state = view->document.Get(app);
+    int at = StrFind(state->RenderedText().text, "target");
+    utassert(at > 0);
+    Span target = {at, at + 6};
+    auto drawnAt = [&](float want) {
+        for (int i = 0; i < 8; i++) TestDraw(win);
+        const TextHit* hit = HitContaining(win, "target");
+        utassert(hit != nullptr);
+        utassert(!state->reveal.pending);
+        // the text box may start a little above its line's glyphs
+        if (hit) utassert(fabsf(hit->bounds.y - want) < 8);
+    };
+    // from above and from below, to the top and a third down
+    utassert(state->RevealRangeAt(target, 0, true, app, win).IsOk());
+    drawnAt(0);
+    utassert(state->RevealRangeAt(target, 1.f / 3, true, app, win).IsOk());
+    drawnAt(200.f / 3);
+    float was = state->scrollY;
+    // in view already: only `always` moves it
+    utassert(state->RevealRangeAt(target, 0, false, app, win).IsOk());
+    drawnAt(200.f / 3);
+    utassertnear(state->scrollY, was);
+    state->scrollY = 1e6f;
+    TestDraw(win);
+    utassert(state->RevealRangeAt(target, 1.f / 3, false, app, win).IsOk());
+    drawnAt(200.f / 3);
+    // the last line cannot go to the top
+    int end = len(state->RenderedText().text) - 1;
+    utassert(state->RevealRangeAt(Span{end, end}, 0, true, app, win).IsOk());
+    for (int i = 0; i < 8; i++) TestDraw(win);
+    utassert(!state->reveal.pending);
+    TestAppFree(app);
+}
+
+static void ContentInsetKeepsTheScrollBoxFullWidth() {
+    App* app = TestAppNew();
+    auto root = EntityNew<InsetTextView>(app);
+    auto* view = root.Get(app);
+    StrBuilder markdown;
+    markdown.Append(StrL("first\n\n"));
+    for (int i = 0; i < 40; i++) markdown.Append(StrL("A paragraph.\n\n"));
+    markdown.Append(StrL("last"));
+    view->document =
+        TextViewState::Markdown(app, Str(markdown.els, len(markdown)));
+    Window* win = TestWindowOpen(app, root, 400, 100, 1);
+    TestDraw(win);
+    const TextHit* first = HitContaining(win, "first");
+    utassert(first != nullptr);
+    if (first) {
+        utassertnear(first->bounds.x, 30);
+        utassert(first->bounds.y >= 40 && first->bounds.y < 60);
+    }
+    float content = 0;
+    for (const ScrollRect& scroll : win->paint.scrolls)
+        content = std::max(content, scroll.contentH);
+    view->document.Get(app)->scrollY = content;
+    TestDraw(win);
+    const TextHit* last = HitContaining(win, "last");
+    utassert(last != nullptr);
+    if (last) {
+        float gap = 100 - last->bounds.Bottom();
+        utassert(gap >= 49.5f && gap < 70);
+    }
+
+    // a narrower page wraps its text and is taller
+    view->maxW = 60;
+    view->document.Get(app)->scrollY = 0;
+    TestDraw(win);
+    float narrow = 0;
+    for (const ScrollRect& scroll : win->paint.scrolls)
+        narrow = std::max(narrow, scroll.contentH);
+    utassert(narrow > content + 100);
+
+    // looser lines are taller, also in blocks measured before
+    view->maxW = 0;
+    view->line = 3;
+    TestDraw(win);
+    float loose = 0;
+    for (const ScrollRect& scroll : win->paint.scrolls)
+        loose = std::max(loose, scroll.contentH);
+    utassert(loose > content + 500);
+    TestAppFree(app);
+}
+
 // state.rs a_scrollable_view_scrolls_to_a_line_inside_a_long_paragraph,
 // using a multi-line code block to exercise the precise line scroll.
 static void VirtualTextRevealsALineWithoutRebuildingOtherBlocks() {
@@ -11900,6 +12040,9 @@ static void TestTextStateWindow() {
     PartialSourceSelectionSurvivesInlineObjectReflow();
     SourceSelectionSurvivesAnUnrenderedVirtualRow();
     ScrollableTextMeasuresAllBlocksAndBuildsOnlyTheViewport();
+    ContentInsetKeepsTheScrollBoxFullWidth();
+    RevealRangeAtPlacesTheLine();
+    DecimalListsNumberNestedItems();
     VirtualTextRevealsALineWithoutRebuildingOtherBlocks();
     TextViewsWrapAtTheirOwnWidths();
     ShapedTextCopiesAcrossMarkdownStyleBoundaries();
@@ -12165,13 +12308,14 @@ static void BlockPluginSelectionCopiesBothFormats() {
 struct TableFitView {
     Entity<gpui::TextViewState> state;
     bool scroll = false;
+    float width = 700;
 
     static El* Render(TableFitView* self, Ctx* cx) {
         gpui::TextView* view = gpui::TextView::New(cx, self->state);
         if (self->scroll) {
             view->TableScroll();
         }
-        return Div(cx->a)->W(700)->Child(view->IntoEl());
+        return Div(cx->a)->W(self->width)->Child(view->IntoEl());
     }
 };
 
@@ -12186,6 +12330,32 @@ static float TallestHit(Window* win, const char* needle) {
         }
     }
     return h;
+}
+
+// A code word a little too wide for its column wraps, and its row has to be
+// tall enough for that at every width. The word was measured with its padding
+// as room for text, so over a few widths the row stayed one line tall.
+static void TableRowIsAsTallAsAWrappedCodeWord() {
+    App* app = TestAppNew();
+    Entity<TableFitView> view = EntityNew<TableFitView>(app);
+    view.Get(app)->state = gpui::TextViewState::Markdown(
+        app, StrL("| A | B |\n| --- | --- |\n"
+                  "| `AVeryLongNameThatIsOneWord` | `AVeryLongNameThatIsToo` |"
+                  "\n| `last` | x |"));
+    Window* win = TestWindowOpen(app, view, 800, 600);
+    int wrapped = 0;
+    for (float w = 300; w < 480; w += 3) {
+        view.Get(app)->width = w;
+        TestDraw(win);
+        const TextHit* word = HitContaining(win, "AVeryLongNameThatIsOneWord");
+        const TextHit* last = HitContaining(win, "last");
+        utassert(word && last);
+        if (!word || !last) break;
+        wrapped += word->bounds.h > 30;
+        utassert(word->bounds.y + word->bounds.h < last->bounds.y);
+    }
+    utassert(wrapped > 0);
+    TestAppFree(app);
 }
 
 static void TableKeepsNarrowColumnsOnOneLine() {
@@ -14943,6 +15113,7 @@ void TestTextView() {
     TestMarkdownTableColumnCount(a);
     TestMarkdownSparseTableCellCount(a);
     TableKeepsNarrowColumnsOnOneLine();
+    TableRowIsAsTallAsAWrappedCodeWord();
     TestTableToMarkdown(a);
     TestMarkdownInlineHtml(a);
     TestMarkdownHtmlBlock(a);

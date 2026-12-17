@@ -40,6 +40,17 @@ The current update target is
   node ID. Windows, macOS, Linux and web windows deliver announcements
   through their existing native bridges.
 
+- **TextView has content margins.** `ContentInset` puts space around the
+  document and caps its width inside the scroll box, and `BodyLineHeight`
+  sets the leading of its body text. `RevealRangeAt` scrolls a line to a
+  chosen height of the viewport, and `DecimalLists` numbers nested lists
+  1, 2, 3 instead of A, B, C. Rust offers none of these
+  (`src/base/text.cpp`).
+- **Padded text is measured without its padding.** Taffy names a leaf's
+  border-box width when it only asks for a size. `TextMeasureWidth` uses the
+  content width instead, or a padded run that wraps gets a row one line
+  too short (`src/gpui/gpui.cpp`).
+
 - **Inline objects are atomic.** A paragraph can shape its links and retain
   Markdown copy boundaries in one layout. Prose beside inline objects shares
   shaped advances and paint geometry across font, link and source-style

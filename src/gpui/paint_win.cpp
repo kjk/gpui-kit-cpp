@@ -2360,12 +2360,15 @@ float TextLayoutBaseline(TextLayout* tl) {
     if (!tl) {
         return 0;
     }
-    DWRITE_LINE_METRICS line = {};
-    UINT32 actual = 0;
-    if (FAILED(Dw(tl)->GetLineMetrics(&line, 1, &actual)) || actual == 0) {
+    // DirectWrite fills nothing in when there are more lines than room
+    Vec<DWRITE_LINE_METRICS> lines;
+    UINT32 count = 0;
+    Dw(tl)->GetLineMetrics(nullptr, 0, &count);
+    if (count == 0 || !VecAppendBlanks(lines, (int)count) ||
+        FAILED(Dw(tl)->GetLineMetrics(lines.els, count, &count))) {
         return 0;
     }
-    return (float)line.baseline;
+    return (float)lines[0].baseline;
 }
 
 static int DwriteBidiRangeRects(IDWriteTextLayout* layout, int lo, int hi,

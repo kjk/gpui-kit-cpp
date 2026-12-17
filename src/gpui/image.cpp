@@ -431,6 +431,15 @@ static uint64_t ImageBytesHash(const uint8_t* bytes, int len) {
     return hash ? hash : 1;
 }
 
+uint64_t ImageContentId(const uint8_t* bytes, int len) {
+    return ImageBytesHash(bytes, len);
+}
+
+static uint64_t ImageIdOf(const ImageSource& source) {
+    return source.imageId ? source.imageId
+                          : ImageBytesHash(source.bytes, source.bytesLen);
+}
+
 struct ImageDecodeJob {
     uint8_t* bytes = nullptr;
     int len = 0;
@@ -608,7 +617,7 @@ static EncodedImageSlot* EncodedSlotFor(const ImageLookup& cx,
         return nullptr;
     }
     ImageStore* store = StoreOf(cx.app);
-    uint64_t hash = ImageBytesHash(source.bytes, source.bytesLen);
+    uint64_t hash = ImageIdOf(source);
     for (int i = 0; i < len(store->encoded); i++) {
         EncodedImageSlot* slot = &store->encoded[i];
         if (slot->tried && slot->hash == hash &&
@@ -658,7 +667,7 @@ static uint64_t ImageSourceKey(const ImageSource& source) {
             key ^= RenderImageGeneration(source.render);
             break;
         case ImageSourceKind::Image:
-            key ^= ImageBytesHash(source.bytes, source.bytesLen);
+            key ^= ImageIdOf(source);
             break;
         case ImageSourceKind::Custom:
             key ^= (uint64_t)(uintptr_t)source.loader;

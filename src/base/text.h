@@ -1060,6 +1060,11 @@ struct TextViewReveal {
     bool hasMask = false;
     // Where the view itself was painted.
     Bounds view = {};
+    // RevealRangeAt: how far down the viewport the line goes, as a fraction
+    // of its height, and whether a line that is already visible moves there
+    // too. Negative is RevealRange's shortest scroll.
+    float at = -1;
+    bool always = false;
 };
 
 // TextView::on_reveal's payload: the line of a pending reveal, in window
@@ -1271,6 +1276,12 @@ struct TextViewState {
     // scrolled.
     RangeHighlightError RevealRange(Span range, App* app,
                                     Window* window = nullptr);
+    // Deliberate difference: RevealRange that puts the line `at` of the way
+    // down the viewport, 0 its top, where Rust only scrolls the shortest way.
+    // A line already in view stays where it is unless `always`, which is what
+    // following a link to a heading wants. Scrollable views only.
+    RangeHighlightError RevealRangeAt(Span range, float at, bool always,
+                                      App* app, Window* window = nullptr);
     // state.rs reconcile_range_highlights: `doc`, parsed from `source`, has
     // landed. Rebuilds the rendered index and carries the highlights and a
     // pending reveal over to it. `tailOnly` is an append whose parse kept
@@ -1579,6 +1590,13 @@ struct TextView {
     // current runtime lays all blocks rather than virtualizing them through
     // gpui::list, but preserves the state and interaction contract.
     bool scrollable = false;
+    // ContentInset.
+    gpui::Edges contentPad = {};
+    float contentMaxW = 0;
+    // BodyLineHeight, 0 for the text system's default.
+    float bodyLine = 0;
+    // DecimalLists.
+    bool decimalLists = false;
     // How many block surfaces the block being built sits inside. A custom
     // block in one has no row of its own, so a reveal of it scrolls the
     // block's bounds (node.rs CustomBlockElement::prepaint).
@@ -1691,6 +1709,18 @@ struct TextView {
     // reaches its edge.
     TextView* CodeBlockScroll(bool on = true);
     TextView* Scrollable(bool on = true);
+    // Deliberate difference: Rust has no such builder. Space around the
+    // document and a cap on its width, inside the scroll box, so a page with
+    // margins keeps its scrollbar at the box's edge. `maxW` 0 is no cap.
+    TextView* ContentInset(gpui::Edges pad, float maxW = 0);
+    // Deliberate difference: the line height of body text as a multiple of
+    // its font, where Rust takes the window's. Headings and code blocks keep
+    // their own. 0 is the default.
+    TextView* BodyLineHeight(float mult);
+    // Deliberate difference: number nested ordered lists 1, 2, 3 as a browser
+    // does, where Rust letters them A, B, C.
+    TextView* DecimalLists(bool on = true);
+    float LineMult() const;
     // Clamp fit-content rendering to this many body-text lines. The runtime
     // snaps the mask to whole descendant Inline lines; ignored by Scrollable.
     TextView* MaxLines(int count);

@@ -1188,15 +1188,26 @@ struct ImageSource {
     const uint8_t* bytes = nullptr;
     RenderImage* render = nullptr;
     ImageSourceLoader loader = nullptr;
-    void* user = nullptr;
+    union {
+        // Custom: what the loader is called with.
+        void* user = nullptr;
+        // Image::id: the content hash of `bytes`. 0 hashes them on every
+        // lookup.
+        uint64_t imageId;
+    };
     int bytesLen = 0;
     ImageSourceKind kind = ImageSourceKind::Resource;
 
     static ImageSource FromResource(Str resource);
     static ImageSource FromRender(RenderImage* image);
-    static ImageSource FromImage(const uint8_t* bytes, int len);
+    static ImageSource FromImage(const uint8_t* bytes, int len,
+                                 uint64_t id = 0);
     static ImageSource FromCustom(ImageSourceLoader loader, void* user);
 };
+
+// Image::from_bytes' id. Rust hashes once, when the Image is made; a caller
+// that draws the same bytes every frame keeps this for FromImage.
+uint64_t ImageContentId(const uint8_t* bytes, int len);
 
 Bounds ObjectFitBounds(ObjectFit fit, Bounds bounds, Size imageSize);
 

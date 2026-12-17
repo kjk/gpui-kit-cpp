@@ -6189,7 +6189,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             return Div(a);
         }
         El* t = TextEl(a, StrL(""))->Font(font)->Wrap();
-        t->MinH(FontLen(cx, font * kLineHeight));
+        t->MinH(FontLen(cx, font * LineMult()));
         EditorHostWatch(a, t, n);
         return t;
     }
@@ -6292,7 +6292,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         if (RevealIn(n, &reveal)) RevealMark(t, 0, reveal);
         if (align == MdAlignCenter || align == MdAlignRight) t->MaxWFrac(1.f);
         AlignBlockText(t, blockAlign);
-        return t->ReportLineSpan(FontLen(cx, font * kLineHeight));
+        return t->ReportLineSpan(FontLen(cx, font * LineMult()));
     }
     // The common case is one unmarked stretch of source. Keeping it as a
     // single TextEl lets the text engine break the line on its own metrics,
@@ -6321,7 +6321,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             t->MaxWFrac(1.f);
         }
         AlignBlockText(t, blockAlign);
-        t->ReportLineSpan(FontLen(cx, font * kLineHeight));
+        t->ReportLineSpan(FontLen(cx, font * LineMult()));
         EditorHostWatch(a, t, n);
         int nRanges = 0;
         const ForegroundRange* ranges = LeafRanges(this, n, &nRanges);
@@ -6348,15 +6348,14 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         flowText.Append(object ? StrL("\xEF\xBF\xBC") : r->text);
         wordCap += len(r->text);
     }
-    float bodyLineHeight = FontLen(cx, font * kLineHeight);
+    float bodyLineHeight = FontLen(cx, font * LineMult());
     float bodyBaseline = 0;
     float bodyAscent = 0;
     if (hasImages) {
         PaintCtx* paint = cx->win ? &cx->win->paint : nullptr;
         float bodyFont = FontLen(cx, font);
-        TextLayout* line =
-            TextLayoutNew(paint, StrL(" "), bodyFont, 0, false,
-                          (uint16_t)weight, kLineHeight, nullptr);
+        TextLayout* line = TextLayoutNew(paint, StrL(" "), bodyFont, 0, false,
+                                         (uint16_t)weight, LineMult(), nullptr);
         TextLayout* natural = TextLayoutNew(
             paint, StrL(" "), bodyFont, 0, false, (uint16_t)weight, 0, nullptr);
         bodyBaseline = line ? TextLayoutBaseline(line) : bodyFont * 0.8f;
@@ -6387,7 +6386,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     if (n->hasEditorKey && EditorHostOn()) {
         hostFlow = ArenaNew<HostFlow>(a);
         hostFlow->node = n;
-        hostFlow->lineHeight = FontLen(cx, font * kLineHeight);
+        hostFlow->lineHeight = FontLen(cx, font * LineMult());
         col->prePaint = EditorHostFlowPrepaint;
         col->customUser = hostFlow;
     }
@@ -6436,7 +6435,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     auto reportEmptyLine = [&](int at) {
         if (row->first || !len(flowSource)) return;
         // A hard line without glyphs still owns a caret at its byte start.
-        row->MinH(FontLen(cx, font * kLineHeight));
+        row->MinH(FontLen(cx, font * LineMult()));
         reportPiece(row, at, at, false);
     };
     auto breaks = unicode_linebreak::LineBreaks(flowSource);
@@ -6482,7 +6481,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             w->lifecycle->inlineScriptShiftEm =
                 script == TextScript::Super ? 0.5f : -0.25f;
             w->Font(w->style.fontSize * 0.75f)
-                ->MinH(FontLen(cx, font * kLineHeight));
+                ->MinH(FontLen(cx, font * LineMult()));
             rowStyle->scriptBodyFont = FontLen(cx, font);
         }
         if (code) {
@@ -6574,10 +6573,10 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 markdownExtensions.InlineRenderer(r->custom.name);
             InlineRenderContext context;
             context.fontSize = font;
-            context.lineHeight = font * kLineHeight;
+            context.lineHeight = font * LineMult();
             context.remSize = 16;
             context.textStyle.fontSize = font;
-            context.textStyle.lineHeight = kLineHeight;
+            context.textStyle.lineHeight = LineMult();
             context.textStyle.color =
                 MarkedRunColor(this, color, marks, highlight, hasHighlight);
             Rgba objColor = {};
@@ -6775,7 +6774,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     }
     reportEmptyLine(leafAt);
     col->Child(row);
-    return col->ReportLineSpan(FontLen(cx, font * kLineHeight));
+    return col->ReportLineSpan(FontLen(cx, font * LineMult()));
 }
 
 static int RunsLen(MdNode* n) {
@@ -7879,7 +7878,7 @@ El* TextView::Item(MdNode* n, Str marker, int depth) {
     El* row = Div(a)->FlexRow()->ItemsStart();
     if (n->hasCheck) {
         El* box = TaskBox(cx, a, textViewStyle,
-                          FontLen(cx, baseFont * kLineHeight), n->checked);
+                          FontLen(cx, baseFont * LineMult()), n->checked);
         // render_list_item_row: a checkbox is clickable only when the view
         // has a handler and both spans were recorded. The cursor stays the
         // default arrow. The handler ends the selection and stops the
@@ -8756,6 +8755,17 @@ RangeHighlightError TextViewState::RevealRange(Span range, App* app,
     return RangeHighlightError{};
 }
 
+RangeHighlightError TextViewState::RevealRangeAt(Span range, float at,
+                                                 bool always, App* app,
+                                                 Window* window) {
+    RangeHighlightError err = RevealRange(range, app, window);
+    if (err.IsOk() && reveal.pending) {
+        reveal.at = at;
+        reveal.always = always;
+    }
+    return err;
+}
+
 bool RenderedText::RangeForSource(Span range, Span* out) const {
     return RenderedIndexRangeForSource(index, range, out);
 }
@@ -9584,11 +9594,23 @@ static bool RevealVisible(Bounds line, Bounds visible, bool block) {
                        line.Bottom() <= visible.Bottom() + 0.5f;
 }
 
-static float RevealScrollOffset(El* element, Bounds line, Bounds visible) {
+static float RevealScrollOffset(El* element, Bounds line, Bounds visible,
+                                float at) {
     float delta = line.y < visible.y ? line.y - visible.y
                                      : line.Bottom() - visible.Bottom();
+    if (at >= 0.f) delta = line.y - (visible.y + visible.h * at);
     return std::min(std::max(element->scrollY + delta, 0.f),
                     std::max(element->contentH - element->h, 0.f));
+}
+
+// Whether the scroll box is where the reveal wants it.
+static bool RevealSettled(El* element, const TextViewReveal& reveal,
+                          Bounds line, Bounds visible) {
+    if (element && reveal.always && reveal.at >= 0.f) {
+        float offset = RevealScrollOffset(element, line, visible, reveal.at);
+        return fabsf(offset - element->scrollY) < 0.5f;
+    }
+    return RevealVisible(line, visible, reveal.block);
 }
 
 static El* FindArrangedReveal(El* element, const Bounds* report) {
@@ -9620,9 +9642,11 @@ void TextView::RevealArranged(PaintCtx* ctx, El* element, void* data) {
     Bounds visible = view->scrollable ? element->Bounds() : ctx->hitMask;
     if (view->scrollable && ctx->hasHitMask)
         visible = BoundsIntersect(visible, ctx->hitMask);
-    if (visible.h <= 0 || RevealVisible(line, visible, reveal.block)) return;
+    if (visible.h <= 0 || RevealSettled(view->scrollable ? element : nullptr,
+                                        reveal, line, visible))
+        return;
     if (view->scrollable) {
-        float offset = RevealScrollOffset(element, line, visible);
+        float offset = RevealScrollOffset(element, line, visible, reveal.at);
         LayoutSetScrollY(element, offset);
         managed->scrollY = offset;
         if (view->revealBounceOffset) *view->revealBounceOffset = offset;
@@ -9656,13 +9680,15 @@ void TextView::RevealPainted(PaintCtx* ctx, El* element, void* data) {
     Bounds visible = reveal.hasMask    ? reveal.mask
                      : ctx->hasHitMask ? ctx->hitMask
                                        : Bounds{0, 0, size.dipW, size.dipH};
-    if (RevealVisible(line, visible, reveal.block)) {
+    if (RevealSettled(view->scrollable ? element : nullptr, reveal, line,
+                      visible)) {
         reveal.pending = false;
         return;
     }
     reveal.attempts++;
     if (view->scrollable) {
-        managed->scrollY = RevealScrollOffset(element, line, visible);
+        managed
+            ->scrollY = RevealScrollOffset(element, line, visible, reveal.at);
     } else {
         WindowRequestAutoscroll(ctx->window, line);
         if (view->onReveal.IsValid()) {
@@ -10208,8 +10234,9 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
                 if (c->kind != MdKind::Item) {
                     continue;
                 }
-                Str marker = ListItemPrefix(a, (uint32_t)ix, (uint32_t)n->start,
-                                            n->ordered, depth);
+                Str marker = ListItemPrefix(
+                    a, (uint32_t)ix, (uint32_t)n->start, n->ordered,
+                    decimalLists && n->ordered ? 0 : depth);
                 // list_selected_source restores the Markdown marker rather
                 // than the bullet glyph the item is drawn with, and puts the
                 // task list's checkbox after it.
@@ -10323,6 +10350,14 @@ El* TextView::RenderDocument(MdNode* doc) {
     return col;
 }
 
+// The side margins and the width cap, on the document or on one of its blocks.
+static void ApplyContentInset(const TextView* view, El* el) {
+    const gpui::Edges& pad = view->contentPad;
+    el->PadL(pad.left)->PadR(pad.right);
+    if (view->contentMaxW > 0)
+        el->MaxW(view->contentMaxW + pad.left + pad.right);
+}
+
 struct TextViewAccessibilitySource {
     TextViewState* state = nullptr;
     Window* window = nullptr;
@@ -10339,6 +10374,9 @@ struct TextViewBlockMeasurements {
     float width = -1;
     float rem = 0;
     float font = 0;
+    gpui::Edges pad = {};
+    float maxW = 0;
+    float line = 0;
     uint64_t revision = 0;
     uint64_t styleRevision = 0;
     VirtualListScrollHandle handle;
@@ -10394,6 +10432,10 @@ El* TextView::RenderVirtualBlock(void* user, Ctx* cx, int index) {
     }
     BaseTextViewStatePush(cx->app, view->state.id);
     El* rowRoot = Div(cx->a)->Id(id)->FlexCol()->W(kFill);
+    ApplyContentInset(view, rowRoot);
+    if (view->bodyLine > 0) rowRoot->LineHeight(view->bodyLine);
+    if (index == 0) rowRoot->PadT(view->contentPad.top);
+    if (!row.node->next) rowRoot->PadB(view->contentPad.bottom);
     view->tooltipRendering = rowRoot;
     if (LayoutIsRtl(cx->app)) rowRoot->TextRight();
     if (view->textViewStyle.foreground.a)
@@ -10486,8 +10528,14 @@ El* TextView::VirtualBlocks(TextViewState* managed, MdNode* doc, uint32_t key,
             measured->dirty[i] = 1;
     }
     float rem = WindowRemSize(cx->win);
+    const gpui::Edges& pad = measured->pad;
+    bool sameInset =
+        pad.left == contentPad.left && pad.right == contentPad.right &&
+        pad.top == contentPad.top && pad.bottom == contentPad.bottom &&
+        measured->maxW == contentMaxW && measured->line == bodyLine;
     bool sameStyle = measured->styleRevision == managed->selectionRevision &&
-                     measured->rem == rem && measured->font == baseFont;
+                     measured->rem == rem && measured->font == baseFont &&
+                     sameInset;
     if (measured->revision != managed->committedRevision || !sameStyle) {
         const TextViewParse* parsed = managed->parsed;
         if (sameStyle && parsed && parsed->reusablePrefix >= 0 &&
@@ -10501,6 +10549,9 @@ El* TextView::VirtualBlocks(TextViewState* managed, MdNode* doc, uint32_t key,
         measured->styleRevision = managed->selectionRevision;
         measured->rem = rem;
         measured->font = baseFont;
+        measured->pad = contentPad;
+        measured->maxW = contentMaxW;
+        measured->line = bodyLine;
     }
     if (drag) {
         // Keep the selection's blocks in the upcoming frame, including when
@@ -10532,6 +10583,8 @@ El* TextView::VirtualBlocks(TextViewState* managed, MdNode* doc, uint32_t key,
                 origin >= handle.offset + handle.viewport) {
                 VirtualListScrollToItemDeferred(&measured->handle, ix,
                                                 ScrollStrategy::Top);
+                // The jump may leave the line visible, but not where it goes.
+                managed->reveal.always = true;
             }
         }
     }
@@ -10755,6 +10808,7 @@ El* TextView::IntoEl() {
     // `.text_color(text_view_style.foreground())` on the root: every block
     // below names no colour of its own, so this is what they inherit.
     El* root = Div(a)->FlexCol();
+    if (bodyLine > 0) root->LineHeight(bodyLine);
     tooltipRendering = root;
     if (inheritedBuilder) inheritedBuilder->tooltipRendering = root;
     if (LayoutIsRtl(cx->app)) root->TextRight();
@@ -10806,13 +10860,17 @@ El* TextView::IntoEl() {
     }
     El* element =
         inheritedBuilder || virtualList ? root : Blocks(root, doc, 0, false);
+    if (!virtualList) {
+        ApplyContentInset(this, root);
+        root->PadT(contentPad.top)->PadB(contentPad.bottom);
+    }
     BaseTextViewStatePop(cx->app);
 
     // max_lines is fit-content only: cap at body-text leading, keep the full
     // subtree laid out underneath, then let paint snap the mask to a whole
     // Inline boundary. A zero count intentionally produces an empty box.
     if (!scrollable && maxLines >= 0) {
-        float cap = FontLen(cx, baseFont * kLineHeight) * (float)maxLines;
+        float cap = FontLen(cx, baseFont * LineMult()) * (float)maxLines;
         element->LineClamp(
             cap, state.IsValid() ? ListenTo(state, &TextViewState::OnLineClamp)
                                  : Listener{});
@@ -11190,6 +11248,26 @@ TextView* TextView::TableScroll(bool on) {
 
 TextView* TextView::CodeBlockScroll(bool on) {
     codeBlockScroll = on;
+    return this;
+}
+
+TextView* TextView::BodyLineHeight(float mult) {
+    bodyLine = mult > 0 ? mult : 0;
+    return this;
+}
+
+TextView* TextView::DecimalLists(bool on) {
+    decimalLists = on;
+    return this;
+}
+
+float TextView::LineMult() const {
+    return bodyLine > 0 ? bodyLine : kLineHeight;
+}
+
+TextView* TextView::ContentInset(gpui::Edges pad, float maxW) {
+    contentPad = pad;
+    contentMaxW = maxW;
     return this;
 }
 

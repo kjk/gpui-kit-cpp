@@ -369,6 +369,10 @@ static void AnEmptyParagraphIsAnEmptyLine() {
         Bounds r = {};
         utassert(TextLayoutRangeRects(tl, s, 3, 6, &r, 1) == 1);
         utassert(r.y > lineSize.h * 1.5f);
+        // the baseline is the first line's, however many lines there are
+        float baseline = TextLayoutBaseline(tl);
+        utassert(baseline > 0);
+        utassert(fabsf(baseline - TextLayoutBaseline(line)) < 1);
     }
     TextLayoutRelease(line);
     TextLayoutRelease(tl);
