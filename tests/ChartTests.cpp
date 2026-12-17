@@ -697,6 +697,24 @@ static void NiceExtentRoundsTheAxis() {
     }
 }
 
+// bar_chart.rs a_horizontal_value_axis_keeps_its_tick_labels_inside.
+static void AHorizontalValueAxisKeepsItsTickLabelsInside() {
+    // Seven digits at the default size are 42px in Rust's test font, 21px
+    // each side of a tick. The fixed gutters are already wider than that, so
+    // the ticks sit on the bar scale rather than on the chart's edges.
+    float ticks[8];
+    int n = ChartBarRowValueTicks(BarAlign::Left, 200.f, 21.f, 5, ticks, 8);
+    utassert(n == 5);
+    for (int i = 0; i < n; i++) {
+        utassert(ticks[i] - 21.f >= -0.01f);
+        utassert(ticks[i] + 21.f <= 200.01f);
+    }
+    // A label wider than those gutters pushes both ends in by its half.
+    n = ChartBarRowValueTicks(BarAlign::Left, 200.f, 80.f, 2, ticks, 8);
+    utassert(n == 2 && fabsf(ticks[0] - 120.f) < 0.01f &&
+             fabsf(ticks[1] - 80.f) < 0.01f);
+}
+
 // bar_chart.rs: value_tick_labels_walk_the_domain_from_the_far_end.
 static void ValueTickLabelsWalkTheDomainFromTheFarEnd() {
     App app = {};
@@ -1496,6 +1514,7 @@ void TestChart() {
     AZeroTickMarginLabelsEveryItem();
     ATickReadsTheValueAtItsHeight();
     ValueTickLabelsWalkTheDomainFromTheFarEnd();
+    AHorizontalValueAxisKeepsItsTickLabelsInside();
     NiceExtentRoundsTheAxis();
     ABandCountKeepsEachBarInItsBand();
     AValueColorColorsOnlyTheRowAddedLast();

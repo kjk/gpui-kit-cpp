@@ -215,6 +215,12 @@ ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
 // labels drawn outside it; wider labels widen it (value_axis_gap).
 const float kChartValueAxisGap = 32;
 
+// Fixed stand-ins for the measured band-name gutter and the value-end gutter
+// of a horizontal bar chart. measure_horizontal_gaps grows either side to
+// half the widest value-axis tick label.
+const float kBarRowBandGap = 52.f;
+const float kBarRowValueGap = 36.f;
+
 // format_tick: whole numbers bare, the rest to one decimal. In `a`.
 Str ChartFormatTick(Arena* a, double value);
 // The chart's own format for a tick value: its tick format, or format_tick.
@@ -239,6 +245,17 @@ int ChartBarValueTickLabels(Arena* a, const ChartSeries& chart, Str* out,
 // band axis — none unless they are shown outside the plot, a line of text
 // below horizontal bars, and `measured` (value_axis_gap) beside vertical ones.
 float ChartBarValueAxisGap(const ChartSeries& chart, float measured);
+
+// bar_chart.rs measure_horizontal_gaps: the band-side and value-end gutters.
+// `valueLabelHalf` is half the widest value-axis tick label; a label centred
+// on a tick hangs that far past the scale, so each gutter keeps at least it.
+void ChartBarRowValueGaps(float valueLabelHalf, float* bandGap,
+                          float* valueEndGap);
+
+// Tick positions along that scale, plot-local x, from the far end through
+// the baseline. `count` is at least 2.
+int ChartBarRowValueTicks(BarAlign align, float width, float valueLabelHalf,
+                          int count, float* out, int cap);
 
 // build_point_x_labels' alignment: a label on the first point is
 // left-aligned, one on the axis's last point right-aligned, and the rest —

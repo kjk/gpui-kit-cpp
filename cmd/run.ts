@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "668d6f44974a39a596b3ace7567b941d048bb0b8",
+  sha: "ac05f47a4d35a1c29c8c92e415d13c2b1098b68a",
   date: "2026-12-11",
-  subject: "menu: Let a rebuilt menu scroll to its checked item (#4616)",
+  subject: "chart: Keep a horizontal value axis's tick labels inside (#4617)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

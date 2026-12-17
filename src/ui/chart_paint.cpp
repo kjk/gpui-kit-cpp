@@ -149,12 +149,6 @@ static void ChartRun(Path* p, const ChartSeries& c, FX Xat, FY Yat,
     }
 }
 
-// A row chart writes its band names down one side and its values at the far
-// end of each bar, so the value axis gives up a gutter at each end. Rust
-// measures the widest of each; a fixed pair is close enough at these sizes.
-const float kBarRowBandGap = 52.f;
-const float kBarRowValueGap = 36.f;
-
 // ScaleBand: every one of n points takes a band of the width w, with the
 // padding between them coming off each one. A bar or candle chart lays its
 // marks, its tooltip and its labels out on it.
@@ -172,7 +166,8 @@ static ScaleBand ChartBandScale(const ChartSeries& c, int n, float w) {
 // written at its growing end.
 static void DrawBar(PaintCtx* ctx, const ChartSeries& c, int i, float bx,
                     float bw, float x, float y, float w, float plotH, float lo,
-                    float hi, const RuntimeStyle& th, float appear) {
+                    float hi, const RuntimeStyle& th, float appear,
+                    float rowBand, float rowValue) {
     float t = hi > lo ? (c.ys[i] - lo) / (hi - lo) : 0.f;
     t = t < 0 ? 0 : (t > 1 ? 1 : t);
     // Where zero sits along the value axis. Bars grow from here rather than
@@ -197,8 +192,7 @@ static void DrawBar(PaintCtx* ctx, const ChartSeries& c, int i, float bx,
     // min_length: a bar shorter than that grows away from where it starts,
     // the way its value would. Measured along the value axis from the far
     // edge's side, where growing is always toward a larger fraction.
-    float valueSpan =
-        horizontal ? w - kBarRowBandGap - kBarRowValueGap : plotH - farGap;
+    float valueSpan = horizontal ? w - rowBand - rowValue : plotH - farGap;
     if (c.barMinLength > 0 && valueSpan > 0) {
         float base = c.bases ? c.bases[i] : 0.f;
         t = BarExtendToMinLength(t * valueSpan, t0 * valueSpan, c.ys[i] < base,
@@ -228,9 +222,8 @@ static void DrawBar(PaintCtx* ctx, const ChartSeries& c, int i, float bx,
         float bandH = bw * (plotH / (w > 0 ? w : 1));
         // The value axis runs between the two gutters, from the side the
         // bars are anchored to.
-        float ax = x + (c.barAlign == BarAlign::Left ? kBarRowBandGap
-                                                     : kBarRowValueGap);
-        float aw = w - kBarRowBandGap - kBarRowValueGap;
+        float ax = x + (c.barAlign == BarAlign::Left ? rowBand : rowValue);
+        float aw = w - rowBand - rowValue;
         if (aw < 1) {
             aw = 1;
         }
@@ -494,6 +487,23 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
     }
     bool valueLabelsInside =
         valueAxis && c.axisLabelPlacement == AxisLabelPlacement::Inside;
+    // A row chart's value axis runs across. Tick labels are centred on the
+    // ticks, so the scale keeps half the widest label clear of each edge.
+    bool barRow = c.kind == ChartKind::Bar && (c.barAlign == BarAlign::Left ||
+                                               c.barAlign == BarAlign::Right);
+    float valueLabelHalf = 0;
+    if (barRow && valueAxis) {
+        for (int i = 0; i < nValueLabels; i++) {
+            float tw = MeasureText(ctx, valueLabels[i], 10, 0, false, 0, 0).w;
+            float half = tw * 0.5f;
+            if (half > valueLabelHalf) {
+                valueLabelHalf = half;
+            }
+        }
+    }
+    float rowBand = 0;
+    float rowValue = 0;
+    ChartBarRowValueGaps(valueLabelHalf, &rowBand, &rowValue);
     int n = c.n;
     const float* ys = c.ys;
 
@@ -620,14 +630,9 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         return;
     }
 
-    // A row chart's value axis runs across rather than up, so its grid and
-    // its band names turn with it.
-    bool barRow = c.kind == ChartKind::Bar && (c.barAlign == BarAlign::Left ||
-                                               c.barAlign == BarAlign::Right);
-
     // The value-axis labels a bar chart draws, at the fractions of the plot
     // its ticks sit at. Inside the plot they go on after the bars, so no bar
-    // covers them.
+    // covers them. A row chart's ticks are already plot-local x.
     const float kGridDash[2] = {4.f, 2.f};
     const float* gridDash = c.gridDashed ? kGridDash : nullptr;
     int intervals = (c.valueTickCount > 2 ? c.valueTickCount : 2) - 1;
@@ -642,8 +647,11 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
     auto valueTickY = [&](float f) { return barFar + (plotH - barFar) * f; };
     auto drawValueLabels = [&]() {
         float fractions[64];
-        int ticks =
-            ChartValueTickPositions(0.f, 1.f, intervals + 1, fractions, 64);
+        int ticks = barRow
+                        ? ChartBarRowValueTicks(c.barAlign, w, valueLabelHalf,
+                                                intervals + 1, fractions, 64)
+                        : ChartValueTickPositions(0.f, 1.f, intervals + 1,
+                                                  fractions, 64);
         for (int i = 0; i < ticks && i < nValueLabels; i++) {
             float f = fractions[i];
             Str label = valueLabels[i];
@@ -651,8 +659,8 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             if (valueLabelsInside) {
                 if (barRow) {
                     // Along the bottom edge, centred on its line.
-                    DrawTextAt(ctx, label, x + w * f - tw * 0.5f, y + h - 12.f,
-                               tw, 12, 10, th.mutedForeground, false);
+                    DrawTextAt(ctx, label, x + f - tw * 0.5f, y + h - 12.f, tw,
+                               12, 10, th.mutedForeground, false);
                 } else {
                     // Above its line, but for the topmost, which would leave
                     // the plot.
@@ -667,8 +675,9 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                            th.mutedForeground, false);
             } else {
                 // A row chart's value axis runs along the bottom, so its
-                // labels go under the plot rather than beside it.
-                float tx = x + w * f - tw * 0.5f;
+                // labels go under the plot rather than beside it. `f` is
+                // already the tick's x for a row chart.
+                float tx = x + (barRow ? f : w * f) - tw * 0.5f;
                 DrawTextAt(ctx, label, tx, y + plotH + 2.f, tw, 12, 10,
                            th.mutedForeground, false);
             }
@@ -679,10 +688,12 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
     // grid(false) leaves the grid lines out and x_axis(false) the axis line.
     if (!c.overlay) {
         if (c.grid && barRow) {
-            // `value_tick_count` ticks, both ends included, so one interval
-            // fewer than that.
-            for (int i = 1; i <= intervals; i++) {
-                float gx = x + w * ((float)i / (float)intervals);
+            // Every value tick but the baseline, which is the last position.
+            float gridTicks[64];
+            int nGrid = ChartBarRowValueTicks(c.barAlign, w, valueLabelHalf,
+                                              intervals + 1, gridTicks, 64);
+            for (int i = 0; i + 1 < nGrid; i++) {
+                float gx = x + gridTicks[i];
                 CanvasLine(ctx, gx, y, gx, y + plotH, 1.f, th.chartGrid,
                            gridDash);
             }
@@ -778,7 +789,7 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             bx += x;
             if (c.kind == ChartKind::Bar) {
                 DrawBar(ctx, c, i, bx, bw, x, y, w, plotH, lo, hi, th,
-                        appearProgress);
+                        appearProgress, rowBand, rowValue);
                 continue;
             }
             // A candle: the wick from low to high, and the body between open
@@ -1108,10 +1119,9 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             float bx = 0;
             if (band.Tick(i, &bx)) {
                 if (barRow) {
-                    lw = kBarRowBandGap - 6.f;
-                    lx = c.barAlign == BarAlign::Left
-                             ? x
-                             : x + w - kBarRowBandGap + 6.f;
+                    lw = rowBand - 6.f;
+                    lx = c.barAlign == BarAlign::Left ? x
+                                                      : x + w - rowBand + 6.f;
                     ly = y +
                          (bx + bandWidth * 0.5f) * (plotH / (w > 0 ? w : 1)) -
                          5.f;

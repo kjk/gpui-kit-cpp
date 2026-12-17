@@ -537,6 +537,38 @@ int ChartBarValueTickLabels(Arena* a, const ChartSeries& chart, Str* out,
     return n;
 }
 
+void ChartBarRowValueGaps(float valueLabelHalf, float* bandGap,
+                          float* valueEndGap) {
+    float band = kBarRowBandGap;
+    float end = kBarRowValueGap;
+    if (valueLabelHalf > band) {
+        band = valueLabelHalf;
+    }
+    if (valueLabelHalf > end) {
+        end = valueLabelHalf;
+    }
+    if (bandGap) {
+        *bandGap = band;
+    }
+    if (valueEndGap) {
+        *valueEndGap = end;
+    }
+}
+
+int ChartBarRowValueTicks(BarAlign align, float width, float valueLabelHalf,
+                          int count, float* out, int cap) {
+    float band = 0;
+    float end = 0;
+    ChartBarRowValueGaps(valueLabelHalf, &band, &end);
+    float baseline = band;
+    float farEdge = width - end;
+    if (align == BarAlign::Right) {
+        baseline = width - band;
+        farEdge = end;
+    }
+    return ChartValueTickPositions(farEdge, baseline, count, out, cap);
+}
+
 float ChartBarValueAxisGap(const ChartSeries& chart, float measured) {
     if (!chart.valueAxis ||
         chart.axisLabelPlacement != AxisLabelPlacement::Outside) {

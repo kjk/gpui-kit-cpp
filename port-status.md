@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `668d6f44974a39a596b3ace7567b941d048bb0b8` (2026-12-11,
-menu: Let a rebuilt menu scroll to its checked item (#4616)).
-Replacing a menu's rows gives the new list its own frames to scroll a
-checked item into view. A placeholder that spent those frames no longer
-leaves the loaded content stuck at the top.
+Processed through `ac05f47a4d35a1c29c8c92e415d13c2b1098b68a` (2026-12-11,
+chart: Keep a horizontal value axis's tick labels inside (#4617)).
+A horizontal bar chart's value ticks sit on the bar scale, and each
+gutter grows to half the widest tick label. Labels centred on the end
+ticks stay inside the chart.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
