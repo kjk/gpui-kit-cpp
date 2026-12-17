@@ -16,14 +16,20 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a84c72653831d90e42f7f101127a4026a26078de` (2026-12-11,
-alert dialog: Dispatch actions from the dialog, not focused content (#4637)).
-Confirm and Cancel dispatch from a node inside the alert dialog, so a
-click still reaches it when focus sits outside.
+Processed through `1f50aac9fe15d47925e733071ee5a83377868171` (2026-12-11,
+input: Batch annotations, folds, layout, and history replay on multi-range edits (#4638)).
+Multi-range edits and undo still apply one range at a time. The results
+match that sequential pass; the batched refresh is a known gap.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
 ## Known gaps vs Rust
+
+- **Multi-range edits refresh folds, decorations, wrap and search once per range.**
+  `InputReplaceTextInRanges` and undo/redo replay call
+  `InputReplaceTextInRange` for each range (`src/base/input.cpp`). The
+  document matches applying those edits one at a time. Upstream batches
+  the fold, decoration, wrap and search refresh into one pass per run.
 
 - **HTML minifier keeps a paragraph end before a parent end tag.**
   `HtmlParagraphEndOmission` in `src/base/text_format.cpp` is a source scan

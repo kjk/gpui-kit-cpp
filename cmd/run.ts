@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a84c72653831d90e42f7f101127a4026a26078de",
+  sha: "1f50aac9fe15d47925e733071ee5a83377868171",
   date: "2026-12-11",
-  subject: "alert dialog: Dispatch actions from the dialog, not focused content (#4637)",
+  subject: "input: Batch annotations, folds, layout, and history replay on multi-range edits (#4638)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
