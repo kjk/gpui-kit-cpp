@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a110be84714666dc451adea3e634bcf6c72d3e88` (2026-12-11,
-skeleton: Keep a caller's opacity under the pulse (#4635)).
-The pulse multiplies the caller's opacity instead of replacing it, so
-a half-opaque placeholder stays half of the pulse.
+Processed through `ef39144c2f69b4407bcb83040691a82128e3a89e` (2026-12-11,
+rating: Report which stars are part of the rating (#4636)).
+Each star reports whether it is filled as both toggled and selected.
+The state follows the rating value, not the hover preview.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

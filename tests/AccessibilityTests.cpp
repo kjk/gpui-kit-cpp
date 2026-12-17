@@ -2447,6 +2447,38 @@ static void RatingStarsAreNamedKeyboardButtons() {
     component::LocaleSet(language);
 }
 
+// rating.rs every_star_reports_whether_it_is_part_of_the_rating.
+static void EveryStarReportsWhetherItIsPartOfTheRating() {
+    Str language = component::LocaleNow();
+    component::LocaleSet(StrL("en"));
+    App* app = TestAppNew();
+    component::Init(app);
+    component::LocaleSet(StrL("en"));
+    auto entity = EntityNew<RatingKeyboardView>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    for (int i = 0; i < 3; i++) {
+        const auto* star =
+            RoleNode(win->accessibility, AccessibilityRole::Button, i);
+        utassert(star && star->info.toggled == AccessibilityToggled::False);
+        utassert(star && star->info.hasSelected && star->info.selected == 0);
+    }
+    TestSimulateKeystrokes(win, "tab enter");
+    WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+    TestDraw(win);
+    for (int i = 0; i < 3; i++) {
+        const auto* star =
+            RoleNode(win->accessibility, AccessibilityRole::Button, i);
+        bool on = i == 0;
+        utassert(star &&
+                 star->info.toggled == (on ? AccessibilityToggled::True
+                                           : AccessibilityToggled::False));
+        utassert(star && star->info.hasSelected &&
+                 (star->info.selected != 0) == on);
+    }
+    TestAppFree(app);
+    component::LocaleSet(language);
+}
+
 void TestAccessibility() {
     AMissingSemanticOwnerIsReportedWithoutPanicking();
     TextViewPublishesItsRenderedBodyToAccessibility();
@@ -2486,6 +2518,7 @@ void TestAccessibility() {
     ABreadcrumbItemExposesItsLabel();
     AlertCloseIsANamedKeyboardButton();
     RatingStarsAreNamedKeyboardButtons();
+    EveryStarReportsWhetherItIsPartOfTheRating();
     BaseControlsProjectTheirControlledState();
     TablesKeepCountsAndOneBasedIndices();
     SliderActionsUseTheSlidersOwnStep();

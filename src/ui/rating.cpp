@@ -116,6 +116,9 @@ El* Rating::IntoEl() {
                     StrDup(a, TrFmtTemp("Rating.Star", args, dimofi(args))))
                 ->Pad(Rems(cx, 0.125f))
                 ->Shrink0()
+                ->AriaToggled(filled ? AccessibilityToggled::True
+                                     : AccessibilityToggled::False)
+                ->AriaSelected(filled)
                 ->Child(IconEl(a, filled ? IconName::StarFill : IconName::Star,
                                UiIconPx(cx, size))
                             ->Fg(lit ? activeC : th.foreground));
