@@ -31,6 +31,8 @@ const OP_CLOSE_PATH = 14;
 const OP_FILL_PATH = 15;
 const OP_STROKE_PATH = 16;
 const OP_FILL_STROKE_PATH = 17;
+const OP_STROKE_ROUND = 19;
+const OP_OPACITY = 20;
 
 class Writer {
   bytes: number[] = [];
@@ -67,7 +69,27 @@ type SvgShape = {
   strokePath: boolean;
   fill: number | null;
   stroke: number | null;
-  // its own stroke-width or a group's; 0 when the root's is the width
+  // its own stroke-width or a container's; 0 when none named one
+  strokeW: number;
+  fillOpacity: number;
+  strokeOpacity: number;
+  strokeRound: boolean;
+};
+
+// What a shape is filled or stroked with: nothing, a colour it or a container
+// named, or the caller's (`color` is null). SvgPaint in src/gpui/svg.cpp.
+type Paint = { on: boolean; color: number | null };
+
+// What a container hands down to what is inside it: the mirror of SvgCtx.
+type Ctx = {
+  m: Mat;
+  fill: Paint;
+  stroke: Paint;
+  fillOpacity: number;
+  strokeOpacity: number;
+  opacity: number;
+  roundCap: boolean;
+  roundJoin: boolean;
   strokeW: number;
 };
 
@@ -79,6 +101,7 @@ type SvgIcon = {
   strokeW: number;
   filled: boolean;
   stroked: boolean;
+  strokeRound: boolean;
   hasShapePaint: boolean;
   ops: SvgOp[];
   shapes: SvgShape[];
@@ -107,6 +130,7 @@ function newIcon(): SvgIcon {
     // variant (star-fill) says currentColor for both and is both.
     filled: true,
     stroked: false,
+    strokeRound: false,
     hasShapePaint: false,
     ops: [],
     shapes: [],
@@ -525,6 +549,21 @@ function getAttr(tag: string, name: string): string | null {
   return v && v.length > 0 ? v : null;
 }
 
+// A presentation attribute, which `style="name: value"` overrides.
+function getProp(tag: string, name: string): string | null {
+  let found: string | null = null;
+  for (const decl of (getAttr(tag, "style") ?? "").split(";")) {
+    const colon = decl.indexOf(":");
+    if (colon < 0 || decl.slice(0, colon).trim().toLowerCase() !== name) continue;
+    const v = decl
+      .slice(colon + 1)
+      .split("!")[0]!
+      .trim();
+    if (v.length > 0) found = v;
+  }
+  return found ?? getAttr(tag, name);
+}
+
 function attrF(tag: string, name: string, def: number): number {
   const v = getAttr(tag, name);
   if (v === null) return def;
@@ -532,18 +571,118 @@ function attrF(tag: string, name: string, def: number): number {
   return Number.isNaN(f) ? 0 : f;
 }
 
-// `fill="#rrggbb"` on a shape, as 0xRRGGBBAA. "none" and "currentColor" both
-// leave the shape in the caller's colour, which is what every Lucide icon says.
-function parseSvgColor(v: string): number | null {
-  if (!v.startsWith("#")) return null;
+// The CSS colour names.
+const svgColors = new Map(
+  [
+    "aliceblue:f0f8ff antiquewhite:faebd7 aqua:00ffff aquamarine:7fffd4 azure:f0ffff beige:f5f5dc",
+    "bisque:ffe4c4 black:000000 blanchedalmond:ffebcd blue:0000ff blueviolet:8a2be2 brown:a52a2a",
+    "burlywood:deb887 cadetblue:5f9ea0 chartreuse:7fff00 chocolate:d2691e coral:ff7f50",
+    "cornflowerblue:6495ed cornsilk:fff8dc crimson:dc143c cyan:00ffff darkblue:00008b darkcyan:008b8b",
+    "darkgoldenrod:b8860b darkgray:a9a9a9 darkgreen:006400 darkgrey:a9a9a9 darkkhaki:bdb76b",
+    "darkmagenta:8b008b darkolivegreen:556b2f darkorange:ff8c00 darkorchid:9932cc darkred:8b0000",
+    "darksalmon:e9967a darkseagreen:8fbc8f darkslateblue:483d8b darkslategray:2f4f4f darkslategrey:2f4f4f",
+    "darkturquoise:00ced1 darkviolet:9400d3 deeppink:ff1493 deepskyblue:00bfff dimgray:696969",
+    "dimgrey:696969 dodgerblue:1e90ff firebrick:b22222 floralwhite:fffaf0 forestgreen:228b22",
+    "fuchsia:ff00ff gainsboro:dcdcdc ghostwhite:f8f8ff gold:ffd700 goldenrod:daa520 gray:808080",
+    "green:008000 greenyellow:adff2f grey:808080 honeydew:f0fff0 hotpink:ff69b4 indianred:cd5c5c",
+    "indigo:4b0082 ivory:fffff0 khaki:f0e68c lavender:e6e6fa lavenderblush:fff0f5 lawngreen:7cfc00",
+    "lemonchiffon:fffacd lightblue:add8e6 lightcoral:f08080 lightcyan:e0ffff lightgoldenrodyellow:fafad2",
+    "lightgray:d3d3d3 lightgreen:90ee90 lightgrey:d3d3d3 lightpink:ffb6c1 lightsalmon:ffa07a",
+    "lightseagreen:20b2aa lightskyblue:87cefa lightslategray:778899 lightslategrey:778899",
+    "lightsteelblue:b0c4de lightyellow:ffffe0 lime:00ff00 limegreen:32cd32 linen:faf0e6 magenta:ff00ff",
+    "maroon:800000 mediumaquamarine:66cdaa mediumblue:0000cd mediumorchid:ba55d3 mediumpurple:9370db",
+    "mediumseagreen:3cb371 mediumslateblue:7b68ee mediumspringgreen:00fa9a mediumturquoise:48d1cc",
+    "mediumvioletred:c71585 midnightblue:191970 mintcream:f5fffa mistyrose:ffe4e1 moccasin:ffe4b5",
+    "navajowhite:ffdead navy:000080 oldlace:fdf5e6 olive:808000 olivedrab:6b8e23 orange:ffa500",
+    "orangered:ff4500 orchid:da70d6 palegoldenrod:eee8aa palegreen:98fb98 paleturquoise:afeeee",
+    "palevioletred:db7093 papayawhip:ffefd5 peachpuff:ffdab9 peru:cd853f pink:ffc0cb plum:dda0dd",
+    "powderblue:b0e0e6 purple:800080 rebeccapurple:663399 red:ff0000 rosybrown:bc8f8f royalblue:4169e1",
+    "saddlebrown:8b4513 salmon:fa8072 sandybrown:f4a460 seagreen:2e8b57 seashell:fff5ee sienna:a0522d",
+    "silver:c0c0c0 skyblue:87ceeb slateblue:6a5acd slategray:708090 slategrey:708090 snow:fffafa",
+    "springgreen:00ff7f steelblue:4682b4 tan:d2b48c teal:008080 thistle:d8bfd8 tomato:ff6347",
+    "turquoise:40e0d0 violet:ee82ee wheat:f5deb3 white:ffffff whitesmoke:f5f5f5 yellow:ffff00",
+    "yellowgreen:9acd32",
+  ]
+    .join(" ")
+    .split(" ")
+    .map((s) => {
+      const [name, hex] = s.split(":");
+      return [name!, ((parseInt(hex!, 16) << 8) | 0xff) >>> 0] as const;
+    }),
+);
+
+// "rgb(255, 0, 0)", "rgb(100% 0 0 / 50%)", "rgba(255, 0, 0, .5)".
+function parseSvgRgbFunc(v: string): number | null {
+  const args = v
+    .slice(v.indexOf("(") + 1)
+    .split(")")[0]!
+    .split(/[\s,/]+/)
+    .filter((a) => a.length > 0);
+  if (args.length < 3) return null;
+  const c = [0, 0, 0, 1];
+  for (let i = 0; i < 4 && i < args.length; i++) {
+    const n = parseFloat(args[i]!);
+    if (Number.isNaN(n)) return null;
+    c[i] = args[i]!.endsWith("%") ? n * (i < 3 ? 2.55 : 0.01) : n;
+  }
+  c[3]! *= 255;
+  const b = c.map((n) => Math.round(Math.min(Math.max(n, 0), 255)));
+  return ((b[0]! << 24) | (b[1]! << 16) | (b[2]! << 8) | b[3]!) >>> 0;
+}
+
+// A colour as SVG writes one, as 0xRRGGBBAA: "#rgb", "#rrggbb", a name, rgb()
+// or rgba(). "currentColor" is none of them and is the caller's colour.
+function parseSvgColor(value: string): number | null {
+  const v = value.trim().toLowerCase();
+  if (v.startsWith("rgb")) return parseSvgRgbFunc(v);
+  if (!v.startsWith("#")) return svgColors.get(v) ?? null;
   const h = v.slice(1);
-  if (h.length !== 3 && h.length !== 6) return null;
-  if (!/^[0-9a-fA-F]+$/.test(h)) return null;
-  const p = (i: number) => parseInt(h[i]!, 16);
-  const r = h.length === 3 ? p(0) * 17 : p(0) * 16 + p(1);
-  const g = h.length === 3 ? p(1) * 17 : p(2) * 16 + p(3);
-  const b = h.length === 3 ? p(2) * 17 : p(4) * 16 + p(5);
-  return ((r << 24) | (g << 16) | (b << 8) | 0xff) >>> 0;
+  if (!/^([0-9a-f]{3}|[0-9a-f]{6})$/.test(h)) return null;
+  const full = h.length === 3 ? h.replace(/./g, "$&$&") : h;
+  return ((parseInt(full, 16) << 8) | 0xff) >>> 0;
+}
+
+// `fill` or `stroke` of one tag, over what it inherited. Black on a container
+// is the caller's colour; RefinePaint in src/gpui/svg.cpp says why.
+function refinePaint(tag: string, name: string, container: boolean, outer: Paint): Paint {
+  const v = getProp(tag, name)?.toLowerCase();
+  if (v === undefined || v === "inherit") return outer;
+  if (v === "none" || v === "transparent") return { on: false, color: null };
+  const color = parseSvgColor(v);
+  return { on: true, color: container && color === 0xff ? null : color };
+}
+
+function refineOpacity(tag: string, name: string, def: number): number {
+  const v = getProp(tag, name);
+  if (v === null) return def;
+  const f = parseFloat(v) * (v.endsWith("%") ? 0.01 : 1);
+  return Number.isNaN(f) ? 0 : Math.min(Math.max(f, 0), 1);
+}
+
+// The paint of one tag, a container's or a shape's, over what it inherited.
+function refineCtxPaint(tag: string, container: boolean, outer: Ctx): Ctx {
+  const cap = getProp(tag, "stroke-linecap")?.toLowerCase();
+  const join = getProp(tag, "stroke-linejoin")?.toLowerCase();
+  const sw = parseFloat(getProp(tag, "stroke-width") ?? "");
+  return {
+    m: outer.m,
+    fill: refinePaint(tag, "fill", container, outer.fill),
+    stroke: refinePaint(tag, "stroke", container, outer.stroke),
+    fillOpacity: refineOpacity(tag, "fill-opacity", outer.fillOpacity),
+    strokeOpacity: refineOpacity(tag, "stroke-opacity", outer.strokeOpacity),
+    opacity: outer.opacity * refineOpacity(tag, "opacity", 1),
+    // There is no square cap here; it ends where a round one does.
+    roundCap: cap === undefined ? outer.roundCap : cap === "round" || cap === "square",
+    roundJoin: join === undefined ? outer.roundJoin : join === "round",
+    strokeW: sw > 0 ? sw : outer.strokeW,
+  };
+}
+
+function refineCtx(tag: string, outer: Ctx): Ctx {
+  const cur = refineCtxPaint(tag, true, outer);
+  const tr = getAttr(tag, "transform");
+  if (tr !== null) cur.m = matMul(cur.m, parseTransform(tr));
+  return cur;
 }
 
 // The 2x3 affine SVG writes as `matrix(a b c d e f)`: x' = a*x + c*y + e and
@@ -614,11 +753,11 @@ function parseTransform(s: string): Mat {
   return out;
 }
 
-function endShape(ic: SvgIcon, start: number, tag: string, m: Mat, groupStrokeW: number): void {
+function endShape(ic: SvgIcon, start: number, tag: string, outer: Ctx): void {
   if (ic.ops.length <= start) return;
   // The groups this shape sits in, and its own transform after them.
   const own = getAttr(tag, "transform");
-  const full = own === null ? m : matMul(m, parseTransform(own));
+  const full = own === null ? outer.m : matMul(outer.m, parseTransform(own));
   if (!isIdentity(full)) {
     for (let i = start; i < ic.ops.length; i++) {
       const o = ic.ops[i]!;
@@ -639,26 +778,39 @@ function endShape(ic: SvgIcon, start: number, tag: string, m: Mat, groupStrokeW:
       }
     }
   }
-  const fillAttr = getAttr(tag, "fill");
-  const fill = fillAttr === null ? null : parseSvgColor(fillAttr);
-  const strokeAttr = getAttr(tag, "stroke");
-  const stroke = strokeAttr === null ? null : parseSvgColor(strokeAttr);
-  if (fillAttr !== null || strokeAttr !== null) ic.hasShapePaint = true;
-  const strokePath = strokeAttr === null ? ic.stroked : strokeAttr.toLowerCase() !== "none";
-  // Unlike fill and stroke, a group's stroke-width is inherited.
-  const sw = attrF(tag, "stroke-width", 0);
-  const strokeW = sw > 0 ? sw : groupStrokeW;
-  // The single-path encoding has one width for the whole file.
-  if (strokePath && strokeW > 0 && strokeW !== ic.strokeW) ic.hasShapePaint = true;
-  ic.shapes.push({
+  const cur = refineCtxPaint(tag, false, outer);
+  const fillOpacity = cur.fillOpacity * cur.opacity;
+  const strokeOpacity = cur.strokeOpacity * cur.opacity;
+  const sh: SvgShape = {
     start,
     count: ic.ops.length - start,
-    fillPath: fillAttr === null ? ic.filled : fillAttr.toLowerCase() !== "none",
-    strokePath,
-    fill,
-    stroke,
-    strokeW,
-  });
+    fillPath: cur.fill.on && fillOpacity > 0,
+    strokePath: cur.stroke.on && strokeOpacity > 0,
+    fill: cur.fill.color,
+    stroke: cur.stroke.color,
+    strokeW: cur.strokeW,
+    fillOpacity,
+    strokeOpacity,
+    strokeRound: cur.roundCap || cur.roundJoin,
+  };
+  // The single-path encoding paints the whole file as the root says. A shape
+  // that says otherwise, or names a paint at all, is drawn on its own.
+  const fades = (sh.fillPath && fillOpacity < 1) || (sh.strokePath && strokeOpacity < 1);
+  const strokeDiffers =
+    sh.strokePath && (sh.strokeRound !== ic.strokeRound || (sh.strokeW > 0 && sh.strokeW !== ic.strokeW));
+  if (
+    getProp(tag, "fill") !== null ||
+    getProp(tag, "stroke") !== null ||
+    sh.fillPath !== ic.filled ||
+    sh.strokePath !== ic.stroked ||
+    sh.fill !== null ||
+    sh.stroke !== null ||
+    fades ||
+    strokeDiffers
+  ) {
+    ic.hasShapePaint = true;
+  }
+  ic.shapes.push(sh);
 }
 
 function startsWithI(s: string, at: number, lit: string): boolean {
@@ -705,8 +857,21 @@ function parseSvg(xml: string): SvgIcon {
   // How deep inside a <defs> / <clipPath> / <mask> / ... we are. Nothing is
   // drawn while this is above zero.
   let hidden = 0;
-  // The <g> transforms and stroke widths in force, innermost last.
-  const gstack: { m: Mat; sw: number }[] = [];
+  // What the <svg> tag itself says, and what the <g>s in force do, innermost
+  // last.
+  const noCtx: Ctx = {
+    m: identity,
+    fill: { on: true, color: null },
+    stroke: { on: false, color: null },
+    fillOpacity: 1,
+    strokeOpacity: 1,
+    opacity: 1,
+    roundCap: false,
+    roundJoin: false,
+    strokeW: 0,
+  };
+  let rootCtx = noCtx;
+  const gstack: Ctx[] = [];
   while (p < end) {
     if (xml[p] !== "<") {
       p++;
@@ -739,23 +904,12 @@ function parseSvg(xml: string): SvgIcon {
     }
     if (hidden > 0) continue;
 
-    // <g transform=".."> — the one container that still says something about
-    // what is drawn inside it. Its fill and stroke are deliberately *not*
-    // inherited; src/gpui/svg.cpp says why.
+    const outer = gstack.length > 0 ? gstack[gstack.length - 1]! : rootCtx;
+    // <g transform=".." fill=".."> hands what it says to what is inside.
     if (isGroupTag(xml, tagStart)) {
-      if (!selfClosing) {
-        const outer = gstack.length > 0 ? gstack[gstack.length - 1]! : { m: identity, sw: 0 };
-        let cur = outer.m;
-        const tr = getAttr(tag, "transform");
-        if (tr !== null) cur = matMul(cur, parseTransform(tr));
-        const sw = attrF(tag, "stroke-width", 0);
-        gstack.push({ m: cur, sw: sw > 0 ? sw : outer.sw });
-      }
+      if (!selfClosing) gstack.push(refineCtx(tag, outer));
       continue;
     }
-    // What the groups around this shape add up to.
-    const gm = gstack.length > 0 ? gstack[gstack.length - 1]!.m : identity;
-    const gsw = gstack.length > 0 ? gstack[gstack.length - 1]!.sw : 0;
 
     if (startsWithI(xml, tagStart, "svg")) {
       const vb = getAttr(tag, "viewBox");
@@ -779,19 +933,18 @@ function parseSvg(xml: string): SvgIcon {
           ic.vbH = h;
         }
       }
-      const sw = attrF(tag, "stroke-width", 0);
-      if (sw > 0) ic.strokeW = sw;
-      const fill = getAttr(tag, "fill");
-      if (fill !== null) ic.filled = fill.toLowerCase() !== "none";
-      const rootStroke = getAttr(tag, "stroke");
-      if (rootStroke !== null) ic.stroked = rootStroke.toLowerCase() !== "none";
+      rootCtx = refineCtx(tag, noCtx);
+      if (rootCtx.strokeW > 0) ic.strokeW = rootCtx.strokeW;
+      ic.filled = rootCtx.fill.on;
+      ic.stroked = rootCtx.stroke.on;
+      ic.strokeRound = rootCtx.roundCap || rootCtx.roundJoin;
       continue;
     }
     if (startsWithI(xml, tagStart, "path")) {
       const start = ic.ops.length;
       const d = getAttr(tag, "d");
       if (d) parsePathD(ic, d);
-      endShape(ic, start, tag, gm, gsw);
+      endShape(ic, start, tag, outer);
       continue;
     }
     if (startsWithI(xml, tagStart, "rect")) {
@@ -804,28 +957,28 @@ function parseSvg(xml: string): SvgIcon {
         attrF(tag, "height", 0),
         attrF(tag, "rx", 0),
       );
-      endShape(ic, start, tag, gm, gsw);
+      endShape(ic, start, tag, outer);
       continue;
     }
     if (startsWithI(xml, tagStart, "polyline")) {
       const start = ic.ops.length;
       const pts = getAttr(tag, "points");
       if (pts) parsePolyline(ic, pts, false);
-      endShape(ic, start, tag, gm, gsw);
+      endShape(ic, start, tag, outer);
       continue;
     }
     if (startsWithI(xml, tagStart, "polygon")) {
       const start = ic.ops.length;
       const pts = getAttr(tag, "points");
       if (pts) parsePolyline(ic, pts, true);
-      endShape(ic, start, tag, gm, gsw);
+      endShape(ic, start, tag, outer);
       continue;
     }
     if (startsWithI(xml, tagStart, "line")) {
       const start = ic.ops.length;
       addMove(ic, attrF(tag, "x1", 0), attrF(tag, "y1", 0));
       addLine(ic, attrF(tag, "x2", 0), attrF(tag, "y2", 0));
-      endShape(ic, start, tag, gm, gsw);
+      endShape(ic, start, tag, outer);
       continue;
     }
     if (startsWithI(xml, tagStart, "circle")) {
@@ -834,14 +987,14 @@ function parseSvg(xml: string): SvgIcon {
         cy = attrF(tag, "cy", 0),
         r = attrF(tag, "r", 0);
       addRoundRect(ic, cx - r, cy - r, r * 2, r * 2, r);
-      endShape(ic, start, tag, gm, gsw);
+      endShape(ic, start, tag, outer);
       continue;
     }
     // No icon under assets/icons has one; a picture from anywhere else may.
     if (startsWithI(xml, tagStart, "ellipse")) {
       const start = ic.ops.length;
       addEllipse(ic, attrF(tag, "cx", 0), attrF(tag, "cy", 0), attrF(tag, "rx", 0), attrF(tag, "ry", 0));
-      endShape(ic, start, tag, gm, gsw);
+      endShape(ic, start, tag, outer);
       continue;
     }
   }
@@ -887,20 +1040,29 @@ function encodeIcon(ic: SvgIcon): number[] {
   w.f(rootW);
   let curW = rootW;
   if (!ic.hasShapePaint) {
+    if (ic.stroked && !ic.strokeRound) {
+      w.op(OP_STROKE_ROUND);
+      w.f(0);
+    }
     emitOps(w, ic, 0, ic.ops.length);
     if (ic.filled || ic.stroked) w.op(pathOp(ic.filled, ic.stroked));
     w.op(OP_END);
     return w.bytes;
   }
+  let curRound = true;
   for (const sh of ic.shapes) {
     if (sh.fillPath) {
       if (sh.fill !== null) {
         w.op(OP_COLOR);
         w.u32(sh.fill);
       }
+      if (sh.fillOpacity < 1) {
+        w.op(OP_OPACITY);
+        w.f(sh.fillOpacity);
+      }
       emitOps(w, ic, sh.start, sh.start + sh.count);
       w.op(OP_FILL_PATH);
-      if (sh.fill !== null) w.op(OP_COLOR_RESET);
+      if (sh.fill !== null || sh.fillOpacity < 1) w.op(OP_COLOR_RESET);
     }
     // A shape may be filled in one colour and drawn in another, and one op
     // carries one colour, so that is two passes over the same points.
@@ -911,13 +1073,22 @@ function encodeIcon(ic: SvgIcon): number[] {
         w.f(sw);
         curW = sw;
       }
+      if (sh.strokeRound !== curRound) {
+        w.op(OP_STROKE_ROUND);
+        w.f(sh.strokeRound ? 1 : 0);
+        curRound = sh.strokeRound;
+      }
       if (sh.stroke !== null) {
         w.op(OP_COLOR);
         w.u32(sh.stroke);
       }
+      if (sh.strokeOpacity < 1) {
+        w.op(OP_OPACITY);
+        w.f(sh.strokeOpacity);
+      }
       emitOps(w, ic, sh.start, sh.start + sh.count);
       w.op(OP_STROKE_PATH);
-      if (sh.stroke !== null) w.op(OP_COLOR_RESET);
+      if (sh.stroke !== null || sh.strokeOpacity < 1) w.op(OP_COLOR_RESET);
     }
   }
   w.op(OP_END);

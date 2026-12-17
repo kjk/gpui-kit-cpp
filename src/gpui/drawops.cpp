@@ -200,6 +200,7 @@ struct DrawOpsExec {
     float ca = 1, sa = 0, mx = 0, my = 0;
 
     float strokeW = 2;
+    bool round = true;
     Rgba color = {};
 
     Path* path = nullptr;
@@ -358,9 +359,7 @@ struct DrawOpsExec {
         DrawTextBaseline(ctx, s, ax, ay, px, color, weight);
     }
 
-    // Paint what has been built and start the next figure. Round caps and
-    // joins, which is what every lucide icon asks for and what the shapes
-    // built out of quarter turns want anyway.
+    // Paint what has been built and start the next figure.
     void EndPath(bool fill, bool stroke) {
         if (finding) {
             if (!stroke || strokeW <= 0) {
@@ -378,7 +377,7 @@ struct DrawOpsExec {
             PathFill(ctx, path, color);
         }
         if (stroke) {
-            PathStroke(ctx, path, Stroke(), color, true);
+            PathStroke(ctx, path, Stroke(), color, round);
         }
         PathFree(path);
         path = nullptr;
@@ -453,6 +452,7 @@ static bool WalkDrawOps(DrawOpsExec& e, const void* data, int dataLen) {
     e.vbX = e.vbY = 0;
     e.vbW = e.vbH = 24;
     e.strokeW = 2;
+    e.round = true;
     e.color = t.grayscale ? Grayscale(t.color) : t.color;
     e.Rescale();
 
@@ -476,6 +476,14 @@ static bool WalkDrawOps(DrawOpsExec& e, const void* data, int dataLen) {
             case kOpStrokeWidth:
                 e.strokeW = r.F();
                 break;
+            case kOpStrokeRound:
+                e.round = r.F() != 0;
+                break;
+            case kOpOpacity: {
+                float o = std::min(std::max(r.F(), 0.f), 1.f);
+                e.color.a = (uint8_t)lroundf(e.color.a * o);
+                break;
+            }
             case kOpColor:
                 // What the op names is the colour outright. The frame's own
                 // opacity is applied under this, by the backend.
@@ -701,6 +709,24 @@ void DrawOpsBuilder::StrokeWidth(float w) {
         p[1] = (uint8_t)(op >> 8);
         memcpy(p + 2, &w, 4);
     }
+}
+
+// An op with one float, appended in one go like StrokeWidth.
+static void AppendOpF(Vec<uint8_t>& data, DrawOp op, float v) {
+    uint16_t code = op;
+    uint8_t* p = VecAppendBlanks(data, 6);
+    if (p) {
+        memcpy(p, &code, 2);
+        memcpy(p + 2, &v, 4);
+    }
+}
+
+void DrawOpsBuilder::StrokeRound(bool round) {
+    AppendOpF(data, kOpStrokeRound, round ? 1.f : 0.f);
+}
+
+void DrawOpsBuilder::Opacity(float o) {
+    AppendOpF(data, kOpOpacity, o);
 }
 
 void DrawOpsBuilder::Color(Rgba c) {

@@ -66,6 +66,13 @@ enum DrawOp : uint8_t {
     // Nothing under `assets/icons` has a <text>, so `asset_icons.cpp` never
     // holds one of these and `cmd/svg-to-bytecode.ts` has nothing to write.
     kOpText = 18,
+
+    // Whether the strokes that follow have round ends and corners (1, what a
+    // stream that never says gets) or square ones (0).
+    kOpStrokeRound = 19, // round
+    // Fade the colour in force, the caller's or a kOpColor's, until the next
+    // kOpColor or kOpColorReset.
+    kOpOpacity = 20, // 0..1
 };
 
 // kOpText's flags word: which end of the run the anchor point is, and whether
@@ -125,6 +132,8 @@ struct DrawOpsBuilder {
 
     void ViewBox(float x, float y, float w, float h);
     void StrokeWidth(float w);
+    void StrokeRound(bool round);
+    void Opacity(float o);
     void Color(Rgba c);
     void ColorReset();
     void Line(float x1, float y1, float x2, float y2);

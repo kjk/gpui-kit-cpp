@@ -926,6 +926,9 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   its scroll-area-versus-list collision warning have no counterpart.
 - **Icons fall back.** `assets/icons/*.svg` are Lucide's own files; where the
   folder is missing, `DrawIcon`'s stroke sketches cover every `IconName`.
+- **Colours in an SVG icon are drawn.** Rust's `svg()` is a mask in the
+  text colour; here a colour a shape or its container names is kept, except
+  plain black on `<svg>` or `<g>`, which stays the caller's.
 - **wasm is not a desktop** — one window, `AppRun` never returns, no threads,
   no blocking `HttpGet`, browser-async HTTP subject to CORS, async image
   decode, clipboard mirror, and `sysinfo` reports the tab. The portable

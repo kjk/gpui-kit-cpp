@@ -38,16 +38,19 @@ static const uint8_t kOpArgs[] = {
     0, // kOpFillPath
     0, // kOpStrokePath
     0, // kOpFillStrokePath
+    0, // kOpText, which is as long as its string; see OpArgCount
+    1, // kOpStrokeRound
+    1, // kOpOpacity
 };
 
 // An opcode added to drawops.h without a row here would read the next op's
 // count, which is a wrong answer rather than a missing one.
-static_assert(sizeof(kOpArgs) == (size_t)kOpFillStrokePath + 1,
+static_assert(sizeof(kOpArgs) == (size_t)kOpOpacity + 1,
               "kOpArgs must have a row per opcode");
 
 // -1 for an opcode this reader does not know, which is what the walk stops on.
 static int OpArgCount(uint16_t op) {
-    if (op >= sizeof(kOpArgs)) {
+    if (op >= sizeof(kOpArgs) || op == kOpText) {
         return -1;
     }
     return kOpArgs[op];
@@ -402,6 +405,77 @@ static void AShapeKeepsTheColourItIsStrokedWith() {
     utassert(!FirstColor(plain.data.els, len(plain.data), &unused));
 }
 
+// What `<svg {root}>{body}</svg>` encodes to.
+static void Encode(const char* root, const char* body, DrawOpsBuilder* out) {
+    StrBuilder sb;
+    sb.Append(StrL("<svg viewBox=\"0 0 24 24\" "));
+    sb.Append(Str(root));
+    sb.Append(StrL(">"));
+    sb.Append(Str(body));
+    sb.Append(StrL("</svg>"));
+    utassert(SvgToDrawOps(Str(sb.els, len(sb)), out));
+}
+
+// The colour a file starts with, as 0xRRGGBBAA; 0 for the caller's.
+static uint32_t FirstColorOf(const char* root, const char* body) {
+    DrawOpsBuilder b;
+    Encode(root, body, &b);
+    uint32_t c = 0;
+    return FirstColor(b.data.els, len(b.data), &c) ? c : 0;
+}
+
+// An icon of somebody's own may write its colour any way SVG has, on the
+// shape or on what is around it. Only "#rgb" on the shape was read, so a red
+// icon came out in the caller's colour.
+static void ColoursAreReadHoweverTheyAreWritten() {
+    const uint32_t red = 0xff0000ff;
+    const char* path = "<path d=\"M2 3 L4 5\"/>";
+    const char* shapes[] = {"stroke=\"#f00\"",
+                            "stroke=\"red\"",
+                            "stroke=\"Red\"",
+                            "stroke=\"rgb(255,0,0)\"",
+                            "stroke=\"rgb(100% 0 0)\"",
+                            "style=\"fill:none; stroke: #f00\"",
+                            "stroke=\"blue\" style=\"stroke:red !important\""};
+    for (const char* attrs : shapes) {
+        StrBuilder sb;
+        sb.Append(StrL("<path d=\"M2 3 L4 5\" "));
+        sb.Append(Str(attrs));
+        sb.Append(StrL("/>"));
+        utassert(FirstColorOf("fill=\"none\"", StrDupTemp(Str(sb.els, len(sb)))
+                                                   .s) == red);
+    }
+    utassert(FirstColorOf("fill=\"none\" stroke=\"red\"", path) == red);
+    utassert(FirstColorOf("fill=\"red\"", path) == red);
+    utassert(FirstColorOf("",
+                          "<g fill=\"red\"><g><path d=\"M2 3 L4 5\"/></g>"
+                          "</g>") == red);
+    // A shape can go back to the caller's colour, and black on a container is
+    // the caller's: the title bar's icons say it.
+    utassert(FirstColorOf("fill=\"red\"",
+                          "<path fill=\"currentColor\" "
+                          "d=\"M2 3 L4 5\"/>") == 0);
+    utassert(FirstColorOf("", "<g fill=\"#000\"><path d=\"M2 3 L4 5\"/></g>") ==
+             0);
+    utassert(FirstColorOf("", "<path fill=\"#000\" d=\"M2 3 L4 5\"/>") == 0xff);
+    utassert(FirstColorOf("fill=\"rgba(255, 0, 0, .5)\"", path) == 0xff000080);
+
+    DrawOpsBuilder faded;
+    Encode("", "<path fill-opacity=\".5\" d=\"M2 3 L4 5\"/>", &faded);
+    utassert(HasOp(faded.data.els, len(faded.data), kOpOpacity));
+}
+
+// A line ends where it says unless the file asks for round ends.
+static void LineEndsAreRoundOnlyWhenAsked() {
+    const char* path = "<path d=\"M2 3 L4 5\"/>";
+    DrawOpsBuilder flat, round;
+    Encode("fill=\"none\" stroke=\"red\"", path, &flat);
+    Encode("fill=\"none\" stroke=\"red\" stroke-linecap=\"round\"", path,
+           &round);
+    utassert(HasOp(flat.data.els, len(flat.data), kOpStrokeRound));
+    utassert(!HasOp(round.data.els, len(round.data), kOpStrokeRound));
+}
+
 static void ShapePaintOverridesRootPaint() {
     DrawOpsBuilder b;
     utassert(SvgToDrawOps(StrL("<svg viewBox=\"0 0 24 24\" fill=\"none\" "
@@ -707,6 +781,8 @@ void TestDrawOps() {
     AnEllipseIsDrawnAndIsNotAStadium();
     AShapeKeepsTheColourItIsStrokedWith();
     ShapePaintOverridesRootPaint();
+    ColoursAreReadHoweverTheyAreWritten();
+    LineEndsAreRoundOnlyWhenAsked();
     StrokeWidthIsSvgsAndIsReadPerShape();
     ATextRunIsReadAndPlaced();
     ArcFlagsMayRunIntoTheNextNumber();
