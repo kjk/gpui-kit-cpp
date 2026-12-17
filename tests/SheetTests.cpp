@@ -393,6 +393,71 @@ static void CloseButtonReachesTheSheetWhenFocusIsOutsideIt() {
     MotionSetReduced(reduced);
 }
 
+struct SheetFocusPage {
+    bool showOpener = true;
+    FocusHandle opener;
+
+    static El* Render(SheetFocusPage* self, Ctx* cx) {
+        El* page = Div(cx->a)->SizeFull();
+        if (self->showOpener) {
+            page->Child(Div(cx->a)
+                            ->Id(StrL("opener"))
+                            ->TrackFocus(self->opener)
+                            ->W(40)
+                            ->H(40)
+                            ->Child(TextEl(cx->a, StrL("opener"))));
+        }
+        return page;
+    }
+};
+
+struct SheetFocusBody {
+    static El* Render(SheetFocusBody*, Ctx* cx) {
+        return component::Sheet::New(cx)
+            ->Open(true)
+            ->Title(StrL("Inspector"))
+            ->Body(TextEl(cx->a, StrL("Details")))
+            ->IntoEl(WindowSize(cx->win));
+    }
+};
+
+// sheet.rs closing_a_sheet_does_not_restore_focus_to_a_removed_trigger.
+static void ClosingASheetDoesNotRestoreFocusToARemovedTrigger() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(true, app);
+    auto page = EntityNew<SheetFocusPage>(app);
+    auto* host = page.Get(app);
+    host->opener = FocusHandleNew(app);
+    Window* win = WindowAlloc(app, WinOpts{});
+    win->paint.dpi = 96;
+    win->paint.viewW = 800;
+    win->paint.viewH = 600;
+    Entity<gpui::Root> root = gpui::Root::New(app, win, page.id);
+    win->root = root.id;
+    TestDraw(win);
+    FocusHandleFocus(win, host->opener);
+    TestDraw(win);
+    utassert(FocusHandleIsFocused(win, host->opener));
+
+    Ctx cx = {app, win};
+    WindowOpenSheet(&cx, EntityNew<SheetFocusBody>(app), 350);
+    TestDraw(win);
+    WindowCloseSheet(&cx);
+    TestRunUntilParked(app);
+    utassert(FocusHandleIsFocused(win, host->opener));
+
+    WindowOpenSheet(&cx, EntityNew<SheetFocusBody>(app), 350);
+    host->showOpener = false;
+    NotifyEntity(app, page.id, win);
+    TestDraw(win);
+    WindowCloseSheet(&cx);
+    TestRunUntilParked(app);
+    utassert(!WindowFocused(win).IsValid());
+    TestAppFree(app);
+    MotionResetReduceForTest();
+}
+
 void TestSheet() {
     TheSheetCloseButtonIsNamed();
     TestSuite("sheet");
@@ -405,4 +470,5 @@ void TestSheet() {
     ThemedSheetReadsItsMarginFromSheetSettings();
     APressOnTheTitleBarDoesNotDismissTheSheet();
     CloseButtonReachesTheSheetWhenFocusIsOutsideIt();
+    ClosingASheetDoesNotRestoreFocusToARemovedTrigger();
 }

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a1c7fee5683292252eb87b53c7effb188ce6b974",
+  sha: "3087c1c3bac53704850820b248b20b76d70c9abe",
   date: "2026-12-11",
-  subject: "tooltip: Dismiss a managed tooltip when its trigger moves away (#4624)",
+  subject: "sheet: Do not restore focus to a removed trigger (#4625)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

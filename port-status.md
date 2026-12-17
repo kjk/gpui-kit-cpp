@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a1c7fee5683292252eb87b53c7effb188ce6b974` (2026-12-11,
-tooltip: Dismiss a managed tooltip when its trigger moves away (#4624)).
-A trigger that slides out from under a resting pointer dismisses its
-tooltip, the same as one that slides in under the pointer.
+Processed through `3087c1c3bac53704850820b248b20b76d70c9abe` (2026-12-11,
+sheet: Do not restore focus to a removed trigger (#4625)).
+Closing a sheet gives focus back to the trigger that opened it only
+while that trigger is still rendered; otherwise focus is cleared.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

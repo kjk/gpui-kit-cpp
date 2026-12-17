@@ -261,12 +261,19 @@ void WindowOpenSheetAt(Ctx* cx, EntityId view,
     if (!l || !EntityGet(cx->app, view)) {
         return;
     }
+    // Replacing a sheet keeps the focus from before the first one. A fresh
+    // sheet remembers whatever is focused now, which close gives back.
+    FocusHandle previous = WindowFocused(cx->win);
+    if (l->hasSheet && l->sheet.previousFocus.IsValid()) {
+        previous = l->sheet.previousFocus;
+    }
     if (l->hasSheet && l->sheet.view != view) {
         EntityDrop(cx->app, l->sheet.view);
     }
     l->sheet.view = view;
     l->sheet.placement = placement;
     l->sheet.size = size;
+    l->sheet.previousFocus = previous;
     l->hasSheet = true;
     Notify(cx);
 }
@@ -281,9 +288,18 @@ void WindowCloseSheet(Ctx* cx) {
     if (!l || !l->hasSheet) {
         return;
     }
+    // The trigger may have left the tree while the sheet was open. Focusing
+    // it anyway would leave a handle that is no longer rendered, and every
+    // key event dispatched from it is dropped. Fall back to the overlay
+    // that is still open, or to nothing.
+    FocusHandle previous = l->sheet.previousFocus;
     l->hasSheet = false;
     EntityDrop(cx->app, l->sheet.view);
     l->sheet = {};
+    if (!FocusHandleRestore(cx->win, previous) &&
+        !FocusHandleRestore(cx->win, WindowModalFocusContainer(l))) {
+        WindowSetFocusId(cx->win, 0);
+    }
     Notify(cx);
 }
 
