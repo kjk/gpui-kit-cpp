@@ -1915,8 +1915,15 @@ El* NumberInput::IntoEl() {
         state->numberMax = max;
     }
     target.state = state;
-    target.step = numberStep;
-    target.hasStep = hasNumberStep;
+    // A step set on the state after construction replaces the builder's.
+    NumberStep step = numberStep;
+    bool hasStep = hasNumberStep;
+    if (state && state->numberStepSet) {
+        hasStep = state->numberHasFixedStep;
+        if (hasStep) step = NumberStep::Fixed(state->numberFixedStep);
+    }
+    target.step = step;
+    target.hasStep = hasStep;
     target.disabled = disabled;
     Func0 decDirect =
         NumberInputStepCallback(cx, target, StepAction::Decrement, onStep);
@@ -2033,6 +2040,18 @@ El* NumberInput::IntoEl() {
         double numeric = 0;
         if (NumberParseValue(inputValue, &numeric)) {
             content->AriaNumericValue((float)numeric);
+        }
+        if (state->numberHasMin) {
+            content->AriaMinNumericValue((float)state->numberMin);
+        }
+        if (state->numberHasMax) {
+            content->AriaMaxNumericValue((float)state->numberMax);
+        }
+        // A step computed from the value has no single size to report, and
+        // a step that cannot move the value is not reported either.
+        if (hasStep && step.kind == NumberStepKind::Fixed &&
+            isfinite(step.fixed) && step.fixed > 0) {
+            content->AriaNumericValueStep((float)step.fixed);
         }
     }
     frame->Child(content);

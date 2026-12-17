@@ -3044,6 +3044,14 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
         double numeric = 0;
         if (NumberParseValue(InputValue(state), &numeric))
             element->AriaNumericValue((float)numeric);
+        if (retained->number.hasMin)
+            element->AriaMinNumericValue((float)retained->number.min);
+        if (retained->number.hasMax)
+            element->AriaMaxNumericValue((float)retained->number.max);
+        if (target.hasStep && isfinite(retained->number.step) &&
+            retained->number.step > 0) {
+            element->AriaNumericValueStep((float)retained->number.step);
+        }
         childrenConsumed = true;
     } else if (node->component.kind == shell::ComponentKind::PathFill ||
                node->component.kind == shell::ComponentKind::PathStroke) {

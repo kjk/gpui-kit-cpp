@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a44bddf11e0a99916c461751af3bb9c7805fcb7e",
+  sha: "9098a18cc7028b32862c7f01ffe37d201bedfe24",
   date: "2026-12-11",
-  subject: "input: Select whole Devanagari words on double-click (#4610)",
+  subject: "number_input: Report the minimum, maximum and step to assistive technology (#4611)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

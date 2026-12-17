@@ -126,6 +126,15 @@ void InputSetNumberMax(InputState* state, bool hasBound, double bound,
     Notify(cx);
 }
 
+void InputSetNumberStep(InputState* state, bool hasFixed, double fixed,
+                        Ctx* cx) {
+    if (!state) return;
+    state->numberStepSet = true;
+    state->numberHasFixedStep = hasFixed;
+    state->numberFixedStep = fixed;
+    Notify(cx);
+}
+
 bool NumberInputStepAtBound(const InputState* state, StepAction action) {
     bool increment = action == StepAction::Increment;
     if (!state || !(increment ? state->numberHasMax : state->numberHasMin)) {

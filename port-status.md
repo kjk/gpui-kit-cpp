@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a44bddf11e0a99916c461751af3bb9c7805fcb7e` (2026-12-11,
-input: Select whole Devanagari words on double-click (#4610)).
-Letters, digits and marks in the Devanagari block form one word. The danda
-and the abbreviation sign stay boundaries, so a double-click stops there.
+Processed through `9098a18cc7028b32862c7f01ffe37d201bedfe24` (2026-12-11,
+number_input: Report the minimum, maximum and step to assistive technology
+(#4611)).
+A number field reports its minimum, maximum and fixed step. A step that
+depends on the value, or that cannot move it, is left unset. Changing the
+step on the state re-renders the field.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

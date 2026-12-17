@@ -6046,6 +6046,12 @@ struct InputState {
     bool numberMaxSet = false;
     double numberMin = 0;
     double numberMax = 0;
+    // set_step. When set, it replaces the builder's step and the field
+    // re-renders, because the step is reported to assistive technology.
+    // A by-value step is not a single size, so only a fixed step is stored.
+    bool numberStepSet = false;
+    bool numberHasFixedStep = false;
+    double numberFixedStep = 0;
     // A masked field draws one bullet per character. InputMode only.
     bool masked = false;
     // The projected Base/Themed Input style can also mask the rendered text.

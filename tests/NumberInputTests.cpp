@@ -566,6 +566,66 @@ static void EmptyValueWithMinCannotBeDecremented() {
     TestAppFree(app);
 }
 
+static double StepByOne(double, StepAction, App*, int64_t) {
+    return 1;
+}
+
+// number_input.rs projects_the_value_range_and_step_to_accessibility.
+static void ProjectsTheValueRangeAndStepToAccessibility() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    auto spin = [](El* root) -> El* { return root ? root->first : nullptr; };
+
+    InputState bounded;
+    InputSetValue(&bounded, StrL("4"));
+    InputSetNumberMin(&bounded, true, 0, &cx);
+    InputSetNumberMax(&bounded, true, 10, &cx);
+    El* ranged =
+        spin(component::NumberInput::New(&cx, &bounded)->Step(2)->IntoEl());
+    utassert(ranged);
+    if (ranged) {
+        utassert(ranged->accessibility.hasNumericValue &&
+                 ranged->accessibility.numericValue == 4.f);
+        utassert(ranged->accessibility.hasMinNumericValue &&
+                 ranged->accessibility.minNumericValue == 0.f);
+        utassert(ranged->accessibility.hasMaxNumericValue &&
+                 ranged->accessibility.maxNumericValue == 10.f);
+        utassert(ranged->accessibility.hasNumericValueStep &&
+                 ranged->accessibility.numericValueStep == 2.f);
+    }
+
+    // No bounds are reported where none are set, and no step where it
+    // depends on the value.
+    InputState open;
+    El* variable = spin(
+        component::NumberInput::New(&cx, &open)->StepBy(StepByOne)->IntoEl());
+    utassert(variable);
+    if (variable) {
+        utassert(!variable->accessibility.hasMinNumericValue);
+        utassert(!variable->accessibility.hasMaxNumericValue);
+        utassert(!variable->accessibility.hasNumericValueStep);
+    }
+
+    // A step that cannot move the value is not reported, and a step set
+    // after construction is.
+    InputState later;
+    El* stuck =
+        spin(component::NumberInput::New(&cx, &later)->Step(0)->IntoEl());
+    utassert(stuck && !stuck->accessibility.hasNumericValueStep);
+    InputSetNumberStep(&later, true, 0.5, &cx);
+    El* moved = spin(component::NumberInput::New(&cx, &later)->IntoEl());
+    utassert(moved && moved->accessibility.hasNumericValueStep &&
+             moved->accessibility.numericValueStep == 0.5f);
+
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+}
+
 void TestNumberInput() {
     TestSuite("number_input");
     TwoSpinbuttonsHaveTwoIncrements();
@@ -577,6 +637,7 @@ void TestNumberInput() {
     FixedAndValueDependentStrategiesMatchRustsEnum();
     ApplyStepValidatesAndFallsBackToTheStepEvent();
     ThemedDefaultUsesOneSharedSemanticStep();
+    ProjectsTheValueRangeAndStepToAccessibility();
     HiddenStepperKeepsKeyboardStepping();
     StepButtonKeepsTheEditorFocused();
     StepButtonsDisableAtBounds();

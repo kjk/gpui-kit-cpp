@@ -69,6 +69,10 @@ bool NumberParseValue(Str value, double* out);
 // to notify it of the change.
 void InputSetNumberMin(InputState* state, bool hasBound, double bound, Ctx* cx);
 void InputSetNumberMax(InputState* state, bool hasBound, double bound, Ctx* cx);
+// InputState::set_step. `hasFixed` false clears the step. A by-value step
+// is not stored: it has no single size to report.
+void InputSetNumberStep(InputState* state, bool hasFixed, double fixed,
+                        Ctx* cx);
 bool NumberInputStepAtBound(const InputState* state, StepAction action);
 
 // The key table: crates/base/src/number_input.rs binds up to Increment and
