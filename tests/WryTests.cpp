@@ -586,8 +586,11 @@ void TestWryWebKitGtk() {
 
 #if GPUI_OS_LINUX
 #if defined(GPUI_HAVE_WEBKITGTK) && GPUI_HAVE_WEBKITGTK
-    // "2.44.1": the library answers without a display.
-    utassert(len(wry::WebViewVersionTemp()) >= 5);
+    // The library is loaded, not linked, so it may not be there. When it
+    // loads, every function it is asked for was found and it answers without
+    // a display: "2.44.1". Asked after that, the two agree.
+    bool loaded = len(wry::WebViewVersionTemp()) >= 5;
+    utassert(wry::WebViewAvailable() == loaded);
 #else
     // Built without WebKitGTK: the soft dependency's absence is a stub that
     // says so, not a missing symbol.

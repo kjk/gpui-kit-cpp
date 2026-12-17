@@ -3,10 +3,13 @@
  *
  * Part of the C++ port of wry 0.57.3 (see src/wry/readme.md).
  *
- * WebKitGTK is a soft dependency, the second after libcurl: cmd/build.ts
- * defines GPUI_HAVE_WEBKITGTK when `pkg-config webkit2gtk-4.1` answers, and
- * without it wry_unsupported.cpp answers the portable API with "there is no
- * webview here" and this file compiles to nothing.
+ * WebKitGTK is a soft dependency, the second after libcurl, twice over.
+ * Building: cmd/build.ts defines GPUI_HAVE_WEBKITGTK when `pkg-config
+ * webkit2gtk-4.1` answers, and without it wry_unsupported.cpp answers the
+ * portable API with "there is no webview here" and this file compiles to
+ * nothing. Running: only the headers are used here. The program is not linked
+ * to WebKitGTK or GTK; the first webview loads them (see LoadWebKit), so one
+ * binary starts with or without them installed.
  *
  * What is Rust's and what is not. The Rust crate's X11 path (`new_x11`) is
  * ported: GDK opens its own connection to the X server, a container window
@@ -49,6 +52,8 @@
 #include <gdk/gdkx.h>
 #include <webkit2/webkit2.h>
 #include <X11/Xlib.h>
+#include <dlfcn.h>
+#include <unistd.h>
 #if defined(GPUI_HAVE_X11_SHAPE)
 #include <X11/extensions/shape.h>
 #endif
@@ -67,6 +72,452 @@ using base::logf;
 using base::Str;
 using base::StrDup;
 using base::StrFree;
+
+// ─── WebKitGTK, loaded at run time ──────────────────────────────────────
+//
+// Every gtk_, gdk_, soup_, jsc_ and webkit_ function this file calls is
+// resolved from libwebkit2gtk-4.1.so.0 and what it depends on. X(name) adds a
+// slot, and the #define of the same name sends the calls through it, casts
+// like GTK_WIDGET() included. The compiler catches a #define without a slot;
+// the linker catches a function in neither list.
+#define GPUI_WEBKIT_FUNCS(X) \
+    X(gdk_display_get_default) \
+    X(gdk_display_supports_input_shapes) \
+    X(gdk_display_supports_shapes) \
+    X(gdk_display_sync) \
+    X(gdk_drop_finish) \
+    X(gdk_event_get_click_count) \
+    X(gdk_set_allowed_backends) \
+    X(gdk_window_add_filter) \
+    X(gdk_window_get_scale_factor) \
+    X(gdk_window_input_shape_combine_region) \
+    X(gdk_window_shape_combine_region) \
+    X(gdk_x11_window_foreign_new_for_display) \
+    X(gdk_window_remove_filter) \
+    X(gdk_x11_display_error_trap_pop_ignored) \
+    X(gdk_x11_display_error_trap_push) \
+    X(gdk_x11_display_get_type) \
+    X(gdk_x11_display_get_xdisplay) \
+    X(gdk_x11_window_get_xid) \
+    X(gtk_box_get_type) \
+    X(gtk_box_new) \
+    X(gtk_box_pack_start) \
+    X(gtk_container_add) \
+    X(gtk_container_get_type) \
+    X(gtk_disable_setlocale) \
+    X(gtk_init_check) \
+    X(gtk_plug_new_for_display) \
+    X(gtk_selection_data_get_uris) \
+    X(gtk_settings_get_default) \
+    X(gtk_widget_add_events) \
+    X(gtk_widget_destroy) \
+    X(gtk_widget_get_allocation) \
+    X(gtk_widget_get_scale_factor) \
+    X(gtk_widget_get_type) \
+    X(gtk_widget_get_visible) \
+    X(gtk_widget_get_window) \
+    X(gtk_widget_grab_focus) \
+    X(gtk_widget_hide) \
+    X(gtk_widget_show) \
+    X(gtk_widget_show_all) \
+    X(gtk_widget_size_allocate) \
+    X(gtk_window_get_type) \
+    X(gtk_window_new) \
+    X(gtk_window_resize) \
+    X(gtk_window_set_title) \
+    X(jsc_value_to_json) \
+    X(jsc_value_to_string) \
+    X(soup_cookie_free) \
+    X(soup_cookie_get_domain) \
+    X(soup_cookie_get_expires) \
+    X(soup_cookie_get_http_only) \
+    X(soup_cookie_get_name) \
+    X(soup_cookie_get_path) \
+    X(soup_cookie_get_same_site_policy) \
+    X(soup_cookie_get_secure) \
+    X(soup_cookie_get_value) \
+    X(soup_cookie_new) \
+    X(soup_cookie_set_expires) \
+    X(soup_cookie_set_http_only) \
+    X(soup_cookie_set_same_site_policy) \
+    X(soup_cookie_set_secure) \
+    X(soup_message_headers_append) \
+    X(soup_message_headers_foreach) \
+    X(soup_message_headers_new) \
+    X(webkit_cookie_manager_add_cookie) \
+    X(webkit_cookie_manager_add_cookie_finish) \
+    X(webkit_cookie_manager_delete_cookie) \
+    X(webkit_cookie_manager_delete_cookie_finish) \
+    X(webkit_cookie_manager_get_cookies) \
+    X(webkit_cookie_manager_get_cookies_finish) \
+    X(webkit_cookie_manager_get_type) \
+    X(webkit_cookie_manager_set_persistent_storage) \
+    X(webkit_download_cancel) \
+    X(webkit_download_get_destination) \
+    X(webkit_download_get_request) \
+    X(webkit_download_set_destination) \
+    X(webkit_geolocation_permission_request_get_type) \
+    X(webkit_get_major_version) \
+    X(webkit_get_micro_version) \
+    X(webkit_get_minor_version) \
+    X(webkit_input_method_context_set_enable_preedit) \
+    X(webkit_javascript_result_get_js_value) \
+    X(webkit_navigation_action_get_request) \
+    X(webkit_navigation_policy_decision_get_navigation_action) \
+    X(webkit_navigation_policy_decision_get_type) \
+    X(webkit_network_proxy_settings_free) \
+    X(webkit_network_proxy_settings_new) \
+    X(webkit_notification_permission_request_get_type) \
+    X(webkit_permission_request_allow) \
+    X(webkit_permission_request_deny) \
+    X(webkit_pointer_lock_permission_request_get_type) \
+    X(webkit_policy_decision_ignore) \
+    X(webkit_policy_decision_use) \
+    X(webkit_print_operation_new) \
+    X(webkit_print_operation_run_dialog) \
+    X(webkit_security_manager_register_uri_scheme_as_secure) \
+    X(webkit_settings_set_enable_back_forward_navigation_gestures) \
+    X(webkit_settings_set_enable_developer_extras) \
+    X(webkit_settings_set_enable_javascript) \
+    X(webkit_settings_set_enable_page_cache) \
+    X(webkit_settings_set_enable_webaudio) \
+    X(webkit_settings_set_enable_webgl) \
+    X(webkit_settings_set_javascript_can_access_clipboard) \
+    X(webkit_settings_set_user_agent) \
+    X(webkit_uri_request_get_http_headers) \
+    X(webkit_uri_request_get_uri) \
+    X(webkit_uri_request_new) \
+    X(webkit_uri_scheme_request_finish_error) \
+    X(webkit_uri_scheme_request_finish_with_response) \
+    X(webkit_uri_scheme_request_get_http_headers) \
+    X(webkit_uri_scheme_request_get_http_method) \
+    X(webkit_uri_scheme_request_get_uri) \
+    X(webkit_uri_scheme_request_get_web_view) \
+    X(webkit_uri_scheme_response_new) \
+    X(webkit_uri_scheme_response_set_content_type) \
+    X(webkit_uri_scheme_response_set_http_headers) \
+    X(webkit_uri_scheme_response_set_status) \
+    X(webkit_user_content_manager_add_script) \
+    X(webkit_user_content_manager_new) \
+    X(webkit_user_content_manager_register_script_message_handler) \
+    X(webkit_user_media_permission_is_for_audio_device) \
+    X(webkit_user_media_permission_is_for_display_device) \
+    X(webkit_user_media_permission_is_for_video_device) \
+    X(webkit_user_media_permission_request_get_type) \
+    X(webkit_user_script_new) \
+    X(webkit_user_script_unref) \
+    X(webkit_web_context_get_security_manager) \
+    X(webkit_web_context_get_website_data_manager) \
+    X(webkit_web_context_new) \
+    X(webkit_web_context_new_ephemeral) \
+    X(webkit_web_context_new_with_website_data_manager) \
+    X(webkit_web_context_register_uri_scheme) \
+    X(webkit_web_context_set_automation_allowed) \
+    X(webkit_web_context_set_use_system_appearance_for_scrollbars) \
+    X(webkit_web_context_set_web_extensions_directory) \
+    X(webkit_web_inspector_close) \
+    X(webkit_web_inspector_show) \
+    X(webkit_web_view_can_go_back) \
+    X(webkit_web_view_can_go_forward) \
+    X(webkit_web_view_get_background_color) \
+    X(webkit_web_view_get_context) \
+    X(webkit_web_view_get_input_method_context) \
+    X(webkit_web_view_get_inspector) \
+    X(webkit_web_view_get_settings) \
+    X(webkit_web_view_get_snapshot) \
+    X(webkit_web_view_get_snapshot_finish) \
+    X(webkit_web_view_get_title) \
+    X(webkit_web_view_get_type) \
+    X(webkit_web_view_get_uri) \
+    X(webkit_web_view_get_website_data_manager) \
+    X(webkit_web_view_go_back) \
+    X(webkit_web_view_go_forward) \
+    X(webkit_web_view_load_html) \
+    X(webkit_web_view_load_request) \
+    X(webkit_web_view_load_uri) \
+    X(webkit_web_view_reload) \
+    X(webkit_web_view_set_background_color) \
+    X(webkit_web_view_set_zoom_level) \
+    X(webkit_website_data_manager_clear) \
+    X(webkit_website_data_manager_get_cookie_manager) \
+    X(webkit_website_data_manager_new) \
+    X(webkit_website_data_manager_set_network_proxy_settings) \
+    X(webkit_website_policies_new_with_policies)
+
+// `evaluate_javascript` replaced `run_javascript` in 2.40. The build's headers
+// choose, so a program built with 2.40 or later needs 2.40 or later to run.
+#if WEBKIT_CHECK_VERSION(2, 40, 0)
+#define GPUI_WEBKIT_SCRIPT_FUNCS(X) \
+    X(webkit_web_view_evaluate_javascript) \
+    X(webkit_web_view_evaluate_javascript_finish)
+#else
+#define GPUI_WEBKIT_SCRIPT_FUNCS(X) \
+    X(webkit_web_view_run_javascript) \
+    X(webkit_web_view_run_javascript_finish) \
+    X(webkit_javascript_result_unref)
+#endif
+
+// May be missing from the library that is installed: null then.
+#if WEBKIT_CHECK_VERSION(2, 42, 0)
+#define GPUI_WEBKIT_OPTIONAL_FUNCS(X) \
+    X(webkit_cookie_manager_get_all_cookies) \
+    X(webkit_cookie_manager_get_all_cookies_finish)
+#else
+#define GPUI_WEBKIT_OPTIONAL_FUNCS(X)
+#endif
+
+struct WebKitFuncs {
+#define X(name) decltype(&::name) name;
+    GPUI_WEBKIT_FUNCS(X)
+    GPUI_WEBKIT_SCRIPT_FUNCS(X)
+    GPUI_WEBKIT_OPTIONAL_FUNCS(X)
+#undef X
+};
+static WebKitFuncs gWebKit = {};
+
+struct WebKitSlot {
+    const char* name;
+    void** fn;
+    bool optional;
+};
+
+// In the order of the lists above.
+static const WebKitSlot gWebKitSlots[] = {
+#define X(name) {#name, (void**)&gWebKit.name, false},
+    GPUI_WEBKIT_FUNCS(X) GPUI_WEBKIT_SCRIPT_FUNCS(X)
+#undef X
+#define X(name) {#name, (void**)&gWebKit.name, true},
+        GPUI_WEBKIT_OPTIONAL_FUNCS(X)
+#undef X
+};
+
+static constexpr const char* kWebKitLib = "libwebkit2gtk-4.1.so.0";
+
+// Where the distributions put it. Asking whether a webview can be had must be
+// cheap: loading the library takes tens of milliseconds, hundreds the first
+// time after a boot.
+static bool WebKitIsInstalled() {
+    static const char* const kDirs[] = {
+#if defined(__x86_64__)
+        "/usr/lib/x86_64-linux-gnu/",
+#elif defined(__aarch64__)
+        "/usr/lib/aarch64-linux-gnu/",
+#endif
+        "/usr/lib64/",
+        "/usr/lib/",
+        "/usr/local/lib64/",
+        "/usr/local/lib/",
+    };
+    for (const char* dir : kDirs) {
+        Str path = base::FormatTemp("%s%s", Str(dir), Str(kWebKitLib));
+        if (path.s && access(path.s, R_OK) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool gWebKitTried = false;
+static bool gWebKitOk = false;
+
+static bool LoadWebKit() {
+    if (gWebKitTried) {
+        return gWebKitOk;
+    }
+    gWebKitTried = true;
+    // dlsym on the handle also searches the libraries it depends on: GTK,
+    // GDK, libsoup and JavaScriptCore. GTK registers GObject types and cannot
+    // be unloaded, so the handle is never closed.
+    void* lib = dlopen(kWebKitLib, RTLD_LAZY | RTLD_LOCAL | RTLD_NODELETE);
+    if (!lib) {
+        const char* err = dlerror();
+        WebViewSetLastError("WebKitGTK 4.1 is not installed");
+        logf("wry: %s\n", Str(err ? err : "WebKitGTK did not load"));
+        return false;
+    }
+    for (const WebKitSlot& slot : gWebKitSlots) {
+        *slot.fn = dlsym(lib, slot.name);
+        if (!*slot.fn && !slot.optional) {
+            WebViewSetLastError("the installed WebKitGTK is too old");
+            logf("wry: %s has no %s\n", Str(kWebKitLib), Str(slot.name));
+            return false;
+        }
+    }
+    gWebKitOk = true;
+    return true;
+}
+
+// clang-format off
+#define gdk_display_get_default gWebKit.gdk_display_get_default
+#define gdk_display_supports_input_shapes gWebKit.gdk_display_supports_input_shapes
+#define gdk_display_supports_shapes gWebKit.gdk_display_supports_shapes
+#define gdk_display_sync gWebKit.gdk_display_sync
+#define gdk_drop_finish gWebKit.gdk_drop_finish
+#define gdk_event_get_click_count gWebKit.gdk_event_get_click_count
+#define gdk_set_allowed_backends gWebKit.gdk_set_allowed_backends
+#define gdk_window_add_filter gWebKit.gdk_window_add_filter
+#define gdk_window_get_scale_factor gWebKit.gdk_window_get_scale_factor
+#define gdk_window_input_shape_combine_region gWebKit.gdk_window_input_shape_combine_region
+#define gdk_window_shape_combine_region gWebKit.gdk_window_shape_combine_region
+#define gdk_x11_window_foreign_new_for_display gWebKit.gdk_x11_window_foreign_new_for_display
+#define gdk_window_remove_filter gWebKit.gdk_window_remove_filter
+#define gdk_x11_display_error_trap_pop_ignored gWebKit.gdk_x11_display_error_trap_pop_ignored
+#define gdk_x11_display_error_trap_push gWebKit.gdk_x11_display_error_trap_push
+#define gdk_x11_display_get_type gWebKit.gdk_x11_display_get_type
+#define gdk_x11_display_get_xdisplay gWebKit.gdk_x11_display_get_xdisplay
+#define gdk_x11_window_get_xid gWebKit.gdk_x11_window_get_xid
+#define gtk_box_get_type gWebKit.gtk_box_get_type
+#define gtk_box_new gWebKit.gtk_box_new
+#define gtk_box_pack_start gWebKit.gtk_box_pack_start
+#define gtk_container_add gWebKit.gtk_container_add
+#define gtk_container_get_type gWebKit.gtk_container_get_type
+#define gtk_disable_setlocale gWebKit.gtk_disable_setlocale
+#define gtk_init_check gWebKit.gtk_init_check
+#define gtk_plug_new_for_display gWebKit.gtk_plug_new_for_display
+#define gtk_selection_data_get_uris gWebKit.gtk_selection_data_get_uris
+#define gtk_settings_get_default gWebKit.gtk_settings_get_default
+#define gtk_widget_add_events gWebKit.gtk_widget_add_events
+#define gtk_widget_destroy gWebKit.gtk_widget_destroy
+#define gtk_widget_get_allocation gWebKit.gtk_widget_get_allocation
+#define gtk_widget_get_scale_factor gWebKit.gtk_widget_get_scale_factor
+#define gtk_widget_get_type gWebKit.gtk_widget_get_type
+#define gtk_widget_get_visible gWebKit.gtk_widget_get_visible
+#define gtk_widget_get_window gWebKit.gtk_widget_get_window
+#define gtk_widget_grab_focus gWebKit.gtk_widget_grab_focus
+#define gtk_widget_hide gWebKit.gtk_widget_hide
+#define gtk_widget_show gWebKit.gtk_widget_show
+#define gtk_widget_show_all gWebKit.gtk_widget_show_all
+#define gtk_widget_size_allocate gWebKit.gtk_widget_size_allocate
+#define gtk_window_get_type gWebKit.gtk_window_get_type
+#define gtk_window_new gWebKit.gtk_window_new
+#define gtk_window_resize gWebKit.gtk_window_resize
+#define gtk_window_set_title gWebKit.gtk_window_set_title
+#define jsc_value_to_json gWebKit.jsc_value_to_json
+#define jsc_value_to_string gWebKit.jsc_value_to_string
+#define soup_cookie_free gWebKit.soup_cookie_free
+#define soup_cookie_get_domain gWebKit.soup_cookie_get_domain
+#define soup_cookie_get_expires gWebKit.soup_cookie_get_expires
+#define soup_cookie_get_http_only gWebKit.soup_cookie_get_http_only
+#define soup_cookie_get_name gWebKit.soup_cookie_get_name
+#define soup_cookie_get_path gWebKit.soup_cookie_get_path
+#define soup_cookie_get_same_site_policy gWebKit.soup_cookie_get_same_site_policy
+#define soup_cookie_get_secure gWebKit.soup_cookie_get_secure
+#define soup_cookie_get_value gWebKit.soup_cookie_get_value
+#define soup_cookie_new gWebKit.soup_cookie_new
+#define soup_cookie_set_expires gWebKit.soup_cookie_set_expires
+#define soup_cookie_set_http_only gWebKit.soup_cookie_set_http_only
+#define soup_cookie_set_same_site_policy gWebKit.soup_cookie_set_same_site_policy
+#define soup_cookie_set_secure gWebKit.soup_cookie_set_secure
+#define soup_message_headers_append gWebKit.soup_message_headers_append
+#define soup_message_headers_foreach gWebKit.soup_message_headers_foreach
+#define soup_message_headers_new gWebKit.soup_message_headers_new
+#define webkit_cookie_manager_add_cookie gWebKit.webkit_cookie_manager_add_cookie
+#define webkit_cookie_manager_add_cookie_finish gWebKit.webkit_cookie_manager_add_cookie_finish
+#define webkit_cookie_manager_delete_cookie gWebKit.webkit_cookie_manager_delete_cookie
+#define webkit_cookie_manager_delete_cookie_finish gWebKit.webkit_cookie_manager_delete_cookie_finish
+#define webkit_cookie_manager_get_cookies gWebKit.webkit_cookie_manager_get_cookies
+#define webkit_cookie_manager_get_cookies_finish gWebKit.webkit_cookie_manager_get_cookies_finish
+#define webkit_cookie_manager_get_type gWebKit.webkit_cookie_manager_get_type
+#define webkit_cookie_manager_set_persistent_storage gWebKit.webkit_cookie_manager_set_persistent_storage
+#define webkit_download_cancel gWebKit.webkit_download_cancel
+#define webkit_download_get_destination gWebKit.webkit_download_get_destination
+#define webkit_download_get_request gWebKit.webkit_download_get_request
+#define webkit_download_set_destination gWebKit.webkit_download_set_destination
+#define webkit_geolocation_permission_request_get_type gWebKit.webkit_geolocation_permission_request_get_type
+#define webkit_get_major_version gWebKit.webkit_get_major_version
+#define webkit_get_micro_version gWebKit.webkit_get_micro_version
+#define webkit_get_minor_version gWebKit.webkit_get_minor_version
+#define webkit_input_method_context_set_enable_preedit gWebKit.webkit_input_method_context_set_enable_preedit
+#define webkit_javascript_result_get_js_value gWebKit.webkit_javascript_result_get_js_value
+#define webkit_navigation_action_get_request gWebKit.webkit_navigation_action_get_request
+#define webkit_navigation_policy_decision_get_navigation_action gWebKit.webkit_navigation_policy_decision_get_navigation_action
+#define webkit_navigation_policy_decision_get_type gWebKit.webkit_navigation_policy_decision_get_type
+#define webkit_network_proxy_settings_free gWebKit.webkit_network_proxy_settings_free
+#define webkit_network_proxy_settings_new gWebKit.webkit_network_proxy_settings_new
+#define webkit_notification_permission_request_get_type gWebKit.webkit_notification_permission_request_get_type
+#define webkit_permission_request_allow gWebKit.webkit_permission_request_allow
+#define webkit_permission_request_deny gWebKit.webkit_permission_request_deny
+#define webkit_pointer_lock_permission_request_get_type gWebKit.webkit_pointer_lock_permission_request_get_type
+#define webkit_policy_decision_ignore gWebKit.webkit_policy_decision_ignore
+#define webkit_policy_decision_use gWebKit.webkit_policy_decision_use
+#define webkit_print_operation_new gWebKit.webkit_print_operation_new
+#define webkit_print_operation_run_dialog gWebKit.webkit_print_operation_run_dialog
+#define webkit_security_manager_register_uri_scheme_as_secure gWebKit.webkit_security_manager_register_uri_scheme_as_secure
+#define webkit_settings_set_enable_back_forward_navigation_gestures gWebKit.webkit_settings_set_enable_back_forward_navigation_gestures
+#define webkit_settings_set_enable_developer_extras gWebKit.webkit_settings_set_enable_developer_extras
+#define webkit_settings_set_enable_javascript gWebKit.webkit_settings_set_enable_javascript
+#define webkit_settings_set_enable_page_cache gWebKit.webkit_settings_set_enable_page_cache
+#define webkit_settings_set_enable_webaudio gWebKit.webkit_settings_set_enable_webaudio
+#define webkit_settings_set_enable_webgl gWebKit.webkit_settings_set_enable_webgl
+#define webkit_settings_set_javascript_can_access_clipboard gWebKit.webkit_settings_set_javascript_can_access_clipboard
+#define webkit_settings_set_user_agent gWebKit.webkit_settings_set_user_agent
+#define webkit_uri_request_get_http_headers gWebKit.webkit_uri_request_get_http_headers
+#define webkit_uri_request_get_uri gWebKit.webkit_uri_request_get_uri
+#define webkit_uri_request_new gWebKit.webkit_uri_request_new
+#define webkit_uri_scheme_request_finish_error gWebKit.webkit_uri_scheme_request_finish_error
+#define webkit_uri_scheme_request_finish_with_response gWebKit.webkit_uri_scheme_request_finish_with_response
+#define webkit_uri_scheme_request_get_http_headers gWebKit.webkit_uri_scheme_request_get_http_headers
+#define webkit_uri_scheme_request_get_http_method gWebKit.webkit_uri_scheme_request_get_http_method
+#define webkit_uri_scheme_request_get_uri gWebKit.webkit_uri_scheme_request_get_uri
+#define webkit_uri_scheme_request_get_web_view gWebKit.webkit_uri_scheme_request_get_web_view
+#define webkit_uri_scheme_response_new gWebKit.webkit_uri_scheme_response_new
+#define webkit_uri_scheme_response_set_content_type gWebKit.webkit_uri_scheme_response_set_content_type
+#define webkit_uri_scheme_response_set_http_headers gWebKit.webkit_uri_scheme_response_set_http_headers
+#define webkit_uri_scheme_response_set_status gWebKit.webkit_uri_scheme_response_set_status
+#define webkit_user_content_manager_add_script gWebKit.webkit_user_content_manager_add_script
+#define webkit_user_content_manager_new gWebKit.webkit_user_content_manager_new
+#define webkit_user_content_manager_register_script_message_handler gWebKit.webkit_user_content_manager_register_script_message_handler
+#define webkit_user_media_permission_is_for_audio_device gWebKit.webkit_user_media_permission_is_for_audio_device
+#define webkit_user_media_permission_is_for_display_device gWebKit.webkit_user_media_permission_is_for_display_device
+#define webkit_user_media_permission_is_for_video_device gWebKit.webkit_user_media_permission_is_for_video_device
+#define webkit_user_media_permission_request_get_type gWebKit.webkit_user_media_permission_request_get_type
+#define webkit_user_script_new gWebKit.webkit_user_script_new
+#define webkit_user_script_unref gWebKit.webkit_user_script_unref
+#define webkit_web_context_get_security_manager gWebKit.webkit_web_context_get_security_manager
+#define webkit_web_context_get_website_data_manager gWebKit.webkit_web_context_get_website_data_manager
+#define webkit_web_context_new gWebKit.webkit_web_context_new
+#define webkit_web_context_new_ephemeral gWebKit.webkit_web_context_new_ephemeral
+#define webkit_web_context_new_with_website_data_manager gWebKit.webkit_web_context_new_with_website_data_manager
+#define webkit_web_context_register_uri_scheme gWebKit.webkit_web_context_register_uri_scheme
+#define webkit_web_context_set_automation_allowed gWebKit.webkit_web_context_set_automation_allowed
+#define webkit_web_context_set_use_system_appearance_for_scrollbars gWebKit.webkit_web_context_set_use_system_appearance_for_scrollbars
+#define webkit_web_context_set_web_extensions_directory gWebKit.webkit_web_context_set_web_extensions_directory
+#define webkit_web_inspector_close gWebKit.webkit_web_inspector_close
+#define webkit_web_inspector_show gWebKit.webkit_web_inspector_show
+#define webkit_web_view_can_go_back gWebKit.webkit_web_view_can_go_back
+#define webkit_web_view_can_go_forward gWebKit.webkit_web_view_can_go_forward
+#define webkit_web_view_get_background_color gWebKit.webkit_web_view_get_background_color
+#define webkit_web_view_get_context gWebKit.webkit_web_view_get_context
+#define webkit_web_view_get_input_method_context gWebKit.webkit_web_view_get_input_method_context
+#define webkit_web_view_get_inspector gWebKit.webkit_web_view_get_inspector
+#define webkit_web_view_get_settings gWebKit.webkit_web_view_get_settings
+#define webkit_web_view_get_snapshot gWebKit.webkit_web_view_get_snapshot
+#define webkit_web_view_get_snapshot_finish gWebKit.webkit_web_view_get_snapshot_finish
+#define webkit_web_view_get_title gWebKit.webkit_web_view_get_title
+#define webkit_web_view_get_type gWebKit.webkit_web_view_get_type
+#define webkit_web_view_get_uri gWebKit.webkit_web_view_get_uri
+#define webkit_web_view_get_website_data_manager gWebKit.webkit_web_view_get_website_data_manager
+#define webkit_web_view_go_back gWebKit.webkit_web_view_go_back
+#define webkit_web_view_go_forward gWebKit.webkit_web_view_go_forward
+#define webkit_web_view_load_html gWebKit.webkit_web_view_load_html
+#define webkit_web_view_load_request gWebKit.webkit_web_view_load_request
+#define webkit_web_view_load_uri gWebKit.webkit_web_view_load_uri
+#define webkit_web_view_reload gWebKit.webkit_web_view_reload
+#define webkit_web_view_set_background_color gWebKit.webkit_web_view_set_background_color
+#define webkit_web_view_set_zoom_level gWebKit.webkit_web_view_set_zoom_level
+#define webkit_website_data_manager_clear gWebKit.webkit_website_data_manager_clear
+#define webkit_website_data_manager_get_cookie_manager gWebKit.webkit_website_data_manager_get_cookie_manager
+#define webkit_website_data_manager_new gWebKit.webkit_website_data_manager_new
+#define webkit_website_data_manager_set_network_proxy_settings gWebKit.webkit_website_data_manager_set_network_proxy_settings
+#define webkit_website_policies_new_with_policies gWebKit.webkit_website_policies_new_with_policies
+#define webkit_web_view_evaluate_javascript gWebKit.webkit_web_view_evaluate_javascript
+#define webkit_web_view_evaluate_javascript_finish gWebKit.webkit_web_view_evaluate_javascript_finish
+#define webkit_web_view_run_javascript gWebKit.webkit_web_view_run_javascript
+#define webkit_web_view_run_javascript_finish gWebKit.webkit_web_view_run_javascript_finish
+#define webkit_javascript_result_unref gWebKit.webkit_javascript_result_unref
+#define webkit_cookie_manager_get_all_cookies gWebKit.webkit_cookie_manager_get_all_cookies
+#define webkit_cookie_manager_get_all_cookies_finish gWebKit.webkit_cookie_manager_get_all_cookies_finish
+// clang-format on
 
 // <X11/Xlib.h> spells `None` as a macro, so the enumerators named that are
 // written here as their value-initialised enum.
@@ -117,6 +568,9 @@ static bool EnsureGtk() {
         return gGtkOk;
     }
     gGtkTried = true;
+    if (!LoadWebKit()) {
+        return false;
+    }
     gdk_set_allowed_backends("x11");
     // The host already chose its locale; GTK would only call setlocale again.
     gtk_disable_setlocale();
@@ -2112,12 +2566,16 @@ static bool CookiesInner(WebView* wv, const char* uri, Vec<Cookie>* out) {
                                           &wait);
     } else {
 #if WEBKIT_CHECK_VERSION(2, 42, 0)
-        wait.all = true;
+        wait.all = webkit_cookie_manager_get_all_cookies &&
+                   webkit_cookie_manager_get_all_cookies_finish;
+#endif
+        if (!wait.all) {
+            logf("wry: listing every cookie needs WebKitGTK 2.42\n");
+            return false;
+        }
+#if WEBKIT_CHECK_VERSION(2, 42, 0)
         webkit_cookie_manager_get_all_cookies(manager, nullptr, OnCookies,
                                               &wait);
-#else
-        logf("wry: listing every cookie needs WebKitGTK 2.42\n");
-        return false;
 #endif
     }
     PumpUntil(&wait.done);
@@ -2213,13 +2671,37 @@ bool WebViewIsDevtoolsOpen(WebView* wv) {
 // ─── the runtime ─────────────────────────────────────────────────────────
 
 Str WebViewVersionTemp() {
+    if (!LoadWebKit()) {
+        return {};
+    }
     return base::FormatTemp("%d.%d.%d", (int)webkit_get_major_version(),
                             (int)webkit_get_minor_version(),
                             (int)webkit_get_micro_version());
 }
 
+// Asked to decide what to show, often and before any webview is wanted, so it
+// loads nothing where it can tell without. Once a webview was tried, the
+// answer is whether that worked.
 bool WebViewAvailable() {
-    return EnsureGtk();
+    if (gGtkTried) {
+        return gGtkOk;
+    }
+    if (gWebKitTried) {
+        return gWebKitOk;
+    }
+    if (WebKitIsInstalled()) {
+        return true;
+    }
+    // Installed somewhere only the loader knows (LD_LIBRARY_PATH, NixOS)?
+    // Asked once; one installed later in a usual place is seen above.
+    static bool asked = false;
+    static bool found = false;
+    if (!asked) {
+        asked = true;
+        void* lib = dlopen(kWebKitLib, RTLD_LAZY | RTLD_LOCAL | RTLD_NODELETE);
+        found = lib != nullptr;
+    }
+    return found;
 }
 
 } // namespace wry

@@ -1042,14 +1042,15 @@ function linuxDeps(fail: (msg: string) => never): LinuxDeps {
   }
   // WebKitGTK is wry/wry_linux.cpp's webview, and the second soft dependency,
   // found the same way: without libwebkit2gtk-4.1-dev the tree still builds
-  // and a webview is the empty box it was before there was a backend.
+  // and a webview is the empty box it was before there was a backend. Only its
+  // headers are used: wry_linux.cpp loads the library with the first webview,
+  // so what is built here runs on a machine without it.
   // GPUI_HAVE_WEBKITGTK is what the source switches on. 4.1 and not 6.0:
   // 6.0 is GTK 4, which has no X11 foreign-window embedding to put a page
   // inside this tree's own X11 window.
   const webkit = Bun.spawnSync(["pkg-config", "--exists", "webkit2gtk-4.1"], { stdout: "pipe", stderr: "pipe" });
   if ((webkit.exitCode ?? 1) === 0) {
     cflags.push(...pkgConfig(["webkit2gtk-4.1"], "--cflags", fail), "-DGPUI_HAVE_WEBKITGTK=1");
-    libs.push(...pkgConfig(["webkit2gtk-4.1"], "--libs", fail));
     const shape = ["xext"];
     const haveShape = Bun.spawnSync(["pkg-config", "--exists", ...shape]).exitCode === 0;
     if (haveShape) {

@@ -143,6 +143,11 @@ foreign-window embedding, and this tree's Linux window is raw X11. It is a
 soft dependency, the second after libcurl (AGENTS.md, hard rule 3):
 `cmd/build.ts` defines `GPUI_HAVE_WEBKITGTK` when pkg-config finds it, and
 without it the file's other half answers every call with "no webview here".
+Only the headers are needed to build: the program is not linked to WebKitGTK
+or GTK. The first webview loads `libwebkit2gtk-4.1.so.0` and looks up each
+function used, so one binary starts with or without WebKitGTK installed;
+`WebViewAvailable` tells which, without loading it. A new `gtk_` / `webkit_`
+call in the file needs a line in its function list and a `#define`.
 `bash cmd/ubuntu-install-deps.sh` installs it; `--without-webkit` does not,
 and CI's clang job builds that way so both halves stay compiled.
 
