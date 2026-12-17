@@ -1487,8 +1487,51 @@ static void StepAfterVerticesReachTheLastPoint() {
     VecReset(out);
 }
 
+struct AreaSpanDatum {
+    float x;
+    bool hasY;
+    float y;
+};
+
+static bool AreaSpanX(const void* item, int, void*, float* out) {
+    *out = ((const AreaSpanDatum*)item)->x;
+    return true;
+}
+
+static bool AreaSpanY(const void* item, int, void*, float* out) {
+    const auto* datum = (const AreaSpanDatum*)item;
+    if (!datum->hasY) {
+        return false;
+    }
+    *out = datum->y;
+    return true;
+}
+
+static bool AreaSpanNoX(const void*, int, void*, float*) {
+    return false;
+}
+
+// plot/shape/area.rs baseline_span_follows_the_drawn_points.
+static void BaselineSpanFollowsTheDrawnPoints() {
+    AreaSpanDatum data[] = {
+        {0, false, 0},
+        {10, true, 50},
+        {20, true, 30},
+        {30, false, 0},
+    };
+    gpui::plot::Area area = gpui::plot::Area::New();
+    area.Data(data, 4, (int)sizeof(AreaSpanDatum))->X(AreaSpanX)->Y1(AreaSpanY);
+    float first = 0;
+    float last = 0;
+    utassert(gpui::plot::AreaDrawnSpan(area, &first, &last));
+    utassert(fabsf(first - 10.f) < 0.01f && fabsf(last - 20.f) < 0.01f);
+    area.X(AreaSpanNoX);
+    utassert(!gpui::plot::AreaDrawnSpan(area, &first, &last));
+}
+
 void TestChart() {
     TestSuite("chart labels");
+    BaselineSpanFollowsTheDrawnPoints();
     StepAfterVerticesReachTheLastPoint();
     RadarLabelsRetainTextAndElements();
     PlainRadarLabelsProjectToTheTaggedValue();

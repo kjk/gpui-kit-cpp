@@ -425,6 +425,11 @@ struct Area {
     void Paint(PaintCtx* ctx, Bounds bounds) const;
 };
 
+// The x of the first and last point Area draws. A datum an accessor rejects
+// is skipped, so it does not stretch the baseline. False when nothing is
+// drawn.
+bool AreaDrawnSpan(const Area& area, float* firstX, float* lastX);
+
 enum class BarAlignment : uint8_t {
     Bottom,
     Top,

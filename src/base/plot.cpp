@@ -968,25 +968,45 @@ Area* Area::Curve(::gpui::plot::Curve value) {
     return this;
 }
 
-void Area::Paint(PaintCtx* ctx, Bounds bounds) const {
-    Vec<Point> points;
-    bool hasFirst = false, hasLast = false;
-    float first = 0, last = 0;
-    for (int i = 0; i < items.count; i++) {
+bool AreaDrawnSpan(const Area& area, float* firstX, float* lastX) {
+    bool any = false;
+    float first = 0;
+    float last = 0;
+    for (int i = 0; i < area.items.count; i++) {
         float px = 0;
-        bool hasPx = PlotValue(x, items, i, xUser, &px);
-        if (i == 0 && hasPx) {
-            hasFirst = true;
+        float py = 0;
+        if (!PlotValue(area.x, area.items, i, area.xUser, &px) ||
+            !PlotValue(area.y1, area.items, i, area.y1User, &py)) {
+            continue;
+        }
+        if (!any) {
             first = px;
         }
-        if (i == items.count - 1 && hasPx) {
-            hasLast = true;
-            last = px;
-        }
+        last = px;
+        any = true;
+    }
+    if (!any) {
+        return false;
+    }
+    if (firstX) {
+        *firstX = first;
+    }
+    if (lastX) {
+        *lastX = last;
+    }
+    return true;
+}
+
+void Area::Paint(PaintCtx* ctx, Bounds bounds) const {
+    Vec<Point> points;
+    for (int i = 0; i < items.count; i++) {
+        float px = 0;
         float py = 0;
-        if (hasPx && PlotValue(y1, items, i, y1User, &py)) {
-            VecAppend(points, OriginPoint(px, py, {bounds.x, bounds.y}));
+        if (!PlotValue(x, items, i, xUser, &px) ||
+            !PlotValue(y1, items, i, y1User, &py)) {
+            continue;
         }
+        VecAppend(points, OriginPoint(px, py, {bounds.x, bounds.y}));
     }
     if (len(points) <= 0) {
         return;
@@ -995,7 +1015,11 @@ void Area::Paint(PaintCtx* ctx, Bounds bounds) const {
     Path* line = PathNew(ctx, false);
     PlotRun(area, points, curve);
     PlotRun(line, points, curve);
-    if (len(points) > 1 && hasY0 && hasFirst && hasLast) {
+    float first = 0;
+    float last = 0;
+    // Close under the points that were drawn. A skipped datum must not
+    // stretch the baseline out to an x the path never visited.
+    if (hasY0 && AreaDrawnSpan(*this, &first, &last)) {
         PathLineTo(area, bounds.x + last, bounds.y + y0);
         PathLineTo(area, bounds.x + first, bounds.y + y0);
         PathClose(area);

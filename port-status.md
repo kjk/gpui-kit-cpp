@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c74ab53472864cc9af7f1c541be1779381a5a85b` (2026-12-11,
-locales: Add Ukrainian (uk) (#4621)).
-Ukrainian is appended to the locale table, so existing LocaleAt indexes
-stay put. Component Copy strings include it. The story menu's language
-list is unchanged.
+Processed through `980ba72bda2a85f2020e28877da02bbc2684e81a` (2026-12-11,
+plot: Close an area baseline under its drawn points (#4622)).
+An area's baseline closes under the first and last point that was
+drawn. A datum an accessor skips no longer stretches that close out to
+an x the path never visited.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

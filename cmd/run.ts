@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c74ab53472864cc9af7f1c541be1779381a5a85b",
+  sha: "980ba72bda2a85f2020e28877da02bbc2684e81a",
   date: "2026-12-11",
-  subject: "locales: Add Ukrainian (uk) (#4621)",
+  subject: "plot: Close an area baseline under its drawn points (#4622)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
