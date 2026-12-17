@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8364709c07467bd4cba3ce24f2f999cfa0be5cb0",
+  sha: "1ef5c2c40e5f83eebdb776ae6c7e985ae05df54c",
   date: "2026-12-11",
-  subject: "table: Clip group header cells at fixed-column boundaries (#4630)",
+  subject: "kbd: Show the fn modifier in a formatted chord (#4631)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

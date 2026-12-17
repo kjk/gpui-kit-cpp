@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8364709c07467bd4cba3ce24f2f999cfa0be5cb0` (2026-12-11,
-table: Clip group header cells at fixed-column boundaries (#4630)).
-A group that crosses a pinned column is one clipped segment per section,
-shifted by the part of the group that lies before it, so the section stays
-as wide as its own columns.
+Processed through `1ef5c2c40e5f83eebdb776ae6c7e985ae05df54c` (2026-12-11,
+kbd: Show the fn modifier in a formatted chord (#4631)).
+A formatted chord keeps `fn`, spelled `fn` on macOS and `Fn` elsewhere,
+ahead of the other modifiers.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

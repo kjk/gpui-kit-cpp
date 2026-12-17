@@ -66,9 +66,14 @@ int KbdFormat(Keystroke stroke, char* out, int cap) {
     if (cap <= 0) {
         return 0;
     }
-    // The modifier order is the platform's: ⌃⌥⇧⌘ on macOS, and
+    // The modifier order is the platform's. `fn` leads, the way
+    // Keystroke::unparse spells it, then ⌃⌥⇧⌘ on macOS and
     // Ctrl+Alt+Shift+Win everywhere else.
     const bool mac = base::PlatSecondaryIsCommand();
+    if (stroke.function) {
+        KbdAppendSep(out, cap, &len);
+        KbdAppend(out, cap, &len, mac ? "fn" : "Fn");
+    }
     if (stroke.ctrl) {
         KbdAppendSep(out, cap, &len);
         KbdAppend(out, cap, &len, mac ? "\u2303" : "Ctrl");
@@ -227,6 +232,7 @@ bool KeystrokeParse(Arena* a, Str source, Keystroke* out) {
     }
     copy[len(key)] = 0;
     k.key = Str(copy, len(key));
+    k.function = function;
     *out = k;
     return true;
 }
@@ -304,6 +310,7 @@ static bool KeystrokeFromChord(const KeyChord& c, Keystroke* out) {
     k.alt = c.alt;
     k.shift = c.boundSymbol ? c.explicitShift : c.shift;
     k.platform = c.platform;
+    k.function = c.function;
     k.key = key;
     *out = k;
     return true;

@@ -64,6 +64,25 @@ static void TheModifiersComeFirstInPlatformOrder() {
     utassert(base::StrEq(KbdFmtTemp(k), kExpected[ExpectedShiftPlatformT]));
 }
 
+static void FnLeadsTheOtherModifiers() {
+    Arena* arena = ArenaNew();
+    Keystroke k;
+    utassert(KeystrokeParse(arena, StrL("fn-a"), &k));
+    utassert(k.function && base::StrEq(k.key, StrL("a")));
+#if GPUI_OS_MAC
+    utassert(base::StrEq(KbdFmtTemp(k), StrL("fnA")));
+#else
+    utassert(base::StrEq(KbdFmtTemp(k), StrL("Fn+A")));
+#endif
+    utassert(KeystrokeParse(arena, StrL("fn-ctrl-a"), &k));
+#if GPUI_OS_MAC
+    utassert(base::StrEq(KbdFmtTemp(k), StrL("fn\u2303A")));
+#else
+    utassert(base::StrEq(KbdFmtTemp(k), StrL("Fn+Ctrl+A")));
+#endif
+    ArenaDelete(arena);
+}
+
 static void ANamedKeyKeepsItsName() {
     Keystroke k;
     k.key = StrL("escape");
@@ -219,6 +238,7 @@ void TestKbd() {
     AShortcutKeepsItsBoundSymbolAndModifiers();
     AnUnfocusedTriggerResolvesItsContextBinding();
     TheModifiersComeFirstInPlatformOrder();
+    FnLeadsTheOtherModifiers();
     ANamedKeyKeepsItsName();
     AnythingElseIsCapitalised();
     ABufferTooSmallStillEndsTheString();

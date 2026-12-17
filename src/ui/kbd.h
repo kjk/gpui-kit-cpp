@@ -17,6 +17,8 @@ struct Keystroke {
     bool shift = false;
     // The platform key: Command on macOS, Windows everywhere else.
     bool platform = false;
+    // The fn key. It leads the formatted chord: "fn" on macOS, "Fn" elsewhere.
+    bool function = false;
     Str key = {};
 };
 
@@ -35,9 +37,8 @@ Str KbdFormatStr(Ctx* cx, Keystroke stroke);
 // modifiers in any case and any order, the key lowercased (a lone capital
 // letter is shift plus the letter), and a spec of only modifiers naming the
 // first of them as its key. The key is copied into `a`. False for a spec
-// gpui refuses, with `KeystrokeParseErrorTemp` the message it gives. This
-// Keystroke carries no `fn` modifier and no `->key_char` suffix, so both
-// are read and dropped.
+// gpui refuses, with `KeystrokeParseErrorTemp` the message it gives. A
+// `->key_char` suffix is read and dropped; `fn` is kept on `function`.
 bool KeystrokeParse(Arena* a, Str source, Keystroke* out);
 TempStr KeystrokeParseErrorTemp(Str source);
 
