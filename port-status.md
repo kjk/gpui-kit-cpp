@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f` (2026-12-10,
-input: Lay out a new auto-grow Textarea at its wrapped height in its first frame (#4601)).
-Measure a wrapping auto-grow Textarea at its actual first-frame width.
+Processed through `770b57d7881f8219ae9d146edd596319792da644` (2026-12-11,
+clipboard: Remove unused `rust_i18n::Backend` import (#4668)).
+The Rust locale test dropped an unused `rust_i18n::Backend` import. C++ has
+no such import.
 The current update target is
-`38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f`.
+`6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
 ## Known gaps vs Rust
 
