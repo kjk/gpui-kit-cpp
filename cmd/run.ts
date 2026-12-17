@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "09c5ce3f41e2fd4c3c3357a60f13c0eaa9c82db4",
+  sha: "fd090aad620df1c594f7c285e6eceb132b360ffa",
   date: "2026-12-11",
-  subject: "color picker: Add ColorSwatch::track_focus (#4614)",
+  subject: "tree: Keep the selected entry when entries are rebuilt (#4615)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

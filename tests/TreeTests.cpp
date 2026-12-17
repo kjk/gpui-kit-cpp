@@ -148,11 +148,28 @@ static void CollapsingPastTheSelectionPullsItBack() {
     Seed(&s);
     TreeRevealItem(&s, StrL("b1"));
     s.selected = 3;
-    // The rows the selection pointed at are gone, so it lands on the last
-    // one that is left rather than off the end.
+    // The selected row is no longer an entry, so the selection clears
+    // instead of landing on a different item.
     TreeToggleExpandAt(&s, 0, nullptr);
     utassert(len(s.entries) == 2);
-    utassert(s.selected == 1);
+    utassert(s.selected == -1);
+}
+
+// tree.rs revealing_an_item_keeps_the_selected_entry.
+static void RevealingAnItemKeepsTheSelectedEntry() {
+    TreeState s;
+    int docs = TreeAddItem(&s, StrL("docs"), StrL("docs"), -1);
+    int guide = TreeAddItem(&s, StrL("docs/guide"), StrL("guide"), docs);
+    TreeAddItem(&s, StrL("docs/guide/a"), StrL("a"), guide);
+    TreeAddItem(&s, StrL("src"), StrL("src"), -1);
+    TreeRebuild(&s);
+    s.selected = 1;
+    utassert(StrEq(TreeEntryItem(&s, s.selected)->id, "src"));
+    // Expanding the earlier root inserts entries before the selected one.
+    TreeRevealItem(&s, StrL("docs/guide/a"));
+    utassert(len(s.entries) == 4);
+    utassert(s.selected >= 0);
+    utassert(StrEq(TreeEntryItem(&s, s.selected)->id, "src"));
 }
 
 static void EntriesExposeItemDepthAndInteractionState() {
@@ -584,6 +601,7 @@ void TestTree() {
     RevealOpensEveryFolderAboveIt();
     RevealingUnderALaterRootKeepsOtherSubtrees();
     CollapsingPastTheSelectionPullsItBack();
+    RevealingAnItemKeepsTheSelectedEntry();
     EntriesExposeItemDepthAndInteractionState();
     ReplacingItemsResetsBothInteractionIndices();
     TheStateOwnsTheStringsItIsGiven();

@@ -105,18 +105,24 @@ static void TreeAddEntry(TreeState* s, int item) {
 }
 
 void TreeRebuild(TreeState* s) {
+    // Rebuilding can insert or remove entries before the selected and
+    // right-clicked ones, so keep those by id instead of by index.
+    Str selectedId = {};
+    Str rightClickedId = {};
+    if (s->selected >= 0 && s->selected < len(s->entries)) {
+        selectedId = s->items[s->entries[s->selected]].id;
+    }
+    if (s->rightClicked >= 0 && s->rightClicked < len(s->entries)) {
+        rightClickedId = s->items[s->entries[s->rightClicked]].id;
+    }
     s->entries.len = 0;
     for (int i = 0; i < len(s->items); i++) {
         if (s->items[i].parent < 0) {
             TreeAddEntry(s, i);
         }
     }
-    if (s->selected >= len(s->entries)) {
-        s->selected = len(s->entries) > 0 ? len(s->entries) - 1 : -1;
-    }
-    if (s->rightClicked >= len(s->entries)) {
-        s->rightClicked = -1;
-    }
+    s->selected = selectedId.s ? TreeIndexOf(s, selectedId) : -1;
+    s->rightClicked = rightClickedId.s ? TreeIndexOf(s, rightClickedId) : -1;
 }
 
 const TreeItem* TreeEntryItem(const TreeState* s, int entryIx) {

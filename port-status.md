@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `09c5ce3f41e2fd4c3c3357a60f13c0eaa9c82db4` (2026-12-11,
-color picker: Add ColorSwatch::track_focus (#4614)).
-A swatch can take a caller-owned focus handle instead of the one keyed by
-its id, so a picker can move focus from one swatch to the next.
+Processed through `fd090aad620df1c594f7c285e6eceb132b360ffa` (2026-12-11,
+tree: Keep the selected entry when entries are rebuilt (#4615)).
+Rebuilding the visible rows keeps the selected entry and the right-clicked
+entry by id. Expanding a folder above the selection no longer moves it
+onto a different item. A selected row that disappears is cleared.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
