@@ -682,7 +682,16 @@ static bool NotificationAdvanceImpl(NotificationListState* s, Ctx* cx,
         animating = animating || s->stack.entries[i]
                                          .status != ToastStatus::Present;
     }
-    // Whatever the stack dropped goes from the list with it.
+    // Whatever the stack dropped goes from the list with it. on_close runs
+    // after that sweep: it may push, dismiss or clear, and those calls must
+    // not run while this list is still being walked.
+    int nItems = len(s->items);
+    Listener* closers = nullptr;
+    int nClose = 0;
+    if (nItems > 0) {
+        closers =
+            (Listener*)Alloc(GetTempArena(), nItems * (int)sizeof(Listener));
+    }
     for (int i = len(s->items) - 1; i >= 0; i--) {
         bool alive = false;
         for (int j = 0; j < len(s->stack.entries); j++) {
@@ -692,11 +701,15 @@ static bool NotificationAdvanceImpl(NotificationListState* s, Ctx* cx,
             }
         }
         if (!alive) {
-            Listener onClose = s->items[i].onClose;
-            NotificationRemoveAt(s, i);
-            if (cx && onClose.IsValid()) {
-                ListenerCall(cx->app, cx->win, onClose, nullptr);
+            if (closers && s->items[i].onClose.IsValid()) {
+                closers[nClose++] = s->items[i].onClose;
             }
+            NotificationRemoveAt(s, i);
+        }
+    }
+    if (cx) {
+        for (int i = 0; i < nClose; i++) {
+            ListenerCall(cx->app, cx->win, closers[i], nullptr);
         }
     }
     return changed || animating;

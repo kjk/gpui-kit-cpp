@@ -259,6 +259,35 @@ static void CloseAndBodyClickFollowTheSourceLifecycle() {
     EntityDropAll(&app);
 }
 
+struct ReenterClose {
+    NotificationListState* list = nullptr;
+    static void OnClose(ReenterClose* self, Ctx* cx, const ClickEvent*) {
+        Notification retry = Notification::Info(StrL("retry"));
+        retry.Autohide(false);
+        NotificationPush(self->list, cx, retry, 0);
+    }
+};
+
+// notification.rs on_close_may_reenter_the_notification_api.
+static void OnCloseMayReenterTheNotificationApi() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Entity<ReenterClose> rec = EntityNewState<ReenterClose>(&app);
+    Ctx cx = {&app, win, nullptr, rec.id};
+    NotificationListState s;
+    rec.Get(&app)->list = &s;
+    Notification first = Notification::Info(StrL("failed"));
+    first.Autohide(false).OnClose(Listen(&cx, &ReenterClose::OnClose));
+    int id = NotificationPush(&s, &cx, first, 0);
+    NotificationDismiss(&s, &cx, id);
+    NotificationAdvance(&s, &cx, kToastExitMs);
+    utassert(len(s.items) == 1);
+    utassert(StrEq(s.items[0].message, StrL("retry")));
+    delete win;
+    EntityDropAll(&app);
+}
+
 static bool ButtonNamedClose(El* e) {
     if (!e) {
         return false;
@@ -709,6 +738,7 @@ void TestNotification() {
     SettingsAndBuilderMatchThePublicSourceShape();
     PushOwnsItsTextAndHonorsBuilderAutohide();
     CloseAndBodyClickFollowTheSourceLifecycle();
+    OnCloseMayReenterTheNotificationApi();
     PerNotificationPlacementsBuildIndependentStableStacks();
     AnInactiveWindowDoesNotPauseAutohide();
     AnExpandedStackPausesOnlyTheTimeout();

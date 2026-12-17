@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1f50aac9fe15d47925e733071ee5a83377868171` (2026-12-11,
-input: Batch annotations, folds, layout, and history replay on multi-range edits (#4638)).
-Multi-range edits and undo still apply one range at a time. The results
-match that sequential pass; the batched refresh is a known gap.
+Processed through `06c0754729033e35ce56b4d8ee8637586e2db162` (2026-12-11,
+notification: Let on_close re-enter the notification API (#4639)).
+A toast's on_close runs after the list has dropped finished items, so
+the callback can push or dismiss another notification.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
