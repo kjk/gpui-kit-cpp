@@ -631,6 +631,8 @@ static void GzipCompressedSvgPreservesTheDrawing() {
     StrFree(compressed);
 }
 
+// The wasm suite runs under node, which has no canvas to draw on.
+#if !GPUI_OS_WASM
 // The pixels of `svg` in white on nothing, drawn `px` square.
 static void DrawSquare(PaintApp* pa, Str svg, int px, bool snap,
                        Vec<uint8_t>* out) {
@@ -692,10 +694,13 @@ static void SnappedStrokesCoverWholePixels() {
     utassert(fabs(spreadX / spreadY - 1) < 0.05);
     PaintAppFree(pa);
 }
+#endif
 
 void TestDrawOps() {
     TestSuite("DrawOps");
+#if !GPUI_OS_WASM
     SnappedStrokesCoverWholePixels();
+#endif
     BuilderRoundTrip();
     ShortStreamStops();
     AGroupTransformMovesWhatIsInsideIt();
