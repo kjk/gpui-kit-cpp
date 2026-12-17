@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `087321387c1ed0b2e237e6ccc83e64c35ad843da` (2026-12-11,
-accordion: Draw the header focus ring inside the clipped card (#4633)).
-A keyboard-focused header draws its ring inside the trigger, so the
-bordered card's clip no longer cuts the band off on every edge.
+Processed through `c872452b342b8e0953e6281b3a32b52d2fa5218d` (2026-12-11,
+input: Scan local rope chunks for word boundaries instead of copying the document (#4629)).
+Word movement already walks the flat UTF-8 buffer from the caret, so
+there is no rope copy to remove and the bounds stay where they were.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
