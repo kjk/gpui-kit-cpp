@@ -3913,12 +3913,17 @@ static XWindow FocusedXwin() {
     return focus;
 }
 
-// Only when one of this application's windows has the focus.
+// Only when one of this application's windows has the focus, or none has: the
+// focus of a destroyed window goes to the root or to None, and a window
+// manager doesn't always give it to another.
 void WindowActivateInApp(Window* win) {
     XWindow xwin = XwinOf(win);
-    XWindow focus = xwin ? FocusedXwin() : 0;
-    if (!focus || focus == xwin || !FindWindow(win->app, focus) ||
-        !XwinViewable(xwin)) {
+    if (!XwinViewable(xwin)) {
+        return;
+    }
+    XWindow focus = FocusedXwin();
+    bool nobody = focus == None || focus == gRoot;
+    if (focus == xwin || (!nobody && !FindWindow(win->app, focus))) {
         return;
     }
     XRaiseWindow(gDpy, xwin);
