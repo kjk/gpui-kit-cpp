@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `226d7cdf99f43b7b819f8f09dc3f8c0982ceb114` (2026-12-11,
-pagination: Expose the current page to assistive technology (#4607)).
-A page button reports whether it is the current page through aria-selected,
-apart from the outline that shows the same fact visually. Other pages
-report that they are not selected.
+Processed through `158263f76df91aa5d93a41d7d8f9916750940fbd` (2026-12-11,
+docs: Correct AlertDialog default width to 448px (#4609)).
+The alert dialog already used Dialog's 448 DIP width. The check locks that
+default. The website pages that named 420 are not part of this tree.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

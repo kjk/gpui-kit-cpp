@@ -1936,6 +1936,33 @@ static void TheThemedDialogStaysInsideTheVisibleWindowFrame() {
     delete win;
 }
 
+// alert_dialog.rs default_width_is_the_dialog_default. The surface is
+// Dialog's 448 DIP width; only width() replaces it.
+static void DefaultWidthIsTheDialogDefault() {
+    App app;
+    component::Init(&app);
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+    El* host = component::AlertDialog::New(&cx)
+                   ->Open(true)
+                   ->Title(StrL("Unsaved changes"))
+                   ->Description(StrL("Discard the draft?"))
+                   ->Confirm()
+                   ->IntoEl(WinSize{800, 600});
+    El* popup = host ? host->last : nullptr;
+    El* placed = popup ? popup->first : nullptr;
+    El* panel = placed ? placed->first : nullptr;
+    utassert(panel);
+    if (panel) utassertnear(panel->style.width, 448.f);
+    WindowKeyedFree(win);
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+    ArenaDelete(arena);
+    delete win;
+}
+
 void TestDialog() {
     TheThemedDialogStaysInsideTheVisibleWindowFrame();
     TestSuite("dialog");
@@ -1952,6 +1979,7 @@ void TestDialog() {
     ButtonPropsMergeWithWhatTheDialogAlreadyCarries();
     CloseTriggerSuppliesAnAccessibleButtonThatActivatesOnce();
     OversizedDialogsAreClampedToTheViewport();
+    DefaultWidthIsTheDialogDefault();
     TheBackdropFillsTheHost();
     ThePopupIsCenteredAndKeepsPressesOffTheBackdrop();
     EscapeCancelsAndEnterConfirms();
