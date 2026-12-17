@@ -141,7 +141,8 @@ struct ColorSwatch {
                    bool selected = false, bool disabled = false,
                    Str accessibilityLabel = {}, int tabIndex = 0,
                    bool tabStop = true,
-                   AccessibilityRole role = AccessibilityRole::RadioButton);
+                   AccessibilityRole role = AccessibilityRole::RadioButton,
+                   FocusHandle focus = {});
 };
 
 template <>

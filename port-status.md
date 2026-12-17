@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1f73cba1fbf49ee0e09574c04625f3c87d2f5348` (2026-12-11,
-input: Add InputAccessibility::with_expanded for an editor that opens a
-popup (#4613)).
-An editor can report whether the popup it controls is open. Leaving the
-expanded state unset exposes nothing, which is what a plain field does.
+Processed through `09c5ce3f41e2fd4c3c3357a60f13c0eaa9c82db4` (2026-12-11,
+color picker: Add ColorSwatch::track_focus (#4614)).
+A swatch can take a caller-owned focus handle instead of the one keyed by
+its id, so a picker can move focus from one swatch to the next.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

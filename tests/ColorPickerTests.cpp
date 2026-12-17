@@ -377,8 +377,36 @@ static void AnchorPlacesThePopoverOnTheNamedCorner() {
     TestAppFree(app);
 }
 
+// color_picker.rs a_swatch_tracks_the_focus_handle_it_is_given.
+static void ASwatchTracksTheFocusHandleItIsGiven() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    FocusHandle red = FocusHandleNew(&cx);
+    FocusHandle blue = FocusHandleNew(&cx);
+    El* row = Div(a);
+    row->Child(ColorSwatch::New(&cx, StrL("red"), {}, {}, 0xffff0000u, false,
+                                false, {}, 0, true,
+                                AccessibilityRole::RadioButton, red));
+    row->Child(ColorSwatch::New(&cx, StrL("blue"), {}, {}, 0xff0000ffu, false,
+                                false, {}, 0, true,
+                                AccessibilityRole::RadioButton, blue));
+    FocusCollect(win, row);
+    FocusHandleFocus(win, red);
+    utassert(FocusHandleIsFocused(win, red));
+    FocusNext(win, 0, false);
+    utassert(FocusHandleIsFocused(win, blue));
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+}
+
 void TestColorPicker() {
     TestSuite("color_picker");
+    ASwatchTracksTheFocusHandleItIsGiven();
     FirstHexEditAfterSetValuePreviews();
     APreviewHidesTheValueWithoutReplacingIt();
     ClearingAPreviewOfTheCommittedColorChangesNothing();

@@ -427,7 +427,7 @@ El* ColorPicker::New(Ctx* cx, Str id, bool open, bool disabled,
 El* ColorSwatch::New(Ctx* cx, Str id, Listener onClick, Listener onHover,
                      uint32_t color, bool selected, bool disabled,
                      Str accessibilityLabel, int tabIndex, bool tabStop,
-                     AccessibilityRole role) {
+                     AccessibilityRole role, FocusHandle focus) {
     Arena* a = cx->a;
     El* e =
         Div(a)
@@ -441,6 +441,11 @@ El* ColorSwatch::New(Ctx* cx, Str id, Listener onClick, Listener onHover,
             ->AriaDisabled(disabled);
     if (!disabled) {
         e->PathId(id)->TabIndex(tabIndex)->TabStop(tabStop);
+        // track_focus: the caller's handle, in place of the one keyed by id,
+        // so a picker can move focus between its swatches.
+        if (focus.IsValid()) {
+            e->TrackFocus(focus);
+        }
     }
     if (!disabled && onClick.IsValid()) {
         e->OnClick(onClick);
