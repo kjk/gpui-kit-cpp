@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c872452b342b8e0953e6281b3a32b52d2fa5218d",
+  sha: "a1c7fee5683292252eb87b53c7effb188ce6b974",
   date: "2026-12-11",
-  subject: "input: Scan local rope chunks for word boundaries instead of copying the document (#4629)",
+  subject: "tooltip: Dismiss a managed tooltip when its trigger moves away (#4624)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

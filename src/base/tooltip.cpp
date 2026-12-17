@@ -663,9 +663,15 @@ void TooltipDismissRemoved(Window* win) {
                 : showing->content;
         const Bounds& old = request.triggerBounds;
         const Bounds& now = hr.bounds;
+        // The tooltip is anchored to the bounds the pointer entered, so a
+        // trigger that moved away from under it contains the pointer before
+        // the move, not after.
         bool moved = old.x != now.x || old.y != now.y || old.w != now.w ||
                      old.h != now.h;
-        if (!moved || !now.Contains({win->mouseX, win->mouseY})) return;
+        Point pointer = {win->mouseX, win->mouseY};
+        if (!moved || (!old.Contains(pointer) && !now.Contains(pointer))) {
+            return;
+        }
         break;
     }
     TooltipHide(win);

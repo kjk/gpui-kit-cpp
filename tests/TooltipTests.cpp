@@ -18,7 +18,9 @@ struct TipButtons {
     }
 
     static El* Render(TipButtons* self, Ctx* cx) {
-        El* row = Div(cx->a)->W(400)->H(200)->FlexRow()->Gap(20);
+        // Absolute, as in tooltip.rs Buttons: removing one does not slide
+        // the other out from under the pointer.
+        El* row = Div(cx->a)->W(400)->H(200);
         if (self->shown[0]) {
             row->Child(component::Button::New(cx, StrL("a"))
                            ->Label(StrL("A"))
@@ -26,6 +28,9 @@ struct TipButtons {
                                                "TipButtons")
                            ->TooltipShowDelay(self->delay)
                            ->IntoEl()
+                           ->Absolute()
+                           ->Left(10)
+                           ->Top(10)
                            ->W(80)
                            ->H(30));
         }
@@ -35,6 +40,9 @@ struct TipButtons {
                            ->Tooltip(StrL("Second"))
                            ->TooltipShowDelay(self->delay)
                            ->IntoEl()
+                           ->Absolute()
+                           ->Left(110)
+                           ->Top(10)
                            ->W(80)
                            ->H(30));
         }
@@ -84,6 +92,24 @@ static void MovingAHoveredTriggerDismissesItsTooltip() {
     TestAdvanceClock(app, kTooltipShowDelayMs + 50);
     utassert(TipVisible(win));
     view.Get(app)->left = 20;
+    TestDraw(win);
+    TestRunUntilParked(app);
+    utassert(!TipVisible(win));
+    TestAppFree(app);
+}
+
+// moving_a_hovered_trigger_away_from_the_pointer_dismisses_its_tooltip.
+// The pointer stays in the bounds the tooltip was anchored to.
+static void MovingAHoveredTriggerAwayDismissesItsTooltip() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(true, app);
+    auto view = EntityNew<MovingTooltipTrigger>(app);
+    Window* win = TestWindowOpen(app, view, 400, 220);
+    TestSimulateMouseMove(win, {50, 25});
+    TestAdvanceClock(app, kTooltipShowDelayMs + 50);
+    utassert(TipVisible(win));
+    view.Get(app)->left = 200;
     TestDraw(win);
     TestRunUntilParked(app);
     utassert(!TipVisible(win));
@@ -408,6 +434,7 @@ void TestTooltip() {
     TestSuite("tooltip");
     RemovingButtonHidesVisibleTooltip();
     MovingAHoveredTriggerDismissesItsTooltip();
+    MovingAHoveredTriggerAwayDismissesItsTooltip();
     RemovingButtonCancelsPendingTooltip();
     PendingButtonShowsAfterTheDelay();
     ActionTooltipKeepsTheShortcutThroughTheDelay();

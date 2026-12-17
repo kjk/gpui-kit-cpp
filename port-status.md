@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c872452b342b8e0953e6281b3a32b52d2fa5218d` (2026-12-11,
-input: Scan local rope chunks for word boundaries instead of copying the document (#4629)).
-Word movement already walks the flat UTF-8 buffer from the caret, so
-there is no rope copy to remove and the bounds stay where they were.
+Processed through `a1c7fee5683292252eb87b53c7effb188ce6b974` (2026-12-11,
+tooltip: Dismiss a managed tooltip when its trigger moves away (#4624)).
+A trigger that slides out from under a resting pointer dismisses its
+tooltip, the same as one that slides in under the pointer.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
