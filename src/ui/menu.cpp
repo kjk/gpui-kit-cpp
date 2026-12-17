@@ -443,6 +443,47 @@ static void PopupMenuSubmenuPlaced(void* data, AnchoredPosition placed,
     submenu->side = PopupMenuSideOf(placed.bounds, target);
 }
 
+// Labels and kinds, in order. A checked flag is not part of it: toggling a
+// row is not a new list. Two lists that build the same rows share a key, so
+// an ordinary frame does not restart the scroll.
+static uint64_t MenuScrollItemsKey(const ArenaVec<MenuItem>& items) {
+    uint64_t h = 14695981039346656037ull;
+    for (int i = 0; i < len(items); i++) {
+        const MenuItem& it = items[i];
+        h ^= (uint64_t)it.kind;
+        h *= 1099511628211ull;
+        for (int c = 0; c < len(it.label); c++) {
+            h ^= (uint8_t)it.label.s[c];
+            h *= 1099511628211ull;
+        }
+        h ^= 0x1f;
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
+// popup_menu.rs rebuild: the measurements went with the items, so a checked
+// item in the new content is scrolled to even if the old content spent the
+// frames. The first list is the open, which already has a fresh budget.
+static void PopupMenuNoteRebuiltItems(PopupMenuState* s,
+                                      const ArenaVec<MenuItem>& items) {
+    if (!s) {
+        return;
+    }
+    uint64_t key = MenuScrollItemsKey(items);
+    if (s->scrollItemsNoted && s->scrollItemsKey == key) {
+        return;
+    }
+    bool first = !s->scrollItemsNoted;
+    s->scrollItemsNoted = true;
+    s->scrollItemsKey = key;
+    if (first) {
+        return;
+    }
+    s->scrollToCheckedFrames = 4;
+    VecClear(s->itemBounds);
+}
+
 // Scroll a scrollable menu once, as it opens, so its checked item is the
 // first one in view. The offset is the distance between the first item and
 // the checked one, measured in the same frame, so it does not depend on
@@ -685,6 +726,7 @@ El* PopupMenu::IntoEl() {
         if (maxH <= 0 && cx->win && cx->win->paint.viewH > 0) {
             heightCap = std::min(heightCap, cx->win->paint.viewH * 0.5f);
         }
+        PopupMenuNoteRebuiltItems(s, items);
         if (!filtering) {
             PopupMenuScrollToChecked(s, cx, items);
         }

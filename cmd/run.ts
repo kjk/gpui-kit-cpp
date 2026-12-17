@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "fd090aad620df1c594f7c285e6eceb132b360ffa",
+  sha: "668d6f44974a39a596b3ace7567b941d048bb0b8",
   date: "2026-12-11",
-  subject: "tree: Keep the selected entry when entries are rebuilt (#4615)",
+  subject: "menu: Let a rebuilt menu scroll to its checked item (#4616)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

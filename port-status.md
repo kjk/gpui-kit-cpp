@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fd090aad620df1c594f7c285e6eceb132b360ffa` (2026-12-11,
-tree: Keep the selected entry when entries are rebuilt (#4615)).
-Rebuilding the visible rows keeps the selected entry and the right-clicked
-entry by id. Expanding a folder above the selection no longer moves it
-onto a different item. A selected row that disappears is cleared.
+Processed through `668d6f44974a39a596b3ace7567b941d048bb0b8` (2026-12-11,
+menu: Let a rebuilt menu scroll to its checked item (#4616)).
+Replacing a menu's rows gives the new list its own frames to scroll a
+checked item into view. A placeholder that spent those frames no longer
+leaves the loaded content stuck at the top.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

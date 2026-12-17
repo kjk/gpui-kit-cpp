@@ -2197,6 +2197,42 @@ static void AScrollableMenuOpensOnItsCheckedItem() {
     TestAppFree(app);
 }
 
+// menu/popup_menu.rs rebuilding_a_menu_scrolls_to_its_checked_item.
+struct RebuiltCheckedMenu {
+    bool loaded = false;
+    Entity<PopupMenuState> menu = {};
+
+    static El* Render(RebuiltCheckedMenu* self, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("rebuilt-checked"))
+                              ->Scrollable(true)
+                              ->MaxH(80);
+        self->menu = menu->state;
+        if (!self->loaded) {
+            menu->Menu(StrL("Loading..."));
+        } else {
+            for (int ix = 0; ix < 10; ix++) {
+                menu->MenuWithCheck(fmt("Option %d", ix), ix == 9);
+            }
+        }
+        return Div(cx->a)->SizeFull()->Child(menu->IntoEl());
+    }
+};
+
+static void RebuildingAMenuScrollsToItsCheckedItem() {
+    App* app = TestAppNew();
+    auto root = EntityNew<RebuiltCheckedMenu>(app);
+    Window* win = TestWindowOpen(app, root, 320, 240);
+    // The placeholder has nothing checked, so the menu spends its frames.
+    TestDraw(win);
+    root.Get(app)->loaded = true;
+    // The new items are measured on the first frame and scrolled on the next.
+    TestDraw(win);
+    TestDraw(win);
+    PopupMenuState* menu = root.Get(app)->menu.Get(app);
+    utassert(menu && menu->scrollY > 0);
+    TestAppFree(app);
+}
+
 // menu/popup_menu.rs scrollable_menu_that_fits_has_nothing_to_scroll.
 static void AShortScrollableMenuHasNoScrollRange() {
     App* app = TestAppNew();
@@ -2582,6 +2618,7 @@ void TestPopupMenu() {
     AnItemIconKeepsTheSizeItWasGiven();
     TheBindingsAreTheOnesRustBinds();
     AScrollableMenuOpensOnItsCheckedItem();
+    RebuildingAMenuScrollsToItsCheckedItem();
     AScrollableMenuFitsHalfTheWindowByDefault();
     AShortScrollableMenuHasNoScrollRange();
     ACheckedMenuItemReportsItsCheck();
