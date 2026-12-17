@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `90b76ce2e74b831828ced0190621a9c2e28e8f9f` (2026-12-11,
-progress: Treat a NaN value as 0 instead of poisoning the indicator (#4627)).
-A NaN percentage is clamped to 0 before it can reach the indicator or
-the accessibility value. Infinities still take the ends of 0..=100.
+Processed through `b763d4e6b86fabb732e346d049435e86130213b9` (2026-12-11,
+color_picker: Keep featured swatches square by wrapping the row (#4628)).
+The twelve featured swatches wrap inside the popover instead of being
+shrunk off the 20px square the palette rows keep.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

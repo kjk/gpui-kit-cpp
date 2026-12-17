@@ -360,6 +360,58 @@ struct ColorPickerAnchorView {
     }
 };
 
+struct FeaturedSwatchSizeView {
+    Entity<ColorPickerState> state = {};
+    Bounds first = {};
+    Bounds last = {};
+
+    static void NoteSwatches(El* e, El** found, int* n) {
+        if (!e || *n >= 12) {
+            return;
+        }
+        if (e->style.width == 20.f && e->style.height == 20.f) {
+            found[(*n)++] = e;
+        }
+        for (El* c = e->first; c && *n < 12; c = c->next) {
+            NoteSwatches(c, found, n);
+        }
+    }
+
+    static El* Render(FeaturedSwatchSizeView* self, Ctx* cx) {
+        if (!self->state.Get(cx->app)) {
+            self->state = ColorPickerStateNew(cx);
+            ColorPickerSetOpen(self->state.Get(cx->app), true);
+        }
+        El* picker = component::ColorPicker::New(cx, self->state)->IntoEl();
+        El* swatches[12] = {};
+        int n = 0;
+        NoteSwatches(picker, swatches, &n);
+        if (n == 12) {
+            swatches[0]->BoundsOut(&self->first);
+            swatches[11]->BoundsOut(&self->last);
+        }
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(Div(cx->a)->Absolute()->Left(400)->Top(200)->Child(picker));
+    }
+};
+
+// color_picker.rs featured_colors_keep_their_swatch_size_in_the_palette.
+static void FeaturedColorsKeepTheirSwatchSizeInThePalette() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<FeaturedSwatchSizeView>(app);
+    Window* win = TestWindowOpen(app, entity, 850, 600);
+    TestDraw(win);
+    TestDraw(win);
+    auto* view = entity.Get(app);
+    utassertnear(view->first.w, 20.f);
+    utassertnear(view->first.h, 20.f);
+    utassertnear(view->last.w, 20.f);
+    utassertnear(view->last.h, 20.f);
+    TestAppFree(app);
+}
+
 // crates/component/src/color_picker.rs
 // anchor_places_the_popover_on_the_named_corner.
 static void AnchorPlacesThePopoverOnTheNamedCorner() {
@@ -421,4 +473,5 @@ void TestColorPicker() {
     AClickAnywhereOnTheColorSelectOpensThePicker();
     DisabledControlsMarkTheirNodesDisabled();
     AnchorPlacesThePopoverOnTheNamedCorner();
+    FeaturedColorsKeepTheirSwatchSizeInThePalette();
 }

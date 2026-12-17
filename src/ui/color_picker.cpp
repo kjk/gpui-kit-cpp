@@ -168,7 +168,9 @@ static El* PalettePanel(Ctx* cx, Entity<ColorPickerState> st,
     int n = featured ? nFeatured : 12;
 
     El* panel = Div(a)->FlexCol()->Gap(Rems(cx, 0.75f));
-    El* top = Div(a)->FlexRow()->Gap(Rems(cx, 0.25f));
+    // Twelve 1.25rem swatches plus gaps are wider than the popover, so the
+    // row wraps instead of shrinking each swatch off its 20px square.
+    El* top = Div(a)->FlexRow()->FlexWrap()->Gap(Rems(cx, 0.25f));
     for (int i = 0; i < n; i++) {
         top->Child(
             Swatch(cx, st, StrDup(a, fmt("cp-f%d", i)), row[i] & 0xffffffu));
