@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3087c1c3bac53704850820b248b20b76d70c9abe` (2026-12-11,
-sheet: Do not restore focus to a removed trigger (#4625)).
-Closing a sheet gives focus back to the trigger that opened it only
-while that trigger is still rendered; otherwise focus is cleared.
+Processed through `90b76ce2e74b831828ced0190621a9c2e28e8f9f` (2026-12-11,
+progress: Treat a NaN value as 0 instead of poisoning the indicator (#4627)).
+A NaN percentage is clamped to 0 before it can reach the indicator or
+the accessibility value. Infinities still take the ends of 0..=100.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -2,11 +2,14 @@
 
 namespace gpui {
 
+// NaN is 0. f32::clamp propagates it, and a percentage from a zero total
+// (`done / total * 100`) is an easy way to produce one. A NaN that reached
+// the value transition stayed empty after later finite values.
 float ProgressClampValue(float value) {
-    if (value < 0) {
+    if (!(value >= 0.f)) {
         return 0;
     }
-    return value > 100 ? 100 : value;
+    return value > 100.f ? 100.f : value;
 }
 
 El* Progress::New(Ctx* cx, Str id, float value, bool indeterminate,

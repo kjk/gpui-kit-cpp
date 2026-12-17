@@ -4,6 +4,8 @@
 
 #include "Test.h"
 
+#include <math.h>
+
 #if GPUI_OS_WINDOWS
 namespace gpui {
 // Internal conformance probe implemented beside the UIA provider, not part of
@@ -333,6 +335,40 @@ static void ExplicitOnlyNamesReachTheAnnouncedControl() {
     utassert(tableNode &&
              base::StrEq(tableNode->info.label, StrL("Recent invoices")));
 
+    FreeAccessibilityFrame(&f);
+}
+
+// progress.rs non_finite_values_clamp_to_the_range, for the bar, the
+// circle and the base indicator. NaN is 0; the infinities take the ends.
+static void NonFiniteProgressValuesClampToTheRange() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    const float values[] = {NAN, INFINITY, -INFINITY};
+    const float expect[] = {0.f, 100.f, 0.f};
+    for (int i = 0; i < 3; i++) {
+        El* bar = component::Progress::New(&f.cx)->Value(values[i])->IntoEl();
+        AccessibilityCollect(bar, &f.win->accessibility);
+        const AccessibilityNode* barNode = RoleNode(
+            f.win->accessibility, AccessibilityRole::ProgressIndicator);
+        utassert(barNode && barNode->info.hasNumericValue);
+        utassertnear(barNode->info.numericValue, expect[i]);
+
+        El* circle =
+            component::ProgressCircle::New(&f.cx)->Value(values[i])->IntoEl();
+        AccessibilityCollect(circle, &f.win->accessibility);
+        const AccessibilityNode* circleNode = RoleNode(
+            f.win->accessibility, AccessibilityRole::ProgressIndicator);
+        utassert(circleNode && circleNode->info.hasNumericValue);
+        utassertnear(circleNode->info.numericValue, expect[i]);
+
+        El* base =
+            gpui::Progress::New(&f.cx, StrL("progress"), values[i], false, {});
+        AccessibilityCollect(base, &f.win->accessibility);
+        const AccessibilityNode* baseNode = RoleNode(
+            f.win->accessibility, AccessibilityRole::ProgressIndicator);
+        utassert(baseNode && baseNode->info.hasNumericValue);
+        utassertnear(baseNode->info.numericValue, expect[i]);
+    }
     FreeAccessibilityFrame(&f);
 }
 
@@ -2442,6 +2478,7 @@ void TestAccessibility() {
     ClipboardReportsDefaultAndExplicitAccessibilityNames();
     ClipboardUsesItsVisibleLabelAsTheAccessibleName();
     ExplicitOnlyNamesReachTheAnnouncedControl();
+    NonFiniteProgressValuesClampToTheRange();
     ExplicitAriaFieldsSurviveCollection();
     ADisabledControlMarksItsNodeDisabled();
     ABreadcrumbIsANavigationLandmark();
