@@ -56,6 +56,10 @@ struct ComboboxState {
     bool focusRingEnabled = true;
     Bounds bounds = {};
     Entity<ComboboxState> self = {};
+    // The last item list, owned, so a later SetItems can follow values
+    // after the previous list's storage is gone. Empty until the first list.
+    Vec<Str> itemValues;
+    bool haveItemValues = false;
 
     static Entity<ComboboxState> New(App* app);
     SearchableListState* List() { return &state; }
@@ -88,7 +92,7 @@ struct ComboboxState {
     static void OnMouseDownOut(ComboboxState* self, Ctx* cx,
                                const MouseDownEvent* event);
 
-    ~ComboboxState() { VecReset(selectionSnapshot); }
+    ~ComboboxState();
 };
 
 Entity<SearchableListState> ComboboxListEntity(Entity<ComboboxState> state);

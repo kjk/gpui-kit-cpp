@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b1323634aa64ac0a06ba59fd64b478f78781c96e` (2026-12-11,
-base: Clear redo when a push is dropped by max_undos(0) (#4619)).
-A push while history is capped at zero still drops the redo branch. The
-change itself is not recorded. Raising the cap later does not bring that
-redo back.
+Processed through `3acdaee7eaf458e92867ed4a2d635d4563be1608` (2026-12-11,
+searchable list: Keep the selection when items are replaced (#4620)).
+Replacing a combobox's items keeps the cursor and the selection on the
+same values. A value the new list does not have is dropped, and the
+selection snapshot follows. Select already did this.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

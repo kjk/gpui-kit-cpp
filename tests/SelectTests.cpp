@@ -736,6 +736,47 @@ static void RemovingASelectedIndexNotifiesTheCombobox() {
     EntityDropAll(&app);
 }
 
+// combobox.rs replacing_items_reconciles_the_selection_and_snapshot.
+static void ReplacingItemsReconcilesTheSelectionAndSnapshot() {
+    using namespace gpui::component;
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Ctx cx = {&app, win, nullptr, {}};
+    auto state = ComboboxState::New(&app);
+    ComboboxState* s = state.Get(&app);
+    s->Multiple(true);
+    SearchableListItem first[] = {
+        {StrL("main"), StrL("main")},
+        {StrL("topic"), StrL("topic")},
+        {StrL("release"), StrL("release")},
+    };
+    s->SetItems(first, 3);
+    IndexPath topic = IndexPathNew(1);
+    s->SetSelectedIndices(&topic, 1, &cx);
+    s->state.list.selected = 1;
+
+    SearchableListItem second[] = {
+        {StrL("release"), StrL("release")},
+        {StrL("main"), StrL("main")},
+        {StrL("topic"), StrL("topic")},
+    };
+    s->SetItems(second, 3);
+    utassert(base::StrEq(s->SelectedValue(), StrL("topic")));
+    utassert(len(s->state.selected) == 1 && s->state.selected[0] == 2);
+    utassert(s->state.list.selected == 2);
+    utassert(len(s->selectionSnapshot) == 1 && s->selectionSnapshot[0] == 2);
+
+    SearchableListItem third[] = {{StrL("other"), StrL("other")}};
+    s->SetItems(third, 1);
+    utassert(!s->SelectedValue().s);
+    utassert(len(s->state.selected) == 0);
+    utassert(len(s->selectionSnapshot) == 0);
+
+    delete win;
+    EntityDropAll(&app);
+}
+
 // select.rs space_opens_and_confirms_a_non_searchable_select.
 static void SpaceOpensAndConfirmsANonSearchableSelect() {
     utassert(ForChord("space", false, false) == SelectAction::Open);
@@ -1319,6 +1360,7 @@ void TestSelect() {
     SourceSelectBuilderWritesItsOwnState();
     ComboboxOwnsStateEventsAndTriggerContext();
     RemovingASelectedIndexNotifiesTheCombobox();
+    ReplacingItemsReconcilesTheSelectionAndSnapshot();
     SingleSelectConfirmsDelegateReplacement();
     FilteredRowReplacementSelectsTheVisibleValue();
     ComboboxAddsTheValueAtTheFilteredRow();

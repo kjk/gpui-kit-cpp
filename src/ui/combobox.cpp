@@ -83,8 +83,75 @@ ComboboxState* ComboboxState::Searchable(bool value) {
     return this;
 }
 
+ComboboxState::~ComboboxState() {
+    for (int i = 0; i < len(itemValues); i++) {
+        StrFree(itemValues[i]);
+    }
+    VecReset(itemValues);
+    VecReset(selectionSnapshot);
+}
+
 void ComboboxState::SetItems(const SearchableListItem* items, int nItems) {
-    SearchableListSearch(&state, items, nItems, Str{});
+    // searchable_list replace_items: an index is a position in the old list,
+    // not an identity. Follow the values, and drop one the new list lacks.
+    // An unchanged list only rebinds the pointer, so a frame that builds the
+    // same rows does not move the cursor.
+    bool same = haveItemValues && nItems == len(itemValues);
+    for (int i = 0; same && i < nItems; i++) {
+        same = items && base::StrEq(items[i].value, itemValues[i]);
+    }
+    if (!same && haveItemValues) {
+        Vec<int> kept;
+        for (int i = 0; i < len(state.selected); i++) {
+            int old = state.selected[i];
+            if (old < 0 || old >= len(itemValues)) {
+                continue;
+            }
+            for (int j = 0; j < nItems; j++) {
+                if (items && base::StrEq(items[j].value, itemValues[old])) {
+                    VecAppend(kept, j);
+                    break;
+                }
+            }
+        }
+        int cursor = -1;
+        if (state.list.selected >= 0 &&
+            state.list.selected < len(state.matches)) {
+            int ix = state.matches[state.list.selected];
+            if (ix >= 0 && ix < len(itemValues)) {
+                for (int j = 0; j < nItems; j++) {
+                    if (items && base::StrEq(items[j].value, itemValues[ix])) {
+                        cursor = j;
+                        break;
+                    }
+                }
+            }
+        }
+        SearchableListSearch(&state, items, nItems, Str{});
+        VecClear(state.selected);
+        for (int i = 0; i < len(kept); i++) {
+            VecAppend(state.selected, kept[i]);
+        }
+        state.list.selected = -1;
+        for (int i = 0; i < len(state.matches); i++) {
+            if (state.matches[i] == cursor) {
+                state.list.selected = i;
+                break;
+            }
+        }
+        VecReset(kept);
+        SyncSnapshot();
+    } else {
+        SearchableListSearch(&state, items, nItems, Str{});
+    }
+    for (int i = 0; i < len(itemValues); i++) {
+        StrFree(itemValues[i]);
+    }
+    VecClear(itemValues);
+    for (int i = 0; i < state.nItems; i++) {
+        VecAppend(itemValues, StrDup(state.items[i].value));
+    }
+    haveItemValues = true;
 }
 
 void ComboboxState::SetDelegate(const SearchableListDelegate& value) {
