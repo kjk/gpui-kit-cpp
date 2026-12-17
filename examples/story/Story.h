@@ -235,7 +235,7 @@ El* StoryToolbarDivider(Ctx* cx);
 // StoryToolbar::child(button): a plain button in the group, an optional
 // icon before its label.
 El* StoryToolbarButton(Ctx* cx, Str id, IconName icon, Str label,
-                       Listener onClick);
+                       Listener onClick, bool disabled = false);
 
 void StoryToolbarApply(StoryToolbarState* st, StoryAccordionOptions* opts,
                        int act);

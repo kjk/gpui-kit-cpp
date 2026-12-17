@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "556be8ea3b50cc29c33c3b23feeccfa3f78130fd",
+  sha: "b8969bed8619f21f0d38691a0fb4f3ee17fd9141",
   date: "2026-12-14",
-  subject: "shell: Account for the `reveal_tab_focus` story in the component inventory (#4772)",
+  subject: "story: Cover side docks, layout restore and dock options in the Dock story (#4767)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -16,10 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `556be8ea3b50cc29c33c3b23feeccfa3f78130fd` (2026-12-14,
-shell: Account for the `reveal_tab_focus` story in the component inventory (#4772)).
-The shell inventory counts that story from the Rust tree, so this checkin
-changes no C++.
+Processed through `b8969bed8619f21f0d38691a0fb4f3ee17fd9141` (2026-12-14,
+story: Cover side docks, layout restore and dock options in the Dock story (#4767)).
+The Dock story shows side docks, a saved layout, and the dock options.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

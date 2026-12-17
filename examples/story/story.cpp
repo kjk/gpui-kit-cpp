@@ -637,24 +637,31 @@ El* StoryToolbarDivider(Ctx* cx) {
 }
 
 El* StoryToolbarButton(Ctx* cx, Str id, IconName icon, Str label,
-                       Listener onClick) {
+                       Listener onClick, bool disabled) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
     // StoryToolbar::child: the same outline().small() button a dropdown
-    // trigger is, with its icon before the label.
+    // trigger is, with its icon before the label. A disabled one keeps the
+    // slot and drops the press, the way Button::disabled does.
+    Rgba fg = disabled ? th.mutedFg : th.foreground;
     El* button = Div(a)
                      ->H(24)
                      ->PadX(8)
                      ->FlexRow()
                      ->Gap(4)
                      ->ItemsCenter()
-                     ->JustifyCenter()
-                     ->HoverBg(th.tokens.muted);
-    if (icon != IconName::None) {
-        button->Child(IconEl(a, icon, 14)->Fg(th.foreground));
+                     ->JustifyCenter();
+    if (!disabled) {
+        button->HoverBg(th.tokens.muted);
     }
-    button->Child(StoryTxt(cx, label, 14, th.foreground));
-    button->Click(HashClickId(id))->OnClick(onClick);
+    if (icon != IconName::None) {
+        button->Child(IconEl(a, icon, 14)->Fg(fg));
+    }
+    button->Child(StoryTxt(cx, label, 14, fg));
+    button->Click(HashClickId(id));
+    if (!disabled) {
+        button->OnClick(onClick);
+    }
     return button;
 }
 
