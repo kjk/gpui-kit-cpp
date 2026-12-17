@@ -147,8 +147,8 @@ void NavStackClear(NavStackState* s, Ctx* cx);
 // change that is running, so the renderer can move it: `phase` says whether it
 // is arriving, settled, or leaving; `operation` says which change, and
 // `hasOperation` is Rust's Option discriminator; `progress` runs from 0 to 1
-// over the transition, already eased, and is shared by both views of one
-// change.
+// over the transition, already eased, and follows each page's own presence,
+// so an interrupted change reverses every page from where it is.
 //
 // `el` is the element the stack already built for the view — absolute and
 // filling the container, with the view as its child. Rust refines a

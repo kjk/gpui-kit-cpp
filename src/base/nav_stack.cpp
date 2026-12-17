@@ -238,30 +238,41 @@ El* NavStack::IntoEl() {
     motion::Transition timing =
         immediate ? motion::Transition::New(0) : transition;
 
-    // The outgoing view's presence is the change's clock: its exit runs 1 → 0,
-    // reversing if the change is interrupted, and both pages of the change
-    // read their progress from it.
+    // Each mounted page keeps its own presence, so an interrupted change
+    // reverses every page from where it is. The current view is sampled
+    // every frame too: a view brought back by Forward or revealed by Pop
+    // starts its next exit from wherever it is, and with nothing changing
+    // it settles on the spot (the root does not animate in).
+    PresenceSample enteringSample = {};
+    bool hasEntering = false;
+    if (current.IsValid()) {
+        motion::Transition enter =
+            hasTransit ? timing : motion::Transition::New(0);
+        enteringSample =
+            NavSamplePresence(cx, NavPageKey(current, index), true, enter);
+        hasEntering = true;
+    }
+
+    // The change lasts until both pages have finished. After an interruption
+    // the outgoing exit and the incoming entrance can have different lengths,
+    // and the page that was brought in must not snap to its end while it is
+    // still moving.
     bool changing = false;
-    float progress = 1.f;
+    float exitingProgress = 1.f;
+    float enteringProgress = 1.f;
     if (hasTransit) {
         PresenceSample sample = NavSamplePresence(
             cx, NavPageKey(transit.outgoing, transit.index), false, timing);
-        if (sample.ShouldRender()) {
+        bool enteringRunning =
+            hasEntering && enteringSample.status != MotionStatus::Finished;
+        if (sample.ShouldRender() || enteringRunning) {
             changing = true;
-            progress = 1.f - sample.progress;
+            exitingProgress = 1.f - sample.progress;
+            enteringProgress = hasEntering ? enteringSample.progress : 1.f;
         } else {
             s->hasTransit = false;
             hasTransit = false;
         }
-    }
-
-    // The current view's presence is sampled too, so a view brought back by
-    // Forward or revealed by Pop starts its next exit from present. With
-    // nothing changing it settles on the spot; the root does not animate in.
-    if (current.IsValid()) {
-        motion::Transition enter =
-            changing ? timing : motion::Transition::New(0);
-        NavSamplePresence(cx, NavPageKey(current, index), true, enter);
     }
 
     if (!current.IsValid()) {
@@ -279,16 +290,16 @@ El* NavStack::IntoEl() {
     // which is the order Rust fills its `items` vector in.
     if (transit.operation == NavOperation::Pop) {
         root->Child(NavBuildPage(this, current, index, PresencePhase::Entering,
-                                 true, transit.operation, progress));
+                                 true, transit.operation, enteringProgress));
         root->Child(NavBuildPage(this, transit.outgoing, transit.index,
                                  PresencePhase::Exiting, true,
-                                 transit.operation, progress));
+                                 transit.operation, exitingProgress));
     } else {
         root->Child(NavBuildPage(this, transit.outgoing, transit.index,
                                  PresencePhase::Exiting, true,
-                                 transit.operation, progress));
+                                 transit.operation, exitingProgress));
         root->Child(NavBuildPage(this, current, index, PresencePhase::Entering,
-                                 true, transit.operation, progress));
+                                 true, transit.operation, enteringProgress));
     }
     // Neither page takes pointer input while the change runs: the outgoing one
     // is on its way out, and the incoming one is not yet where it will be.

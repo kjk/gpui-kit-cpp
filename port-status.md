@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1ef5c2c40e5f83eebdb776ae6c7e985ae05df54c` (2026-12-11,
-kbd: Show the fn modifier in a formatted chord (#4631)).
-A formatted chord keeps `fn`, spelled `fn` on macOS and `Fn` elsewhere,
-ahead of the other modifiers.
+Processed through `2f0c4a3049437c9faf74d505fa5b1441845e9e4c` (2026-12-11,
+nav_stack: Finish both pages of an interrupted change (#4632)).
+An interrupted change reports each page's own progress and stays mounted
+until both the exit and the entrance have finished.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

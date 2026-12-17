@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1ef5c2c40e5f83eebdb776ae6c7e985ae05df54c",
+  sha: "2f0c4a3049437c9faf74d505fa5b1441845e9e4c",
   date: "2026-12-11",
-  subject: "kbd: Show the fn modifier in a formatted chord (#4631)",
+  subject: "nav_stack: Finish both pages of an interrupted change (#4632)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -257,6 +257,11 @@ static void TheOutgoingViewIsDroppedOnceItsExitHasRun() {
     utassert(!f.State()->hasTransit);
 }
 
+// The root was never shown, so its exit is already over. The page that
+// covered it still runs its own entrance, and the change stays until that
+// finishes. Rust's test of this case still expects the change to be gone
+// on the first frame; it was not updated when the entrance became its own
+// clock.
 static void APageCoveredBeforeItIsDrawnIsDroppedAtOnce() {
     NavFixture f;
     double t0 = 300.0;
@@ -264,8 +269,9 @@ static void APageCoveredBeforeItIsDrawnIsDroppedAtOnce() {
     NavPush(f, f.Page(), NavMotion::Immediate);
     NavPush(f, f.Page(), NavMotion::Animated);
 
-    // The root was never shown, so it has no exit to run.
     NavDrawFrame(f, t0);
+    utassert(f.State()->hasTransit);
+    NavDrawFrame(f, t0 + 0.250);
     utassert(!f.State()->hasTransit);
 }
 
@@ -335,12 +341,57 @@ static void TheItemRendererSeesBothPagesOfAChange() {
     utassert(gNavSeen[1].view == second);
     utassert(gNavSeen[1].Phase() == PresencePhase::Entering);
     utassert(gNavSeen[1].Index() == 1);
-    // Both read one clock, and a change starts at zero.
+    // Both read their own presence. A change that was not interrupted starts
+    // both at zero, so the two values still match.
     utassert(gNavSeen[0].HasOperation());
     utassert(gNavSeen[0].Operation() == NavOperation::Push);
     utassert(TestNear(gNavSeen[0].Progress(), gNavSeen[1].Progress()));
     utassert(TestNear(gNavSeen[0].Progress(), 0.f));
     f.a->Reset();
+    VecReset(gNavSeen);
+}
+
+// nav_stack.rs an_interrupted_change_finishes_the_page_it_brought_in.
+static void NavDrawRecording(NavFixture& f, double atSeconds) {
+    VecClear(gNavSeen);
+    f.win->frameNow = atSeconds;
+    f.win->frameSeq++;
+    NavStack::New(&f.cx, f.stack)
+        ->Transition(motion::Transition::New(200).Ease(Easing::Linear()))
+        ->Item(&NavRecordItem)
+        ->IntoEl();
+    WindowMotionSweep(f.win);
+    f.a->Reset();
+}
+
+static float NavEnteringProgress() {
+    for (int i = 0; i < len(gNavSeen); i++) {
+        if (gNavSeen[i].Phase() == PresencePhase::Entering) {
+            return gNavSeen[i].Progress();
+        }
+    }
+    return -1.f;
+}
+
+static void AnInterruptedChangeFinishesThePageItBroughtIn() {
+    NavFixture f;
+    const double t0 = 100.0;
+    f.win->frameNow = t0;
+    NavPush(f, f.Page(), NavMotion::Immediate);
+    NavDrawRecording(f, t0);
+    NavPush(f, f.Page(), NavMotion::Animated);
+    NavDrawRecording(f, t0);
+    NavDrawRecording(f, t0 + 0.100);
+
+    NavPush(f, f.Page(), NavMotion::Animated);
+    NavDrawRecording(f, t0 + 0.100);
+    utassert(TestNear(NavEnteringProgress(), 0.f));
+
+    NavDrawRecording(f, t0 + 0.200);
+    utassert(f.State()->hasTransit);
+
+    NavDrawRecording(f, t0 + 0.300);
+    utassert(!f.State()->hasTransit);
     VecReset(gNavSeen);
 }
 
@@ -357,4 +408,5 @@ void TestNavStack() {
     ReplacingAViewWithItselfDoesNotStartAChange();
     APageCoveredBeforeItIsDrawnIsDroppedAtOnce();
     TheItemRendererSeesBothPagesOfAChange();
+    AnInterruptedChangeFinishesThePageItBroughtIn();
 }
