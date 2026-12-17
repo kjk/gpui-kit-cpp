@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d5ecaaa593a543d4432dd88c9e4f890eb8bce481",
+  sha: "21df0c33ff21a09d93185a312948b24d816c508e",
   date: "2026-12-11",
-  subject: "plot: End a step-after line and area at the last point (#4605)",
+  subject: "speech: Cache the macOS recognizer's availability between renders (#4602)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

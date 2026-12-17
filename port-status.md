@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d5ecaaa593a543d4432dd88c9e4f890eb8bce481` (2026-12-11,
-plot: End a step-after line and area at the last point (#4605)).
-A step-after line and area turn at the last point, so the last value is
-drawn. The same vertices are shared by both shapes.
+Processed through `21df0c33ff21a09d93185a312948b24d816c508e` (2026-12-11,
+speech: Cache the macOS recognizer's availability between renders (#4602)).
+The macOS recognizer keeps its last availability answer for two seconds, so
+a speech button that asks on every render does not query tccd each time.
+Windows and the unsupported stub still answer immediately.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

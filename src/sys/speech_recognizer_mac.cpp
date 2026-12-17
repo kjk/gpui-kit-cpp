@@ -8,6 +8,8 @@
 #include "sys/executor.h"
 #include "sys/speech_recognizer.h"
 
+#include <time.h>
+
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
 #import <Speech/Speech.h>
@@ -45,11 +47,22 @@ static NSString* const kUsageDescriptionKey =
 static NSString* const kNoSpeechDomain = @"kAFAssistantErrorDomain";
 static const NSInteger kNoSpeechCode = 1110;
 
+// How long SysSpeechRecognizerAvailable trusts its last answer. The speech
+// button asks on every render, and answering asks tccd over XPC for the
+// authorization status and whether the recognizer is available on the
+// device. Asking again now and then still notices access the user grants
+// in System Settings while the application runs.
+static const double kAvailabilityTtlSecs = 2;
+
 struct SysSpeechRecognizer {
     // nil when the locale has no recognizer or the application cannot ask
     // for access.
     SFSpeechRecognizer* recognizer = nil;
     NSArray<NSString*>* expectedPhrases = nil;
+    // is_available's last answer and when it was read, on a monotonic clock.
+    mutable bool availabilitySet = false;
+    mutable bool availability = false;
+    mutable double availabilityReadAt = 0;
 };
 
 static bool HasUsageDescription() {
@@ -123,8 +136,18 @@ static SFSpeechRecognizer* OnDevice(const SysSpeechRecognizer* r) {
 }
 
 bool SysSpeechRecognizerAvailable(const SysSpeechRecognizer* r) {
-    return OnDevice(r) != nil &&
-           !IsSpeechDenied([SFSpeechRecognizer authorizationStatus]);
+    if (!r) return false;
+    double now = (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9;
+    if (r->availabilitySet &&
+        now - r->availabilityReadAt < kAvailabilityTtlSecs) {
+        return r->availability;
+    }
+    bool available = OnDevice(r) != nil &&
+                     !IsSpeechDenied([SFSpeechRecognizer authorizationStatus]);
+    r->availabilitySet = true;
+    r->availability = available;
+    r->availabilityReadAt = now;
+    return available;
 }
 
 ArenaVec<SysSpeechLocale> SysSpeechRecognizerSupportedLocales(Arena* a) {
