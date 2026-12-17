@@ -145,6 +145,7 @@ int GpuiMain(int argc, char** argv) {
     TestMessage();
     TestMessageScroller();
     TestShimmer();
+    TestSkeleton();
     TestRadio();
     TestSpeech();
     TestSpeechDemo();

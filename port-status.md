@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b300a842749a30a0aef971bf64075388185dc29f` (2026-12-11,
-theme: Read the default theme's progress, slider, drag and description-list colors (#4660)).
-The default theme file spells those colors with the schema's names, so
-the description-list label takes the declared color instead of the
-muted fallback. Progress, drag and the slider bar already matched.
+Processed through `a110be84714666dc451adea3e634bcf6c72d3e88` (2026-12-11,
+skeleton: Keep a caller's opacity under the pulse (#4635)).
+The pulse multiplies the caller's opacity instead of replacing it, so
+a half-opaque placeholder stays half of the pulse.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

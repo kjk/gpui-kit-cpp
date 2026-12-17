@@ -8,9 +8,7 @@ namespace gpui {
 
 namespace component {
 
-struct Skeleton {
-    Arena* a = nullptr;
-    Ctx* cx = nullptr;
+struct Skeleton : StyledBuilder<Skeleton> {
     bool secondary = false;
     float w = kFill;
     float h = 16;

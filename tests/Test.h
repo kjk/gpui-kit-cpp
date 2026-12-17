@@ -160,6 +160,7 @@ void TestMarker();
 void TestMessage();
 void TestMessageScroller();
 void TestShimmer();
+void TestSkeleton();
 void TestRadio();
 void TestSpeech();
 void TestSpeechDemo();
