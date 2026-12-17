@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `770b57d7881f8219ae9d146edd596319792da644` (2026-12-11,
-clipboard: Remove unused `rust_i18n::Backend` import (#4668)).
-The Rust locale test dropped an unused `rust_i18n::Backend` import. C++ has
-no such import.
+Processed through `7a8ce54e980347015ee0e18ea3079be29e1b0f9a` (2026-12-11,
+diff: Select whole Greek words on double-click (#4669)).
+Rust taught the diff view's own word test about Greek letters. The C++
+diff asks TextWordRangeAt, which already keeps those words together.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

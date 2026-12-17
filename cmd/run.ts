@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "770b57d7881f8219ae9d146edd596319792da644",
+  sha: "7a8ce54e980347015ee0e18ea3079be29e1b0f9a",
   date: "2026-12-11",
-  subject: "clipboard: Remove unused `rust_i18n::Backend` import (#4668)",
+  subject: "diff: Select whole Greek words on double-click (#4669)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
