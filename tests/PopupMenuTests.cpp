@@ -2131,6 +2131,79 @@ struct ScrollableOptionsMenu {
     }
 };
 
+// dropdown_button.rs a_long_dropdown_menu_stays_on_screen_and_scrolls.
+// Item-by-item menus (every dropdown) never called Scrollable, so more than
+// twenty items still have to cap and scroll, and Down walks the last row
+// into view.
+struct LongItemMenu {
+    int count = 24;
+    Entity<PopupMenuState> menu = {};
+
+    static El* Render(LongItemMenu* self, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("long-items"));
+        self->menu = menu->state;
+        for (int ix = 0; ix < self->count; ix++) {
+            menu->Menu(fmt("Item %d", ix));
+        }
+        return Div(cx->a)->SizeFull()->Child(menu->IntoEl());
+    }
+};
+
+static bool MenuItemVisible(PopupMenuState* s, int ix);
+
+static void ALongMenuBuiltItemByItemScrolls() {
+    for (float height : {240.f, 1000.f}) {
+        App* app = TestAppNew();
+        auto root = EntityNew<LongItemMenu>(app);
+        Window* win = TestWindowOpen(app, root, 640, height);
+        TestDraw(win);
+        PopupMenuState* menu = root.Get(app)->menu.Get(app);
+        utassert(menu);
+        if (menu) {
+            utassertnear(menu->scrollBounds.h, std::min(height * 0.5f, 450.f));
+        }
+        TestAppFree(app);
+    }
+
+    App* app = TestAppNew();
+    auto root = EntityNew<LongItemMenu>(app);
+    root.Get(app)->count = 20;
+    Window* win = TestWindowOpen(app, root, 640, 1000);
+    TestDraw(win);
+    PopupMenuState* shortMenu = root.Get(app)->menu.Get(app);
+    utassert(shortMenu && shortMenu->scrollBounds.h == 0);
+    TestAppFree(app);
+
+    app = TestAppNew();
+    root = EntityNew<LongItemMenu>(app);
+    win = TestWindowOpen(app, root, 640, 1000);
+    TestDraw(win);
+    PopupMenuState* menu = root.Get(app)->menu.Get(app);
+    utassert(menu && len(menu->itemBounds) >= 24);
+    if (menu) {
+        menu->open = true;
+        TestFocus(win, menu->focus);
+        char downs[24 * 5];
+        int n = 0;
+        for (int i = 0; i < 24; i++) {
+            if (i) {
+                downs[n++] = ' ';
+            }
+            downs[n++] = 'd';
+            downs[n++] = 'o';
+            downs[n++] = 'w';
+            downs[n++] = 'n';
+        }
+        downs[n] = 0;
+        TestSimulateKeystrokes(win, downs);
+        TestDraw(win);
+        utassert(menu->selected == 23);
+        utassert(MenuItemVisible(menu, 23));
+        utassert(!MenuItemVisible(menu, 0));
+    }
+    TestAppFree(app);
+}
+
 static void AScrollableMenuFitsHalfTheWindowByDefault() {
     for (float height : {240.f, 1000.f}) {
         App* app = TestAppNew();
@@ -2627,6 +2700,7 @@ void TestPopupMenu() {
     AScrollableMenuOpensOnItsCheckedItem();
     RebuildingAMenuScrollsToItsCheckedItem();
     AScrollableMenuFitsHalfTheWindowByDefault();
+    ALongMenuBuiltItemByItemScrolls();
     AShortScrollableMenuHasNoScrollRange();
     ACheckedMenuItemReportsItsCheck();
     AnEmptyContextMenuLeavesFocusWhereItWas();

@@ -533,6 +533,73 @@ static void PopupMenuScrollToChecked(PopupMenuState* s, Ctx* cx,
     s->scrollToCheckedFrames = 0;
 }
 
+// scroll_handle.scroll_to_item: move only enough that the row sits inside
+// the menu. A row above the view aligns with the top, one below with the
+// bottom, and one already inside does not move. Item boxes are this frame's
+// parents of the previous paint, so a box that has not been measured yet
+// waits for another frame.
+static void PopupMenuScrollSelectionIntoView(PopupMenuState* s, Ctx* cx,
+                                             const bool* shown,
+                                             const ArenaVec<MenuItem>& items) {
+    if (!s || s->scrollToIx < 0) {
+        return;
+    }
+    int want = s->scrollToIx;
+    if (want >= len(items) || !shown[want]) {
+        s->scrollToIx = -1;
+        return;
+    }
+    int found = -1;
+    int rendered = 0;
+    for (int k = 0; k < len(items); k++) {
+        if (!shown[k] ||
+            (items[k].kind == MenuItemKind::Separator && k + 1 == len(items))) {
+            continue;
+        }
+        if (k == want) {
+            found = rendered;
+        }
+        rendered++;
+    }
+    bool ready = found >= 0 && found < len(s->itemBounds) &&
+                 s->itemBounds.els[found].h > 0 && s->scrollBounds.h > 0 &&
+                 len(s->itemBounds) > 0 && s->itemBounds.els[0].h > 0;
+    if (!ready) {
+        if (cx && cx->win) {
+            AppInvalidate(cx->win);
+        }
+        return;
+    }
+    Bounds b = s->itemBounds.els[found];
+    Bounds v = s->scrollBounds;
+    float delta = 0;
+    if (b.y < v.y) {
+        delta = b.y - v.y;
+    } else if (b.y + b.h > v.y + v.h) {
+        delta = (b.y + b.h) - (v.y + v.h);
+    }
+    float next = s->scrollY + delta;
+    int last = len(s->itemBounds) - 1;
+    float span = (s->itemBounds.els[last].y + s->itemBounds.els[last].h) -
+                 s->itemBounds.els[0].y;
+    float topPad = s->itemBounds.els[0].y + s->scrollY - v.y;
+    if (topPad < 0) {
+        topPad = 0;
+    }
+    float maxScroll = span + 2 * topPad - v.h;
+    if (maxScroll < 0) {
+        maxScroll = 0;
+    }
+    if (next < 0) {
+        next = 0;
+    }
+    if (next > maxScroll) {
+        next = maxScroll;
+    }
+    s->scrollY = next;
+    s->scrollToIx = -1;
+}
+
 El* PopupMenu::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     PopupMenuState* s = state.Get(cx);
@@ -540,6 +607,13 @@ El* PopupMenu::IntoEl() {
     Str f = rootFilter ? PopupMenuFilter(s) : filter;
     bool filtering = len(f) > 0;
     int nItems = len(items);
+    // Menus assembled item by item never passed through a bulk builder, so
+    // they stayed non-scrollable however long they grew. More than twenty
+    // items scroll, whichever way the menu was filled. A shorter menu keeps
+    // an explicit Scrollable(true).
+    if (nItems > 20) {
+        scrollable = true;
+    }
     bool* shown = (bool*)Alloc(a, nItems + 1);
     bool anyShown = false;
     // Number visible items, excluding separators and group labels.
@@ -730,6 +804,7 @@ El* PopupMenu::IntoEl() {
         if (!filtering) {
             PopupMenuScrollToChecked(s, cx, items);
         }
+        PopupMenuScrollSelectionIntoView(s, cx, shown, items);
         int nRendered = 0;
         for (int k = 0; k < len(items); k++) {
             if (!shown[k] || (items[k].kind == MenuItemKind::Separator &&

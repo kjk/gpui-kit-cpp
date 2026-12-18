@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7cea22d2b9ae5f515f7d830b8fd6d1e0ead2600d",
+  sha: "0f22218fd18f16193654e744dadb96b39917cb7e",
   date: "2026-12-11",
-  subject: "avatar: Fall back to the initials when an image fails to load (#4679)",
+  subject: "menu: Scroll long menus built item by item (#4680)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

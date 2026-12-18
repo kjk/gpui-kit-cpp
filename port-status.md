@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7cea22d2b9ae5f515f7d830b8fd6d1e0ead2600d` (2026-12-11,
-avatar: Fall back to the initials when an image fails to load (#4679)).
-A picture that cannot load shows the initials, or the placeholder icon,
-instead of an empty circle. The same fallback is what an avatar with no
-picture draws.
+Processed through `0f22218fd18f16193654e744dadb96b39917cb7e` (2026-12-11,
+menu: Scroll long menus built item by item (#4680)).
+A menu of more than twenty items scrolls, including one built an item at
+a time. Moving the selection brings that row into view.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

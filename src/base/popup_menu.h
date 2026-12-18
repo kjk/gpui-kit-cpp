@@ -105,6 +105,10 @@ struct PopupMenuState {
     // Frames left to scroll the checked item into view on open. Zero once
     // done, so the user's scrolling is not overridden afterwards.
     uint8_t scrollToCheckedFrames = 4;
+    // Item to bring into view, or -1. set_selected_index calls
+    // scroll_handle.scroll_to_item: the row stays on screen, and a row
+    // already on screen does not move the menu.
+    int scrollToIx = -1;
     // The item list those frames were spent on. A rebuild replaces the list
     // without reopening, and the new list gets its own budget.
     uint64_t scrollItemsKey = 0;

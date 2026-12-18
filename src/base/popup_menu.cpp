@@ -224,6 +224,7 @@ void PopupMenuPerform(PopupMenuState* s, Ctx* cx, PopupMenuAction act,
             // does not notify when the index did not change.
             if (prev >= 0 && prev != s->selected) {
                 s->selected = prev;
+                s->scrollToIx = prev;
                 PopupMenuCloseSubmenu(s, cx);
                 Notify(cx);
             }
@@ -233,6 +234,7 @@ void PopupMenuPerform(PopupMenuState* s, Ctx* cx, PopupMenuAction act,
             int next = PopupMenuNextIndex(clickable, n, s->selected);
             if (next >= 0 && next != s->selected) {
                 s->selected = next;
+                s->scrollToIx = next;
                 PopupMenuCloseSubmenu(s, cx);
                 Notify(cx);
             }
@@ -448,6 +450,9 @@ void PopupMenuState::OnItemHover(PopupMenuState* self, Ctx* cx,
     // so the next arrow key moves on from this item (popup_menu.rs).
     if (ev->hovered) {
         RefocusLeavingSubmenu(self, cx, (int)ix);
+        if (self->selected != (int)ix) {
+            self->scrollToIx = (int)ix;
+        }
         self->selected = (int)ix;
         PopupMenuCloseSubmenu(self, cx);
     } else if (self->selected == (int)ix && self->openSubmenu != (int)ix &&
@@ -494,6 +499,9 @@ void PopupMenuEnterSubmenu(PopupMenuState* s, Ctx* cx, int ix) {
     }
     if (child) {
         child->open = true;
+        if (first >= 0 && child->selected != first) {
+            child->scrollToIx = first;
+        }
         child->selected = first;
         if (cx && !child->focus.IsValid()) {
             child->focus = FocusHandleNew(cx);
@@ -517,6 +525,9 @@ void PopupMenuState::OnSubmenuHover(PopupMenuState* self, Ctx* cx,
     // selected while the pointer crosses from the row into the child menu.
     if (ev->hovered) {
         RefocusLeavingSubmenu(self, cx, (int)ix);
+        if (self->selected != (int)ix) {
+            self->scrollToIx = (int)ix;
+        }
         self->selected = (int)ix;
         if (self->openSubmenu != (int)ix) {
             PopupMenuCloseSubmenu(self, cx);
