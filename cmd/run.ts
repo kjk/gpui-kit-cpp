@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "83162735b2934040fb832ded86083826fe0cfd15",
+  sha: "4efdc48239eefdd18a19cd21721525a78c09e437",
   date: "2026-12-15",
-  subject: "driver: Serve the socket transport on Windows over a named pipe (#4809)",
+  subject: "driver: Document screenshots and recordings on Windows (#4808)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

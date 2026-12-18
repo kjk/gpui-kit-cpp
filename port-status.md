@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `83162735b2934040fb832ded86083826fe0cfd15` (2026-12-15,
-driver: Serve the socket transport on Windows over a named pipe (#4809)).
-`socket:<path>` listens on `\\.\pipe\` plus that path, with backslashes
-turned into slashes. The pipe grants only the current user, refuses a
-name already served, and takes one client at a time. It leaves no file
-to delete.
+Processed through `4efdc48239eefdd18a19cd21721525a78c09e437` (2026-12-15,
+driver: Document screenshots and recordings on Windows (#4808)).
+The change is the driver guide. Windows screenshots already come from
+the Direct3D frame, so no code moves.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
