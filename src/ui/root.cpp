@@ -120,10 +120,9 @@ El* WindowStateLayers(Ctx* cx) {
                         ->Right(safe.right)
                         ->Bottom(safe.bottom)
                         ->Child(inner);
-        // Just under popups (kPopupPriority) and above every dialog. Dialog
-        // priorities stop two below that, so opening more dialogs cannot
-        // cover a notification or a menu.
-        add(layer->Deferred()->ZIndex(kPopupPriority - 1));
+        // Above every dialog and the popups built inside one. Tooltips
+        // paint on the layer above this.
+        add(layer->Deferred()->DeferredLayer(kPaintLayerNotification));
     }
     if (wl->hasSheet) {
         El* sheet = EntityRender(cx->app, cx->win, a, wl->sheet.view);

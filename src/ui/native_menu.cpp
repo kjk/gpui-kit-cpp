@@ -436,12 +436,12 @@ El* NativeMenuFallbackOverlay(Ctx* cx) {
     el->OnMouseUpOut(ListenTo(f->states[0], &OnFallbackPressOutside));
     // deferred(anchored().position(p).snap_to_window_with_margin(px(8.)))
     // .with_priority(POPUP_PRIORITY)
-    return Positioner::Corner(cx, Anchor::TopLeft, f->position)
-        ->Margin(8.f)
-        ->Child(el)
-        ->IntoEl()
-        ->DeferredLayer(kPaintLayerPopup)
-        ->ZIndex(kPopupPriority);
+    El* placed = Positioner::Corner(cx, Anchor::TopLeft, f->position)
+                     ->Margin(8.f)
+                     ->Child(el)
+                     ->IntoEl();
+    ApplyPopupPriority(placed);
+    return placed;
 }
 
 struct IntoBuild {

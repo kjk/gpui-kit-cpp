@@ -16,10 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7f11753255a23fd4798df92a668b6cad17a875d1` (2026-12-17,
-website: Rewrite internal doc links in markdown endpoints and
-llms-full.txt (#4843)). The markdown endpoint and the full LLM export
-rewrite links for the website. This tree does not serve those pages.
+Processed through `4e2b02539fc7f306061f8607db7bff9eca464f1d` (2026-12-17,
+dialog: Keep popups opened outside a modal dialog below its backdrop
+(#4722)). A popup built in the page stays under the dialog. One built
+while that dialog is mounted joins its paint layer, above it and below
+a dialog opened later. Notifications and tooltips stay above the stack.
+The stack slot is a paint layer because z-index is 16 bits; a stack
+that would pass the notification band shares the last dialog layer.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

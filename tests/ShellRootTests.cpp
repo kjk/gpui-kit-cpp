@@ -306,12 +306,15 @@ static void EveryLayerDrawsTogether() {
     utassert(count == 6);
     if (count == 6) {
         utassert(children[2]->style.deferred);
-        utassert(children[3]->style.deferred && children[3]
-                                                        ->style.zIndex == 10);
-        utassert(children[4]->style.deferred && children[4]
-                                                        ->style.zIndex == 11);
+        utassert(children[3]->style.deferred &&
+                 children[3]->style.zIndex == 10 &&
+                 children[3]->style.deferredLayer == kPaintLayerDialog);
+        utassert(children[4]->style.deferred &&
+                 children[4]->style.zIndex == 10 &&
+                 children[4]->style.deferredLayer == kPaintLayerDialog + 1);
         utassert(children[5]->style.deferred &&
-                 children[5]->style.zIndex > children[4]->style.zIndex);
+                 children[5]->style.deferredLayer > children[4]
+                                                        ->style.deferredLayer);
     }
 }
 

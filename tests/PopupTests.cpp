@@ -65,6 +65,23 @@ static void PopupContentUsesThePinnedCornerMarginAndDeferredLayer() {
     ArenaDelete(a);
 }
 
+// A popup built while a dialog layer is current joins that layer. One built
+// outside stays on the window popup layer, under every dialog.
+static void APopupInsideADialogJoinsThatDialogsLayer() {
+    Arena* a = ArenaNew();
+    El* inside = Div(a)->W(10)->H(10);
+    PushDialogLayer(2);
+    PopupPlaceContent(inside, PopupAnchor::BottomRight);
+    PopDialogLayer();
+    utassert(inside->style.deferredLayer == (uint8_t)DialogHostLayer(2));
+    utassert(inside->style.zIndex == kPopupPriority);
+    El* outside = Div(a)->W(10)->H(10);
+    PopupPlaceContent(outside, PopupAnchor::BottomRight);
+    utassert(outside->style.deferredLayer == (uint8_t)kPaintLayerPopup);
+    utassert(outside->style.zIndex == kPopupPriority);
+    ArenaDelete(a);
+}
+
 // popup.rs a_closed_popup_asks_for_no_frame_and_opens_at_once: a closed
 // popup notes its trigger and asks for no frame. Opened on a later build,
 // the content is a child of that build.
@@ -1532,6 +1549,7 @@ void TestPopup() {
     TheBottomAnchorsMatchUpstreamsSubtractedHeight();
     TheSideAnchorsFallBackToTheOrigin();
     PopupContentUsesThePinnedCornerMarginAndDeferredLayer();
+    APopupInsideADialogJoinsThatDialogsLayer();
     AnchorAndOffsetPositionTheSurfaceOnEachTriggerEdge();
     TheSurfaceTakesAppearanceChildrenAndStyle();
     TriggerStyleIsAppliedToTheTriggerContainer();

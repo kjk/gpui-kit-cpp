@@ -17,6 +17,17 @@ using PopupAnchor = Anchor;
 constexpr int kPopupPriority = 100;
 constexpr float kPopupWindowMargin = 8.f;
 
+// Paint layer of a dialog at stack slot `stack` (rust's Dialog::layer).
+// Above window popups and below notifications. A slot past the band shares
+// the last dialog layer; equal layers keep document order.
+int DialogHostLayer(int stack);
+// While a dialog's content is built, a popup joins that dialog's layer so
+// it paints above the dialog and below a dialog opened later. Outside one,
+// a popup stays on the window popup layer, under every dialog.
+void PushDialogLayer(int stack);
+void PopDialogLayer();
+void ApplyPopupPriority(El* element);
+
 // Popup::resolved_corner, still public upstream: top anchors use the trigger
 // origin; bottom anchors subtract its height. Placement no longer goes
 // through it — see AnchorPosition.

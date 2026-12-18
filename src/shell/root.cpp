@@ -1,6 +1,7 @@
 #include "shell/root.h"
 
 #include "base/dialog.h"
+#include "base/popup.h"
 #include "base/root.h"
 #include "base/sheet.h"
 #include "base/text_selection.h"
@@ -20,12 +21,8 @@ static const int kToastTickMs = 50;
 // and reappear as newer ones leave, so a burst is throttled rather than lost.
 static const int kToastVisibleLimit = 3;
 
-// Paint priority of the toast layer: above POPUP_PRIORITY, because a toast
-// reports the outcome of the action the user just took, and an open dropdown
-// or dialog is exactly where that outcome matters most. Rust gives deferred
-// elements a priority; here they share the popup layer and the priority is
-// their z-index within it, so the tooltip layer stays above all of them.
-static const int kToastPriority = kPopupPriority + 1;
+// Toasts sit on the notification layer, above every dialog and popup.
+// Tooltips keep the layer above that.
 
 // Width of the toast column: toasts are anchored to a viewport corner, so
 // unlike every other overlay here they cannot take their measure from their
@@ -230,6 +227,7 @@ struct ShellDialogLayer {
                     ->Bg(BackdropColor())
                     ->OnMouseDown(Listen(cx, &ShellDialogLayer::OnBackdrop));
         }
+        PushDialogLayer(self->index);
         El* child = self->content.IsValid()
                         ? EntityRender(cx->app, cx->win, cx->a, self->content)
                         : nullptr;
@@ -258,13 +256,16 @@ struct ShellDialogLayer {
         if (self->topmost && self->options.escapeDismissable)
             DialogBindKeys(cx, popup, trap, {}, {},
                            Listen(cx, &ShellDialogLayer::Close));
-        return Dialog::New(cx)
-            ->Trap(trap)
-            ->Backdrop(backdrop)
-            ->Popup(popup)
-            ->IntoEl()
-            ->Deferred()
-            ->ZIndex(10 + self->index);
+        El* host = Dialog::New(cx)
+                       ->Trap(trap)
+                       ->Backdrop(backdrop)
+                       ->Popup(popup)
+                       ->IntoEl()
+                       ->Deferred()
+                       ->DeferredLayer(DialogHostLayer(self->index))
+                       ->ZIndex(10);
+        PopDialogLayer();
+        return host;
     }
 };
 
@@ -704,7 +705,7 @@ static El* ToastLayer(ShellRoot* self, Ctx* cx, const SemanticThemeTokens& t) {
         ->Right(t.spacing.lg)
         ->W(kToastWidth)
         ->Deferred()
-        ->ZIndex(kToastPriority);
+        ->DeferredLayer(kPaintLayerNotification);
 }
 
 // ─── the root ──────────────────────────────────────────────────────────────
@@ -784,7 +785,8 @@ static El* DraggedPathsPreview(Ctx* cx, const SemanticThemeTokens& t) {
         ->Bg(t.colors.surface)
         ->Fg(t.colors.surfaceForeground)
         ->Deferred()
-        ->ZIndex(kToastPriority + 1)
+        ->DeferredLayer(kPaintLayerNotification)
+        ->ZIndex(1)
         ->Child(TextEl(cx->a, StrDup(cx->a, label)));
 }
 

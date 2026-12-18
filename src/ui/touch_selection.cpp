@@ -70,14 +70,14 @@ El* EditMenu::IntoEl() {
     float w = anchor.w > 80.f ? anchor.w : 80.f;
     Bounds hit = {anchor.x, anchor.y - menuH, w, menuH};
     WindowSelectionRegisterTouchUi(cx->win, hit);
-    return Positioner::Side(cx, anchor)
-        ->Placement(Placement::Top)
-        ->Offset(8.f)
-        ->Occlude()
-        ->Child(row)
-        ->IntoEl()
-        ->DeferredLayer(kPaintLayerPopup)
-        ->ZIndex(kPopupPriority);
+    El* menu = Positioner::Side(cx, anchor)
+                   ->Placement(Placement::Top)
+                   ->Offset(8.f)
+                   ->Occlude()
+                   ->Child(row)
+                   ->IntoEl();
+    ApplyPopupPriority(menu);
+    return menu;
 }
 
 TouchSelectionOverlay* TouchSelectionOverlay::New(Ctx* cx, Str id) {

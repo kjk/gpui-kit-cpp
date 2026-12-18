@@ -33,7 +33,9 @@ static float DialogEnterEase(float t) {
 static DialogMount* gDialogMount = nullptr;
 
 void DialogBindMount(DialogMount* mount) {
+    if (gDialogMount) PopDialogLayer();
     gDialogMount = mount;
+    if (mount) PushDialogLayer(mount->stackDepth);
 }
 
 float DialogFadeSlideOffset(float top, float topLimit, float travel,
@@ -922,13 +924,10 @@ El* Dialog::IntoEl(WinSize size) {
     // The area reserved for shadows stays outside the dialog layer.
     host->Top(windowPadding.top)->Left(windowPadding.left)->W(viewW)->H(viewH);
     if (mounted) {
-        // 10 + stack index, and never up to the notification or popup band.
-        // A deep stack shares the last dialog priority and still paints in
-        // opening order, because equal z-index keeps document order.
-        int z = 10 + stackDepth;
-        int cap = kPopupPriority - 2;
-        if (z > cap) z = cap;
-        host->ZIndex(z);
+        // Above window popups, below notifications. A popup built while
+        // this mount is bound joins the same layer at kPopupPriority, so
+        // it paints above this dialog and below one opened later.
+        host->DeferredLayer(DialogHostLayer(stackDepth))->ZIndex(10);
     }
     // The mounted surface and its backdrop already carry the fade. Applying
     // it at the host too would multiply their opacity during deferred paint.

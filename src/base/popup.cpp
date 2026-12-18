@@ -3,6 +3,39 @@
 
 namespace gpui {
 
+static int gDialogLayerStack[32];
+static int gDialogLayerDepth = 0;
+
+int DialogHostLayer(int stack) {
+    if (stack < 0) stack = 0;
+    int layer = kPaintLayerDialog + stack;
+    if (layer >= kPaintLayerNotification) {
+        layer = kPaintLayerNotification - 1;
+    }
+    return layer;
+}
+
+void PushDialogLayer(int stack) {
+    if (gDialogLayerDepth >= 32) return;
+    gDialogLayerStack[gDialogLayerDepth++] = stack;
+}
+
+void PopDialogLayer() {
+    if (gDialogLayerDepth > 0) gDialogLayerDepth--;
+}
+
+static int CurrentDialogStack() {
+    if (gDialogLayerDepth <= 0) return -1;
+    return gDialogLayerStack[gDialogLayerDepth - 1];
+}
+
+void ApplyPopupPriority(El* element) {
+    if (!element) return;
+    int stack = CurrentDialogStack();
+    int layer = stack < 0 ? kPaintLayerPopup : DialogHostLayer(stack);
+    element->DeferredLayer(layer)->ZIndex(kPopupPriority);
+}
+
 struct PopupAnchorState {
     bool captured = false;
 };
@@ -35,17 +68,21 @@ El* PopupPlaceContent(El* content, PopupAnchor anchor, float offset) {
     // Positioner::corner with Popup's own 8 px viewport margin. The runtime
     // can measure the trigger and child in one layout pass, so it does not
     // need Rust's first-frame prepaint capture; the resulting bounds are the
-    // same. Deferred at kPopupPriority, above dialogs and notifications.
+    // same. The priority is the dialog layer being built, or the window
+    // popup layer when there is none, so a modal backdrop covers a popup
+    // that was opened in the page and a popup opened inside the dialog
+    // stays above that dialog.
     //
     // `.occlude()`: the host blocks the mouse, so no caller has to remember —
     // what a popup covers belongs to the popup. That takes in Popover, the
     // dropdown menu over it and HoverCard in one place. The surface records
     // a hit rect ahead of its children, so its own content still hears the
     // pointer and the panel under it does not.
-    return content->AnchorCorner(anchor, kPopupWindowMargin, offset)
-        ->StopMouseDown()
-        ->Deferred()
-        ->ZIndex(kPopupPriority);
+    El* placed = content->AnchorCorner(anchor, kPopupWindowMargin, offset)
+                     ->StopMouseDown()
+                     ->Deferred();
+    ApplyPopupPriority(placed);
+    return placed;
 }
 
 Popup* Popup::New(Ctx* cx, Str id, El* trigger, PopupAnchor anchor) {

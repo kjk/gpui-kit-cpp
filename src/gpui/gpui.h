@@ -1339,18 +1339,22 @@ void RuntimeStyleInstall(App* app, const RuntimeStyle& style);
 const float kRadiusFull = 9999.f;
 
 // The stacking layers a frame paints in, in the order it paints them. Rust
-// gives a deferred element a `with_priority` and lets GPUI's scene sort on
-// it — `POPUP_PRIORITY` is 100 and `TOOLTIP_PRIORITY` is 200, which is what
-// keeps a tip above a dialog or a popup — and the walks here already run in
-// that order, so what the numbers have to do is keep the same relation.
+// sorts deferred elements by one priority: a dialog at stack slot L paints
+// at (L + 1) * 1000 + 10, a popup adds POPUP_PRIORITY (100) to the dialog
+// layer it was built in, and toasts and tooltips sit above every layer.
+// z-index is sixteen bits and shared with siblings, so those bands are
+// paint layers here. A dialog stack slot n paints at kPaintLayerDialog + n.
 const int kPaintLayerTree = 0;
-// The deferred and fixed elements the tree painted over: popups, dialogs,
-// menus. Rust's POPUP_PRIORITY.
+// Popups built in the window content, under every dialog.
 const int kPaintLayerPopup = 1;
-// TooltipOverlay, over everything the frame drew.
-const int kPaintLayerTooltip = 2;
+// First dialog layer. Slot n is this plus n, still below notifications.
+const int kPaintLayerDialog = 2;
+// Toasts and notifications, above every dialog and the popups inside it.
+const int kPaintLayerNotification = 240;
+// TooltipOverlay, above notifications.
+const int kPaintLayerTooltip = 241;
 // The inspector's highlights, which GPUI paints over everything.
-const int kPaintLayerInspector = 3;
+const int kPaintLayerInspector = 242;
 
 // crates/base/src/scrollbar.rs `ScrollbarEntrance`: how a bar arrives. The
 // styled layer chooses the choreography; base only plays it.

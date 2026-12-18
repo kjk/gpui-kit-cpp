@@ -2113,6 +2113,7 @@ static void DialogShadowRespectsTheCallersStyle() {
 struct IdentityDialog {
     int layer = -1;
     int z = -1;
+    int paintLayer = -1;
 
     static El* Render(IdentityDialog* self, Ctx* cx) {
         component::Dialog* dialog =
@@ -2123,12 +2124,15 @@ struct IdentityDialog {
         El* host = dialog->IntoEl(WindowSize(cx->win));
         self->layer = dialog->layerIx;
         self->z = host->style.zIndex;
+        self->paintLayer = host->style.deferredLayer;
         return host;
     }
 };
 
-// root.rs: a dialog keeps its host id when one under it closes, and its
-// paint priority stays below notifications after many opens.
+// root.rs: a dialog keeps its host id when one under it closes. Its paint
+// layer stays above window popups and below notifications, however many
+// are open. The z-index within a layer stays 10; the stack slot is the
+// layer.
 static void DialogIdentitySurvivesALowerCloseAndStaysUnderPopups() {
     App* app = TestAppNew();
     component::Init(app);
@@ -2148,7 +2152,9 @@ static void DialogIdentitySurvivesALowerCloseAndStaysUnderPopups() {
     WindowOpenDialog(&cx, fresh);
     TestDraw(win);
     utassert(fresh.Get(app)->z == 10);
-    utassert(fresh.Get(app)->z < kPopupPriority - 1);
+    utassert(fresh.Get(app)->paintLayer == kPaintLayerDialog);
+    utassert(fresh.Get(app)->paintLayer > kPaintLayerPopup);
+    utassert(fresh.Get(app)->paintLayer < kPaintLayerNotification);
     WindowCloseDialog(&cx);
     utassert(WindowDialogCount(&cx) == 0);
 
@@ -2163,8 +2169,10 @@ static void DialogIdentitySurvivesALowerCloseAndStaysUnderPopups() {
     int upperTrap = layers->dialogs[1].trapFocus;
     uint32_t upperStable = layers->dialogs[1].id;
     utassert(upperLayer == (int)upperStable);
-    utassert(upper.Get(app)->z == 11);
+    utassert(upper.Get(app)->z == 10);
     utassert(lower.Get(app)->z == 10);
+    utassert(upper.Get(app)->paintLayer == kPaintLayerDialog + 1);
+    utassert(lower.Get(app)->paintLayer == kPaintLayerDialog);
     WindowCloseDialogById(&cx, lowerId);
     TestDraw(win);
     layers = WindowLayersOf(win);
@@ -2173,6 +2181,7 @@ static void DialogIdentitySurvivesALowerCloseAndStaysUnderPopups() {
     utassert(layers->dialogs[0].trapFocus == upperTrap);
     utassert(upper.Get(app)->layer == upperLayer);
     utassert(upper.Get(app)->z == 10);
+    utassert(upper.Get(app)->paintLayer == kPaintLayerDialog);
     WindowCloseDialog(&cx);
 
     for (int i = 0; i < 90; i++) {
@@ -2187,8 +2196,10 @@ static void DialogIdentitySurvivesALowerCloseAndStaysUnderPopups() {
                               .Get(app);
     utassert(bottom && top);
     utassert(bottom->z == 10);
-    utassert(top->z == kPopupPriority - 2);
-    utassert(top->z < kPopupPriority - 1);
+    utassert(top->z == 10);
+    utassert(bottom->paintLayer == kPaintLayerDialog);
+    utassert(top->paintLayer == kPaintLayerDialog + 89);
+    utassert(top->paintLayer < kPaintLayerNotification);
 
     WindowCloseAllDialogs(&cx);
     TestAppFree(app);
