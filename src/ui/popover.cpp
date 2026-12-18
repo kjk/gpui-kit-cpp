@@ -2,6 +2,7 @@
 #include "base/layout_direction.h"
 #include "ui/button.h"
 #include "base/actions.h"
+#include "base/global_state.h"
 #include "base/positioner.h"
 #include <math.h>
 
@@ -337,6 +338,13 @@ El* Popover::IntoEl() {
     if (s && !s->seeded) {
         s->seeded = true;
         s->open = defaultOpen;
+        // PopoverState::new registers a deferred context when default_open
+        // is set, before the first content render. Opening through a
+        // transition does this in Popover::New, which runs after content.
+        if (defaultOpen) {
+            s->self = st.id;
+            BaseDeferredPopoverSet(cx->app, st.id, true);
+        }
     }
     if (controlled) {
         PopoverSetOpen(cx, st, open);

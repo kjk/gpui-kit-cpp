@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5a3f40e890701ba665c1adcd148856389fbc12cf` (2026-12-11,
-dock: Finish dock resizing in base (#4690)).
-A dock drag reports a layout change only when the size or the open
-state moved. A collapsible bottom dock stays open while the pointer is
-over its strip and collapses when the drag ends. A pointer move with
-no button already cancels the gesture, which ends the resize.
+Processed through `c4e62e5e932ea01d5b74c5f67ce2063c410382b9` (2026-12-11,
+popover: Register a default-open popover as an open popup (#4691)).
+A popover created already open registers its deferred interaction
+context before the first content render, so that content is inside an
+open popup and a press in a nested popup does not dismiss it.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

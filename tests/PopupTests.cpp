@@ -1396,6 +1396,67 @@ static void APressInANestedPopupKeepsThePopoverOpen() {
     TestAppFree(app);
 }
 
+// popover.rs: a default-open popover is an open popup before its content
+// builds, so a press in a nested popup outside its bounds leaves it open.
+struct DefaultOpenNestedView {
+    Entity<PopoverState> outer = {};
+    Entity<PopoverState> inner = {};
+    bool sawDeferred = false;
+
+    static El* InnerContent(void*, Ctx* cx) {
+        return Div(cx->a)->W(200)->H(200);
+    }
+
+    static El* OuterContent(void* user, Ctx* cx) {
+        auto* self = (DefaultOpenNestedView*)user;
+        self->sawDeferred = BaseIsInDeferredContext(cx->app);
+        self->outer = component::PopoverStateOf(cx, StrL("default-open-outer"));
+        El* inner =
+            component::Popover::New(cx, StrL("default-open-inner"))
+                ->Appearance(false)
+                ->Offset(0)
+                ->Trigger(Div(cx->a)->W(20)->H(20))
+                ->ContentBuilder(&DefaultOpenNestedView::InnerContent, nullptr)
+                ->IntoEl();
+        self->inner = component::PopoverStateOf(cx, StrL("default-open-inner"));
+        return Div(cx->a)->W(40)->H(40)->Child(inner);
+    }
+
+    static El* Render(DefaultOpenNestedView* self, Ctx* cx) {
+        return component::Popover::New(cx, StrL("default-open-outer"))
+            ->DefaultOpen(true)
+            ->Appearance(false)
+            ->Offset(0)
+            ->Trigger(Div(cx->a)->W(40)->H(40))
+            ->ContentBuilder(&DefaultOpenNestedView::OuterContent, self)
+            ->IntoEl();
+    }
+};
+
+static void APressInADefaultOpenNestedPopupKeepsItOpen() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<DefaultOpenNestedView>(app);
+    Window* win = TestWindowOpen(app, view, 600, 400, 1);
+    TestDraw(win);
+    TestDraw(win);
+    DefaultOpenNestedView* self = view.Get(app);
+    utassert(self->sawDeferred);
+    Bounds outer = PopoverSurfaceBounds(win, self->outer);
+    utassert(outer.w == 40);
+    TestSimulateClick(win, {outer.x + 10, outer.y + 10});
+    TestDraw(win);
+    Bounds inner = PopoverSurfaceBounds(win, self->inner);
+    utassert(inner.w == 200);
+    Point innerOnly = {inner.Right() - 2, inner.y + 2};
+    utassert(!outer.Contains(innerOnly));
+    TestSimulateClick(win, innerOnly);
+    TestDraw(win);
+    utassert(PopoverSurfaceBounds(win, self->outer).w == 40);
+    utassert(PopoverSurfaceBounds(win, self->inner).w == 200);
+    TestAppFree(app);
+}
+
 struct ControlledPopoverFocusView {
     Entity<PopoverState> state;
     FocusHandle outside;
@@ -1488,6 +1549,7 @@ void TestPopup() {
     PopoverOwnsOpenCallbacksAndOutsideDismissal();
     EnterInPopoverContentActivatesTheChild();
     APressInANestedPopupKeepsThePopoverOpen();
+    APressInADefaultOpenNestedPopupKeepsItOpen();
     TooltipOverlayOwnsRequestsTransitionsAndPositioning();
     TooltipRequestOffsetAffectsPopupBounds();
     TooltipDelayOwnsAndCancelsPendingText();

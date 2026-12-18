@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5a3f40e890701ba665c1adcd148856389fbc12cf",
+  sha: "c4e62e5e932ea01d5b74c5f67ce2063c410382b9",
   date: "2026-12-11",
-  subject: "dock: Finish dock resizing in base (#4690)",
+  subject: "popover: Register a default-open popover as an open popup (#4691)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
