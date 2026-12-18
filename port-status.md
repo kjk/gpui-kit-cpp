@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `18cbaf6b64be0cc9d06115526bec6abb172bd21d` (2026-12-15,
-plot: Resolve a position on a band to that band (#4803)).
-A band scale picks the band whose center is nearest. A point on a bar
-stays on that bar, and a gap is split halfway between the bands beside
-it. Chart hover uses that same index.
+Processed through `5016ae918a38b15cedff20d2da253597979df9eb` (2026-12-15,
+input: Keep editor parsers out of plain-input builds (#4799)).
+Upstream keeps the markdown and HTML parsers off a binary that only
+builds a plain input, by rendering editor popovers from the editor
+type. This tree is one library, so those parsers stay linked, and the
+popover order is already the editor's.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
