@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e4017e99e9bf629be9122f70dd29906b9c702b71` (2026-12-12,
-dock: Reduce per-frame allocations in the tab bar (#4709)).
-Content under a tab group is padded when the header is a tab strip,
-including one panel forced into a tab bar. A hidden sibling that
-leaves a title row is not padded. The per-frame allocation cuts have
-no counterpart in this dock skin.
+Processed through `7f489f3fb9df5cbbf6d94cffcd623c04a89f644f` (2026-12-12,
+tree: Add TreeItem::folder for empty and lazily loaded branches (#4734)).
+An item can be a folder before it has children, so the first expand
+emits Expanded and a caller can load them. Clearing the flag leaves
+an item that already has children a folder.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

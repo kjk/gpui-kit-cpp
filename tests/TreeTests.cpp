@@ -681,7 +681,70 @@ static void ArrowKeysSkipDisabledEntries() {
     TestAppFree(app);
 }
 
+struct DeclaredFolderEvents {
+    int n = 0;
+    TreeEventKind kind[8] = {};
+
+    static void Event(DeclaredFolderEvents* self, Ctx*, const TreeEvent* ev) {
+        if (!self || !ev || self->n >= 8) return;
+        if (!base::StrEq(ev->id, StrL("lazy"))) return;
+        self->kind[self->n++] = ev->kind;
+    }
+};
+
+// tree.rs empty_declared_folder_expands_and_emits_events.
+static void AnEmptyDeclaredFolderExpandsAndEmitsEvents() {
+    App* app = TestAppNew();
+    auto log = EntityNewState<DeclaredFolderEvents>(app);
+    Ctx cx = {app, nullptr, nullptr, log.id};
+    TreeState tree;
+    int parent = TreeAddItem(&tree, StrL("dir"), StrL("dir"), -1);
+    TreeAddItem(&tree, StrL("child"), StrL("child"), parent);
+    tree.items[parent].declaredFolder = false;
+    utassert(TreeItemIsFolder(&tree.items[parent]));
+    int leaf = TreeAddItem(&tree, StrL("leaf"), StrL("Leaf"), -1);
+    utassert(!TreeItemIsFolder(&tree.items[leaf]));
+
+    TreeSetItems(&tree, &cx, nullptr, 0);
+    int lazy = TreeAddItem(&tree, StrL("lazy"), StrL("Lazy"), -1);
+    tree.items[lazy].declaredFolder = false;
+    utassert(!TreeItemIsFolder(&tree.items[lazy]));
+    tree.items[lazy].declaredFolder = true;
+    utassert(TreeItemIsFolder(&tree.items[lazy]));
+    TreeAddItem(&tree, StrL("leaf"), StrL("Leaf"), -1);
+    TreeRebuild(&tree);
+    tree.selected = 0;
+    tree.onEvent = ListenTo(log, &DeclaredFolderEvents::Event);
+
+    TreeClickEntry(&tree, &cx, 0);
+    utassert(tree.items[lazy].expanded);
+    TreeClickEntry(&tree, &cx, 0);
+    utassert(!tree.items[lazy].expanded);
+    TreePerform(&tree, &cx, TreeAction::Expand);
+    TreePerform(&tree, &cx, TreeAction::Expand);
+    utassert(tree.selected == 0 && tree.items[lazy].expanded);
+    TreePerform(&tree, &cx, TreeAction::Collapse);
+    utassert(!tree.items[lazy].expanded);
+    TreePerform(&tree, &cx, TreeAction::Confirm);
+    utassert(tree.items[lazy].expanded);
+
+    TreeClickEntry(&tree, &cx, 1);
+    utassert(tree.selected == 1 && !tree.items[1].expanded);
+
+    DeclaredFolderEvents* events = log.Get(app);
+    utassert(events && events->n == 5);
+    if (events && events->n == 5) {
+        utassert(events->kind[0] == TreeEventKind::Expanded);
+        utassert(events->kind[1] == TreeEventKind::Collapsed);
+        utassert(events->kind[2] == TreeEventKind::Expanded);
+        utassert(events->kind[3] == TreeEventKind::Collapsed);
+        utassert(events->kind[4] == TreeEventKind::Expanded);
+    }
+    TestAppFree(app);
+}
+
 void TestTree() {
+    AnEmptyDeclaredFolderExpandsAndEmitsEvents();
     ADisabledEntryIgnoresKeyboardExpansion();
     ArrowKeysSkipDisabledEntries();
     TestSuite("tree");

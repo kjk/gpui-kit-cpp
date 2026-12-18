@@ -192,7 +192,7 @@ bool TreeToggleExpandAt(TreeState* s, int entryIx, bool* expandedOut) {
         return false;
     }
     TreeItem& it = s->items[s->entries[entryIx]];
-    if (!it.folder || it.disabled) {
+    if (!TreeItemIsFolder(&it) || it.disabled) {
         return false;
     }
     it.expanded = !it.expanded;
@@ -369,17 +369,17 @@ void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
             break;
         }
         case TreeAction::Collapse:
-            if (sel && TreeCollapses(sel->folder, sel->expanded)) {
+            if (sel && TreeCollapses(TreeItemIsFolder(sel), sel->expanded)) {
                 TreeToggleExpand(s, cx, s->selected);
             }
             return;
         case TreeAction::Expand:
-            if (sel && TreeExpands(sel->folder, sel->expanded)) {
+            if (sel && TreeExpands(TreeItemIsFolder(sel), sel->expanded)) {
                 TreeToggleExpand(s, cx, s->selected);
             }
             return;
         case TreeAction::Confirm:
-            if (sel && sel->folder) {
+            if (sel && TreeItemIsFolder(sel)) {
                 TreeToggleExpand(s, cx, s->selected);
             }
             return;

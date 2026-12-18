@@ -87,9 +87,9 @@ static El* TreeRow(void* user, Ctx* cx, int ix, const TreeEntry& entry,
         row->Child(ListActiveOverlay(a, th.selection, th.radius));
     }
     if (self->icons) {
-        IconName ic = !it->folder    ? IconName::File
-                      : it->expanded ? IconName::FolderOpen
-                                     : IconName::Folder;
+        IconName ic = !TreeItemIsFolder(it) ? IconName::File
+                      : it->expanded        ? IconName::FolderOpen
+                                            : IconName::Folder;
         row->Child(IconEl(a, ic, Rems(cx, 1.f))
                        ->Fg(it->disabled ? th.mutedFg : th.foreground));
     }

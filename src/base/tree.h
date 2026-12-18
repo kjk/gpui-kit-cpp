@@ -58,9 +58,16 @@ struct TreeItem {
     // Whether anything named this item as its parent. Rust asks the children
     // vector, which is the same question.
     bool folder = false;
+    // TreeItem::folder: an empty item that is still a folder, so the first
+    // expand can load its children. Clearing it leaves a real parent a folder.
+    bool declaredFolder = false;
     bool expanded = false;
     bool disabled = false;
 };
+
+inline bool TreeItemIsFolder(const TreeItem* item) {
+    return item && (item->folder || item->declaredFolder);
+}
 
 // A read-only view of one visible flattened entry. Rust stores a cloned
 // TreeItem plus its depth; the state here owns items in one Vec, so the view
@@ -72,7 +79,7 @@ struct TreeEntry {
     int depth = 0;
 
     bool IsRoot() const { return depth == 0; }
-    bool IsFolder() const { return item && item->folder; }
+    bool IsFolder() const { return TreeItemIsFolder(item); }
     bool IsExpanded() const { return item && item->expanded; }
     bool IsDisabled() const { return item && item->disabled; }
 };
