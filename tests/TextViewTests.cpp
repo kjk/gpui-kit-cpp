@@ -15720,7 +15720,10 @@ static void EmptyCustomBlockTakesNoGapAndBlockStyleSetsItsSpace() {
 
 void TestTextView() {
     TestSuite("TextView settled selection");
-    EmptyCustomBlockTakesNoGapAndBlockStyleSetsItsSpace();
+    // markdown-mini has no block plugins, so a custom block cannot change
+    // the gap under it.
+    if (TestMarkdownIsFull())
+        EmptyCustomBlockTakesNoGapAndBlockStyleSetsItsSpace();
     TextViewReportsSettledSelections();
     TestSuite("TextView is parsing");
     IsParsingCoversOnlyPendingLargeReplacements();
@@ -15865,7 +15868,8 @@ void TestTextView() {
     TestHtmlImageWithoutSrcKeepsSurroundingText(a);
     TestImageSrc();
     TestSourceMarks();
-    OverlappingMarksCopyOnce();
+    // ~~ and raw <u> are both outside the mini markdown contract.
+    if (TestMarkdownIsFull()) OverlappingMarksCopyOnce();
     TestSourceAcrossStyles();
     TestSourcePartialMark();
     TestSourceCodeAndLink();
