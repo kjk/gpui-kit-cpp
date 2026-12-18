@@ -331,7 +331,19 @@ void MessageScrollerState::OnScroll(MessageScrollerState* self, Ctx* cx,
     // back at it resumes, which is what FollowMode::Tail does.
     float maxOffset = self->handle.contentSize - self->handle.viewport;
     self->followTail = maxOffset <= 0 || ev->offsetY >= maxOffset - 0.5f;
-    Notify(cx);
+    // The list redraws its holder on every scroll. Observers are told only
+    // when scrolled-up or tail-following changes, so a scroll frame does not
+    // rebuild every row.
+    bool up = self->IsScrolledUp();
+    bool tail = self->IsFollowingTail();
+    bool changed = !self->reportedScroll || up != self->reportedScrolledUp ||
+                   tail != self->reportedFollowingTail;
+    self->reportedScroll = true;
+    self->reportedScrolledUp = up;
+    self->reportedFollowingTail = tail;
+    if (changed) {
+        Notify(cx);
+    }
 }
 
 void MessageScrollerState::OnJumpToLatest(MessageScrollerState* self, Ctx* cx,

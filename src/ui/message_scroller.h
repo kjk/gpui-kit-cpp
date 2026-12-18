@@ -41,6 +41,12 @@ struct MessageScrollerState {
     // FollowMode::Tail: the list sticks to the newest row until the reader
     // scrolls away from it.
     bool followTail = true;
+    // What the last scroll told observers. A later scroll notifies only when
+    // scrolled-up or tail-following changes. message_scroller.rs
+    // notify_if_scrolled_changed.
+    bool reportedScroll = false;
+    bool reportedScrolledUp = false;
+    bool reportedFollowingTail = false;
 
     ~MessageScrollerState();
 

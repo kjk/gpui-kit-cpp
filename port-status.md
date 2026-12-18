@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8e4f3bdf427297d85a51fc8b325edccfa72d5e61` (2026-12-14,
-macros: Fix inherited GPUI dev-dependency features (#4751)).
-The change drops a contradictory default-features override on a Cargo
-dev-dependency of gpui-component-macros. This tree does not build those macros.
+Processed through `b908c2465dea841f3125dd5f82708079c37a22d7` (2026-12-14,
+message_scroller: Stop per-frame writes that re-render rows on GPUI Fast (#4756)).
+A message scroller notifies observers only when scrolled-up or tail-following
+changes. The selection layer does not rewrite participant state every frame,
+so the retain-once early return has no counterpart.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

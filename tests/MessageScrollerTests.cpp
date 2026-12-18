@@ -683,6 +683,43 @@ static void ACustomListPaddingRidesOnTheFirstAndTheLastRow() {
     TestAppFree(app);
 }
 
+struct ScrollNotes {
+    int seen = 0;
+    static void On(ScrollNotes* self, Ctx*, const EntityId*) { self->seen++; }
+};
+
+// scrolling_notifies_observers_only_when_the_scrolled_state_changes.
+static void ScrollingNotifiesOnlyWhenTheScrolledStateChanges() {
+    App* app = TestAppNew();
+    Entity<MessageScrollerState> state =
+        EntityNewState<MessageScrollerState>(app);
+    MessageScrollerState* st = state.Get(app);
+    MessageScrollerState::Init(st, 40);
+    st->handle.contentSize = 2000;
+    st->handle.viewport = 300;
+    st->handle.offset = 1700;
+    st->followTail = true;
+    Entity<ScrollNotes> notes = EntityNewState<ScrollNotes>(app);
+    ObserveTo(app, state, notes, &ScrollNotes::On);
+    Ctx cx = {app, nullptr, nullptr, state.id};
+    ScrollEvent ev = {};
+    ev.offsetY = 100;
+    MessageScrollerState::OnScroll(st, &cx, &ev);
+    utassert(notes.Get(app)->seen == 1);
+    utassert(st->IsScrolledUp());
+    utassert(!st->IsFollowingTail());
+    for (int i = 0; i < 20; i++) {
+        ev.offsetY = 100.f + (float)i;
+        MessageScrollerState::OnScroll(st, &cx, &ev);
+    }
+    utassert(notes.Get(app)->seen == 1);
+    ev.offsetY = 1700;
+    MessageScrollerState::OnScroll(st, &cx, &ev);
+    utassert(notes.Get(app)->seen == 2);
+    utassert(st->IsFollowingTail());
+    TestAppFree(app);
+}
+
 void TestMessageScroller() {
     TestSuite("message_scroller");
     TheStateSplicesScrollsAndFollowsItsTail();
@@ -700,4 +737,5 @@ void TestMessageScroller() {
     AHintedSpliceKeepsTheReaderInPlace();
     TheScrollbarDragRangeReachesTheEndOfTheContent();
     ACustomListPaddingRidesOnTheFirstAndTheLastRow();
+    ScrollingNotifiesOnlyWhenTheScrolledStateChanges();
 }
