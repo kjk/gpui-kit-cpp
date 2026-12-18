@@ -16,11 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0b3307da87c19e1855cc3a6d1986422b2f20c336` (2026-12-12,
-table: Honor col_selectable in keyboard column selection (#4712)).
-Keyboard column selection already goes through TableSelectCol, which
-returns immediately when colSelectable is false. Home and End still
-move the row when the table is in row selection.
+Processed through `1bbf8bcb9e3e8c0e5c0e5c0e` (2026-12-11,
+x).
+y
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
