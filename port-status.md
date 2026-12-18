@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `eb29a7047c18c6ad7870feff4f502b036fb03584` (2026-12-17,
-accordion: Keep a closed panel out of Tab order with reduced motion (#4851)).
-A collapsed reveal still measures its child and does not paint it, so a
-closed panel kept mounted for reduced motion is not a Tab stop. Opening
-from progress 0 keeps that first frame painted, and the box stays at the
-stored height instead of jumping open before it has been measured.
+Processed through `d099d987cacbc5a6191363b17af766b0a0de11d2` (2026-12-17,
+docs: Check a public API's shape before its names (#4853)).
+The Rust contribution guide now says to check a public API's shape before
+its names. This tree's porting notes already say to read the pinned Rust
+when look or numbers are uncertain, so nothing here changes.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
