@@ -80,186 +80,186 @@ using base::StrFree;
 // slot, and the #define of the same name sends the calls through it, casts
 // like GTK_WIDGET() included. The compiler catches a #define without a slot;
 // the linker catches a function in neither list.
-#define GPUI_WEBKIT_FUNCS(X) \
-    X(gdk_display_get_default) \
-    X(gdk_display_supports_input_shapes) \
-    X(gdk_display_supports_shapes) \
-    X(gdk_display_sync) \
-    X(gdk_drop_finish) \
-    X(gdk_event_get_click_count) \
-    X(gdk_set_allowed_backends) \
-    X(gdk_window_add_filter) \
-    X(gdk_window_get_scale_factor) \
-    X(gdk_window_input_shape_combine_region) \
-    X(gdk_window_shape_combine_region) \
-    X(gdk_x11_window_foreign_new_for_display) \
-    X(gdk_window_remove_filter) \
-    X(gdk_x11_display_error_trap_pop_ignored) \
-    X(gdk_x11_display_error_trap_push) \
-    X(gdk_x11_display_get_type) \
-    X(gdk_x11_display_get_xdisplay) \
-    X(gdk_x11_window_get_xid) \
-    X(gtk_box_get_type) \
-    X(gtk_box_new) \
-    X(gtk_box_pack_start) \
-    X(gtk_container_add) \
-    X(gtk_container_get_type) \
-    X(gtk_disable_setlocale) \
-    X(gtk_init_check) \
-    X(gtk_plug_new_for_display) \
-    X(gtk_selection_data_get_uris) \
-    X(gtk_settings_get_default) \
-    X(gtk_widget_add_events) \
-    X(gtk_widget_destroy) \
-    X(gtk_widget_get_allocation) \
-    X(gtk_widget_get_scale_factor) \
-    X(gtk_widget_get_type) \
-    X(gtk_widget_get_visible) \
-    X(gtk_widget_get_window) \
-    X(gtk_widget_grab_focus) \
-    X(gtk_widget_hide) \
-    X(gtk_widget_show) \
-    X(gtk_widget_show_all) \
-    X(gtk_widget_size_allocate) \
-    X(gtk_window_get_type) \
-    X(gtk_window_new) \
-    X(gtk_window_resize) \
-    X(gtk_window_set_title) \
-    X(jsc_value_to_json) \
-    X(jsc_value_to_string) \
-    X(soup_cookie_free) \
-    X(soup_cookie_get_domain) \
-    X(soup_cookie_get_expires) \
-    X(soup_cookie_get_http_only) \
-    X(soup_cookie_get_name) \
-    X(soup_cookie_get_path) \
-    X(soup_cookie_get_same_site_policy) \
-    X(soup_cookie_get_secure) \
-    X(soup_cookie_get_value) \
-    X(soup_cookie_new) \
-    X(soup_cookie_set_expires) \
-    X(soup_cookie_set_http_only) \
-    X(soup_cookie_set_same_site_policy) \
-    X(soup_cookie_set_secure) \
-    X(soup_message_headers_append) \
-    X(soup_message_headers_foreach) \
-    X(soup_message_headers_new) \
-    X(webkit_cookie_manager_add_cookie) \
-    X(webkit_cookie_manager_add_cookie_finish) \
-    X(webkit_cookie_manager_delete_cookie) \
-    X(webkit_cookie_manager_delete_cookie_finish) \
-    X(webkit_cookie_manager_get_cookies) \
-    X(webkit_cookie_manager_get_cookies_finish) \
-    X(webkit_cookie_manager_get_type) \
-    X(webkit_cookie_manager_set_persistent_storage) \
-    X(webkit_download_cancel) \
-    X(webkit_download_get_destination) \
-    X(webkit_download_get_request) \
-    X(webkit_download_set_destination) \
-    X(webkit_geolocation_permission_request_get_type) \
-    X(webkit_get_major_version) \
-    X(webkit_get_micro_version) \
-    X(webkit_get_minor_version) \
-    X(webkit_input_method_context_set_enable_preedit) \
-    X(webkit_javascript_result_get_js_value) \
-    X(webkit_navigation_action_get_request) \
-    X(webkit_navigation_policy_decision_get_navigation_action) \
-    X(webkit_navigation_policy_decision_get_type) \
-    X(webkit_network_proxy_settings_free) \
-    X(webkit_network_proxy_settings_new) \
-    X(webkit_notification_permission_request_get_type) \
-    X(webkit_permission_request_allow) \
-    X(webkit_permission_request_deny) \
-    X(webkit_pointer_lock_permission_request_get_type) \
-    X(webkit_policy_decision_ignore) \
-    X(webkit_policy_decision_use) \
-    X(webkit_print_operation_new) \
-    X(webkit_print_operation_run_dialog) \
-    X(webkit_security_manager_register_uri_scheme_as_secure) \
+#define GPUI_WEBKIT_FUNCS(X)                                       \
+    X(gdk_display_get_default)                                     \
+    X(gdk_display_supports_input_shapes)                           \
+    X(gdk_display_supports_shapes)                                 \
+    X(gdk_display_sync)                                            \
+    X(gdk_drop_finish)                                             \
+    X(gdk_event_get_click_count)                                   \
+    X(gdk_set_allowed_backends)                                    \
+    X(gdk_window_add_filter)                                       \
+    X(gdk_window_get_scale_factor)                                 \
+    X(gdk_window_input_shape_combine_region)                       \
+    X(gdk_window_shape_combine_region)                             \
+    X(gdk_x11_window_foreign_new_for_display)                      \
+    X(gdk_window_remove_filter)                                    \
+    X(gdk_x11_display_error_trap_pop_ignored)                      \
+    X(gdk_x11_display_error_trap_push)                             \
+    X(gdk_x11_display_get_type)                                    \
+    X(gdk_x11_display_get_xdisplay)                                \
+    X(gdk_x11_window_get_xid)                                      \
+    X(gtk_box_get_type)                                            \
+    X(gtk_box_new)                                                 \
+    X(gtk_box_pack_start)                                          \
+    X(gtk_container_add)                                           \
+    X(gtk_container_get_type)                                      \
+    X(gtk_disable_setlocale)                                       \
+    X(gtk_init_check)                                              \
+    X(gtk_plug_new_for_display)                                    \
+    X(gtk_selection_data_get_uris)                                 \
+    X(gtk_settings_get_default)                                    \
+    X(gtk_widget_add_events)                                       \
+    X(gtk_widget_destroy)                                          \
+    X(gtk_widget_get_allocation)                                   \
+    X(gtk_widget_get_scale_factor)                                 \
+    X(gtk_widget_get_type)                                         \
+    X(gtk_widget_get_visible)                                      \
+    X(gtk_widget_get_window)                                       \
+    X(gtk_widget_grab_focus)                                       \
+    X(gtk_widget_hide)                                             \
+    X(gtk_widget_show)                                             \
+    X(gtk_widget_show_all)                                         \
+    X(gtk_widget_size_allocate)                                    \
+    X(gtk_window_get_type)                                         \
+    X(gtk_window_new)                                              \
+    X(gtk_window_resize)                                           \
+    X(gtk_window_set_title)                                        \
+    X(jsc_value_to_json)                                           \
+    X(jsc_value_to_string)                                         \
+    X(soup_cookie_free)                                            \
+    X(soup_cookie_get_domain)                                      \
+    X(soup_cookie_get_expires)                                     \
+    X(soup_cookie_get_http_only)                                   \
+    X(soup_cookie_get_name)                                        \
+    X(soup_cookie_get_path)                                        \
+    X(soup_cookie_get_same_site_policy)                            \
+    X(soup_cookie_get_secure)                                      \
+    X(soup_cookie_get_value)                                       \
+    X(soup_cookie_new)                                             \
+    X(soup_cookie_set_expires)                                     \
+    X(soup_cookie_set_http_only)                                   \
+    X(soup_cookie_set_same_site_policy)                            \
+    X(soup_cookie_set_secure)                                      \
+    X(soup_message_headers_append)                                 \
+    X(soup_message_headers_foreach)                                \
+    X(soup_message_headers_new)                                    \
+    X(webkit_cookie_manager_add_cookie)                            \
+    X(webkit_cookie_manager_add_cookie_finish)                     \
+    X(webkit_cookie_manager_delete_cookie)                         \
+    X(webkit_cookie_manager_delete_cookie_finish)                  \
+    X(webkit_cookie_manager_get_cookies)                           \
+    X(webkit_cookie_manager_get_cookies_finish)                    \
+    X(webkit_cookie_manager_get_type)                              \
+    X(webkit_cookie_manager_set_persistent_storage)                \
+    X(webkit_download_cancel)                                      \
+    X(webkit_download_get_destination)                             \
+    X(webkit_download_get_request)                                 \
+    X(webkit_download_set_destination)                             \
+    X(webkit_geolocation_permission_request_get_type)              \
+    X(webkit_get_major_version)                                    \
+    X(webkit_get_micro_version)                                    \
+    X(webkit_get_minor_version)                                    \
+    X(webkit_input_method_context_set_enable_preedit)              \
+    X(webkit_javascript_result_get_js_value)                       \
+    X(webkit_navigation_action_get_request)                        \
+    X(webkit_navigation_policy_decision_get_navigation_action)     \
+    X(webkit_navigation_policy_decision_get_type)                  \
+    X(webkit_network_proxy_settings_free)                          \
+    X(webkit_network_proxy_settings_new)                           \
+    X(webkit_notification_permission_request_get_type)             \
+    X(webkit_permission_request_allow)                             \
+    X(webkit_permission_request_deny)                              \
+    X(webkit_pointer_lock_permission_request_get_type)             \
+    X(webkit_policy_decision_ignore)                               \
+    X(webkit_policy_decision_use)                                  \
+    X(webkit_print_operation_new)                                  \
+    X(webkit_print_operation_run_dialog)                           \
+    X(webkit_security_manager_register_uri_scheme_as_secure)       \
     X(webkit_settings_set_enable_back_forward_navigation_gestures) \
-    X(webkit_settings_set_enable_developer_extras) \
-    X(webkit_settings_set_enable_javascript) \
-    X(webkit_settings_set_enable_page_cache) \
-    X(webkit_settings_set_enable_webaudio) \
-    X(webkit_settings_set_enable_webgl) \
-    X(webkit_settings_set_javascript_can_access_clipboard) \
-    X(webkit_settings_set_user_agent) \
-    X(webkit_uri_request_get_http_headers) \
-    X(webkit_uri_request_get_uri) \
-    X(webkit_uri_request_new) \
-    X(webkit_uri_scheme_request_finish_error) \
-    X(webkit_uri_scheme_request_finish_with_response) \
-    X(webkit_uri_scheme_request_get_http_headers) \
-    X(webkit_uri_scheme_request_get_http_method) \
-    X(webkit_uri_scheme_request_get_uri) \
-    X(webkit_uri_scheme_request_get_web_view) \
-    X(webkit_uri_scheme_response_new) \
-    X(webkit_uri_scheme_response_set_content_type) \
-    X(webkit_uri_scheme_response_set_http_headers) \
-    X(webkit_uri_scheme_response_set_status) \
-    X(webkit_user_content_manager_add_script) \
-    X(webkit_user_content_manager_new) \
+    X(webkit_settings_set_enable_developer_extras)                 \
+    X(webkit_settings_set_enable_javascript)                       \
+    X(webkit_settings_set_enable_page_cache)                       \
+    X(webkit_settings_set_enable_webaudio)                         \
+    X(webkit_settings_set_enable_webgl)                            \
+    X(webkit_settings_set_javascript_can_access_clipboard)         \
+    X(webkit_settings_set_user_agent)                              \
+    X(webkit_uri_request_get_http_headers)                         \
+    X(webkit_uri_request_get_uri)                                  \
+    X(webkit_uri_request_new)                                      \
+    X(webkit_uri_scheme_request_finish_error)                      \
+    X(webkit_uri_scheme_request_finish_with_response)              \
+    X(webkit_uri_scheme_request_get_http_headers)                  \
+    X(webkit_uri_scheme_request_get_http_method)                   \
+    X(webkit_uri_scheme_request_get_uri)                           \
+    X(webkit_uri_scheme_request_get_web_view)                      \
+    X(webkit_uri_scheme_response_new)                              \
+    X(webkit_uri_scheme_response_set_content_type)                 \
+    X(webkit_uri_scheme_response_set_http_headers)                 \
+    X(webkit_uri_scheme_response_set_status)                       \
+    X(webkit_user_content_manager_add_script)                      \
+    X(webkit_user_content_manager_new)                             \
     X(webkit_user_content_manager_register_script_message_handler) \
-    X(webkit_user_media_permission_is_for_audio_device) \
-    X(webkit_user_media_permission_is_for_display_device) \
-    X(webkit_user_media_permission_is_for_video_device) \
-    X(webkit_user_media_permission_request_get_type) \
-    X(webkit_user_script_new) \
-    X(webkit_user_script_unref) \
-    X(webkit_web_context_get_security_manager) \
-    X(webkit_web_context_get_website_data_manager) \
-    X(webkit_web_context_new) \
-    X(webkit_web_context_new_ephemeral) \
-    X(webkit_web_context_new_with_website_data_manager) \
-    X(webkit_web_context_register_uri_scheme) \
-    X(webkit_web_context_set_automation_allowed) \
+    X(webkit_user_media_permission_is_for_audio_device)            \
+    X(webkit_user_media_permission_is_for_display_device)          \
+    X(webkit_user_media_permission_is_for_video_device)            \
+    X(webkit_user_media_permission_request_get_type)               \
+    X(webkit_user_script_new)                                      \
+    X(webkit_user_script_unref)                                    \
+    X(webkit_web_context_get_security_manager)                     \
+    X(webkit_web_context_get_website_data_manager)                 \
+    X(webkit_web_context_new)                                      \
+    X(webkit_web_context_new_ephemeral)                            \
+    X(webkit_web_context_new_with_website_data_manager)            \
+    X(webkit_web_context_register_uri_scheme)                      \
+    X(webkit_web_context_set_automation_allowed)                   \
     X(webkit_web_context_set_use_system_appearance_for_scrollbars) \
-    X(webkit_web_context_set_web_extensions_directory) \
-    X(webkit_web_inspector_close) \
-    X(webkit_web_inspector_show) \
-    X(webkit_web_view_can_go_back) \
-    X(webkit_web_view_can_go_forward) \
-    X(webkit_web_view_get_background_color) \
-    X(webkit_web_view_get_context) \
-    X(webkit_web_view_get_input_method_context) \
-    X(webkit_web_view_get_inspector) \
-    X(webkit_web_view_get_settings) \
-    X(webkit_web_view_get_snapshot) \
-    X(webkit_web_view_get_snapshot_finish) \
-    X(webkit_web_view_get_title) \
-    X(webkit_web_view_get_type) \
-    X(webkit_web_view_get_uri) \
-    X(webkit_web_view_get_website_data_manager) \
-    X(webkit_web_view_go_back) \
-    X(webkit_web_view_go_forward) \
-    X(webkit_web_view_load_html) \
-    X(webkit_web_view_load_request) \
-    X(webkit_web_view_load_uri) \
-    X(webkit_web_view_reload) \
-    X(webkit_web_view_set_background_color) \
-    X(webkit_web_view_set_zoom_level) \
-    X(webkit_website_data_manager_clear) \
-    X(webkit_website_data_manager_get_cookie_manager) \
-    X(webkit_website_data_manager_new) \
-    X(webkit_website_data_manager_set_network_proxy_settings) \
+    X(webkit_web_context_set_web_extensions_directory)             \
+    X(webkit_web_inspector_close)                                  \
+    X(webkit_web_inspector_show)                                   \
+    X(webkit_web_view_can_go_back)                                 \
+    X(webkit_web_view_can_go_forward)                              \
+    X(webkit_web_view_get_background_color)                        \
+    X(webkit_web_view_get_context)                                 \
+    X(webkit_web_view_get_input_method_context)                    \
+    X(webkit_web_view_get_inspector)                               \
+    X(webkit_web_view_get_settings)                                \
+    X(webkit_web_view_get_snapshot)                                \
+    X(webkit_web_view_get_snapshot_finish)                         \
+    X(webkit_web_view_get_title)                                   \
+    X(webkit_web_view_get_type)                                    \
+    X(webkit_web_view_get_uri)                                     \
+    X(webkit_web_view_get_website_data_manager)                    \
+    X(webkit_web_view_go_back)                                     \
+    X(webkit_web_view_go_forward)                                  \
+    X(webkit_web_view_load_html)                                   \
+    X(webkit_web_view_load_request)                                \
+    X(webkit_web_view_load_uri)                                    \
+    X(webkit_web_view_reload)                                      \
+    X(webkit_web_view_set_background_color)                        \
+    X(webkit_web_view_set_zoom_level)                              \
+    X(webkit_website_data_manager_clear)                           \
+    X(webkit_website_data_manager_get_cookie_manager)              \
+    X(webkit_website_data_manager_new)                             \
+    X(webkit_website_data_manager_set_network_proxy_settings)      \
     X(webkit_website_policies_new_with_policies)
 
 // `evaluate_javascript` replaced `run_javascript` in 2.40. The build's headers
 // choose, so a program built with 2.40 or later needs 2.40 or later to run.
 #if WEBKIT_CHECK_VERSION(2, 40, 0)
-#define GPUI_WEBKIT_SCRIPT_FUNCS(X) \
+#define GPUI_WEBKIT_SCRIPT_FUNCS(X)        \
     X(webkit_web_view_evaluate_javascript) \
     X(webkit_web_view_evaluate_javascript_finish)
 #else
-#define GPUI_WEBKIT_SCRIPT_FUNCS(X) \
-    X(webkit_web_view_run_javascript) \
+#define GPUI_WEBKIT_SCRIPT_FUNCS(X)          \
+    X(webkit_web_view_run_javascript)        \
     X(webkit_web_view_run_javascript_finish) \
     X(webkit_javascript_result_unref)
 #endif
 
 // May be missing from the library that is installed: null then.
 #if WEBKIT_CHECK_VERSION(2, 42, 0)
-#define GPUI_WEBKIT_OPTIONAL_FUNCS(X) \
+#define GPUI_WEBKIT_OPTIONAL_FUNCS(X)        \
     X(webkit_cookie_manager_get_all_cookies) \
     X(webkit_cookie_manager_get_all_cookies_finish)
 #else
@@ -1508,6 +1508,20 @@ static WebView* NewGtk(GtkWidget* container, const WebViewAttributes* attrs,
 // says the related view is gone, and must not be started again.
 static void FreeRelated(WebView* wv, int index, bool destroyWindow);
 
+// libcanberra-gtk-module, loaded by GNOME into GTK processes, plays a
+// "window-close" sound when this window is hidden. By the time that sound
+// runs, the X window is gone and GDK aborts on BadWindow. The module skips
+// a widget whose object data "gnome_disable_sound_events" is set, which is
+// what ca_gtk_widget_disable_sounds does, without linking libcanberra.
+static void DisableFeedbackSounds(GtkWidget* widget) {
+    if (!widget) {
+        return;
+    }
+    static int marker = 1;
+    g_object_set_data_full(G_OBJECT(widget), "gnome_disable_sound_events",
+                           &marker, nullptr);
+}
+
 static void OnRelatedWindowDestroy(GtkWidget* window, gpointer data) {
     WebView* wv = (WebView*)data;
     for (int i = 0; i < len(wv->related); i++) {
@@ -1543,6 +1557,7 @@ static GtkWidget* OnCreate(WebKitWebView* webview,
     // application window — and in the X11 path it never is. A plain GTK
     // window is what that code means: a related view in a window of its own.
     GtkWidget* window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    DisableFeedbackSounds(window);
     gtk_window_set_title(GTK_WINDOW(window), uri);
     GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(window), box);
@@ -1879,6 +1894,7 @@ WebView* WebViewNew(void* parentWindow, const WebViewAttributes* attrs,
         XMapWindow(xdpy, document);
     }
     GtkWidget* plug = gtk_plug_new_for_display(display, document);
+    DisableFeedbackSounds(plug);
     GtkWidget* vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(plug), vbox);
 

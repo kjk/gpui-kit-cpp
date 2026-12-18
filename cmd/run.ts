@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172",
+  sha: "1cbd95552b4d5025c67ac777c9a6f24967b1ef4c",
   date: "2026-12-18",
-  subject: "dock: Add opt-in bottom dock spanning the side docks (#4852)",
+  subject: "webview: Fix X11 abort from libcanberra when a WebView is dropped on Linux (#4855)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
