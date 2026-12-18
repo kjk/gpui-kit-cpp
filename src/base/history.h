@@ -42,7 +42,11 @@ struct History {
         return true;
     }
     bool CanBack() const { return len(entries) > 1; }
-    bool CanForward() const { return len(forwardEntries) > 0; }
+    // A zero entry limit refuses every restore, so a stored forward
+    // branch is still unavailable until the limit is raised.
+    bool CanForward() const {
+        return maxEntries > 0 && len(forwardEntries) > 0;
+    }
     bool Back(T* out = nullptr) {
         if (!CanBack()) return false;
         VecAppend(forwardEntries, entries[len(entries) - 1]);

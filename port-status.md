@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `233a0cb8359ddb8344d9d53b2c68d552dbddab0a` (2026-12-11,
-dock: Name the tab close button for assistive technology (#4653)).
-A dock tab's close button is icon-only, so it carries the Dock.Close
-name. A screen reader announces Close.
+Processed through `024bd22d396bb5c7e5187b6ece3ba7349ed8647a` (2026-12-11,
+base: Report forward as unavailable at zero capacity (#4655)).
+can_forward is false when the entry limit is zero, even if a forward
+branch is still stored. Raising the limit makes that branch reachable.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

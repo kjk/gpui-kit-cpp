@@ -184,7 +184,25 @@ static void TransactionHistory() {
     h.Push(1);
     utassert(!h.CanUndo() && h.Undo().len == 0);
 }
+// history.rs zero_max_entries_reports_no_forward_movement.
+static void ZeroMaxEntriesReportsNoForwardMovement() {
+    History<int> h;
+    int n = 0;
+    h.Push(1);
+    h.Push(2);
+    utassert(h.Back(&n) && n == 1);
+    h.MaxEntries(0);
+    utassert(h.ForwardEntries().len == 1 && h.ForwardEntries()[0] == 2);
+    utassert(!h.CanForward());
+    utassert(!h.Forward());
+    h.MaxEntries(2);
+    utassert(h.CanForward());
+    utassert(h.Forward(&n) && n == 2);
+    ExpectHistory(h.Entries(), 2);
+}
+
 void TestHistory() {
     NavigationHistory();
     TransactionHistory();
+    ZeroMaxEntriesReportsNoForwardMovement();
 }
