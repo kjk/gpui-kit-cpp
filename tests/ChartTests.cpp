@@ -549,6 +549,19 @@ static void YDomainReplacesTheFitFromZero() {
     El* line = LineChart::New(&cx, ys, 2)->YDomain(10, 20)->IntoEl();
     y = ChartPointValueScale(*ChartOf(line), 50.f);
     utassert(y.Tick(10, &at) && at == 50.f);
+
+    // A NaN or an infinity is left out of the fit. Nothing finite is a flat
+    // zero axis, which places no tick.
+    float poisoned[4] = {NAN, INFINITY, 10.f, 20.f};
+    El* kept = LineChart::New(&cx, poisoned, 4)->IntoEl();
+    y = ChartPointValueScale(*ChartOf(kept), 50.f);
+    utassert(y.Tick(0, &at) && at == 50.f);
+    utassert(y.Tick(10, &at) && at == 30.f);
+    utassert(y.Tick(20, &at) && at == 10.f);
+    float onlyNan[1] = {NAN};
+    El* flat = LineChart::New(&cx, onlyNan, 1)->IntoEl();
+    y = ChartPointValueScale(*ChartOf(flat), 50.f);
+    utassert(!y.Tick(0, &at));
     AppGlobalClear(&app);
     ArenaDelete(a);
 }

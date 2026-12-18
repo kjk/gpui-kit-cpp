@@ -437,21 +437,39 @@ ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
     const float range[2] = {height - chart.yPaddingBottom, chart.yPaddingTop};
     float lo = 0;
     float hi = 0;
+    bool any = false;
+    // A NaN or an infinity has no place on the axis. One of them must not
+    // become the scale's end and flatten every point; nothing finite is a
+    // flat zero axis.
+    auto take = [&](float v) {
+        if (!isfinite(v)) {
+            return;
+        }
+        if (!any || v < lo) {
+            lo = v;
+        }
+        if (!any || v > hi) {
+            hi = v;
+        }
+        any = true;
+    };
     if (chart.pinnedDomain) {
-        lo = chart.domainMin < chart.domainMax ? chart.domainMin
-                                               : chart.domainMax;
-        hi = chart.domainMin < chart.domainMax ? chart.domainMax
-                                               : chart.domainMin;
+        take(chart.domainMin);
+        take(chart.domainMax);
     } else {
-        // Every series from zero: the extent of the values with a zero
-        // chained on, which is all a ScaleLinear keeps of its domain.
+        // Every series from zero: the extent of the finite values with a
+        // zero chained on, which is all a ScaleLinear keeps of its domain.
+        take(0);
         for (int k = -1; k < chart.nMore; k++) {
             const float* ys = k < 0 ? chart.ys : chart.more[k].ys;
             for (int i = 0; ys && i < chart.n; i++) {
-                lo = ys[i] < lo ? ys[i] : lo;
-                hi = ys[i] > hi ? ys[i] : hi;
+                take(ys[i]);
             }
         }
+    }
+    if (!any) {
+        lo = 0;
+        hi = 0;
     }
     if (extent) {
         extent->lo = lo;

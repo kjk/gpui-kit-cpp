@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `271d50e664ca3418802f121362307e1245d53a9e` (2026-12-11,
-carousel: Keep two-item loop navigation moving in the requested direction
-(#4675)).
-With two items, next from the first moves forward and previous from the
-last moves backward. The wrap the other way is reserved for leaving an
-end in that direction.
+Processed through `2fd737228a70f8fc5b3d1a01ebeea809d895df6c` (2026-12-11,
+chart: Skip non-finite values in a line chart (#4677)).
+A NaN or an infinity is left out of the value scale and out of the line.
+Nothing finite leaves a flat zero axis, which places no tick.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

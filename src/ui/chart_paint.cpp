@@ -116,34 +116,43 @@ float ChartRadarFraction(float lo, float hi, float v) {
 // the Catmull-Rom the plot draws by default, turned into the cubic Beziers a
 // path can carry; StepAfter holds each value until the next point's x, and
 // leaves off the last riser the way Rust's windows(2) loop does.
+// The finite samples, in order. A NaN or an infinity has no position, so it
+// is left out and the line continues through the samples that do.
 template <typename FX, typename FY>
 static void ChartRun(Path* p, const ChartSeries& c, FX Xat, FY Yat,
                      const float* ys, int n) {
-    if (n < 2) {
+    int* ix = (int*)Alloc(GetTempArena(), n * (int)sizeof(int));
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        if (isfinite(ys[i])) {
+            ix[m++] = i;
+        }
+    }
+    if (m < 2) {
         return;
     }
     if (c.strokeStyle == ChartStroke::Linear) {
-        for (int i = 1; i < n; i++) {
-            PathLineTo(p, Xat(i), Yat(ys[i]));
+        for (int i = 1; i < m; i++) {
+            PathLineTo(p, Xat(ix[i]), Yat(ys[ix[i]]));
         }
         return;
     }
     if (c.strokeStyle == ChartStroke::StepAfter) {
-        for (int i = 0; i + 1 < n; i++) {
-            PathLineTo(p, Xat(i + 1), Yat(ys[i]));
-            if (i < n - 2) {
-                PathLineTo(p, Xat(i + 1), Yat(ys[i + 1]));
+        for (int i = 0; i + 1 < m; i++) {
+            PathLineTo(p, Xat(ix[i + 1]), Yat(ys[ix[i]]));
+            if (i < m - 2) {
+                PathLineTo(p, Xat(ix[i + 1]), Yat(ys[ix[i + 1]]));
             }
         }
         return;
     }
-    for (int i = 0; i + 1 < n; i++) {
+    for (int i = 0; i + 1 < m; i++) {
         int i0 = i == 0 ? 0 : i - 1;
-        int i3 = i + 2 < n ? i + 2 : n - 1;
-        float x0 = Xat(i0), y0 = Yat(ys[i0]);
-        float x1 = Xat(i), y1 = Yat(ys[i]);
-        float x2 = Xat(i + 1), y2 = Yat(ys[i + 1]);
-        float x3 = Xat(i3), y3 = Yat(ys[i3]);
+        int i3 = i + 2 < m ? i + 2 : m - 1;
+        float x0 = Xat(ix[i0]), y0 = Yat(ys[ix[i0]]);
+        float x1 = Xat(ix[i]), y1 = Yat(ys[ix[i]]);
+        float x2 = Xat(ix[i + 1]), y2 = Yat(ys[ix[i + 1]]);
+        float x3 = Xat(ix[i3]), y3 = Yat(ys[ix[i3]]);
         PathCubicTo(p, x1 + (x2 - x0) / 6.f, y1 + (y2 - y0) / 6.f,
                     x2 - (x3 - x1) / 6.f, y2 - (y3 - y1) / 6.f, x2, y2);
     }
@@ -834,13 +843,27 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             if (!vs) {
                 return;
             }
+            int first = -1;
+            int last = -1;
+            for (int i = 0; i < n; i++) {
+                if (!isfinite(vs[i])) {
+                    continue;
+                }
+                if (first < 0) {
+                    first = i;
+                }
+                last = i;
+            }
+            if (first < 0) {
+                return;
+            }
             if (c.kind == ChartKind::Area) {
                 Path* area = PathNew(ctx, true);
                 if (area) {
-                    PathMoveTo(area, Xat(0), y + plotH);
-                    PathLineTo(area, Xat(0), Yat(vs[0]));
+                    PathMoveTo(area, Xat(first), y + plotH);
+                    PathLineTo(area, Xat(first), Yat(vs[first]));
                     ChartRun(area, c, Xat, Yat, vs, n);
-                    PathLineTo(area, Xat(n - 1), y + plotH);
+                    PathLineTo(area, Xat(last), y + plotH);
                     PathClose(area);
                     PathFillGradientV(ctx, area, y, y + plotH, fillTop,
                                       fillBot);
@@ -848,19 +871,23 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                 }
             }
             if (n == 1) {
-                CanvasLine(ctx, x, Yat(vs[0]), x + w, Yat(vs[0]), 2.f, stroke);
+                CanvasLine(ctx, x, Yat(vs[first]), x + w, Yat(vs[first]), 2.f,
+                           stroke);
             } else {
                 Path* line = PathNew(ctx, false);
                 if (line) {
-                    PathMoveTo(line, Xat(0), Yat(vs[0]));
+                    PathMoveTo(line, Xat(first), Yat(vs[first]));
                     ChartRun(line, c, Xat, Yat, vs, n);
                     PathStroke(ctx, line, 2.f, stroke);
                     PathFree(line);
                 }
             }
-            // dot(): a filled mark on every point.
+            // dot(): a filled mark on every finite point.
             if (c.dot) {
                 for (int i = 0; i < n; i++) {
+                    if (!isfinite(vs[i])) {
+                        continue;
+                    }
                     FillRound(ctx, Xat(i) - 3.f, Yat(vs[i]) - 3.f, 6.f, 6.f,
                               3.f, stroke);
                 }
@@ -958,12 +985,17 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                 lineX = Xat(index);
             }
         }
+        // A NaN or an infinity under the pointer has no position, so it
+        // grows no tooltip.
+        if (overPlot && ys && !isfinite(ys[index])) {
+            overPlot = false;
+        }
         Point dotsBuf[5] = {};
         int nDots = 0;
         if (overPlot && ys) {
             dotsBuf[nDots++] = {lineX - x, Yat(ys[index]) - y};
             for (int k = 0; k < c.nMore && nDots < 5; k++) {
-                if (c.more[k].ys) {
+                if (c.more[k].ys && isfinite(c.more[k].ys[index])) {
                     dotsBuf[nDots++] = {lineX - x,
                                         Yat(c.more[k].ys[index]) - y};
                 }

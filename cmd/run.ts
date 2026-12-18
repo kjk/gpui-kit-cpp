@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "271d50e664ca3418802f121362307e1245d53a9e",
+  sha: "2fd737228a70f8fc5b3d1a01ebeea809d895df6c",
   date: "2026-12-11",
-  subject: "carousel: Keep two-item loop navigation moving in the requested direction (#4675)",
+  subject: "chart: Skip non-finite values in a line chart (#4677)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
