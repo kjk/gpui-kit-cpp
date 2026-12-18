@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "02f0ec75607af9ee81d1fe997fecd5487c44ec15",
+  sha: "9739c9f78351478a754c4e53ffbddf61541efc7a",
   date: "2026-12-16",
-  subject: "input: Keep a focused input from asking to be revealed again once it is drawn again (#4828)",
+  subject: "setting: Give the search box a clear button (#4829)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

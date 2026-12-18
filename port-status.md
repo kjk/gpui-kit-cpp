@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `02f0ec75607af9ee81d1fe997fecd5487c44ec15` (2026-12-16,
-input: Keep a focused input from asking to be revealed again once it is
-drawn again (#4828)).
-A focused input that a virtual list stops drawing keeps the window's
-focus and the viewport it already revealed. Drawing it again does not
-scroll the list back to it. A real blur still forgets, so the next
-focus asks again.
+Processed through `9739c9f78351478a754c4e53ffbddf61541efc7a` (2026-12-16,
+setting: Give the search box a clear button (#4829)).
+The settings search field is cleanable, like the list and combobox
+search boxes. The button shows only while the query is non-empty, and
+clearing it restores the filtered rows. A field with its own OnClear
+still uses that handler.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

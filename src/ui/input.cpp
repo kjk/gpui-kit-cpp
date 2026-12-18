@@ -959,6 +959,17 @@ Input* Input::OnClear(Listener fn) {
     onClear = fn;
     return this;
 }
+
+// input.rs cleanable: the X calls state.clean and puts the focus back on
+// the field. A caller that set OnClear owns the click instead.
+static void ClearInput(void*, Ctx* cx, const ClickEvent*, int64_t arg) {
+    InputState* state = (InputState*)(intptr_t)arg;
+    if (!state || !cx) {
+        return;
+    }
+    InputClean(state, cx->app, cx->win);
+    InputFocus(state, cx->app, cx->win);
+}
 Input* Input::OnToggleMask(Listener fn) {
     onToggleMask = fn;
     return this;
@@ -1571,7 +1582,14 @@ El* Input::IntoEl() {
                 ->StopClick());
     }
     if (cleanable && hasValue && !disabled) {
-        field->Child(ClearButton(cx)->OnClick(onClear)->IntoEl()->StopClick());
+        Listener clear = onClear;
+        if (!clear.IsValid() && state && cx->self.IsValid()) {
+            clear.SetFn(&ClearInput);
+            clear.view = cx->self;
+            clear.arg = (int64_t)(intptr_t)state;
+            clear.SetArgBound();
+        }
+        field->Child(ClearButton(cx)->OnClick(clear)->IntoEl()->StopClick());
     }
     if (suffix) {
         field->Child(suffix);

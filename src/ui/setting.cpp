@@ -1706,6 +1706,7 @@ El* Settings::IntoEl() {
         El* search =
             Input::New(cx, StrL("search"), &st->search)
                 ->Prefix(IconEl(a, IconName::Search))
+                ->Cleanable(true)
                 ->OnFocus(ListenTo(state, &SettingsState::OnSearchFocus))
                 ->IntoEl();
         // The input passes on an Escape it has no use for. Clear a non-empty

@@ -661,6 +661,47 @@ static void EscapeClearsTheSearchAndPassesThroughWhenEmpty() {
     TestAppFree(app);
 }
 
+// controls.rs settings_search_is_cleared_by_its_clear_button.
+static void SettingsSearchIsClearedByItsClearButton() {
+    App* app = TestAppNew();
+    utassert(app);
+    if (!app) {
+        return;
+    }
+    component::Init(app);
+    Entity<SettingsEscapeHost> host = EntityNew<SettingsEscapeHost>(app);
+    SettingsEscapeHost* h = host.Get(app);
+    utassert(h);
+    if (!h) {
+        TestAppFree(app);
+        return;
+    }
+    h->state = EntityNewState<SettingsState>(app);
+    Window* win = TestWindowOpen(app, host, 1000, 700, 1);
+    SettingsState* settings = h->state.Get(app);
+    utassert(settings && win);
+    if (settings && win) {
+        El* root = EntityRender(app, win, win->frameArena, host.id);
+        utassert(!FindSettingElement(root, "clean"));
+
+        InputFocus(&settings->search, app, win);
+        TestDraw(win);
+        TestSimulateInput(win, StrL("font"));
+        root = EntityRender(app, win, win->frameArena, host.id);
+        utassert(FindSettingElement(root, "1-2-1"));
+        utassert(!FindSettingElement(root, "1-1-0"));
+        El* clean = FindSettingElement(root, "clean");
+        utassert(clean);
+        ClickEvent click = {};
+        ListenerCall(app, win, clean->listener, &click);
+        utassert(StrEq(InputValue(&settings->search), StrL("")));
+        root = EntityRender(app, win, win->frameArena, host.id);
+        utassert(FindSettingElement(root, "1-1-0"));
+        utassert(!FindSettingElement(root, "clean"));
+    }
+    TestAppFree(app);
+}
+
 // settings.rs empty_search_keeps_input_editable_and_restores_selected_page.
 struct EmptySearchHost {
     Entity<SettingsState> state = {};
@@ -1788,6 +1829,7 @@ void TestSetting() {
     WithoutTheSearchFieldTheStateFocusesThePages();
     SearchPlaceholderFollowsTheLocaleAndKeepsThePage();
     EscapeClearsTheSearchAndPassesThroughWhenEmpty();
+    SettingsSearchIsClearedByItsClearButton();
     EmptySearchKeepsInputEditableAndRestoresSelectedPage();
     FooterFollowsGroupSearchVisibility();
     ResetAllOnSearchResultsLeavesHiddenSettingsUnchanged();
