@@ -12186,6 +12186,33 @@ struct TextViewCursorProbe {
     }
 };
 
+// inline.rs the_text_cursor_shows_over_the_text_only and
+// the_text_cursor_stays_over_blank_space_during_a_drag.
+static void TheTextCursorShowsOverTheTextOnly() {
+    App* app = TestAppNew();
+    auto view = EntityNew<TextViewCursorProbe>(app);
+    Window* win = TestWindowOpen(app, view, 480, 160, 1);
+    const TextHit* line = nullptr;
+    for (const TextHit& hit : win->paint.texts) {
+        if (StrContains(hit.text, StrL("Alpha"))) line = &hit;
+    }
+    utassert(line && line->bounds.w > 40.f);
+    Point onText = {line->bounds.x + 4.f, line->bounds.CenterY()};
+    Point pastEnd = {line->bounds.Right() - 8.f, line->bounds.CenterY()};
+    // The line element is the view's width. The words are not.
+    if (pastEnd.x < onText.x + 80.f) pastEnd.x = onText.x + 200.f;
+    TestSimulateMouseMove(win, onText);
+    utassert(win->cursor == CursorKind::IBeam);
+    TestSimulateMouseMove(win, pastEnd);
+    utassert(win->cursor == CursorKind::Arrow);
+    TestSimulateMouseDown(win, onText);
+    TestSimulateMouseMove(win, pastEnd, true);
+    utassert(win->cursor == CursorKind::IBeam);
+    TestSimulateMouseUp(win, pastEnd);
+    utassert(win->cursor == CursorKind::Arrow);
+    TestAppFree(app);
+}
+
 // text_view.rs cursor_on_text_view_replaces_hover_ibeam.
 static void ATextViewMayReplaceTheHoverCursor() {
     App* app = TestAppNew();
@@ -12237,6 +12264,7 @@ static void TestTextStateWindow() {
     UnicodeParagraphCopyExtendsBeforePaint();
     ScrollableTextViewUsesTheBaseScrollbarTheme();
     TripleClickSelectsTheWholeWrappedParagraph();
+    TheTextCursorShowsOverTheTextOnly();
     ATextViewMayReplaceTheHoverCursor();
     PushStrFadesOnlyTheAppendedText();
     OvertakenParsePreservesTheRemainingChunksFade();

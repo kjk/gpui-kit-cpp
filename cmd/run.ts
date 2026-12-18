@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7a9e628515f1016cbf9608a12399b3281135045f",
+  sha: "e04cd486c304330d17e32b166874e295c05cb0bf",
   date: "2026-12-16",
-  subject: "text: Select the nearest word or line on a double or triple click beside the text (#4825)",
+  subject: "text: Show the text cursor over text only, as browsers do (#4826)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

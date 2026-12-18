@@ -9815,6 +9815,34 @@ bool TextTableCellAt(const PaintCtx* ctx, float x, float y, Bounds* out) {
     return false;
 }
 
+bool TextPointerOverText(PaintCtx* ctx, float x, float y, int minLayer) {
+    if (!ctx) return false;
+    Point at = {x, y};
+    for (int i = len(ctx->texts) - 1; i >= 0; i--) {
+        const TextHit& h = ctx->texts[i];
+        if (h.paintLayer < minLayer || !h.text.s || len(h.text) <= 0) continue;
+        if (h.contentMask.w > 0 && !h.contentMask.Contains(at)) continue;
+        if (!h.bounds.Contains(at)) continue;
+        TextLayout* layout =
+            h.highlightedElement
+                ? ElTextLayout(ctx, h.highlightedElement)
+                : TextMeasLayout(ctx, h.text, h.font,
+                                 h.maxW > 0 ? h.maxW : h.bounds.w, h.wrap,
+                                 h.weight, h.lineH, nullptr, nullptr, h.align);
+        if (!layout) continue;
+        Bounds stack[32];
+        int count = 0;
+        Point rel = {x - h.bounds.x, y - h.bounds.y};
+        Bounds* rects =
+            TextRangeRectsFull(layout, h.text, 0, len(h.text), stack, &count);
+        bool on = false;
+        for (int r = 0; r < count && !on; r++) on = rects[r].Contains(rel);
+        TextLayoutRelease(layout);
+        if (on) return true;
+    }
+    return false;
+}
+
 int TextHitOffsetAt(PaintCtx* ctx, float x, float y, bool nearest) {
     return TextHitOffsetIn(ctx, x, y, nearest, -1, nullptr);
 }

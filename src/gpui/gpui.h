@@ -7624,6 +7624,8 @@ int TextHitOffsetAt(PaintCtx* ctx, float x, float y, bool nearest);
 // The same, confined to one selection scope (-1 for any), and reporting the
 // scope the point landed in. `minLayer` skips runs painted on a stacking
 // layer below it, so a popup does not inherit the I-beam of the page.
+// The pointer is over a selectable run's glyphs, not the padding around them.
+bool TextPointerOverText(PaintCtx* ctx, float x, float y, int minLayer);
 int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
                     int* outScope, int minLayer = 0,
                     const Bounds* cell = nullptr, int containment = -1,

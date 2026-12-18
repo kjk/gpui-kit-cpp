@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7a9e628515f1016cbf9608a12399b3281135045f` (2026-12-16,
-text: Select the nearest word or line on a double or triple click beside the text (#4825)).
-A double click past a line, or just above or below it, selects the word
-that ends there. A triple click selects that line. A press far from
-every run still selects nothing.
+Processed through `e04cd486c304330d17e32b166874e295c05cb0bf` (2026-12-16,
+text: Show the text cursor over text only, as browsers do (#4826)).
+The I-beam shows over a run's glyphs. The blank past a short line keeps
+the arrow until a drag that is selecting text, and the arrow returns
+when that drag ends.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
