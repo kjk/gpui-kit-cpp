@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0b9c3e67f08e9edd131d9c846d9d9f53862f07be",
+  sha: "233a0cb8359ddb8344d9d53b2c68d552dbddab0a",
   date: "2026-12-11",
-  subject: "scrollbar: Keep the horizontal track full without a vertical bar (#4652)",
+  subject: "dock: Name the tab close button for assistive technology (#4653)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

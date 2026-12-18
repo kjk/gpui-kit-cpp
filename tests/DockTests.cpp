@@ -1942,6 +1942,8 @@ static void TabCloseButtonsFollowTheSkinAndThePanel() {
     // stops the click the tab also listens for.
     El* close = DockCloseButton(&cx, r, &g, 1);
     utassert(close && close->stopClick && close->listener.IsValid());
+    // The X is icon-only, so the name is what assistive technology announces.
+    utassert(StrEq(close->accessibility.label, StrL("Close")));
     utassert(s->nodes[a].activeIx == 0);
     PanelId filler = s->panels[0].id;
     ClickEvent click;

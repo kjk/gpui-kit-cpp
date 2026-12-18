@@ -539,6 +539,7 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
                             cx, StrDup(a, fmt("close-tab-%d-%d", g->node, i)))
                             ->Icon(IconName::Close)
                             ->WithSize(UiSize::XSmall)
+                            ->AccessibilityLabel(Tr("Dock.Close"))
                             ->Custom(closeStyle)
                             ->TabStop(false)
                             ->IntoEl();
