@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0d52c7bfe2b194a16211f4e019381d3ad3d7e857` (2026-12-11,
-label: Highlight every text the search filter matches (#4663)).
-Search highlights lowercase the whole string, so `İ` matches `i` and a
-final sigma matches `ς`. The per-character offset map still lands each
-hit on a whole character.
+Processed through `73323b6ac4ab8d146cd62bc534aa14e7b0d10b60` (2026-12-11,
+resizable: Adopt a panel size only on its first measure (#4664)).
+Rust stopped treating the 100px minimum as an unmeasured panel once that
+panel had bounds. This tree already adopts sizes only while the group's
+container size is still unset, so a later frame at 100px is left alone.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
