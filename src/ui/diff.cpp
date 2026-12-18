@@ -4880,6 +4880,8 @@ static El* DiffAnnotationButton(Ctx* cx, const Diff* diff, const DiffFile* file,
             ->OnClick(ListenTo(diff->state, &AddDiffAnnotation,
                                (int64_t)(intptr_t)press))
             ->Child(IconEl(cx->a, IconName::Plus, 12)->Fg(theme.primaryFg));
+    // A press on a selected line must not clear the selection it annotates.
+    if (selected) button->KeepTextSelection();
     if (!selectionEnd) button->GroupHoverVisible();
     return button;
 }

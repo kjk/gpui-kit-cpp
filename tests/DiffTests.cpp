@@ -3280,6 +3280,26 @@ static void AnnotationButtonPassesTheSelectedRange() {
         utassert(state->HasSelectedLines() && state->SelectedLines()
                                                       .start == 1);
     }
+    // A second press on the same selected line, after the next frame,
+    // still annotates the whole range.
+    TestDraw(stage.win);
+    button = nullptr;
+    for (const auto& node : stage.win->accessibility) {
+        if (node.info.role == AccessibilityRole::Button &&
+            StrEq(node.info.label, "Add annotation to line 2")) {
+            button = &node;
+            break;
+        }
+    }
+    utassert(button);
+    if (button) {
+        Point at = {button->bounds.CenterX(), button->bounds.CenterY()};
+        TestSimulateClick(stage.win, at);
+        utassert(host->annotationPresses == 2 &&
+                 host->annotationRange.start == 1 &&
+                 host->annotationRange.end == 2);
+        utassert(state->HasSelectedLines());
+    }
     TestAppFree(stage.app);
 }
 

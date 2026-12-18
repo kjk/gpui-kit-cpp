@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `548de6f79f1024ee4a9d9aabe1ce75b305e470c4` (2026-12-12,
-input: Paste line breaks as spaces in a single-line input (#4721)).
-A one-line field turns each pasted line break into a space, so
-`12\n34` stays two words. A number mask still drops the breaks, and
-a tab is still dropped.
+Processed through `5becc788e39a1ecda0965e4f4ec45064ba82d5fe` (2026-12-12,
+diff: Keep the selection when an add-annotation button on it is pressed (#4724)).
+The add-annotation button on a selected line keeps that line range,
+so a later press still annotates the whole selection.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
