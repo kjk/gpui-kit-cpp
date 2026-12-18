@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f8c41f6cfc3e146a8f9b1b95a3ac1930c83c021f` (2026-12-14,
-component: Respect caller-provided dialog shadows (#4768)).
-A dialog uses the caller's shadow list, including an empty one. The default
-two layers stay when the caller does not set one.
+Processed through `6e591f8faca0f05c30f34d22a0af133768a05e64` (2026-12-14,
+webview: Keep the Windows WebView in place after a composited scroll (#4773)).
+GPUI Fast skips prepaint for a scroll layer and has to note the native view
+on the way back. This tree places the Windows child window from the element
+paint walk, which still runs for a composited scroll.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f8c41f6cfc3e146a8f9b1b95a3ac1930c83c021f",
+  sha: "6e591f8faca0f05c30f34d22a0af133768a05e64",
   date: "2026-12-14",
-  subject: "component: Respect caller-provided dialog shadows (#4768)",
+  subject: "webview: Keep the Windows WebView in place after a composited scroll (#4773)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
