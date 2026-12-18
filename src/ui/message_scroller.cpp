@@ -125,6 +125,9 @@ void MessageScrollerState::Reset(Ctx* cx, int itemCount) {
     }
     followTail = true;
     VirtualListScrollToBottomDeferred(&handle);
+    static uint64_t nextGeneration = 1;
+    generation = nextGeneration++;
+    unsettled = true;
     if (cx) {
         Notify(cx);
     }
@@ -478,6 +481,28 @@ static El* MessageScrollerRow(void* user, Ctx* cx, int index) {
     return row;
 }
 
+struct BottomFadeSettle {
+    EntityId state;
+};
+
+// After the list has laid out: the fade is fully on only if the transcript
+// is scrolled up, and the state is settled so the next render transitions
+// from that value.
+static void SettleBottomFade(PaintCtx* ctx, El* fade, void* user) {
+    auto* note = (BottomFadeSettle*)user;
+    if (!ctx || !ctx->window || !fade || !note) {
+        return;
+    }
+    auto* st = (MessageScrollerState*)EntityGet(ctx->app, note->state);
+    if (!st) {
+        return;
+    }
+    bool up = st->IsScrolledUp();
+    st->unsettled = false;
+    st->bottomFadeOpacity = up ? 1.f : 0.f;
+    fade->Opacity(st->bottomFadeOpacity);
+}
+
 El* MessageScroller::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     MessageScrollerState* st = state.Get(cx->app);
@@ -556,12 +581,16 @@ El* MessageScroller::IntoEl() {
             showJumpButton ? 1.f : 0.f, MotionNew(jumpButtonTransitionMs));
     }
     // At the live edge nothing is clipped below, so a visible fade would
-    // suggest more content than there is.
+    // suggest more content than there is. A new transcript has not laid out
+    // yet, so the fade waits for the rows and its transition starts on the
+    // next render, at its final state, keyed to this transcript.
+    bool fadeUnsettled = hasBottomFade && st->unsettled;
     float fadeVisibility = 0;
-    if (hasBottomFade) {
+    if (hasBottomFade && !st->unsettled) {
+        TempStr fadeName = fmt("bottom-fade-visibility-%llu",
+                               (unsigned long long)st->generation);
         fadeVisibility =
-            MotionValue(cx, MotionName(cx, StrL("bottom-fade-visibility")),
-                        scrolledUp ? 1.f : 0.f,
+            MotionValue(cx, MotionName(cx, fadeName), scrolledUp ? 1.f : 0.f,
                         MotionNew(kMessageScrollerBottomFadeTransitionMs));
     }
 
@@ -576,18 +605,33 @@ El* MessageScroller::IntoEl() {
                        ->Child(list);
     // The fade sits above the rows but below the scrollbar and the jump
     // button, so neither control is washed out by it.
-    if (hasBottomFade && fadeVisibility > 0) {
-        viewport->Child(
+    if (hasBottomFade && (fadeUnsettled || fadeVisibility > 0)) {
+        El* fade =
             Div(a)
+                ->Id(StrL("message-scroller-bottom-fade"))
                 ->Absolute()
                 ->Left(0)
                 ->Right(0)
                 ->Bottom(0)
                 ->H(Rems(cx, 3.f))
-                ->Opacity(fadeVisibility)
+                ->Opacity(fadeUnsettled ? 0.f : fadeVisibility)
                 ->Bg(BackgroundLinear(
                     180.f, ColorStopAt(RgbaOpacity(bottomFade, 0.f), 0.f),
-                    ColorStopAt(bottomFade, 1.f))));
+                    ColorStopAt(bottomFade, 1.f)));
+        if (fadeUnsettled) {
+            auto* note = ArenaNew<BottomFadeSettle>(a);
+            note->state = state.id;
+            if (!fade->lifecycle) {
+                fade->lifecycle = ArenaNew<ElLifecycle>(a);
+            }
+            fade->lifecycle->afterLayout = &SettleBottomFade;
+            fade->lifecycle->user = note;
+        } else {
+            st->bottomFadeOpacity = fadeVisibility;
+        }
+        viewport->Child(fade);
+    } else if (hasBottomFade) {
+        st->bottomFadeOpacity = 0;
     }
     if (contentStyleSet) {
         viewport->Refine(contentStyle, contentStyleSet);

@@ -47,6 +47,15 @@ struct MessageScrollerState {
     bool reportedScroll = false;
     bool reportedScrolledUp = false;
     bool reportedFollowingTail = false;
+    // A new number for each new state and each Reset, so a new transcript
+    // does not carry the last one's fade transition.
+    uint64_t generation = 0;
+    // The list has not laid out since the state was made or reset, so
+    // whether it is scrolled up is not known while it renders.
+    bool unsettled = false;
+    // The opacity the bottom fade was given on the last frame, after layout
+    // when the transcript had not settled yet. 0 when the fade was not drawn.
+    float bottomFadeOpacity = 0;
 
     ~MessageScrollerState();
 

@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6d5a3ec446273bdb9b9e47b30657860527dd0951` (2026-12-16,
-notification: Add `closable` to hide the close button (#4836)).
-Notification::Closable(false) hides the close button and ignores a
-middle-click. Autohide, OnClick and a programmatic dismiss still
-remove it. The default stays closable.
+Processed through `30b6c7bf296ad202c98f8d5ab09a806f3f6d298f` (2026-12-16,
+message_scroller: Start a new transcript's bottom fade at its final
+state (#4837)). A transcript that opens away from its end shows the
+fade at full strength on the first frame, after the rows lay out; one
+at its end shows none. A new state or Reset starts from that value
+instead of animating from the previous transcript.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

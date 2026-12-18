@@ -720,6 +720,73 @@ static void ScrollingNotifiesOnlyWhenTheScrolledStateChanges() {
     TestAppFree(app);
 }
 
+struct FadeTranscript {
+    Entity<MessageScrollerState> state;
+
+    static El* Row(void*, Ctx* cx, int) { return Div(cx->a)->H(40)->W(kFill); }
+
+    static El* Render(FadeTranscript* self, Ctx* cx) {
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(MessageScroller::New(cx, StrL("messages"), self->state,
+                                         &Row, nullptr)
+                        ->Scrollbar(false)
+                        ->JumpButton(false)
+                        ->WithBottomFade(Rgb(255, 255, 255))
+                        ->IntoEl());
+    }
+};
+
+static Entity<MessageScrollerState> OpenedAt(App* app, int at) {
+    Entity<MessageScrollerState> state =
+        EntityNewState<MessageScrollerState>(app);
+    MessageScrollerState* st = state.Get(app);
+    MessageScrollerState::Init(st, 300);
+    if (at >= 0) {
+        st->ScrollToItem(nullptr, at);
+    }
+    return state;
+}
+
+// message_scroller.rs
+// a_new_transcript_shows_its_bottom_fade_from_the_first_frame and
+// the_bottom_fade_goes_at_the_end.
+static void ANewTranscriptShowsItsBottomFadeFromTheFirstFrame() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<FadeTranscript> view = EntityNew<FadeTranscript>(app);
+    FadeTranscript* self = view.Get(app);
+    self->state = OpenedAt(app, 100);
+    Window* win = TestWindowOpen(app, view, 400, 400);
+    MessageScrollerState* st = self->state.Get(app);
+    utassert(st && !st->unsettled);
+    utassertnear(st->bottomFadeOpacity, 1.f);
+    TestDraw(win);
+    utassertnear(st->bottomFadeOpacity, 1.f);
+
+    self->state = OpenedAt(app, -1);
+    NotifyEntity(app, view.id, win);
+    TestDraw(win);
+    st = self->state.Get(app);
+    utassert(st && !st->unsettled);
+    utassertnear(st->bottomFadeOpacity, 0.f);
+
+    self->state = OpenedAt(app, 100);
+    NotifyEntity(app, view.id, win);
+    TestDraw(win);
+    st = self->state.Get(app);
+    utassertnear(st->bottomFadeOpacity, 1.f);
+
+    st->ScrollToEnd(nullptr);
+    for (int i = 0; i < 30; i++) {
+        TestRunUntilParked(app);
+        TestDraw(win);
+        TestAdvanceClock(app, 20);
+    }
+    utassertnear(st->bottomFadeOpacity, 0.f);
+    TestAppFree(app);
+}
+
 void TestMessageScroller() {
     TestSuite("message_scroller");
     TheStateSplicesScrollsAndFollowsItsTail();
@@ -738,4 +805,5 @@ void TestMessageScroller() {
     TheScrollbarDragRangeReachesTheEndOfTheContent();
     ACustomListPaddingRidesOnTheFirstAndTheLastRow();
     ScrollingNotifiesOnlyWhenTheScrolledStateChanges();
+    ANewTranscriptShowsItsBottomFadeFromTheFirstFrame();
 }
