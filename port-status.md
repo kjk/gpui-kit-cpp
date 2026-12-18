@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ac018697ede2ebc03f315821e01628ee056a37b4` (2026-12-11,
-nav_stack: Keep each page at its position when History evicts the root
-(#4648)).
-A page's presence is its index plus the entries dropped from the root,
-so pushing the top page over itself at the 1000-entry cap still lets
-the exit finish.
+Processed through `d2586527d6a796876a007bfbf859ff675d9494d7` (2026-12-11,
+locales: Add Danish (da) (#4661)).
+Danish is the last catalogue column, so existing locale indexes stay
+where they were. A missing Danish string still falls back to English.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
