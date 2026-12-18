@@ -3011,7 +3011,9 @@ static void NormalizeMarkdownInlineRuns(Arena* a, MdNode* block) {
     while (MdRun* run = *next) {
         if (run->imgSrc.s || run->hasCustom) {
             dropLeading = false;
-        } else if (!run->marks && StrEq(run->text, StrL("\n"))) {
+        } else if (StrEq(run->text, StrL("\n"))) {
+            // A rendered line break, marked or not. A newline has no
+            // glyphs, and the run after it is trimmed either way.
             dropLeading = true;
         } else {
             int count = 0;

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6035d0dae3ce4ed43550b2b37d142623e3582c82",
+  sha: "4f81dc1fd75cc21aa8ebd6964300ce49de477eb1",
   date: "2026-12-11",
-  subject: "tree: Clear the right-click highlight when its menu closes (#4640)",
+  subject: "text: Fold white space after a marked line break (#4641)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -1285,6 +1285,25 @@ static void TestMarkdownWhitespaceFoldsLikeHtml(Arena* a) {
     utassert(TextIs(a, Child(code, 0), "Keep two  spaces here"));
 }
 
+// markdown.rs white_space_folds_after_a_marked_break.
+static void TestMarkdownWhitespaceFoldsAfterAMarkedBreak(Arena* a) {
+    struct Case {
+        const char* source;
+        const char* want;
+    };
+    Case cases[] = {
+        {"**line one<br>\nline two**", "line one\nline two"},
+        {"<u>line one<br></u>\nline two", "line one\nline two"},
+        {"<b>a<br></b>\nb", "a\nb"},
+        {"**a<br>\n   b**", "a\nb"},
+        {"a<br><br>b", "a\n\nb"},
+    };
+    for (const Case& test : cases) {
+        MdNode* doc = MdParse(a, Str(test.source));
+        utassert(TextIs(a, Child(doc, 0), test.want));
+    }
+}
+
 // markdown.rs white_space_folds_do_not_reach_into_a_code_span.
 static void TestMarkdownWhitespaceKeepsLeadingCodeSpaces(Arena* a) {
     struct Case {
@@ -15247,6 +15266,7 @@ void TestTextView() {
     SoftBreakRangesFollowMarkedRunsAndCjkJoins(a);
     TestMarkdownCjkSoftBreak(a);
     if (TestMarkdownIsFull()) TestMarkdownWhitespaceFoldsLikeHtml(a);
+    if (TestMarkdownIsFull()) TestMarkdownWhitespaceFoldsAfterAMarkedBreak(a);
     TestMarkdownWhitespaceKeepsLeadingCodeSpaces(a);
     TestHtmlImage(a);
     TestImageSrc();

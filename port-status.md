@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6035d0dae3ce4ed43550b2b37d142623e3582c82` (2026-12-11,
-tree: Clear the right-click highlight when its menu closes (#4640)).
-A click on any entry, and a press outside the tree, clear the
-right-clicked row, so its outline lasts only as long as the row menu.
+Processed through `4f81dc1fd75cc21aa8ebd6964300ce49de477eb1` (2026-12-11,
+text: Fold white space after a marked line break (#4641)).
+A newline run folds the white space after it whether or not the
+break carries marks, so emphasis around a `<br>` does not keep a
+leading space on the next line.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
