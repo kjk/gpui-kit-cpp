@@ -9935,9 +9935,44 @@ static bool IsValidInput(const InputState* s, Str text) {
 
 // normalize_input: a number mask folds full-width digits to ASCII, and a
 // single-line field drops line breaks and tabs: a one-line field has no line
-// to break and no column to indent, and a tab in it is invisible.
+// to break and no column to indent, and a tab in it is invisible. Paste of
+// a non-number field turns line breaks into spaces first (see
+// SingleLinePasteBreaks); this pass still drops whatever remains, including
+// a tab and a number field's line breaks.
 static bool IsSingleLineDropped(char c) {
     return c == '\n' || c == '\r' || c == '\t';
+}
+
+// Paste into a one-line field: each line break becomes one space, as a
+// browser does, so "12\n34" stays two words. A number mask keeps the raw
+// text; normalize_input drops the breaks because a space is not a digit.
+// "\r\n" is one break. Tabs stay for normalize_input.
+static Str SingleLinePasteBreaks(Arena* a, const InputState* s, Str text) {
+    if (!s || InputIsMultiLine(s) || s->maskPattern.kind == MaskKind::Number) {
+        return text;
+    }
+    bool hasBreak = false;
+    for (int i = 0; i < len(text) && !hasBreak; i++) {
+        hasBreak = text.s[i] == '\n' || text.s[i] == '\r';
+    }
+    if (!hasBreak) {
+        return text;
+    }
+    char* buf = (char*)Alloc(a, len(text) + 1);
+    int n = 0;
+    for (int i = 0; i < len(text); i++) {
+        char c = text.s[i];
+        if (c == '\r' && i + 1 < len(text) && text.s[i + 1] == '\n') {
+            buf[n++] = ' ';
+            i++;
+        } else if (c == '\r' || c == '\n') {
+            buf[n++] = ' ';
+        } else {
+            buf[n++] = c;
+        }
+    }
+    buf[n] = 0;
+    return Str(buf, n);
 }
 
 static Str NormalizeInput(Arena* a, const InputState* s, Str newText) {
@@ -13910,7 +13945,8 @@ bool InputPasteTarget::operator==(const InputPasteTarget& o) const {
 }
 
 // insert_clipboard: the text the way Paste inserts it — one atomic edit, one
-// line per cursor when the counts match on a multi-line field. A clipboard
+// line per cursor when the counts match on a multi-line field. A one-line
+// field turns each line break into a space before that edit. A clipboard
 // without text (an image, say) is left alone rather than replacing the
 // selection with nothing.
 void InputInsertClipboard(InputState* s, App* app, Window* win,
@@ -13931,6 +13967,9 @@ void InputInsertClipboard(InputState* s, App* app, Window* win,
     if (InputIsMultiLine(s) && len(s->extraCursors) > 0 &&
         PasteLinesToCursors(s, app, win, text)) {
         return;
+    }
+    if (!InputIsMultiLine(s)) {
+        text = SingleLinePasteBreaks(GetTempArena(), s, text);
     }
     InputReplaceTextInRange(s, app, win, nullptr, text);
 }

@@ -10917,8 +10917,20 @@ static void SingleLineRemovesNewlines() {
     TestWriteToClipboard(StrL("a\r\nb\nc\rd"));
     InputSetValue(view.input, StrL(""));
     ViewAct(view, InputAction::Paste);
-    utassert(ViewValueIs(view, "abcd"));
+    utassert(ViewValueIs(view, "a b c d"));
     Flush(view);
+
+    // Issue #4718: a pasted line break separates words; a tab is still
+    // dropped by normalize.
+    const char* clips[] = {"12\n34", "12\r\n34", "12\r34", "12\t34"};
+    const char* want[] = {"12 34", "12 34", "12 34", "1234"};
+    for (int i = 0; i < 4; i++) {
+        TestWriteToClipboard(Str(clips[i]));
+        InputSetValue(view.input, StrL(""));
+        ViewAct(view, InputAction::Paste);
+        utassert(ViewValueIs(view, want[i]));
+        Flush(view);
+    }
 
     TestRunUntilParked(view.app);
     InputViewFree(&view);

@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b8bcec57301690c8aebc0f38eb7a8d15dc1cae4c` (2026-12-12,
-assets: Compile icon data only with the new `bundled` feature (#4731)).
-Upstream gates the embedded SVG bytes behind a Cargo feature that is
-on by default. This port always compiles the icons into the library.
+Processed through `548de6f79f1024ee4a9d9aabe1ce75b305e470c4` (2026-12-12,
+input: Paste line breaks as spaces in a single-line input (#4721)).
+A one-line field turns each pasted line break into a space, so
+`12\n34` stays two words. A number mask still drops the breaks, and
+a tab is still dropped.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
