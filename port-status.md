@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d2586527d6a796876a007bfbf859ff675d9494d7` (2026-12-11,
-locales: Add Danish (da) (#4661)).
-Danish is the last catalogue column, so existing locale indexes stay
-where they were. A missing Danish string still falls back to English.
+Processed through `2498a580e790e4d5efc144e5d1bcb4b98efc6a13` (2026-12-11,
+ci: Fix the pin check and no-default-features tests after the GPUI
+migration (#4671)).
+The pin script and the component test manifest change. This tree does
+not run those jobs.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

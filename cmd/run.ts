@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d2586527d6a796876a007bfbf859ff675d9494d7",
+  sha: "2498a580e790e4d5efc144e5d1bcb4b98efc6a13",
   date: "2026-12-11",
-  subject: "locales: Add Danish (da) (#4661)",
+  subject: "ci: Fix the pin check and no-default-features tests after the GPUI migration (#4671)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
