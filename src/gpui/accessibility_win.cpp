@@ -1735,11 +1735,8 @@ HRESULT WinAccessibilityNode::Expand() {
     if (!node) {
         return UIA_E_ELEMENTNOTAVAILABLE;
     }
-    if (node->info.expanded) {
-        return S_OK;
-    }
     return WindowAccessibilityPerform(root->win, id,
-                                      AccessibilityAction::Default)
+                                      AccessibilityAction::Expand)
                ? S_OK
                : UIA_E_INVALIDOPERATION;
 }
@@ -1749,11 +1746,8 @@ HRESULT WinAccessibilityNode::Collapse() {
     if (!node) {
         return UIA_E_ELEMENTNOTAVAILABLE;
     }
-    if (!node->info.expanded) {
-        return S_OK;
-    }
     return WindowAccessibilityPerform(root->win, id,
-                                      AccessibilityAction::Default)
+                                      AccessibilityAction::Collapse)
                ? S_OK
                : UIA_E_INVALIDOPERATION;
 }

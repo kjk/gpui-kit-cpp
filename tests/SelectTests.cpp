@@ -649,6 +649,88 @@ static void TheRootProjectsApplicationOwnedAccessibleState() {
                                                         .expanded);
     utassert(enabled->accessibilityDefault.IsValid());
     utassert(!disabled->accessibilityDefault.IsValid());
+    utassert(enabled->accessibility.expandCollapse);
+    utassert(!disabled->accessibility.expandCollapse);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+}
+
+// select.rs: Expand and Collapse are offered with Click. Only the action
+// that changes the current state runs, and a duplicate waits for the next
+// frame. Click still runs every time.
+struct ExpandCount {
+    int n = 0;
+    static void OnOpen(ExpandCount* self, Ctx*, const ClickEvent*) {
+        self->n++;
+    }
+};
+
+static const AccessibilityNode* ComboBoxNode(const Window* win) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::ComboBox) return &node;
+    }
+    return nullptr;
+}
+
+static void ExpandAndCollapseChangeTheStateOnce() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    auto count = EntityNewState<ExpandCount>(&app);
+    Listener live = ListenTo(count, &ExpandCount::OnOpen);
+    El* closed =
+        gpui::Select::New(&cx, StrL("closed"), false, false, {}, live, {});
+    AccessibilityCollect(closed, &win->accessibility);
+    const AccessibilityNode* node = ComboBoxNode(win);
+    utassert(node);
+    if (node) {
+        utassert(node->actions & AccessibilityActionDefault);
+        utassert(node->actions & AccessibilityActionExpand);
+        utassert(node->actions & AccessibilityActionCollapse);
+        uint32_t id = node->id;
+        utassert(
+            WindowAccessibilityPerform(win, id, AccessibilityAction::Expand));
+        utassert(
+            WindowAccessibilityPerform(win, id, AccessibilityAction::Expand));
+        utassert(
+            WindowAccessibilityPerform(win, id, AccessibilityAction::Collapse));
+        utassert(count.Get(&app)->n == 1);
+        utassert(
+            WindowAccessibilityPerform(win, id, AccessibilityAction::Default));
+        utassert(
+            WindowAccessibilityPerform(win, id, AccessibilityAction::Default));
+        utassert(count.Get(&app)->n == 3);
+    }
+    El* open = gpui::Select::New(&cx, StrL("open"), true, false, {}, live, {});
+    AccessibilityCollect(open, &win->accessibility);
+    node = ComboBoxNode(win);
+    utassert(node);
+    if (node) {
+        int before = count.Get(&app)->n;
+        uint32_t id = node->id;
+        utassert(
+            WindowAccessibilityPerform(win, id, AccessibilityAction::Collapse));
+        utassert(
+            WindowAccessibilityPerform(win, id, AccessibilityAction::Collapse));
+        utassert(
+            WindowAccessibilityPerform(win, id, AccessibilityAction::Expand));
+        utassert(count.Get(&app)->n == before + 1);
+    }
+    El* disabled =
+        gpui::Select::New(&cx, StrL("disabled"), false, true, {}, live, {});
+    AccessibilityCollect(disabled, &win->accessibility);
+    node = ComboBoxNode(win);
+    utassert(node);
+    if (node) {
+        utassert(!(node->actions & AccessibilityActionDefault));
+        utassert(!(node->actions & AccessibilityActionExpand));
+        utassert(!(node->actions & AccessibilityActionCollapse));
+        utassert(!WindowAccessibilityPerform(win, node->id,
+                                             AccessibilityAction::Expand));
+    }
     ArenaDelete(a);
     delete win;
     EntityDropAll(&app);
@@ -1420,6 +1502,7 @@ void TestSelect() {
     TestSuite("select");
     ThePopupClipsItsRows();
     TheRootProjectsApplicationOwnedAccessibleState();
+    ExpandAndCollapseChangeTheStateOnce();
     ComboboxNamesTheRootAndReportsItsValue();
     SelectAccessibilityValueTracksPlaceholderAndSelection();
     TheTriggerStaysOnTheCommittedValueWhileSearching();

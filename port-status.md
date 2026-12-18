@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b66f4c7cd160dba5d465fc90bd1477e8aaa4c983` (2026-12-13,
-base: Report the correct position and set size for tabs and radio buttons (#4749)).
-A tab list or radio group reports the declared set size, including when
-only part of the set is shown. Each item keeps its position. That
-position stays 1-based, which is what Windows and AT-SPI announce;
-AccessKit stores the same place as zero.
+Processed through `eb183b773db46013535c014f7204b028b5730694` (2026-12-13,
+select: Handle Expand and Collapse from assistive technology (#4750)).
+A select offers both Expand and Collapse. Only the action that changes
+the open state runs, and a second request waits for the next frame.
+Click still runs every time.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

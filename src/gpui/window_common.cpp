@@ -514,6 +514,7 @@ static uint64_t AccessibilityTreeHash(const Vec<AccessibilityNode>& nodes) {
         GPUI_A11Y_HASH(info.disabled);
         GPUI_A11Y_HASH(info.modal);
         GPUI_A11Y_HASH(info.zeroBasedGridIndices);
+        GPUI_A11Y_HASH(info.expandCollapse);
     }
 #undef GPUI_A11Y_HASH
     return hash;
@@ -2179,6 +2180,12 @@ bool WindowAccessibilityPerform(Window* win, uint32_t nodeId,
         case AccessibilityAction::SetValue:
             required = AccessibilityActionSetValue;
             break;
+        case AccessibilityAction::Expand:
+            required = AccessibilityActionExpand;
+            break;
+        case AccessibilityAction::Collapse:
+            required = AccessibilityActionCollapse;
+            break;
     }
     if (!(node.actions & required)) {
         return false;
@@ -2222,6 +2229,23 @@ bool WindowAccessibilityPerform(Window* win, uint32_t nodeId,
         }
         AppInvalidate(win);
         return true;
+    }
+    if (action == AccessibilityAction::Expand ||
+        action == AccessibilityAction::Collapse) {
+        // A request that does not change the current state is offered and
+        // ignored. A second request that would change it waits for the next
+        // frame, even when the owner declines the first one.
+        bool changing = action == AccessibilityAction::Expand
+                            ? node.info.expanded == 0
+                            : node.info.expanded != 0;
+        if (!changing) return true;
+        for (AccessibilityNode& live : win->accessibility) {
+            if (live.id != node.id) continue;
+            if (live.expandCollapseTaken) return true;
+            live.expandCollapseTaken = true;
+            break;
+        }
+        action = AccessibilityAction::Default;
     }
     if (action == AccessibilityAction::SetValue) {
         // handle_accessibility_set_value rechecks editability when the action

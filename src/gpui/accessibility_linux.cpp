@@ -872,6 +872,8 @@ static int ActionCount(const AccessibilityNode& node) {
     n += (node.actions & AccessibilityActionDefault) ? 1 : 0;
     n += (node.actions & AccessibilityActionIncrement) ? 1 : 0;
     n += (node.actions & AccessibilityActionDecrement) ? 1 : 0;
+    n += (node.actions & AccessibilityActionExpand) ? 1 : 0;
+    n += (node.actions & AccessibilityActionCollapse) ? 1 : 0;
     return n;
 }
 
@@ -887,6 +889,9 @@ static AccessibilityAction ActionAt(const AccessibilityNode& node, int index,
          "increment"},
         {AccessibilityActionDecrement, AccessibilityAction::Decrement,
          "decrement"},
+        {AccessibilityActionExpand, AccessibilityAction::Expand, "expand"},
+        {AccessibilityActionCollapse, AccessibilityAction::Collapse,
+         "collapse"},
     };
     for (const Entry& entry : entries) {
         if (node.actions & entry.bit) {

@@ -2525,7 +2525,9 @@ enum AccessibilityActionBits : uint8_t {
     AccessibilityActionFocus = 1 << 1,
     AccessibilityActionIncrement = 1 << 2,
     AccessibilityActionDecrement = 1 << 3,
-    AccessibilityActionSetValue = 1 << 4
+    AccessibilityActionSetValue = 1 << 4,
+    AccessibilityActionExpand = 1 << 5,
+    AccessibilityActionCollapse = 1 << 6
 };
 
 enum class AccessibilityAction : uint8_t {
@@ -2533,7 +2535,9 @@ enum class AccessibilityAction : uint8_t {
     Focus,
     Increment,
     Decrement,
-    SetValue
+    SetValue,
+    Expand,
+    Collapse
 };
 
 enum class AccessibilityLive : uint8_t {
@@ -2598,6 +2602,9 @@ struct AccessibilityInfo {
     // DataTable uses the upstream zero-based grid coordinates. Plain
     // tables can keep their existing one-based ARIA coordinates.
     unsigned int zeroBasedGridIndices : 1 = false;
+    // A combo box offers Expand and Collapse as well as the default
+    // action. Only the one that changes the current state runs it.
+    unsigned int expandCollapse : 1 = false;
 
     // Windows and Linux expose static text through their Name property.
     Str PlatformName() const {
@@ -3915,6 +3922,9 @@ struct AccessibilityNode {
     // Recorded only for a window participating in the debug driver.
     const PaintIdLink* driverPath = nullptr;
     uint8_t actions = AccessibilityActionNone;
+    // The first Expand or Collapse that changes state consumes this until
+    // the next frame, so a duplicate request does not toggle twice.
+    bool expandCollapseTaken = false;
     int clickId = 0;
     int focusId = 0;
     Func0 onClick = {};

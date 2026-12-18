@@ -69,8 +69,13 @@ El* Select::New(Ctx* cx, Str id, bool open, bool disabled,
     if (accessibilityValue.s) {
         e->AriaValue(accessibilityValue);
     }
-    if (!disabled && onOpenChange.IsValid()) {
-        e->OnAccessibilityDefault(ListenerFill(onOpenChange, !open));
+    if (!disabled) {
+        // Windows offers Expand and Collapse instead of Invoke. Both are
+        // available; only the one that changes the current state runs.
+        e->accessibility.expandCollapse = true;
+        if (onOpenChange.IsValid()) {
+            e->OnAccessibilityDefault(ListenerFill(onOpenChange, !open));
+        }
     }
     return e;
 }

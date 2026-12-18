@@ -11592,6 +11592,10 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
              node.accessibilityDefault.IsValid() || node.clickAction)) {
             node.actions |= AccessibilityActionDefault;
         }
+        if (!node.info.disabled && node.info.expandCollapse) {
+            node.actions |=
+                AccessibilityActionExpand | AccessibilityActionCollapse;
+        }
         if (!node.info.disabled &&
             (node.slider || node.accessibilityIncrement.IsValid() ||
              node.accessibilityIncrementDirect.IsValid())) {
