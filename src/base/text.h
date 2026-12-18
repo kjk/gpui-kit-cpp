@@ -625,6 +625,16 @@ struct TextViewStyle {
     // set; a nested table still measures with this face and weight.
     gpui::Style blockquoteStyle = {};
     uint32_t blockquoteStyleFields = 0;
+    // with_block_style: the container of custom blocks with this plugin
+    // name, applied after the default paragraph gap. Names are not copied
+    // and must outlive the style. Eight names is the cap.
+    struct NamedBlockStyle {
+        Str name = {};
+        gpui::Style style = {};
+        uint32_t fields = 0;
+    };
+    NamedBlockStyle blockStyles[8] = {};
+    int blockStyleCount = 0;
     // The table body background, or the theme surface when unset. Only
     // OnTextColor sets it, to let a table on an inverted surface show that
     // surface.
@@ -680,6 +690,11 @@ struct TextViewStyle {
                                        uint32_t fields);
     const gpui::Style& BlockquoteStyle() const { return blockquoteStyle; }
     uint32_t BlockquoteStyleFields() const { return blockquoteStyleFields; }
+    // with_block_style / block_style. The same name replaces the earlier
+    // refinement. Answers false when that name was never set.
+    TextViewStyle& WithBlockStyle(Str name, const gpui::Style& style,
+                                  uint32_t fields);
+    bool BlockStyle(Str name, gpui::Style* out, uint32_t* fields) const;
     TextViewStyle& WithDark(bool value);
     // The background of a table body row while the pointer is over it. The
     // header row does not highlight. Without this, table rows have no hover
@@ -1154,6 +1169,13 @@ struct TextViewState {
     RangeHighlightFrame* rangeHighlights = nullptr;
     // state.rs pending_reveal.
     TextViewReveal reveal = {};
+    // Custom blocks that laid out at zero height last frame, keyed by
+    // source offset. The wrapper drops its gap on the next frame.
+    struct CustomBlockEmpty {
+        int key = 0;
+        bool empty = false;
+    };
+    Vec<CustomBlockEmpty> customBlockEmpty;
     // state.rs parsed_content and its background parser. What renders is
     // `parsed`, the last parse that landed, which owns the source its nodes
     // point into. A replacement of at most kMaxSyncFullReplaceBytes parses

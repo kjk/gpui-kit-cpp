@@ -15327,8 +15327,99 @@ static void IsParsingCoversOnlyPendingLargeReplacements() {
     TestAppFree(app);
 }
 
+static bool ParseEmptyOrBox(const markdown::Node* node,
+                            const MarkdownParseContext* ctx, void*,
+                            MarkdownNode* out) {
+    if (!node || !ctx || !out || node->kind != markdown::NodeKind::Html) {
+        return false;
+    }
+    Str value = ctx->Value(node, markdown::NodeStrKind::Value);
+    while (len(value) > 0 && (value.s[len(value) - 1] == '\n' ||
+                              value.s[len(value) - 1] == '\r')) {
+        value = Str(value.s, len(value) - 1);
+    }
+    if (StrEq(value, StrL("<Empty />"))) {
+        *out = MarkdownNode::New(StrL("empty"));
+        return true;
+    }
+    if (StrEq(value, StrL("<Box />"))) {
+        *out = MarkdownNode::New(StrL("empty"));
+        out->data = (void*)(intptr_t)40;
+        return true;
+    }
+    return false;
+}
+
+static El* RenderEmptyOrBox(Ctx* cx, const MarkdownNode* node, void*) {
+    float height = node ? (float)(intptr_t)node->data : 0;
+    return Div(cx->a)->H(height);
+}
+
+struct BlockGapView {
+    Arena* arena = nullptr;
+    MarkdownExtensions extensions = {};
+    const char* source = nullptr;
+    bool useStyle = false;
+    TextViewStyle style = {};
+    Bounds doc = {};
+
+    static El* Render(BlockGapView* self, Ctx* cx) {
+        TextView* view = TextView::New(cx, Str(self->source));
+        view->MarkdownExtensionsSet(self->extensions);
+        if (self->useStyle) {
+            view->Style(self->style);
+        }
+        El* el = view->IntoEl();
+        el->BoundsOut(&self->doc);
+        return Div(cx->a)->W(420)->Child(el);
+    }
+};
+
+static float BlockDocHeight(const char* source, bool styled) {
+    App* app = TestAppNew();
+    auto entity = EntityNew<BlockGapView>(app);
+    BlockGapView* view = entity.Get(app);
+    view->arena = ArenaNew();
+    view->source = source;
+    MarkdownPlugin plugin;
+    plugin.name = StrL("empty");
+    plugin.isBlock = true;
+    plugin.parse = &ParseEmptyOrBox;
+    plugin.render = &RenderEmptyOrBox;
+    view->extensions.Plugin(view->arena, plugin);
+    if (styled) {
+        gpui::Style refine;
+        refine.pad.top = 4;
+        view->style = TextViewStyle::Default()
+                          .WithBlockStyle(StrL("empty"), refine, StyleFieldPad);
+        view->useStyle = true;
+    }
+    Window* win = TestWindowOpen(app, entity, 480, 400);
+    TestDraw(win);
+    TestDraw(win);
+    TestRunUntilParked(app);
+    float height = view->doc.h;
+    ArenaDelete(view->arena);
+    TestAppFree(app);
+    return height;
+}
+
+// block_surface.rs a_custom_block_that_draws_nothing_takes_no_gap and
+// a_block_style_sets_the_space_around_a_custom_block.
+static void EmptyCustomBlockTakesNoGapAndBlockStyleSetsItsSpace() {
+    const char* plain = "before\n\nafter";
+    float base = BlockDocHeight(plain, false);
+    float empty = BlockDocHeight("before\n\n<Empty />\n\nafter", false);
+    utassert(fabsf(empty - base) < 0.5f);
+    float box = BlockDocHeight("before\n\n<Box />\n\nafter", false);
+    utassert(fabsf((box - base) - 52.f) < 0.5f);
+    float styled = BlockDocHeight("before\n\n<Box />\n\nafter", true);
+    utassert(fabsf((styled - base) - 44.f) < 0.5f);
+}
+
 void TestTextView() {
     TestSuite("TextView settled selection");
+    EmptyCustomBlockTakesNoGapAndBlockStyleSetsItsSpace();
     TextViewReportsSettledSelections();
     TestSuite("TextView is parsing");
     IsParsingCoversOnlyPendingLargeReplacements();

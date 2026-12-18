@@ -583,6 +583,41 @@ TextViewStyle& TextViewStyle::WithBlockquoteStyle(const gpui::Style& value,
     return *this;
 }
 
+TextViewStyle& TextViewStyle::WithBlockStyle(Str name, const gpui::Style& value,
+                                             uint32_t fields) {
+    for (int i = 0; i < blockStyleCount; i++) {
+        if (StrEq(blockStyles[i].name, name)) {
+            blockStyles[i].style = value;
+            blockStyles[i].fields = fields;
+            return *this;
+        }
+    }
+    if (blockStyleCount < 8 && len(name) > 0) {
+        blockStyles[blockStyleCount].name = name;
+        blockStyles[blockStyleCount].style = value;
+        blockStyles[blockStyleCount].fields = fields;
+        blockStyleCount++;
+    }
+    return *this;
+}
+
+bool TextViewStyle::BlockStyle(Str name, gpui::Style* out,
+                               uint32_t* fields) const {
+    for (int i = 0; i < blockStyleCount; i++) {
+        if (!StrEq(blockStyles[i].name, name)) {
+            continue;
+        }
+        if (out) {
+            *out = blockStyles[i].style;
+        }
+        if (fields) {
+            *fields = blockStyles[i].fields;
+        }
+        return true;
+    }
+    return false;
+}
+
 TextViewStyle& TextViewStyle::WithDark(bool value) {
     isDark = value;
     return *this;
@@ -758,8 +793,17 @@ bool TextViewStyle::Equals(const TextViewStyle& other) const {
                           inlineCodeStyleFields) ||
         !StyleFieldsEqual(listStyle, other.listStyle, listStyleFields) ||
         !StyleFieldsEqual(blockquoteStyle, other.blockquoteStyle,
-                          blockquoteStyleFields)) {
+                          blockquoteStyleFields) ||
+        blockStyleCount != other.blockStyleCount) {
         return false;
+    }
+    for (int i = 0; i < blockStyleCount; i++) {
+        if (!StrEq(blockStyles[i].name, other.blockStyles[i].name) ||
+            blockStyles[i].fields != other.blockStyles[i].fields ||
+            !StyleFieldsEqual(blockStyles[i].style, other.blockStyles[i].style,
+                              blockStyles[i].fields)) {
+            return false;
+        }
     }
     // The callback is compared by what it answers for every level, which is
     // Rust's fingerprint: two callbacks that agree are the same style. A
@@ -9955,6 +9999,80 @@ El* TextView::PluginBlock(MdNode* n) {
     return nullptr;
 }
 
+// The plugin element reports whether it laid out at zero height. The
+// wrapper reads that on the next frame and drops the paragraph gap.
+struct CustomEmptyWatch {
+    TextViewState* state = nullptr;
+    int key = 0;
+    bool wasEmpty = false;
+};
+
+static void NoteCustomBlockEmpty(PaintCtx* ctx, El* element, void* data) {
+    CustomEmptyWatch* watch = (CustomEmptyWatch*)data;
+    if (!watch || !watch->state || !element) {
+        return;
+    }
+    bool empty = element->h <= 0;
+    if (empty == watch->wasEmpty) {
+        return;
+    }
+    TextViewState::CustomBlockEmpty* slot = nullptr;
+    for (int i = 0; i < len(watch->state->customBlockEmpty); i++) {
+        if (watch->state->customBlockEmpty[i].key == watch->key) {
+            slot = &watch->state->customBlockEmpty[i];
+            break;
+        }
+    }
+    if (!slot) {
+        TextViewState::CustomBlockEmpty note;
+        note.key = watch->key;
+        VecAppend(watch->state->customBlockEmpty, note);
+        slot = &watch->state
+                    ->customBlockEmpty[len(watch->state->customBlockEmpty) - 1];
+    }
+    slot->empty = empty;
+    if (ctx) {
+        ctx->wantsAnimFrame = true;
+    }
+}
+
+static bool CustomBlockWasEmpty(TextViewState* state, int key) {
+    if (!state) {
+        return false;
+    }
+    for (int i = 0; i < len(state->customBlockEmpty); i++) {
+        if (state->customBlockEmpty[i].key == key) {
+            return state->customBlockEmpty[i].empty;
+        }
+    }
+    return false;
+}
+
+static void WatchCustomBlockEmpty(TextView* view, El* content, int key,
+                                  bool wasEmpty) {
+    if (!view || !content || !view->cx) {
+        return;
+    }
+    TextViewState* state = view->state.Get(view->cx);
+    if (!state) {
+        return;
+    }
+    CustomEmptyWatch* watch = ArenaNew<CustomEmptyWatch>(view->a);
+    if (!watch) {
+        return;
+    }
+    watch->state = state;
+    watch->key = key;
+    watch->wasEmpty = wasEmpty;
+    if (!content->lifecycle) {
+        content->lifecycle = ArenaNew<ElLifecycle>(view->a);
+    }
+    if (content->lifecycle) {
+        content->lifecycle->afterLayout = &NoteCustomBlockEmpty;
+        content->lifecycle->user = watch;
+    }
+}
+
 // CustomBlockElement::prepaint: a custom inside a surface reports its box
 // and asks to scroll unless the box is already inside the view, or taller
 // than the view and already filling it. Asking from both edges would not
@@ -10002,6 +10120,12 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
     float gap = Rems(cx, paragraphGap / 16.f);
     if (n->kind == MdKind::Custom) {
         float pad = (inList || isLast) ? 0.f : gap;
+        int emptyKey = n->custom.hasSpan ? n->custom.span.start : 0;
+        TextViewState* managed = state.Get(cx);
+        bool wasEmpty = CustomBlockWasEmpty(managed, emptyKey);
+        if (wasEmpty) {
+            pad = 0;
+        }
         const struct MarkdownBlockRenderer* renderer =
             markdownExtensions.Renderer(n->custom.name);
         El* content = renderer && renderer->fn
@@ -10011,6 +10135,7 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
             content = TextEl(a, n->custom.text)->Font(baseFont)->Wrap();
         }
         if (content) {
+            WatchCustomBlockEmpty(this, content, emptyKey, wasEmpty);
             content =
                 MarkBlockPlugin(content, n->custom.text, n->custom.markdown,
                                 n->custom.hasSpan, n->custom.span);
@@ -10018,7 +10143,15 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
                 HookSurfaceCustom(this, content, n);
             }
         }
-        return content ? Div(a)->W(kFill)->PadB(pad)->Child(content) : nullptr;
+        El* box =
+            content ? Div(a)->W(kFill)->PadB(pad)->Child(content) : nullptr;
+        gpui::Style named;
+        uint32_t namedFields = 0;
+        if (box && textViewStyle
+                       .BlockStyle(n->custom.name, &named, &namedFields)) {
+            StyleApplyFields(&box->style, named, namedFields);
+        }
+        return box;
     }
     // A plugin's block stands in for whatever markdown made of it, and takes
     // the paragraph gap the block it replaced would have carried.

@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5aec13cc5b462b842c12cbe00a37569e09d4114c` (2026-12-15,
-text_selection: Make TextSelectionRegistration::in_paint_order public (#4806)).
-`SelectableText::InPaintOrder` is already public. The method still
-clears an explicit document order so the participant is numbered with
-the text views painted in the same frame.
+Processed through `80babc997507b8fdf0a00cd8865baa47fe52f364` (2026-12-15,
+text: Drop the gap under empty custom blocks and add per-block style refinements (#4373)).
+A custom block that lays out at zero height drops the paragraph gap
+under it on the next frame. `TextViewStyle::WithBlockStyle` refines
+the container of blocks with that plugin name.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
@@ -31,6 +31,9 @@ The current update target is
   `InputReplaceTextInRange` for each range (`src/base/input.cpp`). The
   document matches applying those edits one at a time. Upstream batches
   the fold, decoration, wrap and search refresh into one pass per run.
+
+- **A text view keeps eight named custom-block styles.** The name is a
+  view and must outlive the style. A ninth name is dropped.
 
 - **A calendar time zone is a fixed UTC offset.** `CalendarState` and
   `DatePickerState` take minutes east of UTC. Unset is the system date
