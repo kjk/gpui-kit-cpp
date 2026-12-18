@@ -784,6 +784,9 @@ static const char* const kV_Input_Replace_All[] = {
     "全部替换",       "全部替換",        "全部取代",        nullptr,
     "Tout remplacer", "Reemplazar todo", "استبدال الكل",    "Замінити все",
     "Erstat alle"};
+static const char* const kV_Input_Whole_Word[] = {
+    "Whole Word", nullptr, nullptr, nullptr, "全字匹配", "全字匹配", nullptr,
+    nullptr,      nullptr, nullptr, nullptr, nullptr,    nullptr};
 static const char* const kV_Input_Select_All[] = {"Select All",
                                                   "すべて選択",
                                                   "Selecionar tudo",
@@ -1112,6 +1115,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"Input.Select All", kV_Input_Select_All},
     {"Input.Show Code Actions", kV_Input_Show_Code_Actions},
     {"Input.Show Password", kV_Input_Show_Password},
+    {"Input.Whole Word", kV_Input_Whole_Word},
     {"List.search_placeholder", kV_List_search_placeholder},
     {"Pagination.more_pages", kV_Pagination_more_pages},
     {"Pagination.next", kV_Pagination_next},

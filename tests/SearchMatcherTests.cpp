@@ -222,6 +222,76 @@ static void AQuerySetWithoutThePanelKeepsTheSessionActiveUntilClosed() {
     utassert(!SearchSessionIsActive(&session));
 }
 
+static void ExpectWhole(Str text, Str query, const Selection* want, int n) {
+    SearchMatcher m;
+    SearchMatcherUpdate(&m, text);
+    SearchMatcherUpdateQuery(&m, query, false);
+    SearchMatcherSetWholeWord(&m, true);
+    utassert(SearchMatcherIsWholeWord(&m));
+    utassert(SearchMatcherLen(&m) == n);
+    for (int i = 0; i < n; i++) {
+        utassert(RangeIs(m.ranges[i], want[i].start, want[i].end));
+    }
+}
+
+// whole_word_filters_ascii_separators_digits_and_underscores
+static void WholeWordFiltersAsciiSeparatorsDigitsAndUnderscores() {
+    Selection one[] = {{0, 3}};
+    ExpectWhole(StrL("cat catalog"), StrL("cat"), one, 1);
+    Selection later[] = {{8, 11}};
+    ExpectWhole(StrL("catalog cat"), StrL("cat"), later, 1);
+    Selection both[] = {{0, 3}, {5, 8}};
+    ExpectWhole(StrL("cat, cat."), StrL("cat"), both, 2);
+    Selection tail[] = {{11, 14}};
+    ExpectWhole(StrL("cat_2 cat2 cat"), StrL("cat"), tail, 1);
+    Selection last[] = {{10, 13}};
+    ExpectWhole(StrL("2cat cat3 cat"), StrL("cat"), last, 1);
+}
+
+// whole_word_checks_whole_unicode_characters_on_both_sides
+static void WholeWordChecksWholeUnicodeCharactersOnBothSides() {
+    Selection cats[] = {{12, 15}, {30, 33}};
+    ExpectWhole(StrL("caté écat cat 猫cat cat猫 cat"), StrL("cat"), cats, 2);
+    Selection ideo[] = {{0, 3}, {11, 14}};
+    ExpectWhole(StrL("猫 猫猫 猫"), StrL("猫"), ideo, 2);
+}
+
+// whole_word_keeps_later_valid_overlapping_match
+static void WholeWordKeepsLaterValidOverlappingMatch() {
+    Selection second[] = {{2, 6}};
+    ExpectWhole(StrL("a-a-a-"), StrL("a-a-"), second, 1);
+}
+
+// whole_word_persists_across_query_edits_and_combines_with_case_mode
+static void WholeWordPersistsAcrossQueryEditsAndCombinesWithCaseMode() {
+    SearchMatcher m;
+    SearchMatcherUpdate(&m, StrL("Cat cat CAT catalog"));
+    SearchMatcherUpdateQuery(&m, StrL("cat"), true);
+    utassert(SearchMatcherLen(&m) == 4);
+    SearchMatcherSetWholeWord(&m, true);
+    utassert(SearchMatcherIsWholeWord(&m));
+    utassert(SearchMatcherLen(&m) == 3);
+    utassert(RangeIs(m.ranges[0], 0, 3));
+    utassert(RangeIs(m.ranges[1], 4, 7));
+    utassert(RangeIs(m.ranges[2], 8, 11));
+
+    SearchMatcherUpdateQuery(&m, StrL("Cat"), false);
+    utassert(SearchMatcherIsWholeWord(&m));
+    utassert(SearchMatcherLen(&m) == 1);
+    utassert(RangeIs(m.ranges[0], 0, 3));
+
+    SearchMatcherUpdateQuery(&m, StrL("cat"), true);
+    utassert(SearchMatcherLen(&m) == 3);
+    utassert(RangeIs(m.ranges[0], 0, 3));
+    utassert(RangeIs(m.ranges[1], 4, 7));
+    utassert(RangeIs(m.ranges[2], 8, 11));
+
+    SearchMatcherSetWholeWord(&m, false);
+    utassert(!SearchMatcherIsWholeWord(&m));
+    utassert(SearchMatcherLen(&m) == 4);
+    utassert(RangeIs(m.ranges[3], 12, 15));
+}
+
 static void CurrentIsNoneWhileThereIsNoMatch() {
     SearchMatcher m;
     utassert(SearchMatcherCurrentIndex(&m) == -1);
@@ -246,4 +316,8 @@ void TestSearchMatcher() {
     TheSameTextIsNotRescanned();
     AQuerySetWithoutThePanelKeepsTheSessionActiveUntilClosed();
     CurrentIsNoneWhileThereIsNoMatch();
+    WholeWordFiltersAsciiSeparatorsDigitsAndUnderscores();
+    WholeWordChecksWholeUnicodeCharactersOnBothSides();
+    WholeWordKeepsLaterValidOverlappingMatch();
+    WholeWordPersistsAcrossQueryEditsAndCombinesWithCaseMode();
 }

@@ -1554,6 +1554,7 @@ enum class IconName : uint8_t {
     WindowMaximize,
     WindowMinimize,
     WindowRestore,
+    WholeWord,
 
     // Compatibility with the earlier port. Pinned gpui-kit calls this
     // asset `Close`; keeping X avoids forcing applications to migrate in one
@@ -4995,6 +4996,9 @@ struct SearchMatcher {
     // the cursor is clamped into the shorter list rather than reset to the
     // top. Cleared by that update, whether or not anything moved.
     bool replacing = false;
+    // whole_word: a match whose neighbours are not word characters. Off by
+    // default, and a query or case change leaves it as it is.
+    bool wholeWord = false;
 
     ~SearchMatcher() {
         VecReset(ranges);
@@ -5009,6 +5013,11 @@ void SearchMatcherReset(SearchMatcher* m);
 // update(&text): the text is what it is now, and the matches follow.
 void SearchMatcherUpdate(SearchMatcher* m, Str text);
 void SearchMatcherUpdateQuery(SearchMatcher* m, Str query, bool insensitive);
+// set_whole_word / is_whole_word. The same value again does not rescan.
+void SearchMatcherSetWholeWord(SearchMatcher* m, bool wholeWord);
+inline bool SearchMatcherIsWholeWord(const SearchMatcher* m) {
+    return m && m->wholeWord;
+}
 inline int SearchMatcherLen(const SearchMatcher* m) {
     return len(m->ranges);
 }
@@ -5315,6 +5324,9 @@ struct SearchSession {
 // close_search has not run since. Matches are highlighted while this holds.
 inline bool SearchSessionIsActive(const SearchSession* s) {
     return s && s->active;
+}
+inline bool SearchSessionIsWholeWord(const SearchSession* s) {
+    return s && s->matcher.wholeWord;
 }
 
 void SearchSessionSetQuery(SearchSession* s, Str query, bool insensitive);
@@ -7094,6 +7106,10 @@ void InputSetSearchReplaceMode(InputState* s, App* app, Window* win, bool on);
 // case again keep the current occurrence.
 void InputSetSearchQuery(InputState* s, App* app, Window* win, Str query,
                          bool insensitive);
+// set_search_whole_word: keep or drop matches that are not whole words.
+// The same value again does nothing. A change starts at the viewport.
+void InputSetSearchWholeWord(InputState* s, App* app, Window* win,
+                             bool wholeWord);
 // next_search_match / previous_search_match: the cursor moves, wrapping, and
 // the view follows. False when nothing matched.
 bool InputSearchNext(InputState* s, App* app, Window* win, Selection* out);

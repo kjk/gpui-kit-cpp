@@ -749,6 +749,10 @@ bool TextWordRangeAt(Str s, int off, int* outA, int* outB) {
     return true;
 }
 
+bool TextIsIdentifierWord(uint32_t code) {
+    return BoundaryRangeAt(kIdentifierWordRanges, code) != nullptr;
+}
+
 bool TextIdentifierWordRangeAt(Str text, int offset, int* start, int* end) {
     int clipped = Utf8ClipLeft(text, offset);
     int a = clipped;

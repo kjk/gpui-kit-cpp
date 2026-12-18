@@ -2237,6 +2237,8 @@ struct SearchPanelState {
                                    const InputEvent* ev);
     static void OnToggleCase(SearchPanelState* self, Ctx* cx,
                              const ClickEvent*);
+    static void OnToggleWholeWord(SearchPanelState* self, Ctx* cx,
+                                  const ClickEvent*);
     static void OnToggleReplace(SearchPanelState* self, Ctx* cx,
                                 const ClickEvent*);
     static void OnPrev(SearchPanelState* self, Ctx* cx, const ClickEvent*);
@@ -2307,6 +2309,15 @@ void SearchPanelState::OnToggleCase(SearchPanelState* self, Ctx* cx,
     SearchSession* ss = &self->target->search;
     InputSetSearchQuery(self->target, cx->app, cx->win,
                         InputValue(&self->query), !ss->caseInsensitive);
+}
+
+void SearchPanelState::OnToggleWholeWord(SearchPanelState* self, Ctx* cx,
+                                         const ClickEvent*) {
+    if (!self->target) {
+        return;
+    }
+    InputSetSearchWholeWord(self->target, cx->app, cx->win,
+                            !self->target->search.matcher.wholeWord);
 }
 
 void SearchPanelState::OnToggleReplace(SearchPanelState* self, Ctx* cx,
@@ -2469,11 +2480,22 @@ El* SearchPanel::IntoEl(El* actionRoot) {
                       ->Selected(!ss->caseInsensitive)
                       ->OnClick(ListenTo(ent, &SearchPanelState::OnToggleCase))
                       ->IntoEl();
+    El* wordBtn =
+        Button::New(cx, StrL("whole-word"))
+            ->Text()
+            ->Compact()
+            ->WithSize(UiSize::XSmall)
+            ->Icon(IconName::WholeWord)
+            ->Selected(ss->matcher.wholeWord)
+            ->Tooltip(Tr("Input.Whole Word"))
+            ->OnClick(ListenTo(ent, &SearchPanelState::OnToggleWholeWord))
+            ->IntoEl();
+    El* querySuffix = HFlex(a)->Gap(4)->Child(caseBtn)->Child(wordBtn);
     El* queryBox = Div(a)->FlexRow()->Flex1()->Gap(Rems(cx, 0.25f));
     queryBox->Child(Input::New(cx, StrL("q"), &st->query)
                         ->WithSize(UiSize::Small)
                         ->FocusRing(false)
-                        ->Suffix(caseBtn)
+                        ->Suffix(querySuffix)
                         ->IntoEl()
                         ->BoundsOut(&st->queryBounds));
     row->Child(queryBox);

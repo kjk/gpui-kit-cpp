@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `117442f4cfc34733cffd61751a5fc2e3f23e26a3` (2026-12-14,
-resizable: Avoid refreshing the whole window on handle hover (#4764)).
-Handle hover already notifies the handle's entity. Losing the button
-or leaving the window ends the drag once and keeps the sizes. Counting
-cached sibling renders has no counterpart here.
+Processed through `3464dc10d618a8094548d892de7de31628b2330f` (2026-12-14,
+input: Add a whole-word matching option to the search panel (#4760)).
+The search panel can require a match to be a whole word. The option
+stays on across query and case changes. A rejected overlapping
+candidate does not hide a later match.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
@@ -31,6 +31,12 @@ The current update target is
   `InputReplaceTextInRange` for each range (`src/base/input.cpp`). The
   document matches applying those edits one at a time. Upstream batches
   the fold, decoration, wrap and search refresh into one pass per run.
+
+- **Whole-word search treats a nonspacing mark as a word character.**
+  The boundary uses the identifier-word table (`TextIsIdentifierWord`),
+  which includes nonspacing marks as well as letters, digits and `_`.
+  Rust's `is_alphanumeric` does not, so a match beside a combining
+  accent is kept there and dropped here.
 
 - **Debug window driver.** Selectors use the port's native accessibility
   projection and named element paths. Screenshots use the existing native

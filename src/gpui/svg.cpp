@@ -2140,6 +2140,8 @@ Str IconNamePath(IconName name) {
             return StrL("icons/chevron-right.svg");
         case IconName::CaseSensitive:
             return StrL("icons/case-sensitive.svg");
+        case IconName::WholeWord:
+            return StrL("icons/whole-word.svg");
         case IconName::Replace:
             return StrL("icons/replace.svg");
         case IconName::ChevronUp:

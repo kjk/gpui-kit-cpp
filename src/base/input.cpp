@@ -14752,6 +14752,20 @@ void InputSetSearchQuery(InputState* s, App* app, Window* win, Str query,
     Notify(app, win);
 }
 
+void InputSetSearchWholeWord(InputState* s, App* app, Window* win,
+                             bool wholeWord) {
+    if (!s || s->search.matcher.wholeWord == wholeWord) {
+        return;
+    }
+    s->search.anchorOffset = FirstVisibleOffset(s);
+    SearchMatcherSetWholeWord(&s->search.matcher, wholeWord);
+    SearchMatcherUpdate(&s->search.matcher, InputValue(s));
+    if (s->search.anchorOffset >= 0) {
+        SearchMatcherCursorByOffset(&s->search.matcher, s->search.anchorOffset);
+    }
+    Notify(app, win);
+}
+
 bool InputSearchNext(InputState* s, App* app, Window* win, Selection* out) {
     if (!s) {
         return false;
@@ -15245,21 +15259,60 @@ static Str MatcherText(const SearchMatcher* m) {
     return Str(m->text.els, len(m->text));
 }
 
+// A neighbour is a word character when it is a letter, digit or '_'.
+// The identifier table also treats a nonspacing mark as one.
+static bool SearchNeighbourIsWord(Str text, int at, bool before) {
+    if (before) {
+        if (at <= 0) {
+            return false;
+        }
+        uint32_t c = 0;
+        Utf8At(text, Utf8Prev(text, at), &c);
+        return TextIsIdentifierWord(c);
+    }
+    if (at >= len(text)) {
+        return false;
+    }
+    uint32_t c = 0;
+    if (Utf8At(text, at, &c) <= 0) {
+        return false;
+    }
+    return TextIsIdentifierWord(c);
+}
+
+static bool SearchHasWholeWordBoundaries(Str text, int start, int end) {
+    return !SearchNeighbourIsWord(text, start, true) &&
+           !SearchNeighbourIsWord(text, end, false);
+}
+
 // update_matches. `stream_find_iter` answers leftmost non-overlapping
 // matches, which is what stepping past the end of each one comes to.
+// Whole words use the overlapping scan first, so a rejected candidate
+// cannot hide a later match that shares its bytes.
 static void MatcherUpdateMatches(SearchMatcher* m) {
     VecClear(m->ranges);
     m->ranges.len = 0;
     if (len(m->query) > 0) {
         Str hay = MatcherText(m);
         int at = 0;
+        int previousEnd = 0;
         for (;;) {
             int lo = FindFrom(hay, m->query, at, m->caseInsensitive);
             if (lo < 0) {
                 break;
             }
-            VecAppend(m->ranges, Selection{lo, lo + len(m->query)});
-            at = lo + len(m->query);
+            int hi = lo + len(m->query);
+            if (m->wholeWord) {
+                at = lo + 1;
+                if (lo < previousEnd ||
+                    !SearchHasWholeWordBoundaries(hay, lo, hi)) {
+                    continue;
+                }
+                previousEnd = hi;
+            } else {
+                at = hi;
+            }
+            VecAppend(m->ranges, Selection{lo, hi});
         }
     }
     if (!m->replacing || len(m->ranges) == 0) {
@@ -15277,6 +15330,7 @@ void SearchMatcherReset(SearchMatcher* m) {
     m->query = {};
     m->current = 0;
     m->replacing = false;
+    m->wholeWord = false;
 }
 
 void SearchMatcherUpdate(SearchMatcher* m, Str text) {
@@ -15300,6 +15354,14 @@ void SearchMatcherUpdateQuery(SearchMatcher* m, Str query, bool insensitive) {
     StrFree(m->query);
     m->query = len(query) > 0 ? StrDup(query) : Str{};
     m->caseInsensitive = insensitive;
+    MatcherUpdateMatches(m);
+}
+
+void SearchMatcherSetWholeWord(SearchMatcher* m, bool wholeWord) {
+    if (!m || m->wholeWord == wholeWord) {
+        return;
+    }
+    m->wholeWord = wholeWord;
     MatcherUpdateMatches(m);
 }
 

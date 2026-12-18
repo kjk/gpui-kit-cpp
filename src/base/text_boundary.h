@@ -44,6 +44,9 @@ bool TextWordRangeAt(Str s, int off, int* outA, int* outB);
 // RopeExt::word_range: the contiguous identifier touching a byte offset.
 // Includes Unicode letters, numbers, nonspacing marks and underscores.
 bool TextIdentifierWordRangeAt(Str text, int offset, int* start, int* end);
+// Letters, digits, '_' and the nonspacing marks in that same table.
+// Search whole-word uses it as Rust's is_alphanumeric() || '_'.
+bool TextIsIdentifierWord(uint32_t code);
 // The same for the line: back to the previous newline, on to the next.
 void TextLineRangeAt(Str s, int off, int* outA, int* outB);
 
