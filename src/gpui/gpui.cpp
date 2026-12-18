@@ -9835,6 +9835,23 @@ int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
     return h->docOff + TextHitLocal(ctx, h, rel);
 }
 
+// A double or triple click beside a line, or just above or below it, still
+// belongs to that line. A press far from every run does not.
+static bool TextHitNearPress(const TextHit& h, float x, float y) {
+    Point point = {x, y};
+    if (h.paragraph && h.paragraph->Bounds().Contains(point) &&
+        h.contentMask.Contains(point)) {
+        return true;
+    }
+    Bounds box = h.selectionBounds.h > 0 ? h.selectionBounds : h.bounds;
+    float pad = box.h > 12.f ? box.h : 12.f;
+    if (y < box.y - pad || y > box.Bottom() + pad) return false;
+    if (h.contentMask.w > 0 && h.contentMask.h > 0) {
+        return h.contentMask.Contains(point);
+    }
+    return true;
+}
+
 bool TextMultiClickRange(PaintCtx* ctx, float x, float y, int clickCount,
                          int* outA, int* outB) {
     return TextMultiClickRangeIn(ctx, x, y, clickCount, -1, outA, outB,
@@ -9848,18 +9865,17 @@ bool TextMultiClickRangeIn(PaintCtx* ctx, float x, float y, int clickCount,
         return false;
     }
     Point rel = {};
+    bool beside = false;
     const TextHit* h =
         TextHitFind(ctx, x, y, false, &rel, scope, 0, nullptr, containment);
-    if (!h && clickCount >= 3) {
-        // Inter-word space in an inline flow belongs to the paragraph's
-        // selection box.
+    if (!h) {
+        // Past a line's end, in padding, or between paragraphs: the nearest
+        // run, as a browser selects.
         const TextHit* nearest =
             TextHitFind(ctx, x, y, true, &rel, scope, 0, nullptr, containment);
-        Point point = {x, y};
-        if (nearest && nearest->paragraph &&
-            nearest->paragraph->Bounds().Contains(point) &&
-            nearest->contentMask.Contains(point)) {
+        if (nearest && TextHitNearPress(*nearest, x, y)) {
             h = nearest;
+            beside = true;
         }
     }
     if (!h) {
@@ -9898,28 +9914,23 @@ bool TextMultiClickRangeIn(PaintCtx* ctx, float x, float y, int clickCount,
                              h->maxW > 0 ? h->maxW : h->bounds.w, h->wrap,
                              h->weight, h->lineH, nullptr, nullptr, h->align);
     if (layout) {
-        // Triple click uses the nearest caret within the run's line, even
-        // in the whitespace beside a shorter line. A double click still
-        // needs to land on the laid-out text.
-        if (clickCount == 2) {
-            Bounds stack[32];
-            int count = 0;
-            Bounds* rects = TextRangeRectsFull(layout, h->text, 0, len(h->text),
-                                               stack, &count);
-            bool onText = false;
-            for (int i = 0; i < count && !onText; i++) {
-                onText = rects[i].Contains(rel);
-            }
-            if (!onText) {
-                TextLayoutRelease(layout);
-                return false;
-            }
+        Bounds stack[32];
+        int count = 0;
+        Bounds* rects =
+            TextRangeRectsFull(layout, h->text, 0, len(h->text), stack, &count);
+        bool onText = false;
+        for (int i = 0; i < count && !onText; i++) {
+            onText = rects[i].Contains(rel);
         }
         local = ClampI(TextLayoutHitPoint(layout, h->text, rel.x, rel.y), 0,
                        len(h->text));
+        if (beside || !onText) {
+            local = TextOffsetBesideText(h->text, local);
+        }
         TextLayoutRelease(layout);
     } else {
         local = TextHitLocal(ctx, h, rel);
+        if (beside) local = TextOffsetBesideText(h->text, local);
     }
     int a = 0;
     int b = 0;

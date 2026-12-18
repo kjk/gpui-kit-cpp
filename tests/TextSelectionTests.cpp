@@ -3151,18 +3151,31 @@ struct TripleClickShortLineView {
     }
 };
 
-// text_selection.rs triple_click_beside_a_short_line_selects_that_line.
-static void TripleClickBesideAShortLineSelectsThatLine() {
+// text_selection.rs
+// multi_clicks_beside_a_short_line_select_its_last_word_or_the_line.
+static void MultiClicksBesideAShortLineSelectItsLastWordOrTheLine() {
     App* app = TestAppNew();
     auto view = EntityNew<TripleClickShortLineView>(app);
     Window* win = TestWindowOpen(app, view, 300, 200, 1);
     Point beside = {90, 16 * kLineHeight + 4};
+    float bottom = beside.y;
+    for (const TextHit& hit : win->paint.texts) {
+        if (StrContains(hit.text, StrL("end"))) bottom = hit.bounds.Bottom();
+    }
+    Point below = {beside.x, bottom + 12};
     int start = 0, end = 0;
-    utassert(
-        !TextMultiClickRange(&win->paint, beside.x, beside.y, 2, &start, &end));
+    Point at[] = {beside, below};
+    for (Point point : at) {
+        utassert(TextMultiClickRange(&win->paint, point.x, point.y, 2, &start,
+                                     &end));
+        utassert(start == 18 && end == 21);
+    }
     utassert(
         TextMultiClickRange(&win->paint, beside.x, beside.y, 3, &start, &end));
     utassert(start == 18 && end == 21);
+    TestSimulateMouseDown(win, beside, MouseButton::Left, {}, 2);
+    TestSimulateMouseUp(win, beside, MouseButton::Left, {}, 2);
+    utassert(WindowSelectedIs(win, app, "end"));
     TestSimulateMouseDown(win, beside, MouseButton::Left, {}, 3);
     TestSimulateMouseUp(win, beside, MouseButton::Left, {}, 3);
     utassert(WindowSelectedIs(win, app, "end"));
@@ -3546,7 +3559,7 @@ void TestTextSelection() {
     AMarginOnlyDragPublishesNothing();
     ShiftClickExtendsFromTheAnchor();
     TwoClicksTakeTheWordAndThreeTheLine();
-    TripleClickBesideAShortLineSelectsThatLine();
+    MultiClicksBesideAShortLineSelectItsLastWordOrTheLine();
     APressWithoutAReleaseDoesNotKeepAStaleSelection();
     ALongPressTakesAWordAndKeepsDragging();
     AHostFingerSwipeEmitsPhasedScroll();

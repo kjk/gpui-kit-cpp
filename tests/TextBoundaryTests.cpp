@@ -65,6 +65,17 @@ void ForEachRtlWordCase(void (*check)(Str text, int offset, Str expected)) {
 }
 
 // text_boundary.rs test_word_range_at_rtl.
+static void AClickBesideTheTextLandsOnTheLastWordBeforeIt() {
+    Str text = StrL("see the notes.\nnext");
+    int end = 0;
+    while (end < len(text) && text.s[end] != '\n') end++;
+    int a = 0, b = 0;
+    utassert(TextWordRangeAt(text, TextOffsetBesideText(text, end), &a, &b));
+    utassert(a == 8 && b == 13);
+    utassert(TextOffsetBesideText(text, 4) == 4);
+    utassert(TextOffsetBesideText(StrL("a !?"), 4) == 3);
+}
+
 static void WordRangeAtRtl() {
     ForEachRtlWordCase([](Str text, int offset, Str expected) {
         int start = 0;
@@ -137,6 +148,7 @@ void TestTextBoundary() {
     CheckWord("Ἑλληνικὴ γλῶσσα", 3, "Ἑλληνικὴ");
     CheckWord("κάνεις; ναι", 2, "κάνεις");
     CheckWord("κάνεις; ναι", 12, ";");
+    AClickBesideTheTextLandsOnTheLastWordBeforeIt();
     WordRangeAtRtl();
     // text_boundary.rs test_word_range_at_hangul. The last word uses
     // conjoining jamo instead of precomposed Hangul syllables.

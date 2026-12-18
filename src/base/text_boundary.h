@@ -41,6 +41,9 @@ int TextNextUnicodeWordBoundary(Str text, int offset);
 // — a run of word characters, or the run of spaces when the offset is in
 // one, or the single character otherwise. False when there is nothing there.
 bool TextWordRangeAt(Str s, int off, int* outA, int* outB);
+// offset_beside_text: a click past the glyphs lands on the word that ends
+// there. On a word character it stays put. On punctuation alone, that.
+int TextOffsetBesideText(Str text, int offset);
 // RopeExt::word_range: the contiguous identifier touching a byte offset.
 // Includes Unicode letters, numbers, nonspacing marks and underscores.
 bool TextIdentifierWordRangeAt(Str text, int offset, int* start, int* end);

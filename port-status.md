@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `16796be3d30d9406cb4a24b7d7fb1483dfff64a4` (2026-12-16,
-dialog: Keep notifications and popups above dialogs after repeated opens (#4824)).
-A dialog's buttons and focus trap stay on its own id when a dialog
-under it closes. Paint priority follows the current stack and stops
-below notifications, which stay just under popups.
+Processed through `7a9e628515f1016cbf9608a12399b3281135045f` (2026-12-16,
+text: Select the nearest word or line on a double or triple click beside the text (#4825)).
+A double click past a line, or just above or below it, selects the word
+that ends there. A triple click selects that line. A press far from
+every run still selects nothing.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "16796be3d30d9406cb4a24b7d7fb1483dfff64a4",
+  sha: "7a9e628515f1016cbf9608a12399b3281135045f",
   date: "2026-12-16",
-  subject: "dialog: Keep notifications and popups above dialogs after repeated opens (#4824)",
+  subject: "text: Select the nearest word or line on a double or triple click beside the text (#4825)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

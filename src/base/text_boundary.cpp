@@ -712,6 +712,33 @@ int Utf8ClipLeft(Str s, int off) {
 // is a wall of text, not something a double click should sweep up.
 static const int kWordScanMax = 128;
 
+int TextOffsetBesideText(Str text, int offset) {
+    offset = Utf8ClipLeft(text, offset);
+    if (offset < len(text)) {
+        uint32_t c = 0;
+        Utf8At(text, offset, &c);
+        CharKind kind = CharKindOf(c);
+        if (kind != CharKind::Whitespace && kind != CharKind::Newline) {
+            return offset;
+        }
+    }
+    int last = -1;
+    int i = offset;
+    while (i > 0) {
+        int prev = Utf8Prev(text, i);
+        uint32_t c = 0;
+        Utf8At(text, prev, &c);
+        CharKind kind = CharKindOf(c);
+        if (kind == CharKind::Whitespace || kind == CharKind::Newline) {
+            break;
+        }
+        if (last < 0) last = prev;
+        if (kind == CharKind::Word) return prev;
+        i = prev;
+    }
+    return last >= 0 ? last : offset;
+}
+
 bool TextWordRangeAt(Str s, int off, int* outA, int* outB) {
     if (!s.s || len(s) <= 0) {
         return false;
