@@ -261,9 +261,15 @@ static void MatchRangesFindEveryCaseInsensitiveOccurrence() {
     twice(StrL("aaaa"), StrL("aa"), 0, 2);
     one(StrL("Caf\xc3\xa9 Cr\xc3\xa8me"), StrL("CR\xc3\x88"), 6, 10);
     one(StrL("\xc4\xb0stanbul"), StrL("i\xcc\x87s"), 0, 3);
-    LabelMatchRanges(StrL("\xc4\xb0stanbul"), StrL("i"), &ranges);
-    utassert(len(ranges) == 0);
+    // Lowercasing expands İ, so `i` matches the whole character.
+    one(StrL("\xc4\xb0stanbul"), StrL("i"), 0, 2);
     utassert(LabelQueryMatches(StrL("\xc4\xb0stanbul"), StrL("i")));
+    // Σ at the end of a word lowercases to ς, so only ς matches there.
+    one(StrL("\xce\x9f\xce\xa3"), StrL("\xcf\x82"), 2, 4);
+    LabelMatchRanges(StrL("\xce\x9f\xce\xa3"), StrL("\xcf\x83"), &ranges);
+    utassert(len(ranges) == 0);
+    utassert(LabelQueryMatches(StrL("\xce\x9f\xce\xa3"), StrL("\xcf\x82")));
+    utassert(!LabelQueryMatches(StrL("\xce\x9f\xce\xa3"), StrL("\xcf\x83")));
     LabelMatchRanges(StrL("Rust"), StrL("go"), &ranges);
     utassert(len(ranges) == 0);
     LabelMatchRanges(StrL("Rust"), StrL(""), &ranges);

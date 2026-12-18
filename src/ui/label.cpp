@@ -112,8 +112,24 @@ Str Label::FullText() const {
     return Str(out, n);
 }
 
+static int LowerLabelCharacter(uint32_t cp, uint32_t out[2]);
+
 static bool LowerLabelText(Str text, Vec<uint32_t>& lowered,
-                           Vec<Selection>* offsets = nullptr);
+                           Vec<Selection>* offsets = nullptr) {
+    for (int at = 0; at < len(text);) {
+        uint32_t cp = 0;
+        int bytes = Utf8At(text, at, &cp);
+        if (bytes <= 0) return false;
+        uint32_t lower[2];
+        int count = LowerLabelCharacter(cp, lower);
+        for (int i = 0; i < count; i++) {
+            VecAppend(lowered, lower[i]);
+            if (offsets) VecAppend(*offsets, Selection{at, at + bytes});
+        }
+        at += bytes;
+    }
+    return true;
+}
 
 static int LabelHighlightRanges(const Label* label, Str full, int totalLength,
                                 Selection* out, int capacity) {
@@ -263,58 +279,142 @@ static int LowerLabelCharacter(uint32_t cp, uint32_t out[2]) {
     return 1;
 }
 
-static int LabelMatchEnd(Str text, int start, const Vec<uint32_t>& query) {
-    int matched = 0;
-    for (int at = start; at < len(text);) {
-        uint32_t cp = 0;
-        int bytes = Utf8At(text, at, &cp);
-        if (bytes <= 0) return -1;
-        uint32_t lower[2];
-        int count = LowerLabelCharacter(cp, lower);
-        if (count > len(query) - matched) return -1;
-        for (int i = 0; i < count; i++) {
-            if (query[matched++] != lower[i]) return -1;
-        }
-        at += bytes;
-        if (matched == len(query)) return at;
-    }
-    return -1;
+// A scalar that changes under simple case mapping. Final sigma looks for one
+// of these on either side, the way Unicode's Final_Sigma context does.
+static bool LabelCased(uint32_t cp) {
+    if (CharLowerSimple(cp) != cp) return true;
+    uint32_t upper[3];
+    int n = CharUpper(cp, upper);
+    return n != 1 || upper[0] != cp;
 }
 
-static bool LowerLabelText(Str text, Vec<uint32_t>& lowered,
-                           Vec<Selection>* offsets) {
+// Case-ignorable characters Final_Sigma skips: combining marks, a few
+// format characters, and the word-break punctuation in the middle of a word.
+static bool LabelCaseIgnorable(uint32_t cp) {
+    if ((cp >= 0x0300 && cp <= 0x036F) || (cp >= 0x1AB0 && cp <= 0x1AFF) ||
+        (cp >= 0x1DC0 && cp <= 0x1DFF) || (cp >= 0x20D0 && cp <= 0x20FF) ||
+        (cp >= 0x200B && cp <= 0x200F) || (cp >= 0x202A && cp <= 0x202E) ||
+        (cp >= 0x2060 && cp <= 0x2064) || (cp >= 0xFE20 && cp <= 0xFE2F)) {
+        return true;
+    }
+    switch (cp) {
+        case 0x0027:
+        case 0x002E:
+        case 0x003A:
+        case 0x00AD:
+        case 0x00B7:
+        case 0x0387:
+        case 0x05F4:
+        case 0x2018:
+        case 0x2019:
+        case 0x2024:
+        case 0x2027:
+        case 0xFE13:
+        case 0xFE52:
+        case 0xFE55:
+        case 0xFEFF:
+        case 0xFF07:
+        case 0xFF0E:
+        case 0xFF1A:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool LabelCasedNeighbor(Str text, int from, int dir) {
+    int at = from;
+    while (dir < 0 ? at > 0 : at < len(text)) {
+        int index = dir < 0 ? Utf8Prev(text, at) : at;
+        uint32_t cp = 0;
+        int bytes = Utf8At(text, index, &cp);
+        if (bytes <= 0) return false;
+        if (LabelCased(cp)) return true;
+        if (!LabelCaseIgnorable(cp)) return false;
+        at = dir < 0 ? index : index + bytes;
+    }
+    return false;
+}
+
+// str::to_lowercase, including the context-sensitive final sigma. The byte
+// length matches a per-character lowercase, which is what lets the offset
+// map below stay aligned with this string.
+static bool AppendLabelLower(StrBuilder& out, Str text) {
     for (int at = 0; at < len(text);) {
         uint32_t cp = 0;
         int bytes = Utf8At(text, at, &cp);
         if (bytes <= 0) return false;
-        uint32_t lower[2];
-        int count = LowerLabelCharacter(cp, lower);
-        for (int i = 0; i < count; i++) {
-            VecAppend(lowered, lower[i]);
-            if (offsets) VecAppend(*offsets, Selection{at, at + bytes});
+        if (cp == 0x03A3 && LabelCasedNeighbor(text, at, -1) &&
+            !LabelCasedNeighbor(text, at + bytes, 1)) {
+            out.AppendUtf8(0x03C2);
+        } else {
+            uint32_t lower[2];
+            int count = LowerLabelCharacter(cp, lower);
+            for (int i = 0; i < count; i++) out.AppendUtf8(lower[i]);
         }
         at += bytes;
     }
     return true;
 }
 
+static void FreeLabelBuilder(StrBuilder& b) {
+    VecReset(static_cast<Vec<char>&>(b));
+}
+
 void LabelMatchRanges(Str text, Str query, Vec<Selection>* out) {
     if (!out) return;
     VecClear(*out);
     if (!len(query) || !len(text)) return;
-    Vec<uint32_t> pattern;
-    if (!LowerLabelText(query, pattern)) return;
+    StrBuilder lower;
+    StrBuilder pattern;
+    if (!AppendLabelLower(lower, text) || !AppendLabelLower(pattern, query) ||
+        len(pattern) == 0) {
+        FreeLabelBuilder(lower);
+        FreeLabelBuilder(pattern);
+        return;
+    }
+    // One source range per byte of the lowercase text. A character that
+    // expands (İ) repeats its range for every byte of the expansion.
+    Vec<Selection> offsets;
     for (int at = 0; at < len(text);) {
-        int end = LabelMatchEnd(text, at, pattern);
-        if (end > at) {
-            VecAppend(*out, Selection{at, end});
-            at = end;
-        } else {
-            uint32_t cp = 0;
-            int bytes = Utf8At(text, at, &cp);
-            at += bytes > 0 ? bytes : 1;
+        uint32_t cp = 0;
+        int bytes = Utf8At(text, at, &cp);
+        if (bytes <= 0) break;
+        uint32_t lowerCp[2];
+        int count = LowerLabelCharacter(cp, lowerCp);
+        int lowerBytes = 0;
+        for (int i = 0; i < count; i++) {
+            char encoded[4];
+            lowerBytes += Utf8Encode(encoded, lowerCp[i]);
+        }
+        for (int i = 0; i < lowerBytes; i++) {
+            VecAppend(offsets, Selection{at, at + bytes});
+        }
+        at += bytes;
+    }
+    Str hay(lower.els, len(lower));
+    Str needle(pattern.els, len(pattern));
+    int search = 0;
+    while (search < len(offsets)) {
+        Str rest(hay.s + search, len(hay) - search);
+        int pos = StrFind(rest, needle);
+        if (pos < 0) break;
+        int start = search + pos;
+        int end = start + len(needle);
+        if (end > len(offsets)) break;
+        VecAppend(*out, Selection{offsets[start].start, offsets[end - 1].end});
+        // A match can end inside a character whose lowercase expands. Skip
+        // the rest of that character so the next range does not overlap it.
+        search = end > start + 1 ? end : start + 1;
+        while (search < len(offsets) &&
+               offsets[search].start == offsets[search - 1].start &&
+               offsets[search].end == offsets[search - 1].end) {
+            search++;
         }
     }
+    VecReset(offsets);
+    FreeLabelBuilder(lower);
+    FreeLabelBuilder(pattern);
 }
 
 static bool AsciiLabel(Str text) {
@@ -327,21 +427,17 @@ static bool AsciiLabel(Str text) {
 bool LabelQueryMatches(Str text, Str query) {
     if (!len(query)) return true;
     if (AsciiLabel(text) && AsciiLabel(query)) return StrContainsI(text, query);
-    // Search over the lowered string, where a query can match part of a
-    // character expansion.
-    Vec<uint32_t> haystack;
-    Vec<uint32_t> needle;
-    if (!LowerLabelText(text, haystack) || !LowerLabelText(query, needle)) {
-        return false;
-    }
-    int count = len(needle);
-    for (int i = 0; i <= len(haystack) - count; i++) {
-        if (memcmp(&haystack[i], needle.els,
-                   (size_t)count * sizeof(uint32_t)) == 0) {
-            return true;
-        }
-    }
-    return false;
+    // The same whole-string lowercase the highlight uses, so a row the filter
+    // keeps is a row the highlight can paint.
+    StrBuilder haystack;
+    StrBuilder needle;
+    bool ok = AppendLabelLower(haystack, text) &&
+              AppendLabelLower(needle, query) &&
+              StrFind(Str(haystack.els, len(haystack)),
+                      Str(needle.els, len(needle))) >= 0;
+    FreeLabelBuilder(haystack);
+    FreeLabelBuilder(needle);
+    return ok;
 }
 
 El* HighlightedLabel(Ctx* cx, Str text, Str query) {

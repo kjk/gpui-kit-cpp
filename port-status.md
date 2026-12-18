@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `db33dee9b87eb57f7b6813a131b755cfd9508312` (2026-12-11,
-dialog: Center a max-width capped dialog (#4662)).
-`Dialog::MaxW` caps the painted width, and the horizontal placement uses
-that capped width, so a dialog narrower than its requested width stays
-centered.
+Processed through `0d52c7bfe2b194a16211f4e019381d3ad3d7e857` (2026-12-11,
+label: Highlight every text the search filter matches (#4663)).
+Search highlights lowercase the whole string, so `İ` matches `i` and a
+final sigma matches `ς`. The per-character offset map still lands each
+hit on a whole character.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
