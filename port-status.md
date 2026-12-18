@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5becc788e39a1ecda0965e4f4ec45064ba82d5fe` (2026-12-12,
-diff: Keep the selection when an add-annotation button on it is pressed (#4724)).
-The add-annotation button on a selected line keeps that line range,
-so a later press still annotates the whole selection.
+Processed through `4f7840473436640046e4e1df6ee6eced704c3f2e` (2026-12-12,
+kit: Embed the Windows manifest in Fast-only apps (#4725)).
+Upstream lets a Fast-only app embed the Windows manifest itself.
+Windows builds here already embed that manifest.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

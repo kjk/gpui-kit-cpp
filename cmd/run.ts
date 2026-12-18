@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5becc788e39a1ecda0965e4f4ec45064ba82d5fe",
+  sha: "4f7840473436640046e4e1df6ee6eced704c3f2e",
   date: "2026-12-12",
-  subject: "diff: Keep the selection when an add-annotation button on it is pressed (#4724)",
+  subject: "kit: Embed the Windows manifest in Fast-only apps (#4725)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
