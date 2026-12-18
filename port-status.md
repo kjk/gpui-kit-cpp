@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a4a9b4dd2cb4161d6a19dd6b6986093c90d11196` (2026-12-16,
-docs: Rewrite overview, installation, and getting started for human
-and AI readability (#4834)).
-English and zh-CN website pages for the overview, installation and
-getting started. The C++ examples and headers are unchanged.
+Processed through `d42be0ca129320b7423f43619a0e9f5b537b78e9` (2026-12-16,
+docs: Add documentation guide for human and AI readability (#4835)).
+A documentation guide and links to it from the Rust repo's contributor
+notes. The C++ port's own notes are unchanged.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
