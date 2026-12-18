@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1bbf8bcb9e3e8c0e5c0e5c0e",
+  sha: "1bbf8bcb388f3eeb6dbe97790ddfee9c83a71d9c",
   date: "2026-12-11",
-  subject: "x",
+  subject: "website: Resolve the GPUI snapshot version after the GPUI migration (#4713)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
@@ -553,8 +553,8 @@ export const gpuiComponent = {
 export const zedGpui = {
   repo: "https://github.com/zed-industries/zed",
   sha: "344bcda06a42124147911e689684d48a8853ef6b",
-  date: "2026-12-11",
-  subject: "x",
+  date: "2026-12-06",
+  subject: "context_server: Send notifications/cancelled when request times out (#67919)",
   crates: {
     "gpui-pre": "0.3.16",
     "gpui-pre-platform": "0.3.16",
@@ -567,8 +567,8 @@ export const zedGpui = {
 export const standaloneGpui = {
   repo: "https://github.com/zed-industries/gpui",
   sha: "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9",
-  date: "2026-12-11",
-  subject: "x",
+  date: "2026-12-09",
+  subject: "Prepare v0.3.0 release",
   crates: {
     gpui: "0.3.0",
     gpui_platform: "0.3.0",
@@ -666,8 +666,8 @@ export const autocorrect = {
 export const quickjsNg = {
   repo: "https://github.com/quickjs-ng/quickjs",
   sha: "5cbbc675f13067ae2113b2ccacbdd05db2595496",
-  date: "2026-12-11",
-  subject: "x",
+  date: "2026-08-26",
+  subject: "docs: add Vayu to projects",
   version: "v0.16.2-9-g5cbbc67",
   checkout: ".work/quickjs-ng",
   dir: "src/quickjs",

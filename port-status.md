@@ -16,9 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1bbf8bcb9e3e8c0e5c0e5c0e` (2026-12-11,
-x).
-y
+Processed through `1bbf8bcb388f3eeb6dbe97790ddfee9c83a71d9c` (2026-12-11,
+website: Resolve the GPUI snapshot version after the GPUI migration (#4713)).
+The site resolves its GPUI snapshot version in the website build.
+Nothing in the C++ port reads that script.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
