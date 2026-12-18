@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1bc793c775fe7be41c5c796076630fc7ee3aae85` (2026-12-12,
-locales: Add French (fr) (#4719)).
-The component catalogue now has French beside the story strings.
-Copy, dock, input and diff labels answer in French instead of
-falling back to English.
+Processed through `e4017e99e9bf629be9122f70dd29906b9c702b71` (2026-12-12,
+dock: Reduce per-frame allocations in the tab bar (#4709)).
+Content under a tab group is padded when the header is a tab strip,
+including one panel forced into a tab bar. A hidden sibling that
+leaves a title row is not padded. The per-frame allocation cuts have
+no counterpart in this dock skin.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

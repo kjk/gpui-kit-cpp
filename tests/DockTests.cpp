@@ -2675,7 +2675,47 @@ static void ACollapsedTitleRowOpensTheDockAndDoesNotDrag() {
     EntityDropAll(&app);
 }
 
+static float ActivePanelPadTop(El* root) {
+    El* panel = FindNamedDk(root, "active-panel");
+    return panel ? panel->style.pad.top : -1.f;
+}
+
+// content_padding_follows_the_tab_strip: the content is padded under a tab
+// strip, including a single panel forced into a tab bar, and not under the
+// title row a hidden sibling leaves behind.
+static void ContentPaddingFollowsTheTabStrip() {
+    auto pad = [](int count, bool tabBar, bool hideRest) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto view = EntityNew<CollapsedDockView>(app);
+        auto state = EntityNewState<DockState>(app);
+        view.Get(app)->state = state;
+        DockState* dock = state.Get(app);
+        int group = DockNewTabs(dock);
+        dock->center = group;
+        if (tabBar) dock->panelStyle = DockPanelStyle::TabBar;
+        for (int i = 0; i < count; i++) {
+            DockPanelDef panel;
+            panel.title = StrL("Panel");
+            panel.visible = !(hideRest && i > 0);
+            DockTabsAdd(dock, group, DockAddPanelDef(dock, panel));
+        }
+        Window* win = TestWindowOpen(app, view, 800, 600);
+        TestDraw(win);
+        float top =
+            ActivePanelPadTop(EntityRender(app, win, win->frameArena, view.id));
+        TestAppFree(app);
+        return top;
+    };
+    float title = pad(1, false, false);
+    float strip = pad(2, false, false);
+    utassert(title == 0.f && strip > 0.f);
+    utassertnear(pad(1, true, false), strip);
+    utassert(pad(2, false, true) == 0.f);
+}
+
 void TestDock() {
+    ContentPaddingFollowsTheTabStrip();
     FloatingSplitSurvivesLayoutRoundTripAndDocksAllItsPanels();
     SelectingATabRevealsItInARightToLeftStrip(false);
     SelectingATabRevealsItInARightToLeftStrip(true);

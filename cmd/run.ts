@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1bc793c775fe7be41c5c796076630fc7ee3aae85",
+  sha: "e4017e99e9bf629be9122f70dd29906b9c702b71",
   date: "2026-12-12",
-  subject: "locales: Add French (fr) (#4719)",
+  subject: "dock: Reduce per-frame allocations in the tab bar (#4709)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

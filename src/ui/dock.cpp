@@ -619,8 +619,14 @@ static El* SkinTabContent(Ctx* cx, void*, const DockTabGroup* g) {
     El* frame = Div(cx->a)
                     ->Id(StrL("active-panel"))
                     ->Bg(ThemeNow(cx->app).tokens.background);
+    // Padding follows the header: a tab strip, including one panel drawn as
+    // a tab bar, and not a title row left when the other panels are hidden.
     const DockPanelDef* active = DockGroupPanel(g, DockGroupActiveIx(g));
-    if (DockGroupCount(g) > 1 && (!active || active->innerPadding)) {
+    DockState* s = g->state.Get(cx);
+    int visible = DockVisibleCount(s, g->node);
+    bool strip = visible > 1 ||
+                 (visible == 1 && s && s->panelStyle == DockPanelStyle::TabBar);
+    if (strip && (!active || active->innerPadding)) {
         frame->PadT(Rems(cx, 0.5f));
     }
     return frame;
