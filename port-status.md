@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4e2b02539fc7f306061f8607db7bff9eca464f1d` (2026-12-17,
-dialog: Keep popups opened outside a modal dialog below its backdrop
-(#4722)). A popup built in the page stays under the dialog. One built
-while that dialog is mounted joins its paint layer, above it and below
-a dialog opened later. Notifications and tooltips stay above the stack.
-The stack slot is a paint layer because z-index is 16 bits; a stack
-that would pass the notification band shares the last dialog layer.
+Processed through `2093014c1723c66a12f50f020a9bfc1fe7d12510` (2026-12-17,
+dialog: Let a focused control handle Enter (#4554)). The dialog
+content context binds Enter to NoAction, so a focused button receives
+it and the host does not confirm. The host still confirms when it
+holds focus. A single-line input that propagates Enter confirms.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

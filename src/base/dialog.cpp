@@ -2,6 +2,7 @@
 #include "base/element_ext.h"
 #include "base/focus_trap.h"
 #include "base/actions.h"
+#include "base/input_keys.h"
 #include "gpui/keymap.h"
 
 namespace gpui {
@@ -64,6 +65,9 @@ void DialogInitKeys() {
     KeyBinding bindings[] = {
         {"escape", action::Cancel(), ctx},
         {"enter", action::Confirm(), ctx},
+        // Deeper than the host, so a focused control gets Enter. The host's
+        // Confirm still matches when the host itself holds focus.
+        {"enter", action::NoAction(), "DialogContent"},
     };
     KeymapBind(bindings, (int)(sizeof(bindings) / sizeof(bindings[0])));
 }
@@ -79,7 +83,20 @@ DialogAction DialogActionOf(uint32_t id) {
 }
 
 void DialogKeys::OnAction(DialogKeys* self, Ctx* cx, const ActionEvent* ev) {
-    if (!self) {
+    if (!self || !ev) {
+        return;
+    }
+    // A focused single-line input propagates Enter. Turn that into the
+    // host's Confirm, unless Shift or the secondary modifier asked for the
+    // input's own variant.
+    if (ev->action == input::Enter()) {
+        if (InputEnterSecondary(ev->arg) || InputEnterShift(ev->arg)) {
+            const_cast<ActionEvent*>(ev)->propagate = true;
+            return;
+        }
+        if (cx && cx->win) {
+            WindowDispatchAction(cx->win, action::Confirm(), 0);
+        }
         return;
     }
     Listener l = {};
@@ -127,7 +144,8 @@ void DialogBindKeys(Ctx* cx, El* popup, Str name, Listener onCancel,
         ->FocusId(HashClickId(name))
         ->TabStop(false)
         ->OnAction(action::Cancel(), onAction)
-        ->OnAction(action::Confirm(), onAction);
+        ->OnAction(action::Confirm(), onAction)
+        ->OnAction(input::Enter(), onAction);
 }
 
 bool DialogBackdropCloses(bool overlayClosable, bool topmost,

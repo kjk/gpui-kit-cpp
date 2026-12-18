@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4e2b02539fc7f306061f8607db7bff9eca464f1d",
+  sha: "2093014c1723c66a12f50f020a9bfc1fe7d12510",
   date: "2026-12-17",
-  subject: "dialog: Keep popups opened outside a modal dialog below its backdrop (#4722)",
+  subject: "dialog: Let a focused control handle Enter (#4554)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

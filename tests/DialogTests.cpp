@@ -26,6 +26,18 @@ static void EscapeCancelsAndEnterConfirms() {
     utassert(ForChord("enter") == DialogAction::Confirm);
     utassert(ForChord("tab") == DialogAction::None);
     utassert(ForChord("space") == DialogAction::None);
+
+    // The content context is inside the host. Its Enter is NoAction, so the
+    // host's Confirm does not run while a control in the surface is focused.
+    KeyChord enter = {};
+    utassert(KeyChordParse(StrL("enter"), &enter));
+    uint32_t content = KeyContextOf(StrL("DialogContent"));
+    uint32_t host = KeyContextOf(DialogContext());
+    uint32_t stack[2] = {content, host};
+    KeyMatchList matched = KeymapMatchAll(enter, stack, 2);
+    utassert(matched.n >= 2);
+    utassert(matched.action[0] == action::NoAction());
+    utassert(matched.action[1] == action::Confirm());
 }
 
 static void KeyboardOffRemovesTheBindings() {
@@ -978,6 +990,9 @@ struct InitialFocusDialog {
     FocusHandle focusInRender = {};
     bool hasInput = false;
     bool closeButton = false;
+    bool watchKeys = false;
+    int clicks = 0;
+    int confirms = 0;
     Bounds fieldBounds = {};
     Bounds fieldMask = {};
     Bounds secondButton = {};
@@ -990,6 +1005,13 @@ struct InitialFocusDialog {
                               : Bounds{0, 0, paint->viewW, paint->viewH};
     }
 
+    static void OnClick(InitialFocusDialog* self, Ctx*, const ClickEvent*) {
+        self->clicks++;
+    }
+    static void OnOk(InitialFocusDialog* self, Ctx*, const ClickEvent*) {
+        self->confirms++;
+    }
+
     static El* Render(InitialFocusDialog* self, Ctx* cx) {
         if (self->focusInRender.IsValid()) {
             FocusHandleFocus(cx->win, self->focusInRender);
@@ -997,17 +1019,20 @@ struct InitialFocusDialog {
         }
         El* footer = Div(cx->a)->FlexRow();
         if (self->first.IsValid()) {
-            footer->Child(component::Button::New(cx, StrL("first"))
-                              ->Label(StrL("Cancel"))
-                              ->TrackFocus(self->first)
-                              ->IntoEl());
+            component::Button* button =
+                component::Button::New(cx, StrL("first"))
+                    ->Label(StrL("Cancel"))
+                    ->TrackFocus(self->first);
+            if (self->watchKeys) button->OnClick(Listen(cx, &OnClick));
+            footer->Child(button->IntoEl());
         }
         if (self->second.IsValid()) {
-            footer->Child(component::Button::New(cx, StrL("second"))
-                              ->Label(StrL("Save"))
-                              ->TrackFocus(self->second)
-                              ->IntoEl()
-                              ->BoundsOut(&self->secondButton));
+            component::Button* button =
+                component::Button::New(cx, StrL("second"))
+                    ->Label(StrL("Save"))
+                    ->TrackFocus(self->second);
+            if (self->watchKeys) button->OnClick(Listen(cx, &OnClick));
+            footer->Child(button->IntoEl()->BoundsOut(&self->secondButton));
         }
         auto* dialog = component::Dialog::New(cx)
                            ->Open(true)
@@ -1027,6 +1052,7 @@ struct InitialFocusDialog {
         } else {
             dialog->Body(TextEl(cx->a, StrL("Read only")));
         }
+        if (self->watchKeys) dialog->OnOk(Listen(cx, &OnOk));
         return dialog->IntoEl(WindowSize(cx->win));
     }
 };
@@ -1087,6 +1113,41 @@ static void FocusRingIsNotClippedByTheBody() {
 }
 
 // crates/component/src/dialog/dialog.rs opening_focuses_the_first_button.
+// dialog.rs enter_activates_a_focused_control_instead_of_confirming.
+static void EnterActivatesAFocusedButtonInsteadOfConfirming() {
+    DialogFocusFixture fixture;
+    fixture.dialog->first = FocusHandleNew(fixture.app);
+    fixture.dialog->second = FocusHandleNew(fixture.app);
+    fixture.dialog->watchKeys = true;
+    fixture.Open();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->first));
+    TestSimulateKeystrokes(fixture.win, "enter");
+    WindowKeyUp(fixture.win, KeyReturn, false, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    utassert(fixture.dialog->clicks == 1);
+    utassert(fixture.dialog->confirms == 0);
+}
+
+// dialog.rs enter_confirms_the_dialog_when_the_host_holds_focus.
+static void EnterConfirmsWhenTheHostHoldsFocus() {
+    DialogFocusFixture fixture;
+    fixture.dialog->watchKeys = true;
+    fixture.Open();
+    TestSimulateKeystrokes(fixture.win, "enter");
+    utassert(fixture.dialog->confirms == 1);
+}
+
+// dialog.rs enter_in_a_focused_input_confirms_the_dialog.
+static void EnterInAFocusedInputConfirmsTheDialog() {
+    DialogFocusFixture fixture;
+    fixture.dialog->hasInput = true;
+    fixture.dialog->watchKeys = true;
+    fixture.Open();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->input.focus));
+    TestSimulateKeystrokes(fixture.win, "enter");
+    utassert(fixture.dialog->confirms == 1);
+}
+
 static void OpeningFocusesTheFirstButton() {
     DialogFocusFixture fixture;
     fixture.dialog->first = FocusHandleNew(fixture.app);
@@ -1441,6 +1502,12 @@ static void ADeferredCloseKeepsAFocusMovedDuringTheExit() {
 
 static void ConfirmDefersFocusOnlyWhenTheMountedDialogCloses() {
     DeferredDialogFocusFixture fixture(true);
+    // The default action button lives in the content context, so Enter
+    // there belongs to the button. This case is the host holding focus.
+    const WindowLayers* layers = WindowLayersOf(fixture.win);
+    utassert(layers && len(layers->dialogs) == 1);
+    WindowSetFocusId(fixture.win, layers->dialogs[0].trapFocus);
+    TestDraw(fixture.win);
     TestSimulateKeystrokes(fixture.win, "enter");
     utassert(fixture.dialog.Get(fixture.app)->confirms == 1);
     utassert(WindowHasActiveDialog(&fixture.cx));
@@ -2214,6 +2281,9 @@ void TestDialog() {
     OnlyPlainTextNamesADialog();
     OpeningFocusesTheFirstInput();
     FocusRingIsNotClippedByTheBody();
+    EnterActivatesAFocusedButtonInsteadOfConfirming();
+    EnterConfirmsWhenTheHostHoldsFocus();
+    EnterInAFocusedInputConfirmsTheDialog();
     OpeningFocusesTheFirstButton();
     TheButtonFocusedOnOpeningShowsItsRingOnlyAfterTab();
     OpeningKeepsFocusTheApplicationChose();

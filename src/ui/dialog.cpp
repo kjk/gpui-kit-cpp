@@ -721,7 +721,10 @@ El* Dialog::IntoEl(WinSize size) {
         panel->Child(Header());
         panel->Child(Actions());
     }
-    panel->Id(StrL("surface"));
+    // Enter belongs to a control inside the content. The host still confirms
+    // when it holds focus itself, and a focused input that propagates Enter
+    // is turned back into Confirm on the host.
+    panel->Id(StrL("surface"))->KeyContext(StrL("DialogContent"));
     if (closeButton) {
         // `DialogClose::new().absolute().top(top).right(right).trigger(..)`:
         // a small ghost icon button with the accessible name "Close" and
