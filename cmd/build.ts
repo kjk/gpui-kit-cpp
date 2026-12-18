@@ -1250,7 +1250,10 @@ function cflagsFor(tc: Toolchain, f: BuildFlags, fail: (msg: string) => never): 
   if (tc.plat === "mac") {
     flags.push("-Wno-deprecated-declarations", "-g");
   } else if (tc.plat === "linux") {
-    flags.push("-g", ...linuxDeps(fail).cflags);
+    // A hosted runner cancels clang++ -O2 -g while compiling
+    // tests/InputStateTests.cpp. Full variable tracking is what blows the
+    // memory limit; line tables still name the file. g++ fits with -g.
+    flags.push(f.clang && !f.debug ? "-g1" : "-g", ...linuxDeps(fail).cflags);
   } else if (f.debug) {
     // wasm: -g costs a lot of output, so only the debug build carries it.
     flags.push("-g");
