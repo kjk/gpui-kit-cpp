@@ -1603,18 +1603,25 @@ static void ActivatingASubmenuEntersItWithoutDismissingItsParent() {
     utassert(FocusHandleContainsFocused(win, commands->focus));
     Bounds child = commands->bounds;
     utassert(child.w > 20);
+    // Pointing at a disabled row drops the selection the submenu opened
+    // with, so Enter cannot run "Save copy" from under another row.
     TestSimulateMouseMove(win, MenuRowPoint(child, 0));
-    utassert(commands->selected == 1);
+    utassert(commands->selected == -1);
+    utassert(menu->open && menu->openSubmenu == 4);
+    TestSimulateKeystrokes(win, "enter");
     utassert(menu->open && menu->openSubmenu == 4);
     utassert(!self->saved);
 
+    // A disabled submenu neither opens on hover nor stays open under the
+    // pointer: the row that cannot be chosen clears the selection.
     PopupMenuState* nope = self->nope.Get(app);
     TestSimulateMouseMove(win, MenuRowPoint(box, 3));
-    utassert(menu->selected == 4 && menu->openSubmenu == 4);
-    utassert(nope && !FocusHandleContainsFocused(win, nope->focus));
-    utassert(menu->open);
-    utassert(!FocusHandleContainsFocused(win, nope->focus));
-    utassert(!self->saved);
+    utassert(menu->selected == -1);
+    utassert(menu->openSubmenu < 0);
+    utassert(nope && !nope->open);
+    TestSimulateKeystrokes(win, "enter");
+    utassert(menu->open && !self->saved);
+    utassert(FocusHandleContainsFocused(win, menu->focus));
     TestAppFree(app);
 }
 

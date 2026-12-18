@@ -457,6 +457,26 @@ void PopupMenuState::OnItemHover(PopupMenuState* self, Ctx* cx,
     Notify(cx);
 }
 
+void PopupMenuState::OnUnselectableHover(PopupMenuState* self, Ctx* cx,
+                                         const HoverEvent* ev, int64_t) {
+    // popup_menu.rs: pointing at a row that cannot be chosen leaves no row
+    // selected. The submenu is drawn while its row is selected, so it closes
+    // too, and focus comes back from it before it leaves the screen.
+    if (!self || !ev || !ev->hovered) {
+        return;
+    }
+    if (cx && cx->win &&
+        FocusHandleContainsFocused(cx->win, self->submenuFocus)) {
+        if (!self->focus.IsValid()) {
+            self->focus = FocusHandleNew(cx);
+        }
+        FocusHandleFocus(cx->win, self->focus);
+    }
+    self->selected = -1;
+    PopupMenuCloseSubmenu(self, cx);
+    Notify(cx);
+}
+
 void PopupMenuEnterSubmenu(PopupMenuState* s, Ctx* cx, int ix) {
     if (!s) {
         return;

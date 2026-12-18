@@ -753,6 +753,8 @@ El* PopupMenu::IntoEl() {
     Listener click = ListenTo(state, &PopupMenuState::OnItemClick, 0);
     Listener linkClick = ListenTo(state, &OnPopupLinkClick, 0);
     Listener hover = ListenTo(state, &PopupMenuState::OnItemHover, 0);
+    Listener clearHover =
+        ListenTo(state, &PopupMenuState::OnUnselectableHover, 0);
     Listener submenuClick = ListenTo(state, &PopupMenuState::OnSubmenuClick, 0);
     Listener submenuHover = ListenTo(state, &PopupMenuState::OnSubmenuHover, 0);
     int i = -1;
@@ -771,6 +773,7 @@ El* PopupMenu::IntoEl() {
             El* rule = Div(a)
                            ->W(kFill)
                            ->PadY(Rems(cx, 0.125f))
+                           ->OnHover(ListenerArg(clearHover, i))
                            ->Child(Div(a)->W(kFill)->H(1)->Bg(th.border));
             if (scrollable && s && rendered < len(s->itemBounds)) {
                 rule->BoundsOut(&s->itemBounds.els[rendered]);
@@ -911,6 +914,9 @@ El* PopupMenu::IntoEl() {
                 ->Child(IconEl(a, DirectionalChevron(cx->app, true), icon)
                             ->Fg(th.mutedFg)
                             ->Shrink0());
+        }
+        if (it.kind == PopupMenuItem::Label || it.disabled) {
+            row->OnHover(ListenerArg(clearHover, i));
         }
         if (it.kind != PopupMenuItem::Label) {
             if (it.disabled) {

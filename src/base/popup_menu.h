@@ -155,6 +155,10 @@ struct PopupMenuState {
                             int64_t ix);
     static void OnItemHover(PopupMenuState* self, Ctx* cx, const HoverEvent* ev,
                             int64_t ix);
+    // A separator, a group label or a disabled row cannot be chosen. Hovering
+    // it leaves no row selected, so Enter cannot run the row the pointer left.
+    static void OnUnselectableHover(PopupMenuState* self, Ctx* cx,
+                                    const HoverEvent* ev, int64_t ix);
     static void OnSubmenuClick(PopupMenuState* self, Ctx* cx,
                                const ClickEvent* ev, int64_t ix);
     static void OnSubmenuHover(PopupMenuState* self, Ctx* cx,

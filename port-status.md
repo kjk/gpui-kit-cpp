@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `872c8765a689201663652013e79aa4b7a6f5ea97` (2026-12-11,
-kit: Resolve re-exported GPUI macros through the Kit on both backends (#4672)).
-The kit re-exports GPUI macros from gpui-pre-macros so both backends
-rewrite `::gpui::` through the kit. This tree does not compile those
-macros.
+Processed through `c0160f00351050c97a0a34260cc772a56fc3de08` (2026-12-11,
+Fix main's test failures: menu hover, nav_stack covered page, and tests for #4480, #4500, #4553, #4625, #4627, #4633 (#4676)).
+Hovering a menu row that cannot be chosen clears the selection, so Enter
+cannot run the row the pointer has left. A page covered before it was drawn
+already settles at once.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
