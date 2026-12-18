@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `84657ca608286ee8b18dc863e41a05584ef776bd` (2026-12-11,
-title_bar: Let the window controls follow the bar's text color (#4651)).
-The bar paints theme foreground, and the controls inherit it.
-A text color on the bar reaches the icons.
+Processed through `0b9c3e67f08e9edd131d9c846d9d9f53862f07be` (2026-12-11,
+scrollbar: Keep the horizontal track full without a vertical bar (#4652)).
+The horizontal track keeps the vertical bar's width only when that bar
+is shown. A wide, short area scrolls to the right edge.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

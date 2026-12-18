@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "84657ca608286ee8b18dc863e41a05584ef776bd",
+  sha: "0b9c3e67f08e9edd131d9c846d9d9f53862f07be",
   date: "2026-12-11",
-  subject: "title_bar: Let the window controls follow the bar's text color (#4651)",
+  subject: "scrollbar: Keep the horizontal track full without a vertical bar (#4652)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

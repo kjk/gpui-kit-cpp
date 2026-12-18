@@ -1150,6 +1150,39 @@ struct PlacedScrollbarView {
     }
 };
 
+struct HorizontalOnlyOverflow {
+    Point offset = {400, 0};
+
+    static void Scroll(HorizontalOnlyOverflow* self, Ctx* cx,
+                       const ScrollEvent* ev) {
+        self->offset = {ev->offsetX, ev->offsetY};
+        Notify(cx);
+    }
+
+    static El* Render(HorizontalOnlyOverflow* self, Ctx* cx) {
+        return Scrollbar::New(cx, StrL("h-only"), self->offset.y,
+                              self->offset.x, Listen(cx, &Scroll),
+                              ScrollAxis::Both, ScrollbarMode::Always)
+            ->W(100)
+            ->H(100)
+            ->Child(Div(cx->a)->W(500)->H(100)->Shrink0());
+    }
+};
+
+// scrollbar.rs horizontal_only_overflow_uses_the_full_track. Both axes are
+// enabled, but only the width overflows, so the horizontal thumb reaches
+// the track end instead of stopping a vertical bar short of it.
+static void HorizontalOnlyOverflowUsesTheFullTrack() {
+    App* app = TestAppNew();
+    auto view = EntityNew<HorizontalOnlyOverflow>(app);
+    Window* win = TestWindowOpen(app, view, 200, 200, 1);
+    // The full track's thumb ends at 96. 90 sits on it, and past the thumb
+    // that would end at 80 if the missing vertical bar still reserved 16.
+    TestSimulateMouseDown(win, {90.f, 92.f});
+    utassert(win->scrollDragId != 0 && win->scrollDragHorizontal);
+    TestAppFree(app);
+}
+
 // scrollbar.rs
 // left_placement_puts_the_vertical_track_and_thumb_on_the_left_edge,
 // top_placement_puts_the_horizontal_track_and_thumb_on_the_top_edge, and
@@ -1302,6 +1335,7 @@ void TestScrollbar() {
     APressOnAnElementOverTheTrackIsLeftToIt();
     HoveringAnElementOverAHoverScrollbarDoesNotRevealIt();
     PlacedTracksAndThumbsFollowTheirEdges();
+    HorizontalOnlyOverflowUsesTheFullTrack();
 }
 
 // The window the fade state lives in; a bare one, nothing renders into it.
