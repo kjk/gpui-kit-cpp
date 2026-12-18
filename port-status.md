@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b64949200b2ad48bf0dc58b8a7f62420dbd11d98` (2026-12-11,
-ci: Cancel superseded runs on main and pull requests (#4689)).
-GitHub Actions cancels an older run of the same branch when a newer one
-starts. That workflow is not part of this tree.
+Processed through `ca6aaa56dddc90d8c7e3bd9f68ab60022eb4d236` (2026-12-11,
+ci: Build pull requests on Linux only and skip Rust jobs for documentation-only changes (#4698)).
+Pull requests build on Linux only, and documentation-only changes skip
+the Rust jobs. That workflow is not part of this tree.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
