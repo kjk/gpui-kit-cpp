@@ -60,6 +60,9 @@ struct Notification {
     bool hasDelivery = false;
     NotificationDelivery delivery = NotificationDelivery::InApp;
     bool autohide = true;
+    // Close button and middle-click. Autohide, OnClick and a programmatic
+    // dismiss still remove it when this is false.
+    bool closable = true;
     Style style = {};
     uint32_t styleSet = 0;
     // The most recent laid-out card height, retained for ToastStack geometry.
@@ -80,6 +83,7 @@ struct Notification {
     Notification& System();
     Notification& InAppAndSystem();
     Notification& Autohide(bool value = true);
+    Notification& Closable(bool value = true);
     Notification& Action(EntityId value);
     Notification& Content(EntityId value);
     Notification& OnClick(Listener value);

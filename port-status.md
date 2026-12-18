@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d42be0ca129320b7423f43619a0e9f5b537b78e9` (2026-12-16,
-docs: Add documentation guide for human and AI readability (#4835)).
-A documentation guide and links to it from the Rust repo's contributor
-notes. The C++ port's own notes are unchanged.
+Processed through `6d5a3ec446273bdb9b9e47b30657860527dd0951` (2026-12-16,
+notification: Add `closable` to hide the close button (#4836)).
+Notification::Closable(false) hides the close button and ignores a
+middle-click. Autohide, OnClick and a programmatic dismiss still
+remove it. The default stays closable.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

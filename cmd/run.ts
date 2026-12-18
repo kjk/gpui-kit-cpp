@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d42be0ca129320b7423f43619a0e9f5b537b78e9",
+  sha: "6d5a3ec446273bdb9b9e47b30657860527dd0951",
   date: "2026-12-16",
-  subject: "docs: Add documentation guide for human and AI readability (#4835)",
+  subject: "notification: Add `closable` to hide the close button (#4836)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

@@ -75,6 +75,10 @@ Notification& Notification::Autohide(bool value) {
     autohide = value;
     return *this;
 }
+Notification& Notification::Closable(bool value) {
+    closable = value;
+    return *this;
+}
 Notification& Notification::Action(EntityId value) {
     action = value;
     autohide = false;
@@ -736,12 +740,16 @@ void NotificationListState::OnItemClick(NotificationListState* self, Ctx* cx,
         return;
     }
     bool middle = ev->button == MouseButton::Middle;
+    // closable(false) hides the button and ignores middle-click. A body
+    // click handler, autohide and NotificationDismiss still close it.
+    if (middle && !self->items[at].closable) {
+        return;
+    }
     Listener onClick = {};
     if (!middle) {
         onClick = self->items[at].onClick;
     }
-    // Rust makes ordinary body clicks interactive only when on_click exists;
-    // the auxiliary middle-click dismissal is always installed.
+    // Rust makes ordinary body clicks interactive only when on_click exists.
     if (!middle && !onClick.IsValid()) {
         return;
     }
@@ -1082,21 +1090,23 @@ El* NotificationList::IntoEl() {
                         Div(a)->PadE(Rems(cx, 0.875f), cx->app)->Child(action));
                 }
             }
-            El* closeButton = component::Button::New(cx, StrL("close"))
-                                  ->Ghost()
-                                  ->WithSize(UiSize::XSmall)
-                                  ->Icon(IconName::X)
-                                  ->AccessibilityLabel(StrL("Close"))
-                                  ->OnClick(close)
-                                  ->IntoEl()
-                                  ->StopClick();
-            card->Child(Div(a)
-                            ->Absolute()
-                            // top_1 / right_1
-                            ->Top(Rems(cx, 0.25f))
-                            ->InsetE(Rems(cx, 0.25f), cx->app)
-                            ->GroupHoverVisible()
-                            ->Child(closeButton));
+            if (item.closable) {
+                El* closeButton = component::Button::New(cx, StrL("close"))
+                                      ->Ghost()
+                                      ->WithSize(UiSize::XSmall)
+                                      ->Icon(IconName::X)
+                                      ->AccessibilityLabel(StrL("Close"))
+                                      ->OnClick(close)
+                                      ->IntoEl()
+                                      ->StopClick();
+                card->Child(Div(a)
+                                ->Absolute()
+                                // top_1 / right_1
+                                ->Top(Rems(cx, 0.25f))
+                                ->InsetE(Rems(cx, 0.25f), cx->app)
+                                ->GroupHoverVisible()
+                                ->Child(closeButton));
+            }
             layer->Child(Div(a)
                              ->Absolute()
                              ->Top(off + transitionY)

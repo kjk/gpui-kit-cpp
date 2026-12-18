@@ -171,6 +171,7 @@ static void SettingsAndBuilderMatchThePublicSourceShape() {
         .Placement(Anchor::BottomLeft)
         .System()
         .Autohide(false)
+        .Closable(false)
         .Icon(IconName::Bell)
         .Refine(refine, StyleFieldWidth);
     utassert(n.hasType && n.type == NotificationType::Success);
@@ -179,6 +180,7 @@ static void SettingsAndBuilderMatchThePublicSourceShape() {
     utassert(n.hasPlacement && n.placement == Anchor::BottomLeft);
     utassert(n.hasDelivery && n.delivery == NotificationDelivery::System);
     utassert(!n.autohide);
+    utassert(!n.closable);
     utassert(n.hasIcon && n.icon == IconName::Bell);
     utassert(n.styleSet == StyleFieldWidth && n.style.width == 410.f);
 
@@ -188,6 +190,7 @@ static void SettingsAndBuilderMatchThePublicSourceShape() {
     utassert(!plain.hasPlacement);
     utassert(!plain.hasDelivery);
     utassert(plain.autohide);
+    utassert(plain.closable);
 
     EntityId action = {7, 2};
     plain.Action(action);
@@ -239,6 +242,12 @@ static void CloseAndBodyClickFollowTheSourceLifecycle() {
 
     ClickEvent middle = {};
     middle.button = MouseButton::Middle;
+    Notification sticky = Notification::Info(StrL("sticky"));
+    sticky.Autohide(false).Closable(false);
+    int stickyId = NotificationPush(&s, &cx, sticky);
+    NotificationListState::OnItemClick(&s, &cx, &middle, stickyId);
+    utassert(StatusOf(s, stickyId) != ToastStatus::Ending);
+
     NotificationListState::OnItemClick(&s, &cx, &middle, passiveId);
     utassert(StatusOf(s, passiveId) == ToastStatus::Ending);
     NotificationAdvance(&s, &cx, kToastExitMs);
