@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c50f8785754b3eec0feb2d5a1a608400e058bd4a` (2026-12-12,
-dock: Skip reconciling the layout when only the active tab changes (#4711)).
-Switching a tab updates that group's active index and notifies once. There
-is no per-group cache to reconcile, and a drag that stays in the same drop
-zone already returns without another notify.
+Processed through `0b3307da87c19e1855cc3a6d1986422b2f20c336` (2026-12-12,
+table: Honor col_selectable in keyboard column selection (#4712)).
+Keyboard column selection already goes through TableSelectCol, which
+returns immediately when colSelectable is false. Home and End still
+move the row when the table is in row selection.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

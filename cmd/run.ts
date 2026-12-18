@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c50f8785754b3eec0feb2d5a1a608400e058bd4a",
+  sha: "0b3307da87c19e1855cc3a6d1986422b2f20c336",
   date: "2026-12-12",
-  subject: "dock: Skip reconciling the layout when only the active tab changes (#4711)",
+  subject: "table: Honor col_selectable in keyboard column selection (#4712)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
