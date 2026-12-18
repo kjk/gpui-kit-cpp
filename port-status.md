@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a67e4f8d57afbc6917553db604c81170def0841e` (2026-12-11,
-form: Add an error state to Field (#4695)).
-A field error replaces its description and is drawn in the danger
-colour beside a circle-x icon.
+Processed through `5adc6e459cee28c3dc231f473e2f81475c687b28` (2026-12-11,
+input: Expose an input with a list as a combo box (#4696)).
+An input that owns a suggestion list is a combo box. Its expanded
+state follows whether that list is showing. An explicit role still
+wins, and still reports the expanded state.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

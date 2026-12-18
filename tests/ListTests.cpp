@@ -965,8 +965,46 @@ static void TheInputOffersAListAndStillAcceptsFreeText() {
     TestAppFree(app);
 }
 
+static int ComboBoxes(Window* win, bool* expanded) {
+    int n = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::ComboBox) continue;
+        n++;
+        if (expanded) {
+            *expanded = node.info.hasExpanded != 0 && node.info.expanded != 0;
+        }
+    }
+    return n;
+}
+
+// list_popup.rs the_input_is_a_combo_box_that_reports_the_open_popup.
+static void TheInputIsAComboBoxThatReportsTheOpenPopup() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<InputListTestView>(app);
+    auto* self = root.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    Window* win = TestWindowOpen(app, root, 400, 320, 1);
+    bool expanded = true;
+    utassert(ComboBoxes(win, &expanded) == 1);
+    utassert(!expanded);
+    TestSimulateClick(win, {20, self->field.CenterY()});
+    TestSimulateInput(win, StrL("cpu"));
+    TestRunUntilParked(app);
+    TestDraw(win);
+    utassert(ComboBoxes(win, &expanded) == 1);
+    utassert(expanded);
+    TestSimulateKeystrokes(win, "escape");
+    TestRunUntilParked(app);
+    TestDraw(win);
+    utassert(ComboBoxes(win, &expanded) == 1);
+    utassert(!expanded);
+    TestAppFree(app);
+}
+
 void TestList() {
     TheInputOffersAListAndStillAcceptsFreeText();
+    TheInputIsAComboBoxThatReportsTheOpenPopup();
     TheKeyTable();
     NextAndPrevWrap();
     AnEmptyListHasNowhereToGo();

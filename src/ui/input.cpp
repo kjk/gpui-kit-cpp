@@ -1026,7 +1026,8 @@ static void ApplyFieldHooks(InputState* state, const F& f, bool editable,
 // is exposed.
 static void SetFieldAccessibility(InputState* state, AccessibilityRole role,
                                   Str name, Str accessibilityId,
-                                  bool valueExposed) {
+                                  bool valueExposed, bool hasExpanded,
+                                  bool expanded) {
     InputAccessibility access = InputAccessibility::New(&role);
     if (!name.s && state->placeholder.s) {
         name = state->placeholder;
@@ -1040,7 +1041,9 @@ static void SetFieldAccessibility(InputState* state, AccessibilityRole role,
     if (accessibilityId.s) {
         access = access.WithAccessibilityId(accessibilityId);
     }
-    InputSetAccessibility(state, access.WithValueExposed(valueExposed));
+    access = access.WithValueExposed(valueExposed);
+    if (hasExpanded) access = access.WithExpanded(expanded);
+    InputSetAccessibility(state, access);
 }
 
 static Str InputNativeContentType(bool present, InputContentType value) {
@@ -1333,7 +1336,9 @@ struct InputListPopupSlot {
 };
 
 static El* AttachInputList(Ctx* cx, Str fieldId, El* field, InputState* input,
-                           component::List* list, UiSize size, bool editable) {
+                           component::List* list, UiSize size, bool editable,
+                           bool* expanded) {
+    if (expanded) *expanded = false;
     if (!input) return field;
     input->onSuggestionEvent = {};
     input->captureSuggestionAction = {};
@@ -1369,6 +1374,7 @@ static El* AttachInputList(Ctx* cx, Str fieldId, El* field, InputState* input,
         ListenTo(slot->menu, &InputListPopup::OnAction);
 
     menu->Sync(cx);
+    if (expanded) *expanded = menu->Showing(cx);
     auto* popup = Popup::New(cx, StrDup(cx->a, fmt("%s-list", fieldId)), field);
     if (menu->Showing(cx) && menu->field.w > 0) {
         list->search = nullptr;
@@ -1471,12 +1477,18 @@ El* Input::IntoEl() {
     AccessibilityRole role =
         hasAccessibilityRole ? accessibilityRole
                              : InputAccessibilityRole(roleHasType, roleType);
+    // An input with a list is a combo box unless the caller set a role.
+    // The editor copies the role when it is built, so this has to be set
+    // first. Expanded is filled in once the popup knows if it is showing.
+    if (suggestionList && !hasAccessibilityRole) {
+        role = AccessibilityRole::ComboBox;
+    }
     // Password content types stay private after the mask is revealed. A
     // mask that is only on right now is omitted by the editor itself.
     bool valueExposed = !InputContentIsSecret(hasContentType, contentType);
     if (state) {
         SetFieldAccessibility(state, role, ariaLabel.s ? ariaLabel : label,
-                              accessibilityId, valueExposed);
+                              accessibilityId, valueExposed, false, false);
     }
     // The editor owns the text role and the one focus registration.
     El* frame =
@@ -1578,9 +1590,18 @@ El* Input::IntoEl() {
         // Keep the caller's refinement on the visible field. Its wrapper
         // only gives the deferred list an anchor alongside it.
         if (!col) refiner.Apply(field);
+        bool expanded = false;
         El* host = AttachInputList(
             cx, id, field, state, suggestionList, size,
-            !disabled && !readonly && state && !state->readonly);
+            !disabled && !readonly && state && !state->readonly, &expanded);
+        // Expanded reports whether the popup is showing this frame. The
+        // editor element already copied the role; the expanded bit is new.
+        if (state) {
+            SetFieldAccessibility(state, role, ariaLabel.s ? ariaLabel : label,
+                                  accessibilityId, valueExposed, true,
+                                  expanded);
+            text->AriaExpanded(expanded);
+        }
         if (!col) return host;
         col->Child(host);
         refiner.Apply(col);
@@ -1734,7 +1755,7 @@ El* Textarea::IntoEl() {
     bool interactive = state && !state->disabled && !disabled;
     if (state) {
         SetFieldAccessibility(state, accessibilityRole, ariaLabel,
-                              accessibilityId, true);
+                              accessibilityId, true, false, false);
     }
     // Presentational frame. The rows carry the text role.
     El* box = InputBase::New(cx, id, interactive, AccessibilityRole::None)
