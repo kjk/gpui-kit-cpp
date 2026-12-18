@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `80babc997507b8fdf0a00cd8865baa47fe52f364` (2026-12-15,
-text: Drop the gap under empty custom blocks and add per-block style refinements (#4373)).
-A custom block that lays out at zero height drops the paragraph gap
-under it on the next frame. `TextViewStyle::WithBlockStyle` refines
-the container of blocks with that plugin name.
+Processed through `83162735b2934040fb832ded86083826fe0cfd15` (2026-12-15,
+driver: Serve the socket transport on Windows over a named pipe (#4809)).
+`socket:<path>` listens on `\\.\pipe\` plus that path, with backslashes
+turned into slashes. The pipe grants only the current user, refuses a
+name already served, and takes one client at a time. It leaves no file
+to delete.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

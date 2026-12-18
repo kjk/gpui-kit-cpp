@@ -28,6 +28,12 @@ bool DriverTransportPublishSocket(Str staged, Str path);
 bool DriverTransportPeerIsOwner(int peer);
 #endif
 
+#if GPUI_OS_WINDOWS
+// `\\.\pipe\` plus `path`, with every backslash turned into a slash.
+// Returns the character count, excluding the NUL. 0 when it does not fit.
+int DriverPipeName(Str path, wchar_t* out, int cap);
+#endif
+
 struct DriverTransportInput {
     char bytes[4096];
     int start = 0;

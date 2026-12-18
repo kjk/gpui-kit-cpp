@@ -87,9 +87,68 @@ static void ReplacesOnlyAStaleSocket() {
 
 #endif
 
+#if GPUI_OS_WINDOWS
+
+static void NamesThePipeAfterThePath() {
+    wchar_t name[256];
+    utassert(DriverPipeName(StrL("C:\\tmp\\app.sock"), name, 256) > 0);
+    utassert(wcscmp(name, L"\\\\.\\pipe\\C:/tmp/app.sock") == 0);
+    utassert(DriverPipeName(StrL("/tmp/app.sock"), name, 256) > 0);
+    utassert(wcscmp(name, L"\\\\.\\pipe\\/tmp/app.sock") == 0);
+    utassert(DriverPipeName(StrL("app.sock"), name, 256) > 0);
+    utassert(wcscmp(name, L"\\\\.\\pipe\\app.sock") == 0);
+}
+
+static void RefusesANameInUseAndServesAFreeOne() {
+    char path[96];
+    snprintf(path, sizeof(path), "C:\\gpui-kit-driver-test-%lu.sock",
+             (unsigned long)GetCurrentProcessId());
+    StrBuilder mode;
+    mode.Append(StrL("socket:"));
+    mode.Append(Str(path));
+    Str transportMode(mode.els, len(mode));
+    StrBuilder error;
+    DriverTransport* first = DriverTransportOpen(transportMode, &error);
+    utassert(first);
+    if (!first) {
+        VecReset(mode);
+        VecReset(error);
+        return;
+    }
+    error.Reset();
+    DriverTransport* competing = DriverTransportOpen(transportMode, &error);
+    utassert(!competing);
+    utassert(StrContains(Str(error.els, len(error)), StrL("in use")));
+    DriverTransportClose(competing);
+    DriverTransportClose(first);
+
+    error.Reset();
+    DriverTransport* second = DriverTransportOpen(transportMode, &error);
+    utassert(second);
+    if (second) {
+        wchar_t name[256];
+        utassert(DriverPipeName(Str(path), name, 256) > 0);
+        HANDLE client = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0,
+                                    nullptr, OPEN_EXISTING, 0, nullptr);
+        utassert(client != INVALID_HANDLE_VALUE);
+        if (client != INVALID_HANDLE_VALUE) {
+            CloseHandle(client);
+        }
+        DriverTransportClose(second);
+    }
+    VecReset(mode);
+    VecReset(error);
+}
+
+#endif
+
 void TestDriverTransport() {
-#if GPUI_DRIVER_UNIX_TRANSPORT
     TestSuite("driver transport");
+#if GPUI_DRIVER_UNIX_TRANSPORT
     ReplacesOnlyAStaleSocket();
+#endif
+#if GPUI_OS_WINDOWS
+    NamesThePipeAfterThePath();
+    RefusesANameInUseAndServesAFreeOne();
 #endif
 }
