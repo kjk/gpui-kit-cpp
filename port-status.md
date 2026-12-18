@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e15de9bc4c9b3f29e93936fa0821f15e58177278` (2026-12-14,
-base: Reveal keyboard focus in scroll areas by default (#4759)).
-Keyboard navigation scrolls a scroll area just far enough to show the focused
-control. The inner area moves first. Pointer focus and modified Tab leave the
-offset alone. A focused element that tracks focus supplies its bounds;
-upstream limits that to the shared control wrapper.
+Processed through `8e4f3bdf427297d85a51fc8b325edccfa72d5e61` (2026-12-14,
+macros: Fix inherited GPUI dev-dependency features (#4751)).
+The change drops a contradictory default-features override on a Cargo
+dev-dependency of gpui-component-macros. This tree does not build those macros.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

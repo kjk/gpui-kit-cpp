@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e15de9bc4c9b3f29e93936fa0821f15e58177278",
+  sha: "8e4f3bdf427297d85a51fc8b325edccfa72d5e61",
   date: "2026-12-14",
-  subject: "base: Reveal keyboard focus in scroll areas by default (#4759)",
+  subject: "macros: Fix inherited GPUI dev-dependency features (#4751)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
