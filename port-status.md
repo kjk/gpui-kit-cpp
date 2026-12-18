@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d0cf1603c4a823ea70b0e692ba97457d50a92811` (2026-12-16,
-website: Group docs sidebar, add page pager, structure llms.txt, and
-fix code typography (#4833)).
-Website sidebar, pager, llms.txt and code typography only. Nothing in
-the C++ tree draws from those pages.
+Processed through `a4a9b4dd2cb4161d6a19dd6b6986093c90d11196` (2026-12-16,
+docs: Rewrite overview, installation, and getting started for human
+and AI readability (#4834)).
+English and zh-CN website pages for the overview, installation and
+getting started. The C++ examples and headers are unchanged.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
