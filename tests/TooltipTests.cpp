@@ -56,6 +56,42 @@ static Window* OpenTips(App* app, Entity<TipButtons> buttons) {
     return win;
 }
 
+static bool TipVisible(Window* win);
+
+struct SwitchTooltip {
+    El* root = nullptr;
+    static El* Render(SwitchTooltip* self, Ctx* cx) {
+        self->root = component::Switch::New(cx, StrL("switch"))
+                         ->Label(StrL("Airplane mode"))
+                         ->Tooltip(StrL("Explain the switch"))
+                         ->IntoEl();
+        return Div(cx->a)->Pad(20)->Child(self->root);
+    }
+};
+
+// switch.rs the_tooltip_covers_the_whole_switch_including_its_label.
+static void TheTooltipCoversTheWholeSwitchIncludingItsLabel() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(true, app);
+    auto view = EntityNew<SwitchTooltip>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    TestDraw(win);
+    El* root = view.Get(app)->root;
+    El* track = root ? root->first : nullptr;
+    El* label = track ? track->next : nullptr;
+    utassert(label != nullptr);
+    if (!label) {
+        TestAppFree(app);
+        return;
+    }
+    Bounds box = label->Bounds();
+    TestSimulateMouseMove(win, {box.x + box.w / 2.f, box.y + box.h / 2.f});
+    TestAdvanceClock(app, kTooltipShowDelayMs + 50);
+    utassert(TipVisible(win));
+    TestAppFree(app);
+}
+
 static bool TipVisible(Window* win) {
     const TooltipOverlay* overlay = TooltipShowing(win);
     return overlay && overlay->hasContent;
@@ -444,4 +480,5 @@ void TestTooltip() {
     LongTextWrapsWithinTheTooltipWidth();
     RichTooltipsPaintParsedText();
     AManagedTooltipHidesTheNativeTooltipAroundIt();
+    TheTooltipCoversTheWholeSwitchIncludingItsLabel();
 }

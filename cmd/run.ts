@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "388235cf49bc607e5358b543de08cae699478012",
+  sha: "d02ff1a22eadb04094d188b2a1a02805b69c4432",
   date: "2026-12-11",
-  subject: "list: Let a jump to the top supersede a pending scroll (#4645)",
+  subject: "switch: Show the tooltip over the label too (#4646)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

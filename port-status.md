@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `388235cf49bc607e5358b543de08cae699478012` (2026-12-11,
-list: Let a jump to the top supersede a pending scroll (#4645)).
-A jump to the first row writes the offset immediately. This list
-has no deferred scroll target for that jump to clear.
+Processed through `d02ff1a22eadb04094d188b2a1a02805b69c4432` (2026-12-11,
+switch: Show the tooltip over the label too (#4646)).
+The switch tooltip is on the control, so hovering the label shows
+it as well as hovering the track.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

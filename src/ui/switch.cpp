@@ -148,12 +148,6 @@ El* Switch::IntoEl() {
     if (!checked) {
         track->Bg(th.tokens.secondary);
     }
-    if (tooltip.s) {
-        track->Tip(tooltip);
-        if (tooltipShowDelayMs >= 0) {
-            track->TipShowDelay(tooltipShowDelayMs);
-        }
-    }
     float inset = 2.f;
     float maxX = trackW - thumb - inset * 2;
     // Keep the spring in sync even when a disabled switch snaps to its target.
@@ -193,6 +187,14 @@ El* Switch::IntoEl() {
         root->FlexRow();
     }
     root->Child(track);
+    // The tooltip belongs to the whole control, label included, not just
+    // the track. The root is the hit target for the row.
+    if (tooltip.s) {
+        root->Tip(tooltip);
+        if (tooltipShowDelayMs >= 0) {
+            root->TipShowDelay(tooltipShowDelayMs);
+        }
+    }
     if (label.s) {
         // input_text_size: the Input/Select ladder, Medium's for a custom
         // Size. A disabled switch mutes the label along with the track it
