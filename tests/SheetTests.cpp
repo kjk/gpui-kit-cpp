@@ -259,6 +259,50 @@ static El* CloseNamed(El* e) {
     return nullptr;
 }
 
+static El* DialogNamed(El* e, Str name, bool* modal) {
+    if (!e) {
+        return nullptr;
+    }
+    if (e->accessibility.role == AccessibilityRole::Dialog &&
+        StrEq(e->accessibility.label, name)) {
+        if (modal) *modal = e->accessibility.modal != 0;
+        return e;
+    }
+    for (El* c = e->first; c; c = c->next) {
+        if (El* hit = DialogNamed(c, name, modal)) return hit;
+    }
+    return nullptr;
+}
+
+// sheet.rs a_sheet_is_a_dialog_named_by_its_title_for_assistive_technology.
+static void ASheetIsADialogNamedByItsTitle() {
+    App app;
+    component::Init(&app);
+    ThemeSet(&app, ThemeMode::Light);
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    El* root = component::Sheet::New(&cx)
+                   ->Open(true)
+                   ->Title(StrL("Inspector"))
+                   ->Child(TextEl(a, StrL("Details")))
+                   ->IntoEl(WinSize{800, 600});
+    bool modal = false;
+    utassert(DialogNamed(root, StrL("Inspector"), &modal));
+    utassert(modal);
+    El* page = component::Sheet::New(&cx)->Open(true)->Overlay(false)->IntoEl(
+        WinSize{800, 600});
+    bool pageModal = true;
+    utassert(DialogNamed(page, Str{}, &pageModal));
+    utassert(!pageModal);
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+}
+
 static void TheSheetCloseButtonIsNamed() {
     App app;
     component::Init(&app);
@@ -460,6 +504,7 @@ static void ClosingASheetDoesNotRestoreFocusToARemovedTrigger() {
 
 void TestSheet() {
     TheSheetCloseButtonIsNamed();
+    ASheetIsADialogNamedByItsTitle();
     TestSuite("sheet");
     ASheetOverlayPressHasThreeOutcomes();
     AnOverlayLessSheetLeavesTheApplicationInteractive();

@@ -116,10 +116,21 @@ El* Sheet::IntoEl(WinSize win) {
                       ->Click(HashClickId(StrL("sheet-content")))
                       ->Absolute()
                       ->FlexCol()
+                      ->Role(AccessibilityRole::Dialog)
                       ->Bg(th.tokens.background)
                       // gpui's occlude(): an empty part of the surface still
                       // stands above the dismiss capture behind it.
                       ->StopMouseDown();
+    // A plain-text title names the dialog. A composed title has no text
+    // until it renders, so it leaves the name empty, matching plain_text.
+    if (title.s) {
+        surface->AriaLabel(title);
+    }
+    // A sheet with an overlay is modal. Without the overlay the page
+    // underneath stays usable.
+    if (overlay) {
+        surface->AriaModal(true);
+    }
     StyleApplyFields(&surface->style, style, styleSet);
     // These are applied after refine_style in Rust and therefore win over a
     // caller's width/height and edge placement refinements.

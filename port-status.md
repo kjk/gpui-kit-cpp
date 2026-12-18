@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c4e62e5e932ea01d5b74c5f67ce2063c410382b9` (2026-12-11,
-popover: Register a default-open popover as an open popup (#4691)).
-A popover created already open registers its deferred interaction
-context before the first content render, so that content is inside an
-open popup and a press in a nested popup does not dismiss it.
+Processed through `84a753fe15a15424558e83e1a054bcfa98e35c38` (2026-12-11,
+sheet: Expose the sheet as a named dialog to assistive technology (#4682)).
+An open sheet is a dialog. A plain-text title is its accessible name,
+and a sheet drawn over an overlay is modal. A composed title leaves
+the name empty, and a sheet without an overlay stays non-modal.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
