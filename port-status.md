@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1f9e24a95588df206984c8f23d8fc9389f02f897` (2026-12-16,
-shell: Upgrade quickjs-jit to 0.15.0 (#4830)). The shell's engine
-moves to quickjs-jit 0.15.0. This port's QuickJS-NG pin stays where
-it is; the shell here is not built on that crate.
+Processed through `358b59531ba59f75628d0e30e04a4429102632a8` (2026-12-16,
+diff: Use the caller's font_family and text_size for rows (#4820)).
+Diff::TextSize and FontFamily size the rows, the gutter and the
+width measurement. Unset, rows stay 24px in the mono face. A text
+size makes the row that size times 1.6.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

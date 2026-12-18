@@ -565,11 +565,17 @@ struct DiffState {
     float rowMeasureWidth = -1.f;
     float rowMeasureFont = 0.f;
     float rowMeasureSplit = 0.f;
+    // The row stride and the face IntoEl resolved. 24px and the mono
+    // word until a caller sets text size or a font family.
+    float codeRowHeight = 24.f;
+    float codeFontSize = 0;
+    int codeFontWord = 0;
     uint64_t rowMeasureStyle = 0;
     float horizontalScrollX = 0;
     float horizontalScrollMax = 0;
     float horizontalCodeWidth = 0;
     float horizontalCodeFont = 0;
+    int horizontalCodeWord = 0;
     int horizontalNumberDigits = 0;
     FocusHandle focus = {};
     bool hasSelection = false;
@@ -726,6 +732,11 @@ struct Diff {
     DiffChangeIndicator changeIndicator = DiffChangeIndicator::Signs;
     bool changeBackground = true;
     bool softWrap = false;
+    // 0 keeps the theme monospace size and the 24px row. A positive
+    // size is the caller's text_size: rows become that size times 1.6.
+    float textSize = 0;
+    // Empty keeps the monospace face. A name is the caller's font_family.
+    Str fontFamily = {};
     bool hasHorizontalScrollbarMode = false;
     ScrollbarMode horizontalScrollbarMode = ScrollbarMode::Hover;
     float splitRatio = 0.5f;
@@ -780,6 +791,8 @@ struct Diff {
     Diff* ChangeIndicator(DiffChangeIndicator v);
     Diff* ChangeBackground(bool v);
     Diff* SoftWrap(bool v);
+    Diff* TextSize(float px);
+    Diff* FontFamily(Str family);
     // The horizontal scrollbar follows the theme unless this is set.
     Diff* HorizontalScrollbarMode(ScrollbarMode mode);
     // Share of the viewport used by the original column in split mode.

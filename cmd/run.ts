@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1f9e24a95588df206984c8f23d8fc9389f02f897",
+  sha: "358b59531ba59f75628d0e30e04a4429102632a8",
   date: "2026-12-16",
-  subject: "shell: Upgrade quickjs-jit to 0.15.0 (#4830)",
+  subject: "diff: Use the caller's font_family and text_size for rows (#4820)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

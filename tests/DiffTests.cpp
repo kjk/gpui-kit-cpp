@@ -1011,6 +1011,66 @@ struct DiffBoxView {
     }
 };
 
+// scroll_tests.rs text_size_and_font_family_replace_the_theme_monospace_font.
+// The unset row stays 24px. A caller's text size is the row's height
+// times 1.6, and a font family replaces the mono face.
+struct DiffFontView {
+    Entity<DiffState> state;
+    float textSize = 0;
+    const char* family = nullptr;
+    bool loaded = false;
+
+    static El* Render(DiffFontView* self, Ctx* cx) {
+        if (!self->loaded) {
+            self->state = EntityNew<DiffState>(cx->app);
+            DiffState* st = self->state.Get(cx);
+            st->Bind(cx->app, self->state);
+            const char* patch =
+                "--- a/src/retry.rs\n"
+                "+++ b/src/retry.rs\n"
+                "@@ -1 +1 @@\n"
+                "-old\n"
+                "+new\n";
+            Vec<DiffFile*> files;
+            DiffParseError error = {};
+            if (DiffFile::Parse(Str(patch), &files, &error)) {
+                st->SetFiles(files.els, len(files), cx);
+            }
+            self->loaded = true;
+        }
+        Diff* diff = Diff::New(cx, self->state);
+        if (self->textSize > 0.f) {
+            diff->TextSize(self->textSize);
+        }
+        if (self->family) {
+            diff->FontFamily(Str(self->family));
+        }
+        return diff->IntoEl()->H(320);
+    }
+};
+
+static void TextSizeAndFontFamilyReplaceTheThemeMonospaceFont() {
+    App* app = TestAppNew();
+    Init(app);
+    Entity<DiffFontView> view = EntityNew<DiffFontView>(app);
+    Window* win = TestWindowOpen(app, view, 480, 320);
+    TestDraw(win);
+    DiffFontView* self = view.Get(app);
+    DiffState* st = self ? self->state.Get(app) : nullptr;
+    Bounds line = {};
+    utassert(st && DiffRunBounds(win, DiffSide::Modified, 0, &line));
+    utassertnear(line.h, 24.f);
+    utassert(FontFamilyOf((uint16_t)st->codeFontWord) == 0);
+    self->textSize = 30.f;
+    self->family = "Prose Sans";
+    TestDraw(win);
+    utassert(DiffRunBounds(win, DiffSide::Modified, 0, &line));
+    utassertnear(line.h, 48.f);
+    utassert(FontFamilyOf((uint16_t)st->codeFontWord) ==
+             FontFamilyIntern(StrL("Prose Sans")));
+    TestAppFree(app);
+}
+
 static DiffFile* OneDiffFile(const char* patch) {
     Vec<DiffFile*> files;
     DiffParseError error = {};
@@ -3660,6 +3720,7 @@ void TestDiff() {
     NextChangeMovesPastAChangeAlreadyOnScreen();
     WordRunsOfALargeFileAreOnTheirLines();
     AFileWithoutRowsHidesItsChangeStatistics();
+    TextSizeAndFontFamilyReplaceTheThemeMonospaceFont();
     AFileNoticeCanReplaceTheDefaultMessage();
     TestDiffListFillsItsHeight();
     TheWholePatchKeepsItsHeightAfterTheFirstLayout();

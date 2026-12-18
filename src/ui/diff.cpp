@@ -2362,12 +2362,49 @@ static bool DiffScrollSource(const DiffState* state, int top,
 
 static constexpr uint64_t kDiffMeasureHeader = 2;
 
+static float DiffRowPx(const DiffState* state) {
+    return state && state->codeRowHeight > 0.f ? state->codeRowHeight : 24.f;
+}
+
+static float DiffFontPx(const DiffState* state, App* app) {
+    return state && state->codeFontSize > 0.f ? state->codeFontSize
+                                              : ThemeFontSize(app);
+}
+
+static uint16_t DiffFontWord(const DiffState* state) {
+    return state && state->codeFontWord ? (uint16_t)state->codeFontWord
+                                        : (uint16_t)kFontMono;
+}
+
+// The caller's text_size and font_family win. Unset keeps the 24px row
+// and the mono face this view already measured against.
+static void ApplyDiffFont(DiffState* state, const Diff* diff, Ctx* cx) {
+    float theme = ThemeFontSize(cx->app);
+    state->codeFontSize = diff->textSize > 0.f ? diff->textSize : theme;
+    state->codeRowHeight = diff->textSize > 0.f ? diff->textSize * 1.6f : 24.f;
+    state->codeFontWord =
+        len(diff->fontFamily) > 0
+            ? (int)FontFamilyBits(FontFamilyIntern(diff->fontFamily))
+            : (int)kFontMono;
+}
+
+static float DiffGutterWidth(const Diff* diff, const DiffState* state, Ctx* cx,
+                             int digits) {
+    if (diff->textSize > 0.f) {
+        float rem = cx && cx->win ? WindowRemSize(cx->win) : 16.f;
+        return DiffFontPx(state, cx ? cx->app : nullptr) * 0.7f *
+                   (float)digits +
+               rem;
+    }
+    return (float)(digits * 8 + 12);
+}
+
 static void InitDiffMeasurements(DiffState* state, int start, int end,
                                  bool headerVisible) {
     for (int i = start; i < end; i++) {
         bool hidden = !headerVisible && state->rows[i]
                                                 .kind == DiffRowKind::File;
-        state->rowHeights[i] = hidden ? 0.f : 24.f;
+        state->rowHeights[i] = hidden ? 0.f : DiffRowPx(state);
         state->rowNeedsMeasure[i] = hidden ? 0 : 1;
     }
 }
@@ -2438,13 +2475,13 @@ static void Rebuild(DiffState* state, bool reset,
                 // A reveal can leave the target anywhere in the viewport.
                 // Resolve it against the old rows before finding the anchor.
                 VirtualListScrollHandle resolved = scroll;
-                VirtualListHandleLayout(&resolved, sizes, before, 24.f,
-                                        scroll.viewport);
+                VirtualListHandleLayout(&resolved, sizes, before,
+                                        DiffRowPx(state), scroll.viewport);
                 offset = resolved.offset;
             }
             if (offset > 0.f) {
-                VirtualListLogicalFromPixel(sizes, before, 24.f, offset, &top,
-                                            &offsetInRow);
+                VirtualListLogicalFromPixel(sizes, before, DiffRowPx(state),
+                                            offset, &top, &offsetInRow);
             }
         }
         // Keep the header at the very top. A header already clipped by
@@ -3450,7 +3487,8 @@ static int ScrollTop(const DiffState* self) {
         int top = 0;
         float into = 0.f;
         VirtualListLogicalFromPixel(self->rowHeights.els, len(self->rowHeights),
-                                    24.f, self->listScroll.offset, &top, &into);
+                                    DiffRowPx(self), self->listScroll.offset,
+                                    &top, &into);
         return top;
     }
     if (self->listScroll.itemsCount > 0 && self->listScroll.contentSize > 0) {
@@ -3491,7 +3529,7 @@ bool DiffState::TopVisibleLine(DiffSide side, DiffLinePosition* out) const {
     if (!out || count == 0 || listScroll.viewport <= 0) return false;
 
     const float* sizes = DiffRowHeights(this);
-    constexpr float rowHeight = 24.f;
+    float rowHeight = DiffRowPx(this);
     int first = 0;
     float y = 0;
     if (sizes) {
@@ -3610,8 +3648,9 @@ void DiffState::ToggleFileCollapsed(int file, Ctx* cx) {
             top = listScroll.pendingIx + listScroll.pendingOffset;
             into = listScroll.pendingInItem;
         } else {
-            VirtualListLogicalFromPixel(DiffRowHeights(this), len(rows), 24.f,
-                                        listScroll.offset, &top, &into);
+            VirtualListLogicalFromPixel(DiffRowHeights(this), len(rows),
+                                        DiffRowPx(this), listScroll.offset,
+                                        &top, &into);
         }
         if (top > header || (top == header && into > 0.f)) {
             scrollItem = header;
@@ -4133,7 +4172,16 @@ static El* CodeTextRuns(Ctx* cx, const DiffState* state, int fileIx,
     }
     El* row = Div(cx->a)->FlexRow();
     auto textRun = [&](Str text, int lo) {
-        El* bit = TextEl(cx->a, text)->Mono();
+        uint16_t word = DiffFontWord(state);
+        El* bit = TextEl(cx->a, text);
+        if (word == (uint16_t)kFontMono) {
+            bit->Mono();
+        } else {
+            bit->FontFamilyId(FontFamilyOf((uint16_t)word));
+        }
+        if (state->codeRowHeight != 24.f && state->codeFontSize > 0.f) {
+            bit->Font(state->codeFontSize);
+        }
         int hi = lo + len(text);
         auto* geometry = ArenaNew<DiffCodeRunGeometry>(cx->a);
         geometry->file = fileIx;
@@ -4166,14 +4214,14 @@ static El* CodeTextRuns(Ctx* cx, const DiffState* state, int fileIx,
         return bit;
     };
     if (!len(line.display)) {
-        textRun(StrL(""), 0)->W(1)->H(ThemeFontSize(cx->app));
+        textRun(StrL(""), 0)->W(1)->H(DiffFontPx(state, cx->app));
         return row;
     }
     if (wrap) {
-        float font = ThemeFontSize(cx->app);
+        float font = DiffFontPx(state, cx->app);
         El* text = textRun(line.display, 0)
                        ->Font(font)
-                       ->LineHeight(24.f / font)
+                       ->LineHeight(DiffRowPx(state) / font)
                        ->Wrap()
                        ->Flex1()
                        ->MinW(0);
@@ -4265,8 +4313,8 @@ static Selection DiffSelectionAt(const DiffState* self, PaintCtx* paint,
     if (clicks >= 3) return {line.sourceStart, line.contentEnd};
     TextLayout* layout = run.layout;
     if (!layout && len(run.text)) {
-        layout = TextLayoutNew(paint, run.text, ThemeFontSize(paint->app), 0,
-                               false, kFontMono, 0, nullptr);
+        layout = TextLayoutNew(paint, run.text, DiffFontPx(self, paint->app), 0,
+                               false, DiffFontWord(self), 0, nullptr);
     }
     float x = std::max(run.visible.x, std::min(at.x, run.visible.Right()));
     int start = 0;
@@ -5121,11 +5169,12 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
                     const DiffDecoration* rowDeco,
                     const DiffGutterMarker* rowMarker, bool useRowMarks) {
         El* block = nullptr;
-        El* box = Div(cx->a)->FlexRow()->MinH(24)->Grow();
+        float rowH = DiffRowPx(state);
+        El* box = Div(cx->a)->FlexRow()->MinH(rowH)->Grow();
         if (diff->softWrap)
             box->ItemsStart();
         else
-            box->H(24)->ItemsCenter();
+            box->H(rowH)->ItemsCenter();
         if (!present) {
             // An empty split cell is one source row, the same height as
             // the line beside it. It has no marker lane.
@@ -5169,8 +5218,9 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
             box->Child(Div(cx->a)->Absolute()->Inset0()->Bg(fill));
         }
         if (diff->lineNumber) {
-            int width = file->lineNumberDigits * 8 + 12;
-            annotationLeft += (float)width;
+            float width =
+                DiffGutterWidth(diff, state, cx, file->lineNumberDigits);
+            annotationLeft += width;
             auto* pos = ArenaNew<DiffLinePosition>(cx->a);
             *pos = DiffLinePosition::New(file->path, side, number);
             auto arg = (int64_t)(intptr_t)pos;
@@ -5179,8 +5229,8 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
                     ->PathClick(side == DiffSide::Original
                                     ? StrL("original-line-number")
                                     : StrL("modified-line-number"))
-                    ->W((float)width)
-                    ->H(24)
+                    ->W(width)
+                    ->H(rowH)
                     ->Shrink(0)
                     ->FlexCol()
                     ->JustifyCenter()
@@ -5197,11 +5247,11 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
             box->Child(gutter);
         }
         if (markerLane) {
-            annotationLeft += 24.f;
+            annotationLeft += rowH;
             El* lane = Div(cx->a)
                            ->Id(StrL("marker-lane"))
-                           ->W(24)
-                           ->H(24)
+                           ->W(rowH)
+                           ->H(rowH)
                            ->Shrink(0)
                            ->FlexRow()
                            ->ItemsCenter()
@@ -5224,7 +5274,7 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
                            ->Shrink(0));
         }
         if (diff->changeIndicator == DiffChangeIndicator::Bars && changed) {
-            box->Child(Div(cx->a)->W(3)->H(24)->Shrink(0)->Bg(
+            box->Child(Div(cx->a)->W(3)->H(rowH)->Shrink(0)->Bg(
                 side == DiffSide::Original ? theme.danger : theme.success));
         }
         El* source = CodeText(cx, diff, state, row.file, file, side, line,
@@ -5575,6 +5625,16 @@ Diff* Diff::SoftWrap(bool v) {
     return this;
 }
 
+Diff* Diff::TextSize(float px) {
+    textSize = px;
+    return this;
+}
+
+Diff* Diff::FontFamily(Str family) {
+    fontFamily = family;
+    return this;
+}
+
 Diff* Diff::HorizontalScrollbarMode(ScrollbarMode mode) {
     horizontalScrollbarMode = mode;
     hasHorizontalScrollbarMode = true;
@@ -5777,10 +5837,11 @@ static void MeasureDiffCode(Ctx* cx, DiffState* state, float font) {
         }
     }
     state->horizontalCodeWidth = 0;
+    state->horizontalCodeWord = DiffFontWord(state);
     for (const auto& candidate : candidates) {
         if (!candidate.text.s) break;
         float width = MeasureText(&cx->win->paint, candidate.text, font, 0,
-                                  false, kFontMono)
+                                  false, DiffFontWord(state))
                           .w;
         state
             ->horizontalCodeWidth = std::max(state->horizontalCodeWidth, width);
@@ -5817,14 +5878,15 @@ static bool PrepareDiffRowMeasurements(Ctx* cx, const Diff* diff,
     }
     int count = len(state->rows);
     float width = state->selectionViewport.w;
-    float font = ThemeFontSize(cx->app);
+    float font = DiffFontPx(state, cx->app);
     uint64_t style =
         (diff->softWrap ? 1 : 0) |
         (diff->headerVisible ? kDiffMeasureHeader : 0) |
         (diff->lineNumber ? 4 : 0) | (diff->syntaxHighlight ? 8 : 0) |
         (diff->gutterMarkerContent && diff->gutterMarkerCount ? 16 : 0) |
         ((uint64_t)diff->hunkSeparator << 5) |
-        ((uint64_t)diff->changeIndicator << 8);
+        ((uint64_t)diff->changeIndicator << 8) |
+        ((uint64_t)(uint32_t)DiffFontWord(state) << 20);
     if (count != len(state->rowHeights) || width != state->rowMeasureWidth ||
         font != state->rowMeasureFont || style != state->rowMeasureStyle ||
         diff->splitRatio != state->rowMeasureSplit) {
@@ -5891,7 +5953,7 @@ static void PrepaintDiffPinnedHeader(PaintCtx* paint, El* clip, void* data) {
     const float* sizes = DiffRowHeights(state);
     int top = 0;
     float into = 0.f;
-    VirtualListLogicalFromPixel(sizes, len(state->rows), 24.f,
+    VirtualListLogicalFromPixel(sizes, len(state->rows), DiffRowPx(state),
                                 state->listScroll.offset, &top, &into);
     int file = DiffPinnedFile(state, top, into);
     if (file < 0) return;
@@ -5904,7 +5966,7 @@ static void PrepaintDiffPinnedHeader(PaintCtx* paint, El* clip, void* data) {
         int next = state->headerRows[file + 1];
         float gap = -into;
         for (int ix = top; ix < next && gap < height; ix++) {
-            gap += sizes ? sizes[ix] : 24.f;
+            gap += sizes ? sizes[ix] : DiffRowPx(state);
         }
         slide = std::min(0.f, gap - height);
     }
@@ -5928,6 +5990,7 @@ El* Diff::IntoEl() {
     DiffInitKeys();
     DiffState* st = state.Get(cx);
     if (!st) return Div(a);
+    ApplyDiffFont(st, this, cx);
     st->EnsureSyntax();
     st->EnsureFilePresentation(true);
     st->listScroll.itemsCount = len(st->rows);
@@ -5974,7 +6037,7 @@ El* Diff::IntoEl() {
             ListenTo(state, &OnDiffModifiersChanged, (int64_t)(intptr_t)this));
     }
     VirtualList* list = VirtualList::New(cx, len(st->rows))
-                            ->RowH(24)
+                            ->RowH(DiffRowPx(st))
                             ->Handle(&st->listScroll)
                             ->Row(&RenderRow, this);
     if (PrepareDiffRowMeasurements(cx, this, st)) {
@@ -6001,13 +6064,16 @@ El* Diff::IntoEl() {
         body->Child(pin);
     }
     if (!softWrap) {
-        float font = ThemeFontSize(cx->app);
-        if (cx->win && st->horizontalCodeFont != font)
+        float font = DiffFontPx(st, cx->app);
+        if (cx->win && (st->horizontalCodeFont != font ||
+                        st->horizontalCodeWord != DiffFontWord(st)))
             MeasureDiffCode(cx, st, font);
         float columnContent = st->horizontalCodeWidth + 16;
         if (lineNumber)
-            columnContent += (float)(st->horizontalNumberDigits * 8 + 12);
-        if (gutterMarkerContent && gutterMarkerCount > 0) columnContent += 24;
+            columnContent +=
+                DiffGutterWidth(this, st, cx, st->horizontalNumberDigits);
+        if (gutterMarkerContent && gutterMarkerCount > 0)
+            columnContent += DiffRowPx(st);
         if (changeIndicator == DiffChangeIndicator::Signs)
             columnContent += font;
         if (changeIndicator == DiffChangeIndicator::Bars) columnContent += 3;
