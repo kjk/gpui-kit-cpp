@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4f7840473436640046e4e1df6ee6eced704c3f2e` (2026-12-12,
-kit: Embed the Windows manifest in Fast-only apps (#4725)).
-Upstream lets a Fast-only app embed the Windows manifest itself.
-Windows builds here already embed that manifest.
+Processed through `b965b6f61698a3547db0274274171765c715e6fb` (2026-12-12,
+title_bar: Run the window control names test on Windows only (#4726)).
+Upstream runs that test only on Windows. This suite already runs it
+there. The sheet and skeleton edits are a Rust import and a test cfg.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

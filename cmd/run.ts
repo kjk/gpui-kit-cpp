@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4f7840473436640046e4e1df6ee6eced704c3f2e",
+  sha: "b965b6f61698a3547db0274274171765c715e6fb",
   date: "2026-12-12",
-  subject: "kit: Embed the Windows manifest in Fast-only apps (#4725)",
+  subject: "title_bar: Run the window control names test on Windows only (#4726)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
