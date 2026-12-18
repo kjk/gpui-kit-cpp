@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7c9e5c1b016c427dfe198889bea7647e5cb11737` (2026-12-11,
-rating: Interpolate star names for assistive technology (#4626)).
-Each star's name uses the `%{value}` and `%{max}` placeholders, so the
-announced label is that star's own number rather than the placeholder
-text.
+Processed through `b5f6c92d2a851a311cf9d0b274d6d2fc79545b04` (2026-12-11,
+pagination: Name the ellipsis button for assistive technology (#4634)).
+The ellipsis that opens the hidden page numbers announces "More pages"
+instead of an unnamed button.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -146,13 +146,15 @@ El* Pagination::IntoEl() {
                 // and the scope above is what keeps two paginations on one
                 // page from sharing them.
                 Str menuId = StrDup(a, fmt("ellipsis-%d", i));
-                El* trigger = Button::New(cx, menuId)
-                                  ->Ghost()
-                                  ->Compact()
-                                  ->WithSize(size)
-                                  ->Disabled(disabled)
-                                  ->Icon(IconName::Ellipsis)
-                                  ->IntoEl();
+                El* trigger =
+                    Button::New(cx, menuId)
+                        ->Ghost()
+                        ->Compact()
+                        ->WithSize(size)
+                        ->Disabled(disabled)
+                        ->Icon(IconName::Ellipsis)
+                        ->AccessibilityLabel(Tr("Pagination.more_pages"))
+                        ->IntoEl();
                 if (disabled || !onChange.IsValid()) {
                     row->Child(trigger);
                     continue;

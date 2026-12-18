@@ -723,6 +723,10 @@ static const char* const kV_Input_Show_Password[] = {"Show password",
 static const char* const kV_List_search_placeholder[] = {
     "Search...", "検索...",    "Buscar…", "Поиск…",  "搜索...", "搜索...",
     "搜尋...",   "Ricerca...", nullptr,   "Buscar…", "بحث...",  "Пошук…"};
+static const char* const kV_Pagination_more_pages[] = {
+    "More pages", "その他のページ", "Mais páginas", "Больше страниц",
+    "更多页码",   "更多頁碼",       "更多頁碼",     nullptr,
+    nullptr,      "Más páginas",    nullptr,        nullptr};
 static const char* const kV_Pagination_next[] = {
     "Next",   "次へ",  "Próxima", "Вперёд",    "下一页", "下一頁",
     "下一頁", nullptr, nullptr,   "Siguiente", "التالي", "Наступна"};
@@ -986,6 +990,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"Input.Show Code Actions", kV_Input_Show_Code_Actions},
     {"Input.Show Password", kV_Input_Show_Password},
     {"List.search_placeholder", kV_List_search_placeholder},
+    {"Pagination.more_pages", kV_Pagination_more_pages},
     {"Pagination.next", kV_Pagination_next},
     {"Pagination.previous", kV_Pagination_previous},
     {"Questionnaire.error.optional", kV_Questionnaire_error_optional},

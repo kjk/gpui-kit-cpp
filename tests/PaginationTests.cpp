@@ -261,6 +261,26 @@ static void ABadgeCountsInSixtyFourBits() {
     AppGlobalClear(&app);
 }
 
+// pagination.rs the_ellipsis_button_is_named_for_assistive_technology.
+static void TheEllipsisButtonIsNamedForAssistiveTechnology() {
+    Str language = component::LocaleNow();
+    component::LocaleSet(StrL("en"));
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    El* pages = component::Pagination::New(&cx, 3, 10)->IntoEl();
+    El* ellipsis = FindPrefixed(pages, "ellipsis");
+    utassert(ellipsis &&
+             StrEq(ellipsis->accessibility.label, StrL("More pages")));
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+    component::LocaleSet(language);
+}
+
 // pagination.rs the_current_page_is_selected_for_assistive_technology.
 static void TheCurrentPageIsSelectedForAssistiveTechnology() {
     App app;
@@ -301,6 +321,7 @@ void TestPagination() {
     EveryPageChangeRequestIsValidated();
     AScopeIsWhatMakesALocalNameItsOwn();
     TwoPaginationsHaveTwoEllipsisMenus();
+    TheEllipsisButtonIsNamedForAssistiveTechnology();
     TheCurrentPageIsSelectedForAssistiveTechnology();
     EllipsisMenuPagesStayNearTheCurrentPage();
     PagesPastTwoToTheThirtyFirstAreCounted();
