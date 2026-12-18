@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `08093df30da66ed1ef2069596e32b1e7515e659a` (2026-12-11,
-text: Keep a paragraph end tag at the end of a link (#4608)).
-A paragraph end stays when it finishes a link, a media or edit element,
-or a custom element. It is still omitted at the end of any other parent,
-including when only whitespace sits between the two end tags.
+Processed through `7c9e5c1b016c427dfe198889bea7647e5cb11737` (2026-12-11,
+rating: Interpolate star names for assistive technology (#4626)).
+Each star's name uses the `%{value}` and `%{max}` placeholders, so the
+announced label is that star's own number rather than the placeholder
+text.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

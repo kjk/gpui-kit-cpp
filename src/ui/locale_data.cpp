@@ -780,18 +780,18 @@ static const char* const kV_Questionnaire_skip[] = {
 static const char* const kV_Questionnaire_submit[] = {
     "Submit", "送信",  "Enviar", "Отправить", "提交",  "提交",
     "提交",   nullptr, nullptr,  "Enviar",    "إرسال", "Надіслати"};
-static const char* const kV_Rating_Star[] = {"Rate {value} out of {max}",
-                                             "{max} 段階中 {value} を評価",
-                                             "Avaliar {value} de {max}",
-                                             "Оценить {value} из {max}",
-                                             "评分 {value}（满分 {max}）",
-                                             "評分 {value}（滿分 {max}）",
-                                             "評分 {value}（滿分 {max}）",
+static const char* const kV_Rating_Star[] = {"Rate %{value} out of %{max}",
+                                             "%{max} 段階中 %{value} を評価",
+                                             "Avaliar %{value} de %{max}",
+                                             "Оценить %{value} из %{max}",
+                                             "评分 %{value}（满分 %{max}）",
+                                             "評分 %{value}（滿分 %{max}）",
+                                             "評分 %{value}（滿分 %{max}）",
                                              nullptr,
                                              nullptr,
-                                             "Calificar {value} de {max}",
-                                             "تقييم {value} من {max}",
-                                             "Оцінити на {value} з {max}"};
+                                             "Calificar %{value} de %{max}",
+                                             "تقييم %{value} من %{max}",
+                                             "Оцінити на %{value} з %{max}"};
 static const char* const kV_Select_placeholder[] = {
     "Please select", "選択してください",
     "Escolha",       "Выберите",

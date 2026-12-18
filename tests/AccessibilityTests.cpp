@@ -2485,6 +2485,7 @@ static void RatingStarsAreNamedKeyboardButtons() {
                 RoleNode(win->accessibility, AccessibilityRole::Button, i);
             utassert(star &&
                      StrEq(star->info.label, fmt("Rate %d out of 3", i + 1)));
+            utassert(star && !StrContains(star->info.label, StrL("{")));
             utassert(star && bool(star->info.disabled) == disabled);
         }
         Bounds firstBounds = view->firstStar->Bounds();
