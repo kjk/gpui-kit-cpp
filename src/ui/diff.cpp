@@ -4963,6 +4963,10 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
         return annotated ? annotated : header;
     }
     if (row.kind == DiffRowKind::Notice) {
+        if (diff->notice) {
+            El* custom = diff->notice(cx, file, diff->noticeUser);
+            if (custom) return custom;
+        }
         const char* key = "Diff.NoTextChanges";
         if (file->binary)
             key = "Diff.BinaryChanges";
@@ -4976,7 +4980,14 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
             key = "Diff.CopiedFile";
         else if (!file->HasChanges())
             key = "Diff.NoChanges";
-        return Div(cx->a)->H(24)->PadX(12)->Child(TextEl(cx->a, Tr(key)));
+        Str message = Tr(key);
+        // The row's name is the message, so the explanation is announced.
+        return Div(cx->a)
+            ->H(24)
+            ->PadX(12)
+            ->Role(AccessibilityRole::Label)
+            ->AriaLabel(message)
+            ->Child(TextEl(cx->a, message));
     }
     if (row.kind == DiffRowKind::Hunk) {
         if (diff->hunkSeparator == DiffHunkSeparator::Simple)
@@ -5658,6 +5669,11 @@ Diff* Diff::HeaderTitleSuffix(El* (*fn)(Ctx*, const DiffFile*, void*),
 }
 Diff* Diff::HeaderSuffix(El* (*fn)(Ctx*, const DiffFile*, void*), void* user) {
     return RenderHeaderSuffix(fn, user);
+}
+Diff* Diff::Notice(El* (*fn)(Ctx*, const DiffFile*, void*), void* user) {
+    notice = fn;
+    noticeUser = user;
+    return this;
 }
 Diff* Diff::OnAddAnnotation(void (*fn)(Ctx*, const DiffLineRange*, void*),
                             void* user) {

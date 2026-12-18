@@ -1038,6 +1038,96 @@ static void AFileWithoutRowsHidesItsChangeStatistics() {
     delete changed;
 }
 
+// header_tests.rs a_file_notice_can_replace_the_default_message.
+struct NoticeSeen {
+    int calls = 0;
+    bool mode = true;
+};
+
+struct NoticeHost {
+    El* (*notice)(Ctx*, const DiffFile*, void*) = nullptr;
+    NoticeSeen* seen = nullptr;
+    Entity<DiffState> state = {};
+    bool loaded = false;
+
+    static El* Render(NoticeHost* self, Ctx* cx) {
+        if (!self->loaded) {
+            self->state = EntityNew<DiffState>(cx->app);
+            DiffState* st = self->state.Get(cx);
+            st->Bind(cx->app, self->state);
+            const char* patch =
+                "diff --git a/mode.txt b/mode.txt\n"
+                "old mode 100644\n"
+                "new mode 100755\n";
+            Vec<DiffFile*> files;
+            DiffParseError error = {};
+            if (DiffFile::Parse(Str(patch), &files, &error)) {
+                st->SetFiles(files.els, len(files), cx);
+            }
+            self->loaded = true;
+        }
+        return Div(cx->a)->W(600)->H(400)->Child(
+            Diff::New(cx, self->state)
+                ->Notice(self->notice, self->seen)
+                ->IntoEl());
+    }
+};
+
+static El* ReplaceNotice(Ctx* cx, const DiffFile* file, void* user) {
+    NoticeSeen* seen = (NoticeSeen*)user;
+    seen->calls++;
+    if (!file || !StrEndsWith(file->Path(), "mode.txt")) seen->mode = false;
+    Str message = StrL("Too large to show here");
+    return Div(cx->a)
+        ->Role(AccessibilityRole::Label)
+        ->AriaLabel(message)
+        ->Child(TextEl(cx->a, message));
+}
+
+static El* KeepNotice(Ctx*, const DiffFile*, void* user) {
+    ((NoticeSeen*)user)->calls++;
+    return nullptr;
+}
+
+static bool AccessibilityHasLabel(Window* win, Str text) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (StrEq(node.info.label, text)) return true;
+    }
+    return false;
+}
+
+static void AFileNoticeCanReplaceTheDefaultMessage() {
+    App* app = TestAppNew();
+    Init(app);
+    NoticeSeen seen;
+    auto host = EntityNew<NoticeHost>(app);
+    NoticeHost* view = host.Get(app);
+    view->notice = &ReplaceNotice;
+    view->seen = &seen;
+    Window* win = TestWindowOpen(app, host, 600, 400);
+    for (int i = 0; i < 2; i++) TestDraw(win);
+    Str custom = StrL("Too large to show here");
+    Str fallback = Tr("Diff.NoTextChanges");
+    utassert(seen.calls > 0 && seen.mode);
+    utassert(AccessibilityHasLabel(win, custom));
+    utassert(!AccessibilityHasLabel(win, fallback));
+    TestAppFree(app);
+
+    app = TestAppNew();
+    Init(app);
+    fallback = Tr("Diff.NoTextChanges");
+    NoticeSeen kept;
+    host = EntityNew<NoticeHost>(app);
+    view = host.Get(app);
+    view->notice = &KeepNotice;
+    view->seen = &kept;
+    win = TestWindowOpen(app, host, 600, 400);
+    for (int i = 0; i < 2; i++) TestDraw(win);
+    utassert(kept.calls > 0);
+    utassert(AccessibilityHasLabel(win, fallback));
+    TestAppFree(app);
+}
+
 // The list is height 100% of the diff. A parent that is only as tall as
 // that percentage collapses it, so a 320px diff reported a 0 viewport and
 // painted no rows.
@@ -3570,6 +3660,7 @@ void TestDiff() {
     NextChangeMovesPastAChangeAlreadyOnScreen();
     WordRunsOfALargeFileAreOnTheirLines();
     AFileWithoutRowsHidesItsChangeStatistics();
+    AFileNoticeCanReplaceTheDefaultMessage();
     TestDiffListFillsItsHeight();
     TheWholePatchKeepsItsHeightAfterTheFirstLayout();
     DisclosureKeepsUnchangedWrappedMeasurements();

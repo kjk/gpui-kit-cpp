@@ -750,6 +750,10 @@ struct Diff {
     El* (*headerTitleSuffix)(Ctx*, const DiffFile*, void*) = nullptr;
     El* (*headerSuffix)(Ctx*, const DiffFile*, void*) = nullptr;
     void* headerUser = nullptr;
+    // A file without source rows. Null from the callback keeps the default
+    // message.
+    El* (*notice)(Ctx*, const DiffFile*, void*) = nullptr;
+    void* noticeUser = nullptr;
     void (*onAddAnnotation)(Ctx*, const DiffLineRange*, void*) = nullptr;
     void* addUser = nullptr;
     void (*onLineClick)(Ctx*, const DiffLinePosition*, const ClickEvent*,
@@ -803,6 +807,9 @@ struct Diff {
     Diff* HeaderTitleSuffix(El* (*fn)(Ctx*, const DiffFile*, void*),
                             void* user);
     Diff* HeaderSuffix(El* (*fn)(Ctx*, const DiffFile*, void*), void* user);
+    // Replaces the notice shown for a file without source rows. Returning
+    // null keeps the default message.
+    Diff* Notice(El* (*fn)(Ctx*, const DiffFile*, void*), void* user);
     Diff* OnAddAnnotation(void (*fn)(Ctx*, const DiffLineRange*, void*),
                           void* user);
     // Handles a click on a line's code, outside a text-selection drag. A

@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `46210bf12826b7d753fa128e79f2aaee1ffc6745` (2026-12-13,
-setting: Focus the page list when the search field is left out (#4744)).
-Leaving out the search field focuses the sidebar menu that holds the
-page on display, so arrows move between pages. With the search field,
-focus stays on it.
+Processed through `e9947316191dff0ff03402e8bb02879d42e2e0dd` (2026-12-13,
+diff: let a caller explain a file that has no rows (#4747)).
+A file with no source rows can explain itself. Diff::Notice replaces
+that message, and returning null keeps the default.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
