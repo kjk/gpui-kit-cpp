@@ -2744,6 +2744,9 @@ struct ElLifecycle {
     const void* virtualListScrollKey = nullptr;
     ScrollWheelAxis virtualListWheelAxis = ScrollWheelAxis::Any;
     const LinkTooltipTarget* linkTooltip = nullptr;
+    // Set when the view asked for on_link_hover. The URL lives in the frame.
+    Str linkHoverUrl;
+    EntityId linkHoverOwner;
     Rgba linkHoverColor = {};
     // Frame-local paint identity for a link with a distinct hover color.
     uint32_t linkHoverId = 0;
@@ -3889,6 +3892,8 @@ struct HitRect {
     // El::rootTooltip: the root view's own overlay shows it.
     bool rootTooltip = false;
     const LinkTooltipTarget* linkTooltip = nullptr;
+    Str linkHoverUrl;
+    EntityId linkHoverOwner;
     uint32_t linkHoverId = 0;
     SliderState* slider = nullptr;
     Axis sliderAxis = Axis::Horizontal;
@@ -8206,6 +8211,8 @@ struct Window {
     // The trigger that owns the pending or visible tooltip, by its
     // path id. A frame that no longer paints that trigger drops the
     // tooltip, which is the leave a removed element never reports.
+    // The TextView whose link hover was last reported.
+    EntityId linkHoverView;
     bool tooltipOwner = false;
     uint32_t tooltipOwnerPath = 0;
     // Window::last_input_modality == Keyboard: set by a key press, cleared by

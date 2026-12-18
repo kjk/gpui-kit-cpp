@@ -839,6 +839,7 @@ static void TextViewBaselineDetach(TextViewState* s);
 TextViewState::~TextViewState() {
     ArenaDelete(parserArena);
     StrFree(text);
+    StrFree(linkHoverReported);
     RenderedIndexFree(renderedIndex);
     RangeHighlightFrameFree(rangeHighlights);
     // A parse in flight lands on nothing, and so does a baseline ack.
@@ -10857,6 +10858,7 @@ El* TextView::IntoEl() {
         if (inheritedBuilder) inheritedBuilder->hitTestable = hitTestable;
         managed->selectable = selectable;
         managed->onTaskToggle = onTaskToggle;
+        managed->onLinkHover = onLinkHover;
         if (onSelectionChange.IsValid() && cx->win) {
             if (managed->selectionReportWindow != cx->win) {
                 managed->selectionReportWindow = cx->win;
@@ -11231,7 +11233,7 @@ void TextView::BindViewLink(El* element, Str href, bool textLink) {
     Rgba hover = textViewStyle.LinkHover();
     bool hoverEnabled =
         textLink && cx->win && !RgbaEq(textViewStyle.link, hover);
-    if (!hoverEnabled && !linkTooltip) return;
+    if (!hoverEnabled && !linkTooltip && !onLinkHover.IsValid()) return;
     if (!element->lifecycle) element->lifecycle = ArenaNew<ElLifecycle>(a);
     if (hoverEnabled) {
         element->lifecycle->linkHoverColor = hover;
@@ -11242,6 +11244,10 @@ void TextView::BindViewLink(El* element, Str href, bool textLink) {
         *target = {href, linkTooltip, linkTooltipData, cx->self,
                    tooltipRendering};
         element->lifecycle->linkTooltip = target;
+    }
+    if (onLinkHover.IsValid()) {
+        element->lifecycle->linkHoverUrl = href;
+        element->lifecycle->linkHoverOwner = state.id;
     }
 }
 
@@ -11275,6 +11281,58 @@ TextView* TextView::OnLink(Listener fn) {
     onLinkContext = 0;
     onLinkHasContext = false;
     return this;
+}
+
+TextView* TextView::OnLinkHover(Listener fn) {
+    onLinkHover = fn;
+    return this;
+}
+
+static void ReportLinkHover(TextViewState* state, Window* win, Str url) {
+    if (!state || !state->onLinkHover.IsValid() || !win) return;
+    TextViewLinkHoverEvent ev;
+    ev.url = url;
+    Ctx cx = {win->app, win, win->frameArena, state->self};
+    ListenerCall(win->app, win, state->onLinkHover, &ev);
+}
+
+void TextViewReportLinkHover(Window* win) {
+    if (!win) return;
+    EntityId owner = {};
+    Str url = {};
+    if (win->pointerInWindow && !win->lastInputKeyboard) {
+        const HitRect* hit = HitTestRect(&win->paint, win->mouseX, win->mouseY);
+        if (hit && hit->linkHoverOwner.IsValid() && len(hit->linkHoverUrl)) {
+            owner = hit->linkHoverOwner;
+            url = hit->linkHoverUrl;
+        }
+    }
+    TextViewState* previous =
+        (TextViewState*)EntityGet(win->app, win->linkHoverView);
+    if (previous && previous->linkHoverHave && win->linkHoverView == owner &&
+        StrEq(previous->linkHoverReported, url)) {
+        return;
+    }
+    if (previous && previous->linkHoverHave && win->linkHoverView != owner) {
+        ReportLinkHover(previous, win, {});
+        StrFree(previous->linkHoverReported);
+        previous->linkHoverReported = {};
+        previous->linkHoverHave = false;
+    }
+    TextViewState* next = (TextViewState*)EntityGet(win->app, owner);
+    if (!next || !next->onLinkHover.IsValid() || len(url) == 0) {
+        win->linkHoverView = {};
+        return;
+    }
+    if (next->linkHoverHave && StrEq(next->linkHoverReported, url)) {
+        win->linkHoverView = owner;
+        return;
+    }
+    ReportLinkHover(next, win, url);
+    StrFree(next->linkHoverReported);
+    next->linkHoverReported = StrDup(url);
+    next->linkHoverHave = true;
+    win->linkHoverView = owner;
 }
 
 TextView* TextView::OnTaskToggle(Listener fn) {

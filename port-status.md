@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `cf171f1220809b0d914f86527760d09258490613` (2026-12-16,
-docs: Explain why a size_full child stops a raw scroll pane (#4822)).
-Docs and skills only. A raw overflow pane measures a size_full child as
-the pane itself, so the scroll range stays zero; Scrollable still
-scrolls that shape. Layout already follows that.
+Processed through `ef941ab1f43452e334cecbc7b34539409dbfa12d` (2026-12-16,
+text: Add TextView::on_link_hover (#4827)).
+TextView::OnLinkHover reports the URL under the pointer, and an empty
+URL when the pointer leaves, the link scrolls away, or the view stops
+painting. A move inside one link does not call again.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

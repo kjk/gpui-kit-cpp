@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "cf171f1220809b0d914f86527760d09258490613",
+  sha: "ef941ab1f43452e334cecbc7b34539409dbfa12d",
   date: "2026-12-16",
-  subject: "docs: Explain why a size_full child stops a raw scroll pane (#4822)",
+  subject: "text: Add TextView::on_link_hover (#4827)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

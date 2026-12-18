@@ -14712,6 +14712,57 @@ struct LinkTooltipTestView {
     }
 };
 
+struct LinkHoverProbe {
+    Entity<TextViewState> text;
+    int reports = 0;
+    int urlLen = 0;
+    char url[160] = {};
+
+    static void OnHover(LinkHoverProbe* self, Ctx*,
+                        const TextViewLinkHoverEvent* ev) {
+        self->reports++;
+        int n = len(ev->url);
+        if (n > 159) n = 159;
+        if (n > 0 && ev->url.s) memcpy(self->url, ev->url.s, (size_t)n);
+        self->url[n] = 0;
+        self->urlLen = n;
+    }
+
+    static El* Render(LinkHoverProbe* self, Ctx* cx) {
+        return TextView::New(cx, self->text)
+            ->OnLinkHover(Listen(cx, &LinkHoverProbe::OnHover))
+            ->IntoEl()
+            ->W(400);
+    }
+};
+
+// text/text_view.rs link_hover_reports_entering_and_leaving_a_link.
+static void LinkHoverReportsEnteringAndLeavingALink() {
+    App* app = TestAppNew();
+    auto view = EntityNew<LinkHoverProbe>(app);
+    auto* self = view.Get(app);
+    self->text = TextViewState::Markdown(
+        app, StrL("[a link](https://example.com/a) and text"));
+    Window* win = TestWindowOpen(app, view, 640, 320, 1);
+    utassert(self->reports == 0);
+    Bounds link = {};
+    for (const HitRect& hit : win->paint.hits) {
+        if (len(hit.linkHoverUrl) == 0) continue;
+        link = hit.bounds;
+        break;
+    }
+    utassert(link.w > 0);
+    TestSimulateMouseMove(win, {link.x + 1, link.CenterY()});
+    utassert(self->reports == 1);
+    utassert(
+        StrEq(Str(self->url, self->urlLen), StrL("https://example.com/a")));
+    TestSimulateMouseMove(win, {link.CenterX(), link.CenterY()});
+    utassert(self->reports == 1);
+    TestSimulateMouseMove(win, {500, 300});
+    utassert(self->reports == 2 && self->urlLen == 0);
+    TestAppFree(app);
+}
+
 // text/text_view.rs link_tooltip_follows_the_pointer_and_clears_on_exit.
 static void LinkTooltipFollowsThePointerAndClearsOnExit() {
     App* app = TestAppNew();
@@ -15486,6 +15537,7 @@ void TestTextView() {
     EmptyHardLinesInMixedEditorTextHaveCaretGeometry();
     MixedEditorFontsUseTheSharedLayoutForCarets();
     MixedProseResumesSharedShapingAtAHardBreak();
+    LinkHoverReportsEnteringAndLeavingALink();
     LinkTooltipFollowsThePointerAndClearsOnExit();
     ALinkTooltipTracksOneRenderingOfASharedDocument();
 #if GPUI_MARKDOWN_FULL

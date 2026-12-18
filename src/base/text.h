@@ -1091,6 +1091,13 @@ struct TextViewRevealEvent {
     Bounds line = {};
 };
 
+// TextView::on_link_hover. `url` is the link under the pointer, empty when
+// the pointer leaves it or the link is no longer painted there. Valid for
+// the call only.
+struct TextViewLinkHoverEvent {
+    Str url;
+};
+
 // range_highlight.rs locate: where `range` starts, as a reveal target.
 // False when it is not a range of the index's text, or there is none.
 bool RenderedIndexLocate(const RenderedIndex* index, Span range,
@@ -1351,6 +1358,10 @@ struct TextViewState {
     // The view copies its task-toggle handler here for the frame, and the
     // checkbox click reads `taskToggles[arg]`. Rebuilt every render.
     Listener onTaskToggle;
+    // text_view.rs link_hover. linkHoverReported is owned.
+    Listener onLinkHover;
+    Str linkHoverReported;
+    bool linkHoverHave = false;
     Listener onSelectionChange;
     Window* selectionReportWindow = nullptr;
     uint64_t selectionReportRevision = 0;
@@ -1574,6 +1585,7 @@ struct TextView {
     bool html = false;
     // text_view.rs link_click_handler.
     Listener onLink;
+    Listener onLinkHover;
     int64_t onLinkContext = 0;
     bool onLinkHasContext = false;
     // text_view.rs task_toggle_handler. Copied onto the state while rendering.
@@ -1758,6 +1770,10 @@ struct TextView {
     // href as a NUL-terminated `const char*`, valid for the duration of the
     // call. Without a handler a link opens in the desktop browser.
     TextView* OnLink(Listener fn);
+    // Calls the listener with the URL when the pointer moves onto a link,
+    // and with an empty URL when it leaves, the link scrolls away, or the
+    // view stops painting. A move inside one link does not call again.
+    TextView* OnLinkHover(Listener fn);
     // Apply the callback at render time, after resolving Markdown references.
     TextView* Link(TextViewLinkFn hook, void* data = nullptr);
     // Builds the pointer-following preview for the hovered URL. Data belongs
@@ -1979,6 +1995,10 @@ struct TextView {
     // `offset` in leaf bytes — was painted.
     void RevealMark(El* t, int lo, int offset);
 };
+
+// Reports on_link_hover from the link under the pointer. Called with the
+// link-tooltip sweep: end of frame, pointer move, and pointer exit.
+void TextViewReportLinkHover(Window* win);
 
 // Parses `source` into a block tree allocated from `a`. Exposed for tests.
 MdNode* MdParse(Arena* a, Str source);

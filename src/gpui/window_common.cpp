@@ -27,6 +27,7 @@
 #include "base/tabs.h"
 #include "base/radio_group.h"
 #include "base/tooltip.h"
+#include "base/text.h"
 
 namespace gpui {
 
@@ -1027,6 +1028,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     // overlay it opened is cancelled here, once this frame's hits exist.
     TooltipDismissRemoved(win);
     TooltipUpdateLinkAtPointer(win);
+    TextViewReportLinkHover(win);
     // Scrolling or reflow can move a different link under a still pointer.
     if (HoveredTextLink(win) != win->paint.hoveredTextLink) {
         win->redrawAfterFrame = true;
@@ -3227,6 +3229,7 @@ static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
         AppInvalidate(win);
     }
     TooltipUpdateLinkAtPointer(win);
+    TextViewReportLinkHover(win);
     // The drag half of the window's selection, before the view's own handler
     // so a page that watches moves sees the selection already extended. A
     // drag and drop in flight owns the pointer: text_selection.rs
@@ -4047,6 +4050,7 @@ static void DispatchMouseExited(Window* win, const MouseExitEvent& in) {
     }
     win->hoverId = 0;
     TooltipUpdateLinkAtPointer(win);
+    TextViewReportLinkHover(win);
     // The trigger's tooltip too: a pointer that left the window is off the
     // trigger, and a tooltip still waiting on its delay must not show up
     // over a window nothing is pointing at.

@@ -7442,6 +7442,12 @@ void PaintInlineLinkHit(PaintCtx* ctx, const El* link, Bounds bounds,
     hit.onClick = link->onClick;
     hit.listener = link->listener;
     hit.linkTooltip = link->lifecycle ? link->lifecycle->linkTooltip : nullptr;
+    hit.linkHoverUrl = {};
+    hit.linkHoverOwner = {};
+    if (link->lifecycle) {
+        hit.linkHoverUrl = link->lifecycle->linkHoverUrl;
+        hit.linkHoverOwner = link->lifecycle->linkHoverOwner;
+    }
     ctx->hasLinkTooltipHits |= hit.linkTooltip != nullptr;
     hit.linkHoverId = link->lifecycle ? link->lifecycle->linkHoverId : 0;
     ctx->hasLinkHoverColorHits |= hit.linkHoverId != 0;
@@ -8507,6 +8513,12 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         hr.tooltipShowDelayMs = e->style.tooltipShowDelayMs;
         hr.rootTooltip = e->rootTooltip;
         hr.linkTooltip = e->lifecycle ? e->lifecycle->linkTooltip : nullptr;
+        hr.linkHoverUrl = {};
+        hr.linkHoverOwner = {};
+        if (e->lifecycle) {
+            hr.linkHoverUrl = e->lifecycle->linkHoverUrl;
+            hr.linkHoverOwner = e->lifecycle->linkHoverOwner;
+        }
         ctx->hasLinkTooltipHits |= hr.linkTooltip != nullptr;
         hr.linkHoverId = e->lifecycle ? e->lifecycle->linkHoverId : 0;
         ctx->hasLinkHoverColorHits |= hr.linkHoverId != 0;
