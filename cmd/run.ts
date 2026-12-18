@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "23623e8ce936ba1fbdc2015a6be89e852be4b531",
+  sha: "1f9e24a95588df206984c8f23d8fc9389f02f897",
   date: "2026-12-16",
-  subject: "examples: add an accordion example (#4839)",
+  subject: "shell: Upgrade quickjs-jit to 0.15.0 (#4830)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

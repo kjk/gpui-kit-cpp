@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `23623e8ce936ba1fbdc2015a6be89e852be4b531` (2026-12-16,
-examples: add an accordion example (#4839)). The example is a window
-of four sections: three toggle independently, and one is disabled.
-The open indices are shown under the card.
+Processed through `1f9e24a95588df206984c8f23d8fc9389f02f897` (2026-12-16,
+shell: Upgrade quickjs-jit to 0.15.0 (#4830)). The shell's engine
+moves to quickjs-jit 0.15.0. This port's QuickJS-NG pin stays where
+it is; the shell here is not built on that crate.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
