@@ -160,10 +160,10 @@ struct CommandState {
     Vec<CommandRow> rows;
     Vec<CommandMatch> matched;
     // Each row's height: Rust's `row_sizes`. Standard rows start at the
-    // template height. Visible rows, and custom rows inside that range, are
-    // laid out on their own. An equal model is not measured again (#3268).
-    // A model with a custom row is never equal, since the row can read state
-    // outside the item.
+    // template height. Visible rows are laid out once the list width is
+    // known; before that they keep the template. An equal model is not measured
+    // again (#3268). A model with a custom row is never equal, since the row
+    // can read state outside the item.
     Vec<float> rowSizes;
     // The list's max height, used to guess which rows are visible before the
     // scroll handle has a viewport. -1 until a command render sets it.

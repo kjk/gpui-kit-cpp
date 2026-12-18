@@ -329,10 +329,11 @@ static void ReinstallingAnUnchangedModelKeepsTheMeasuredRows() {
     utassert(len(s.rowSizes) == len(s.rows));
 }
 
-// state.rs custom rows: each one is laid out on its own and the list is
-// handed the height it came to, the standard rows beside them keeping
-// theirs — no height is stated by the caller. A model with a custom row is
-// measured on every install, since the row can read state outside the item.
+// state.rs custom rows: before the list width is known they keep the
+// template height. Once it is known, each one is laid out on its own and
+// the list is handed that height, the standard rows beside them keeping
+// theirs. A model with a custom row is measured on every install, since
+// the row can read state outside the item.
 static void ACustomRowIsMeasured() {
     App app = {};
     component::Init(&app);
@@ -351,13 +352,23 @@ static void ACustomRowIsMeasured() {
     CommandState s;
     CommandInstall(&s, &cx, entries, 4, true);
     utassert(len(s.rows) == 4 && len(s.rowSizes) == 4);
-    utassertnear(s.rowSizes[0], 84.f);
+    float itemH = 14.f * kLineHeight + 12.f;
+    utassertnear(s.rowSizes[0], itemH);
     utassertnear(s.rowSizes[1], 9.f);
-    utassertnear(s.rowSizes[2], 14.f * kLineHeight + 12.f);
-    utassertnear(s.rowSizes[3], 44.f);
+    utassertnear(s.rowSizes[2], itemH);
+    utassertnear(s.rowSizes[3], itemH);
     int measured = s.measureCount;
     CommandInstall(&s, &cx, entries, 4, true);
     utassert(s.measureCount == measured + 1);
+    utassertnear(s.rowSizes[0], itemH);
+
+    s.listW = 240;
+    CommandInstall(&s, &cx, entries, 4, true);
+    utassert(s.measureCount == measured + 2);
+    utassertnear(s.rowSizes[0], 84.f);
+    utassertnear(s.rowSizes[1], 9.f);
+    utassertnear(s.rowSizes[2], itemH);
+    utassertnear(s.rowSizes[3], 44.f);
 
     // The rows are measured at the width the list's content had last
     // frame, and a new width is measured again.
@@ -405,6 +416,7 @@ static void OffScreenCustomRowIsNotMeasuredUntilScrolled() {
     }
     CommandState s;
     s.listMaxH = 200;
+    s.listW = 240;
     gOffscreenBuilds = 0;
     CommandInstall(&s, &cx, entries, 100, false);
     utassert(gOffscreenBuilds == 0);

@@ -18,11 +18,12 @@ namespace gpui {
 namespace component {
 
 // The rows a palette is made of. Standard rows take a template height;
-// MeasureRows lays out only the visible ones, and a custom row outside that
-// range is not built. These are the heights a row takes when it cannot be
-// laid out — a model installed without a Ctx, as the tests do — and
-// SEPARATOR_ROW_HEIGHT, which Rust does not measure either: a one-pixel rule
-// with a little air on either side.
+// MeasureRows lays out only the visible ones once the list width is
+// known. Before that, every row keeps its template height. A custom row
+// outside the visible range is not built. These are the heights a row takes
+// when it cannot be laid out — a model installed without a Ctx, as the tests do
+// — and SEPARATOR_ROW_HEIGHT, which Rust does not measure either: a one-pixel
+// rule with a little air on either side.
 //
 // An item row is px_2 py_1p5 over text_sm, a heading the same over text_xs:
 // their text's line box (GPUI's default phi line height) and py_1p5 above
@@ -611,16 +612,14 @@ static void MeasureRows(CommandState* s, Ctx* cx) {
     VisibleRowRange(s, &start, &end);
     bool knownWidth = s->listW >= 0;
     for (int i = start; i < end; i++) {
-        if (s->rows[i].kind == CommandRowKind::Heading) {
-            if (knownWidth) {
-                UpdateMeasuredRow(s, cx, i, true);
-            }
-        } else if (s->rows[i].kind == CommandRowKind::Item) {
-            const CommandItem* item = ItemOfMatch(s, s->rows[i].match);
-            bool custom = item && item->content;
-            if (knownWidth || custom) {
-                UpdateMeasuredRow(s, cx, i, knownWidth);
-            }
+        if (s->rows[i].kind == CommandRowKind::Separator) {
+            continue;
+        }
+        // Before the list width is known, every row keeps its template
+        // height. Prepaint measures the visible ones at the real width,
+        // so measuring a custom row here would build its content twice.
+        if (knownWidth) {
+            UpdateMeasuredRow(s, cx, i, true);
         }
     }
 }

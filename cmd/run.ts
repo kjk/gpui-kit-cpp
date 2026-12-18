@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b965b6f61698a3547db0274274171765c715e6fb",
+  sha: "09e1c0c4c553cdfc2fdd32e017e7b7e3872fed6f",
   date: "2026-12-12",
-  subject: "title_bar: Run the window control names test on Windows only (#4726)",
+  subject: "command: Skip measuring custom rows before the list width is known (#4727)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

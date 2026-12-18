@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b965b6f61698a3547db0274274171765c715e6fb` (2026-12-12,
-title_bar: Run the window control names test on Windows only (#4726)).
-Upstream runs that test only on Windows. This suite already runs it
-there. The sheet and skeleton edits are a Rust import and a test cfg.
+Processed through `09e1c0c4c553cdfc2fdd32e017e7b7e3872fed6f` (2026-12-12,
+command: Skip measuring custom rows before the list width is known (#4727)).
+A command list keeps every row at its template height until the list
+width is known. Prepaint then measures the visible rows, including
+custom ones, at that width.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
