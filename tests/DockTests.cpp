@@ -539,6 +539,74 @@ static void ADragWhileASlotIsHiddenKeepsItsSize() {
     EntityDropAll(&app);
 }
 
+// The center may close its last panel once the area says it can be empty.
+// That panel stays undraggable, and the empty root group remains.
+static void AnEmptiableCenterClosesItsLastPanel() {
+    DockState s;
+    DockPanelDef def;
+    def.title = StrL("only");
+    DockAddPanelDef(&s, def);
+    int only = DockNewTabs(&s);
+    DockTabsAdd(&s, only, 0);
+    s.center = only;
+    TabGroupConstraints constraints = TabGroupConstraints::InSplit(true)
+                                          .Emptiable(true);
+    utassert(constraints.IsEmptiable());
+    utassert(!TabGroupConstraints::InSplit(true).IsEmptiable());
+    utassert(!DockIsCenterEmptiable(&s));
+    utassert(!DockNodeRemovable(&s, only));
+    DockClosePanel(&s, nullptr, only, 0);
+    utassert(len(s.nodes[only].panel) == 1);
+
+    DockSetCenterEmptiable(&s, true);
+    utassert(DockIsCenterEmptiable(&s));
+    utassert(DockNodeRemovable(&s, only));
+    utassert(!DockNodeDraggable(&s, only));
+    DockClosePanel(&s, nullptr, only, 0);
+    utassert(len(s.nodes[only].panel) == 0);
+    utassert(s.nodes[only].used && s.center == only);
+}
+
+// A side dock is never emptiable, even when the center is.
+static void AnEmptiableCenterLeavesADockAlone() {
+    DockState s;
+    DockPanelDef def;
+    def.title = StrL("panel");
+    int centerPanel = DockAddPanelDef(&s, def);
+    int sidePanel = DockAddPanelDef(&s, def);
+    int center = DockNewTabs(&s);
+    DockTabsAdd(&s, center, centerPanel);
+    s.center = center;
+    int side = DockNewTabs(&s);
+    DockTabsAdd(&s, side, sidePanel);
+    s.left.node = side;
+    DockSetCenterEmptiable(&s, true);
+    utassert(DockNodeRemovable(&s, center));
+    utassert(!DockNodeRemovable(&s, side));
+    DockClosePanel(&s, nullptr, side, 0);
+    utassert(len(s.nodes[side].panel) == 1);
+}
+
+// Zoom, or turning the flag back off, keeps the last center panel.
+static void ZoomOrSwitchingOffKeepsTheLastCenterPanel() {
+    DockState s;
+    DockPanelDef def;
+    def.title = StrL("only");
+    DockAddPanelDef(&s, def);
+    int only = DockNewTabs(&s);
+    DockTabsAdd(&s, only, 0);
+    s.center = only;
+    DockSetCenterEmptiable(&s, true);
+    s.zoomPanel = 0;
+    utassert(!DockNodeRemovable(&s, only));
+    DockClosePanel(&s, nullptr, only, 0);
+    utassert(len(s.nodes[only].panel) == 1);
+    s.zoomPanel = -1;
+    DockSetCenterEmptiable(&s, false);
+    DockClosePanel(&s, nullptr, only, 0);
+    utassert(len(s.nodes[only].panel) == 1);
+}
+
 // StackPanel::left_top_tab_panel / right_top_tab_panel: which group carries
 // each dock toggle. The right one follows the split's axis — the last child
 // across, the first one down.
@@ -2884,6 +2952,9 @@ void TestDock() {
     AGroupBesideOnlyHiddenOnesKeepsItsLastPanel();
     TheLastVisiblePanelCannotSplitOutBesideHiddenOnes();
     ADragWhileASlotIsHiddenKeepsItsSize();
+    AnEmptiableCenterClosesItsLastPanel();
+    AnEmptiableCenterLeavesADockAlone();
+    ZoomOrSwitchingOffKeepsTheLastCenterPanel();
     TheTogglesPickTheirGroup();
     ANonCollapsibleDockOpens();
     NormalizeCollapsesWhatAnEditNeverMakes();

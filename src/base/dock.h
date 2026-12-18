@@ -472,6 +472,9 @@ struct DockState {
     // DockArea::locked. A locked dock still resizes; it just does not move
     // panels around.
     bool locked = false;
+    // DockArea::center_emptiable. The center may close its last panel. A
+    // side dock never may.
+    bool centerEmptiable = false;
     // DockArea::panel_style, which every group in the area reads.
     DockPanelStyle panelStyle = DockPanelStyle::Auto;
     // DockArea::toggle_button_visible: whether the three dock toggles are
@@ -751,12 +754,17 @@ int DockActiveIx(const DockState* s, int node);
 // it is a root with no split above it.
 bool DockNodeLocked(const DockState* s, int node);
 // TabPanel::is_last_panel: this group shows one panel at most and no split
-// above it holds more than one child. The last panel of a dock is neither
-// draggable nor closable, so a dock can never be emptied by hand.
+// above it shows more than one child. The last panel is not draggable.
+// Closing it is DockNodeRemovable, which a center marked emptiable allows.
 bool DockIsLastPanel(const DockState* s, int node);
 // draggable() / droppable(): what the two guards above come to.
 bool DockNodeDraggable(const DockState* s, int node);
 bool DockNodeDroppable(const DockState* s, int node);
+// is_removable: not locked and not zoomed, and either not the last panel or
+// a center the area has allowed to go empty. A root is not sealed by itself.
+bool DockNodeRemovable(const DockState* s, int node);
+void DockSetCenterEmptiable(DockState* s, bool emptiable);
+bool DockIsCenterEmptiable(const DockState* s);
 // Find the current slot for a reported group, or -1 after it has closed.
 int DockGroupIndex(const DockState* s, NodeId id);
 // StackPanel::left_top_tab_panel / right_top_tab_panel: which group carries
@@ -855,6 +863,8 @@ struct TabGroupConstraints {
     bool dockLocked = true;
     bool collapsed = false;
     bool closable = false;
+    // An emptiable group may close its last panel. Docks leave this false.
+    bool emptiable = false;
 
     static TabGroupConstraints Sealed() { return {}; }
     static TabGroupConstraints InSplit(bool isAlone) {
@@ -879,6 +889,12 @@ struct TabGroupConstraints {
         copy.closable = value;
         return copy;
     }
+    TabGroupConstraints Emptiable(bool value) const {
+        TabGroupConstraints copy = *this;
+        copy.emptiable = value;
+        return copy;
+    }
+    bool IsEmptiable() const { return emptiable; }
 };
 
 // The compatibility engine retains groups as nodes of DockState. This handle
@@ -926,10 +942,10 @@ El* DockBindToggle(const DockTabGroup* g, DockPlacement p, El* e);
 El* DockBindZoom(const DockTabGroup* g, int panelIx, El* e);
 El* DockBindClose(const DockTabGroup* g, int ix, El* e);
 // TabGroupContext::is_panel_closable: whether the panel at tab ix can be
-// closed from this group -- the constraints TabGroup::close_panel applies
-// (the group is in a split, not locked or zoomed, not the last panel) and the
-// panel's own `closable`. Rust names the panel by PanelId; the skin here
-// walks the group by tab index, so the index names it.
+// closed from this group. The group must be removable (not locked or zoomed,
+// and not the last panel unless the center may be left empty) and the panel
+// itself closable. Rust names the panel by PanelId; the skin here walks the
+// group by tab index, so the index names it.
 bool DockGroupIsPanelClosable(const DockTabGroup* g, int ix);
 // A Dock's own edge handle: `resize_handle(..).inside(edge).on_drag(..)` in
 // Rust's skin, whose DockResizeTracker then follows the pointer through

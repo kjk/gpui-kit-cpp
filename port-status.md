@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6e591f8faca0f05c30f34d22a0af133768a05e64` (2026-12-14,
-webview: Keep the Windows WebView in place after a composited scroll (#4773)).
-GPUI Fast skips prepaint for a scroll layer and has to note the native view
-on the way back. This tree places the Windows child window from the element
-paint walk, which still runs for a composited scroll.
+Processed through `332d4a81ebf34487d8397cfce98f2c8ed6020448` (2026-12-14,
+dock: Let the center close its last panel when it may be left empty (#4777)).
+DockSetCenterEmptiable lets the center close its last panel. The panel stays
+undraggable, a side dock stays, and a zoom or the area lock still refuses
+the close. An empty center remains as an empty root group.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

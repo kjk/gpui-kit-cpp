@@ -860,11 +860,44 @@ static void DockHandOffFocus(DockState* s, Ctx* cx, int skipRoot,
     }
 }
 
+void DockSetCenterEmptiable(DockState* s, bool emptiable) {
+    if (s) {
+        s->centerEmptiable = emptiable;
+    }
+}
+
+bool DockIsCenterEmptiable(const DockState* s) {
+    return s && s->centerEmptiable;
+}
+
+bool DockNodeRemovable(const DockState* s, int node) {
+    if (!s || node < 0 || node >= len(s->nodes) || !s->nodes[node].used) {
+        return false;
+    }
+    // is_locked here is the area lock or the zoomed group, not a root with
+    // no parent. A lone center can still close when it may be left empty.
+    if (s->locked) {
+        return false;
+    }
+    if (s->zoomPanel >= 0 && DockNodeOfPanel(s, s->zoomPanel) == node) {
+        return false;
+    }
+    bool emptiable = s->centerEmptiable &&
+                     DockPlacementOfNode(s, node) == DockPlacement::Center;
+    return emptiable || !DockIsLastPanel(s, node);
+}
+
 void DockClosePanel(DockState* s, Ctx* cx, int node, int ix) {
     int panelIx = node >= 0 && node < len(s->nodes) && ix >= 0 &&
                           ix < len(s->nodes[node].panel)
                       ? s->nodes[node].panel[ix]
                       : -1;
+    // close_panel: a group that cannot lose a panel, or a panel that is not
+    // closable, stays. DockClosePanelAt is the unchecked tree edit.
+    if (panelIx < 0 || !DockNodeRemovable(s, node) ||
+        !s->panels[panelIx].closable) {
+        return;
+    }
     // The displayed tab, captured before detach clamps the index onto
     // whatever is left in the slot.
     bool wasActive = panelIx >= 0 && s->nodes[node].activeIx == ix;

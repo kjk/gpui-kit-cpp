@@ -366,7 +366,7 @@ El* DockBindClose(const DockTabGroup* g, int ix, El* e) {
 
 bool DockGroupIsPanelClosable(const DockTabGroup* g, int ix) {
     DockState* s = GroupState(g);
-    if (!s || !DockNodeDraggable(s, g->node)) {
+    if (!s || !DockNodeRemovable(s, g->node)) {
         return false;
     }
     const DockNode& n = s->nodes[g->node];

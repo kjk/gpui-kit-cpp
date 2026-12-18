@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6e591f8faca0f05c30f34d22a0af133768a05e64",
+  sha: "332d4a81ebf34487d8397cfce98f2c8ed6020448",
   date: "2026-12-14",
-  subject: "webview: Keep the Windows WebView in place after a composited scroll (#4773)",
+  subject: "dock: Let the center close its last panel when it may be left empty (#4777)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
