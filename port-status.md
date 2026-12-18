@@ -16,14 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8e238c984676614468c14c1c41abe60152735ea3` (2026-12-18,
-highlighter: Read editor.* theme keys without tree-sitter (#4867)).
-A theme's highlight object supplies the editor background, the active-line
-wash, and the whitespace color. `editor.foreground` and the two line-number
-keys are read and not painted; Rust stores them the same way. Syntax
-colouring stays the scanner.
+Processed through `86c397dd8044cf1c66dd2ce4e166b77b1826a5a1` (2026-12-18,
+driver: Compare SIDs, not SDDL text, in the Windows pipe ACL test (#4876)).
+The Windows pipe still grants only the current user. The checkin only
+changes a read-back test this tree does not have: Windows may write that
+user as an SDDL alias such as `LA`.
 The current update target is
-`8e238c984676614468c14c1c41abe60152735ea3`.
+`638956c74a9d2bb2c1a65542a58cf256be295728`.
 
 ## Known gaps vs Rust
 
