@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9c586e3a6ee147841a75aed97a33dcc8f47a870f` (2026-12-14,
-js_story: Leave the `reveal_tab_focus` story out of the JavaScript gallery (#4778)).
-The coverage list marks that story as infrastructure. Scroll areas already
-keep the focused control in view, and the story adds no constructor.
+Processed through `8a76aa0874f3e4c43236b024b63a66df1a17d5da` (2026-12-14,
+tests: Build the integration tests on GPUI Fast 0.1.23 (#4780)).
+The Rust integration tests alias GPUI Fast. This tree does not build those
+Cargo tests.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
