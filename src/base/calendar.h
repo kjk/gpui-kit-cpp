@@ -242,6 +242,9 @@ struct CalendarOpts : CalendarListeners {
     DateMatcher disabledMatcher = {};
     // chrono::Weekday::num_days_from_sunday: 0 is Sunday, 1 Monday.
     int firstDayOfWeek = 0;
+    // Year before month in the header. Japanese and Chinese write a date
+    // that way; the styled calendar sets it from the locale.
+    bool yearFirst = false;
     // The year grid's range and which page of it is up.
     int yearMin = 0;
     int yearMax = 0; // exclusive
@@ -265,6 +268,7 @@ struct Calendar {
     static Calendar* New(Ctx* cx, Str id, Entity<CalendarState> state);
     Calendar* NumberOfMonths(int count);
     Calendar* FirstDayOfWeek(int weekday);
+    Calendar* YearFirst(bool yearFirst);
     Calendar* Item(CalendarItemFn fn, void* user = nullptr);
     Calendar* Label(CalendarLabelFn fn, void* user = nullptr);
     Calendar* Refine(const Style& v, uint32_t fields);

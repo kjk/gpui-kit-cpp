@@ -497,6 +497,11 @@ Calendar* Calendar::FirstDayOfWeek(int weekday) {
     return this;
 }
 
+Calendar* Calendar::YearFirst(bool yearFirst) {
+    opts.yearFirst = yearFirst;
+    return this;
+}
+
 Calendar* Calendar::Item(CalendarItemFn fn, void* user) {
     opts.item = fn;
     opts.user = user;
@@ -748,6 +753,19 @@ El* Calendar::New(Ctx* cx, Str id, const CalendarOpts& o) {
                             ->Gap(16)
                             ->ItemsCenter()
                             ->JustifyCenter();
+            // Built in header order: the item callback sees the year
+            // first when the locale writes it that way.
+            if (o.yearFirst) {
+                CalendarItemState ySt;
+                ySt.kind = CalendarItemKind::YearToggle;
+                ySt.value = shownYear;
+                ySt.active = o.view == CalendarView::Year;
+                label->Child(
+                    CalSlot(cx, o, StrL("cal-year-toggle"), ySt, o.onYearToggle)
+                        ->H(o.cellSize)
+                        ->PadX(8)
+                        ->ItemsCenter());
+            }
             CalendarItemState mSt;
             mSt.kind = CalendarItemKind::MonthToggle;
             mSt.value = shownMonth;
@@ -757,15 +775,17 @@ El* Calendar::New(Ctx* cx, Str id, const CalendarOpts& o) {
                     ->H(o.cellSize)
                     ->PadX(8)
                     ->ItemsCenter());
-            CalendarItemState ySt;
-            ySt.kind = CalendarItemKind::YearToggle;
-            ySt.value = shownYear;
-            ySt.active = o.view == CalendarView::Year;
-            label->Child(
-                CalSlot(cx, o, StrL("cal-year-toggle"), ySt, o.onYearToggle)
-                    ->H(o.cellSize)
-                    ->PadX(8)
-                    ->ItemsCenter());
+            if (!o.yearFirst) {
+                CalendarItemState ySt;
+                ySt.kind = CalendarItemKind::YearToggle;
+                ySt.value = shownYear;
+                ySt.active = o.view == CalendarView::Year;
+                label->Child(
+                    CalSlot(cx, o, StrL("cal-year-toggle"), ySt, o.onYearToggle)
+                        ->H(o.cellSize)
+                        ->PadX(8)
+                        ->ItemsCenter());
+            }
             labels->Child(label);
         } else {
             // Several months: each title is one more child of the header's
@@ -774,14 +794,22 @@ El* Calendar::New(Ctx* cx, Str id, const CalendarOpts& o) {
             // titles are spread across it between the arrows rather than
             // packed into a strip of their own.
             El* label = Div(a)->FlexCol()->ItemsCenter()->Font(14)->Medium();
+            if (o.yearFirst) {
+                CalendarItemState ySt;
+                ySt.kind = CalendarItemKind::YearToggle;
+                ySt.value = shownYear;
+                label->Child(CalSlot(cx, o, {}, ySt, {}));
+            }
             CalendarItemState mSt;
             mSt.kind = CalendarItemKind::MonthToggle;
             mSt.value = shownMonth;
-            CalendarItemState ySt;
-            ySt.kind = CalendarItemKind::YearToggle;
-            ySt.value = shownYear;
             label->Child(CalSlot(cx, o, {}, mSt, {}));
-            label->Child(CalSlot(cx, o, {}, ySt, {}));
+            if (!o.yearFirst) {
+                CalendarItemState ySt;
+                ySt.kind = CalendarItemKind::YearToggle;
+                ySt.value = shownYear;
+                label->Child(CalSlot(cx, o, {}, ySt, {}));
+            }
             nav->Child(label);
         }
     }

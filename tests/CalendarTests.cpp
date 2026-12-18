@@ -69,15 +69,42 @@ static bool BlocksFourth(LocalDate date) {
     return date.day == 4;
 }
 
+struct ToggleOrder {
+    CalendarItemKind kinds[4] = {};
+    int count = 0;
+
+    static El* Item(void* user, Ctx*, El* item, const CalendarItemState& st) {
+        auto* self = (ToggleOrder*)user;
+        if (self->count < 4 && (st.kind == CalendarItemKind::MonthToggle ||
+                                st.kind == CalendarItemKind::YearToggle)) {
+            self->kinds[self->count++] = st.kind;
+        }
+        return item;
+    }
+};
+
 struct CalendarTestView {
     Entity<CalendarState> calendar;
     bool themed = false;
+    bool yearFirst = false;
+    ToggleOrder* order = nullptr;
 
     static El* Render(CalendarTestView* self, Ctx* cx) {
         if (self->themed) {
             return component::Calendar::New(cx, self->calendar)->IntoEl();
         }
-        return Calendar::New(cx, StrL("calendar"), self->calendar)->IntoEl();
+        if (self->order) {
+            self->order->count = 0;
+        }
+        Calendar* calendar =
+            Calendar::New(cx, StrL("calendar"), self->calendar);
+        if (self->yearFirst) {
+            calendar->YearFirst(true);
+        }
+        if (self->order) {
+            calendar->Item(&ToggleOrder::Item, self->order);
+        }
+        return calendar->IntoEl();
     }
 };
 
@@ -340,6 +367,46 @@ static void MonthsAtTheDateLimitsDrawNoGridOutsideTheRange() {
     TestAppFree(app);
 }
 
+// calendar.rs year_first_puts_the_year_toggle_before_the_month_toggle.
+static void YearFirstPutsTheYearToggleBeforeTheMonthToggle() {
+    for (int pass = 0; pass < 2; pass++) {
+        App* app = TestAppNew();
+        auto entity = EntityNew<CalendarTestView>(app);
+        Ctx cx = {app, nullptr, nullptr, entity.id};
+        CalendarTestView* view = entity.Get(app);
+        view->calendar = CalendarStateNew(&cx);
+        view->yearFirst = pass == 1;
+        ToggleOrder order;
+        view->order = &order;
+        Window* win = TestWindowOpen(app, entity, 400, 320);
+        TestDraw(win);
+        utassert(order.count == 2);
+        if (view->yearFirst) {
+            utassert(order.kinds[0] == CalendarItemKind::YearToggle &&
+                     order.kinds[1] == CalendarItemKind::MonthToggle);
+        } else {
+            utassert(order.kinds[0] == CalendarItemKind::MonthToggle &&
+                     order.kinds[1] == CalendarItemKind::YearToggle);
+        }
+        TestAppFree(app);
+    }
+}
+
+// component calendar.rs year_first_follows_the_locale.
+static void YearFirstFollowsTheLocale() {
+    const char* first[] = {"ja", "zh-CN", "zh-HK", "zh-TW"};
+    for (int i = 0; i < 4; i++) {
+        utassert(component::LocaleSet(Str(first[i])));
+        utassert(StrEq(component::Tr("Calendar.year_first"), StrL("true")));
+    }
+    const char* monthFirst[] = {"en", "fr", "ru"};
+    for (int i = 0; i < 3; i++) {
+        utassert(component::LocaleSet(Str(monthFirst[i])));
+        utassert(StrEq(component::Tr("Calendar.year_first"), StrL("false")));
+    }
+    component::LocaleSet(StrL("en"));
+}
+
 void TestCalendar() {
     TestSuite("calendar");
     SteppingAMonthCarriesIntoTheYear();
@@ -351,4 +418,6 @@ void TestCalendar() {
     RetainedStateOwnsSelectionEventsAndRendering();
     ADisabledCalendarItemMarksItsNodeDisabled();
     MonthsAtTheDateLimitsDrawNoGridOutsideTheRange();
+    YearFirstPutsTheYearToggleBeforeTheMonthToggle();
+    YearFirstFollowsTheLocale();
 }

@@ -83,6 +83,9 @@ static const char* const kV_Calendar_week_5[] = {"Fr", "金", "Sx", "Пт", "五
 static const char* const kV_Calendar_week_6[] = {"Sa", "土", "Sá", "Сб", "六",
                                                  "六", "六", "Sa", "Sa", "Sá",
                                                  "س",  "Сб", "Lø", "토"};
+static const char* const kV_Calendar_year_first[] = {
+    "false", "true",  nullptr, nullptr, "true",  "true",  "true",
+    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Carousel_go_to_slide[] = {
     "Go to slide %{current}",
     "スライド %{current} へ移動",
@@ -1087,6 +1090,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"Calendar.week.4", kV_Calendar_week_4},
     {"Calendar.week.5", kV_Calendar_week_5},
     {"Calendar.week.6", kV_Calendar_week_6},
+    {"Calendar.year_first", kV_Calendar_year_first},
     {"Carousel.go_to_slide", kV_Carousel_go_to_slide},
     {"Carousel.label", kV_Carousel_label},
     {"Carousel.next", kV_Carousel_next},

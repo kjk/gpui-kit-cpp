@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `244df25c7d591918fe74535de7020fdd9e19c98f` (2026-12-15,
-fix(input): map RTL carets and clicks through the visual order (#4792)).
-An RTL line's caret and a click use the shaper's visual edges. GPUI's
-paint-order walk is not how rows are measured here, so there is no second
-bidi map.
+Processed through `1f65511cbd03ed30a2345f102ba95f5f766e4e23` (2026-12-15,
+calendar: Put the year first in year-first locales (#4785)).
+Calendar::YearFirst puts the year toggle before the month, and above it
+when several months are shown. The styled calendar turns that on when
+Calendar.year_first is "true" (ja, zh-CN, zh-HK, zh-TW).
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

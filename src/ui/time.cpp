@@ -253,6 +253,7 @@ El* Calendar::IntoEl() {
             gpui::Calendar::New(cx, StrL("calendar"), state)
                 ->NumberOfMonths(numberOfMonths)
                 ->FirstDayOfWeek(firstDayOfWeek)
+                ->YearFirst(StrEq(Tr("Calendar.year_first"), StrL("true")))
                 // The themed item writes the label. Suppress Base's fallback
                 // text so the facade does not produce two children per slot.
                 ->Label(nullptr)
@@ -285,6 +286,7 @@ El* Calendar::IntoEl() {
     o.today = DateToday();
     o.disabledMatcher = disabledMatcher;
     o.firstDayOfWeek = firstDayOfWeek;
+    o.yearFirst = StrEq(Tr("Calendar.year_first"), StrL("true"));
     o.yearMin = yearMin;
     o.yearMax = yearMax;
     o.yearPageStart = yearPageStart;
