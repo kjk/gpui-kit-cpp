@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "810c443694468875e84990bde82a651d3a44fb3b",
+  sha: "5d9003e2fec8eacda796fae68e47bd02d364ff73",
   date: "2026-12-11",
-  subject: "spinner: Keep an overshooting easing within one turn (#4683)",
+  subject: "highlighter: Color TSX with the TypeScript and JSX queries (#4684)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

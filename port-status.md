@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `810c443694468875e84990bde82a651d3a44fb3b` (2026-12-11,
-spinner: Keep an overshooting easing within one turn (#4683)).
-An easing that leaves the unit interval is held inside one turn before
-the spinner rotates by it.
+Processed through `5d9003e2fec8eacda796fae68e47bd02d364ff73` (2026-12-11,
+highlighter: Color TSX with the TypeScript and JSX queries (#4684)).
+TSX already shares the JavaScript and TypeScript scanner, which colors
+keywords, strings, and tags. There is no tree-sitter query to extend.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
