@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `99d74995b19e369f23466a8cd10189c3f27cd921` (2026-12-17,
-animation: Add tests for ease_in_out_cubic (#4840)). The cubic ease
-already clamped and hit the quarter points. The new test pins the ends,
-the infinities, NaN, symmetry about the midpoint, the slow ends, and a
-monotone walk.
+Processed through `97d471ea50a25ae1e2e99cbb2167f7e9d260ce2c` (2026-12-17,
+docs: Trim onboarding duplication, compact LLM exports, and tighten
+doc checks (#4842)). The getting-started and installation pages, the
+LLM export, and the website's doc checks are not part of this tree.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
