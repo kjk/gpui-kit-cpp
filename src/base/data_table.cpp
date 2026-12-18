@@ -994,17 +994,24 @@ static int FirstColEndingAfter(const float* origins, int first, int end,
     return first;
 }
 
-void TableVisibleCols(const TableState* s, int* first, int* end) {
+void TableVisibleCols(const TableState* s, int* first, int* end,
+                      float fallbackWidth) {
     int begin = 0, limit = 0;
     ScrollableSpan(s, &begin, &limit);
-    if (s->bodyBounds.w <= 0 || begin == limit) {
+    float available = s->bodyBounds.w;
+    // The first frame has no laid-out pane. The window width is enough to
+    // paint the header without building every column.
+    if (available <= 0) {
+        available = fallbackWidth;
+    }
+    if (available <= 0 || begin == limit) {
         *first = *end = 0;
         return;
     }
     float left = TableColOrigin(s, begin) + s->scrollX;
     *first = FirstColEndingAfter(s->colOrigins.els, begin, limit, left) - begin;
-    int past = FirstColEndingAfter(s->colOrigins.els, begin, limit,
-                                   left + s->bodyBounds.w);
+    int past =
+        FirstColEndingAfter(s->colOrigins.els, begin, limit, left + available);
     // Include the partly visible column and one trailing column of overdraw.
     *end = past + std::min(limit - past, 2) - begin;
 }

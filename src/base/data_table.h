@@ -413,8 +413,11 @@ bool TableVisibleRowsChanged(TableState* s, int first, int end, int firstItem,
                              int itemsEnd);
 bool TableVisibleColsChanged(TableState* s, int first, int end, int items);
 // The column window shared by every body row, relative to the scrolling pane.
-// The end includes one trailing column of overdraw when available.
-void TableVisibleCols(const TableState* s, int* first, int* end);
+// The end includes one trailing column of overdraw when available. Before the
+// table has a width, `fallbackWidth` (the window) bounds the range; zero
+// builds nothing.
+void TableVisibleCols(const TableState* s, int* first, int* end,
+                      float fallbackWidth = 0);
 // Display-order origin of a column or the end of the last column.
 float TableColOrigin(const TableState* s, int display);
 

@@ -1530,6 +1530,28 @@ El* DataTable::BuildEl() {
     if (s) {
         TableEnsureCols(s, nColumns);
     }
+    int scrollEnd = nColumns - nRight;
+    int nScroll = scrollEnd - nFixed;
+    int firstCol = 0;
+    int endCol = nScroll;
+    float leadingWidth = 0;
+    float trailingWidth = 0;
+    // The header and the body share one column window. Before the pane has
+    // a width, the window's width keeps the first frame from building every
+    // header cell.
+    if (virtualCols) {
+        TableVisibleCols(s, &firstCol, &endCol, WindowSize(cx->win).dipW);
+        leadingWidth =
+            TableColOrigin(s, nFixed + firstCol) - TableColOrigin(s, nFixed);
+        trailingWidth =
+            TableColOrigin(s, scrollEnd) - TableColOrigin(s, nFixed + endCol);
+        if (layout) {
+            layout->firstCol = firstCol;
+            layout->endCol = endCol;
+            layout->scrollCols = nScroll;
+            layout->hasBody = true;
+        }
+    }
     if (rowHeaderOn) {
         El* rowHead = RowHeaderCell(cx, state, 0, true);
         if (len(groupHeaders) == 0 && headRadius > 0) {
@@ -1537,7 +1559,13 @@ El* DataTable::BuildEl() {
         }
         headFixed->Child(rowHead);
     }
+    bool placedLeading = false;
     for (int d = 0; d < nColumns; d++) {
+        bool scrolling = d >= nFixed && d < scrollEnd;
+        int scrollIx = d - nFixed;
+        if (scrolling && (scrollIx < firstCol || scrollIx >= endCol)) {
+            continue;
+        }
         // The columns are drawn in the order the table keeps, which is what a
         // head drag rewrites.
         int c = s ? TableColAt(s, d) : d;
@@ -1670,7 +1698,17 @@ El* DataTable::BuildEl() {
         } else if (nRight > 0 && d >= nColumns - nRight) {
             headDest = headRight;
         }
+        if (scrolling && !placedLeading) {
+            placedLeading = true;
+            if (leadingWidth > 0) {
+                headScroll
+                    ->Child(Div(a)->Shrink0()->W(leadingWidth)->H(headerH));
+            }
+        }
         headDest->Child(th_);
+    }
+    if (trailingWidth > 0) {
+        headScroll->Child(Div(a)->Shrink0()->W(trailingWidth)->H(headerH));
     }
     El* trailingHead = LastEmptyColEl(cx, lastEmptyCol, data);
     headScroll->Child(trailingHead);
@@ -1838,27 +1876,6 @@ El* DataTable::BuildEl() {
         visibleRowsChanged) {
         visibleRowsChanged(cx, data, s->visibleRange.rowFirst,
                            s->visibleRange.rowEnd);
-    }
-    int scrollEnd = nColumns - nRight;
-    int nScroll = scrollEnd - nFixed;
-    int firstCol = 0;
-    int endCol = nScroll;
-    float leadingWidth = 0;
-    float trailingWidth = 0;
-    // Stateless tables and unlaid-out element trees keep their ordinary
-    // cells. A window's table builds only this range and both pinned panes.
-    if (virtualCols) {
-        TableVisibleCols(s, &firstCol, &endCol);
-        leadingWidth =
-            TableColOrigin(s, nFixed + firstCol) - TableColOrigin(s, nFixed);
-        trailingWidth =
-            TableColOrigin(s, scrollEnd) - TableColOrigin(s, nFixed + endCol);
-        if (layout) {
-            layout->firstCol = firstCol;
-            layout->endCol = endCol;
-            layout->scrollCols = nScroll;
-            layout->hasBody = true;
-        }
     }
     const VirtualRange columnRuns[] = {{0, nFixed},
                                        {nFixed + firstCol, nFixed + endCol},

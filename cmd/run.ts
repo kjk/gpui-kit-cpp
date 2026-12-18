@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d61e1efeea2dfb00205584ae65301be1590d09df",
+  sha: "5e68be9ac858103e88389cb47422bfb9a04d4a5b",
   date: "2026-12-15",
-  subject: "tab_bar: Add drag reorder with on_reorder (#4796)",
+  subject: "table: Virtualize header columns on the first frame (#4802)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

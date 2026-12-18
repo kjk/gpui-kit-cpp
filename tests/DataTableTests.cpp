@@ -3378,7 +3378,56 @@ static void TableContextMenuLetsTheEnclosingMenuHandleEmptySpace() {
     }
 }
 
+struct WideHeaderView {
+    Entity<TableState> table;
+    int heads = 0;
+
+    static int Columns(Ctx*, void* data) {
+        // A frame may build the table twice. The count is the one that paints.
+        ((WideHeaderView*)data)->heads = 0;
+        return 500;
+    }
+    static int Rows(Ctx*, void*) { return 10; }
+    static component::TableColumn Column(Ctx* cx, void*, int col) {
+        Str name = StrDup(cx->a, fmt("c%d", col));
+        return component::TableColumn::New(name, name).Width(120);
+    }
+    static El* Th(Ctx* cx, void* data, int) {
+        ((WideHeaderView*)data)->heads++;
+        return Div(cx->a);
+    }
+    static El* Td(Ctx* cx, void*, int, int) { return Div(cx->a); }
+
+    static El* Render(WideHeaderView* self, Ctx* cx) {
+        component::TableDelegate delegate = {};
+        delegate.data = self;
+        delegate.columnsCount = Columns;
+        delegate.rowsCount = Rows;
+        delegate.column = Column;
+        delegate.renderTh = Th;
+        delegate.renderTd = Td;
+        return component::DataTable::New(cx, StrL("wide"), self->table)
+            ->Delegate(delegate)
+            ->H(200)
+            ->IntoEl();
+    }
+};
+
+static void FirstFrameBuildsOnlyVisibleHeaderColumns() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<WideHeaderView>(app);
+    WideHeaderView* self = view.Get(app);
+    self->table = EntityNewState<TableState>(app);
+    TestWindowOpen(app, view, 800, 400);
+    int first = self->heads;
+    int fit = (int)((800.f + 200.f + 119.f) / 120.f) + 2;
+    utassert(first > 0 && first <= fit);
+    TestAppFree(app);
+}
+
 void TestDataTable() {
+    FirstFrameBuildsOnlyVisibleHeaderColumns();
     PageNavigationKeepsAnEmptyTableUnselected();
     ClickingACellInANonSelectableColumnKeepsTheSelection();
     KeyboardNavigationSkipsNonSelectableColumns();

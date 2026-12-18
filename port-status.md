@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d61e1efeea2dfb00205584ae65301be1590d09df` (2026-12-15,
-tab_bar: Add drag reorder with on_reorder (#4796)).
-A tab bar with `OnReorder` lets a drag of one tab land on either half of
-another. The callback hears the index the moved tab should occupy once it
-has left its old place. Disabled tabs do not start a drag or take a drop.
+Processed through `5e68be9ac858103e88389cb47422bfb9a04d4a5b` (2026-12-15,
+table: Virtualize header columns on the first frame (#4802)).
+Before the table has a laid-out width, the header builds only the columns
+that fit in the window, plus the same overdraw the body uses. A wide table
+does not construct a header cell for every column on that first frame.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
