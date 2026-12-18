@@ -5892,6 +5892,11 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
     e->y = originY + l.location.y;
     e->w = l.size.w;
     e->h = l.size.h;
+    // A collapsed reveal does not paint its child, which is where BoundsOut
+    // is otherwise copied. Layout has the measurement either way.
+    if (e->boundsOut) {
+        *e->boundsOut = e->Bounds();
+    }
     // Keep the content extent in logical scroll units. A reversed origin
     // increases the reachable range toward the physical left or top.
     auto reversed = l.scrollableOverflowRect.Reversed();
@@ -8382,6 +8387,11 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     if (e->style.invisible || e->style.display == Display::None) {
         return;
     }
+    // A fully collapsed reveal keeps its child for measurement and does not
+    // paint it, so the hidden content is not hit-testable.
+    if (e->style.revealCollapsed) {
+        return;
+    }
     // Pops a reveal scroller pushed below, including on any later return.
     struct RevealPop {
         Window* win = nullptr;
@@ -10755,7 +10765,7 @@ int CopyTextHitsInEntity(PaintCtx* ctx, int a, int b, int scope, EntityId owner,
 static void CollectFocus(El* e, Window* win, int trap, Listener increment,
                          Listener decrement, Func0 incrementDirect,
                          Func0 decrementDirect, int depth) {
-    if (!e) {
+    if (!e || e->style.revealCollapsed) {
         return;
     }
     if (e->style.trapId) {
@@ -11637,7 +11647,7 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
                                      uint64_t parentKey, int position,
                                      bool includePaths,
                                      const PaintIdLink* path) {
-    if (!e || !out || !nextId) {
+    if (!e || !out || !nextId || e->style.revealCollapsed) {
         return;
     }
     // A named element anchors its subtree to the same path when siblings

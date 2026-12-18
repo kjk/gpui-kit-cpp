@@ -1,5 +1,7 @@
 #include "base/collapsible.h"
 
+#include <float.h>
+
 namespace gpui {
 
 Collapsible* Collapsible::New(Ctx* cx) {
@@ -37,7 +39,13 @@ Collapsible* Collapsible::Content(El* e) {
         return this;
     }
     if (hasReveal) {
-        root->Child(MotionReveal::New(cx, revealId, revealProgress, e));
+        // An opening reveal starts at exactly 0, where MotionReveal skips
+        // painting. Keep that frame painted.
+        float progress = revealProgress;
+        if (open && !(progress > 0.f)) {
+            progress = FLT_MIN;
+        }
+        root->Child(MotionReveal::New(cx, revealId, progress, e));
     } else if (open) {
         root->Child(e);
     }

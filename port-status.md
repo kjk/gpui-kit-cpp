@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b5f9294694dc63f7ff0dc4a6bebb69fefa6146b4` (2026-12-17,
-badge: Keep its content readable on every fill color (#4681)).
-A custom badge fill is drawn in black or white, whichever contrasts more
-by relative luminance. The default red badge stays white in both themes.
+Processed through `eb29a7047c18c6ad7870feff4f502b036fb03584` (2026-12-17,
+accordion: Keep a closed panel out of Tab order with reduced motion (#4851)).
+A collapsed reveal still measures its child and does not paint it, so a
+closed panel kept mounted for reduced motion is not a Tab stop. Opening
+from progress 0 keeps that first frame painted, and the box stays at the
+stored height instead of jumping open before it has been measured.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

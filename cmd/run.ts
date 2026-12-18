@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b5f9294694dc63f7ff0dc4a6bebb69fefa6146b4",
+  sha: "eb29a7047c18c6ad7870feff4f502b036fb03584",
   date: "2026-12-17",
-  subject: "badge: Keep its content readable on every fill color (#4681)",
+  subject: "accordion: Keep a closed panel out of Tab order with reduced motion (#4851)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

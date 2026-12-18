@@ -1200,10 +1200,11 @@ struct Presence {
 // A measured, clipped vertical reveal driven by normalized progress. The
 // child is laid out at its natural height and the box around it shows
 // `progress` of that, clipped; the natural height is what the last frame
-// measured. Rust keeps that in the element's state from its prepaint; here
-// the child reports its own box into a keyed slot, and a measurement that
-// differs from the one the frame was built with asks for another frame, as
-// Rust's prepaint does.
+// measured. Progress 0 still measures the child and does not paint it, so
+// the hidden content leaves Tab order. Rust keeps the height in the
+// element's state from its prepaint; here the child reports its own box
+// into a keyed slot, and a measurement that differs from the one the frame
+// was built with asks for another frame, as Rust's prepaint does.
 struct MotionReveal {
     static El* New(Ctx* cx, Str id, float progress, El* child);
 };

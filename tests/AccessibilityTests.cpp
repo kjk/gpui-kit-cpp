@@ -1616,6 +1616,71 @@ static void ASettledClosedPanelUnmountsItsContent() {
     FreeAccessibilityFrame(&f);
 }
 
+// accordion.rs a_closed_panel_with_reduced_motion_is_not_in_tab_order.
+struct ReducedMotionAccordion {
+    bool open = false;
+    FocusHandle inner;
+    Bounds nextHeader = {};
+    Bounds innerBox = {};
+
+    static El* Render(ReducedMotionAccordion* self, Ctx* cx) {
+        if (!self->inner.IsValid()) {
+            self->inner = FocusHandleNew(cx);
+        }
+        El* inner = component::Button::New(cx, StrL("inner-button"))
+                        ->Label(StrL("Inner"))
+                        ->TrackFocus(self->inner)
+                        ->IntoEl();
+        inner->H(40)->BoundsOut(&self->innerBox);
+        El* marker = Div(cx->a)->W(10)->H(10);
+        marker->BoundsOut(&self->nextHeader);
+        return component::Accordion::New(cx, StrL("accordion-reduced-motion"))
+            ->Item(component::AccordionItem::New(cx)
+                       ->Open(self->open)
+                       ->Title(StrL("First"))
+                       ->Child(inner))
+            ->Item(component::AccordionItem::New(cx)->Title(marker))
+            ->IntoEl();
+    }
+};
+
+static bool FocusListHas(const Window* win, int id) {
+    for (const FocusRect& stop : win->focusEls) {
+        if (stop.id == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void AClosedPanelWithReducedMotionIsNotInTabOrder() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(true, app);
+    auto entity = EntityNew<ReducedMotionAccordion>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 400);
+    auto* view = entity.Get(app);
+    utassert(view);
+    if (!view) {
+        TestAppFree(app);
+        return;
+    }
+    utassert(!FocusListHas(win, view->inner.id));
+    int first = FocusNext(win, 0, false);
+    utassert(first != 0 && first != view->inner.id);
+    int second = FocusNext(win, 0, false);
+    utassert(second != 0 && second != first && second != view->inner.id);
+    float closedY = view->nextHeader.y;
+
+    view->open = true;
+    TestDraw(win);
+    utassert(view->nextHeader.y - closedY >= 40.f);
+    utassertnear(view->innerBox.h, 40.f);
+    FocusNext(win, 0, true);
+    utassert(WindowFocusedId(win) == view->inner.id);
+    TestAppFree(app);
+}
+
 struct MixedCheckboxView {
     IconName icon = IconName::None;
     int64_t requested = -1;
@@ -2605,6 +2670,7 @@ void TestAccessibility() {
     AccordionHeadersUseKeyboardFocusStops();
     AKeyboardFocusedHeaderPaintsItsWholeFocusRing();
     ASettledClosedPanelUnmountsItsContent();
+    AClosedPanelWithReducedMotionIsNotInTabOrder();
     MaskToggleIsNamedForTheActionItTakes();
     MaskedInputIsAPasswordField();
     ClearButtonIsNamed();

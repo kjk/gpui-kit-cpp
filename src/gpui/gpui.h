@@ -2122,8 +2122,12 @@ struct Style {
     uint8_t textOverflow : 2 = 0;
     // Whether focusLineColor holds FocusLine::Inside's colour.
     uint8_t hasFocusLineColor : 1 = false;
-    // group_hover border_color. One bit of this byte remains.
+    // group_hover border_color.
     uint8_t groupHoverBorder : 1 = false;
+    // MotionReveal at progress 0. The child stays in the tree so layout can
+    // measure it, and is left out of paint, hit testing, focus and
+    // accessibility. The last bit of this byte.
+    uint8_t revealCollapsed : 1 = false;
     // font_family, as the id FontFamilyIntern gave its name: 0 is unset
     // (inherit, and the default face at the root). The spare byte of this
     // unit.

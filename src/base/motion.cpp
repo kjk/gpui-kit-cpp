@@ -733,18 +733,19 @@ El* MotionReveal::New(Ctx* cx, Str id, float progress, El* child) {
         st->hasHeight = true;
         MotionWantsFrame(cx);
     }
-    if (st->hasHeight) {
-        box->H(st->height * progress);
-    } else if (progress <= 0.f) {
-        // Not measured yet and nothing to show: zero, so a closed reveal
-        // does not flash its content on its first frame.
-        box->H(0);
-    }
-    // Not measured yet with progress above zero lets the content lay itself
-    // out, which is what measures it.
+    // No stored height yet: stay closed. The child is measured beside the
+    // box (shrink 0, so a zero box does not crush it) and the next frame
+    // uses that height. Growing to the content on this frame is the jump
+    // reopening_an_unmounted_panel_starts_collapsed rejects.
+    box->H(st->hasHeight ? st->height * progress : 0.f);
     if (child) {
-        child->BoundsOut(&st->measured);
+        child->Shrink0()->BoundsOut(&st->measured);
         box->Child(child);
+    }
+    // Progress 0 still measures and does not paint, so the content leaves
+    // Tab order, hit testing and the accessibility tree.
+    if (progress == 0.f) {
+        box->style.revealCollapsed = true;
     }
     return box;
 }

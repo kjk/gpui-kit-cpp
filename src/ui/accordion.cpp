@@ -1,4 +1,6 @@
 #include "ui/accordion.h"
+
+#include <float.h>
 #include "base/layout_direction.h"
 #include "base/motion.h"
 
@@ -279,11 +281,19 @@ El* AccordionItem::IntoEl() {
     // instead of snapping to a new curve's opening pace.
     float progress = SpringValue(cx, MotionName(cx, StrL("accordion")),
                                  open ? 1.f : 0.f, th.motion.springControl);
+    // An opening spring starts at exactly 0, where the reveal skips
+    // painting. Keep that frame painted so content focused on open stays
+    // in the frame.
+    if (open && !(progress > 0.f)) {
+        progress = FLT_MIN;
+    }
     // Mounted while the reveal moves; a settled closed panel unmounts, so
     // its content costs no layout or paint. A settled spring returns
     // exactly 0, and `!=` keeps a bouncy theme spring mounted while it
     // dips below 0. Reduced motion reopens straight to full progress,
-    // which needs the reveal's height from a mounted frame.
+    // which needs the reveal's height from a mounted frame. The collapsed
+    // reveal only measures its content, so the closed panel stays out of
+    // Tab order.
     // Base's panel renders while open whatever keep_mounted says.
     if (open || progress != 0.f || MotionReduced(cx->app)) {
         it->KeepMounted(true)
