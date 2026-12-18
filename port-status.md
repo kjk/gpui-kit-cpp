@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c22b659259f668bfc308fcc676441715a38bfb56` (2026-12-15,
-calendar: Add `time_zone` to `CalendarState` and `DatePickerState` for the date of today (#4804)).
-Today is the date in a fixed UTC offset, or the system date when none
-is set. A calendar with no date that still shows the old today's month
-moves with the new zone. Named zones are not available.
+Processed through `5aec13cc5b462b842c12cbe00a37569e09d4114c` (2026-12-15,
+text_selection: Make TextSelectionRegistration::in_paint_order public (#4806)).
+`SelectableText::InPaintOrder` is already public. The method still
+clears an explicit document order so the participant is numbered with
+the text views painted in the same frame.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

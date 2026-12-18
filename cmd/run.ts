@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c22b659259f668bfc308fcc676441715a38bfb56",
+  sha: "5aec13cc5b462b842c12cbe00a37569e09d4114c",
   date: "2026-12-15",
-  subject: "calendar: Add `time_zone` to `CalendarState` and `DatePickerState` for the date of today (#4804)",
+  subject: "text_selection: Make TextSelectionRegistration::in_paint_order public (#4806)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
