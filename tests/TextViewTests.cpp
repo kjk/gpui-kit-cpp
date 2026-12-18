@@ -6109,12 +6109,12 @@ static void FailedImageOnlyParagraphShowsItsAltText() {
     auto state = TextViewState::Markdown(&host.app, markdown);
     El* image = draw(state);
     utassert(image && image->imageLoadState == ImageLoadState::Loading &&
-             !image->imageReplacement && !image->imageUnsized);
+             !image->imageReplacement && image->imageUnsized);
 
     status = ImageLoadState::Failed;
     image = draw(state);
     utassert(image && image->imageLoadState == ImageLoadState::Failed &&
-             !image->imageUnsized && image->imageReplacement);
+             image->imageUnsized && image->imageReplacement);
     if (image && image->imageReplacement) {
         El* fallback = image->imageReplacement;
         utassertnear(image->w, expected);
@@ -6155,7 +6155,7 @@ static void FailedImageOnlyParagraphShowsItsAltText() {
     }
     El* heading = draw(TextViewState::Markdown(
         &host.app, StrL("# ![The build graph](missing.png)")));
-    utassert(heading && !heading->imageUnsized && heading->imageReplacement);
+    utassert(heading && heading->imageUnsized && heading->imageReplacement);
     if (heading && heading->imageReplacement) {
         utassert(StrEq(heading->imageReplacement->last->text, alt));
         utassertnear(heading->imageReplacement->first->w, heading->laidFont);
@@ -6164,7 +6164,7 @@ static void FailedImageOnlyParagraphShowsItsAltText() {
     El* cell = draw(TextViewState::Html(
         &host.app, StrL("<table><tr><td><img src='missing.png' "
                         "alt='The build graph'></td></tr></table>")));
-    utassert(cell && !cell->imageUnsized && cell->imageReplacement);
+    utassert(cell && cell->imageUnsized && cell->imageReplacement);
     if (cell && cell->imageReplacement) {
         utassert(StrEq(cell->imageReplacement->last->text, alt));
     }
@@ -6188,7 +6188,7 @@ static void SeveralImagesShareAnInlineFlow() {
         return view;
     };
     El* single = FindImageEl(draw(StrL("![a](missing-a.png)")));
-    utassert(single && !single->imageUnsized);
+    utassert(single && single->imageUnsized);
     for (Str source : {
              StrL("![a](missing-a.png)![b](missing-b.png)"),
              StrL("[![a](missing-a.png)](https://example.test/a)"
@@ -14255,6 +14255,53 @@ struct TaskListHost {
     }
 };
 
+static const TextHit* ExactLabel(Window* win, const char* label);
+
+// text_view.rs image_alone_in_a_paragraph_keeps_the_room_below_the_line.
+static float NextParagraphTop(const char* markdown) {
+    struct View {
+        Entity<TextViewState> state;
+        RenderImage* image = nullptr;
+
+        static El* Render(View* self, Ctx* cx) {
+            return TextView::New(cx, self->state)
+                ->ImageSource(TestSizedImageSource, self->image)
+                ->IntoEl();
+        }
+    };
+    App* app = TestAppNew();
+    auto entity = EntityNew<View>(app);
+    View* view = entity.Get(app);
+    view->image = TestMakeSizedImage(app->paint, 64, 64);
+    view->state = TextViewState::Markdown(app, Str(markdown));
+    Window* win = TestWindowOpen(app, entity, 320, 240, 1);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    const TextHit* next = ExactLabel(win, "Next");
+    float top = next ? next->bounds.y : -1.f;
+    TestAppFree(app);
+    return top;
+}
+
+static void ImageAloneInAParagraphKeepsTheRoomBelowTheLine() {
+    if (!TestMarkdownIsFull()) return;
+    const char* alone[] = {
+        "<img src=\"test://a\" height=\"40\">\n\nNext",
+        "<img src=\"test://a\" height=\"20\">\n\nNext",
+    };
+    const char* beside[] = {
+        "<img src=\"test://a\" height=\"40\"> a\n\nNext",
+        "<img src=\"test://a\" height=\"20\"> a\n\nNext",
+    };
+    float heights[] = {40.f, 20.f};
+    for (int i = 0; i < 2; i++) {
+        float lone = NextParagraphTop(alone[i]);
+        float withWord = NextParagraphTop(beside[i]);
+        utassert(lone > 0 && lone == withWord);
+        utassert(lone > heights[i]);
+    }
+}
+
 static const TextHit* ExactLabel(Window* win, const char* label) {
     Str want = Str(label);
     for (int i = 0; i < len(win->paint.texts); i++) {
@@ -15173,6 +15220,7 @@ void TestTextView() {
     InlineImageVerticalAlignFollowsTheBodyLine();
     TallInlineImagesGrowTheLineAwayFromTheAlignedEdge();
     LoneImageUsesItsDeclaredHeight();
+    ImageAloneInAParagraphKeepsTheRoomBelowTheLine();
     if (TestMarkdownIsFull()) {
         TestSuite("Markdown source hit testing");
         SourceHitKeepsItsCaretSide();

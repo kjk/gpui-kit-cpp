@@ -16,9 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `726e2a7afa3ea2c7424827faa87abdad61a31156` (2026-12-15,
-ci: Speed up the website release (#4782)).
-The website release workflow is not part of this tree.
+Processed through `70ff9643e01f3d9d8f1eba1bfe995e11c474032f` (2026-12-15,
+text: Lay out an image alone in its paragraph on a line (#4789)).
+A paragraph's picture sits on the line even when it is the only thing
+in the paragraph. The room below the baseline stays under it, so the
+next paragraph starts where it would beside a word.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

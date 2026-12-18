@@ -6339,9 +6339,10 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     // trailing space rather than the row carrying a gap: a gap would put a
     // space between an emphasis run and the punctuation after it ("**bold**:"
     // reads as "bold :") and would loosen wrapped-line leading.
-    // Pictures share an inline flow with words and with one another. A
-    // standalone picture outside the editor keeps the block image sizing.
-    bool inFlow = InlineImageFlow(n);
+    // A picture shares the line with words, and a picture alone in the
+    // paragraph still sits on that line. The room below the baseline stays
+    // under it, so the next paragraph starts where it would beside a word.
+    bool inFlow = true;
     bool hasObject = false;
     bool hasImages = false;
     int wordCap = 1;
