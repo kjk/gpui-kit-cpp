@@ -7012,12 +7012,42 @@ El* TextView::TableActionsRow(MdNode* n, int nCols, const uint8_t* colAlign) {
 // keyed state under `block_element_id("codeblock-scroll", span, ix)`; the key
 // here is the view and which code block in it this is, as a table's is.
 struct MdCodeScroll {
+    float x = 0;
     float y = 0;
 };
 
 static void OnMdCodeScroll(MdCodeScroll* st, Ctx* cx, const ScrollEvent* ev) {
+    st->x = ev->offsetX;
     st->y = ev->offsetY;
     Notify(cx);
+}
+
+// The widest line of a nowrap code block, so the row is as wide as that
+// line and the block can scroll sideways to it.
+static float CodeLineWidth(Ctx* cx, Str code, float font) {
+    float widest = 0;
+    if (!cx || !cx->win) {
+        return 0;
+    }
+    int start = 0;
+    for (int i = 0; i <= len(code); i++) {
+        if (i < len(code) && code.s[i] != '\n') {
+            continue;
+        }
+        Str line = Str(code.s + start, i - start);
+        if (len(line) > 0 && line.s[len(line) - 1] == '\r') {
+            line.len--;
+        }
+        if (len(line) > 0) {
+            float w =
+                MeasureText(&cx->win->paint, line, font, 0, false, kFontMono).w;
+            if (w > widest) {
+                widest = w;
+            }
+        }
+        start = i + 1;
+    }
+    return widest;
 }
 
 El* TextView::CodeBlock(MdNode* n) {
@@ -7093,8 +7123,9 @@ El* TextView::CodeBlock(MdNode* n) {
         segments = n->runFirst->segments;
         segmentCount = n->runFirst->segmentCount;
     }
+    El* code = nullptr;
     if (len(spans) > 0 && !(n->hasEditorKey && EditorHostOn())) {
-        box->Child(CodeLines(Str(buf, at), spans, segments, segmentCount, n));
+        code = CodeLines(Str(buf, at), spans, segments, segmentCount, n);
     } else {
         El* t = TextEl(a, Str(buf, at))
                     ->Font(codeFont)
@@ -7121,7 +7152,21 @@ El* TextView::CodeBlock(MdNode* n) {
         }
         t->ReportLineSpan(FontLen(cx, codeFont * 1.6f));
         EditorHostWatch(a, t, n);
-        box->Child(t);
+        code = t;
+    }
+    // overflow.x scroll plus whitespace_nowrap: the code is a flex row at
+    // least as wide as its longest line, and still fills a short block.
+    bool scrollX = textViewStyle.codeBlock.overflowX == Overflow::Scroll;
+    bool nowrap = textViewStyle.codeBlock.whiteSpaceSet && !textViewStyle
+                                                                .codeBlock.wrap;
+    if (scrollX && nowrap && code) {
+        box->Child(Div(a)
+                       ->FlexRow()
+                       ->Shrink(0)
+                       ->MinW(CodeLineWidth(cx, Str(buf, at), codeFont))
+                       ->Child(code));
+    } else if (code) {
+        box->Child(code);
     }
     El* actionsBox = nullptr;
     if (codeActions) {
@@ -7144,7 +7189,12 @@ El* TextView::CodeBlock(MdNode* n) {
         langLabel = Div(a)->Absolute()->Top(7)->Right(12)->Child(
             TextEl(a, n->lang)->Font(xs)->Fg(textViewStyle.mutedForeground));
     }
-    if (!codeBlockScroll) {
+    // overflow.y is the vertical flag. overflow.x scrolls sideways. A
+    // refinement names no overflow bit, so CodeBlockScroll() is the other
+    // way to ask for the vertical one.
+    bool scrollY = codeBlockScroll || textViewStyle.codeBlock
+                                              .overflowY == Overflow::Scroll;
+    if (!scrollX && !scrollY) {
         if (actionsBox) {
             box->Child(actionsBox);
         }
@@ -7153,14 +7203,13 @@ El* TextView::CodeBlock(MdNode* n) {
         }
         return box;
     }
-    // Scroll mode, which Rust opts into by setting `style.code_block`'s
-    // `overflow.y` to `Overflow::Scroll`. The block scrolls under its own
-    // handle with a vertical mask over it, so an ancestor list does not
-    // scroll on the same wheel until the code reaches its edge, and it draws
-    // its own scrollbar. Rust lays the mask and the scrollbar beside the
-    // scrolled block; the integrated scroll element here is all three, so
-    // only the actions are left as a sibling — which is what keeps them
-    // pinned to the block's corner instead of moving with the code.
+    // Scroll mode. The masks sit on the block, so an ancestor list does not
+    // take the same wheel. Actions and the language label are siblings:
+    // absolute children count toward the content size, and an actions box
+    // inset less than the padding would make every block scroll sideways.
+    // Sideways the block uses a horizontal mask rather than overflow-x
+    // scroll alone. A plain wheel's vertical lines would otherwise become
+    // a sideways nudge. The mask takes horizontal deltas only.
     codeIx++;
     uint32_t name =
         (uint32_t)(cx->self.index + 1) * 1000003u + (uint32_t)codeIx;
@@ -7169,10 +7218,27 @@ El* TextView::CodeBlock(MdNode* n) {
         KeyedKey(name, (uint32_t)HashClickId(StrL("codeblock-scroll")));
     Entity<MdCodeScroll> ent = KeyedEntity<MdCodeScroll>(cx, key);
     MdCodeScroll* st = ent.Get(cx->app);
-    Scrollbar::Apply(cx, box, StrL("scroll"), st ? st->y : 0, 0,
-                     ListenTo(ent, &OnMdCodeScroll), ScrollAxis::Vertical)
-        ->ScrollId((int)key);
-    ScrollableMask::Apply(box, Axis::Vertical);
+    float atX = st ? st->x : 0;
+    float atY = st ? st->y : 0;
+    if (scrollY) {
+        // Vertical apply clips X. A sideways block turns that back into a
+        // scroll offset afterwards, and the horizontal mask keeps a plain
+        // wheel from becoming that offset.
+        Scrollbar::Apply(cx, box, StrL("scroll"), atY, 0,
+                         ListenTo(ent, &OnMdCodeScroll), ScrollAxis::Vertical)
+            ->ScrollId((int)key);
+        ScrollableMask::Apply(box, Axis::Vertical);
+    }
+    if (scrollX) {
+        box->ScrollX(atX);
+        if (!scrollY) {
+            box->Id(StrL("scroll"))
+                ->ScrollFromPath()
+                ->ScrollId((int)key)
+                ->OnScroll(ListenTo(ent, &OnMdCodeScroll));
+        }
+        ScrollableMask::Apply(box, Axis::Horizontal);
+    }
     El* frame = Div(a)->W(kFill)->MinW(0)->Child(box);
     if (actionsBox) {
         frame->Child(actionsBox);

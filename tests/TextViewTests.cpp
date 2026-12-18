@@ -10751,6 +10751,157 @@ static void ScrollingCodeBlockKeepsWheelFromTheList() {
     StrFree(markdown);
 }
 
+// ─── text_view.rs sideways code blocks ────────────────────────────────────
+
+struct SidewaysCodeRoot {
+    Entity<gpui::TextViewState> textView = {};
+    bool actions = false;
+    Bounds actionBounds = {};
+
+    static El* Actions(Ctx* cx, void* data, Str, Str) {
+        auto* self = (SidewaysCodeRoot*)data;
+        return Div(cx->a)
+            ->BoundsOut(&self->actionBounds)
+            ->Child(TextEl(cx->a, StrL("Copy")));
+    }
+
+    static El* Render(SidewaysCodeRoot* self, Ctx* cx) {
+        gpui::Style codeBlock;
+        codeBlock.overflowX = Overflow::Scroll;
+        codeBlock.whiteSpaceSet = true;
+        codeBlock.wrap = false;
+        gpui::TextView* view = gpui::TextView::New(cx, self->textView);
+        view->Style(gpui::TextViewStyle().WithCodeBlock(codeBlock, 0));
+        if (self->actions) {
+            view->CodeBlockActions(&SidewaysCodeRoot::Actions, self);
+        }
+        return Div(cx->a)->W(320)->H(240)->Child(view->Scrollable()->IntoEl());
+    }
+};
+
+static bool PaintedTextAt(Window* win, const char* prefix, float* x, float* y) {
+    Str needle = Str(prefix);
+    for (int i = 0; i < len(win->paint.texts); i++) {
+        const TextHit& hit = win->paint.texts[i];
+        if (StrStartsWith(hit.text, needle)) {
+            *x = hit.bounds.x;
+            *y = hit.bounds.y;
+            return true;
+        }
+    }
+    return false;
+}
+
+static Str SidewaysMarkdown(const char* code) {
+    StrBuilder sb;
+    sb.Append(StrL("```\n"));
+    sb.Append(Str(code));
+    sb.Append(StrL("\n```\n\n"));
+    for (int i = 0; i < 12; i++) {
+        sb.Append(StrL("Paragraph after the code.\n\n"));
+    }
+    return sb.TakeStr();
+}
+
+static void ShortCodeBlockDoesNotScrollSideways() {
+    Str markdown = SidewaysMarkdown("hi");
+    for (int actions = 0; actions < 2; actions++) {
+        App* app = TestAppNew();
+        Entity<SidewaysCodeRoot> root = EntityNew<SidewaysCodeRoot>(app);
+        root.Get(app)->textView = gpui::TextViewState::Markdown(app, markdown);
+        root.Get(app)->actions = actions != 0;
+        Window* win = TestWindowOpen(app, root, 360, 280);
+        TestRunUntilParked(app);
+        TestDraw(win);
+        float x = 0;
+        float y = 0;
+        utassert(PaintedTextAt(win, "hi", &x, &y));
+        Bounds action = root.Get(app)->actionBounds;
+        TestSimulateScrollWheel(win, Point{24.f, y}, Point{-40.f, 0.f});
+        TestRunUntilParked(app);
+        TestDraw(win);
+        float nowX = 0;
+        float nowY = 0;
+        utassert(PaintedTextAt(win, "hi", &nowX, &nowY));
+        utassertnear(nowX, x);
+        Bounds actionNow = root.Get(app)->actionBounds;
+        utassert(actionNow.x == action.x && actionNow.y == action.y);
+        TestAppFree(app);
+    }
+    StrFree(markdown);
+}
+
+static void VerticalWheelOverACodeBlockScrollsTheView() {
+    const char* codes[] = {
+        "hi",
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv"};
+    for (const char* code : codes) {
+        Str markdown = SidewaysMarkdown(code);
+        App* app = TestAppNew();
+        Entity<SidewaysCodeRoot> root = EntityNew<SidewaysCodeRoot>(app);
+        root.Get(app)->textView = gpui::TextViewState::Markdown(app, markdown);
+        Window* win = TestWindowOpen(app, root, 360, 280);
+        TestRunUntilParked(app);
+        TestDraw(win);
+        float codeX = 0;
+        float codeY = 0;
+        float paraX = 0;
+        float paraY = 0;
+        utassert(PaintedTextAt(win, code, &codeX, &codeY));
+        utassert(PaintedTextAt(win, "Paragraph", &paraX, &paraY));
+        TestSimulateScrollWheel(win, Point{24.f, codeY}, Point{0.f, -20.f});
+        TestRunUntilParked(app);
+        TestDraw(win);
+        float codeNow = 0;
+        float codeYNow = 0;
+        float paraNow = 0;
+        float paraYNow = 0;
+        utassert(PaintedTextAt(win, code, &codeNow, &codeYNow));
+        utassert(PaintedTextAt(win, "Paragraph", &paraNow, &paraYNow));
+        utassertnear(codeNow, codeX);
+        utassert(paraYNow != paraY);
+        TestAppFree(app);
+        StrFree(markdown);
+    }
+}
+
+static void HorizontalWheelScrollsAWideCodeBlock() {
+    const char* code =
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv";
+    Str markdown = SidewaysMarkdown(code);
+    for (int actions = 0; actions < 2; actions++) {
+        App* app = TestAppNew();
+        Entity<SidewaysCodeRoot> root = EntityNew<SidewaysCodeRoot>(app);
+        root.Get(app)->textView = gpui::TextViewState::Markdown(app, markdown);
+        root.Get(app)->actions = actions != 0;
+        Window* win = TestWindowOpen(app, root, 360, 280);
+        TestRunUntilParked(app);
+        TestDraw(win);
+        float x = 0;
+        float y = 0;
+        utassert(PaintedTextAt(win, code, &x, &y));
+        Bounds action = root.Get(app)->actionBounds;
+        TestSimulateScrollWheel(win, Point{24.f, y}, Point{-40.f, 0.f});
+        TestRunUntilParked(app);
+        TestDraw(win);
+        float nowX = 0;
+        float nowY = 0;
+        utassert(PaintedTextAt(win, code, &nowX, &nowY));
+        utassertnear(nowX, x - 40.f);
+        Bounds actionNow = root.Get(app)->actionBounds;
+        utassert(actionNow.x == action.x && actionNow.y == action.y);
+        utassert(actions == 0 || action.w > 0);
+        TestAppFree(app);
+    }
+    StrFree(markdown);
+}
+
 // ─── reveal_range ─────────────────────────────────────────────────────────
 
 // Where a scrollable view is scrolled to, as gpui::ListOffset: the block at
@@ -12349,6 +12500,9 @@ static void TestTextStateWindow() {
     ADraggedSelectionHighlightsThroughItsSourceRange();
     HtmlViewsConvertNoSource();
     ScrollingCodeBlockKeepsWheelFromTheList();
+    ShortCodeBlockDoesNotScrollSideways();
+    VerticalWheelOverACodeBlockScrollsTheView();
+    HorizontalWheelScrollsAWideCodeBlock();
     AScrollableViewScrollsToAnOffscreenBlock();
     AnAppendAddingBlocksKeepsTheScrollPositionInAWindow();
     AScrollableViewScrollsToALineInsideALongParagraph();

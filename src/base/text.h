@@ -1743,7 +1743,9 @@ struct TextView {
     // is a flag beside the one for tables. Set it together with a max height
     // (TextViewStyle::WithCodeBlock): the block gets its own scrollbar, and
     // wheel input over it no longer scrolls an ancestor list until the code
-    // reaches its edge.
+    // reaches its edge. `overflow.x: Scroll` on that style, with
+    // whitespace nowrap, scrolls long lines sideways. A plain wheel stays
+    // with the view around the block; only a horizontal delta moves the code.
     TextView* CodeBlockScroll(bool on = true);
     TextView* Scrollable(bool on = true);
     // Deliberate difference: Rust has no such builder. Space around the

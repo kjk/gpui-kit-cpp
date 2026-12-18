@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c9878f29076e1e040a9c4cc28d4af9eda3cf18b4",
+  sha: "3cd7ee629fb3cf90a22ee81a51631d3cb9328a57",
   date: "2026-12-16",
-  subject: "fix(kbd): format shortcuts using runtime cx.platform_info().os (#4781)",
+  subject: "text: Scroll a code block sideways only when its code is wider (#4841)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
