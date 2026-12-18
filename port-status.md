@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5e6fdb4bd721185b574735f66b1cba4386707f07` (2026-12-11,
-sidebar: Move through all groups with one tab stop (#4702)).
-Menus drawn in one sidebar share a single tab stop. Up, down, Home and
-End move through the enabled rows of every menu in that sidebar. A menu
-drawn on its own keeps its own stop and its own arrow keys.
+Processed through `650b205a3628e77f0560d011101ba6d77c135a34` (2026-12-12,
+input: Keep the popup ring on the editor's hover popover and menus (#4705)).
+Upstream dropped a second `shadow_md` that replaced the popup ring on the
+editor hover popover and the shared editor popover. Those surfaces already
+use `PopoverSurface`, whose shadow is that ring, and do not stack another.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
