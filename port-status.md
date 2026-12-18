@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6ecffa3566a70485c7be1392b287e4821e0b5439` (2026-12-17,
-component: Keep popup menu and dropdown rows concentric with the popup (#4848)).
-Menu, dropdown, and completion rows use the popup radius minus their inset,
-floored at zero, so the hover fill stays concentric. Command rows already
-used that formula. A small menu no longer halves the popup radius.
+Processed through `370ff117f75542fee0db61e0de787c481355cc67` (2026-12-17,
+website: Give the link tests a 30 second timeout (#4850)).
+The website link tests get a longer timeout. This tree has no website
+package, so nothing here changes.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

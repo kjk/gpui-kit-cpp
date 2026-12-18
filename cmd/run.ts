@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6ecffa3566a70485c7be1392b287e4821e0b5439",
+  sha: "370ff117f75542fee0db61e0de787c481355cc67",
   date: "2026-12-17",
-  subject: "component: Keep popup menu and dropdown rows concentric with the popup (#4848)",
+  subject: "website: Give the link tests a 30 second timeout (#4850)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
