@@ -988,6 +988,21 @@ static const char* const kV_Table_SortPriority[] = {
     "الفرز حسب %{column}، الأولوية %{priority}",
     "Сортувати за: %{column}, пріоритет %{priority}",
     "Sortér efter %{column}, prioritet %{priority}"};
+static const char* const kV_TitleBar_close[] = {
+    "Close", "閉じる", "Fechar", "Закрыть", "关闭",    "關閉", "關閉",
+    nullptr, nullptr,  "Cerrar", "إغلاق",   "Закрити", "Luk"};
+static const char* const kV_TitleBar_maximize[] = {
+    "Maximize", "最大化",     "Maximizar", "Развернуть", "最大化",
+    "最大化",   "最大化",     nullptr,     nullptr,      "Maximizar",
+    "تكبير",    "Розгорнути", "Maksimer"};
+static const char* const kV_TitleBar_minimize[] = {
+    "Minimize", "最小化",   "Minimizar", "Свернуть", "最小化",
+    "最小化",   "最小化",   nullptr,     nullptr,    "Minimizar",
+    "تصغير",    "Згорнути", "Minimer"};
+static const char* const kV_TitleBar_restore[] = {
+    "Restore", "元に戻す",  "Restaurar", "Восстановить", "还原",
+    "還原",    "還原",      nullptr,     nullptr,        "Restaurar",
+    "استعادة", "Відновити", "Gendan"};
 
 extern const LocaleRow kLocaleRows[] = {
     {"Attachment.Remove", kV_Attachment_Remove},
@@ -1118,6 +1133,10 @@ extern const LocaleRow kLocaleRows[] = {
     {"Speech.Unavailable", kV_Speech_Unavailable},
     {"Table.SortBy", kV_Table_SortBy},
     {"Table.SortPriority", kV_Table_SortPriority},
+    {"TitleBar.close", kV_TitleBar_close},
+    {"TitleBar.maximize", kV_TitleBar_maximize},
+    {"TitleBar.minimize", kV_TitleBar_minimize},
+    {"TitleBar.restore", kV_TitleBar_restore},
 };
 extern const int kLocaleRowCount = dimofi(kLocaleRows);
 

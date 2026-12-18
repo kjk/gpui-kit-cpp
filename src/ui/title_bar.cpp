@@ -1,5 +1,6 @@
 #include "ui/title_bar.h"
 #include "base/layout_direction.h"
+#include "ui/i18n.h"
 #include "ui/window_border.h"
 
 namespace gpui {
@@ -10,7 +11,8 @@ namespace component {
 // platform window's business — WM_NCHITTEST hands it back as HTMINBUTTON and
 // friends on Windows, and the X11 loop claims it before the element tree sees
 // it — so the click id here is identity only, the way El::Click always is.
-static El* ControlIcon(Ctx* cx, IconName icon, int clickId, Listener onClose) {
+static El* ControlIcon(Ctx* cx, IconName icon, int clickId, Listener onClose,
+                       const char* labelKey) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
     bool isClose = clickId == ClickWinClose;
@@ -29,6 +31,8 @@ static El* ControlIcon(Ctx* cx, IconName icon, int clickId, Listener onClose) {
                    ->Shrink0()
                    ->ItemsCenter()
                    ->JustifyCenter()
+                   ->Role(AccessibilityRole::Button)
+                   ->AriaLabel(Tr(labelKey))
                    ->HoverBg(isClose ? th.danger : th.secondaryHover)
                    ->HoverFg(hoverFg);
     // Linux owns the close button. A listener replaces the window-manager
@@ -66,19 +70,21 @@ static El* BuildTitleBarWindowControls(Ctx* cx, const WindowButton* buttons,
         if (!support.Has(button)) continue;
         switch (button) {
             case WindowButton::Minimize:
-                row->Child(
-                    ControlIcon(cx, IconName::WindowMinimize, ClickWinMin, {}));
+                row->Child(ControlIcon(cx, IconName::WindowMinimize,
+                                       ClickWinMin, {}, "TitleBar.minimize"));
                 break;
             case WindowButton::Maximize:
-                row->Child(ControlIcon(cx,
-                                       win && win->maximized
-                                           ? IconName::WindowRestore
-                                           : IconName::WindowMaximize,
-                                       ClickWinMax, {}));
+                row->Child(ControlIcon(
+                    cx,
+                    win && win->maximized ? IconName::WindowRestore
+                                          : IconName::WindowMaximize,
+                    ClickWinMax, {},
+                    win && win->maximized ? "TitleBar.restore"
+                                          : "TitleBar.maximize"));
                 break;
             case WindowButton::Close:
                 row->Child(ControlIcon(cx, IconName::WindowClose, ClickWinClose,
-                                       onClose));
+                                       onClose, "TitleBar.close"));
                 break;
             case WindowButton::Unset:
                 break;

@@ -142,6 +142,39 @@ struct TitleBarGeometryView {
     }
 };
 
+// title_bar.rs window_controls_are_named_buttons.
+static bool NamedButton(const Window* win, Str name) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::Button &&
+            StrEq(node.info.label, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void WindowControlsAreNamedButtons() {
+    if (!base::PlatShowsWindowControls()) {
+        return;
+    }
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<TitleBarGeometryView>(app);
+    Window* win = TestWindowOpen(app, view, 520, 200);
+    win->opts.clientTitleBar = true;
+    TestDraw(win);
+    utassert(NamedButton(win, StrL("Minimize")));
+    utassert(NamedButton(win, StrL("Maximize")));
+    utassert(!NamedButton(win, StrL("Restore")));
+    utassert(NamedButton(win, StrL("Close")));
+    win->maximized = true;
+    TestDraw(win);
+    utassert(NamedButton(win, StrL("Restore")));
+    utassert(!NamedButton(win, StrL("Maximize")));
+    utassert(NamedButton(win, StrL("Close")));
+    TestAppFree(app);
+}
+
 // title_bar.rs::tests::test_title_bar_builder.
 static void TheTitleBarBuilderDefaultsToWindowControls() {
     App app;
@@ -311,6 +344,7 @@ void TestTitleBar() {
     TheTitleBarBuilderDefaultsToWindowControls();
     WindowControlsCanBeTurnedOff();
     WindowControlsFollowTheBarTextColor();
+    WindowControlsAreNamedButtons();
     TitleBarFullscreenInsetAndExplicitPadding();
     FullscreenAddsTheInsetAfterTheStartControlsInRtl();
 }

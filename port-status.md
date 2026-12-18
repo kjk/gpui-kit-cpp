@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5d9003e2fec8eacda796fae68e47bd02d364ff73` (2026-12-11,
-highlighter: Color TSX with the TypeScript and JSX queries (#4684)).
-TSX already shares the JavaScript and TypeScript scanner, which colors
-keywords, strings, and tags. There is no tree-sitter query to extend.
+Processed through `29455af0eb94e4a7a250d02c36339a69da1330e1` (2026-12-11,
+title_bar: Name the window controls for assistive technology (#4688)).
+Minimize, maximize, restore and close are buttons with localized names.
+A maximized window names its middle control Restore.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
