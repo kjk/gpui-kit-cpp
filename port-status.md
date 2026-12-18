@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `489cd79b016798fbdc60cc708aaec3d9fb80798f` (2026-12-14,
-dock: Take a named split size from the neighbour and keep the legacy active tab (#4770)).
-A named split size is taken from the sized neighbour, which keeps the panel
-minimum. Flattening a legacy nested tab group restores the panel that the
-active child was showing.
+Processed through `556be8ea3b50cc29c33c3b23feeccfa3f78130fd` (2026-12-14,
+shell: Account for the `reveal_tab_focus` story in the component inventory (#4772)).
+The shell inventory counts that story from the Rust tree, so this checkin
+changes no C++.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

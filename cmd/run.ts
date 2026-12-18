@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "489cd79b016798fbdc60cc708aaec3d9fb80798f",
+  sha: "556be8ea3b50cc29c33c3b23feeccfa3f78130fd",
   date: "2026-12-14",
-  subject: "dock: Take a named split size from the neighbour and keep the legacy active tab (#4770)",
+  subject: "shell: Account for the `reveal_tab_focus` story in the component inventory (#4772)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
