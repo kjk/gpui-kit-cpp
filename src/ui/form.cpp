@@ -40,6 +40,10 @@ Field& Field::Description(El* value) {
     description = FieldBuilder::Element(value);
     return *this;
 }
+Field& Field::Error(Str value) {
+    error = value;
+    return *this;
+}
 Field& Field::Required(bool value) {
     required = value;
     return *this;
@@ -248,23 +252,40 @@ static El* FieldRender(Ctx* cx, const Field& fld, const FieldProps& props) {
     // Rust always adds the description row, so a field without one is
     // still a half-gap taller.
     El* desc = Div(a)->FlexRowDir(cx->app)->W(kFill)->Gap(inner);
-    if (fld.description.IsSet()) {
-        // Horizontal, the description lines up under the control.
+    if (fld.error.s || fld.description.IsSet()) {
+        // Horizontal, the note lines up under the control.
         if (props.horizontal && hasLabel) {
             desc->Child(Div(a)->W(lw)->Shrink0());
         }
-        El* note = Div(a)->Font(12)->Fg(th.mutedFg);
-        if (props.horizontal) {
-            note->MinW(0);
-        }
-        if (fld.description.kind == FieldBuilderKind::Element) {
-            note->Child(fld.description.element);
+        El* note = nullptr;
+        if (fld.error.s) {
+            // The error takes the description's place and does not rely on
+            // colour alone: a circle-x sits beside the danger text.
+            note = Div(a)
+                       ->FlexRowDir(cx->app)
+                       ->Gap(Rems(cx, 0.25f))
+                       ->Font(12)
+                       ->Fg(th.danger);
+            if (props.horizontal) note->MinW(0);
+            note->Child(
+                IconEl(a, IconName::CircleX, UiIconPx(cx, UiSize::XSmall)));
+            El* text = TextEl(a, fld.error);
+            if (props.horizontal) text->Wrap();
+            note->Child(Div(a)->MinW(0)->Child(text));
         } else {
-            El* text = TextEl(a, fld.description.string);
+            note = Div(a)->Font(12)->Fg(th.mutedFg);
             if (props.horizontal) {
-                text->Wrap();
+                note->MinW(0);
             }
-            note->Child(text);
+            if (fld.description.kind == FieldBuilderKind::Element) {
+                note->Child(fld.description.element);
+            } else {
+                El* text = TextEl(a, fld.description.string);
+                if (props.horizontal) {
+                    text->Wrap();
+                }
+                note->Child(text);
+            }
         }
         desc->Child(note);
     }

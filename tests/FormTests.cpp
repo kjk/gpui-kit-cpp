@@ -318,6 +318,68 @@ static void HorizontalFieldWrapsLongContentAndDescription() {
     TestAppFree(app);
 }
 
+static bool HasText(const El* root, Str value) {
+    if (!root) return false;
+    if (root->kind == ElKind::Text && StrEq(root->text, value)) return true;
+    for (const El* c = root->first; c; c = c->next) {
+        if (HasText(c, value)) return true;
+    }
+    return false;
+}
+
+static bool HasDangerRow(const El* root, Rgba danger) {
+    if (!root) return false;
+    if ((root->style.hasColor != 0) && root->style.color.r == danger.r &&
+        root->style.color.g == danger.g && root->style.color.b == danger.b &&
+        root->first && root->first->kind == ElKind::Icon) {
+        return true;
+    }
+    for (const El* c = root->first; c; c = c->next) {
+        if (HasDangerRow(c, danger)) return true;
+    }
+    return false;
+}
+
+static bool HasIcon(const El* root, IconName name) {
+    if (!root) return false;
+    if (root->kind == ElKind::Icon && root->icon == name) return true;
+    for (const El* c = root->first; c; c = c->next) {
+        if (HasIcon(c, name)) return true;
+    }
+    return false;
+}
+
+// field.rs an_error_takes_the_place_of_the_description.
+static void AnErrorTakesThePlaceOfTheDescription() {
+    App app;
+    component::Init(&app);
+    ThemeSet(&app, ThemeMode::Light);
+    Window* win = new Window();
+    Arena* arena = ArenaNew();
+    win->app = &app;
+    Ctx cx = {&app, win, arena, {}};
+    El* description = Div(arena);
+    El* control = Div(arena)->W(100)->H(20);
+    El* plain = field(control)
+                    .Label(StrL("Email"))
+                    .Description(description)
+                    .IntoEl(&cx);
+    utassert(Holds(plain, description));
+    utassert(!HasText(plain, StrL("Enter a valid address")));
+    El* invalid = field(control)
+                      .Label(StrL("Email"))
+                      .Description(description)
+                      .Error(StrL("Enter a valid address"))
+                      .IntoEl(&cx);
+    utassert(!Holds(invalid, description));
+    utassert(HasText(invalid, StrL("Enter a valid address")));
+    utassert(HasIcon(invalid, IconName::CircleX));
+    utassert(HasDangerRow(invalid, ThemeNow(&app).danger));
+    delete win;
+    ArenaDelete(arena);
+    AppGlobalClear(&app);
+}
+
 void TestForm() {
     TestSuite("form");
     HorizontalFieldWrapsLongContentAndDescription();
@@ -329,4 +391,5 @@ void TestForm() {
     FormAppliesStyledRefinements();
     HiddenFieldsAreNotRendered();
     AFieldRendersOutsideAForm();
+    AnErrorTakesThePlaceOfTheDescription();
 }

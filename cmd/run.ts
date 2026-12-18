@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1b005bd95d7c049b8dcdace92a7c43f5ad564f5e",
+  sha: "a67e4f8d57afbc6917553db604c81170def0841e",
   date: "2026-12-11",
-  subject: "setting: Add an option to leave out the search field (#4694)",
+  subject: "form: Add an error state to Field (#4695)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

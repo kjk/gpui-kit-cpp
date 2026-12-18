@@ -40,6 +40,8 @@ struct Field {
     // description sits under the control; required draws the danger asterisk
     // next to the label.
     FieldBuilder description = {};
+    // While set, replaces the description: danger text plus an icon.
+    Str error = {};
     bool required = false;
     int colSpan = 1;
     int colStart = -1;
@@ -63,6 +65,7 @@ struct Field {
     Field& Label(El* value);
     Field& Description(Str value);
     Field& Description(El* value);
+    Field& Error(Str value);
     Field& Required(bool value = true);
     Field& Visible(bool value);
     Field& LabelIndent(bool value);
