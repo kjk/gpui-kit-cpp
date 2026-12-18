@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1f65511cbd03ed30a2345f102ba95f5f766e4e23",
+  sha: "ce036559fedff096cc6a12b239ad955e6fb72439",
   date: "2026-12-15",
-  subject: "calendar: Put the year first in year-first locales (#4785)",
+  subject: "root: Keep the window state of a root that replaces another (#4797)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

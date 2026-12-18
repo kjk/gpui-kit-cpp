@@ -385,6 +385,30 @@ static void ABuriedDialogPlaysItsExitTransition() {
     TestAppFree(stack.app);
 }
 
+// component/root.rs a_replaced_root_keeps_its_window_state. The new root
+// is built before the old one is released. Its window state is its own
+// plugin, so releasing the old root must not take the new one's dialogs.
+static void AReplacedRootKeepsItsWindowState() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto first = EntityNew<Content>(app);
+    Window* win = TestWindowOpen(app, first, 400, 300, 1);
+    EntityId previous = gpui::Root::New(app, win, first.id).id;
+    win->root = previous;
+    TestDraw(win);
+
+    auto second = EntityNew<Content>(app);
+    win->root = gpui::Root::New(app, win, second.id).id;
+    EntityDrop(app, previous);
+    TestDraw(win);
+
+    Ctx cx = {app, win};
+    WindowOpenDialog(&cx, EntityNew<Content>(app));
+    TestDraw(win);
+    utassert(WindowDialogCount(&cx) == 1);
+    TestAppFree(app);
+}
+
 void TestRoot() {
     TestSuite("root");
     UnfocusedRootTabsStartAtTheWindowEdge();
@@ -397,4 +421,5 @@ void TestRoot() {
     SizeFullViewFillsWindowHeight(false);
     SizeFullViewFillsWindowHeight(true);
     InspectorPicksContentBelowIdleLayers();
+    AReplacedRootKeepsItsWindowState();
 }

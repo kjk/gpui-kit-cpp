@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1f65511cbd03ed30a2345f102ba95f5f766e4e23` (2026-12-15,
-calendar: Put the year first in year-first locales (#4785)).
-Calendar::YearFirst puts the year toggle before the month, and above it
-when several months are shown. The styled calendar turns that on when
-Calendar.year_first is "true" (ja, zh-CN, zh-HK, zh-TW).
+Processed through `ce036559fedff096cc6a12b239ad955e6fb72439` (2026-12-15,
+root: Keep the window state of a root that replaces another (#4797)).
+Each root owns its window-state plugin. Releasing the root a new one
+replaced drops that plugin only, so a dialog opened on the new root
+still finds its layers.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
