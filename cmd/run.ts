@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c92fb6855cc3064fc27235127543b1968962448a",
+  sha: "aa1482413445151a5c9dad45b65c4c73424c72e1",
   date: "2026-12-11",
-  subject: "tree: Skip disabled entries with the arrow keys (#4665)",
+  subject: "select: Keep the trigger on the committed value (#4666)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c92fb6855cc3064fc27235127543b1968962448a` (2026-12-11,
-tree: Skip disabled entries with the arrow keys (#4665)).
-Up and Down move to the next enabled entry and wrap at the ends. When
-every visible entry is disabled the selection stays where it is.
+Processed through `aa1482413445151a5c9dad45b65c4c73424c72e1` (2026-12-11,
+select: Keep the trigger on the committed value (#4666)).
+The trigger title and its clear button already read the committed
+selection, not the list cursor, so a search that highlights another row
+leaves both where they were.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

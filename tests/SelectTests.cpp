@@ -703,6 +703,67 @@ static void SelectAccessibilityValueTracksPlaceholderAndSelection() {
     EntityDropAll(&app);
 }
 
+static bool SelectTreeHas(El* e, Str text, Str label) {
+    if (!e) return false;
+    if ((text.s && StrEq(e->text, text)) ||
+        (label.s && StrEq(e->accessibility.label, label))) {
+        return true;
+    }
+    for (El* child = e->first; child; child = child->next) {
+        if (SelectTreeHas(child, text, label)) return true;
+    }
+    return false;
+}
+
+// select.rs the_trigger_stays_on_the_committed_value_while_searching.
+// The popup can highlight another row, but the trigger and its clear
+// button stay on the committed value.
+static void TheTriggerStaysOnTheCommittedValueWhileSearching() {
+    using namespace gpui::component;
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    Entity<SelectState> state = SelectState::New(&app);
+    SelectState* s = state.Get(&app);
+    s->Searchable(true);
+    SearchableItem items[] = {
+        {StrL("A"), StrL("a")},
+        {StrL("B"), StrL("b")},
+        {StrL("C"), StrL("c")},
+    };
+    s->SetItems(items, 3);
+    s->SetSelectedValue(StrL("b"), &cx);
+    s->SetOpen(true, &cx);
+
+    auto draw = [&]() {
+        return component::Select::New(&cx, StrL("choice"), state)
+            ->Items(items, 3)
+            ->Cleanable(true)
+            ->IntoEl();
+    };
+    El* open = draw();
+    utassert(SelectTreeHas(open, StrL("B"), {}));
+    utassert(SelectTreeHas(open, {}, Tr("Input.Clear")));
+
+    SearchableListSearch(&s->state, items, 3, StrL("A"));
+    s->state.list.selected = len(s->state.matches) > 0 ? 0 : -1;
+    El* filtered = draw();
+    utassert(SelectTreeHas(filtered, StrL("B"), {}));
+    utassert(SelectTreeHas(filtered, {}, Tr("Input.Clear")));
+
+    SearchableListSearch(&s->state, items, 3, StrL("zzz"));
+    s->state.list.selected = -1;
+    El* none = draw();
+    utassert(SelectTreeHas(none, StrL("B"), {}));
+    utassert(SelectTreeHas(none, {}, Tr("Input.Clear")));
+
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+}
+
 struct ComboboxNotifyProbe {
     int calls = 0;
 
@@ -1342,6 +1403,7 @@ void TestSelect() {
     ThePopupClipsItsRows();
     TheRootProjectsApplicationOwnedAccessibleState();
     SelectAccessibilityValueTracksPlaceholderAndSelection();
+    TheTriggerStaysOnTheCommittedValueWhileSearching();
     ArrowsOpenAClosedSelect();
     EnterOpensThenConfirms();
     EscapeOnlyCountsWhileOpen();
