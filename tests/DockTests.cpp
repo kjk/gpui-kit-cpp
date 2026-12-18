@@ -1852,7 +1852,7 @@ static void ATabDroppedOnTheEmptyPartOfATabStripJoinsThatGroup() {
             TestRunUntilParked(app);
             const DockNode& reordered = dock->nodes[left];
             utassert(reordered.panel[1] == 0 &&
-                     reordered.panel[reordered.activeIx] == 1);
+                     reordered.panel[reordered.activeIx] == 0);
             FocusHandleFocus(win, focus);
         }
 
@@ -1866,8 +1866,7 @@ static void ATabDroppedOnTheEmptyPartOfATabStripJoinsThatGroup() {
         utassert(DockNodeOfPanel(dock, 2) == left);
         const DockNode& merged = dock->nodes[left];
         utassert(len(merged.panel) == 3 && merged.panel[2] == 2);
-        utassert(merged.panel[merged.activeIx] == 1);
-        utassert(FocusHandleIsFocused(win, focus));
+        utassert(merged.panel[merged.activeIx] == 2);
 
         TestAppFree(app);
     }

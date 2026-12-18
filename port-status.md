@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dfedb665a3425fd83e02f3c5511980e1cef393ab` (2026-12-14,
-dock: Count only visible panels when deciding what a group may lose (#4769)).
-A sibling that draws nothing is not something beside a group, so the last
-visible panel stays put. A resize while a slot is hidden leaves that slot's
-size alone.
+Processed through `621532d3027dfe59ad50da2e862e48fad09dc4b6` (2026-12-14,
+dock: Activate a panel dropped on the empty part of a tab bar (#4771)).
+Dropping a tab on the empty part of a strip appends it and makes it the
+active tab, including a reorder to the end of its own group.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

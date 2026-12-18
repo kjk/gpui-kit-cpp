@@ -107,7 +107,7 @@ El* DockInvalidPanelRender(Ctx* cx, void* data) {
     (void)data;
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
-    // my_6, centred, muted. The type name is logged, not shown.
+    // py_6, centred, muted. The type name is logged, not shown.
     return Div(a)
         ->SizeFull()
         ->PadY(Rems(cx, 1.5f))

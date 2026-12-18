@@ -1870,12 +1870,13 @@ void DockState::OnDropTabBar(DockState* self, Ctx* cx, const DropEvent* ev,
     int to = (int)node;
     // The empty space past the last tab. Rust names the last index when the
     // panel is already in this row — which is what moves a tab to the end —
-    // and leaves it unnamed otherwise, so the panel is appended.
+    // and leaves it unnamed otherwise, so the panel is appended. Either way
+    // the dropped panel becomes the active one.
     int at = -1;
     if (DockNodeOfPanel(self, ev->drag.ix) == to) {
         at = len(self->nodes[to].panel) - 1;
     }
-    DockMovePanel(self, cx, ev->drag.ix, to, DockDrop::Center, at, false);
+    DockMovePanel(self, cx, ev->drag.ix, to, DockDrop::Center, at, true);
 }
 
 void DockState::OnMenuItem(DockState* self, Ctx* cx, const ClickEvent*,
