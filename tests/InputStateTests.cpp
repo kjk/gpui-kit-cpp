@@ -10997,6 +10997,22 @@ static void SingleLineRemovesNewlines() {
     InputViewFree(&view);
 }
 
+// state.rs test_single_line_number_paste_still_drops_line_breaks. A space
+// is not a digit, so a number field still glues "12\n34" into "1234".
+static void SingleLineNumberPasteStillDropsLineBreaks() {
+    InputView view = InputViewBuild();
+    InputSetMaskPattern(view.input, MaskPatternNumber(0));
+    const char* clips[] = {"12\n34", "12\r\n34", "12\r34"};
+    for (int i = 0; i < 3; i++) {
+        TestWriteToClipboard(Str(clips[i]));
+        InputSetValue(view.input, StrL(""));
+        ViewAct(view, InputAction::Paste);
+        utassert(ViewValueIs(view, "1234"));
+        Flush(view);
+    }
+    InputViewFree(&view);
+}
+
 // state.rs test_replace_all_multi_line: replace_all on a multi-line (not a
 // code editor) input clears the selection to 0..0 and resets the scroll
 // offset. Rust also checks no deferred offset was set, which is single-line
@@ -11670,6 +11686,7 @@ static void RunWindowTestsB() {
     SetValueClearsUndoAndRedo();
     ReplaceAllSingleLine();
     SingleLineRemovesNewlines();
+    SingleLineNumberPasteStillDropsLineBreaks();
     SingleLineRemovesTabs();
     ReplaceAllMultiLine();
     ReplaceAllPreservesUndoHistory();

@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e159c2644daeccddd38748320d251a95e1c6c8c9` (2026-12-13,
-fix(virtual_list): prepare at most one overdraw row (#4743)).
-A row that starts exactly at the viewport end is the one overdraw
-row. The list no longer prepares a second row past that edge.
+Processed through `2c38bbad58f06265806344f5c5f2c3115164335d` (2026-12-13,
+fix(input): a multi-line paste into a single-line input becomes spaces, not glued text (#4739)).
+A number field still drops pasted line breaks, so `12\n34` pastes
+as `1234`. The space conversion for other single-line fields
+already landed with the earlier paste change.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

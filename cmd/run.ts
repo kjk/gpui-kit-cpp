@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e159c2644daeccddd38748320d251a95e1c6c8c9",
+  sha: "2c38bbad58f06265806344f5c5f2c3115164335d",
   date: "2026-12-13",
-  subject: "fix(virtual_list): prepare at most one overdraw row (#4743)",
+  subject: "fix(input): a multi-line paste into a single-line input becomes spaces, not glued text (#4739)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
