@@ -7,6 +7,7 @@
    group or onto its edge to split it. */
 
 #include "ui/sizing.h"
+#include "ui/tab.h"
 
 namespace gpui {
 
@@ -76,6 +77,11 @@ struct DockSkin {
     void SetCollapsedTabBarVisible(App* app, Window* win, bool visible);
     bool IsSplitDividerLineVisible(App* app) const;
     void SetSplitDividerLineVisible(App* app, Window* win, bool visible);
+    // set_tab_variant: how tab bars draw their tabs. Tab by default, which
+    // keeps the dock's own chrome. Any other variant uses that variant's
+    // metrics and colours.
+    TabVariant GetTabVariant(App* app) const;
+    void SetTabVariant(App* app, Window* win, TabVariant variant);
     const DockRenderer* Renderer() const;
 };
 

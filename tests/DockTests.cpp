@@ -2861,6 +2861,120 @@ static float ActivePanelPadTop(El* root) {
     return panel ? panel->style.pad.top : -1.f;
 }
 
+// tab_panel.rs: the dock's tab bars start on Tab, a later choice redraws an
+// open bar, and select and close work for every variant.
+static float VariantBarHeight(component::DockSkin skin, Ctx* cx, int node) {
+    DockTabGroup g;
+    g.cx = cx;
+    g.state = skin.state;
+    g.node = node;
+    const DockRenderer* r = skin.Renderer();
+    El* bar = r->tabBar(cx, r->data, &g);
+    return bar ? bar->style.height : -1.f;
+}
+
+static void TabBarsUseTheTabVariantByDefault() {
+    App app;
+    Window win;
+    win.app = &app;
+    component::Init(&app);
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, &win, arena, {}};
+    Entity<DockState> state = EntityNewState<DockState>(&app);
+    DockState* s = state.Get(&app);
+    int a = 0, b = 0;
+    Seed(s, &a, &b);
+    component::DockSkin skin = component::DockSkin::New(state);
+    utassert(skin.GetTabVariant(&app) == component::TabVariant::Tab);
+    float def = VariantBarHeight(skin, &cx, a);
+    utassertnear(def, component::kDockTabBarH);
+    skin.SetTabVariant(&app, nullptr, component::TabVariant::Tab);
+    utassertnear(VariantBarHeight(skin, &cx, a), def);
+    WindowKeyedFree(&win);
+    ArenaDelete(arena);
+    EntityDropAll(&app);
+}
+
+static void TheTabVariantUpdatesAnOpenDock() {
+    App app;
+    Window win;
+    win.app = &app;
+    component::Init(&app);
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, &win, arena, {}};
+    Entity<DockState> state = EntityNewState<DockState>(&app);
+    DockState* s = state.Get(&app);
+    int a = 0, b = 0;
+    Seed(s, &a, &b);
+    component::DockSkin skin = component::DockSkin::New(state);
+    float tab = VariantBarHeight(skin, &cx, a);
+    skin.SetTabVariant(&app, nullptr, component::TabVariant::Underline);
+    utassert(skin.GetTabVariant(&app) == component::TabVariant::Underline);
+    utassert(VariantBarHeight(skin, &cx, a) > tab);
+    skin.SetTabVariant(&app, nullptr, component::TabVariant::Tab);
+    utassertnear(VariantBarHeight(skin, &cx, a), tab);
+    WindowKeyedFree(&win);
+    ArenaDelete(arena);
+    EntityDropAll(&app);
+}
+
+static void TabsSelectAndCloseUnderEveryVariant() {
+    component::TabVariant variants[] = {
+        component::TabVariant::Tab,       component::TabVariant::Outline,
+        component::TabVariant::Pill,      component::TabVariant::Segmented,
+        component::TabVariant::Underline, component::TabVariant::Folder,
+    };
+    for (component::TabVariant variant : variants) {
+        App app;
+        Window win;
+        win.app = &app;
+        component::Init(&app);
+        Arena* arena = ArenaNew();
+        Ctx cx = {&app, &win, arena, {}};
+        Entity<DockState> state = EntityNewState<DockState>(&app);
+        DockState* s = state.Get(&app);
+        int a = 0, b = 0;
+        Seed(s, &a, &b);
+        s->panels[0].closable = false;
+        s->closeButtonVisible = true;
+        component::DockSkin skin = component::DockSkin::New(state);
+        skin.SetTabVariant(&app, nullptr, variant);
+        const DockRenderer* r = skin.Renderer();
+        DockTabGroup g;
+        g.cx = &cx;
+        g.state = state;
+        g.node = a;
+        El* bar = r->tabBar(&cx, r->data, &g);
+        IdsCollect(bar);
+        char tabName[32];
+        char closeName[32];
+        snprintf(tabName, sizeof(tabName), "tab-%d-1", a);
+        snprintf(closeName, sizeof(closeName), "close-%d-1", a);
+        El* tab = FindNamedDk(bar, tabName);
+        El* close = FindNamedDk(bar, closeName);
+        utassert(tab && tab->listener.IsValid());
+        utassert(close && close->listener.IsValid());
+        const Theme& th = ThemeNow(&app);
+        Rgba expect = variant == component::TabVariant::Tab
+                          ? th.secondaryFg
+                          : component::TabForeground(variant, false, th);
+        utassert(close->style.hasColor && RgbaEq(close->style.color, expect));
+        if (variant == component::TabVariant::Tab) {
+            utassertnear(close->style.margin.left, -8.f);
+        } else if (variant == component::TabVariant::Underline) {
+            utassertnear(close->style.margin.left, 4.f);
+        }
+        ClickEvent click;
+        ListenerCall(&app, &win, tab->listener, &click);
+        utassert(s->nodes[a].activeIx == 1);
+        ListenerCall(&app, &win, close->listener, &click);
+        utassert(len(s->nodes[a].panel) == 1 && s->nodes[a].panel[0] == 0);
+        WindowKeyedFree(&win);
+        ArenaDelete(arena);
+        EntityDropAll(&app);
+    }
+}
+
 // content_padding_follows_the_tab_strip: the content is padded under a tab
 // strip, including a single panel forced into a tab bar, and not under the
 // title row a hidden sibling leaves behind.
@@ -2896,6 +3010,9 @@ static void ContentPaddingFollowsTheTabStrip() {
 }
 
 void TestDock() {
+    TabBarsUseTheTabVariantByDefault();
+    TheTabVariantUpdatesAnOpenDock();
+    TabsSelectAndCloseUnderEveryVariant();
     ContentPaddingFollowsTheTabStrip();
     FloatingSplitSurvivesLayoutRoundTripAndDocksAllItsPanels();
     SelectingATabRevealsItInARightToLeftStrip(false);

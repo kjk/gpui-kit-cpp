@@ -56,6 +56,8 @@ float TabInnerHeight(TabVariant v, UiSize size);
 // inner_paddings: the padding either side of the label. Underline has none —
 // its gap comes from the bar instead.
 float TabPadX(TabVariant v, UiSize size);
+// The text colour of a resting tab, so a control placed inside it can match.
+Rgba TabForeground(TabVariant v, bool selected, const Theme& th);
 // inner_margins: only Underline has any, and only top and bottom.
 float TabMarginTop(TabVariant v, UiSize size);
 float TabMarginBottom(TabVariant v, UiSize size);

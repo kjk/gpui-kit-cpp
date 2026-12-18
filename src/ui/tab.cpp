@@ -572,6 +572,10 @@ static TabStyle TabSelected(TabVariant v, const Theme& th) {
     return s;
 }
 
+Rgba TabForeground(TabVariant v, bool selected, const Theme& th) {
+    return (selected ? TabSelected(v, th) : TabNormal(v, th)).fg;
+}
+
 static TabStyle TabHovered(TabVariant v, bool selected, const Theme& th) {
     TabStyle s = TabNormal(v, th);
     switch (v) {

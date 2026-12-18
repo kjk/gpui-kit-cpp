@@ -486,6 +486,9 @@ struct DockState {
     bool closeButtonVisible = false;
     bool collapsedTabBarVisible = true;
     bool splitDividerLineVisible = true;
+    // SkinShared::tab_variant. 0 is TabVariant::Tab; the other values match
+    // that enum. Base does not name the component type.
+    uint8_t tabVariant = 0;
     // Latest rendered closed extent, used by the bottom resize gesture.
     float closedBottomExtent = kClosedBottomStrip;
     // DockArea::version, kept so a layout that was loaded writes back the

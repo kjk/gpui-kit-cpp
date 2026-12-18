@@ -21,6 +21,16 @@ static void UnderlineIsTallerThanEveryOtherVariant() {
     utassertnear(TabHeight(TabVariant::Underline, UiSize::Large), 44.f);
 }
 
+// tab.rs: the_tab_foreground_follows_the_selected_state.
+static void TheTabForegroundFollowsTheSelectedState() {
+    App app;
+    Init(&app);
+    const Theme& th = ThemeNow(&app);
+    utassert(RgbaEq(TabForeground(TabVariant::Pill, true, th), th.primaryFg));
+    utassert(RgbaEq(TabForeground(TabVariant::Pill, false, th), th.foreground));
+    EntityDropAll(&app);
+}
+
 static void TheInnerBoxIsShorterThanTheTab() {
     // Medium is the one row where all five differ.
     utassertnear(TabInnerHeight(TabVariant::Tab, UiSize::Medium), 30.f);
@@ -1412,6 +1422,7 @@ static void AnRtlBarMirrorsTheDropHalves() {
 void TestTab() {
     TestSuite("tab");
     UnderlineIsTallerThanEveryOtherVariant();
+    TheTabForegroundFollowsTheSelectedState();
     TabsReportPositionsAndListSize();
     OnReorderRecordsTheDropIndex();
     ADropLandsOnTheHalfThePointerReleasedOver();

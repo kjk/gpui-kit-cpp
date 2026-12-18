@@ -48,7 +48,17 @@ enum {
     DockActLock,
     DockActSplitDivider,
     DockActToggleButtons,
+    DockActVariantTab,
+    DockActVariantOutline,
+    DockActVariantPill,
+    DockActVariantSegmented,
+    DockActVariantUnderline,
+    DockActVariantFolder,
 };
+static_assert((int)component::TabVariant::Tab == 0, "variant action ids");
+static_assert((int)component::TabVariant::Folder ==
+                  DockActVariantFolder - DockActVariantTab,
+              "variant action ids");
 
 struct DockStory {
     Entity<DockState> dock = {};
@@ -110,6 +120,9 @@ static void DockAct(DockStory* self, Ctx* cx, const ClickEvent*, int64_t act) {
     } else if (act == DockActToggleButtons) {
         skin.SetToggleButtonVisible(cx->app, cx->win,
                                     !skin.IsToggleButtonVisible(cx->app));
+    } else if (act >= DockActVariantTab && act <= DockActVariantFolder) {
+        skin.SetTabVariant(cx->app, cx->win,
+                           (component::TabVariant)(act - DockActVariantTab));
     } else {
         StoryToolbarApply(&self->toolbar, nullptr, (int)act);
     }
@@ -215,6 +228,31 @@ static El* OptionsMenu(DockStory* self, Ctx* cx) {
     component::PopupMenu* menu =
         component::PopupMenu::New(cx, StrL("dock-options-menu"));
     menu->Submenu(StrL("Panel style"), styles);
+    component::TabVariant variant = skin.GetTabVariant(cx->app);
+    component::PopupMenu* variants =
+        component::PopupMenu::New(cx, StrL("dock-tab-variant"));
+    variants->MenuWithCheck(StrL("Tab"), variant == component::TabVariant::Tab)
+        ->OnClick(Listen(cx, &DockAct, DockActVariantTab));
+    variants
+        ->MenuWithCheck(StrL("Outline"),
+                        variant == component::TabVariant::Outline)
+        ->OnClick(Listen(cx, &DockAct, DockActVariantOutline));
+    variants
+        ->MenuWithCheck(StrL("Pill"), variant == component::TabVariant::Pill)
+        ->OnClick(Listen(cx, &DockAct, DockActVariantPill));
+    variants
+        ->MenuWithCheck(StrL("Segmented"),
+                        variant == component::TabVariant::Segmented)
+        ->OnClick(Listen(cx, &DockAct, DockActVariantSegmented));
+    variants
+        ->MenuWithCheck(StrL("Underline"),
+                        variant == component::TabVariant::Underline)
+        ->OnClick(Listen(cx, &DockAct, DockActVariantUnderline));
+    variants
+        ->MenuWithCheck(StrL("Folder"),
+                        variant == component::TabVariant::Folder)
+        ->OnClick(Listen(cx, &DockAct, DockActVariantFolder));
+    menu->Submenu(StrL("Tab variant"), variants);
     menu->MenuWithCheck(StrL("Lock layout"), locked)
         ->OnClick(Listen(cx, &DockAct, DockActLock));
     menu->Separator();

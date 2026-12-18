@@ -3,6 +3,7 @@
 #include "ui/dock.h"
 #include "ui/resizable.h"
 #include "ui/menu.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -99,6 +100,18 @@ bool DockSkin::IsSplitDividerLineVisible(App* app) const {
 void DockSkin::SetSplitDividerLineVisible(App* app, Window* win, bool visible) {
     if (DockState* value = state.Get(app)) {
         value->splitDividerLineVisible = visible;
+        NotifyEntity(app, state.id, win);
+    }
+}
+
+TabVariant DockSkin::GetTabVariant(App* app) const {
+    DockState* value = state.Get(app);
+    return value ? (TabVariant)value->tabVariant : TabVariant::Tab;
+}
+
+void DockSkin::SetTabVariant(App* app, Window* win, TabVariant variant) {
+    if (DockState* value = state.Get(app)) {
+        value->tabVariant = (uint8_t)variant;
         NotifyEntity(app, state.id, win);
     }
 }
@@ -441,6 +454,69 @@ static El* RenderTitleRow(const DockTabGroup* g) {
     return DockBindTitleDrop(g, row);
 }
 
+// A non-Tab dock tab paints that variant's resting face. The label goes on
+// the returned element: the tab itself, or the segmented inner box.
+static El* StyleVariantTab(Ctx* cx, El* tab, TabVariant v, bool on,
+                           const Theme& th, float remScale, Rgba* labelColor) {
+    UiSize size = UiSize::Medium;
+    float padX = TabPadX(v, size) * remScale;
+    *labelColor = TabForeground(v, on, th);
+    tab->Gap(4)->Radius(TabRadius(v, size, th.radius, th.radius * 1.5f));
+    switch (v) {
+        case TabVariant::Outline:
+            tab->Border(1, on ? th.primary : th.border);
+            if (padX > 0) tab->PadX(padX);
+            return tab;
+        case TabVariant::Pill:
+            tab->Radius(99);
+            if (on) tab->Bg(th.primary);
+            if (padX > 0) tab->PadX(padX);
+            return tab;
+        case TabVariant::Segmented: {
+            float innerH = TabInnerHeight(v, size) * remScale;
+            float innerR = TabInnerRadius(v, size, th.radius, th.radius * 1.5f);
+            El* inner = Div(cx->a)
+                            ->FlexRowDir(cx->app)
+                            ->ItemsCenter()
+                            ->H(innerH)
+                            ->Radius(innerR);
+            if (on) {
+                inner->Bg(th.background);
+                RaisedShadow(inner);
+            }
+            if (padX > 0) inner->PadX(padX);
+            tab->Child(inner);
+            return inner;
+        }
+        case TabVariant::Underline: {
+            tab->PadT(TabMarginTop(v, size) * remScale)
+                ->PadB(TabMarginBottom(v, size) * remScale);
+            if (on) tab->BorderB(2, th.primary);
+            return tab;
+        }
+        case TabVariant::Folder: {
+            FolderTabMetrics m =
+                FolderTabMetricsFor(size, th.radius, th.radiusLg);
+            tab->PadX(m.paddingX * remScale);
+            if (on) tab->Bg(th.tabActiveBg)->Radius(m.radius);
+            return tab;
+        }
+        default:
+            return tab;
+    }
+}
+
+static float DockVariantBarHeight(TabVariant v, const Theme& th,
+                                  float remScale) {
+    float h = TabHeight(v, UiSize::Medium) * remScale;
+    if (v == TabVariant::Folder) {
+        FolderTabMetrics m =
+            FolderTabMetricsFor(UiSize::Medium, th.radius, th.radiusLg);
+        h += m.topPadding * remScale;
+    }
+    return h;
+}
+
 // TabGroupRenderer::render_tab_bar — the tab bar, or the plain title row a
 // lone panel gets.
 static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
@@ -448,6 +524,11 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
     const Theme& th = ThemeNow(cx->app);
     DockState* s = g->state.Get(cx);
     int activeIx = DockGroupActiveIx(g);
+    // Only square Tab tabs share the bar's borders and fill. Any other
+    // variant gets a plain container and that variant's own face.
+    TabVariant variant = (TabVariant)s->tabVariant;
+    bool joined = variant == TabVariant::Tab;
+    float remScale = Rems(cx, 1.f) / 16.f;
 
     // `visible_panels.len() == 1 && panel_style == PanelStyle::default()`.
     if (DockVisibleCount(s, g->node) == 1 &&
@@ -459,13 +540,19 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
         return RenderTitleRow(g);
     }
 
-    El* bar = Div(a)
-                  ->FlexRowDir(cx->app)
-                  ->ItemsCenter()
-                  ->W(kFill)
-                  ->H(kDockTabBarH)
-                  ->Bg(th.tokens.tabBar)
-                  ->BorderB(1, th.border);
+    El* bar = Div(a)->FlexRowDir(cx->app)->ItemsCenter()->W(kFill)->H(
+        joined ? kDockTabBarH : DockVariantBarHeight(variant, th, remScale));
+    if (joined) {
+        bar->Bg(th.tokens.tabBar)->BorderB(1, th.border);
+    } else if (variant == TabVariant::Folder) {
+        bar->Bg(th.tokens.tabBar);
+    } else if (variant == TabVariant::Segmented) {
+        bar->Bg(th.tokens.tabBarSegmented);
+        float pad = TabBarPadX(variant, UiSize::Medium) * remScale;
+        if (pad > 0) bar->PadX(pad);
+    } else if (variant == TabVariant::Underline) {
+        bar->BorderB(1, th.border);
+    }
     if (HasLeadingToggles(g)) {
         bar->Child(RenderToggles(g, false)->PadX(Rems(cx, 0.5f)));
     }
@@ -482,6 +569,15 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
                                         ->HideScrollbar());
     // ScrollX uses a physical left origin in both directions. Keep the
     // empty space at the logical end, and record tab boxes left to right.
+    if (!joined) {
+        float gap = TabBarGap(variant, UiSize::Medium) * remScale;
+        if (gap > 0) strip->Gap(gap);
+        if (variant == TabVariant::Folder) {
+            FolderTabMetrics m =
+                FolderTabMetricsFor(UiSize::Medium, th.radius, th.radiusLg);
+            strip->PadX(m.radius)->PadT(m.topPadding * remScale);
+        }
+    }
     El* rest =
         DockBindTabRest(g, Div(a)->Flex1()->H(kFill)->MinW(Rems(cx, 4.f)));
     if (DockGroupDroppable(g)) {
@@ -500,16 +596,16 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
         bool on = i == activeIx && !g->collapsed;
         // A tab keeps its own width: a row too wide for the bar scrolls
         // rather than squeezing its labels.
-        El* tab = Div(a)
-                      ->FlexRowDir(cx->app)
-                      ->ItemsCenter()
-                      ->Shrink0()
-                      ->Gap(4)
-                      ->PadX(10)
-                      ->H(kFill)
-                      ->Bg(on ? th.tabActiveBg : th.tabBar);
-        if (i > 0) {
-            tab->BorderS(1, th.border, cx->app);
+        El* tab =
+            Div(a)->FlexRowDir(cx->app)->ItemsCenter()->Shrink0()->H(kFill);
+        Rgba labelColor = on ? th.tabActiveFg : th.tabFg;
+        El* labelHost = tab;
+        if (joined) {
+            tab->Gap(4)->PadX(10)->Bg(on ? th.tabActiveBg : th.tabBar);
+            if (i > 0) tab->BorderS(1, th.border, cx->app);
+        } else {
+            labelHost = StyleVariantTab(cx, tab, variant, on, th, remScale,
+                                        &labelColor);
         }
         DockBindTab(g, i, tab);
         // `.drag_over::<DragPanel>(|this, ..| this.border_l_2()
@@ -524,14 +620,13 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
         // Tab::new().label(..): a tab's label is the tab bar's own size,
         // which is text_sm at Medium. `tab_name` is the short form a panel
         // offers for the bar; the title is the fallback.
-        Rgba labelColor = on ? th.tabActiveFg : th.tabFg;
         if (def->tabName.s) {
-            tab->Child(TextEl(a, def->tabName)
-                           ->Font(14)
-                           ->Fg(labelColor)
-                           ->LineHeight(1.f));
+            labelHost->Child(TextEl(a, def->tabName)
+                                 ->Font(14)
+                                 ->Fg(labelColor)
+                                 ->LineHeight(1.f));
         } else {
-            tab->Fg(labelColor)
+            labelHost->Fg(labelColor)
                 ->Child(
                     PanelTitle(cx, def, labelColor)->Font(14)->LineHeight(1.f));
         }
@@ -544,8 +639,12 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
             // The regular ghost hover matches the inactive tab bar background
             // in the default theme. Use a stronger theme surface while keeping
             // a transparent idle background and no border.
+            // Tab keeps its secondary foreground. Any other variant takes
+            // the colour its own tab text resolves to.
+            Rgba closeFg =
+                joined ? th.secondaryFg : TabForeground(variant, on, th);
             ButtonCustomVariant closeStyle = ButtonCustomVariant::New(cx->app)
-                                                 .Foreground(th.secondaryFg)
+                                                 .Foreground(closeFg)
                                                  .Hover(th.secondaryHover)
                                                  .Active(th.secondaryActive);
             El* close = component::Button::New(
@@ -558,9 +657,13 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
                             ->IntoEl();
             // The 20px XS button has a 12px icon: 4px inside plus 8px outside
             // matches the label's 12px leading padding. Offset the label's
-            // own 12px right padding and the tab's 4px gap so the
-            // text-to-icon distance is also 12px.
-            close->MarginS(-8, cx->app)->MarginE(Rems(cx, 0.5f), cx->app);
+            // own right padding (12px on Tab, and the same -8px) and the
+            // tab's 4px gap so the text-to-icon distance matches that padding.
+            float lead = joined
+                             ? -8.f
+                             : 4.f * remScale -
+                                   TabPadX(variant, UiSize::Medium) * remScale;
+            close->MarginS(lead, cx->app)->MarginE(Rems(cx, 0.5f), cx->app);
             tab->Child(DockBindClose(g, i, close));
         }
         strip->Child(tab);
@@ -590,7 +693,8 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
                          ->Child(toolbar)
                          ->Child(rightToggle);
         if (titleSuffix || toolbar || rightToggle) {
-            suffix->BorderS(1, th.border, cx->app)->PadX(Rems(cx, 0.5f));
+            suffix->PadX(Rems(cx, 0.5f));
+            if (joined) suffix->BorderS(1, th.border, cx->app);
         }
         bar->Child(suffix);
     }

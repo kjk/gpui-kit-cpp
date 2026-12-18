@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2093014c1723c66a12f50f020a9bfc1fe7d12510` (2026-12-17,
-dialog: Let a focused control handle Enter (#4554)). The dialog
-content context binds Enter to NoAction, so a focused button receives
-it and the host does not confirm. The host still confirms when it
-holds focus. A single-line input that propagates Enter confirms.
+Processed through `07291f3e871af8aebcad0fe79ff99cecdcbab672` (2026-12-17,
+dock: Let the app choose the tab variant of dock tab bars (#4703)).
+Dock tab bars stay on the Tab chrome unless the skin chooses another
+variant. That variant sets the bar height, the tab face and the close
+button's colour and leading margin. The sliding indicator and folder
+curves stay on TabBar.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
