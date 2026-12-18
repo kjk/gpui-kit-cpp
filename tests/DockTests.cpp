@@ -267,6 +267,13 @@ static void ATabOffTheEndIsBroughtIntoView() {
     utassertnear(DockTabScrollTo(40, strip, Bounds{70, 0, 60, 30}), 10.f);
     // Nothing measured yet is nothing to scroll to.
     utassertnear(DockTabScrollTo(40, strip, Bounds{}), 40.f);
+    // A wide right-to-left tab is pinned on its right edge, not its left.
+    Bounds wide = {37, 0, 497, 30};
+    utassertnear(DockTabScrollToRtlStart(0, Bounds{0, 0, 300, 30}, wide),
+                 234.f);
+    utassertnear(DockTabScrollToRtlStart(40, Bounds{0, 0, 300, 30},
+                                         Bounds{260, 0, 90, 30}),
+                 90.f);
 }
 
 // TabReveal::offset_revealing. Five 60px tabs in a 100px strip: clicking the
@@ -1721,6 +1728,69 @@ static void SelectingATabRevealsItInARightToLeftStrip(bool collapsed) {
     TestAppFree(app);
 }
 
+// tab_panel.rs:
+// selecting_a_wide_tab_in_a_right_to_left_strip_shows_its_start_edge.
+static void SelectingAWideTabInARightToLeftStripShowsItsStartEdge() {
+    App* app = TestAppNew();
+    component::Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    entity.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    int group = DockNewTabs(dock);
+    dock->center = group;
+    DockPanelDef panel;
+    panel.title = StrL("Short");
+    DockTabsAdd(dock, group, DockAddPanelDef(dock, panel));
+    panel.title =
+        StrL("A dock tab title that is much wider than the whole strip");
+    int wide = DockAddPanelDef(dock, panel);
+    DockTabsAdd(dock, group, wide);
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    TestDraw(win);
+    Ctx cx = {app, win, win->frameArena, state.id};
+    DockSelectPanel(dock, &cx, dock->panels[wide].id);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    TestDraw(win);
+    const DockNode& tabs = dock->nodes[group];
+    // The start edge of a right-to-left tab is its right edge, and that is
+    // the strip's right edge once the reveal has placed it.
+    utassert(tabs.activeTabBounds.w > tabs.tabStripBounds.w);
+    utassertnear(tabs.activeTabBounds.Right(), tabs.tabStripBounds.Right());
+    TestAppFree(app);
+}
+
+// tab_panel.rs:
+// a_wide_active_tab_is_revealed_from_its_start_edge_on_the_first_layout.
+static void AWideActiveTabIsRevealedFromItsStartEdgeOnTheFirstLayout() {
+    App* app = TestAppNew();
+    component::Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    entity.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    int group = DockNewTabs(dock);
+    dock->center = group;
+    DockPanelDef panel;
+    panel.title = StrL("Short");
+    DockTabsAdd(dock, group, DockAddPanelDef(dock, panel));
+    panel.title =
+        StrL("A dock tab title that is much wider than the whole strip");
+    DockTabsAdd(dock, group, DockAddPanelDef(dock, panel));
+    dock->nodes[group].activeIx = 1;
+    dock->nodes[group].pendingScrollIx = 1;
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    TestDraw(win);
+    TestDraw(win);
+    const DockNode& tabs = dock->nodes[group];
+    utassert(tabs.activeTabBounds.w > tabs.tabStripBounds.w);
+    utassertnear(tabs.activeTabBounds.Right(), tabs.tabStripBounds.Right());
+    TestAppFree(app);
+}
+
 // crates/component/src/dock/tab_panel.rs:
 // a_tab_dropped_on_a_one_panel_title_row_joins_that_group.
 static void ATabDroppedOnAOnePanelTitleRowJoinsThatGroup() {
@@ -3017,6 +3087,8 @@ void TestDock() {
     FloatingSplitSurvivesLayoutRoundTripAndDocksAllItsPanels();
     SelectingATabRevealsItInARightToLeftStrip(false);
     SelectingATabRevealsItInARightToLeftStrip(true);
+    SelectingAWideTabInARightToLeftStripShowsItsStartEdge();
+    AWideActiveTabIsRevealedFromItsStartEdgeOnTheFirstLayout();
     AMoveOfAnUnownedPanelIsIgnored();
     TabCloseButtonsFollowTheSkinAndThePanel();
     MiddleClickClosesAClosableTab();

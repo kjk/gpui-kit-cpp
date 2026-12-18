@@ -8,6 +8,7 @@
 
 #include "base/dock.h"
 
+#include "base/layout_direction.h"
 #include "base/motion.h"
 #include "base/resizable.h"
 
@@ -269,13 +270,30 @@ El* DockBindTabStrip(const DockTabGroup* g, El* strip) {
     // The tab just made active is brought into view from where last frame put
     // it, which is scroll_to_item. A click clears this and reveals instead.
     if (n.pendingScrollIx >= 0) {
-        if (n.activeTabBoundsIx == n.pendingScrollIx) {
-            n.tabScrollX = DockTabScrollTo(n.tabScrollX, n.tabStripBounds,
-                                           n.activeTabBounds);
+        // A wide right-to-left tab needs the strip's bounds, which do not
+        // exist until it has been laid out. Wait for that frame instead of
+        // pinning the tab's left edge, which is its end.
+        bool measured = n.activeTabBoundsIx == n.pendingScrollIx &&
+                        n.tabStripBounds.w > 0 && n.activeTabBounds.w > 0;
+        if (measured) {
+            if (LayoutIsRtl(g->cx->app) && n.activeTabBounds
+                                                   .w > n.tabStripBounds.w) {
+                float next = DockTabScrollToRtlStart(
+                    n.tabScrollX, n.tabStripBounds, n.activeTabBounds);
+                if (DockTabGeom* geom = DockTabGeomGet(s, g->node)) {
+                    float maxOff = geom->contentW - n.tabStripBounds.w;
+                    if (maxOff > 0 && next > maxOff) next = maxOff;
+                }
+                n.tabScrollX = next;
+            } else {
+                n.tabScrollX = DockTabScrollTo(n.tabScrollX, n.tabStripBounds,
+                                               n.activeTabBounds);
+            }
             n.pendingScrollIx = -1;
-        } else {
-            // Its box is measured by this frame; the scroll is worked out on
-            // the next one, which is why one is asked for.
+            n.revealFrameAsked = false;
+        } else if (!n.revealFrameAsked ||
+                   n.activeTabBoundsIx != n.pendingScrollIx) {
+            n.revealFrameAsked = n.tabStripBounds.w <= 0;
             WindowRequestAnimationFrame(g->cx->win);
         }
     }

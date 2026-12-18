@@ -254,6 +254,7 @@ static int DockNewNode(DockState* s) {
             n.bounds = {};
             n.tabScrollX = 0;
             n.pendingScrollIx = -1;
+            n.revealFrameAsked = false;
             n.tabReveal = {};
             n.tabStripBounds = {};
             n.activeTabBounds = {};
@@ -319,6 +320,7 @@ void DockTabsInsert(DockState* s, int node, int panelIx, int at,
     if (activate) {
         n.activeIx = at;
         n.pendingScrollIx = at;
+        n.revealFrameAsked = false;
     } else {
         if (at <= n.activeIx && len(n.panel) > 1) {
             n.activeIx = std::min(n.activeIx + 1, len(n.panel) - 1);
@@ -602,6 +604,7 @@ void DockSetActive(DockState* s, Ctx* cx, int node, int ix) {
     // pending_scroll_to_ix: the tab that was just made active is brought into
     // view on the next frame, where its box is known.
     n.pendingScrollIx = ix;
+    n.revealFrameAsked = false;
     if (oldPanel >= 0 && oldPanel < len(s->panels) &&
         s->panels[oldPanel].setActive) {
         DockPanelDef& panel = s->panels[oldPanel];
@@ -1123,6 +1126,15 @@ float DockTabScrollTo(float scrollX, Bounds strip, Bounds tab) {
         return scrollX + (tabRight - stripRight);
     }
     return scrollX;
+}
+
+float DockTabScrollToRtlStart(float scrollX, Bounds strip, Bounds tab) {
+    if (strip.w <= 0 || tab.w <= 0 || tab.w <= strip.w) {
+        return DockTabScrollTo(scrollX, strip, tab);
+    }
+    // Pin the right edge, which is where a right-to-left tab starts.
+    float next = scrollX + (tab.Right() - strip.Right());
+    return next < 0 ? 0 : next;
 }
 
 TabRevealPlan TabRevealPlanFor(TabRevealRun* run, float current) {

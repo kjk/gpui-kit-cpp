@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "07291f3e871af8aebcad0fe79ff99cecdcbab672",
+  sha: "7dc490750467167e14679ed986b8101be60166ca",
   date: "2026-12-17",
-  subject: "dock: Let the app choose the tab variant of dock tab bars (#4703)",
+  subject: "dock: Reveal a wide tab's start edge in a right-to-left strip (#4618)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

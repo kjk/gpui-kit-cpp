@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `07291f3e871af8aebcad0fe79ff99cecdcbab672` (2026-12-17,
-dock: Let the app choose the tab variant of dock tab bars (#4703)).
-Dock tab bars stay on the Tab chrome unless the skin chooses another
-variant. That variant sets the bar height, the tab face and the close
-button's colour and leading margin. The sliding indicator and folder
-curves stay on TabBar.
+Processed through `7dc490750467167e14679ed986b8101be60166ca` (2026-12-17,
+dock: Reveal a wide tab's start edge in a right-to-left strip (#4618)).
+A tab wider than a right-to-left strip is scrolled so its right edge,
+where the tab starts, meets the strip. The reveal waits until the strip
+has bounds. A tab that fits still uses the ordinary snap.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

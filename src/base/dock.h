@@ -353,6 +353,9 @@ struct DockNode {
     // what the offset is worked out from.
     float tabScrollX = 0;
     int pendingScrollIx = -1;
+    // The frame that would place a reveal was already asked for, while the
+    // strip still had no bounds. One request, then it waits to be drawn.
+    bool revealFrameAsked = false;
     // A click travels here instead of snapping. Selection changes still use
     // pendingScrollIx, which is scroll_to_item.
     TabRevealRun tabReveal = {};
@@ -700,8 +703,12 @@ void DockFloatFromDragEnd(DockState* s, Ctx* cx, float x, float y);
 
 // ScrollHandle::scroll_to_item: the sideways offset that brings `tab` inside
 // `strip`, from where the strip is scrolled now. A tab already inside asks for
-// nothing; one off either end is brought just inside that edge.
+// nothing; one off either end is brought just inside that edge. A tab wider
+// than the strip is pinned at its left edge.
 float DockTabScrollTo(float scrollX, Bounds strip, Bounds tab);
+// The same snap for a right-to-left strip whose tab is wider than the strip.
+// The tab starts at its right edge, so that edge is what meets the strip.
+float DockTabScrollToRtlStart(float scrollX, Bounds strip, Bounds tab);
 
 // Dock::toggle_open, and the size a drag on its edge asks for.
 void DockToggleSide(DockState* s, Ctx* cx, DockPlacement p);
