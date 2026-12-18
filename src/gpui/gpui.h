@@ -3254,6 +3254,16 @@ struct El {
     uint8_t measNext : 2 = 0;
     uint8_t scrollOriginReversedX : 1 = false;
     uint8_t scrollOriginReversedY : 1 = false;
+    // Keyboard focus reveal. revealFocus is a scroll owner (scrollbar,
+    // scroll bounce's scrolling child, virtual list). revealTarget is a
+    // control whose painted bounds can be scrolled into view. revealAxisSet
+    // limits a virtual list to its own axis; otherwise the scroll overflows
+    // decide. These sit in the byte flags: the unsigned-int unit above is full.
+    uint8_t revealFocus : 1 = false;
+    uint8_t revealAxisSet : 1 = false;
+    uint8_t revealAxisX : 1 = false;
+    uint8_t revealAxisY : 1 = false;
+    uint8_t revealTarget : 1 = false;
 
     // display: flex, leaving the direction at its row default — gpui's
     // `.flex()`, for a box that wants the flex model without saying which way
@@ -4024,6 +4034,38 @@ struct ScrollRect {
     // straight onto it.
     InputState* input = nullptr;
 };
+
+// One scroll owner between a focused control and the root, recorded while
+// that frame paints. The index is into the frame's scroll list.
+struct RevealScrollSlot {
+    int scrollIndex = 0;
+    uint8_t axisX = 0;
+    uint8_t axisY = 0;
+};
+
+// How far a keyboard-focused control has to move on one axis, in the same
+// sign as a Rust scroll offset (positive brings a leading edge down into
+// view). reveal_tab_focus.rs reveal_axis_shift.
+float RevealAxisShift(float partStart, float partEnd, float viewStart,
+                      float viewEnd);
+
+const int kRevealScrollCap = 12;
+
+// The focused control's painted box and the reveal scrollers outside it,
+// outermost first. Lives until the next frame paints.
+struct RevealFocusNote {
+    int focusId = 0;
+    Bounds bounds = {};
+    Bounds clip = {};
+    int scrollCount = 0;
+    int scrollIndex[kRevealScrollCap] = {};
+    uint8_t axisX[kRevealScrollCap] = {};
+    uint8_t axisY[kRevealScrollCap] = {};
+};
+
+// Paint of a revealTarget element. Copies the scroll stack around it.
+void WindowNoteRevealTarget(Window* win, int focusId, Bounds bounds,
+                            Bounds clip);
 
 // The scrollbar as it is drawn. THUMB_WIDTH is the thin one a fading
 // `Scrolling` bar rests at; THUMB_ACTIVE_WIDTH is what every other mode draws,
@@ -8111,6 +8153,10 @@ struct Window {
     // answers with the box the last layout gave it. Virtual lists bind rows
     // in prePaint from this frame's laid-out box, so they do not read this.
     Vec<ScrollRect> prevScrolls;
+    // Keyboard-focus reveal notes from the frame on screen, and the stack of
+    // reveal scrollers whose children are painting. Cleared as a frame starts.
+    Vec<RevealFocusNote> revealNotes;
+    Vec<RevealScrollSlot> revealStack;
     // Named Group(name) boxes from the last layout, read while preparing the
     // next one so a group_hover can change size before taffy runs. The
     // staging array is filled at the end of the layout that produced them.

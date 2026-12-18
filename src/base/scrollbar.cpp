@@ -372,6 +372,7 @@ El* Scrollbar::Apply(Ctx* cx, El* element, Str id, float scrollY, float scrollX,
     // listener is the other half -- without it the box is only a clip and the
     // wheel falls through to whatever is behind it.
     box->Id(id.s ? id : StrL("scrollbar"))->ScrollFromPath();
+    box->revealFocus = true;
     if (onScroll.IsValid()) {
         box->OnScroll(onScroll);
     }

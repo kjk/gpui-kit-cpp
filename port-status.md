@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e267c2d3d6c14a878d3c1bca6c24c7d174aef004` (2026-12-14,
-native-http: Make accepted test sockets blocking before `receive()` reads them (#4766)).
-The change is in upstream's native-http test listener. This tree's HTTP
-seam does not use that socket helper.
+Processed through `e15de9bc4c9b3f29e93936fa0821f15e58177278` (2026-12-14,
+base: Reveal keyboard focus in scroll areas by default (#4759)).
+Keyboard navigation scrolls a scroll area just far enough to show the focused
+control. The inner area moves first. Pointer focus and modified Tab leave the
+offset alone. A focused element that tracks focus supplies its bounds;
+upstream limits that to the shared control wrapper.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

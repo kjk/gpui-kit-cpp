@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e267c2d3d6c14a878d3c1bca6c24c7d174aef004",
+  sha: "e15de9bc4c9b3f29e93936fa0821f15e58177278",
   date: "2026-12-14",
-  subject: "native-http: Make accepted test sockets blocking before `receive()` reads them (#4766)",
+  subject: "base: Reveal keyboard focus in scroll areas by default (#4759)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

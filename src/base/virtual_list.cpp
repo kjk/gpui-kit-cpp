@@ -902,6 +902,10 @@ El* VirtualList::New(Ctx* cx, Str id, const VirtualListOpts& o) {
     if (o.pad > 0) {
         e->Pad(o.pad);
     }
+    e->revealFocus = true;
+    e->revealAxisSet = true;
+    e->revealAxisX = o.layoutAxis == Axis::Horizontal ? 1 : 0;
+    e->revealAxisY = o.layoutAxis == Axis::Horizontal ? 0 : 1;
     if (o.axis == ScrollAxis::Vertical) {
         e->HideScrollbarX();
     } else if (o.axis == ScrollAxis::Horizontal) {

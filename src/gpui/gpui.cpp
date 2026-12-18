@@ -2726,6 +2726,7 @@ El* El::FocusId(int v) {
     return this;
 }
 El* El::TrackFocus(FocusHandle handle) {
+    revealTarget = true;
     return FocusId(handle.id);
 }
 El* El::KeyContext(Str name) {
@@ -8375,6 +8376,22 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     if (e->style.invisible || e->style.display == Display::None) {
         return;
     }
+    // Pops a reveal scroller pushed below, including on any later return.
+    struct RevealPop {
+        Window* win = nullptr;
+        int mark = -1;
+        ~RevealPop() {
+            if (win && mark >= 0) {
+                win->revealStack.len = mark;
+            }
+        }
+    } revealPop;
+    if (e->revealTarget && e->style.focusId && ctx->window) {
+        Bounds clip = ctx->hasHitMask ? ctx->hitMask
+                                      : Bounds{0, 0, ctx->viewW, ctx->viewH};
+        WindowNoteRevealTarget(ctx->window, e->style.focusId, e->Bounds(),
+                               clip);
+    }
     if (e->lifecycle && e->lifecycle->animationDeadline > 0) {
         WindowRequestAnimationFrameAt(ctx->window, e->lifecycle
                                                        ->animationDeadline);
@@ -8590,6 +8607,20 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         sr.input = e->input;
         scrollSlot = len(ctx->scrolls);
         VecAppend(ctx->scrolls, sr);
+        if (e->revealFocus && ctx->window) {
+            revealPop.win = ctx->window;
+            revealPop.mark = len(ctx->window->revealStack);
+            RevealScrollSlot slot;
+            slot.scrollIndex = scrollSlot;
+            if (e->revealAxisSet) {
+                slot.axisX = e->revealAxisX;
+                slot.axisY = e->revealAxisY;
+            } else {
+                slot.axisX = e->style.overflowX == Overflow::Scroll ? 1 : 0;
+                slot.axisY = e->style.overflowY == Overflow::Scroll ? 1 : 0;
+            }
+            VecAppend(ctx->window->revealStack, slot);
+        }
     }
 
     // focus_ring_style: a focused control that explicitly opted in has its

@@ -905,11 +905,12 @@ static void SidebarMenuRevealsKeyboardFocusAndFollowsRtl() {
     const auto* last = SidebarAccessNode(win, StrL("Last"));
     utassert(last && last->info.activeDescendant);
     utassert(last && last->bounds.y >= 0 && last->bounds.Bottom() < 180);
+    // End scrolls the sidebar far enough to show Last, so Projects moves up.
+    projects = SidebarAccessNode(win, StrL("Projects"));
+    utassert(projects && projects->bounds.y < topY);
 
     TestSimulateScrollWheel(win, {200, 80}, {0, 1000});
     TestDraw(win);
-    projects = SidebarAccessNode(win, StrL("Projects"));
-    utassert(projects && TestNear(projects->bounds.y, topY));
     ExpectSidebarActiveItem(win, StrL("Last"));
     press("home");
     ExpectSidebarActiveItem(win, StrL("Projects"));

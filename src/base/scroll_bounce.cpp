@@ -1027,6 +1027,10 @@ El* ScrollBounce::IntoEl() {
         }
         s->paintOffset = offset;
     }
+    if (child->style.overflowX == Overflow::Scroll ||
+        child->style.overflowY == Overflow::Scroll) {
+        child->revealFocus = true;
+    }
     El* wrap = Div(cx->a)->PathClick(id)->ClipY();
     if (s) {
         wrap->prePaint = BounceAfterChild;

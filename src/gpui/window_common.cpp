@@ -743,6 +743,8 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
         was.els = els;
     }
     VecClear(win->paint.scrolls);
+    VecClear(win->revealNotes);
+    VecClear(win->revealStack);
     VecClear(win->paint.ownScrollExtent);
     VecClear(win->paint.texts);
     VecClear(win->paint.textSourceHits);
@@ -1774,6 +1776,117 @@ Modifiers WindowPointerModifiers(const Window* win, Modifiers event) {
     return event;
 }
 
+float RevealAxisShift(float partStart, float partEnd, float viewStart,
+                      float viewEnd) {
+    float viewLen = viewEnd - viewStart;
+    if (viewLen <= 0) {
+        return 0;
+    }
+    float before = viewStart - partStart;
+    float after = partEnd - viewEnd;
+    float partLen = partEnd - partStart;
+    if (before > 0 || partLen > viewLen) {
+        return before;
+    }
+    if (after > 0) {
+        return -after;
+    }
+    return 0;
+}
+
+void WindowNoteRevealTarget(Window* win, int focusId, Bounds bounds,
+                            Bounds clip) {
+    if (!win || focusId == 0) {
+        return;
+    }
+    RevealFocusNote note;
+    note.focusId = focusId;
+    note.bounds = bounds;
+    note.clip = clip;
+    int n = len(win->revealStack);
+    int start = n > kRevealScrollCap ? n - kRevealScrollCap : 0;
+    for (int i = start; i < n; i++) {
+        const RevealScrollSlot& slot = win->revealStack[i];
+        note.scrollIndex[note.scrollCount] = slot.scrollIndex;
+        note.axisX[note.scrollCount] = slot.axisX;
+        note.axisY[note.scrollCount] = slot.axisY;
+        note.scrollCount++;
+    }
+    for (int i = 0; i < len(win->revealNotes); i++) {
+        if (win->revealNotes[i].focusId == focusId) {
+            win->revealNotes[i] = note;
+            return;
+        }
+    }
+    VecAppend(win->revealNotes, note);
+}
+
+static void ScrollbarEmit(Window* win, ScrollRect* s, float offsetX,
+                          float offsetY);
+
+static bool BoundsSame(Bounds a, Bounds b) {
+    return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+}
+
+static bool RevealNavKey(int key, bool ctrl, bool alt, bool platform,
+                         bool function) {
+    if (ctrl || alt || platform || function) {
+        return false;
+    }
+    return key == KeyTab || key == KeyLeft || key == KeyRight || key == KeyUp ||
+           key == KeyDown || key == KeyHome || key == KeyEnd ||
+           key == KeyPageUp || key == KeyPageDown;
+}
+
+// Innermost scroller first. A clip that escapes the viewport is a deferred
+// popup: leave that scroller, and the ones outside it, alone.
+static void RevealKeyboardFocus(Window* win) {
+    if (!win) {
+        return;
+    }
+    RevealFocusNote* note = nullptr;
+    for (int i = 0; i < len(win->revealNotes); i++) {
+        if (win->revealNotes[i].focusId == win->focusId) {
+            note = &win->revealNotes[i];
+            break;
+        }
+    }
+    if (!note) {
+        return;
+    }
+    for (int s = note->scrollCount - 1; s >= 0; s--) {
+        int ix = note->scrollIndex[s];
+        if (ix < 0 || ix >= len(win->paint.scrolls)) {
+            continue;
+        }
+        ScrollRect* rect = &win->paint.scrolls[ix];
+        Bounds viewport = rect->bounds;
+        if (!BoundsSame(BoundsIntersect(note->clip, viewport), note->clip)) {
+            continue;
+        }
+        float nextX = rect->scrollX;
+        float nextY = rect->scrollY;
+        if (note->axisX[s]) {
+            float dx = RevealAxisShift(note->bounds.x, note->bounds.Right(),
+                                       viewport.x, viewport.Right());
+            nextX = rect->scrollX - dx;
+        }
+        if (note->axisY[s]) {
+            float dy = RevealAxisShift(note->bounds.y, note->bounds.Bottom(),
+                                       viewport.y, viewport.Bottom());
+            nextY = rect->scrollY - dy;
+        }
+        if (nextX != rect->scrollX || nextY != rect->scrollY) {
+            float oldX = rect->scrollX;
+            float oldY = rect->scrollY;
+            ScrollbarEmit(win, rect, nextX, nextY);
+            note->bounds.x -= rect->scrollX - oldX;
+            note->bounds.y -= rect->scrollY - oldY;
+        }
+        note->bounds = BoundsIntersect(note->bounds, viewport);
+    }
+}
+
 bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
                    bool platform, bool function, KeyDownFlags flags) {
     if (!win) {
@@ -1796,8 +1909,17 @@ bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
             BlinkPause(win->app, win, &win->input->blink);
         }
     }
+    int focusBefore = win->focusId;
     bool handled = WindowKeyDownDispatch(win, key, shift, ctrl, alt, platform,
                                          function, flags);
+    // reveal_tab_focus.rs observe_navigation: after a plain navigation key,
+    // scroll owners bring the newly focused control into view. Shift is
+    // allowed. A modifier, a pointer, and a key that did not move focus are
+    // not.
+    if (win->lastInputKeyboard && win->focusId != focusBefore &&
+        RevealNavKey(key, ctrl, alt, platform, function)) {
+        RevealKeyboardFocus(win);
+    }
     if (!wasKeyboard && win->lastInputKeyboard) {
         if (win->hoverId) {
             WindowHoverChanged(win, win->hoverId, 0);

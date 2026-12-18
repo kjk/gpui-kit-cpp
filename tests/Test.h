@@ -115,6 +115,7 @@ void TestScrollBounceLifecycle();
 void TestTouchSelection();
 void TestThemeSettings();
 void TestResizable();
+void TestRevealFocus();
 void TestTree();
 void TestNavStack();
 void TestCalendar();

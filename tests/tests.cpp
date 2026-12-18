@@ -100,6 +100,7 @@ int GpuiMain(int argc, char** argv) {
     TestTouchSelection();
     TestThemeSettings();
     TestResizable();
+    TestRevealFocus();
     TestTree();
     TestNavStack();
     TestCalendar();
