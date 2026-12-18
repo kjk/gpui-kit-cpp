@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "86657011455963a38f6d3fdc0fd85f4942ef5d89",
+  sha: "23e484cfb596912962733058e68114fd36fe22e5",
   date: "2026-12-18",
-  subject: "input: Keep caret popups inside the window's right edge (#4875)",
+  subject: "input: Release completion and code action menus when their overlays close (#4877)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

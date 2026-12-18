@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `86657011455963a38f6d3fdc0fd85f4942ef5d89` (2026-12-18,
-input: Keep caret popups inside the window's right edge (#4875)).
-A completion or code action menu that would cross the window's right
-edge now starts further left, so it ends at that edge. Menus that
-already fit stay on the caret. The menus still narrow toward the space
-right of the caret, down to 120px; the shift covers only the leftover.
+Processed through `23e484cfb596912962733058e68114fd36fe22e5` (2026-12-18,
+input: Release completion and code action menus when their overlays close (#4877)).
+Completion and code action menus are frame objects here, and dismissing
+one frees its items on the input. There is no overlay-host registry
+that outlives the editor, so neither retain cycle applies.
 The current update target is
 `638956c74a9d2bb2c1a65542a58cf256be295728`.
 
