@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `157635ade821b354ee4dc00d13ca355b6a97764d` (2026-12-11,
-text: Keep the paragraph text around an image without a source (#4644)).
-An image tag with no source is skipped before the paragraph is
-taken, so the words on either side stay in the paragraph.
+Processed through `388235cf49bc607e5358b543de08cae699478012` (2026-12-11,
+list: Let a jump to the top supersede a pending scroll (#4645)).
+A jump to the first row writes the offset immediately. This list
+has no deferred scroll target for that jump to clear.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

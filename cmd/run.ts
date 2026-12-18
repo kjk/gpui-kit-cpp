@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "157635ade821b354ee4dc00d13ca355b6a97764d",
+  sha: "388235cf49bc607e5358b543de08cae699478012",
   date: "2026-12-11",
-  subject: "text: Keep the paragraph text around an image without a source (#4644)",
+  subject: "list: Let a jump to the top supersede a pending scroll (#4645)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
