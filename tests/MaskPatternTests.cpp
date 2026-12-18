@@ -156,6 +156,23 @@ static void NumberWithGroupSeparator() {
                          StrL("1234567.89")));
 }
 
+// mask_pattern.rs test_unmask_number_drops_a_zero_fraction.
+static void UnmaskNumberDropsAZeroFraction() {
+    MaskPattern mask = MaskPatternNumber(',');
+    mask.fraction = 2;
+    utassert(
+        base::StrEq(MaskUnapply(Tmp(), mask, StrL("1,234.00")), StrL("1234")));
+    utassert(base::StrEq(MaskUnapply(Tmp(), mask, StrL("0.00")), StrL("0")));
+    utassert(base::StrEq(MaskUnapply(Tmp(), mask, StrL("1,234.50")),
+                         StrL("1234.5")));
+    utassert(base::StrEq(MaskUnapply(Tmp(), mask, StrL("1,234.05")),
+                         StrL("1234.05")));
+    utassert(base::StrEq(MaskUnapply(Tmp(), mask, StrL(".00")), StrL(".0")));
+    utassert(base::StrEq(MaskUnapply(Tmp(), mask, StrL("-.0")), StrL("-.0")));
+    utassert(base::StrEq(MaskUnapply(Tmp(), mask, StrL(".")), StrL(".")));
+    MaskPatternFree(&mask);
+}
+
 static void NumberWithFractionDigits() {
     MaskPattern mask = MaskPatternNumber(',');
     mask.fraction = 4;
@@ -346,6 +363,7 @@ void TestMaskPattern() {
     UnmaskPatternTextWithoutSeparators();
     Pattern2();
     NumberWithGroupSeparator();
+    UnmaskNumberDropsAZeroFraction();
     NumberWithFractionDigits();
     SignedNumbers();
     NumberLeadingDot();

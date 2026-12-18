@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d02ff1a22eadb04094d188b2a1a02805b69c4432` (2026-12-11,
-switch: Show the tooltip over the label too (#4646)).
-The switch tooltip is on the control, so hovering the label shows
-it as well as hovering the track.
+Processed through `968f5c0a4458e28b0eb1d772448c98f96d92bd27` (2026-12-11,
+input: Drop a zero fraction's decimal point when unmasking (#4647)).
+Unmasking a fraction of only zeros drops the decimal point when an
+integer part remains, and keeps ".0" when the number is a leading dot.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

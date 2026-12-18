@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d02ff1a22eadb04094d188b2a1a02805b69c4432",
+  sha: "968f5c0a4458e28b0eb1d772448c98f96d92bd27",
   date: "2026-12-11",
-  subject: "switch: Show the tooltip over the label too (#4646)",
+  subject: "input: Drop a zero fraction's decimal point when unmasking (#4647)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

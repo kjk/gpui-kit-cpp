@@ -15699,13 +15699,32 @@ Str MaskUnapply(Arena* a, const MaskPattern& p, Str maskText) {
             }
             i += n;
         }
-        int len = out.len;
         if (hasDot) {
-            while (len > 0 && out.els[len - 1] == '0') {
-                len--;
+            // Drop the fraction's insignificant zeros. A fraction of only
+            // zeros leaves no digit after the point, and a lone point is
+            // not part of the value: "1,000.00" is "1000". A leading-dot
+            // number keeps one digit (".0"), so it still reads as a number.
+            // A point with no fraction at all is left as typed.
+            int full = out.len;
+            while (out.len > 0 && out.els[out.len - 1] == '0') {
+                out.len--;
+            }
+            if (out.len < full && out.len > 0 && out.els[out.len - 1] == '.') {
+                bool digit = false;
+                for (int i = 0; i + 1 < out.len; i++) {
+                    if (IsAsciiDigit((uint32_t)out.els[i])) {
+                        digit = true;
+                        break;
+                    }
+                }
+                if (digit) {
+                    out.len--;
+                } else {
+                    out.AppendChar('0');
+                }
             }
         }
-        return StrDup(a, Str(out.els, len));
+        return StrDup(a, Str(out.els, out.len));
     }
     if (p.kind == MaskKind::None) {
         return StrDup(a, maskText);
