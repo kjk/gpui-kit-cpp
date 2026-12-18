@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e04cd486c304330d17e32b166874e295c05cb0bf` (2026-12-16,
-text: Show the text cursor over text only, as browsers do (#4826)).
-The I-beam shows over a run's glyphs. The blank past a short line keeps
-the arrow until a drag that is selecting text, and the arrow returns
-when that drag ends.
+Processed through `cf171f1220809b0d914f86527760d09258490613` (2026-12-16,
+docs: Explain why a size_full child stops a raw scroll pane (#4822)).
+Docs and skills only. A raw overflow pane measures a size_full child as
+the pane itself, so the scroll range stays zero; Scrollable still
+scrolls that shape. Layout already follows that.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
