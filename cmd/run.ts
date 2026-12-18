@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4ab0d8a1e1663fc6aff0cc660a653f9be76ca53e",
+  sha: "197d745600f6aab5cf215f76835aec3fd0ef5a84",
   date: "2026-12-11",
-  subject: "tag: Keep white and black chips readable (#4657)",
+  subject: "component: Raise tree-sitter-cmake and tree-sitter-c-sharp minimum versions (#4658)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

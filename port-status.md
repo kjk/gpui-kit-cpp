@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4ab0d8a1e1663fc6aff0cc660a653f9be76ca53e` (2026-12-11,
-tag: Keep white and black chips readable (#4657)).
-White and black chips take their text and border from the neutral ramp.
-An outline chip has no fill, so its text follows the theme foreground.
+Processed through `197d745600f6aab5cf215f76835aec3fd0ef5a84` (2026-12-11,
+component: Raise tree-sitter-cmake and tree-sitter-c-sharp minimum versions (#4658)).
+The Cargo floors for those two grammars move up so `HIGHLIGHTS_QUERY` is
+present. This tree does not vendor tree-sitter, and the lockfile is unchanged.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
