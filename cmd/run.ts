@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "fe32be8d63bc5c55618599b78a8d400c5d74834d",
+  sha: "57cd23a1521e98fffac707fa45ea992db3d29565",
   date: "2026-12-11",
-  subject: "calendar: Draw no grid outside the representable date range (#4642)",
+  subject: "slider: Reach an end that is off the step grid (#4643)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

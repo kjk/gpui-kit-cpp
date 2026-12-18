@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fe32be8d63bc5c55618599b78a8d400c5d74834d` (2026-12-11,
-calendar: Draw no grid outside the representable date range (#4642)).
-A month outside years -9999 through 9999 draws no days, and the
-grid stops at those bounds instead of stepping into the next year.
+Processed through `57cd23a1521e98fffac707fa45ea992db3d29565` (2026-12-11,
+slider: Reach an end that is off the step grid (#4643)).
+A value at either end of the range stays there when the step grid
+counted from the minimum does not land on that end.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

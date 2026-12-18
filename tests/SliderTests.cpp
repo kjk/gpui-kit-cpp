@@ -232,6 +232,16 @@ static void DraggingSnapsFromMin() {
     utassertnear(SliderSnapToStep(42.5f, 0.f, 100.f, INFINITY), 42.5f);
 }
 
+// slider.rs an_end_is_reachable_off_the_step_grid.
+static void AnEndIsReachableOffTheStepGrid() {
+    utassertnear(SliderSnapToStep(100.f, 0.f, 100.f, 30.f), 100.f);
+    utassertnear(SliderSnapToStep(0.f, 0.f, 100.f, 30.f), 0.f);
+    utassertnear(SliderSnapToStep(1.f, 0.f, 1.f, 7.f), 1.f);
+    SliderState s = SliderStateNew(0.f, 1.f, SliderSingle(0.f), 7.f);
+    utassert(SliderStepThumb(&s, false, 1.f));
+    utassertnear(s.value.End(), 1.f);
+}
+
 // a_drag_snaps_to_steps_counted_from_min. 9 sits between 8 and 13, not 10.
 static void ADragSnapsToStepsCountedFromMin() {
     SliderState s = SliderStateNew(3.f, 103.f, SliderSingle(0.f), 5.f);
@@ -952,6 +962,7 @@ void TestSlider() {
     PositionUpdatesTheValueAlongTheAxis();
     PositionIsClampedToTheTrack();
     DraggingSnapsFromMin();
+    AnEndIsReachableOffTheStepGrid();
     ADragSnapsToStepsCountedFromMin();
     ADroppedThumbStandsAtItsValue();
     SliderThumbsStayCenteredAtDifferentRemSizes();

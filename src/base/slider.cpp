@@ -186,6 +186,12 @@ float SliderSnapToStep(float value, float min, float max, float step) {
     if (!SliderIsStep(step)) {
         return value;
     }
+    // An end stays an end even when the grid counted from min does not
+    // land on it. Rounding max down would leave it unreachable, and a
+    // range narrower than one step would never leave min.
+    if (value <= min || value >= max) {
+        return fmaxf(fminf(value, max), min);
+    }
     float snapped = min + roundf((value - min) / step) * step;
     return fmaxf(fminf(snapped, max), min);
 }
