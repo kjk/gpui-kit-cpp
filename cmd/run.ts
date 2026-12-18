@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3df2cba799b09bc83a13abde8f4951198b0f56c3",
+  sha: "5d545b93a960e69f5da1b4da16c386c66955e7e4",
   date: "2026-12-11",
-  subject: "dock: Fix the collapsed bottom dock strip (#4686)",
+  subject: "dock: Keep each panel in one place in the layout tree (#4687)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

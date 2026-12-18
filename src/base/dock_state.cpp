@@ -517,7 +517,9 @@ static void LoadSide(DockState* s, const DockAreaState* st,
         return;
     }
     to->node = LoadNode(s, st, from.node, a, invalidRender, app, win, dockArea);
-    to->size = from.size > 0 ? from.size : to->size;
+    // Dock::new floors at PANEL_MIN_SIZE, so a restored 0 or a size under
+    // the minimum still leaves a handle that can be dragged.
+    to->size = std::max(from.size, kDockPanelMinSize);
     to->open = from.open;
 }
 

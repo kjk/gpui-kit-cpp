@@ -16,11 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3df2cba799b09bc83a13abde8f4951198b0f56c3` (2026-12-11,
-dock: Fix the collapsed bottom dock strip (#4686)).
-A collapsed bottom title row opens the dock, including a group that does
-not draw the toggle. The toggle stops the click so the row does not toggle
-again, and the row neither starts a drag nor takes a drop.
+Processed through `5d545b93a960e69f5da1b4da16c386c66955e7e4` (2026-12-11,
+dock: Keep each panel in one place in the layout tree (#4687)).
+A panel is inserted once. A move whose target cannot take it leaves the
+panel in place. A layout that names a panel twice keeps the first and
+slides the active index back with it. A restored dock size below the
+minimum becomes the minimum. Re-adding a panel already in the tree does
+not select it or move it across regions: there is no `DockArea`, and
+`DockTabsAdd` is the insert.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

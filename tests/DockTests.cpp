@@ -232,6 +232,9 @@ static void ADropOnItsOwnGroupNeedsATabOrAnEdge() {
     utassert(!DockMovePanelTo(&s, 2, b, DockDrop::Right));
     // A holds two, so one of them can split it.
     utassert(DockMovePanelTo(&s, 1, a, DockDrop::Right));
+    // The center is a split. Naming it as a tab target must not detach.
+    utassert(!DockMovePanelTo(&s, 0, s.center, DockDrop::Center));
+    utassert(DockNodeOfPanel(&s, 0) >= 0);
 }
 
 // Which Dock a node belongs to, which is what a click on a collapsed one has
@@ -730,6 +733,29 @@ static void ThePurePaneTreeMatchesTheSourceAlgebra() {
 
     // A stale or wrong-kind target is a no-op.
     utassert(!tree.SetSizes(other, &requested, nullptr, 1).Changed());
+
+    // A panel the tree already holds is not inserted again.
+    utassert(!tree.InsertPanel(one, InsertTarget::Tabs(other)).Changed());
+    Vec<PanelId> held;
+    tree.Panels(&held);
+    int copies = 0;
+    for (int i = 0; i < len(held); i++) {
+        copies += held[i] == one;
+    }
+    utassert(copies == 1);
+    VecReset(held);
+
+    // A tab target that names a split leaves the panel where it was.
+    utassert(!tree.MovePanel(one, InsertTarget::Tabs(tree.Root()->Id()))
+                  .Changed());
+    utassert(tree.ContainsPanel(one));
+    utassert(tree.IsNormalized());
+
+    PaneTree twice(RootKind::Split);
+    PanelId again = PurePanel(9);
+    twice.AddTabs(twice.Root()->Id(), &again, 1);
+    twice.AddTabs(twice.Root()->Id(), &again, 1);
+    utassert(!twice.IsNormalized());
 }
 
 static void PurePaneTreeNormalizesSizes() {
@@ -779,6 +805,27 @@ static void DockLayoutDescribesWithoutBuildingUi() {
     VecReset(panels);
     delete tree;
     delete layout;
+
+    // A panel named twice is kept once, and the active index follows the
+    // first copy so the described panel stays displayed.
+    PanelId alpha = PurePanel(31);
+    PanelId beta = PurePanel(32);
+    DockLayout* repeated = DockLayout::HSplit()
+                               ->Child(DockLayout::Tabs()
+                                           ->Panel(alpha)
+                                           ->Panel(alpha)
+                                           ->Panel(beta)
+                                           ->ActiveIndex(2))
+                               ->Child(DockLayout::Tabs()->Panel(alpha));
+    tree = PaneTree::FromLayout(repeated, RootKind::Split);
+    tree->Panels(&panels);
+    utassert(len(panels) == 2);
+    NodeId betaNode;
+    utassert(tree->FindPanelNode(beta, &betaNode));
+    utassert(tree->FindNode(betaNode)->activeIx == 1);
+    VecReset(panels);
+    delete tree;
+    delete repeated;
 }
 
 static DockPanelDef BuildRegisteredPanel(const PanelBuildContext* context,

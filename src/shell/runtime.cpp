@@ -12172,7 +12172,7 @@ static JSValue NativeDockAddPanel(JSContext* ctx, JSValueConst, int argc,
         state->nodes[node].activeIx = len(state->nodes[node].panel) - 1;
     }
     DockSide* side = DockSideOf(state, placement);
-    if (side && size >= 0) side->size = (float)size;
+    if (side && size >= 0) side->SetSize((float)size);
     if (window) AppInvalidate(window);
     return JS_UNDEFINED;
 }

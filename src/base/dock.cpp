@@ -284,6 +284,10 @@ void DockTabsAdd(DockState* s, int node, int panelIx) {
     if (n.split) {
         return;
     }
+    // A panel already in the dock is not added a second time.
+    if (DockNodeOfPanel(s, panelIx) >= 0) {
+        return;
+    }
     VecAppend(n.panel, panelIx);
 }
 
@@ -294,6 +298,9 @@ void DockTabsInsert(DockState* s, int node, int panelIx, int at,
     }
     DockNode& n = s->nodes[node];
     if (n.split) {
+        return;
+    }
+    if (DockNodeOfPanel(s, panelIx) >= 0) {
         return;
     }
     if (at < 0 || at > len(n.panel)) {
@@ -833,6 +840,11 @@ void DockClosePanel(DockState* s, Ctx* cx, int node, int ix) {
 bool DockMovePanelTo(DockState* s, int panelIx, int to, DockDrop drop, int atIx,
                      bool activate) {
     if (s->locked || to < 0 || to >= len(s->nodes) || !s->nodes[to].used) {
+        return false;
+    }
+    // A tab target has to be a tab group. Checked before the detach: a split
+    // node cannot take the panel, and detaching first would strand it.
+    if (drop == DockDrop::Center && s->nodes[to].split) {
         return false;
     }
     int from = DockNodeOfPanel(s, panelIx);

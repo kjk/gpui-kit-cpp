@@ -121,6 +121,9 @@ struct PaneTree {
     EditResult InsertPanel(PanelId panel, InsertTarget target);
     EditResult RemovePanel(PanelId panel);
     EditResult MovePanel(PanelId panel, InsertTarget target);
+    // Whether apply_insert would land a panel at `target`, checked before a
+    // move detaches anything.
+    bool CanInsert(InsertTarget target) const;
     EditResult Split(NodeId at, PanelId panel, Placement placement,
                      const float* size = nullptr);
     EditResult SetActive(NodeId node, int ix);

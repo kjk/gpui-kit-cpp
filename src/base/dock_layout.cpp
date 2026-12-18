@@ -479,8 +479,24 @@ void PaneTree::Normalize() {
     }
 }
 
-static bool NormalizedNode(const PaneNode* node, NodeId rootId) {
+static bool PanelSeen(Vec<PanelId>* seen, PanelId panel) {
+    for (int i = 0; i < len(*seen); i++) {
+        if ((*seen)[i] == panel) {
+            return true;
+        }
+    }
+    VecAppend(*seen, panel);
+    return false;
+}
+
+static bool NormalizedNode(const PaneNode* node, NodeId rootId,
+                           Vec<PanelId>* seen) {
     if (node->paneKind == PaneKind::Tabs) {
+        for (int i = 0; i < len(node->panels); i++) {
+            if (PanelSeen(seen, node->panels[i])) {
+                return false;
+            }
+        }
         return (len(node->panels) == 0 ||
                 (node->activeIx >= 0 && node->activeIx < len(node->panels))) &&
                (node->nodeId == rootId || len(node->panels) > 0);
@@ -495,7 +511,7 @@ static bool NormalizedNode(const PaneNode* node, NodeId rootId) {
     for (int i = 0; i < len(node->children); i++) {
         const PaneNode* child = node->children[i];
         if ((child->paneKind == PaneKind::Split && child->axis == node->axis) ||
-            child->Empty() || !NormalizedNode(child, rootId)) {
+            child->Empty() || !NormalizedNode(child, rootId, seen)) {
             return false;
         }
     }
@@ -513,11 +529,15 @@ bool PaneTree::IsNormalized() const {
         len(root->children) == 1) {
         return false;
     }
-    return NormalizedNode(root, root->nodeId);
+    Vec<PanelId> seen;
+    bool ok = NormalizedNode(root, root->nodeId, &seen);
+    VecReset(seen);
+    return ok;
 }
 
 EditResult PaneTree::InsertPanel(PanelId panel, InsertTarget target) {
-    bool changed = ApplyInsert(panel, target);
+    // A panel the tree already holds stays where it is.
+    bool changed = !ContainsPanel(panel) && ApplyInsert(panel, target);
     Normalize();
     return EditResult{changed};
 }
@@ -528,7 +548,22 @@ EditResult PaneTree::RemovePanel(PanelId panel) {
     return EditResult{changed};
 }
 
+bool PaneTree::CanInsert(InsertTarget target) const {
+    const PaneNode* node = FindNode(target.node);
+    if (!node) {
+        return false;
+    }
+    if (target.kind == InsertTargetKind::Tabs) {
+        return node->paneKind == PaneKind::Tabs;
+    }
+    return true;
+}
+
 EditResult PaneTree::MovePanel(PanelId panel, InsertTarget target) {
+    // A target this tree cannot resolve leaves the panel where it was.
+    if (!CanInsert(target)) {
+        return {};
+    }
     bool detached = DetachPanel(panel);
     bool inserted = ApplyInsert(panel, target);
     Normalize();
@@ -626,13 +661,14 @@ DockLayout::~DockLayout() {
 }
 
 static PaneNode* BuildLayoutNode(PaneTree* tree, const DockLayout* layout,
-                                 Vec<DockPanelDef>* collected) {
+                                 Vec<DockPanelDef>* collected,
+                                 Vec<PanelId>* seen) {
     NodeId id = tree->AllocateNodeId();
     if (layout->kind == PaneKind::Split) {
         PaneNode* node = PaneNode::Split(id, layout->axis);
         for (int i = 0; i < len(layout->children); i++) {
             PaneNode* child =
-                BuildLayoutNode(tree, layout->children[i], collected);
+                BuildLayoutNode(tree, layout->children[i], collected, seen);
             const float* size =
                 layout->sizeKnown[i] ? &layout->sizes[i] : nullptr;
             AppendChild(node, child, size);
@@ -641,13 +677,24 @@ static PaneNode* BuildLayoutNode(PaneTree* tree, const DockLayout* layout,
     }
     if (layout->kind == PaneKind::Tabs) {
         PaneNode* node = PaneNode::Tabs(id);
-        node->activeIx = layout->activeIx;
+        // A panel lives in one place. A repeat mention is dropped and the
+        // first one kept; an active index before the repeat moves back with
+        // it so the described panel stays displayed.
+        int active = layout->activeIx;
         for (int i = 0; i < len(layout->panelIds); i++) {
-            VecAppend(node->panels, layout->panelIds[i]);
+            PanelId panel = layout->panelIds[i];
+            if (seen && PanelSeen(seen, panel)) {
+                if (i < layout->activeIx && active > 0) {
+                    active--;
+                }
+                continue;
+            }
+            VecAppend(node->panels, panel);
             if (collected && i < len(layout->panelViews)) {
                 VecAppend(*collected, layout->panelViews[i]);
             }
         }
+        node->activeIx = active;
         return node;
     }
     return PaneNode::Tabs(id);
@@ -659,7 +706,9 @@ PaneTree* PaneTree::FromLayout(DockLayout* layout, RootKind kind,
         return nullptr;
     }
     PaneTree* tree = new PaneTree(kind);
-    PaneNode* built = BuildLayoutNode(tree, layout, panels);
+    Vec<PanelId> seen;
+    PaneNode* built = BuildLayoutNode(tree, layout, panels, &seen);
+    VecReset(seen);
     if (kind == RootKind::Split && built->paneKind != PaneKind::Split) {
         PaneNode* wrapper =
             PaneNode::Split(tree->AllocateNodeId(), Axis::Horizontal);
