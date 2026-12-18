@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `024bd22d396bb5c7e5187b6ece3ba7349ed8647a` (2026-12-11,
-base: Report forward as unavailable at zero capacity (#4655)).
-can_forward is false when the entry limit is zero, even if a forward
-branch is still stored. Raising the limit makes that branch reachable.
+Processed through `ebc07dff1f9db2c63bfb2dcd240ba804adffd01d` (2026-12-11,
+alert: Name the title and plain message for assistive technology (#4656)).
+A plain title and message are label nodes named by their text.
+A rich-text message stays with the text view, and an empty one adds no label.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

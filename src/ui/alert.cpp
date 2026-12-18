@@ -165,16 +165,32 @@ El* Alert::IntoEl() {
     El* col = Div(a)->FlexCol()->Flex1()->ClipX();
     // A banner never shows its title.
     if (title.s && !banner) {
-        col->Child(TextEl(a, title)->Semibold()->Truncate());
+        // Drawn as a bare string, which stays out of the accessibility tree.
+        El* titleEl = Div(a)
+                          ->Id(StrL("title"))
+                          ->W(kFill)
+                          ->Child(TextEl(a, title)->Semibold()->Truncate());
+        if (len(title) > 0) {
+            titleEl->Role(AccessibilityRole::Label)->AriaValue(title);
+        }
+        col->Child(titleEl);
     }
     if (content) {
         col->Child(content);
     } else if (markdown) {
-        // TextViewStyle::default().paragraph_gap(rems(0.2)).
+        // TextViewStyle::default().paragraph_gap(rems(0.2)). A rich text
+        // view carries its own document, so it is not also a label.
         col->Child(TextView::New(cx, message)
                        ->Font(14)
                        ->ParagraphGap(Rems(cx, 0.2f))
                        ->IntoEl());
+    } else if (len(message) > 0) {
+        // A plain string is bare text. Name it for assistive technology.
+        col->Child(Div(a)
+                       ->Id(StrL("message"))
+                       ->Role(AccessibilityRole::Label)
+                       ->AriaValue(message)
+                       ->Child(TextEl(a, message)->Wrap()));
     } else {
         col->Child(TextEl(a, message)->Wrap());
     }

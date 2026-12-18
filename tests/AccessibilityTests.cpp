@@ -2395,6 +2395,34 @@ struct AlertCloseView {
     }
 };
 
+struct AlertPlainView {
+    static El* Render(AlertPlainView*, Ctx* cx) {
+        return component::Alert::Info(
+                   cx, StrL("alert"),
+                   StrL("Maintenance starts Friday at 22:00 UTC."))
+            ->Title(StrL("Scheduled maintenance"))
+            ->IntoEl();
+    }
+};
+
+// alert_a11y.rs alert_title_and_plain_message_reach_assistive_technology.
+static void AlertTitleAndPlainMessageReachAssistiveTechnology() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<AlertPlainView>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    bool title = false;
+    bool message = false;
+    for (const AccessibilityNode& node : win->accessibility) {
+        title = title || StrEq(node.info.value, StrL("Scheduled maintenance"));
+        message =
+            message || StrEq(node.info.value,
+                             StrL("Maintenance starts Friday at 22:00 UTC."));
+    }
+    utassert(title && message);
+    TestAppFree(app);
+}
+
 // alert.rs the_close_control_is_a_named_keyboard_button.
 static void AlertCloseIsANamedKeyboardButton() {
     App* app = TestAppNew();
@@ -2554,6 +2582,7 @@ void TestAccessibility() {
     SiblingBreadcrumbsKeepTheirAccessibilityNodes();
     ADisabledBreadcrumbItemMarksItsNodeDisabled();
     ABreadcrumbItemExposesItsLabel();
+    AlertTitleAndPlainMessageReachAssistiveTechnology();
     AlertCloseIsANamedKeyboardButton();
     RatingStarsAreNamedKeyboardButtons();
     EveryStarReportsWhetherItIsPartOfTheRating();
