@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c96467e23e873350c0c55bb4523061c3f9bd2fa5` (2026-12-12,
-component: drop two imports that break the build under -D warnings (#4729)).
-Upstream drops an unused Rust import in an alert accessibility test.
-Nothing in this tree imports it.
+Processed through `c21e755cb4af6e97a74315eea2a9c40884eb2abc` (2026-12-12,
+skeleton: Gate the test module on the features its test needs (#4730)).
+Upstream hides the skeleton test module unless test-support is on
+and gpui-fast is off. The C++ tests already compile in this suite.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
