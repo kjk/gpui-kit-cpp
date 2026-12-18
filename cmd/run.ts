@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "be055068505ce076b896dd85be56c9ae22f6be4f",
+  sha: "9c586e3a6ee147841a75aed97a33dcc8f47a870f",
   date: "2026-12-14",
-  subject: "chore: Bump v1.0.0 (#4775)",
+  subject: "js_story: Leave the `reveal_tab_focus` story out of the JavaScript gallery (#4778)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

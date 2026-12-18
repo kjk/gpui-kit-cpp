@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `be055068505ce076b896dd85be56c9ae22f6be4f` (2026-12-14,
-chore: Bump v1.0.0 (#4775)).
-The workspace crates move from 0.13.0 to 1.0.0, and the story README's
-install snippets say version 1. Tabular figures and precise wheel deltas
-already cover the GPUI Fast follow-ups. No ported crate moved.
+Processed through `9c586e3a6ee147841a75aed97a33dcc8f47a870f` (2026-12-14,
+js_story: Leave the `reveal_tab_focus` story out of the JavaScript gallery (#4778)).
+The coverage list marks that story as infrastructure. Scroll areas already
+keep the focused control in view, and the story adds no constructor.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
