@@ -8,7 +8,8 @@ namespace gpui {
 
 // Rust renders `image.or_else(fallback)`: the fallback is the *alternative* to
 // a picture, not something drawn beside or under one. An avatar with both set
-// shows the image alone, which is what makes the fallback a fallback.
+// shows the image alone. A failed picture shows the fallback that image
+// was given with WithFallback.
 struct Avatar {
     El* root = nullptr;
     El* image = nullptr;

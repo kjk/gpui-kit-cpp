@@ -261,12 +261,15 @@ El* Avatar::IntoEl() {
                                   ? ImageSource::FromResource(src)
                                   : source;
         // The layout is square; the cover fit clips the source at its center.
+        // with_fallback: a picture that cannot load leaves the initials (or
+        // the placeholder) instead of an empty circle.
         base->Image(AvatarImage::New(cx, picture)
                         ->W(innerSize)
                         ->H(innerSize)
                         ->Aspect(1.f)
                         ->Radius(r - inset)
-                        ->ObjectFitMode(ObjectFit::Cover));
+                        ->ObjectFitMode(ObjectFit::Cover)
+                        ->WithFallback(fb));
     }
     El* el = base->IntoEl()->Radius(r)->Bg(th.tokens.secondary);
     Rgba bd = hasBorderC ? borderC

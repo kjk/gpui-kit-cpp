@@ -87,6 +87,41 @@ static void ACustomSizeGivesTheInitialsATextSizeAndNoBox() {
     TestAppFree(app);
 }
 
+// avatar.rs: a picture that fails to load leaves the initials showing.
+static void ABrokenPictureFallsBackToTheInitials() {
+#if !GPUI_OS_WASM
+    App* app = TestAppNew();
+    component::Init(app);
+    Arena* arena = ArenaNew();
+    Ctx cx = {app, nullptr, arena, {}};
+    El* avatar = component::Avatar::New(&cx)
+                     ->Name(StrL("Jason Lee"))
+                     ->Src(StrL("data:image/png,not-an-image"))
+                     ->Size(48)
+                     ->IntoEl();
+    // No App on the paint context: a bitmap then decodes on this thread, so
+    // the bad picture is already Failed when layout returns. With an App it
+    // would still be the loading placeholder.
+    PaintApp* pa = PaintAppNew();
+    PaintCtx paint = {};
+    paint.pa = pa;
+    paint.viewW = 48;
+    paint.viewH = 48;
+    LayoutEl(&paint, avatar, 0, 0, 48, 48, 14, Rgba{});
+    El* image = avatar->first;
+    utassert(image && image->kind == ElKind::Image &&
+             image->imageLoadState == ImageLoadState::Failed);
+    El* fallback = image ? image->imageReplacement : nullptr;
+    El* letters = fallback ? fallback->first : nullptr;
+    utassert(letters && base::StrEq(letters->text, StrL("JL")));
+    ArenaDelete(arena);
+    ImageCacheClear(app);
+    ImageCacheClear();
+    PaintAppFree(pa);
+    TestAppFree(app);
+#endif
+}
+
 void TestAvatar() {
     TestSuite("avatar");
     CheckInitials("Jason Lee", "JL");
@@ -98,4 +133,5 @@ void TestAvatar() {
     CheckInitials("안녕하세요", "안녕");
     NonSquarePicturesCoverTheAvatar();
     ACustomSizeGivesTheInitialsATextSizeAndNoBox();
+    ABrokenPictureFallsBackToTheInitials();
 }

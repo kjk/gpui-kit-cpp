@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fb934634abf1bb66a61a4b5acb32759214209e25` (2026-12-11,
-time_field: Cross the AM/PM boundary when stepping the hour at 12
-(#4678)).
-Stepping the hour on a 12-hour clock steps the hour of the day, so
-11 AM goes to 12 PM and 11 PM goes to 12 AM. The period segment still
-flips the half of the day by itself.
+Processed through `7cea22d2b9ae5f515f7d830b8fd6d1e0ead2600d` (2026-12-11,
+avatar: Fall back to the initials when an image fails to load (#4679)).
+A picture that cannot load shows the initials, or the placeholder icon,
+instead of an empty circle. The same fallback is what an avatar with no
+picture draws.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

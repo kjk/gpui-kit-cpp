@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "fb934634abf1bb66a61a4b5acb32759214209e25",
+  sha: "7cea22d2b9ae5f515f7d830b8fd6d1e0ead2600d",
   date: "2026-12-11",
-  subject: "time_field: Cross the AM/PM boundary when stepping the hour at 12 (#4678)",
+  subject: "avatar: Fall back to the initials when an image fails to load (#4679)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

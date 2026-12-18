@@ -34,9 +34,9 @@ struct Avatar {
     Rgba borderC = {};
     bool hasBorderC = false;
     IconName placeholder = IconName::User;
-    // Avatar::src: the picture, which replaces the fallback entirely when it
-    // is given — Rust does not fall back when a load fails either, since
-    // `img()` simply draws nothing until the bytes land.
+    // Avatar::src: the picture. A failed load shows the same fallback the
+    // avatar would have drawn with no picture: the initials, or the
+    // placeholder icon.
     Str src = {};
     ImageSource source = {};
 
