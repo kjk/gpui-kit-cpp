@@ -4,6 +4,7 @@
 
 #include "gpui/gpui.h"
 #include "base/scroll_bounce.h"
+#include "base/selection.h"
 #include "base/virtual_list.h"
 
 namespace gpui {
@@ -17,7 +18,10 @@ enum class TreeAction : uint8_t {
     SelectNext,
     Collapse,
     Expand,
-    Confirm
+    Confirm,
+    ExtendUp,
+    ExtendDown,
+    SelectAll
 };
 
 // tree.rs::init: up, down, left and right in the "Tree" key context, plus
@@ -89,9 +93,13 @@ struct TreeEntry {
 struct TreeEntryState {
     bool selected = false;
     bool rightClicked = false;
+    bool previousSelected = false;
+    bool nextSelected = false;
 
     bool IsSelected() const { return selected; }
     bool IsRightClicked() const { return rightClicked; }
+    bool IsPreviousSelected() const { return previousSelected; }
+    bool IsNextSelected() const { return nextSelected; }
 };
 
 enum class TreeEventKind : uint8_t {
@@ -120,6 +128,9 @@ struct TreeState {
     Vec<int> entries;
     int selected = -1;
     int rightClicked = -1;
+    bool multiple = false;
+    Listener onSelectionChange = {};
+    SelectionModel selection;
     // uniform_list: every row is the same height, so the offset of a row is
     // an index times this.
     // A row is a ListItem: py_1 over text_base, which is 34.
@@ -191,7 +202,12 @@ int TreeRevealItem(TreeState* s, Str id);
 int TreeRevealItem(TreeState* s, Ctx* cx, Str id, ScrollStrategy strategy);
 // scroll_to_item, against the last height the list was laid out at.
 void TreeScrollToItem(TreeState* s, int entryIx, ScrollStrategy strategy);
+void TreeSetMultiple(TreeState* s, bool multiple);
 void TreeSetSelected(TreeState* s, Ctx* cx, int entryIx);
+bool TreeIsEntrySelected(const TreeState* s, int entryIx);
+void TreeSelectedIndices(const TreeState* s, Vec<int>* out);
+void TreeSetSelectedIndices(TreeState* s, Ctx* cx, const int* indices, int n);
+void TreeClick(TreeState* s, Ctx* cx, int entryIx, bool secondary, bool shift);
 void TreeSetSelectedItem(TreeState* s, Ctx* cx, Str id);
 // on_entry_click: select the row and drop the right-click outline, then
 // toggle it — so a click on a folder opens it and a click on a leaf only

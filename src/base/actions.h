@@ -52,6 +52,12 @@ uint32_t SelectPrevColumn();
 uint32_t SelectNextColumn();
 uint32_t SelectPageUp();
 uint32_t SelectPageDown();
+uint32_t ExtendSelectionUp();
+uint32_t ExtendSelectionDown();
+uint32_t ExtendSelectionToFirst();
+uint32_t ExtendSelectionToLast();
+uint32_t ExtendSelectionPageUp();
+uint32_t ExtendSelectionPageDown();
 
 } // namespace action
 

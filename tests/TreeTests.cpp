@@ -743,6 +743,49 @@ static void AnEmptyDeclaredFolderExpandsAndEmitsEvents() {
     TestAppFree(app);
 }
 
+static bool TreeIndicesAre(const TreeState* s, const int* expect, int n) {
+    Vec<int> got;
+    TreeSelectedIndices(s, &got);
+    if (len(got) != n) {
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        if (got[i] != expect[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void MultipleTreeKeepsSelectionAcrossExpand() {
+    App* app = TestAppNew();
+    Ctx cx = {app};
+    TreeState tree;
+    TreeSetMultiple(&tree, true);
+    int parent = TreeAddItem(&tree, StrL("dir"), StrL("dir"), -1);
+    tree.items[parent].declaredFolder = true;
+    TreeAddItem(&tree, StrL("child"), StrL("child"), parent);
+    TreeAddItem(&tree, StrL("leaf"), StrL("leaf"), -1);
+    TreeRebuild(&tree);
+    // A modified click selects without opening the folder.
+    TreeClick(&tree, &cx, 0, false, true);
+    TreeClick(&tree, &cx, 1, true, false);
+    const int both[] = {0, 1};
+    utassert(TreeIndicesAre(&tree, both, 2));
+    utassert(!tree.items[parent].expanded);
+    tree.selected = 0;
+    TreePerform(&tree, &cx, TreeAction::Expand);
+    utassert(tree.items[parent].expanded);
+    utassert(TreeIsEntrySelected(&tree, 0));
+    utassert(TreeIsEntrySelected(&tree, 2));
+    utassert(!TreeIsEntrySelected(&tree, 1));
+    TreePerform(&tree, &cx, TreeAction::SelectAll);
+    Vec<int> all;
+    TreeSelectedIndices(&tree, &all);
+    utassert(len(all) == 3);
+    TestAppFree(app);
+}
+
 void TestTree() {
     AnEmptyDeclaredFolderExpandsAndEmitsEvents();
     ADisabledEntryIgnoresKeyboardExpansion();
@@ -768,6 +811,7 @@ void TestTree() {
     ARowsMenuHoldsASubmenu();
     ShiftF10OpensTheSelectedRowsMenu();
     EntriesSelectAndToggleOnClickNotMouseDown();
+    MultipleTreeKeepsSelectionAcrossExpand();
     DraggingAnEntryDoesNotSelectOrToggleIt();
     RightClickNeitherSelectsNorToggles();
     ClickingAnEntryClearsTheRightClickedHighlight();

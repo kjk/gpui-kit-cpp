@@ -1,5 +1,6 @@
 #include "base/data_table.h"
 #include "base/actions.h"
+#include "base/input_keys.h"
 #include "gpui/keymap.h"
 
 namespace gpui {
@@ -28,6 +29,13 @@ void TableInitKeys() {
         {"end", action::SelectLast(), ctx},
         {"pageup", action::SelectPageUp(), ctx},
         {"pagedown", action::SelectPageDown(), ctx},
+        {"shift-up", action::ExtendSelectionUp(), ctx},
+        {"shift-down", action::ExtendSelectionDown(), ctx},
+        {"shift-home", action::ExtendSelectionToFirst(), ctx},
+        {"shift-end", action::ExtendSelectionToLast(), ctx},
+        {"shift-pageup", action::ExtendSelectionPageUp(), ctx},
+        {"shift-pagedown", action::ExtendSelectionPageDown(), ctx},
+        {"secondary-a", input::SelectAll(), ctx},
     };
     KeymapBind(bindings, (int)(sizeof(bindings) / sizeof(bindings[0])));
 }
@@ -60,6 +68,27 @@ TableAction TableActionOf(uint32_t id) {
     if (id == action::Cancel()) {
         return TableAction::Cancel;
     }
+    if (id == action::ExtendSelectionUp()) {
+        return TableAction::ExtendUp;
+    }
+    if (id == action::ExtendSelectionDown()) {
+        return TableAction::ExtendDown;
+    }
+    if (id == action::ExtendSelectionToFirst()) {
+        return TableAction::ExtendFirst;
+    }
+    if (id == action::ExtendSelectionToLast()) {
+        return TableAction::ExtendLast;
+    }
+    if (id == action::ExtendSelectionPageUp()) {
+        return TableAction::ExtendPageUp;
+    }
+    if (id == action::ExtendSelectionPageDown()) {
+        return TableAction::ExtendPageDown;
+    }
+    if (id == input::SelectAll()) {
+        return TableAction::SelectAll;
+    }
     return TableAction::None;
 }
 
@@ -72,6 +101,12 @@ ColumnSort TableNextSort(ColumnSort s) {
         default:
             return ColumnSort::Descending;
     }
+}
+
+TableState* TableState::Multiple(bool enabled) {
+    multiple = enabled;
+    selection.Multiple(enabled);
+    return this;
 }
 
 TableState* TableState::MultiSort(bool enabled) {
@@ -328,6 +363,7 @@ void TablePerformSort(TableState* s, Ctx* cx, int col, bool extend) {
                                  len(s->sortColumns));
         }
         Notify(cx);
+        TableRowsChanged(s, cx);
         return;
     }
     // Sorting a column resets every other one, which is what Rust's loop over
@@ -339,9 +375,131 @@ void TablePerformSort(TableState* s, Ctx* cx, int col, bool extend) {
     }
     Notify(cx);
     TableEmit(s, cx, TableEventKind::Sort, -1, col, next);
+    TableRowsChanged(s, cx);
+}
+
+static int TableRowCountOf(void* data) {
+    return ((TableState*)data)->rowCount;
+}
+
+static bool TableRowKeyOf(void* data, int row, SelectionKey* out) {
+    TableState* s = (TableState*)data;
+    if (!s->rowKey || !out) {
+        return false;
+    }
+    return s->rowKey(s->rowKeyData, row, out);
+}
+
+static SelectionRows TableRowsOf(const TableState* s) {
+    SelectionRows rows;
+    rows.count = TableRowCountOf;
+    rows.data = const_cast<TableState*>(s);
+    if (s->rowKey) {
+        rows.key = TableRowKeyOf;
+    }
+    return rows;
+}
+
+static void TableNoteSelection(TableState* s, Ctx* cx, bool changed) {
+    if (!changed || !cx || !s->onSelectionChange.IsValid()) {
+        return;
+    }
+    ListenerCall(cx->app, cx->win, s->onSelectionChange, nullptr);
+}
+
+static bool TableRowsAreKeyed(const TableState* s) {
+    if (!s->rowKey || s->rowCount <= 0) {
+        return false;
+    }
+    SelectionKey key;
+    bool has = s->rowKey(s->rowKeyData, 0, &key);
+    if (has) {
+        SelectionKeyFree(&key);
+    }
+    return has;
+}
+
+static bool TablePrepareSelection(TableState* s) {
+    SelectionRows rows = TableRowsOf(s);
+    bool changed = false;
+    if (s->rowCount != s->selectionRowCount) {
+        s->selectionRowCount = s->rowCount;
+        changed = s->selection.InvalidateRows(s->rowCount) || changed;
+    }
+    if (s->rowCount > 0 && TableRowsAreKeyed(s) != s->selection.IsKeyed()) {
+        changed = s->selection.SetKeyed(TableRowsAreKeyed(s), rows) || changed;
+    }
+    return changed;
+}
+
+static void TableSyncLead(TableState* s) {
+    if (!s->multiple) {
+        return;
+    }
+    s->selectedRow = s->selection.LeadRow(TableRowsOf(s));
+}
+
+enum class TableRowGesture : uint8_t {
+    Only,
+    Toggle,
+    Extend,
+    ExtendAdd
+};
+
+static bool TableApplyGesture(SelectionModel* model, const SelectionRows& rows,
+                              int row, TableRowGesture gesture) {
+    switch (gesture) {
+        case TableRowGesture::Toggle:
+            return model->Toggle(row, rows);
+        case TableRowGesture::Extend:
+            return model->ExtendTo(row, false, rows);
+        case TableRowGesture::ExtendAdd:
+            return model->ExtendTo(row, true, rows);
+        default:
+            return model->SelectOnly(row, rows);
+    }
+}
+
+static void TableChangeRow(TableState* s, Ctx* cx, int row, bool reveal,
+                           TableRowGesture gesture) {
+    if (!s->rowSelectable || row < 0 || row >= s->rowCount) {
+        return;
+    }
+    bool down = s->selectedRow < 0 || row > s->selectedRow;
+    bool changed = TablePrepareSelection(s);
+    changed = TableApplyGesture(&s->selection, TableRowsOf(s), row, gesture) ||
+              changed;
+    s->mode = TableSelectionMode::Row;
+    s->selectedRow = row;
+    s->selectedCellRow = -1;
+    s->selectedCellCol = -1;
+    s->rightClickedRow = -1;
+    s->rightClickedCellRow = -1;
+    s->rightClickedCellCol = -1;
+    if (reveal) {
+        TableScrollToRow(s, row,
+                         down ? ScrollStrategy::Bottom : ScrollStrategy::Top);
+    }
+    Notify(cx);
+    TableEmit(s, cx, TableEventKind::SelectRow, row, -1, ColumnSort::Default);
+    TableEmit(s, cx, TableEventKind::RightClickedRow, -1, -1,
+              ColumnSort::Default);
+    TableNoteSelection(s, cx, changed);
+}
+
+static void TableClearRows(TableState* s, Ctx* cx) {
+    if (!s->multiple) {
+        return;
+    }
+    bool changed = s->selection.Clear(TableRowsOf(s));
+    TableNoteSelection(s, cx, changed);
 }
 
 static void TableSelectRow(TableState* s, Ctx* cx, int row, bool reveal) {
+    if (s->multiple) {
+        TableChangeRow(s, cx, row, reveal, TableRowGesture::Only);
+        return;
+    }
     if (!s->rowSelectable || row < 0 || row >= s->rowCount) {
         return;
     }
@@ -370,6 +528,7 @@ static void TableSelectCol(TableState* s, Ctx* cx, int col, bool reveal) {
     if (!s->colSelectable || col < 0 || col >= s->colCount) {
         return;
     }
+    TableClearRows(s, cx);
     s->mode = TableSelectionMode::Column;
     s->selectedCol = col;
     if (reveal) TableScrollToCol(s, col, ScrollStrategy::Top);
@@ -383,6 +542,7 @@ static void TableSelectCell(TableState* s, Ctx* cx, int row, int col,
         col >= s->colCount) {
         return;
     }
+    TableClearRows(s, cx);
     s->mode = TableSelectionMode::Cell;
     s->selectedCellRow = row;
     s->selectedCellCol = col;
@@ -411,7 +571,122 @@ void TableSetSelectedCell(TableState* s, Ctx* cx, int row, int col) {
 }
 
 int TableSelectedRow(const TableState* s) {
-    return s->mode == TableSelectionMode::Row ? s->selectedRow : -1;
+    if (!s || s->mode != TableSelectionMode::Row || s->selectedRow < 0) {
+        return -1;
+    }
+    if (!s->multiple) {
+        return s->selectedRow;
+    }
+    SelectionKey lead;
+    if (!s->selection.Lead(&lead)) {
+        return -1;
+    }
+    bool held = s->selection.Contains(lead);
+    SelectionKeyFree(&lead);
+    return held ? s->selectedRow : -1;
+}
+
+bool TableIsRowSelected(const TableState* s, int row) {
+    if (!s || row < 0 || row >= s->rowCount) {
+        return false;
+    }
+    if (!s->multiple) {
+        return TableSelectedRow(s) == row;
+    }
+    return s->selection.IsRowSelected(row, TableRowsOf(s));
+}
+
+int TableSelectedRowCount(const TableState* s) {
+    if (!s) {
+        return 0;
+    }
+    if (!s->multiple) {
+        return TableSelectedRow(s) >= 0 ? 1 : 0;
+    }
+    return s->selection.SelectedCount(TableRowsOf(s));
+}
+
+void TableSelectedRows(const TableState* s, Vec<int>* out) {
+    if (!out) {
+        return;
+    }
+    VecClear(*out);
+    if (!s) {
+        return;
+    }
+    if (!s->multiple) {
+        int row = TableSelectedRow(s);
+        if (row >= 0) {
+            VecAppend(*out, row);
+        }
+        return;
+    }
+    s->selection.SelectedRows(TableRowsOf(s), out);
+}
+
+void TableSetSelectedRows(TableState* s, Ctx* cx, const int* rows, int n) {
+    if (!s) {
+        return;
+    }
+    if (!s->multiple) {
+        int last = -1;
+        for (int i = 0; i < n; i++) {
+            if (rows && rows[i] >= 0 && rows[i] < s->rowCount) {
+                last = rows[i];
+            }
+        }
+        if (last < 0) {
+            TableClearSelection(s, cx);
+        } else {
+            TableSetSelectedRow(s, cx, last);
+        }
+        return;
+    }
+    bool changed = TablePrepareSelection(s);
+    changed = s->selection.SelectRows(rows, n, TableRowsOf(s)) || changed;
+    s->mode = TableSelectionMode::Row;
+    TableSyncLead(s);
+    Notify(cx);
+    TableNoteSelection(s, cx, changed);
+}
+
+void TableClickRow(TableState* s, Ctx* cx, int row, bool secondary,
+                   bool shift) {
+    if (!s) {
+        return;
+    }
+    if (!s->multiple) {
+        Modifiers modifiers;
+        modifiers.shift = shift;
+        if (secondary) {
+            modifiers.control = true;
+            modifiers.platform = true;
+        }
+        if (TableSelectsRowOnClick(s, modifiers)) {
+            TableSelectRow(s, cx, row, true);
+        }
+        return;
+    }
+    TableRowGesture gesture = TableRowGesture::Only;
+    if (shift) {
+        gesture =
+            secondary ? TableRowGesture::ExtendAdd : TableRowGesture::Extend;
+    } else if (secondary) {
+        gesture = TableRowGesture::Toggle;
+    }
+    TableChangeRow(s, cx, row, true, gesture);
+}
+
+void TableRowsChanged(TableState* s, Ctx* cx) {
+    if (!s || !s->multiple) {
+        return;
+    }
+    bool changed = s->selection.InvalidateRows(s->rowCount);
+    s->selectionRowCount = s->rowCount;
+    if (s->mode == TableSelectionMode::Row) {
+        s->selectedRow = s->selection.LeadRow(TableRowsOf(s));
+    }
+    TableNoteSelection(s, cx, changed);
 }
 
 int TableSelectedCol(const TableState* s) {
@@ -492,6 +767,18 @@ bool TableEscalatesToRow(const TableState* s, int row, int col,
 }
 
 void TableClearSelection(TableState* s, Ctx* cx) {
+    if (s->multiple) {
+        bool changed = s->selection.Clear(TableRowsOf(s));
+        s->mode = TableSelectionMode::Row;
+        s->selectedRow = -1;
+        s->selectedCol = -1;
+        s->selectedCellRow = -1;
+        s->selectedCellCol = -1;
+        Notify(cx);
+        TableEmit(s, cx, TableEventKind::Cancel, -1, -1, ColumnSort::Default);
+        TableNoteSelection(s, cx, changed);
+        return;
+    }
     s->mode = TableSelectionMode::None;
     s->selectedRow = -1;
     s->selectedCol = -1;
@@ -502,7 +789,10 @@ void TableClearSelection(TableState* s, Ctx* cx) {
 }
 
 static bool TableHasSelection(const TableState* s) {
-    return TableSelectionOf(s).kind != TableSelectionKind::None;
+    if (TableSelectionOf(s).kind != TableSelectionKind::None) {
+        return true;
+    }
+    return s->multiple && TableSelectedRowCount(s) > 0;
 }
 
 // The moves, each written the way its Rust handler is. Only up, down, left
@@ -571,7 +861,42 @@ static int CellRowNext(const TableState* s) {
     return s->loopSelection ? 0 : last;
 }
 
+static int TableExtendTarget(const TableState* s, TableAction act) {
+    int last = s->rowCount - 1;
+    int lead = s->selectedRow < 0 ? 0 : s->selectedRow;
+    if (lead > last) {
+        lead = last;
+    }
+    switch (act) {
+        case TableAction::ExtendUp:
+            return lead > 0 ? lead - 1 : 0;
+        case TableAction::ExtendDown:
+            return lead < last ? lead + 1 : last;
+        case TableAction::ExtendFirst:
+            return 0;
+        case TableAction::ExtendLast:
+            return last;
+        case TableAction::ExtendPageUp:
+            return ClampI(lead - s->pageRows, 0, last);
+        case TableAction::ExtendPageDown:
+            return ClampI(lead + s->pageRows, 0, last);
+        default:
+            return lead;
+    }
+}
+
 void TablePerform(TableState* s, Ctx* cx, TableAction act) {
+    if (act == TableAction::SelectAll) {
+        if (!s->rowSelectable) {
+            return;
+        }
+        bool changed = TablePrepareSelection(s);
+        changed = s->selection.SelectAll(TableRowsOf(s)) || changed;
+        s->mode = TableSelectionMode::Row;
+        Notify(cx);
+        TableNoteSelection(s, cx, changed);
+        return;
+    }
     if (act == TableAction::Cancel) {
         // action_cancel: Escape gives up the selection, and where there is
         // none Rust propagates it to whatever encloses the table.
@@ -596,7 +921,31 @@ void TablePerform(TableState* s, Ctx* cx, TableAction act) {
     }
     int last = s->rowCount - 1;
     switch (act) {
+        case TableAction::ExtendUp:
+        case TableAction::ExtendDown:
+        case TableAction::ExtendFirst:
+        case TableAction::ExtendLast:
+        case TableAction::ExtendPageUp:
+        case TableAction::ExtendPageDown:
+            if (!s->rowSelectable || s->mode != TableSelectionMode::Row) {
+                break;
+            }
+            if (s->multiple) {
+                TableSyncLead(s);
+            }
+            {
+                int row = s->selectedRow < 0 ? 0 : TableExtendTarget(s, act);
+                if (s->multiple) {
+                    TableChangeRow(s, cx, row, true, TableRowGesture::Extend);
+                } else {
+                    TableSelectRow(s, cx, row, true);
+                }
+            }
+            break;
         case TableAction::SelectPrev:
+            if (s->multiple && !cellMode) {
+                TableSyncLead(s);
+            }
             if (cellMode) {
                 TableSelectCell(s, cx, CellRowPrev(s), s->selectedCellCol,
                                 true);
@@ -605,6 +954,9 @@ void TablePerform(TableState* s, Ctx* cx, TableAction act) {
             }
             break;
         case TableAction::SelectNext:
+            if (s->multiple && !cellMode) {
+                TableSyncLead(s);
+            }
             if (cellMode) {
                 TableSelectCell(s, cx, CellRowNext(s), s->selectedCellCol,
                                 true);
@@ -691,7 +1043,10 @@ void TableState::OnRowClick(TableState* self, Ctx* cx, const ClickEvent* ev,
     // shares this handler — so a header click still selects its row once.
     WindowStopPropagation(cx);
     Modifiers modifiers = ev ? ev->modifiers : Modifiers{};
-    if (TableSelectsRowOnClick(self, modifiers)) {
+    if (self->multiple) {
+        TableClickRow(self, cx, (int)row, modifiers.Secondary(),
+                      modifiers.shift);
+    } else if (TableSelectsRowOnClick(self, modifiers)) {
         TableSelectRow(self, cx, (int)row, true);
     }
     if (ev->clickCount == 2) {
@@ -1275,7 +1630,8 @@ void TableOnAction(TableState* self, Ctx* cx, const ActionEvent* ev) {
         return;
     }
     TableAction act = TableActionOf(ev->action);
-    if (act == TableAction::None) {
+    if (act == TableAction::None ||
+        (act == TableAction::SelectAll && !self->rowSelectable)) {
         const_cast<ActionEvent*>(ev)->propagate = true;
         return;
     }
@@ -1297,7 +1653,14 @@ void TableBindKeys(Ctx* cx, El* root, Entity<TableState> state) {
         ->OnAction(action::SelectFirst(), onAction)
         ->OnAction(action::SelectLast(), onAction)
         ->OnAction(action::SelectPageUp(), onAction)
-        ->OnAction(action::SelectPageDown(), onAction);
+        ->OnAction(action::SelectPageDown(), onAction)
+        ->OnAction(action::ExtendSelectionUp(), onAction)
+        ->OnAction(action::ExtendSelectionDown(), onAction)
+        ->OnAction(action::ExtendSelectionToFirst(), onAction)
+        ->OnAction(action::ExtendSelectionToLast(), onAction)
+        ->OnAction(action::ExtendSelectionPageUp(), onAction)
+        ->OnAction(action::ExtendSelectionPageDown(), onAction)
+        ->OnAction(input::SelectAll(), onAction);
 }
 
 } // namespace gpui

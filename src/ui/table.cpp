@@ -1096,7 +1096,7 @@ static El* RowHeaderCell(Ctx* cx, Entity<TableState> state, int row,
     }
     // selected_row() is None outside row mode, so a selected cell or column
     // never highlights its row.
-    if (TableSelectedRow(s) == row) {
+    if (TableIsRowSelected(s, row)) {
         e->Bg(th.tokens.tableActive);
     }
     BindPathClick(e, ElementIdNamed(a, StrL("row-header"), (uint64_t)row),
@@ -1195,8 +1195,16 @@ El* DataTable::BuildEl() {
         }
         // The counts are the caller's every frame, which is what keeps the
         // keys inside the rows and columns there actually are.
+        int previousRows = s->rowCount;
         s->rowCount = nRows;
         s->colCount = nColumns;
+        if (hasDelegate) {
+            s->rowKey = delegate.rowKey;
+            s->rowKeyData = data;
+        }
+        if (s->multiple && previousRows != nRows) {
+            TableRowsChanged(s, cx);
+        }
         s->rowH = rowHeight;
         s->cellPadding = UiTableCellPadding(size);
         if (hasDelegate) {
@@ -1887,7 +1895,7 @@ El* DataTable::BuildEl() {
     for (int i = 0; i < rowsToBuild; i++) {
         bool pinned = i < frozen;
         int r = pinned ? i : range.first + (i - frozen);
-        bool rowSelected = s && TableSelectedRow(s) == r;
+        bool rowSelected = s && TableIsRowSelected(s, r);
         El* rowFixed =
             gpui::TableRow::New(cx, StrDup(a, fmt("row-fixed-%d", r)), r + 1)
                 ->FlexRow()

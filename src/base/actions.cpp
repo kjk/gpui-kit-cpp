@@ -18,6 +18,12 @@ GPUI_DEFINE_ACTION(SelectPrevColumn, "ui::SelectPrevColumn")
 GPUI_DEFINE_ACTION(SelectNextColumn, "ui::SelectNextColumn")
 GPUI_DEFINE_ACTION(SelectPageUp, "ui::SelectPageUp")
 GPUI_DEFINE_ACTION(SelectPageDown, "ui::SelectPageDown")
+GPUI_DEFINE_ACTION(ExtendSelectionUp, "ui::ExtendSelectionUp")
+GPUI_DEFINE_ACTION(ExtendSelectionDown, "ui::ExtendSelectionDown")
+GPUI_DEFINE_ACTION(ExtendSelectionToFirst, "ui::ExtendSelectionToFirst")
+GPUI_DEFINE_ACTION(ExtendSelectionToLast, "ui::ExtendSelectionToLast")
+GPUI_DEFINE_ACTION(ExtendSelectionPageUp, "ui::ExtendSelectionPageUp")
+GPUI_DEFINE_ACTION(ExtendSelectionPageDown, "ui::ExtendSelectionPageDown")
 
 } // namespace action
 

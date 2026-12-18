@@ -139,6 +139,8 @@ struct TableDelegate {
     void (*visibleColumnsChanged)(Ctx* cx, void* data, int first,
                                   int end) = nullptr;
     Str (*cellText)(Ctx* cx, void* data, int row, int col) = nullptr;
+    // row_key. Stable identity for a multiple selection. Null keys by index.
+    bool (*rowKey)(void* data, int row, SelectionKey* out) = nullptr;
     // Fill the whole header cell, including padding and sort/resize areas.
     // False, or a null hook, leaves the header row's background in place.
     bool (*thBg)(Ctx* cx, void* data, int col, Background* out) = nullptr;

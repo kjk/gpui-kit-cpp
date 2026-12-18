@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "945f9a1710bb9fa37550292f3eeec989ce07c13e";
+const pinnedGpuiComponent = "d5e373aa5d1f48892c6c7c5460b7ea8902360b94";
 
 const baseModules = `
 accordion actions a11y_cache a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -25,7 +25,7 @@ calendar checkbox collapsible color_picker combobox component_traits
 date_picker dialog dock element_ext event focus_trap geometry global_state grid_layout
 history hover_card index_path input layout_direction link list_settings macos_accessibility
 measure motion nav_stack number_input observe otp_input overscroll pagination plot popover popup positioner
-progress questionnaire radio radio_group resizable reveal_tab_focus scrollbar scrollable_mask select selectable_text
+progress questionnaire radio radio_group resizable reveal_tab_focus scrollbar scrollable_mask select selection selectable_text
 reduce_motion root scroll_bounce sheet slider state_style styled switch table tabs test_support
 text text_boundary text_selection theme theme_tokens time_field toast toolbar touch_selection
 toggle toggle_group tooltip tree undo_history value_mapping virtual_list
@@ -288,6 +288,7 @@ const testTargets: Record<string, string[]> = {
   "base/scroll_bounce": ["tests/ScrollBounceTests.cpp", "tests/ScrollbarTests.cpp", "tests/MotionTests.cpp"],
   "base/overscroll": ["tests/ScrollBounceTests.cpp"],
   "base/select": ["tests/SelectTests.cpp"],
+  "base/selection": ["tests/SelectionTests.cpp"],
   "base/sheet": ["tests/SheetTests.cpp"],
   "base/slider": ["tests/SliderTests.cpp", "tests/AccessibilityTests.cpp"],
   "base/state_style": ["tests/StateStyleTests.cpp"],
@@ -447,6 +448,15 @@ const declarationMappings: Record<string, DeclarationMapping> = {
   },
   "base/popup.rs::const TOP_PRIORITY": {
     collapse: "notifications use kPaintLayerNotification, above the dialog band; there is no usize::MAX/2 priority",
+  },
+  "base/selection/mod.rs::struct SelectionChange": {
+    collapse: "a Listener on the table, list or tree state; TableEvent, ListEvent and TreeEvent stay unchanged",
+  },
+  "base/selection/mod.rs::struct SelectionEvents": {
+    collapse: "a Listener on the table, list or tree state; TableEvent, ListEvent and TreeEvent stay unchanged",
+  },
+  "base/selection/mod.rs::trait SelectionSource": {
+    spellings: ["SelectionRows"],
   },
   "base/popup.rs::fn layer_priority": {
     collapse:
@@ -728,14 +738,14 @@ function declarationSourceText(targets: string[]): string {
 // hash and forces this ledger to be reviewed with the pin update.
 const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256: string }>> = {
   base: {
-    declaration: { count: 646, sha256: "7daa20dee23503a99c0f11f6c12587477db88897929d561e0883f4a2ea57f77c" },
-    "pub-use": { count: 189, sha256: "32e0d2f87e441a3e22ebb2743f83fe9f60531735e9b8283d2a50d50fbbf5612b" },
-    test: { count: 2248, sha256: "d47453abfa9352b92e799e1bfb809f64cf12382c529889a55778a789d7f1c4e4" },
+    declaration: { count: 652, sha256: "569daa586963b8a5de5ecd5c5b583aa7aaac6ed6b6c8f54e01c7579b69686f60" },
+    "pub-use": { count: 191, sha256: "f551b64c7ae02cc2bf6ea6451f3509fa7db32748479f48b45a257eef0232832c" },
+    test: { count: 2272, sha256: "5f4f7b3c6c0a81d5de5de58473fb1cf2a4ceb7c0c1335e5216f661bcf537127a" },
   },
   ui: {
     declaration: { count: 491, sha256: "7fb15c221c8d855d38edf09e93fc591181255533f32ede42dbdedb725f44ca79" },
-    "pub-use": { count: 176, sha256: "2cc9abe5a97cd65bf0055c450968827d7055c53f21637a950d12617ee0a86acb" },
-    test: { count: 1280, sha256: "d6a730e203cd27850d3053841ea5c9931018e3f78ff4a690d66e8b77baaa0592" },
+    "pub-use": { count: 176, sha256: "b2a2834796f3ceb2b0b952b7c14c5cd195e05dd24dfa25aae1d96f5d7faf1d8c" },
+    test: { count: 1297, sha256: "3c156771401c28beaf7db69bd6ff7131b7f2b8cbbf94bed96831f0449cd3fd9f" },
   },
 };
 

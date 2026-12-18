@@ -25,6 +25,11 @@ ListItem* ListItem::SecondarySelected(bool v) {
     secondarySelected = v;
     return this;
 }
+ListItem* ListItem::SelectedNeighbors(bool previous, bool next) {
+    previousSelected = previous;
+    nextSelected = next;
+    return this;
+}
 ListItem* ListItem::Confirmed(bool v) {
     confirmed = v;
     return this;
@@ -63,6 +68,11 @@ El* ListItem::IntoEl(Str id, Listener onClick, Listener onMouseDown) {
                   ->ItemsCenter()
                   ->JustifyBetween()
                   ->Radius(th.radius);
+    if (selected && (previousSelected || nextSelected)) {
+        float r = th.radius;
+        row->Corners(previousSelected ? 0.f : r, previousSelected ? 0.f : r,
+                     nextSelected ? 0.f : r, nextSelected ? 0.f : r);
+    }
     // list_item.rs registers `hover` for every selectable item and leaves
     // the style empty while the item is active (confirmed, selected or right
     // clicked): an active item takes no hover background.
@@ -325,6 +335,10 @@ static bool ListViewportAt(void* data, Ctx* cx, El*, float height) {
 void ListSyncDelegate(Ctx* cx, ListState* s, const ListDelegate& delegate,
                       bool delegateSet) {
     if (!s) return;
+    s->itemKey = delegate.itemKey;
+    s->itemKeyData = delegate.data;
+    s->itemDisabled = delegate.itemDisabled;
+    s->itemDisabledData = delegate.data;
     s->onPerformSearch = delegate.performSearch;
     s->onCancelSearch = delegate.cancelSearch;
     s->onSetSelectedIndex = delegate.setSelectedIndex;
@@ -598,7 +612,17 @@ El* List::IntoEl() {
             ListItem* it = u->delegate.renderItem(
                 cx, u->delegate.data, row.section, row.row, row.entry);
             if (it) {
-                it->selected = s->selectable && s->selected == row.entry;
+                it->selected = ListIsEntrySelected(s, row.entry);
+                it->previousSelected = false;
+                it->nextSelected = false;
+                if (it->selected && s->multiple &&
+                    row.section < len(s->sectionCounts)) {
+                    int inSection = s->sectionCounts[row.section];
+                    it->previousSelected =
+                        row.row > 0 && ListIsEntrySelected(s, row.entry - 1);
+                    it->nextSelected = row.row + 1 < inSection &&
+                                       ListIsEntrySelected(s, row.entry + 1);
+                }
                 it->secondarySelected = s->rightClicked == row.entry;
                 IndexPath path = row.Path();
                 el = it->IntoEl(StrDup(cx->a, IndexPathIdStr(cx->a, path)),

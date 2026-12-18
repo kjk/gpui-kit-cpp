@@ -73,6 +73,14 @@ static El* TreeRow(void* user, Ctx* cx, int ix, const TreeEntry& entry,
                   ->Gap(Rems(cx, 0.5f))
                   ->ItemsCenter()
                   ->Radius(th.radius);
+    if (entryState.IsSelected() &&
+        (entryState.IsPreviousSelected() || entryState.IsNextSelected())) {
+        float r = th.radius;
+        bool prev = entryState.IsPreviousSelected();
+        bool next = entryState.IsNextSelected();
+        row->Corners(prev ? 0.f : r, prev ? 0.f : r, next ? 0.f : r,
+                     next ? 0.f : r);
+    }
     // The story's row is a ListItem: no hover background while it is
     // selected or right-clicked, the selection filled, and a right-clicked
     // row outlined in `selection` over whatever fill it has (upstream #3155).

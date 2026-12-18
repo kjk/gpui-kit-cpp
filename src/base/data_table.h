@@ -4,6 +4,7 @@
 
 #include "gpui/gpui.h"
 #include "base/scroll_bounce.h"
+#include "base/selection.h"
 #include "base/virtual_list.h"
 
 namespace gpui {
@@ -43,7 +44,14 @@ enum class TableAction : uint8_t {
     SelectLast,
     SelectPageUp,
     SelectPageDown,
-    Cancel
+    Cancel,
+    ExtendUp,
+    ExtendDown,
+    ExtendFirst,
+    ExtendLast,
+    ExtendPageUp,
+    ExtendPageDown,
+    SelectAll
 };
 
 // data_table.rs::init leaves Tab and Shift+Tab to the window's focus order.
@@ -145,6 +153,9 @@ struct TableState {
     // Shift still selects the row. An app that keeps its own multi-row
     // selection turns this off so that click is left alone.
     bool selectOnModifierClick = true;
+    // multiple: more than one selected row. Columns and cells stay single.
+    // Off does no selection-model work.
+    bool multiple = false;
     bool cellSelectable = false;
     // row_header: whether the table has a column of its own for picking rows.
     // Without one, clicking an already-selected cell takes the whole row.
@@ -167,6 +178,7 @@ struct TableState {
     Vec<TableSortKey> sortColumns;
     // Enables Shift+click and Shift+Enter to extend sort priority.
     TableState* MultiSort(bool enabled);
+    TableState* Multiple(bool enabled);
     // How far PageUp and PageDown move.
     int pageRows = 10;
     // col_resizable: whether a column edge can be dragged at all. Whether a
@@ -279,6 +291,14 @@ struct TableState {
     bool hasMore = false;
     int loadMoreThreshold = 20;
     Listener onEvent = {};
+    // SelectionChange, only when `multiple` is on and the model reports a
+    // change. TableEvent stays as it is.
+    Listener onSelectionChange = {};
+    SelectionModel selection;
+    int selectionRowCount = -1;
+    // TableDelegate::row_key. Null identifies a row by its index.
+    bool (*rowKey)(void* data, int row, SelectionKey* out) = nullptr;
+    void* rowKeyData = nullptr;
     // cx.emit needs to know who is emitting, and Rust's Context<Self> does.
     // The element stamps this as it builds, so a state can send an event to
     // its subscribers without the caller carrying its handle around.
@@ -526,6 +546,15 @@ void TableSetSelection(TableState* s, Ctx* cx, TableSelection selection);
 // cached positions behind them stay for keyboard navigation across modes.
 // -1 / false is None.
 int TableSelectedRow(const TableState* s);
+bool TableIsRowSelected(const TableState* s, int row);
+int TableSelectedRowCount(const TableState* s);
+void TableSelectedRows(const TableState* s, Vec<int>* out);
+void TableSetSelectedRows(TableState* s, Ctx* cx, const int* rows, int n);
+// A click on a row. With `multiple` off this is select-on-click; with it on,
+// secondary toggles and shift extends.
+void TableClickRow(TableState* s, Ctx* cx, int row, bool secondary, bool shift);
+// The rows were sorted, filtered, added or removed.
+void TableRowsChanged(TableState* s, Ctx* cx);
 int TableSelectedCol(const TableState* s);
 bool TableSelectedCell(const TableState* s, int* row, int* col);
 

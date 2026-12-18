@@ -16,11 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `945f9a1710bb9fa37550292f3eeec989ce07c13e` (2026-12-18,
-input: Shrink short editor hovers to their text (#4860)).
-An editor hover measures its body once and uses that width, at least
-4rem and at most the 32rem readable width. A long hover still wraps at
-32rem.
+Processed through `d5e373aa5d1f48892c6c7c5460b7ea8902360b94` (2026-12-18,
+table, list, tree: Add multiple selection (#4844)).
+A table, list or tree can select more than one row. Click selects one,
+a secondary click toggles, and Shift extends from the anchor. Select All
+and Escape follow the same gestures. With a row key, or a tree item id,
+the selection stays on those items when the rows move. Single selection
+is unchanged.
+A keyed shift-range rebuilds the keys it crosses. The complement listing
+that walks only the shorter side was not ported.
 The current update target is
 `8e238c984676614468c14c1c41abe60152735ea3`.
 

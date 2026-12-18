@@ -1002,6 +1002,59 @@ static void TheInputIsAComboBoxThatReportsTheOpenPopup() {
     TestAppFree(app);
 }
 
+static bool ListEntriesAre(const ListState* s, const int* expect, int n) {
+    Vec<int> got;
+    ListSelectedEntries(s, &got);
+    if (len(got) != n) {
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        if (got[i] != expect[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+struct ListConfirmNote {
+    int confirms = 0;
+    static void OnEvent(ListConfirmNote* self, Ctx*, const ListEvent* ev) {
+        if (ev && ev->kind == ListEventKind::Confirm) {
+            self->confirms++;
+        }
+    }
+};
+
+static void MultipleListSelectsOnClickAndConfirmsOnDoubleClick() {
+    App* app = TestAppNew();
+    auto note = EntityNewState<ListConfirmNote>(app);
+    auto held = EntityNewState<ListState>(app);
+    ListState* s = held.Get(app);
+    ListSetCount(s, 6);
+    ListSetMultiple(s, true);
+    s->onEvent = ListenTo(note, &ListConfirmNote::OnEvent);
+    Ctx cx = {app};
+    ListClickRow(s, &cx, 1, false);
+    const int one[] = {1};
+    utassert(ListEntriesAre(s, one, 1));
+    utassert(note.Get(app)->confirms == 0);
+    ListClickRow(s, &cx, 3, true);
+    const int two[] = {1, 3};
+    utassert(ListEntriesAre(s, two, 2));
+    ListClickRow(s, &cx, 5, false, true);
+    const int range[] = {3, 4, 5};
+    utassert(ListEntriesAre(s, range, 3));
+    ListPerform(s, &cx, ListAction::SelectAll, false);
+    Vec<int> all;
+    ListSelectedEntries(s, &all);
+    utassert(len(all) == 6);
+    ListClickRow(s, &cx, 2, false, false, 2);
+    const int only[] = {2};
+    utassert(ListEntriesAre(s, only, 1));
+    utassert(note.Get(app)->confirms == 1);
+    TestAppFree(app);
+}
+
 void TestList() {
     TheInputOffersAListAndStillAcceptsFreeText();
     TheInputIsAComboBoxThatReportsTheOpenPopup();
@@ -1025,4 +1078,5 @@ void TestList() {
     AListWithoutAHeightFillsItsBox();
     ListItemReportsDisabledAccessibilityState();
     ListItemAccentSelectionUsesAccentForeground();
+    MultipleListSelectsOnClickAndConfirmsOnDoubleClick();
 }

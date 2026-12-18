@@ -5,6 +5,7 @@
 #include "gpui/gpui.h"
 #include "base/index_path.h"
 #include "base/scroll_bounce.h"
+#include "base/selection.h"
 #include "base/virtual_list.h"
 
 namespace gpui {
@@ -58,7 +59,10 @@ enum class ListAction : uint8_t {
     SelectPrev,
     SelectNext,
     Confirm,
-    Cancel
+    Cancel,
+    ExtendUp,
+    ExtendDown,
+    SelectAll
 };
 
 // Rust's Confirm carries a field — `Confirm { secondary }`, bound twice, once
@@ -129,6 +133,9 @@ struct ListState {
     // secondary_selected until the next click.
     int rightClicked = -1;
     bool selectable = true;
+    // multiple: a click selects and does not confirm. Double-click or Enter
+    // confirms the lead. Off does no selection-model work.
+    bool multiple = false;
     // reset_on_cancel: whether Escape clears the selection or only reports.
     bool resetOnCancel = true;
     // The sections, as the number of items in each. RowsCache keeps the same
@@ -169,6 +176,13 @@ struct ListState {
     bool hasMore = false;
     int loadMoreThreshold = 20;
     Listener onEvent = {};
+    Listener onSelectionChange = {};
+    SelectionModel selection;
+    int selectionRowCount = -1;
+    bool (*itemKey)(void* data, IndexPath ix, SelectionKey* out) = nullptr;
+    void* itemKeyData = nullptr;
+    bool (*itemDisabled)(void* data, IndexPath ix) = nullptr;
+    void* itemDisabledData = nullptr;
     // ListDelegate::perform_search / set_selected_index /
     // set_right_clicked_index / confirm / cancel / load_more. The required
     // Rust set_selected_index method may be empty in C++ because ListState
@@ -257,8 +271,12 @@ bool ListShouldLoadMore(const ListState* s, int lastVisibleRow);
 // The state-facing methods whose Rust counterparts live on ListState<D>.
 // Selection setters synchronize the delegate but do not emit ListEvent;
 // movement/click helpers below emit at the same points as upstream.
+void ListSetMultiple(ListState* s, bool multiple);
 void ListSetSelectedIndex(ListState* s, Ctx* cx, int entry, bool scroll = false,
                           ScrollStrategy strategy = ScrollStrategy::Top);
+bool ListIsEntrySelected(const ListState* s, int entry);
+void ListSelectedEntries(const ListState* s, Vec<int>* out);
+void ListSetSelectedEntries(ListState* s, Ctx* cx, const int* entries, int n);
 void ListSetRightClickedIndex(ListState* s, Ctx* cx, int entry);
 bool ListSelectedIndex(const ListState* s, IndexPath* out);
 bool ListRightClickedIndex(const ListState* s, IndexPath* out);
@@ -289,7 +307,8 @@ void ListBindKeys(Ctx* cx, El* root, Entity<ListState> state);
 
 // A click on a row. Rust's on_click clears the right-clicked row, selects
 // this one and confirms it in one go — a click is a Select and a Confirm.
-void ListClickRow(ListState* s, Ctx* cx, int ix, bool secondary);
+void ListClickRow(ListState* s, Ctx* cx, int ix, bool secondary,
+                  bool shift = false, int clickCount = 1);
 
 // A secondary press on a row, which only marks it.
 void ListRightClickRow(ListState* s, Ctx* cx, int ix);

@@ -1,5 +1,6 @@
 #include "base/tree.h"
 #include "base/actions.h"
+#include "base/input_keys.h"
 #include "base/layout_direction.h"
 #include "gpui/keymap.h"
 
@@ -22,6 +23,9 @@ void TreeInitKeys() {
         {"left", action::SelectLeft(), ctx},
         {"right", action::SelectRight(), ctx},
         {"enter", action::Confirm(), ctx},
+        {"shift-up", action::ExtendSelectionUp(), ctx},
+        {"shift-down", action::ExtendSelectionDown(), ctx},
+        {"secondary-a", input::SelectAll(), ctx},
     };
     KeymapBind(bindings, (int)(sizeof(bindings) / sizeof(bindings[0])));
 }
@@ -46,7 +50,118 @@ TreeAction TreeActionOf(uint32_t id) {
     if (id == action::Confirm()) {
         return TreeAction::Confirm;
     }
+    if (id == action::ExtendSelectionUp()) {
+        return TreeAction::ExtendUp;
+    }
+    if (id == action::ExtendSelectionDown()) {
+        return TreeAction::ExtendDown;
+    }
+    if (id == input::SelectAll()) {
+        return TreeAction::SelectAll;
+    }
     return TreeAction::None;
+}
+
+static int TreeEntryCount(void* data) {
+    return len(((TreeState*)data)->entries);
+}
+
+static bool TreeEntryKey(void* data, int row, SelectionKey* out) {
+    const TreeItem* it = TreeEntryItem((TreeState*)data, row);
+    if (!it || !out) {
+        return false;
+    }
+    *out = SelectionKey::Name(it->id);
+    return true;
+}
+
+static SelectionRows TreeRowsOf(const TreeState* s) {
+    SelectionRows rows;
+    rows.count = TreeEntryCount;
+    rows.key = TreeEntryKey;
+    rows.data = const_cast<TreeState*>(s);
+    return rows;
+}
+
+static void TreeNoteSelection(TreeState* s, Ctx* cx, bool changed) {
+    if (!changed || !cx || !s->onSelectionChange.IsValid()) {
+        return;
+    }
+    ListenerCall(cx->app, cx->win, s->onSelectionChange, nullptr);
+}
+
+void TreeSetMultiple(TreeState* s, bool multiple) {
+    if (!s) {
+        return;
+    }
+    if (multiple) {
+        if (!s->selection.IsKeyed()) {
+            s->selection.Keyed(true);
+        }
+        s->selection.Multiple(true);
+    } else {
+        s->selection.Multiple(false);
+    }
+    s->multiple = multiple;
+}
+
+bool TreeIsEntrySelected(const TreeState* s, int entryIx) {
+    const TreeItem* it = TreeEntryItem(s, entryIx);
+    if (!s || !it || it->disabled) {
+        return false;
+    }
+    if (!s->multiple) {
+        return s->selected == entryIx;
+    }
+    return s->selection.IsRowSelected(entryIx, TreeRowsOf(s));
+}
+
+void TreeSelectedIndices(const TreeState* s, Vec<int>* out) {
+    if (!out) {
+        return;
+    }
+    VecClear(*out);
+    if (!s) {
+        return;
+    }
+    if (!s->multiple) {
+        if (TreeIsEntrySelected(s, s->selected)) {
+            VecAppend(*out, s->selected);
+        }
+        return;
+    }
+    Vec<int> rows;
+    s->selection.SelectedRows(TreeRowsOf(s), &rows);
+    for (int i = 0; i < len(rows); i++) {
+        if (TreeIsEntrySelected(s, rows[i])) {
+            VecAppend(*out, rows[i]);
+        }
+    }
+}
+
+void TreeSetSelectedIndices(TreeState* s, Ctx* cx, const int* indices, int n) {
+    if (!s) {
+        return;
+    }
+    if (!s->multiple) {
+        int last = -1;
+        for (int i = 0; i < n; i++) {
+            const TreeItem* it = TreeEntryItem(s, indices ? indices[i] : -1);
+            if (it && !it->disabled) {
+                last = indices[i];
+            }
+        }
+        if (last != s->selected) {
+            TreeSetSelected(s, cx, last);
+        }
+        return;
+    }
+    bool changed = s->selection.SelectRows(indices, n, TreeRowsOf(s));
+    s->selected = s->selection.LeadRow(TreeRowsOf(s));
+    TreeNoteSelection(s, cx, changed);
+    if (cx) {
+        Notify(cx);
+    }
 }
 
 int TreeSelectPrev(int selected, int count) {
@@ -123,6 +238,9 @@ void TreeRebuild(TreeState* s) {
     }
     s->selected = selectedId.s ? TreeIndexOf(s, selectedId) : -1;
     s->rightClicked = rightClickedId.s ? TreeIndexOf(s, rightClickedId) : -1;
+    if (s->multiple) {
+        s->selection.InvalidateRows(len(s->entries));
+    }
 }
 
 const TreeItem* TreeEntryItem(const TreeState* s, int entryIx) {
@@ -147,6 +265,8 @@ void TreeSetItems(TreeState* s, Ctx* cx, const TreeItem* items, int count) {
     if (!s) {
         return;
     }
+    bool had = s->multiple &&
+               (!s->selection.IsEmpty(TreeRowsOf(s)) || s->selection.HasLead());
     // The state owns every item's strings (see TreeAddItem): the old ones go
     // with the old items, and the new ones come in as copies.
     for (int i = 0; i < len(s->items); i++) {
@@ -162,7 +282,15 @@ void TreeSetItems(TreeState* s, Ctx* cx, const TreeItem* items, int count) {
     }
     s->selected = -1;
     s->rightClicked = -1;
+    if (s->multiple) {
+        s->selection.Free();
+        s->selection.Keyed(true);
+        s->selection.Multiple(true);
+    }
     TreeRebuild(s);
+    if (had) {
+        TreeNoteSelection(s, cx, true);
+    }
     if (cx) {
         Notify(cx);
     }
@@ -290,6 +418,18 @@ void TreeScrollToItem(TreeState* s, int entryIx, ScrollStrategy strategy) {
 }
 
 void TreeSetSelected(TreeState* s, Ctx* cx, int entryIx) {
+    if (s->multiple) {
+        bool changed = false;
+        if (entryIx >= 0 && entryIx < len(s->entries)) {
+            changed = s->selection.SelectOnly(entryIx, TreeRowsOf(s));
+            s->selected = entryIx;
+        } else {
+            changed = s->selection.Clear(TreeRowsOf(s));
+        }
+        TreeNoteSelection(s, cx, changed);
+        Notify(cx);
+        return;
+    }
     s->selected = entryIx;
     Notify(cx);
 }
@@ -317,17 +457,37 @@ void TreeSetSelectedItem(TreeState* s, Ctx* cx, Str id) {
     }
 }
 
-void TreeClickEntry(TreeState* s, Ctx* cx, int entryIx) {
+void TreeClick(TreeState* s, Ctx* cx, int entryIx, bool secondary, bool shift) {
     const TreeItem* it = TreeEntryItem(s, entryIx);
-    if (!it || it->disabled) {
+    if (!s || !it || it->disabled) {
         return;
     }
-    s->selected = entryIx;
-    // The click closes the row menu, so its outline goes with it. A folder
-    // toggle rebuilds and would drop it too; a leaf does not rebuild.
     s->rightClicked = -1;
+    if (s->multiple) {
+        SelectionRows rows = TreeRowsOf(s);
+        bool changed = false;
+        if (shift) {
+            changed = s->selection.ExtendTo(entryIx, secondary, rows);
+        } else if (secondary) {
+            changed = s->selection.Toggle(entryIx, rows);
+        } else {
+            changed = s->selection.SelectOnly(entryIx, rows);
+        }
+        s->selected = entryIx;
+        TreeNoteSelection(s, cx, changed);
+        if (shift || secondary) {
+            Notify(cx);
+            return;
+        }
+    } else {
+        s->selected = entryIx;
+    }
     TreeToggleExpand(s, cx, entryIx);
     Notify(cx);
+}
+
+void TreeClickEntry(TreeState* s, Ctx* cx, int entryIx) {
+    TreeClick(s, cx, entryIx, false, false);
 }
 
 void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
@@ -359,6 +519,10 @@ void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
             if (chosen < 0) {
                 return;
             }
+            if (s->multiple) {
+                bool changed = s->selection.SelectOnly(chosen, TreeRowsOf(s));
+                TreeNoteSelection(s, cx, changed);
+            }
             s->selected = chosen;
             // Rust scrolls to the top for Up and the bottom for Down; both
             // strategies come down to the same "move as little as you can" in
@@ -367,6 +531,63 @@ void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
                 s, chosen,
                 forward ? ScrollStrategy::Bottom : ScrollStrategy::Top);
             break;
+        }
+        case TreeAction::ExtendUp:
+        case TreeAction::ExtendDown: {
+            bool forward = act == TreeAction::ExtendDown;
+            int count = len(s->entries);
+            if (s->selected < 0 || s->selected >= count) {
+                TreePerform(
+                    s, cx,
+                    forward ? TreeAction::SelectNext : TreeAction::SelectPrev);
+                return;
+            }
+            int next = -1;
+            if (forward) {
+                for (int ix = s->selected + 1; ix < count; ix++) {
+                    const TreeItem* it = TreeEntryItem(s, ix);
+                    if (it && !it->disabled) {
+                        next = ix;
+                        break;
+                    }
+                }
+            } else {
+                for (int ix = s->selected - 1; ix >= 0; ix--) {
+                    const TreeItem* it = TreeEntryItem(s, ix);
+                    if (it && !it->disabled) {
+                        next = ix;
+                        break;
+                    }
+                }
+            }
+            if (next < 0) {
+                return;
+            }
+            bool changed = s->selection.ExtendTo(next, false, TreeRowsOf(s));
+            s->selected = next;
+            TreeScrollToItem(
+                s, next,
+                forward ? ScrollStrategy::Bottom : ScrollStrategy::Top);
+            TreeNoteSelection(s, cx, changed);
+            break;
+        }
+        case TreeAction::SelectAll: {
+            bool adds = false;
+            SelectionRows rows = TreeRowsOf(s);
+            for (int i = 0; i < len(s->entries); i++) {
+                const TreeItem* it = TreeEntryItem(s, i);
+                if (it && !it->disabled &&
+                    !s->selection.IsRowSelected(i, rows)) {
+                    adds = true;
+                    break;
+                }
+            }
+            bool changed = s->selection.SelectAll(rows) && adds;
+            TreeNoteSelection(s, cx, changed);
+            if (changed) {
+                Notify(cx);
+            }
+            return;
         }
         case TreeAction::Collapse:
             if (sel && TreeCollapses(TreeItemIsFolder(sel), sel->expanded)) {
@@ -402,7 +623,10 @@ void TreeState::OnRowClick(TreeState* self, Ctx* cx, const ClickEvent* ev,
     if (ev && ev->button != MouseButton::Left) {
         return;
     }
-    TreeClickEntry(self, cx, (int)entryIx);
+    if (ev) {
+        TreeClick(self, cx, (int)entryIx, ev->modifiers.Secondary(),
+                  ev->modifiers.shift);
+    }
 }
 
 void TreeState::OnRowMouseDown(TreeState* self, Ctx* cx,
@@ -477,7 +701,12 @@ static El* TreeRows(Ctx* cx, Entity<TreeState> state, TreeRowFn row, void* user,
         if (!it->disabled) {
             wrap->OnMouseDown(ListenerArg(down, i));
         }
-        TreeEntryState entryState = {i == s->selected, i == s->rightClicked};
+        bool selected = TreeIsEntrySelected(s, i);
+        bool joined = selected && s->multiple;
+        TreeEntryState entryState = {
+            selected, i == s->rightClicked,
+            joined && i > 0 && TreeIsEntrySelected(s, i - 1),
+            joined && i + 1 < len(s->entries) && TreeIsEntrySelected(s, i + 1)};
         if (El* built = row(user, cx, i, entry, entryState)) {
             wrap->Child(built);
         }
@@ -610,7 +839,10 @@ void TreeBindKeys(Ctx* cx, El* root, Entity<TreeState> state) {
         ->OnAction(action::SelectDown(), onAction)
         ->OnAction(action::SelectLeft(), onAction)
         ->OnAction(action::SelectRight(), onAction)
-        ->OnAction(action::Confirm(), onAction);
+        ->OnAction(action::Confirm(), onAction)
+        ->OnAction(action::ExtendSelectionUp(), onAction)
+        ->OnAction(action::ExtendSelectionDown(), onAction)
+        ->OnAction(input::SelectAll(), onAction);
 }
 
 } // namespace gpui

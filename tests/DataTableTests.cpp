@@ -3426,6 +3426,101 @@ static void FirstFrameBuildsOnlyVisibleHeaderColumns() {
     TestAppFree(app);
 }
 
+static bool TableRowsAre(const TableState* s, const int* expect, int n) {
+    Vec<int> got;
+    TableSelectedRows(s, &got);
+    if (len(got) != n) {
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        if (got[i] != expect[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// state.rs modifier clicks, shift keys, select-all and escape.
+static void MultipleSelectionFollowsDesktopGestures() {
+    TableState s;
+    s.rowCount = 20;
+    s.colCount = 2;
+    s.Multiple(true);
+    Ctx cx = {};
+    TableClickRow(&s, &cx, 1, false, false);
+    const int one[] = {1};
+    utassert(TableRowsAre(&s, one, 1));
+    TableClickRow(&s, &cx, 3, true, false);
+    const int two[] = {1, 3};
+    utassert(TableRowsAre(&s, two, 2));
+    TableClickRow(&s, &cx, 5, false, true);
+    const int range[] = {3, 4, 5};
+    utassert(TableRowsAre(&s, range, 3));
+    TableClickRow(&s, &cx, 0, true, false);
+    TableClickRow(&s, &cx, 1, true, true);
+    const int added[] = {0, 1, 3, 4, 5};
+    utassert(TableRowsAre(&s, added, 5));
+    TableClickRow(&s, &cx, 0, true, false);
+    utassert(TableSelectedRow(&s) < 0);
+    utassert(TableIsRowSelected(&s, 4));
+    utassert(TableSelectedRowCount(&s) == 4);
+    TableClickRow(&s, &cx, 6, false, false);
+    const int only[] = {6};
+    utassert(TableRowsAre(&s, only, 1));
+    utassert(TableSelectedRow(&s) == 6);
+
+    TableSetSelectedRow(&s, &cx, 5);
+    TablePerform(&s, &cx, TableAction::ExtendDown);
+    TablePerform(&s, &cx, TableAction::ExtendDown);
+    const int down[] = {5, 6, 7};
+    utassert(TableRowsAre(&s, down, 3));
+    TablePerform(&s, &cx, TableAction::ExtendUp);
+    TablePerform(&s, &cx, TableAction::ExtendUp);
+    TablePerform(&s, &cx, TableAction::ExtendUp);
+    const int back[] = {4, 5};
+    utassert(TableRowsAre(&s, back, 2));
+    TablePerform(&s, &cx, TableAction::SelectPrev);
+    const int plain[] = {3};
+    utassert(TableRowsAre(&s, plain, 1));
+    TablePerform(&s, &cx, TableAction::SelectAll);
+    utassert(TableSelectedRowCount(&s) == 20);
+    TablePerform(&s, &cx, TableAction::Cancel);
+    utassert(TableSelectedRowCount(&s) == 0);
+    TablePerform(&s, &cx, TableAction::SelectAll);
+    TablePerform(&s, &cx, TableAction::SelectAll);
+    utassert(TableSelectedRowCount(&s) == 20);
+}
+
+struct KeyedRows {
+    uint64_t id[4];
+    static bool Key(void* data, int row, SelectionKey* out) {
+        *out = SelectionKey::Id(((KeyedRows*)data)->id[row]);
+        return true;
+    }
+};
+
+static void KeyedRowsKeepTheirSelectionThroughAReorder() {
+    KeyedRows keys = {{10, 20, 30, 40}};
+    TableState s;
+    s.rowCount = 4;
+    s.colCount = 1;
+    s.Multiple(true);
+    s.rowKey = KeyedRows::Key;
+    s.rowKeyData = &keys;
+    Ctx cx = {};
+    TableClickRow(&s, &cx, 0, false, false);
+    TableClickRow(&s, &cx, 2, true, false);
+    keys.id[0] = 30;
+    keys.id[1] = 40;
+    keys.id[2] = 10;
+    keys.id[3] = 20;
+    TableRowsChanged(&s, &cx);
+    utassert(TableIsRowSelected(&s, 0));
+    utassert(TableIsRowSelected(&s, 2));
+    utassert(!TableIsRowSelected(&s, 1));
+    utassert(TableSelectedRowCount(&s) == 2);
+}
+
 void TestDataTable() {
     FirstFrameBuildsOnlyVisibleHeaderColumns();
     PageNavigationKeepsAnEmptyTableUnselected();
@@ -3466,6 +3561,8 @@ void TestDataTable() {
     ReorderAndRtlKeepTableCellsAligned();
     ARefreshGivesTheColumnsBackToTheCaller();
     ASecondClickOnACellTakesTheRowWhenThereIsNoRowHeader();
+    MultipleSelectionFollowsDesktopGestures();
+    KeyedRowsKeepTheirSelectionThroughAReorder();
     KeyboardLeavesRowsAloneWhenTheyAreNotSelectable();
     TableSelectionGettersFollowTheActiveMode();
     TableRetainsNavigationPositionsWhenSelectionModeChanges();

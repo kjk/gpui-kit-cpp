@@ -21,6 +21,8 @@ struct ListItem {
     El* child = nullptr;
     bool selected = false;
     bool secondarySelected = false;
+    bool previousSelected = false;
+    bool nextSelected = false;
     bool confirmed = false;
     bool disabled = false;
     // check_icon: the mark a confirmed row shows, in a slot every row given
@@ -38,6 +40,7 @@ struct ListItem {
     static ListItem* New(Ctx* cx, El* child);
     ListItem* Selected(bool v);
     ListItem* SecondarySelected(bool v);
+    ListItem* SelectedNeighbors(bool previous, bool next);
     ListItem* Confirmed(bool v);
     ListItem* CheckIcon(IconName icon);
     ListItem* Disabled(bool v);
@@ -71,6 +74,10 @@ struct ListDelegate {
     El* (*renderLoading)(Ctx* cx, void* data) = nullptr;
     bool (*hasMore)(Ctx* cx, void* data) = nullptr;
     int (*loadMoreThreshold)(void* data) = nullptr;
+    // item_key / is_item_disabled. Null is the trait default: index keys,
+    // nothing disabled.
+    bool (*itemKey)(void* data, IndexPath ix, SelectionKey* out) = nullptr;
+    bool (*itemDisabled)(void* data, IndexPath ix) = nullptr;
 
     Listener performSearch = {};
     Listener cancelSearch = {};

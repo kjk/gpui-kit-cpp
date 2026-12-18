@@ -142,6 +142,7 @@ void TestFoldMap();
 void TestTextWrapper();
 void TestUnicodeLinebreak();
 void TestList();
+void TestSelection();
 void TestPopupMenu();
 void TestMenuA11y();
 void TestDataTable();

@@ -1,6 +1,7 @@
 #include "base/list.h"
 #include <algorithm>
 #include "base/actions.h"
+#include "base/input_keys.h"
 #include "gpui/keymap.h"
 
 namespace gpui {
@@ -24,6 +25,9 @@ void ListInitKeys() {
         {"secondary-enter", action::Confirm(), ctx, action::kConfirmSecondary},
         {"up", action::SelectUp(), ctx},
         {"down", action::SelectDown(), ctx},
+        {"shift-up", action::ExtendSelectionUp(), ctx},
+        {"shift-down", action::ExtendSelectionDown(), ctx},
+        {"secondary-a", input::SelectAll(), ctx},
     };
     KeymapBind(bindings, (int)(sizeof(bindings) / sizeof(bindings[0])));
 }
@@ -39,8 +43,159 @@ ListKeyAction ListActionOf(uint32_t id, int64_t arg) {
         out.secondary = arg == action::kConfirmSecondary;
     } else if (id == action::Cancel()) {
         out.action = ListAction::Cancel;
+    } else if (id == action::ExtendSelectionUp()) {
+        out.action = ListAction::ExtendUp;
+    } else if (id == action::ExtendSelectionDown()) {
+        out.action = ListAction::ExtendDown;
+    } else if (id == input::SelectAll()) {
+        out.action = ListAction::SelectAll;
     }
     return out;
+}
+
+static int ListEntryCount(void* data) {
+    return ((ListState*)data)->count;
+}
+
+static bool ListEntryKey(void* data, int entry, SelectionKey* out) {
+    ListState* s = (ListState*)data;
+    if (!s->itemKey || !out) {
+        return false;
+    }
+    return s->itemKey(s->itemKeyData, ListIndexPathOf(s, entry), out);
+}
+
+static SelectionRows ListRowsOf(const ListState* s) {
+    SelectionRows rows;
+    rows.count = ListEntryCount;
+    rows.data = const_cast<ListState*>(s);
+    if (s->itemKey) {
+        rows.key = ListEntryKey;
+    }
+    return rows;
+}
+
+static bool ListEntryDisabled(const ListState* s, int entry) {
+    return s->itemDisabled &&
+           s->itemDisabled(s->itemDisabledData, ListIndexPathOf(s, entry));
+}
+
+static void ListNoteSelection(ListState* s, Ctx* cx, bool changed) {
+    if (!changed || !cx || !s->onSelectionChange.IsValid()) {
+        return;
+    }
+    ListenerCall(cx->app, cx->win, s->onSelectionChange, nullptr);
+}
+
+static bool ListEntriesAreKeyed(const ListState* s) {
+    if (!s->itemKey || s->count <= 0) {
+        return false;
+    }
+    SelectionKey key;
+    bool has = s->itemKey(s->itemKeyData, ListIndexPathOf(s, 0), &key);
+    if (has) {
+        SelectionKeyFree(&key);
+    }
+    return has;
+}
+
+static bool ListPrepareSelection(ListState* s) {
+    bool changed = false;
+    if (s->count != s->selectionRowCount) {
+        s->selectionRowCount = s->count;
+        changed = s->selection.InvalidateRows(s->count) || changed;
+    }
+    if (s->count > 0 && ListEntriesAreKeyed(s) != s->selection.IsKeyed()) {
+        changed = s->selection
+                      .SetKeyed(ListEntriesAreKeyed(s), ListRowsOf(s)) ||
+                  changed;
+    }
+    return changed;
+}
+
+static void ListSyncLead(ListState* s) {
+    if (!s->multiple) {
+        return;
+    }
+    s->selected = s->selection.LeadRow(ListRowsOf(s));
+}
+
+static void CallSelection(ListState* s, Ctx* cx, Listener listener, int entry);
+
+static int ListLeadIfSelected(const ListState* s) {
+    if (!s || s->selected < 0 || s->selected >= s->count) {
+        return -1;
+    }
+    if (!s->multiple) {
+        return s->selected;
+    }
+    SelectionKey lead;
+    if (!s->selection.Lead(&lead)) {
+        return -1;
+    }
+    bool held = s->selection.Contains(lead);
+    SelectionKeyFree(&lead);
+    return held ? s->selected : -1;
+}
+
+void ListSetMultiple(ListState* s, bool multiple) {
+    if (!s) {
+        return;
+    }
+    s->multiple = multiple;
+    s->selection.Multiple(multiple);
+}
+
+bool ListIsEntrySelected(const ListState* s, int entry) {
+    if (!s || entry < 0 || entry >= s->count || ListEntryDisabled(s, entry)) {
+        return false;
+    }
+    if (!s->multiple) {
+        return s->selectable && s->selected == entry;
+    }
+    return s->selection.IsRowSelected(entry, ListRowsOf(s));
+}
+
+void ListSelectedEntries(const ListState* s, Vec<int>* out) {
+    if (!out) {
+        return;
+    }
+    VecClear(*out);
+    if (!s) {
+        return;
+    }
+    if (!s->multiple) {
+        if (ListIsEntrySelected(s, s->selected)) {
+            VecAppend(*out, s->selected);
+        }
+        return;
+    }
+    Vec<int> rows;
+    s->selection.SelectedRows(ListRowsOf(s), &rows);
+    for (int i = 0; i < len(rows); i++) {
+        if (!ListEntryDisabled(s, rows[i])) {
+            VecAppend(*out, rows[i]);
+        }
+    }
+}
+
+static bool ListSelectOnlyEntry(ListState* s, Ctx* cx, int entry) {
+    if (entry >= 0 && ListEntryDisabled(s, entry)) {
+        return false;
+    }
+    bool changed = false;
+    if (entry < 0) {
+        changed = s->selection.Clear(ListRowsOf(s));
+        s->selected = -1;
+    } else {
+        changed = ListPrepareSelection(s);
+        changed = s->selection.SelectOnly(entry, ListRowsOf(s)) || changed;
+        s->selected = entry;
+    }
+    CallSelection(s, cx, s->onSetSelectedIndex, s->selected);
+    ListNoteSelection(s, cx, changed);
+    Notify(cx);
+    return changed;
 }
 
 int ListNextIndex(const ListState* s) {
@@ -76,6 +231,11 @@ void ListSetSections(ListState* s, const int* counts, int n, bool headers,
     }
     s->sectionHeaders = headers;
     s->sectionFooters = footers;
+    if (s->multiple && s->count != s->selectionRowCount) {
+        s->selectionRowCount = s->count;
+        s->selection.InvalidateRows(s->count);
+        s->selected = s->selection.LeadRow(ListRowsOf(s));
+    }
 }
 
 void ListSetCount(ListState* s, int count) {
@@ -257,6 +417,29 @@ static void CallSelection(ListState* s, Ctx* cx, Listener listener, int entry) {
     ListenerCall(cx->app, cx->win, listener, &ev);
 }
 
+void ListSetSelectedEntries(ListState* s, Ctx* cx, const int* entries, int n) {
+    if (!s || !cx) {
+        return;
+    }
+    if (!s->multiple) {
+        int last = -1;
+        for (int i = 0; i < n; i++) {
+            if (entries && entries[i] >= 0 && entries[i] < s->count &&
+                !ListEntryDisabled(s, entries[i])) {
+                last = entries[i];
+            }
+        }
+        ListSetSelectedIndex(s, cx, last, false);
+        return;
+    }
+    bool changed = ListPrepareSelection(s);
+    changed = s->selection.SelectRows(entries, n, ListRowsOf(s)) || changed;
+    ListSyncLead(s);
+    CallSelection(s, cx, s->onSetSelectedIndex, ListLeadIfSelected(s));
+    ListNoteSelection(s, cx, changed);
+    Notify(cx);
+}
+
 void ListSetSelectedIndex(ListState* s, Ctx* cx, int entry, bool scroll,
                           ScrollStrategy strategy) {
     if (!s || !cx) {
@@ -264,6 +447,13 @@ void ListSetSelectedIndex(ListState* s, Ctx* cx, int entry, bool scroll,
     }
     if (entry < 0 || entry >= s->count) {
         entry = -1;
+    }
+    if (s->multiple) {
+        ListSelectOnlyEntry(s, cx, entry);
+        if (scroll && s->selected >= 0) {
+            ListScrollToItem(s, s->selected, strategy);
+        }
+        return;
     }
     s->selected = entry;
     CallSelection(s, cx, s->onSetSelectedIndex, entry);
@@ -286,11 +476,12 @@ void ListSetRightClickedIndex(ListState* s, Ctx* cx, int entry) {
 }
 
 bool ListSelectedIndex(const ListState* s, IndexPath* out) {
-    if (!s || s->selected < 0 || s->selected >= s->count) {
+    int entry = ListLeadIfSelected(s);
+    if (entry < 0) {
         return false;
     }
     if (out) {
-        *out = ListIndexPathOf(s, s->selected);
+        *out = ListIndexPathOf(s, entry);
     }
     return true;
 }
@@ -431,8 +622,71 @@ static void ListEmit(ListState* s, Ctx* cx, ListEventKind kind, int index,
 }
 
 // select_item: a list that is not selectable moves nothing.
+static int ListAdjacentEnabled(const ListState* s, bool forward) {
+    if (s->count <= 0) {
+        return -1;
+    }
+    int ix = s->selected;
+    for (int n = 0; n < s->count; n++) {
+        int next = forward ? (ix < 0 ? 0 : (ix + 1 < s->count ? ix + 1 : 0))
+                           : (ix < 0 ? s->count - 1
+                                     : (ix > 0 ? ix - 1 : s->count - 1));
+        if (!ListEntryDisabled(s, next)) {
+            return next;
+        }
+        ix = next;
+    }
+    return -1;
+}
+
+static int ListExtendEnabled(const ListState* s, bool forward) {
+    int start = s->selected;
+    if (start < 0 || start >= s->count) {
+        return ListAdjacentEnabled(s, forward);
+    }
+    if (forward) {
+        for (int ix = start + 1; ix < s->count; ix++) {
+            if (!ListEntryDisabled(s, ix)) {
+                return ix;
+            }
+        }
+    } else {
+        for (int ix = start - 1; ix >= 0; ix--) {
+            if (!ListEntryDisabled(s, ix)) {
+                return ix;
+            }
+        }
+    }
+    return -1;
+}
+
+static void ListChangeEntry(ListState* s, Ctx* cx, int ix, bool extend,
+                            bool additive, bool only) {
+    if (!s->selectable || ListEntryDisabled(s, ix)) {
+        return;
+    }
+    bool changed = ListPrepareSelection(s);
+    SelectionRows rows = ListRowsOf(s);
+    if (only) {
+        changed = s->selection.SelectOnly(ix, rows) || changed;
+    } else if (extend) {
+        changed = s->selection.ExtendTo(ix, additive, rows) || changed;
+    } else {
+        changed = s->selection.Toggle(ix, rows) || changed;
+    }
+    s->selected = ix;
+    CallSelection(s, cx, s->onSetSelectedIndex, ix);
+    Notify(cx);
+    ListEmit(s, cx, ListEventKind::Select, ix, false);
+    ListNoteSelection(s, cx, changed);
+}
+
 static void ListSelect(ListState* s, Ctx* cx, int ix) {
-    if (!s->selectable) {
+    if (!s->selectable || ListEntryDisabled(s, ix)) {
+        return;
+    }
+    if (s->multiple) {
+        ListChangeEntry(s, cx, ix, false, false, true);
         return;
     }
     ListSetSelectedIndex(s, cx, ix, false);
@@ -442,23 +696,65 @@ static void ListSelect(ListState* s, Ctx* cx, int ix) {
 void ListPerform(ListState* s, Ctx* cx, ListAction act, bool secondary) {
     switch (act) {
         case ListAction::SelectPrev:
-            if (s->count > 0) {
-                ListSelect(s, cx, ListPrevIndex(s));
-                // scroll_to_selected_item: a selection that moved off the
-                // bottom of the viewport brings the viewport with it.
-                ListScrollToItem(s, s->selected, ScrollStrategy::Top);
-            }
-            break;
         case ListAction::SelectNext:
             if (s->count > 0) {
-                ListSelect(s, cx, ListNextIndex(s));
-                ListScrollToItem(s, s->selected, ScrollStrategy::Top);
+                bool forward = act == ListAction::SelectNext;
+                int ix = s->itemDisabled
+                             ? ListAdjacentEnabled(s, forward)
+                             : (forward ? ListNextIndex(s) : ListPrevIndex(s));
+                if (ix >= 0) {
+                    ListSelect(s, cx, ix);
+                    // scroll_to_selected_item: a selection that moved off the
+                    // bottom of the viewport brings the viewport with it.
+                    ListScrollToItem(s, s->selected, ScrollStrategy::Top);
+                }
             }
             break;
+        case ListAction::ExtendUp:
+        case ListAction::ExtendDown:
+            if (s->multiple && s->count > 0) {
+                ListSyncLead(s);
+                int ix = ListExtendEnabled(s, act == ListAction::ExtendDown);
+                if (ix >= 0) {
+                    ListChangeEntry(s, cx, ix, true, false, false);
+                    ListScrollToItem(s, s->selected, ScrollStrategy::Top);
+                }
+            } else if (s->count > 0) {
+                int ix = ListExtendEnabled(s, act == ListAction::ExtendDown);
+                if (ix >= 0) {
+                    ListSelect(s, cx, ix);
+                    ListScrollToItem(s, s->selected, ScrollStrategy::Top);
+                }
+            }
+            break;
+        case ListAction::SelectAll: {
+            if (!s->selectable) {
+                break;
+            }
+            bool adds = false;
+            SelectionRows rows = ListRowsOf(s);
+            for (int i = 0; i < s->count; i++) {
+                if (!ListEntryDisabled(s, i) && !s->selection
+                                                     .IsRowSelected(i, rows)) {
+                    adds = true;
+                    break;
+                }
+            }
+            bool changed = ListPrepareSelection(s);
+            changed = (s->selection.SelectAll(rows) && adds) || changed;
+            // Prepare can change keyed storage before SelectAll. Re-read adds
+            // against the model that SelectAll saw: `adds` was computed first.
+            ListNoteSelection(s, cx, s->selection.IsMultiple() && changed);
+            if (changed) {
+                Notify(cx);
+            }
+            break;
+        }
         case ListAction::Confirm:
             // on_action_confirm: nothing to confirm with no rows and no
-            // selection.
-            if (s->count > 0 && s->selected >= 0) {
+            // selection. A multiple list confirms the lead only while it is
+            // selected.
+            if (s->count > 0 && ListLeadIfSelected(s) >= 0) {
                 CallSelection(s, cx, s->onSetSelectedIndex, s->selected);
                 if (s->onConfirm.IsValid()) {
                     ListConfirmRequest ev = {secondary};
@@ -470,7 +766,11 @@ void ListPerform(ListState* s, Ctx* cx, ListAction act, bool secondary) {
             break;
         case ListAction::Cancel:
             if (s->resetOnCancel) {
-                ListSetSelectedIndex(s, cx, -1, false);
+                if (s->multiple) {
+                    ListSelectOnlyEntry(s, cx, -1);
+                } else {
+                    ListSetSelectedIndex(s, cx, -1, false);
+                }
             }
             if (s->onCancel.IsValid()) {
                 ListenerCall(cx->app, cx->win, s->onCancel, nullptr);
@@ -483,11 +783,26 @@ void ListPerform(ListState* s, Ctx* cx, ListAction act, bool secondary) {
     }
 }
 
-void ListClickRow(ListState* s, Ctx* cx, int ix, bool secondary) {
-    if (!s->selectable) {
+void ListClickRow(ListState* s, Ctx* cx, int ix, bool secondary, bool shift,
+                  int clickCount) {
+    if (!s->selectable || ListEntryDisabled(s, ix)) {
         return;
     }
     ListSetRightClickedIndex(s, cx, -1);
+    if (s->multiple) {
+        bool doubleClick = clickCount >= 2;
+        if (doubleClick) {
+            ListChangeEntry(s, cx, ix, false, false, true);
+            ListPerform(s, cx, ListAction::Confirm, false);
+        } else if (shift) {
+            ListChangeEntry(s, cx, ix, true, secondary, false);
+        } else if (secondary) {
+            ListChangeEntry(s, cx, ix, false, false, false);
+        } else {
+            ListChangeEntry(s, cx, ix, false, false, true);
+        }
+        return;
+    }
     s->selected = ix;
     // on_action_confirm deliberately synchronizes selected_index once more
     // before confirm, which is part of ListDelegate's contract.
@@ -516,7 +831,8 @@ void ListState::OnMouseDownOut(ListState* self, Ctx* cx,
 
 void ListState::OnRowClick(ListState* self, Ctx* cx, const ClickEvent* ev,
                            int64_t ix) {
-    ListClickRow(self, cx, (int)ix, ev->modifiers.Secondary());
+    ListClickRow(self, cx, (int)ix, ev->modifiers.Secondary(),
+                 ev->modifiers.shift, ev ? ev->clickCount : 1);
 }
 
 void ListState::OnScroll(ListState* self, Ctx* cx, const ScrollEvent* ev) {
@@ -538,7 +854,8 @@ void ListOnAction(ListState* self, Ctx* cx, const ActionEvent* ev) {
         return;
     }
     ListKeyAction act = ListActionOf(ev->action, ev->arg);
-    if (act.action == ListAction::None) {
+    if (act.action == ListAction::None ||
+        (act.action == ListAction::SelectAll && !self->selectable)) {
         const_cast<ActionEvent*>(ev)->propagate = true;
         return;
     }
@@ -555,7 +872,10 @@ void ListBindKeys(Ctx* cx, El* root, Entity<ListState> state) {
         ->OnAction(action::Cancel(), onAction)
         ->OnAction(action::Confirm(), onAction)
         ->OnAction(action::SelectUp(), onAction)
-        ->OnAction(action::SelectDown(), onAction);
+        ->OnAction(action::SelectDown(), onAction)
+        ->OnAction(action::ExtendSelectionUp(), onAction)
+        ->OnAction(action::ExtendSelectionDown(), onAction)
+        ->OnAction(input::SelectAll(), onAction);
 }
 
 } // namespace gpui
