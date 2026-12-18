@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3287dee0799c8ee942d94efa497ec9495b1f5f5d` (2026-12-11,
-dock: Close a tab in a tab group via the middle mouse click (#4667)).
-A middle click closes a closable tab without selecting it, including
-when the close button is hidden. A collapsed group and a non-closable
-tab ignore it. Closing the displayed tab tells the one left in the
-slot that it is shown; the panel that left is not told it is hidden.
+Processed through `08093df30da66ed1ef2069596e32b1e7515e659a` (2026-12-11,
+text: Keep a paragraph end tag at the end of a link (#4608)).
+A paragraph end stays when it finishes a link, a media or edit element,
+or a custom element. It is still omitted at the end of any other parent,
+including when only whitespace sits between the two end tags.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
@@ -32,11 +31,6 @@ The current update target is
   `InputReplaceTextInRange` for each range (`src/base/input.cpp`). The
   document matches applying those edits one at a time. Upstream batches
   the fold, decoration, wrap and search refresh into one pass per run.
-
-- **HTML minifier keeps a paragraph end before a parent end tag.**
-  `HtmlParagraphEndOmission` in `src/base/text_format.cpp` is a source scan
-  and does not treat a following end tag as "no sibling". The parsed tree
-  omits `</p>` there. Other optional ends follow the spec's follower rules.
 
 - **Debug window driver.** Selectors use the port's native accessibility
   projection and named element paths. Screenshots use the existing native

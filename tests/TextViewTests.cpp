@@ -2268,16 +2268,21 @@ static void HtmlMinifierKeepsParagraphEndsBeforeContent(Arena* a) {
         {StrL("<p>A</p><!--x--><div>C</div>"), StrL("<p>A<div>C</div>")},
         {StrL("<p>A</p><!--x--> <div>C</div>"), StrL("<p>A<div>C</div>")},
         {StrL("<p>A</p>"), StrL("<p>A")},
+        // The end tag stays when the paragraph ends a parent the parser
+        // closes it out of. A plain parent, and a dropped trailing space
+        // inside one, still omit it.
+        {StrL("<a><p>A</p></a>"), StrL("<a><p>A</p></a>")},
+        {StrL("<a><p>A</p> </a>"), StrL("<a><p>A</p></a>")},
+        {StrL("<my-widget><p>A</p></my-widget>B"),
+         StrL("<my-widget><p>A</p></my-widget>B")},
+        {StrL("<div><p>A</p></div>"), StrL("<div><p>A</div>")},
         // The same rule for the other optional end tags: a tag that does
         // not close the element keeps its end tag.
         {StrL("<ul><li>A</li><div>B</div></ul>"),
          StrL("<ul><li>A</li><div>B</div></ul>")},
         {StrL("<ul><li>A</li><span>B</span></ul>"),
          StrL("<ul><li>A</li><span>B</span></ul>")},
-        // A source scan keeps a paragraph end before a parent end tag.
-        // The parsed tree has no sibling there and would omit it.
-        {StrL("<dl><dt>A</dt><p>B</p></dl>"),
-         StrL("<dl><dt>A</dt><p>B</p></dl>")},
+        {StrL("<dl><dt>A</dt><p>B</p></dl>"), StrL("<dl><dt>A</dt><p>B</dl>")},
         {StrL("<ul><li>A</li><!--x--><li>B</li></ul>"),
          StrL("<ul><li>A</li><!--x--><li>B</ul>"), true},
         {StrL("<ul><li>A</li><!--x--><li>B</li></ul>"),

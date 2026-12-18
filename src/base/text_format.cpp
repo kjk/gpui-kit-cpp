@@ -35,6 +35,25 @@ static int HtmlParagraphEndOmission(Str source, int at, bool preserveComments) {
     }
     if (at == len(source)) return at;
     if (source.s[at] != '<') return -1;
+    // The next end tag is the parent closing. Keep </p> when that parent
+    // is one the parser closes a paragraph out of, including a custom
+    // element. Any other parent still omits it.
+    if (at + 1 < len(source) && source.s[at + 1] == '/') {
+        int nameAt = at + 2;
+        int nameEnd = nameAt;
+        while (nameEnd < len(source) && !HtmlTagNameEnd(source.s[nameEnd])) {
+            nameEnd++;
+        }
+        Str parent(source.s + nameAt, nameEnd - nameAt);
+        if (len(parent) <= 0 || StrContains(parent, StrL("-"))) return -1;
+        if (StrEqI(parent, "a") || StrEqI(parent, "audio") ||
+            StrEqI(parent, "del") || StrEqI(parent, "ins") ||
+            StrEqI(parent, "map") || StrEqI(parent, "noscript") ||
+            StrEqI(parent, "video")) {
+            return -1;
+        }
+        return at;
+    }
     int start = at + 1;
     int end = start;
     while (end < len(source) && !HtmlTagNameEnd(source.s[end])) ++end;
@@ -48,8 +67,6 @@ static int HtmlParagraphEndOmission(Str source, int at, bool preserveComments) {
     for (const char* block : blocks) {
         if (StrEqI(name, block)) return at;
     }
-    // Keep an explicit end before another end tag. A source scan cannot
-    // assume a malformed or unmatched end tag closes the paragraph.
     return -1;
 }
 
@@ -319,6 +336,20 @@ Str Minifier::Minify(Arena* a, Str source) {
                     if (next >= 0) {
                         at = collapseWhitespace ? next : end;
                         continue;
+                    }
+                    // The end tag stays. Whitespace before the parent end is
+                    // not content: the parsed tree trims it.
+                    if (collapseWhitespace) {
+                        int skipped = HtmlSkipInsignificant(source, end,
+                                                            preserveComments);
+                        if (skipped + 1 < len(source) &&
+                            source.s[skipped] == '<' &&
+                            source.s[skipped + 1] == '/') {
+                            out.Append(Str(source.s + at, end - at));
+                            whitespace = false;
+                            at = skipped;
+                            continue;
+                        }
                     }
                 } else if (HtmlEndTagMayBeOmitted(name, source, end,
                                                   preserveComments)) {
