@@ -30,7 +30,15 @@ VirtualRange VirtualListVisibleRangeFromLayout(const float* origins,
     r.first = VirtualListEndsBefore(origins, sizes, count, offset);
     int pastEnd =
         VirtualListEndsBefore(origins, sizes, count, offset + viewport);
-    r.end = pastEnd == count ? count : pastEnd + 2;
+    if (pastEnd == count) {
+        r.end = count;
+    } else if (origins[pastEnd] >= offset + viewport) {
+        // This item starts at or past the viewport end, so it is the one
+        // overdraw row. Adding another would prepare two.
+        r.end = pastEnd + 1;
+    } else {
+        r.end = pastEnd + 2;
+    }
     if (r.end > count) {
         r.end = count;
     }
@@ -55,22 +63,25 @@ VirtualRange VirtualListVisibleRange(const float* sizes, int count,
             break;
         }
     }
-    // The first whose end has passed the bottom edge. Rust counts this one in
-    // and then adds one more, so the row being scrolled into is already built
-    // by the time it arrives.
+    // The first whose end has passed the bottom edge. If that item starts
+    // at or past the edge it is already the one overdraw row; a crossing
+    // item still earns one more.
     cumulative = 0;
     int last = 0;
+    bool aligned = false;
     for (int i = 0; i < count; i++) {
+        float origin = cumulative;
         cumulative += sizes[i];
         if (cumulative > offset + viewport) {
             last = i + 1;
+            aligned = origin >= offset + viewport;
             break;
         }
     }
     if (last == 0) {
         // Nothing crossed the bottom edge, so the rest of the list fits.
         last = count;
-    } else {
+    } else if (!aligned) {
         last += 1;
     }
     r.end = last < count ? last : count;
@@ -94,15 +105,16 @@ VirtualRange VirtualListVisibleRows(int count, float rowSize, float offset,
         first = (int)top;
     }
     r.first = first;
-    // The first whose end has passed the bottom edge, counted in, plus the
-    // spare Rust adds after it. Add the viewport in double so a 200 px
-    // window on a huge offset is not rounded to the f32 step first.
+    // The first whose end has passed the bottom edge, counted in, plus one
+    // overdraw row. A row that starts exactly on the edge is that overdraw
+    // row already, so it does not earn another.
     double bottom = ((double)offset + (double)viewport) / row;
     int last = 0;
     if (bottom > 0) {
         last = bottom >= (double)count ? count : (int)bottom;
     }
-    int end = last >= count ? count : last + 2;
+    bool aligned = last < count && bottom == (double)last;
+    int end = last >= count ? count : last + (aligned ? 1 : 2);
     r.end = end < count ? end : count;
     if (r.end < r.first) {
         r.end = r.first;

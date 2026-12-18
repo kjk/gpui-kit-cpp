@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5b27044858b2c29dfc3dfaccd119e474b8625738` (2026-12-13,
-input: Keep arrow keys logical in left-to-right lines under RTL layout (#4737)).
-Left and Right follow the caret's line. A line whose first strong
-character is left-to-right keeps logical arrows under an RTL layout.
-A right-to-left line stays mirrored, and source code stays logical.
+Processed through `e159c2644daeccddd38748320d251a95e1c6c8c9` (2026-12-13,
+fix(virtual_list): prepare at most one overdraw row (#4743)).
+A row that starts exactly at the viewport end is the one overdraw
+row. The list no longer prepares a second row past that edge.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

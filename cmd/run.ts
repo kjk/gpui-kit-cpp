@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5b27044858b2c29dfc3dfaccd119e474b8625738",
+  sha: "e159c2644daeccddd38748320d251a95e1c6c8c9",
   date: "2026-12-13",
-  subject: "input: Keep arrow keys logical in left-to-right lines under RTL layout (#4737)",
+  subject: "fix(virtual_list): prepare at most one overdraw row (#4743)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

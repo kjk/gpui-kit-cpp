@@ -2,9 +2,10 @@
  *
  * The visible range is what makes a virtual list virtual, and its edges are
  * the part worth pinning: the first item is the one whose end has passed the
- * top, and the last carries a spare so the row being scrolled into is already
- * built when it arrives. Offsets here run positive-down, the way El::ScrollY
- * takes them; Rust's run negative because it offsets the content. */
+ * top, and one spare is prepared past the bottom. A row that starts exactly
+ * on that edge is the spare, not a crossing row that earns another. Offsets
+ * here run positive-down, the way El::ScrollY takes them; Rust's run
+ * negative because it offsets the content. */
 
 #include "Test.h"
 
@@ -14,18 +15,17 @@ static const float kRows[10] = {50, 50, 50, 50, 50, 50, 50, 50, 50, 50};
 static void TheTopOfTheListStartsAtZero() {
     VirtualRange r = VirtualListVisibleRange(kRows, 10, 0, 200);
     utassert(r.first == 0);
-    // Rows 0..3 fill the viewport exactly. The search for the bottom edge
-    // stops at row 4 — the first whose end is past it — takes that one in,
-    // and Rust then adds one more, so six are built for four on screen.
-    utassert(r.end == 6);
+    // Rows 0..3 fill the viewport exactly. The next row starts on the
+    // edge, so it is the one overdraw row and nothing after it is built.
+    utassert(r.end == 5);
 }
 
 static void ScrollingMovesBothEdges() {
-    // Scrolled by two whole rows: rows 2..5 are on screen, and the same two
-    // spares follow.
+    // Scrolled by two whole rows: rows 2..5 fill the viewport, and the row
+    // that starts on the bottom edge is the one spare.
     VirtualRange r = VirtualListVisibleRange(kRows, 10, 100, 200);
     utassert(r.first == 2);
-    utassert(r.end == 8);
+    utassert(r.end == 7);
 
     // Scrolled by half a row: the one straddling the top edge is still in,
     // and the one straddling the bottom brings a single spare with it.
@@ -73,6 +73,25 @@ static void RetainedOriginsUseTheSameVisibleEdges() {
     utassert(r.first == 0 && r.end == 0);
 }
 
+static void AnAlignedViewportPreparesOneOverdrawRow() {
+    float sizes[10];
+    float origins[10];
+    for (int i = 0; i < 10; i++) {
+        sizes[i] = 20;
+        origins[i] = 20.f * (float)i;
+    }
+    VirtualRange r = VirtualListVisibleRange(sizes, 10, 0, 60);
+    utassert(r.first == 0 && r.end == 4);
+    r = VirtualListVisibleRangeFromLayout(origins, sizes, 10, 0, 60);
+    utassert(r.first == 0 && r.end == 4);
+    r = VirtualListVisibleRows(10, 20, 0, 60);
+    utassert(r.first == 0 && r.end == 4);
+    r = VirtualListVisibleRange(sizes, 10, 50, 60);
+    utassert(r.first == 2 && r.end == 7);
+    r = VirtualListVisibleRangeFromLayout(origins, sizes, 10, 50, 60);
+    utassert(r.first == 2 && r.end == 7);
+}
+
 static void RowsOfDifferentHeightsStillLineUp() {
     const float rows[5] = {10, 100, 30, 60, 20};
     utassertnear(VirtualListItemOrigin(rows, 5, 0), 0.f);
@@ -90,9 +109,9 @@ static void UniformRowsAnswerTheSameRange() {
     // Ten rows of fifty in a viewport of two hundred, worked out by division
     // rather than by scanning: the same edges as the general scan.
     VirtualRange r = VirtualListVisibleRows(10, 50, 0, 200);
-    utassert(r.first == 0 && r.end == 6);
+    utassert(r.first == 0 && r.end == 5);
     r = VirtualListVisibleRows(10, 50, 100, 200);
-    utassert(r.first == 2 && r.end == 8);
+    utassert(r.first == 2 && r.end == 7);
     r = VirtualListVisibleRows(10, 50, 25, 200);
     utassert(r.first == 0 && r.end == 6);
     // Past the bottom the spare cannot run off the end.
@@ -891,6 +910,7 @@ void TestVirtualList() {
     AHorizontalListInfersItsHeightFromItsItems();
     TheThemedListFillsItsBox();
     TheTopOfTheListStartsAtZero();
+    AnAlignedViewportPreparesOneOverdrawRow();
     ScrollingMovesBothEdges();
     TheEndOfTheListStopsAtTheCount();
     AListShorterThanItsViewportIsAllVisible();
