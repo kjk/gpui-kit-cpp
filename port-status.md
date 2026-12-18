@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4efdc48239eefdd18a19cd21721525a78c09e437` (2026-12-15,
-driver: Document screenshots and recordings on Windows (#4808)).
-The change is the driver guide. Windows screenshots already come from
-the Direct3D frame, so no code moves.
+Processed through `7bba4af801c9121b5870ae0557429876280dd643` (2026-12-15,
+tooltip: Read the pointer only when a trigger's bounds change (#4814)).
+A managed tooltip consults the pointer only after its trigger's bounds
+have moved. An unmoved trigger keeps the tooltip without that read.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
