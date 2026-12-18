@@ -7887,6 +7887,7 @@ void PaintEl(PaintCtx* ctx, El* e) {
         int parent = scene::ContextPush(ctx, ctx->paintLayer);
         ctx->dismissScope = entry.dismissScope;
         ctx->selectionParagraph = entry.paragraph;
+        ctx->selectionHardLine = entry.hardLine;
         ctx->textContainment = entry.containment;
         ctx->textContainmentDepth = entry.containmentDepth;
         PaintElNode(ctx, overlay, false, true);
@@ -8128,6 +8129,7 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
     th.docOff = docOff;
     th.owner = e->selectionOwner;
     th.paragraph = ctx->selectionParagraph;
+    th.hardLine = ctx->selectionHardLine;
     th.src = e->selSrc;
     th.map = e->selMap;
     th.scope = ElSelectionScope(ctx, e);
@@ -8159,11 +8161,16 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
         VecAppend(ctx->deferredPaint,
                   PaintCtx::DeferredPaint{
                       e, ctx->dismissScope, ctx->selectionParagraph,
-                      ctx->textContainment, ctx->textContainmentDepth});
+                      ctx->selectionHardLine, ctx->textContainment,
+                      ctx->textContainmentDepth});
         return;
     }
     const El* outerParagraph = ctx->selectionParagraph;
+    const El* outerHardLine = ctx->selectionHardLine;
     if (e->selectionParagraph) ctx->selectionParagraph = e;
+    if (e->lifecycle && e->lifecycle->selectionHardLine) {
+        ctx->selectionHardLine = e;
+    }
     int outerContainment = ctx->textContainment;
     bool marksContainment = e->lifecycle && e->lifecycle
                                                 ->selectionContainmentName.s;
@@ -8339,6 +8346,7 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
     ctx->dismissScope = outerDismissScope;
     ctx->popupDismissScope = outerPopupDismissScope;
     ctx->selectionParagraph = outerParagraph;
+    ctx->selectionHardLine = outerHardLine;
     ctx->textContainment = outerContainment;
     scene::ContextPop(ctx, parentContext);
 }
@@ -9932,12 +9940,19 @@ bool TextMultiClickRangeIn(PaintCtx* ctx, float x, float y, int clickCount,
         return false;
     }
     if (clickCount >= 3 && h->paragraph) {
+        // The line between hard breaks, across the rows it wraps to. A
+        // paragraph with no hard break is one line, so this is all of it.
+        const El* line = h->hardLine;
         const TextHit* first = h;
         const TextHit* last = h;
         for (const TextHit& run : ctx->texts) {
             if (run.paragraph != h->paragraph || run.scope != h->scope ||
-                run.containment != h->containment)
+                run.containment != h->containment) {
                 continue;
+            }
+            if (line && run.hardLine != line) {
+                continue;
+            }
             if (run.docOff < first->docOff) first = &run;
             if (run.docOff >= last->docOff) last = &run;
         }

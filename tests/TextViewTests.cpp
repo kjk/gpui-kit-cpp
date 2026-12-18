@@ -12326,6 +12326,71 @@ static void TripleClickSelectsTheWholeWrappedParagraph() {
     ArenaDelete(extensionsArena);
 }
 
+// text_view.rs: triple_click_selects_the_line_between_hard_breaks.
+static void TripleClickSelectsTheLineBetweenHardBreaks() {
+    const char* markdown =
+        "Short first line\\\n"
+        "A second line that keeps going until it wraps onto rows.\\\n"
+        "Last line.";
+    TswView view = TswOpen(markdown, TswContainer::Narrow);
+    TswFlush(view);
+    view.State()
+        ->SetSelectionFormat(SelectionFormat::Plain, view.app, view.win);
+    TestDraw(view.win);
+    const TextHit* second = nullptr;
+    for (const TextHit& hit : view.win->paint.texts) {
+        if (StrContains(hit.text, StrL("second")) ||
+            StrContains(hit.text, StrL("wraps"))) {
+            second = &hit;
+            break;
+        }
+    }
+    utassert(second && second->hardLine);
+    Point at = {second->bounds.CenterX(), second->bounds.CenterY()};
+    TestSimulateMouseDown(view.win, at, MouseButton::Left, {}, 3);
+    TestSimulateMouseUp(view.win, at, MouseButton::Left, {}, 3);
+    TestDraw(view.win);
+    Arena* a = ArenaNew();
+    Str copied = StrTrimAscii(TswCopy(a, view));
+    utassert(StrContains(copied, StrL("second")));
+    utassert(StrContains(copied, StrL("wraps")));
+    utassert(!StrContains(copied, StrL("Short")));
+    utassert(!StrContains(copied, StrL("Last")));
+    ArenaDelete(a);
+    TswClose(&view);
+
+    // Pieces of one hard line — code, bold, a link — select together, and
+    // not the line on the other side of the break.
+    TswView pieces = TswOpen(
+        "first `code` line  \n"
+        "second **bold** and [link](https://example.com) words",
+        TswContainer::Window);
+    TswFlush(pieces);
+    pieces.State()
+        ->SetSelectionFormat(SelectionFormat::Plain, pieces.app, pieces.win);
+    TestDraw(pieces.win);
+    const TextHit* code = nullptr;
+    for (const TextHit& hit : pieces.win->paint.texts) {
+        if (StrEq(hit.text, StrL("code"))) {
+            code = &hit;
+            break;
+        }
+    }
+    utassert(code && code->hardLine);
+    Point onCode = {code->bounds.CenterX(), code->bounds.CenterY()};
+    TestSimulateMouseDown(pieces.win, onCode, MouseButton::Left, {}, 3);
+    TestSimulateMouseUp(pieces.win, onCode, MouseButton::Left, {}, 3);
+    TestDraw(pieces.win);
+    Arena* pieceArena = ArenaNew();
+    Str pieceText = StrTrimAscii(TswCopy(pieceArena, pieces));
+    utassert(StrContains(pieceText, StrL("first")));
+    utassert(StrContains(pieceText, StrL("code")));
+    utassert(!StrContains(pieceText, StrL("bold")));
+    utassert(!StrContains(pieceText, StrL("second")));
+    ArenaDelete(pieceArena);
+    TswClose(&pieces);
+}
+
 struct TextViewCursorProbe {
     bool useArrow = false;
 
@@ -12415,6 +12480,7 @@ static void TestTextStateWindow() {
     UnicodeParagraphCopyExtendsBeforePaint();
     ScrollableTextViewUsesTheBaseScrollbarTheme();
     TripleClickSelectsTheWholeWrappedParagraph();
+    TripleClickSelectsTheLineBetweenHardBreaks();
     TheTextCursorShowsOverTheTextOnly();
     ATextViewMayReplaceTheHoverCursor();
     PushStrFadesOnlyTheAppendedText();

@@ -2779,6 +2779,8 @@ struct ElLifecycle {
     // which hang past the end of the line as in a browser: before layout
     // their width goes to taffy as the item's flexHangEnd.
     bool inlineHangSpaces = false;
+    // The row is one hard line of an inline flow. Triple click selects it.
+    bool selectionHardLine = false;
     float inlineHangEnd = 0;
     // How far an inline code box's text moves down so its baseline meets the
     // words beside it. Set in prePaint.
@@ -3232,7 +3234,9 @@ struct El {
     // advances of the selected glyphs, not the unused width of the line.
     // An editor row keeps the full-line wash.
     unsigned int glyphSelection : 1 = false;
-    // A split inline flow whose complete text is one triple-click unit.
+    // A split inline flow. Triple click takes the hard line the pointer is
+    // on — every row that line wraps to — and the whole paragraph when it
+    // has no hard break.
     unsigned int selectionParagraph : 1 = false;
     // The tooltip (El::Tip) shows in the overlay the window's root view
     // owns, Window::rootTooltip, rather than the window's own.
@@ -4163,6 +4167,9 @@ struct TextHit {
     // A highlighted run's text geometry is shaped with its font ranges.
     const El* highlightedElement = nullptr;
     const El* paragraph = nullptr;
+    // The hard line (selectionHardLine) this run was painted in. Triple
+    // click stays inside it. Null selects the whole paragraph.
+    const El* hardLine = nullptr;
     bool inlinePlugin = false;
 };
 
@@ -4491,6 +4498,7 @@ struct PaintCtx {
         El* element;
         const PaintDismissScope* dismissScope;
         const El* paragraph;
+        const El* hardLine;
         int containment;
         int containmentDepth;
     };
@@ -4517,6 +4525,7 @@ struct PaintCtx {
     Vec<SelectionSourceBlock> selectionSourceBlocks;
     Vec<const El*> ownScrollExtent;
     const El* selectionParagraph = nullptr;
+    const El* selectionHardLine = nullptr;
     int textContainment = 0;
     int textContainmentDepth = 0;
     Vec<TextContainmentRegion> textContainmentRegions;

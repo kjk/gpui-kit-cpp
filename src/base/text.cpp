@@ -6435,6 +6435,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         }
         row->customUser = rowStyle;
         row->prePaint = InlineFlowRowPrepaint;
+        if (!row->lifecycle) row->lifecycle = ArenaNew<ElLifecycle>(a);
+        row->lifecycle->selectionHardLine = true;
         return row;
     };
     HostFlow* hostFlow = nullptr;
