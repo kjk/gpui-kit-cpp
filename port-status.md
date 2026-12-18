@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `23e484cfb596912962733058e68114fd36fe22e5` (2026-12-18,
-input: Release completion and code action menus when their overlays close (#4877)).
-Completion and code action menus are frame objects here, and dismissing
-one frees its items on the input. There is no overlay-host registry
-that outlives the editor, so neither retain cycle applies.
+Processed through `f89792292b8518710817807126befe447f2a2230` (2026-12-18,
+input: Keep a pending completion when the window is deactivated (#4878)).
+A completion provider answers before the request returns, so there is
+no task for a window deactivation to cancel. Deactivation does not blur
+the field. An answer that finds the focus moved to another element of
+the window is still dropped.
 The current update target is
 `638956c74a9d2bb2c1a65542a58cf256be295728`.
 
