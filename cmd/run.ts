@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "50ab813b1f3076b8e33a9dbfc14a1953fdb2000e",
+  sha: "a7abe7b88b74c8227d87473ef4e82bb10eacf7db",
   date: "2026-12-15",
-  subject: "label: Support opt-in window text selection (#4374)",
+  subject: "text: Keep an inline node with an empty text out of a selection (#4805)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

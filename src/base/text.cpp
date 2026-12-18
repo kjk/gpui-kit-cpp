@@ -128,6 +128,7 @@ MarkdownNode MarkdownNode::New(Str value, void* payload) {
 
 MarkdownNode& MarkdownNode::Text(Str value) {
     text = value;
+    textSet = true;
     return *this;
 }
 
@@ -2239,7 +2240,9 @@ static void AddCustomInline(MdBuild* b, const MarkdownNode& custom,
     if (r->custom.hasSpan && span.start >= 0 && span.start <= span.end &&
         span.end <= len(b->source)) {
         Str source = Str(b->source.s + span.start, span.end - span.start);
-        if (len(r->custom.text) == 0) {
+        // An explicit empty text copies nothing. Only a plugin that never
+        // called Text() takes the source.
+        if (!r->custom.textSet && len(r->custom.text) == 0) {
             r->custom.text = StrDup(b->a, source);
         }
         if (len(r->custom.markdown) == 0) {
@@ -6639,7 +6642,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 reportPiece(object, leafAt, leafAt + 3, true);
                 if (!object->style.textAlign) object->TextLeft();
                 row->Child(object);
-            } else if (r->custom.text) {
+            } else if (len(r->custom.text) > 0) {
                 El* w = Word(r->custom.text, font, color, marks, weight, href,
                              highlight, hasHighlight)
                             ->TextLeft();
@@ -8998,9 +9001,9 @@ static bool TextViewParseAppend(const TextViewState* s, uint64_t fingerprint,
 
 static bool SameMdCustom(const MarkdownNode& a, const MarkdownNode& b) {
     return StrEq(a.name, b.name) && StrEq(a.text, b.text) &&
-           StrEq(a.markdown, b.markdown) && a.data == b.data &&
-           a.hasSpan == b.hasSpan && a.span.start == b.span.start &&
-           a.span.end == b.span.end;
+           StrEq(a.markdown, b.markdown) && a.textSet == b.textSet &&
+           a.data == b.data && a.hasSpan == b.hasSpan &&
+           a.span.start == b.span.start && a.span.end == b.span.end;
 }
 
 static bool SameMdRuns(const MdRun* a, const MdRun* b) {

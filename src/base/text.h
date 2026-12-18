@@ -165,6 +165,9 @@ struct MarkdownNode {
     Str name = {};
     Str text = {};
     Str markdown = {};
+    // Text() was called. An empty text stays empty instead of taking the
+    // node's Markdown source.
+    bool textSet = false;
     void* data = nullptr;
     Span span = {};
     bool hasSpan = false;

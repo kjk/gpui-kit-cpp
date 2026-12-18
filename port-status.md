@@ -16,14 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `50ab813b1f3076b8e33a9dbfc14a1953fdb2000e` (2026-12-15,
-label: Support opt-in window text selection (#4374)).
-`Label::Selectable` opts a non-empty, unmasked label into window text
-selection, in paint order with a selectable TextView.
-`SelectableText::DocumentOrder` still overrides that order, and
-`InPaintOrder` leaves the run in paint order. A copy across a label
-and a markdown paragraph joins with one newline, the separator two
-paragraphs already use.
+Processed through `a7abe7b88b74c8227d87473ef4e82bb10eacf7db` (2026-12-15,
+text: Keep an inline node with an empty text out of a selection (#4805)).
+`MarkdownNode::Text` records that the plugin set the text, so an
+explicit empty string stays empty and copies nothing. A plugin that
+never calls `Text` still takes the node's source. An inline object
+with no text is not a selection target and keeps its own cursor.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

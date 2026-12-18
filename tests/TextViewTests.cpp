@@ -3221,6 +3221,135 @@ static void TestMarkdownInlinePlugin() {
     AppGlobalClear(&app);
 }
 
+static Str gInlineObjectText = {};
+static Bounds gInlineObjectBounds = {};
+
+static bool ParseInlineObjectText(const markdown::Node* source,
+                                  const MarkdownParseContext* context, void*,
+                                  MarkdownNode* out) {
+    if (source->kind != markdown::NodeKind::InlineMath) return false;
+    *out = MarkdownNode::New(context->Copy(StrL("mark")))
+               .Text(context->Copy(gInlineObjectText));
+    return true;
+}
+
+static bool ParseInlineObjectUnset(const markdown::Node* source,
+                                   const MarkdownParseContext* context, void*,
+                                   MarkdownNode* out) {
+    if (source->kind != markdown::NodeKind::InlineMath) return false;
+    *out = MarkdownNode::New(context->Copy(StrL("mark")));
+    return true;
+}
+
+static InlineElement RenderInlineObjectBox(Ctx* cx, const MarkdownNode*,
+                                           const InlineRenderContext*, void*) {
+    return InlineElement::New(Div(cx->a)
+                                  ->W(40)
+                                  ->H(20)
+                                  ->Id(StrL("mark"))
+                                  ->BoundsOut(&gInlineObjectBounds));
+}
+
+struct InlineObjectSelectionView {
+    MarkdownExtensions extensions;
+
+    static El* Render(InlineObjectSelectionView* self, Ctx* cx) {
+        return Div(cx->a)
+            ->W(300)
+            ->Child(TextView::New(cx, StrL("before $x$ after"))
+                        ->Selectable()
+                        ->MarkdownExtensionsSet(self->extensions)
+                        ->IntoEl());
+    }
+};
+
+static int InlinePluginHits(Window* win) {
+    int n = 0;
+    for (const TextHit& hit : win->paint.texts) {
+        if (hit.inlinePlugin) n++;
+    }
+    return n;
+}
+
+// text_view.rs inline_object_without_text_takes_no_part_in_selection.
+static void InlineObjectWithoutTextTakesNoPartInSelection() {
+    App* app = TestAppNew();
+    Arena* a = ArenaNew();
+    Window scratch;
+    scratch.app = app;
+    Ctx cx = {app, &scratch, a, {}};
+
+    MarkdownPlugin unset;
+    unset.name = StrL("mark");
+    unset.parse = &ParseInlineObjectUnset;
+    unset.renderInline = &RenderInlineObjectBox;
+    MarkdownExtensions unsetExt;
+    unsetExt.Plugin(a, unset);
+    MdNode* sourced =
+        MdParseCachedForTest(&cx, a, StrL("before $x$ after"), &unsetExt);
+    MdRun* run = FirstRunOfKind(sourced, MdKind::Paragraph);
+    while (run && !run->hasCustom) run = run->next;
+    utassert(run && !run->custom.textSet && StrEq(run->text, StrL("$x$")));
+
+    gInlineObjectText = StrL("");
+    MarkdownPlugin empty;
+    empty.name = StrL("mark");
+    empty.parse = &ParseInlineObjectText;
+    empty.renderInline = &RenderInlineObjectBox;
+    MarkdownExtensions emptyExt;
+    emptyExt.Plugin(a, empty);
+    MdNode* blank =
+        MdParseCachedForTest(&cx, a, StrL("empty $x$ marker"), &emptyExt);
+    run = FirstRunOfKind(blank, MdKind::Paragraph);
+    while (run && !run->hasCustom) run = run->next;
+    utassert(run && run->custom.textSet && len(run->custom.text) == 0);
+    utassert(run && StrEq(run->custom.ToMarkdown(), StrL("$x$")));
+
+    auto open = [&](MarkdownExtensions extensions) {
+        auto view = EntityNew<InlineObjectSelectionView>(app);
+        view.Get(app)->extensions = extensions;
+        return TestWindowOpen(app, view, 360, 80);
+    };
+    gInlineObjectText = StrL("formula");
+    MarkdownPlugin withText = empty;
+    MarkdownExtensions withExt;
+    withExt.Plugin(a, withText);
+    gInlineObjectBounds = {};
+    Window* win = open(withExt);
+    TestDraw(win);
+    utassert(InlinePluginHits(win) == 1);
+    utassert(gInlineObjectBounds.w > 0);
+    utassert(TextSelectionIsSelectableAt(win, gInlineObjectBounds.CenterX(),
+                                         gInlineObjectBounds.CenterY()));
+
+    gInlineObjectText = StrL("");
+    gInlineObjectBounds = {};
+    win = open(emptyExt);
+    TestDraw(win);
+    utassert(InlinePluginHits(win) == 0);
+    utassert(gInlineObjectBounds.w > 0);
+    utassert(!TextSelectionIsSelectableAt(win, gInlineObjectBounds.CenterX(),
+                                          gInlineObjectBounds.CenterY()));
+    if (len(win->paint.texts) > 0) {
+        const TextHit& first = win->paint.texts[0];
+        const TextHit& last = win->paint.texts[len(win->paint.texts) - 1];
+        Point from = {first.bounds.x + 1, first.bounds.CenterY()};
+        Point to = {last.bounds.Right() - 1, last.bounds.CenterY()};
+        TestSimulateMouseDown(win, from);
+        TestSimulateMouseMove(win, to, true);
+        TestSimulateMouseUp(win, to);
+        TestDraw(win);
+        char buf[128];
+        int n = WindowSelectionText(win, buf, (int)sizeof(buf));
+        utassert(!StrContains(Str(buf, n), StrL("$x$")));
+        utassert(!StrContains(Str(buf, n), StrL("formula")));
+        utassert(StrContains(Str(buf, n), StrL("before")));
+        utassert(StrContains(Str(buf, n), StrL("after")));
+    }
+    ArenaDelete(a);
+    TestAppFree(app);
+}
+
 // The paragraph's text, and the stretches of it that carry `mark`: runs
 // next to each other that both carry it are one stretch, which is what one
 // mdast node's mark range is in markdown.rs's tests.
@@ -15384,6 +15513,7 @@ void TestTextView() {
     if (TestMarkdownIsFull()) ANewSurfaceContainerNeedsNoNewParse();
     if (TestMarkdownIsFull()) TestMarkdownFrontmatter();
     if (TestMarkdownIsFull()) TestMarkdownInlinePlugin();
+    if (TestMarkdownIsFull()) InlineObjectWithoutTextTakesNoPartInSelection();
     if (TestMarkdownIsFull()) UnclaimedInlineMathParsesItsSpanAsProse();
     if (TestMarkdownIsFull()) ClaimedInlineMathSurvivesProseFlattening();
     if (TestMarkdownIsFull()) InlineHtmlFormattingTagsPairAcrossSiblings();
