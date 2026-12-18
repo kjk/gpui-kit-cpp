@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3464dc10d618a8094548d892de7de31628b2330f",
+  sha: "e267c2d3d6c14a878d3c1bca6c24c7d174aef004",
   date: "2026-12-14",
-  subject: "input: Add a whole-word matching option to the search panel (#4760)",
+  subject: "native-http: Make accepted test sockets blocking before ``receive()`` reads them (#4766)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

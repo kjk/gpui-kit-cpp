@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3464dc10d618a8094548d892de7de31628b2330f` (2026-12-14,
-input: Add a whole-word matching option to the search panel (#4760)).
-The search panel can require a match to be a whole word. The option
-stays on across query and case changes. A rejected overlapping
-candidate does not hide a later match.
+Processed through `e267c2d3d6c14a878d3c1bca6c24c7d174aef004` (2026-12-14,
+native-http: Make accepted test sockets blocking before `receive()` reads them (#4766)).
+The change is in upstream's native-http test listener. This tree's HTTP
+seam does not use that socket helper.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
