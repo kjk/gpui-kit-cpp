@@ -17,11 +17,16 @@ El* Radio::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     // A checked radio is a filled circle with the same check a checkbox
     // carries, not a dot: primary fill and border, white tick.
-    // indicator_size: rems(0.875 / 0.75 / 1.125 / 1.).
-    float box = Rems(cx, size == UiSize::Small    ? 0.875f
-                         : size == UiSize::XSmall ? 0.75f
-                         : size == UiSize::Large  ? 1.125f
-                                                  : 1.f);
+    // The indicator and the label text come from different ladders: at
+    // Medium a 1rem indicator sits beside 0.875rem text. Center the
+    // indicator on the label's first 1.25em line. A custom size sets no
+    // text size, so it keeps the previous 1rem gap.
+    float indicatorRem = size == UiSize::XSmall  ? 0.75f
+                         : size == UiSize::Small ? 0.875f
+                         : size == UiSize::Large ? 1.125f
+                                                 : 1.f;
+    float labelRem = size == UiSize::Size ? 1.f : UiInputFontPx(size) / 16.f;
+    float box = Rems(cx, indicatorRem);
     Rgba border = checked ? th.primary : th.mutedFg;
     Rgba fill = checked ? th.primary : RgbaOpacity(th.inputBorder, 0.5f);
     if (disabled) {
@@ -49,7 +54,7 @@ El* Radio::IntoEl() {
     refiner.Apply(row);
     row->Child(dot);
     if (label.s || hint.s || len(children) > 0) {
-        dot->MarginT(box * 0.125f);
+        dot->MarginT(std::max((Rems(cx, labelRem) * 1.25f - box) * 0.5f, 0.f));
         El* col = ChoiceLabelColumn(cx, label, hint, size, disabled, false);
         for (El* child : children) {
             col->Child(child);

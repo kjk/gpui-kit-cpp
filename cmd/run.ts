@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "197d745600f6aab5cf215f76835aec3fd0ef5a84",
+  sha: "792faa7ce3fc1a6cc67d35cad5ad483a81ce19dd",
   date: "2026-12-11",
-  subject: "component: Raise tree-sitter-cmake and tree-sitter-c-sharp minimum versions (#4658)",
+  subject: "radio: Center the indicator on the label line (#4659)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

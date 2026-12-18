@@ -337,9 +337,48 @@ static void AHorizontalGroupLaysOutItsRadiosWithItsOwnStyles() {
     TestAppFree(app);
 }
 
+struct RadioLineHeightHarness {
+    Bounds lines[4];
+    Bounds rows[4];
+    static El* Render(RadioLineHeightHarness* self, Ctx* cx) {
+        El* root = Div(cx->a)->FlexCol();
+        const UiSize sizes[] = {UiSize::XSmall, UiSize::Small, UiSize::Medium,
+                                UiSize::Large};
+        for (int i = 0; i < dimofi(sizes); i++) {
+            El* line = TextEl(cx->a, StrL("Choose one"))
+                           ->Font(UiInputFontPx(sizes[i]))
+                           ->LineHeight(1.25f);
+            line->boundsOut = &self->lines[i];
+            root->Child(line);
+            El* row = component::Radio::New(cx, fmt("radio-%d", i))
+                          ->Label(StrL("Choose one"))
+                          ->WithSize(sizes[i])
+                          ->IntoEl();
+            row->boundsOut = &self->rows[i];
+            root->Child(row);
+        }
+        return root;
+    }
+};
+
+// radio.rs a_radio_row_is_no_taller_than_its_label_line.
+static void ARadioRowIsNoTallerThanItsLabelLine() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<RadioLineHeightHarness>(app);
+    TestWindowOpen(app, view, 400, 250);
+    auto* self = view.Get(app);
+    for (int i = 0; i < dimofi(self->rows); i++) {
+        utassert(self->lines[i].h > 0);
+        utassertnear(self->rows[i].h, self->lines[i].h);
+    }
+    TestAppFree(app);
+}
+
 void TestRadio() {
     TestSuite("radio");
     RadioGroupKeepsADisabledItemDisabled();
+    ARadioRowIsNoTallerThanItsLabelLine();
     AHorizontalGroupLaysOutItsRadiosWithItsOwnStyles();
     RadiosInAGroupKeepTheirIds();
     TabEntersOnTheCheckedRadioAndLeavesWithOnePress();

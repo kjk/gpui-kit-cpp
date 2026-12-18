@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `197d745600f6aab5cf215f76835aec3fd0ef5a84` (2026-12-11,
-component: Raise tree-sitter-cmake and tree-sitter-c-sharp minimum versions (#4658)).
-The Cargo floors for those two grammars move up so `HIGHLIGHTS_QUERY` is
-present. This tree does not vendor tree-sitter, and the lockfile is unchanged.
+Processed through `792faa7ce3fc1a6cc67d35cad5ad483a81ce19dd` (2026-12-11,
+radio: Center the indicator on the label line (#4659)).
+The indicator's top margin comes from the label's 1.25em line and the
+indicator size, so a one-line Medium or Large row is no taller than its
+text. A custom size keeps the previous 1rem gap.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
