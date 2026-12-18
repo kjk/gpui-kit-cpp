@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8a76aa0874f3e4c43236b024b63a66df1a17d5da` (2026-12-14,
-tests: Build the integration tests on GPUI Fast 0.1.23 (#4780)).
-The Rust integration tests alias GPUI Fast. This tree does not build those
-Cargo tests.
+Processed through `e226cb24ad6833bd6e5b7311f386e3c84853ed35` (2026-12-14,
+component: Rebuild when a locale file changes (#4784)).
+Cargo rebuilds the component crate when a locale file changes. Locale
+tables here are generated source, compiled with the rest of the tree.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
