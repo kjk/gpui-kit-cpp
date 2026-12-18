@@ -44,12 +44,19 @@ El* BreadcrumbItem::IntoEl() {
     return el;
 }
 
-Breadcrumb* Breadcrumb::New(Ctx* cx) {
+Breadcrumb* Breadcrumb::New(Ctx* cx, const char* file, int line) {
     Arena* a = cx->a;
     Breadcrumb* b = ArenaNew<Breadcrumb>(a);
     b->a = a;
     b->cx = cx;
+    uint32_t site = IdFoldName(cx->path, Str((char*)(file ? file : "")));
+    site = IdFoldName(site, fmt("%d", line));
+    b->id = StrDup(a, fmt("breadcrumb-%u", site));
     return b;
+}
+Breadcrumb* Breadcrumb::Id(Str value) {
+    id = value;
+    return this;
 }
 Breadcrumb* Breadcrumb::Child(BreadcrumbItem* item) {
     if (item) {
@@ -64,7 +71,7 @@ Breadcrumb* Breadcrumb::Child(Str label) {
 El* Breadcrumb::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     El* row = Div(a)
-                  ->Id(StrL("breadcrumb"))
+                  ->Id(id.s ? id : StrL("breadcrumb"))
                   ->Role(AccessibilityRole::Navigation)
                   ->FlexRowDir(cx->app)
                   ->ItemsCenter()

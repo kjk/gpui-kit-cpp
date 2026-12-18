@@ -974,6 +974,43 @@ struct DisabledBreadcrumbView {
     }
 };
 
+struct SiblingBreadcrumbs {
+    El* first = nullptr;
+    El* second = nullptr;
+
+    static El* Render(SiblingBreadcrumbs* self, Ctx* cx) {
+        self->first = component::Breadcrumb::New(cx)
+                          ->Child(StrL("Home"))
+                          ->Child(StrL("Documents"))
+                          ->IntoEl();
+        self->second = component::Breadcrumb::New(cx)
+                           ->Child(StrL("Home"))
+                           ->Child(StrL("Downloads"))
+                           ->IntoEl();
+        return Div(cx->a)->FlexRow()->Child(self->first)->Child(self->second);
+    }
+};
+
+// breadcrumb.rs sibling_breadcrumbs_keep_their_accessibility_nodes.
+static void SiblingBreadcrumbsKeepTheirAccessibilityNodes() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<SiblingBreadcrumbs>(app);
+    Window* win = TestWindowOpen(app, view, 640, 200);
+    TestDraw(win);
+    SiblingBreadcrumbs* self = view.Get(app);
+    utassert(self->first && self->second &&
+             self->first->pathId != self->second->pathId);
+    int landmarks = 0;
+    for (int i = 0; i < len(win->accessibility); i++) {
+        if (win->accessibility[i].info.role == AccessibilityRole::Navigation) {
+            landmarks++;
+        }
+    }
+    utassert(landmarks == 2);
+    TestAppFree(app);
+}
+
 // breadcrumb.rs a_disabled_breadcrumb_item_marks_its_node_disabled.
 static void ADisabledBreadcrumbItemMarksItsNodeDisabled() {
     App* app = TestAppNew();
@@ -2514,6 +2551,7 @@ void TestAccessibility() {
     ExplicitAriaFieldsSurviveCollection();
     ADisabledControlMarksItsNodeDisabled();
     ABreadcrumbIsANavigationLandmark();
+    SiblingBreadcrumbsKeepTheirAccessibilityNodes();
     ADisabledBreadcrumbItemMarksItsNodeDisabled();
     ABreadcrumbItemExposesItsLabel();
     AlertCloseIsANamedKeyboardButton();

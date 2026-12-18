@@ -31,8 +31,14 @@ struct Breadcrumb {
     Arena* a = nullptr;
     Ctx* cx = nullptr;
     ArenaVec<BreadcrumbItem*> items;
+    // The navigation landmark's element id. New takes it from the call
+    // site, so two breadcrumbs written on different lines stay apart.
+    // Id replaces that when one line builds several siblings.
+    Str id = {};
 
-    static Breadcrumb* New(Ctx* cx);
+    static Breadcrumb* New(Ctx* cx, const char* file = __builtin_FILE(),
+                           int line = __builtin_LINE());
+    Breadcrumb* Id(Str value);
     Breadcrumb* Child(BreadcrumbItem* item);
     // Rust's `impl From<&'static str> for BreadcrumbItem`: a level that does
     // nothing but name itself.

@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `968f5c0a4458e28b0eb1d772448c98f96d92bd27` (2026-12-11,
-input: Drop a zero fraction's decimal point when unmasking (#4647)).
-Unmasking a fraction of only zeros drops the decimal point when an
-integer part remains, and keeps ".0" when the number is a leading dot.
+Processed through `d18b14fd819b20bbd22cb821f31b13686dece277` (2026-12-11,
+breadcrumb: Keep sibling breadcrumbs element ids apart (#4649)).
+A breadcrumb's landmark id comes from the line that builds it.
+Breadcrumb::Id names one when a single line builds several siblings.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

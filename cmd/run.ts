@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "968f5c0a4458e28b0eb1d772448c98f96d92bd27",
+  sha: "d18b14fd819b20bbd22cb821f31b13686dece277",
   date: "2026-12-11",
-  subject: "input: Drop a zero fraction's decimal point when unmasking (#4647)",
+  subject: "breadcrumb: Keep sibling breadcrumbs element ids apart (#4649)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
