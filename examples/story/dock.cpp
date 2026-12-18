@@ -46,6 +46,7 @@ enum {
     DockActPanelStyleAuto,
     DockActPanelStyleTabBar,
     DockActLock,
+    DockActBottomSpans,
     DockActSplitDivider,
     DockActToggleButtons,
     DockActVariantTab,
@@ -114,6 +115,8 @@ static void DockAct(DockStory* self, Ctx* cx, const ClickEvent*, int64_t act) {
         skin.SetPanelStyle(cx->app, cx->win, DockPanelStyle::TabBar);
     } else if (act == DockActLock && s) {
         s->locked = !s->locked;
+    } else if (act == DockActBottomSpans && s) {
+        DockSetBottomDockSpansSides(s, cx, !s->bottomDockSpansSides);
     } else if (act == DockActSplitDivider) {
         skin.SetSplitDividerLineVisible(
             cx->app, cx->win, !skin.IsSplitDividerLineVisible(cx->app));
@@ -255,6 +258,9 @@ static El* OptionsMenu(DockStory* self, Ctx* cx) {
     menu->Submenu(StrL("Tab variant"), variants);
     menu->MenuWithCheck(StrL("Lock layout"), locked)
         ->OnClick(Listen(cx, &DockAct, DockActLock));
+    menu->MenuWithCheck(StrL("Bottom dock spans sides"),
+                        s && s->bottomDockSpansSides)
+        ->OnClick(Listen(cx, &DockAct, DockActBottomSpans));
     menu->Separator();
     menu->MenuWithCheck(StrL("Tab close buttons"), self->closeButtonVisible)
         ->OnClick(Listen(cx, &DockAct, DockActCloseButtons));

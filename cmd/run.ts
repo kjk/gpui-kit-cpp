@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0a479bf6ba2eea615ae7e10c746a70539322eb13",
-  date: "2026-12-17",
-  subject: "dialog: Confirm on an Enter the focused element does not handle (#4854)",
+  sha: "6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172",
+  date: "2026-12-18",
+  subject: "dock: Add opt-in bottom dock spanning the side docks (#4852)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

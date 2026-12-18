@@ -3079,6 +3079,174 @@ static void ContentPaddingFollowsTheTabStrip() {
     utassert(pad(2, false, true) == 0.f);
 }
 
+static int SideTabs(DockState* s, DockSide* side, float size) {
+    DockPanelDef panel;
+    panel.title = StrL("Panel");
+    int node = DockNewTabs(s);
+    DockTabsAdd(s, node, DockAddPanelDef(s, panel));
+    side->node = node;
+    side->open = true;
+    side->collapsible = true;
+    side->SetSize(size);
+    return node;
+}
+
+static void LayArea(Window* win, Ctx* cx, Entity<DockState> state) {
+    El* area = DockArea::New(cx, StrL("area"), state, nullptr);
+    const RuntimeStyle& th = RuntimeStyleNow(cx->app);
+    LayoutEl(&win->paint, area, 0, 0, 800, 600, th.fontSize, th.foreground);
+}
+
+static bool DockDumpsMatch(const DockAreaState* a, const DockAreaState* b) {
+    if (a->hasVersion != b->hasVersion || a->version != b->version ||
+        a->center != b->center || len(a->nodes) != len(b->nodes) ||
+        len(a->floats) != len(b->floats)) {
+        return false;
+    }
+    auto side = [](const DockSideState& x, const DockSideState& y) {
+        return x.present == y.present && x.node == y.node &&
+               x.placement == y.placement && x.size == y.size &&
+               x.open == y.open;
+    };
+    if (!side(a->left, b->left) || !side(a->right, b->right) ||
+        !side(a->bottom, b->bottom)) {
+        return false;
+    }
+    for (int i = 0; i < len(a->nodes); i++) {
+        const PanelStateNode& x = a->nodes[i];
+        const PanelStateNode& y = b->nodes[i];
+        if (x.kind != y.kind || x.activeIndex != y.activeIndex ||
+            x.axis != y.axis || !StrEq(x.panelName, y.panelName) ||
+            len(x.children) != len(y.children) ||
+            len(x.sizes) != len(y.sizes)) {
+            return false;
+        }
+        for (int c = 0; c < len(x.children); c++) {
+            if (x.children[c] != y.children[c]) {
+                return false;
+            }
+        }
+        for (int c = 0; c < len(x.sizes); c++) {
+            if (x.sizes[c] != y.sizes[c]) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// dock_area.rs: a_bottom_dock_can_span_beneath_the_side_docks.
+static void ABottomDockCanSpanBeneathTheSideDocks() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.app = &app;
+    win->paint.window = win;
+    Arena* arena = ArenaNew();
+    Entity<DockState> state = EntityNewState<DockState>(&app);
+    Ctx cx = {&app, win, arena, state.id};
+    DockState* s = state.Get(&cx);
+    DockPanelDef centerPanel;
+    centerPanel.title = StrL("Center");
+    int center = DockNewTabs(s);
+    DockTabsAdd(s, center, DockAddPanelDef(s, centerPanel));
+    s->center = center;
+    int left = SideTabs(s, &s->left, 160);
+    int right = SideTabs(s, &s->right, 120);
+    int bottom = SideTabs(s, &s->bottom, 140);
+    LayArea(win, &cx, state);
+
+    const DockNode& leftNode = s->nodes[left];
+    const DockNode& rightNode = s->nodes[right];
+    const DockNode& bottomNode = s->nodes[bottom];
+    utassert(!DockBottomDockSpansSides(s));
+    utassert(bottomNode.bounds
+                 .x >= leftNode.bounds.x + leftNode.bounds.w - 1.f);
+    utassert(bottomNode.bounds.x + bottomNode.bounds.w <=
+             rightNode.bounds.x + 1.f);
+    Bounds defaultBottom = bottomNode.bounds;
+    DockAreaState before;
+    DockDump(s, &before);
+
+    DockSetBottomDockSpansSides(s, &cx, true);
+    DockSetBottomDockSpansSides(s, &cx, true);
+    LayArea(win, &cx, state);
+    utassert(DockBottomDockSpansSides(s));
+    utassertnear(s->nodes[bottom].bounds.x, s->nodes[left].bounds.x);
+    utassertnear(s->nodes[bottom].bounds.x + s->nodes[bottom].bounds.w,
+                 s->nodes[right].bounds.x + s->nodes[right].bounds.w);
+    utassertnear(s->nodes[left].bounds.y + s->nodes[left].bounds.h,
+                 s->nodes[bottom].bounds.y);
+    utassertnear(s->nodes[center].bounds.y + s->nodes[center].bounds.h,
+                 s->nodes[bottom].bounds.y);
+    utassertnear(s->nodes[right].bounds.y + s->nodes[right].bounds.h,
+                 s->nodes[bottom].bounds.y);
+    DockAreaState after;
+    DockDump(s, &after);
+    utassert(DockDumpsMatch(&before, &after));
+
+    DockSetBottomDockSpansSides(s, &cx, false);
+    LayArea(win, &cx, state);
+    utassertnear(s->nodes[bottom].bounds.x, defaultBottom.x);
+    utassertnear(s->nodes[bottom].bounds.y, defaultBottom.y);
+    utassertnear(s->nodes[bottom].bounds.w, defaultBottom.w);
+    utassertnear(s->nodes[bottom].bounds.h, defaultBottom.h);
+
+    WindowKeyedFree(win);
+    ArenaDelete(arena);
+    delete win;
+    EntityDropAll(&app);
+}
+
+// dock_area.rs: a_spanning_bottom_dock_still_resizes_closes_and_reopens.
+static void ASpanningBottomDockStillResizesClosesAndReopens() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.app = &app;
+    win->paint.window = win;
+    Arena* arena = ArenaNew();
+    Entity<DockState> state = EntityNewState<DockState>(&app);
+    Ctx cx = {&app, win, arena, state.id};
+    DockState* s = state.Get(&cx);
+    DockSetBottomDockSpansSides(s, &cx, true);
+    DockPanelDef centerPanel;
+    centerPanel.title = StrL("Center");
+    int center = DockNewTabs(s);
+    DockTabsAdd(s, center, DockAddPanelDef(s, centerPanel));
+    s->center = center;
+    SideTabs(s, &s->left, 160);
+    int right = SideTabs(s, &s->right, 120);
+    int bottom = SideTabs(s, &s->bottom, 140);
+    LayArea(win, &cx, state);
+
+    DockResizeSide(s, &cx, DockPlacement::Bottom, 400, 400);
+    DockEndSideResize(s, &cx, DockPlacement::Bottom);
+    LayArea(win, &cx, state);
+    utassertnear(s->bottom.GetSize(), 200.f);
+    utassertnear(s->nodes[bottom].bounds.h, 200.f);
+    utassert(s->nodes[bottom]
+                 .bounds.x <= s->nodes[s->left.node].bounds.x + 1.f);
+    utassert(s->nodes[bottom].bounds.x + s->nodes[bottom].bounds.w >=
+             s->nodes[right].bounds.x + s->nodes[right].bounds.w - 1.f);
+    Bounds openBounds = s->nodes[bottom].bounds;
+
+    DockToggleSide(s, &cx, DockPlacement::Bottom);
+    LayArea(win, &cx, state);
+    utassert(!s->bottom.IsOpen());
+
+    DockToggleSide(s, &cx, DockPlacement::Bottom);
+    LayArea(win, &cx, state);
+    utassert(s->bottom.IsOpen());
+    utassertnear(s->nodes[bottom].bounds.w, openBounds.w);
+    utassertnear(s->nodes[bottom].bounds.h, openBounds.h);
+
+    WindowKeyedFree(win);
+    ArenaDelete(arena);
+    delete win;
+    EntityDropAll(&app);
+}
+
 void TestDock() {
     TabBarsUseTheTabVariantByDefault();
     TheTabVariantUpdatesAnOpenDock();
@@ -3114,6 +3282,8 @@ void TestDock() {
     HostDragReportsTheTitleGroup();
     ATabDroppedOnTheEmptyPartOfATabStripJoinsThatGroup();
     DraggingTheLeftHandleResizesOnlyTheLeftDock();
+    ABottomDockCanSpanBeneathTheSideDocks();
+    ASpanningBottomDockStillResizesClosesAndReopens();
     SelectingAPanelByIdentityDoesNotMoveIt();
     TheFiveDropZones();
     ThePlaceholderCoversEachZone();

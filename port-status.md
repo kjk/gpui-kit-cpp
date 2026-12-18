@@ -16,14 +16,19 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0a479bf6ba2eea615ae7e10c746a70539322eb13` (2026-12-17,
-dialog: Confirm on an Enter the focused element does not handle (#4854)).
-An Enter that the focused element does not handle confirms the dialog, on
-the dialog host. A control with a click, and a popover, keep the key.
+Processed through `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172` (2026-12-18,
+dock: Add opt-in bottom dock spanning the side docks (#4852)).
+The bottom dock can span the full area under the side docks. The choice is
+off by default and is not written into a saved layout. The default row,
+with the bottom dock in the center column, is unchanged.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
 ## Known gaps vs Rust
+
+- **A view is not cached across frames.** `cached_unless_a11y` is not
+  ported (`src/base` has no view-element cache). A screen reader cannot
+  drop a subtree that is built again every frame.
 
 - **Multi-range edits refresh folds, decorations, wrap and search once per range.**
   `InputReplaceTextInRanges` and undo/redo replay call

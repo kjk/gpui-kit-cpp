@@ -873,6 +873,20 @@ bool DockIsCenterEmptiable(const DockState* s) {
     return s && s->centerEmptiable;
 }
 
+void DockSetBottomDockSpansSides(DockState* s, Ctx* cx, bool spans) {
+    if (!s || s->bottomDockSpansSides == spans) {
+        return;
+    }
+    s->bottomDockSpansSides = spans;
+    if (cx) {
+        Notify(cx);
+    }
+}
+
+bool DockBottomDockSpansSides(const DockState* s) {
+    return s && s->bottomDockSpansSides;
+}
+
 bool DockNodeRemovable(const DockState* s, int node) {
     if (!s || node < 0 || node >= len(s->nodes) || !s->nodes[node].used) {
         return false;

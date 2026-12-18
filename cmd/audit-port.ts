@@ -17,15 +17,15 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "0a479bf6ba2eea615ae7e10c746a70539322eb13";
+const pinnedGpuiComponent = "6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172";
 
 const baseModules = `
-accordion actions a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
+accordion actions a11y_cache a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
 calendar checkbox collapsible color_picker combobox component_traits
 date_picker dialog dock element_ext event focus_trap geometry global_state grid_layout
 history hover_card index_path input layout_direction link list_settings macos_accessibility
 measure motion nav_stack number_input observe otp_input overscroll pagination plot popover popup positioner
-progress questionnaire radio radio_group resizable scrollbar scrollable_mask select selectable_text
+progress questionnaire radio radio_group resizable reveal_tab_focus scrollbar scrollable_mask select selectable_text
 reduce_motion root scroll_bounce sheet slider state_style styled switch table tabs test_support
 text text_boundary text_selection theme theme_tokens time_field toast toolbar touch_selection
 toggle toggle_group tooltip tree undo_history value_mapping virtual_list
@@ -49,7 +49,9 @@ table tag text theme toolbar touch_selection tooltip tree
 
 const partialBase = new Set<string>();
 const adapterBase = new Set([
+  "a11y_cache",
   "beyond_window",
+  "reveal_tab_focus",
   "component_traits",
   "element_ext",
   "event",
@@ -66,6 +68,10 @@ const partialReasons: Record<string, string> = {
 };
 
 const adapterReasons: Record<string, string> = {
+  "base/a11y_cache":
+    "views are built again each frame, so a screen reader cannot drop a cached subtree; cached_unless_a11y is not a separate element",
+  "base/reveal_tab_focus":
+    "any TrackFocus element reports the bounds a scroll parent reveals; there is no separate tab-focus scroll binder",
   "base/beyond_window":
     "anchored areas and viewport fallback are shared; a detached GPUI Fast popup host is unavailable",
   "ui/beyond_window": "deferred popup placement uses the shared Base geometry and the default in-window renderer",
@@ -99,6 +105,8 @@ const baseOverrides: Record<string, string[]> = {
   async_util: [],
   // The doc-hidden extension and its wrapper share El::AriaDisabled here.
   a11y_disabled: ["src/gpui/gpui.h", "src/gpui/gpui.cpp", "src/base/time_field.cpp"],
+  a11y_cache: ["src/gpui/gpui.cpp"],
+  reveal_tab_focus: ["src/gpui/gpui.h", "src/gpui/gpui.cpp", "src/gpui/window_common.cpp"],
   dock: [
     "src/base/dock.h",
     "src/base/dock.cpp",
@@ -216,6 +224,8 @@ const errors: string[] = [];
 const testTargets: Record<string, string[]> = {
   "base/test_support": ["tests/AccessibilityTests.cpp"],
   "base/a11y_disabled": ["tests/AccessibilityTests.cpp"],
+  "base/a11y_cache": ["tests/AccessibilityTests.cpp"],
+  "base/reveal_tab_focus": ["tests/RevealFocusTests.cpp"],
   "base/accordion": ["tests/AccessibilityTests.cpp", "tests/BuilderCapacityTests.cpp"],
   "base/actions": ["tests/ClickTests.cpp", "tests/FocusTrapTests.cpp"],
   "base/alert_dialog": ["tests/DialogTests.cpp", "tests/AccessibilityTests.cpp"],
@@ -309,6 +319,7 @@ const testTargets: Record<string, string[]> = {
   "ui/alert": ["tests/AccessibilityTests.cpp"],
   "ui/attachment": ["tests/AttachmentTests.cpp"],
   "ui/avatar": ["tests/AvatarTests.cpp", "tests/AccessibilityTests.cpp"],
+  "ui/badge": ["tests/PaginationTests.cpp"],
   "ui/bubble": ["tests/BubbleTests.cpp"],
   "ui/breadcrumb": ["tests/AccessibilityTests.cpp"],
   "ui/button": ["tests/ButtonGroupTests.cpp", "tests/ClickTests.cpp", "tests/AccessibilityTests.cpp"],
@@ -376,6 +387,7 @@ const testTargets: Record<string, string[]> = {
   "ui/select": ["tests/SelectTests.cpp"],
   "ui/setting": ["tests/SettingTests.cpp"],
   "ui/shimmer": ["tests/ShimmerTests.cpp"],
+  "ui/skeleton": ["tests/SkeletonTests.cpp"],
   "ui/speech": ["tests/SpeechTests.cpp"],
   "ui/sidebar": ["tests/SidebarTests.cpp", "tests/BuilderCapacityTests.cpp"],
   "ui/sizing": ["tests/SizingTests.cpp", "tests/StyleEqTests.cpp"],
@@ -383,6 +395,7 @@ const testTargets: Record<string, string[]> = {
   "ui/spinner": ["tests/MotionTests.cpp"],
   "ui/stepper": ["tests/AccessibilityTests.cpp"],
   "ui/switch": ["tests/ClickTests.cpp", "tests/AccessibilityTests.cpp"],
+  "ui/tag": ["tests/TagTests.cpp"],
   "ui/tab": ["tests/TabTests.cpp", "tests/AccessibilityTests.cpp"],
   "ui/sheet": ["tests/SheetTests.cpp", "tests/LayoutDirectionTests.cpp"],
   "ui/table": ["tests/DataTableTests.cpp", "tests/AccessibilityTests.cpp"],
@@ -431,6 +444,13 @@ const declarationMappings: Record<string, DeclarationMapping> = {
   "base/popup.rs::fn logical_anchor": {
     spellings: ["LogicalAnchor"],
     targets: ["src/base/layout_direction.h", "src/base/layout_direction.cpp"],
+  },
+  "base/popup.rs::const TOP_PRIORITY": {
+    collapse: "notifications use kPaintLayerNotification, above the dialog band; there is no usize::MAX/2 priority",
+  },
+  "base/popup.rs::fn layer_priority": {
+    collapse:
+      "ApplyPopupPriority and DialogHostLayer place a popup on the dialog layer being built, or on the window popup layer outside one",
   },
   "base/questionnaire/keyboard.rs::fn handle_key_down": {
     spellings: ["QuestionnaireHandleKeyDown"],
@@ -708,14 +728,14 @@ function declarationSourceText(targets: string[]): string {
 // hash and forces this ledger to be reviewed with the pin update.
 const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256: string }>> = {
   base: {
-    declaration: { count: 643, sha256: "4ee46b6ba6fb8eba0a68abc39eb062bb882c15a0ec4970357c085184197cd29b" },
-    "pub-use": { count: 188, sha256: "ebdc34ffc30c5b13e3a26a99b51fd0b26be78b620ee3745d96334c0d2540f383" },
-    test: { count: 2106, sha256: "fa83e9f129edd27d97fa51f828f0a68d98a86031980d820fdbce47dfe23ae0a8" },
+    declaration: { count: 646, sha256: "7daa20dee23503a99c0f11f6c12587477db88897929d561e0883f4a2ea57f77c" },
+    "pub-use": { count: 189, sha256: "32e0d2f87e441a3e22ebb2743f83fe9f60531735e9b8283d2a50d50fbbf5612b" },
+    test: { count: 2248, sha256: "d47453abfa9352b92e799e1bfb809f64cf12382c529889a55778a789d7f1c4e4" },
   },
   ui: {
     declaration: { count: 491, sha256: "7fb15c221c8d855d38edf09e93fc591181255533f32ede42dbdedb725f44ca79" },
     "pub-use": { count: 176, sha256: "2cc9abe5a97cd65bf0055c450968827d7055c53f21637a950d12617ee0a86acb" },
-    test: { count: 1161, sha256: "de647aeebe6041457180dbd562f953cdf745f9b20169429f699810cc8c105ed0" },
+    test: { count: 1280, sha256: "d6a730e203cd27850d3053841ea5c9931018e3f78ff4a690d66e8b77baaa0592" },
   },
 };
 

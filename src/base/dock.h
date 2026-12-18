@@ -478,6 +478,10 @@ struct DockState {
     // DockArea::center_emptiable. The center may close its last panel. A
     // side dock never may.
     bool centerEmptiable = false;
+    // DockArea::bottom_dock_spans_sides. Off, the bottom dock shares the
+    // center column. On, it spans the full area under the side docks.
+    // Runtime only, like the center's minimum size: a dump does not write it.
+    bool bottomDockSpansSides = false;
     // DockArea::panel_style, which every group in the area reads.
     DockPanelStyle panelStyle = DockPanelStyle::Auto;
     // DockArea::toggle_button_visible: whether the three dock toggles are
@@ -775,6 +779,10 @@ bool DockNodeDroppable(const DockState* s, int node);
 bool DockNodeRemovable(const DockState* s, int node);
 void DockSetCenterEmptiable(DockState* s, bool emptiable);
 bool DockIsCenterEmptiable(const DockState* s);
+// DockArea::set_bottom_dock_spans_sides. Unchanged is a no-op. The tree,
+// the saved layout and the resize gestures stay as they are.
+void DockSetBottomDockSpansSides(DockState* s, Ctx* cx, bool spans);
+bool DockBottomDockSpansSides(const DockState* s);
 // Find the current slot for a reported group, or -1 after it has closed.
 int DockGroupIndex(const DockState* s, NodeId id);
 // StackPanel::left_top_tab_panel / right_top_tab_panel: which group carries
@@ -985,7 +993,10 @@ struct DockRenderer {
     void* data = nullptr;
     // DockAreaRenderer::frame — the area's own box, which base then fills.
     El* (*frame)(Ctx* cx, void* data) = nullptr;
-    // center_frame and split_frame.
+    // center_frame and split_frame. The center frame is the column that
+    // holds the center, and the bottom dock unless bottomDockSpansSides
+    // is set. Appearance only: base still stacks the bottom dock with the
+    // center, or under the side docks, around whatever this returns.
     El* (*centerFrame)(Ctx* cx, void* data) = nullptr;
     El* (*splitFrame)(Ctx* cx, void* data, int node, Axis axis) = nullptr;
     // render_split_handle: the paint inside the grab, which base sizes,

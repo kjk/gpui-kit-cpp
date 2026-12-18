@@ -937,12 +937,19 @@ El* DockArea::New(Ctx* cx, Str id, Entity<DockState> state,
     if (!box) {
         box = Div(a);
     }
-    // Structure, applied after the hook and not inside it. A dock area lays
-    // its left dock, centre and right dock out in a row; a frame that is not
-    // one stacks them down the window instead, which is what every renderer
-    // that is not the themed skin used to get, because the row lived in the
-    // skin's frame and a bare hook is a bare `Div`.
-    box->Id(id)->FlexRowDir(cx->app)->SizeFull()->ClipX()->ClipY();
+    // Structure, applied after the hook and not inside it. By default a dock
+    // area lays its left dock, centre and right dock out in a row, and the
+    // bottom dock shares the centre column. A frame that is not one stacks
+    // them down the window instead, which is what every renderer that is not
+    // the themed skin used to get, because the row lived in the skin's frame
+    // and a bare hook is a bare `Div`. When the bottom dock spans the sides
+    // the frame is a column: that row, then the bottom dock at full width.
+    box->Id(id)->SizeFull()->ClipX()->ClipY();
+    if (s->bottomDockSpansSides) {
+        box->FlexCol();
+    } else {
+        box->FlexRowDir(cx->app);
+    }
     box->BoundsOut(&s->bounds);
 
     // ToggleZoom: one panel over the whole area, and nothing else rendered.
@@ -955,25 +962,51 @@ El* DockArea::New(Ctx* cx, Str id, Entity<DockState> state,
         s->zoomPanel = -1;
     }
 
-    if (El* left = RenderDock(ac, DockPlacement::Left, s->left)) {
-        box->Child(left);
-    }
+    El* left = RenderDock(ac, DockPlacement::Left, s->left);
+    El* right = RenderDock(ac, DockPlacement::Right, s->right);
+    El* bottom = RenderDock(ac, DockPlacement::Bottom, s->bottom);
     El* center =
         ac.r->centerFrame ? ac.r->centerFrame(cx, ac.r->data) : nullptr;
     if (!center) {
         center = Div(a);
     }
-    // Same reason as the frame above: the centre is whatever the side docks
-    // leave, in a column with the bottom dock. Without this it is neither,
-    // and shrinks to its content.
-    center->FlexCol()->Flex1()->H(kFill)->ClipX()->ClipY();
+    // The centre is whatever the side docks leave. Without the column and
+    // the grow it shrinks to its content. The bottom dock stacks in this
+    // column unless it spans the side docks, in which case the row above
+    // holds only the left dock, the centre and the right dock.
+    center->FlexCol()->Flex1()->ClipX()->ClipY();
     center->Child(RenderNode(ac, s->center));
-    if (El* bottom = RenderDock(ac, DockPlacement::Bottom, s->bottom)) {
-        center->Child(bottom);
-    }
-    box->Child(center);
-    if (El* right = RenderDock(ac, DockPlacement::Right, s->right)) {
-        box->Child(right);
+    if (s->bottomDockSpansSides) {
+        El* row = Div(a)
+                      ->FlexRowDir(cx->app)
+                      ->Flex1()
+                      ->MinH(0)
+                      ->W(kFill)
+                      ->ClipX()
+                      ->ClipY();
+        if (left) {
+            row->Child(left);
+        }
+        row->Child(center);
+        if (right) {
+            row->Child(right);
+        }
+        box->Child(row);
+        if (bottom) {
+            box->Child(bottom);
+        }
+    } else {
+        center->H(kFill);
+        if (bottom) {
+            center->Child(bottom);
+        }
+        if (left) {
+            box->Child(left);
+        }
+        box->Child(center);
+        if (right) {
+            box->Child(right);
+        }
     }
     // Floated panels go over the docks, and under the dragged tab's preview:
     // a float is part of the area, and a drag in flight is over everything.
