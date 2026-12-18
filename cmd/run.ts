@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "06c0754729033e35ce56b4d8ee8637586e2db162",
+  sha: "6035d0dae3ce4ed43550b2b37d142623e3582c82",
   date: "2026-12-11",
-  subject: "notification: Let on_close re-enter the notification API (#4639)",
+  subject: "tree: Clear the right-click highlight when its menu closes (#4640)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

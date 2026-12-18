@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `06c0754729033e35ce56b4d8ee8637586e2db162` (2026-12-11,
-notification: Let on_close re-enter the notification API (#4639)).
-A toast's on_close runs after the list has dropped finished items, so
-the callback can push or dismiss another notification.
+Processed through `6035d0dae3ce4ed43550b2b37d142623e3582c82` (2026-12-11,
+tree: Clear the right-click highlight when its menu closes (#4640)).
+A click on any entry, and a press outside the tree, clear the
+right-clicked row, so its outline lasts only as long as the row menu.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -323,6 +323,9 @@ void TreeClickEntry(TreeState* s, Ctx* cx, int entryIx) {
         return;
     }
     s->selected = entryIx;
+    // The click closes the row menu, so its outline goes with it. A folder
+    // toggle rebuilds and would drop it too; a leaf does not rebuild.
+    s->rightClicked = -1;
     TreeToggleExpand(s, cx, entryIx);
     Notify(cx);
 }
@@ -389,6 +392,14 @@ void TreeState::OnRowMouseDown(TreeState* self, Ctx* cx,
     }
     self->rightClicked = (int)entryIx;
     Notify(cx);
+}
+
+void TreeState::OnMouseDownOut(TreeState* self, Ctx* cx,
+                               const MouseDownEvent*) {
+    if (self && self->rightClicked >= 0) {
+        self->rightClicked = -1;
+        Notify(cx);
+    }
 }
 
 void TreeState::OnScroll(TreeState* self, Ctx* cx, const ScrollEvent* ev) {
@@ -505,6 +516,11 @@ El* TreeList::New(Ctx* cx, Str id, Entity<TreeState> state, float h,
                   ->ScrollFromPath()
                   ->OnScroll(ListenTo(state, &TreeState::OnScroll));
     box->Child(list);
+    // A press outside the tree dismisses the row menu, the way List does.
+    // Installed only while a row is outlined, so an idle tree stays quiet.
+    if (s->rightClicked >= 0) {
+        box->OnMouseDownOut(ListenTo(state, &TreeState::OnMouseDownOut));
+    }
     // Rust tracks focus on the same element that declares its key context.
     box->TrackFocus(s->FocusHandleOf(cx->app))
         ->FocusRing(false)

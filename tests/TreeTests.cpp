@@ -452,6 +452,72 @@ static void RightClickNeitherSelectsNorToggles() {
     TestAppFree(app);
 }
 
+// tree.rs clicking_an_entry_clears_the_right_clicked_highlight.
+static void ClickingAnEntryClearsTheRightClickedHighlight() {
+    App* app = TestAppNew();
+    Entity<TreeState> state = EntityNewState<TreeState>(app);
+    TreeState* s = state.Get(app);
+    TreeAddItem(s, StrL("src"), StrL("src"), -1);
+    TreeAddItem(s, StrL("readme"), StrL("readme"), -1);
+    TreeRebuild(s);
+    Entity<TreeClickView> view = EntityNew<TreeClickView>(app);
+    TreeClickView* live = view.Get(app);
+    live->state = state;
+    Window* win = TestWindowOpen(app, view, 320, 240);
+    TestDraw(win);
+
+    Point folder = TreeRowCenter(live);
+    TestSimulateMouseDown(win, folder, MouseButton::Right);
+    utassert(s->rightClicked == 0);
+
+    El* rows = live->box ? live->box->first : nullptr;
+    El* leafRow = rows && rows->first ? rows->first->next : nullptr;
+    utassert(leafRow != nullptr);
+    if (leafRow && leafRow->h < 1.f && leafRow->first) {
+        leafRow = leafRow->first;
+    }
+    Bounds leaf = leafRow ? leafRow->Bounds() : Bounds{};
+    TestSimulateClick(win, {leaf.x + leaf.w / 2.f, leaf.y + leaf.h / 2.f});
+    utassert(s->selected == 1);
+    utassert(s->rightClicked == -1);
+    TestAppFree(app);
+}
+
+struct CompactTree {
+    Entity<TreeState> state;
+    static El* Row(void*, Ctx* cx, int, const TreeEntry&, TreeEntryState) {
+        return Div(cx->a)->W(kFill)->H(20);
+    }
+    static El* Render(CompactTree* self, Ctx* cx) {
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(TreeList::New(cx, StrL("tree"), self->state, 100,
+                                  &CompactTree::Row, nullptr)
+                        ->W(200));
+    }
+};
+
+// tree.rs clicking_outside_the_tree_clears_the_right_clicked_highlight.
+static void ClickingOutsideTheTreeClearsTheRightClickedHighlight() {
+    App* app = TestAppNew();
+    Entity<TreeState> state = EntityNewState<TreeState>(app);
+    TreeState* s = state.Get(app);
+    TreeAddItem(s, StrL("src"), StrL("src"), -1);
+    TreeRebuild(s);
+    Entity<CompactTree> compact = EntityNew<CompactTree>(app);
+    compact.Get(app)->state = state;
+    // 200x100 tree in a larger frame, so (400, 300) is outside it.
+    Window* win = TestWindowOpen(app, compact, 800, 600);
+    TestDraw(win);
+
+    TestSimulateMouseDown(win, {100.f, 10.f}, MouseButton::Right);
+    utassert(s->rightClicked == 0);
+    TestDraw(win);
+    TestSimulateMouseDown(win, {400.f, 300.f}, MouseButton::Left);
+    utassert(s->rightClicked == -1);
+    TestAppFree(app);
+}
+
 static void ClickingADisabledEntryDoesNothing() {
     App* app = TestAppNew();
     Window* win = nullptr;
@@ -613,5 +679,7 @@ void TestTree() {
     EntriesSelectAndToggleOnClickNotMouseDown();
     DraggingAnEntryDoesNotSelectOrToggleIt();
     RightClickNeitherSelectsNorToggles();
+    ClickingAnEntryClearsTheRightClickedHighlight();
+    ClickingOutsideTheTreeClearsTheRightClickedHighlight();
     ClickingADisabledEntryDoesNothing();
 }

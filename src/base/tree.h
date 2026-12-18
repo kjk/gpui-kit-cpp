@@ -137,6 +137,7 @@ struct TreeState {
                            int64_t entryIx);
     static void OnRowMouseDown(TreeState* self, Ctx* cx,
                                const MouseDownEvent* ev, int64_t entryIx);
+    static void OnMouseDownOut(TreeState* self, Ctx* cx, const MouseDownEvent*);
     static void OnScroll(TreeState* self, Ctx* cx, const ScrollEvent* ev);
 
     ~TreeState() {
@@ -185,8 +186,9 @@ int TreeRevealItem(TreeState* s, Ctx* cx, Str id, ScrollStrategy strategy);
 void TreeScrollToItem(TreeState* s, int entryIx, ScrollStrategy strategy);
 void TreeSetSelected(TreeState* s, Ctx* cx, int entryIx);
 void TreeSetSelectedItem(TreeState* s, Ctx* cx, Str id);
-// on_entry_click: select the row, then toggle it — so a click on a folder
-// opens it and a click on a leaf only selects.
+// on_entry_click: select the row and drop the right-click outline, then
+// toggle it — so a click on a folder opens it and a click on a leaf only
+// selects. The outline lasts only as long as the row menu.
 void TreeClickEntry(TreeState* s, Ctx* cx, int entryIx);
 void TreePerform(TreeState* s, Ctx* cx, TreeAction act);
 
