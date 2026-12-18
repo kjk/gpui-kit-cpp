@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5adc6e459cee28c3dc231f473e2f81475c687b28",
+  sha: "0754c82937a2b44e7fc235d7c9b1e44d15f7e2de",
   date: "2026-12-11",
-  subject: "input: Expose an input with a list as a combo box (#4696)",
+  subject: "animation: Return exact endpoints from cubic_bezier (#4699)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

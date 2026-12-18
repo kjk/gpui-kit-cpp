@@ -5,6 +5,11 @@ namespace gpui {
 
 float UnclampedCubicBezier(float x1, float y1, float x2, float y2, float t) {
     t = ClampF(t, 0.f, 1.f);
+    // The curve passes through (0, 0) and (1, 1). Return those endpoints
+    // exactly: the polynomial's rounding error otherwise leaves them a few
+    // ULP off, for example 0.99999994 at t = 1.
+    if (t == 0.f) return 0.f;
+    if (t == 1.f) return 1.f;
     // Polynomial form of the unit bezier, where p0 = (0, 0) and p3 = (1, 1).
     float cx = 3.f * x1;
     float cy = 3.f * y1;

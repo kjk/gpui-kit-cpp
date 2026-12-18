@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5adc6e459cee28c3dc231f473e2f81475c687b28` (2026-12-11,
-input: Expose an input with a list as a combo box (#4696)).
-An input that owns a suggestion list is a combo box. Its expanded
-state follows whether that list is showing. An explicit role still
-wins, and still reports the expanded state.
+Processed through `0754c82937a2b44e7fc235d7c9b1e44d15f7e2de` (2026-12-11,
+animation: Return exact endpoints from cubic_bezier (#4699)).
+A cubic bezier returns 0 at the start and 1 at the end exactly. The
+polynomial otherwise leaves those endpoints a few units in the last
+place off.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

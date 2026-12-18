@@ -816,6 +816,23 @@ static void TheCssKeywordEasingsMatchTheirPublishedSamples() {
 // cubic_bezier_easing_keeps_anticipation_and_overshoot: y controls outside
 // 0..=1 leave the sample, and progress outside 0..=1 still pins the ends.
 // The public solver keeps its output in range.
+// animation.rs cubic_bezier_hits_exact_endpoints.
+static void CubicBezierHitsExactEndpoints() {
+    const float curves[][4] = {
+        {0.f, 0.1f, 0.f, 0.f},
+        {0.f, 0.1f, 0.f, 2.f},
+        {1.f, -0.4f, 0.35f, 0.95f},
+        {0.175f, 0.885f, 0.32f, 1.275f},
+    };
+    for (int i = 0; i < 4; i++) {
+        const float* c = curves[i];
+        utassert(UnclampedCubicBezier(c[0], c[1], c[2], c[3], 0.f) == 0.f);
+        utassert(UnclampedCubicBezier(c[0], c[1], c[2], c[3], 1.f) == 1.f);
+        utassert(CubicBezier(c[0], c[1], c[2], c[3], 0.f) == 0.f);
+        utassert(CubicBezier(c[0], c[1], c[2], c[3], 1.f) == 1.f);
+    }
+}
+
 static void CubicBezierEasingKeepsAnticipationAndOvershoot() {
     Easing anticipate = Easing::CubicBezier(1.f, -0.4f, 0.35f, 0.95f).Unwrap();
     Easing overshoot = Easing::CubicBezier(0.175f, 0.885f, 0.32f, 1.275f)
@@ -1783,6 +1800,7 @@ void TestMotion() {
     ACoarseEpsilonSettlesSooner();
     ASpringChecksItsPhysicalParameters();
     TheCssKeywordEasingsMatchTheirPublishedSamples();
+    CubicBezierHitsExactEndpoints();
     CubicBezierEasingKeepsAnticipationAndOvershoot();
     StepEasingObservesTheCssJumpPositions();
     CurvesBuiltWithoutStopsOrJumpsSampleLinearly();
