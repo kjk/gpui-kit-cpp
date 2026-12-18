@@ -532,17 +532,17 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "332d4a81ebf34487d8397cfce98f2c8ed6020448",
+  sha: "be055068505ce076b896dd85be56c9ae22f6be4f",
   date: "2026-12-14",
-  subject: "dock: Let the center close its last panel when it may be left empty (#4777)",
+  subject: "chore: Bump v1.0.0 (#4775)",
   crates: {
-    "gpui-kit": "0.13.0",
-    "gpui-base": "0.13.0",
-    "gpui-component": "0.13.0",
-    "gpui-component-story": "0.13.0",
-    "gpui-webview": "0.13.0",
-    "gpui-shell": "0.13.0",
-    "gpui-kit-native-http": "0.13.0",
+    "gpui-kit": "1.0.0",
+    "gpui-base": "1.0.0",
+    "gpui-component": "1.0.0",
+    "gpui-component-story": "1.0.0",
+    "gpui-webview": "1.0.0",
+    "gpui-shell": "1.0.0",
+    "gpui-kit-native-http": "1.0.0",
   },
   dir: ".work/gpui-component",
 } as const;
