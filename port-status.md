@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3cd7ee629fb3cf90a22ee81a51631d3cb9328a57` (2026-12-16,
-text: Scroll a code block sideways only when its code is wider
-(#4841)). A block with overflow-x scroll and nowrap keeps long lines
-whole and moves them on a horizontal wheel. A short block stays put,
-and a plain wheel keeps scrolling the view around it.
+Processed through `99d74995b19e369f23466a8cd10189c3f27cd921` (2026-12-17,
+animation: Add tests for ease_in_out_cubic (#4840)). The cubic ease
+already clamped and hit the quarter points. The new test pins the ends,
+the infinities, NaN, symmetry about the midpoint, the slow ends, and a
+monotone walk.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

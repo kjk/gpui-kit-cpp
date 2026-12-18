@@ -10,6 +10,8 @@
 
 #include "Test.h"
 
+#include <math.h>
+
 // The easing presets. ease_out_cubic is the default a Motion starts with.
 static void TheEasingsAreTheCurvesRustNames() {
     utassertnear(EaseLinear(0.f), 0.f);
@@ -34,6 +36,50 @@ static void TheEasingsAreTheCurvesRustNames() {
     utassertnear(EaseOutCubic(-1.f), 0.f);
     utassertnear(EaseInCubic(2.f), 1.f);
     utassertnear(EaseInOutCubic(2.f), 1.f);
+}
+
+// easing_preset_tests in animation.rs. The anchors above are exact in f32.
+// These pin the rest of the curve: clamps, symmetry, the slow ends, and
+// a monotone walk that stays inside the unit interval.
+static void EaseInOutCubicFollowsItsCurve() {
+    utassert(EaseInOutCubic(0.f) == 0.f);
+    utassert(EaseInOutCubic(1.f) == 1.f);
+    utassert(EaseInOutCubic(-INFINITY) == 0.f);
+    utassert(EaseInOutCubic(-1.f) == 0.f);
+    utassert(EaseInOutCubic(-0.001f) == 0.f);
+    utassert(EaseInOutCubic(1.001f) == 1.f);
+    utassert(EaseInOutCubic(2.f) == 1.f);
+    utassert(EaseInOutCubic(INFINITY) == 1.f);
+    float easedNan = EaseInOutCubic(NAN);
+    utassert(easedNan != easedNan);
+
+    for (int step = 0; step <= 100; step++) {
+        float t = (float)step / 100.f;
+        float eased = EaseInOutCubic(t);
+        float mirrored = EaseInOutCubic(1.f - t);
+        float sum = eased + mirrored - 1.f;
+        if (sum < 0) {
+            sum = -sum;
+        }
+        utassert(sum < 1e-6f);
+    }
+    for (int step = 1; step < 50; step++) {
+        float t = (float)step / 100.f;
+        utassert(EaseInOutCubic(t) < t);
+    }
+    for (int step = 51; step < 100; step++) {
+        float t = (float)step / 100.f;
+        utassert(EaseInOutCubic(t) > t);
+    }
+    utassert(EaseInOutCubic(0.5f) == 0.5f);
+    float previous = 0.f;
+    for (int step = 0; step <= 1000; step++) {
+        float t = (float)step / 1000.f;
+        float current = EaseInOutCubic(t);
+        utassert(current >= 0.f && current <= 1.f);
+        utassert(current >= previous);
+        previous = current;
+    }
 }
 
 // GPUI's own easings, which the looping components are written against.
@@ -1765,6 +1811,7 @@ static void CappedAnimationKeepsItsEarlierWake() {
 void TestMotion() {
     TestSuite("motion");
     TheEasingsAreTheCurvesRustNames();
+    EaseInOutCubicFollowsItsCurve();
     TheLoopingEasingsAreGpuisOwn();
     TheBezierRunsFromNothingToEverything();
     TheBezierMatchesWhatAnEngineSays();
