@@ -872,6 +872,25 @@ static void SourceDockGeometryFacadesAreExact() {
     DockSizing bottom = DockSizing::New(DockPlacement::Bottom)
                             .WithAreaBounds({0, 0, 800, 600});
     utassertnear(bottom.SizeFromPointer({400, 400}), 200);
+    // A larger center reserve caps a side dock on width and the bottom dock
+    // on height. A dock still keeps its own minimum when the area is tighter
+    // than that reserve.
+    DockSizing reserved = DockSizing::New(DockPlacement::Left)
+                              .WithAreaWidth(1000)
+                              .WithOppositeDockSize(150)
+                              .WithCenterMinSize(400, 250);
+    utassertnear(reserved.Clamp(800), 450);
+    DockSizing reservedBottom = DockSizing::New(DockPlacement::Bottom)
+                                    .WithAreaHeight(600)
+                                    .WithCenterMinSize(400, 250);
+    utassertnear(reservedBottom.Clamp(500), 350);
+    DockSizing tight = DockSizing::New(DockPlacement::Right)
+                           .WithAreaWidth(300)
+                           .WithCenterMinSize(400, 250);
+    utassertnear(tight.Clamp(250), kDockPanelMinSize);
+    DockSizing floored = DockSizing::New(DockPlacement::Left)
+                             .WithCenterMinSize(-20, -10);
+    utassert(floored.centerMinW == 0 && floored.centerMinH == 0);
 
     Placement placement = Placement::Top;
     utassert(split_placement_at({0, 0, 200, 100}, {10, 50}, &placement));

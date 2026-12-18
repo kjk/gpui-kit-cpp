@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bc2e9e9c5e32d11b8a2744b5628c1e25d29f67b4` (2026-12-11,
-input: Propagate Escape when clean_on_escape has nothing to clear (#4716)).
-Escape with clean-on-escape clears a field that still has text and
-consumes the key. An empty field leaves the key alone, so a dialog
-around it can close.
+Processed through `396dca8b6e9110733c788b505d7188b07d1cb34b` (2026-12-11,
+dock: Reserve configurable center space during dock resizing (#4717)).
+Dragging a dock edge reserves a configurable center size, defaulting
+to the panel minimum. The opposite dock keeps its size, and the
+dragged dock still will not shrink below its own minimum.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

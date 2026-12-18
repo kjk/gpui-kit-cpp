@@ -404,12 +404,18 @@ struct DockSizing {
     DockPlacement placement = DockPlacement::Center;
     Bounds area = {};
     float oppositeDockSize = 0;
+    // Space reserved for the center while this edge is dragged. Side docks
+    // read the width and the bottom dock reads the height. Defaults to
+    // kDockPanelMinSize on each axis.
+    float centerMinW = kDockPanelMinSize;
+    float centerMinH = kDockPanelMinSize;
 
     static DockSizing New(DockPlacement placement);
     DockSizing WithAreaBounds(Bounds value) const;
     DockSizing WithAreaWidth(float value) const;
     DockSizing WithAreaHeight(float value) const;
     DockSizing WithOppositeDockSize(float value) const;
+    DockSizing WithCenterMinSize(float w, float h) const;
     float SizeFromPointer(Point pointer) const;
     float Clamp(float value) const;
 };
@@ -485,6 +491,10 @@ struct DockState {
     int version = 0;
     // DockArea::bounds, written at paint.
     Bounds bounds = {};
+    // Space reserved for the center while a dock edge is dragged. Not
+    // persisted. Side drags use the width and bottom drags use the height.
+    float centerMinW = kDockPanelMinSize;
+    float centerMinH = kDockPanelMinSize;
     // Which node a drag is over and where it would land, so the placeholder
     // can be drawn before the button comes up. -1 when no drag is in flight.
     int dropNode = -1;
@@ -702,6 +712,9 @@ void DockEndSideResize(DockState* s, Ctx* cx, DockPlacement p);
 // clamps it. Only an effective change is persisted — a size that lands where
 // it already was neither redraws nor emits LayoutChanged.
 void DockSetDockSize(DockState* s, Ctx* cx, DockPlacement p, float size);
+// DockArea::set_center_min_size. Negative components floor at zero. An
+// unchanged reserve does not notify.
+void DockSetCenterMinSize(DockState* s, Ctx* cx, float w, float h);
 // DockArea::set_split_sizes: replace the slot sizes of the split at `node`
 // in place, without rebuilding anything, and report it with one
 // LayoutChanged. The sizes are pixels read as shares of the split's box, the

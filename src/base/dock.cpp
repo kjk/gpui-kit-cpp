@@ -149,6 +149,13 @@ DockSizing DockSizing::WithOppositeDockSize(float value) const {
     return sizing;
 }
 
+DockSizing DockSizing::WithCenterMinSize(float w, float h) const {
+    DockSizing sizing = *this;
+    sizing.centerMinW = w < 0 ? 0 : w;
+    sizing.centerMinH = h < 0 ? 0 : h;
+    return sizing;
+}
+
 float DockSizing::SizeFromPointer(Point pointer) const {
     switch (placement) {
         case DockPlacement::Left:
@@ -164,15 +171,17 @@ float DockSizing::SizeFromPointer(Point pointer) const {
 }
 
 float DockSizing::Clamp(float value) const {
+    // The opposite dock is not resized, and this dock keeps its own minimum,
+    // so a center reserve that does not fit leaves the center whatever remains.
     float maxSize = value;
     switch (placement) {
         case DockPlacement::Left:
         case DockPlacement::Right:
             maxSize = std::max(kDockPanelMinSize,
-                               area.w - kDockPanelMinSize - oppositeDockSize);
+                               area.w - centerMinW - oppositeDockSize);
             break;
         case DockPlacement::Bottom:
-            maxSize = std::max(kDockPanelMinSize, area.h - kDockPanelMinSize);
+            maxSize = std::max(kDockPanelMinSize, area.h - centerMinH);
             break;
         case DockPlacement::Center:
             return value;
@@ -1471,7 +1480,8 @@ void DockResizeSide(DockState* s, Ctx* cx, DockPlacement p, float x, float y) {
     DockPlacement physical = DockPhysicalPlacement(p, cx ? cx->app : nullptr);
     DockSizing sizing = DockSizing::New(physical)
                             .WithAreaBounds(b)
-                            .WithOppositeDockSize(opposite);
+                            .WithOppositeDockSize(opposite)
+                            .WithCenterMinSize(s->centerMinW, s->centerMinH);
     // A collapsible bottom dock follows the pointer below the minimum down to
     // its closed strip. The drag reopens a closed dock once the pointer
     // passes that strip, and never closes one: DockEndSideResize decides
@@ -1531,6 +1541,16 @@ void DockSetDockSize(DockState* s, Ctx* cx, DockPlacement p, float size) {
         return;
     }
     DockEmit(s, cx);
+}
+
+void DockSetCenterMinSize(DockState* s, Ctx* cx, float w, float h) {
+    if (!s) return;
+    if (w < 0) w = 0;
+    if (h < 0) h = 0;
+    if (s->centerMinW == w && s->centerMinH == h) return;
+    s->centerMinW = w;
+    s->centerMinH = h;
+    if (cx) Notify(cx);
 }
 
 void DockSetSplitSizes(DockState* s, Ctx* cx, int node, const float* sizes,

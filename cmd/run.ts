@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bc2e9e9c5e32d11b8a2744b5628c1e25d29f67b4",
+  sha: "396dca8b6e9110733c788b505d7188b07d1cb34b",
   date: "2026-12-11",
-  subject: "input: Propagate Escape when clean_on_escape has nothing to clear (#4716)",
+  subject: "dock: Reserve configurable center space during dock resizing (#4717)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
