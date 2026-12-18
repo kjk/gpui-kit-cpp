@@ -60,7 +60,7 @@ static void SetDynamicTab(TabsStory* self, Ctx* cx, const ClickEvent*,
 }
 // `to` counts after the move removes `from`. The selected tab follows its id.
 static void ApplyDynamicReorder(TabsStory* self, Ctx* cx,
-                                const TabReorderEvent* ev) {
+                                const component::TabReorderEvent* ev) {
     if (!ev || ev->from < 0 || ev->from >= self->dynamicCount) {
         return;
     }

@@ -8,14 +8,14 @@ struct KbdStory {
 // the spelling this platform uses — ⌃⌥⇧⌘ run together on macOS, and
 // Ctrl+Alt+Shift+Win joined with a plus everywhere else.
 static const component::Keystroke kStrokes[] = {
-    {false, false, true, true, StrL("p")},
-    {true, false, false, true, StrL("t")},
-    {false, false, false, true, StrL("-")},
-    {false, false, false, true, StrL("+")},
-    {false, false, false, false, StrL("escape")},
-    {false, false, false, false, StrL("backspace")},
-    {false, false, false, false, StrL("/")},
-    {false, false, false, false, StrL("enter")},
+    {false, false, true, true, false, StrL("p")},
+    {true, false, false, true, false, StrL("t")},
+    {false, false, false, true, false, StrL("-")},
+    {false, false, false, true, false, StrL("+")},
+    {false, false, false, false, false, StrL("escape")},
+    {false, false, false, false, false, StrL("backspace")},
+    {false, false, false, false, false, StrL("/")},
+    {false, false, false, false, false, StrL("enter")},
 };
 
 El* KbdStory::Render(KbdStory*, Ctx* cx) {
