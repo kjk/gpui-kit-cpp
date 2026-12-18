@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `243d1a42e1aadb7af1addfb6c149e9af45ad81c2` (2026-12-13,
-input: Expect pasted line breaks as spaces in the integration tests (#4735)).
-Upstream's integration tests now expect a space per pasted line break.
-The single-line paste behavior already landed here, and these kit
-tests have no C++ counterpart.
+Processed through `5a6640214a658da7ddf6f12ed3dad78986030f99` (2026-12-13,
+chore: assert window control names only where the component draws them (#4732)).
+Upstream asks the Linux test window for client-side decorations before
+checking control names. This suite already checks those names on Windows.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

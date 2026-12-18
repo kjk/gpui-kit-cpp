@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "243d1a42e1aadb7af1addfb6c149e9af45ad81c2",
+  sha: "5a6640214a658da7ddf6f12ed3dad78986030f99",
   date: "2026-12-13",
-  subject: "input: Expect pasted line breaks as spaces in the integration tests (#4735)",
+  subject: "chore: assert window control names only where the component draws them (#4732)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
