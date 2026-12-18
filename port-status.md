@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `86c397dd8044cf1c66dd2ce4e166b77b1826a5a1` (2026-12-18,
-driver: Compare SIDs, not SDDL text, in the Windows pipe ACL test (#4876)).
-The Windows pipe still grants only the current user. The checkin only
-changes a read-back test this tree does not have: Windows may write that
-user as an SDDL alias such as `LA`.
+Processed through `86657011455963a38f6d3fdc0fd85f4942ef5d89` (2026-12-18,
+input: Keep caret popups inside the window's right edge (#4875)).
+A completion or code action menu that would cross the window's right
+edge now starts further left, so it ends at that edge. Menus that
+already fit stay on the caret. The menus still narrow toward the space
+right of the caret, down to 120px; the shift covers only the leftover.
 The current update target is
 `638956c74a9d2bb2c1a65542a58cf256be295728`.
 

@@ -236,6 +236,17 @@ static float CaretPopupY(const InputState* s) {
     return bottom + kCaretMenuGap;
 }
 
+// fit_popup_origin. Width rules still narrow toward the space right of the
+// caret, down to 120; this only covers the leftover past the right edge.
+static float FitCaretPopupX(float anchorX, float popupW, float windowW) {
+    if (windowW <= 0 || popupW <= 0) return anchorX;
+    float x = anchorX;
+    float limit = windowW - popupW;
+    if (x > limit) x = limit;
+    if (x < 0) x = 0;
+    return x;
+}
+
 static float FitCaretPopupY(const InputState* s, float below, float popupH,
                             float windowH) {
     if (windowH <= 0) return below;
@@ -346,7 +357,9 @@ static void PlaceCaretMenu(PaintCtx* ctx, El* e, void* user) {
         maxW = now;
     }
     if (!rebuild) {
-        ShiftMenu(e, x - e->x, FitCaretPopupY(state, y, e->h, windowH) - e->y);
+        float popupW = e->w > 0 ? e->w : (e->first ? e->first->w : 0);
+        ShiftMenu(e, FitCaretPopupX(x, popupW, windowW) - e->x,
+                  FitCaretPopupY(state, y, e->h, windowH) - e->y);
         return;
     }
     // The width the list was given no longer matches this caret. Build the
@@ -365,7 +378,8 @@ static void PlaceCaretMenu(PaintCtx* ctx, El* e, void* user) {
     e->y = y;
     e->w = content->w;
     e->h = content->h;
-    ShiftMenu(e, 0, FitCaretPopupY(state, y, e->h, windowH) - e->y);
+    ShiftMenu(e, FitCaretPopupX(x, e->w, windowW) - e->x,
+              FitCaretPopupY(state, y, e->h, windowH) - e->y);
     IdsCollectChildren(e);
 }
 

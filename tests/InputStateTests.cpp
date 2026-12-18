@@ -9451,7 +9451,9 @@ static bool NearPx(float a, float b) {
 struct CompletionAnchorPanel {
     InputState input;
     float editorH = 280;
+    float editorW = 0;
     bool dockedToBottom = false;
+    bool dockedToRight = false;
     float renderCaretX = 0;
     float renderCaretY = 0;
 
@@ -9459,12 +9461,15 @@ struct CompletionAnchorPanel {
         self->renderCaretX = self->input.caretWinX;
         self->renderCaretY = self->input.caretWinY;
         El* root = Div(cx->a)->SizeFull();
-        if (self->dockedToBottom) root->FlexCol()->JustifyEnd();
-        return root
-            ->Child(component::Editor::New(cx, StrL("editor"), &self->input)
-                        ->Searchable(false)
-                        ->H(self->editorH)
-                        ->IntoEl());
+        if (self->dockedToBottom || self->dockedToRight) root->FlexCol();
+        if (self->dockedToBottom) root->JustifyEnd();
+        if (self->dockedToRight) root->ItemsEnd();
+        El* editor = component::Editor::New(cx, StrL("editor"), &self->input)
+                         ->Searchable(false)
+                         ->H(self->editorH)
+                         ->IntoEl();
+        if (self->editorW > 0) editor->W(self->editorW);
+        return root->Child(editor);
     }
 };
 
@@ -9476,7 +9481,9 @@ struct AnchorSession {
 };
 
 static AnchorSession OpenAnchorEditor(float w, float h, float editorH,
-                                      bool dockedToBottom = false) {
+                                      bool dockedToBottom = false,
+                                      bool dockedToRight = false,
+                                      float editorW = 0) {
     AnchorSession s;
     s.app = TestAppNew();
     if (!s.app) return s;
@@ -9485,6 +9492,8 @@ static AnchorSession OpenAnchorEditor(float w, float h, float editorH,
     MakeCodeEditor(&s.p->input);
     s.p->editorH = editorH;
     s.p->dockedToBottom = dockedToBottom;
+    s.p->dockedToRight = dockedToRight;
+    s.p->editorW = editorW;
     s.win = TestWindowOpen(s.app, s.panel, w, h);
     return s;
 }
@@ -9616,6 +9625,26 @@ static void CaretMenusFlipWhenTheyDoNotFitBelow() {
     }
 }
 
+// completions.rs completion_popup_shifts_left_when_it_does_not_fit_right.
+static void CompletionPopupShiftsLeftWhenItDoesNotFitRight() {
+    AnchorSession s = OpenAnchorEditor(800, 480, 280, false, true, 60);
+    InputSetValue(&s.p->input, StrL("p"));
+    InputSetSelectedRange(&s.p->input, s.app, s.win, 1, 1);
+    InputFocus(&s.p->input, s.app, s.win);
+    ShowOneCompletion(&s);
+    TestFlushEffects(s.app);
+    TestRunUntilParked(s.app);
+    TestDraw(s.win);
+    Bounds menu = MenuHitBounds(s.win, "completion-menu");
+    utassert(menu.w > 0);
+    utassert(menu.Right() <= 800.f);
+    utassert(menu.x >= 0);
+    utassert(menu.x < s.p->input.caretWinX - 4.f);
+    // The unshifted anchor would have crossed the right edge.
+    utassert(s.p->input.caretWinX - 4.f + menu.w > 800.f);
+    TestAppFree(s.app);
+}
+
 // completions.rs clicking_beside_code_action_menu_dismisses_it.
 static void ClickingBesideCodeActionMenuDismissesIt() {
     AnchorSession s = OpenAnchorEditor(640, 360, 280);
@@ -9653,6 +9682,7 @@ static void RunWindowTestsA() {
     CursorLayoutConsumerUpdatesAfterSelection();
     CompletionPopupFollowsCaretOnFirstFrame();
     CaretMenusFlipWhenTheyDoNotFitBelow();
+    CompletionPopupShiftsLeftWhenItDoesNotFitRight();
     OrdinaryInputSchedulesNoFollowupFrame();
     CompletionPopupAnchorsToWrappedAndScrolledCaret();
     ClickingBesideCodeActionMenuDismissesIt();

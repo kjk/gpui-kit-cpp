@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "86c397dd8044cf1c66dd2ce4e166b77b1826a5a1",
+  sha: "86657011455963a38f6d3fdc0fd85f4942ef5d89",
   date: "2026-12-18",
-  subject: "driver: Compare SIDs, not SDDL text, in the Windows pipe ACL test (#4876)",
+  subject: "input: Keep caret popups inside the window's right edge (#4875)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
