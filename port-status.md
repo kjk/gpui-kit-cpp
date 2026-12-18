@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `20a729f8cb7d1c76d1e662236dfbe725e12ca35b` (2026-12-14,
-focus_trap: Document that focus_trap sets the wrapped element id (#4758)).
-The note is in the Rust docs and the website guides. The trap already
-uses the id it is given as the container's element id.
+Processed through `dc8c190254a760486632b5a8f819ae7d9e360c2d` (2026-12-14,
+base: Point h_flex and v_flex elements at their caller in the inspector (#4762)).
+HFlex and VFlex pass the caller's file and line into Div, so a debug
+build's inspector names that caller. An inline wrapper would have named
+this header instead.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

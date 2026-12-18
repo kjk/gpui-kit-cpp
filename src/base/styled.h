@@ -12,17 +12,30 @@ namespace gpui {
 // A row that centers its children on the cross axis.
 //
 // See StyledExt::HFlex for the cross-axis rule, which is not symmetric with
-// VFlex.
-inline El* HFlex(Arena* a) {
-    return Div(a)->FlexRow()->ItemsCenter();
+// VFlex. The file and line default to the caller, as Rust's #[track_caller]
+// does, so the inspector names that caller rather than this header.
+#if defined(__clang__) || defined(_MSC_VER)
+inline El* HFlex(Arena* a, const char* file = __builtin_FILE(),
+                 int line = __builtin_LINE(), int column = __builtin_COLUMN()) {
+#else
+inline El* HFlex(Arena* a, const char* file = __builtin_FILE(),
+                 int line = __builtin_LINE(), int column = 0) {
+#endif
+    return Div(a, file, line, column)->FlexRow()->ItemsCenter();
 }
 
 // A column whose children stretch across the cross axis.
 //
 // See StyledExt::VFlex for the cross-axis rule, which is not symmetric with
-// HFlex.
-inline El* VFlex(Arena* a) {
-    return Div(a)->FlexCol();
+// HFlex. The caller is recorded the same way as HFlex.
+#if defined(__clang__) || defined(_MSC_VER)
+inline El* VFlex(Arena* a, const char* file = __builtin_FILE(),
+                 int line = __builtin_LINE(), int column = __builtin_COLUMN()) {
+#else
+inline El* VFlex(Arena* a, const char* file = __builtin_FILE(),
+                 int line = __builtin_LINE(), int column = 0) {
+#endif
+    return Div(a, file, line, column)->FlexCol();
 }
 
 // div().absolute().inset_0().flex().items_center().justify_center(): a
