@@ -14920,7 +14920,9 @@ void InputBlur(InputState* s, App* app, Window* win) {
     }
     InputCancelMouseGesture(s);
     // on_blur clears the reveal cache before any early return, so a field
-    // that is unmounted while it loses focus does not keep the old viewport.
+    // that loses focus, including while it is not mounted, asks again the
+    // next time it gains it. A field that is merely not drawn does not blur:
+    // the window's focus stays, and so does this cache (upstream 02f0ec75).
     s->hasRevealedViewport = false;
     // A composition still marked when focus leaves ends here: the platform
     // does not always follow a focus change with an unmark, and the

@@ -11846,6 +11846,10 @@ void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {
     }
     // When the focused control disappears, the next Tab starts at the
     // window edge. A fresh handle can still be focused before its first draw.
+    // An input the window is still focused on is the exception: a virtual
+    // list stops drawing its row without the focus leaving, and clearing
+    // the focus would drop the reveal cache so the list jumps back when
+    // the row is drawn again (upstream 02f0ec75).
     if (wasTracked && win->focusId == focused) {
         bool rendered = false;
         for (const FocusRect& stop : win->focusEls) {
@@ -11854,7 +11858,8 @@ void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {
                 break;
             }
         }
-        if (!rendered) {
+        bool inputKept = win->input && win->input->focus.id == focused;
+        if (!rendered && !inputKept) {
             if (lost) {
                 lost->lost = FocusHandle{focused};
                 int closest = -1;

@@ -6405,9 +6405,10 @@ struct InputState {
     // input_bounds: the whole field, what a press outside the run maps against.
     Bounds inputBounds = {};
     // revealed_viewport: the fully visible part of the window this field
-    // last asked a scroller to bring it into. Cleared on blur, including a
-    // blur while the field is not mounted, so the next focus asks again.
-    // Manual scrolling in between is left alone.
+    // last asked a scroller to bring it into. Cleared when focus really
+    // leaves, including a blur while the field is not mounted, so the next
+    // focus asks again. A field that is merely not drawn keeps it, and
+    // manual scrolling in between is left alone.
     bool hasRevealedViewport = false;
     Bounds revealedViewport = {};
     // The frame that published caretWinX/Y. A multi-line reveal uses them

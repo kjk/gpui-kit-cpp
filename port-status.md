@@ -16,11 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ef941ab1f43452e334cecbc7b34539409dbfa12d` (2026-12-16,
-text: Add TextView::on_link_hover (#4827)).
-TextView::OnLinkHover reports the URL under the pointer, and an empty
-URL when the pointer leaves, the link scrolls away, or the view stops
-painting. A move inside one link does not call again.
+Processed through `02f0ec75607af9ee81d1fe997fecd5487c44ec15` (2026-12-16,
+input: Keep a focused input from asking to be revealed again once it is
+drawn again (#4828)).
+A focused input that a virtual list stops drawing keeps the window's
+focus and the viewport it already revealed. Drawing it again does not
+scroll the list back to it. A real blur still forgets, so the next
+focus asks again.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

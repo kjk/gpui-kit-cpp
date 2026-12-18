@@ -17534,6 +17534,17 @@ static void FocusedInputAsksItsScrollContainerToRevealIt() {
     TestDraw(win);
     utassert(self->handle.offset == 0.f);
 
+    // Taken out of the tree and put back with the window's focus left on
+    // it. The list stays where the caller scrolled it.
+    self->showInput = false;
+    TestDraw(win);
+    utassert(win->focusId == self->input.focus.id);
+    utassert(self->input.hasRevealedViewport);
+    self->showInput = true;
+    TestDraw(win);
+    TestDraw(win);
+    utassert(self->handle.offset == 0.f);
+
     self->showInput = false;
     WindowSetFocusId(win, 0);
     utassert(!self->input.hasRevealedViewport);
