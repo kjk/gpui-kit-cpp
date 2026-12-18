@@ -4467,6 +4467,25 @@ static void EscapeCollapsesTheExtraCursorsFirst() {
     utassert(!InputPerform(&s, nullptr, nullptr, InputAction::Escape, false));
 }
 
+// clean_on_escape consumes Escape only while the field holds text. An empty
+// field lets the key reach whatever encloses it, which is how a dialog
+// closes on the second Escape.
+static void EscapePropagatesWhenCleanOnEscapeHasNothingToClear() {
+    if (!PlatCleanOnEscape()) return;
+    InputState s;
+    s.cleanOnEscape = true;
+    InputSetValue(&s, StrL("hello"));
+    utassert(InputPerform(&s, nullptr, nullptr, InputAction::Escape, false));
+    utassert(ValueIs(s, ""));
+    utassert(!InputPerform(&s, nullptr, nullptr, InputAction::Escape, false));
+    utassert(ValueIs(s, ""));
+
+    InputState empty;
+    empty.cleanOnEscape = true;
+    utassert(
+        !InputPerform(&empty, nullptr, nullptr, InputAction::Escape, false));
+}
+
 // add_cursor_below / add_cursor_above keep the column, skip a cursor that
 // has nowhere to go, and never double up.
 static void AddCursorBelowKeepsTheColumn() {
@@ -18710,6 +18729,7 @@ void TestInputState() {
     DeletesAtEveryCursorAreOneUndoStep();
     TypingAtEveryCursorUndoesToEveryCursor();
     EscapeCollapsesTheExtraCursorsFirst();
+    EscapePropagatesWhenCleanOnEscapeHasNothingToClear();
     AddCursorBelowKeepsTheColumn();
     MovementFansOutOverEveryCursor();
     AColumnarSelectionIsOneSelectionPerRow();

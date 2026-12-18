@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "252bde0c986acb37c0e97060c966f26dc1626b1d",
+  sha: "bc2e9e9c5e32d11b8a2744b5628c1e25d29f67b4",
   date: "2026-12-11",
-  subject: "virtual_list: Document cross-axis sizing for item roots (#4715)",
+  subject: "input: Propagate Escape when clean_on_escape has nothing to clear (#4716)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

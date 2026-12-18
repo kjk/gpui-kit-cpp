@@ -14414,8 +14414,10 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
                 return true;
             }
             // Android's back arrives as Escape and leaves the text alone, so
-            // the app's own back handling can run. Other platforms still clear.
-            if (s->cleanOnEscape && PlatCleanOnEscape()) {
+            // the app's own back handling can run. Other platforms clear a
+            // field that still has text. An empty field has nothing to
+            // clear, so Escape reaches whatever encloses it.
+            if (s->cleanOnEscape && PlatCleanOnEscape() && len(s->text) > 0) {
                 InputClean(s, app, win);
                 return true;
             }

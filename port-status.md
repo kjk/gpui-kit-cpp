@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `252bde0c986acb37c0e97060c966f26dc1626b1d` (2026-12-11,
-virtual_list: Document cross-axis sizing for item roots (#4715)).
-The note says a row or column is measured on its own, so the item
-root sets the cross-axis size. Measurement already works that way.
+Processed through `bc2e9e9c5e32d11b8a2744b5628c1e25d29f67b4` (2026-12-11,
+input: Propagate Escape when clean_on_escape has nothing to clear (#4716)).
+Escape with clean-on-escape clears a field that still has text and
+consumes the key. An empty field leaves the key alone, so a dialog
+around it can close.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
