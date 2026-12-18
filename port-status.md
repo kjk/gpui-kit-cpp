@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d18b14fd819b20bbd22cb821f31b13686dece277` (2026-12-11,
-breadcrumb: Keep sibling breadcrumbs element ids apart (#4649)).
-A breadcrumb's landmark id comes from the line that builds it.
-Breadcrumb::Id names one when a single line builds several siblings.
+Processed through `5eac81ca08f10c00c87865f52d6d50fc2f358cc9` (2026-12-11,
+virtual_list: Align scroll_to_item with the item instead of its
+trailing gap (#4650)).
+A size includes the gap after every item but the last.
+Bottom and Center line the item up with the viewport.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

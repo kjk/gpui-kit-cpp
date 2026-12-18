@@ -263,6 +263,7 @@ static void ItemSizeLayoutCarriesOriginsGapsAndCrossSize() {
     utassertnear(vertical.origins[2], 58.f);
     utassertnear(vertical.contentSize.w, 80.f);
     utassertnear(vertical.contentSize.h, 98.f);
+    utassertnear(vertical.gap, 4.f);
 
     ItemSizeLayout horizontal;
     ItemSizeLayoutBuild(&horizontal, Axis::Horizontal, nullptr, 3, 20, 0, 10);
@@ -319,6 +320,42 @@ struct VirtualListGeometryView {
         return false;
     }
 };
+
+static El* DrawnRow(El* list, const BuiltRows* rows, int index) {
+    El* child = list ? list->first : nullptr;
+    for (int i = 0; rows && i < rows->count && child; i++) {
+        if (rows->indices[i] == index) return child;
+        child = child->next;
+    }
+    return nullptr;
+}
+
+// Ten 10px rows with a 20px gap in a 100px viewport. Bottom and Center line
+// the item up with the viewport, not the gap stored in its size.
+static void ScrollToItemAlignsTheItemNotTheGapAfterIt() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<VirtualListGeometryView>(app);
+    auto* view = entity.Get(app);
+    view->count = 10;
+    view->rowHeight = 10;
+    view->gap = 20;
+    Window* win = TestWindowOpen(app, entity, 120, 100);
+
+    VirtualListScrollToItemDeferred(&view->scroll, 5, ScrollStrategy::Bottom);
+    TestDraw(win);
+    utassertnear(view->scroll.offset, 60.f);
+    El* item = DrawnRow(view->list, &view->rows, 5);
+    utassert(item);
+    if (item) utassertnear(item->y - view->list->y, 90.f);
+
+    VirtualListScrollToItemDeferred(&view->scroll, 5, ScrollStrategy::Center);
+    TestDraw(win);
+    utassertnear(view->scroll.offset, 105.f);
+    item = DrawnRow(view->list, &view->rows, 5);
+    utassert(item);
+    if (item) utassertnear(item->y - view->list->y + 5.f, 50.f);
+    AppFree(app);
+}
 
 static void ScrollToBottomLandsOnTheLastItemDrawnNext() {
     App* app = TestAppNew();
@@ -868,6 +905,7 @@ void TestVirtualList() {
     AScrollRequestWaitsForTheLayout();
     AnOffsetScrollsToALaterItem();
     ScrollToBottomGoesAsFarAsThereIs();
+    ScrollToItemAlignsTheItemNotTheGapAfterIt();
     ScrollToBottomLandsOnTheLastItemDrawnNext();
     FractionalItemSizesAreSnappedToDevicePixels();
     TheOffsetIsClampedToTheList();

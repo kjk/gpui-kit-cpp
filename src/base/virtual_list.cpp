@@ -197,14 +197,26 @@ float VirtualListScrollTo(float origin, float size, float offset,
     return want < 0 ? 0 : want;
 }
 
+// A size carries the gap that follows its item. The last item has none.
+static float VirtualListAlignedSize(const float* sizes, int count, int ix,
+                                    float gap) {
+    float size = sizes[ix];
+    if (ix + 1 < count) {
+        size -= gap;
+        if (size < 0) size = 0;
+    }
+    return size;
+}
+
 float VirtualListScrollToItem(const float* sizes, int count, int ix,
                               float offset, float viewport,
-                              ScrollStrategy strategy) {
+                              ScrollStrategy strategy, float gap) {
     if (ix < 0 || ix >= count) {
         return offset;
     }
     return VirtualListScrollTo(VirtualListItemOrigin(sizes, count, ix),
-                               sizes[ix], offset, viewport,
+                               VirtualListAlignedSize(sizes, count, ix, gap),
+                               offset, viewport,
                                VirtualListContentSize(sizes, count), strategy);
 }
 
@@ -245,7 +257,8 @@ void VirtualListScrollToBottomDeferred(VirtualListScrollHandle* h) {
 }
 
 bool VirtualListHandleLayout(VirtualListScrollHandle* h, const float* sizes,
-                             int count, float itemSize, float viewport) {
+                             int count, float itemSize, float viewport,
+                             float gap) {
     if (!h) {
         return false;
     }
@@ -262,10 +275,11 @@ bool VirtualListHandleLayout(VirtualListScrollHandle* h, const float* sizes,
         h->pendingBottom = false;
         if (ix >= 0 && ix < count) {
             h->offset =
-                sizes ? VirtualListScrollToItem(sizes, count, ix, h->offset,
-                                                viewport, h->pendingStrategy)
-                      : VirtualListScrollToRow(count, itemSize, ix, h->offset,
-                                               viewport, h->pendingStrategy);
+                sizes
+                    ? VirtualListScrollToItem(sizes, count, ix, h->offset,
+                                              viewport, h->pendingStrategy, gap)
+                    : VirtualListScrollToRow(count, itemSize, ix, h->offset,
+                                             viewport, h->pendingStrategy);
             // The provisional row extent may be shorter than the saved
             // position. Keep the row in the measurement range and reapply
             // the same request when the row receives its measured extent.
@@ -275,7 +289,9 @@ bool VirtualListHandleLayout(VirtualListScrollHandle* h, const float* sizes,
                                      : (float)ix * itemSize;
                 h->offset = origin + h->pendingInItem;
             } else if (h->pendingInItem > 0) {
-                float extent = sizes ? sizes[ix] : itemSize;
+                float extent =
+                    sizes ? VirtualListAlignedSize(sizes, count, ix, gap)
+                          : itemSize;
                 h->offset +=
                     h->pendingInItem < extent ? h->pendingInItem : extent;
             }
@@ -315,10 +331,12 @@ void ItemSizeLayoutBuild(ItemSizeLayout* layout, Axis axis,
     layout->sizes.len = 0;
     layout->origins.len = 0;
     layout->contentSize = {};
+    layout->gap = 0;
     if (scale > 0) {
         gap = SnapToDevice(gap, scale);
         uniformItemSize = SnapToDevice(uniformItemSize, scale);
     }
+    layout->gap = gap;
     double origin = 0;
     for (int i = 0; i < count; i++) {
         float item = itemSizes ? itemSizes[i] : uniformItemSize;
@@ -614,7 +632,8 @@ static void VirtualListPrePaint(PaintCtx* ctx, El* e, void* user) {
     if (o.handle) {
         o.handle->axis = axis;
         o.handle->crossViewport = cross;
-        VirtualListHandleLayout(o.handle, sizes, o.count, 0, viewport);
+        VirtualListHandleLayout(o.handle, sizes, o.count, 0, viewport,
+                                layout.gap);
         offset = o.handle->offset;
         if (axis == Axis::Horizontal)
             e->scrollX = offset;
@@ -677,7 +696,7 @@ static void VirtualListPrePaint(PaintCtx* ctx, El* e, void* user) {
                     o.handle->pendingStrategy = pendingStrategy;
                 }
                 VirtualListHandleLayout(o.handle, layout.sizes.els, o.count, 0,
-                                        viewport);
+                                        viewport, layout.gap);
                 offset = o.handle->offset;
                 if (axis == Axis::Horizontal)
                     e->scrollX = offset;
@@ -827,7 +846,8 @@ El* VirtualList::New(Ctx* cx, Str id, const VirtualListOpts& o) {
         ItemSizeLayoutBuild(&layout, o.layoutAxis, o.sizes, o.count, o.rowH,
                             o.gap, cross, VirtualListGeometryScale(o, cx->win));
         const float* sizes = len(layout.sizes) ? layout.sizes.els : nullptr;
-        VirtualListHandleLayout(o.handle, sizes, o.count, 0, viewport);
+        VirtualListHandleLayout(o.handle, sizes, o.count, 0, viewport,
+                                layout.gap);
         offset = o.handle->offset;
     }
     auto* paint = ArenaNew<VirtualListPaint>(a);

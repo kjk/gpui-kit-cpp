@@ -85,9 +85,12 @@ float VirtualListScrollTo(float origin, float size, float offset,
                           float viewport, float contentSize,
                           ScrollStrategy strategy);
 // The same, for the item at `ix` of a list whose items are `sizes`.
+// `gap` is included in every size but the last. Alignment uses the item
+// itself: Bottom and Center would otherwise line the trailing gap up with
+// the viewport.
 float VirtualListScrollToItem(const float* sizes, int count, int ix,
                               float offset, float viewport,
-                              ScrollStrategy strategy);
+                              ScrollStrategy strategy, float gap = 0);
 // The same again, for a list whose items are all one size — which is what
 // uniform_list is, and what the tree renders through.
 float VirtualListScrollToRow(int count, float rowSize, int ix, float offset,
@@ -148,9 +151,12 @@ ScrollbarHandle VirtualListScrollbar(VirtualListScrollHandle* handle);
 // What the list does with the handle when it lays out: the item sizes and the
 // viewport it measured, then the pending request if there is one, and last
 // the clamp that keeps the offset inside the list. `sizes` may be null for a
-// list whose items are all `itemSize` long. Answers whether the offset moved.
+// list whose items are all `itemSize` long. `gap` is the trailing gap stored
+// in every size but the last; alignment ignores it. Answers whether the
+// offset moved.
 bool VirtualListHandleLayout(VirtualListScrollHandle* h, const float* sizes,
-                             int count, float itemSize, float viewport);
+                             int count, float itemSize, float viewport,
+                             float gap = 0);
 
 // The range the handle's offset makes visible, for the same pair of lists.
 VirtualRange VirtualListHandleRange(const VirtualListScrollHandle* h,
@@ -164,6 +170,8 @@ VirtualRange VirtualListHandleRange(const VirtualListScrollHandle* h,
 struct ItemSizeLayout {
     Vec<float> sizes;
     Vec<float> origins;
+    // Snapped gap included in every `sizes` entry but the last.
+    float gap = 0;
     Size contentSize = {};
     Bounds lastLayoutBounds = {};
 
