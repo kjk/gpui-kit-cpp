@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `09e1c0c4c553cdfc2fdd32e017e7b7e3872fed6f` (2026-12-12,
-command: Skip measuring custom rows before the list width is known (#4727)).
-A command list keeps every row at its template height until the list
-width is known. Prepaint then measures the visible rows, including
-custom ones, at that width.
+Processed through `9bffb1c80ad6a97c9c86d77f766f9a74d4d1d71d` (2026-12-12,
+combobox: Add accessibility_label and accessibility_value (#4728)).
+A combobox can name its root and report the committed value. Both
+are forwarded to the select it is built from.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

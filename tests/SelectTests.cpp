@@ -654,6 +654,24 @@ static void TheRootProjectsApplicationOwnedAccessibleState() {
     EntityDropAll(&app);
 }
 
+// combobox.rs names_the_root_and_reports_its_value. The name and the
+// committed value are the ones the combobox was given, on the combo-box root.
+static void ComboboxNamesTheRootAndReportsItsValue() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    El* box = gpui::Combobox::New(&cx, StrL("combobox"), false, false,
+                                  StrL("Fruit"), {}, StrL("Apple"));
+    utassert(box->accessibility.role == AccessibilityRole::ComboBox);
+    utassert(StrEq(box->accessibility.label, StrL("Fruit")));
+    utassert(StrEq(box->accessibility.value, StrL("Apple")));
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+}
+
 // component select.rs:
 // test_select_accessibility_value_tracks_placeholder_and_selection. The value
 // is the committed selection with its prefix, or the placeholder; filtering
@@ -1402,6 +1420,7 @@ void TestSelect() {
     TestSuite("select");
     ThePopupClipsItsRows();
     TheRootProjectsApplicationOwnedAccessibleState();
+    ComboboxNamesTheRootAndReportsItsValue();
     SelectAccessibilityValueTracksPlaceholderAndSelection();
     TheTriggerStaysOnTheCommittedValueWhileSearching();
     ArrowsOpenAClosedSelect();

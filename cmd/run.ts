@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "09e1c0c4c553cdfc2fdd32e017e7b7e3872fed6f",
+  sha: "9bffb1c80ad6a97c9c86d77f766f9a74d4d1d71d",
   date: "2026-12-12",
-  subject: "command: Skip measuring custom rows before the list width is known (#4727)",
+  subject: "combobox: Add accessibility_label and accessibility_value (#4728)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
