@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c0160f00351050c97a0a34260cc772a56fc3de08` (2026-12-11,
-Fix main's test failures: menu hover, nav_stack covered page, and tests for #4480, #4500, #4553, #4625, #4627, #4633 (#4676)).
-Hovering a menu row that cannot be chosen clears the selection, so Enter
-cannot run the row the pointer has left. A page covered before it was drawn
-already settles at once.
+Processed through `b64949200b2ad48bf0dc58b8a7f62420dbd11d98` (2026-12-11,
+ci: Cancel superseded runs on main and pull requests (#4689)).
+GitHub Actions cancels an older run of the same branch when a newer one
+starts. That workflow is not part of this tree.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

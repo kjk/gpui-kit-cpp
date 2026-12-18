@@ -532,10 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c0160f00351050c97a0a34260cc772a56fc3de08",
+  sha: "b64949200b2ad48bf0dc58b8a7f62420dbd11d98",
   date: "2026-12-11",
-  subject:
-    "Fix main's test failures: menu hover, nav_stack covered page, and tests for #4480, #4500, #4553, #4625, #4627, #4633 (#4676)",
+  subject: "ci: Cancel superseded runs on main and pull requests (#4689)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
