@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `cbfec9a6eecf5641b7f58f64e566e7ebb188a4bb` (2026-12-16,
-a11y: Do not serve a cached view while a screen reader is on (#4831)).
-GPUI's cached view drops accessibility nodes on a cache hit, so dock
-tab content and the shell root render uncached while a screen reader
-is on. This tree rebuilds elements every frame and does not replay a
-cached prepaint, so those nodes stay in the tree.
+Processed through `d0cf1603c4a823ea70b0e692ba97457d50a92811` (2026-12-16,
+website: Group docs sidebar, add page pager, structure llms.txt, and
+fix code typography (#4833)).
+Website sidebar, pager, llms.txt and code typography only. Nothing in
+the C++ tree draws from those pages.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

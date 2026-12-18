@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "cbfec9a6eecf5641b7f58f64e566e7ebb188a4bb",
+  sha: "d0cf1603c4a823ea70b0e692ba97457d50a92811",
   date: "2026-12-16",
-  subject: "a11y: Do not serve a cached view while a screen reader is on (#4831)",
+  subject: "website: Group docs sidebar, add page pager, structure llms.txt, and fix code typography (#4833)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
