@@ -6224,6 +6224,67 @@ static bool ViewRangeIs(const InputView& v, int start, int end) {
                                                             .end == end;
 }
 
+// state.rs test_rtl_layout_keeps_arrows_logical_in_ltr_runs.
+static int ViewCursor(const InputView& v) {
+    return v.input->selectionReversed ? v.input->selectedRange.start
+                                      : v.input->selectedRange.end;
+}
+
+static void PlaceCaret(const InputView& view, const char* text, int offset) {
+    InputSetValue(view.input, Str(text));
+    InputSetSelectedRange(view.input, view.app, view.win, offset, offset);
+}
+
+static void RtlLayoutKeepsArrowsLogicalInLtrRuns() {
+    InputView view = InputViewBuildTextarea();
+    LayoutDirectionSetGlobal(view.app, LayoutDirection::Rtl);
+
+    PlaceCaret(view, "1234", 2);
+    ViewAct(view, InputAction::MoveRight);
+    utassert(ViewCursor(view) == 3);
+    PlaceCaret(view, "1234", 4);
+    ViewAct(view, InputAction::MoveLeft);
+    utassert(ViewCursor(view) == 3);
+    PlaceCaret(view, "1234", 2);
+    ViewAct(view, InputAction::SelectRight);
+    utassert(ViewRangeIs(view, 2, 3) && ViewCursor(view) == 3);
+    PlaceCaret(view, "1234", 2);
+    ViewAct(view, InputAction::SelectLeft);
+    utassert(ViewRangeIs(view, 1, 2) && ViewCursor(view) == 1);
+
+    PlaceCaret(view, "hello world", 0);
+    ViewAct(view, InputAction::MoveToNextWord);
+    utassert(ViewCursor(view) == 5);
+
+    const char* latinFirst = "abc مرحبا";
+    PlaceCaret(view, latinFirst, 0);
+    for (int i = 0; i < 3; i++) ViewAct(view, InputAction::SelectRight);
+    utassert(ViewRangeIs(view, 0, 3) && ViewCursor(view) == 3);
+    PlaceCaret(view, latinFirst, 3);
+    for (int i = 0; i < 3; i++) ViewAct(view, InputAction::MoveRight);
+    utassert(ViewCursor(view) == 8);
+
+    const char* arabicFirst = "مرحبا abc";
+    Str arabic = Str(arabicFirst);
+    int latin = -1;
+    for (int i = 0; i < len(arabic); i++) {
+        if (arabic.s[i] == 'a') {
+            latin = i;
+            break;
+        }
+    }
+    utassert(latin > 0);
+    PlaceCaret(view, arabicFirst, latin + 1);
+    for (int i = 0; i < 3; i++) ViewAct(view, InputAction::MoveLeft);
+    utassert(ViewCursor(view) == len(arabic));
+    PlaceCaret(view, arabicFirst, latin);
+    for (int i = 0; i < 3; i++) ViewAct(view, InputAction::MoveRight);
+    utassert(ViewCursor(view) == latin - 5);
+
+    LayoutDirectionSetGlobal(view.app, LayoutDirection::Ltr);
+    InputViewFree(&view);
+}
+
 // state.rs test_up_and_down_past_the_first_and_last_row.
 static void UpAndDownPastTheFirstAndLastRow() {
     InputView view = InputViewBuildEditor([](InputState* state, App*) {
@@ -18842,6 +18903,7 @@ void TestInputState() {
     OneRowViewportKeepsTheEditedRowInside();
     ResizeKeepsAVisibleCaretUntilTheScrollChanges();
     AVerticalWalkDoesNotFightItself();
+    RtlLayoutKeepsArrowsLogicalInLtrRuns();
     UpAndDownPastTheFirstAndLastRow();
     UpAndDownPastTheFirstAndLastWrappedRow();
     TheOffsetStaysInsideTheContent();

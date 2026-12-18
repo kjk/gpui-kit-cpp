@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5a6640214a658da7ddf6f12ed3dad78986030f99` (2026-12-13,
-chore: assert window control names only where the component draws them (#4732)).
-Upstream asks the Linux test window for client-side decorations before
-checking control names. This suite already checks those names on Windows.
+Processed through `5b27044858b2c29dfc3dfaccd119e474b8625738` (2026-12-13,
+input: Keep arrow keys logical in left-to-right lines under RTL layout (#4737)).
+Left and Right follow the caret's line. A line whose first strong
+character is left-to-right keeps logical arrows under an RTL layout.
+A right-to-left line stays mirrored, and source code stays logical.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

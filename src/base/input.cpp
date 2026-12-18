@@ -14049,6 +14049,32 @@ static void ActivateSelectedToken(InputState* s, App* app, Window* win) {
     }
 }
 
+// arrows_mirrored: Left and Right follow the caret's line, not the window.
+// The line's direction is its first strong character (UAX #9 P2/P3), so a
+// line of digits or Latin stays logical under a right-to-left layout.
+// One decision for the line keeps a repeated arrow from bouncing at a run
+// boundary. Source code stays left to right in any layout direction.
+static bool InputLineIsRtlAt(const InputState* s, int offset) {
+    if (!s) {
+        return false;
+    }
+    if (offset < 0) {
+        offset = 0;
+    }
+    if (offset > len(s->text)) {
+        offset = len(s->text);
+    }
+    int row = InputOffsetToPoint(s, offset).row;
+    return FirstStrongBidi(InputSliceLine(s, row)) == ParagraphBidi::Right;
+}
+
+static int ActiveCursorOffset(const InputState* s) {
+    if (!s) {
+        return 0;
+    }
+    return s->selectionReversed ? s->selectedRange.start : s->selectedRange.end;
+}
+
 static InputAction MirrorVisualInputAction(InputAction action) {
     switch (action) {
         case InputAction::MoveLeft:
@@ -14089,7 +14115,8 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
     if (InputRouteOverlayAction(s, app, win, action)) {
         return true;
     }
-    if (s->mode.kind != LayoutModeKind::CodeEditor && LayoutIsRtl(app)) {
+    if (s->mode.kind != LayoutModeKind::CodeEditor && LayoutIsRtl(app) &&
+        InputLineIsRtlAt(s, ActiveCursorOffset(s))) {
         action = MirrorVisualInputAction(action);
     }
     Str t = InputValue(s);
