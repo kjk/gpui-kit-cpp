@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5eac81ca08f10c00c87865f52d6d50fc2f358cc9` (2026-12-11,
-virtual_list: Align scroll_to_item with the item instead of its
-trailing gap (#4650)).
-A size includes the gap after every item but the last.
-Bottom and Center line the item up with the viewport.
+Processed through `84657ca608286ee8b18dc863e41a05584ef776bd` (2026-12-11,
+title_bar: Let the window controls follow the bar's text color (#4651)).
+The bar paints theme foreground, and the controls inherit it.
+A text color on the bar reaches the icons.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

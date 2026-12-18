@@ -252,6 +252,57 @@ static void FullscreenAddsTheInsetAfterTheStartControlsInRtl() {
     TestAppFree(app);
 }
 
+static El* FindIcon(El* e) {
+    if (!e) return nullptr;
+    if (e->kind == ElKind::Icon) return e;
+    for (El* child = e->first; child; child = child->next) {
+        if (El* found = FindIcon(child)) return found;
+    }
+    return nullptr;
+}
+
+struct TitleBarColorView {
+    bool tint = false;
+    El* icon = nullptr;
+
+    static El* Render(TitleBarColorView* self, Ctx* cx) {
+        El* bar = component::TitleBar::New(cx)->IntoEl();
+        if (self->tint) bar->Fg(Rgb(0, 0, 255));
+        self->icon = FindIcon(bar);
+        // An ancestor color must not win: the bar names its own foreground,
+        // and the controls inherit that rather than this red.
+        return Div(cx->a)->Fg(Rgb(255, 0, 0))->Child(bar);
+    }
+};
+
+// title_bar.rs: a text color on the bar reaches the window-control icons.
+static void WindowControlsFollowTheBarTextColor() {
+    if (!base::PlatShowsWindowControls()) return;
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<TitleBarColorView>(app);
+    auto* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 520, 200);
+    win->opts.clientTitleBar = true;
+    TestDraw(win);
+    El* icon = self->icon;
+    utassert(icon);
+    if (icon) {
+        utassert(icon->style.color.r == ThemeNow(app).foreground.r &&
+                 icon->style.color.g == ThemeNow(app).foreground.g &&
+                 icon->style.color.b == ThemeNow(app).foreground.b);
+    }
+    self->tint = true;
+    TestDraw(win);
+    icon = self->icon;
+    utassert(icon);
+    if (icon) {
+        utassert(icon->style.color.r == 0 && icon->style.color.g == 0 &&
+                 icon->style.color.b == 255);
+    }
+    TestAppFree(app);
+}
+
 void TestTitleBar() {
     DesktopButtonLayoutKeepsBothSidesAndOrder();
     TestSuite("title_bar");
@@ -259,6 +310,7 @@ void TestTitleBar() {
     TitleBarSeparatesControlClicksFromWindowMoves();
     TheTitleBarBuilderDefaultsToWindowControls();
     WindowControlsCanBeTurnedOff();
+    WindowControlsFollowTheBarTextColor();
     TitleBarFullscreenInsetAndExplicitPadding();
     FullscreenAddsTheInsetAfterTheStartControlsInRtl();
 }

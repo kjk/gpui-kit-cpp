@@ -121,6 +121,10 @@ TitleBar* TitleBar::New(Ctx* cx) {
                  ->Shrink0()
                  ->ItemsCenter()
                  ->Bg(mixed)
+                 // The window controls inherit this, so a text color given
+                 // to the bar reaches their icons. Applied before a caller
+                 // refines the bar, the same way TitleBar paints it.
+                 ->Fg(th.foreground)
                  ->Corners(t->windowCorners.tl, t->windowCorners.tr, 0, 0)
                  ->BorderB(1, th.titleBarBorder)
                  ->Click(ClickWinCaption)
