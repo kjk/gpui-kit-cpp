@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `aa1482413445151a5c9dad45b65c4c73424c72e1` (2026-12-11,
-select: Keep the trigger on the committed value (#4666)).
-The trigger title and its clear button already read the committed
-selection, not the list cursor, so a search that highlights another row
-leaves both where they were.
+Processed through `3287dee0799c8ee942d94efa497ec9495b1f5f5d` (2026-12-11,
+dock: Close a tab in a tab group via the middle mouse click (#4667)).
+A middle click closes a closable tab without selecting it, including
+when the close button is hidden. A collapsed group and a non-closable
+tab ignore it. Closing the displayed tab tells the one left in the
+slot that it is shown; the panel that left is not told it is hidden.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

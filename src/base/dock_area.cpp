@@ -152,6 +152,12 @@ El* DockBindTab(const DockTabGroup* g, int ix, El* tab) {
     BindId(tab, DockElId(cx, "tab", g->node, ix), true);
     tab->OnClick(
         ListenTo(g->state, &DockState::OnTabClick, DockPack(g->node, ix)));
+    // A middle click closes a closable tab the way the X does, and it does
+    // not also select. A shut dock and a panel that cannot close ignore it.
+    // Right click stays a context gesture, not a close.
+    if (!g->collapsed && DockGroupIsPanelClosable(g, ix)) {
+        tab->AuxiliaryClick(false);
+    }
     // `when(!droppable, ..)`, where that local is `self.collapsed`: a shut
     // dock's tabs neither pick up nor take a drag, they only click to open it
     // again.

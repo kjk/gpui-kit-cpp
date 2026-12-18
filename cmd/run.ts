@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "aa1482413445151a5c9dad45b65c4c73424c72e1",
+  sha: "3287dee0799c8ee942d94efa497ec9495b1f5f5d",
   date: "2026-12-11",
-  subject: "select: Keep the trigger on the committed value (#4666)",
+  subject: "dock: Close a tab in a tab group via the middle mouse click (#4667)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

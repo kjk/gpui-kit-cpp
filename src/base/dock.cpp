@@ -745,6 +745,9 @@ void DockClosePanel(DockState* s, Ctx* cx, int node, int ix) {
                           ix < len(s->nodes[node].panel)
                       ? s->nodes[node].panel[ix]
                       : -1;
+    // The displayed tab, captured before detach clamps the index onto
+    // whatever is left in the slot.
+    bool wasActive = panelIx >= 0 && s->nodes[node].activeIx == ix;
     // Record the tab order before the close prunes an empty group. The
     // closed group comes first, then the groups after it, then the ones
     // before it from nearest to farthest.
@@ -807,6 +810,20 @@ void DockClosePanel(DockState* s, Ctx* cx, int node, int ix) {
             }
             if (next >= 0) {
                 FocusHandleFocus(cx->win, s->panels[next].focus);
+            }
+        }
+        // Closing the displayed tab leaves the next one in that slot. The
+        // panel that left is not told it is hidden: onRemoved is that signal.
+        if (wasActive && node >= 0 && node < len(s->nodes) &&
+            s->nodes[node].used && !s->nodes[node].split) {
+            const DockNode& n = s->nodes[node];
+            if (n.activeIx >= 0 && n.activeIx < len(n.panel)) {
+                int now = n.panel[n.activeIx];
+                if (now >= 0 && now < len(s->panels) &&
+                    s->panels[now].setActive) {
+                    DockPanelDef& shown = s->panels[now];
+                    shown.setActive(cx, shown.data, true);
+                }
             }
         }
     }
@@ -1432,10 +1449,23 @@ void DockToggleZoom(DockState* s, Ctx* cx, int panelIx) {
     Notify(cx);
 }
 
-void DockState::OnTabClick(DockState* self, Ctx* cx, const ClickEvent*,
+void DockState::OnTabClick(DockState* self, Ctx* cx, const ClickEvent* ev,
                            int64_t nodeAndIx) {
     int node = DockUnpackNode(nodeAndIx);
     int ix = DockUnpackIx(nodeAndIx);
+    // on_aux_click: a middle click closes and does not select. The tab only
+    // arms that click when it can close, and a shut dock is a way back in.
+    if (ev && ev->button == MouseButton::Middle) {
+        if (!DockGroupCollapsed(self, node) && DockNodeDraggable(self, node) &&
+            node >= 0 && node < len(self->nodes)) {
+            const DockNode& n = self->nodes[node];
+            if (ix >= 0 && ix < len(n.panel) &&
+                self->panels[n.panel[ix]].closable) {
+                DockClosePanel(self, cx, node, ix);
+            }
+        }
+        return;
+    }
     DockSetActive(self, cx, node, ix);
     // The tab bar reveals a clicked tab itself, so the change must not snap
     // it into view. A selection that did not come from a click still snaps.

@@ -2264,12 +2264,111 @@ static void FloatingSplitSurvivesLayoutRoundTripAndDocksAllItsPanels() {
     ArenaDelete(arena);
 }
 
+struct DockActiveProbe {
+    int calls = 0;
+    bool last = false;
+
+    static void OnSet(Ctx*, void* data, bool active) {
+        auto* probe = (DockActiveProbe*)data;
+        probe->calls++;
+        probe->last = active;
+    }
+};
+
+// tab_panel.rs: middle click closes a closable tab without selecting it,
+// including when the close button is hidden. The active tab's replacement
+// becomes the one shown. A non-closable tab, a right click and a collapsed
+// group do not close.
+static void MiddleClickClosesAClosableTab() {
+    App app;
+    Window win;
+    win.app = &app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, &win, arena, {}};
+    Entity<DockState> state = EntityNewState<DockState>(&app);
+    DockState* s = state.Get(&app);
+    int a = 0, b = 0;
+    Seed(s, &a, &b);
+    s->panels[0].closable = false;
+    DockActiveProbe inactive;
+    s->panels[1].setActive = &DockActiveProbe::OnSet;
+    s->panels[1].data = &inactive;
+
+    component::DockSkin skin = component::DockSkin::New(state);
+    const DockRenderer* r = skin.Renderer();
+    DockTabGroup g;
+    g.cx = &cx;
+    g.state = state;
+    g.node = a;
+    El* bar = r->tabBar(&cx, r->data, &g);
+    El* locked = FindNamedDk(bar, fmt("tab-%d-0", a).s);
+    El* closable = FindNamedDk(bar, fmt("tab-%d-1", a).s);
+    utassert(locked &&
+             (!locked->lifecycle || !locked->lifecycle->auxiliaryClick));
+    utassert(closable && closable->lifecycle &&
+             closable->lifecycle->auxiliaryClick &&
+             !closable->lifecycle->auxiliaryRightClick);
+    utassert(DockCloseButton(&cx, r, &g, 1) == nullptr);
+
+    ClickEvent click;
+    click.button = MouseButton::Middle;
+    DockState::OnTabClick(s, &cx, &click, DockPack(a, 0));
+    utassert(len(s->nodes[a].panel) == 2 && s->nodes[a].activeIx == 0);
+
+    click.button = MouseButton::Middle;
+    DockState::OnTabClick(s, &cx, &click, DockPack(a, 1));
+    utassert(len(s->nodes[a].panel) == 1 && s->nodes[a].panel[0] == 0);
+    utassert(s->nodes[a].activeIx == 0 && inactive.calls == 0);
+
+    WindowKeyedFree(&win);
+    EntityDropAll(&app);
+
+    state = EntityNewState<DockState>(&app);
+    s = state.Get(&app);
+    Seed(s, &a, &b);
+    DockActiveProbe closed;
+    DockActiveProbe remaining;
+    s->panels[0].setActive = &DockActiveProbe::OnSet;
+    s->panels[0].data = &closed;
+    s->panels[1].setActive = &DockActiveProbe::OnSet;
+    s->panels[1].data = &remaining;
+    g.cx = &cx;
+    g.state = state;
+    g.node = a;
+    g.collapsed = true;
+    skin = component::DockSkin::New(state);
+    r = skin.Renderer();
+    bar = r->tabBar(&cx, r->data, &g);
+    El* shut = FindNamedDk(bar, fmt("tab-%d-0", a).s);
+    utassert(shut && (!shut->lifecycle || !shut->lifecycle->auxiliaryClick));
+    utassert(DockCloseButton(&cx, r, &g, 0) == nullptr);
+
+    // A shut dock keeps its tabs and ignores the middle button.
+    click.button = MouseButton::Middle;
+    s->bottom.node = s->center;
+    s->bottom.open = false;
+    DockState::OnTabClick(s, &cx, &click, DockPack(a, 0));
+    utassert(len(s->nodes[a].panel) == 2 && !s->bottom.open);
+    s->bottom.node = -1;
+    s->bottom.open = true;
+
+    DockState::OnTabClick(s, &cx, &click, DockPack(a, 0));
+    utassert(len(s->nodes[a].panel) == 1 && s->nodes[a].panel[0] == 1);
+    utassert(closed.calls == 0);
+    utassert(remaining.calls == 1 && remaining.last);
+
+    WindowKeyedFree(&win);
+    ArenaDelete(arena);
+    EntityDropAll(&app);
+}
+
 void TestDock() {
     FloatingSplitSurvivesLayoutRoundTripAndDocksAllItsPanels();
     SelectingATabRevealsItInARightToLeftStrip(false);
     SelectingATabRevealsItInARightToLeftStrip(true);
     AMoveOfAnUnownedPanelIsIgnored();
     TabCloseButtonsFollowTheSkinAndThePanel();
+    MiddleClickClosesAClosableTab();
     DockMenuVisibilityFollowsTheAvailableChoices();
     TheDockMenuListsZoomOnlyWhenThePanelPutsItThere();
     ATabBarWithoutControlsDrawsNoDivider();
