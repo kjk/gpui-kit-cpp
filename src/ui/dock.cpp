@@ -422,6 +422,19 @@ static El* RenderTitleRow(const DockTabGroup* g) {
         tools->Child(RenderToggles(g, true));
     }
     row->Child(tools);
+    // A collapsed bottom dock's title row is the strip: clicking it opens
+    // the dock, including a group that does not draw the toggle button.
+    if (g->collapsed) {
+        DockState* dock = g->state.Get(cx);
+        if (dock &&
+            DockPlacementOfNode(dock, g->node) == DockPlacement::Bottom) {
+            DockSide* side = DockSideOf(dock, DockPlacement::Bottom);
+            if (side && !side->open) {
+                row->OnClick(ListenTo(g->state, &DockState::OnToggleSide,
+                                      (int64_t)DockPlacement::Bottom));
+            }
+        }
+    }
     if (DockGroupDroppable(g)) {
         row->DragOver(kDockPanelDrag, StateStyle().Bg(th.tokens.dropTarget));
     }

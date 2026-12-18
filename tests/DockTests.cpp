@@ -2362,6 +2362,97 @@ static void MiddleClickClosesAClosableTab() {
     EntityDropAll(&app);
 }
 
+// tab_panel.rs: a collapsed bottom title row opens the dock, its toggle
+// toggles once, and the row neither drags nor accepts a drop.
+static void ACollapsedTitleRowOpensTheDockAndDoesNotDrag() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+    Entity<DockState> state = EntityNewState<DockState>(&app);
+    DockState* s = state.Get(&app);
+    int center = 0, other = 0;
+    Seed(s, &center, &other);
+
+    DockPanelDef def;
+    def.title = StrL("Left");
+    int leftPanel = DockAddPanelDef(s, def);
+    def.title = StrL("Right");
+    int rightPanel = DockAddPanelDef(s, def);
+    int left = DockNewTabs(s);
+    int right = DockNewTabs(s);
+    DockTabsAdd(s, left, leftPanel);
+    DockTabsAdd(s, right, rightPanel);
+    int split = DockNewSplit(s, Axis::Horizontal);
+    DockSplitAdd(s, split, left, 400);
+    DockSplitAdd(s, split, right, 400);
+    s->bottom.node = split;
+    s->bottom.SetOpen(false);
+
+    component::DockSkin skin = component::DockSkin::New(state);
+    const DockRenderer* r = skin.Renderer();
+    DockTabGroup g;
+    g.cx = &cx;
+    g.state = state;
+    g.node = right;
+    g.collapsed = true;
+
+    El* row = r->tabBar(&cx, r->data, &g);
+    char titleId[32];
+    snprintf(titleId, sizeof(titleId), "tab-title-%d-0", right);
+    El* title = FindNamedDk(row, titleId);
+    utassert(title && title->listener.IsValid());
+    utassert(!title->onDrop.IsValid());
+    char dragId[32];
+    snprintf(dragId, sizeof(dragId), "title-%d-0", right);
+    El* drag = FindNamedDk(row, dragId);
+    utassert(!drag);
+
+    ClickEvent click;
+    ListenerCall(&app, win, title->listener, &click);
+    utassert(s->bottom.IsOpen());
+
+    s->bottom.SetOpen(false);
+    row = r->tabBar(&cx, r->data, &g);
+    // BindId replaces the button's own id with the dock path id.
+    char toggleId[32];
+    snprintf(toggleId, sizeof(toggleId), "toggle-%d-%d", right,
+             (int)DockPlacement::Bottom);
+    utassert(!FindNamedDk(row, toggleId));
+    g.node = left;
+    row = r->tabBar(&cx, r->data, &g);
+    snprintf(titleId, sizeof(titleId), "tab-title-%d-0", left);
+    title = FindNamedDk(row, titleId);
+    snprintf(toggleId, sizeof(toggleId), "toggle-%d-%d", left,
+             (int)DockPlacement::Bottom);
+    El* button = FindNamedDk(row, toggleId);
+    utassert(title && title->listener.IsValid());
+    utassert(button && button->listener.IsValid());
+    // The button is inside the row. It stops the click, so the row does not
+    // toggle the dock a second time.
+    win->stopPropagation = false;
+    ListenerCall(&app, win, button->listener, &click);
+    utassert(win->stopPropagation);
+    utassert(s->bottom.IsOpen());
+
+    g.collapsed = false;
+    s->bottom.SetOpen(true);
+    row = r->tabBar(&cx, r->data, &g);
+    snprintf(dragId, sizeof(dragId), "title-%d-0", left);
+    drag = FindNamedDk(row, dragId);
+    utassert(drag && drag->drag.kind.s);
+    snprintf(titleId, sizeof(titleId), "tab-title-%d-0", left);
+    title = FindNamedDk(row, titleId);
+    utassert(title && title->onDrop.IsValid());
+    utassert(!title->listener.IsValid());
+
+    WindowKeyedFree(win);
+    delete win;
+    ArenaDelete(arena);
+    EntityDropAll(&app);
+}
+
 void TestDock() {
     FloatingSplitSurvivesLayoutRoundTripAndDocksAllItsPanels();
     SelectingATabRevealsItInARightToLeftStrip(false);
@@ -2369,6 +2460,7 @@ void TestDock() {
     AMoveOfAnUnownedPanelIsIgnored();
     TabCloseButtonsFollowTheSkinAndThePanel();
     MiddleClickClosesAClosableTab();
+    ACollapsedTitleRowOpensTheDockAndDoesNotDrag();
     DockMenuVisibilityFollowsTheAvailableChoices();
     TheDockMenuListsZoomOnlyWhenThePanelPutsItThere();
     ATabBarWithoutControlsDrawsNoDivider();

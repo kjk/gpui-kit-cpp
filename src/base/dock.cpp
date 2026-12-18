@@ -1499,6 +1499,9 @@ void DockState::OnZoomClick(DockState* self, Ctx* cx, const ClickEvent*,
 
 void DockState::OnToggleSide(DockState* self, Ctx* cx, const ClickEvent*,
                              int64_t placement) {
+    // The collapsed title row around the button opens the dock too. Stop
+    // here so one click toggles once.
+    WindowStopPropagation(cx);
     // toggle_dock_by_user: the collapse button, as opposed to DockToggleSide
     // called by code.
     DockPlacement p = (DockPlacement)placement;

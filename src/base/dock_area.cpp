@@ -295,7 +295,8 @@ bool DockGroupDroppable(const DockTabGroup* g) {
 
 El* DockBindTitleDrag(const DockTabGroup* g, int ix, El* e) {
     DockState* s = GroupState(g);
-    if (!s || !e || !DockNodeDraggable(s, g->node)) {
+    // A collapsed strip has no content, so its title starts no drag.
+    if (!s || !e || g->collapsed || !DockNodeDraggable(s, g->node)) {
         return e;
     }
     DockNode& n = s->nodes[g->node];

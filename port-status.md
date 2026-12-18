@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ca6aaa56dddc90d8c7e3bd9f68ab60022eb4d236` (2026-12-11,
-ci: Build pull requests on Linux only and skip Rust jobs for documentation-only changes (#4698)).
-Pull requests build on Linux only, and documentation-only changes skip
-the Rust jobs. That workflow is not part of this tree.
+Processed through `3df2cba799b09bc83a13abde8f4951198b0f56c3` (2026-12-11,
+dock: Fix the collapsed bottom dock strip (#4686)).
+A collapsed bottom title row opens the dock, including a group that does
+not draw the toggle. The toggle stops the click so the row does not toggle
+again, and the row neither starts a drag nor takes a drop.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
