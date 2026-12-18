@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `370ff117f75542fee0db61e0de787c481355cc67` (2026-12-17,
-website: Give the link tests a 30 second timeout (#4850)).
-The website link tests get a longer timeout. This tree has no website
-package, so nothing here changes.
+Processed through `b5f9294694dc63f7ff0dc4a6bebb69fefa6146b4` (2026-12-17,
+badge: Keep its content readable on every fill color (#4681)).
+A custom badge fill is drawn in black or white, whichever contrasts more
+by relative luminance. The default red badge stays white in both themes.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

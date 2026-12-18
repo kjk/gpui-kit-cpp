@@ -1,6 +1,8 @@
 #include "ui/badge.h"
 #include "base/layout_direction.h"
 
+#include <math.h>
+
 namespace gpui {
 
 namespace component {
@@ -66,14 +68,17 @@ El* Badge::IntoEl() {
     } else if (size == UiSize::Small || size == UiSize::XSmall) {
         box = 10;
     }
+    // The default red badge keeps white content in every theme. A custom
+    // fill gets whichever of black and white reads better on it.
     Rgba bg = hasColor ? color : th.red;
+    Rgba ink = hasColor ? ReadableColorOn(color) : Rgba{255, 255, 255, 255};
     El* mark = Div(a)
                    ->Absolute()
                    ->FlexRow()
                    ->ItemsCenter()
                    ->JustifyCenter()
                    ->Bg(bg)
-                   ->Fg(Rgb(0xff, 0xff, 0xff));
+                   ->Fg(ink);
     if (kind == BadgeKind::Dot) {
         mark->Top(0)->InsetE(0, cx->app)->W(6)->H(6)->Radius(3);
     } else if (kind == BadgeKind::Icon) {
@@ -111,6 +116,23 @@ El* Badge::IntoEl() {
     }
     root->Child(mark);
     return root;
+}
+
+static float BadgeSrgbChannel(float value) {
+    return value <= 0.04045f ? value / 12.92f
+                             : powf((value + 0.055f) / 1.055f, 2.4f);
+}
+
+Rgba ReadableColorOn(Rgba background) {
+    float lum = 0.2126f * BadgeSrgbChannel((float)background.r / 255.f) +
+                0.7152f * BadgeSrgbChannel((float)background.g / 255.f) +
+                0.0722f * BadgeSrgbChannel((float)background.b / 255.f);
+    // Contrast with black is (L + 0.05) / 0.05 and with white
+    // 1.05 / (L + 0.05). They meet where (L + 0.05)^2 = 0.0525.
+    if ((lum + 0.05f) * (lum + 0.05f) > 0.0525f) {
+        return Rgba{0, 0, 0, 255};
+    }
+    return Rgba{255, 255, 255, 255};
 }
 
 } // namespace component

@@ -8,6 +8,8 @@
 
 #include "Test.h"
 
+#include <math.h>
+
 static void ClampsControlledValuesAndNavigationBoundaries() {
     PaginationState first = PaginationStateNew(0, 0);
     utassert(first.currentPage == 1);
@@ -261,6 +263,85 @@ static void ABadgeCountsInSixtyFourBits() {
     AppGlobalClear(&app);
 }
 
+// badge.rs readable_color_on. WCAG relative luminance of an 8-bit color.
+static float BadgeChannel(float value) {
+    return value <= 0.04045f ? value / 12.92f
+                             : powf((value + 0.055f) / 1.055f, 2.4f);
+}
+static float BadgeLuminance(Rgba color) {
+    return 0.2126f * BadgeChannel((float)color.r / 255.f) +
+           0.7152f * BadgeChannel((float)color.g / 255.f) +
+           0.0722f * BadgeChannel((float)color.b / 255.f);
+}
+static float BadgeContrast(Rgba a, Rgba b) {
+    float la = BadgeLuminance(a);
+    float lb = BadgeLuminance(b);
+    float lighter = la > lb ? la : lb;
+    float darker = la > lb ? lb : la;
+    return (lighter + 0.05f) / (darker + 0.05f);
+}
+static bool BadgeInkIsWhite(Rgba color) {
+    return color.r == 255 && color.g == 255 && color.b == 255 && color.a == 255;
+}
+
+// badge.rs every_custom_badge_color_keeps_its_content_readable.
+static void EveryCustomBadgeColorKeepsItsContentReadable() {
+    App app;
+    component::Init(&app);
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    ThemeMode modes[2] = {ThemeMode::Light, ThemeMode::Dark};
+    for (ThemeMode mode : modes) {
+        ThemeSet(&app, mode);
+        const Theme& th = ThemeNow(&app);
+        El* plain = component::Badge::New(&cx)->Count(1)->IntoEl();
+        El* plainMark = plain ? plain->last : nullptr;
+        utassert(plainMark && BadgeInkIsWhite(plainMark->style.color));
+        Rgba fills[10] = {th.red,
+                          th.blue,
+                          th.yellow,
+                          th.green,
+                          th.cyan,
+                          th.primary,
+                          th.background,
+                          th.foreground,
+                          Rgba{255, 255, 255, 255},
+                          Rgba{0, 0, 0, 255}};
+        for (Rgba fill : fills) {
+            El* root =
+                component::Badge::New(&cx)->Count(1)->Color(fill)->IntoEl();
+            El* mark = root ? root->last : nullptr;
+            utassert(mark);
+            if (mark) {
+                utassert(BadgeContrast(mark->style.bg.color,
+                                       mark->style.color) >= 4.5f);
+            }
+        }
+    }
+    WindowKeyedFree(win);
+    ArenaDelete(a);
+    EntityDropAll(&app);
+    delete win;
+    AppGlobalClear(&app);
+}
+
+// badge.rs any_fill_keeps_its_content_readable.
+static void AnyFillKeepsItsContentReadable() {
+    for (int hue = 0; hue < 360; hue += 15) {
+        float sats[5] = {0.f, 0.25f, 0.5f, 0.75f, 1.f};
+        for (float sat : sats) {
+            for (int light = 0; light <= 100; light += 5) {
+                Rgba bg = RgbaHsla((float)hue / 360.f, sat,
+                                   (float)light / 100.f, 1.f);
+                Rgba ink = component::ReadableColorOn(bg);
+                utassert(BadgeContrast(bg, ink) >= 4.5f);
+            }
+        }
+    }
+}
+
 // pagination.rs the_ellipsis_button_is_named_for_assistive_technology.
 static void TheEllipsisButtonIsNamedForAssistiveTechnology() {
     Str language = component::LocaleNow();
@@ -326,4 +407,6 @@ void TestPagination() {
     EllipsisMenuPagesStayNearTheCurrentPage();
     PagesPastTwoToTheThirtyFirstAreCounted();
     ABadgeCountsInSixtyFourBits();
+    EveryCustomBadgeColorKeepsItsContentReadable();
+    AnyFillKeepsItsContentReadable();
 }

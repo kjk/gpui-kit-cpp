@@ -40,6 +40,11 @@ struct Badge {
     El* IntoEl();
 };
 
+// badge.rs readable_color_on. Black or white, whichever contrasts more with
+// `background` (WCAG relative luminance). A custom badge fill uses this; the
+// default red badge stays white.
+Rgba ReadableColorOn(Rgba background);
+
 } // namespace component
 } // namespace gpui
 #endif // GPUI_UI_BADGE_H_
