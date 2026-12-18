@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9bffb1c80ad6a97c9c86d77f766f9a74d4d1d71d` (2026-12-12,
-combobox: Add accessibility_label and accessibility_value (#4728)).
-A combobox can name its root and report the committed value. Both
-are forwarded to the select it is built from.
+Processed through `c96467e23e873350c0c55bb4523061c3f9bd2fa5` (2026-12-12,
+component: drop two imports that break the build under -D warnings (#4729)).
+Upstream drops an unused Rust import in an alert accessibility test.
+Nothing in this tree imports it.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
