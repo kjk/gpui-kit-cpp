@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ce736a725c5b86307518b937fb46d375e2a373e5",
+  sha: "16796be3d30d9406cb4a24b7d7fb1483dfff64a4",
   date: "2026-12-16",
-  subject: "input: Commit the IME composition on blur (#4823)",
+  subject: "dialog: Keep notifications and popups above dialogs after repeated opens (#4824)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

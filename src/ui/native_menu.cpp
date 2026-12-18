@@ -1,6 +1,7 @@
 #include "ui/native_menu.h"
 #include "gpui/platform.h"
 #include "base/positioner.h"
+#include "base/popup.h"
 
 namespace gpui {
 
@@ -439,7 +440,8 @@ El* NativeMenuFallbackOverlay(Ctx* cx) {
         ->Margin(8.f)
         ->Child(el)
         ->IntoEl()
-        ->DeferredLayer(kPaintLayerPopup);
+        ->DeferredLayer(kPaintLayerPopup)
+        ->ZIndex(kPopupPriority);
 }
 
 struct IntoBuild {

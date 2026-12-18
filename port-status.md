@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ce736a725c5b86307518b937fb46d375e2a373e5` (2026-12-16,
-input: Commit the IME composition on blur (#4823)).
-Losing focus commits a marked composition as plain text and clears the
-marked range. The platform composition itself is not cancelled; that
-needs the upstream cancel hook this tree does not have.
+Processed through `16796be3d30d9406cb4a24b7d7fb1483dfff64a4` (2026-12-16,
+dialog: Keep notifications and popups above dialogs after repeated opens (#4824)).
+A dialog's buttons and focus trap stay on its own id when a dialog
+under it closes. Paint priority follows the current stack and stops
+below notifications, which stay just under popups.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

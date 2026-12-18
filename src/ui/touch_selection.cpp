@@ -5,6 +5,7 @@
 #include "ui/popover.h"
 #include "ui/separator.h"
 #include "base/positioner.h"
+#include "base/popup.h"
 #include "base/text_selection.h"
 
 namespace gpui {
@@ -75,7 +76,8 @@ El* EditMenu::IntoEl() {
         ->Occlude()
         ->Child(row)
         ->IntoEl()
-        ->DeferredLayer(kPaintLayerPopup);
+        ->DeferredLayer(kPaintLayerPopup)
+        ->ZIndex(kPopupPriority);
 }
 
 TouchSelectionOverlay* TouchSelectionOverlay::New(Ctx* cx, Str id) {

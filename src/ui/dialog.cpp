@@ -5,6 +5,7 @@
 #include "base/focus_trap.h"
 #include "ui/button.h"
 #include "ui/window_ext.h"
+#include "base/popup.h"
 
 namespace gpui {
 
@@ -579,8 +580,8 @@ El* Dialog::Header() {
     return head;
 }
 
-// An id with the layer index on it, which is what makes two open dialogs two
-// sets of controls rather than one shared set.
+// An id with the dialog's stable id on it, which is what makes two open
+// dialogs two sets of controls rather than one shared set.
 Str Dialog::LayerId(Str base) const {
     return StrDup(a, fmt("%s-%d", base, layerIx));
 }
@@ -660,7 +661,10 @@ El* Dialog::IntoEl(WinSize size) {
     DialogMount* mountEarly = gDialogMount;
     int stackDepth = layerIx;
     if (mountEarly && mountEarly->bound) {
-        layerIx = mountEarly->layerIx;
+        // The host, its buttons and its focus trap keep the dialog's own id.
+        // The slot in the stack moves when a dialog under this one closes,
+        // and that slot is only the paint order and the stacked offset.
+        layerIx = (int)mountEarly->id;
         stackDepth = mountEarly->stackDepth;
     }
     Edges windowPadding = WindowPaddings(cx->win);
@@ -917,6 +921,15 @@ El* Dialog::IntoEl(WinSize size) {
     // The host shares the visible frame with its fixed backdrop and popup.
     // The area reserved for shadows stays outside the dialog layer.
     host->Top(windowPadding.top)->Left(windowPadding.left)->W(viewW)->H(viewH);
+    if (mounted) {
+        // 10 + stack index, and never up to the notification or popup band.
+        // A deep stack shares the last dialog priority and still paints in
+        // opening order, because equal z-index keeps document order.
+        int z = 10 + stackDepth;
+        int cap = kPopupPriority - 2;
+        if (z > cap) z = cap;
+        host->ZIndex(z);
+    }
     // The mounted surface and its backdrop already carry the fade. Applying
     // it at the host too would multiply their opacity during deferred paint.
     return animated && !mounted ? host->Opacity(delta) : host;

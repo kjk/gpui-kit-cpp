@@ -42,6 +42,8 @@ enum class DialogEntrance : uint8_t {
 struct DialogMount {
     bool bound = false;
     uint32_t id = 0;
+    // Index in the window's dialog list, including dialogs that are leaving.
+    // Identity for traps and element state is `id`, not this slot.
     int layerIx = 0;
     // Number of open dialogs beneath this layer.
     int stackDepth = 0;
@@ -212,8 +214,9 @@ struct Dialog {
     // modal host keeps its alert-dialog accessibility role and dismissal
     // semantics.
     bool alertHost = false;
-    // Root assigns layer indices for identity and focus traps. Standalone
-    // dialogs use this value for their position too.
+    // The stable host id once a window layer has bound this dialog, and the
+    // caller's layer index before that. Buttons and the focus trap use it.
+    // The stacked offset comes from DialogMount::stackDepth.
     int layerIx = 0;
     float radius = 0;
     Background background = {};

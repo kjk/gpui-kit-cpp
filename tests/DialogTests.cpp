@@ -2110,6 +2110,90 @@ static void DialogShadowRespectsTheCallersStyle() {
     delete win;
 }
 
+struct IdentityDialog {
+    int layer = -1;
+    int z = -1;
+
+    static El* Render(IdentityDialog* self, Ctx* cx) {
+        component::Dialog* dialog =
+            component::Dialog::New(cx)
+                ->Open(true)
+                ->Title(StrL("Layer"))
+                ->Entrance(component::DialogEntrance::None);
+        El* host = dialog->IntoEl(WindowSize(cx->win));
+        self->layer = dialog->layerIx;
+        self->z = host->style.zIndex;
+        return host;
+    }
+};
+
+// root.rs: a dialog keeps its host id when one under it closes, and its
+// paint priority stays below notifications after many opens.
+static void DialogIdentitySurvivesALowerCloseAndStaysUnderPopups() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(true);
+    Entity<ExitPage> page = EntityNew<ExitPage>(app);
+    Window* win = OpenExitWindow(app, page);
+    Ctx cx = {app, win, nullptr, {}};
+
+    for (int i = 0; i < 4; i++) {
+        Entity<IdentityDialog> gone = EntityNew<IdentityDialog>(app);
+        WindowOpenDialog(&cx, gone);
+        TestDraw(win);
+        WindowCloseDialog(&cx);
+        utassert(WindowDialogCount(&cx) == 0);
+    }
+    Entity<IdentityDialog> fresh = EntityNew<IdentityDialog>(app);
+    WindowOpenDialog(&cx, fresh);
+    TestDraw(win);
+    utassert(fresh.Get(app)->z == 10);
+    utassert(fresh.Get(app)->z < kPopupPriority - 1);
+    WindowCloseDialog(&cx);
+    utassert(WindowDialogCount(&cx) == 0);
+
+    Entity<IdentityDialog> lower = EntityNew<IdentityDialog>(app);
+    Entity<IdentityDialog> upper = EntityNew<IdentityDialog>(app);
+    DialogId lowerId = WindowOpenDialog(&cx, lower);
+    WindowOpenDialog(&cx, upper);
+    TestDraw(win);
+    WindowLayers* layers = WindowLayersOf(win);
+    utassert(layers && len(layers->dialogs) == 2);
+    int upperLayer = upper.Get(app)->layer;
+    int upperTrap = layers->dialogs[1].trapFocus;
+    uint32_t upperStable = layers->dialogs[1].id;
+    utassert(upperLayer == (int)upperStable);
+    utassert(upper.Get(app)->z == 11);
+    utassert(lower.Get(app)->z == 10);
+    WindowCloseDialogById(&cx, lowerId);
+    TestDraw(win);
+    layers = WindowLayersOf(win);
+    utassert(layers && WindowDialogCount(&cx) == 1);
+    utassert(layers->dialogs[0].id == upperStable);
+    utassert(layers->dialogs[0].trapFocus == upperTrap);
+    utassert(upper.Get(app)->layer == upperLayer);
+    utassert(upper.Get(app)->z == 10);
+    WindowCloseDialog(&cx);
+
+    for (int i = 0; i < 90; i++) {
+        WindowOpenDialog(&cx, EntityNew<IdentityDialog>(app));
+    }
+    TestDraw(win);
+    layers = WindowLayersOf(win);
+    utassert(layers && len(layers->dialogs) == 90);
+    IdentityDialog* bottom = Entity<IdentityDialog>{layers->dialogs[0].view}
+                                 .Get(app);
+    IdentityDialog* top = Entity<IdentityDialog>{layers->dialogs[89].view}
+                              .Get(app);
+    utassert(bottom && top);
+    utassert(bottom->z == 10);
+    utassert(top->z == kPopupPriority - 2);
+    utassert(top->z < kPopupPriority - 1);
+
+    WindowCloseAllDialogs(&cx);
+    TestAppFree(app);
+}
+
 void TestDialog() {
     TheThemedDialogStaysInsideTheVisibleWindowFrame();
     TestSuite("dialog");
@@ -2142,6 +2226,7 @@ void TestDialog() {
     centered_seats_the_alert_surface_in_the_middle();
     DialogEntrancesFollowTheResolvedSurface();
     ClosingPlaysTheEntranceBackOut();
+    DialogIdentitySurvivesALowerCloseAndStaysUnderPopups();
     ADeferredCloseRestoresTheFocusItRemembered();
     ADeferredCloseKeepsAFocusMovedDuringTheExit();
     ConfirmDefersFocusOnlyWhenTheMountedDialogCloses();

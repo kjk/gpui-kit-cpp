@@ -7,6 +7,7 @@
 #include "ui/global_state.h"
 #include "ui/touch_selection.h"
 #include "ui/native_menu.h"
+#include "base/popup.h"
 
 namespace gpui {
 
@@ -119,9 +120,10 @@ El* WindowStateLayers(Ctx* cx) {
                         ->Right(safe.right)
                         ->Bottom(safe.bottom)
                         ->Child(inner);
-        // Sheets and dialog backdrops share the deferred popup layer.
-        // The notification stack sits above their modal surfaces.
-        add(layer->Deferred()->ZIndex(1));
+        // Just under popups (kPopupPriority) and above every dialog. Dialog
+        // priorities stop two below that, so opening more dialogs cannot
+        // cover a notification or a menu.
+        add(layer->Deferred()->ZIndex(kPopupPriority - 1));
     }
     if (wl->hasSheet) {
         El* sheet = EntityRender(cx->app, cx->win, a, wl->sheet.view);
