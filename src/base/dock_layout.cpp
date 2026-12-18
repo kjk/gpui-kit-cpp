@@ -328,9 +328,18 @@ bool PaneTree::InsertBeside(NodeId at, PanelId panel, Placement placement,
     int ix = -1;
     if (FindParentRec(root, at, &parent, &ix) && parent->axis == axis) {
         int insertAt = before ? ix : ix + 1;
+        // A named size comes out of the neighbour, which keeps at least
+        // the panel minimum, so the row's other slots keep their share
+        // when the sizes are rescaled to the container. Otherwise the two
+        // halve it. A half below the minimum is clamped where the split is
+        // drawn, not here. A neighbour with no size of its own is unchanged.
         float newSize = size ? *size : 0;
         uint8_t known = size ? 1 : 0;
-        if (!size && parent->sizeKnown[ix]) {
+        if (size && parent->sizeKnown[ix]) {
+            float left = parent->sizes[ix] - *size;
+            parent->sizes[ix] =
+                left > kDockPanelMinSize ? left : kDockPanelMinSize;
+        } else if (!size && parent->sizeKnown[ix]) {
             newSize = parent->sizes[ix] * 0.5f;
             parent->sizes[ix] = newSize;
             known = 1;
@@ -720,8 +729,8 @@ PaneTree* PaneTree::FromLayout(DockLayout* layout, RootKind kind,
     return tree;
 }
 
-static void CollectTabPanels(const DockAreaState* st, int ix,
-                             const PaneBuilder& builder, Vec<PanelId>* out);
+static int CollectTabPanels(const DockAreaState* st, int ix,
+                            const PaneBuilder& builder, Vec<PanelId>* out);
 
 static PaneNode* BuildStateNode(PaneTree* tree, const DockAreaState* st, int ix,
                                 const PaneBuilder& builder) {
@@ -742,8 +751,7 @@ static PaneNode* BuildStateNode(PaneTree* tree, const DockAreaState* st, int ix,
     }
     if (sn.kind == PanelInfoKind::Tabs) {
         PaneNode* node = PaneNode::Tabs(id);
-        CollectTabPanels(st, ix, builder, &node->panels);
-        node->activeIx = sn.activeIndex;
+        node->activeIx = CollectTabPanels(st, ix, builder, &node->panels);
         return node;
     }
     // A StackPanel carrying leaf info is the old empty-split writer. An
@@ -762,33 +770,39 @@ static PaneNode* BuildStateNode(PaneTree* tree, const DockAreaState* st, int ix,
     return node;
 }
 
-static void CollectTabPanels(const DockAreaState* st, int ix,
-                             const PaneBuilder& builder, Vec<PanelId>* out) {
+// Flatten the tab nesting the old writer could produce. activeIndex counts
+// this group's children, so a nested child moves it to where that child's
+// own active panel lands in the flattened list. Returns that index.
+static int CollectTabPanels(const DockAreaState* st, int ix,
+                            const PaneBuilder& builder, Vec<PanelId>* out) {
     if (!st || !out || ix < 0 || ix >= len(st->nodes)) {
-        return;
+        return 0;
     }
     const PanelStateNode& sn = st->nodes[ix];
+    int activeIx = sn.activeIndex;
     for (int i = 0; i < len(sn.children); i++) {
+        int start = len(*out);
+        int childActive = 0;
         int childIx = sn.children[i];
-        if (childIx < 0 || childIx >= len(st->nodes)) {
-            continue;
+        if (childIx >= 0 && childIx < len(st->nodes)) {
+            const PanelStateNode& child = st->nodes[childIx];
+            if (child.kind == PanelInfoKind::Tabs) {
+                childActive = CollectTabPanels(st, childIx, builder, out);
+            } else if (child.kind == PanelInfoKind::Panel &&
+                       (StrEq(child.panelName, kTabPanelName) ||
+                        StrEq(child.panelName, kStackPanelName))) {
+                // A container name carrying leaf info is the empty-container
+                // defect. Dropping it lets a layout already saved that way
+                // heal.
+            } else if (builder.build) {
+                VecAppend(*out, builder.build(builder.data, &child));
+            }
         }
-        const PanelStateNode& child = st->nodes[childIx];
-        if (child.kind == PanelInfoKind::Tabs) {
-            CollectTabPanels(st, childIx, builder, out);
-            continue;
-        }
-        // A container name carrying leaf info is the empty-container defect.
-        // Dropping it is what lets a layout already saved that way heal.
-        if (child.kind == PanelInfoKind::Panel &&
-            (StrEq(child.panelName, kTabPanelName) ||
-             StrEq(child.panelName, kStackPanelName))) {
-            continue;
-        }
-        if (builder.build) {
-            VecAppend(*out, builder.build(builder.data, &child));
+        if (i == sn.activeIndex) {
+            activeIx = start + childActive;
         }
     }
+    return activeIx;
 }
 
 void PaneTree::FromState(const DockAreaState* st, int nodeIx,

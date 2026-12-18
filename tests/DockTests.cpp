@@ -758,6 +758,41 @@ static void ThePurePaneTreeMatchesTheSourceAlgebra() {
     utassert(!twice.IsNormalized());
 }
 
+// A size named for the new slot is taken from the sized neighbour.
+static void ANamedSplitSizeComesOutOfTheNeighbour() {
+    PaneTree tree(RootKind::Split);
+    PanelId one = PurePanel(1);
+    NodeId tabs = tree.AddTabs(tree.Root()->Id(), &one, 1);
+    float size = 600;
+    uint8_t known = 1;
+    utassert(tree.SetSizes(tree.Root()->Id(), &size, &known, 1).Changed());
+    float requested = 240;
+    utassert(tree.Split(tabs, PurePanel(2), Placement::Right, &requested)
+                 .Changed());
+    PaneRef top = tree.Root()->Kind();
+    utassert(top.sizes && top.sizeKnown && len(*top.sizes) == 2);
+    utassert((*top.sizeKnown)[0] && (*top.sizeKnown)[1]);
+    utassertnear((*top.sizes)[0], 360);
+    utassertnear((*top.sizes)[1], 240);
+}
+
+// The neighbour keeps the panel minimum when the named size would take more.
+static void ANamedSplitSizeLeavesTheNeighbourItsMinimum() {
+    PaneTree tree(RootKind::Split);
+    PanelId one = PurePanel(1);
+    NodeId tabs = tree.AddTabs(tree.Root()->Id(), &one, 1);
+    float size = 300;
+    uint8_t known = 1;
+    utassert(tree.SetSizes(tree.Root()->Id(), &size, &known, 1).Changed());
+    float requested = 240;
+    utassert(tree.Split(tabs, PurePanel(2), Placement::Right, &requested)
+                 .Changed());
+    PaneRef top = tree.Root()->Kind();
+    utassert(top.sizes && top.sizeKnown && len(*top.sizes) == 2);
+    utassertnear((*top.sizes)[0], kDockPanelMinSize);
+    utassertnear((*top.sizes)[1], 240);
+}
+
 static void PurePaneTreeNormalizesSizes() {
     PaneTree tree(RootKind::Split);
     NodeId root = tree.Root()->Id();
@@ -2776,6 +2811,8 @@ void TestDock() {
     AHiddenGroupIsNotASlot();
     TheUiPanelHandleCrossesTheBaseSeam();
     ThePurePaneTreeMatchesTheSourceAlgebra();
+    ANamedSplitSizeComesOutOfTheNeighbour();
+    ANamedSplitSizeLeavesTheNeighbourItsMinimum();
     PurePaneTreeNormalizesSizes();
     DockLayoutDescribesWithoutBuildingUi();
     ThePanelRegistryRebuildsPersistedPanels();

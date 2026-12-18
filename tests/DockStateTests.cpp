@@ -320,6 +320,33 @@ static void NestedTabGroupsAreFlattened() {
     utassert(tree.Root()->activeIx == 1);
 }
 
+// The outer active index names a nested group, and that group's own active
+// panel is the one restored after the groups are flattened.
+static void AFlattenedGroupKeepsThePanelItsActiveChildShowed() {
+    DockAreaState s;
+    int alpha = AddPanelNode(&s, StrL("Alpha"));
+    int beta = AddPanelNode(&s, StrL("Beta"));
+    int gamma = AddPanelNode(&s, StrL("Gamma"));
+    int delta = AddPanelNode(&s, StrL("Delta"));
+    int leftKids[2] = {alpha, beta};
+    int rightKids[2] = {gamma, delta};
+    int left = AddTabsNode(&s, leftKids, 2, 0);
+    int right = AddTabsNode(&s, rightKids, 2, 1);
+    int nested[2] = {left, right};
+    s.center = AddTabsNode(&s, nested, 2, 1);
+
+    RecordingBuilder rec;
+    PaneBuilder builder;
+    builder.data = &rec;
+    builder.build = RecordingBuilder::Build;
+    PaneTree tree(RootKind::Any);
+    tree.FromState(&s, s.center, builder);
+    utassert(rec.n == 4);
+    utassert(tree.Root() && tree.Root()->paneKind == PaneKind::Tabs);
+    utassert(tree.Root()->panels.len == 4);
+    utassert(tree.Root()->activeIx == 3);
+}
+
 // a_bare_panel_leaf_is_wrapped_in_a_tab_group.
 static void ABarePanelLeafIsWrappedInATabGroup() {
     DockAreaState s;
@@ -499,6 +526,7 @@ void TestDockState() {
     SomethingThatIsNotALayoutIsRefused();
     ASavedTilesNodeReadsAsTabs();
     NestedTabGroupsAreFlattened();
+    AFlattenedGroupKeepsThePanelItsActiveChildShowed();
     ABarePanelLeafIsWrappedInATabGroup();
     ATabPanelCarryingPanelInfoIsAnEmptyGroup();
     TheLegacyEmptyStackPanelIsReadAsAnEmptySplit();

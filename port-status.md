@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b908c2465dea841f3125dd5f82708079c37a22d7` (2026-12-14,
-message_scroller: Stop per-frame writes that re-render rows on GPUI Fast (#4756)).
-A message scroller notifies observers only when scrolled-up or tail-following
-changes. The selection layer does not rewrite participant state every frame,
-so the retain-once early return has no counterpart.
+Processed through `489cd79b016798fbdc60cc708aaec3d9fb80798f` (2026-12-14,
+dock: Take a named split size from the neighbour and keep the legacy active tab (#4770)).
+A named split size is taken from the sized neighbour, which keeps the panel
+minimum. Flattening a legacy nested tab group restores the panel that the
+active child was showing.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

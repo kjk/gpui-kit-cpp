@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b908c2465dea841f3125dd5f82708079c37a22d7",
+  sha: "489cd79b016798fbdc60cc708aaec3d9fb80798f",
   date: "2026-12-14",
-  subject: "message_scroller: Stop per-frame writes that re-render rows on GPUI Fast (#4756)",
+  subject: "dock: Take a named split size from the neighbour and keep the legacy active tab (#4770)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
