@@ -502,11 +502,14 @@ struct DockState {
     // The side being resized, and the split handle being dragged.
     DockPlacement resizingSide = DockPlacement::Center;
     bool resizing = false;
-    // Whether that dock was open when the user's drag began. A release
-    // compares it with the settled open state. `resizeTrackUser` is set only
-    // by the handle's drag, so a resize the tests drive straight through
-    // DockResizeSide is not reported.
+    // Whether that dock was open, and how big it was, when the user's drag
+    // began. A release compares both with the settled dock, and reports a
+    // layout change only when one of them moved. `resizeTrackUser` is set
+    // only by the handle's drag, so a resize the tests drive straight
+    // through DockResizeSide is not reported.
     bool resizeStartedOpen = false;
+    float resizeStartSize = 0;
+    bool resizeStartNoted = false;
     bool resizeTrackUser = false;
 
     // ── floating panels ──────────────────────────────────────────────────
@@ -691,7 +694,9 @@ void DockToggleSide(DockState* s, Ctx* cx, DockPlacement p);
 void DockRemoveSide(DockState* s, Ctx* cx, DockPlacement p);
 void DockResizeSide(DockState* s, Ctx* cx, DockPlacement p, float x, float y);
 // end_dock_resize: settle a drag that ended below the minimum -- nearer the
-// closed strip it closes, nearer the minimum it opens at the minimum.
+// closed strip it closes, nearer the minimum it opens at the minimum. The
+// drag itself never closes the dock; a pointer wavering over the strip
+// waits for this.
 void DockEndSideResize(DockState* s, Ctx* cx, DockPlacement p);
 // DockArea::set_dock_size: the programmatic size, clamped the way the Dock
 // clamps it. Only an effective change is persisted — a size that lands where

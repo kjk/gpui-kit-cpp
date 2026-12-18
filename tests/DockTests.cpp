@@ -1361,6 +1361,52 @@ static void ADockSizeChangeEmitsOneLayoutEvent() {
     EntityDropAll(&app);
 }
 
+// dock.rs a_dock_resize_reports_a_layout_change_only_when_it_changes_one.
+static void ADockResizeReportsALayoutChangeOnlyWhenItChangesOne() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+    Entity<DockState> state = EntityNewState<DockState>(&app);
+    DockState* s = state.Get(&cx);
+    int a = 0, b = 0;
+    Seed(s, &a, &b);
+    int dockNode = DockNewTabs(s);
+    DockTabsAdd(s, dockNode, 0);
+    s->left.node = dockNode;
+    s->left.SetSize(200);
+    s->bounds = {0, 0, 800, 600};
+    Entity<DockEventCounter> counter = EntityNewState<DockEventCounter>(&app);
+    s->onEvent = ListenTo(counter, &DockEventCounter::OnEvent);
+
+    auto drag = [&](const float* xs, int n) {
+        for (int i = 0; i < n; i++) {
+            DragMoveEvent move;
+            move.drag.kind = kDockResizeDrag;
+            move.drag.ix =
+                (int)DockPack(kDockSideBase + (int)DockPlacement::Left, 0);
+            move.event.x = xs[i];
+            move.event.y = 300.f;
+            DockState::OnResizeDrag(s, &cx, &move);
+        }
+        DockState::OnResizeEnd(s, &cx, nullptr);
+    };
+    const float back[] = {240.f, 200.f};
+    drag(back, 2);
+    utassert(counter.Get(&app)->layoutChanges == 0);
+    utassertnear(s->left.GetSize(), 200.f);
+    const float onward[] = {240.f};
+    drag(onward, 1);
+    utassert(counter.Get(&app)->layoutChanges == 1);
+    utassertnear(s->left.GetSize(), 240.f);
+
+    WindowKeyedFree(win);
+    ArenaDelete(arena);
+    delete win;
+    EntityDropAll(&app);
+}
+
 // dock.rs:
 // dragging_the_bottom_handle_below_the_minimum_snaps_to_the_nearer_end. Rust
 // drives the skin's handle with simulated mouse events; the drag is base's
@@ -1398,8 +1444,9 @@ static void DraggingTheBottomHandleBelowTheMinimumSnapsToTheNearerEnd() {
     DockResizeSide(s, &cx, DockPlacement::Bottom, 400.f, 406.f);
     utassert(s->bottom.IsOpen() && s->bottom.LiveSize() < 0);
     DockResizeSide(s, &cx, DockPlacement::Bottom, 400.f, 580.f);
-    // Below the strip it shows closed, at the strip.
-    utassert(!s->bottom.IsOpen());
+    // Below the strip it is still open, drawn at the strip. Release is
+    // what closes it.
+    utassert(s->bottom.IsOpen());
     utassertnear(s->bottom.LiveSize(), kClosedBottomStrip);
     drag(shut, 3);
     utassert(!s->bottom.IsOpen() && s->bottom.LiveSize() < 0);
@@ -1753,7 +1800,7 @@ static void DraggingAZeroStripBottomDockToTheBottomRecovers() {
     TestSimulateMouseDown(win, {400, 400.5f});
     move(406);
     move(600);
-    utassert(!dock->bottom.IsOpen());
+    utassert(dock->bottom.IsOpen());
     utassert(dock->bottom.LiveSize() == 0.f);
     move(450);
     TestSimulateMouseUp(win, {400, 450});
@@ -2118,10 +2165,11 @@ static void DraggingADockShutHandsItsFocusToTheCenter() {
     Window win;
     win.focusId = 12;
     Ctx cx = {nullptr, &win, nullptr, {}};
-    // The bottom edge is a size of 0, which closes the dock during the drag.
+    // The bottom edge is a size of 0. The dock stays open through the
+    // drag and closes, handing focus on, when the drag ends.
     DockResizeSide(&s, &cx, DockPlacement::Bottom, 0, 600);
-    utassert(!s.bottom.open);
-    utassert(win.focusId == 10);
+    utassert(s.bottom.open);
+    utassert(win.focusId == 12);
     DockEndSideResize(&s, &cx, DockPlacement::Bottom);
     utassert(!s.bottom.open && win.focusId == 10);
 
@@ -2624,6 +2672,7 @@ void TestDock() {
     RestoredSplitSharesSurviveResizeAndTabChanges();
     HiddenDockSplitSavesTheSizesItWillReturnTo();
     ADockSizeChangeEmitsOneLayoutEvent();
+    ADockResizeReportsALayoutChangeOnlyWhenItChangesOne();
     TheCollapseButtonReportsTheToggle();
     OpeningTheBottomStripReportsTheToggle();
     ARefusedToggleIsNotReported();

@@ -1473,29 +1473,24 @@ void DockResizeSide(DockState* s, Ctx* cx, DockPlacement p, float x, float y) {
                             .WithAreaBounds(b)
                             .WithOppositeDockSize(opposite);
     // A collapsible bottom dock follows the pointer below the minimum down to
-    // its closed strip, so closing it by drag is one continuous motion. That
-    // size is only shown, and DockEndSideResize settles it on release. A
-    // drag that started on a closed dock opens it the same way.
+    // its closed strip. The drag reopens a closed dock once the pointer
+    // passes that strip, and never closes one: DockEndSideResize decides
+    // that on release, so a pointer wavering over the strip does not flip
+    // the panels.
     float size =
         std::min(sizing.SizeFromPointer({x, y}), sizing.Clamp(3.402823e38f));
-    bool wasOpen = side->open;
     if (p == DockPlacement::Bottom && side->collapsible &&
         size < kDockPanelMinSize) {
-        side->open = size > s->closedBottomExtent;
+        if (size > s->closedBottomExtent) {
+            side->open = true;
+        }
         side->liveSize = std::max(size, s->closedBottomExtent);
     } else {
         side->open = true;
         side->liveSize = -1;
         side->SetSize(size);
     }
-    FocusHandle focused = {};
-    if (wasOpen && !side->open && cx && cx->win) {
-        focused = DockFocusInPlacement(s, cx->win, p);
-    }
     Notify(cx);
-    if (wasOpen && !side->open) {
-        DockHandOffFocus(s, cx, side->node, focused, nullptr);
-    }
 }
 
 void DockEndSideResize(DockState* s, Ctx* cx, DockPlacement p) {
@@ -1902,7 +1897,13 @@ void DockState::OnResizeDrag(DockState* self, Ctx* cx,
         DockPlacement p = (DockPlacement)(node - kDockSideBase);
         if (starting || self->resizingSide != p) {
             if (DockSide* side = DockSideOf(self, p)) {
-                self->resizeStartedOpen = side->open;
+                // Once per drag: the persisted size, before this move
+                // writes a new one.
+                if (!self->resizeStartNoted) {
+                    self->resizeStartedOpen = side->open;
+                    self->resizeStartSize = side->GetSize();
+                    self->resizeStartNoted = true;
+                }
                 self->resizeTrackUser = true;
             }
         }
@@ -1936,12 +1937,16 @@ void DockState::OnResizeEnd(DockState* self, Ctx* cx, const MouseUpEvent*) {
     }
     self->resizing = false;
     // DockContext::end_resize: the skin's handle hands the release to base,
-    // which here owns the drag itself. LayoutChanged is the size; the toggle
-    // event follows only when this drag opened or closed the dock.
+    // which here owns the drag itself. LayoutChanged is reported only when
+    // the size or the open state moved. The toggle event follows only when
+    // this drag opened or closed the dock.
     DockPlacement placement = self->resizingSide;
     bool wasOpen = self->resizeStartedOpen;
+    float startSize = self->resizeStartSize;
+    bool noted = self->resizeStartNoted;
     bool track = self->resizeTrackUser;
     self->resizeTrackUser = false;
+    self->resizeStartNoted = false;
     if (placement != DockPlacement::Center) {
         DockEndSideResize(self, cx, placement);
     }
@@ -1949,7 +1954,16 @@ void DockState::OnResizeEnd(DockState* self, Ctx* cx, const MouseUpEvent*) {
     self->right.SetResizing(false);
     self->bottom.SetResizing(false);
     self->resizingSide = DockPlacement::Center;
-    DockEmit(self, cx);
+    bool changed = true;
+    if (noted && placement != DockPlacement::Center) {
+        DockSide* side = DockSideOf(self, placement);
+        float endSize = side ? side->GetSize() : startSize;
+        bool endOpen = side ? side->open : wasOpen;
+        changed = endSize != startSize || endOpen != wasOpen;
+    }
+    if (changed) {
+        DockEmit(self, cx);
+    }
     if (track) {
         DockReportUserToggle(self, cx, placement, wasOpen);
     }

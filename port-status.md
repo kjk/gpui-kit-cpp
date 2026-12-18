@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `29455af0eb94e4a7a250d02c36339a69da1330e1` (2026-12-11,
-title_bar: Name the window controls for assistive technology (#4688)).
-Minimize, maximize, restore and close are buttons with localized names.
-A maximized window names its middle control Restore.
+Processed through `5a3f40e890701ba665c1adcd148856389fbc12cf` (2026-12-11,
+dock: Finish dock resizing in base (#4690)).
+A dock drag reports a layout change only when the size or the open
+state moved. A collapsible bottom dock stays open while the pointer is
+over its strip and collapses when the drag ends. A pointer move with
+no button already cancels the gesture, which ends the resize.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
