@@ -1011,6 +1011,33 @@ struct DiffBoxView {
     }
 };
 
+static DiffFile* OneDiffFile(const char* patch) {
+    Vec<DiffFile*> files;
+    DiffParseError error = {};
+    utassert(DiffFile::Parse(Str(patch), &files, &error));
+    utassert(len(files) == 1);
+    return len(files) == 1 ? files[0] : nullptr;
+}
+
+// header_tests.rs a_file_without_rows_hides_its_change_statistics.
+// The file list builds its rows while painting, so the header shows the
+// string ChangeStatistics returns for that file.
+static void AFileWithoutRowsHidesItsChangeStatistics() {
+    DiffFile* metadata = OneDiffFile(
+        "diff --git a/mode.txt b/mode.txt\nold mode 100644\nnew mode 100755\n");
+    utassert(metadata && !metadata->ChangeStatistics().s);
+    delete metadata;
+    DiffFile* binary = OneDiffFile(
+        "diff --git a/image.png b/image.png\n"
+        "Binary files a/image.png and b/image.png differ\n");
+    utassert(binary && binary->IsBinary() && !binary->ChangeStatistics().s);
+    delete binary;
+    DiffFile* changed = OneDiffFile(
+        "--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-old\n+new\n");
+    utassert(changed && StrEq(changed->ChangeStatistics(), StrL("+1 −1")));
+    delete changed;
+}
+
 // The list is height 100% of the diff. A parent that is only as tall as
 // that percentage collapses it, so a 320px diff reported a 0 viewport and
 // painted no rows.
@@ -3522,6 +3549,7 @@ void TestDiff() {
     NextChangeWrapsOnceTheListIsScrolledToItsEnd();
     NextChangeMovesPastAChangeAlreadyOnScreen();
     WordRunsOfALargeFileAreOnTheirLines();
+    AFileWithoutRowsHidesItsChangeStatistics();
     TestDiffListFillsItsHeight();
     TheWholePatchKeepsItsHeightAfterTheFirstLayout();
     DisclosureKeepsUnchangedWrappedMeasurements();

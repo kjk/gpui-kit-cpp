@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `35e15d10e8600ea8d3ea2fec700e98c74e746dfe` (2026-12-12,
-button: Add custom pressed styling for normal, selected and open buttons (#4707)).
-`Button::ActiveStyle` is the caller's pressed refinement. A normal button
-keeps the variant's pressed fill under it. A selected or open button keeps
-its selected fill unless the refinement names a new one. Disabled and
-loading buttons ignore it.
+Processed through `df0af51c9eb20c11ce1622ce342e3bf72437f498` (2026-12-12,
+diff: Hide change statistics for a file without rows (#4708)).
+A file header counts additions and deletions only when the file has rows
+and is not single-column. A binary, metadata-only or empty file already
+explains itself in its notice, so the header does not also say "+0 −0".
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

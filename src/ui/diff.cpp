@@ -374,6 +374,12 @@ bool DiffFile::IsSingleColumn() const {
            status == DiffFileStatus::Conflicted;
 }
 
+TempStr DiffFile::ChangeStatistics() const {
+    if (IsSingleColumn() || PairCount() <= 0) return {};
+    // U+2212 MINUS SIGN, the character upstream formats into the count.
+    return fmt("+%d −%d", additions, deletions);
+}
+
 DiffFile* DiffFile::WithLanguage(Str name) {
     hasLanguage = true;
     language = Own(arena, name);
@@ -4918,8 +4924,8 @@ static El* DiffFileHeaderBar(Ctx* cx, const Diff* diff, const DiffState* state,
             El* suffix = diff->headerTitleSuffix(cx, file, diff->headerUser);
             if (suffix) header->Child(suffix);
         }
-        TempStr stats = fmt("+%d -%d", file->additions, file->deletions);
-        header->Child(TextEl(cx->a, stats)->Fg(theme.mutedFg));
+        TempStr stats = file->ChangeStatistics();
+        if (stats.s) header->Child(TextEl(cx->a, stats)->Fg(theme.mutedFg));
         if (diff->headerSuffix) {
             El* suffix = diff->headerSuffix(cx, file, diff->headerUser);
             if (suffix) header->Child(suffix);

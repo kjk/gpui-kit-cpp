@@ -398,6 +398,9 @@ struct DiffFile {
     int Deletions() const { return deletions; }
     bool HasChanges() const;
     bool IsSingleColumn() const;
+    // "+N −M" for a file with rows that is not single-column, otherwise
+    // empty. A file without rows already explains itself in its notice.
+    TempStr ChangeStatistics() const;
     int ConflictCount() const { return len(conflicts); }
     const DiffConflict* Conflicts() const { return conflicts.els; }
     int LinesCount(DiffSide side) const;
