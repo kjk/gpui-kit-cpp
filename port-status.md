@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2c38bbad58f06265806344f5c5f2c3115164335d` (2026-12-13,
-fix(input): a multi-line paste into a single-line input becomes spaces, not glued text (#4739)).
-A number field still drops pasted line breaks, so `12\n34` pastes
-as `1234`. The space conversion for other single-line fields
-already landed with the earlier paste change.
+Processed through `46210bf12826b7d753fa128e79f2aaee1ffc6745` (2026-12-13,
+setting: Focus the page list when the search field is left out (#4744)).
+Leaving out the search field focuses the sidebar menu that holds the
+page on display, so arrows move between pages. With the search field,
+focus stays on it.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

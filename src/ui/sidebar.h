@@ -157,7 +157,15 @@ struct SidebarMenu : StyledBuilder<SidebarMenu> {
 
     SidebarMenu* Child(SidebarMenuItem* item);
     SidebarMenu* Children(SidebarMenuItem* const* additions, int count);
+    // Take the keyboard with a handle the caller owns, so they can focus
+    // the menu. Without one, the menu keeps its own. The remembered row
+    // stays in keyed state.
+    SidebarMenu* TrackFocus(FocusHandle handle);
     El* IntoEl(Str id);
+
+  private:
+    FocusHandle trackedFocus = {};
+    bool hasTrackedFocus = false;
 };
 
 struct SidebarGroup {

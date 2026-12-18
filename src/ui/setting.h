@@ -428,6 +428,13 @@ struct SettingsState {
     // settings pane has one and they all read the same, so there is nothing
     // for a caller to decide about it.
     InputState search;
+    // Whether the settings showed the search field when they last rendered.
+    // Before that, focus still lands on the search field.
+    bool searchable = true;
+    // One focus handle per sidebar menu, a run of pages under one heading.
+    Vec<FocusHandle> menuFocus;
+    // The menu that contains the page on display.
+    int selectedMenu = 0;
     Vec<SettingBinding> fields;
     SettingsRevealState reveal;
 
@@ -444,6 +451,7 @@ struct SettingsState {
     // Open the matching page and reveal its item after the next render.
     // A search that hides the item is cleared. Keyboard focus stays put.
     void RevealItem(Str id, Ctx* cx);
+    // The search field, or the page list when the search field is left out.
     FocusHandle FocusHandleOf(App* app);
 
     static void OnPageClick(SettingsState* self, Ctx* cx, const ClickEvent* ev,
@@ -494,7 +502,8 @@ struct Settings {
     // h_resizable fills what it is put in.
     float h = kFill;
     // The sidebar search field. A short settings view can leave it out; a
-    // query on the state still filters the pages.
+    // query on the state still filters the pages, and focusing the state
+    // focuses the page list.
     bool searchable = true;
     UiSize size = UiSize::Medium;
     SelectIndex defaultSelectedIndex = {};

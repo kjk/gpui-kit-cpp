@@ -459,6 +459,48 @@ static void SearchableFalseLeavesOutTheSearchField() {
     AppGlobalClear(&app);
 }
 
+// settings.rs without_the_search_field_the_state_focuses_the_pages.
+struct SettingsFocusHost {
+    Entity<SettingsState> state = {};
+
+    static El* Render(SettingsFocusHost* self, Ctx* cx) {
+        return Div(cx->a)->SizeFull()->Child(Settings::New(cx, StrL("settings"))
+                                                 ->State(self->state)
+                                                 ->Searchable(false)
+                                                 ->Page(StrL("general"))
+                                                 ->Group({})
+                                                 ->Item(StrL("general"), {})
+                                                 ->Section(StrL("Editor"))
+                                                 ->Page(StrL("font"))
+                                                 ->Group({})
+                                                 ->Item(StrL("font"), {})
+                                                 ->Page(StrL("theme"))
+                                                 ->Group({})
+                                                 ->Item(StrL("theme"), {})
+                                                 ->IntoEl());
+    }
+};
+
+static void WithoutTheSearchFieldTheStateFocusesThePages() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<SettingsFocusHost>(app);
+    auto state = SettingsState::New(app);
+    SettingsFocusHost* view = host.Get(app);
+    view->state = state;
+    SettingsState* settings = state.Get(app);
+    Window* win = TestWindowOpen(app, host, 1000, 700);
+    auto pageAfter = [&](const char* keys) {
+        FocusHandleFocus(win, settings->FocusHandleOf(app));
+        TestDraw(win);
+        TestSimulateKeystrokes(win, keys);
+        return settings->page;
+    };
+    utassert(pageAfter("down enter") == 1);
+    utassert(pageAfter("down enter") == 2);
+    TestAppFree(app);
+}
+
 static void SearchRenderKeepsOriginalItemIndexes() {
     App app;
     component::Init(&app);
@@ -1743,6 +1785,7 @@ void TestSetting() {
     ResettingSearchResultsLeavesHiddenSettingsUnchanged();
     SearchRenderKeepsOriginalItemIndexes();
     SearchableFalseLeavesOutTheSearchField();
+    WithoutTheSearchFieldTheStateFocusesThePages();
     SearchPlaceholderFollowsTheLocaleAndKeepsThePage();
     EscapeClearsTheSearchAndPassesThroughWhenEmpty();
     EmptySearchKeepsInputEditableAndRestoresSelectedPage();

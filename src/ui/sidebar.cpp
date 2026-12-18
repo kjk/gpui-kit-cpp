@@ -768,6 +768,12 @@ SidebarMenu* SidebarMenu::Children(SidebarMenuItem* const* additions,
     return this;
 }
 
+SidebarMenu* SidebarMenu::TrackFocus(FocusHandle handle) {
+    trackedFocus = handle;
+    hasTrackedFocus = handle.IsValid();
+    return this;
+}
+
 El* SidebarMenu::IntoEl(Str id) {
     IdScope scope(cx, id);
     El* col = Div(a)
@@ -784,7 +790,13 @@ El* SidebarMenu::IntoEl(Str id) {
             cx, StrL("keyboard-focus"), StrL("SidebarNavigation"));
         SidebarNavigation* state = entity.Get(cx);
         if (state) {
-            if (!state->focus.IsValid()) state->focus = FocusHandleNew(cx);
+            // A caller-owned handle replaces the one this menu made. The
+            // keyed state is created once, so a later owner still wins.
+            if (hasTrackedFocus) {
+                if (state->focus != trackedFocus) state->focus = trackedFocus;
+            } else if (!state->focus.IsValid()) {
+                state->focus = FocusHandleNew(cx);
+            }
             VecClear(state->rows);
             navigation = ArenaNew<SidebarNavigationBuild>(a);
             navigation->entity = entity;

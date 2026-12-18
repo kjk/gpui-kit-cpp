@@ -234,6 +234,7 @@ void SettingsState::SetQuery(Str query, Ctx* cx) {
 }
 
 SettingsState::~SettingsState() {
+    VecReset(menuFocus);
     VecReset(fields);
     StrFree(reveal.requestedId);
     StrFree(reveal.pendingAnnouncement);
@@ -345,6 +346,10 @@ static void SettingsCommitReveal(SettingsState* self, Ctx* cx, const void*,
 }
 
 FocusHandle SettingsState::FocusHandleOf(App* app) {
+    if (!searchable && selectedMenu >= 0 && selectedMenu < len(menuFocus)) {
+        FocusHandle menu = menuFocus[selectedMenu];
+        if (menu.IsValid()) return menu;
+    }
     if (!search.focus.IsValid()) search.focus = FocusHandleNew(app);
     return search.focus;
 }
@@ -1715,8 +1720,35 @@ El* Settings::IntoEl() {
             cx->win->input = &st->search;
         }
     }
+    // One menu per run of pages. The state keeps those handles so it can
+    // focus the menu that holds the page on display when there is no search
+    // field. The handles stay when the search field is shown; focus still
+    // goes to the field.
+    ArenaVec<SettingsSidebarPage> sidebarPages = SidebarPages(query);
+    if (st) {
+        st->searchable = searchable;
+        int menus = 0;
+        int last = -2;
+        int menuOfPage = 0;
+        bool foundPage = false;
+        for (SettingsSidebarPage entry : sidebarPages) {
+            if (entry.sectionIx != last) {
+                last = entry.sectionIx;
+                menus++;
+            }
+            if (!foundPage && entry.pageIx == shown.pageIx) {
+                menuOfPage = menus - 1;
+                foundPage = true;
+            }
+        }
+        st->selectedMenu = menuOfPage;
+        while (len(st->menuFocus) < menus) {
+            VecAppend(st->menuFocus, FocusHandleNew(cx->app));
+        }
+    }
     SidebarMenu* menu = nullptr;
     int lastSection = -2;
+    int menuIx = -1;
     int selected = shown.pageIx;
     int selectedGroup = shown.groupIx;
     bool unfold = false;
@@ -1725,10 +1757,14 @@ El* Settings::IntoEl() {
                                      : st->sidebarPage != selected;
         st->sidebarPage = selected;
     }
-    for (SettingsSidebarPage entry : SidebarPages(query)) {
+    for (SettingsSidebarPage entry : sidebarPages) {
         if (entry.sectionIx != lastSection) {
             lastSection = entry.sectionIx;
+            menuIx++;
             menu = SidebarMenu::New(cx);
+            if (st && menuIx >= 0 && menuIx < len(st->menuFocus)) {
+                menu->TrackFocus(st->menuFocus[menuIx]);
+            }
             if (lastSection < 0) {
                 sidebar->Child(menu);
             } else {
