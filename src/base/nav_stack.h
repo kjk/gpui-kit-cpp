@@ -55,8 +55,11 @@ struct NavEntry {
 // interrupted change reverses from where it is.
 struct NavTransit {
     EntityId outgoing = {};
-    // The position the outgoing view had on the stack.
+    // The index the outgoing view had on the stack.
     int index = 0;
+    // Presence identity of that place: index plus the entries evicted below
+    // it. An eviction shifts every index down, and this does not.
+    int position = 0;
     NavOperation operation = NavOperation::Push;
     NavMotion motion = NavMotion::Animated;
 };
@@ -73,6 +76,10 @@ struct NavStackState {
     History<NavEntry> history;
     NavTransit transit = {};
     bool hasTransit = false;
+    // Entries dropped from the root of history. History keeps at most 1000
+    // and drops the oldest, so adding this back keeps a page's presence
+    // where it was for as long as the page is on the stack.
+    int evicted = 0;
     // cx.emit needs to know who is emitting, and Rust's Context<Self> does.
     // NavStackStateNew stamps it; the element stamps it again, so a state made
     // by hand still emits once it has been rendered.

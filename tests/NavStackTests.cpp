@@ -290,6 +290,25 @@ static void PushingAViewOverItselfFinishesTheChange() {
     utassert(!f.State()->hasTransit && f.State()->Current() == page);
 }
 
+// nav_stack.rs pushing_over_itself_at_the_cap_still_finishes_the_change.
+static void PushingOverItselfAtTheCapFinishesTheChange() {
+    NavFixture f;
+    const double t0 = 100.0;
+    f.win->frameNow = t0;
+    EntityId top = {};
+    for (int i = 0; i < 1000; i++) {
+        top = NavPush(f, f.Page(), NavMotion::Immediate);
+    }
+    utassert(f.State()->Depth() == 1000 && f.State()->evicted == 0);
+    NavDrawFrame(f, t0);
+    NavPush(f, top, NavMotion::Animated);
+    utassert(f.State()->Depth() == 1000 && f.State()->evicted == 1);
+    NavDrawFrame(f, t0);
+    utassert(f.State()->hasTransit);
+    NavDrawFrame(f, t0 + 0.250);
+    utassert(!f.State()->hasTransit && f.State()->Current() == top);
+}
+
 // nav_stack.rs replacing_a_view_with_itself_does_not_start_a_change.
 static void ReplacingAViewWithItselfDoesNotStartAChange() {
     NavFixture f;
@@ -405,6 +424,7 @@ void TestNavStack() {
     ANewOperationReplacesTheRunningTransition();
     TheOutgoingViewIsDroppedOnceItsExitHasRun();
     PushingAViewOverItselfFinishesTheChange();
+    PushingOverItselfAtTheCapFinishesTheChange();
     ReplacingAViewWithItselfDoesNotStartAChange();
     APageCoveredBeforeItIsDrawnIsDroppedAtOnce();
     TheItemRendererSeesBothPagesOfAChange();

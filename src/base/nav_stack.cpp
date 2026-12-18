@@ -46,11 +46,12 @@ static void NavEmit(NavStackState* s, Ctx* cx, NavStackEvent event) {
 // is superseded, so at most one outgoing view is ever mounted; the element
 // reverses its presence from wherever it is.
 static void NavFinish(NavStackState* s, Ctx* cx, bool hasOutgoing,
-                      EntityId outgoing, int index, NavOperation operation,
-                      NavMotion motion, NavStackEvent event) {
+                      EntityId outgoing, int index, int position,
+                      NavOperation operation, NavMotion motion,
+                      NavStackEvent event) {
     s->hasTransit = hasOutgoing;
     if (hasOutgoing) {
-        s->transit = {outgoing, index, operation, motion};
+        s->transit = {outgoing, index, position, operation, motion};
     } else {
         s->transit = {};
     }
@@ -67,9 +68,16 @@ void NavStackPush(NavStackState* s, Ctx* cx, EntityId view, NavMotion motion) {
     EntityId outgoing = {};
     int index = 0;
     bool hasOutgoing = NavTop(s, &outgoing, &index);
+    int position = hasOutgoing ? index + s->evicted : 0;
+    int before = s->Depth();
     s->history.Push(NavEntryNew(view));
-    NavFinish(s, cx, hasOutgoing, outgoing, index, NavOperation::Push, motion,
-              NavStackEvent::Pushed);
+    // At its cap History drops the oldest entry instead of growing, which
+    // is the only push that leaves the depth unchanged.
+    if (s->Depth() == before) {
+        s->evicted++;
+    }
+    NavFinish(s, cx, hasOutgoing, outgoing, index, position, NavOperation::Push,
+              motion, NavStackEvent::Pushed);
 }
 
 EntityId NavStackPop(NavStackState* s, Ctx* cx, NavMotion motion) {
@@ -83,8 +91,8 @@ EntityId NavStackPop(NavStackState* s, Ctx* cx, NavMotion motion) {
     if (!NavBackOne(s, &undone)) {
         return {};
     }
-    NavFinish(s, cx, hasPopped, popped, index, NavOperation::Pop, motion,
-              NavStackEvent::Popped);
+    NavFinish(s, cx, hasPopped, popped, index, index + s->evicted,
+              NavOperation::Pop, motion, NavStackEvent::Popped);
     return popped;
 }
 
@@ -103,8 +111,8 @@ Vec<EntityId> NavStackPopToRoot(NavStackState* s, Ctx* cx, NavMotion motion) {
     if (len(popped) <= 0) {
         return popped;
     }
-    NavFinish(s, cx, hasOutgoing, outgoing, index, NavOperation::Pop, motion,
-              NavStackEvent::Popped);
+    NavFinish(s, cx, hasOutgoing, outgoing, index, index + s->evicted,
+              NavOperation::Pop, motion, NavStackEvent::Popped);
     // Rust reverses the vector before returning it: root-side first.
     for (int i = 0, j = len(popped) - 1; i < j; i++, j--) {
         EntityId tmp = popped[i];
@@ -118,13 +126,18 @@ EntityId NavStackForward(NavStackState* s, Ctx* cx, NavMotion motion) {
     EntityId outgoing = {};
     int index = 0;
     bool hasOutgoing = NavTop(s, &outgoing, &index);
+    int position = hasOutgoing ? index + s->evicted : 0;
+    int before = s->Depth();
     NavEntry redone;
     if (!s->history.Forward(&redone)) {
         return {};
     }
+    if (s->Depth() == before) {
+        s->evicted++;
+    }
     EntityId view = redone.view;
-    NavFinish(s, cx, hasOutgoing, outgoing, index, NavOperation::Push, motion,
-              NavStackEvent::Forwarded);
+    NavFinish(s, cx, hasOutgoing, outgoing, index, position, NavOperation::Push,
+              motion, NavStackEvent::Forwarded);
     return view;
 }
 
@@ -142,8 +155,8 @@ EntityId NavStackReplace(NavStackState* s, Ctx* cx, EntityId view,
         NavEmit(s, cx, NavStackEvent::Replaced);
         return replaced;
     }
-    NavFinish(s, cx, true, replaced, index, NavOperation::Replace, motion,
-              NavStackEvent::Replaced);
+    NavFinish(s, cx, true, replaced, index, index + s->evicted,
+              NavOperation::Replace, motion, NavStackEvent::Replaced);
     return replaced;
 }
 
@@ -248,8 +261,8 @@ El* NavStack::IntoEl() {
     if (current.IsValid()) {
         motion::Transition enter =
             hasTransit ? timing : motion::Transition::New(0);
-        enteringSample =
-            NavSamplePresence(cx, NavPageKey(current, index), true, enter);
+        enteringSample = NavSamplePresence(
+            cx, NavPageKey(current, index + s->evicted), true, enter);
         hasEntering = true;
     }
 
@@ -262,7 +275,7 @@ El* NavStack::IntoEl() {
     float enteringProgress = 1.f;
     if (hasTransit) {
         PresenceSample sample = NavSamplePresence(
-            cx, NavPageKey(transit.outgoing, transit.index), false, timing);
+            cx, NavPageKey(transit.outgoing, transit.position), false, timing);
         bool enteringRunning =
             hasEntering && enteringSample.status != MotionStatus::Finished;
         if (sample.ShouldRender() || enteringRunning) {

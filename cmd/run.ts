@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b5f6c92d2a851a311cf9d0b274d6d2fc79545b04",
+  sha: "ac018697ede2ebc03f315821e01628ee056a37b4",
   date: "2026-12-11",
-  subject: "pagination: Name the ellipsis button for assistive technology (#4634)",
+  subject: "nav_stack: Keep each page at its position when History evicts the root (#4648)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
