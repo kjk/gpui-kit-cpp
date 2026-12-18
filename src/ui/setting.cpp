@@ -1047,6 +1047,11 @@ Settings* Settings::FieldWidth(float v) {
     return this;
 }
 
+Settings* Settings::Searchable(bool v) {
+    searchable = v;
+    return this;
+}
+
 Settings* Settings::SidebarWidth(float v) {
     sidebarWidth = v;
     return this;
@@ -1692,7 +1697,7 @@ El* Settings::IntoEl() {
     Sidebar* sidebar = Sidebar::New(cx, StrL("settings-sidebar"))
                            ->Collapsible(false)
                            ->Collapsed(false);
-    if (st) {
+    if (st && searchable) {
         El* search =
             Input::New(cx, StrL("search"), &st->search)
                 ->Prefix(IconEl(a, IconName::Search))

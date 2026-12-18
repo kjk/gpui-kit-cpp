@@ -428,6 +428,37 @@ static Settings* SearchTestSettings(Ctx* cx, Entity<SettingsState> state) {
         ->Keywords(StrL("theme editor"));
 }
 
+static int CountRole(El* e, AccessibilityRole role) {
+    if (!e) return 0;
+    int n = e->accessibility.role == role ? 1 : 0;
+    for (El* c = e->first; c; c = c->next) n += CountRole(c, role);
+    return n;
+}
+
+// settings.rs searchable_false_leaves_out_the_search_field.
+static void SearchableFalseLeavesOutTheSearchField() {
+    App app;
+    component::Init(&app);
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    Entity<SettingsState> state = EntityNewState<SettingsState>(&app);
+    Ctx cx = {&app, win, arena, {}};
+    El* shown = SearchTestSettings(&cx, state)->IntoEl();
+    utassert(CountRole(shown, AccessibilityRole::TextInput) == 1);
+    SettingsState* settings = state.Get(&app);
+    InputSetValue(&settings->search, StrL("theme"));
+    El* hidden = SearchTestSettings(&cx, state)->Searchable(false)->IntoEl();
+    utassert(CountRole(hidden, AccessibilityRole::TextInput) == 0);
+    utassert(FindSettingElement(hidden, "1-1-0"));
+    utassert(!FindSettingElement(hidden, "2-0-0"));
+    WindowKeyedFree(win);
+    ArenaDelete(arena);
+    delete win;
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+}
+
 static void SearchRenderKeepsOriginalItemIndexes() {
     App app;
     component::Init(&app);
@@ -1711,6 +1742,7 @@ void TestSetting() {
     SearchPreservesGroupIdentityUntilTheGroupDisappears();
     ResettingSearchResultsLeavesHiddenSettingsUnchanged();
     SearchRenderKeepsOriginalItemIndexes();
+    SearchableFalseLeavesOutTheSearchField();
     SearchPlaceholderFollowsTheLocaleAndKeepsThePage();
     EscapeClearsTheSearchAndPassesThroughWhenEmpty();
     EmptySearchKeepsInputEditableAndRestoresSelectedPage();

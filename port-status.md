@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c1a96895c28ac70fa0312360eb93d1c9e2211392` (2026-12-11,
-toggle: Let a ToggleGroup be named for assistive technology (#4692)).
-A toggle group can carry an accessible name for its toolbar. The name
-is not drawn; each toggle keeps its own label.
+Processed through `1b005bd95d7c049b8dcdace92a7c43f5ad564f5e` (2026-12-11,
+setting: Add an option to leave out the search field (#4694)).
+Settings can omit the sidebar search field. A query already on the
+state still filters the pages.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

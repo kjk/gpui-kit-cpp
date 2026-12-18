@@ -493,6 +493,9 @@ struct Settings {
     float sidebarMaxWidth = 360;
     // h_resizable fills what it is put in.
     float h = kFill;
+    // The sidebar search field. A short settings view can leave it out; a
+    // query on the state still filters the pages.
+    bool searchable = true;
     UiSize size = UiSize::Medium;
     SelectIndex defaultSelectedIndex = {};
     float revealOpacity = 0;
@@ -555,6 +558,7 @@ struct Settings {
     Settings* Disabled(bool v = true);
     Settings* Resettable(bool dirty, Listener onReset);
     Settings* Layout(Axis axis);
+    Settings* Searchable(bool v);
     Settings* SidebarWidth(float v);
     Settings* SidebarSizeRange(float minWidth, float maxWidth);
     Settings* WithSize(UiSize value);
