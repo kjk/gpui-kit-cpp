@@ -116,7 +116,10 @@ static void RadiosInAGroupKeepTheirIds() {
         utassert(express->accessibility.toggled == AccessibilityToggled::True);
         utassert(standard->accessibility.positionInSet == 1);
         utassert(express->accessibility.positionInSet == 2);
-        utassert(express->accessibility.sizeOfSet == 2);
+        utassert(!standard->accessibility.hasSizeOfSet);
+        utassert(!express->accessibility.hasSizeOfSet);
+        utassert(self->delivery->accessibility.hasSizeOfSet &&
+                 self->delivery->accessibility.sizeOfSet == 2);
         utassert(standard->clickId != otherStandard->clickId);
         utassert(express->style.focusId != otherExpress->style.focusId);
 
@@ -375,12 +378,51 @@ static void ARadioRowIsNoTallerThanItsLabelLine() {
     TestAppFree(app);
 }
 
+// radio_group.rs radios_report_positions_and_group_size, and
+// radio.rs standalone_radio_keeps_its_set_size. Positions stay 1-based:
+// that is the value Windows and AT-SPI announce. AccessKit stores one less.
+struct RadioSetSizeHost {
+    static El* Render(RadioSetSizeHost*, Ctx* cx) {
+        El* alone = gpui::Radio::New(cx, StrL("alone"))
+                        ->AriaPositionInSet(3)
+                        ->AriaSizeOfSet(3);
+        El* group = gpui::RadioGroup::New(cx, StrL("group"), Axis::Vertical)
+                        ->Child(gpui::Radio::New(cx, StrL("last"))
+                                    ->AriaPositionInSet(3)
+                                    ->AriaSizeOfSet(3));
+        return Div(cx->a)->Child(alone)->Child(group);
+    }
+};
+
+static void RadiosReportPositionsAndGroupSize() {
+    App* app = TestAppNew();
+    auto host = EntityNew<RadioSetSizeHost>(app);
+    Window* win = TestWindowOpen(app, host, 320, 200);
+    int alone = 0;
+    int grouped = 0;
+    int groups = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::RadioButton &&
+            node.info.positionInSet == 3) {
+            if (node.info.hasSizeOfSet && node.info.sizeOfSet == 3) alone++;
+            if (!node.info.hasSizeOfSet) grouped++;
+        }
+        if (node.info.role == AccessibilityRole::RadioGroup &&
+            node.info.hasSizeOfSet && node.info.sizeOfSet == 3) {
+            groups++;
+        }
+    }
+    utassert(alone == 1 && grouped == 1 && groups == 1);
+    TestAppFree(app);
+}
+
 void TestRadio() {
     TestSuite("radio");
     RadioGroupKeepsADisabledItemDisabled();
     ARadioRowIsNoTallerThanItsLabelLine();
     AHorizontalGroupLaysOutItsRadiosWithItsOwnStyles();
     RadiosInAGroupKeepTheirIds();
+    RadiosReportPositionsAndGroupSize();
     TabEntersOnTheCheckedRadioAndLeavesWithOnePress();
     WithoutACheckedRadioTheFirstEnabledRadioIsTheStop();
     ArrowsMoveCheckSkipDisabledRadiosAndWrap();

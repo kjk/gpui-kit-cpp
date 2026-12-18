@@ -84,11 +84,23 @@ struct RadioStopCandidates {
 
 static void CollectRadioCandidates(Window* win, El* group,
                                    RadioGroupNavigation* state,
-                                   RadioStopCandidates* stops) {
+                                   RadioStopCandidates* stops, bool* sized) {
     for (El* child = group->first; child; child = child->next) {
         if (child->managesRadioFocus) continue;
         const int id = child->style.focusId;
         if (child->isRadioControl && id) {
+            // The declared total belongs to the group. It may be showing
+            // only part of the set, so the total is the one the radio
+            // named. Position stays on the radio. The value is the
+            // platform's 1-based position; AccessKit stores it 0-based.
+            if (child->accessibility.hasSizeOfSet) {
+                if (sized && !*sized) {
+                    group->AriaSizeOfSet(child->accessibility.sizeOfSet);
+                    *sized = true;
+                }
+                child->accessibility.hasSizeOfSet = false;
+                child->accessibility.sizeOfSet = 0;
+            }
             const bool disabled = child->accessibility.disabled;
             const bool checked = child->accessibility.selected;
             child->TabIndex(0)->TabStop(false);
@@ -101,7 +113,7 @@ static void CollectRadioCandidates(Window* win, El* group,
                 if (!stops->first) stops->first = child;
             }
         }
-        CollectRadioCandidates(win, child, state, stops);
+        CollectRadioCandidates(win, child, state, stops, sized);
     }
 }
 
@@ -115,7 +127,8 @@ void RadiosPrepareFocus(Window* win, El* root) {
         if (auto* state = navigation.Get(&cx)) {
             VecClear(state->entries);
             RadioStopCandidates stops;
-            CollectRadioCandidates(win, root, state, &stops);
+            bool sized = false;
+            CollectRadioCandidates(win, root, state, &stops, &sized);
             El* stop = stops.focused   ? stops.focused
                        : stops.checked ? stops.checked
                                        : stops.first;

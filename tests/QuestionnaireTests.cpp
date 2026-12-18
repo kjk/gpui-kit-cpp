@@ -1238,9 +1238,37 @@ static void ShortcutsAndSpaceAdvanceWhileArrowsOnlyMove() {
     utassert(f.CurrentIs("second"));
 }
 
+// control.rs checkboxes_count_from_the_first_enabled_choice. The
+// position is 1-based, which is what the platform announces. AccessKit
+// stores the same place as 0.
+static void CheckboxesCountFromTheFirstEnabledChoice() {
+    QFixture f;
+    QuestionnaireItemDefinition items[] = {
+        QuestionnaireItemDefinition::New(StrL("colors"), StrL("Colors"))
+            .WithMultiple(true)
+            .WithChoice(Choice("gray", "Gray").WithDisabled(true))
+            .WithChoice(Choice("red", "Red"))
+            .WithChoice(Choice("blue", "Blue")),
+    };
+    QuestionnaireStateNew(&f.app, items, 1, &f.state);
+    int position = 0;
+    int total = 0;
+    utassert(
+        f.S()->ChoicePosition(StrL("colors"), StrL("red"), &position, &total));
+    utassert(position == 1 && total == 2);
+    QuestionnaireChoiceControl box;
+    utassert(QuestionnaireChoiceControl::New(&f.cx, f.state, StrL("colors"),
+                                             StrL("red"), StrL("red"), &box));
+    utassert(box.el && box.el->accessibility.hasPositionInSet &&
+             box.el->accessibility.positionInSet == 1 &&
+             box.el->accessibility.hasSizeOfSet &&
+             box.el->accessibility.sizeOfSet == 2);
+}
+
 void TestQuestionnaire() {
     TestSuite("questionnaire");
     SchemaRejectsDuplicateNamesAndInvalidSingleDefaults();
+    CheckboxesCountFromTheFirstEnabledChoice();
     ValidatesNavigatesSkipsAndEmitsCompletionBeforeSubmit();
     KeepsInputDraftSeparateAndSynchronizesSilentSettersAndReset();
     ValidatesAllItemsAndReturnsToTheFirstInvalidItem();

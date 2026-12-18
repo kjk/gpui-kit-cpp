@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e9947316191dff0ff03402e8bb02879d42e2e0dd` (2026-12-13,
-diff: let a caller explain a file that has no rows (#4747)).
-A file with no source rows can explain itself. Diff::Notice replaces
-that message, and returning null keeps the default.
+Processed through `b66f4c7cd160dba5d465fc90bd1477e8aaa4c983` (2026-12-13,
+base: Report the correct position and set size for tabs and radio buttons (#4749)).
+A tab list or radio group reports the declared set size, including when
+only part of the set is shown. Each item keeps its position. That
+position stays 1-based, which is what Windows and AT-SPI announce;
+AccessKit stores the same place as zero.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

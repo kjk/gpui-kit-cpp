@@ -96,11 +96,22 @@ struct TabStopCandidates {
 
 static void CollectTabCandidates(Window* win, El* list,
                                  TabListNavigation* state,
-                                 TabStopCandidates* stops, bool reverse) {
+                                 TabStopCandidates* stops, bool reverse,
+                                 bool* sized) {
     for (El* child = list->first; child; child = child->next) {
         if (child->accessibility.role == AccessibilityRole::TabList) continue;
         if (child->accessibility.role == AccessibilityRole::Tab &&
             child->clickFromPath && child->clickId) {
+            // The declared total belongs to the list. Position stays on
+            // the tab, as the platform's 1-based value.
+            if (child->accessibility.hasSizeOfSet) {
+                if (sized && !*sized) {
+                    list->AriaSizeOfSet(child->accessibility.sizeOfSet);
+                    *sized = true;
+                }
+                child->accessibility.hasSizeOfSet = false;
+                child->accessibility.sizeOfSet = 0;
+            }
             int id = child->clickId;
             bool disabled = child->accessibility.disabled;
             child->TrackFocus(FocusHandle{id})
@@ -117,7 +128,7 @@ static void CollectTabCandidates(Window* win, El* list,
                 if (!stops->first || reverse) stops->first = child;
             }
         }
-        CollectTabCandidates(win, child, state, stops, reverse);
+        CollectTabCandidates(win, child, state, stops, reverse, sized);
     }
 }
 
@@ -134,8 +145,9 @@ void TabsPrepareFocus(Window* win, El* root) {
             state->vertical = root->accessibility.orientation ==
                               AccessibilityOrientation::Vertical;
             TabStopCandidates stops;
+            bool sized = false;
             CollectTabCandidates(win, root, state, &stops,
-                                 root->reverseTabOrder);
+                                 root->reverseTabOrder, &sized);
             if (root->reverseTabOrder) {
                 // The themed strip reverses its physical children in RTL
                 // so its scroll coordinates stay left-to-right.

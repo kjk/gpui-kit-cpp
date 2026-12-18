@@ -1258,9 +1258,45 @@ static void ARightClickedTabOpensTheMenuBuiltForIt() {
     TestAppFree(app);
 }
 
+// tabs.rs tabs_report_positions_and_list_size and
+// standalone_tab_keeps_its_set_size. The position stays 1-based.
+struct TabSetSizeHost {
+    static El* Render(TabSetSizeHost*, Ctx* cx) {
+        El* alone = gpui::Tab::New(cx, StrL("alone"), false, {}, false,
+                                   StrL("Alone"), 3, 3);
+        El* list = gpui::Tabs::New(cx, StrL("group"))
+                       ->Child(gpui::Tab::New(cx, StrL("last"), false, {},
+                                              false, StrL("Last"), 3, 3));
+        return Div(cx->a)->Child(alone)->Child(list);
+    }
+};
+
+static void TabsReportPositionsAndListSize() {
+    App* app = TestAppNew();
+    auto host = EntityNew<TabSetSizeHost>(app);
+    Window* win = TestWindowOpen(app, host, 320, 200);
+    int alone = 0;
+    int grouped = 0;
+    int lists = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::Tab &&
+            node.info.positionInSet == 3) {
+            if (node.info.hasSizeOfSet && node.info.sizeOfSet == 3) alone++;
+            if (!node.info.hasSizeOfSet) grouped++;
+        }
+        if (node.info.role == AccessibilityRole::TabList &&
+            node.info.hasSizeOfSet && node.info.sizeOfSet == 3) {
+            lists++;
+        }
+    }
+    utassert(alone == 1 && grouped == 1 && lists == 1);
+    TestAppFree(app);
+}
+
 void TestTab() {
     TestSuite("tab");
     UnderlineIsTallerThanEveryOtherVariant();
+    TabsReportPositionsAndListSize();
     TheInnerBoxIsShorterThanTheTab();
     UnderlinePadsFromTheBarInstead();
     OnlyTheStripsThatNeedGapsHaveThem();
