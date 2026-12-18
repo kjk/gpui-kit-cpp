@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7f489f3fb9df5cbbf6d94cffcd623c04a89f644f` (2026-12-12,
-tree: Add TreeItem::folder for empty and lazily loaded branches (#4734)).
-An item can be a folder before it has children, so the first expand
-emits Expanded and a caller can load them. Clearing the flag leaves
-an item that already has children a folder.
+Processed through `b8bcec57301690c8aebc0f38eb7a8d15dc1cae4c` (2026-12-12,
+assets: Compile icon data only with the new `bundled` feature (#4731)).
+Upstream gates the embedded SVG bytes behind a Cargo feature that is
+on by default. This port always compiles the icons into the library.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7f489f3fb9df5cbbf6d94cffcd623c04a89f644f",
+  sha: "b8bcec57301690c8aebc0f38eb7a8d15dc1cae4c",
   date: "2026-12-12",
-  subject: "tree: Add TreeItem::folder for empty and lazily loaded branches (#4734)",
+  subject: "assets: Compile icon data only with the new `bundled` feature (#4731)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
