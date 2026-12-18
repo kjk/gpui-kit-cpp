@@ -221,8 +221,11 @@ EM_JS(void, GpJsInit, (), {
         for (let i = 0; i < line.length;) {
             const cp = line.codePointAt(i);
             i += cp > 0xffff ? 2 : 1;
+            if (cp <= 32) continue;
+            // Digits and punctuation are not strong left-to-right, but a
+            // line that contains them is not one right-to-left run either.
             if (cp < 128) {
-                if ((cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122)) ltr = true;
+                ltr = true;
                 continue;
             }
             const d = _gpui_wasm_text_direction(cp);
@@ -1561,6 +1564,10 @@ EM_JS(int, GpJsTextCaret, (int id, int offset, int trailing, float* out), {
     const clusters = G.textClusters(e, li);
     let x = e.direction === "rtl" ? e.fullWidths[li] || 0 : 0;
     if (!clusters) {
+        // A browser measures mixed lines from DOM ranges. Reporting a
+        // logical position here would claim geometry the snapshot does not
+        // have, so only a pure right-to-left line answers.
+        if (!G.lineMirrors(e, li)) return 0;
         const line = e.lines[li];
         const u16 = G.u16at(line, offset - e.starts[li]);
         const c = G.measurer();

@@ -163,7 +163,14 @@ struct PlatWindow {
 // connection is the one piece of state every window here shares.
 static XDisplay* gDpy = nullptr;
 static App* gX11App = nullptr;
-static WindowButtonLayout gButtonLayout = {true};
+// physicalSides, and the usual minimize / maximize / close on the right
+// until a desktop portal reports another arrangement. `{true}` alone would
+// value-initialize those buttons to Unset.
+static WindowButtonLayout gButtonLayout = {
+    true,
+    {},
+    {WindowButton::Minimize, WindowButton::Maximize, WindowButton::Close},
+};
 static int gScreen = 0;
 static XWindow gRoot = 0;
 static XIM gXim = nullptr;
@@ -3584,8 +3591,12 @@ void AppQuit(Window* win) {
 }
 
 bool WindowClientDecorated(Window* win) {
-    if (!win || !win->plat || !ClientDecorated(win)) {
+    if (!win || !ClientDecorated(win)) {
         return false;
+    }
+    // A headless window has no manager that could have kept a frame.
+    if (!win->plat) {
+        return true;
     }
     // Asking is not getting: SetUndecorated is a Motif hint, and a window
     // manager is free to keep its frame — which it then draws its own title
