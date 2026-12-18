@@ -16,11 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ce036559fedff096cc6a12b239ad955e6fb72439` (2026-12-15,
-root: Keep the window state of a root that replaces another (#4797)).
-Each root owns its window-state plugin. Releasing the root a new one
-replaced drops that plugin only, so a dialog opened on the new root
-still finds its layers.
+Processed through `726e2a7afa3ea2c7424827faa87abdad61a31156` (2026-12-15,
+ci: Speed up the website release (#4782)).
+The website release workflow is not part of this tree.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
