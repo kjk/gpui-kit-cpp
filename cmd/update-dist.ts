@@ -1208,8 +1208,14 @@ function cloneDistRepo(): void {
   const abs = join(root, distRepoDir);
   console.log(`cloning ${distRepoUrl} into ${distRepoDir}`);
   mkdirSync(dirname(abs), { recursive: true });
-  if (run(["git", "clone", distRepoUrl, distRepoDir]) !== 0) {
-    die(`git clone ${distRepoUrl} failed`);
+  // Runners sometimes fail the TCP handshake immediately. A partial
+  // directory would make the next attempt fail the same way.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    if (existsSync(abs)) rmSync(abs, { recursive: true, force: true });
+    if (run(["git", "clone", distRepoUrl, distRepoDir]) === 0) return;
+    if (attempt === 3) die(`git clone ${distRepoUrl} failed`);
+    console.log(`git clone failed, retrying (${attempt + 1}/3)`);
+    Bun.sleepSync(2000);
   }
 }
 

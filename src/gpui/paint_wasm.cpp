@@ -208,6 +208,30 @@ EM_JS(void, GpJsInit, (), {
         }
         return width;
     };
+    // DOM ranges are what place mixed-direction carets. Node has none, so a
+    // line whose strong characters are all right-to-left is mirrored: its
+    // logical start sits on the visual right. A line with both directions
+    // stays in logical order until a browser can measure the clusters.
+    G.lineMirrors = function(e, li) {
+        if (!e.mirrors) e.mirrors = [];
+        if (e.mirrors[li] !== undefined) return e.mirrors[li];
+        const line = e.lines[li];
+        let rtl = false;
+        let ltr = false;
+        for (let i = 0; i < line.length;) {
+            const cp = line.codePointAt(i);
+            i += cp > 0xffff ? 2 : 1;
+            if (cp < 128) {
+                if ((cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122)) ltr = true;
+                continue;
+            }
+            const d = _gpui_wasm_text_direction(cp);
+            if (d === 1) rtl = true;
+            else if (d === 0) ltr = true;
+        }
+        e.mirrors[li] = rtl && !ltr;
+        return e.mirrors[li];
+    };
     G.textParts = function(e, li) {
         if (e.parts) return e.parts[li];
         const line = e.lines[li];
@@ -1453,11 +1477,15 @@ EM_JS(int, GpJsTextHit, (int id, float relX, float relY), {
     const prev = c.font;
     c.font = e.font;
     // The nearest gap between characters, which is where a caret goes.
+    // A mirrored line measures that gap from the right edge.
+    const mirror = G.lineMirrors(e, li);
+    const full = mirror ? G.textWidthAt(c, e, li, line.length) : 0;
     let best = 0;
     let bestD = Infinity;
     for (let i = 0; i <= line.length;) {
         const w = G.textWidthAt(c, e, li, i);
-        const d = Math.abs(w - relX);
+        const x = mirror ? full - w : w;
+        const d = Math.abs(x - relX);
         if (d < bestD) {
             bestD = d;
             best = i;
@@ -1531,9 +1559,17 @@ EM_JS(int, GpJsTextCaret, (int id, int offset, int trailing, float* out), {
     if (trailing && li > 0 && e.starts[li] === offset &&
         e.starts[li - 1] + G.u8len(e.lines[li - 1]) === offset) li--;
     const clusters = G.textClusters(e, li);
-    if (!clusters) return 0;
     let x = e.direction === "rtl" ? e.fullWidths[li] || 0 : 0;
-    if (clusters.length) {
+    if (!clusters) {
+        const line = e.lines[li];
+        const u16 = G.u16at(line, offset - e.starts[li]);
+        const c = G.measurer();
+        const prev = c.font;
+        const prefix = G.textWidthAt(c, e, li, u16);
+        const full = G.textWidthAt(c, e, li, line.length);
+        x = G.lineMirrors(e, li) ? full - prefix : prefix;
+        c.font = prev;
+    } else if (clusters.length) {
         const at = offset - e.starts[li] - (trailing ? 1 : 0);
         const index = G.textClusterAt(clusters, at);
         const after = trailing && at >= 0 || index === clusters.length;
