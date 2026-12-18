@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2498a580e790e4d5efc144e5d1bcb4b98efc6a13` (2026-12-11,
-ci: Fix the pin check and no-default-features tests after the GPUI
-migration (#4671)).
-The pin script and the component test manifest change. This tree does
-not run those jobs.
+Processed through `872c8765a689201663652013e79aa4b7a6f5ea97` (2026-12-11,
+kit: Resolve re-exported GPUI macros through the Kit on both backends (#4672)).
+The kit re-exports GPUI macros from gpui-pre-macros so both backends
+rewrite `::gpui::` through the kit. This tree does not compile those
+macros.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

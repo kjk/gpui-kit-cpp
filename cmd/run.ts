@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2498a580e790e4d5efc144e5d1bcb4b98efc6a13",
+  sha: "872c8765a689201663652013e79aa4b7a6f5ea97",
   date: "2026-12-11",
-  subject: "ci: Fix the pin check and no-default-features tests after the GPUI migration (#4671)",
+  subject: "kit: Resolve re-exported GPUI macros through the Kit on both backends (#4672)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
