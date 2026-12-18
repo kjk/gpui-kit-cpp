@@ -34,8 +34,46 @@ static const JsonValue* DriverRunTestLine(DriverSession* session, Arena* arena,
     return JsonParse(arena, Str(reply.els, len(reply)), true);
 }
 
+static void ReleaseBuildsStartOnlyWithTheOptIn() {
+    DriverBuildFacts off = {false, false, false};
+    DriverBuildFacts release = {true, false, false};
+    DriverBuildFacts opted = {true, false, true};
+    utassert(DriverLaunchDecide(off, StrL("stdin"))
+                 .kind == DriverLaunchKind::Disabled);
+    utassert(DriverLaunchDecide(release, StrL("stdin"))
+                 .kind == DriverLaunchKind::Refused);
+    utassert(DriverLaunchDecide(opted, StrL("stdin"))
+                 .kind == DriverLaunchKind::Stdin);
+    utassert(DriverLaunchDecide(opted, Str{})
+                 .kind == DriverLaunchKind::Disabled);
+
+    const char* bad[] = {"socket:", "socket", "pipe", "stdin:x"};
+    DriverBuildFacts debug = {true, true, false};
+    DriverBuildFacts noDriver = {false, true, false};
+    for (const char* mode : bad) {
+        utassert(DriverLaunchDecide(debug, Str(mode))
+                     .kind == DriverLaunchKind::Invalid);
+        utassert(DriverLaunchDecide(opted, Str(mode))
+                     .kind == DriverLaunchKind::Invalid);
+        utassert(DriverLaunchDecide(release, Str(mode))
+                     .kind == DriverLaunchKind::Refused);
+        utassert(DriverLaunchDecide(noDriver, Str(mode))
+                     .kind == DriverLaunchKind::Disabled);
+    }
+
+    DriverLaunchResult socket =
+        DriverLaunchDecide(debug, StrL(" socket:/tmp/app.sock "));
+    utassert(socket.kind == DriverLaunchKind::Socket &&
+             StrEq(socket.socketPath, StrL("/tmp/app.sock")));
+    utassert(DriverLaunchDecide(debug, StrL(" stdin "))
+                 .kind == DriverLaunchKind::Stdin);
+    utassert(DriverLaunchDecide(release, StrL("stdin"))
+                 .kind == DriverLaunchKind::Refused);
+}
+
 void TestDriver() {
     TestSuite("driver");
+    ReleaseBuildsStartOnlyWithTheOptIn();
     App* app = TestAppNew();
     component::Init(app);
     auto entity = EntityNew<DriverTestView>(app);

@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a7abe7b88b74c8227d87473ef4e82bb10eacf7db` (2026-12-15,
-text: Keep an inline node with an empty text out of a selection (#4805)).
-`MarkdownNode::Text` records that the plugin set the text, so an
-explicit empty string stays empty and copies nothing. A plugin that
-never calls `Text` still takes the node's source. An inline object
-with no text is not a selection target and keeps its own cursor.
+Processed through `e8c16043b2d7fbab5b6f235ee40a5db2dfea3ae5` (2026-12-15,
+driver: Add `driver-in-release` to start the driver without debug assertions (#4810)).
+A release build still ignores `GPUI_KIT_DRIVER` unless
+`GPUI_DRIVER_IN_RELEASE` is defined, and that refusal is logged once.
+Debug builds start the driver as before. The driver code stays in the
+library either way.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -47,7 +47,37 @@ struct DriverSession {
     ~DriverSession();
 };
 
-#if !defined(NDEBUG) && (GPUI_OS_WINDOWS || GPUI_OS_LINUX || GPUI_OS_MAC)
+// launch.rs. The driver code is always in this library (`driver` is on).
+// A release build starts only when GPUI_DRIVER_IN_RELEASE is defined, the
+// same opt-in as the `driver-in-release` feature. GPUI_KIT_DRIVER is still
+// required, and is `stdin` or `socket:<path>`.
+enum class DriverLaunchKind : uint8_t {
+    Disabled,
+    Refused,
+    Invalid,
+    Stdin,
+    Socket
+};
+
+struct DriverBuildFacts {
+    bool driver = false;
+    bool debugAssertions = false;
+    bool driverInRelease = false;
+};
+
+struct DriverLaunchResult {
+    DriverLaunchKind kind = DriverLaunchKind::Disabled;
+    // A view of `mode` when kind is Socket.
+    Str socketPath = {};
+};
+
+DriverLaunchResult DriverLaunchDecide(DriverBuildFacts build, Str mode);
+void DriverNoteReleaseRefusal();
+
+// Desktop debug builds, or a release build that defined
+// GPUI_DRIVER_IN_RELEASE. Any other build ignores GPUI_KIT_DRIVER.
+#if (GPUI_OS_WINDOWS || GPUI_OS_LINUX || GPUI_OS_MAC) && \
+    (!defined(NDEBUG) || defined(GPUI_DRIVER_IN_RELEASE))
 #define GPUI_DRIVER_RUNTIME 1
 #else
 #define GPUI_DRIVER_RUNTIME 0
@@ -63,7 +93,9 @@ inline bool DriverBackgroundRequested() {
     return false;
 }
 inline void DriverPrepareWindow(int*, int*, WinOpts*) {}
-inline void DriverWindowReady(Window*, Str, int, int) {}
+inline void DriverWindowReady(Window*, Str, int, int) {
+    DriverNoteReleaseRefusal();
+}
 inline void DriverStop(App*) {}
 #endif
 

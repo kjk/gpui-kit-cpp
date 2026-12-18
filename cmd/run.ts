@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a7abe7b88b74c8227d87473ef4e82bb10eacf7db",
+  sha: "e8c16043b2d7fbab5b6f235ee40a5db2dfea3ae5",
   date: "2026-12-15",
-  subject: "text: Keep an inline node with an empty text out of a selection (#4805)",
+  subject: "driver: Add `driver-in-release` to start the driver without debug assertions (#4810)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

@@ -12,6 +12,44 @@
 
 namespace gpui {
 
+DriverLaunchResult DriverLaunchDecide(DriverBuildFacts build, Str mode) {
+    Str trimmed = StrTrim(mode);
+    DriverLaunchResult out;
+    if (!trimmed.s || len(trimmed) == 0) return out;
+    if (!build.driver) return out;
+    if (!build.debugAssertions && !build.driverInRelease) {
+        out.kind = DriverLaunchKind::Refused;
+        return out;
+    }
+    if (StrEq(trimmed, StrL("stdin"))) {
+        out.kind = DriverLaunchKind::Stdin;
+        return out;
+    }
+    if (StrStartsWith(trimmed, StrL("socket:"))) {
+        Str path(trimmed.s + 7, len(trimmed) - 7);
+        if (len(path) == 0) {
+            out.kind = DriverLaunchKind::Invalid;
+            return out;
+        }
+        out.kind = DriverLaunchKind::Socket;
+        out.socketPath = path;
+        return out;
+    }
+    out.kind = DriverLaunchKind::Invalid;
+    return out;
+}
+
+void DriverNoteReleaseRefusal() {
+    const char* raw = getenv("GPUI_KIT_DRIVER");
+    if (!raw || !raw[0]) return;
+    static bool noted = false;
+    if (noted) return;
+    noted = true;
+    logf(
+        "gpui-kit driver: GPUI_KIT_DRIVER is ignored outside debug builds; "
+        "defining GPUI_DRIVER_IN_RELEASE lets a release build start it\n");
+}
+
 struct DriverTokens {
     ArenaVec<Str> words;
     int next = 0;
