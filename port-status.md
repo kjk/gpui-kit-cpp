@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1d1c0a41081692e12681dbd59f1f4c078881ee25` (2026-12-11,
-input: Paste lines ending with a newline one per cursor (#4674)).
-A trailing newline ends the last pasted line. It is not an extra blank
-line, so one line per cursor still matches.
+Processed through `271d50e664ca3418802f121362307e1245d53a9e` (2026-12-11,
+carousel: Keep two-item loop navigation moving in the requested direction
+(#4675)).
+With two items, next from the first moves forward and previous from the
+last moves backward. The wrap the other way is reserved for leaving an
+end in that direction.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -231,10 +231,20 @@ static bool AdjacentLoopTarget(const CarouselState* s, int current, int next,
     return true;
 }
 
-static bool IsLoopWrap(const CarouselState* s, int current, int next) {
-    return RuntimeLooping(s) && s->itemCount > 1 &&
-           ((current == 0 && next + 1 == s->itemCount) ||
-            (current + 1 == s->itemCount && next == 0));
+static bool IsLoopWrap(const CarouselState* s, int current, int next,
+                       bool forward) {
+    if (!RuntimeLooping(s) || s->itemCount < 2) {
+        return false;
+    }
+    bool crossing = (current == 0 && next + 1 == s->itemCount) ||
+                    (current + 1 == s->itemCount && next == 0);
+    if (!crossing) {
+        return false;
+    }
+    // Two items make the same pair both the adjacent step and the wrap the
+    // other way, so the direction the caller asked for decides.
+    return s->itemCount != 2 || (forward && current + 1 == s->itemCount) ||
+           (!forward && current == 0);
 }
 
 Point CarouselState::LoopItemOffset(int index) const {
@@ -476,7 +486,8 @@ void CarouselState::SetSelectedIndex(int index, Ctx* cx) {
         itemCount <= 0 ? -1 : std::max(0, std::min(index, itemCount - 1));
     bool changed = selectedIndex != next || IsInteracting() || rebased;
     int current = selectedIndex;
-    bool wrapped = current >= 0 && next >= 0 && IsLoopWrap(this, current, next);
+    bool wrapped = current >= 0 && next >= 0 &&
+                   IsLoopWrap(this, current, next, next < current);
     Point loopTarget = {};
     bool hasLoop = wrapped && current >= 0 && next >= 0 &&
                    AdjacentLoopTarget(this, current, next, &loopTarget);
@@ -542,7 +553,8 @@ bool CarouselState::SelectIndex(int index, Ctx* cx) {
         }
         return false;
     }
-    bool wrapped = selectedIndex >= 0 && IsLoopWrap(this, selectedIndex, index);
+    bool wrapped = selectedIndex >= 0 && IsLoopWrap(this, selectedIndex, index,
+                                                    index > selectedIndex);
     return SelectIndexWithWrap(this, index, wrapped, cx);
 }
 // One step back or forward. With nowhere to go, a drag or a fling in
@@ -557,7 +569,7 @@ static bool SelectStep(CarouselState* s, bool forward, Ctx* cx) {
         }
         return false;
     }
-    bool wrapped = IsLoopWrap(s, s->selectedIndex, next);
+    bool wrapped = IsLoopWrap(s, s->selectedIndex, next, forward);
     return SelectIndexWithWrap(s, next, wrapped, cx);
 }
 bool CarouselState::SelectPrevious(Ctx* cx) {
@@ -667,7 +679,8 @@ static bool FinishSnapshot(CarouselState* s, Point startOffset, int startIndex,
     bool changed = false;
     if (selected >= 0 && selected != s->selectedIndex) {
         bool wrapped =
-            s->selectedIndex >= 0 && IsLoopWrap(s, s->selectedIndex, selected);
+            s->selectedIndex >= 0 &&
+            IsLoopWrap(s, s->selectedIndex, selected, totalDelta < 0);
         changed = SelectIndexWithWrap(s, selected, wrapped, cx);
     }
     if (selected < 0) s->offset = startOffset;

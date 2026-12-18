@@ -359,6 +359,29 @@ static void ActiveLoopGestureRebasesBeforeReachingARunwayEdge() {
     utassert(h.s->NearestIndex({-390, 0}) == 0);
 }
 
+// two_item_loop_keeps_the_navigation_direction: next from the first item
+// moves forward, and previous from the last moves backward. With two
+// items those pairs are also the wrap the other way.
+static void TwoItemLoopKeepsTheNavigationDirection() {
+    Harness forward(2, true);
+    Bounds viewport = Box(0, 0, 100, 40);
+    InstallLoopRunway(forward.s, viewport, Box(0, 0, 100, 40),
+                      Box(100, 0, 100, 40), Box(200, 0, 100, 40),
+                      Box(300, 0, 100, 40));
+    utassert(PointEq(forward.s->Offset(), {-200, 0}));
+    utassert(forward.s->SelectNext(&forward.cx));
+    utassert(forward.s->MotionTargetFor(1).x < -200.f);
+
+    Harness backward(2, true);
+    InstallLoopRunway(backward.s, viewport, Box(0, 0, 100, 40),
+                      Box(100, 0, 100, 40), Box(200, 0, 100, 40),
+                      Box(300, 0, 100, 40));
+    backward.s->selectedIndex = 1;
+    backward.s->SetOffset({-300, 0});
+    utassert(backward.s->SelectPrevious(&backward.cx));
+    utassert(backward.s->MotionTargetFor(0).x > -300.f);
+}
+
 static void LoopingFallsBackWhenOneCycleCannotCoverTheViewport() {
     CarouselState state = CarouselState::New(2).WithLooping(true);
     Bounds items[] = {Box(0, 0, 40, 40), Box(40, 0, 40, 40)};
@@ -506,6 +529,7 @@ void TestCarousel() {
     ProgrammaticLoopWrapUsesTheAdjacentCycleWithoutEmitting();
     VerticalLoopWrapUsesTheAdjacentCycle();
     UnequalItemsKeepTheRequestedDirectionAcrossALoopBoundary();
+    TwoItemLoopKeepsTheNavigationDirection();
     ActiveLoopGestureRebasesBeforeReachingARunwayEdge();
     LoopingFallsBackWhenOneCycleCannotCoverTheViewport();
     LoopRunwayAccountsForTheTrackGapAndContentInset();

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1d1c0a41081692e12681dbd59f1f4c078881ee25",
+  sha: "271d50e664ca3418802f121362307e1245d53a9e",
   date: "2026-12-11",
-  subject: "input: Paste lines ending with a newline one per cursor (#4674)",
+  subject: "carousel: Keep two-item loop navigation moving in the requested direction (#4675)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
