@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7ff50d5feb9e15844283a12ae65dd61ce282a596` (2026-12-12,
-base: Schedule roving tab-stop refresh on the next frame in RadioGroup and Tabs (#4710)).
-Radio groups and tab lists already choose their one tab stop before focus
-is collected, so the first drawn frame is already in the Tab order. Rust
-schedules another frame because refresh during prepaint is ignored.
+Processed through `c50f8785754b3eec0feb2d5a1a608400e058bd4a` (2026-12-12,
+dock: Skip reconciling the layout when only the active tab changes (#4711)).
+Switching a tab updates that group's active index and notifies once. There
+is no per-group cache to reconcile, and a drag that stays in the same drop
+zone already returns without another notify.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

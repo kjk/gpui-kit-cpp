@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7ff50d5feb9e15844283a12ae65dd61ce282a596",
+  sha: "c50f8785754b3eec0feb2d5a1a608400e058bd4a",
   date: "2026-12-12",
-  subject: "base: Schedule roving tab-stop refresh on the next frame in RadioGroup and Tabs (#4710)",
+  subject: "dock: Skip reconciling the layout when only the active tab changes (#4711)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
