@@ -534,7 +534,7 @@ export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
   sha: "e267c2d3d6c14a878d3c1bca6c24c7d174aef004",
   date: "2026-12-14",
-  subject: "native-http: Make accepted test sockets blocking before ``receive()`` reads them (#4766)",
+  subject: "native-http: Make accepted test sockets blocking before `receive()` reads them (#4766)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
