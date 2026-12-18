@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b0cdd50be240efd24ac649c2afe84211247d9885",
+  sha: "15130982f939f4b00df0ca09dbb347ecf15289d7",
   date: "2026-12-18",
-  subject: "webview: Detach Linux WebViews before their window closes or the app quits (#4866)",
+  subject: "input: Add the pt-BR translation for the Whole Word tooltip (#4868)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

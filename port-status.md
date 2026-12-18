@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b0cdd50be240efd24ac649c2afe84211247d9885` (2026-12-18,
-webview: Detach Linux WebViews before their window closes or the app quits (#4866)).
-Closing a window, and quitting the app, already reparents each live
-Linux webview onto the root before the X11 window is destroyed and
-before the view is dropped. The later hide unmaps that reparented
-window.
+Processed through `15130982f939f4b00df0ca09dbb347ecf15289d7` (2026-12-18,
+input: Add the pt-BR translation for the Whole Word tooltip (#4868)).
+The Whole Word tooltip in Portuguese is Palavra inteira. The other
+locales are unchanged.
 The current update target is
 `8e238c984676614468c14c1c41abe60152735ea3`.
 

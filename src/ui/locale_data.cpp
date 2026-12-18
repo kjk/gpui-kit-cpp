@@ -877,9 +877,9 @@ static const char* const kV_Input_Show_Password[] = {"Show password",
                                                      "Vis adgangskode",
                                                      "암호 보기"};
 static const char* const kV_Input_Whole_Word[] = {
-    "Whole Word", nullptr, nullptr, nullptr,           "全字匹配",
-    "全字匹配",   nullptr, nullptr, nullptr,           nullptr,
-    nullptr,      nullptr, nullptr, "단어 단위로 일치"};
+    "Whole Word", nullptr, "Palavra inteira", nullptr,           "全字匹配",
+    "全字匹配",   nullptr, nullptr,           nullptr,           nullptr,
+    nullptr,      nullptr, nullptr,           "단어 단위로 일치"};
 static const char* const kV_List_search_placeholder[] = {
     "Search...", "検索...", "Buscar…",    "Поиск…",      "搜索...",
     "搜索...",   "搜尋...", "Ricerca...", "Rechercher…", "Buscar…",
