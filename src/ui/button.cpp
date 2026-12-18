@@ -296,6 +296,12 @@ Button* Button::DisabledStyle(const StateStyle& s) {
     disabledStyle = s;
     return this;
 }
+
+Button* Button::ActiveStyle(const StateStyle& s) {
+    activeStyle = s;
+    hasActiveStyle = true;
+    return this;
+}
 Button* Button::DropdownCaret(bool v) {
     dropdown = v;
     return this;
@@ -865,7 +871,11 @@ El* Button::IntoEl() {
     // stays on the interactive button only.
     if (interactive && !showsSelected) {
         e->HoverBg(hover);
-        e->ActiveBg(press);
+        // A caller background replaces the variant's pressed fill. Otherwise
+        // the fill stays the variant's active color.
+        if (!(hasActiveStyle && activeStyle.Has(StateFieldBg))) {
+            e->ActiveBg(press);
+        }
         if (hasCustom && customVariant.hasHoverForeground) {
             // Active applies after hover, so pressing the button restores
             // the normal ink even while it remains under the pointer.
@@ -886,6 +896,13 @@ El* Button::IntoEl() {
             }
             e->GroupHoverBg(idle);
         }
+    }
+    // Pressed refinements apply to a normal button, and to a selected or
+    // open one when the caller asked. Disabled and loading are not
+    // interactive, so they never take the extra style.
+    if (interactive && (!showsSelected || hasActiveStyle) && hasActiveStyle &&
+        activeStyle.set) {
+        e->Active(activeStyle);
     }
     if (interactive && onHover.IsValid()) e->OnHover(onHover);
     // button.rs: `cursor_default`, and the hand only for the two variants that

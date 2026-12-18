@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "650b205a3628e77f0560d011101ba6d77c135a34",
+  sha: "35e15d10e8600ea8d3ea2fec700e98c74e746dfe",
   date: "2026-12-12",
-  subject: "input: Keep the popup ring on the editor's hover popover and menus (#4705)",
+  subject: "button: Add custom pressed styling for normal, selected and open buttons (#4707)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

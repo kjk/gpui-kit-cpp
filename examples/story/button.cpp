@@ -114,6 +114,21 @@ El* ButtonStory::Render(ButtonStory* self, Ctx* cx) {
 
     Listener click = Listen(cx, &OnButtonClick);
 
+    El* pressed = StorySection(cx, "Pressed style", nullptr);
+    El* pressedButton = Btn(cx, self, "custom-pressed-style")
+                            ->Label(StrL("Press me"))
+                            ->ActiveStyle(StateStyle().Shadows(nullptr, 0))
+                            ->OnClick(click)
+                            ->IntoEl();
+    BoxShadow* shadowSm = (BoxShadow*)Alloc(a, (int)sizeof(BoxShadow) * 2);
+    if (shadowSm) {
+        shadowSm[0] = {0, 1, 3, 0, Rgba8(0, 0, 0, 26), false};
+        shadowSm[1] = {0, 1, 2, -1, Rgba8(0, 0, 0, 26), false};
+        pressedButton->Shadows(shadowSm, 2);
+    }
+    StorySectionAdd(pressed, pressedButton);
+    page->Child(pressed);
+
     El* vars = StorySection(cx, "Variants",
                             "Visual treatments communicate action priority.");
     StorySectionBody(vars)->W(512);

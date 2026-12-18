@@ -1541,6 +1541,87 @@ static void AnIconOnlyButtonIsNamedByItsTooltip() {
     TestAppFree(app);
 }
 
+struct PressedStyleView {
+    bool selected = false;
+    bool open = false;
+    bool disabled = false;
+    bool loading = false;
+    bool custom = true;
+    El* button = nullptr;
+
+    static El* Render(PressedStyleView* self, Ctx* cx) {
+        component::Button* button = component::Button::New(cx, StrL("press"))
+                                        ->Ghost()
+                                        ->Label(StrL("Press"))
+                                        ->Selected(self->selected)
+                                        ->Open(self->open)
+                                        ->Disabled(self->disabled)
+                                        ->Loading(self->loading);
+        if (self->custom) button->ActiveStyle(StateStyle().W(100));
+        self->button = button->IntoEl()->W(80);
+        return Div(cx->a)->W(200)->H(80)->Child(self->button);
+    }
+};
+
+static bool SameFill(Background a, Background b) {
+    return a.gradient == b.gradient && a.color.r == b.color.r &&
+           a.color.g == b.color.g && a.color.b == b.color.b &&
+           a.color.a == b.color.a;
+}
+
+// button.rs caller_active_style_on_{normal,selected,open}_button.
+static void CallerActiveStyleFollowsThePress(bool selected, bool open) {
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<PressedStyleView> view = EntityNew<PressedStyleView>(app);
+    PressedStyleView* self = view.Get(app);
+    self->selected = selected;
+    self->open = open;
+    Window* win = TestWindowOpen(app, view, 200, 80);
+    auto redraw = [&]() {
+        TestDraw(win);
+        return self->button ? self->button->Bounds().w : 0.f;
+    };
+    utassertnear(redraw(), 80.f);
+    Point at = {self->button->Bounds().x + 4.f, self->button->Bounds().y + 4.f};
+    TestSimulateMouseDown(win, at);
+    utassertnear(redraw(), 100.f);
+    const Theme& th = ThemeNow(app);
+    Background expect =
+        (selected || open) ? th.tokens.secondaryActive : th.tokens.buttonActive;
+    Background got = self->button->style.hasActiveBg
+                         ? self->button->style.activeBg
+                         : self->button->style.bg;
+    utassert(SameFill(got, expect));
+    TestSimulateMouseUp(win, at);
+    utassertnear(redraw(), 80.f);
+
+    self->disabled = true;
+    utassertnear(redraw(), 80.f);
+    TestSimulateMouseDown(win, at);
+    utassertnear(redraw(), 80.f);
+    TestSimulateMouseUp(win, at);
+
+    self->disabled = false;
+    self->loading = true;
+    utassertnear(redraw(), 80.f);
+    TestSimulateMouseDown(win, at);
+    utassertnear(redraw(), 80.f);
+    TestSimulateMouseUp(win, at);
+
+    self->loading = false;
+    utassertnear(redraw(), 80.f);
+    TestSimulateMouseDown(win, at);
+    utassertnear(redraw(), 100.f);
+    self->custom = false;
+    utassertnear(redraw(), 80.f);
+    TestSimulateMouseUp(win, at);
+    TestSimulateMouseDown(win, at);
+    utassertnear(redraw(), 80.f);
+    TestSimulateMouseUp(win, at);
+    TestAppFree(app);
+}
+
 void TestButtonGroup() {
     TestSuite("button_group");
     ButtonGroupKeyboardActivationCallsTheGroup();
@@ -1551,6 +1632,9 @@ void TestButtonGroup() {
     SelectionEventsAreOrderedAndNotWordSized();
     SourceButtonVariantsRoundingAndIconsRemainConcrete();
     CustomVariantHoverForegroundOverrideAndFallback();
+    CallerActiveStyleFollowsThePress(false, false);
+    CallerActiveStyleFollowsThePress(true, false);
+    CallerActiveStyleFollowsThePress(false, true);
     GhostButtonsUseAccentHoverAndButtonActivePress();
     SourceToggleAndSegmentedGroupKeepStateAndGeometry();
     TestToggleGroupBuilder();

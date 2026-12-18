@@ -41,6 +41,9 @@ enum StateField : uint32_t {
     StateFieldOpacity = StyleFieldOpacity,
     StateFieldPad = StyleFieldPad,
     StateFieldShadow = StyleFieldShadow,
+    // Button::ActiveStyle is a full refinement, and the upstream test sizes
+    // the button only while it is held. Width is the field that pins that.
+    StateFieldWidth = StyleFieldWidth,
 };
 
 struct StateStyle {
@@ -59,6 +62,7 @@ struct StateStyle {
     StateStyle& HoverFg(Rgba c);
     StateStyle& ActiveBg(Background c);
     StateStyle& Opacity(float v);
+    StateStyle& W(float v);
     // box_shadow / shadow_lg: the array is borrowed, the way Style::shadows is.
     StateStyle& Shadows(const BoxShadow* values, int count);
     // px(x).py(y): the four edges, horizontal and vertical.

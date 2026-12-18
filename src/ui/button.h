@@ -221,6 +221,11 @@ struct Button {
     // fixed — the value state first, disabled last.
     StateStyle selectedStyle = {};
     StateStyle disabledStyle = {};
+    // button.rs active(): extra style while pressed. Selected and open
+    // buttons keep their selected colors unless this refinement names them.
+    // Disabled and loading never take it.
+    StateStyle activeStyle = {};
+    bool hasActiveStyle = false;
 
     static Button* New(Ctx* cx, Str id);
     Button* Label(Str s);
@@ -251,6 +256,10 @@ struct Button {
     bool ShowsSelectedStyle() const;
     Button* SelectedStyle(const StateStyle& s);
     Button* DisabledStyle(const StateStyle& s);
+    // button.rs active(): applied while the button is pressed, on top of the
+    // variant's pressed colors. A selected or open button keeps those colors
+    // unless the refinement replaces them.
+    Button* ActiveStyle(const StateStyle& s);
     Button* DropdownCaret(bool v = true);
     // Crate-private in Rust: only DropdownButton joins its halves this way.
     Button* HoverGroup(bool v = true);

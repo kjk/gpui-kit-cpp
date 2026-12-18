@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `650b205a3628e77f0560d011101ba6d77c135a34` (2026-12-12,
-input: Keep the popup ring on the editor's hover popover and menus (#4705)).
-Upstream dropped a second `shadow_md` that replaced the popup ring on the
-editor hover popover and the shared editor popover. Those surfaces already
-use `PopoverSurface`, whose shadow is that ring, and do not stack another.
+Processed through `35e15d10e8600ea8d3ea2fec700e98c74e746dfe` (2026-12-12,
+button: Add custom pressed styling for normal, selected and open buttons (#4707)).
+`Button::ActiveStyle` is the caller's pressed refinement. A normal button
+keeps the variant's pressed fill under it. A selected or open button keeps
+its selected fill unless the refinement names a new one. Disabled and
+loading buttons ignore it.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
