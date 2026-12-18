@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `70ff9643e01f3d9d8f1eba1bfe995e11c474032f` (2026-12-15,
-text: Lay out an image alone in its paragraph on a line (#4789)).
-A paragraph's picture sits on the line even when it is the only thing
-in the paragraph. The room below the baseline stays under it, so the
-next paragraph starts where it would beside a word.
+Processed through `f9a2f547285cd8cfa38731656096a52ebfa20d41` (2026-12-15,
+input: Reuse unchanged lines' accessibility text runs between frames (#4793)).
+Upstream keeps a multi-line field's AccessKit character runs and rebuilds
+only the lines an edit touched. This tree exposes the field as one value
+string, or a caret excerpt when the text is large, so there is no run
+list to reuse. The ignored timing test is not a behaviour gate.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

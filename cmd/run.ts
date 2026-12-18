@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "70ff9643e01f3d9d8f1eba1bfe995e11c474032f",
+  sha: "f9a2f547285cd8cfa38731656096a52ebfa20d41",
   date: "2026-12-15",
-  subject: "text: Lay out an image alone in its paragraph on a line (#4789)",
+  subject: "input: Reuse unchanged lines' accessibility text runs between frames (#4793)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
