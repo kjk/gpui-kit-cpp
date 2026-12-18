@@ -460,6 +460,85 @@ static void TheLastPanelStays() {
     utassert(!DockNodeDroppable(&solo, only));
 }
 
+// A sibling group drawing nothing does not count as something beside this
+// one: dragging the last visible panel away would leave an empty region.
+static void AGroupBesideOnlyHiddenOnesKeepsItsLastPanel() {
+    DockState s;
+    DockPanelDef def;
+    def.title = StrL("panel");
+    int pa = DockAddPanelDef(&s, def);
+    int pb = DockAddPanelDef(&s, def);
+    int a = DockNewTabs(&s);
+    DockTabsAdd(&s, a, pa);
+    int b = DockNewTabs(&s);
+    DockTabsAdd(&s, b, pb);
+    int split = DockNewSplit(&s, Axis::Horizontal);
+    DockSplitAdd(&s, split, a, 200);
+    DockSplitAdd(&s, split, b, 200);
+    s.center = split;
+    s.panels[pb].visible = false;
+    utassert(DockIsLastPanel(&s, a));
+    utassert(!DockNodeDraggable(&s, a));
+    s.panels[pb].visible = true;
+    utassert(!DockIsLastPanel(&s, a));
+    utassert(DockNodeDraggable(&s, a));
+}
+
+// Splitting the only visible panel out would leave the group holding
+// nothing but hidden panels.
+static void TheLastVisiblePanelCannotSplitOutBesideHiddenOnes() {
+    DockState s;
+    int a = 0, b = 0;
+    Seed(&s, &a, &b);
+    s.panels[1].visible = false;
+    utassert(!DockMovePanelTo(&s, 0, a, DockDrop::Right));
+    utassert(len(s.nodes[a].panel) == 2);
+    s.panels[1].visible = true;
+    utassert(DockMovePanelTo(&s, 0, a, DockDrop::Right));
+}
+
+// A drag while a slot is hidden records the size that slot returns to.
+static void ADragWhileASlotIsHiddenKeepsItsSize() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+    Entity<DockState> state = EntityNewState<DockState>(&app);
+    DockState* s = state.Get(&cx);
+    int panels[3];
+    for (int i = 0; i < 3; i++) {
+        DockPanelDef def;
+        def.title = StrL("panel");
+        panels[i] = DockAddPanelDef(s, def);
+    }
+    int groups[3];
+    int split = DockNewSplit(s, Axis::Horizontal);
+    for (int i = 0; i < 3; i++) {
+        groups[i] = DockNewTabs(s);
+        DockTabsAdd(s, groups[i], panels[i]);
+        DockSplitAdd(s, split, groups[i], 200);
+    }
+    s->center = split;
+    s->nodes[split].bounds = {0, 0, 600, 100};
+    s->panels[panels[1]].visible = false;
+    float hidden = s->nodes[split].size[1];
+
+    DragMoveEvent move;
+    move.drag.kind = kDockResizeDrag;
+    move.drag.ix = (int)DockPack(split, 0);
+    move.event.x = 100.f;
+    move.event.y = 0.f;
+    DockState::OnResizeDrag(s, &cx, &move);
+    utassertnear(s->nodes[split].size[0], 100.f);
+    utassertnear(s->nodes[split].size[1], hidden);
+    utassert(s->nodes[split].size[2] > s->nodes[split].size[0]);
+
+    ArenaDelete(arena);
+    delete win;
+    EntityDropAll(&app);
+}
+
 // StackPanel::left_top_tab_panel / right_top_tab_panel: which group carries
 // each dock toggle. The right one follows the split's axis — the last child
 // across, the first one down.
@@ -2803,6 +2882,9 @@ void TestDock() {
     ZoomingAGroupPullsFocusOutOfTheGroupsItHides();
     AHiddenPanelIsNotThere();
     TheLastPanelStays();
+    AGroupBesideOnlyHiddenOnesKeepsItsLastPanel();
+    TheLastVisiblePanelCannotSplitOutBesideHiddenOnes();
+    ADragWhileASlotIsHiddenKeepsItsSize();
     TheTogglesPickTheirGroup();
     ANonCollapsibleDockOpens();
     NormalizeCollapsesWhatAnEditNeverMakes();

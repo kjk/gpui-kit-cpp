@@ -955,10 +955,10 @@ bool DockMovePanelTo(DockState* s, int panelIx, int to, DockDrop drop, int atIx,
     if (from == to && drop == DockDrop::Center && atIx < 0) {
         return false;
     }
-    // A group of one dropped on its own edge would split with itself, which
-    // is the layout it already has.
+    // A group showing one panel dropped on its own edge would split with
+    // itself. Hidden panels do not count: the split would show nothing new.
     if (from == to && drop != DockDrop::Center &&
-        len(s->nodes[from].panel) <= 1) {
+        DockVisibleCount(s, from) <= 1) {
         return false;
     }
     int at = -1;
@@ -1362,12 +1362,20 @@ bool DockIsLastPanel(const DockState* s, int node) {
     if (node < 0 || node >= len(s->nodes) || !s->nodes[node].used) {
         return true;
     }
-    // StackPanel::is_last_panel, walked up: a split holding more than one
-    // child means there is somewhere for this panel to go.
+    // StackPanel::is_last_panel, walked up: a split showing more than one
+    // child means there is somewhere for this panel to go. A sibling that
+    // draws nothing is not beside anything.
     for (int at = s->nodes[node].parent, guard = 0;
          at >= 0 && guard < len(s->nodes) + 1; at = s->nodes[at].parent) {
         guard++;
-        if (len(s->nodes[at].child) > 1) {
+        int visible = 0;
+        const DockNode& parent = s->nodes[at];
+        for (int i = 0; i < len(parent.child); i++) {
+            if (DockNodeVisible(s, parent.child[i])) {
+                visible++;
+            }
+        }
+        if (visible > 1) {
             return false;
         }
     }
@@ -1941,13 +1949,46 @@ void DockState::OnResizeDrag(DockState* self, Ctx* cx,
     int ix = DockUnpackIx(ev->drag.ix);
     bool horizontal = AxisIsHorizontal(n.axis);
     float container = horizontal ? n.bounds.w : n.bounds.h;
-    ResizableAdjustToContainer(n.size.els, len(n.child), container);
-    float start = horizontal ? n.bounds.x : n.bounds.y;
-    for (int i = 0; i < ix; i++) {
-        start += n.size[i];
+    int nchild = len(n.child);
+    // A hidden slot keeps the size it will return to. The drag moves only
+    // the panels that are on screen, the way layout_sizes() does.
+    bool shown[64];
+    bool anyHidden = false;
+    if (nchild <= 64) {
+        for (int i = 0; i < nchild; i++) {
+            shown[i] = DockNodeVisible(self, n.child[i]);
+            anyHidden = anyHidden || !shown[i];
+        }
     }
-    float want = (horizontal ? ev->event.x : ev->event.y) - start;
-    ResizablePanelResize(n.size.els, nullptr, nullptr, len(n.child), ix, want);
+    if (!anyHidden) {
+        ResizableAdjustToContainer(n.size.els, nchild, container);
+        float start = horizontal ? n.bounds.x : n.bounds.y;
+        for (int i = 0; i < ix; i++) {
+            start += n.size[i];
+        }
+        float want = (horizontal ? ev->event.x : ev->event.y) - start;
+        ResizablePanelResize(n.size.els, nullptr, nullptr, nchild, ix, want);
+    } else {
+        float display[64];
+        for (int i = 0; i < nchild; i++) {
+            display[i] = n.size[i];
+        }
+        ResizableAdjustToContainer(display, nchild, container, nullptr, shown);
+        float start = horizontal ? n.bounds.x : n.bounds.y;
+        for (int i = 0; i < ix && i < nchild; i++) {
+            if (shown[i]) {
+                start += display[i];
+            }
+        }
+        float want = (horizontal ? ev->event.x : ev->event.y) - start;
+        ResizablePanelResize(display, nullptr, nullptr, nchild, ix, want,
+                             nullptr, shown);
+        for (int i = 0; i < nchild; i++) {
+            if (shown[i]) {
+                n.size[i] = display[i];
+            }
+        }
+    }
     Notify(cx);
 }
 

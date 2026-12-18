@@ -16,9 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b8969bed8619f21f0d38691a0fb4f3ee17fd9141` (2026-12-14,
-story: Cover side docks, layout restore and dock options in the Dock story (#4767)).
-The Dock story shows side docks, a saved layout, and the dock options.
+Processed through `dfedb665a3425fd83e02f3c5511980e1cef393ab` (2026-12-14,
+dock: Count only visible panels when deciding what a group may lose (#4769)).
+A sibling that draws nothing is not something beside a group, so the last
+visible panel stays put. A resize while a slot is hidden leaves that slot's
+size alone.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
