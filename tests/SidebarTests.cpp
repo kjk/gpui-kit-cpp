@@ -689,6 +689,138 @@ static bool SidebarProjectsExpanded(Window* win) {
     return node && node->info.expanded;
 }
 
+struct GroupedSidebarView {
+    struct Activation {
+        const char* label;
+        int key;
+    };
+    Vec<Activation> activations;
+    bool addButton = false;
+    El* before = nullptr;
+    El* after = nullptr;
+    El* add = nullptr;
+
+    ~GroupedSidebarView() { VecReset(activations); }
+
+    static void Activate(GroupedSidebarView* self, Ctx*,
+                         const ClickEvent* event, int64_t row) {
+        static const char* kLabels[] = {"A1", "A2", "B1", "B2"};
+        if (!event || !event->keyboard || row < 0 || row >= 4) return;
+        Activation hit;
+        hit.label = kLabels[row];
+        hit.key = event->keyboardKey;
+        VecAppend(self->activations, hit);
+    }
+
+    static El* Render(GroupedSidebarView* self, Ctx* cx) {
+        auto item = [&](Str label, int row) {
+            return SidebarMenuItem::New(cx, label)
+                ->OnClick(Listen(cx, &GroupedSidebarView::Activate, row));
+        };
+        SidebarGroup* shared = SidebarGroup::New(cx, StrL("Shared"))
+                                   ->Child(SidebarMenu::New(cx)
+                                               ->Child(item(StrL("B1"), 2))
+                                               ->Child(item(StrL("B2"), 3)));
+        self->add = nullptr;
+        if (self->addButton) {
+            self->add = component::Button::New(cx, StrL("add"))
+                            ->Label(StrL("Add"))
+                            ->IntoEl();
+            shared->Suffix(self->add);
+        }
+        self->before = component::Button::New(cx, StrL("before"))
+                           ->Label(StrL("Before"))
+                           ->IntoEl();
+        self->after = component::Button::New(cx, StrL("after"))
+                          ->Label(StrL("After"))
+                          ->IntoEl();
+        El* side = Sidebar::New(cx, StrL("sidebar"))
+                       ->W(240)
+                       ->Child(SidebarGroup::New(cx, StrL("My lists"))
+                                   ->Child(SidebarMenu::New(cx)
+                                               ->Child(item(StrL("A1"), 0))
+                                               ->Child(item(StrL("A2"), 1))))
+                       ->Child(shared)
+                       ->IntoEl();
+        return Div(cx->a)
+            ->SizeFull()
+            ->FlexCol()
+            ->Child(self->before)
+            ->Child(side)
+            ->Child(self->after);
+    }
+};
+
+static bool SidebarRowActive(Window* win, Str label) {
+    const AccessibilityNode* node = SidebarAccessNode(win, label);
+    return node && node->info.activeDescendant;
+}
+
+// collections.rs sidebar_moves_through_all_groups_with_one_tab_stop.
+static void SidebarMovesThroughAllGroupsWithOneTabStop() {
+    App* app = TestAppNew();
+    Entity<GroupedSidebarView> view = EntityNew<GroupedSidebarView>(app);
+    auto* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 640, 400);
+    auto press = [&](const char* key) {
+        TestSimulateKeystrokes(win, key);
+        TestDraw(win);
+    };
+    press("tab");
+    utassert(win->focusId == self->before->style.focusId);
+    press("tab");
+    utassert(SidebarRowActive(win, StrL("A1")));
+    press("down");
+    utassert(SidebarRowActive(win, StrL("A2")));
+    press("down");
+    utassert(SidebarRowActive(win, StrL("B1")));
+    press("up");
+    utassert(SidebarRowActive(win, StrL("A2")));
+    press("end");
+    utassert(SidebarRowActive(win, StrL("B2")));
+    press("home");
+    utassert(SidebarRowActive(win, StrL("A1")));
+    press("end");
+    press("tab");
+    utassert(win->focusId == self->after->style.focusId);
+    press("shift-tab");
+    utassert(SidebarRowActive(win, StrL("B2")));
+    press("shift-tab");
+    utassert(win->focusId == self->before->style.focusId);
+    TestAppFree(app);
+}
+
+// collections.rs sidebar_group_header_buttons_keep_their_tab_stop.
+static void SidebarGroupHeaderButtonsKeepTheirTabStop() {
+    App* app = TestAppNew();
+    Entity<GroupedSidebarView> view = EntityNew<GroupedSidebarView>(app);
+    auto* self = view.Get(app);
+    self->addButton = true;
+    Window* win = TestWindowOpen(app, view, 640, 400);
+    auto press = [&](const char* key) {
+        TestSimulateKeystrokes(win, key);
+        TestDraw(win);
+    };
+    press("tab");
+    press("tab");
+    utassert(SidebarRowActive(win, StrL("A1")));
+    press("tab");
+    utassert(self->add && win->focusId == self->add->style.focusId);
+    press("tab");
+    utassert(win->focusId == self->after->style.focusId);
+    press("shift-tab");
+    press("shift-tab");
+    press("end");
+    utassert(SidebarRowActive(win, StrL("B2")));
+    press("shift-tab");
+    utassert(self->add && win->focusId == self->add->style.focusId);
+    press("tab");
+    utassert(SidebarRowActive(win, StrL("B2")));
+    press("tab");
+    utassert(win->focusId == self->after->style.focusId);
+    TestAppFree(app);
+}
+
 // collections.rs sidebar_menu_navigates_and_activates_with_one_tab_stop.
 static void SidebarMenuNavigatesAndActivatesWithOneTabStop() {
     App* app = TestAppNew();
@@ -1010,6 +1142,8 @@ void TestSidebar() {
     MenuExposesTheOpenSubmenuToAccessibility();
     DisabledMenuItemsExposeTheirStateToAccessibility();
     AContextMenuRowStillOpensItsMenu();
+    SidebarMovesThroughAllGroupsWithOneTabStop();
+    SidebarGroupHeaderButtonsKeepTheirTabStop();
     SidebarMenuNavigatesAndActivatesWithOneTabStop();
     SidebarMenuRevealsKeyboardFocusAndFollowsRtl();
     StoresAnExplicitItemId();

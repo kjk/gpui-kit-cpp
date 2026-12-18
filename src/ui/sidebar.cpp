@@ -63,11 +63,16 @@ struct SidebarNavigationRow {
     bool collapsed = false;
 };
 
+struct SidebarKeyboard;
+
 struct SidebarNavigation {
     FocusHandle focus;
     uint32_t item = 0;
     uint32_t revealed = 0;
     Vec<SidebarNavigationRow> rows;
+    // Set when this menu is drawn inside a Sidebar and has an enabled row.
+    Entity<SidebarKeyboard> keyboard;
+    bool inSidebar = false;
 
     int Current() const;
     int NextEnabled(int start, int step) const;
@@ -84,6 +89,43 @@ struct SidebarNavigationBuild {
     SidebarNavigation* state = nullptr;
     ArenaVec<El*> elements;
     int revealIndex = -1;
+};
+
+// One menu inside a Sidebar, ordered by the sidebar item that drew it and
+// its place among the menus of that item. sidebar/menu.rs SidebarKeyboard.
+struct SidebarMenuSlot {
+    int item = 0;
+    int order = 0;
+    Entity<SidebarNavigation> nav;
+};
+
+struct SidebarKeyboard {
+    Vec<SidebarMenuSlot> menus;
+    int currentItem = -1;
+    int currentOrder = -1;
+    bool hasCurrent = false;
+    int tabItem = -1;
+    int tabOrder = -1;
+    bool hasTab = false;
+    int tookCount = 0;
+    int drawingItem = -1;
+    int drawnThisItem = 0;
+
+    ~SidebarKeyboard() { VecReset(menus); }
+};
+
+struct SidebarDrawFrame {
+    SidebarKeyboard* kb = nullptr;
+    Entity<SidebarKeyboard> entity;
+    SidebarDrawFrame* outer = nullptr;
+};
+
+// Render is synchronous on the main thread, matching Rust's thread local.
+static SidebarDrawFrame* gSidebarDraw = nullptr;
+
+struct SidebarFlatRow {
+    Entity<SidebarNavigation> nav;
+    uint32_t id = 0;
 };
 
 int SidebarNavigation::Current() const {
@@ -112,6 +154,166 @@ void SidebarNavigation::Remember(Ctx* cx, uint32_t id) {
         revealed = 0;
         Notify(cx);
     }
+}
+
+static bool SidebarSlotHas(const SidebarMenuSlot& slot, Ctx* cx, bool active) {
+    SidebarNavigation* nav = slot.nav.Get(cx);
+    if (!nav) return false;
+    for (int i = 0; i < len(nav->rows); i++) {
+        if (nav->rows[i].disabled) continue;
+        if (!active || nav->rows[i].active) return true;
+    }
+    return false;
+}
+
+static int SidebarFindTabStop(SidebarKeyboard* kb, Ctx* cx) {
+    int focused = -1;
+    int current = -1;
+    int active = -1;
+    int first = -1;
+    for (int i = 0; i < len(kb->menus); i++) {
+        if (!SidebarSlotHas(kb->menus[i], cx, false)) continue;
+        if (first < 0) first = i;
+        SidebarNavigation* nav = kb->menus[i].nav.Get(cx);
+        if (focused < 0 && nav && FocusHandleIsFocused(cx->win, nav->focus)) {
+            focused = i;
+        }
+        if (current < 0 && kb->hasCurrent &&
+            kb->menus[i].item == kb->currentItem &&
+            kb->menus[i].order == kb->currentOrder) {
+            current = i;
+        }
+        if (active < 0 && SidebarSlotHas(kb->menus[i], cx, true)) active = i;
+    }
+    if (focused >= 0) return focused;
+    if (current >= 0) return current;
+    if (active >= 0) return active;
+    return first;
+}
+
+static void SidebarRetainMenus(SidebarKeyboard* kb, int dropItem, bool byLen,
+                               int lenLimit) {
+    for (int i = len(kb->menus) - 1; i >= 0; i--) {
+        int item = kb->menus[i].item;
+        bool drop = byLen ? item >= lenLimit : item == dropItem;
+        if (drop) VecRemoveAt(kb->menus, i);
+    }
+}
+
+static void SidebarKeyboardBegin(SidebarKeyboard* kb, int count) {
+    SidebarRetainMenus(kb, 0, true, count);
+    kb->hasTab = false;
+    kb->tookCount = 0;
+    kb->drawingItem = -1;
+    kb->drawnThisItem = 0;
+}
+
+static void SidebarKeyboardDrawBegin(SidebarKeyboard* kb, int ix) {
+    SidebarRetainMenus(kb, ix, false, 0);
+    kb->drawingItem = ix;
+    kb->drawnThisItem = 0;
+}
+
+static void SidebarKeyboardDrawEnd(SidebarKeyboard* kb, Ctx* cx) {
+    Window* win = cx ? cx->win : nullptr;
+    int found = SidebarFindTabStop(kb, cx);
+    bool same = found < 0
+                    ? !kb->hasTab
+                    : kb->hasTab && kb->menus[found].item == kb->tabItem &&
+                          kb->menus[found].order == kb->tabOrder;
+    bool foundDrawn = found >= 0 && kb->menus[found].item == kb->drawingItem;
+    // An earlier menu in this frame may have taken a stop that now belongs
+    // to a menu drawn later, leaving two stops until the next frame.
+    if (win && ((!same && (kb->hasTab || foundDrawn)) || kb->tookCount > 1)) {
+        WindowRequestAnimationFrame(win);
+    }
+    kb->drawingItem = -1;
+}
+
+static void SidebarInsertSlot(SidebarKeyboard* kb, SidebarMenuSlot slot) {
+    int at = 0;
+    for (; at < len(kb->menus); at++) {
+        const SidebarMenuSlot& m = kb->menus[at];
+        if (slot.item < m.item ||
+            (slot.item == m.item && slot.order < m.order)) {
+            break;
+        }
+        if (slot.item == m.item && slot.order == m.order) {
+            kb->menus[at] = slot;
+            return;
+        }
+    }
+    VecAppend(kb->menus, slot);
+    for (int i = len(kb->menus) - 1; i > at; i--) {
+        kb->menus[i] = kb->menus[i - 1];
+    }
+    kb->menus[at] = slot;
+}
+
+static bool SidebarTakeTabStop(SidebarKeyboard* kb, int item, int order,
+                               Ctx* cx) {
+    int found = SidebarFindTabStop(kb, cx);
+    bool take = found >= 0 && kb->menus[found].item == item &&
+                kb->menus[found].order == order;
+    if (take) {
+        kb->hasTab = true;
+        kb->tabItem = item;
+        kb->tabOrder = order;
+        kb->tookCount++;
+    }
+    return take;
+}
+
+// Up, down, Home and End walk every enabled row in the sidebar when this
+// menu is one of them. Returns false when the menu is on its own.
+static bool SidebarNavigateAcross(SidebarNavigation* self, Ctx* cx, int key,
+                                  uint32_t rowId) {
+    SidebarKeyboard* kb = self->keyboard.Get(cx);
+    if (!kb) return false;
+    bool foundSelf = false;
+    Vec<SidebarFlatRow> flat;
+    for (int i = 0; i < len(kb->menus); i++) {
+        SidebarNavigation* nav = kb->menus[i].nav.Get(cx);
+        if (!nav) continue;
+        if (nav == self) foundSelf = true;
+        for (int r = 0; r < len(nav->rows); r++) {
+            if (nav->rows[r].disabled) continue;
+            SidebarFlatRow row;
+            row.nav = kb->menus[i].nav;
+            row.id = nav->rows[r].id;
+            VecAppend(flat, row);
+        }
+    }
+    if (!foundSelf) {
+        VecReset(flat);
+        return false;
+    }
+    int ix = -1;
+    for (int i = 0; i < len(flat); i++) {
+        if (flat[i].nav.Get(cx) == self && flat[i].id == rowId) {
+            ix = i;
+            break;
+        }
+    }
+    int target = -1;
+    if (key == KeyUp) {
+        if (ix > 0) target = ix - 1;
+    } else if (key == KeyDown) {
+        if (ix >= 0 && ix + 1 < len(flat)) target = ix + 1;
+    } else if (key == KeyHome) {
+        if (len(flat) > 0) target = 0;
+    } else if (key == KeyEnd) {
+        if (len(flat) > 0) target = len(flat) - 1;
+    }
+    if (target >= 0) {
+        SidebarNavigation* dest = flat[target].nav.Get(cx);
+        if (dest) {
+            dest->Remember(cx, flat[target].id);
+            if (dest != self) FocusHandleFocus(cx->win, dest->focus);
+        }
+    }
+    VecReset(flat);
+    return true;
 }
 
 static void SidebarSetSubmenuOpen(Entity<SidebarMenuState> submenu, Ctx* cx,
@@ -157,6 +359,10 @@ void SidebarNavigation::OnKeyDown(SidebarNavigation* self, Ctx* cx,
 
     WindowPreventDefault(cx);
     const_cast<KeyEvent*>(event)->propagate = false;
+    if ((key == KeyUp || key == KeyDown || key == KeyHome || key == KeyEnd) &&
+        self->inSidebar && SidebarNavigateAcross(self, cx, key, row.id)) {
+        return;
+    }
     int target = -1;
     if (key == KeyUp) {
         target = self->NextEnabled(current - 1, -1);
@@ -594,9 +800,34 @@ El* SidebarMenu::IntoEl(Str id) {
         SidebarNavigation* state = navigation->state;
         int current = state->Current();
         bool focused = FocusHandleIsFocused(cx->win, state->focus);
+        state->inSidebar = false;
+        state->keyboard = {};
+        bool tabStop = current >= 0;
+        SidebarDrawFrame* draw = gSidebarDraw;
+        if (draw && draw->kb && draw->kb->drawingItem >= 0) {
+            SidebarKeyboard* kb = draw->kb;
+            int item = kb->drawingItem;
+            int order = kb->drawnThisItem++;
+            tabStop = false;
+            if (current >= 0) {
+                SidebarMenuSlot slot;
+                slot.item = item;
+                slot.order = order;
+                slot.nav = navigation->entity;
+                SidebarInsertSlot(kb, slot);
+                if (focused) {
+                    kb->hasCurrent = true;
+                    kb->currentItem = item;
+                    kb->currentOrder = order;
+                }
+                tabStop = SidebarTakeTabStop(kb, item, order, cx);
+                state->inSidebar = true;
+                state->keyboard = draw->entity;
+            }
+        }
         if (!focused) state->revealed = 0;
         if (current >= 0 || focused) {
-            col->TrackFocus(state->focus)->TabStop(current >= 0);
+            col->TrackFocus(state->focus)->TabStop(tabStop);
         }
         if (current >= 0) {
             col->OnKeyDown(
@@ -982,13 +1213,29 @@ El* Sidebar::IntoEl() {
     } else {
         inner->PadX(r3);
     }
+    Entity<SidebarKeyboard> keyboardEntity = KeyedEntity<SidebarKeyboard>(
+        cx, KeyedName(cx, StrL("sidebar-keyboard")));
+    SidebarKeyboard* keyboard = keyboardEntity.Get(cx);
+    if (keyboard) SidebarKeyboardBegin(keyboard, len(this->content));
     for (int i = 0; i < len(this->content); i++) {
         // The groups are rows of a `list(..)` in Rust, which has no gap of
         // its own: `pt_3` on the first and `pb_3` on the last are the whole
         // of the spacing around them, and two groups touch. `inner`'s
         // `gap_y_3` never applies, since the list is its only child.
+        SidebarDrawFrame draw;
+        if (keyboard) {
+            SidebarKeyboardDrawBegin(keyboard, i);
+            draw.kb = keyboard;
+            draw.entity = keyboardEntity;
+            draw.outer = gSidebarDraw;
+            gSidebarDraw = &draw;
+        }
         El* box = Div(a)->FlexCol()->W(kFill)->Child(this->content[i].Render(
             cx, StrDup(a, fmt("%d", i)), iconCollapsed));
+        if (keyboard) {
+            gSidebarDraw = draw.outer;
+            SidebarKeyboardDrawEnd(keyboard, cx);
+        }
         if (i == 0) {
             box->PadT(r3);
         }

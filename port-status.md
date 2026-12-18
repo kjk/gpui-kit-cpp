@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0754c82937a2b44e7fc235d7c9b1e44d15f7e2de` (2026-12-11,
-animation: Return exact endpoints from cubic_bezier (#4699)).
-A cubic bezier returns 0 at the start and 1 at the end exactly. The
-polynomial otherwise leaves those endpoints a few units in the last
-place off.
+Processed through `5e6fdb4bd721185b574735f66b1cba4386707f07` (2026-12-11,
+sidebar: Move through all groups with one tab stop (#4702)).
+Menus drawn in one sidebar share a single tab stop. Up, down, Home and
+End move through the enabled rows of every menu in that sidebar. A menu
+drawn on its own keeps its own stop and its own arrow keys.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
