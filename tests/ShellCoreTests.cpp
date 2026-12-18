@@ -4913,6 +4913,45 @@ static void ShellFetchGrantsBindMethodSchemePortAndPath() {
                        StrL("GET"), scoped));
 }
 
+// capability.rs: an_encoded_separator_or_dot_segment_cannot_leave_a_path_grant.
+// A whole `%2e` segment is resolved before the grant sees it. An encoded
+// separator or a dot escape glued into a longer segment is not, and still
+// starts with the granted prefix.
+static void ShellHttpGrantRefusesEncodedSeparatorsAndDotSegments() {
+    HttpRequestGrant grant(StrL("api.example.com"));
+    grant.AddMethod(StrL("GET"))
+        .AddPath(StrL("/v1/status"))
+        .AddPathPrefix(StrL("/v1/quotes/"))
+        .AddPathPrefix(StrL("/v2"));
+    Capabilities capabilities;
+    capabilities.AddHttpRequest(grant);
+    for (const char* allowed : {
+             "https://api.example.com/v1/quotes/AAPL",
+             "https://api.example.com/v1/quotes/A%20B",
+             "https://api.example.com/v1/quotes/a.b",
+             "https://api.example.com/v2/x",
+             "https://api.example.com/v1/status",
+         }) {
+        utassert(capabilities.MayGet(Str(allowed)));
+    }
+    for (const char* denied : {
+             "https://api.example.com/v1/quotes/%2e%2e/admin",
+             "https://api.example.com/v1/quotes/.%2E/admin",
+             "https://api.example.com/v1/quotes/%2E%2E%2fadmin",
+             "https://api.example.com/v1/quotes/..%2fadmin",
+             "https://api.example.com/v1/quotes/..%2Fadmin",
+             "https://api.example.com/v1/quotes/..%5cadmin",
+             "https://api.example.com/v1/quotes/..%5Cadmin",
+             "https://api.example.com/v1/quotes/..\\admin",
+             "https://api.example.com/v1/quotes/%252e%252e/admin",
+             "https://api.example.com/v1/quotes/..%252fadmin",
+             "https://api.example.com/v2%2f..%2fadmin",
+             "https://api.example.com/v1/status%2f..%2fadmin",
+         }) {
+        utassert(!capabilities.MayGet(Str(denied)));
+    }
+}
+
 static void ShellFetchRejectsMalformedHeaders() {
     utassert(FetchHeaderIsValid(StrL("X-Api-Key"), StrL("a\tb c")));
     utassert(!FetchHeaderIsValid(StrL(""), StrL("v")));
@@ -7855,6 +7894,7 @@ void TestShellCore() {
     ShellFetchOriginComparesSchemeHostAndEffectivePort();
     ShellFetchRedirectsKeepCredentialsOnTheirOrigin();
     ShellFetchGrantsBindMethodSchemePortAndPath();
+    ShellHttpGrantRefusesEncodedSeparatorsAndDotSegments();
     ShellFetchProhibitsTheHeadersTheClientOwns();
     ShellFetchRejectsMalformedHeaders();
     ShellFetchChecksEveryGetTargetBeforeContact();

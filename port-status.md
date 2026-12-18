@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1cbd95552b4d5025c67ac777c9a6f24967b1ef4c` (2026-12-18,
-webview: Fix X11 abort from libcanberra when a WebView is dropped on Linux (#4855)).
-A Linux webview's GTK plug is marked so libcanberra does not play a
-window-close sound after the X window is gone. That sound was aborting the
-process with BadWindow. Process-wide GTK sound settings are unchanged.
+Processed through `06720058eacc56a0de4f57f03541d12ecca6e9ed` (2026-12-18,
+shell: Refuse encoded separators and dot segments in HTTP path grants (#4862)).
+An HTTP path grant rejects a path that still contains a backslash or a
+percent escape for `/`, `\`, `.` or `%`. Whole dot segments are resolved
+first, and a host-wide network host grant is unchanged.
 The current update target is
 `8e238c984676614468c14c1c41abe60152735ea3`.
 

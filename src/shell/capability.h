@@ -129,7 +129,8 @@ class Capabilities {
                     Str method, Str path) const;
     // A GET of an absolute http(s) URL, parsed the way fetch parses it.
     // A path's `.` and `..` segments are removed first, so a prefix grant
-    // cannot be left by climbing out of it.
+    // cannot be left by climbing out of it. A backslash or a remaining
+    // `%2f`, `%5c`, `%2e` or `%25` matches no HTTP grant.
     bool MayGet(Str url) const;
 
     // One line per granted capability, for `gpui-shell list`. Empty when

@@ -204,6 +204,29 @@ static bool PrefixAllows(Str prefix, Str path) {
     return prefix.s[len(prefix) - 1] == '/' || path.s[len(prefix)] == '/';
 }
 
+// A path a server might decode to somewhere else: a backslash, or a percent
+// escape for `/`, `\`, `.` or `%`. Whole `.` and `..` segments are already
+// gone (`%2e`, `%2e%2e`). An escape glued into a longer segment
+// (`%2e%2e%2f`, `%5c`, `%252e`) still starts with a granted prefix. Such a
+// path matches no HTTP grant. A host-wide network.hosts grant does not
+// come through here. Other escapes (`%20`) are left alone.
+static bool HasAmbiguousSegments(Str path) {
+    for (int i = 0; i < len(path); i++) {
+        unsigned char c = (unsigned char)path.s[i];
+        if (c == '\\') return true;
+        if (c != '%' || i + 2 >= len(path)) continue;
+        char a = path.s[i + 1];
+        char b = path.s[i + 2];
+        if (a >= 'a' && a <= 'z') a = (char)(a - 'a' + 'A');
+        if (b >= 'a' && b <= 'z') b = (char)(b - 'a' + 'A');
+        if ((a == '2' && (b == 'F' || b == 'E' || b == '5')) ||
+            (a == '5' && b == 'C')) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool HttpRequestGrant::Allows(Str requestScheme, Str requestHost,
                               uint16_t requestPort, bool requestHasPort,
                               Str method, Str path) const {
@@ -217,6 +240,7 @@ bool HttpRequestGrant::Allows(Str requestScheme, Str requestHost,
         if (StrEqI(methods[i], method)) methodAllowed = true;
     }
     if (!methodAllowed) return false;
+    if (HasAmbiguousSegments(path)) return false;
     for (int i = 0; i < len(paths); i++) {
         if (StrEq(paths[i], path)) return true;
     }

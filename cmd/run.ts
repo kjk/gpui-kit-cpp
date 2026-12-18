@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1cbd95552b4d5025c67ac777c9a6f24967b1ef4c",
+  sha: "06720058eacc56a0de4f57f03541d12ecca6e9ed",
   date: "2026-12-18",
-  subject: "webview: Fix X11 abort from libcanberra when a WebView is dropped on Linux (#4855)",
+  subject: "shell: Refuse encoded separators and dot segments in HTTP path grants (#4862)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
