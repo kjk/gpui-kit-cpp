@@ -219,6 +219,10 @@ struct DatePickerState {
     Matcher disabledMatcher = {};
     Subscription calendarSubscription = {};
     int firstDayOfWeek = 0;
+    // time_zone handed to the calendar at each draw. Unset is the system
+    // zone. The offset is minutes east of UTC; named zones are not available.
+    bool timeZoneSet = false;
+    int timeZoneOffsetMinutes = 0;
     Bounds bounds = {};
 
     ~DatePickerState();
@@ -251,6 +255,10 @@ void DatePickerStateSetDisabledMatcher(DatePickerState* state, Matcher matcher,
                                        Ctx* cx = nullptr);
 void DatePickerStateSetYearRange(DatePickerState* state, int minYear,
                                  int maxYear, Ctx* cx = nullptr);
+// set_time_zone. `set` false returns the calendar to the system zone.
+// The offset is minutes east of UTC.
+void DatePickerStateSetTimeZone(DatePickerState* state, bool set,
+                                int offsetMinutes, Ctx* cx = nullptr);
 void DatePickerStateSelectPreset(DatePickerState* state,
                                  const DateRangePreset& preset, Ctx* cx,
                                  bool emit = true);

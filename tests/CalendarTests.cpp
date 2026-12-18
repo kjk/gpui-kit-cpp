@@ -6,6 +6,8 @@
 
 #include "Test.h"
 
+#include <ctime>
+
 static void SteppingAMonthCarriesIntoTheYear() {
     CalendarState s;
     s.currentYear = 2026;
@@ -121,6 +123,77 @@ static void TodayFollowsTheSystemClock() {
     int64_t today = DatePickerDateKey(calendar.Get(app)->Today());
     int64_t after = DatePickerDateKey(DateToday());
     utassert(today == before || today == after);
+    TestAppFree(app);
+}
+
+static LocalDate DateAtOffsetMinutes(int minutes) {
+    time_t now = time(nullptr);
+    int64_t shifted = (int64_t)now + (int64_t)minutes * 60;
+    time_t stamp = (time_t)shifted;
+    struct tm* gt = gmtime(&stamp);
+    LocalDate out;
+    if (!gt) {
+        return out;
+    }
+    out.year = gt->tm_year + 1900;
+    out.month = gt->tm_mon + 1;
+    out.day = gt->tm_mday;
+    return out;
+}
+
+static bool DateIsEither(LocalDate today, LocalDate before, LocalDate after) {
+    int64_t key = DatePickerDateKey(today);
+    return key == DatePickerDateKey(before) || key == DatePickerDateKey(after);
+}
+
+// calendar.rs today_follows_the_time_zone. Offsets are minutes east of UTC.
+static void TodayFollowsTheTimeZone() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<CalendarTestView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    auto calendar = CalendarStateNew(&cx);
+    CalendarState* state = calendar.Get(app);
+    int offsets[] = {14 * 60, -12 * 60};
+    LocalDate days[2];
+    for (int i = 0; i < 2; i++) {
+        LocalDate before = DateAtOffsetMinutes(offsets[i]);
+        CalendarStateSetTimeZone(state, true, offsets[i], &cx);
+        LocalDate today = state->Today();
+        LocalDate after = DateAtOffsetMinutes(offsets[i]);
+        utassert(DateIsEither(today, before, after));
+        days[i] = today;
+    }
+    utassert(DatePickerDateKey(days[0]) != DatePickerDateKey(days[1]));
+
+    CalendarStateSetTimeZone(state, false, 0, &cx);
+    int64_t before = DatePickerDateKey(DateToday());
+    int64_t today = DatePickerDateKey(state->Today());
+    int64_t after = DatePickerDateKey(DateToday());
+    utassert(today == before || today == after);
+    TestAppFree(app);
+}
+
+// calendar.rs a_new_today_moves_only_a_calendar_with_no_date.
+static void ANewTodayMovesOnlyACalendarWithNoDate() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<CalendarTestView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    CalendarState* s = CalendarStateNew(&cx).Get(app);
+    LocalDate before = CalDate(2026, 12, 31);
+    LocalDate after = CalDate(2027, 1, 1);
+    s->currentYear = 2026;
+    s->currentMonth = 12;
+    CalendarStateFollowToday(s, before, after);
+    utassert(s->currentYear == 2027 && s->currentMonth == 1);
+
+    s->currentYear = 2026;
+    s->currentMonth = 6;
+    CalendarStateFollowToday(s, before, after);
+    utassert(s->currentYear == 2026 && s->currentMonth == 6);
+
+    utassert(CalendarStateApplyDate(s, Date::Single(CalDate(2026, 12, 10))));
+    CalendarStateFollowToday(s, before, after);
+    utassert(s->currentYear == 2026 && s->currentMonth == 12);
     TestAppFree(app);
 }
 
@@ -413,6 +486,8 @@ void TestCalendar() {
     TheYearGridPagesAndStopsAtItsEnds();
     TheGridStartsOnTheWeekAndRunsInWholeWeeks();
     TodayFollowsTheSystemClock();
+    TodayFollowsTheTimeZone();
+    ANewTodayMovesOnlyACalendarWithNoDate();
     CalendarKeyboardMovesPagesAndSelects();
     DateAndMatcherRetainTheirPayloadSemantics();
     RetainedStateOwnsSelectionEventsAndRendering();

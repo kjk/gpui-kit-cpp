@@ -114,9 +114,14 @@ struct CalendarState {
     Matcher disabledMatcher = {};
     // Cursor for the day grid, which has a single tab stop.
     LocalDate focusedDay = {};
+    // time_zone: a fixed offset east of UTC, in minutes. Unset is the
+    // system zone (DateToday, which honors GPUI_TODAY). Named zones are
+    // not available; see port-status.md.
+    bool timeZoneSet = false;
+    int timeZoneOffsetMinutes = 0;
 
-    // Read the current date so a calendar open across midnight marks the
-    // new day. DateToday also honors the GPUI_TODAY pin.
+    // Today's date in the calendar's zone, read on each call so a calendar
+    // open across midnight marks the new day.
     LocalDate Today() const;
 
     static void OnDate(CalendarState* self, Ctx* cx, const ClickEvent* ev,
@@ -144,6 +149,13 @@ void CalendarStateSetDisabledMatcher(CalendarState* s, Matcher matcher,
                                      Ctx* cx = nullptr);
 void CalendarStateSetYearRange(CalendarState* s, int minYear, int maxYear,
                                Ctx* cx = nullptr);
+// set_time_zone. `set` false is the system zone. A calendar with no date
+// that still shows the old today's month moves to the new one.
+void CalendarStateSetTimeZone(CalendarState* s, bool set, int offsetMinutes,
+                              Ctx* cx = nullptr);
+// follow_today, called by the zone change and by its test directly.
+void CalendarStateFollowToday(CalendarState* s, LocalDate before,
+                              LocalDate after);
 
 // prev_month / next_month. Stepping off either end of the year carries into
 // the next one, which is the whole reason these are not `month += 1`.

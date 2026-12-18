@@ -988,6 +988,20 @@ void DatePickerStateSetDisabledMatcher(DatePickerState* state, Matcher matcher,
     NotifyDatePicker(state, cx);
 }
 
+void DatePickerStateSetTimeZone(DatePickerState* state, bool set,
+                                int offsetMinutes, Ctx* cx) {
+    if (!state) {
+        return;
+    }
+    state->timeZoneSet = set;
+    state->timeZoneOffsetMinutes = set ? offsetMinutes : 0;
+    if (cx) {
+        if (CalendarState* calendar = state->calendar.Get(cx)) {
+            CalendarStateSetTimeZone(calendar, set, offsetMinutes, cx);
+        }
+    }
+}
+
 void DatePickerStateSetYearRange(DatePickerState* state, int minYear,
                                  int maxYear, Ctx* cx) {
     if (!state) {
@@ -1288,6 +1302,9 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
         // Rust synchronizes this Option<Rc<Matcher>> at render time. This is
         // a POD value here, so assignment is the entire shared update.
         calendarState->disabledMatcher = state->disabledMatcher;
+        // sync_children also hands the time zone across at each draw.
+        CalendarStateSetTimeZone(calendarState, state->timeZoneSet,
+                                 state->timeZoneOffsetMinutes, cx);
     }
     // sync_children: builders cannot reach the time field, so apply them
     // before its first render.

@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e8c16043b2d7fbab5b6f235ee40a5db2dfea3ae5` (2026-12-15,
-driver: Add `driver-in-release` to start the driver without debug assertions (#4810)).
-A release build still ignores `GPUI_KIT_DRIVER` unless
-`GPUI_DRIVER_IN_RELEASE` is defined, and that refusal is logged once.
-Debug builds start the driver as before. The driver code stays in the
-library either way.
+Processed through `c22b659259f668bfc308fcc676441715a38bfb56` (2026-12-15,
+calendar: Add `time_zone` to `CalendarState` and `DatePickerState` for the date of today (#4804)).
+Today is the date in a fixed UTC offset, or the system date when none
+is set. A calendar with no date that still shows the old today's month
+moves with the new zone. Named zones are not available.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
@@ -32,6 +31,10 @@ The current update target is
   `InputReplaceTextInRange` for each range (`src/base/input.cpp`). The
   document matches applying those edits one at a time. Upstream batches
   the fold, decoration, wrap and search refresh into one pass per run.
+
+- **A calendar time zone is a fixed UTC offset.** `CalendarState` and
+  `DatePickerState` take minutes east of UTC. Unset is the system date
+  (`DateToday`). Named IANA zones are not available.
 
 - **Whole-word search treats a nonspacing mark as a word character.**
   The boundary uses the identifier-word table (`TextIsIdentifierWord`),

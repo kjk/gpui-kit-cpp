@@ -2,6 +2,8 @@
 #include "base/layout_direction.h"
 #include "base/date_picker.h"
 
+#include <ctime>
+
 namespace gpui {
 
 static bool CalendarDateValid(LocalDate date) {
@@ -172,7 +174,52 @@ void CalendarStateInit(CalendarState* s, Ctx* cx, Date date) {
 }
 
 LocalDate CalendarState::Today() const {
-    return DateToday();
+    if (!timeZoneSet) {
+        return DateToday();
+    }
+    time_t now = time(nullptr);
+    int64_t shifted = (int64_t)now + (int64_t)timeZoneOffsetMinutes * 60;
+    time_t stamp = (time_t)shifted;
+    struct tm* gt = gmtime(&stamp);
+    LocalDate out;
+    if (!gt) {
+        return out;
+    }
+    out.year = gt->tm_year + 1900;
+    out.month = gt->tm_mon + 1;
+    out.day = gt->tm_mday;
+    return out;
+}
+
+void CalendarStateFollowToday(CalendarState* s, LocalDate before,
+                              LocalDate after) {
+    if (!s) {
+        return;
+    }
+    bool showsBefore =
+        s->currentYear == before.year && s->currentMonth == before.month;
+    if (!CalendarDateValid(s->date.start) && showsBefore) {
+        s->currentYear = after.year;
+        s->currentMonth = after.month;
+    }
+}
+
+void CalendarStateSetTimeZone(CalendarState* s, bool set, int offsetMinutes,
+                              Ctx* cx) {
+    if (!s) {
+        return;
+    }
+    int stored = set ? offsetMinutes : 0;
+    if (s->timeZoneSet == set && s->timeZoneOffsetMinutes == stored) {
+        return;
+    }
+    LocalDate before = s->Today();
+    s->timeZoneSet = set;
+    s->timeZoneOffsetMinutes = stored;
+    CalendarStateFollowToday(s, before, s->Today());
+    if (cx) {
+        Notify(cx);
+    }
 }
 
 Entity<CalendarState> CalendarStateNew(Ctx* cx, Date date) {

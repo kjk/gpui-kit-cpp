@@ -6,6 +6,8 @@
 
 #include "Test.h"
 
+#include <ctime>
+
 // The chord, resolved in the picker's context, read as what the picker does.
 static DatePickerAction ForChord(const char* spec, bool open, bool disabled) {
     DatePickerInitKeys();
@@ -176,6 +178,73 @@ static void StateNumberOfMonthsReachesTheCalendar() {
     TestDraw(win);
     utassert(state->calendar.Get(app)->numberOfMonths == 1);
     utassert(state->numberOfMonths == 2);
+    TestAppFree(app);
+}
+
+static LocalDate DateAtOffsetMinutes(int minutes) {
+    time_t now = time(nullptr);
+    int64_t shifted = (int64_t)now + (int64_t)minutes * 60;
+    time_t stamp = (time_t)shifted;
+    struct tm* gt = gmtime(&stamp);
+    LocalDate out;
+    if (!gt) {
+        return out;
+    }
+    out.year = gt->tm_year + 1900;
+    out.month = gt->tm_mon + 1;
+    out.day = gt->tm_mday;
+    return out;
+}
+
+static bool DateIsEither(LocalDate today, LocalDate before, LocalDate after) {
+    int64_t key = DatePickerDateKey(today);
+    return key == DatePickerDateKey(before) || key == DatePickerDateKey(after);
+}
+
+// date_picker.rs state_time_zone_reaches_the_calendar.
+static void StateTimeZoneReachesTheCalendar() {
+    int offsets[] = {14 * 60, -12 * 60};
+    for (int offset : offsets) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<PressDatePickerView>(app);
+        Ctx cx = {app, nullptr, nullptr, entity.id};
+        entity.Get(app)->state = component::DatePickerStateNew(&cx);
+        component::DatePickerState* state = entity.Get(app)->state.Get(app);
+        component::DatePickerStateSetTimeZone(state, true, offset, &cx);
+        Window* win = TestWindowOpen(app, entity, 800, 600);
+        TestDraw(win);
+        LocalDate before = DateAtOffsetMinutes(offset);
+        LocalDate today = state->calendar.Get(app)->Today();
+        LocalDate after = DateAtOffsetMinutes(offset);
+        utassert(DateIsEither(today, before, after));
+        TestAppFree(app);
+    }
+}
+
+// date_picker.rs state_set_time_zone_moves_today.
+static void StateSetTimeZoneMovesToday() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<PressDatePickerView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    entity.Get(app)->state = component::DatePickerStateNew(&cx);
+    component::DatePickerState* state = entity.Get(app)->state.Get(app);
+    Window* win = TestWindowOpen(app, entity, 800, 600);
+    TestDraw(win);
+    int offsets[] = {14 * 60, -12 * 60};
+    for (int i = 0; i < 3; i++) {
+        bool set = i < 2;
+        int offset = set ? offsets[i] : 0;
+        LocalDate before = set ? DateAtOffsetMinutes(offset) : DateToday();
+        component::DatePickerStateSetTimeZone(state, set, offset, &cx);
+        LocalDate applied = state->calendar.Get(app)->Today();
+        TestDraw(win);
+        LocalDate drawn = state->calendar.Get(app)->Today();
+        LocalDate after = set ? DateAtOffsetMinutes(offset) : DateToday();
+        utassert(DateIsEither(applied, before, after));
+        utassert(DateIsEither(drawn, before, after));
+    }
     TestAppFree(app);
 }
 
@@ -821,6 +890,8 @@ void TestDatePicker() {
     CalendarClosesOnAnOutsidePress(true);
     CalendarClosesOnAnOutsidePress(false);
     StateNumberOfMonthsReachesTheCalendar();
+    StateTimeZoneReachesTheCalendar();
+    StateSetTimeZoneMovesToday();
     RetainedFacadeUsesTheStateIdentity();
     AccessibilityLabelNamesThePicker();
     DateTimePickerReportsEachEditAndStaysOpen();
