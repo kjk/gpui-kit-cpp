@@ -1014,8 +1014,7 @@ static float CommandItemRadius(const Ctx* cx, const Theme& th, bool bordered) {
     if (!bordered) {
         return th.radius;
     }
-    float r = th.radiusLg - Rems(cx, 0.25f) - 1.f;
-    return r > 0 ? r : 0;
+    return ConcentricRadius(th.radiusLg, Rems(cx, 0.25f) + 1.f);
 }
 
 static El* CommandRowEl(void* user, Ctx* cx, int rowIx) {

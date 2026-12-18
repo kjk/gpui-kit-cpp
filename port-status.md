@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7dc490750467167e14679ed986b8101be60166ca` (2026-12-17,
-dock: Reveal a wide tab's start edge in a right-to-left strip (#4618)).
-A tab wider than a right-to-left strip is scrolled so its right edge,
-where the tab starts, meets the strip. The reveal waits until the strip
-has bounds. A tab that fits still uses the ordinary snap.
+Processed through `6ecffa3566a70485c7be1392b287e4821e0b5439` (2026-12-17,
+component: Keep popup menu and dropdown rows concentric with the popup (#4848)).
+Menu, dropdown, and completion rows use the popup radius minus their inset,
+floored at zero, so the hover fill stays concentric. Command rows already
+used that formula. A small menu no longer halves the popup radius.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

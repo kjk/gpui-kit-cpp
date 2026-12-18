@@ -8,6 +8,7 @@
 #include "ui/input.h"
 #include "ui/label.h"
 #include "ui/popover.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -411,7 +412,7 @@ El* SearchableListItemElement::IntoEl() {
             ->Gap(Rems(cx, 0.25f))
             ->PadY(Rems(cx, 0.25f))
             ->PadX(Rems(cx, 0.5f))
-            ->Radius(th.radius)
+            ->Radius(ConcentricRadius(th.radius, kDropdownListPadding))
             ->Fg(disabled ? th.mutedFg : th.foreground)
             ->ItemsCenter()
             ->JustifyBetween();

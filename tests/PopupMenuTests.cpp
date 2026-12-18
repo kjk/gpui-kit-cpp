@@ -1687,6 +1687,31 @@ static void AnItemIconKeepsTheSizeItWasGiven() {
     TestAppFree(app);
 }
 
+// popup_menu.rs: a row sits p_1 inside the popup, so its radius is the
+// popup's minus that inset. Small uses the same radius.
+static void MenuRowsAreConcentricWithThePopup() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Arena* a = ArenaNew();
+    Ctx cx = {app, nullptr, a, {}};
+    const Theme& th = ThemeNow(app);
+    float expect = component::ConcentricRadius(th.radius, Rems(&cx, 0.25f));
+    El* menu =
+        PopupMenu::New(&cx, StrL("radius-menu"))->Menu(StrL("One"))->IntoEl();
+    El* row = MenuItemNamed(menu, "One");
+    utassert(row);
+    utassertnear(row->style.radius, expect);
+    El* smallMenu = PopupMenu::New(&cx, StrL("radius-small"))
+                        ->WithSize(UiSize::Small)
+                        ->Menu(StrL("Two"))
+                        ->IntoEl();
+    El* smallRow = MenuItemNamed(smallMenu, "Two");
+    utassert(smallRow);
+    utassertnear(smallRow->style.radius, expect);
+    ArenaDelete(a);
+    TestAppFree(app);
+}
+
 // menu.rs a_checked_menu_item_reports_its_check. The check mark is drawn
 // beside the row; the node has to say it is toggled or a screen reader
 // cannot tell which option is chosen. An option left unchecked says so,
@@ -2696,6 +2721,7 @@ void TestPopupMenu() {
     ShiftF10OpensTheMenuOfTheFocusedElement();
     ShiftF10OpensTheMenuAtTheLogicalStartCorner();
     AnItemIconKeepsTheSizeItWasGiven();
+    MenuRowsAreConcentricWithThePopup();
     TheBindingsAreTheOnesRustBinds();
     AScrollableMenuOpensOnItsCheckedItem();
     RebuildingAMenuScrollsToItsCheckedItem();

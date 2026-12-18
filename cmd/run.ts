@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7dc490750467167e14679ed986b8101be60166ca",
+  sha: "6ecffa3566a70485c7be1392b287e4821e0b5439",
   date: "2026-12-17",
-  subject: "dock: Reveal a wide tab's start edge in a right-to-left strip (#4618)",
+  subject: "component: Keep popup menu and dropdown rows concentric with the popup (#4848)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

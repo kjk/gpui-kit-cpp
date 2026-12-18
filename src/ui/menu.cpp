@@ -9,6 +9,7 @@
 #include "base/tooltip.h"
 #include "gpui/keymap.h"
 #include "ui/kbd.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -675,7 +676,9 @@ El* PopupMenu::IntoEl() {
     }
     // 1.25rem / 1.625rem: 20px / 26px at the default 16px rem.
     float itemH = Rems(cx, size == UiSize::Small ? 1.25f : 1.625f);
-    float radius = size == UiSize::Small ? th.radius * 0.5f : th.radius;
+    // Rows sit the items list's p_1 inside the popup's corners. Small and
+    // the default size share that inset and the popup's radius.
+    float radius = ConcentricRadius(th.radius, Rems(cx, 0.25f));
 
     // The menu is placed out of flow, so it has no parent width to fill: its
     // own is the width Rust's min_w asks for. It does not clip: a submenu

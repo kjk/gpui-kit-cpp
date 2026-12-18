@@ -14,6 +14,13 @@ inline El* KeyboardFocusRing(El* element, bool enabled = true) {
     return element->FocusRing(enabled);
 }
 
+// Corner radius for a surface nested `inset` inside a frame of radius
+// `outer`, so the band between them stays even: max(0, outer - gap).
+inline float ConcentricRadius(float outer, float inset) {
+    float r = outer - inset;
+    return r > 0.f ? r : 0.f;
+}
+
 // shadcn/ui's shadow-sm for a control raised inside its container. GPUI's
 // blur radius is the gaussian deviation, half the CSS blur radius.
 inline El* RaisedShadow(El* element) {

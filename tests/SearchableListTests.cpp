@@ -210,6 +210,9 @@ static void ItemElementReservesItsCheckAndUsesListSizing() {
                   ->Child(TextEl(a, StrL("Seven")))
                   ->IntoEl();
     utassertnear(row->style.pad.left, 5.f);
+    utassertnear(row->style.radius,
+                 component::ConcentricRadius(ThemeNow(&app).radius,
+                                             kDropdownListPadding));
     utassertnear(row->style.pad.top, 2.f);
     utassertnear(row->style.fontSize, 14.f);
     El* inner = row->first;

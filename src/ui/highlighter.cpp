@@ -7,6 +7,7 @@
 #include "ui/input.h"
 #include "ui/theme.h"
 #include "ui/popover.h"
+#include "ui/styled.h"
 #include "ui/scroll.h"
 #include "ui/text.h"
 #include "base/positioner.h"
@@ -443,7 +444,8 @@ static El* CompletionMenuContent(CompletionMenu* self, Ctx* cx, float maxW,
                       ->PadY(0)
                       ->MarginB(Rems(cx, 0.125f))
                       ->ItemsCenter()
-                      ->Radius(theme.radius)
+                      ->Radius(component::ConcentricRadius(theme.radius,
+                                                           Rems(cx, 0.25f)))
                       ->Font(14)
                       ->AriaLabel(item.label)
                       ->HoverBg(theme.tokens.accent)
