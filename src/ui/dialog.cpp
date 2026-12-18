@@ -501,6 +501,12 @@ Dialog* Dialog::FooterDivider(bool v) {
     footerDivider = v;
     return this;
 }
+Dialog* Dialog::Shadow(const BoxShadow* values, int count) {
+    hasShadows = true;
+    shadows = values;
+    shadowCount = count > 0 ? count : 0;
+    return this;
+}
 Dialog* Dialog::OnClose(Listener fn) {
     buttonProps.onClose = fn;
     return this;
@@ -788,7 +794,11 @@ El* Dialog::IntoEl(WinSize size) {
         }
     }
     float shade = mounted || animated ? delta : 1.f;
-    DialogShadow(panel, shade);
+    if (hasShadows) {
+        panel->Shadows(shadows, shadowCount);
+    } else {
+        DialogShadow(panel, shade);
+    }
     if (mounted) {
         // The popup paints in a deferred pass, where an ancestor's opacity
         // no longer reaches it. The surface carries the fade itself.

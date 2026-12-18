@@ -243,6 +243,10 @@ struct Dialog {
     bool footerStretch = false;
     bool footerMuted = false;
     bool footerDivider = false;
+    // Dialog::shadow. Set means the caller named the layers, including none.
+    bool hasShadows = false;
+    const BoxShadow* shadows = nullptr;
+    int shadowCount = 0;
 
     static Dialog* New(Ctx* cx);
     // Plain text also supplies the accessible name and description.
@@ -283,6 +287,9 @@ struct Dialog {
     Dialog* FooterStretch(bool v = true);
     Dialog* FooterMuted(bool v = true);
     Dialog* FooterDivider(bool v = true);
+    // Replaces dialog_shadow. An empty list clears the shadow. The caller's
+    // layers are not scaled by the entrance; the default shadow is.
+    Dialog* Shadow(const BoxShadow* values, int count);
     Dialog* OnClose(Listener fn);
     Dialog* OnCancel(Listener fn);
     Dialog* OnOk(Listener fn);

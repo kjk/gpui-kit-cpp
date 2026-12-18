@@ -2053,9 +2053,67 @@ static void PartsReachTheAlertDialogWhenFocusIsOutside() {
     TestAppFree(app);
 }
 
+static const El* FindDialogSurface(const El* e) {
+    if (!e) {
+        return nullptr;
+    }
+    if (e->id.s && StrEq(e->id, StrL("surface"))) {
+        return e;
+    }
+    for (const El* c = e->first; c; c = c->next) {
+        if (const El* hit = FindDialogSurface(c)) {
+            return hit;
+        }
+    }
+    return nullptr;
+}
+
+// dialog_shadow_respects_the_callers_style: None keeps the two default
+// layers, an empty list clears them, and a caller layer is stored as given.
+static void DialogShadowRespectsTheCallersStyle() {
+    App app = {};
+    ThemeSet(&app, ThemeMode::Light);
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+    WinSize size = {480, 360};
+
+    El* plain = component::Dialog::New(&cx)->Open(true)->IntoEl(size);
+    const El* surface = FindDialogSurface(plain);
+    utassert(surface && surface->style.shadowCount == 2);
+    if (surface && surface->style.shadowCount == 2) {
+        utassertnear(surface->style.shadows[0].blur, 25.f);
+        utassertnear(surface->style.shadows[1].blur, 10.f);
+    }
+
+    El* cleared = component::Dialog::New(&cx)
+                      ->Open(true)
+                      ->Shadow(nullptr, 0)
+                      ->IntoEl(size);
+    surface = FindDialogSurface(cleared);
+    utassert(surface && surface->style.shadowCount == 0);
+
+    BoxShadow custom = {};
+    custom.blur = 7;
+    El* styled = component::Dialog::New(&cx)
+                     ->Open(true)
+                     ->Shadow(&custom, 1)
+                     ->IntoEl(size);
+    surface = FindDialogSurface(styled);
+    utassert(surface && surface->style.shadowCount == 1);
+    if (surface && surface->style.shadowCount == 1) {
+        utassertnear(surface->style.shadows[0].blur, 7.f);
+    }
+
+    ArenaDelete(arena);
+    delete win;
+}
+
 void TestDialog() {
     TheThemedDialogStaysInsideTheVisibleWindowFrame();
     TestSuite("dialog");
+    DialogShadowRespectsTheCallersStyle();
     ADialogTakesAnAccessibleName();
     ADialogIsNamedByItsTitle();
     OnlyPlainTextNamesADialog();

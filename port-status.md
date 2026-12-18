@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `621532d3027dfe59ad50da2e862e48fad09dc4b6` (2026-12-14,
-dock: Activate a panel dropped on the empty part of a tab bar (#4771)).
-Dropping a tab on the empty part of a strip appends it and makes it the
-active tab, including a reorder to the end of its own group.
+Processed through `f8c41f6cfc3e146a8f9b1b95a3ac1930c83c021f` (2026-12-14,
+component: Respect caller-provided dialog shadows (#4768)).
+A dialog uses the caller's shadow list, including an empty one. The default
+two layers stay when the caller does not set one.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

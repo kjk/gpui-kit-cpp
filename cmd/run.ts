@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "621532d3027dfe59ad50da2e862e48fad09dc4b6",
+  sha: "f8c41f6cfc3e146a8f9b1b95a3ac1930c83c021f",
   date: "2026-12-14",
-  subject: "dock: Activate a panel dropped on the empty part of a tab bar (#4771)",
+  subject: "component: Respect caller-provided dialog shadows (#4768)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
