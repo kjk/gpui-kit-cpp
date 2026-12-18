@@ -14634,6 +14634,7 @@ struct TaskListHost {
 
 static const TextHit* ExactLabel(Window* win, const char* label);
 
+#if GPUI_MARKDOWN_FULL
 // text_view.rs image_alone_in_a_paragraph_keeps_the_room_below_the_line.
 static float NextParagraphTop(const char* markdown) {
     struct View {
@@ -14678,6 +14679,7 @@ static void ImageAloneInAParagraphKeepsTheRoomBelowTheLine() {
         utassert(lone > heights[i]);
     }
 }
+#endif
 
 static const TextHit* ExactLabel(Window* win, const char* label) {
     Str want = Str(label);
