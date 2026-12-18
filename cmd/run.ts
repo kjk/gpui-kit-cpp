@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "97d471ea50a25ae1e2e99cbb2167f7e9d260ce2c",
+  sha: "7f11753255a23fd4798df92a668b6cad17a875d1",
   date: "2026-12-17",
-  subject: "docs: Trim onboarding duplication, compact LLM exports, and tighten doc checks (#4842)",
+  subject: "website: Rewrite internal doc links in markdown endpoints and llms-full.txt (#4843)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
