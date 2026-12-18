@@ -747,6 +747,110 @@ static int DockFocusTargetInNode(const DockState* s, int node) {
     return -1;
 }
 
+static int DockPlacementRoot(const DockState* s, DockPlacement p) {
+    switch (p) {
+        case DockPlacement::Left:
+            return s->left.node;
+        case DockPlacement::Right:
+            return s->right.node;
+        case DockPlacement::Bottom:
+            return s->bottom.node;
+        case DockPlacement::Center:
+            return s->center;
+    }
+    return s->center;
+}
+
+// The focused handle, when it sits on a panel in this region's tab groups.
+static FocusHandle DockFocusInPlacement(const DockState* s, Window* win,
+                                        DockPlacement p) {
+    FocusHandle none = {};
+    if (!s || !win) {
+        return none;
+    }
+    int root = DockPlacementRoot(s, p);
+    if (root < 0) {
+        return none;
+    }
+    Vec<int> nodes;
+    DockCollectTabNodes(s, root, &nodes);
+    bool inside = false;
+    for (int i = 0; i < len(nodes) && !inside; i++) {
+        const DockNode& n = s->nodes[nodes[i]];
+        for (int j = 0; j < len(n.panel); j++) {
+            int panel = n.panel[j];
+            if (panel >= 0 && panel < len(s->panels) &&
+                FocusHandleContainsFocused(win, s->panels[panel].focus)) {
+                inside = true;
+                break;
+            }
+        }
+    }
+    VecReset(nodes);
+    return inside ? WindowFocused(win) : none;
+}
+
+static bool DockGroupContainsFocus(const DockState* s, Window* win, int node) {
+    if (!s || !win || node < 0 || node >= len(s->nodes) ||
+        s->nodes[node].split) {
+        return false;
+    }
+    const DockNode& n = s->nodes[node];
+    for (int i = 0; i < len(n.panel); i++) {
+        int panel = n.panel[i];
+        if (panel >= 0 && panel < len(s->panels) &&
+            FocusHandleContainsFocused(win, s->panels[panel].focus)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Focus anywhere in the area: a zoom hides every other group, and a keyboard
+// that was on one of them has to follow. Focus outside the area stays put.
+static bool DockAreaContainsFocus(const DockState* s, Window* win) {
+    if (!s || !win) {
+        return false;
+    }
+    for (int i = 0; i < len(s->nodes); i++) {
+        if (!s->nodes[i].used || s->nodes[i].split) {
+            continue;
+        }
+        if (DockGroupContainsFocus(s, win, i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Move the focus a region held before an edit to the next displayed panel:
+// `candidates` first, then the center, then the other open docks. A callback
+// that already moved or cleared it is left alone.
+static void DockHandOffFocus(DockState* s, Ctx* cx, int skipRoot,
+                             FocusHandle focused, const Vec<int>* candidates) {
+    if (!s || !cx || !cx->win || !focused.IsValid() ||
+        WindowFocused(cx->win) != focused) {
+        return;
+    }
+    int next = -1;
+    if (candidates) {
+        for (int i = 0; i < len(*candidates) && next < 0; i++) {
+            next = DockFocusTargetInGroup(s, (*candidates)[i]);
+        }
+    }
+    int roots[] = {s->center, s->left.node, s->right.node, s->bottom.node};
+    bool open[] = {true, s->left.open, s->right.open, s->bottom.open};
+    for (int i = 0; i < 4 && next < 0; i++) {
+        if (roots[i] < 0 || roots[i] == skipRoot || !open[i]) {
+            continue;
+        }
+        next = DockFocusTargetInNode(s, roots[i]);
+    }
+    if (next >= 0) {
+        FocusHandleFocus(cx->win, s->panels[next].focus);
+    }
+}
+
 void DockClosePanel(DockState* s, Ctx* cx, int node, int ix) {
     int panelIx = node >= 0 && node < len(s->nodes) && ix >= 0 &&
                           ix < len(s->nodes[node].panel)
@@ -801,23 +905,8 @@ void DockClosePanel(DockState* s, Ctx* cx, int node, int ix) {
         DockEmit(s, cx);
         // onRemoved may focus something else. The handoff is only the
         // fallback when that callback left the focus where it was.
-        if (hadFocus && cx && cx->win && WindowFocused(cx->win) == focused) {
-            int next = -1;
-            for (int i = 0; i < len(candidates) && next < 0; i++) {
-                next = DockFocusTargetInGroup(s, candidates[i]);
-            }
-            int roots[] = {s->center, s->left.node, s->right.node,
-                           s->bottom.node};
-            bool open[] = {true, s->left.open, s->right.open, s->bottom.open};
-            for (int i = 0; i < 4 && next < 0; i++) {
-                if (roots[i] < 0 || roots[i] == regionRoot || !open[i]) {
-                    continue;
-                }
-                next = DockFocusTargetInNode(s, roots[i]);
-            }
-            if (next >= 0) {
-                FocusHandleFocus(cx->win, s->panels[next].focus);
-            }
+        if (hadFocus) {
+            DockHandOffFocus(s, cx, regionRoot, focused, &candidates);
         }
         // Closing the displayed tab leaves the next one in that slot. The
         // panel that left is not told it is hidden: onRemoved is that signal.
@@ -1342,8 +1431,18 @@ void DockToggleSide(DockState* s, Ctx* cx, DockPlacement p) {
         return;
     }
     side->SetLiveSize(-1);
+    // A dock that closes takes its panel off screen. Read the focus first:
+    // the layout listener may move it on purpose.
+    bool closing = side->open;
+    FocusHandle focused = {};
+    if (closing && cx && cx->win) {
+        focused = DockFocusInPlacement(s, cx->win, p);
+    }
     side->open = !side->open;
     DockEmit(s, cx);
+    if (closing) {
+        DockHandOffFocus(s, cx, side->node, focused, nullptr);
+    }
 }
 
 DockPlacement DockPhysicalPlacement(DockPlacement placement, const App* app) {
@@ -1379,6 +1478,7 @@ void DockResizeSide(DockState* s, Ctx* cx, DockPlacement p, float x, float y) {
     // drag that started on a closed dock opens it the same way.
     float size =
         std::min(sizing.SizeFromPointer({x, y}), sizing.Clamp(3.402823e38f));
+    bool wasOpen = side->open;
     if (p == DockPlacement::Bottom && side->collapsible &&
         size < kDockPanelMinSize) {
         side->open = size > s->closedBottomExtent;
@@ -1388,7 +1488,14 @@ void DockResizeSide(DockState* s, Ctx* cx, DockPlacement p, float x, float y) {
         side->liveSize = -1;
         side->SetSize(size);
     }
+    FocusHandle focused = {};
+    if (wasOpen && !side->open && cx && cx->win) {
+        focused = DockFocusInPlacement(s, cx->win, p);
+    }
     Notify(cx);
+    if (wasOpen && !side->open) {
+        DockHandOffFocus(s, cx, side->node, focused, nullptr);
+    }
 }
 
 void DockEndSideResize(DockState* s, Ctx* cx, DockPlacement p) {
@@ -1400,12 +1507,20 @@ void DockEndSideResize(DockState* s, Ctx* cx, DockPlacement p) {
     side->liveSize = -1;
     // Nearer the closed strip it closes, nearer the minimum it opens at the
     // minimum.
+    bool wasOpen = side->open;
     bool open = size >= (s->closedBottomExtent + kDockPanelMinSize) / 2.f;
     if (open) {
         side->SetSize(kDockPanelMinSize);
     }
+    FocusHandle focused = {};
+    if (wasOpen && !open && cx && cx->win) {
+        focused = DockFocusInPlacement(s, cx->win, p);
+    }
     side->open = open;
     Notify(cx);
+    if (wasOpen && !open) {
+        DockHandOffFocus(s, cx, side->node, focused, nullptr);
+    }
 }
 
 void DockSetDockSize(DockState* s, Ctx* cx, DockPlacement p, float size) {
@@ -1458,7 +1573,36 @@ void DockToggleZoom(DockState* s, Ctx* cx, int panelIx) {
         DockPanelDef& panel = s->panels[panelIx];
         panel.setZoomed(cx, panel.data, !zoomed);
     }
+    // Everything else in the area stops being drawn, focus with it. Focus
+    // that was never inside the area stays where it was, and so does focus
+    // already in the group that zoomed.
+    if (!zoomed && s->zoomPanel >= 0 && cx && cx->win) {
+        int node = DockNodeOfPanel(s, panelIx);
+        if (DockAreaContainsFocus(s, cx->win) &&
+            !DockGroupContainsFocus(s, cx->win, node)) {
+            int target = DockFocusTargetInGroup(s, node);
+            if (target >= 0) {
+                FocusHandleFocus(cx->win, s->panels[target].focus);
+            }
+        }
+    }
     Notify(cx);
+}
+
+void DockRemoveSide(DockState* s, Ctx* cx, DockPlacement p) {
+    DockSide* side = DockSideOf(s, p);
+    if (!side || side->node < 0) {
+        return;
+    }
+    FocusHandle focused = {};
+    if (cx && cx->win) {
+        focused = DockFocusInPlacement(s, cx->win, p);
+    }
+    int root = side->node;
+    side->node = -1;
+    side->open = true;
+    DockEmit(s, cx);
+    DockHandOffFocus(s, cx, root, focused, nullptr);
 }
 
 void DockState::OnTabClick(DockState* self, Ctx* cx, const ClickEvent* ev,

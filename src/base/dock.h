@@ -686,6 +686,9 @@ float DockTabScrollTo(float scrollX, Bounds strip, Bounds tab);
 
 // Dock::toggle_open, and the size a drag on its edge asks for.
 void DockToggleSide(DockState* s, Ctx* cx, DockPlacement p);
+// remove_dock: take the side away. Focus that was inside it moves to the
+// center, then the other open docks, unless a listener already moved it.
+void DockRemoveSide(DockState* s, Ctx* cx, DockPlacement p);
 void DockResizeSide(DockState* s, Ctx* cx, DockPlacement p, float x, float y);
 // end_dock_resize: settle a drag that ended below the minimum -- nearer the
 // closed strip it closes, nearer the minimum it opens at the minimum.

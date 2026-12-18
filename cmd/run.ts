@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5d545b93a960e69f5da1b4da16c386c66955e7e4",
+  sha: "c8006cf2def886666ca7227c0a2774670f9ae078",
   date: "2026-12-11",
-  subject: "dock: Keep each panel in one place in the layout tree (#4687)",
+  subject: "dock: Move focus out of a dock that closes or is hidden by zoom (#4685)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

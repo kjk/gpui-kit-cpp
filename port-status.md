@@ -16,14 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5d545b93a960e69f5da1b4da16c386c66955e7e4` (2026-12-11,
-dock: Keep each panel in one place in the layout tree (#4687)).
-A panel is inserted once. A move whose target cannot take it leaves the
-panel in place. A layout that names a panel twice keeps the first and
-slides the active index back with it. A restored dock size below the
-minimum becomes the minimum. Re-adding a panel already in the tree does
-not select it or move it across regions: there is no `DockArea`, and
-`DockTabsAdd` is the insert.
+Processed through `c8006cf2def886666ca7227c0a2774670f9ae078` (2026-12-11,
+dock: Move focus out of a dock that closes or is hidden by zoom (#4685)).
+Closing a dock, dragging it shut, and removing it hand focus to the
+center, then the other open docks. Zooming a group pulls focus in only
+when it was already inside the area and outside that group.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
@@ -587,6 +584,12 @@ The current update target is
 - **Scroll bounce builders do not panic.** `WithTracking` and
   `WithMaxStretch` leave a non-positive or NaN value unchanged. Rust
   panics (`src/base/scroll_bounce.h`).
+- **Re-adding a panel does not select or move it.** `DockTabsAdd` and
+  `PaneTree::InsertPanel` leave a panel that is already placed where it
+  is. Rust `DockArea::add_panel` selects it in the same region or moves
+  it from another; `set_center` / `set_dock` detach it elsewhere first;
+  `split_at` is a move. There is no `DockArea` here (`src/base/dock.cpp`,
+  `src/base/dock_layout.cpp`).
 - **DockToggleEvent is a listener on DockState.** Rust emits
   `EventEmitter<DockToggleEvent>` on the component `DockArea`, and only
   `DockSkin`'s controls raise it. The entity here is `DockState`

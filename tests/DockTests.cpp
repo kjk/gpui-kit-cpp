@@ -2057,6 +2057,114 @@ static void ARemovalThatMovesFocusIsLeftAlone() {
     utassert(win.focusId == 99);
 }
 
+static int AddFocusedPanel(DockState* s, int focusId) {
+    DockPanelDef def;
+    def.focus = FocusOf(focusId);
+    return DockAddPanelDef(s, def);
+}
+
+// A center panel and one panel in `placement`, with the dock panel focused.
+static void FocusInDock(DockState* s, DockPlacement placement, int* centerOut,
+                        int* dockedOut) {
+    int center = AddFocusedPanel(s, 10);
+    s->center = DockNewTabs(s);
+    DockTabsAdd(s, s->center, center);
+    int docked = AddFocusedPanel(s, 12);
+    int node = DockNewTabs(s);
+    DockTabsAdd(s, node, docked);
+    DockSide* side = DockSideOf(s, placement);
+    side->node = node;
+    side->open = true;
+    if (centerOut) *centerOut = center;
+    if (dockedOut) *dockedOut = docked;
+}
+
+// closing_a_dock_hands_its_focus_to_the_center
+static void ClosingADockHandsItsFocusToTheCenter() {
+    DockState s;
+    FocusInDock(&s, DockPlacement::Left, nullptr, nullptr);
+    Window win;
+    win.focusId = 12;
+    Ctx cx = {nullptr, &win, nullptr, {}};
+    DockToggleSide(&s, &cx, DockPlacement::Left);
+    utassert(!s.left.open);
+    utassert(win.focusId == 10);
+    // Opening it again does not pull the keyboard back into the dock.
+    DockToggleSide(&s, &cx, DockPlacement::Left);
+    utassert(s.left.open && win.focusId == 10);
+    // Focus that was never in the dock stays where it was.
+    win.focusId = 10;
+    DockToggleSide(&s, &cx, DockPlacement::Left);
+    utassert(!s.left.open && win.focusId == 10);
+}
+
+// removing_a_dock_hands_its_focus_to_the_center
+static void RemovingADockHandsItsFocusToTheCenter() {
+    DockState s;
+    FocusInDock(&s, DockPlacement::Right, nullptr, nullptr);
+    Window win;
+    win.focusId = 12;
+    Ctx cx = {nullptr, &win, nullptr, {}};
+    DockRemoveSide(&s, &cx, DockPlacement::Right);
+    utassert(s.right.node < 0);
+    utassert(win.focusId == 10);
+}
+
+// dragging_a_dock_shut_hands_its_focus_to_the_center
+static void DraggingADockShutHandsItsFocusToTheCenter() {
+    DockState s;
+    FocusInDock(&s, DockPlacement::Bottom, nullptr, nullptr);
+    s.bounds = {0, 0, 800, 600};
+    Window win;
+    win.focusId = 12;
+    Ctx cx = {nullptr, &win, nullptr, {}};
+    // The bottom edge is a size of 0, which closes the dock during the drag.
+    DockResizeSide(&s, &cx, DockPlacement::Bottom, 0, 600);
+    utassert(!s.bottom.open);
+    utassert(win.focusId == 10);
+    DockEndSideResize(&s, &cx, DockPlacement::Bottom);
+    utassert(!s.bottom.open && win.focusId == 10);
+
+    // A size just above the closed strip stays open until release, and the
+    // release nearer the strip is what closes it.
+    DockState settle;
+    FocusInDock(&settle, DockPlacement::Bottom, nullptr, nullptr);
+    settle.bounds = {0, 0, 800, 600};
+    win.focusId = 12;
+    DockResizeSide(&settle, &cx, DockPlacement::Bottom, 400, 560);
+    utassert(settle.bottom.open && win.focusId == 12);
+    DockEndSideResize(&settle, &cx, DockPlacement::Bottom);
+    utassert(!settle.bottom.open);
+    utassert(win.focusId == 10);
+}
+
+// zooming_a_group_pulls_focus_out_of_the_groups_it_hides
+static void ZoomingAGroupPullsFocusOutOfTheGroupsItHides() {
+    DockState s;
+    int left = AddFocusedPanel(&s, 10);
+    int right = AddFocusedPanel(&s, 11);
+    int a = DockNewTabs(&s);
+    int b = DockNewTabs(&s);
+    DockTabsAdd(&s, a, left);
+    DockTabsAdd(&s, b, right);
+    s.center = DockNewSplit(&s, Axis::Horizontal);
+    DockSplitAdd(&s, s.center, a, 400);
+    DockSplitAdd(&s, s.center, b, 400);
+    Window win;
+    win.focusId = 10;
+    Ctx cx = {nullptr, &win, nullptr, {}};
+    DockToggleZoom(&s, &cx, right);
+    utassert(s.zoomPanel == right);
+    utassert(win.focusId == 11);
+    DockToggleZoom(&s, &cx, right);
+    utassert(s.zoomPanel < 0 && win.focusId == 11);
+
+    win.focusId = 77;
+    DockToggleZoom(&s, &cx, left);
+    utassert(s.zoomPanel == left);
+    utassert(win.focusId == 77);
+}
+
 enum class DockMenuEntries {
     Nothing,
     Enabled,
@@ -2546,6 +2654,10 @@ void TestDock() {
     ALockedDockMovesNothing();
     ClosingTheFocusedTabHandsFocusToItsReplacement();
     ARemovalThatMovesFocusIsLeftAlone();
+    ClosingADockHandsItsFocusToTheCenter();
+    RemovingADockHandsItsFocusToTheCenter();
+    DraggingADockShutHandsItsFocusToTheCenter();
+    ZoomingAGroupPullsFocusOutOfTheGroupsItHides();
     AHiddenPanelIsNotThere();
     TheLastPanelStays();
     TheTogglesPickTheirGroup();

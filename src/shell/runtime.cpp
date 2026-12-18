@@ -12357,10 +12357,7 @@ static JSValue NativeDockSideVerb(JSContext* ctx, JSValueConst, int argc,
             if (window) AppInvalidate(window);
             return JS_UNDEFINED;
         case DockVerb::Remove:
-            if (side) {
-                side->node = -1;
-                side->open = true;
-            }
+            DockRemoveSide(state, &cx, placement);
             if (window) AppInvalidate(window);
             return JS_UNDEFINED;
         case DockVerb::Size:
