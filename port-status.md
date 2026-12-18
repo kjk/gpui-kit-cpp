@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `801fb60c7f7561ad8a86f45d62d9f1a6b7f81e9a` (2026-12-14,
-date_picker: Add accessibility_label (#4786)).
-DatePicker::AccessibilityLabel names the combo box. The selected date
-stays the value, and the placeholder is not the name.
+Processed through `244df25c7d591918fe74535de7020fdd9e19c98f` (2026-12-15,
+fix(input): map RTL carets and clicks through the visual order (#4792)).
+An RTL line's caret and a click use the shaper's visual edges. GPUI's
+paint-order walk is not how rows are measured here, so there is no second
+bidi map.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

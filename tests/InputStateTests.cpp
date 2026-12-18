@@ -6285,6 +6285,38 @@ static void RtlLayoutKeepsArrowsLogicalInLtrRuns() {
     InputViewFree(&view);
 }
 
+// state.rs test_rtl_caret_uses_visual_edges. The logical start of an RTL
+// line sits on the visual right of its glyphs, and the logical end on the
+// left. The platform shaper's hit test is what places them; a paint-order
+// walk would put the start at the left edge and the end at the right.
+static void RtlCaretUsesVisualEdges() {
+    const char* text = "مرحبا";
+    InputView view = InputViewBuildTextarea();
+    LayoutDirectionSetGlobal(view.app, LayoutDirection::Rtl);
+    InputSetValue(view.input, Str(text));
+    InputFocus(view.input, view.app, view.win);
+    TestDraw(view.win);
+
+    Str arabic = Str(text);
+    int n = len(arabic);
+    Point start = {}, end = {};
+    utassert(InputLastCaretPoint(view.input, view.win, 0, &start));
+    utassert(InputLastCaretPoint(view.input, view.win, n, &end));
+    utassert(start.x > end.x);
+    utassert(start.x - end.x > 1.f);
+
+    float midY = start.y + view.input->lastLineH * 0.5f;
+    TestSimulateClick(view.win, {end.x + 2.f, midY});
+    TestDraw(view.win);
+    utassert(InputCursor(view.input) > n / 2);
+    TestSimulateClick(view.win, {start.x - 2.f, midY});
+    TestDraw(view.win);
+    utassert(InputCursor(view.input) < n / 2);
+
+    LayoutDirectionSetGlobal(view.app, LayoutDirection::Ltr);
+    InputViewFree(&view);
+}
+
 // state.rs test_up_and_down_past_the_first_and_last_row.
 static void UpAndDownPastTheFirstAndLastRow() {
     InputView view = InputViewBuildEditor([](InputState* state, App*) {
@@ -18921,6 +18953,7 @@ void TestInputState() {
     ResizeKeepsAVisibleCaretUntilTheScrollChanges();
     AVerticalWalkDoesNotFightItself();
     RtlLayoutKeepsArrowsLogicalInLtrRuns();
+    RtlCaretUsesVisualEdges();
     UpAndDownPastTheFirstAndLastRow();
     UpAndDownPastTheFirstAndLastWrappedRow();
     TheOffsetStaysInsideTheContent();
