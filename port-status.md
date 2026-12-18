@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `df0af51c9eb20c11ce1622ce342e3bf72437f498` (2026-12-12,
-diff: Hide change statistics for a file without rows (#4708)).
-A file header counts additions and deletions only when the file has rows
-and is not single-column. A binary, metadata-only or empty file already
-explains itself in its notice, so the header does not also say "+0 −0".
+Processed through `7ff50d5feb9e15844283a12ae65dd61ce282a596` (2026-12-12,
+base: Schedule roving tab-stop refresh on the next frame in RadioGroup and Tabs (#4710)).
+Radio groups and tab lists already choose their one tab stop before focus
+is collected, so the first drawn frame is already in the Tab order. Rust
+schedules another frame because refresh during prepaint is ignored.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

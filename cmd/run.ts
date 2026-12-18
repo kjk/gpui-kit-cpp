@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "df0af51c9eb20c11ce1622ce342e3bf72437f498",
+  sha: "7ff50d5feb9e15844283a12ae65dd61ce282a596",
   date: "2026-12-12",
-  subject: "diff: Hide change statistics for a file without rows (#4708)",
+  subject: "base: Schedule roving tab-stop refresh on the next frame in RadioGroup and Tabs (#4710)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
