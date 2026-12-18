@@ -224,6 +224,20 @@ bool SegmentEditor::MoveSegment(int offset) {
 
 bool SegmentEditor::Step(int delta) {
     pendingDigit = -1;
+    // On a 12-hour clock the displayed hour wraps through 12 into the other
+    // half of the day, so the hour of the day is what steps: 11 AM to 12 PM,
+    // and 11 PM to 12 AM.
+    if (segment == TimeSegment::Hour && hourCycle == HourCycle::H12) {
+        int hour = (time.hour + delta) % 24;
+        if (hour < 0) {
+            hour += 24;
+        }
+        LocalTime next = time;
+        next.hour = hour;
+        bool changed = next != time;
+        time = next;
+        return changed;
+    }
     int min = 0, max = 0;
     Bounds(segment, &min, &max);
     int span = max - min + 1;

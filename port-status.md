@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `86b87785d9020327de46c4447fe1f1aed8a13611` (2026-12-11,
-menu: Show an element item's action shortcut (#4670)).
-An element item that names an action already draws that action's
-shortcut beside the custom content.
+Processed through `fb934634abf1bb66a61a4b5acb32759214209e25` (2026-12-11,
+time_field: Cross the AM/PM boundary when stepping the hour at 12
+(#4678)).
+Stepping the hour on a 12-hour clock steps the hour of the day, so
+11 AM goes to 12 PM and 11 PM goes to 12 AM. The period segment still
+flips the half of the day by itself.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -138,17 +138,31 @@ static void TwelveHourTypingKeepsThePeriodUntilItIsTyped() {
     utassert(editor.segment == TimeSegment::Hour);
 }
 
-// twelve_hour_stepping_wraps_within_the_period
-static void TwelveHourSteppingWrapsWithinThePeriod() {
+// twelve_hour_stepping_crosses_the_period_at_twelve
+static void TwelveHourSteppingCrossesThePeriodAtTwelve() {
     SegmentEditor editor = NewEditor(TimePrecision::Minute, HourCycle::H12);
     editor.SetTime(Hms(11, 0, 0));
     editor.Step(1);
-    utassert(editor.time == Hms(0, 0, 0)); // 11 AM steps to 12 AM
+    utassert(editor.time == Hms(12, 0, 0)); // 11 AM steps to 12 PM
+    editor.Step(1);
+    utassert(editor.time == Hms(13, 0, 0)); // 12 PM steps to 1 PM
+    editor.Step(-1);
+    utassert(editor.time == Hms(12, 0, 0));
+    editor.Step(-1);
+    utassert(editor.time == Hms(11, 0, 0)); // 12 PM steps back to 11 AM
+
+    editor.SetTime(Hms(23, 0, 0));
+    editor.Step(1);
+    utassert(editor.time == Hms(0, 0, 0)); // 11 PM steps to 12 AM
+    editor.Step(-1);
+    utassert(editor.time == Hms(23, 0, 0)); // 12 AM steps back to 11 PM
+
+    editor.SetTime(Hms(12, 0, 0));
     editor.SelectSegment(TimeSegment::Period);
     editor.Step(1);
-    utassert(editor.time == Hms(12, 0, 0));
-    editor.Step(1);
     utassert(editor.time == Hms(0, 0, 0));
+    editor.Step(1);
+    utassert(editor.time == Hms(12, 0, 0));
     // Digits do not edit the period.
     utassert(!editor.InputDigit(1));
 }
@@ -379,7 +393,7 @@ void TestTimeField() {
     ClearingResetsOnlyTheSelectedSegment();
     TwelveHourLabelsMapMidnightAndNoonToTwelve();
     TwelveHourTypingKeepsThePeriodUntilItIsTyped();
-    TwelveHourSteppingWrapsWithinThePeriod();
+    TwelveHourSteppingCrossesThePeriodAtTwelve();
     TheFormatFollowsPrecisionAndCycle();
     TheStateEmitsUserEditsOnly();
     TheSeparatorIsAColonUnlessSet();
