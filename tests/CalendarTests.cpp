@@ -282,6 +282,64 @@ static void ADisabledCalendarItemMarksItsNodeDisabled() {
     TestAppFree(app);
 }
 
+struct CalendarLimitView {
+    Entity<CalendarState> calendar;
+    El* root = nullptr;
+
+    static El* Render(CalendarLimitView* self, Ctx* cx) {
+        self->root = Calendar::New(cx, StrL("calendar"), self->calendar)
+                         ->IntoEl();
+        return self->root;
+    }
+};
+
+static int CountIdPrefix(El* el, Str prefix) {
+    if (!el) {
+        return 0;
+    }
+    int n = el->id.s && StrStartsWith(el->id, prefix) ? 1 : 0;
+    for (El* child = el->first; child; child = child->next) {
+        n += CountIdPrefix(child, prefix);
+    }
+    return n;
+}
+
+// calendar.rs months_at_the_date_limits_render_without_panicking.
+static void MonthsAtTheDateLimitsDrawNoGridOutsideTheRange() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<CalendarLimitView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    auto calendar = CalendarStateNew(&cx, Date::Single(CalDate(9999, 12, 31)));
+    CalendarState* state = calendar.Get(app);
+    state->numberOfMonths = 2;
+    entity.Get(app)->calendar = calendar;
+    Window* win = TestWindowOpen(app, entity, 800, 480);
+    TestDraw(win);
+
+    El* root = entity.Get(app)->root;
+    for (int day = 1; day <= 31; day++) {
+        TempStr id = fmt("date-9999-12-%02d", day);
+        utassert(CountIdPrefix(root, id) == 1);
+    }
+    utassert(CountIdPrefix(root, StrL("date-10000-")) == 0);
+
+    state->numberOfMonths = 1;
+    CalendarNextMonth(state);
+    Notify(&cx);
+    TestDraw(win);
+    utassert(CountIdPrefix(entity.Get(app)->root, StrL("date-")) == 0);
+
+    CalendarStateSetDate(state, Date::Single(CalDate(-9999, 1, 1)), &cx);
+    TestDraw(win);
+    root = entity.Get(app)->root;
+    for (int day = 1; day <= 31; day++) {
+        TempStr id = fmt("date--9999-01-%02d", day);
+        utassert(CountIdPrefix(root, id) == 1);
+    }
+    utassert(CountIdPrefix(root, StrL("date--10000-")) == 0);
+    TestAppFree(app);
+}
+
 void TestCalendar() {
     TestSuite("calendar");
     SteppingAMonthCarriesIntoTheYear();
@@ -292,4 +350,5 @@ void TestCalendar() {
     DateAndMatcherRetainTheirPayloadSemantics();
     RetainedStateOwnsSelectionEventsAndRendering();
     ADisabledCalendarItemMarksItsNodeDisabled();
+    MonthsAtTheDateLimitsDrawNoGridOutsideTheRange();
 }

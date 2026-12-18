@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4f81dc1fd75cc21aa8ebd6964300ce49de477eb1",
+  sha: "fe32be8d63bc5c55618599b78a8d400c5d74834d",
   date: "2026-12-11",
-  subject: "text: Fold white space after a marked line break (#4641)",
+  subject: "calendar: Draw no grid outside the representable date range (#4642)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

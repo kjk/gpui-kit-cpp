@@ -651,11 +651,26 @@ static El* CalMonthGrid(Ctx* cx, const CalendarOpts& o, int year, int month) {
     }
     panel->Child(header);
 
+    // jiff's civil::Date covers years -9999 through 9999. A month outside
+    // that has no days to draw; the weekday heads stay so the panel keeps
+    // its shape. The first week of the earliest month clamps to 1 Jan
+    // -9999 instead of stepping into the year before it.
+    if (year < -9999 || year > 9999 || month < 1 || month > 12) {
+        return panel;
+    }
     int offset = (CalendarWeekday(year, month, 1) - o.firstDayOfWeek + 7) % 7;
     int cells = CalendarGridCells(offset, CalendarDaysInMonth(year, month));
+    LocalDate minDate = {-9999, 1, 1};
+    LocalDate maxDate = {9999, 12, 31};
     LocalDate date = CalendarShiftDays({year, month, 1}, -offset);
+    if (DatePickerDateKey(date) < DatePickerDateKey(minDate)) {
+        date = minDate;
+    }
     El* week = nullptr;
     for (int i = 0; i < cells; i++, date = CalendarShiftDays(date, 1)) {
+        if (DatePickerDateKey(date) > DatePickerDateKey(maxDate)) {
+            break;
+        }
         if (i % 7 == 0) {
             week = Div(a)->FlexRowDir(cx->app);
             panel->Child(week);

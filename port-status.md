@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4f81dc1fd75cc21aa8ebd6964300ce49de477eb1` (2026-12-11,
-text: Fold white space after a marked line break (#4641)).
-A newline run folds the white space after it whether or not the
-break carries marks, so emphasis around a `<br>` does not keep a
-leading space on the next line.
+Processed through `fe32be8d63bc5c55618599b78a8d400c5d74834d` (2026-12-11,
+calendar: Draw no grid outside the representable date range (#4642)).
+A month outside years -9999 through 9999 draws no days, and the
+grid stops at those bounds instead of stepping into the next year.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
