@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `06720058eacc56a0de4f57f03541d12ecca6e9ed` (2026-12-18,
-shell: Refuse encoded separators and dot segments in HTTP path grants (#4862)).
-An HTTP path grant rejects a path that still contains a backslash or a
-percent escape for `/`, `\`, `.` or `%`. Whole dot segments are resolved
-first, and a host-wide network host grant is unchanged.
+Processed through `6ba1d632a1716840c0b3bac292521ff9994762df` (2026-12-18,
+input: Keep floating popovers out of the editor row's gap (#4859)).
+An editor's hover, diagnostic, completion and code-action popovers sit in
+a zero-size absolute box, so a flex gap beside them cannot narrow the
+text area while one is open. They still place themselves from window
+geometry.
 The current update target is
 `8e238c984676614468c14c1c41abe60152735ea3`.
 

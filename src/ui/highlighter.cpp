@@ -2321,14 +2321,19 @@ El* Highlighter::IntoEl() {
                               ->IntoEl();
         }
     }
+    // Hover, diagnostic, completion and code-action popovers place
+    // themselves from window geometry. A zero-size absolute box keeps
+    // them out of flex flow, so a row gap cannot narrow the text while
+    // one is open.
+    El* floating = nullptr;
+    if (completionMenu || diagPopover) {
+        floating = Div(a)->Absolute()->Top(0)->Left(0)->W(0)->H(0);
+        if (completionMenu) floating->Child(completionMenu);
+        if (diagPopover) floating->Child(diagPopover);
+    }
     if (completionMenu) {
-        // The menu is over the rows either way, so it goes in beside them
-        // rather than inside the scroller.
-        El* box =
-            Div(a)->FlexCol()->W(kFill)->Child(scroller)->Child(completionMenu);
-        if (diagPopover) {
-            box->Child(diagPopover);
-        }
+        El* box = Div(a)->FlexCol()->W(kFill)->Child(scroller);
+        if (floating) box->Child(floating);
         if (!searchable) {
             return box;
         }
@@ -2345,9 +2350,9 @@ El* Highlighter::IntoEl() {
             ->Child(box);
     }
     if (!searchable) {
-        if (diagPopover) {
+        if (floating) {
             return Div(a)->FlexCol()->W(kFill)->Child(scroller)->Child(
-                diagPopover);
+                floating);
         }
         return scroller;
     }
@@ -2357,8 +2362,8 @@ El* Highlighter::IntoEl() {
     box->Child(SearchPanel::New(cx, StrDup(a, fmt("%s-search", id)), state)
                    ->IntoEl(box))
         ->Child(scroller);
-    if (diagPopover) {
-        box->Child(diagPopover);
+    if (floating) {
+        box->Child(floating);
     }
     return box;
 }

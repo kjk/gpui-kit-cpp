@@ -18593,6 +18593,33 @@ static void TheEditorShowsHoverAtTheCaret() {
     TestAppFree(app);
 }
 
+// input/hover.rs: an_open_hover_keeps_the_text_area_width. The popover
+// lays out outside the editor row, so its gap does not narrow the text.
+static void AnOpenHoverKeepsTheTextAreaWidth() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<EditorCaretHoverView>(app);
+    auto* self = view.Get(app);
+    InputState* editor = &self->editor;
+    editor->kind = InputKind::Editor;
+    InputSetValue(editor, StrL("let value = 1"));
+    HoverProvider{self, &EditorCaretHoverView::Hover}.Install(editor);
+    Window* win = TestWindowOpen(app, view, 800, 480, 1);
+    const KeyBinding keys[] = {
+        {"ctrl-alt-h", input::ShowHover(), "Input && mode == editor"},
+    };
+    KeymapBind(keys, dimofi(keys));
+    TestFocus(win, editor->focus);
+    InputSetSelectedRange(editor, app, win, 6, 6);
+    TestDraw(win);
+    float before = editor->inputBounds.w;
+    utassert(before > 0);
+    TestSimulateKeystrokes(win, "ctrl-alt-h");
+    utassert(self->popoverDrawn);
+    utassertnear(editor->inputBounds.w, before);
+    TestAppFree(app);
+}
+
 struct EditorHoverDismissProbe {
     InputState editor;
 
@@ -18826,6 +18853,7 @@ void TestInputState() {
     PrewrapDoesNothingOnceLaidOut();
     TestSuite("input_state");
     TheEditorShowsHoverAtTheCaret();
+    AnOpenHoverKeepsTheTextAreaWidth();
     EditorHoverScrollsInsideTheWindow();
     TheHoverPopoverClosesOnAPressOutsideIt();
     TheHoverPopoverClosesWhenThePointerLeavesTheWindow();
