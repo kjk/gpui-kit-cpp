@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `88d8ddf45da3ccc8b36d1f17727d0c6016c0fe0f` (2026-12-11,
-dialog: Document that on_open_change runs synchronously (#4714)).
-The notes say on_open_change runs in the same call that opens or
-closes the dialog. The handle already invokes its listener then.
+Processed through `252bde0c986acb37c0e97060c966f26dc1626b1d` (2026-12-11,
+virtual_list: Document cross-axis sizing for item roots (#4715)).
+The note says a row or column is measured on its own, so the item
+root sets the cross-axis size. Measurement already works that way.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
