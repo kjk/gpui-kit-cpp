@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c8006cf2def886666ca7227c0a2774670f9ae078",
+  sha: "349688a683db42833ac95be6288003cf00ad9833",
   date: "2026-12-11",
-  subject: "dock: Move focus out of a dock that closes or is hidden by zoom (#4685)",
+  subject: "sidebar: Expose the toggle button expanded state to assistive technology (#4673)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

@@ -779,6 +779,7 @@ El* SidebarToggleButton::IntoEl() {
                       ->Icon(icon)
                       ->Ghost()
                       ->WithSize(UiSize::Small)
+                      ->AriaExpanded(!collapsed)
                       ->OnClick(onClick);
     if (accessibilityLabel.s) {
         btn->AccessibilityLabel(accessibilityLabel);

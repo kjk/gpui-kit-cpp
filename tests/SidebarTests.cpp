@@ -428,6 +428,11 @@ static void ItemsCarryTheirAccessibleNames() {
                      ->IntoEl();
     utassert(toggle &&
              base::StrEq(toggle->accessibility.label, StrL("Toggle sidebar")));
+    utassert(toggle->accessibility.hasExpanded && toggle->accessibility
+                                                      .expanded);
+    El* shut = SidebarToggleButton::New(&cx)->Collapsed(true)->IntoEl();
+    utassert(shut && shut->accessibility.hasExpanded &&
+             !shut->accessibility.expanded);
 
     El* listRow = component::ListItem::New(&cx, Div(a))
                       ->AccessibilityLabel(StrL("Row"))

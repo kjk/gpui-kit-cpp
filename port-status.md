@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c8006cf2def886666ca7227c0a2774670f9ae078` (2026-12-11,
-dock: Move focus out of a dock that closes or is hidden by zoom (#4685)).
-Closing a dock, dragging it shut, and removing it hand focus to the
-center, then the other open docks. Zooming a group pulls focus in only
-when it was already inside the area and outside that group.
+Processed through `349688a683db42833ac95be6288003cf00ad9833` (2026-12-11,
+sidebar: Expose the toggle button expanded state to assistive technology
+(#4673)).
+The sidebar toggle reports `aria-expanded` from its collapsed flag.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
