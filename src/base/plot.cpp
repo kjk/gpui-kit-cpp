@@ -240,7 +240,10 @@ int ScaleBand::NearestIndex(float tick) const {
     if (step == 0) {
         return 0;
     }
-    int index = (int)lroundf((tick - rangeStart - outer) / step);
+    // Measured from the center of the first band, so a position on a band
+    // resolves to that band rather than to the next one's start.
+    int index =
+        (int)lroundf((tick - rangeStart - outer - BandWidth() * 0.5f) / step);
     index = ClampI(index, 0, domainLen - 1);
     return index;
 }

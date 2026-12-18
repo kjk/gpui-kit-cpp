@@ -347,12 +347,44 @@ static void ScaleBandDedup() {
     utassert(!b.Tick(3, &t));
 }
 
+static void NearestIndexResolvesAPositionOnABandToThatBand() {
+    const float range[2] = {0.f, 90.f};
+    ScaleBand scale = ScaleBand::New(3, range, 2);
+    utassert(scale.NearestIndex(1.f) == 0);
+    utassert(scale.NearestIndex(29.f) == 0);
+    utassert(scale.NearestIndex(31.f) == 1);
+    utassert(scale.NearestIndex(59.f) == 1);
+    utassert(scale.NearestIndex(61.f) == 2);
+    utassert(scale.NearestIndex(89.f) == 2);
+
+    ScaleBand padded = ScaleBand::New(3, range, 2);
+    padded.paddingInner = 0.4f;
+    padded.paddingOuter = 0.2f;
+    float bandWidth = padded.BandWidth();
+    for (int index = 0; index < 3; index++) {
+        float start = 0;
+        utassert(padded.Tick(index, &start));
+        utassert(padded.NearestIndex(start + 0.5f) == index);
+        utassert(padded.NearestIndex(start + bandWidth - 0.5f) == index);
+    }
+    float first = 0, second = 0;
+    utassert(padded.Tick(0, &first) && padded.Tick(1, &second));
+    float gapMiddle = (first + bandWidth + second) / 2.f;
+    utassert(padded.NearestIndex(gapMiddle - 0.5f) == 0);
+    utassert(padded.NearestIndex(gapMiddle + 0.5f) == 1);
+
+    const float wide[2] = {0.f, 200.f};
+    ScaleBand capped = ScaleBand::New(2, wide, 2).MaxBandWidth(30);
+    utassert(capped.NearestIndex(64.f) == 0);
+    utassert(capped.NearestIndex(66.f) == 1);
+}
+
 static void ScaleBandNearestIndex() {
     const float range[2] = {0.f, 90.f};
     ScaleBand b = ScaleBand::New(3, range, 2);
     utassert(b.NearestIndex(0.f) == 0);
     utassert(b.NearestIndex(31.f) == 1);
-    utassert(b.NearestIndex(59.f) == 2);
+    utassert(b.NearestIndex(59.f) == 1);
     // And it never runs off either end.
     utassert(b.NearestIndex(-40.f) == 0);
     utassert(b.NearestIndex(400.f) == 2);
@@ -1069,6 +1101,7 @@ void TestScale() {
     ScaleBandRangeStart();
     ScaleBandDedup();
     ScaleBandNearestIndex();
+    NearestIndexResolvesAPositionOnABandToThatBand();
     ScaleBandCount();
     ScaleBandStep();
 

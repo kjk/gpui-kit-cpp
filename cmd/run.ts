@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5e68be9ac858103e88389cb47422bfb9a04d4a5b",
+  sha: "18cbaf6b64be0cc9d06115526bec6abb172bd21d",
   date: "2026-12-15",
-  subject: "table: Virtualize header columns on the first frame (#4802)",
+  subject: "plot: Resolve a position on a band to that band (#4803)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

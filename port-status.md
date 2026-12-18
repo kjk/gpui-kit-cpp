@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5e68be9ac858103e88389cb47422bfb9a04d4a5b` (2026-12-15,
-table: Virtualize header columns on the first frame (#4802)).
-Before the table has a laid-out width, the header builds only the columns
-that fit in the window, plus the same overdraw the body uses. A wide table
-does not construct a header cell for every column on that first frame.
+Processed through `18cbaf6b64be0cc9d06115526bec6abb172bd21d` (2026-12-15,
+plot: Resolve a position on a band to that band (#4803)).
+A band scale picks the band whose center is nearest. A point on a bar
+stays on that bar, and a gap is split halfway between the bands beside
+it. Chart hover uses that same index.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
