@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `eb183b773db46013535c014f7204b028b5730694` (2026-12-13,
-select: Handle Expand and Collapse from assistive technology (#4750)).
-A select offers both Expand and Collapse. Only the action that changes
-the open state runs, and a second request waits for the next frame.
-Click still runs every time.
+Processed through `20a729f8cb7d1c76d1e662236dfbe725e12ca35b` (2026-12-14,
+focus_trap: Document that focus_trap sets the wrapped element id (#4758)).
+The note is in the Rust docs and the website guides. The trap already
+uses the id it is given as the container's element id.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

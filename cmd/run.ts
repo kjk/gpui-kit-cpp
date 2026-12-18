@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "eb183b773db46013535c014f7204b028b5730694",
-  date: "2026-12-13",
-  subject: "select: Handle Expand and Collapse from assistive technology (#4750)",
+  sha: "20a729f8cb7d1c76d1e662236dfbe725e12ca35b",
+  date: "2026-12-14",
+  subject: "focus_trap: Document that focus_trap sets the wrapped element id (#4758)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
