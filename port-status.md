@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2fd737228a70f8fc5b3d1a01ebeea809d895df6c` (2026-12-11,
-chart: Skip non-finite values in a line chart (#4677)).
-A NaN or an infinity is left out of the value scale and out of the line.
-Nothing finite leaves a flat zero axis, which places no tick.
+Processed through `86b87785d9020327de46c4447fe1f1aed8a13611` (2026-12-11,
+menu: Show an element item's action shortcut (#4670)).
+An element item that names an action already draws that action's
+shortcut beside the custom content.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
