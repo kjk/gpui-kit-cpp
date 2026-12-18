@@ -11360,7 +11360,6 @@ static void ReportLinkHover(TextViewState* state, Window* win, Str url) {
     if (!state || !state->onLinkHover.IsValid() || !win) return;
     TextViewLinkHoverEvent ev;
     ev.url = url;
-    Ctx cx = {win->app, win, win->frameArena, state->self};
     ListenerCall(win->app, win, state->onLinkHover, &ev);
 }
 
