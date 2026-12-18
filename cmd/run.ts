@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "30b6c7bf296ad202c98f8d5ab09a806f3f6d298f",
+  sha: "1c0a03f42bc6ab61750818a46f9092f3fe50cdac",
   date: "2026-12-16",
-  subject: "message_scroller: Start a new transcript's bottom fade at its final state (#4837)",
+  subject: "separator: Explain usage and add a doc example (#4838)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
