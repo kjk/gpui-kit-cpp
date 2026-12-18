@@ -958,6 +958,11 @@ static void SelectableTextJoinsTheDocumentItsHandleOwns() {
         &cx, StrL("plain"), handle, StrL("alpha beta"));
     utassert(shared->hasHandle && shared->DocumentOrder(42)
                                           ->documentOrder == 42);
+    utassert(shared->orderExplicit);
+    utassert(!SelectableText::New(&cx, StrL("paint"), StrL("paint"))
+                  ->DocumentOrder(1)
+                  ->InPaintOrder()
+                  ->orderExplicit);
     El* joined = shared->IntoEl();
     utassert(joined && joined->selectable);
     utassert(joined && joined->selectionOwner == handle.Entity());
@@ -3446,6 +3451,61 @@ static void RtlCaretAndOutsideHitsFollowTheReadingEdge() {
 }
 #endif
 
+// selectable_text.rs explicit_document_order_still_overrides_paint_order.
+struct FixedOrderTextView {
+    static El* Render(FixedOrderTextView*, Ctx* cx) {
+        return Div(cx->a)
+            ->SizeFull()
+            ->FlexCol()
+            ->Child(TextSelectionLayer::New(cx))
+            ->Child(Div(cx->a)->H(32)->Child(
+                SelectableText::New(cx, StrL("start"), StrL("start"))
+                    ->DocumentOrder(0)
+                    ->IntoEl()))
+            ->Child(Div(cx->a)->H(32)->Child(
+                SelectableText::New(cx, StrL("third"), StrL("third"))
+                    ->DocumentOrder(2)
+                    ->IntoEl()))
+            ->Child(Div(cx->a)->H(32)->Child(
+                SelectableText::New(cx, StrL("second"), StrL("second"))
+                    ->DocumentOrder(1)
+                    ->IntoEl()))
+            ->Child(Div(cx->a)->H(32)->Child(
+                SelectableText::New(cx, StrL("end"), StrL("end"))
+                    ->DocumentOrder(3)
+                    ->IntoEl()));
+    }
+};
+
+static const TextHit* OrderHit(Window* win, const char* text) {
+    for (const TextHit& hit : win->paint.texts) {
+        if (StrEq(hit.text, Str(text))) return &hit;
+    }
+    return nullptr;
+}
+
+static void ExplicitDocumentOrderStillOverridesPaintOrder() {
+    App* app = TestAppNew();
+    Window* win =
+        TestWindowOpen(app, EntityNew<FixedOrderTextView>(app), 300, 160);
+    TestDraw(win);
+    const TextHit* start = OrderHit(win, "start");
+    const TextHit* end = OrderHit(win, "end");
+    utassert(start && end);
+    if (start && end) {
+        Point from = {start->bounds.x + 1, start->bounds.CenterY()};
+        Point to = {end->bounds.Right() - 1, end->bounds.CenterY()};
+        TestSimulateMouseDown(win, from);
+        TestSimulateMouseMove(win, to, true);
+        TestSimulateMouseUp(win, to);
+        TestDraw(win);
+        char buf[128];
+        int n = WindowSelectionText(win, buf, (int)sizeof(buf));
+        utassert(StrEq(Str(buf, n), StrL("start\nsecond\nthird\nend")));
+    }
+    TestAppFree(app);
+}
+
 void TestTextSelection() {
     SelectableTextRevealsOnlyWhenItsValidRangeChanges();
     TestSuite("text_selection");
@@ -3469,6 +3529,7 @@ void TestTextSelection() {
     WrappedProjectionMatchesCharacterBoundaries();
     SelectionBandDecidesWholeRuns();
     SelectableTextJoinsTheDocumentItsHandleOwns();
+    ExplicitDocumentOrderStillOverridesPaintOrder();
     DragAutoScrollStopsWhenTheContentMaskCollapses();
     DragAutoScrollStartsAtTheEdgeThatHidesText();
     ADragThatNeverTouchesTextPublishesNothing();

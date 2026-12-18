@@ -8883,6 +8883,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
             th.wrap = e->style.wrap;
             th.align = ElTextAlign(e);
             th.join = e->selJoin;
+            if (e->lifecycle && e->lifecycle->selectionDocumentOrderSet) {
+                th.explicitDocumentOrder = true;
+                th.documentOrder = e->lifecycle->selectionDocumentOrder;
+            }
             if (sourceHit && !e->selMap->atomic) RecordTextSourceHit(ctx, th);
             if (e->selectable) {
                 VecAppend(ctx->texts, th);
@@ -10367,6 +10371,67 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         int t = a;
         a = b;
         b = t;
+    }
+    // SelectableText::DocumentOrder. Every run in the range named an order,
+    // and none is a styled TextView run, so the copy is those slices in
+    // reading order. A paint-order range stays on the walk below.
+    if (fmt == SelectionFormat::Plain && !cell && !owner.IsValid()) {
+        int idx[64];
+        int n = 0;
+        bool named = false;
+        bool plain = true;
+        for (int i = 0; i < len(ctx->texts); i++) {
+            const TextHit& t = ctx->texts[i];
+            if ((scope >= 0 && t.scope != scope) ||
+                (containment >= 0 && t.containment != containment)) {
+                continue;
+            }
+            int plen = t.atom ? 1 : len(t.text);
+            if (t.docOff >= b || t.docOff + plen <= a) continue;
+            if (!t.explicitDocumentOrder || t.src || t.map || t.join ||
+                t.atom || t.blockPlugin || t.inlinePlugin || !t.text.s ||
+                n >= 64) {
+                plain = false;
+                break;
+            }
+            named = true;
+            idx[n++] = i;
+        }
+        if (named && plain) {
+            for (int i = 1; i < n; i++) {
+                int v = idx[i];
+                int j = i;
+                while (j > 0) {
+                    const TextHit& prev = ctx->texts[idx[j - 1]];
+                    const TextHit& cur = ctx->texts[v];
+                    bool before = cur.documentOrder < prev.documentOrder ||
+                                  (cur.documentOrder == prev.documentOrder &&
+                                   v < idx[j - 1]);
+                    if (!before) break;
+                    idx[j] = idx[j - 1];
+                    j--;
+                }
+                idx[j] = v;
+            }
+            CopyOut o = {out, cap, 0, grow};
+            bool any = false;
+            for (int k = 0; k < n && !o.Full(); k++) {
+                const TextHit& t = ctx->texts[idx[k]];
+                int lo = a > t.docOff ? a : t.docOff;
+                int hi =
+                    b < t.docOff + len(t.text) ? b : t.docOff + len(t.text);
+                if (lo >= hi) continue;
+                if (any) CopyPut(&o, StrL("\n"));
+                CopyPut(&o, Str(t.text.s + (lo - t.docOff), hi - lo));
+                any = true;
+            }
+            if (o.failed) {
+                if (grow) grow->Reset();
+                return 0;
+            }
+            if (!grow) out[o.n] = 0;
+            return o.n;
+        }
     }
     if (fmt == SelectionFormat::SourceAcrossStyles) {
         fmt =

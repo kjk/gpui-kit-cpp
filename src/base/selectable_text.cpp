@@ -50,6 +50,12 @@ SelectableText* SelectableText::WithHandle(Ctx* cx, Str id,
 
 SelectableText* SelectableText::DocumentOrder(uint64_t order) {
     documentOrder = order;
+    orderExplicit = true;
+    return this;
+}
+
+SelectableText* SelectableText::InPaintOrder() {
+    orderExplicit = false;
     return this;
 }
 
@@ -161,6 +167,11 @@ El* SelectableText::IntoEl() {
     e->Selectable();
     if (hasHandle) {
         e->SelectionOwner(handle.Entity());
+    }
+    if (orderExplicit) {
+        if (!e->lifecycle) e->lifecycle = ArenaNew<ElLifecycle>(a);
+        e->lifecycle->selectionDocumentOrderSet = true;
+        e->lifecycle->selectionDocumentOrder = documentOrder;
     }
     if (cx->win && id.s && revealRange.end >= revealRange.start &&
         SelectableUtf8Boundary(text, revealRange.start) &&

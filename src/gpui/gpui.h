@@ -2754,8 +2754,12 @@ struct ElLifecycle {
     int selectionBlockIndex = -1;
     // Nonzero on the root of a TextView that records its Markdown geometry.
     uint64_t textSourceRevision = 0;
+    // SelectableText::DocumentOrder. Paint order is the default; a set order
+    // is the reading order a copy uses instead.
+    uint64_t selectionDocumentOrder = 0;
     const TextSpan* strikes = nullptr;
     int strikeCount = 0;
+    bool selectionDocumentOrderSet = false;
     bool inlineTextGroup = false;
     bool inlineImageGroup = false;
     bool inlineCodeBox = false;
@@ -4105,6 +4109,10 @@ struct TextHit {
     // The run's text_align, so a click lands where its lines were put.
     TextAlign align = TextAlign::Left;
     int docOff = 0;
+    // SelectableText::DocumentOrder, when explicitDocumentOrder. Copy sorts
+    // those runs by this instead of by paint order.
+    uint64_t documentOrder = 0;
+    bool explicitDocumentOrder = false;
     EntityId owner = {};
     // El::SelSrc, for a copy in SelectionFormat::Source. Null otherwise, and
     // then the run copies as its plain text in both formats.

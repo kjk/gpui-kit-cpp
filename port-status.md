@@ -16,12 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5016ae918a38b15cedff20d2da253597979df9eb` (2026-12-15,
-input: Keep editor parsers out of plain-input builds (#4799)).
-Upstream keeps the markdown and HTML parsers off a binary that only
-builds a plain input, by rendering editor popovers from the editor
-type. This tree is one library, so those parsers stay linked, and the
-popover order is already the editor's.
+Processed through `50ab813b1f3076b8e33a9dbfc14a1953fdb2000e` (2026-12-15,
+label: Support opt-in window text selection (#4374)).
+`Label::Selectable` opts a non-empty, unmasked label into window text
+selection, in paint order with a selectable TextView.
+`SelectableText::DocumentOrder` still overrides that order, and
+`InPaintOrder` leaves the run in paint order. A copy across a label
+and a markdown paragraph joins with one newline, the separator two
+paragraphs already use.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -29,6 +29,9 @@ struct SelectableText {
     TextSelectionHandle handle = {};
     bool hasHandle = false;
     uint64_t documentOrder = 0;
+    // document_order was called. Otherwise the run joins in paint order,
+    // which is what mixes it with a selectable TextView.
+    bool orderExplicit = false;
     // TextStyleRefinement: what the run is laid out and painted with. Unset
     // is the size and colour the container above it pushed.
     float font = 0;
@@ -50,8 +53,11 @@ struct SelectableText {
     static SelectableText* WithHandle(Ctx* cx, Str id,
                                       TextSelectionHandle handle, Str text);
     // Where this run sits in reading order among the others sharing its
-    // handle.
+    // handle. Overrides paint order.
     SelectableText* DocumentOrder(uint64_t order);
+    // Join the paint order selectable TextViews use, instead of a fixed
+    // document order. For runs that share a handle, use DocumentOrder.
+    SelectableText* InPaintOrder();
     SelectableText* TextStyle(float fontSize, Rgba textColor);
     SelectableText* Font(float fontSize);
     SelectableText* Semibold();

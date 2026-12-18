@@ -301,6 +301,87 @@ static void ALabelInACenteredColumnIsItsTextsWidth() {
     TestAppFree(app);
 }
 
+// window_selection.rs selectable_labels_share_a_selection_with_text_view,
+// ordinary_labels_do_not_start_a_selection, and
+// masked_labels_cannot_opt_into_selection.
+struct LabelSelectionView {
+    Entity<gpui::TextViewState> body;
+    bool selectable = false;
+    bool masked = false;
+
+    static El* Render(LabelSelectionView* self, Ctx* cx) {
+        auto row = [&](Str text, Str id) {
+            Label* label = Label::New(cx, text)->Id(id);
+            if (self->selectable) label->Selectable(true);
+            if (self->masked) label->Masked(true);
+            return Div(cx->a)->H(40)->Child(label->IntoEl());
+        };
+        return Div(cx->a)
+            ->SizeFull()
+            ->FlexCol()
+            ->PadT(10)
+            ->Child(row(StrL("Label before"), StrL("before")))
+            ->Child(Div(cx->a)->H(40)->Child(
+                gpui::TextView::New(cx, self->body)->Selectable()->IntoEl()))
+            ->Child(row(StrL("Label after"), StrL("after")));
+    }
+};
+
+static const TextHit* LabelHitText(Window* win, const char* text) {
+    for (const TextHit& hit : win->paint.texts) {
+        if (StrEq(hit.text, Str(text))) return &hit;
+    }
+    return nullptr;
+}
+
+static Str DragLabelSelection(bool selectable, bool masked) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<LabelSelectionView>(app);
+    LabelSelectionView* host = view.Get(app);
+    host->body = gpui::TextViewState::Markdown(app, StrL("TextView body"));
+    host->selectable = selectable;
+    host->masked = masked;
+    Window* win = TestWindowOpen(app, view, 360, 200);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    Point start = {4, 18};
+    Point end = {300, 100};
+    if (const TextHit* before = LabelHitText(win, "Label before")) {
+        start = {before->bounds.x + 1, before->bounds.CenterY()};
+    }
+    if (const TextHit* after = LabelHitText(win, "Label after")) {
+        end = {after->bounds.Right() - 1, after->bounds.CenterY()};
+    }
+    TestSimulateMouseDown(win, start);
+    TestSimulateMouseMove(win, end, true);
+    TestSimulateMouseUp(win, end);
+    TestDraw(win);
+    char buf[256];
+    int n = WindowSelectionText(win, buf, (int)sizeof(buf));
+    Str selected = StrDup(Str(buf, n));
+    TestAppFree(app);
+    return selected;
+}
+
+static void SelectableLabelsShareASelectionWithTextView() {
+    Str selected = DragLabelSelection(true, false);
+    // Upstream's participant copy ends in a newline and the joiner adds
+    // another, so the body and the next label have a blank line between
+    // them. Runs here already separate with one newline, the same join two
+    // markdown paragraphs use.
+    utassert(StrEq(selected, StrL("Label before\nTextView body\nLabel after")));
+    StrFree(selected);
+
+    Str plain = DragLabelSelection(false, false);
+    utassert(len(plain) == 0);
+    StrFree(plain);
+
+    Str masked = DragLabelSelection(true, true);
+    utassert(len(masked) == 0);
+    StrFree(masked);
+}
+
 void TestLabel() {
     MatchRangesFindEveryCaseInsensitiveOccurrence();
     TestSuite("label");
@@ -311,4 +392,5 @@ void TestLabel() {
     RenderUsesOneStyledRunAndRealBullets();
     MaskedSecondaryTextAndHighlightsRender();
     ALabelInACenteredColumnIsItsTextsWidth();
+    SelectableLabelsShareASelectionWithTextView();
 }

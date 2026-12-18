@@ -39,6 +39,8 @@ struct Label {
     Str secondary = {};
     bool hasSecondary = false;
     bool masked = false;
+    // Opt into window text selection. Masked and empty labels never join.
+    bool selectable = false;
     bool semibold = false;
     float font = 0; // inherited, as Label's StyleRefinement is by default
     HighlightsMatch highlight = {};
@@ -54,6 +56,9 @@ struct Label {
     Label* Id(Str value);
     Label* Secondary(Str s);
     Label* Masked(bool v);
+    // Join window text selection, including a selectable TextView beside it.
+    // Defaults to false. Masked and empty labels never participate.
+    Label* Selectable(bool v = true);
     Label* Semibold();
     Label* Font(float px);
     Label* Highlights(HighlightsMatch matched);

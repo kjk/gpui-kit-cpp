@@ -57,6 +57,11 @@ Label* Label::Masked(bool v) {
     return this;
 }
 
+Label* Label::Selectable(bool v) {
+    selectable = v;
+    return this;
+}
+
 Label* Label::Semibold() {
     semibold = true;
     return this;
@@ -469,6 +474,11 @@ El* Label::IntoEl() {
     El* styled = TextEl(a, shown);
     if (nSpans > 0) {
         styled->Spans(spans, nSpans);
+    }
+    // in_paint_order: the run is recorded while it paints, in the same
+    // document as a selectable TextView. A masked or empty label stays out.
+    if (selectable && !masked && len(shown)) {
+        styled->Selectable();
     }
 
     El* root = Div(a)
