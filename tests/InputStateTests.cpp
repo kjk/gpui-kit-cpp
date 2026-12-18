@@ -18620,6 +18620,73 @@ static void AnOpenHoverKeepsTheTextAreaWidth() {
     TestAppFree(app);
 }
 
+struct EditorHoverWidthView {
+    InputState editor;
+    char hover[1008];
+    bool drawn = false;
+
+    static Str Hover(void* data, Str, int) {
+        return Str(((EditorHoverWidthView*)data)->hover);
+    }
+
+    static El* Render(EditorHoverWidthView* self, Ctx* cx) {
+        El* root = Div(cx->a)->SizeFull()->FlexCol();
+        root->Child(component::Editor::New(cx, StrL("editor"), &self->editor)
+                        ->H(300)
+                        ->IntoEl());
+        self->drawn = FindNamedEl(root, "hover-popover-content") != nullptr;
+        return root;
+    }
+};
+
+static float OpenEditorHoverWidth(const char* text) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<EditorHoverWidthView>(app);
+    auto* self = view.Get(app);
+    int n = 0;
+    while (text[n] && n < (int)sizeof(self->hover) - 1) {
+        self->hover[n] = text[n];
+        n++;
+    }
+    self->hover[n] = 0;
+    InputState* editor = &self->editor;
+    editor->kind = InputKind::Editor;
+    InputSetValue(editor, StrL("let value = 1"));
+    HoverProvider{self, &EditorHoverWidthView::Hover}.Install(editor);
+    Window* win = TestWindowOpen(app, view, 800, 480, 1);
+    const KeyBinding keys[] = {
+        {"ctrl-alt-h", input::ShowHover(), "Input && mode == editor"},
+    };
+    KeymapBind(keys, dimofi(keys));
+    TestFocus(win, editor->focus);
+    InputSetSelectedRange(editor, app, win, 6, 6);
+    TestSimulateKeystrokes(win, "ctrl-alt-h");
+    utassert(self->drawn && editor->popoverBounds.w > 0);
+    float rems = editor->popoverBounds.w / WindowRemSize(win);
+    TestAppFree(app);
+    return rems;
+}
+
+// input/hover.rs: a_short_hover_shrinks_to_its_text.
+static void AShortHoverShrinksToItsText() {
+    utassert(OpenEditorHoverWidth("docs") < 16.f);
+}
+
+// input/hover.rs: a_long_hover_wraps_at_the_readable_width.
+static void ALongHoverWrapsAtTheReadableWidth() {
+    char text[1001];
+    for (int i = 0; i < 200; i++) {
+        text[i * 5 + 0] = 'w';
+        text[i * 5 + 1] = 'o';
+        text[i * 5 + 2] = 'r';
+        text[i * 5 + 3] = 'd';
+        text[i * 5 + 4] = ' ';
+    }
+    text[1000] = 0;
+    utassertnear(OpenEditorHoverWidth(text), 32.f);
+}
+
 struct EditorHoverDismissProbe {
     InputState editor;
 
@@ -18854,6 +18921,8 @@ void TestInputState() {
     TestSuite("input_state");
     TheEditorShowsHoverAtTheCaret();
     AnOpenHoverKeepsTheTextAreaWidth();
+    AShortHoverShrinksToItsText();
+    ALongHoverWrapsAtTheReadableWidth();
     EditorHoverScrollsInsideTheWindow();
     TheHoverPopoverClosesOnAPressOutsideIt();
     TheHoverPopoverClosesWhenThePointerLeavesTheWindow();

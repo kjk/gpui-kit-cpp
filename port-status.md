@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6ba1d632a1716840c0b3bac292521ff9994762df` (2026-12-18,
-input: Keep floating popovers out of the editor row's gap (#4859)).
-An editor's hover, diagnostic, completion and code-action popovers sit in
-a zero-size absolute box, so a flex gap beside them cannot narrow the
-text area while one is open. They still place themselves from window
-geometry.
+Processed through `945f9a1710bb9fa37550292f3eeec989ce07c13e` (2026-12-18,
+input: Shrink short editor hovers to their text (#4860)).
+An editor hover measures its body once and uses that width, at least
+4rem and at most the 32rem readable width. A long hover still wraps at
+32rem.
 The current update target is
 `8e238c984676614468c14c1c41abe60152735ea3`.
 

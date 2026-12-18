@@ -644,6 +644,20 @@ DiagnosticPopover* DiagnosticPopover::New(Ctx* cx, InputState* state,
     return popover;
 }
 
+// The markdown body both the popover and its width measurement show.
+static El* HoverPopoverDocument(Ctx* cx, Str markdown, TextViewStyle style) {
+    return TextView::New(cx, markdown)
+        ->Font(14)
+        ->Style(style)
+        ->CodeBlockActions([](Ctx*, void*, Str, Str) -> El* { return nullptr; })
+        ->Link([](TextViewLink* link, const App*, void*) {
+            return StrFind(link->url, StrL("https://")) == 0 ||
+                   StrFind(link->url, StrL("http://")) == 0;
+        })
+        ->Selectable()
+        ->IntoEl();
+}
+
 // An editor popover over its trigger: dismissed by a press outside it, and
 // placed above the trigger's bounds — or above the hovered point when the
 // trigger was not laid out — start-aligned, 8 px off.
@@ -664,7 +678,7 @@ static El* PlaceEditorPopover(Ctx* cx, InputState* input, El* surface,
     }
     float inset = Rems(cx, 0.5f);
     WinSize viewport = cx->win ? WindowSize(cx->win) : WinSize{512, 320};
-    float width =
+    float maxWidth =
         std::min(Rems(cx, 32), std::max(0.f, viewport.dipW - 2 * inset));
     float top = std::max(0.f, trigger.y - inset);
     float bottom = std::max(0.f, viewport.dipH - trigger.Bottom() - inset);
@@ -678,17 +692,22 @@ static El* PlaceEditorPopover(Ctx* cx, InputState* input, El* surface,
     code.fontSize = 12;
     style.WithCodeBlock(code, StyleFieldBg | StyleFieldPad | StyleFieldBorder |
                                   StyleFieldRadius | StyleFieldFontSize);
-    El* document = TextView::New(cx, markdown)
-                       ->Font(14)
-                       ->Style(style)
-                       ->CodeBlockActions(
-                           [](Ctx*, void*, Str, Str) -> El* { return nullptr; })
-                       ->Link([](TextViewLink* link, const App*, void*) {
-                           return StrFind(link->url, StrL("https://")) == 0 ||
-                                  StrFind(link->url, StrL("http://")) == 0;
-                       })
-                       ->Selectable()
-                       ->IntoEl();
+    // A short hover shrinks to its text. Long markdown still wraps at the
+    // readable width. The probe is the padded body at max-content, measured
+    // once; the popover then lays out at that width.
+    El* probe = Div(cx->a)
+                    ->Pad(inset)
+                    ->FontFamily(theme.fontFamily)
+                    ->Font(14)
+                    ->Child(HoverPopoverDocument(cx, markdown, style));
+    LayoutEl(cx->win ? &cx->win->paint : nullptr, probe, 0, 0, 0, 0, 14, {});
+    float natural = probe->w;
+    float whole = (float)(int)natural;
+    if (natural > whole) natural = whole + 1.f;
+    float floorW = std::min(Rems(cx, 4.f), maxWidth);
+    if (natural < floorW) natural = floorW;
+    if (natural > maxWidth) natural = maxWidth;
+    El* document = HoverPopoverDocument(cx, markdown, style);
     El* body = Div(cx->a)
                    ->Id(StrL("hover-popover-body"))
                    ->FlexCol()
@@ -700,7 +719,7 @@ static El* PlaceEditorPopover(Ctx* cx, InputState* input, El* surface,
         cx, area, Str(kind), state->popoverScroll,
         ListenTo(view, &InputMenuViewState::PopoverScroll));
     surface->Id(StrL("hover-popover-content"))
-        ->W(width)
+        ->W(natural)
         ->MaxH(height)
         ->FontFamily(theme.fontFamily)
         ->Child(state->popoverScrollArea)

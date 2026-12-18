@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6ba1d632a1716840c0b3bac292521ff9994762df",
+  sha: "945f9a1710bb9fa37550292f3eeec989ce07c13e",
   date: "2026-12-18",
-  subject: "input: Keep floating popovers out of the editor row's gap (#4859)",
+  subject: "input: Shrink short editor hovers to their text (#4860)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
