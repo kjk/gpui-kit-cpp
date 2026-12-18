@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "dc8c190254a760486632b5a8f819ae7d9e360c2d",
+  sha: "117442f4cfc34733cffd61751a5fc2e3f23e26a3",
   date: "2026-12-14",
-  subject: "base: Point h_flex and v_flex elements at their caller in the inspector (#4762)",
+  subject: "resizable: Avoid refreshing the whole window on handle hover (#4764)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

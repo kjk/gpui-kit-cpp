@@ -955,6 +955,40 @@ static void CancelledDragDoesNotReuseThePaintedIndex() {
     CloseDragHarness(harness);
 }
 
+// losing_the_button_or_leaving_the_window_ends_the_drag. A move that
+// reports no button, or the pointer leaving the window, ends the gesture
+// once and leaves the sizes where the drag put them.
+static void LosingTheButtonOrLeavingTheWindowEndsTheDrag() {
+    for (bool exit : {false, true}) {
+        DragHarness harness = OpenDragHarness();
+        ResizableState* state = DragState(harness);
+        DragGesturePage* page = harness.page.Get(harness.app);
+        utassert(state && page && len(state->sizes) == 2);
+        float boundary = state->bounds.x + state->sizes[0];
+        float y = state->bounds.y + 50.f;
+        RawDown(harness.win, boundary - 2.f, y);
+        RawMove(harness.win, state->bounds.x + 220.f, y, true);
+        TestDraw(harness.win);
+        utassert(harness.win->activeDrag.IsValid());
+        utassertnear(state->sizes[0], 220.f);
+        utassertnear(state->sizes[1], 180.f);
+
+        if (exit) {
+            PlatformInput in = InputMouseExited(state->bounds.x + 260.f, y,
+                                                true, MouseButton::Left, {});
+            TestDispatchInputRaw(harness.win, in);
+        } else {
+            RawMove(harness.win, state->bounds.x + 260.f, y, false);
+        }
+        utassert(!harness.win->activeDrag.IsValid());
+        utassert(!state->IsResizing());
+        utassertnear(state->sizes[0], 220.f);
+        utassertnear(state->sizes[1], 180.f);
+        utassert(page->resizes == 1);
+        CloseDragHarness(harness);
+    }
+}
+
 // resizing_uses_measured_sizes_and_respects_both_limits. Rust skews
 // `sizes[0]` away from the measured bounds to show the bounds win; a panel
 // here is drawn at exactly its size, so the two cannot differ and only the
@@ -1352,6 +1386,7 @@ void TestResizable() {
     InitialDragMoveResizesThePanelImmediately();
     ResizeHandleFocusGuardRespectsTopHitboxAndAdjacentControls();
     CancelledDragDoesNotReuseThePaintedIndex();
+    LosingTheButtonOrLeavingTheWindowEndsTheDrag();
     ResizingUsesMeasuredSizesAndRespectsBothLimits();
     HidingAPanelPreservesItsSlotAndPreferredSize();
     RevealingAPanelRestoresTheSplitAfterTheContainerWasMeasured();
