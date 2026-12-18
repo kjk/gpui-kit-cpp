@@ -654,8 +654,36 @@ static void ADisabledEntryIgnoresKeyboardExpansion() {
     TestAppFree(app);
 }
 
+// tree.rs arrow_keys_skip_disabled_entries.
+static void ArrowKeysSkipDisabledEntries() {
+    App* app = TestAppNew();
+    Ctx cx = {app};
+    TreeState tree;
+    TreeAddItem(&tree, StrL("a"), StrL("a"), -1);
+    int middle = TreeAddItem(&tree, StrL("b"), StrL("b"), -1);
+    tree.items[middle].disabled = true;
+    TreeAddItem(&tree, StrL("c"), StrL("c"), -1);
+    TreeRebuild(&tree);
+    TreePerform(&tree, &cx, TreeAction::SelectNext);
+    utassert(tree.selected == 0);
+    TreePerform(&tree, &cx, TreeAction::SelectNext);
+    utassert(tree.selected == 2);
+    TreePerform(&tree, &cx, TreeAction::SelectNext);
+    utassert(tree.selected == 0);
+    TreePerform(&tree, &cx, TreeAction::SelectPrev);
+    utassert(tree.selected == 2);
+    TreePerform(&tree, &cx, TreeAction::SelectPrev);
+    utassert(tree.selected == 0);
+    tree.items[0].disabled = true;
+    tree.items[2].disabled = true;
+    TreePerform(&tree, &cx, TreeAction::SelectNext);
+    utassert(tree.selected == 0);
+    TestAppFree(app);
+}
+
 void TestTree() {
     ADisabledEntryIgnoresKeyboardExpansion();
+    ArrowKeysSkipDisabledEntries();
     TestSuite("tree");
     TheKeyTable();
     TheSelectionWraps();

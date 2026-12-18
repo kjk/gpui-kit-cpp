@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `73323b6ac4ab8d146cd62bc534aa14e7b0d10b60` (2026-12-11,
-resizable: Adopt a panel size only on its first measure (#4664)).
-Rust stopped treating the 100px minimum as an unmeasured panel once that
-panel had bounds. This tree already adopts sizes only while the group's
-container size is still unset, so a later frame at 100px is left alone.
+Processed through `c92fb6855cc3064fc27235127543b1968962448a` (2026-12-11,
+tree: Skip disabled entries with the arrow keys (#4665)).
+Up and Down move to the next enabled entry and wrap at the ends. When
+every visible entry is disabled the selection stays where it is.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

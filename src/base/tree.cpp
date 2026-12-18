@@ -334,16 +334,40 @@ void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
     const TreeItem* sel = TreeEntryItem(s, s->selected);
     switch (act) {
         case TreeAction::SelectPrev:
-            s->selected = TreeSelectPrev(s->selected, len(s->entries));
+        case TreeAction::SelectNext: {
+            // Skip disabled entries, wrapping at the ends. When every entry
+            // is disabled the selection stays where it is.
+            bool forward = act == TreeAction::SelectNext;
+            int count = len(s->entries);
+            if (count <= 0) {
+                s->selected = -1;
+                break;
+            }
+            int step = forward ? 1 : count - 1;
+            int ix = s->selected >= 0 && s->selected < count
+                         ? (s->selected + step) % count
+                         : (forward ? 0 : count - 1);
+            int chosen = -1;
+            for (int n = 0; n < count; n++) {
+                const TreeItem* it = TreeEntryItem(s, ix);
+                if (it && !it->disabled) {
+                    chosen = ix;
+                    break;
+                }
+                ix = (ix + step) % count;
+            }
+            if (chosen < 0) {
+                return;
+            }
+            s->selected = chosen;
             // Rust scrolls to the top for Up and the bottom for Down; both
             // strategies come down to the same "move as little as you can" in
             // the list, which is what keeps the row that arrived on screen.
-            TreeScrollToItem(s, s->selected, ScrollStrategy::Top);
+            TreeScrollToItem(
+                s, chosen,
+                forward ? ScrollStrategy::Bottom : ScrollStrategy::Top);
             break;
-        case TreeAction::SelectNext:
-            s->selected = TreeSelectNext(s->selected, len(s->entries));
-            TreeScrollToItem(s, s->selected, ScrollStrategy::Bottom);
-            break;
+        }
         case TreeAction::Collapse:
             if (sel && TreeCollapses(sel->folder, sel->expanded)) {
                 TreeToggleExpand(s, cx, s->selected);
