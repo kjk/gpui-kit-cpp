@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9739c9f78351478a754c4e53ffbddf61541efc7a` (2026-12-16,
-setting: Give the search box a clear button (#4829)).
-The settings search field is cleanable, like the list and combobox
-search boxes. The button shows only while the query is non-empty, and
-clearing it restores the filtered rows. A field with its own OnClear
-still uses that handler.
+Processed through `cbfec9a6eecf5641b7f58f64e566e7ebb188a4bb` (2026-12-16,
+a11y: Do not serve a cached view while a screen reader is on (#4831)).
+GPUI's cached view drops accessibility nodes on a cache hit, so dock
+tab content and the shell root render uncached while a screen reader
+is on. This tree rebuilds elements every frame and does not replay a
+cached prepaint, so those nodes stay in the tree.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
