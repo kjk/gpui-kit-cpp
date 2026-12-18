@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `792faa7ce3fc1a6cc67d35cad5ad483a81ce19dd` (2026-12-11,
-radio: Center the indicator on the label line (#4659)).
-The indicator's top margin comes from the label's 1.25em line and the
-indicator size, so a one-line Medium or Large row is no taller than its
-text. A custom size keeps the previous 1rem gap.
+Processed through `db33dee9b87eb57f7b6813a131b755cfd9508312` (2026-12-11,
+dialog: Center a max-width capped dialog (#4662)).
+`Dialog::MaxW` caps the painted width, and the horizontal placement uses
+that capped width, so a dialog narrower than its requested width stays
+centered.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

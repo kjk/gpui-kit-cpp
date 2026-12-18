@@ -189,6 +189,9 @@ struct Dialog {
 
     // AlertDialog::w.
     float width = 448;
+    // DialogProps::max_width. Caps the painted surface below `width`.
+    bool hasMaxWidth = false;
+    float maxWidth = 0;
     float height = 0;
     // DialogProps::margin_top. Unset keeps a tenth of the viewport height.
     bool hasMarginTop = false;
@@ -249,6 +252,7 @@ struct Dialog {
     Dialog* Body(El* e);
     Dialog* Surface(El* e);
     Dialog* W(float px);
+    Dialog* MaxW(float px);
     Dialog* H(float px);
     Dialog* MarginTop(float px);
     // Centers the dialog vertically, whatever its height, in place of

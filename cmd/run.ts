@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "792faa7ce3fc1a6cc67d35cad5ad483a81ce19dd",
+  sha: "db33dee9b87eb57f7b6813a131b755cfd9508312",
   date: "2026-12-11",
-  subject: "radio: Center the indicator on the label line (#4659)",
+  subject: "dialog: Center a max-width capped dialog (#4662)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

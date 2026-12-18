@@ -385,6 +385,11 @@ Dialog* Dialog::W(float px) {
     width = px;
     return this;
 }
+Dialog* Dialog::MaxW(float px) {
+    hasMaxWidth = true;
+    maxWidth = px;
+    return this;
+}
 Dialog* Dialog::H(float px) {
     height = px;
     return this;
@@ -672,7 +677,10 @@ El* Dialog::IntoEl(WinSize size) {
         y = viewH * 0.5f;
     }
     y += layerOffset;
-    float panelW = std::min(width, std::max(0.f, viewW - viewportMargin * 2));
+    // max_w caps the surface below the requested width, so center the width
+    // that actually paints instead of the one that was asked for.
+    float capped = hasMaxWidth ? std::min(width, maxWidth) : width;
+    float panelW = std::min(capped, std::max(0.f, viewW - viewportMargin * 2));
     float panelX = (viewW - panelW) * 0.5f;
     float panelMaxH = std::max(0.f, viewH - viewportMargin * 2 - layerOffset);
     // The parts carry the padding, so a footer that tints or rules itself
@@ -686,6 +694,9 @@ El* Dialog::IntoEl(WinSize size) {
                     ->Border(1, th.border)
                     ->Radius(radius > 0 ? radius : th.radiusLg)
                     ->ClipY();
+    if (hasMaxWidth) {
+        panel->MaxW(maxWidth);
+    }
     if (height > 0) {
         panel->H(height);
     }

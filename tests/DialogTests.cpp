@@ -425,6 +425,45 @@ static void OversizedDialogsAreClampedToTheViewport() {
     delete win;
 }
 
+// dialog.rs a_dialog_capped_by_max_width_stays_centered. A 600px request
+// with a 300px cap in a 1000px window paints 300px wide and stays centered.
+static void ADialogCappedByMaxWidthStaysCentered() {
+    App app;
+    component::Init(&app);
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.app = &app;
+    win->paint.window = win;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+
+    El* host = component::Dialog::New(&cx)
+                   ->Open(true)
+                   ->W(600)
+                   ->MaxW(300)
+                   ->Title(StrL("Capped"))
+                   ->Body(TextEl(arena, StrL("body")))
+                   ->IntoEl(WinSize{1000, 800});
+    const RuntimeStyle& th = RuntimeStyleNow(&app);
+    // The corner positioner clamps against the window, not the layout box.
+    win->paint.viewW = 1000;
+    win->paint.viewH = 800;
+    LayoutEl(&win->paint, host, 0, 0, 1000, 800, th.fontSize, th.foreground);
+    El* panel = host && host->last && host->last->first
+                    ? host->last->first->first
+                    : nullptr;
+    utassert(panel);
+    if (panel) {
+        utassertnear(panel->w, 300.f);
+        utassertnear(panel->x + panel->w * 0.5f, 500.f);
+    }
+    WindowKeyedFree(win);
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+    ArenaDelete(arena);
+    delete win;
+}
+
 // close_trigger_supplies_accessible_button and
 // close_trigger_activates_once_and_respects_cancel_veto. The trigger is a
 // button with the accessible name "Close" and cancel activation; the wrapper
@@ -2030,6 +2069,7 @@ void TestDialog() {
     ButtonPropsMergeWithWhatTheDialogAlreadyCarries();
     CloseTriggerSuppliesAnAccessibleButtonThatActivatesOnce();
     OversizedDialogsAreClampedToTheViewport();
+    ADialogCappedByMaxWidthStaysCentered();
     DefaultWidthIsTheDialogDefault();
     TheBackdropFillsTheHost();
     ThePopupIsCenteredAndKeepsPressesOffTheBackdrop();
