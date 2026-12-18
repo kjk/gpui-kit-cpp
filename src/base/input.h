@@ -191,6 +191,10 @@ inline bool InputSpanStyleEqual(const TextSpan& a, const TextSpan& b) {
 struct InputEditorStyle {
     Rgba foreground = {0, 0, 0, 0};
     Rgba mutedForeground = {0, 0, 0, 0};
+    // show_whitespaces. Unset keeps the muted foreground, which is what
+    // Rust uses when editor.invisible is absent.
+    bool hasWhitespace = false;
+    Rgba whitespace = {0, 0, 0, 0};
     Rgba caret = {0, 0, 0, 0};
     Rgba selection = {0, 0, 0, 0};
     float fontSize = 12;

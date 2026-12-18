@@ -1486,6 +1486,16 @@ static bool ParseHex(Str s, Rgba* out) {
     return RgbaParseHexDigits(Str(s.s + 1, len(s) - 1), out);
 }
 
+bool ThemeHighlightColor(const ThemeConfig* cfg, const char* key, Rgba* out) {
+    if (!cfg || !cfg->highlight || !key || !out) return false;
+    Str s = JsonString(JsonGet(cfg->highlight, key));
+    int n = len(s);
+    if (!s.s || s.s[0] != '#' || (n != 4 && n != 5 && n != 7 && n != 9)) {
+        return false;
+    }
+    return ParseHex(s, out);
+}
+
 // ColorName::scale: the column for `scale`, or the one for 500 when no column
 // carries that number.
 static bool ScaleOf(const ShadcnScale* hue, int scale, Rgba* out) {

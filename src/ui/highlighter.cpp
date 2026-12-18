@@ -2156,8 +2156,22 @@ El* Highlighter::IntoEl() {
     style.mono = true;
     style.fontFamily =
         FontFamilyIntern(len(fontFamily) > 0 ? fontFamily : th.monoFontFamily);
+    const ThemeConfig* highlightCfg = ThemeRegistryFind(
+        cx->app, ThemeRegistryActive(cx->app, ThemeGet(cx->app)));
+    Rgba highlight = {};
+    // wasm_stub.rs: these keys were dropped until they carried the same
+    // serde names as registry.rs. A theme that omits one keeps the
+    // fallback this editor already used.
     if (activeLine) {
-        style.activeLine = RgbaOpacity(th.accent, 0.4f);
+        style.activeLine =
+            ThemeHighlightColor(highlightCfg, "editor.active_line.background",
+                                &highlight)
+                ? highlight
+                : RgbaOpacity(th.accent, 0.4f);
+    }
+    if (ThemeHighlightColor(highlightCfg, "editor.invisible", &highlight)) {
+        style.hasWhitespace = true;
+        style.whitespace = highlight;
     }
     if (indentGuides) {
         style.indentGuide = RgbaOpacity(th.border, 0.85f);
@@ -2172,8 +2186,12 @@ El* Highlighter::IntoEl() {
     // theme, which this tree's scanner palette has no entry for — the UI
     // theme's link colour is the same blue a Link is drawn in.
     style.linkText = th.blue;
-    // What a ghost line covers the row under it with.
-    style.background = th.background;
+    // What a ghost line covers the row under it with. editor.background
+    // wins when the theme names it; otherwise the UI background.
+    style.background =
+        ThemeHighlightColor(highlightCfg, "editor.background", &highlight)
+            ? highlight
+            : th.background;
     style.diagnostics.error = th.red;
     style.diagnostics.warning = th.yellow;
     style.diagnostics.info = th.blue;

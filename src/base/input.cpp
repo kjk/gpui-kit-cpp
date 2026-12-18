@@ -6806,10 +6806,11 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             }
             // show_whitespaces: the row's own run paints a mark over each
             // space and tab, measured against the glyphs it shaped (the same
-            // x_for_index Rust uses). editor_invisible is not in this tree's
-            // highlight theme; Rust falls back to muted_foreground without it.
+            // x_for_index Rust uses). editor.invisible, when the theme names
+            // it, otherwise the muted foreground.
             if (!tokenLine && state->showWhitespaces) {
-                el->Whitespaces(style.mutedForeground);
+                el->Whitespaces(style.hasWhitespace ? style.whitespace
+                                                    : style.mutedForeground);
             }
             if (cells) {
                 El* box = Div(a)->W(cells->Width())->H(lineH)->Shrink0();

@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `15130982f939f4b00df0ca09dbb347ecf15289d7` (2026-12-18,
-input: Add the pt-BR translation for the Whole Word tooltip (#4868)).
-The Whole Word tooltip in Portuguese is Palavra inteira. The other
-locales are unchanged.
+Processed through `8e238c984676614468c14c1c41abe60152735ea3` (2026-12-18,
+highlighter: Read editor.* theme keys without tree-sitter (#4867)).
+A theme's highlight object supplies the editor background, the active-line
+wash, and the whitespace color. `editor.foreground` and the two line-number
+keys are read and not painted; Rust stores them the same way. Syntax
+colouring stays the scanner.
 The current update target is
 `8e238c984676614468c14c1c41abe60152735ea3`.
 

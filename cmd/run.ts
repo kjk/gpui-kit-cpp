@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "15130982f939f4b00df0ca09dbb347ecf15289d7",
+  sha: "8e238c984676614468c14c1c41abe60152735ea3",
   date: "2026-12-18",
-  subject: "input: Add the pt-BR translation for the Whole Word tooltip (#4868)",
+  subject: "highlighter: Read editor.* theme keys without tree-sitter (#4867)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

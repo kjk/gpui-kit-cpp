@@ -817,6 +817,10 @@ struct ThemeConfig {
 // reads it from, and the aliases the resolver takes count — Rust's own set is
 // built from the config struct the file was read into, not from its text.
 bool ThemeConfigNames(const ThemeConfig* cfg, const char* key);
+// A `#rrggbb` or `#rrggbbaa` value of `key` on the theme's highlight
+// object. wasm_stub.rs names these `editor.background` and the rest;
+// a missing key or a value that is not hex is false.
+bool ThemeHighlightColor(const ThemeConfig* cfg, const char* key, Rgba* out);
 
 // ThemeColor::apply_config: every token of `out` is read from the config,
 // falling back to `base` — Rust's `ThemeColor::light()` / `::dark()` — or to

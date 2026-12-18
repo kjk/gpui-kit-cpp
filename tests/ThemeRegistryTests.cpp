@@ -75,6 +75,34 @@ static void TheDefaultsAreInTheTable() {
     AppGlobalClear(&app);
 }
 
+// wasm_stub.rs editor_keys_match_the_theme_format. The dotted editor
+// keys on the default themes are hex, and a name that is not there is not.
+static void EditorKeysMatchTheThemeFormat() {
+    App app;
+    const ThemeConfig* light = ThemeRegistryFind(&app, StrL("Default Light"));
+    const ThemeConfig* dark = ThemeRegistryFind(&app, StrL("Default Dark"));
+    Rgba c = {};
+    utassert(ThemeHighlightColor(light, "editor.background", &c));
+    utassert(c.r == 255 && c.g == 255 && c.b == 255 && c.a == 255);
+    utassert(ThemeHighlightColor(light, "editor.foreground", &c));
+    utassert(c.r == 0 && c.g == 0 && c.b == 0 && c.a == 255);
+    utassert(ThemeHighlightColor(light, "editor.active_line.background", &c));
+    utassert(c.r == 0xF5 && c.g == 0xF5 && c.b == 0xF5 && c.a == 255);
+    utassert(ThemeHighlightColor(light, "editor.line_number", &c));
+    utassert(c.r == 0x92 && c.g == 0x92 && c.b == 0x92);
+    utassert(ThemeHighlightColor(light, "editor.active_line_number", &c));
+    utassert(c.r == 0 && c.g == 0 && c.b == 0);
+    utassert(ThemeHighlightColor(light, "editor.invisible", &c));
+    utassert(c.r == 0x73 && c.g == 0x73 && c.b == 0x73 && c.a == 0x66);
+    utassert(ThemeHighlightColor(dark, "editor.background", &c));
+    utassert(c.r == 0x0a && c.g == 0x0a && c.b == 0x0a && c.a == 255);
+    utassert(ThemeHighlightColor(dark, "editor.active_line.background", &c));
+    utassert(c.r == 0x17 && c.g == 0x17 && c.b == 0x17);
+    utassert(!ThemeHighlightColor(light, "editor.not_a_key", &c));
+    utassert(!ThemeHighlightColor(nullptr, "editor.background", &c));
+    AppGlobalClear(&app);
+}
+
 // Resolving the file the hardcoded palette was transcribed from has to give
 // the hardcoded palette back. That is the whole point of reading the file:
 // the two cannot drift without this failing.
@@ -836,6 +864,7 @@ void TestThemeRegistry() {
     TestSuite("theme_registry");
     AColourIsAHexOrAName();
     TheDefaultsAreInTheTable();
+    EditorKeysMatchTheThemeFormat();
     TheDefaultThemeResolvesToTheDefaultPalette();
     TheDefaultThemeDeclaresOnlyColorKeysTheSchemaReads();
     ABackgroundIsAColourOrAGradient();
