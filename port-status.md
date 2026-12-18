@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7bba4af801c9121b5870ae0557429876280dd643` (2026-12-15,
-tooltip: Read the pointer only when a trigger's bounds change (#4814)).
-A managed tooltip consults the pointer only after its trigger's bounds
-have moved. An unmoved trigger keeps the tooltip without that read.
+Processed through `ce736a725c5b86307518b937fb46d375e2a373e5` (2026-12-16,
+input: Commit the IME composition on blur (#4823)).
+Losing focus commits a marked composition as plain text and clears the
+marked range. The platform composition itself is not cancelled; that
+needs the upstream cancel hook this tree does not have.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

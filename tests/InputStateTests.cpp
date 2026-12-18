@@ -10777,6 +10777,27 @@ static void UnmarkNotifiesWhenClearingMarkedRange() {
     InputViewFree(&view);
 }
 
+// state.rs test_blur_commits_ime_composition.
+static void BlurCommitsImeComposition() {
+    InputView view = InputViewBuildTextarea();
+    auto observer = EntityNewState<KeptPreeditEvents>(view.app);
+    auto* seen = observer.Get(view.app);
+    view.input->onChange = ListenTo(observer, &KeptPreeditEvents::OnChange);
+
+    InputFocus(view.input, view.app, view.win);
+    Selection caret = {2, 2};
+    MarkB(view, "ni", &caret);
+    utassert(InputMarkedRange(view.input, nullptr));
+    TestRunUntilParked(view.app);
+    seen->changes = 0;
+
+    InputBlur(view.input, view.app, view.win);
+    utassert(!InputMarkedRange(view.input, nullptr));
+    utassert(ViewValueIs(view, "ni"));
+    utassert(seen->changes == 1);
+    InputViewFree(&view);
+}
+
 // state.rs test_undo_manager_composition_isolated_from_long_typing.
 static void UndoManagerCompositionIsolatedFromLongTyping() {
     InputView view = InputViewBuild();
@@ -11701,6 +11722,7 @@ static void RunWindowTestsB() {
     UndoManagerCompositionIsolatedFromLongTyping();
     UnmarkReportsTheKeptPreeditAsOneChange();
     UnmarkNotifiesWhenClearingMarkedRange();
+    BlurCommitsImeComposition();
     InputDecorationsFollowEditsAndRender();
     MisspelledWordsAreFoundCorrectedAndLearned();
     InputDecorationWeightShapesCaretAndHitTesting();
