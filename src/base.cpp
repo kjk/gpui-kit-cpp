@@ -2292,6 +2292,9 @@ bool PlatIsWindows() {
 bool PlatSecondaryIsCommand() {
     return kPlatFacts.secondaryIsCommand;
 }
+bool PlatKbdApple() {
+    return kPlatFacts.kbdApple;
+}
 bool PlatWordDeleteStopsAtWhitespace() {
     return kPlatFacts.wordDeleteStopsAtWhitespace;
 }

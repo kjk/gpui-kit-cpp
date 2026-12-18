@@ -246,6 +246,8 @@ struct PlatFacts {
     bool isWindows = false;
     // The shortcut modifier, Rust's `secondary-`, is Command (macOS).
     bool secondaryIsCommand = false;
+    // Shortcut glyphs. macOS and iOS spell them the Apple way.
+    bool kbdApple = false;
     // Ctrl+Delete stops after blanks or a line break. macOS Option+Delete
     // continues to the next word end.
     bool wordDeleteStopsAtWhitespace = true;
@@ -307,6 +309,7 @@ char PlatPathSep();
 bool PlatPathsCaseFold();
 bool PlatIsWindows();
 bool PlatSecondaryIsCommand();
+bool PlatKbdApple();
 bool PlatWordDeleteStopsAtWhitespace();
 bool PlatPlainVerticalMoveReachesEdge();
 bool PlatShowsWindowControls();

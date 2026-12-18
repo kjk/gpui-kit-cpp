@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8391e276feb98595b7e3aec4ea26bfb1725a5fe8",
+  sha: "c9878f29076e1e040a9c4cc28d4af9eda3cf18b4",
   date: "2026-12-16",
-  subject: "input: Apply async LSP results in the window the task was spawned in (#4815)",
+  subject: "fix(kbd): format shortcuts using runtime cx.platform_info().os (#4781)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

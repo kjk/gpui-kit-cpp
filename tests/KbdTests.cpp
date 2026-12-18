@@ -20,7 +20,7 @@ enum ExpectedKbd {
     ExpectedShortBuffer,
 };
 
-#if GPUI_OS_MAC
+#if GPUI_OS_MAC || GPUI_OS_IOS
 static const char* const kExpected[] = {
     "⌃P", "⌃⌥⇧⌘P", "⇧⌘T", "⎋", "⌫", "←", "⏎", "⌃",
 };
@@ -39,6 +39,24 @@ static TempStr KbdFmtTemp(Keystroke k, int cap = 64) {
     TempStr buf = AllocStrTemp(cap - 1);
     buf.len = KbdFormat(k, buf.s, cap);
     return buf;
+}
+
+static TempStr KbdFmtForTemp(Keystroke k, bool apple) {
+    TempStr buf = AllocStrTemp(63);
+    buf.len = KbdFormatFor(k, apple, buf.s, 64);
+    return buf;
+}
+
+// format_for_os: the same binary spells a chord for the OS it is given.
+// iOS uses the Apple glyphs, the same as macOS.
+static void FormatFollowsTheOperatingSystemItIsGiven() {
+    Keystroke k;
+    k.key = StrL("p");
+    k.ctrl = true;
+    utassert(base::StrEq(KbdFmtForTemp(k, true), StrL("\u2303P")));
+    utassert(base::StrEq(KbdFmtForTemp(k, false), StrL("Ctrl+P")));
+    utassert(base::StrEq(KbdFmtTemp(k), base::PlatKbdApple() ? StrL("\u2303P")
+                                                             : StrL("Ctrl+P")));
 }
 
 static void TheModifiersComeFirstInPlatformOrder() {
@@ -69,13 +87,13 @@ static void FnLeadsTheOtherModifiers() {
     Keystroke k;
     utassert(KeystrokeParse(arena, StrL("fn-a"), &k));
     utassert(k.function && base::StrEq(k.key, StrL("a")));
-#if GPUI_OS_MAC
+#if GPUI_OS_MAC || GPUI_OS_IOS
     utassert(base::StrEq(KbdFmtTemp(k), StrL("fnA")));
 #else
     utassert(base::StrEq(KbdFmtTemp(k), StrL("Fn+A")));
 #endif
     utassert(KeystrokeParse(arena, StrL("fn-ctrl-a"), &k));
-#if GPUI_OS_MAC
+#if GPUI_OS_MAC || GPUI_OS_IOS
     utassert(base::StrEq(KbdFmtTemp(k), StrL("fn\u2303A")));
 #else
     utassert(base::StrEq(KbdFmtTemp(k), StrL("Fn+Ctrl+A")));
@@ -142,7 +160,7 @@ static void AShortcutComesFromTheBinding() {
     utassert(!KeystrokeForAction(input::Copy(), nullptr, &k));
     utassert(KeystrokeForAction(input::Copy(), "Input", &k));
     utassert(base::StrEq(k.key, StrL("c")));
-#if GPUI_OS_MAC
+#if GPUI_OS_MAC || GPUI_OS_IOS
     utassert(k.platform && !k.ctrl);
 #else
     utassert(k.ctrl && !k.platform);
@@ -151,7 +169,7 @@ static void AShortcutComesFromTheBinding() {
     // And it spells out the way this platform spells it.
     TempStr buf = KbdFmtTemp(k, 32);
     utassert(buf);
-#if GPUI_OS_MAC
+#if GPUI_OS_MAC || GPUI_OS_IOS
     utassert(base::StrEq(buf, StrL("\u2318C")));
 #else
     utassert(base::StrEq(buf, StrL("Ctrl+C")));
@@ -237,6 +255,7 @@ void TestKbd() {
     AShortcutComesFromTheBinding();
     AShortcutKeepsItsBoundSymbolAndModifiers();
     AnUnfocusedTriggerResolvesItsContextBinding();
+    FormatFollowsTheOperatingSystemItIsGiven();
     TheModifiersComeFirstInPlatformOrder();
     FnLeadsTheOtherModifiers();
     ANamedKeyKeepsItsName();

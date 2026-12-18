@@ -9,6 +9,7 @@
 namespace base {
 
 const PlatFacts kPlatFacts = {
+    .kbdApple = true,
     .scrollBounce = true,
     .scrollBounceTouch = true,
 };

@@ -30,6 +30,9 @@ struct Keystroke {
 // Writes into `out` and answers how many bytes it wrote, not counting the
 // terminator — which is always written when there is room for it.
 int KbdFormat(Keystroke stroke, char* out, int cap);
+// The same spelling for an explicit operating system. `apple` is macOS
+// and iOS: glyphs, no "+" between the parts. KbdFormat asks the runtime.
+int KbdFormatFor(Keystroke stroke, bool apple, char* out, int cap);
 // The same, into the frame arena.
 Str KbdFormatStr(Ctx* cx, Keystroke stroke);
 

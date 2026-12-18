@@ -8,8 +8,8 @@ namespace component {
 
 // The separator between the parts: macOS runs them together, everything else
 // joins with a plus.
-static const char* KbdSeparator() {
-    return base::PlatSecondaryIsCommand() ? "" : "+";
+static const char* KbdSeparator(bool apple) {
+    return apple ? "" : "+";
 }
 
 static void KbdAppend(char* out, int cap, int* len, const char* part) {
@@ -18,15 +18,15 @@ static void KbdAppend(char* out, int cap, int* len, const char* part) {
     }
 }
 
-static void KbdAppendSep(char* out, int cap, int* len) {
+static void KbdAppendSep(char* out, int cap, int* len, bool apple) {
     if (*len > 0) {
-        KbdAppend(out, cap, len, KbdSeparator());
+        KbdAppend(out, cap, len, KbdSeparator(apple));
     }
 }
 
 // The name a key goes by on this platform, or null when it has none and is
 // simply capitalised.
-static const char* KbdKeyName(Str key) {
+static const char* KbdKeyName(Str key, bool apple) {
     struct Named {
         const char* key;
         const char* mac;
@@ -56,43 +56,47 @@ static const char* KbdKeyName(Str key) {
         }
         // A key macOS names and nothing else does — Space — is left to the
         // capitalising path, which spells it the same way.
-        return base::PlatSecondaryIsCommand() ? kNamed[i].mac : kNamed[i].other;
+        return apple ? kNamed[i].mac : kNamed[i].other;
     }
     return nullptr;
 }
 
 int KbdFormat(Keystroke stroke, char* out, int cap) {
+    return KbdFormatFor(stroke, base::PlatKbdApple(), out, cap);
+}
+
+int KbdFormatFor(Keystroke stroke, bool apple, char* out, int cap) {
     int len = 0;
     if (cap <= 0) {
         return 0;
     }
     // The modifier order is the platform's. `fn` leads, the way
-    // Keystroke::unparse spells it, then ⌃⌥⇧⌘ on macOS and
+    // Keystroke::unparse spells it, then ⌃⌥⇧⌘ on macOS and iOS and
     // Ctrl+Alt+Shift+Win everywhere else.
-    const bool mac = base::PlatSecondaryIsCommand();
+    const bool mac = apple;
     if (stroke.function) {
-        KbdAppendSep(out, cap, &len);
+        KbdAppendSep(out, cap, &len, mac);
         KbdAppend(out, cap, &len, mac ? "fn" : "Fn");
     }
     if (stroke.ctrl) {
-        KbdAppendSep(out, cap, &len);
+        KbdAppendSep(out, cap, &len, mac);
         KbdAppend(out, cap, &len, mac ? "\u2303" : "Ctrl");
     }
     if (stroke.alt) {
-        KbdAppendSep(out, cap, &len);
+        KbdAppendSep(out, cap, &len, mac);
         KbdAppend(out, cap, &len, mac ? "\u2325" : "Alt");
     }
     if (stroke.shift) {
-        KbdAppendSep(out, cap, &len);
+        KbdAppendSep(out, cap, &len, mac);
         KbdAppend(out, cap, &len, mac ? "\u21e7" : "Shift");
     }
     if (stroke.platform) {
-        KbdAppendSep(out, cap, &len);
+        KbdAppendSep(out, cap, &len, mac);
         KbdAppend(out, cap, &len, mac ? "\u2318" : "Win");
     }
 
-    KbdAppendSep(out, cap, &len);
-    const char* named = KbdKeyName(stroke.key);
+    KbdAppendSep(out, cap, &len, mac);
+    const char* named = KbdKeyName(stroke.key, mac);
     if (named) {
         KbdAppend(out, cap, &len, named);
     } else if (stroke.key.len == 1) {

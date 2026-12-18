@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8391e276feb98595b7e3aec4ea26bfb1725a5fe8` (2026-12-16,
-input: Apply async LSP results in the window the task was spawned in
-(#4815)). Providers answer on the frame that asked, in the window
-that owns the input. There is no task that looks the entity's window
-up again.
+Processed through `c9878f29076e1e040a9c4cc28d4af9eda3cf18b4` (2026-12-16,
+fix(kbd): format shortcuts using runtime cx.platform_info().os
+(#4781)). KbdFormatFor spells a chord for Apple or for everyone
+else. The element uses the runtime, so iOS gets the Apple glyphs.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
