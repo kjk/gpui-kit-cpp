@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ebc07dff1f9db2c63bfb2dcd240ba804adffd01d` (2026-12-11,
-alert: Name the title and plain message for assistive technology (#4656)).
-A plain title and message are label nodes named by their text.
-A rich-text message stays with the text view, and an empty one adds no label.
+Processed through `4ab0d8a1e1663fc6aff0cc660a653f9be76ca53e` (2026-12-11,
+tag: Keep white and black chips readable (#4657)).
+White and black chips take their text and border from the neutral ramp.
+An outline chip has no fill, so its text follows the theme foreground.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

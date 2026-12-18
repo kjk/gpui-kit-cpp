@@ -217,6 +217,7 @@ void TestExecutor();
 void TestAppGlobals();
 void TestBuilderCapacity();
 void TestHistory();
+void TestTag();
 void TestAccessibility();
 void TestButtonGroup();
 void TestIcon();

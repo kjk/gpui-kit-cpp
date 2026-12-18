@@ -14,7 +14,8 @@ enum class TagVariant : uint8_t {
     Danger,
     Success,
     Warning,
-    Info
+    Info,
+    Color
 };
 
 struct Tag {
@@ -29,6 +30,9 @@ struct Tag {
     Rgba customFg = {};
     Rgba customBorder = {};
     bool hasCustom = false;
+    // TagVariant::Color. White and black have no tonal ramp, so their text
+    // and border come from Neutral instead of the named color.
+    ColorName colorName = ColorName::Neutral;
     // ParentElement: what tag.rs renders inside the chip, after `text`.
     ArenaVec<El*> children;
 
@@ -39,12 +43,12 @@ struct Tag {
     Tag* Success();
     Tag* Warning();
     Tag* Info();
+    Tag* Color(ColorName name);
     Tag* Outline();
     Tag* WithSize(UiSize s);
     Tag* Radius(float v);
     Tag* Child(El* e);
-    // Tag::custom(color, foreground, border) — and Tag::color(name), which
-    // is the same three off a Tailwind scale.
+    // Tag::custom(color, foreground, border). A named color is Tag::Color.
     Tag* Custom(Rgba bg, Rgba fg, Rgba border = {});
     El* IntoEl();
 };

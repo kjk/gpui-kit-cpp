@@ -202,6 +202,7 @@ int GpuiMain(int argc, char** argv) {
     TestAppGlobals();
     TestBuilderCapacity();
     TestHistory();
+    TestTag();
     TestAccessibility();
     TestButtonGroup();
     TestIcon();

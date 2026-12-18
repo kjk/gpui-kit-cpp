@@ -37,6 +37,11 @@ Tag* Tag::Info() {
     variant = TagVariant::Info;
     return this;
 }
+Tag* Tag::Color(ColorName name) {
+    variant = TagVariant::Color;
+    colorName = name;
+    return this;
+}
 Tag* Tag::Outline() {
     outline = true;
     return this;
@@ -99,6 +104,37 @@ El* Tag::IntoEl() {
             bd = th.info;
             ofg = th.info;
             break;
+        case TagVariant::Color: {
+            bool dark = ThemeGet(cx->app) == ThemeMode::Dark;
+            ColorName name = colorName;
+            bool flat = name == ColorName::White || name == ColorName::Black;
+            bg = dark ? RgbaOpacity(ColorNameScale(name, 950), 0.5f)
+                      : ColorNameScale(name, 50);
+            if (name == ColorName::White) {
+                bd = ColorNameScale(ColorName::Neutral, 200);
+            } else if (name == ColorName::Black) {
+                bd = ColorNameScale(ColorName::Neutral, 800);
+            } else if (dark) {
+                bd = RgbaOpacity(ColorNameScale(name, 800), 0.5f);
+            } else {
+                bd = ColorNameScale(name, 200);
+            }
+            // A white or black ramp is one flat color, so the text cannot
+            // come from it. An outline chip has no fill and sits on the page.
+            if (name == ColorName::White && !outline) {
+                fg = ColorNameScale(ColorName::Neutral, 900);
+            } else if (name == ColorName::Black && !outline) {
+                fg = ColorNameScale(ColorName::Neutral, 50);
+            } else if (flat) {
+                fg = th.foreground;
+            } else if (dark) {
+                fg = ColorNameScale(name, 300);
+            } else {
+                fg = ColorNameScale(name, 600);
+            }
+            ofg = fg;
+            break;
+        }
         default:
             break;
     }
