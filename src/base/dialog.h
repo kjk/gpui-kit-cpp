@@ -70,8 +70,12 @@ struct DialogKeys {
     // Rust's on_cancel defaults to "yes, close", and closing is what the x
     // and the backdrop do.
     Listener onClose = {};
+    // The host's focus id, so an unclaimed Enter confirms there rather than
+    // at whatever sits between the focused element and the host.
+    int hostFocus = 0;
 
     static void OnAction(DialogKeys* self, Ctx* cx, const ActionEvent* ev);
+    static void OnKeyDown(DialogKeys* self, Ctx* cx, const KeyEvent* ev);
 };
 
 // `.when(self.keyboard, |this| this.key_context(CONTEXT))` and the two

@@ -989,8 +989,10 @@ struct InitialFocusDialog {
     FocusHandle second = {};
     FocusHandle focusInRender = {};
     bool hasInput = false;
+    bool plain = false;
     bool closeButton = false;
     bool watchKeys = false;
+    FocusHandle plainFocus = {};
     int clicks = 0;
     int confirms = 0;
     Bounds fieldBounds = {};
@@ -1040,7 +1042,12 @@ struct InitialFocusDialog {
                            ->Entrance(component::DialogEntrance::None)
                            ->CloseButton(self->closeButton)
                            ->Footer(footer);
-        if (self->hasInput) {
+        if (self->plain && self->plainFocus.IsValid()) {
+            dialog->Body(Div(cx->a)
+                             ->Id(StrL("plain"))
+                             ->TrackFocus(self->plainFocus)
+                             ->Child(TextEl(cx->a, StrL("Focusable"))));
+        } else if (self->hasInput) {
             El* field = component::Input::New(cx, StrL("rename"), &self->input)
                             ->IntoEl();
             // The ring is painted after the field has popped its own clip.
@@ -1126,6 +1133,20 @@ static void EnterActivatesAFocusedButtonInsteadOfConfirming() {
     TestFlushEffects(fixture.app);
     utassert(fixture.dialog->clicks == 1);
     utassert(fixture.dialog->confirms == 0);
+}
+
+// dialog.rs enter_on_a_focused_element_that_ignores_it_confirms.
+static void EnterOnAFocusedElementThatIgnoresItConfirms() {
+    DialogFocusFixture fixture;
+    fixture.dialog->plain = true;
+    fixture.dialog->plainFocus = FocusHandleNew(fixture.app);
+    fixture.dialog->watchKeys = true;
+    fixture.dialog->focusInRender = fixture.dialog->plainFocus;
+    fixture.Open();
+    utassert(FocusHandleIsFocused(fixture.win, fixture.dialog->plainFocus));
+    TestSimulateKeystrokes(fixture.win, "enter");
+    utassert(fixture.dialog->confirms == 1);
+    utassert(fixture.dialog->clicks == 0);
 }
 
 // dialog.rs enter_confirms_the_dialog_when_the_host_holds_focus.
@@ -2282,6 +2303,7 @@ void TestDialog() {
     OpeningFocusesTheFirstInput();
     FocusRingIsNotClippedByTheBody();
     EnterActivatesAFocusedButtonInsteadOfConfirming();
+    EnterOnAFocusedElementThatIgnoresItConfirms();
     EnterConfirmsWhenTheHostHoldsFocus();
     EnterInAFocusedInputConfirmsTheDialog();
     OpeningFocusesTheFirstButton();

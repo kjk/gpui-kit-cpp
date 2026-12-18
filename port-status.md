@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d099d987cacbc5a6191363b17af766b0a0de11d2` (2026-12-17,
-docs: Check a public API's shape before its names (#4853)).
-The Rust contribution guide now says to check a public API's shape before
-its names. This tree's porting notes already say to read the pinned Rust
-when look or numbers are uncertain, so nothing here changes.
+Processed through `0a479bf6ba2eea615ae7e10c746a70539322eb13` (2026-12-17,
+dialog: Confirm on an Enter the focused element does not handle (#4854)).
+An Enter that the focused element does not handle confirms the dialog, on
+the dialog host. A control with a click, and a popover, keep the key.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

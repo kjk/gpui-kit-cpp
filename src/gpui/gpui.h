@@ -8322,6 +8322,10 @@ struct Window {
     // took it says the default -- a field placing its caret -- must not
     // happen. Cleared as each press starts.
     bool defaultPrevented = false;
+    // A dialog host saw an unmodified Enter that nothing had claimed yet.
+    // The keymap runs after key listeners, so the confirm waits until no
+    // binding took the key. 0 means none. The value is the host's focus id.
+    int unclaimedEnterHost = 0;
     // The press focused what it landed on, which GPUI's focusable element
     // answers by preventing the default too. Kept apart from a listener's
     // prevent_default: the field the press is on still places its caret.

@@ -155,6 +155,10 @@ void PopoverConfirm(PopoverState* self, Ctx* cx, const ActionEvent* ev) {
 // on_action_cancel: Escape in the content dismisses an open popover. A
 // closed one leaves the key to whatever is further out — content stays
 // mounted here after the first frame, and Rust only mounts it while open.
+void PopoverClaimEnter(PopoverState*, Ctx* cx, const KeyEvent* ev) {
+    ClaimEnter(nullptr, cx, ev);
+}
+
 void PopoverCancel(PopoverState* self, Ctx* cx, const ActionEvent* ev) {
     if (!self || ev->action != action::Cancel() || !self->open) {
         const_cast<ActionEvent*>(ev)->propagate = true;
@@ -311,7 +315,10 @@ Popover* Popover::Content(El* e) {
         if (state.IsValid()) {
             PopoverInitKeys();
             e->KeyContext(StrL("PopoverContent"))
-                ->OnAction(action::Cancel(), ListenTo(state, &PopoverCancel));
+                ->OnAction(action::Cancel(), ListenTo(state, &PopoverCancel))
+                // An Enter nothing inside acted on must not confirm a dialog
+                // around this popover.
+                ->OnKeyDown(ListenTo(state, &PopoverClaimEnter));
         }
         if (overlayClosable && state.IsValid()) {
             e->OnMouseDownOut(ListenTo(state, &PopoverDismissOnMouseDown));

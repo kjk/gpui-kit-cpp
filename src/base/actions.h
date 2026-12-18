@@ -74,5 +74,10 @@ void CancelInitKeys(const char* context);
 void CancelBindKeys(Ctx* cx, El* root, const char* context, Str name,
                     Listener onCancel);
 
+// actions.rs claim_enter. An unmodified Enter belongs to the control it is
+// on, such as a button GPUI clicks when the key is released. Preventing the
+// default tells a dialog host not to confirm.
+void ClaimEnter(void* self, Ctx* cx, const KeyEvent* ev);
+
 } // namespace gpui
 #endif // GPUI_BASE_ACTIONS_H_

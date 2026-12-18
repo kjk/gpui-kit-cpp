@@ -21,6 +21,18 @@ GPUI_DEFINE_ACTION(SelectPageDown, "ui::SelectPageDown")
 
 } // namespace action
 
+void ClaimEnter(void*, Ctx* cx, const KeyEvent* ev) {
+    if (!ev || !cx || !cx->win) {
+        return;
+    }
+    if (ev->vk != KeyReturn || ev->shift || ev->ctrl || ev->alt ||
+        ev->platform || ev->function || ev->preferCharacterInput ||
+        ev->imeInProgress) {
+        return;
+    }
+    WindowPreventDefault(cx);
+}
+
 void CancelKeys::OnAction(CancelKeys* self, Ctx* cx, const ActionEvent* ev) {
     if (!self || ev->action != action::Cancel()) {
         const_cast<ActionEvent*>(ev)->propagate = true;

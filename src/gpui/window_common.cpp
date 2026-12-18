@@ -1465,6 +1465,23 @@ static bool SliderKeyStep(Window* win, int key);
 static bool SemanticKeyStep(Window* win, int key, bool ctrl, bool alt);
 static bool PageScrollBy(Window* win, int dir);
 
+// The focused control has a click, so an unmodified Enter belongs to it.
+static bool FocusedClickClaimsEnter(const Window* win) {
+    if (!win || !win->focusId) {
+        return false;
+    }
+    for (const HitRect& hit : win->paint.hits) {
+        if (hit.focusId != win->focusId) {
+            continue;
+        }
+        if (hit.onClick.IsValid() || hit.listener.IsValid() ||
+            hit.clickAction) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
                                   bool alt, bool platform, bool function,
                                   KeyDownFlags flags) {
@@ -1482,6 +1499,7 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
     // sequence or drop it — so `held` gates everything but the resolve.
     bool held = KeymapPending();
     win->eatChar = false;
+    win->unclaimedEnterHost = 0;
     // GPUI's key-down listener clears `pending_keyboard_down` for every
     // keystroke that is not the activating one, and the activating case is
     // re-armed at the end. Cleared here so none of the returns on the way —
@@ -1578,6 +1596,14 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
         win->eatChar = true;
         return true;
     }
+    // A focused control with a click claims an unmodified Enter, the way
+    // claim_enter does, so a dialog around it does not confirm. The click
+    // itself is still made from the key release.
+    if (!held && !eaten && key == KeyReturn && !shift && !ctrl && !alt &&
+        !platform && !function && !flags.preferCharacterInput &&
+        !flags.imeInProgress && FocusedClickClaimsEnter(win)) {
+        win->defaultPrevented = true;
+    }
     // div().on_key_down: the focused element's own listener, and then the
     // ones above it, before the keymap resolves the chord. A field that is
     // not a text editor reads keys here — the keymap has no action to give it
@@ -1632,6 +1658,21 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
             return true;
         }
     }
+    // A dialog host asked to confirm an Enter nothing else took. The keymap
+    // has already had its turn, including a NoAction that left the key here.
+    if (!eaten && !win->defaultPrevented && win->unclaimedEnterHost &&
+        key == KeyReturn && !shift && !ctrl && !alt && !platform && !function &&
+        !flags.preferCharacterInput && !flags.imeInProgress) {
+        FocusHandle host;
+        host.id = win->unclaimedEnterHost;
+        win->unclaimedEnterHost = 0;
+        if (WindowDispatchActionAtFocus(win, host, action::Confirm(), 0)) {
+            win->eatChar = true;
+            win->eatReturn = true;
+            eaten = true;
+        }
+    }
+    win->unclaimedEnterHost = 0;
     // The second chord of a sequence is the matcher's whether it finished a
     // binding nobody handled or finished nothing: Rust's matcher spends its
     // pending keystrokes either way and the window dispatches nothing else

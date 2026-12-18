@@ -65,8 +65,8 @@ void DialogInitKeys() {
     KeyBinding bindings[] = {
         {"escape", action::Cancel(), ctx},
         {"enter", action::Confirm(), ctx},
-        // Deeper than the host, so a focused control gets Enter. The host's
-        // Confirm still matches when the host itself holds focus.
+        // Deeper than the host, so a focused element gets Enter first. An
+        // Enter it does not act on still reaches the host, which confirms.
         {"enter", action::NoAction(), "DialogContent"},
     };
     KeymapBind(bindings, (int)(sizeof(bindings) / sizeof(bindings[0])));
@@ -122,6 +122,21 @@ void DialogKeys::OnAction(DialogKeys* self, Ctx* cx, const ActionEvent* ev) {
     ListenerCall(cx->app, cx->win, l, &click);
 }
 
+void DialogKeys::OnKeyDown(DialogKeys* self, Ctx* cx, const KeyEvent* ev) {
+    if (!self || !ev || !cx || !cx->win || !self->hostFocus) {
+        return;
+    }
+    // A control that acts on Enter, or a popover around the focus, has
+    // already prevented the default. A binding of the focused element's own
+    // still runs: this does not stop the key, and the keymap follows.
+    if (ev->vk != KeyReturn || ev->shift || ev->ctrl || ev->alt ||
+        ev->platform || ev->function || ev->preferCharacterInput ||
+        ev->imeInProgress || WindowDefaultPrevented(cx->win)) {
+        return;
+    }
+    cx->win->unclaimedEnterHost = self->hostFocus;
+}
+
 void DialogBindKeys(Ctx* cx, El* popup, Str name, Listener onCancel,
                     Listener onOk, Listener onClose) {
     if (!cx || !popup) {
@@ -130,10 +145,12 @@ void DialogBindKeys(Ctx* cx, El* popup, Str name, Listener onCancel,
     DialogInitKeys();
     Entity<DialogKeys> keys =
         ElementStateEntity<DialogKeys>(cx, name, StrL("gpui::DialogKeys"));
+    int hostFocus = HashClickId(name);
     if (DialogKeys* k = keys.Get(cx)) {
         k->onCancel = onCancel;
         k->onOk = onOk;
         k->onClose = onClose;
+        k->hostFocus = hostFocus;
     }
     // track_focus(&self.focus): the host is focusable so that a dialog with
     // nothing focusable inside it still has somewhere for focus to be — and
@@ -141,11 +158,12 @@ void DialogBindKeys(Ctx* cx, El* popup, Str name, Listener onCancel,
     // around them.
     Listener onAction = ListenTo(keys, &DialogKeys::OnAction);
     popup->KeyContext(DialogContext())
-        ->FocusId(HashClickId(name))
+        ->FocusId(hostFocus)
         ->TabStop(false)
         ->OnAction(action::Cancel(), onAction)
         ->OnAction(action::Confirm(), onAction)
-        ->OnAction(input::Enter(), onAction);
+        ->OnAction(input::Enter(), onAction)
+        ->OnKeyDown(ListenTo(keys, &DialogKeys::OnKeyDown));
 }
 
 bool DialogBackdropCloses(bool overlayClosable, bool topmost,

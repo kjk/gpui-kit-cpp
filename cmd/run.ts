@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d099d987cacbc5a6191363b17af766b0a0de11d2",
+  sha: "0a479bf6ba2eea615ae7e10c746a70539322eb13",
   date: "2026-12-17",
-  subject: "docs: Check a public API's shape before its names (#4853)",
+  subject: "dialog: Confirm on an Enter the focused element does not handle (#4854)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
