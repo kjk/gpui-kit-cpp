@@ -380,6 +380,8 @@ struct ToggleGroup {
     // the checked item clears it too. The caller keeps that invariant; the
     // group does not reconcile a state in which several are already checked.
     bool single = false;
+    // Names the toolbar for assistive technology. Nothing is drawn.
+    Str accessibilityLabel = {};
     Listener onClick = {};
 
     static ToggleGroup* New(Ctx* cx, Str id);
@@ -393,6 +395,7 @@ struct ToggleGroup {
     ToggleGroup* Ghost();
     ToggleGroup* Outline();
     ToggleGroup* Disabled(bool value);
+    ToggleGroup* AccessibilityLabel(Str value);
     El* IntoEl();
 };
 

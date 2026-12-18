@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `84a753fe15a15424558e83e1a054bcfa98e35c38` (2026-12-11,
-sheet: Expose the sheet as a named dialog to assistive technology (#4682)).
-An open sheet is a dialog. A plain-text title is its accessible name,
-and a sheet drawn over an overlay is modal. A composed title leaves
-the name empty, and a sheet without an overlay stays non-modal.
+Processed through `c1a96895c28ac70fa0312360eb93d1c9e2211392` (2026-12-11,
+toggle: Let a ToggleGroup be named for assistive technology (#4692)).
+A toggle group can carry an accessible name for its toolbar. The name
+is not drawn; each toggle keeps its own label.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

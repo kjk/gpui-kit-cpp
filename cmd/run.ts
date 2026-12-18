@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "84a753fe15a15424558e83e1a054bcfa98e35c38",
+  sha: "c1a96895c28ac70fa0312360eb93d1c9e2211392",
   date: "2026-12-11",
-  subject: "sheet: Expose the sheet as a named dialog to assistive technology (#4682)",
+  subject: "toggle: Let a ToggleGroup be named for assistive technology (#4692)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",

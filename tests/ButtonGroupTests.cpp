@@ -1035,6 +1035,34 @@ struct ToggleNamingHarness {
     }
 };
 
+struct ToggleGroupLabelHarness {
+    static El* Render(ToggleGroupLabelHarness*, Ctx* cx) {
+        return component::ToggleGroup::New(cx, StrL("days"))
+            ->AccessibilityLabel(StrL("Working days"))
+            ->Child(component::Toggle::New(cx, StrL("mon"))->Label(StrL("Mon")))
+            ->Child(component::Toggle::New(cx, StrL("tue"))->Label(StrL("Tue")))
+            ->IntoEl();
+    }
+};
+
+// toggle.rs accessibility_label_names_the_group.
+static void AccessibilityLabelNamesTheGroup() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<ToggleGroupLabelHarness>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 120, 1);
+    int toolbars = 0;
+    bool named = false;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::Toolbar) continue;
+        toolbars++;
+        named = StrEq(node.info.label, StrL("Working days"));
+    }
+    utassert(toolbars == 1);
+    utassert(named);
+    TestAppFree(app);
+}
+
 // toggle.rs the_label_names_the_toggle_and_the_tooltip_falls_back.
 static void TheLabelNamesTheToggleAndTheTooltipFallsBack() {
     App* app = TestAppNew();
@@ -1527,6 +1555,7 @@ void TestButtonGroup() {
     SourceToggleAndSegmentedGroupKeepStateAndGeometry();
     TestToggleGroupBuilder();
     TheLabelNamesTheToggleAndTheTooltipFallsBack();
+    AccessibilityLabelNamesTheGroup();
     KeyboardFocusInAGroupDrawsAFocusLine();
     FirstSegmentPaintsItsEntireRingAboveItsNeighbor();
     SingleToggleGroupMovesTheCheckToTheClickedItem();
