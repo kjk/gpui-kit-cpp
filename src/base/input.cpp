@@ -11485,39 +11485,118 @@ void InputShowCompletions(InputState* s, App* app, Window* win) {
     InputRequestCompletion(s, app, win, true, CompletionTriggerKind::Invoked);
 }
 
+// additional_completion_edits: the protocol forbids these ranges to overlap
+// the completed word or each other. Touching at an endpoint is allowed.
+static bool CompletionRangesOverlap(const Selection* ranges, int n) {
+    if (n <= 1) {
+        return false;
+    }
+    Arena* a = GetTempArena();
+    auto* order = (int*)Alloc(a, n * (int)sizeof(int));
+    for (int i = 0; i < n; i++) {
+        int j = i;
+        while (j > 0) {
+            Selection prev = ranges[order[j - 1]];
+            Selection cur = ranges[i];
+            bool after = prev.start > cur.start ||
+                         (prev.start == cur.start && prev.end > cur.end);
+            if (!after) {
+                break;
+            }
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = i;
+    }
+    for (int i = 1; i < n; i++) {
+        if (ranges[order[i - 1]].end > ranges[order[i]].start) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // insert_completion's write: `text` over `range` and the item's
 // `additionalTextEdits` with it — the import a name needs, at the top of the
 // document, while the name goes in at the caret. With `dismiss`, the menu the
 // item came from closes first; the item's strings and edits live in its arena,
-// so they are copied out before that. completion_inserting: the write is not
-// typing, so it opens no menu and asks for no suggestion.
+// so they are copied out before that. The write is silent, so it opens no
+// menu. Additional edits share one undo step with the word and leave a single
+// caret after it. Overlapping edits insert only the word.
 static void InsertCompletionEdits(InputState* s, App* app, Window* win,
                                   const CompletionItem& item, Selection range,
                                   Str text, bool dismiss) {
+    int nAdditional = item.nAdditionalEdits;
+    if (nAdditional < 0 || (nAdditional > 0 && !item.additionalEdits)) {
+        return;
+    }
+    if (range.end < range.start) {
+        range.end = range.start;
+    }
+    Arena* a = GetTempArena();
     Vec<TextEditItem> edits;
-    if (item.nAdditionalEdits < 0 ||
-        (item.nAdditionalEdits > 0 && !item.additionalEdits) ||
-        !VecReserve(edits, item.nAdditionalEdits + 1)) {
+    if (!VecReserve(edits, nAdditional + 1)) {
         return;
     }
     TextEditItem primary = {};
     primary.range = range;
-    primary.newText = StrDup(GetTempArena(), text);
+    primary.newText = StrDup(a, text);
     VecAppend(edits, primary);
-    for (int i = 0; i < item.nAdditionalEdits; i++) {
+    for (int i = 0; i < nAdditional; i++) {
         TextEditItem edit = item.additionalEdits[i];
-        edit.newText = StrDup(GetTempArena(), edit.newText);
+        if (edit.range.end < edit.range.start) {
+            edit.range.end = edit.range.start;
+        }
+        edit.newText = StrDup(a, edit.newText);
         VecAppend(edits, edit);
     }
+    auto* spans = (Selection*)Alloc(a, len(edits) * (int)sizeof(Selection));
+    for (int i = 0; i < len(edits); i++) {
+        spans[i] = edits[i].range;
+    }
+    bool batch = len(edits) > 1 && !CompletionRangesOverlap(spans, len(edits));
     if (dismiss) {
         InputDismissCompletion(s);
     }
     s->silentReplace = true;
-    if (len(edits) == 1) {
+    if (!batch) {
         InputReplaceTextInRange(s, app, win, &edits[0].range, edits[0].newText);
-    } else {
-        InputApplyEdits(s, app, win, edits.els, len(edits));
+        s->silentReplace = false;
+        return;
     }
+    // replace_completion. The batch applies the first of several edits at
+    // one offset first, which leaves it after the others. Reversing the
+    // additional edits keeps the order the protocol asked for. Text inserted
+    // at the start of the word goes before it, and the caret stays after it.
+    InputRemoveExtraCursors(s);
+    int n = len(edits);
+    auto* ranges = (Selection*)Alloc(a, n * (int)sizeof(Selection));
+    auto* texts = (Str*)Alloc(a, n * (int)sizeof(Str));
+    ranges[0] = edits[0].range;
+    texts[0] = edits[0].newText;
+    int cursor = ranges[0].start + len(texts[0]);
+    int dst = 1;
+    for (int i = n - 1; i >= 1; i--) {
+        ranges[dst] = edits[i].range;
+        texts[dst] = edits[i].newText;
+        if (ranges[dst].start <= ranges[0].start) {
+            cursor += len(texts[dst]) - (ranges[dst].end - ranges[dst].start);
+        }
+        dst++;
+    }
+    InputReplaceTextInRanges(s, app, win, ranges, texts, n);
+    int nText = len(InputValue(s));
+    if (cursor < 0) {
+        cursor = 0;
+    }
+    if (cursor > nText) {
+        cursor = nText;
+    }
+    CursorSelection after = {};
+    after.range = {cursor, cursor};
+    SetAllCursors(s, &after, 1);
+    UpdatePreferredColumn(s);
+    UndoRecordSelections(&s->undo, nullptr, 0, &after, 1);
     s->silentReplace = false;
 }
 

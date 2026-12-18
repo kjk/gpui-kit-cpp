@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f89792292b8518710817807126befe447f2a2230` (2026-12-18,
-input: Keep a pending completion when the window is deactivated (#4878)).
-A completion provider answers before the request returns, so there is
-no task for a window deactivation to cancel. Deactivation does not blur
-the field. An answer that finds the focus moved to another element of
-the window is still dropped.
+Processed through `c31dc23efe07f6cbb4e6ada6146a306e35db3a8b` (2026-12-18,
+input: Apply a completion's additional text edits (#4879)).
+Accepting a completion that carries additional edits applies them in
+the same undo step as the completed word and leaves one caret after
+the word. Overlapping edits are dropped, and insertions that share a
+position keep the order the protocol asked for.
 The current update target is
 `638956c74a9d2bb2c1a65542a58cf256be295728`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f89792292b8518710817807126befe447f2a2230",
+  sha: "c31dc23efe07f6cbb4e6ada6146a306e35db3a8b",
   date: "2026-12-18",
-  subject: "input: Keep a pending completion when the window is deactivated (#4878)",
+  subject: "input: Apply a completion's additional text edits (#4879)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

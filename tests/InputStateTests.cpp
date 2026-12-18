@@ -687,10 +687,78 @@ static void AnAcceptedItemBringsItsImport() {
     utassert(s.completion.open);
     utassert(Menu(&s, InputAction::Enter));
     utassert(ValueIs(s, "import\nunwrap"));
-    // The insert and the edit it brought are a step each.
-    Act(&s, InputAction::Undo);
+    utassert(InputCursor(&s) == len(InputValue(&s)));
+    utassert(InputCursorCount(&s) == 1);
+    // The insert and the import are one step.
     Act(&s, InputAction::Undo);
     utassert(ValueIs(s, "u"));
+    utassert(InputCursor(&s) == 1);
+    utassert(InputCursorCount(&s) == 1);
+}
+
+// overlay.rs: the import and the completed word undo together, and the
+// caret ends after the word.
+static void CompletionAppliesAdditionalEditsAsOneUndoStep() {
+    const char* text = "<?php\n\nuse A\\Z;\n\nnew Invo;\n";
+    InputState s;
+    s.kind = InputKind::Editor;
+    InputSetValue(&s, Str(text, (int)strlen(text)));
+    int cursor = 25;
+    InputSetSelectedRange(&s, nullptr, nullptr, cursor, cursor);
+    TextEditItem import = {{7, 7}, StrL("use A\\Invoice;\n")};
+    CompletionItem item = {};
+    item.label = StrL("Invoice");
+    item.additionalEdits = &import;
+    item.nAdditionalEdits = 1;
+    InputInsertCompletion(&s, nullptr, nullptr, &item, Selection{21, 25});
+    const char* accepted =
+        "<?php\n\nuse A\\Invoice;\nuse A\\Z;\n\nnew Invoice;\n";
+    utassert(ValueIs(s, accepted));
+    int end = (int)strlen("<?php\n\nuse A\\Invoice;\nuse A\\Z;\n\nnew Invoice");
+    utassert(InputCursor(&s) == end);
+    utassert(InputCursorCount(&s) == 1);
+    Act(&s, InputAction::Undo);
+    utassert(ValueIs(s, text));
+    utassert(InputCursor(&s) == cursor);
+    utassert(InputCursorCount(&s) == 1);
+}
+
+// Insertions at the start of the word keep protocol order, including a
+// multi-byte character before them.
+static void AdditionalEditsKeepTheirOrderAroundTheCompletedWord() {
+    InputState s;
+    s.kind = InputKind::Editor;
+    InputSetValue(&s, StrL("ç Invo z"));
+    InputSetSelectedRange(&s, nullptr, nullptr, 7, 7);
+    TextEditItem edits[3] = {};
+    edits[0] = {{3, 3}, StrL("a")};
+    edits[1] = {{3, 3}, StrL("b")};
+    edits[2] = {{8, 9}, StrL("end")};
+    CompletionItem item = {};
+    item.label = StrL("Invoice");
+    item.additionalEdits = edits;
+    item.nAdditionalEdits = 3;
+    InputInsertCompletion(&s, nullptr, nullptr, &item, Selection{3, 7});
+    utassert(ValueIs(s, "ç abInvoice end"));
+    utassert(InputCursor(&s) == (int)strlen("ç abInvoice"));
+}
+
+// An edit that overlaps the word drops every additional edit.
+static void AdditionalEditsOverTheCompletedWordAreIgnored() {
+    InputState s;
+    s.kind = InputKind::Editor;
+    InputSetValue(&s, StrL("new Invo;"));
+    InputSetSelectedRange(&s, nullptr, nullptr, 8, 8);
+    TextEditItem edits[2] = {};
+    edits[0] = {{0, 5}, StrL("broken")};
+    edits[1] = {{9, 9}, StrL(" // ok")};
+    CompletionItem item = {};
+    item.label = StrL("Invoice");
+    item.additionalEdits = edits;
+    item.nAdditionalEdits = 2;
+    InputInsertCompletion(&s, nullptr, nullptr, &item, Selection{4, 8});
+    utassert(ValueIs(s, "new Invoice;"));
+    utassert(InputCursor(&s) == (int)strlen("new Invoice"));
 }
 
 static void CompletionAndActionEditListsGrowPastThirtyTwo() {
@@ -19050,6 +19118,9 @@ void TestInputState() {
     AnEditListIsOneStep();
     ACodeActionCanBeMoreThanOneEdit();
     AnAcceptedItemBringsItsImport();
+    CompletionAppliesAdditionalEditsAsOneUndoStep();
+    AdditionalEditsKeepTheirOrderAroundTheCompletedWord();
+    AdditionalEditsOverTheCompletedWordAreIgnored();
     CompletionAndActionEditListsGrowPastThirtyTwo();
     CompletionResponsesGrowPastTheOldBuffer();
     ShowCompletionsAsksWithoutTyping();
