@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c21e755cb4af6e97a74315eea2a9c40884eb2abc` (2026-12-12,
-skeleton: Gate the test module on the features its test needs (#4730)).
-Upstream hides the skeleton test module unless test-support is on
-and gpui-fast is off. The C++ tests already compile in this suite.
+Processed through `243d1a42e1aadb7af1addfb6c149e9af45ad81c2` (2026-12-13,
+input: Expect pasted line breaks as spaces in the integration tests (#4735)).
+Upstream's integration tests now expect a space per pasted line break.
+The single-line paste behavior already landed here, and these kit
+tests have no C++ counterpart.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
