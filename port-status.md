@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `57cd23a1521e98fffac707fa45ea992db3d29565` (2026-12-11,
-slider: Reach an end that is off the step grid (#4643)).
-A value at either end of the range stays there when the step grid
-counted from the minimum does not land on that end.
+Processed through `157635ade821b354ee4dc00d13ca355b6a97764d` (2026-12-11,
+text: Keep the paragraph text around an image without a source (#4644)).
+An image tag with no source is skipped before the paragraph is
+taken, so the words on either side stay in the paragraph.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

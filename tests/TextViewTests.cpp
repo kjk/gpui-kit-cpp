@@ -1455,6 +1455,24 @@ static void TestMarkdownReferenceImageDefinitions(Arena* a) {
 
 #endif // GPUI_MARKDOWN_FULL
 
+// html.rs test_img_without_src_keeps_the_text_around_it.
+static void TestHtmlImageWithoutSrcKeepsSurroundingText(Arena* a) {
+    struct Case {
+        const char* source;
+        const char* want;
+    };
+    Case cases[] = {
+        {"one<img>two", "onetwo"},
+        {"one<img alt=\"x\">two", "onetwo"},
+        {"<img>two", "two"},
+        {"one<img>", "one"},
+    };
+    for (const Case& test : cases) {
+        MdNode* doc = HtmlParse(a, Str(test.source));
+        utassert(TextIs(a, Child(doc, 0), test.want));
+    }
+}
+
 // html.rs attr_width_height: the size the tag gives, in pixels. A percentage
 // is not a size this layout can use, so it reads as none.
 static void TestHtmlImage(Arena* a) {
@@ -15269,6 +15287,7 @@ void TestTextView() {
     if (TestMarkdownIsFull()) TestMarkdownWhitespaceFoldsAfterAMarkedBreak(a);
     TestMarkdownWhitespaceKeepsLeadingCodeSpaces(a);
     TestHtmlImage(a);
+    TestHtmlImageWithoutSrcKeepsSurroundingText(a);
     TestImageSrc();
     TestSourceMarks();
     OverlappingMarksCopyOnce();
