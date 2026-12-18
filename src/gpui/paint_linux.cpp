@@ -94,6 +94,38 @@ Str PaintSystemUIFontMappedFamily() {
     return StrL("IBM Plex Sans");
 }
 
+bool PaintFontFamilyHasBoldFace(PaintApp* pa, Str name) {
+    if (!pa || len(name) == 0) return false;
+    PangoFontMap* map = pango_context_get_font_map(pa->pango);
+    if (!map) return false;
+    PangoFontFamily** families = nullptr;
+    int count = 0;
+    pango_font_map_list_families(map, &families, &count);
+    bool bold = false;
+    for (int i = 0; i < count && !bold; i++) {
+        const char* fam = pango_font_family_get_name(families[i]);
+        if (!fam || !StrEqI(Str(fam), name)) continue;
+        PangoFontFace** faces = nullptr;
+        int nFaces = 0;
+        pango_font_family_list_faces(families[i], &faces, &nFaces);
+        bool regular = false;
+        bool heavy = false;
+        for (int f = 0; f < nFaces; f++) {
+            PangoFontDescription* desc = pango_font_face_describe(faces[f]);
+            int weight = pango_font_description_get_weight(desc);
+            if (weight >= 600) heavy = true;
+            if (weight > 0 && weight <= 500) regular = true;
+            pango_font_description_free(desc);
+        }
+        g_free(faces);
+        // One face answers both weights, including a variable font listed as
+        // a single face. A bold face of its own is a second, heavier face.
+        bold = regular && heavy;
+    }
+    g_free(families);
+    return bold;
+}
+
 bool PaintFontFamilyInstalled(PaintApp* pa, Str name) {
     if (!pa || len(name) == 0) return false;
     PangoFontMap* map = pango_context_get_font_map(pa->pango);

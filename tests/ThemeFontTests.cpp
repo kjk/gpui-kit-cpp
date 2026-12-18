@@ -14,6 +14,37 @@ static void NamesTheInstalledFamilyTheSystemFontFellBackTo() {
     utassert(StrEq(got, StrL("Noto Sans")));
 }
 
+static bool AlwaysBold(void*, Str) {
+    return true;
+}
+static bool NeverBold(void*, Str) {
+    return false;
+}
+static bool OnlyDejaVu(void*, Str family) {
+    return StrEq(family, StrL("DejaVu Sans"));
+}
+
+static void KeepsAFamilyWithABoldFace() {
+    Str alternates[] = {StrL("Noto Sans")};
+    Str got = ThemeFontWithBoldFace(StrL("Ubuntu"), alternates, 1, AlwaysBold,
+                                    nullptr);
+    utassert(StrEq(got, StrL("Ubuntu")));
+}
+
+static void PassesOverAFamilyWithoutABoldFace() {
+    Str alternates[] = {StrL("Noto Sans"), StrL("DejaVu Sans")};
+    Str got = ThemeFontWithBoldFace(StrL("Ubuntu"), alternates, 2, OnlyDejaVu,
+                                    nullptr);
+    utassert(StrEq(got, StrL("DejaVu Sans")));
+}
+
+static void KeepsTheFamilyWhenNoAlternateHasABoldFace() {
+    Str alternates[] = {StrL("Noto Sans")};
+    Str got = ThemeFontWithBoldFace(StrL("Ubuntu"), alternates, 1, NeverBold,
+                                    nullptr);
+    utassert(StrEq(got, StrL("Ubuntu")));
+}
+
 static void KeepsTheSystemFontWhenNothingResolves() {
     Str got = ThemeSubstituteSystemFont(StrL(".SystemUIFont"), {});
     utassert(!got.s);
@@ -133,6 +164,9 @@ void TestThemeFont() {
     AFontFamilyIsInternedCascadesAndShapes();
     KeepsTheSystemFontWhenItResolvesToItself();
     NamesTheInstalledFamilyTheSystemFontFellBackTo();
+    KeepsAFamilyWithABoldFace();
+    PassesOverAFamilyWithoutABoldFace();
+    KeepsTheFamilyWhenNoAlternateHasABoldFace();
     KeepsTheSystemFontWhenNothingResolves();
     NoFontCanResolveWithoutATextSystem();
 #if GPUI_OS_WINDOWS || GPUI_OS_LINUX || GPUI_OS_MAC

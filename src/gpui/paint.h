@@ -125,6 +125,16 @@ inline bool PaintFontFamilyInstalled(PaintApp* pa, Str name) {
     return false;
 }
 #endif
+// A named face of weight 600 or more, beside a lighter face. One face that
+// answers every weight, including a variable font, is not a bold face.
+// Other platforms keep the family the system font already resolved to.
+#if GPUI_OS_LINUX
+bool PaintFontFamilyHasBoldFace(PaintApp* pa, Str name);
+#else
+inline bool PaintFontFamilyHasBoldFace(PaintApp*, Str) {
+    return true;
+}
+#endif
 // The family `.SystemUIFont` maps to on this platform, before fallbacks:
 // Segoe UI (or the icon-title face) on Windows, `.AppleSystemUIFont` on
 // macOS, IBM Plex Sans on Linux. Empty while no font is installed.

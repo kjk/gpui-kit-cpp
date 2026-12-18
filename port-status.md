@@ -16,15 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d5e373aa5d1f48892c6c7c5460b7ea8902360b94` (2026-12-18,
-table, list, tree: Add multiple selection (#4844)).
-A table, list or tree can select more than one row. Click selects one,
-a secondary click toggles, and Shift extends from the anchor. Select All
-and Escape follow the same gestures. With a row key, or a tree item id,
-the selection stays on those items when the rows move. Single selection
-is unchanged.
-A keyed shift-range rebuilds the keys it crosses. The complement listing
-that walks only the shorter side was not ported.
+Processed through `5dc1b797d63e6adfb9c68a5c7e54088243686c8c` (2026-12-18,
+theme: Keep the system font on a family with a bold face (#4863)).
+On Linux, when `.SystemUIFont` resolves to a family without its own bold
+face, the theme names the first of Noto Sans, DejaVu Sans, and Liberation
+Sans that has one. The original family stays when none of those do.
+Windows and macOS still resolve `.SystemUIFont` to itself and never take
+this path. The Linux check looks for a lighter face beside a face of
+weight 600 or more.
 The current update target is
 `8e238c984676614468c14c1c41abe60152735ea3`.
 

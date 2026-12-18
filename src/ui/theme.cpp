@@ -750,6 +750,19 @@ Str ThemeSubstituteSystemFont(Str requested, Str resolved) {
     return len(resolved) > 0 && !StrEq(resolved, requested) ? resolved : Str{};
 }
 
+Str ThemeFontWithBoldFace(Str family, const Str* alternates, int n,
+                          bool (*hasBold)(void* data, Str family), void* data) {
+    if (!family.s || (hasBold && hasBold(data, family))) return family;
+    for (int i = 0; i < n; i++) {
+        if (hasBold && hasBold(data, alternates[i])) return alternates[i];
+    }
+    return family;
+}
+
+static bool ThemeFamilyHasBoldFace(void* paint, Str family) {
+    return PaintFontFamilyHasBoldFace((PaintApp*)paint, family);
+}
+
 Str ThemeSubstituteSystemFont(Str requested, Str resolved, const Str* installed,
                               int n) {
     resolved = ThemeSubstituteSystemFont(requested, resolved);
@@ -773,7 +786,14 @@ static void ThemeResolveDefaultFont(App* app) {
         Str resolved = ThemeResolvedSystemUIFont(app->paint);
         if (Str family =
                 ThemeSubstituteSystemFont(theme.fontFamily, resolved)) {
-            theme.fontFamily = family;
+            // A variable-only family (Ubuntu on Ubuntu 24.04) draws every
+            // semibold heading at its regular face. Prefer a family that
+            // has a bold face of its own.
+            static const Str kBoldAlternates[] = {StrL("Noto Sans"),
+                                                  StrL("DejaVu Sans"),
+                                                  StrL("Liberation Sans")};
+            theme.fontFamily = ThemeFontWithBoldFace(
+                family, kBoldAlternates, 3, ThemeFamilyHasBoldFace, app->paint);
             changed = true;
         }
     }

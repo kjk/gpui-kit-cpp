@@ -556,6 +556,10 @@ bool ThemeTokensEq(const ThemeTokens& a, const ThemeTokens& b);
 // GPUI resolved it to a different installed family. Empty `resolved` is
 // None; empty return means keep `requested`.
 Str ThemeSubstituteSystemFont(Str requested, Str resolved);
+// `family` when `hasBold` says it has a bold face, else the first alternate
+// that does, else `family`. system_font.rs with_bold_face.
+Str ThemeFontWithBoldFace(Str family, const Str* alternates, int n,
+                          bool (*hasBold)(void* data, Str family), void* data);
 Str ThemeSubstituteSystemFont(Str requested, Str resolved, const Str* installed,
                               int n);
 ThemeMode ThemeGet(const App* app);
