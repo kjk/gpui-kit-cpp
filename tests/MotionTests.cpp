@@ -1544,6 +1544,37 @@ static void AReducedMotionSpinnerIsStaticAndAsksForNoFrame() {
     ArenaDelete(arena);
 }
 
+// spinner.rs an_overshooting_easing_stays_within_one_turn. Halfway through
+// the 0.8s cycle a back-out curve is past one turn; the spinner keeps it
+// inside the range a rotation accepts.
+static float EaseOutBack(float t) {
+    const float c1 = 1.70158f;
+    const float c3 = c1 + 1.f;
+    float u = t - 1.f;
+    return 1.f + c3 * u * u * u + c1 * u * u;
+}
+
+static void AnOvershootingEasingStaysWithinOneTurn() {
+    App app;
+    Window* win = new Window();
+    Arena* arena = ArenaNew();
+    win->app = &app;
+    Ctx cx = {&app, win, arena, {}};
+    MotionSetReduced(false);
+    win->frameNow = 1.0;
+    component::Spinner::New(&cx)->Id(StrL("over"))->Ease(EaseOutBack)->IntoEl();
+    win->frameNow = 1.4;
+    El* el = component::Spinner::New(&cx)
+                 ->Id(StrL("over"))
+                 ->Ease(EaseOutBack)
+                 ->IntoEl();
+    utassert(EaseOutBack(0.5f) > 1.f);
+    utassert(el->first);
+    utassertnear(el->first->style.rotate, 1.f);
+    delete win;
+    ArenaDelete(arena);
+}
+
 static void ASystemPreferenceForReducedMotionSetsTheFlag() {
     MotionResetReduceForTest();
     ApplyReduceMotionPreference(true);
@@ -1775,6 +1806,7 @@ void TestMotion() {
     TheMotionCoreIsReachableFromTheBaseFacade();
     TheThemeCarriesOneSemanticMotionScale();
     AReducedMotionSpinnerIsStaticAndAsksForNoFrame();
+    AnOvershootingEasingStaysWithinOneTurn();
     SteppedAnimationWakesAtItsBoundaries();
     CappedAnimationKeepsItsEarlierWake();
     ASystemPreferenceForReducedMotionSetsTheFlag();

@@ -69,6 +69,14 @@ El* Spinner::IntoEl() {
     if (!MotionReduced(cx->app)) {
         turn = MotionRepeat(cx, MotionId(StrL("spinner"), id),
                             speed > 0 ? speed : kSpinnerPeriodMs, ease);
+        // Easing may leave 0..=1. A turn is a fraction of one rotation, so
+        // an overshooting curve stays inside that range.
+        if (turn < 0.f) {
+            turn = 0.f;
+        }
+        if (turn > 1.f) {
+            turn = 1.f;
+        }
     }
     El* ic = IconEl(a, icon, dim)->Rotate(turn);
     if (iconSvg.s) {

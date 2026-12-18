@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0f22218fd18f16193654e744dadb96b39917cb7e",
+  sha: "810c443694468875e84990bde82a651d3a44fb3b",
   date: "2026-12-11",
-  subject: "menu: Scroll long menus built item by item (#4680)",
+  subject: "spinner: Keep an overshooting easing within one turn (#4683)",
   crates: {
     "gpui-kit": "0.13.0",
     "gpui-base": "0.13.0",
