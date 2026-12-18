@@ -195,6 +195,7 @@ export const simpleExamples = [
   "webview",
   "tig",
   "speech",
+  "accordion",
 ];
 
 /** A directory of .cpp built as one binary. */

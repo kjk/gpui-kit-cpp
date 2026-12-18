@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1c0a03f42bc6ab61750818a46f9092f3fe50cdac",
+  sha: "23623e8ce936ba1fbdc2015a6be89e852be4b531",
   date: "2026-12-16",
-  subject: "separator: Explain usage and add a doc example (#4838)",
+  subject: "examples: add an accordion example (#4839)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
@@ -816,6 +816,7 @@ type RustTwin = { pkg: string; example?: string };
 
 /** examples/<name>/ in the Rust tree; package, binary and our name agree. */
 const rustExamplePkgs = new Set([
+  "accordion",
   "app_assets",
   "dialog_overlay",
   "focus_trap",

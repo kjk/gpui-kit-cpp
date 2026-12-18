@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1c0a03f42bc6ab61750818a46f9092f3fe50cdac` (2026-12-16,
-separator: Explain usage and add a doc example (#4838)). The checkin
-only adds rustdoc and a doc-test example for Separator. The widget
-itself is unchanged.
+Processed through `23623e8ce936ba1fbdc2015a6be89e852be4b531` (2026-12-16,
+examples: add an accordion example (#4839)). The example is a window
+of four sections: three toggle independently, and one is disabled.
+The open indices are shown under the card.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
