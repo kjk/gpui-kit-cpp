@@ -14150,6 +14150,13 @@ static void MultiCursorPasteDistributesLines() {
     ViewAct(view, InputAction::Paste);
     Flush(view);
     utassert(CursorsAreD(view, "x|1\ny|2"));
+
+    // A trailing newline terminates the last line. It is not a third line.
+    SetupCursorsD(view, "|1\n|2");
+    TestWriteToClipboard(StrL("x\ny\n"));
+    ViewAct(view, InputAction::Paste);
+    Flush(view);
+    utassert(CursorsAreD(view, "x|1\ny|2"));
     InputViewFree(&view);
 }
 

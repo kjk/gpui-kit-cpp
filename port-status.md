@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `349688a683db42833ac95be6288003cf00ad9833` (2026-12-11,
-sidebar: Expose the toggle button expanded state to assistive technology
-(#4673)).
-The sidebar toggle reports `aria-expanded` from its collapsed flag.
+Processed through `1d1c0a41081692e12681dbd59f1f4c078881ee25` (2026-12-11,
+input: Paste lines ending with a newline one per cursor (#4674)).
+A trailing newline ends the last pasted line. It is not an extra blank
+line, so one line per cursor still matches.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

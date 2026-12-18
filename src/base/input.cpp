@@ -13311,11 +13311,16 @@ static bool PasteLinesToCursors(InputState* s, App* app, Window* win,
                                 Str text) {
     InputMergeOverlappingCursors(s);
     int count = InputCursorCount(s);
-    int lines = 1;
+    // split_terminator: a final newline ends the last line and is not an
+    // extra empty one, so "x\ny\n" is two lines for two cursors.
+    int lines = len(text) == 0 ? 0 : 1;
     for (int i = 0; i < len(text); i++) {
         if (text.s[i] == '\n') {
             lines++;
         }
+    }
+    if (len(text) > 0 && text.s[len(text) - 1] == '\n') {
+        lines--;
     }
     if (count < 2 || lines != count) {
         return false;
