@@ -126,7 +126,7 @@ static void CopyHasAnEntryInEveryComponentLocale() {
     if (!copy) return;
     const char* locales[] = {"en",    "es", "it",    "fr",    "ja",
                              "pt-BR", "ru", "zh-CN", "zh-HK", "zh-TW",
-                             "ar",    "uk", "da"};
+                             "ar",    "uk", "da",    "ko"};
     for (const char* locale : locales) {
         int index = LocaleIndex(Str(locale));
         utassert(index >= 0 && copy->values[index] && *copy->values[index]);

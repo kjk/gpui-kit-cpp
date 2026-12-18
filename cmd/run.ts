@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e226cb24ad6833bd6e5b7311f386e3c84853ed35",
+  sha: "02163fbcfccd7a029c1104d9a53c4029026f0f79",
   date: "2026-12-14",
-  subject: "component: Rebuild when a locale file changes (#4784)",
+  subject: "locales: Add Korean (ko) (#4783)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

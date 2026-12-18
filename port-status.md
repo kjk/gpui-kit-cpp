@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e226cb24ad6833bd6e5b7311f386e3c84853ed35` (2026-12-14,
-component: Rebuild when a locale file changes (#4784)).
-Cargo rebuilds the component crate when a locale file changes. Locale
-tables here are generated source, compiled with the rest of the tree.
+Processed through `02163fbcfccd7a029c1104d9a53c4029026f0f79` (2026-12-14,
+locales: Add Korean (ko) (#4783)).
+Korean is the last column of the component locale table, so earlier
+LocaleAt indexes stay put. The catalogue's Korean strings, including
+Whole Word and the title-bar labels, are in that column.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 
