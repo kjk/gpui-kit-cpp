@@ -1194,6 +1194,10 @@ DatePicker* DatePicker::OnClear(Listener fn) {
     onClear = fn;
     return this;
 }
+DatePicker* DatePicker::AccessibilityLabel(Str s) {
+    accessibilityLabel = s;
+    return this;
+}
 DatePicker* DatePicker::Placeholder(Str s) {
     placeholder = s;
     return this;
@@ -1295,6 +1299,7 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
     bool editsTime = EditedTimePrecision(state, &editedPrecision);
     Str title = DatePickerStateDateTime(state)
                     .Format(a, DatePickerStateDisplayFormat(a, state));
+    bool showedDate = title.s != nullptr;
     if (!title.s) {
         title = self->placeholder.s ? self->placeholder
                                     : Tr("DatePicker.placeholder");
@@ -1447,6 +1452,12 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
                                ->Content(DropdownPlaceContent(popup))
                                ->IntoEl());
     StyleApplyFields(&root->style, self->style, self->styleSet);
+    if (self->accessibilityLabel.s) {
+        root->AriaLabel(self->accessibilityLabel);
+    }
+    if (showedDate) {
+        root->AriaValue(title);
+    }
     DatePickerBindKeys(cx, root, self->id, toggle, clear, state->open,
                        self->disabled);
     return root;
@@ -1564,6 +1575,12 @@ El* DatePicker::IntoEl() {
                                ->Content(DropdownPlaceContent(popup))
                                ->IntoEl());
     StyleApplyFields(&root->style, style, styleSet);
+    if (accessibilityLabel.s) {
+        root->AriaLabel(accessibilityLabel);
+    }
+    if (complete) {
+        root->AriaValue(title);
+    }
     // date_picker.rs::init binds enter, escape and the two delete keys in the
     // picker's context; the toggle and the clear the caller gave are what
     // they run, which is what Rust's on_action handlers reach for too.

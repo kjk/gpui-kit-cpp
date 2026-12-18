@@ -780,6 +780,32 @@ static void FontFeaturesCascadeAndShapeTabularDigits() {
     app.paint = nullptr;
 }
 
+// accessibility_label_names_the_picker: the label is the name, and the
+// selected date stays the value. The placeholder is not the name.
+static void AccessibilityLabelNamesThePicker() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.app = &app;
+    cx.win = win;
+    cx.a = a;
+    Entity<component::DatePickerState> picker =
+        component::DatePickerStateNew(&cx);
+    component::DatePickerState* state = picker.Get(&app);
+    component::DatePickerStateSetDate(state, Date::Single(D(2025, 3, 4)), &cx);
+    El* root = component::DatePicker::New(&cx, picker)
+                   ->AccessibilityLabel(StrL("Due date"))
+                   ->IntoEl();
+    utassert(root && root->accessibility.role == AccessibilityRole::ComboBox);
+    utassert(root && StrEq(root->accessibility.label, StrL("Due date")));
+    utassert(root && StrEq(root->accessibility.value, StrL("2025/03/04")));
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+}
+
 void TestDatePicker() {
     TestSuite("date_picker");
     EnterOpensAndCloses();
@@ -796,6 +822,7 @@ void TestDatePicker() {
     CalendarClosesOnAnOutsidePress(false);
     StateNumberOfMonthsReachesTheCalendar();
     RetainedFacadeUsesTheStateIdentity();
+    AccessibilityLabelNamesThePicker();
     DateTimePickerReportsEachEditAndStaysOpen();
     TwelveHourPickerTypesThePeriod();
     RangePickerEditsDatesOnly();

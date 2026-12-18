@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `02163fbcfccd7a029c1104d9a53c4029026f0f79` (2026-12-14,
-locales: Add Korean (ko) (#4783)).
-Korean is the last column of the component locale table, so earlier
-LocaleAt indexes stay put. The catalogue's Korean strings, including
-Whole Word and the title-bar labels, are in that column.
+Processed through `801fb60c7f7561ad8a86f45d62d9f1a6b7f81e9a` (2026-12-14,
+date_picker: Add accessibility_label (#4786)).
+DatePicker::AccessibilityLabel names the combo box. The selected date
+stays the value, and the placeholder is not the name.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -296,6 +296,9 @@ struct DatePicker : CalendarListenerSetters<DatePicker> {
     int month2 = 0;
     int day2 = 0;
     Str placeholder = {};
+    // DatePicker::accessibility_label. The placeholder and the selected
+    // date are not the name.
+    Str accessibilityLabel = {};
     DateFormat format = DateFormat::Slash;
     UiSize size = UiSize::Medium;
     float width = kFill;
@@ -330,6 +333,8 @@ struct DatePicker : CalendarListenerSetters<DatePicker> {
     DatePicker* View(int y, int m);
     DatePicker* RangeEnd(int y, int m, int d);
     DatePicker* Placeholder(Str s);
+    // The name a screen reader announces. The selected date stays the value.
+    DatePicker* AccessibilityLabel(Str s);
     DatePicker* Format(DateFormat f);
     DatePicker* WithSize(UiSize s);
     DatePicker* W(float v);
