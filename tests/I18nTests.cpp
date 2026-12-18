@@ -45,10 +45,8 @@ static void AKeyAnswersInTheLocaleInForce() {
 
     utassert(LocaleSet(StrL("fr")));
     utassert(base::StrEq(Tr("Calendar.month.August"), StrL("Août")));
-    // The story's file is where that French came from; the component's own
-    // file has no French for this one, so it falls back to English rather
-    // than showing the key.
     utassert(base::StrEq(Tr("Dialog.ok"), StrL("OK")));
+    utassert(base::StrEq(Tr("Attachment.Remove"), StrL("Retirer")));
 
     utassert(LocaleSet(StrL("ja")));
     utassert(base::StrEq(Tr("Attachment.Remove"), StrL("削除")));
@@ -126,8 +124,9 @@ static void CopyHasAnEntryInEveryComponentLocale() {
     }
     utassert(copy);
     if (!copy) return;
-    const char* locales[] = {"en",    "es",    "it",    "ja", "pt-BR", "ru",
-                             "zh-CN", "zh-HK", "zh-TW", "ar", "uk",    "da"};
+    const char* locales[] = {"en",    "es", "it",    "fr",    "ja",
+                             "pt-BR", "ru", "zh-CN", "zh-HK", "zh-TW",
+                             "ar",    "uk", "da"};
     for (const char* locale : locales) {
         int index = LocaleIndex(Str(locale));
         utassert(index >= 0 && copy->values[index] && *copy->values[index]);

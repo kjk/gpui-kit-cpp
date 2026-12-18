@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `396dca8b6e9110733c788b505d7188b07d1cb34b` (2026-12-11,
-dock: Reserve configurable center space during dock resizing (#4717)).
-Dragging a dock edge reserves a configurable center size, defaulting
-to the panel minimum. The opposite dock keeps its size, and the
-dragged dock still will not shrink below its own minimum.
+Processed through `1bc793c775fe7be41c5c796076630fc7ee3aae85` (2026-12-12,
+locales: Add French (fr) (#4719)).
+The component catalogue now has French beside the story strings.
+Copy, dock, input and diff labels answer in French instead of
+falling back to English.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

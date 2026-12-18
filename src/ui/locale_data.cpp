@@ -17,11 +17,11 @@ extern const char* const kLocaleNames[] = {
 extern const int kLocaleCount = 13;
 
 static const char* const kV_Attachment_Remove[] = {
-    "Remove", "削除",  "Remover", "Удалить", "移除",     "移除", "移除",
-    nullptr,  nullptr, "Quitar",  "إزالة",   "Видалити", "Fjern"};
+    "Remove", "削除",    "Remover", "Удалить", "移除",     "移除", "移除",
+    nullptr,  "Retirer", "Quitar",  "إزالة",   "Видалити", "Fjern"};
 static const char* const kV_Attachment_Retry[] = {
     "Retry",          "再試行",    "Tentar de novo", "Повторить", "重试",
-    "重試",           "重試",      nullptr,          nullptr,     "Reintentar",
+    "重試",           "重試",      nullptr,          "Réessayer", "Reintentar",
     "إعادة المحاولة", "Повторити", "Prøv igen"};
 static const char* const kV_Calendar_month_April[] = {
     "April",  "4月",   "Abril", "Апрель", "四月",    "四月", "四月",
@@ -92,23 +92,28 @@ static const char* const kV_Carousel_go_to_slide[] = {
     "前往第 %{current} 張",
     "前往第 %{current} 張",
     nullptr,
-    nullptr,
+    "Aller à la diapositive %{current}",
     "Ir a la diapositiva %{current}",
     "الانتقال إلى الشريحة %{current}",
     "Перейти до слайда %{current}",
     "Gå til billede %{current}"};
 static const char* const kV_Carousel_label[] = {
-    "Carousel",    "カルーセル", "Carrossel", "Карусель", "轮播",
-    "輪播",        "輪播",       nullptr,     nullptr,    "Carrusel",
+    "Carousel",    "カルーセル", "Carrossel", "Карусель",  "轮播",
+    "輪播",        "輪播",       nullptr,     "Carrousel", "Carrusel",
     "عرض الشرائح", "Карусель",   "Karrusel"};
-static const char* const kV_Carousel_next[] = {
-    "Next slide",      "次のスライド",
-    "Próximo slide",   "Следующий слайд",
-    "下一张",          "下一張",
-    "下一張",          nullptr,
-    nullptr,           "Diapositiva siguiente",
-    "الشريحة التالية", "Наступний слайд",
-    "Næste billede"};
+static const char* const kV_Carousel_next[] = {"Next slide",
+                                               "次のスライド",
+                                               "Próximo slide",
+                                               "Следующий слайд",
+                                               "下一张",
+                                               "下一張",
+                                               "下一張",
+                                               nullptr,
+                                               "Diapositive suivante",
+                                               "Diapositiva siguiente",
+                                               "الشريحة التالية",
+                                               "Наступний слайд",
+                                               "Næste billede"};
 static const char* const kV_Carousel_pagination[] = {
     "Carousel pagination",
     "カルーセルのページネーション",
@@ -118,71 +123,70 @@ static const char* const kV_Carousel_pagination[] = {
     "輪播分頁",
     "輪播分頁",
     nullptr,
-    nullptr,
+    "Pagination du carrousel",
     "Paginación del carrusel",
     "التنقل بين الشرائح",
     "Пагінація каруселі",
     "Billeder i karrusellen"};
-static const char* const kV_Carousel_previous[] = {
-    "Previous slide",  "前のスライド",
-    "Slide anterior",  "Предыдущий слайд",
-    "上一张",          "上一張",
-    "上一張",          nullptr,
-    nullptr,           "Diapositiva anterior",
-    "الشريحة السابقة", "Попередній слайд",
-    "Forrige billede"};
+static const char* const kV_Carousel_previous[] = {"Previous slide",
+                                                   "前のスライド",
+                                                   "Slide anterior",
+                                                   "Предыдущий слайд",
+                                                   "上一张",
+                                                   "上一張",
+                                                   "上一張",
+                                                   nullptr,
+                                                   "Diapositive précédente",
+                                                   "Diapositiva anterior",
+                                                   "الشريحة السابقة",
+                                                   "Попередній слайд",
+                                                   "Forrige billede"};
 static const char* const kV_Carousel_slide[] = {
-    "Slide %{current} of %{total}",
-    "スライド %{current}/%{total}",
-    "Slide %{current} de %{total}",
-    "Слайд %{current} из %{total}",
-    "第 %{current} 张，共 %{total} 张",
-    "第 %{current} 張，共 %{total} 張",
-    "第 %{current} 張，共 %{total} 張",
-    nullptr,
-    nullptr,
-    "Diapositiva %{current} de %{total}",
-    "الشريحة %{current} من %{total}",
-    "Слайд %{current} з %{total}",
+    "Slide %{current} of %{total}",        "スライド %{current}/%{total}",
+    "Slide %{current} de %{total}",        "Слайд %{current} из %{total}",
+    "第 %{current} 张，共 %{total} 张",    "第 %{current} 張，共 %{total} 張",
+    "第 %{current} 張，共 %{total} 張",    nullptr,
+    "Diapositive %{current} sur %{total}", "Diapositiva %{current} de %{total}",
+    "الشريحة %{current} من %{total}",      "Слайд %{current} з %{total}",
     "Billede %{current} af %{total}"};
 static const char* const kV_Chart_close[] = {
-    "Close", "終値",  "Fechamento", "Закрытие", "收盘",     "收市",   "收盤",
-    nullptr, nullptr, "Cierre",     "الإغلاق",  "Закриття", "Lukning"};
+    "Close", "終値",    "Fechamento", "Закрытие", "收盘",     "收市",   "收盤",
+    nullptr, "Clôture", "Cierre",     "الإغلاق",  "Закриття", "Lukning"};
 static const char* const kV_Chart_high[] = {
-    "High",  "高値",  "Máxima", "Максимум", "最高",     "最高",   "最高",
-    nullptr, nullptr, "Máximo", "الأعلى",   "Максимум", "Højeste"};
+    "High",  "高値",      "Máxima", "Максимум", "最高",     "最高",   "最高",
+    nullptr, "Plus haut", "Máximo", "الأعلى",   "Максимум", "Højeste"};
 static const char* const kV_Chart_low[] = {
-    "Low",   "安値",  "Mínima", "Минимум", "最低",    "最低",   "最低",
-    nullptr, nullptr, "Mínimo", "الأدنى",  "Мінімум", "Laveste"};
+    "Low",   "安値",     "Mínima", "Минимум", "最低",    "最低",   "最低",
+    nullptr, "Plus bas", "Mínimo", "الأدنى",  "Мінімум", "Laveste"};
 static const char* const kV_Chart_open[] = {
-    "Open",  "始値",  "Abertura", "Открытие", "开盘",      "開市",  "開盤",
-    nullptr, nullptr, "Apertura", "الافتتاح", "Відкриття", "Åbning"};
+    "Open",  "始値",      "Abertura", "Открытие", "开盘",      "開市",  "開盤",
+    nullptr, "Ouverture", "Apertura", "الافتتاح", "Відкриття", "Åbning"};
 static const char* const kV_ColorPicker_Alpha[] = {
     "Alpha",   "アルファ", "Opacidade",      "Непрозрачность", "透明度",
-    "透明度",  "透明度",   "Alfa",           nullptr,          "Opacidad",
+    "透明度",  "透明度",   "Alfa",           "Opacité",        "Opacidad",
     "العتامة", "Альфа",    "Gennemsigtighed"};
 static const char* const kV_ColorPicker_HSLA[] = {
-    "HSLA", "HSLA",  "HSLA", "HSLA", "HSLA", "HSLA", "HSLA",
-    "HSLA", nullptr, "HSLA", "HSLA", "HSLA", "HSLA"};
+    "HSLA", "HSLA", "HSLA", "HSLA", "HSLA", "HSLA", "HSLA",
+    "HSLA", "HSLA", "HSLA", "HSLA", "HSLA", "HSLA"};
 static const char* const kV_ColorPicker_Hue[] = {
-    "Hue",      "色相",  "Matiz", "Оттенок",    "色相",     "色相",     "色相",
-    "Tonalità", nullptr, "Tono",  "درجة اللون", "Відтінок", "Farvetone"};
+    "Hue",      "色相",   "Matiz", "Оттенок",    "色相",     "色相",     "色相",
+    "Tonalità", "Teinte", "Tono",  "درجة اللون", "Відтінок", "Farvetone"};
 static const char* const kV_ColorPicker_Lightness[] = {
-    "Lightness", "明度",      "Luminosidade", "Светлота", "亮度",
-    "亮度",      "亮度",      "Luminosità",   nullptr,    "Luminosidad",
+    "Lightness", "明度",      "Luminosidade", "Светлота",   "亮度",
+    "亮度",      "亮度",      "Luminosità",   "Luminosité", "Luminosidad",
     "الإضاءة",   "Світлість", "Lyshed"};
 static const char* const kV_ColorPicker_Palette[] = {
     "Palette",      "パレット", "Paleta",    "Палитра", "调色板",
-    "調色板",       "調色盤",   "Tavolozza", nullptr,   "Paleta",
+    "調色板",       "調色盤",   "Tavolozza", "Palette", "Paleta",
     "لوحة الألوان", "Палітра",  "Palet"};
 static const char* const kV_ColorPicker_Saturation[] = {
     "Saturation", "彩度",        "Saturação",   "Насыщенность", "饱和度",
-    "飽和度",     "飽和度",      "Saturazione", nullptr,        "Saturación",
+    "飽和度",     "飽和度",      "Saturazione", "Saturation",   "Saturación",
     "التشبع",     "Насиченість", "Mætning"};
 static const char* const kV_ComboBox_empty[] = {
     "No results",        "結果はありません", "Nada encontrado",
     "Ничего не найдено", "暂无数据",         "暫無數據",
-    "沒有結果",          "Nessun risultato", nullptr,
+    "沒有結果",          "Nessun risultato", "Aucun résultat",
     "Sin resultados",    "لا توجد نتائج",    "Нічого не знайдено",
     "Ingen resultater"};
 static const char* const kV_ComboBox_placeholder[] = {
@@ -190,26 +194,21 @@ static const char* const kV_ComboBox_placeholder[] = {
     "Escolha",       "Выберите",
     "请选择",        "請選擇",
     "請選擇",        "Seleziona",
-    nullptr,         "Selecciona una opción",
+    "Sélectionner",  "Selecciona una opción",
     "حدد خيارًا",     "Виберіть",
     "Vælg"};
 static const char* const kV_ComboBox_search_placeholder[] = {
-    "Search...", "検索...", "Buscar…",  "Поиск…", "搜索...",
-    "搜索...",   "搜尋...", "Cerca...", nullptr,  "Buscar…",
+    "Search...", "検索...", "Buscar…",  "Поиск…",      "搜索...",
+    "搜索...",   "搜尋...", "Cerca...", "Rechercher…", "Buscar…",
     "بحث...",    "Пошук…",  "Søg …"};
-static const char* const kV_Command_empty[] = {"No results found.",
-                                               "結果はありません。",
-                                               "Nada encontrado.",
-                                               "Ничего не найдено.",
-                                               "未找到结果。",
-                                               "未找到結果。",
-                                               "未找到結果。",
-                                               "Nessun risultato trovato.",
-                                               nullptr,
-                                               "No se encontraron resultados.",
-                                               "لا توجد نتائج.",
-                                               "Нічого не знайдено.",
-                                               "Ingen resultater."};
+static const char* const kV_Command_empty[] = {
+    "No results found.",      "結果はありません。",
+    "Nada encontrado.",       "Ничего не найдено.",
+    "未找到结果。",           "未找到結果。",
+    "未找到結果。",           "Nessun risultato trovato.",
+    "Aucun résultat trouvé.", "No se encontraron resultados.",
+    "لا توجد نتائج.",         "Нічого не знайдено.",
+    "Ingen resultater."};
 static const char* const kV_Command_placeholder[] = {
     "Type a command or search...",
     "コマンドを入力、または検索...",
@@ -219,14 +218,14 @@ static const char* const kV_Command_placeholder[] = {
     "輸入命令或搜尋...",
     "輸入命令或搜尋...",
     "Digita un comando o cerca...",
-    nullptr,
+    "Saisissez une commande ou recherchez…",
     "Escribe un comando o busca…",
     "اكتب أمرًا أو ابحث...",
     "Введіть команду або пошуковий запит…",
     "Skriv en kommando, eller søg …"};
 static const char* const kV_Copy[] = {
     "Copy",  "コピー", "Copiar", "Скопировать", "复制",      "複製",  "複製",
-    "Copia", nullptr,  "Copiar", "نسخ",         "Копіювати", "Kopiér"};
+    "Copia", "Copier", "Copiar", "نسخ",         "Копіювати", "Kopiér"};
 static const char* const kV_DatePicker_placeholder[] = {
     "Select date",       "日付を選択",     "Escolha uma data",
     "Выберите дату",     "选择日期",       "選擇日期",
@@ -235,30 +234,40 @@ static const char* const kV_DatePicker_placeholder[] = {
     "Vælg dato"};
 static const char* const kV_DatePicker_time[] = {
     "Time",  "時刻",  "Hora", "Время", "时间", "時間", nullptr,
-    nullptr, nullptr, "Hora", "الوقت", "Час",  "Tid"};
+    nullptr, "Heure", "Hora", "الوقت", "Час",  "Tid"};
 static const char* const kV_Dialog_cancel[] = {
-    "Cancel", "キャンセル", "Cancelar", "Отмена", "取消",
-    "取消",   "取消",       "Annulla",  nullptr,  "Cancelar",
+    "Cancel", "キャンセル", "Cancelar", "Отмена",  "取消",
+    "取消",   "取消",       "Annulla",  "Annuler", "Cancelar",
     "إلغاء",  "Скасувати",  "Annullér"};
 static const char* const kV_Dialog_ok[] = {
-    "OK", "OK",    "OK",      "ОК",    "确定", "確定", "確定",
-    "OK", nullptr, "Aceptar", "موافق", "OK",   "OK"};
-static const char* const kV_Diff_AcceptBoth[] = {
-    "Accept Both",     "両方の変更を取り込む",
-    "Aceitar as duas", "Принять оба",
-    "保留双方更改",    "保留雙方變更",
-    nullptr,           nullptr,
-    nullptr,           "Aceptar ambos",
-    "قبول كليهما",     "Прийняти обидві",
-    "Behold begge"};
-static const char* const kV_Diff_AcceptCurrent[] = {
-    "Accept Current",  "現在の変更を取り込む",
-    "Aceitar a atual", "Принять текущее",
-    "采用当前更改",    "採用目前變更",
-    nullptr,           nullptr,
-    nullptr,           "Aceptar el actual",
-    "قبول الحالي",     "Прийняти поточну",
-    "Behold nuværende"};
+    "OK", "OK", "OK",      "ОК",    "确定", "確定", "確定",
+    "OK", "OK", "Aceptar", "موافق", "OK",   "OK"};
+static const char* const kV_Diff_AcceptBoth[] = {"Accept Both",
+                                                 "両方の変更を取り込む",
+                                                 "Aceitar as duas",
+                                                 "Принять оба",
+                                                 "保留双方更改",
+                                                 "保留雙方變更",
+                                                 nullptr,
+                                                 nullptr,
+                                                 "Accepter les deux",
+                                                 "Aceptar ambos",
+                                                 "قبول كليهما",
+                                                 "Прийняти обидві",
+                                                 "Behold begge"};
+static const char* const kV_Diff_AcceptCurrent[] = {"Accept Current",
+                                                    "現在の変更を取り込む",
+                                                    "Aceitar a atual",
+                                                    "Принять текущее",
+                                                    "采用当前更改",
+                                                    "採用目前變更",
+                                                    nullptr,
+                                                    nullptr,
+                                                    "Accepter l’actuelle",
+                                                    "Aceptar el actual",
+                                                    "قبول الحالي",
+                                                    "Прийняти поточну",
+                                                    "Behold nuværende"};
 static const char* const kV_Diff_AcceptIncoming[] = {"Accept Incoming",
                                                      "入力側の変更を取り込む",
                                                      "Aceitar a que chega",
@@ -267,24 +276,25 @@ static const char* const kV_Diff_AcceptIncoming[] = {"Accept Incoming",
                                                      "採用傳入的變更",
                                                      nullptr,
                                                      nullptr,
-                                                     nullptr,
+                                                     "Accepter l’entrante",
                                                      "Aceptar el entrante",
                                                      "قبول الوارد",
                                                      "Прийняти вхідну",
                                                      "Brug indkommende"};
-static const char* const kV_Diff_AcceptedBoth[] = {"Accepted both changes",
-                                                   "両方の変更を取り込みました",
-                                                   "As duas aceitas",
-                                                   "Приняты оба изменения",
-                                                   "已保留双方更改",
-                                                   "已保留雙方變更",
-                                                   nullptr,
-                                                   nullptr,
-                                                   nullptr,
-                                                   "Ambos cambios aceptados",
-                                                   "تم قبول التغييرين",
-                                                   "Прийнято обидві зміни",
-                                                   "Begge ændringer beholdt"};
+static const char* const kV_Diff_AcceptedBoth[] = {
+    "Accepted both changes",
+    "両方の変更を取り込みました",
+    "As duas aceitas",
+    "Приняты оба изменения",
+    "已保留双方更改",
+    "已保留雙方變更",
+    nullptr,
+    nullptr,
+    "Les deux modifications acceptées",
+    "Ambos cambios aceptados",
+    "تم قبول التغييرين",
+    "Прийнято обидві зміни",
+    "Begge ændringer beholdt"};
 static const char* const kV_Diff_AcceptedCurrent[] = {
     "Accepted current change",
     "現在の変更を取り込みました",
@@ -294,7 +304,7 @@ static const char* const kV_Diff_AcceptedCurrent[] = {
     "已採用目前變更",
     nullptr,
     nullptr,
-    nullptr,
+    "Modification actuelle acceptée",
     "Cambio actual aceptado",
     "تم قبول التغيير الحالي",
     "Прийнято поточну зміну",
@@ -308,7 +318,7 @@ static const char* const kV_Diff_AcceptedIncoming[] = {
     "已採用傳入的變更",
     nullptr,
     nullptr,
-    nullptr,
+    "Modification entrante acceptée",
     "Cambio entrante aceptado",
     "تم قبول التغيير الوارد",
     "Прийнято вхідну зміну",
@@ -322,15 +332,15 @@ static const char* const kV_Diff_AddAnnotation[] = {
     "為第 %{line} 行新增批註",
     nullptr,
     nullptr,
-    nullptr,
+    "Ajouter une annotation à la ligne %{line}",
     "Añadir una nota a la línea %{line}",
     "إضافة ملاحظة إلى السطر %{line}",
     "Додати анотацію до рядка %{line}",
     "Tilføj kommentar til linje %{line}"};
 static const char* const kV_Diff_AddedFile[] = {
-    "Added file",  "追加されたファイル", "Arquivo novo", "Файл добавлен",
-    "新增文件",    "新增檔案",           nullptr,        nullptr,
-    nullptr,       "Archivo añadido",    "ملف مضاف",     "Файл додано",
+    "Added file",     "追加されたファイル", "Arquivo novo", "Файл добавлен",
+    "新增文件",       "新增檔案",           nullptr,        nullptr,
+    "Fichier ajouté", "Archivo añadido",    "ملف مضاف",     "Файл додано",
     "Fil tilføjet"};
 static const char* const kV_Diff_AddedLine[] = {
     "%{side} line %{line}, added",
@@ -341,7 +351,7 @@ static const char* const kV_Diff_AddedLine[] = {
     "%{side}第 %{line} 行，新增",
     nullptr,
     nullptr,
-    nullptr,
+    "Ligne %{line} (%{side}), ajoutée",
     "%{side}, línea %{line}, añadida",
     "السطر %{line} (%{side})، مضاف",
     "%{side} рядок %{line}, доданий",
@@ -354,7 +364,7 @@ static const char* const kV_Diff_BaseChange[] = {"Common ancestor",
                                                  "共同祖先",
                                                  nullptr,
                                                  nullptr,
-                                                 nullptr,
+                                                 "Ancêtre commun",
                                                  "Antecesor común",
                                                  "السلف المشترك",
                                                  "Спільний предок",
@@ -368,7 +378,7 @@ static const char* const kV_Diff_BinaryChanges[] = {
     "二進位檔案已變更",
     nullptr,
     nullptr,
-    nullptr,
+    "Fichier binaire modifié",
     "Archivo binario modificado",
     "تم تغيير ملف ثنائي",
     "Двійковий файл змінено",
@@ -381,18 +391,18 @@ static const char* const kV_Diff_CollapseFile[] = {"Collapse %{name}",
                                                    "收起 %{name}",
                                                    nullptr,
                                                    nullptr,
-                                                   nullptr,
+                                                   "Replier %{name}",
                                                    "Contraer %{name}",
                                                    "طي %{name}",
                                                    "Згорнути %{name}",
                                                    "Fold %{name} sammen"};
 static const char* const kV_Diff_ConflictedFile[] = {
     "Conflicts", "競合",      "Conflitos", "Конфликты", "有冲突",
-    "有衝突",    nullptr,     nullptr,     nullptr,     "Conflictos",
+    "有衝突",    nullptr,     nullptr,     "Conflits",  "Conflictos",
     "تعارضات",   "Конфлікти", "Konflikter"};
 static const char* const kV_Diff_CopiedFile[] = {
     "Copied", "コピー済み",  "Copiado", "Скопирован", "已复制",
-    "已複製", nullptr,       nullptr,   nullptr,      "Copiado",
+    "已複製", nullptr,       nullptr,   "Copié",      "Copiado",
     "منسوخ",  "Скопійовано", "Kopieret"};
 static const char* const kV_Diff_CurrentChange[] = {"Current change",
                                                     "現在の変更",
@@ -402,20 +412,28 @@ static const char* const kV_Diff_CurrentChange[] = {"Current change",
                                                     "目前變更",
                                                     nullptr,
                                                     nullptr,
-                                                    nullptr,
+                                                    "Modification actuelle",
                                                     "Cambio actual",
                                                     "التغيير الحالي",
                                                     "Поточна зміна",
                                                     "Nuværende ændring"};
-static const char* const kV_Diff_DeletedFile[] = {
-    "Deleted file", "削除されたファイル", "Arquivo apagado", "Файл удалён",
-    "已删除文件",   "已刪除檔案",         nullptr,           nullptr,
-    nullptr,        "Archivo eliminado",  "ملف محذوف",       "Файл видалено",
-    "Fil slettet"};
+static const char* const kV_Diff_DeletedFile[] = {"Deleted file",
+                                                  "削除されたファイル",
+                                                  "Arquivo apagado",
+                                                  "Файл удалён",
+                                                  "已删除文件",
+                                                  "已刪除檔案",
+                                                  nullptr,
+                                                  nullptr,
+                                                  "Fichier supprimé",
+                                                  "Archivo eliminado",
+                                                  "ملف محذوف",
+                                                  "Файл видалено",
+                                                  "Fil slettet"};
 static const char* const kV_Diff_EmptyFile[] = {
-    "Empty file", "空のファイル",  "Arquivo vazio", "Пустой файл",
-    "空文件",     "空檔案",        nullptr,         nullptr,
-    nullptr,      "Archivo vacío", "ملف فارغ",      "Порожній файл",
+    "Empty file",   "空のファイル",  "Arquivo vazio", "Пустой файл",
+    "空文件",       "空檔案",        nullptr,         nullptr,
+    "Fichier vide", "Archivo vacío", "ملف فارغ",      "Порожній файл",
     "Tom fil"};
 static const char* const kV_Diff_ExpandAbove[] = {
     "Show %{count} lines above",
@@ -426,7 +444,7 @@ static const char* const kV_Diff_ExpandAbove[] = {
     "顯示上方 %{count} 行",
     nullptr,
     nullptr,
-    nullptr,
+    "Afficher %{count} lignes au-dessus",
     "Mostrar %{count} líneas encima",
     "إظهار الأسطر أعلاه (%{count})",
     "Показати рядки вище: %{count}",
@@ -440,7 +458,7 @@ static const char* const kV_Diff_ExpandBelow[] = {
     "顯示下方 %{count} 行",
     nullptr,
     nullptr,
-    nullptr,
+    "Afficher %{count} lignes en dessous",
     "Mostrar %{count} líneas debajo",
     "إظهار الأسطر أدناه (%{count})",
     "Показати рядки нижче: %{count}",
@@ -453,7 +471,7 @@ static const char* const kV_Diff_ExpandFile[] = {"Expand %{name}",
                                                  "展開 %{name}",
                                                  nullptr,
                                                  nullptr,
-                                                 nullptr,
+                                                 "Déplier %{name}",
                                                  "Expandir %{name}",
                                                  "توسيع %{name}",
                                                  "Розгорнути %{name}",
@@ -467,7 +485,7 @@ static const char* const kV_Diff_ExpandLines[] = {
     "展開 %{count} 行未變更內容",
     nullptr,
     nullptr,
-    nullptr,
+    "Déplier %{count} lignes inchangées",
     "Expandir %{count} líneas sin cambios",
     "توسيع الأسطر غير المتغيرة (%{count})",
     "Розгорнути незмінені рядки: %{count}",
@@ -481,7 +499,7 @@ static const char* const kV_Diff_HiddenLines[] = {
     "patch 中未包含 %{count} 行",
     nullptr,
     nullptr,
-    nullptr,
+    "%{count} lignes hors du patch",
     "%{count} líneas fuera del parche",
     "أسطر خارج الفرق: %{count}",
     "Рядків поза патчем: %{count}",
@@ -494,19 +512,20 @@ static const char* const kV_Diff_IncomingChange[] = {"Incoming change",
                                                      "傳入的變更",
                                                      nullptr,
                                                      nullptr,
-                                                     nullptr,
+                                                     "Modification entrante",
                                                      "Cambio entrante",
                                                      "التغيير الوارد",
                                                      "Вхідна зміна",
                                                      "Indkommende ændring"};
 static const char* const kV_Diff_Modified[] = {
     "Modified", "変更済み", "Alterado", "Изменённая", "新版",
-    "新版",     nullptr,    nullptr,    nullptr,      "Modificado",
+    "新版",     nullptr,    nullptr,    "Modifié",    "Modificado",
     "المعدل",   "Змінений", "Ændret"};
 static const char* const kV_Diff_NoChanges[] = {
-    "No changes",     "変更なし",    "Sem alterações",  "Изменений нет",
-    "没有变更",       "沒有變更",    nullptr,           nullptr,
-    nullptr,          "Sin cambios", "لا توجد تغييرات", "Змін немає",
+    "No changes",     "変更なし",        "Sem alterações",
+    "Изменений нет",  "没有变更",        "沒有變更",
+    nullptr,          nullptr,           "Aucune modification",
+    "Sin cambios",    "لا توجد تغييرات", "Змін немає",
     "Ingen ændringer"};
 static const char* const kV_Diff_NoNewline[] = {
     "No newline at end of file",
@@ -517,7 +536,7 @@ static const char* const kV_Diff_NoNewline[] = {
     "檔案末尾沒有換行",
     nullptr,
     nullptr,
-    nullptr,
+    "Aucun saut de ligne en fin de fichier",
     "Sin salto de línea al final del archivo",
     "لا يوجد سطر جديد في نهاية الملف",
     "Немає символу нового рядка в кінці файлу",
@@ -531,14 +550,14 @@ static const char* const kV_Diff_NoTextChanges[] = {
     "此 patch 沒有文字變更",
     nullptr,
     nullptr,
-    nullptr,
+    "Aucune modification de texte dans ce patch",
     "Este parche no cambia texto",
     "لا توجد تغييرات نصية في هذا الفرق",
     "У цьому патчі немає змін тексту",
     "Ingen tekstændringer i denne patch"};
 static const char* const kV_Diff_Original[] = {
     "Original", "オリジナル", "Original", "Исходная", "原版",
-    "原版",     nullptr,      nullptr,    nullptr,    "Original",
+    "原版",     nullptr,      nullptr,    "Original", "Original",
     "الأصلي",   "Початковий", "Original"};
 static const char* const kV_Diff_RemovedLine[] = {
     "%{side} line %{line}, removed",
@@ -549,14 +568,14 @@ static const char* const kV_Diff_RemovedLine[] = {
     "%{side}第 %{line} 行，刪除",
     nullptr,
     nullptr,
-    nullptr,
+    "Ligne %{line} (%{side}), supprimée",
     "%{side}, línea %{line}, eliminada",
     "السطر %{line} (%{side})، محذوف",
     "%{side} рядок %{line}, видалений",
     "%{side} linje %{line}, fjernet"};
 static const char* const kV_Diff_RenamedFile[] = {
     "Renamed",     "名前変更済み",  "Renomeado", "Переименован", "已重命名",
-    "已重新命名",  nullptr,         nullptr,     nullptr,        "Renombrado",
+    "已重新命名",  nullptr,         nullptr,     "Renommé",      "Renombrado",
     "معاد تسميته", "Перейменовано", "Omdøbt"};
 static const char* const kV_Diff_SelectLine[] = {
     "Select %{side} line %{line}",
@@ -567,7 +586,7 @@ static const char* const kV_Diff_SelectLine[] = {
     "選擇%{side}第 %{line} 行",
     nullptr,
     nullptr,
-    nullptr,
+    "Sélectionner la ligne %{line} (%{side})",
     "Seleccionar %{side}, línea %{line}",
     "تحديد السطر %{line} (%{side})",
     "Вибрати %{side} рядок %{line}",
@@ -580,7 +599,7 @@ static const char* const kV_Diff_SourceLine[] = {"%{side} line %{line}",
                                                  "%{side}第 %{line} 行",
                                                  nullptr,
                                                  nullptr,
-                                                 nullptr,
+                                                 "Ligne %{line} (%{side})",
                                                  "%{side}, línea %{line}",
                                                  "السطر %{line} (%{side})",
                                                  "%{side} рядок %{line}",
@@ -594,14 +613,14 @@ static const char* const kV_Diff_UnchangedLines[] = {
     "%{count} 行未變更內容",
     nullptr,
     nullptr,
-    nullptr,
+    "%{count} lignes inchangées",
     "%{count} líneas sin cambios",
     "أسطر غير متغيرة: %{count}",
     "Незмінених рядків: %{count}",
     "%{count} uændrede linjer"};
 static const char* const kV_Diff_UndoResolution[] = {
     "Undo",  "元に戻す", "Desfazer", "Отменить", "撤销",      "復原",   nullptr,
-    nullptr, nullptr,    "Deshacer", "تراجع",    "Скасувати", "Fortryd"};
+    nullptr, "Annuler",  "Deshacer", "تراجع",    "Скасувати", "Fortryd"};
 static const char* const kV_Diff_Viewer[] = {"Diff for %{name}",
                                              "%{name} の差分",
                                              "Diff de %{name}",
@@ -610,7 +629,7 @@ static const char* const kV_Diff_Viewer[] = {"Diff for %{name}",
                                              "%{name} 的差異",
                                              nullptr,
                                              nullptr,
-                                             nullptr,
+                                             "Différences pour %{name}",
                                              "Diferencias de %{name}",
                                              "الفروق في %{name}",
                                              "Різниця в %{name}",
@@ -624,21 +643,21 @@ static const char* const kV_Diff_ViewerFiles[] = {
     "%{count} 個檔案的差異",
     nullptr,
     nullptr,
-    nullptr,
+    "Différences pour %{count} fichiers",
     "Diferencias de %{count} archivos",
     "الفروق في الملفات (%{count})",
     "Різниця у файлах: %{count}",
     "Ændringer i %{count} filer"};
 static const char* const kV_Dock_Close[] = {
     "Close",  "閉じる", "Fechar", "Закрыть", "关闭",    "關閉", "關閉",
-    "Chiudi", nullptr,  "Cerrar", "إغلاق",   "Закрити", "Luk"};
+    "Chiudi", "Fermer", "Cerrar", "إغلاق",   "Закрити", "Luk"};
 static const char* const kV_Dock_Collapse[] = {
     "Collapse", "折りたたむ", "Recolher",   "Свернуть", "隐藏",
-    "隱藏",     "收合",       "Nascondi",   nullptr,    "Contraer",
+    "隱藏",     "收合",       "Nascondi",   "Replier",  "Contraer",
     "طي",       "Згорнути",   "Fold sammen"};
 static const char* const kV_Dock_Expand[] = {
     "Expand", "展開",       "Expandir", "Развернуть", "展开",
-    "展開",   "展開",       "Espandi",  nullptr,      "Expandir",
+    "展開",   "展開",       "Espandi",  "Déplier",    "Expandir",
     "توسيع",  "Розгорнути", "Fold ud"};
 static const char* const kV_Dock_Unavailable_Panel[] = {
     "This panel isn’t available in this version.",
@@ -649,18 +668,18 @@ static const char* const kV_Dock_Unavailable_Panel[] = {
     "目前版本無法顯示此面板。",
     "目前版本無法顯示此面板。",
     "Questo pannello non è disponibile in questa versione.",
-    nullptr,
+    "Ce panneau n’est pas disponible dans cette version.",
     "Este panel no está disponible en esta versión.",
     "هذه اللوحة غير متاحة في هذا الإصدار.",
     "Ця панель недоступна в цій версії.",
     "Panelet findes ikke i denne version."};
 static const char* const kV_Dock_Unnamed[] = {
     "Unnamed", "名前なし",  "Sem nome",   "Без названия", "未命名",
-    "未命名",  "未命名",    "Senza nome", nullptr,        "Sin nombre",
+    "未命名",  "未命名",    "Senza nome", "Sans nom",     "Sin nombre",
     "بلا اسم", "Без назви", "Uden navn"};
 static const char* const kV_Dock_Zoom_In[] = {
     "Zoom In",      "最大化",    "Ampliar", "Увеличить", "放大",
-    "放大",         "放大",      "Zoom In", nullptr,     "Ampliar",
+    "放大",         "放大",      "Zoom In", "Agrandir",  "Ampliar",
     "تكبير اللوحة", "Збільшити", "Zoom ind"};
 static const char* const kV_Dock_Zoom_Out[] = {"Zoom Out",
                                                "最大化解除",
@@ -670,37 +689,31 @@ static const char* const kV_Dock_Zoom_Out[] = {"Zoom Out",
                                                "縮小",
                                                "縮小",
                                                "Zoom Out",
-                                               nullptr,
+                                               "Réduire",
                                                "Reducir",
                                                "استعادة حجم اللوحة",
                                                "Зменшити",
                                                "Zoom ud"};
 static const char* const kV_DropdownButton_more_options[] = {
-    "More options",
-    "その他のオプション",
-    "Mais opções",
-    "Другие действия",
-    "更多选项",
-    "更多選項",
-    "更多選項",
-    nullptr,
-    nullptr,
-    "Más opciones",
-    "مزيد من الخيارات",
-    "Більше параметрів",
+    "More options",     "その他のオプション",
+    "Mais opções",      "Другие действия",
+    "更多选项",         "更多選項",
+    "更多選項",         nullptr,
+    "Plus d’options",   "Más opciones",
+    "مزيد من الخيارات", "Більше параметрів",
     "Flere valg"};
 static const char* const kV_Input_Clear[] = {
-    "Clear", "クリア", "Limpar", "Очистить", "清除",     "清除", "清除",
-    nullptr, nullptr,  "Borrar", "مسح",      "Очистити", "Ryd"};
+    "Clear", "クリア",  "Limpar", "Очистить", "清除",     "清除", "清除",
+    nullptr, "Effacer", "Borrar", "مسح",      "Очистити", "Ryd"};
 static const char* const kV_Input_Copy[] = {
     "Copy",  "コピー", "Copiar", "Скопировать", "复制",      "複製",  "複製",
-    nullptr, nullptr,  "Copiar", "نسخ",         "Копіювати", "Kopiér"};
+    nullptr, "Copier", "Copiar", "نسخ",         "Копіювати", "Kopiér"};
 static const char* const kV_Input_Cut[] = {
     "Cut",   "切り取り", "Recortar", "Вырезать", "剪切",     "剪切", "剪下",
-    nullptr, nullptr,    "Cortar",   "قص",       "Вирізати", "Klip"};
+    nullptr, "Couper",   "Cortar",   "قص",       "Вирізати", "Klip"};
 static const char* const kV_Input_Decrement[] = {
     "Decrement", "減らす",   "Diminuir", "Уменьшить", "减少",
-    "減少",      "減少",     nullptr,    nullptr,     "Disminuir",
+    "減少",      "減少",     nullptr,    "Diminuer",  "Disminuir",
     "إنقاص",     "Зменшити", "Mindre"};
 static const char* const kV_Input_Go_to_Definition[] = {"Go to Definition",
                                                         "定義へ移動",
@@ -710,7 +723,7 @@ static const char* const kV_Input_Go_to_Definition[] = {"Go to Definition",
                                                         "跳轉到定義",
                                                         "前往定義",
                                                         nullptr,
-                                                        nullptr,
+                                                        "Aller à la définition",
                                                         "Ir a la definición",
                                                         "الانتقال إلى التعريف",
                                                         "Перейти до визначення",
@@ -723,14 +736,15 @@ static const char* const kV_Input_Hide_Password[] = {"Hide password",
                                                      "隱藏密碼",
                                                      "隱藏密碼",
                                                      nullptr,
-                                                     nullptr,
+                                                     "Masquer le mot de passe",
                                                      "Ocultar contraseña",
                                                      "إخفاء كلمة المرور",
                                                      "Сховати пароль",
                                                      "Skjul adgangskode"};
 static const char* const kV_Input_Increment[] = {
-    "Increment", "増やす", "Aumentar", "Увеличить", "增加",      "增加", "增加",
-    nullptr,     nullptr,  "Aumentar", "زيادة",     "Збільшити", "Mere"};
+    "Increment", "増やす",    "Aumentar", "Увеличить", "增加",
+    "增加",      "增加",      nullptr,    "Augmenter", "Aumentar",
+    "زيادة",     "Збільшити", "Mere"};
 static const char* const kV_Input_Learn_Spelling[] = {"Learn Spelling",
                                                       "スペルを学習",
                                                       "Aprender ortografia",
@@ -739,7 +753,7 @@ static const char* const kV_Input_Learn_Spelling[] = {"Learn Spelling",
                                                       "學習拼字",
                                                       "學習拼字",
                                                       nullptr,
-                                                      nullptr,
+                                                      "Mémoriser l’orthographe",
                                                       "Aprender ortografía",
                                                       "تعلُّم التهجئة",
                                                       "Запам’ятати написання",
@@ -753,21 +767,22 @@ static const char* const kV_Input_No_Guesses_Found[] = {
     "找不到建議",
     "找不到建議",
     nullptr,
-    nullptr,
+    "Aucune suggestion",
     "No hay sugerencias",
     "لا توجد اقتراحات",
     "Варіантів не знайдено",
     "Ingen forslag"};
 static const char* const kV_Input_Paste[] = {
     "Paste", "貼り付け", "Colar", "Вставить", "粘贴",     "貼上",   "貼上",
-    nullptr, nullptr,    "Pegar", "لصق",      "Вставити", "Sæt ind"};
+    nullptr, "Coller",   "Pegar", "لصق",      "Вставити", "Sæt ind"};
 static const char* const kV_Input_Replace[] = {
-    "Replace", "置換",  "Substituir", "Заменить", "替换",     "替換",  "取代",
-    nullptr,   nullptr, "Reemplazar", "استبدال",  "Замінити", "Erstat"};
+    "Replace", "置換",     "Substituir", "Заменить",  "替换",
+    "替換",    "取代",     nullptr,      "Remplacer", "Reemplazar",
+    "استبدال", "Замінити", "Erstat"};
 static const char* const kV_Input_Replace_All[] = {
-    "Replace All", "すべて置換",      "Substituir tudo", "Заменить все",
-    "全部替换",    "全部替換",        "全部取代",        nullptr,
-    nullptr,       "Reemplazar todo", "استبدال الكل",    "Замінити все",
+    "Replace All",    "すべて置換",      "Substituir tudo", "Заменить все",
+    "全部替换",       "全部替換",        "全部取代",        nullptr,
+    "Tout remplacer", "Reemplazar todo", "استبدال الكل",    "Замінити все",
     "Erstat alle"};
 static const char* const kV_Input_Select_All[] = {"Select All",
                                                   "すべて選択",
@@ -777,7 +792,7 @@ static const char* const kV_Input_Select_All[] = {"Select All",
                                                   "全選",
                                                   "全選",
                                                   nullptr,
-                                                  nullptr,
+                                                  "Tout sélectionner",
                                                   "Seleccionar todo",
                                                   "تحديد الكل",
                                                   "Виділити все",
@@ -791,7 +806,7 @@ static const char* const kV_Input_Show_Code_Actions[] = {
     "顯示代碼操作",
     "顯示程式碼動作",
     nullptr,
-    nullptr,
+    "Afficher les actions de code",
     "Mostrar acciones de código",
     "إظهار إجراءات الكود",
     "Показати дії з кодом",
@@ -804,26 +819,27 @@ static const char* const kV_Input_Show_Password[] = {"Show password",
                                                      "顯示密碼",
                                                      "顯示密碼",
                                                      nullptr,
-                                                     nullptr,
+                                                     "Afficher le mot de passe",
                                                      "Mostrar contraseña",
                                                      "إظهار كلمة المرور",
                                                      "Показати пароль",
                                                      "Vis adgangskode"};
 static const char* const kV_List_search_placeholder[] = {
-    "Search...", "検索...", "Buscar…",    "Поиск…", "搜索...",
-    "搜索...",   "搜尋...", "Ricerca...", nullptr,  "Buscar…",
+    "Search...", "検索...", "Buscar…",    "Поиск…",      "搜索...",
+    "搜索...",   "搜尋...", "Ricerca...", "Rechercher…", "Buscar…",
     "بحث...",    "Пошук…",  "Søg …"};
 static const char* const kV_Pagination_more_pages[] = {
-    "More pages", "その他のページ", "Mais páginas", "Больше страниц",
-    "更多页码",   "更多頁碼",       "更多頁碼",     nullptr,
-    nullptr,      "Más páginas",    nullptr,        nullptr,
+    "More pages",    "その他のページ", "Mais páginas", "Больше страниц",
+    "更多页码",      "更多頁碼",       "更多頁碼",     nullptr,
+    "Plus de pages", "Más páginas",    nullptr,        nullptr,
     nullptr};
 static const char* const kV_Pagination_next[] = {
-    "Next",  "次へ",  "Próxima",   "Вперёд", "下一页",   "下一頁", "下一頁",
-    nullptr, nullptr, "Siguiente", "التالي", "Наступна", "Næste"};
+    "Next",  "次へ",    "Próxima",   "Вперёд", "下一页",   "下一頁", "下一頁",
+    nullptr, "Suivant", "Siguiente", "التالي", "Наступна", "Næste"};
 static const char* const kV_Pagination_previous[] = {
-    "Previous", "前へ",  "Anterior", "Назад",  "上一页",    "上一頁", "上一頁",
-    nullptr,    nullptr, "Anterior", "السابق", "Попередня", "Forrige"};
+    "Previous", "前へ",      "Anterior", "Назад",     "上一页",
+    "上一頁",   "上一頁",    nullptr,    "Précédent", "Anterior",
+    "السابق",   "Попередня", "Forrige"};
 static const char* const kV_Questionnaire_error_optional[] = {
     "Choose an answer or skip this question.",
     "回答を選択するか、この質問をスキップしてください。",
@@ -833,7 +849,7 @@ static const char* const kV_Questionnaire_error_optional[] = {
     "請選擇一個答案，或跳過此題。",
     "請選擇一個答案，或跳過此題。",
     nullptr,
-    nullptr,
+    "Choisissez une réponse ou passez cette question.",
     "Elige una respuesta u omite esta pregunta.",
     "اختر إجابة أو تخط هذا السؤال.",
     "Виберіть відповідь або пропустіть це питання.",
@@ -847,63 +863,53 @@ static const char* const kV_Questionnaire_error_required[] = {
     "請選擇一個答案後繼續。",
     "請選擇一個答案後繼續。",
     nullptr,
-    nullptr,
+    "Choisissez une réponse pour continuer.",
     "Elige una respuesta para continuar.",
     "اختر إجابة للمتابعة.",
     "Виберіть відповідь, щоб продовжити.",
     "Vælg et svar for at fortsætte."};
 static const char* const kV_Questionnaire_next[] = {
-    "Next",  "次へ",  "Próxima",   "Далее",  "下一题", "下一題", "下一題",
-    nullptr, nullptr, "Siguiente", "التالي", "Далі",   "Næste"};
+    "Next",  "次へ",    "Próxima",   "Далее",  "下一题", "下一題", "下一題",
+    nullptr, "Suivant", "Siguiente", "التالي", "Далі",   "Næste"};
 static const char* const kV_Questionnaire_previous[] = {
-    "Previous", "前へ",  "Anterior", "Назад",  "上一题", "上一題", "上一題",
-    nullptr,    nullptr, "Anterior", "السابق", "Назад",  "Forrige"};
+    "Previous", "前へ",      "Anterior", "Назад",  "上一题", "上一題", "上一題",
+    nullptr,    "Précédent", "Anterior", "السابق", "Назад",  "Forrige"};
 static const char* const kV_Questionnaire_progress[] = {
-    "Question %{current} of %{total}",
-    "質問 %{current}/%{total}",
-    "Pergunta %{current} de %{total}",
-    "Вопрос %{current} из %{total}",
-    "第 %{current} 题，共 %{total} 题",
-    "第 %{current} 題，共 %{total} 題",
-    "第 %{current} 題，共 %{total} 題",
-    nullptr,
-    nullptr,
-    "Pregunta %{current} de %{total}",
-    "السؤال %{current} من %{total}",
-    "Питання %{current} з %{total}",
+    "Question %{current} of %{total}",  "質問 %{current}/%{total}",
+    "Pergunta %{current} de %{total}",  "Вопрос %{current} из %{total}",
+    "第 %{current} 题，共 %{total} 题", "第 %{current} 題，共 %{total} 題",
+    "第 %{current} 題，共 %{total} 題", nullptr,
+    "Question %{current} sur %{total}", "Pregunta %{current} de %{total}",
+    "السؤال %{current} من %{total}",    "Питання %{current} з %{total}",
     "Spørgsmål %{current} af %{total}"};
 static const char* const kV_Questionnaire_skip[] = {
     "Skip", "スキップ",   "Pular",      "Пропустить", "跳过",
-    "跳過", "跳過",       nullptr,      nullptr,      "Omitir",
+    "跳過", "跳過",       nullptr,      "Passer",     "Omitir",
     "تخطٍّ",  "Пропустити", "Spring over"};
 static const char* const kV_Questionnaire_submit[] = {
-    "Submit", "送信",  "Enviar", "Отправить", "提交",      "提交", "提交",
-    nullptr,  nullptr, "Enviar", "إرسال",     "Надіслати", "Send"};
-static const char* const kV_Rating_Star[] = {"Rate %{value} out of %{max}",
-                                             "%{max} 段階中 %{value} を評価",
-                                             "Avaliar %{value} de %{max}",
-                                             "Оценить %{value} из %{max}",
-                                             "评分 %{value}（满分 %{max}）",
-                                             "評分 %{value}（滿分 %{max}）",
-                                             "評分 %{value}（滿分 %{max}）",
-                                             nullptr,
-                                             nullptr,
-                                             "Calificar %{value} de %{max}",
-                                             "تقييم %{value} من %{max}",
-                                             "Оцінити на %{value} з %{max}",
-                                             "Giv %{value} ud af %{max}"};
+    "Submit", "送信",    "Enviar", "Отправить", "提交",      "提交", "提交",
+    nullptr,  "Envoyer", "Enviar", "إرسال",     "Надіслати", "Send"};
+static const char* const kV_Rating_Star[] = {
+    "Rate %{value} out of %{max}",  "%{max} 段階中 %{value} を評価",
+    "Avaliar %{value} de %{max}",   "Оценить %{value} из %{max}",
+    "评分 %{value}（满分 %{max}）", "評分 %{value}（滿分 %{max}）",
+    "評分 %{value}（滿分 %{max}）", nullptr,
+    "Noter %{value} sur %{max}",    "Calificar %{value} de %{max}",
+    "تقييم %{value} من %{max}",     "Оцінити на %{value} з %{max}",
+    "Giv %{value} ud af %{max}"};
 static const char* const kV_Select_placeholder[] = {
     "Please select", "選択してください",
     "Escolha",       "Выберите",
     "请选择",        "請選擇",
     "請選擇",        "Seleziona",
-    nullptr,         "Selecciona una opción",
+    "Sélectionner",  "Selecciona una opción",
     "حدد خيارًا",     "Виберіть",
     "Vælg"};
 static const char* const kV_Settings_Reset_All[] = {
-    "Reset All",   "すべてリセット",   "Restaurar tudo",   "Сбросить все",
-    "重置全部",    "重置全部",         "全部重設",         "Resetta Tutto",
-    nullptr,       "Restablecer todo", "إعادة تعيين الكل", "Скинути все",
+    "Reset All",        "すべてリセット",   "Restaurar tudo",
+    "Сбросить все",     "重置全部",         "重置全部",
+    "全部重設",         "Resetta Tutto",    "Tout réinitialiser",
+    "Restablecer todo", "إعادة تعيين الكل", "Скинути все",
     "Nulstil alle"};
 static const char* const kV_Settings_no_results[] = {
     "No matching settings",
@@ -914,7 +920,7 @@ static const char* const kV_Settings_no_results[] = {
     "沒有相符的設定",
     "沒有相符的設定",
     "Nessuna impostazione corrispondente",
-    nullptr,
+    "Aucun paramètre correspondant",
     "Ningún ajuste coincide",
     "لا توجد إعدادات مطابقة",
     "Немає відповідних налаштувань",
@@ -928,23 +934,23 @@ static const char* const kV_Settings_no_results_description[] = {
     "請嘗試其他關鍵字。",
     "請嘗試其他關鍵字。",
     "Prova con un'altra parola chiave.",
-    nullptr,
+    "Essayez un autre mot-clé.",
     "Prueba con otra palabra.",
     "جرب كلمة أخرى.",
     "Спробуйте інше ключове слово.",
     "Prøv et andet søgeord."};
 static const char* const kV_Settings_search_placeholder[] = {
-    "Search...", "検索...", "Buscar…",    "Поиск…", "搜索...",
-    "搜索...",   "搜尋...", "Ricerca...", nullptr,  "Buscar…",
+    "Search...", "検索...", "Buscar…",    "Поиск…",      "搜索...",
+    "搜索...",   "搜尋...", "Ricerca...", "Rechercher…", "Buscar…",
     "بحث...",    "Пошук…",  "Søg …"};
 static const char* const kV_Speech_Start[] = {
     "Dictate",     "音声入力",  "Ditar", "Диктовать", "语音输入",
-    "語音輸入",    "語音輸入",  nullptr, nullptr,     "Dictar",
+    "語音輸入",    "語音輸入",  nullptr, "Dicter",    "Dictar",
     "بدء الإملاء", "Диктувати", "Indtal"};
 static const char* const kV_Speech_Stop[] = {
     "Stop dictation",      "音声入力を停止", "Parar o ditado",
     "Остановить диктовку", "停止语音输入",   "停止語音輸入",
-    "停止語音輸入",        nullptr,          nullptr,
+    "停止語音輸入",        nullptr,          "Arrêter la dictée",
     "Detener dictado",     "إيقاف الإملاء",  "Зупинити диктування",
     "Stop indtaling"};
 static const char* const kV_Speech_Unavailable[] = {
@@ -956,24 +962,19 @@ static const char* const kV_Speech_Unavailable[] = {
     "語音輸入不可用",
     "語音輸入不可用",
     nullptr,
-    nullptr,
+    "Dictée indisponible",
     "Dictado no disponible",
     "الإملاء غير متاح",
     "Диктування недоступне",
     "Indtaling er ikke tilgængelig"};
-static const char* const kV_Table_SortBy[] = {"Sort by %{column}",
-                                              "%{column} で並べ替え",
-                                              "Ordenar por %{column}",
-                                              "Сортировать по: %{column}",
-                                              "按 %{column} 排序",
-                                              "按 %{column} 排序",
-                                              "依 %{column} 排序",
-                                              nullptr,
-                                              nullptr,
-                                              "Ordenar por %{column}",
-                                              "الفرز حسب %{column}",
-                                              "Сортувати за: %{column}",
-                                              "Sortér efter %{column}"};
+static const char* const kV_Table_SortBy[] = {
+    "Sort by %{column}",     "%{column} で並べ替え",
+    "Ordenar por %{column}", "Сортировать по: %{column}",
+    "按 %{column} 排序",     "按 %{column} 排序",
+    "依 %{column} 排序",     nullptr,
+    "Trier par %{column}",   "Ordenar por %{column}",
+    "الفرز حسب %{column}",   "Сортувати за: %{column}",
+    "Sortér efter %{column}"};
 static const char* const kV_Table_SortPriority[] = {
     "Sort by %{column}, priority %{priority}",
     nullptr,
@@ -983,25 +984,25 @@ static const char* const kV_Table_SortPriority[] = {
     "按 %{column} 排序，優先級 %{priority}",
     nullptr,
     nullptr,
-    nullptr,
+    "Trier par %{column}, priorité %{priority}",
     "Ordenar por %{column}, prioridad %{priority}",
     "الفرز حسب %{column}، الأولوية %{priority}",
     "Сортувати за: %{column}, пріоритет %{priority}",
     "Sortér efter %{column}, prioritet %{priority}"};
 static const char* const kV_TitleBar_close[] = {
     "Close", "閉じる", "Fechar", "Закрыть", "关闭",    "關閉", "關閉",
-    nullptr, nullptr,  "Cerrar", "إغلاق",   "Закрити", "Luk"};
+    nullptr, "Fermer", "Cerrar", "إغلاق",   "Закрити", "Luk"};
 static const char* const kV_TitleBar_maximize[] = {
     "Maximize", "最大化",     "Maximizar", "Развернуть", "最大化",
-    "最大化",   "最大化",     nullptr,     nullptr,      "Maximizar",
+    "最大化",   "最大化",     nullptr,     "Agrandir",   "Maximizar",
     "تكبير",    "Розгорнути", "Maksimer"};
 static const char* const kV_TitleBar_minimize[] = {
     "Minimize", "最小化",   "Minimizar", "Свернуть", "最小化",
-    "最小化",   "最小化",   nullptr,     nullptr,    "Minimizar",
+    "最小化",   "最小化",   nullptr,     "Réduire",  "Minimizar",
     "تصغير",    "Згорнути", "Minimer"};
 static const char* const kV_TitleBar_restore[] = {
     "Restore", "元に戻す",  "Restaurar", "Восстановить", "还原",
-    "還原",    "還原",      nullptr,     nullptr,        "Restaurar",
+    "還原",    "還原",      nullptr,     "Restaurer",    "Restaurar",
     "استعادة", "Відновити", "Gendan"};
 
 extern const LocaleRow kLocaleRows[] = {
