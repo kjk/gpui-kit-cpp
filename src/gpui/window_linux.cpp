@@ -3591,12 +3591,10 @@ void AppQuit(Window* win) {
 }
 
 bool WindowClientDecorated(Window* win) {
-    if (!win || !ClientDecorated(win)) {
+    // No platform window means a window manager never gave the frame up.
+    // Headless tests rely on that: a bare Window stays server-decorated.
+    if (!win || !win->plat || !ClientDecorated(win)) {
         return false;
-    }
-    // A headless window has no manager that could have kept a frame.
-    if (!win->plat) {
-        return true;
     }
     // Asking is not getting: SetUndecorated is a Motif hint, and a window
     // manager is free to keep its frame — which it then draws its own title

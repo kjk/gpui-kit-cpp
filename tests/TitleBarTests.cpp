@@ -163,6 +163,12 @@ static void WindowControlsAreNamedButtons() {
     Window* win = TestWindowOpen(app, view, 520, 200);
     win->opts.clientTitleBar = true;
     TestDraw(win);
+    // A headless Linux window stays server-decorated, so the bar adds no
+    // controls of its own. WindowBorderTests pins that.
+    if (!WindowClientDecorated(win)) {
+        TestAppFree(app);
+        return;
+    }
     utassert(NamedButton(win, StrL("Minimize")));
     utassert(NamedButton(win, StrL("Maximize")));
     utassert(!NamedButton(win, StrL("Restore")));
@@ -318,6 +324,12 @@ static void WindowControlsFollowTheBarTextColor() {
     Window* win = TestWindowOpen(app, view, 520, 200);
     win->opts.clientTitleBar = true;
     TestDraw(win);
+    // A headless Linux window stays server-decorated, so there is no
+    // window-control icon to color. WindowBorderTests pins that.
+    if (!WindowClientDecorated(win)) {
+        TestAppFree(app);
+        return;
+    }
     El* icon = self->icon;
     utassert(icon);
     if (icon) {
