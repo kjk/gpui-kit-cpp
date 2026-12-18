@@ -16,14 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5dc1b797d63e6adfb9c68a5c7e54088243686c8c` (2026-12-18,
-theme: Keep the system font on a family with a bold face (#4863)).
-On Linux, when `.SystemUIFont` resolves to a family without its own bold
-face, the theme names the first of Noto Sans, DejaVu Sans, and Liberation
-Sans that has one. The original family stays when none of those do.
-Windows and macOS still resolve `.SystemUIFont` to itself and never take
-this path. The Linux check looks for a lighter face beside a face of
-weight 600 or more.
+Processed through `f75c04d7751099edba629ac90e87f37a7e159d96` (2026-12-18,
+dialog: Keep Enter for focusable controls built on a bare `on_click` (#4864)).
+A focused element with a click already claims an unmodified Enter, so
+the dialog does not confirm on it. The stars, stepper triggers, sort
+icons, color swatches, and single-choice radios this checkin marks
+were already on that path.
 The current update target is
 `8e238c984676614468c14c1c41abe60152735ea3`.
 

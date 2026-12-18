@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5dc1b797d63e6adfb9c68a5c7e54088243686c8c",
+  sha: "f75c04d7751099edba629ac90e87f37a7e159d96",
   date: "2026-12-18",
-  subject: "theme: Keep the system font on a family with a bold face (#4863)",
+  subject: "dialog: Keep Enter for focusable controls built on a bare `on_click` (#4864)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
