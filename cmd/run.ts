@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f75c04d7751099edba629ac90e87f37a7e159d96",
+  sha: "b0cdd50be240efd24ac649c2afe84211247d9885",
   date: "2026-12-18",
-  subject: "dialog: Keep Enter for focusable controls built on a bare `on_click` (#4864)",
+  subject: "webview: Detach Linux WebViews before their window closes or the app quits (#4866)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

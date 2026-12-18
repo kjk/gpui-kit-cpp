@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f75c04d7751099edba629ac90e87f37a7e159d96` (2026-12-18,
-dialog: Keep Enter for focusable controls built on a bare `on_click` (#4864)).
-A focused element with a click already claims an unmodified Enter, so
-the dialog does not confirm on it. The stars, stepper triggers, sort
-icons, color swatches, and single-choice radios this checkin marks
-were already on that path.
+Processed through `b0cdd50be240efd24ac649c2afe84211247d9885` (2026-12-18,
+webview: Detach Linux WebViews before their window closes or the app quits (#4866)).
+Closing a window, and quitting the app, already reparents each live
+Linux webview onto the root before the X11 window is destroyed and
+before the view is dropped. The later hide unmaps that reparented
+window.
 The current update target is
 `8e238c984676614468c14c1c41abe60152735ea3`.
 
