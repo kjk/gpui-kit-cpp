@@ -58,6 +58,41 @@ static void SetDynamicTab(TabsStory* self, Ctx* cx, const ClickEvent*,
     self->dynamicTab = (int)ix;
     Notify(cx);
 }
+// `to` counts after the move removes `from`. The selected tab follows its id.
+static void ApplyDynamicReorder(TabsStory* self, Ctx* cx,
+                                const TabReorderEvent* ev) {
+    if (!ev || ev->from < 0 || ev->from >= self->dynamicCount) {
+        return;
+    }
+    int from = ev->from;
+    int moving = self->dynamicIds[from];
+    for (int i = from; i < self->dynamicCount - 1; i++) {
+        self->dynamicIds[i] = self->dynamicIds[i + 1];
+    }
+    self->dynamicCount--;
+    int to = ev->to;
+    if (to < 0) {
+        to = 0;
+    }
+    if (to > self->dynamicCount) {
+        to = self->dynamicCount;
+    }
+    for (int i = self->dynamicCount; i > to; i--) {
+        self->dynamicIds[i] = self->dynamicIds[i - 1];
+    }
+    self->dynamicIds[to] = moving;
+    self->dynamicCount++;
+    int active = self->dynamicTab;
+    if (active == from) {
+        active = to;
+    } else if (from < active && active <= ev->to) {
+        active--;
+    } else if (ev->to <= active && active < from) {
+        active++;
+    }
+    self->dynamicTab = active;
+    Notify(cx);
+}
 static void AddDynamicTab(TabsStory* self, Ctx* cx, const ClickEvent*) {
     if (self->dynamicCount < 12) {
         self->dynamicIds[self->dynamicCount++] = self->dynamicNext++;
@@ -304,7 +339,8 @@ El* TabsStory::Render(TabsStory* self, Ctx* cx) {
         StorySection(cx, "Dynamic Tabs",
                      "Tabs can be added, removed, and composed with prefix "
                      "and suffix content. Right-click a tab to close it, "
-                     "the others, or those to its right.");
+                     "the others, or those to its right. Drag a tab onto "
+                     "another to move it before or after that tab.");
     StorySectionBody(dynamic)->W(kFill);
     El* actions = Div(a)->FlexRow()->Border(1, th.border)->Radius(th.radius);
     actions->Child(component::Button::New(cx, StrL("add-tab"))
@@ -327,6 +363,7 @@ El* TabsStory::Render(TabsStory* self, Ctx* cx) {
             ->MaxWidth(maxWidth)
             ->Selected(self->dynamicTab)
             ->OnChange(Listen(cx, &SetDynamicTab))
+            ->OnReorder(Listen(cx, &ApplyDynamicReorder))
             ->ContextMenu(&DynamicTabMenu);
     Style dynamicStyle;
     dynamicStyle.pad = Edges::New(8, 8, 0, 0);

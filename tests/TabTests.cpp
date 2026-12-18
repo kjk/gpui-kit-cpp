@@ -1293,10 +1293,129 @@ static void TabsReportPositionsAndListSize() {
     TestAppFree(app);
 }
 
+static void OnReorderRecordsTheDropIndex() {
+    utassert(TabBarReorderTo(0, 2, false) == 1);
+    utassert(TabBarReorderTo(2, 0, false) == 0);
+    utassert(TabBarReorderTo(1, 2, false) == 1);
+    utassert(TabBarReorderTo(2, 1, false) == 1);
+    utassert(TabBarReorderTo(0, 2, true) == 2);
+    utassert(TabBarReorderTo(1, 0, true) == 1);
+    utassert(TabBarReorderTo(3, 0, true) == 1);
+    utassert(TabBarReorderTo(1, 2, true) == 2);
+    utassert(TabBarReorderTo(1, 1, false) == 1);
+    utassert(TabBarReorderTo(1, 1, true) == 1);
+    utassert(TabBarReorderTo(3, 3, false) == 3);
+    utassert(TabBarReorderTo(3, 3, true) == 3);
+    utassert(TabBarReorderTo(0, 0, false) == 0);
+
+    Bounds box = {100, 0, 60, 32};
+    utassert(!TabBarDropsAfter(110, box, false));
+    utassert(TabBarDropsAfter(150, box, false));
+    utassert(!TabBarDropsAfter(130, box, false));
+    utassert(TabBarDropsAfter(110, box, true));
+    utassert(!TabBarDropsAfter(150, box, true));
+    utassert(TabBarDropsAfter(130, box, true));
+}
+
+struct DragReorderTabs {
+    int from[4] = {};
+    int to[4] = {};
+    int n = 0;
+
+    static void OnReorder(DragReorderTabs* self, Ctx*,
+                          const TabReorderEvent* ev) {
+        if (!ev || self->n >= 4) {
+            return;
+        }
+        self->from[self->n] = ev->from;
+        self->to[self->n] = ev->to;
+        self->n++;
+    }
+
+    static El* Render(DragReorderTabs* self, Ctx* cx) {
+        if (!self) {
+            return nullptr;
+        }
+        return TabBar::New(cx, StrL("drag-tabs"))
+            ->W(360)
+            ->OnReorder(Listen(cx, &DragReorderTabs::OnReorder))
+            ->Child(StrL("First"))
+            ->Child(StrL("Second"))
+            ->Child(StrL("Third"))
+            ->IntoEl();
+    }
+};
+
+static Bounds TabDragBounds(Window* win, int ix) {
+    Bounds box = {};
+    for (int i = 0; i < len(win->paint.hits); i++) {
+        const HitRect& hit = win->paint.hits[i];
+        if (hit.drag.IsValid() && hit.drag.ix == ix && hit.bounds.w > 0) {
+            return hit.bounds;
+        }
+    }
+    return box;
+}
+
+static void DragTab(Window* win, Point from, Point at) {
+    TestSimulateMouseDown(win, from);
+    TestSimulateMouseMove(win, {from.x + 10, from.y}, true);
+    TestSimulateMouseMove(win, at, true);
+    TestSimulateMouseMove(win, at, true);
+    TestSimulateMouseUp(win, at);
+}
+
+static void ADropLandsOnTheHalfThePointerReleasedOver() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<DragReorderTabs>(app);
+    Window* win = TestWindowOpen(app, host, 480, 120);
+    TestDraw(win);
+    DragReorderTabs* self = host.Get(app);
+    Bounds first = TabDragBounds(win, 0);
+    Bounds third = TabDragBounds(win, 2);
+    utassert(first.w > 0 && third.w > 0);
+    Point origin = {first.x + first.w * 0.5f, first.y + first.h * 0.5f};
+    Point after = {third.x + third.w * 0.5f + 10, third.y + third.h * 0.5f};
+    Point before = {third.x + third.w * 0.5f - 10, third.y + third.h * 0.5f};
+    DragTab(win, origin, after);
+    DragTab(win, origin, before);
+    utassert(self->n == 2);
+    utassert(self->from[0] == 0 && self->to[0] == 2);
+    utassert(self->from[1] == 0 && self->to[1] == 1);
+    TestAppFree(app);
+}
+
+static void AnRtlBarMirrorsTheDropHalves() {
+    App* app = TestAppNew();
+    component::Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto host = EntityNew<DragReorderTabs>(app);
+    Window* win = TestWindowOpen(app, host, 480, 120);
+    TestDraw(win);
+    DragReorderTabs* self = host.Get(app);
+    Bounds first = TabDragBounds(win, 0);
+    Bounds third = TabDragBounds(win, 2);
+    utassert(first.w > 0 && third.w > 0);
+    Point origin = {first.x + first.w * 0.5f, first.y + first.h * 0.5f};
+    Point before = {third.x + third.w * 0.5f + 10, third.y + third.h * 0.5f};
+    Point after = {third.x + third.w * 0.5f - 10, third.y + third.h * 0.5f};
+    DragTab(win, origin, before);
+    DragTab(win, origin, after);
+    utassert(self->n == 2);
+    utassert(self->from[0] == 0 && self->to[0] == 1);
+    utassert(self->from[1] == 0 && self->to[1] == 2);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Ltr);
+    TestAppFree(app);
+}
+
 void TestTab() {
     TestSuite("tab");
     UnderlineIsTallerThanEveryOtherVariant();
     TabsReportPositionsAndListSize();
+    OnReorderRecordsTheDropIndex();
+    ADropLandsOnTheHalfThePointerReleasedOver();
+    AnRtlBarMirrorsTheDropHalves();
     TheInnerBoxIsShorterThanTheTab();
     UnderlinePadsFromTheBarInstead();
     OnlyTheStripsThatNeedGapsHaveThem();

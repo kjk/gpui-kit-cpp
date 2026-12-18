@@ -418,6 +418,10 @@ TabBar* TabBar::OnChange(Listener fn) {
 TabBar* TabBar::OnClick(Listener fn) {
     return OnChange(fn);
 }
+TabBar* TabBar::OnReorder(Listener fn) {
+    onReorder = fn;
+    return this;
+}
 TabBar* TabBar::ContextMenu(TabContextMenuFn fn, void* user) {
     contextMenu = fn;
     contextMenuUser = user;
@@ -917,6 +921,52 @@ static bool TabContextMenuHasItems(Ctx* cx, void* data,
     return menu && len(menu->items) > 0;
 }
 
+// The drag payload for reordering bar tabs. The index travels on the payload;
+// this host is which bar it belongs to, and it keeps the caller's callback.
+static const Str kTabBarDrag = StrL("TabBarDrag");
+
+struct TabReorderHost {
+    Listener onReorder;
+
+    static void OnDrop(TabReorderHost* self, Ctx* cx, const DropEvent* ev,
+                       int64_t ix) {
+        if (!self || !self->onReorder.IsValid() || !ev) {
+            return;
+        }
+        TabReorderEvent order;
+        order.from = ev->drag.ix;
+        order.to = TabBarReorderTo(
+            ev->drag.ix, (int)ix,
+            TabBarDropsAfter(ev->x, ev->el, LayoutIsRtl(cx->app)));
+        ListenerCall(cx->app, cx->win, self->onReorder, &order);
+    }
+};
+
+static El* TabReorderGhost(Ctx* cx, Str label) {
+    Arena* a = cx->a;
+    const Theme& th = ThemeNow(cx->app);
+    El* text = Div(a)->MinW(0)->Truncate();
+    if (label.s) {
+        text->Child(TextEl(a, label));
+    }
+    return Div(a)
+        ->FlexRow()
+        ->ItemsCenter()
+        ->Gap(Rems(cx, 0.5f))
+        ->Cursor(CursorKind::OpenHand)
+        ->PadX(Rems(cx, 0.75f))
+        ->PadY(Rems(cx, 0.25f))
+        ->ClipX()
+        ->ClipY()
+        ->W(96)
+        ->Border(1, th.border)
+        ->Radius(th.radius)
+        ->Bg(th.tokens.tabActiveBg)
+        ->Fg(th.tabFg)
+        ->Opacity(0.75f)
+        ->Child(text);
+}
+
 static El* AttachTabContextMenu(TabBar* bar, El* tab, int index) {
     Ctx* cx = bar->cx;
     IdScope scope(cx, bar->id);
@@ -1133,6 +1183,16 @@ El* TabBar::IntoEl() {
         if (showIndicator) {
             indicator->placedX = selBox->x - stripBox->x;
             indicator->placedW = selBox->w;
+        }
+    }
+    Entity<TabReorderHost> reorder = {};
+    TabReorderHost* reorderHost = nullptr;
+    if (onReorder.IsValid() && cx->win) {
+        reorder = ElementStateEntity<TabReorderHost>(
+            cx, id, StrL("gpui::component::TabReorderHost"));
+        reorderHost = reorder.Get(cx);
+        if (reorderHost) {
+            reorderHost->onReorder = onReorder;
         }
     }
     Entity<FolderHover> folderHover = {};
@@ -1357,6 +1417,37 @@ El* TabBar::IntoEl() {
             // The box the indicator is heading for, measured where it is.
             tab->BoundsOut(selBox);
         }
+        // Drag reorder rides on the tab itself: the base tab stops a
+        // left-button press, so a wrapper would never see it. A disabled
+        // tab neither starts a drag nor takes a drop.
+        if (reorderHost && !item.disabled) {
+            tab->OnDrag(kTabBarDrag, i, reorderHost);
+            tab->OnDrop(kTabBarDrag,
+                        ListenTo(reorder, &TabReorderHost::OnDrop, i));
+            bool showLine = false;
+            bool after = false;
+            if (scrollState && i < len(scrollState->tabs) &&
+                scrollState->tabs[i].w > 0) {
+                Bounds box = scrollState->tabs[i];
+                Point at = {cx->win->mouseX, cx->win->mouseY};
+                const DragPayload* drag = WindowActiveDrag(cx);
+                if (drag && StrEq(drag->kind, kTabBarDrag) &&
+                    box.Contains(at)) {
+                    showLine = true;
+                    after = TabBarDropsAfter(at.x, box, rtl);
+                }
+            }
+            if (showLine) {
+                El* line = Div(a)->Absolute()->Top(0)->Bottom(0)->W(2)->Bg(
+                    th.tokens.dropTarget);
+                if (after != rtl) {
+                    line->Right(0);
+                } else {
+                    line->Left(0);
+                }
+                tab->Child(line);
+            }
+        }
         if (contextMenu) {
             tab = AttachTabContextMenu(this, tab, i);
         }
@@ -1438,6 +1529,16 @@ El* TabBar::IntoEl() {
     }
     if (suffix) {
         bar->Child(suffix);
+    }
+    const DragPayload* drag = WindowActiveDrag(cx);
+    if (reorderHost && drag && drag->data == reorderHost && drag->ix >= 0 &&
+        drag->ix < len(items)) {
+        Point off = WindowDragOffset(cx);
+        bar->Child(TabReorderGhost(cx, items[drag->ix].label)
+                       ->Fixed()
+                       ->Left(cx->win->mouseX - off.x)
+                       ->Top(cx->win->mouseY - off.y)
+                       ->Deferred());
     }
     return bar;
 }

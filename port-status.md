@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f9a2f547285cd8cfa38731656096a52ebfa20d41` (2026-12-15,
-input: Reuse unchanged lines' accessibility text runs between frames (#4793)).
-Upstream keeps a multi-line field's AccessKit character runs and rebuilds
-only the lines an edit touched. This tree exposes the field as one value
-string, or a caret excerpt when the text is large, so there is no run
-list to reuse. The ignored timing test is not a behaviour gate.
+Processed through `d61e1efeea2dfb00205584ae65301be1590d09df` (2026-12-15,
+tab_bar: Add drag reorder with on_reorder (#4796)).
+A tab bar with `OnReorder` lets a drag of one tab land on either half of
+another. The callback hears the index the moved tab should occupy once it
+has left its old place. Disabled tabs do not start a drag or take a drop.
 The current update target is
 `6ae4b2559fb5cdaf44c4fc19b482bfa4427d3172`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f9a2f547285cd8cfa38731656096a52ebfa20d41",
+  sha: "d61e1efeea2dfb00205584ae65301be1590d09df",
   date: "2026-12-15",
-  subject: "input: Reuse unchanged lines' accessibility text runs between frames (#4793)",
+  subject: "tab_bar: Add drag reorder with on_reorder (#4796)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

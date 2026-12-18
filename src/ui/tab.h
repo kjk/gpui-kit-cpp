@@ -17,6 +17,26 @@ struct PopupMenu;
 using TabContextMenuFn = PopupMenu* (*)(void* user, Ctx* cx, int ix,
                                         PopupMenu* menu);
 
+// TabBar::on_reorder: `to` is the index the moved tab occupies once it has
+// left `from`. `after` is the half of the target the pointer is on.
+struct TabReorderEvent {
+    int from = 0;
+    int to = 0;
+};
+
+// Where a drop on target `ix` places a tab coming from `from`.
+inline int TabBarReorderTo(int from, int ix, bool after) {
+    int target = ix + (after ? 1 : 0);
+    return target > from ? target - 1 : target;
+}
+
+// The half of `bounds` past the reading direction. The exact center stays on
+// the before side.
+inline bool TabBarDropsAfter(float x, Bounds bounds, bool rtl) {
+    float center = bounds.x + bounds.w * 0.5f;
+    return (x - center > 0.f) != rtl;
+}
+
 // TabVariant. Six looks over the same behaviour: a plain tab, an outlined
 // one, a pill, a segmented control, an underline, and a browser-style folder
 // tab whose selected item joins the content below.
@@ -136,6 +156,9 @@ struct TabBar {
     // tab is, so a bar too narrow to show them all can still reach them.
     bool menu = false;
     Listener onChange;
+    // Present means the tabs can be dragged onto each other. The bar stays
+    // stateless: the drop reports the indices and the caller applies them.
+    Listener onReorder;
     TabContextMenuFn contextMenu = nullptr;
     void* contextMenuUser = nullptr;
     bool trackScroll = false;
@@ -159,6 +182,9 @@ struct TabBar {
     TabBar* Selected(int i);
     TabBar* OnChange(Listener fn);
     TabBar* OnClick(Listener fn);
+    // Drag one tab onto another. Disabled tabs neither start a drag nor take
+    // a drop. The callback's `to` counts after the move removes `from`.
+    TabBar* OnReorder(Listener fn);
     // The logical index of the pressed or focused tab identifies its menu.
     TabBar* ContextMenu(TabContextMenuFn fn, void* user = nullptr);
     TabBar* Variant(TabVariant v);
