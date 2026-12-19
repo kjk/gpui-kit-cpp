@@ -334,6 +334,11 @@ The current update target is
   The overlay retains the formatted shortcut through its show delay. As with
   C++ `Kbd::ForAction`, an omitted context looks up unscoped bindings
   (`src/ui/button.cpp`, `src/base/tooltip.cpp`).
+- **A finger shows no hover tooltips.** On Windows a tap leaves the cursor
+  where the finger was, and the mouse moves Windows makes there would show
+  the trigger's tooltip. `Window::pointerFromTouch` marks those moves until
+  the mouse moves away, and `TooltipRequestShow` ignores requests while it is
+  set (`src/gpui/window_win.cpp`, `src/base/tooltip.cpp`).
 - **Keyboard-only control rings resolve at paint.** They use the final
   path-derived focus ID and the window's last input modality. A focused text
   input draws its own focus indicator (`src/gpui/gpui.cpp`, `src/ui/styled.h`).

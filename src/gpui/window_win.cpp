@@ -59,6 +59,11 @@ struct PlatWindow {
     // Only the primary finger is followed; a second one makes it a gesture.
     bool touchDown = false;
     bool touchScroll = false;
+    // Where the last finger was, in screen pixels: Windows leaves the cursor
+    // there, and the mouse moves it makes under it (after a relayout too) are
+    // the finger's until the mouse moves away. See MouseMoveFromTouch.
+    POINT touchCursorPt = {};
+    bool hasTouchCursorPt = false;
     float touchStartX = 0;
     float touchStartY = 0;
     float touchLastY = 0;
@@ -552,6 +557,8 @@ static void MouseUp(Window* win, MouseButton button, LPARAM lParam) {
     WindowDispatchInput(win, &in);
 }
 
+static bool MouseMoveFromTouch(Window* win);
+
 static void MouseMove(Window* win, float x, float y) {
     // a synthesized press has no button down in the key state, so a real move
     // (e.g. from SetCursorPos) would cancel it
@@ -591,9 +598,11 @@ static LRESULT CALLBACK NativeOverlayProc(HWND hwnd, UINT msg, WPARAM wp,
             POINT point = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             MapWindowPoints(hwnd, owner, &point, 1);
             win->paint.dpi = HostDpi(owner);
-            if (!IsTouchScrollMouse(win))
+            if (!IsTouchScrollMouse(win)) {
+                win->pointerFromTouch = MouseMoveFromTouch(win);
                 MouseMove(win, PxToDip(&win->paint, point.x),
                           PxToDip(&win->paint, point.y));
+            }
             TRACKMOUSEEVENT track = {sizeof(track), TME_LEAVE, hwnd, 0};
             TrackMouseEvent(&track);
             return 0;
@@ -798,6 +807,28 @@ static bool IsMouseFromTouch() {
     return ((ULONG_PTR)GetMessageExtraInfo() & 0xFFFFFF80) == 0xFF515780;
 }
 
+// A WM_MOUSEMOVE that is a finger's: one Windows made of a tap, or any move
+// while the cursor is still where the last finger left it. The tap's own
+// mouse messages don't reliably carry the touch signature, and the moves
+// Windows makes under a still cursor after a relayout never do. A move away
+// from that point is the mouse's.
+static bool MouseMoveFromTouch(Window* win) {
+    if (IsMouseFromTouch()) {
+        return true;
+    }
+    PlatWindow* p = win->plat;
+    if (!p->hasTouchCursorPt) {
+        return false;
+    }
+    POINT pt = {};
+    if (GetCursorPos(&pt) && pt.x == p->touchCursorPt.x &&
+        pt.y == p->touchCursorPt.y) {
+        return true;
+    }
+    p->hasTouchCursorPt = false;
+    return false;
+}
+
 static void TouchEmitScroll(Window* win, TouchPhase phase, float dy) {
     PlatWindow* p = win->plat;
     PlatformInput in = InputScrollWheel(p->touchStartX, p->touchStartY, 0.f, dy,
@@ -898,6 +929,11 @@ static bool PointerTouchEvent(Window* win, UINT msg, WPARAM wParam,
     POINTER_INPUT_TYPE type = PT_POINTER;
     if (!GetPointerType(id, &type) || (type != PT_TOUCH && type != PT_PEN)) {
         return false;
+    }
+    if (type == PT_TOUCH && msg != WM_POINTERCAPTURECHANGED) {
+        win->plat->touchCursorPt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        win->plat->hasTouchCursorPt = true;
+        win->pointerFromTouch = true;
     }
     TouchEvent ev = {};
     ev.phase = TouchPhase::Moved;
@@ -2540,6 +2576,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
             win->paint.dpi = HostDpi(hwnd);
             float x = PxToDip(&win->paint, GET_X_LPARAM(lParam));
             float y = PxToDip(&win->paint, GET_Y_LPARAM(lParam));
+            win->pointerFromTouch = MouseMoveFromTouch(win);
             MouseMove(win, x, y);
             TRACKMOUSEEVENT tme = {sizeof(tme)};
             tme.dwFlags = TME_LEAVE;

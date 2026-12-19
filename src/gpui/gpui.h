@@ -8237,6 +8237,10 @@ struct Window {
     // a pointer move or press. A modifier on its own is not a key press, as
     // GPUI reads it as ModifiersChanged.
     bool lastInputKeyboard = false;
+    // The pointer's last move was a finger's (on Windows, a tap, or a move
+    // while the cursor still rests where the finger left it). Hover tooltips
+    // don't show then: TooltipRequestShow ignores them, until the mouse moves.
+    bool pointerFromTouch = false;
     bool hasRovingTabs = false;
     bool hasRovingRadios = false;
     // Window::rem_size: what one rem is, in DIPs -- GPUI's default 16 until

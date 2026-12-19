@@ -540,6 +540,12 @@ void TooltipUpdateLinkAtPointer(Window* win) {
 void TooltipRequestShow(Window* win, Str text, Bounds triggerBounds,
                         int placement, bool rootLayer, int showDelayMs,
                         Str shortcut, uint32_t triggerPath) {
+    // Hover tooltips are a mouse's: a finger's tap leaves the pointer
+    // resting where it was, and one would pop up there unasked.
+    if (win && win->pointerFromTouch && !win->lastInputKeyboard) {
+        TooltipRequestHide(win);
+        return;
+    }
     // A trigger the root view drew asks the root's overlay; any other, or one
     // in a window whose root has none, the window's.
     TooltipOverlay* overlay = rootLayer ? TooltipRootOverlay(win) : nullptr;

@@ -466,6 +466,26 @@ static void AnyMousePressDismissesTheTooltip() {
     }
 }
 
+// Not in tooltip.rs: a finger's tap leaves the pointer resting on the
+// trigger, and that shows no tooltip. The mouse moving brings them back.
+static void AFingerShowsNoHoverTooltip() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<TipButtons> buttons = EntityNew<TipButtons>(app);
+    Window* win = OpenTips(app, buttons);
+    win->pointerFromTouch = true;
+    TestSimulateMouseMove(win, {20, 15});
+    TestDraw(win);
+    utassert(!TipVisible(win));
+    utassert(!TipPending(win));
+    win->pointerFromTouch = false;
+    TestSimulateMouseMove(win, {300, 150});
+    TestSimulateMouseMove(win, {20, 15});
+    TestDraw(win);
+    utassert(TipVisible(win));
+    TestAppFree(app);
+}
+
 void TestTooltip() {
     TestSuite("tooltip");
     RemovingButtonHidesVisibleTooltip();
@@ -481,4 +501,5 @@ void TestTooltip() {
     RichTooltipsPaintParsedText();
     AManagedTooltipHidesTheNativeTooltipAroundIt();
     TheTooltipCoversTheWholeSwitchIncludingItsLabel();
+    AFingerShowsNoHoverTooltip();
 }
