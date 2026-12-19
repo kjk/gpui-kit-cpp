@@ -408,7 +408,10 @@ static void ApplyMinMaxSize(Window* win, HWND hwnd, MINMAXINFO* mmi) {
     auto outer = [&](Size content) {
         RECT r = {0, 0, (LONG)lroundf(content.w * dpi / 96.f),
                   (LONG)lroundf(content.h * dpi / 96.f)};
-        AdjustRect(&r, style, ex, frameDpi);
+        // a client-decorated window's client area is its whole frame
+        if (!ClientDecorated(win)) {
+            AdjustRect(&r, style, ex, frameDpi);
+        }
         return r;
     };
     if (hasMin) {
@@ -3005,6 +3008,11 @@ void WindowSetFrameBounds(Window* win, ScreenBounds outer) {
 
 ScreenBounds WindowFrameForContent(Window* nearby, const WinOpts& opts,
                                    ScreenBounds content) {
+    // a client-decorated window's client area is its whole frame: WM_NCCALCSIZE
+    // keeps no border
+    if (opts.clientTitleBar || opts.borderless) {
+        return content;
+    }
     RECT r = {content.x, content.y, content.x + content.w,
               content.y + content.h};
     AdjustRect(&r, WinStyle(opts), WinExStyle(opts), FrameDpi(Hwnd(nearby)));
