@@ -2702,6 +2702,7 @@ static void DestroyPlatWindow(Window* win) {
         pw->surf = nullptr;
     }
     if (pw->xic) {
+        XUnsetICFocus(pw->xic);
         XDestroyIC(pw->xic);
         pw->xic = nullptr;
     }
@@ -3542,6 +3543,13 @@ static void HandleEvent(App* app, XEvent* ev) {
             break;
         }
         case FocusIn:
+            // The input method sends keys back to the context it was told
+            // has the focus. Without this it kept a closed window's, and
+            // fcitx5's XIM frontend swallowed every key after a popup window
+            // closed (sumatrapdf #6722). GTK and Qt make the same calls.
+            if (pw->xic) {
+                XSetICFocus(pw->xic);
+            }
             pw->accessibilityFocused = true;
             AccessibilityLinuxFocusChanged(win);
             WindowSetActive(win, true);
@@ -3551,6 +3559,9 @@ static void HandleEvent(App* app, XEvent* ev) {
             // webview (src/wry/wry_linux.cpp) — and this window, still the
             // active one, only stopped being where the keys go.
             if (ev->xfocus.detail != NotifyInferior) {
+                if (pw->xic) {
+                    XUnsetICFocus(pw->xic);
+                }
                 pw->accessibilityFocused = false;
                 AccessibilityLinuxFocusChanged(win);
                 WindowSetActive(win, false);
