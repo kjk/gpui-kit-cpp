@@ -1736,10 +1736,29 @@ struct TextFontRange {
     uint8_t padding = 0;
 };
 
+// The base direction a text run's paragraph is laid out in (UAX #9 P2-P3).
+// Auto is what every backend does on its own: the first strong character's
+// direction. No Rust twin: GPUI lays text out left to right.
+enum class TextDir : uint8_t {
+    Auto,
+    Ltr,
+    Rtl,
+};
+
+// The run's font ranges and the direction it is laid out in, which travel
+// together: both change how the run is shaped, both key the shaped-text
+// cache, and the backend reads both from PaintCtx::textFontRanges.
 struct TextFontRanges {
     const TextFontRange* ranges = nullptr;
     int count = 0;
+    TextDir dir = TextDir::Auto;
 };
+
+// Whether a run is shaped differently from its plain text: it has font
+// ranges or a set direction.
+inline bool TextFontRangesShape(TextFontRanges fonts) {
+    return fonts.count > 0 || fonts.dir != TextDir::Auto;
+}
 
 // gpui::TextAlign: where each line of a text run sits in the box it was laid
 // out in. GPUI applies it per wrapped line when it paints
@@ -3586,6 +3605,9 @@ struct El {
     El* Spans(const TextSpan* runs, int n);
     // Ranges are ordered, nonoverlapping UTF-8 byte offsets.
     El* Highlights(const TextHighlight* runs, int n);
+    // The base direction this text run is laid out in; see TextDir. A run
+    // whose direction differs from its first strong character's sets it.
+    El* TextDirection(TextDir dir);
     // The marked range, which is drawn underlined in the text's own colour.
     El* MarkRange(int lo, int hi);
     El* Caret(int off, Rgba color, float width = 1,

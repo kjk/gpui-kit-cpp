@@ -273,6 +273,17 @@ The current update target is
   builds use Node and the optional website installation. The browser and a
   native build without that package render the same Unicode fallback as a
   formula awaiting its image (`examples/markdown.cpp`).
+- **Markdown blocks take their direction from most of their words.** GPUI
+  lays every block out left to right. Here a paragraph, list or quote
+  whose words are mostly right to left (`MajorityBidi`, which skips
+  paths and URLs) is right-aligned, a list hangs its markers on the right
+  and a quote has its bar on the right. A run whose first strong character
+  would choose the other direction is shaped in the block's direction
+  (`El::TextDirection`, `TextFontRanges::dir`). A paragraph whose words are
+  separate elements (inline code) has each line put in visual order
+  (`ReorderInlineFlowLine` in `src/base/text.cpp`). One with an inline
+  image or other object still shares one shaped run, which the text
+  engine orders.
 - **Selectable text highlight font ranges cross the mobile paint adapter.**
   iOS and Android hosts can read `PaintCtx::textFontRanges` when shaping
   `TextLayoutNew`. On wasm a styled bidi line gets its visual run order

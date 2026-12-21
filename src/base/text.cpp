@@ -9,6 +9,7 @@
 #include "base/text_format.h"
 #include "base/text_selection.h"
 #include "base/virtual_list.h"
+#include "gpui/bidi.h"
 #include "gpui/image.h"
 #include "gpui/keymap.h"
 #include "gpui/paint.h"
@@ -5616,7 +5617,45 @@ static void PlaceInlineCodeSuffix(PaintCtx* ctx, El*, void* user) {
 
 // A shared text layout can span an emphasis boundary or a link. Atomic
 // objects and spans with their own padding still go through inline flow.
-static bool CanShapeStyledLine(const MdNode* node) {
+// The text of a node and every node under it: what its direction is read
+// from.
+static void MdAppendBidiText(const MdNode* n, StrBuilder* out) {
+    for (const MdRun* r = n->runFirst; r; r = r->next) {
+        out->Append(r->text);
+        out->AppendChar(' ');
+    }
+    for (const MdNode* c = n->first; c; c = c->next) MdAppendBidiText(c, out);
+}
+
+// The direction a block is laid out in: 1 left to right, 2 right to left, 0
+// for text with no strong character (MajorityBidi). No Rust twin: GPUI lays
+// every block out left to right.
+static uint8_t MdBlockBidi(Arena* a, const MdNode* n) {
+    StrBuilder text(a);
+    MdAppendBidiText(n, &text);
+    ParagraphBidi dir = MajorityBidi(text.TakeStr());
+    return dir == ParagraphBidi::Right ? 2 : dir == ParagraphBidi::Left ? 1 : 0;
+}
+
+static bool MdRunsHaveRtl(const MdNode* n) {
+    for (const MdRun* r = n->runFirst; r; r = r->next) {
+        if (HasStrongRight(r->text)) return true;
+    }
+    return false;
+}
+
+// A run laid out in `bidi` (MdBlockBidi) whose first strong character would
+// pick the other direction is given the block's.
+static void SetBlockTextDirection(El* t, uint8_t bidi) {
+    if (!bidi) return;
+    bool first = FirstStrongBidi(t->text) == ParagraphBidi::Right;
+    if (first != (bidi == 2))
+        t->TextDirection(bidi == 2 ? TextDir::Rtl : TextDir::Ltr);
+}
+
+// `bidi`: the runs hold right-to-left text, which one shaped run orders
+// across its styles where a row of word elements would not.
+static bool CanShapeStyledLine(const MdNode* node, bool bidi) {
     if (node->runFirst && !node->runFirst->next &&
         StrFind(node->runFirst->text, StrL(" ")) < 0) {
         return false;
@@ -5643,7 +5682,7 @@ static bool CanShapeStyledLine(const MdNode* node) {
         }
         previous = run;
     }
-    return needsSharedLayout;
+    return needsSharedLayout || (bidi && node->runFirst->next);
 }
 
 struct ShapedTextLink {
@@ -6075,8 +6114,17 @@ static float InlineFlowTrailingSpaces(PaintCtx* ctx, El* last) {
     return measured && fullY == trimmedY ? std::max(0.f, fullX - trimmedX) : 0;
 }
 
-static El* InlineFlowLineLast(El* first) {
+// `byY`: the row was reordered for bidi text (ReorderInlineFlowLine), so
+// a line is the fragments whose boxes overlap vertically, not a run of
+// rising x.
+static El* InlineFlowLineLast(El* first, bool byY = false) {
     El* last = first;
+    if (byY) {
+        while (last->next && last->next->y < last->Bounds().Bottom() &&
+               last->next->Bounds().Bottom() > last->y)
+            last = last->next;
+        return last;
+    }
     // The flex layout has packed fragments from the left. A return to the
     // start marks a new soft-wrapped row.
     while (last->next && last->next->x + 0.01f >= last->Bounds().Right())
@@ -6084,8 +6132,131 @@ static El* InlineFlowLineLast(El* first) {
     return last;
 }
 
-static void PositionInlineFlowRows(PaintCtx* ctx, El* row) {
+static void ReverseInts(int* v, int n) {
+    for (int i = 0, j = n - 1; i < j; i++, j--) {
+        int t = v[i];
+        v[i] = v[j];
+        v[j] = t;
+    }
+}
+
+static ParagraphBidi InlineUnitBidi(const El* e) {
+    if (e->kind == ElKind::Text) return FirstStrongBidi(e->text);
+    for (const El* c = e->first; c; c = c->next) {
+        ParagraphBidi dir = InlineUnitBidi(c);
+        if (dir == ParagraphBidi::Left || dir == ParagraphBidi::Right)
+            return dir;
+    }
+    return ParagraphBidi::Neutral;
+}
+
+// UAX #9 for one line of a word-flow row, a fragment at a time: each
+// fragment is shaped on its own, in its first strong character's direction,
+// and takes that as its level; one without a strong character takes its
+// neighbours' when they agree and the paragraph's otherwise. Runs against
+// the paragraph's direction are reversed (L2) and the fragments packed in
+// that order from `left`. A fragment's trailing space is on its own end, so
+// the last one of a run against the paragraph's direction is moved to the
+// run's other end, between the run and the text after it. No Rust twin.
+static void ReorderInlineFlowLine(PaintCtx* ctx, El* first, El* next,
+                                  bool rtl) {
+    int count = 0;
+    for (El* c = first; c != next; c = c->next) count++;
+    if (count < 2) return;
+    struct Unit {
+        El* el;
+        float w;
+        float space;
+        bool rtl;
+        bool strong;
+    };
+    Unit* units = (Unit*)Alloc(first->arena, count * (int)sizeof(Unit));
+    int* order = (int*)Alloc(first->arena, count * (int)sizeof(int));
+    if (!units || !order) return;
+    float left = first->x;
+    int i = 0;
+    for (El* c = first; c != next; c = c->next, i++) {
+        ParagraphBidi dir = InlineUnitBidi(c);
+        units[i] = {c, c->w, InlineFlowTrailingSpaces(ctx, c),
+                    dir == ParagraphBidi::Right,
+                    dir == ParagraphBidi::Left || dir == ParagraphBidi::Right};
+        left = std::min(left, c->x);
+    }
+    for (i = 0; i < count; i++) {
+        if (units[i].strong) continue;
+        int before = i - 1;
+        while (before >= 0 && !units[before].strong) before--;
+        int after = i + 1;
+        while (after < count && !units[after].strong) after++;
+        bool prev = before >= 0 ? units[before].rtl : rtl;
+        bool following = after < count ? units[after].rtl : rtl;
+        units[i].rtl = prev == following ? prev : rtl;
+    }
+    // L2 with two levels: reverse each run against the paragraph, then the
+    // whole line when the paragraph is right to left.
+    for (i = 0; i < count; i++) order[i] = i;
+    for (i = 0; i < count;) {
+        int end = i;
+        while (end < count && units[end].rtl != rtl) end++;
+        ReverseInts(order + i, end - i);
+        i = end > i ? end : i + 1;
+    }
+    if (rtl) ReverseInts(order, count);
+    float x = left;
+    for (i = 0; i < count; i++) {
+        Unit& u = units[order[i]];
+        float shift = 0;
+        // The run's last fragment in logical order is the end of a run
+        // against the paragraph: its space goes to the far side.
+        int logical = order[i];
+        if (u.rtl != rtl) {
+            int lastInRun = logical;
+            while (lastInRun + 1 < count && units[lastInRun + 1].rtl != rtl)
+                lastInRun++;
+            float space = units[lastInRun].space;
+            shift = u.rtl ? -space : space;
+        }
+        LayoutMoveEl(u.el, x + shift, u.el->y);
+        x += u.w;
+    }
+}
+
+static void PositionInlineFlowRows(PaintCtx* ctx, El* row, uint8_t bidi) {
     uint8_t align = row->style.textAlign;
+    if (bidi) {
+        // Lines first: reordering breaks the rising x they are read from.
+        ArenaVec<El*> starts;
+        for (El* first = row->first; first;) {
+            starts.Append(row->arena, first);
+            first = InlineFlowLineLast(first)->next;
+        }
+        for (int i = 0; i < starts.len; i++) {
+            El* next = i + 1 < starts.len ? starts[i + 1] : nullptr;
+            ReorderInlineFlowLine(ctx, starts[i], next, bidi == 2);
+        }
+        if (align != MdAlignCenter && align != MdAlignRight) return;
+        for (int i = 0; i < starts.len; i++) {
+            El* next = i + 1 < starts.len ? starts[i + 1] : nullptr;
+            // The glyphs' extent: a trailing space sits on its fragment's
+            // own end, the right for left-to-right text.
+            float lo = 0, hi = 0;
+            bool any = false;
+            for (El* c = starts[i]; c != next; c = c->next) {
+                float space = InlineFlowTrailingSpaces(ctx, c);
+                bool cRtl = InlineUnitBidi(c) == ParagraphBidi::Right;
+                float l = c->x + (cRtl ? space : 0);
+                float r = c->Bounds().Right() - (cRtl ? 0 : space);
+                lo = any ? std::min(lo, l) : l;
+                hi = any ? std::max(hi, r) : r;
+                any = true;
+            }
+            float shift =
+                row->x + InlineFlowRowLeft(align, row->w, hi - lo) - lo;
+            for (El* c = starts[i]; c != next; c = c->next)
+                LayoutMoveEl(c, c->x + shift, c->y);
+        }
+        return;
+    }
     if (align != MdAlignCenter && align != MdAlignRight) return;
     for (El* first = row->first; first;) {
         El* last = InlineFlowLineLast(first);
@@ -6103,6 +6274,11 @@ static void PositionInlineFlowRows(PaintCtx* ctx, El* row) {
 }
 
 struct InlineFlowRowStyle {
+    // The paragraph holds right-to-left text and its words are shaped one
+    // by one: its lines are put in visual order (ReorderInlineFlowLine), in
+    // 1 a left-to-right paragraph, 2 a right-to-left one. 0 leaves them in
+    // source order.
+    uint8_t bidi = 0;
     bool shareProse = false;
     bool hasCode = false;
     bool hasImages = false;
@@ -6200,9 +6376,9 @@ static void SetInlineFlowSelectionRow(PaintCtx* ctx, El* fragment,
     fragment->lifecycle->inlineSelectionRow = line;
 }
 
-static void SetInlineFlowSelectionRows(PaintCtx* ctx, El* row) {
+static void SetInlineFlowSelectionRows(PaintCtx* ctx, El* row, bool byY) {
     for (El* first = row->first; first;) {
-        El* next = InlineFlowLineLast(first)->next;
+        El* next = InlineFlowLineLast(first, byY)->next;
         float top = first->y;
         float bottom = first->Bounds().Bottom();
         bool hasImage = false;
@@ -6225,17 +6401,23 @@ static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
     auto* style = static_cast<InlineFlowRowStyle*>(data);
     if (style->imageBodyLineHeight > 0)
         PositionBottomAlignedImageRows(row, style->imageBodyLineHeight);
-    PositionInlineFlowRows(ctx, row);
+    PositionInlineFlowRows(ctx, row, style->bidi);
     if (style->shareProse) ShapeInlineObjectRows(ctx, row, nullptr);
     if (style->hasCode) AlignInlineCodeRow(ctx, row, nullptr);
     if (style->scriptBodyFont > 0)
         PositionInlineScripts(ctx, row, style->scriptBodyFont);
-    if (style->hasImages) SetInlineFlowSelectionRows(ctx, row);
+    if (style->hasImages) SetInlineFlowSelectionRows(ctx, row, style->bidi);
 }
 
 El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                      uint8_t align) {
     uint8_t blockAlign = InheritedBlockAlign(n);
+    // A paragraph is laid out in its list's direction or most of its words'
+    // (MdBlockBidi), and a right-to-left one starts at the right. No Rust
+    // twin.
+    uint8_t bidi = listBidi ? listBidi : MdBlockBidi(a, n);
+    bool hasRtl = MdRunsHaveRtl(n);
+    if (bidi == 2 && blockAlign == MdAlignDefault) blockAlign = MdAlignRight;
     // An editor leaf is laid out even when empty, so the editor gets a
     // line box for the caret. A plain empty paragraph stays empty.
     if (!n->runFirst) {
@@ -6249,7 +6431,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     }
     int leafRangeCount = 0;
     LeafRanges(this, n, &leafRangeCount);
-    if (!n->hasEditorKey && leafRangeCount == 0 && CanShapeStyledLine(n)) {
+    if (!n->hasEditorKey && leafRangeCount == 0 &&
+        CanShapeStyledLine(n, hasRtl)) {
         StrBuilder line(a);
         ArenaVec<TextHighlight> styles;
         ArenaVec<SourceSegment> mapped;
@@ -6323,6 +6506,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         if (color.a) t->Fg(color);
         ApplyWeight(t, weight);
         t->Highlights(styles.Flatten(a), len(styles));
+        SetBlockTextDirection(t, bidi);
         if (links) {
             if (!t->lifecycle) t->lifecycle = ArenaNew<ElLifecycle>(a);
             t->lifecycle->afterPaint = &PaintShapedTextLinks;
@@ -6357,6 +6541,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             t->Fg(color);
         }
         ApplyWeight(t, weight);
+        SetBlockTextDirection(t, bidi);
         if (selectable) {
             t->Selectable()->GlyphSelection();
             SrcMark(t, 0);
@@ -6428,6 +6613,9 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         El* row = Div(a)->FlexRow()->FlexWrap();
         if (align != MdAlignDefault) row->style.textAlign = align;
         rowStyle = ArenaNew<InlineFlowRowStyle>(a);
+        // Around an inline object the words share one shaped run
+        // (ShapeInlineObjectRows), which the text engine orders itself.
+        rowStyle->bidi = hasRtl && !hasObject ? (bidi == 2 ? 2 : 1) : 0;
         rowStyle->shareProse = hasObject;
         rowStyle->hasImages = hasImages && selectable;
         if (hasImages) {
@@ -7963,7 +8151,13 @@ El* TextView::Item(MdNode* n, Str marker, int depth) {
     // drop a short list out of a fitted bubble.
     El* content = Div(a)->FlexCol()->FlexAuto()->MinW(0)->ClipX();
     float indent = baseFont * 1.4f;
-    El* continuation = Div(a)->FlexCol()->MinW(0)->PadL(indent)->ClipX();
+    // A right-to-left list hangs its markers on the right (listBidi).
+    bool rtl = listBidi == 2;
+    El* continuation = Div(a)->FlexCol()->MinW(0)->ClipX();
+    if (rtl)
+        continuation->PadR(indent);
+    else
+        continuation->PadL(indent);
     // list_selected_source: the item's first line carries the Markdown
     // marker, and every line under it is indented by the marker's width so
     // continuations and nested lists line up with the item's text. A task
@@ -7998,7 +8192,11 @@ El* TextView::Item(MdNode* n, Str marker, int depth) {
     if (n->checked) {
         content->Fg(textViewStyle.mutedForeground);
     }
-    El* row = Div(a)->FlexRow()->ItemsStart();
+    El* row = Div(a)->ItemsStart();
+    if (rtl)
+        row->FlexRowReverse();
+    else
+        row->FlexRow();
     if (n->hasCheck) {
         El* box = TaskBox(cx, a, textViewStyle,
                           FontLen(cx, baseFont * LineMult()), n->checked);
@@ -8042,14 +8240,12 @@ El* TextView::Item(MdNode* n, Str marker, int depth) {
         }
         // text_right is on the column, before the refinement, so a list
         // style can replace the alignment. The label inherits it.
-        El* column =
-            Div(a)
-                ->FlexCol()
-                ->MinW(indent)
-                ->Shrink0()
-                ->PadR(indent * 0.3f)
-                ->TextRight()
-                ->Child(TextEl(a, shown)->Font(markerFont)->Fg(markerFg));
+        El* column = Div(a)->FlexCol()->MinW(indent)->Shrink0();
+        if (rtl)
+            column->PadL(indent * 0.3f)->TextLeft();
+        else
+            column->PadR(indent * 0.3f)->TextRight();
+        column->Child(TextEl(a, shown)->Font(markerFont)->Fg(markerFg));
         if (markerFields) {
             column->Refine(markerStyle, markerFields);
         }
@@ -10396,12 +10592,12 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
             if (textViewStyle.blockquoteStyleFields & StyleFieldColor) {
                 quoteFg = textViewStyle.blockquoteStyle.color;
             }
-            El* inner = Div(a)
-                            ->FlexCol()
-                            ->W(kFill)
-                            ->Fg(quoteFg)
-                            ->BorderL(2, textViewStyle.border)
-                            ->PadL(baseFont * 0.9f);
+            El* inner = Div(a)->FlexCol()->W(kFill)->Fg(quoteFg);
+            // A right-to-left quote has its bar on the right. No Rust twin.
+            if (MdBlockBidi(a, n) == 2)
+                inner->BorderR(2, textViewStyle.border)->PadR(baseFont * 0.9f);
+            else
+                inner->BorderL(2, textViewStyle.border)->PadL(baseFont * 0.9f);
             if (textViewStyle.blockquoteStyleFields) {
                 inner->Refine(textViewStyle.blockquoteStyle,
                               textViewStyle.blockquoteStyleFields);
@@ -10439,6 +10635,9 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
         }
         case MdKind::List: {
             El* list = Div(a)->FlexCol()->MinW(0)->PadB(mb);
+            // The whole list takes one direction, so its markers line up.
+            uint8_t savedListBidi = listBidi;
+            if (uint8_t dir = MdBlockBidi(a, n)) listBidi = dir;
             // The containing item's continuation column supplies the indent
             // for a nested list, just as render_list_item does upstream.
             int ix = 0;
@@ -10475,6 +10674,7 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
                 list->Child(item);
                 ix++;
             }
+            listBidi = savedListBidi;
             return list;
         }
         case MdKind::Code:

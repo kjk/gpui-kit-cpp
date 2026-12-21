@@ -48,4 +48,57 @@ ParagraphBidi FirstStrongBidi(Str text) {
     return ParagraphBidi::Neutral;
 }
 
+bool HasStrongRight(Str text) {
+    for (int at = 0; at < len(text);) {
+        uint32_t scalar = 0;
+        int bytes = Utf8At(text, at, &scalar);
+        if (bytes <= 0) break;
+        at += bytes;
+        if (ParagraphBidiClass(scalar) == ParagraphBidi::Right) return true;
+    }
+    return false;
+}
+
+static bool IsBidiSpace(uint32_t scalar) {
+    return scalar == ' ' || scalar == '\t' || scalar == '\n' ||
+           scalar == '\r' || scalar == 0xa0 || scalar == 0x2028 ||
+           scalar == 0x2029;
+}
+
+// Words are runs of non-space text. One with a '/' or '\\' in it is a URL
+// or a path, and takes no part.
+ParagraphBidi MajorityBidi(Str text) {
+    int left = 0;
+    int right = 0;
+    ParagraphBidi first = ParagraphBidi::Neutral;
+    for (int at = 0; at < len(text);) {
+        uint32_t scalar = 0;
+        int bytes = Utf8At(text, at, &scalar);
+        if (bytes <= 0) break;
+        if (IsBidiSpace(scalar)) {
+            at += bytes;
+            continue;
+        }
+        ParagraphBidi word = ParagraphBidi::Neutral;
+        bool path = false;
+        while (at < len(text)) {
+            bytes = Utf8At(text, at, &scalar);
+            if (bytes <= 0 || IsBidiSpace(scalar)) break;
+            at += bytes;
+            path |= scalar == '/' || scalar == '\\';
+            if (word == ParagraphBidi::Neutral) {
+                ParagraphBidi kind = ParagraphBidiClass(scalar);
+                if (kind == ParagraphBidi::Left || kind == ParagraphBidi::Right)
+                    word = kind;
+            }
+        }
+        if (bytes <= 0) break;
+        if (path || word == ParagraphBidi::Neutral) continue;
+        if (first == ParagraphBidi::Neutral) first = word;
+        (word == ParagraphBidi::Right ? right : left)++;
+    }
+    if (left == right) return first;
+    return right > left ? ParagraphBidi::Right : ParagraphBidi::Left;
+}
+
 } // namespace gpui

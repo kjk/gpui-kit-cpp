@@ -1111,7 +1111,7 @@ EM_JS(int, GpJsTextNew,
       (const uint8_t* ptr, int len, float fontSize, float maxW, int wrap,
        int weightBits, float lineH, int align, float* outSize,
        const uint8_t* famPtr, int famLen, const Str* fallbacks, int fallbackCount,
-       const TextFontRange* spanPtr, int spanCount), {
+       const TextFontRange* spanPtr, int spanCount, int textDir), {
     const G = globalThis.__gpui;
     const text = G.str(ptr, len);
     if (text.length === 0) {
@@ -1318,7 +1318,9 @@ EM_JS(int, GpJsTextNew,
         lines: lines, starts: starts, wrapped: wrapped, dx: dx, cover: cover,
         parts: parts, widths: widths, fullWidths: fullWidths,
         font: font,
-        direction: c.direction === "inherit" && c.canvas && c.canvas.isConnected
+        // TextDir: 1 is Ltr, 2 Rtl; Auto keeps the canvas's own.
+        direction: textDir === 2 ? "rtl" : textDir === 1 ? "ltr"
+            : c.direction === "inherit" && c.canvas && c.canvas.isConnected
             ? getComputedStyle(c.canvas).direction : c.direction,
         px: fontSize, box: box, natural: natural, asc: fm.asc,
         underline: underline, strike: strike,
@@ -2043,11 +2045,11 @@ TextLayout* TextLayoutShape(PaintCtx* ctx, Str s, float fontSize, float maxW,
     uint8_t idFamily = FontFamilyOf(weight);
     Str family = FontFamilyName(idFamily);
     FontFallbackList fallbacks = FontFamilyFallbacks(idFamily);
-    int id =
-        GpJsTextNew((const uint8_t*)s.s, len(s), fontSize, maxW, wrap ? 1 : 0,
-                    weight, lineH, (int)align, size, (const uint8_t*)family.s,
-                    len(family), fallbacks.families, fallbacks.count,
-                    ctx->textFontRanges.ranges, ctx->textFontRanges.count);
+    int id = GpJsTextNew(
+        (const uint8_t*)s.s, len(s), fontSize, maxW, wrap ? 1 : 0, weight,
+        lineH, (int)align, size, (const uint8_t*)family.s, len(family),
+        fallbacks.families, fallbacks.count, ctx->textFontRanges.ranges,
+        ctx->textFontRanges.count, (int)ctx->textFontRanges.dir);
     if (!id) {
         return nullptr;
     }

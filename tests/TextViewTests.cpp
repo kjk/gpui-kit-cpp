@@ -15718,7 +15718,132 @@ static void EmptyCustomBlockTakesNoGapAndBlockStyleSetsItsSpace() {
     utassert(fabsf((styled - base) - 44.f) < 0.5f);
 }
 
+// No Rust twin: GPUI lays every paragraph out left to right. Here a
+// paragraph goes by most of its words (MajorityBidi), so an Arabic sentence
+// that opens with an English term still reads right to left.
+static void MajorityBidiCountsWords() {
+    // "ما هو" and one English word: two words to one
+    utassert(MajorityBidi(
+                 StrL("\xd9\x85\xd8\xa7 \xd9\x87\xd9\x88 virtualization")) ==
+             ParagraphBidi::Right);
+    // an English term first, then Arabic words
+    utassert(
+        MajorityBidi(StrL(
+            "Resource (\xd9\x85\xd8\xb4\xd8\xa7\xd8\xb1\xd9\x83\xd8\xa9 "
+            "\xd8\xa7\xd9\x84\xd9\x85\xd9\x88\xd8\xa7\xd8\xb1\xd8\xaf):")) ==
+        ParagraphBidi::Right);
+    utassert(
+        MajorityBidi(StrL(
+            "The word \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7 means hello")) ==
+        ParagraphBidi::Left);
+    // a path does not outweigh the words around it
+    utassert(
+        MajorityBidi(StrL(
+            "\xd8\xa8\xd8\xad\xd8\xb3\xd8\xa8 file:///C:/Users/a/b/c.pdf")) ==
+        ParagraphBidi::Right);
+    // a tie goes to the first word
+    utassert(MajorityBidi(StrL("\xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d hello")) ==
+             ParagraphBidi::Right);
+    utassert(MajorityBidi(StrL("hello \xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d")) ==
+             ParagraphBidi::Left);
+    utassert(MajorityBidi(StrL("12 (!)")) == ParagraphBidi::Neutral);
+    utassert(HasStrongRight(StrL("abc \xd7\x90")) &&
+             !HasStrongRight(StrL("abc 12")));
+}
+
+// The bold English term would give the paragraph its direction by its first
+// strong character. The run is laid out right to left, against its edge.
+static void RtlParagraphStartsAtTheRight() {
+    TswView v = TswOpen(
+        "**Virtualization** \xd9\x87\xd9\x8a "
+        "\xd8\xa5\xd9\x86\xd8\xb4\xd8\xa7\xd8\xa1 "
+        "\xd9\x86\xd8\xb3\xd8\xae",
+        TswContainer::Fixed);
+    TestDraw(v.win);
+    const TextHit* hit = HitContaining(v.win, "Virtualization");
+    utassert(hit && hit->align == TextAlign::Right);
+    const El* el = hit ? hit->highlightedElement : nullptr;
+    utassert(el && el->lifecycle &&
+             el->lifecycle->fontRanges.dir == TextDir::Rtl);
+    TswClose(&v);
+}
+
+// Inline code keeps a paragraph's words in elements of their own. Their
+// line is put in visual order: the Arabic words from the right, the English
+// run between them left to right.
+static void RtlWordFlowIsInVisualOrder() {
+    // three Arabic words to three English ones: the first word decides
+    TswView v = TswOpen(
+        "\xd9\x87\xd9\x8a `code` \xd8\xa5\xd9\x86\xd8\xb4\xd8\xa7\xd8\xa1 Big "
+        "Word "
+        "\xd9\x86\xd8\xb3\xd8\xae",
+        TswContainer::Window);
+    for (int pass = 0; pass < 2; pass++) {
+        // twice: a frame that reuses the layout reorders it the same way
+        TestDraw(v.win);
+        const TextHit* hi = HitContaining(v.win, "\xd9\x87\xd9\x8a");
+        const TextHit* code = HitContaining(v.win, "code");
+        const TextHit* word =
+            HitContaining(v.win, "\xd8\xa5\xd9\x86\xd8\xb4\xd8\xa7\xd8\xa1");
+        const TextHit* big = HitContaining(v.win, "Big");
+        const TextHit* w2 = HitContaining(v.win, "Word");
+        const TextHit* last = HitContaining(v.win, "\xd9\x86\xd8\xb3\xd8\xae");
+        utassert(hi && code && word && big && w2 && last);
+        if (hi && code && word && big && w2 && last) {
+            utassert(hi->bounds.y == last->bounds.y);
+            utassert(hi->bounds.x > code->bounds.x);
+            utassert(code->bounds.x > word->bounds.x);
+            utassert(word->bounds.x > w2->bounds.x);
+            utassert(w2->bounds.x > big->bounds.x);
+            utassert(big->bounds.x > last->bounds.x);
+        }
+    }
+    TswClose(&v);
+}
+
+// A right-to-left list hangs its markers on the right, so the items' text
+// starts at the box's left edge rather than after a marker column.
+static void RtlListHangsMarkersOnTheRight() {
+    TswView rtl = TswOpen(
+        "- **Resource** \xd8\xaa\xd8\xb4\xd8\xba\xd9\x8a\xd9\x84 "
+        "\xd8\xa3\xd9\x83\xd8\xab\xd8\xb1\n- "
+        "\xd8\xa7\xd8\xab\xd9\x86\xd8\xa7\xd9\x86",
+        TswContainer::Fixed);
+    TestDraw(rtl.win);
+    const TextHit* item =
+        HitContaining(rtl.win, "\xd8\xa7\xd8\xab\xd9\x86\xd8\xa7\xd9\x86");
+    utassert(item && item->bounds.x == 0 && item->bounds.w < 200.f &&
+             item->align == TextAlign::Right);
+    TswClose(&rtl);
+    TswView ltr = TswOpen("- one\n- two", TswContainer::Fixed);
+    TestDraw(ltr.win);
+    item = HitContaining(ltr.win, "two");
+    utassert(item && item->bounds.x > 0 && item->align == TextAlign::Left);
+    TswClose(&ltr);
+}
+
+// Text without right-to-left characters is laid out as before.
+static void LtrParagraphIsUnchanged() {
+    TswView v = TswOpen("Plain **English** text", TswContainer::Fixed);
+    TestDraw(v.win);
+    const TextHit* plain = HitContaining(v.win, "Plain");
+    const TextHit* text = HitContaining(v.win, "text");
+    utassert(plain && text && plain->bounds.x == 0 &&
+             text->bounds.x > plain->bounds.x &&
+             plain->align == TextAlign::Left);
+    const El* el = plain ? plain->highlightedElement : nullptr;
+    utassert(!el || !el->lifecycle ||
+             el->lifecycle->fontRanges.dir == TextDir::Auto);
+    TswClose(&v);
+}
+
 void TestTextView() {
+    TestSuite("TextView bidi paragraphs");
+    MajorityBidiCountsWords();
+    RtlParagraphStartsAtTheRight();
+    RtlWordFlowIsInVisualOrder();
+    RtlListHangsMarkersOnTheRight();
+    LtrParagraphIsUnchanged();
     TestSuite("TextView settled selection");
     // markdown-mini has no block plugins, so a custom block cannot change
     // the gap under it.

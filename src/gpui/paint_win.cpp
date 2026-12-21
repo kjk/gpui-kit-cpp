@@ -2178,9 +2178,13 @@ TextLayout* TextLayoutNew(PaintCtx* ctx, Str s, float fontSize, float maxW,
                                              : DWRITE_WORD_WRAPPING_NO_WRAP);
     ApplyLineHeight(layout, fontSize, lineH);
     // The paragraph takes its first strong character's direction, as Pango
-    // and Core Text do. DirectWrite defaults to LTR, which put the trailing
-    // "..." of an Arabic or Hebrew label on the right, before the words.
-    bool rtl = FirstStrongBidi(s) == ParagraphBidi::Right;
+    // and Core Text do, unless the run set one (TextDir). DirectWrite
+    // defaults to LTR, which put the trailing "..." of an Arabic or Hebrew
+    // label on the right, before the words.
+    TextDir dir = ctx->textFontRanges.dir;
+    bool rtl =
+        dir == TextDir::Rtl ||
+        (dir == TextDir::Auto && FirstStrongBidi(s) == ParagraphBidi::Right);
     if (rtl) {
         layout->SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
     }

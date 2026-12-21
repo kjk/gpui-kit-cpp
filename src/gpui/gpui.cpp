@@ -2322,7 +2322,7 @@ El* El::Highlights(const TextHighlight* runs, int n) {
         if (lifecycle) {
             lifecycle->highlights = nullptr;
             lifecycle->highlightCount = 0;
-            lifecycle->fontRanges = {};
+            lifecycle->fontRanges = {nullptr, 0, lifecycle->fontRanges.dir};
         }
         return this;
     }
@@ -2360,7 +2360,16 @@ El* El::Highlights(const TextHighlight* runs, int n) {
     if (!lifecycle) lifecycle = ArenaNew<ElLifecycle>(arena);
     lifecycle->highlights = valid;
     lifecycle->highlightCount = count;
-    lifecycle->fontRanges = {fonts, fontCount};
+    lifecycle->fontRanges = {fonts, fontCount, lifecycle->fontRanges.dir};
+    return this;
+}
+
+El* El::TextDirection(TextDir dir) {
+    if (!lifecycle) {
+        if (dir == TextDir::Auto) return this;
+        lifecycle = ArenaNew<ElLifecycle>(arena);
+    }
+    lifecycle->fontRanges.dir = dir;
     return this;
 }
 int Utf8OffsetToUtf16(Str s, int u8) {
@@ -2990,6 +2999,9 @@ static uint32_t TextMeasHash(Str s, float fontSize, float maxW, bool wrap,
     if (fonts.count) {
         h ^= MurmurHash2(fonts.ranges, FontRangeBytes(fonts));
     }
+    if (fonts.dir != TextDir::Auto) {
+        h ^= 0x61c88647u * (uint32_t)fonts.dir;
+    }
     return h;
 }
 
@@ -3009,7 +3021,7 @@ static bool TextMeasKeyEq(const TextMeasSlot* sl, uint32_t hash, Str s,
         sl->wrap != MeasKeyFlags(wrap, align) || sl->bold != weight) {
         return false;
     }
-    if (sl->fonts.count != fonts.count ||
+    if (sl->fonts.count != fonts.count || sl->fonts.dir != fonts.dir ||
         (fonts.count && memcmp(sl->fonts.ranges, fonts.ranges,
                                (size_t)FontRangeBytes(fonts)))) {
         return false;
@@ -3299,6 +3311,7 @@ static TextMeasSlot* TextMeasInsert(PaintCtx* ctx, Str s, float fontSize,
             memcpy(ranges, fonts.ranges, (size_t)bytes);
             sl->fonts = {ranges, fonts.count};
         }
+        sl->fonts.dir = fonts.dir;
         sl->text = copy.s;
         sl->len = len(copy);
         sl->hash = hash;
@@ -4745,7 +4758,7 @@ static taffy::SizeF LayoutMeasureSizeOf(taffy::SizeFOpt known,
             }
             if (slot >= 0) {
                 text = e->measSize[slot];
-            } else if (ElTextFontRanges(e).count) {
+            } else if (TextFontRangesShape(ElTextFontRanges(e))) {
                 TextLayout* layout = TextMeasLayout(
                     ctx, e->text, font, measW, e->style.wrap, ElTextWeight(e),
                     e->style.lineHeight, &text, nullptr, TextAlign::Left,
@@ -5424,6 +5437,7 @@ static uint64_t LayoutMeasureKey(PaintCtx* ctx, El* e) {
     if (fonts.count) {
         h = Fnv1a64(h, fonts.ranges, (size_t)FontRangeBytes(fonts));
     }
+    h = Fnv1a64(h, &fonts.dir, sizeof(fonts.dir));
     h = Fnv1a64(h, &e->style.lineHeight, sizeof(e->style.lineHeight));
     uint8_t flags =
         (uint8_t)((e->style.wrap ? 1 : 0) | (e->style.truncate ? 2 : 0));
@@ -8125,7 +8139,7 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
         float bottom = std::max(th.bounds.Bottom(), row.Bottom());
         th.selectionBounds = {th.bounds.x, top, th.bounds.w, bottom - top};
     }
-    if (ElTextFontRanges(e).count) th.highlightedElement = e;
+    if (TextFontRangesShape(ElTextFontRanges(e))) th.highlightedElement = e;
     th.docOff = docOff;
     th.owner = e->selectionOwner;
     th.paragraph = ctx->selectionParagraph;
@@ -8897,7 +8911,8 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         TextLayout* highlightLayout = nullptr;
         bool hasHighlights = e->lifecycle && e->lifecycle->highlightCount > 0;
         bool hasStrikes = e->lifecycle && e->lifecycle->strikeCount > 0;
-        if (hasHighlights || hasStrikes || ElTextFontRanges(e).count) {
+        if (hasHighlights || hasStrikes ||
+            TextFontRangesShape(ElTextFontRanges(e))) {
             highlightLayout = ElTextLayout(ctx, e);
         }
         int lo = e->selLo;

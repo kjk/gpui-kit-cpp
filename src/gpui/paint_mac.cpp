@@ -1098,7 +1098,7 @@ TextLayout* TextLayoutShape(PaintCtx* ctx, Str s, float fontSize, float maxW,
     }
 
     CFMutableDictionaryRef attrs =
-        CFDictionaryCreateMutable(nullptr, 3, &kCFTypeDictionaryKeyCallBacks,
+        CFDictionaryCreateMutable(nullptr, 4, &kCFTypeDictionaryKeyCallBacks,
                                   &kCFTypeDictionaryValueCallBacks);
     CFDictionarySetValue(attrs, kCTFontAttributeName, font);
     // CTLine otherwise supplies its default black foreground and ignores the
@@ -1110,6 +1110,21 @@ TextLayout* TextLayoutShape(PaintCtx* ctx, Str s, float fontSize, float maxW,
         CFNumberRef n = CFNumberCreate(nullptr, kCFNumberSInt32Type, &style);
         CFDictionarySetValue(attrs, kCTUnderlineStyleAttributeName, n);
         CFRelease(n);
+    }
+    // A run that sets its direction (TextDir) gives it to the typesetter as
+    // the paragraph's base direction; the others find their own.
+    TextDir dir = ctx->textFontRanges.dir;
+    if (dir != TextDir::Auto) {
+        CTWritingDirection base = dir == TextDir::Rtl
+                                      ? kCTWritingDirectionRightToLeft
+                                      : kCTWritingDirectionLeftToRight;
+        CTParagraphStyleSetting setting = {
+            kCTParagraphStyleSpecifierBaseWritingDirection, sizeof(base),
+            &base};
+        if (CTParagraphStyleRef ps = CTParagraphStyleCreate(&setting, 1)) {
+            CFDictionarySetValue(attrs, kCTParagraphStyleAttributeName, ps);
+            CFRelease(ps);
+        }
     }
     CFAttributedStringRef attr = CFAttributedStringCreate(nullptr, text, attrs);
     CFRelease(attrs);

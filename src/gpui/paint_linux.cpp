@@ -23,7 +23,31 @@ struct PaintApp {
     // A cairo-backed font map context, so a layout can be shaped and measured
     // without a target bound.
     PangoContext* pango = nullptr;
+    // The same, with a fixed base direction: Pango reads a layout's direction
+    // from its context, not the layout, for a run that sets one (TextDir).
+    PangoContext* pangoLtr = nullptr;
+    PangoContext* pangoRtl = nullptr;
 };
+
+static PangoContext* PangoContextNew(PangoFontMap* map, PangoDirection dir) {
+    PangoContext* c = pango_font_map_create_context(map);
+    if (!c) {
+        return nullptr;
+    }
+    pango_context_set_base_dir(c, dir);
+    // Grayscale AA, not the fontconfig default of subpixel: a frame is drawn
+    // into an image surface and blitted, so LCD filtering would bake color
+    // fringes into text that DirectWrite does not produce.
+    cairo_font_options_t* fo = cairo_font_options_create();
+    cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY);
+    cairo_font_options_set_hint_style(fo, CAIRO_HINT_STYLE_SLIGHT);
+    cairo_font_options_set_hint_metrics(fo, CAIRO_HINT_METRICS_OFF);
+    pango_cairo_context_set_font_options(c, fo);
+    cairo_font_options_destroy(fo);
+    // Sizes are set in absolute device units, so keep the context at 1:1.
+    pango_cairo_context_set_resolution(c, 96.0);
+    return c;
+}
 
 struct PaintTarget {
     cairo_t* cr = nullptr;
@@ -42,22 +66,13 @@ PaintApp* PaintAppNew() {
         delete pa;
         return nullptr;
     }
-    pa->pango = pango_font_map_create_context(map);
+    pa->pango = PangoContextNew(map, PANGO_DIRECTION_LTR);
     if (!pa->pango) {
         delete pa;
         return nullptr;
     }
-    // Grayscale AA, not the fontconfig default of subpixel: a frame is drawn
-    // into an image surface and blitted, so LCD filtering would bake color
-    // fringes into text that DirectWrite does not produce.
-    cairo_font_options_t* fo = cairo_font_options_create();
-    cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY);
-    cairo_font_options_set_hint_style(fo, CAIRO_HINT_STYLE_SLIGHT);
-    cairo_font_options_set_hint_metrics(fo, CAIRO_HINT_METRICS_OFF);
-    pango_cairo_context_set_font_options(pa->pango, fo);
-    cairo_font_options_destroy(fo);
-    // Sizes are set in absolute device units, so keep the context at 1:1.
-    pango_cairo_context_set_resolution(pa->pango, 96.0);
+    pa->pangoLtr = PangoContextNew(map, PANGO_DIRECTION_LTR);
+    pa->pangoRtl = PangoContextNew(map, PANGO_DIRECTION_RTL);
     return pa;
 }
 
@@ -65,8 +80,11 @@ void PaintAppFree(PaintApp* pa) {
     if (!pa) {
         return;
     }
-    if (pa->pango) {
-        g_object_unref(pa->pango);
+    PangoContext* contexts[] = {pa->pango, pa->pangoLtr, pa->pangoRtl};
+    for (PangoContext* c : contexts) {
+        if (c) {
+            g_object_unref(c);
+        }
     }
     delete pa;
 }
@@ -1021,9 +1039,18 @@ TextLayout* TextLayoutShape(PaintCtx* ctx, Str s, float fontSize, float maxW,
     if (!ctx->pa->pango) {
         return nullptr;
     }
-    PangoLayout* l = pango_layout_new(ctx->pa->pango);
+    // A run that sets its direction takes it from a context fixed to it;
+    // the others find their own (auto_dir), as before.
+    TextDir dir = ctx->textFontRanges.dir;
+    PangoContext* pc = dir == TextDir::Rtl   ? ctx->pa->pangoRtl
+                       : dir == TextDir::Ltr ? ctx->pa->pangoLtr
+                                             : nullptr;
+    PangoLayout* l = pango_layout_new(pc ? pc : ctx->pa->pango);
     if (!l) {
         return nullptr;
+    }
+    if (pc) {
+        pango_layout_set_auto_dir(l, FALSE);
     }
     PangoFontDescription* fd = pango_font_description_new();
     Str face((weight & kFontMono) ? kMono : kSans);

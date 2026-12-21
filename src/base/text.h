@@ -1876,6 +1876,11 @@ struct TextView {
     // enclosing item was a checkbox (`options.todo`), which is how a plain
     // list nested under a todo reads as part of it.
     bool inTodo = false;
+    // The direction of the list the blocks being built sit in, which its
+    // paragraphs take so its markers stay on one side: 1 left to right,
+    // 2 right to left, 0 outside a list or for one with no strong text. No
+    // Rust twin.
+    uint8_t listBidi = 0;
     // The block runs are being built for, shared by every run in it, and
     // whether the next run starts a line rather than continuing one.
     const SelBlock* srcBlock = nullptr;
