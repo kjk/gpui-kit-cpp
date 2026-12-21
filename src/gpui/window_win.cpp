@@ -31,6 +31,7 @@ struct WinTouchpad;
 struct PlatWindow {
     HWND hwnd = nullptr;
     int cornerPreference = -1;
+    bool frameExtended = false;
     HWND nativeOverlay = nullptr;
     HWND nativeOverlayInput = nullptr;
     bool nativeOverlayWantsInput = false;
@@ -299,6 +300,15 @@ static bool ClientDecorated(Window* win) {
 static void ConfigureDwmCorners(Window* win, HWND hwnd) {
     if (!ClientDecorated(win) || !win->plat) {
         return;
+    }
+    // WM_NCCALCSIZE gives the whole frame to the client, and DWM draws no
+    // drop shadow for a window with no non-client area unless its frame
+    // reaches into the client. One pixel is enough; the opaque swap chain
+    // paints over it.
+    if (!win->plat->frameExtended) {
+        MARGINS margins = {0, 0, 1, 0};
+        DwmExtendFrameIntoClientArea(hwnd, &margins);
+        win->plat->frameExtended = true;
     }
     // See DWM_WINDOW_CORNER_PREFERENCE. Keep this compatible with older SDKs.
     int preference = RuntimeStyleNow(win->app).windowRadius > 0 ? 2 : 1;
