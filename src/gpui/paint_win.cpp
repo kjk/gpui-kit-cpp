@@ -1896,10 +1896,8 @@ RenderImage* RenderImageDecode(PaintApp* pa, const uint8_t* bytes, int len) {
     return img;
 }
 
-RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* bgra, int w,
-                                 int h) {
-    (void)pa;
-    if (!bgra || w <= 0 || h <= 0 || w > 0x7fffffff / 4 / h) return nullptr;
+RenderImage* PaintBackendImageFromBgra(const uint8_t* src, int w, int h,
+                                       int srcStride, BgraFormat format) {
     ImageFrame frame = {};
     frame.w = w;
     frame.h = h;
@@ -1907,7 +1905,8 @@ RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* bgra, int w,
     if (!frame.bgra) {
         return nullptr;
     }
-    memcpy(frame.bgra, bgra, (size_t)w * (size_t)h * 4);
+    PaintCopyBgraRows(frame.bgra, (size_t)w * 4, src, (size_t)srcStride,
+                      w, h, format);
     return RenderImageWithFrame(frame);
 }
 

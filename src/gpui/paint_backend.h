@@ -70,10 +70,11 @@ void LinuxWindowNativeOverlayReady(Window* win);
 bool LinuxWindowHadNativeOverlay(Window* win);
 #endif
 
-// Copy h rows of w BGRA pixels between buffers whose rows are dstStride and
-// srcStride bytes apart, leaving any row padding of the destination alone.
+// Copy or convert to premultiplied BGRA, leaving destination padding alone.
+// Strides are in bytes. Source and destination must not overlap.
 void PaintCopyBgraRows(uint8_t* dst, size_t dstStride, const uint8_t* src,
-                       size_t srcStride, int w, int h);
+                       size_t srcStride, int w, int h,
+                       BgraFormat format = BgraFormat::Premultiplied);
 
 // The grayscale copy of h rows of w premultiplied BGRA pixels an image draws
 // with when asked for grayscale: Rec. 709 luma in 8.8 fixed point, alpha
@@ -229,6 +230,10 @@ void PaintTargetDestroy(PaintTarget* rt);
 // PaintApp or a surface, otherwise the previous frame's target is freed.
 bool PaintTargetReplace(PaintCtx* ctx, void* native);
 #endif
+
+// Dimensions and source stride have been checked by RenderImageFromBgra.
+RenderImage* PaintBackendImageFromBgra(const uint8_t* src, int w, int h,
+                                       int srcStride, BgraFormat format);
 
 // Each backend's half of the Paint.h drawing calls. paint_backend.cpp defines
 // the public ones, which hand a call to the scene while it records and to

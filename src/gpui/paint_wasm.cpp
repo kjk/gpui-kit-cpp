@@ -917,7 +917,8 @@ EM_JS(void, GpJsPathFree, (int id), {
 
 // ─── images ───────────────────────────────────────────────────────────────
 
-EM_JS(int, GpJsImageFromBgra, (const uint8_t* bgra, int w, int h), {
+EM_JS(int, GpJsImageFromBgra, (const uint8_t* bgra, int w, int h, int stride,
+                               int step, int opaque, int premul), {
     const G = globalThis.__gpui;
     // Node has neither OffscreenCanvas nor a document. Layout only asks
     // for the bitmap's size; a draw with no context already returns.
@@ -934,14 +935,24 @@ EM_JS(int, GpJsImageFromBgra, (const uint8_t* bgra, int w, int h), {
     const c = canvas.getContext("2d");
     if (!c) return 0;
     const data = c.createImageData(w, h);
-    for (let i = 0; i < w * h; i++) {
-        const at = bgra + i * 4;
-        const a = HEAPU8[at + 3];
-        const out = i * 4;
-        data.data[out] = a ? Math.min(255, Math.round(HEAPU8[at + 2] * 255 / a)) : 0;
-        data.data[out + 1] = a ? Math.min(255, Math.round(HEAPU8[at + 1] * 255 / a)) : 0;
-        data.data[out + 2] = a ? Math.min(255, Math.round(HEAPU8[at] * 255 / a)) : 0;
-        data.data[out + 3] = a;
+    // ImageData takes straight RGBA. Only premultiplied input needs division.
+    const dst = data.data;
+    let out = 0;
+    for (let y = 0; y < h; y++) {
+        let at = bgra + y * stride;
+        for (let x = 0; x < w; x++, at += step, out += 4) {
+            const a = opaque ? 255 : HEAPU8[at + 3];
+            if (premul && a !== 255) {
+                dst[out] = a ? Math.round(HEAPU8[at + 2] * 255 / a) : 0;
+                dst[out + 1] = a ? Math.round(HEAPU8[at + 1] * 255 / a) : 0;
+                dst[out + 2] = a ? Math.round(HEAPU8[at] * 255 / a) : 0;
+            } else {
+                dst[out] = HEAPU8[at + 2];
+                dst[out + 1] = HEAPU8[at + 1];
+                dst[out + 2] = HEAPU8[at];
+            }
+            dst[out + 3] = a;
+        }
     }
     c.putImageData(data, 0, 0);
     return G.alloc(G.images, G.imageFree,
@@ -1934,11 +1945,12 @@ RenderImage* RenderImageDecode(PaintApp* pa, const uint8_t* bytes, int len) {
     return img;
 }
 
-RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* bgra, int w,
-                                 int h) {
-    (void)pa;
-    if (!bgra || w <= 0 || h <= 0 || w > 0x7fffffff / 4 / h) return nullptr;
-    int id = GpJsImageFromBgra(bgra, w, h);
+RenderImage* PaintBackendImageFromBgra(const uint8_t* src, int w, int h,
+                                       int srcStride, BgraFormat format) {
+    bool bgr = format == BgraFormat::Bgr24;
+    int id = GpJsImageFromBgra(src, w, h, srcStride, bgr ? 3 : 4,
+                               bgr || format == BgraFormat::Opaque,
+                               format == BgraFormat::Premultiplied);
     if (!id) return nullptr;
     RenderImage* img = RenderImageAlloc(RenderImageStatus::Ready);
     img->js = id;

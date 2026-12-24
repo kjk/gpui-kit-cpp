@@ -692,14 +692,13 @@ static void ReleaseRawImageData(void*, const void* data, size_t) {
     Free(nullptr, (void*)data);
 }
 
-RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* bgra, int w,
-                                 int h) {
-    (void)pa;
-    if (!bgra || w <= 0 || h <= 0 || w > 0x7fffffff / 4 / h) return nullptr;
+RenderImage* PaintBackendImageFromBgra(const uint8_t* src, int w, int h,
+                                       int srcStride, BgraFormat format) {
     size_t bytes = (size_t)w * (size_t)h * 4;
     uint8_t* copy = (uint8_t*)Alloc(nullptr, (int)bytes);
     if (!copy) return nullptr;
-    memcpy(copy, bgra, bytes);
+    PaintCopyBgraRows(copy, (size_t)w * 4, src, (size_t)srcStride,
+                      w, h, format);
     CGDataProviderRef provider =
         CGDataProviderCreateWithData(nullptr, copy, bytes, ReleaseRawImageData);
     if (!provider) {

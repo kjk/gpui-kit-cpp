@@ -869,10 +869,8 @@ RenderImage* RenderImageDecode(PaintApp* pa, const uint8_t* bytes, int len) {
     return img;
 }
 
-RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* bgra, int w,
-                                 int h) {
-    (void)pa;
-    if (!bgra || w <= 0 || h <= 0 || w > 0x7fffffff / 4 / h) return nullptr;
+RenderImage* PaintBackendImageFromBgra(const uint8_t* src, int w, int h,
+                                       int srcStride, BgraFormat format) {
     cairo_surface_t* surface =
         cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
     if (!surface || cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
@@ -881,7 +879,8 @@ RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* bgra, int w,
     }
     uint8_t* dst = cairo_image_surface_get_data(surface);
     int stride = cairo_image_surface_get_stride(surface);
-    PaintCopyBgraRows(dst, (size_t)stride, bgra, (size_t)w * 4, w, h);
+    PaintCopyBgraRows(dst, (size_t)stride, src, (size_t)srcStride,
+                      w, h, format);
     cairo_surface_mark_dirty(surface);
     ImageFrame frame = {};
     frame.surface = surface;

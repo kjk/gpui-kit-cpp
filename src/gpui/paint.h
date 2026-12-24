@@ -325,8 +325,16 @@ enum class RenderImageStatus : uint8_t {
 // the caller shows as the image's alt text. Safe on a worker thread: the
 // image cache decodes off the UI thread the way GPUI's ImageAssetLoader does.
 RenderImage* RenderImageDecode(PaintApp* pa, const uint8_t* bytes, int len);
-// A ready image from premultiplied BGRA pixels, copied before return. The
-// scene uses this for cached offscreen path masks.
+// A ready image copied before return. The short form takes tightly packed
+// premultiplied BGRA. The long form accepts top-down rows, stride in bytes.
+enum class BgraFormat : uint8_t {
+    Premultiplied,
+    Straight,
+    Opaque, // BGRX, ignore the fourth byte
+    Bgr24,
+};
+RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* pixels, int w,
+                                 int h, int stride, BgraFormat format);
 RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* bgra, int w,
                                  int h);
 // A handle that is Loading until RenderImageComplete runs on the main thread

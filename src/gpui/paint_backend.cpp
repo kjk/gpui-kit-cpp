@@ -45,10 +45,46 @@ bool PaintSceneFinish(PaintCtx* ctx, bool replayUnchanged) {
 }
 
 void PaintCopyBgraRows(uint8_t* dst, size_t dstStride, const uint8_t* src,
-                       size_t srcStride, int w, int h) {
+                       size_t srcStride, int w, int h, BgraFormat format) {
+    size_t row = (size_t)w * 4;
+    if (format == BgraFormat::Premultiplied && srcStride == row &&
+        dstStride == row) {
+        memcpy(dst, src, row * h);
+        return;
+    }
     for (int y = 0; y < h; y++) {
-        memcpy(dst + (size_t)y * dstStride, src + (size_t)y * srcStride,
-               (size_t)w * 4);
+        const uint8_t* s = src + (size_t)y * srcStride;
+        uint8_t* d = dst + (size_t)y * dstStride;
+        if (format == BgraFormat::Premultiplied) {
+            memcpy(d, s, row);
+        } else if (format == BgraFormat::Opaque) {
+            // Copy whole pixels even for unaligned rows. The fourth byte
+            // may contain anything, including zero on a Windows DIB.
+            const uint8_t alpha[] = {0, 0, 0, 255};
+            uint32_t mask;
+            memcpy(&mask, alpha, sizeof(mask));
+            for (int x = 0; x < w; x++, s += 4, d += 4) {
+                uint32_t pixel;
+                memcpy(&pixel, s, sizeof(pixel));
+                pixel |= mask;
+                memcpy(d, &pixel, sizeof(pixel));
+            }
+        } else if (format == BgraFormat::Bgr24) {
+            for (int x = 0; x < w; x++, s += 3, d += 4) {
+                d[0] = s[0];
+                d[1] = s[1];
+                d[2] = s[2];
+                d[3] = 255;
+            }
+        } else {
+            for (int x = 0; x < w; x++, s += 4, d += 4) {
+                int a = s[3];
+                d[0] = (uint8_t)((s[0] * a + 127) / 255);
+                d[1] = (uint8_t)((s[1] * a + 127) / 255);
+                d[2] = (uint8_t)((s[2] * a + 127) / 255);
+                d[3] = s[3];
+            }
+        }
     }
 }
 
@@ -118,6 +154,27 @@ int TextLayoutTextLen(const TextLayout* tl) {
 }
 
 // ─── images ───────────────────────────────────────────────────────────────
+
+RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* pixels, int w,
+                                 int h) {
+    if (w <= 0 || w > INT_MAX / 4) return nullptr;
+    return RenderImageFromBgra(pa, pixels, w, h, w * 4,
+                               BgraFormat::Premultiplied);
+}
+
+RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* pixels, int w,
+                                 int h, int stride, BgraFormat format) {
+    (void)pa;
+    if (!pixels || w <= 0 || h <= 0 || w > INT_MAX / 4 / h ||
+        format > BgraFormat::Bgr24) {
+        return nullptr;
+    }
+    int row = w * (format == BgraFormat::Bgr24 ? 3 : 4);
+    if (stride < row || (uint64_t)(h - 1) * stride + row > SIZE_MAX) {
+        return nullptr;
+    }
+    return PaintBackendImageFromBgra(pixels, w, h, stride, format);
+}
 
 RenderImage* RenderImageAlloc(RenderImageStatus status) {
     auto* img = new RenderImage();

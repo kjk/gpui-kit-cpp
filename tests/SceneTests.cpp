@@ -1,6 +1,7 @@
 /* The portable scene recorder's frame comparison. Upstream owns one Scene
  * per Window; these tests pin the equivalent ownership in this tree. */
 
+#define GPUI_INCLUDE_PRIVATE_API 1
 #include "Test.h"
 
 using namespace gpui;
@@ -803,7 +804,52 @@ static void RetainedFramesMoveScrolledTiles() {
 #endif
 }
 
+static void ConvertsImageRowsToPremultipliedBgra() {
+    TestSuite("BGRA image input");
+    // Include a zero alpha pixel, partial alpha and an opaque pixel. The
+    // fourth byte of BGRX must be ignored even when it is zero.
+    const uint8_t src[] = {7, 9, 11, 0, 3, 128, 255, 128, 8, 6, 4, 255};
+    const uint8_t straight[] = {0, 0, 0, 0, 2, 64, 128, 128, 8, 6, 4, 255};
+    const uint8_t opaque[] = {7, 9, 11, 255, 3, 128, 255, 255, 8, 6, 4, 255};
+    const uint8_t bgr[] = {7, 9, 11, 3, 128, 255, 8, 6, 4};
+    auto check = [](BgraFormat format, const uint8_t* pixels, int row,
+                    const uint8_t* want) {
+        for (int pad = 0; pad <= 4; pad++) {
+            uint8_t input[32] = {};
+            memcpy(input, pixels, row);
+            memcpy(input + row + pad, pixels, row);
+            for (int stride = 12; stride <= 16; stride += 4) {
+                uint8_t out[32];
+                memset(out, 0xaa, sizeof(out));
+                PaintCopyBgraRows(out, stride, input, row + pad, 3, 2, format);
+                for (int y = 0; y < 2; y++) {
+                    utassert(memcmp(out + y * stride, want, 12) == 0);
+                    for (int i = 12; i < stride; i++) {
+                        utassert(out[y * stride + i] == 0xaa);
+                    }
+                }
+            }
+        }
+    };
+    check(BgraFormat::Premultiplied, straight, 12, straight);
+    check(BgraFormat::Straight, src, 12, straight);
+    check(BgraFormat::Opaque, src, 12, opaque);
+    check(BgraFormat::Bgr24, bgr, 9, opaque);
+
+    auto invalid = [&](int w, int h, int stride, BgraFormat format) {
+        utassert(!RenderImageFromBgra(nullptr, src, w, h, stride, format));
+    };
+    invalid(3, 1, 11, BgraFormat::Opaque);
+    invalid(3, 1, 8, BgraFormat::Bgr24);
+    invalid(1, 1, -1, BgraFormat::Straight);
+    invalid(0, 1, 4, BgraFormat::Premultiplied);
+    invalid(1, 0, 4, BgraFormat::Premultiplied);
+    invalid(32768, 32768, 131072, BgraFormat::Opaque);
+    utassert(!RenderImageFromBgra(nullptr, nullptr, 1, 1));
+}
+
 void TestScene() {
+    ConvertsImageRowsToPremultipliedBgra();
     DeferredContentMaskClipsHitboxes();
     DeferredLayersReplayAboveNativeChildren();
     ColoredTextSurvivesRecordingAndRestyling();
