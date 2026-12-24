@@ -4152,6 +4152,8 @@ static void LayoutMeasureLogReset(LayoutNode* rec) {
 }
 
 struct LayoutCache {
+    float lastW = -1, lastH = -1;
+    bool reuseLayout = false, lastBaseline = false;
     taffy::TaffyTree tree;
     bool ready = false;
     taffy::NodeId root = {};
@@ -5686,6 +5688,7 @@ static taffy::NodeId LayoutSync(LayoutSyncCtx* sc, El* e, taffy::NodeId prev,
 
 // Everything in the cache goes back, so the next pass builds from nothing.
 static void LayoutCacheReset(LayoutCache* lc) {
+    lc->reuseLayout = false;
     lc->tree.Clear();
     lc->spare.len = 0;
     for (int i = 0; i < len(lc->pool); i++) {
@@ -6523,9 +6526,18 @@ static void LayoutElIn(LayoutCache* lc, PaintCtx* ctx, El* e, float x, float y,
     }
 
     LayoutMeasureCtx mc = {ctx, lc->tree.calc};
-    lc->tree.ComputeLayoutWithMeasure(
-        root, space, LayoutMeasure, &mc,
-        sc.hasBaseline ? LayoutFirstBaseline : nullptr);
+    bool cacheable = outer && !minContent && lc != &gMeasureCache;
+    if (!cacheable || !lc->reuseLayout || lc->lastW != availW ||
+        lc->lastH != availH || lc->lastBaseline != sc.hasBaseline ||
+        lc->tree.Dirty(root)) {
+        lc->tree.ComputeLayoutWithMeasure(
+            root, space, LayoutMeasure, &mc,
+            sc.hasBaseline ? LayoutFirstBaseline : nullptr);
+    }
+    lc->lastW = availW;
+    lc->lastH = availH;
+    lc->lastBaseline = sc.hasBaseline;
+    lc->reuseLayout = cacheable;
 
     WriteBackEl(lc, ctx, e, x, y);
     // The fixed elements are laid out as children of the root, so their boxes
