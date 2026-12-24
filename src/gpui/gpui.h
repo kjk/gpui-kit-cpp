@@ -4402,7 +4402,9 @@ struct TextContainmentRegion {
 
 struct TextSelectionReflow;
 
+struct RetainedFrame;
 struct PaintCtx {
+    RetainedFrame* retained = nullptr;
     App* app = nullptr;
     Window* window = nullptr;
     PaintApp* pa = nullptr;
@@ -9875,6 +9877,11 @@ struct WindowButtonSupport {
 
 bool WindowButtonLayoutParse(Str specification, WindowButtonLayout* out);
 #if GPUI_OS_LINUX
+// Configure before opening the first X11 window. Defaults preserve 1:1
+// coordinates and the existing image surface backend.
+#define GPUI_HAS_X11_OPTIONS 1
+void SetX11Options(float scale, bool serverPixmap, bool partialRedraw,
+                   bool useGL);
 WindowButtonLayout WindowGetButtonLayout();
 WindowButtonSupport WindowGetButtonSupport(Window* win);
 #else

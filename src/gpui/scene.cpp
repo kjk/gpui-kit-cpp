@@ -1912,6 +1912,73 @@ static ScrollPlan ScrollMakePlan(const ScrollSnap& oldSnap,
     return plan;
 }
 
+// An image tile can be clipped differently on every frame. Match its immutable
+// source and translation, then retain only the unobscured interior.
+static Bounds VisibleTile(const Vec<Prim>& list, int idx) {
+    Bounds r = Intersect(list[idx].bbox, list[idx].imageBounds);
+    for (int j = idx + 1; j < len(list); j++) {
+        if (list[j].kind == kPScroll) continue;
+        Bounds t = Intersect(r, list[j].bbox);
+        if (t.w <= 0 || t.h <= 0) continue;
+        Bounds sides[] = {{r.x, r.y, t.x - r.x, r.h},
+                          {t.Right(), r.y, r.Right() - t.Right(), r.h},
+                          {r.x, r.y, r.w, t.y - r.y},
+                          {r.x, t.Bottom(), r.w, r.Bottom() - t.Bottom()}};
+        r = {};
+        for (auto b : sides)
+            if (b.w * b.h > r.w * r.h) r = b;
+    }
+    return r;
+}
+
+static ScrollPlan TilePlan(Bounds damage, RetainedFrame* frame) {
+    ScrollPlan plan;
+    Bounds kept = {};
+    float step = 0;
+    for (int i = 0; i < len(gCur); i++) {
+        const auto& p = gCur[i];
+        if (p.kind != kPImage || !p.resourceGeneration || p.e0 || p.e2 ||
+            p.bbox.w * p.bbox.h < 65536 || !frame->opaque((RenderImage*)p.ref))
+            continue;
+        for (int j = 0; j < len(gPrev); j++) {
+            const auto& old = gPrev[j];
+            if (old.kind != kPImage ||
+                old.resourceGeneration != p.resourceGeneration || old.e0 ||
+                old.e2 || old.e1 != p.e1 ||
+                old.imageBounds.x != p.imageBounds.x ||
+                old.imageBounds.w != p.imageBounds.w ||
+                old.imageBounds.h != p.imageBounds.h)
+                continue;
+            float dy = p.imageBounds.y - old.imageBounds.y;
+            if (fabsf(dy) < .5f || fabsf(dy - roundf(dy)) > .0001f) continue;
+            dy = roundf(dy);
+            Bounds before = VisibleTile(gPrev, j);
+            before.y += dy;
+            Bounds hit =
+                Intersect(Intersect(before, VisibleTile(gCur, i)), damage);
+            if (hit.w * hit.h > kept.w * kept.h) {
+                kept = hit;
+                step = dy;
+            }
+        }
+    }
+    if (kept.w * kept.h < damage.w * damage.h * .15f || kept.w < 12 ||
+        kept.h < 12)
+        return plan;
+    float x = ceilf(kept.x) + 2, y = ceilf(kept.y) + 2;
+    float right = floorf(kept.Right()) - 2, bottom = floorf(kept.Bottom()) - 2;
+    plan.clip = {x, y - std::max(step, 0.f), right - x,
+                 bottom - y + fabsf(step)};
+    plan.shiftY = step;
+    plan.want = true;
+    ScrollAddRect(&plan, {damage.x, damage.y, damage.w, y - damage.y});
+    ScrollAddRect(&plan,
+                  {damage.x, bottom, damage.w, damage.Bottom() - bottom});
+    ScrollAddRect(&plan, {damage.x, y, x - damage.x, bottom - y});
+    ScrollAddRect(&plan, {right, y, damage.Right() - right, bottom - y});
+    return plan;
+}
+
 static void ScrollCommit() {
     if (!gActive) {
         return;
@@ -1999,7 +2066,8 @@ static bool EndOrderedFrame(PaintCtx* ctx, Bounds* damage) {
             changed = 0;
         }
     }
-    if (!identical && gHavePrev && SceneDamageSupported()) {
+    auto* retained = ctx ? ctx->retained : nullptr;
+    if (!identical && gHavePrev && (retained || SceneDamageSupported())) {
         changed = 0;
         Bounds d = {};
         BagBuild(gBagA, gPrev);
@@ -2019,7 +2087,13 @@ static bool EndOrderedFrame(PaintCtx* ctx, Bounds* damage) {
             d = Union(d, gPrev[i].bbox);
         }
         float scale = ctx && ctx->dpi > 0 ? ctx->dpi / 96.f : 1.f;
-        dmg = Intersect(SnapOutToPixels(d, scale), whole);
+        if (!retained) {
+            dmg = Intersect(SnapOutToPixels(d, scale), whole);
+        } else if (changed && d.w > 0 && d.h > 0) {
+            // Pad antialiased edges. Pure reorders keep full damage.
+            d = {d.x - 2, d.y - 2, d.w + 4, d.h + 4};
+            dmg = Intersect(SnapOutToPixels(d, scale), whole);
+        }
     }
     gStats.primsChanged = changed;
 
@@ -2052,7 +2126,14 @@ static bool EndOrderedFrame(PaintCtx* ctx, Bounds* damage) {
     // show once the replay (or a scroll blit) finishes, and whether that
     // replay can be a blit of the buffer's current pixels.
     if (!skip) {
-        ScrollCommit();
+        if (retained) {
+            ScrollPlan plan;
+            if (retained->opaque && retained->move && gHavePrev)
+                plan = TilePlan(dmg, retained);
+            gActive->scrollPlan = plan;
+        } else {
+            ScrollCommit();
+        }
     } else {
         // GCC 13.3 stops with an internal error in gimple_add_tmp_var on
         // `scrollPlan = ScrollPlan{}` in this function. Default member
@@ -2383,14 +2464,21 @@ bool ReplayScroll(PaintCtx* ctx) {
     gActive = s;
     ScrollPlan plan = s->scrollPlan;
     s->scrollPlan.want = false;
-    if (!CanvasScrollRect(ctx, plan.clip.x, plan.clip.y, plan.clip.w,
-                          plan.clip.h, plan.shiftX, plan.shiftY)) {
+    bool moved =
+        ctx->retained
+            ? ctx->retained->move &&
+                  ctx->retained->move(ctx, plan.clip, plan.shiftX, plan.shiftY)
+            : CanvasScrollRect(ctx, plan.clip.x, plan.clip.y, plan.clip.w,
+                               plan.clip.h, plan.shiftX, plan.shiftY);
+    if (!moved) {
         gStats.scrollRejects++;
         return false;
     }
     for (int i = 0; i < plan.n; i++) {
         Replay(ctx, &plan.rects[i]);
     }
+    if (ctx->retained)
+        ctx->retained->damage = Union(ctx->retained->damage, plan.clip);
     gStats.scrollBlits++;
     ScrollVerify(ctx, plan.clip);
     return true;
