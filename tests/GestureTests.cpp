@@ -292,6 +292,31 @@ static void PenToolsByDevice() {
              PenTool::NotPen);
 }
 
+// The X11 wheel: positions of an XInput2 scroll valuator become notches.
+static void ScrollValuatorStepsBecomeNotches() {
+    ScrollAxisState axis;
+    axis.increment = 120;
+    // the first position only says where the axis is
+    utassert(ScrollAxisNotches(&axis, 5000) == 0);
+    // down and right grow the valuator, up and left are positive
+    utassertnear(ScrollAxisNotches(&axis, 5120), -1.f);
+    utassertnear(ScrollAxisNotches(&axis, 5090), 0.25f);
+    utassert(ScrollAxisNotches(&axis, 5090) == 0);
+    // scrolled elsewhere meanwhile: no jump, and the next step counts
+    axis.known = false;
+    utassert(ScrollAxisNotches(&axis, 9000) == 0);
+    utassertnear(ScrollAxisNotches(&axis, 9060), -0.5f);
+    // an axis that runs the other way
+    ScrollAxisState reversed;
+    reversed.increment = -15;
+    utassert(ScrollAxisNotches(&reversed, 0) == 0);
+    utassertnear(ScrollAxisNotches(&reversed, 15), 1.f);
+    // an increment of zero says nothing
+    ScrollAxisState none;
+    utassert(ScrollAxisNotches(&none, 0) == 0);
+    utassert(ScrollAxisNotches(&none, 10) == 0);
+}
+
 // The X11 pen: a tip marked on the slave device makes the core press of
 // the same time a TouchEvent; a kept contact eats its core events.
 static void PenContactTakesItsCorePress() {
@@ -343,5 +368,6 @@ void TestGesture() {
     TouchStaysWithItsTaker();
     KeptTouchIsKnownUntilItEnds();
     PenToolsByDevice();
+    ScrollValuatorStepsBecomeNotches();
     PenContactTakesItsCorePress();
 }

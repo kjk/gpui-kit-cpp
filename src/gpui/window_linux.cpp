@@ -3113,7 +3113,7 @@ constexpr int kMoveEndPollMs = 50;
 
 static void HandleEvent(App* app, XEvent* ev);
 
-// ─── touch and pen (XInput2) ──────────────────────────────────────────────
+// ─── wheel, touch and pen (XInput2) ───────────────────────────────────────
 //
 // A window selects XI 2.2 touch events from the master devices, so the
 // server sends it touches instead of the pointer events it emulates from
@@ -3140,19 +3140,36 @@ static bool gXiTouch = false;
 static XiPen gXiPens[kMaxPens];
 static int gXiPenCount = 0;
 
-// The tablet pens and erasers among the slave pointers.
+// A slave pointer's scroll valuator.
 struct XiWheelAxis {
-    int device, number;
-    bool vertical;
-    double increment, value;
+    int deviceId = 0;
+    int number = 0;
+    bool vertical = false;
+    ScrollAxisState state;
 };
-static XiWheelAxis wheelAxes[64];
-static int wheelCount;
-static unsigned long lastWheelTime;
-static XWindow lastWheelWindow;
 
-static void XiScanPens() {
-    wheelCount = 0;
+constexpr int kMaxWheelAxes = 64;
+static XiWheelAxis gXiWheelAxes[kMaxWheelAxes];
+static int gXiWheelAxisCount = 0;
+// The motion event last turned into a wheel event. The button presses the
+// server emulates from it carry its time.
+static Time gXiWheelTime = 0;
+static XWindow gXiWheelWindow = 0;
+
+// The valuators are the server's, so they also move while their events go
+// elsewhere: over another window, or to the core grab of a held button. The
+// next event then only says where they are, as in gpui_linux's
+// reset_all_pointer_device_scroll_positions.
+static void XiForgetWheelPositions() {
+    for (int i = 0; i < gXiWheelAxisCount; i++) {
+        gXiWheelAxes[i].state.known = false;
+    }
+}
+
+// The scroll valuators, and the tablet pens and erasers, among the slave
+// pointers.
+static void XiScanDevices() {
+    gXiWheelAxisCount = 0;
     gXiPenCount = 0;
     Atom pressure = XInternAtom(gDpy, "Abs Pressure", True);
     int n = 0;
@@ -3166,19 +3183,14 @@ static void XiScanPens() {
         bool hasPressure = false;
         for (int k = 0; k < d->num_classes; k++) {
             XIAnyClassInfo* c = d->classes[k];
-            if (c->type == XIScrollClass && wheelCount < 64) {
-                auto* axis = (XIScrollClassInfo*)c;
-                for (int j = 0; j < d->num_classes; ++j) {
-                    auto* v = (XIValuatorClassInfo*)d->classes[j];
-                    if (v->type == XIValuatorClass &&
-                        v->number == axis->number && axis->increment) {
-                        wheelAxes[wheelCount++] = {
-                            d->deviceid, axis->number,
-                            axis->scroll_type == XIScrollTypeVertical,
-                            axis->increment, v->value};
-                        break;
-                    }
-                }
+            if (c->type == XIScrollClass && gXiWheelAxisCount < kMaxWheelAxes) {
+                auto* scroll = (XIScrollClassInfo*)c;
+                XiWheelAxis axis;
+                axis.deviceId = d->deviceid;
+                axis.number = scroll->number;
+                axis.vertical = scroll->scroll_type == XIScrollTypeVertical;
+                axis.state.increment = scroll->increment;
+                gXiWheelAxes[gXiWheelAxisCount++] = axis;
             }
             if (c->type == XITouchClass) {
                 hasTouch = true;
@@ -3199,8 +3211,8 @@ static void XiScanPens() {
     }
 }
 
-// Touches from the masters and the pens' presses. `old` are pens selected
-// before a rescan, deselected unless still there.
+// Motion and touches from the masters and the pens' presses. `old` are pens
+// selected before a rescan, deselected unless still there.
 static void XiSelect(XWindow xwin, const XiPen* old, int nOld) {
     if (gXiOpcode < 0) {
         return;
@@ -3255,14 +3267,14 @@ static void XiInit() {
     XISetMask(bits, XI_HierarchyChanged);
     XIEventMask mask = {XIAllDevices, (int)sizeof(bits), bits};
     XISelectEvents(gDpy, gRoot, &mask, 1);
-    XiScanPens();
+    XiScanDevices();
 }
 
 static void XiRescan(App* app) {
     XiPen old[kMaxPens];
     int nOld = gXiPenCount;
     memcpy(old, gXiPens, sizeof(old));
-    XiScanPens();
+    XiScanDevices();
     for (int i = 0; i < len(app->windows); i++) {
         Window* w = app->windows[i];
         if (w->plat) {
@@ -3338,6 +3350,59 @@ static void XiTouch(App* app, const XIDeviceEvent* de) {
     }
 }
 
+// A master pointer's motion, which selecting it here takes the place of the
+// core MotionNotify, and which also carries the scroll valuators.
+static void XiMotion(App* app, const XIDeviceEvent* de) {
+    // The server makes a core motion only of a change in x or y.
+    if (de->valuators.mask_len > 0 && (XIMaskIsSet(de->valuators.mask, 0) ||
+                                       XIMaskIsSet(de->valuators.mask, 1))) {
+        unsigned state = (unsigned)de->mods.effective;
+        for (int b = 1; b <= 5 && b < de->buttons.mask_len * 8; b++) {
+            if (XIMaskIsSet(de->buttons.mask, b)) {
+                state |= Button1Mask << (b - 1);
+            }
+        }
+        XiCoreEvent(app, de, MotionNotify, state);
+    }
+
+    float dx = 0;
+    float dy = 0;
+    const double* values = de->valuators.values;
+    for (int i = 0; i < de->valuators.mask_len * 8; i++) {
+        if (!XIMaskIsSet(de->valuators.mask, i)) {
+            continue;
+        }
+        double value = *values++;
+        for (int k = 0; k < gXiWheelAxisCount; k++) {
+            XiWheelAxis& axis = gXiWheelAxes[k];
+            if (axis.deviceId == de->sourceid && axis.number == i) {
+                (axis.vertical ? dy : dx) +=
+                    ScrollAxisNotches(&axis.state, value);
+            }
+        }
+    }
+    // Looked up after the move, whose handler may have closed the window.
+    Window* win = FindWindow(app, de->event);
+    if (!win || (dx == 0 && dy == 0)) {
+        return;
+    }
+    gXiWheelTime = de->time;
+    gXiWheelWindow = de->event;
+    // Lines, not pixels, however small the step: gpui_linux reports every X11
+    // scroll as ScrollDelta::Lines.
+    float notch = WheelNotchPixels(app);
+    PlatformInput in = InputScrollWheel(
+        (float)de->event_x, (float)de->event_y, dx * notch, dy * notch, false,
+        ModsOf((unsigned)de->mods.effective), TouchPhase::Moved);
+    WindowDispatchInput(win, &in);
+}
+
+// Whether a core wheel press is one the server emulated from a motion event
+// that already scrolled.
+static bool XiWheelHandled(const XButtonEvent* ev) {
+    return gXiWheelWindow == ev->window && gXiWheelTime == ev->time;
+}
+
 static void HandleXi(App* app, XEvent* ev) {
     XGenericEventCookie* cookie = &ev->xcookie;
     if (cookie->extension != gXiOpcode || !XGetEventData(gDpy, cookie)) {
@@ -3345,42 +3410,9 @@ static void HandleXi(App* app, XEvent* ev) {
     }
     auto* de = (XIDeviceEvent*)cookie->data;
     switch (cookie->evtype) {
-        case XI_Motion: {
-            float dx = 0, dy = 0;
-            double* values = de->valuators.values;
-            for (int i = 0; i < de->valuators.mask_len * 8; ++i) {
-                if (!XIMaskIsSet(de->valuators.mask, i)) continue;
-                double value = *values++;
-                for (int j = 0; j < wheelCount; ++j) {
-                    auto& a = wheelAxes[j];
-                    if (a.device != de->sourceid || a.number != i) continue;
-                    double delta = (a.value - value) / a.increment;
-                    a.value = value;
-                    if (fabs(delta) <= 12)
-                        (a.vertical ? dy : dx) += (float)delta;
-                }
-            }
-            Window* win = FindWindow(app, de->event);
-            unsigned mods = de->mods.effective;
-            if (win && (dx || dy)) {
-                lastWheelTime = de->time;
-                lastWheelWindow = de->event;
-                bool precise = fabsf(dx - roundf(dx)) > .0001f ||
-                               fabsf(dy - roundf(dy)) > .0001f;
-                float notch = WheelNotchPixels(app);
-                auto in = InputScrollWheel(de->event_x / WindowScaleFactor(win),
-                                           de->event_y / WindowScaleFactor(win),
-                                           dx * notch, dy * notch, precise,
-                                           ModsOf(mods), TouchPhase::Moved);
-                WindowDispatchInput(win, &in);
-            } else {
-                for (int b = 1; b <= 5 && b < de->buttons.mask_len * 8; ++b)
-                    if (XIMaskIsSet(de->buttons.mask, b))
-                        mods |= Button1Mask << (b - 1);
-                XiCoreEvent(app, de, MotionNotify, mods);
-            }
+        case XI_Motion:
+            XiMotion(app, de);
             break;
-        }
         case XI_HierarchyChanged:
             XiRescan(app);
             break;
@@ -3408,6 +3440,10 @@ static void HandleXi(App* app, XEvent* ev) {
 static void XiInit() {}
 static void XiSelect(XWindow, const void*, int) {}
 static void HandleXi(App*, XEvent*) {}
+static void XiForgetWheelPositions() {}
+static bool XiWheelHandled(const XButtonEvent*) {
+    return false;
+}
 
 #endif
 
@@ -3440,11 +3476,6 @@ static void HandleEvent(App* app, XEvent* ev) {
     }
     PlatWindow* pw = win->plat;
     switch (ev->type) {
-#if defined(GPUI_HAVE_XI) && GPUI_HAVE_XI
-        case EnterNotify:
-            if (gXiTouch && wheelCount) XiScanPens();
-            break;
-#endif
         case Expose:
             if (ev->xexpose.count == 0) {
                 win->dirty = true;
@@ -3495,6 +3526,7 @@ static void HandleEvent(App* app, XEvent* ev) {
             break;
         }
         case LeaveNotify: {
+            XiForgetWheelPositions();
             MouseButton held = MouseButton::Left;
             bool any = PressedButton(ev->xcrossing.state, &held);
             PlatformInput in =
@@ -3515,11 +3547,9 @@ static void HandleEvent(App* app, XEvent* ev) {
             // as 6 and 7. A notch is WheelNotchPixels(), the same step the
             // Windows window uses; positive scrolls the view up and left.
             if (b >= Button4 && b <= 7) {
-#if defined(GPUI_HAVE_XI) && GPUI_HAVE_XI
-                if (lastWheelWindow == xwin && lastWheelTime == ev->xbutton
-                                                                    .time)
+                if (XiWheelHandled(&ev->xbutton)) {
                     break;
-#endif
+                }
                 float notch = WheelNotchPixels(win->app);
                 float dx = b == 6 ? notch : b == 7 ? -notch : 0.f;
                 float dy = b == Button4 ? notch : b == Button5 ? -notch : 0.f;
@@ -3601,6 +3631,7 @@ static void HandleEvent(App* app, XEvent* ev) {
             if (!ButtonOf(ev->xbutton.button, &button)) {
                 break;
             }
+            XiForgetWheelPositions();
             if (button == MouseButton::Left &&
                 PenContactCore(win, &gPen, TouchPhase::Ended,
                                (uint32_t)ev->xbutton.time, (float)ev->xbutton.x,
@@ -3631,6 +3662,7 @@ static void HandleEvent(App* app, XEvent* ev) {
             // webview (src/wry/wry_linux.cpp) — and this window, still the
             // active one, only stopped being where the keys go.
             if (ev->xfocus.detail != NotifyInferior) {
+                XiForgetWheelPositions();
                 if (pw->xic) {
                     XUnsetICFocus(pw->xic);
                 }
@@ -4546,7 +4578,7 @@ Window* WindowOpen(App* app, Str title, int dipW, int dipH, WinOpts opts) {
     attrs.background_pixel = BlackPixel(gDpy, gScreen);
     attrs.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask |
                        ButtonPressMask | ButtonReleaseMask | PointerMotionMask |
-                       EnterWindowMask | LeaveWindowMask | StructureNotifyMask |
+                       LeaveWindowMask | StructureNotifyMask |
                        PropertyChangeMask | FocusChangeMask;
     pw->xwin = XCreateWindow(gDpy, gRoot, x, y, (unsigned)dipW, (unsigned)dipH,
                              0, CopyFromParent, InputOutput, CopyFromParent,

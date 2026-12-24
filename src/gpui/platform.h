@@ -306,6 +306,19 @@ enum class PenTool : uint8_t {
 };
 PenTool PenToolOf(Str deviceName, bool hasTouch, bool hasPressure);
 
+// gpui_linux's ScrollAxisState. An XInput2 scroll valuator reports a running
+// position, and `increment` of it is a wheel notch, negative on an axis that
+// runs the other way. `last` holds only while `known`.
+struct ScrollAxisState {
+    double increment = 0;
+    double last = 0;
+    bool known = false;
+};
+// The notches from the last position to `value`, positive up and left. Zero
+// when the last position is not known: missing one step is better than a jump
+// over everything scrolled elsewhere.
+float ScrollAxisNotches(ScrollAxisState* axis, double value);
+
 // The X11 pen contact. XInput2 reports the tip press on the pen's slave
 // device just before the core press made of it, with the same time; the
 // core events that follow, which an implicit grab keeps on the window,

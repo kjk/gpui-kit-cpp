@@ -10049,9 +10049,6 @@ void WindowSendNativeKey(Window* win, int macKeyCode);
 // devicePixelRatio in a browser, DPI / 96 on Windows; 1 on X11, which draws
 // in device pixels.
 float WindowScaleFactor(Window* win);
-#define GPUI_HAS_WHEEL_LINES 1
-// Set the conventional wheel step in lines before creating windows.
-void SetWheelScrollLines(int lines);
 // Not in Rust: writes a PNG of `win` as the app drew it, read back from the
 // app's own windows, so it needs no screen-recording permission. With
 // `allWindows` the app's other visible windows are composed in where they
