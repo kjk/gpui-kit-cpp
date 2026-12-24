@@ -9892,6 +9892,8 @@ bool WindowButtonLayoutParse(Str specification, WindowButtonLayout* out);
 //   of a large opaque image that only scrolled.
 #define GPUI_HAS_X11_OPTIONS 1
 void SetX11Options(float scale, bool serverPixmap, bool partialRedraw);
+// Restore a maximized window on X11. Repeated requests never toggle it off.
+void WindowRequestMaximize(Window* win);
 WindowButtonLayout WindowGetButtonLayout();
 WindowButtonSupport WindowGetButtonSupport(Window* win);
 #else

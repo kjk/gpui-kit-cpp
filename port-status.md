@@ -167,6 +167,8 @@ The current update target is
   pixels of a large opaque image that scrolled. All of it is off by default
   (`src/gpui/window_linux.cpp`, `src/gpui/scene.cpp`).
 - **Window frame and placement differ from `WindowOptions` / `Window`.**
+  On X11, `WindowRequestMaximize` lets session restore request maximization
+  before the first map without toggling an already maximized window.
   Bounds are `ScreenBounds` in the platform's own unit (device pixels on
   Windows, points on macOS, DIPs on X11, which are device pixels unless
   `SetX11Options` sets a scale), not logical `Pixels`, and are the outer
