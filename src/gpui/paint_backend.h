@@ -70,7 +70,8 @@ void LinuxWindowNativeOverlayReady(Window* win);
 bool LinuxWindowHadNativeOverlay(Window* win);
 #endif
 
-// Copy or convert to premultiplied BGRA, leaving destination padding alone.
+// Copy or convert to premultiplied BGRA. With equal strides a premultiplied
+// copy includes inter-row padding, so the destination must own those bytes.
 // Strides are in bytes. Source and destination must not overlap.
 void PaintCopyBgraRows(uint8_t* dst, size_t dstStride, const uint8_t* src,
                        size_t srcStride, int w, int h,

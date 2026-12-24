@@ -824,8 +824,10 @@ static void ConvertsImageRowsToPremultipliedBgra() {
                 PaintCopyBgraRows(out, stride, input, row + pad, 3, 2, format);
                 for (int y = 0; y < 2; y++) {
                     utassert(memcmp(out + y * stride, want, 12) == 0);
+                    bool bulk = format == BgraFormat::Premultiplied &&
+                                stride == row + pad && y == 0;
                     for (int i = 12; i < stride; i++) {
-                        utassert(out[y * stride + i] == 0xaa);
+                        utassert(out[y * stride + i] == (bulk ? 0 : 0xaa));
                     }
                 }
             }

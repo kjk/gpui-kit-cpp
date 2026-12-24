@@ -47,36 +47,52 @@ bool PaintSceneFinish(PaintCtx* ctx, bool replayUnchanged) {
 void PaintCopyBgraRows(uint8_t* dst, size_t dstStride, const uint8_t* src,
                        size_t srcStride, int w, int h, BgraFormat format) {
     size_t row = (size_t)w * 4;
-    if (format == BgraFormat::Premultiplied && srcStride == row &&
-        dstStride == row) {
-        memcpy(dst, src, row * h);
+    switch (format) {
+    case BgraFormat::Premultiplied:
+        if (dstStride == srcStride && h > 0) {
+            // Include any gaps between rows, but never read past the last pixel.
+            memcpy(dst, src, (size_t)(h - 1) * srcStride + row);
+            return;
+        }
+        for (int y = 0; y < h; y++) {
+            memcpy(dst + (size_t)y * dstStride, src + (size_t)y * srcStride,
+                   row);
+        }
         return;
-    }
-    for (int y = 0; y < h; y++) {
-        const uint8_t* s = src + (size_t)y * srcStride;
-        uint8_t* d = dst + (size_t)y * dstStride;
-        if (format == BgraFormat::Premultiplied) {
-            memcpy(d, s, row);
-        } else if (format == BgraFormat::Opaque) {
-            // Copy whole pixels even for unaligned rows. The fourth byte
-            // may contain anything, including zero on a Windows DIB.
-            const uint8_t alpha[] = {0, 0, 0, 255};
-            uint32_t mask;
-            memcpy(&mask, alpha, sizeof(mask));
+    case BgraFormat::Opaque: {
+        // Copy whole pixels even for unaligned rows. The fourth byte
+        // may contain anything, including zero on a Windows DIB.
+        const uint8_t alpha[] = {0, 0, 0, 255};
+        uint32_t mask;
+        memcpy(&mask, alpha, sizeof(mask));
+        for (int y = 0; y < h; y++) {
+            const uint8_t* s = src + (size_t)y * srcStride;
+            uint8_t* d = dst + (size_t)y * dstStride;
             for (int x = 0; x < w; x++, s += 4, d += 4) {
                 uint32_t pixel;
                 memcpy(&pixel, s, sizeof(pixel));
                 pixel |= mask;
                 memcpy(d, &pixel, sizeof(pixel));
             }
-        } else if (format == BgraFormat::Bgr24) {
+        }
+        return;
+    }
+    case BgraFormat::Bgr24:
+        for (int y = 0; y < h; y++) {
+            const uint8_t* s = src + (size_t)y * srcStride;
+            uint8_t* d = dst + (size_t)y * dstStride;
             for (int x = 0; x < w; x++, s += 3, d += 4) {
                 d[0] = s[0];
                 d[1] = s[1];
                 d[2] = s[2];
                 d[3] = 255;
             }
-        } else {
+        }
+        return;
+    case BgraFormat::Straight:
+        for (int y = 0; y < h; y++) {
+            const uint8_t* s = src + (size_t)y * srcStride;
+            uint8_t* d = dst + (size_t)y * dstStride;
             for (int x = 0; x < w; x++, s += 4, d += 4) {
                 int a = s[3];
                 d[0] = (uint8_t)((s[0] * a + 127) / 255);
@@ -85,6 +101,7 @@ void PaintCopyBgraRows(uint8_t* dst, size_t dstStride, const uint8_t* src,
                 d[3] = s[3];
             }
         }
+        return;
     }
 }
 
