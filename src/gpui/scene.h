@@ -55,6 +55,15 @@ bool SceneTakeArg(Str arg);
 // until those targets are checked the same way.
 bool SceneDamageSupported();
 
+// A single retained buffer, valid for one draw. Other backends continue
+// to use their existing damage history and scroll implementation.
+struct RetainedFrame {
+    Bounds damage = {};
+    bool valid = false;
+    bool (*opaque)(RenderImage*) = nullptr;
+    bool (*move)(PaintCtx*, Bounds, float, float) = nullptr;
+};
+
 namespace scene {
 
 struct State;

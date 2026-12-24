@@ -60,6 +60,10 @@ void WinPaintCaptureNativeOverlay(PaintCtx* ctx, HDC dc, int x, int y);
 #if GPUI_OS_MAC
 void MacWindowPresentNativeOverlay(Window* win, void* image);
 #endif
+#if GPUI_OS_LINUX
+bool LinuxOpaqueImage(RenderImage* img);
+bool LinuxMovePixels(PaintCtx* ctx, Bounds clip, float dx, float dy);
+#endif
 #if GPUI_OS_LINUX && defined(GPUI_HAVE_X11_NATIVE_OVERLAY)
 _cairo_surface* LinuxWindowNativeOverlay(Window* win);
 void LinuxWindowNativeOverlayReady(Window* win);

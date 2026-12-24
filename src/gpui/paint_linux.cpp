@@ -10,6 +10,7 @@
 
 #include <math.h>
 #include <cairo/cairo.h>
+#include <cairo/cairo-xlib.h>
 #include <pango/pangocairo.h>
 #define GLIB_DISABLE_DEPRECATION_WARNINGS
 #include <gdk-pixbuf/gdk-pixbuf.h>
@@ -889,6 +890,70 @@ RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* bgra, int w,
     return RenderImageWithFrame(frame);
 }
 
+bool LinuxMovePixels(PaintCtx* ctx, Bounds clip, float dx, float dy) {
+    if (!ctx || !ctx->rt || !ctx->rt->cr || dx != 0 || dy == 0) return false;
+    auto* target = cairo_get_target(ctx->rt->cr);
+    double xUiScale, sy;
+    cairo_surface_get_device_scale(target, &xUiScale, &sy);
+    if (xUiScale != sy) return false;
+    int x = (int)roundf(clip.x * xUiScale), y = (int)roundf(clip.y * xUiScale);
+    int w = (int)roundf(clip.w * xUiScale), h = (int)roundf(clip.h * xUiScale);
+    int shift = (int)roundf(dy * xUiScale);
+    if (fabsf(shift - dy * xUiScale) > .001f || !shift || abs(shift) >= h ||
+        x < 0 || y < 0 || w <= 0 || x + w > roundf(ctx->viewW * xUiScale) ||
+        y + h > roundf(ctx->viewH * xUiScale))
+        return false;
+    int from = y + (shift < 0 ? -shift : 0), to = from + shift,
+        n = h - abs(shift);
+    cairo_surface_flush(target);
+    if (cairo_surface_get_type(target) == CAIRO_SURFACE_TYPE_XLIB) {
+        auto* display = cairo_xlib_surface_get_display(target);
+        auto drawable = cairo_xlib_surface_get_drawable(target);
+        XGCValues v = {};
+        v.graphics_exposures = False;
+        GC gc = XCreateGC(display, drawable, GCGraphicsExposures, &v);
+        if (!gc) return false;
+        XCopyArea(display, drawable, drawable, gc, x, from, w, n, x, to);
+        XFreeGC(display, gc);
+    } else if (cairo_surface_get_type(target) == CAIRO_SURFACE_TYPE_IMAGE) {
+        int stride = cairo_image_surface_get_stride(target);
+        auto* buf = cairo_image_surface_get_data(target) + 4 * x;
+        for (int i = 0; i < n; i++) {
+            int j = shift > 0 ? n - 1 - i : i;
+            memmove(buf + (to + j) * stride, buf + (from + j) * stride, 4 * w);
+        }
+    } else
+        return false;
+    cairo_surface_mark_dirty_rectangle(target, x, to, w, n);
+    return true;
+}
+
+bool LinuxOpaqueImage(RenderImage* img) {
+    if (!img || len(img->frames) != 1) return false;
+    auto* surf = img->frames[0].surface;
+    if (!surf || cairo_surface_get_type(surf) != CAIRO_SURFACE_TYPE_IMAGE ||
+        cairo_image_surface_get_format(surf) != CAIRO_FORMAT_ARGB32)
+        return false;
+    static cairo_user_data_key_t opaqueKey;
+    static int yes = 1, no = 0;
+    if (void* cached = cairo_surface_get_user_data(surf, &opaqueKey))
+        return cached == &yes;
+    cairo_surface_flush(surf);
+    const auto* data = cairo_image_surface_get_data(surf);
+    int stride = cairo_image_surface_get_stride(surf);
+    bool solid = true;
+    for (int y = 0; solid && y < img->frames[0].h; y++) {
+        const auto* row = (const uint32_t*)(data + y * stride);
+        for (int x = 0; x < img->frames[0].w; x++)
+            if ((row[x] >> 24) != 255) {
+                solid = false;
+                break;
+            }
+    }
+    cairo_surface_set_user_data(surf, &opaqueKey, solid ? &yes : &no, nullptr);
+    return solid;
+}
+
 static cairo_surface_t* ImageSurface(ImageFrame* frame, bool grayscale) {
     if (!frame || !frame->surface) {
         return nullptr;
@@ -925,6 +990,35 @@ void PaintBackendRenderImageDraw(PaintCtx* ctx, RenderImage* img, Bounds bounds,
     frameIndex = RenderImageFrameIndex(img, frameIndex);
     ImageFrame* frame = &img->frames[frameIndex];
     cairo_surface_t* surface = ImageSurface(frame, grayscale);
+    // Upload large immutable tiles once per RenderImage, keeping the cached
+    // server pixmap alive exactly as long as its source surface.
+    static cairo_user_data_key_t tileKey;
+    cairo_surface_t* dest = cairo_get_target(cr);
+    if (ctx->retained && surface && frame->w >= 256 && frame->h >= 256 &&
+        frame->w <= 8192 && frame->h <= 8192 &&
+        cairo_surface_get_type(dest) == CAIRO_SURFACE_TYPE_XLIB) {
+        auto* tile =
+            (cairo_surface_t*)cairo_surface_get_user_data(surface, &tileKey);
+        if (!tile) {
+            tile = cairo_surface_create_similar(dest, CAIRO_CONTENT_COLOR_ALPHA,
+                                                frame->w, frame->h);
+            cairo_surface_set_device_scale(tile, 1, 1);
+            cairo_t* upload = cairo_create(tile);
+            cairo_set_operator(upload, CAIRO_OPERATOR_SOURCE);
+            cairo_set_source_surface(upload, surface, 0, 0);
+            cairo_paint(upload);
+            bool ok = cairo_status(upload) == CAIRO_STATUS_SUCCESS;
+            cairo_destroy(upload);
+            if (!ok || cairo_surface_set_user_data(
+                           surface, &tileKey, tile, [](void* p) {
+                               cairo_surface_destroy((cairo_surface_t*)p);
+                           }) != CAIRO_STATUS_SUCCESS) {
+                cairo_surface_destroy(tile);
+                tile = nullptr;
+            }
+        }
+        if (tile) surface = tile;
+    }
     if (!surface || frame->w <= 0 || frame->h <= 0) {
         return;
     }
@@ -950,7 +1044,21 @@ void PaintBackendRenderImageDraw(PaintCtx* ctx, RenderImage* img, Bounds bounds,
     cairo_scale(cr, imageBounds.w / (double)frame->w,
                 imageBounds.h / (double)frame->h);
     cairo_set_source_surface(cr, surface, 0, 0);
-    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+    // Avoid blending adjacent glyph pixels on near-1:1 HiDPI page tiles.
+    double sx, sy;
+    cairo_surface_get_device_scale(cairo_get_target(cr), &sx, &sy);
+    bool native = sx > 1 && fabs(imageBounds.w * sx - frame->w) <= 2 &&
+                  fabs(imageBounds.h * sy - frame->h) <= 2;
+    // During zoom-out the cached larger PDF tile is a temporary preview.
+    // Avoid Cairo's expensive convolution fallback for server-side downscaling.
+    bool preview = frame->w >= 256 && frame->h >= 256 &&
+                   cairo_surface_get_type(surface) == CAIRO_SURFACE_TYPE_XLIB &&
+                   imageBounds.w * sx < frame->w &&
+                   imageBounds.h * sy < frame->h;
+    cairo_pattern_set_filter(cairo_get_source(cr), native ? CAIRO_FILTER_NEAREST
+                                                   : preview
+                                                       ? CAIRO_FILTER_BILINEAR
+                                                       : CAIRO_FILTER_GOOD);
     cairo_rectangle(cr, 0, 0, frame->w, frame->h);
     cairo_clip(cr);
     cairo_paint_with_alpha(cr, ctx->opacity < 0 ? 0 : ctx->opacity);

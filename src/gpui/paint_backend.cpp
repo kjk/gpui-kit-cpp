@@ -27,6 +27,10 @@ bool PaintSceneFinish(PaintCtx* ctx, bool replayUnchanged) {
     }
     Bounds damage = {};
     bool draw = scene::FrameEnd(ctx, &damage);
+    if (ctx && ctx->retained && !replayUnchanged) {
+        ctx->retained->damage = damage;
+        ctx->retained->valid = true;
+    }
     if (draw) {
         if (!scene::ReplayScroll(ctx)) {
             scene::Replay(ctx, &damage);
