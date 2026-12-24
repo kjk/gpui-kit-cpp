@@ -1710,6 +1710,11 @@ bool PlatClipboardSetPaths(Window* win, Str paths, bool cut) {
     return false;
 }
 
+bool PlatClipboardHasImage(Window* win) {
+    (void)win;
+    return gInPasteEvent && GpJsClipboardImageLen() > 0;
+}
+
 bool PlatClipboardHasPaths(Window* win) {
     (void)win;
     return false;

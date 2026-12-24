@@ -2690,6 +2690,17 @@ ClipboardItem PlatClipboardGetItem(Arena* a, Window* win) {
     return out;
 }
 
+bool PlatClipboardHasImage(Window* win) {
+    if (!win || !win->plat || !gDpy) {
+        return false;
+    }
+    XWindow xwin = win->plat->xwin;
+    if (XGetSelectionOwner(gDpy, aClipboard) == xwin) {
+        return gClipboardPng.s != nullptr;
+    }
+    return ReadClipboardTargets(xwin).image != None;
+}
+
 bool PlatClipboardHasPaths(Window* win) {
     if (!win || !win->plat || !gDpy) {
         return false;

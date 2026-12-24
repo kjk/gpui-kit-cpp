@@ -9324,6 +9324,8 @@ Str ClipboardGetText(Arena* a, Window* win);
 bool ClipboardSetPaths(Window* win, Str paths, bool cut);
 // Whether the clipboard holds files, without reading them or anything else.
 bool ClipboardHasPaths(Window* win);
+// Whether a supported image format is advertised, without fetching its bytes.
+bool ClipboardHasImage(Window* win);
 // Empty the clipboard, as a paste of cut files does once they moved.
 void ClipboardClear(Window* win);
 // cx.read_from_clipboard_async(): the real read, for a platform whose

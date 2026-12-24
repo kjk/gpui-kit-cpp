@@ -4255,6 +4255,12 @@ bool PlatClipboardSetPaths(Window* win, Str paths, bool cut) {
     return true;
 }
 
+bool PlatClipboardHasImage(Window* win) {
+    (void)win;
+    NSPasteboard* pb = [NSPasteboard generalPasteboard];
+    return [pb availableTypeFromArray:@[ NSPasteboardTypePNG, NSPasteboardTypeTIFF ]] != nil;
+}
+
 bool PlatClipboardHasPaths(Window* win) {
     (void)win;
     return [[NSPasteboard generalPasteboard]

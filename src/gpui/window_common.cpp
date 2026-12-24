@@ -1183,6 +1183,14 @@ bool ClipboardSetPaths(Window* win, Str paths, bool cut) {
     return PlatClipboardSetPaths(win, paths, cut);
 }
 
+bool ClipboardHasImage(Window* win) {
+    ClipboardItem simulated;
+    if (TestPlatformClipboardRead(GetTempArena(), &simulated)) {
+        return simulated.HasImage();
+    }
+    return PlatClipboardHasImage(win);
+}
+
 bool ClipboardHasPaths(Window* win) {
     ClipboardItem simulated;
     if (TestPlatformClipboardRead(GetTempArena(), &simulated)) {

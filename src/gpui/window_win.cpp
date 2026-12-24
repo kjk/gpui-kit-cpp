@@ -4284,6 +4284,11 @@ bool PlatClipboardSetPaths(Window* win, Str paths, bool cut) {
     return ok;
 }
 
+bool PlatClipboardHasImage(Window* win) {
+    (void)win;
+    return IsClipboardFormatAvailable(CF_DIBV5) || IsClipboardFormatAvailable(CF_DIB);
+}
+
 bool PlatClipboardHasPaths(Window* win) {
     (void)win;
     return IsClipboardFormatAvailable(CF_HDROP) != FALSE;
