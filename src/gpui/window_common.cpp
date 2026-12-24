@@ -7002,10 +7002,13 @@ void AppMenuChosen(int id) {
 // SPI_GETWHEELSCROLLLINES is three on a default Windows install and the other
 // two platforms scroll by the same three lines; nothing here reads the
 // setting, so the constant is named rather than spelled out four times.
-static const float kWheelScrollLines = 3.f;
+static float gWheelScrollLines = 3.f;
+void SetWheelScrollLines(int lines) {
+    gWheelScrollLines = lines > 0 && lines <= 20 ? (float)lines : 3.f;
+}
 
 float WheelNotchPixels(const App* app) {
-    return kWheelScrollLines * RuntimeStyleNow(app).fontSize * kLineHeight;
+    return gWheelScrollLines * RuntimeStyleNow(app).fontSize * kLineHeight;
 }
 
 // Webview snapshots arrive after the call returns, so any webview means the

@@ -3141,7 +3141,18 @@ static XiPen gXiPens[kMaxPens];
 static int gXiPenCount = 0;
 
 // The tablet pens and erasers among the slave pointers.
+struct XiWheelAxis {
+    int device, number;
+    bool vertical;
+    double increment, value;
+};
+static XiWheelAxis wheelAxes[64];
+static int wheelCount;
+static unsigned long lastWheelTime;
+static XWindow lastWheelWindow;
+
 static void XiScanPens() {
+    wheelCount = 0;
     gXiPenCount = 0;
     Atom pressure = XInternAtom(gDpy, "Abs Pressure", True);
     int n = 0;
@@ -3155,6 +3166,20 @@ static void XiScanPens() {
         bool hasPressure = false;
         for (int k = 0; k < d->num_classes; k++) {
             XIAnyClassInfo* c = d->classes[k];
+            if (c->type == XIScrollClass && wheelCount < 64) {
+                auto* axis = (XIScrollClassInfo*)c;
+                for (int j = 0; j < d->num_classes; ++j) {
+                    auto* v = (XIValuatorClassInfo*)d->classes[j];
+                    if (v->type == XIValuatorClass &&
+                        v->number == axis->number && axis->increment) {
+                        wheelAxes[wheelCount++] = {
+                            d->deviceid, axis->number,
+                            axis->scroll_type == XIScrollTypeVertical,
+                            axis->increment, v->value};
+                        break;
+                    }
+                }
+            }
             if (c->type == XITouchClass) {
                 hasTouch = true;
             }
@@ -3184,6 +3209,7 @@ static void XiSelect(XWindow xwin, const XiPen* old, int nOld) {
     XIEventMask masks[1 + kMaxPens * 2] = {};
     int n = 0;
     if (gXiTouch) {
+        XISetMask(bits[n], XI_Motion);
         XISetMask(bits[n], XI_TouchBegin);
         XISetMask(bits[n], XI_TouchUpdate);
         XISetMask(bits[n], XI_TouchEnd);
@@ -3319,6 +3345,42 @@ static void HandleXi(App* app, XEvent* ev) {
     }
     auto* de = (XIDeviceEvent*)cookie->data;
     switch (cookie->evtype) {
+        case XI_Motion: {
+            float dx = 0, dy = 0;
+            double* values = de->valuators.values;
+            for (int i = 0; i < de->valuators.mask_len * 8; ++i) {
+                if (!XIMaskIsSet(de->valuators.mask, i)) continue;
+                double value = *values++;
+                for (int j = 0; j < wheelCount; ++j) {
+                    auto& a = wheelAxes[j];
+                    if (a.device != de->sourceid || a.number != i) continue;
+                    double delta = (a.value - value) / a.increment;
+                    a.value = value;
+                    if (fabs(delta) <= 12)
+                        (a.vertical ? dy : dx) += (float)delta;
+                }
+            }
+            Window* win = FindWindow(app, de->event);
+            unsigned mods = de->mods.effective;
+            if (win && (dx || dy)) {
+                lastWheelTime = de->time;
+                lastWheelWindow = de->event;
+                bool precise = fabsf(dx - roundf(dx)) > .0001f ||
+                               fabsf(dy - roundf(dy)) > .0001f;
+                float notch = WheelNotchPixels(app);
+                auto in = InputScrollWheel(de->event_x / WindowScaleFactor(win),
+                                           de->event_y / WindowScaleFactor(win),
+                                           dx * notch, dy * notch, precise,
+                                           ModsOf(mods), TouchPhase::Moved);
+                WindowDispatchInput(win, &in);
+            } else {
+                for (int b = 1; b <= 5 && b < de->buttons.mask_len * 8; ++b)
+                    if (XIMaskIsSet(de->buttons.mask, b))
+                        mods |= Button1Mask << (b - 1);
+                XiCoreEvent(app, de, MotionNotify, mods);
+            }
+            break;
+        }
         case XI_HierarchyChanged:
             XiRescan(app);
             break;
@@ -3378,6 +3440,11 @@ static void HandleEvent(App* app, XEvent* ev) {
     }
     PlatWindow* pw = win->plat;
     switch (ev->type) {
+#if defined(GPUI_HAVE_XI) && GPUI_HAVE_XI
+        case EnterNotify:
+            if (gXiTouch && wheelCount) XiScanPens();
+            break;
+#endif
         case Expose:
             if (ev->xexpose.count == 0) {
                 win->dirty = true;
@@ -3448,6 +3515,11 @@ static void HandleEvent(App* app, XEvent* ev) {
             // as 6 and 7. A notch is WheelNotchPixels(), the same step the
             // Windows window uses; positive scrolls the view up and left.
             if (b >= Button4 && b <= 7) {
+#if defined(GPUI_HAVE_XI) && GPUI_HAVE_XI
+                if (lastWheelWindow == xwin && lastWheelTime == ev->xbutton
+                                                                    .time)
+                    break;
+#endif
                 float notch = WheelNotchPixels(win->app);
                 float dx = b == 6 ? notch : b == 7 ? -notch : 0.f;
                 float dy = b == Button4 ? notch : b == Button5 ? -notch : 0.f;
@@ -4474,7 +4546,7 @@ Window* WindowOpen(App* app, Str title, int dipW, int dipH, WinOpts opts) {
     attrs.background_pixel = BlackPixel(gDpy, gScreen);
     attrs.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask |
                        ButtonPressMask | ButtonReleaseMask | PointerMotionMask |
-                       LeaveWindowMask | StructureNotifyMask |
+                       EnterWindowMask | LeaveWindowMask | StructureNotifyMask |
                        PropertyChangeMask | FocusChangeMask;
     pw->xwin = XCreateWindow(gDpy, gRoot, x, y, (unsigned)dipW, (unsigned)dipH,
                              0, CopyFromParent, InputOutput, CopyFromParent,
