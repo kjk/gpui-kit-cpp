@@ -925,7 +925,7 @@ bool TextLayoutClusterWidths(TextLayout* tl, Str s, float* widths) {
     return utf16 == line.len;
 }
 
-static NSFontWeight WeightFor(uint16_t weight, float fontSize) {
+static NSFontWeight WeightFor(uint16_t weight) {
     switch (weight & kFontWeightMask) {
         case kFontWeightThin:
             return NSFontWeightThin;
@@ -948,9 +948,8 @@ static NSFontWeight WeightFor(uint16_t weight, float fontSize) {
         default:
             break;
     }
-    // The 20 px and 24 px DirectWrite formats are created semibold, and a run
-    // that asks for no weight of its own inherits that. Match it.
-    return fontSize >= 18.f ? NSFontWeightSemibold : NSFontWeightRegular;
+    // TextStyle's default font_weight is NORMAL, whatever the size.
+    return NSFontWeightRegular;
 }
 
 static CTFontRef FontFor(PaintApp* pa, float fontSize, uint16_t weight) {
@@ -959,7 +958,7 @@ static CTFontRef FontFor(PaintApp* pa, float fontSize, uint16_t weight) {
             return pa->fonts[i].font;
         }
     }
-    NSFontWeight w = WeightFor(weight, fontSize);
+    NSFontWeight w = WeightFor(weight);
     NSFont* font = nil;
     // font_family: the named family at the run's weight, when NSFontManager
     // has it; otherwise the run's default face below. The cache above keys

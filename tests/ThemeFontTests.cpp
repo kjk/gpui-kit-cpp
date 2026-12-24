@@ -144,6 +144,33 @@ static void AFontFamilyIsInternedCascadesAndShapes() {
     app.paint = nullptr;
 }
 
+struct EmptyFontView {
+    static El* Render(EmptyFontView*, Ctx* cx) { return Div(cx->a); }
+};
+
+// TextStyle's default font_weight is NORMAL at every size: a run that asks
+// for no weight does not turn semibold as it grows. Local to this port, whose
+// backends once did that from 18 px up.
+static void UnsetWeightIsNormalAtEverySize() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win = TestWindowOpen(app, EntityNew<EmptyFontView>(app));
+    Str text = StrL("Document outline heading");
+    for (float size : {14.f, 18.f, 20.f, 24.f}) {
+        auto width = [&](uint16_t weight) {
+            return MeasureText(&win->paint, text, size, 0, false, weight).w;
+        };
+        float unset = width(kFontWeightNormal);
+        utassert(unset > 0);
+        utassertnear(unset, width(kFontWeightExplicitNormal));
+#if GPUI_OS_WINDOWS
+        // Segoe UI ships with a semibold face, so the two differ there.
+        utassert(width(kFontWeightSemibold) > unset + 1.f);
+#endif
+    }
+    TestAppFree(app);
+}
+
 // theme/mod.rs an_app_font_named_after_init_is_not_probed.
 static void AnAppFontNamedAfterInitIsNotProbed() {
     App* app = TestAppNew();
@@ -162,6 +189,7 @@ static void AnAppFontNamedAfterInitIsNotProbed() {
 void TestThemeFont() {
     TestSuite("theme_font");
     AFontFamilyIsInternedCascadesAndShapes();
+    UnsetWeightIsNormalAtEverySize();
     KeepsTheSystemFontWhenItResolvesToItself();
     NamesTheInstalledFamilyTheSystemFontFellBackTo();
     KeepsAFamilyWithABoldFace();

@@ -1123,15 +1123,11 @@ EM_JS(int, GpJsTextNew,
     const strike = (weightBits & 128) !== 0;
     // kFontTabularNums (256) is not read: Canvas2D has no
     // font-variant-numeric, so the page draws proportional digits.
+    // TextStyle's default font_weight is NORMAL, whatever the size.
     let w = 400;
     const wb = weightBits & 15;
     if (wb > 0) {
         w = wb * 100;
-    } else if (fontSize >= 18) {
-        // The 20 px and 24 px DirectWrite formats are created semibold and a
-        // run that asks for no weight inherits that. The other backends match
-        // it here; so does this one.
-        w = 600;
     }
     // Unquoted family names on purpose: CSS takes a multi-word family as a
     // run of identifiers, and a quote of either kind inside this literal

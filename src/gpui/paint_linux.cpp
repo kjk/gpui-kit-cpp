@@ -1005,7 +1005,7 @@ bool TextLayoutClusterWidths(TextLayout* tl, Str s, float* widths) {
 static const char* kSans = "Sans";
 static const char* kMono = "Monospace";
 
-static PangoWeight PangoWeightFor(uint16_t weight, float fontSize) {
+static PangoWeight PangoWeightFor(uint16_t weight) {
     switch (weight & kFontWeightMask) {
         case kFontWeightThin:
             return PANGO_WEIGHT_THIN;
@@ -1028,9 +1028,7 @@ static PangoWeight PangoWeightFor(uint16_t weight, float fontSize) {
         default:
             break;
     }
-    // The 20 px and 24 px DirectWrite formats are created semibold, and a run
-    // that asks for no weight of its own inherits that. Match it.
-    (void)fontSize;
+    // TextStyle's default font_weight is NORMAL, whatever the size.
     return PANGO_WEIGHT_NORMAL;
 }
 
@@ -1073,7 +1071,7 @@ TextLayout* TextLayoutShape(PaintCtx* ctx, Str s, float fontSize, float maxW,
         if (families.els) face = Str(families.els, len(families));
     }
     pango_font_description_set_family(fd, face.s);
-    pango_font_description_set_weight(fd, PangoWeightFor(weight, fontSize));
+    pango_font_description_set_weight(fd, PangoWeightFor(weight));
     if (weight & kFontItalic) {
         pango_font_description_set_style(fd, PANGO_STYLE_ITALIC);
     }
@@ -1102,8 +1100,8 @@ TextLayout* TextLayoutShape(PaintCtx* ctx, Str s, float fontSize, float maxW,
         for (int i = 0; i < fonts.count; i++) {
             const TextFontRange& span = fonts.ranges[i];
             if (span.weight) {
-                PangoAttribute* attr = pango_attr_weight_new(
-                    PangoWeightFor(span.weight, fontSize));
+                PangoAttribute* attr =
+                    pango_attr_weight_new(PangoWeightFor(span.weight));
                 attr->start_index = (guint)span.lo;
                 attr->end_index = (guint)span.hi;
                 pango_attr_list_insert(attrs, attr);

@@ -155,11 +155,12 @@ static void FreeWinDibTarget(OffscreenTarget* target);
 
 // ─── lifecycle ────────────────────────────────────────────────────────────
 
+// Every format is normal weight, TextStyle's default font_weight, whatever the
+// size. TextLayoutShape sets the weight of a run that asks for one.
 static void MakeFontFamily(PaintApp* pa, const wchar_t* family, float px,
-                           int weight, IDWriteTextFormat** out) {
-    DWRITE_FONT_WEIGHT w =
-        weight ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL;
-    pa->dwrite->CreateTextFormat(family, nullptr, w, DWRITE_FONT_STYLE_NORMAL,
+                           IDWriteTextFormat** out) {
+    pa->dwrite->CreateTextFormat(family, nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+                                 DWRITE_FONT_STYLE_NORMAL,
                                  DWRITE_FONT_STRETCH_NORMAL, px, L"en-us", out);
     if (*out) {
         (*out)->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
@@ -181,14 +182,14 @@ PaintApp* PaintAppNew() {
         delete pa;
         return nullptr;
     }
-    MakeFontFamily(pa, L"Segoe UI", 12.f, 0, &pa->font12);
-    MakeFontFamily(pa, L"Segoe UI", 14.f, 0, &pa->font14);
-    MakeFontFamily(pa, L"Segoe UI", 16.f, 0, &pa->font16);
-    MakeFontFamily(pa, L"Segoe UI", 20.f, 1, &pa->font20);
-    MakeFontFamily(pa, L"Segoe UI", 24.f, 1, &pa->font24);
+    MakeFontFamily(pa, L"Segoe UI", 12.f, &pa->font12);
+    MakeFontFamily(pa, L"Segoe UI", 14.f, &pa->font14);
+    MakeFontFamily(pa, L"Segoe UI", 16.f, &pa->font16);
+    MakeFontFamily(pa, L"Segoe UI", 20.f, &pa->font20);
+    MakeFontFamily(pa, L"Segoe UI", 24.f, &pa->font24);
     // The monospace family the FPS HUD asks for. Consolas ships with Windows,
     // so nothing has to configure a font for its columns to line up.
-    MakeFontFamily(pa, L"Consolas", 12.f, 0, &pa->fontMono);
+    MakeFontFamily(pa, L"Consolas", 12.f, &pa->fontMono);
     return pa;
 }
 
