@@ -161,6 +161,9 @@ void BenchMarkdown();
 void BenchHtml5ever();
 // bench/MotionBench.cpp — the motion core's steady sampling paths.
 void BenchMotion();
+
+// bench/BgraBench.cpp - conversion into the native image buffer.
+void BenchBgra();
 // bench/TableFrameBench.cpp - the DataTable and uniform-list frame cases.
 void BenchTableFrames();
 void BenchCandlestickFrames();

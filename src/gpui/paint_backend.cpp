@@ -4,6 +4,12 @@
 #include "gpui/paint_backend.h"
 #include "gpui/scene.h"
 
+#if defined(GPUI_PAINT_SSE2)
+#include <emmintrin.h>
+#elif defined(GPUI_PAINT_NEON)
+#include <arm_neon.h>
+#endif
+
 namespace gpui {
 
 static uint64_t gNextPaintResourceGeneration = 1;
@@ -44,6 +50,25 @@ bool PaintSceneFinish(PaintCtx* ctx, bool replayUnchanged) {
     return draw;
 }
 
+// For p = color * alpha, rounded division by 255 is exactly
+// ((p + 128) * 257) >> 16. Set each alpha lane to 255 before multiplying
+// so it comes out unchanged.
+#if defined(GPUI_PAINT_SSE2)
+static inline __m128i PremultiplyTwoPixels(__m128i pixels) {
+    __m128i a = _mm_shufflehi_epi16(_mm_shufflelo_epi16(pixels, 255), 255);
+    __m128i mask = _mm_set_epi16(255, 0, 0, 0, 255, 0, 0, 0);
+    __m128i p = _mm_mullo_epi16(_mm_or_si128(pixels, mask), a);
+    return _mm_mulhi_epu16(_mm_add_epi16(p, _mm_set1_epi16(128)),
+                           _mm_set1_epi16(257));
+}
+#elif defined(GPUI_PAINT_NEON)
+// Equivalent to the high multiply, using t = p + 128 and (t + (t >> 8)) >> 8.
+static inline uint8x8_t PremultiplyChannel(uint8x8_t c, uint8x8_t a) {
+    uint16x8_t t = vmlal_u8(vdupq_n_u16(128), c, a);
+    return vshrn_n_u16(vsraq_n_u16(t, t, 8), 8);
+}
+#endif
+
 void PaintCopyBgraRows(uint8_t* dst, size_t dstStride, const uint8_t* src,
                        size_t srcStride, int w, int h, BgraFormat format) {
     size_t row = (size_t)w * 4;
@@ -81,7 +106,26 @@ void PaintCopyBgraRows(uint8_t* dst, size_t dstStride, const uint8_t* src,
         for (int y = 0; y < h; y++) {
             const uint8_t* s = src + (size_t)y * srcStride;
             uint8_t* d = dst + (size_t)y * dstStride;
-            for (int x = 0; x < w; x++, s += 3, d += 4) {
+            int x = 0;
+#if defined(GPUI_PAINT_SSE2)
+            // Six remaining pixels guarantee a 16-byte load stays in the
+            // row. Slide the four BGR triplets to successive 32-bit lanes.
+            for (; x <= w - 6; x += 4, s += 12, d += 16) {
+                __m128i v = _mm_loadu_si128((const __m128i*)s);
+                __m128i p0 = _mm_and_si128(v, _mm_set_epi32(0, 0, 0, -1));
+                __m128i p1 = _mm_and_si128(_mm_slli_si128(v, 1),
+                                           _mm_set_epi32(0, 0, -1, 0));
+                __m128i p2 = _mm_and_si128(_mm_slli_si128(v, 2),
+                                           _mm_set_epi32(0, -1, 0, 0));
+                __m128i p3 = _mm_and_si128(_mm_slli_si128(v, 3),
+                                           _mm_set_epi32(-1, 0, 0, 0));
+                __m128i rgb = _mm_or_si128(_mm_or_si128(p0, p1),
+                                           _mm_or_si128(p2, p3));
+                _mm_storeu_si128((__m128i*)d,
+                                 _mm_or_si128(rgb, _mm_set1_epi32((int)0xff000000)));
+            }
+#endif
+            for (; x < w; x++, s += 3, d += 4) {
                 d[0] = s[0];
                 d[1] = s[1];
                 d[2] = s[2];
@@ -93,7 +137,25 @@ void PaintCopyBgraRows(uint8_t* dst, size_t dstStride, const uint8_t* src,
         for (int y = 0; y < h; y++) {
             const uint8_t* s = src + (size_t)y * srcStride;
             uint8_t* d = dst + (size_t)y * dstStride;
-            for (int x = 0; x < w; x++, s += 4, d += 4) {
+            int x = 0;
+#if defined(GPUI_PAINT_SSE2)
+            for (; x <= w - 4; x += 4, s += 16, d += 16) {
+                __m128i v = _mm_loadu_si128((const __m128i*)s);
+                __m128i z = _mm_setzero_si128();
+                __m128i lo = PremultiplyTwoPixels(_mm_unpacklo_epi8(v, z));
+                __m128i hi = PremultiplyTwoPixels(_mm_unpackhi_epi8(v, z));
+                _mm_storeu_si128((__m128i*)d, _mm_packus_epi16(lo, hi));
+            }
+#elif defined(GPUI_PAINT_NEON)
+            for (; x <= w - 8; x += 8, s += 32, d += 32) {
+                uint8x8x4_t v = vld4_u8(s);
+                for (int i = 0; i < 3; i++) {
+                    v.val[i] = PremultiplyChannel(v.val[i], v.val[3]);
+                }
+                vst4_u8(d, v);
+            }
+#endif
+            for (; x < w; x++, s += 4, d += 4) {
                 int a = s[3];
                 d[0] = (uint8_t)((s[0] * a + 127) / 255);
                 d[1] = (uint8_t)((s[1] * a + 127) / 255);

@@ -11,6 +11,14 @@
 
 #include "gpui/paint.h"
 
+// Both instruction sets are part of the target ABI. ARM64EC also defines
+// _M_X64, but does not execute x64 instructions natively.
+#if GPUI_OS_WINDOWS && defined(_M_X64) && !defined(_M_ARM64EC)
+#define GPUI_PAINT_SSE2 1
+#elif GPUI_OS_MAC && defined(__aarch64__)
+#define GPUI_PAINT_NEON 1
+#endif
+
 // The native image types ImageFrame holds, named without their SDK headers
 // (ID2D1Bitmap, cairo_surface_t, CGImageRef).
 #if GPUI_OS_WINDOWS

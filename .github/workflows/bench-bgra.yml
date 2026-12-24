@@ -1,0 +1,21 @@
+name: Benchmark BGRA on Apple Silicon
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: |
+          uname -m
+          sysctl -n machdep.cpu.brand_string
+          bun cmd/bench.ts -rel -n=61 bgra
+        env:
+          GPUI_NO_RUST_TREE: "1"

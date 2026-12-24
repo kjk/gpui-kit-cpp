@@ -804,6 +804,53 @@ static void RetainedFramesMoveScrolledTiles() {
 #endif
 }
 
+static void ImageConversionMatchesScalarPixels() {
+    TestSuite("SIMD image conversion");
+    // All color/alpha pairs, with distinct adjacent alphas to catch lane
+    // shuffles. Unaligned buffers and odd strides exercise every row offset.
+    uint8_t input[4 * 256 + 8];
+    uint8_t out[4 * 256 + 8];
+    for (int c = 0; c < 256; c++) {
+        for (int a = 0; a < 256; a++) {
+            uint8_t* p = input + 1 + a * 4;
+            p[0] = (uint8_t)c;
+            p[1] = (uint8_t)(255 - c);
+            p[2] = (uint8_t)(c ^ a);
+            p[3] = (uint8_t)a;
+        }
+        PaintCopyBgraRows(out + 3, 1024, input + 1, 1024, 256, 1,
+                          BgraFormat::Straight);
+        for (int a = 0; a < 256; a++) {
+            const uint8_t* p = out + 3 + a * 4;
+            utassert(p[0] == (c * a + 127) / 255 &&
+                     p[1] == ((255 - c) * a + 127) / 255 &&
+                     p[2] == ((c ^ a) * a + 127) / 255 && p[3] == a);
+        }
+    }
+
+    for (int i = 0; i < (int)sizeof(input); i++) input[i] = (uint8_t)(73 * i);
+    for (int w = 1; w <= 33; w++) {
+        for (int bpp = 3; bpp <= 4; bpp++) {
+            BgraFormat fmt = bpp == 3 ? BgraFormat::Bgr24 : BgraFormat::Straight;
+            int ss = w * bpp + 1;
+            int ds = w * 4 + 3;
+            memset(out, 0xab, sizeof(out));
+            PaintCopyBgraRows(out + 1, ds, input + 3, ss, w, 3, fmt);
+            for (int y = 0; y < 3; y++) {
+                const uint8_t* s = input + 3 + y * ss;
+                const uint8_t* d = out + 1 + y * ds;
+                for (int x = 0; x < w; x++, s += bpp, d += 4) {
+                    int a = bpp == 3 ? 255 : s[3];
+                    utassert(d[0] == (s[0] * a + 127) / 255 &&
+                             d[1] == (s[1] * a + 127) / 255 &&
+                             d[2] == (s[2] * a + 127) / 255 && d[3] == a);
+                }
+                utassert(d[0] == 0xab && d[1] == 0xab && d[2] == 0xab);
+            }
+        }
+    }
+}
+
 static void ConvertsImageRowsToPremultipliedBgra() {
     TestSuite("BGRA image input");
     // Include a zero alpha pixel, partial alpha and an opaque pixel. The
@@ -852,6 +899,7 @@ static void ConvertsImageRowsToPremultipliedBgra() {
 
 void TestScene() {
     ConvertsImageRowsToPremultipliedBgra();
+    ImageConversionMatchesScalarPixels();
     DeferredContentMaskClipsHitboxes();
     DeferredLayersReplayAboveNativeChildren();
     ColoredTextSurvivesRecordingAndRestyling();
