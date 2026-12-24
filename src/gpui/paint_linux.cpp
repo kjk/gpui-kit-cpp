@@ -1030,7 +1030,8 @@ static PangoWeight PangoWeightFor(uint16_t weight, float fontSize) {
     }
     // The 20 px and 24 px DirectWrite formats are created semibold, and a run
     // that asks for no weight of its own inherits that. Match it.
-    return fontSize >= 18.f ? PANGO_WEIGHT_SEMIBOLD : PANGO_WEIGHT_NORMAL;
+    (void)fontSize;
+    return PANGO_WEIGHT_NORMAL;
 }
 
 TextLayout* TextLayoutShape(PaintCtx* ctx, Str s, float fontSize, float maxW,
