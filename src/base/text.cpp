@@ -9913,20 +9913,22 @@ static bool RevealVisible(Bounds line, Bounds visible, bool block) {
                        line.Bottom() <= visible.Bottom() + 0.5f;
 }
 
-static float RevealScrollOffset(El* element, Bounds line, Bounds visible,
-                                float at) {
+static float RevealScrollOffset(PaintCtx* ctx, El* element, Bounds line,
+                                Bounds visible, float at) {
     float delta = line.y < visible.y ? line.y - visible.y
                                      : line.Bottom() - visible.Bottom();
     if (at >= 0.f) delta = line.y - (visible.y + visible.h * at);
-    return std::min(std::max(element->scrollY + delta, 0.f),
+    return std::min(std::max(element->PaintedScrollY(ctx) + delta, 0.f),
                     std::max(element->contentH - element->h, 0.f));
 }
 
 // Whether the scroll box is where the reveal wants it.
-static bool RevealSettled(El* element, const TextViewReveal& reveal,
-                          Bounds line, Bounds visible) {
+static bool RevealSettled(PaintCtx* ctx, El* element,
+                          const TextViewReveal& reveal, Bounds line,
+                          Bounds visible) {
     if (element && reveal.always && reveal.at >= 0.f) {
-        float offset = RevealScrollOffset(element, line, visible, reveal.at);
+        float offset =
+            RevealScrollOffset(ctx, element, line, visible, reveal.at);
         return fabsf(offset - element->scrollY) < 0.5f;
     }
     return RevealVisible(line, visible, reveal.block);
@@ -9961,12 +9963,14 @@ void TextView::RevealArranged(PaintCtx* ctx, El* element, void* data) {
     Bounds visible = view->scrollable ? element->Bounds() : ctx->hitMask;
     if (view->scrollable && ctx->hasHitMask)
         visible = BoundsIntersect(visible, ctx->hitMask);
-    if (visible.h <= 0 || RevealSettled(view->scrollable ? element : nullptr,
-                                        reveal, line, visible))
+    if (visible.h <= 0 ||
+        RevealSettled(ctx, view->scrollable ? element : nullptr, reveal, line,
+                      visible))
         return;
     if (view->scrollable) {
-        float offset = RevealScrollOffset(element, line, visible, reveal.at);
-        LayoutSetScrollY(element, offset);
+        float offset =
+            RevealScrollOffset(ctx, element, line, visible, reveal.at);
+        LayoutSetScrollY(ctx, element, offset);
         managed->scrollY = offset;
         if (view->revealBounceOffset) *view->revealBounceOffset = offset;
     } else {
@@ -9999,15 +10003,15 @@ void TextView::RevealPainted(PaintCtx* ctx, El* element, void* data) {
     Bounds visible = reveal.hasMask    ? reveal.mask
                      : ctx->hasHitMask ? ctx->hitMask
                                        : Bounds{0, 0, size.dipW, size.dipH};
-    if (RevealSettled(view->scrollable ? element : nullptr, reveal, line,
+    if (RevealSettled(ctx, view->scrollable ? element : nullptr, reveal, line,
                       visible)) {
         reveal.pending = false;
         return;
     }
     reveal.attempts++;
     if (view->scrollable) {
-        managed
-            ->scrollY = RevealScrollOffset(element, line, visible, reveal.at);
+        managed->scrollY =
+            RevealScrollOffset(ctx, element, line, visible, reveal.at);
     } else {
         WindowRequestAutoscroll(ctx->window, line);
         if (view->onReveal.IsValid()) {

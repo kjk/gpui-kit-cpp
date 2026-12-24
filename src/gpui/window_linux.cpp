@@ -743,10 +743,8 @@ static void Redraw(Window* win) {
 #endif
     RetainedFrame frame;
     if (gPartialRedraw) {
-        if (gUiScale == roundf(gUiScale)) {
-            frame.move = LinuxMovePixels;
-            frame.opaque = LinuxOpaqueImage;
-        }
+        frame.move = LinuxMovePixels;
+        frame.opaque = LinuxOpaqueImage;
         win->paint.retained = &frame;
     }
     cairo_surface_set_device_scale(pw->back, gUiScale, gUiScale);

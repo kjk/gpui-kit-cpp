@@ -3119,12 +3119,14 @@ struct El {
     float scrollY = 0;
     // Scroll offsets are distances from each axis's layout origin.
     float scrollX = 0;
-    float PhysicalScrollX() const {
-        return scrollOriginReversedX ? -scrollX : scrollX;
-    }
-    float PhysicalScrollY() const {
-        return scrollOriginReversedY ? -scrollY : scrollY;
-    }
+    // Window::layout_bounds: the offset stays exact, so small wheel deltas add
+    // up, and the content is placed at it rounded to a device pixel. An
+    // input's box is not rounded: its rows are placed from the exact offset.
+    float PaintedScrollX(const PaintCtx* ctx) const;
+    float PaintedScrollY(const PaintCtx* ctx) const;
+    // From the content's top left, whichever end the offset counts from.
+    float PhysicalScrollX(const PaintCtx* ctx) const;
+    float PhysicalScrollY(const PaintCtx* ctx) const;
 
     // Base ScrollbarTheme projected by crates/ui. Plain gpui scroll boxes
     // leave this unset and use the runtime palette fallback; a Base scrollbar
@@ -3302,6 +3304,8 @@ struct El {
     uint8_t revealAxisX : 1 = false;
     uint8_t revealAxisY : 1 = false;
     uint8_t revealTarget : 1 = false;
+    // PaintedScrollY leaves this box's offset as it is.
+    uint8_t scrollExact : 1 = false;
 
     // display: flex, leaving the direction at its row default — gpui's
     // `.flex()`, for a box that wants the flex model without saying which way
@@ -7601,7 +7605,7 @@ void LayoutEl(PaintCtx* ctx, El* e, float x, float y, float availW,
               float availH, float inheritFont, Rgba inheritFg,
               LayoutCache* lc = nullptr);
 // Update an arranged scroller's offset and its in-flow children's positions.
-void LayoutSetScrollY(El* e, float offset);
+void LayoutSetScrollY(PaintCtx* ctx, El* e, float offset);
 // Move a laid-out box and its in-flow subtree before hit testing and paint.
 void LayoutMoveEl(El* e, float x, float y);
 

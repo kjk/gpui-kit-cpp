@@ -799,7 +799,7 @@ struct SearchableListPane {
     ScrollBounceMetrics* scroll;
     El* reveal;
 
-    static void PrePaint(PaintCtx*, El* body, void* data) {
+    static void PrePaint(PaintCtx* ctx, El* body, void* data) {
         auto* self = (SearchableListPane*)data;
         auto* list = self->state;
         if (list->open && list->menuItemsMaxH < 0 &&
@@ -808,12 +808,13 @@ struct SearchableListPane {
         }
         if (self->reveal && self->scroll && body->h > 0) {
             // Header and custom row heights are known after layout.
-            float origin = self->reveal->y - body->y + body->PhysicalScrollY();
+            float origin =
+                self->reveal->y - body->y + body->PhysicalScrollY(ctx);
             float offset = VirtualListScrollTo(
                 origin, self->reveal->h, body->scrollY, body->h, body->contentH,
                 ScrollStrategy::Top);
             self->scroll->offset = offset;
-            LayoutSetScrollY(body, offset);
+            LayoutSetScrollY(ctx, body, offset);
         }
     }
 };

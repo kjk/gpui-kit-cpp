@@ -14,6 +14,10 @@ namespace gpui {
 
 // Round a logical coordinate to the nearest device pixel, with ties to zero.
 float SnapToDevice(float value, float scale);
+// Where a box scrolled by `offset` puts its content (El::PaintedScrollY). A
+// box reported by BoundsOut is there, so add a distance measured from one to
+// this and not to the offset.
+float ScrollPainted(const PaintCtx* ctx, float offset);
 
 #if GPUI_OS_WINDOWS
 // A top-down 32-bit BGRA DIB section, w x h, with its pixels in `bits`; null,

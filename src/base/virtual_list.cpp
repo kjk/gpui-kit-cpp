@@ -408,7 +408,7 @@ static void VirtualListAfterPaint(PaintCtx* ctx, El* e, void* user) {
     float top = e->y + o.pad;
     float height = std::max(e->h - o.pad * 2, 0.f);
     float inset = VirtualListAlignmentInset(o, height, o.handle->contentSize);
-    float contentTop = top + inset - e->scrollY;
+    float contentTop = top + inset - e->PaintedScrollY(ctx);
     float contentH = inset > 0 ? o.handle->contentSize : e->contentH;
     // A reveal dilates past the field, so the request may hang off the last
     // row. Overlap is enough; the clamp below stops the scroll at the end.
@@ -423,7 +423,8 @@ static void VirtualListAfterPaint(PaintCtx* ctx, El* e, void* user) {
     float delta = want.y < top || want.h > height
                       ? want.y - top
                       : std::max(want.y + want.h - (top + height), 0.f);
-    float next = std::min(std::max(e->scrollY + delta, 0.f),
+    float from = delta != 0 ? e->PaintedScrollY(ctx) : e->scrollY;
+    float next = std::min(std::max(from + delta, 0.f),
                           std::max(e->contentH - e->h, 0.f));
     if (next != o.handle->offset) {
         o.handle->offset = next;
@@ -562,6 +563,10 @@ static void VirtualListBindRows(PaintCtx* ctx, El* e, VirtualListPaint* paint,
         }
         return;
     }
+    // Element::prepaint_at rounds where a row goes; the sizes are whole device
+    // pixels already, so rounding the offset does the same for all of them.
+    offset = axis == Axis::Horizontal ? e->PaintedScrollX(ctx)
+                                      : e->PaintedScrollY(ctx);
     // Uniform rows divide in double and place from that, rather than from
     // an f32 origin table. uniform_list does the same so a row past 2^27 px
     // stays a stride apart from the next one.
@@ -626,6 +631,8 @@ static void VirtualListPrePaint(PaintCtx* ctx, El* e, void* user) {
                         scale);
     float offset = axis == Axis::Horizontal ? e->scrollX : e->scrollY;
     if (o.logicalScroll) {
+        // Rows run on from the top item, so there is no offset to round.
+        e->scrollExact = true;
         offset =
             VirtualListPixelFromLogical(o.sizes, o.count, o.topItem, o.topInto);
         if (axis == Axis::Horizontal)
@@ -740,8 +747,8 @@ static void VirtualListPrePaint(PaintCtx* ctx, El* e, void* user) {
         float top = e->y + pad;
         float bottom = top + innerH;
         float extent = layout.contentSize.h;
-        float contentTop =
-            top + VirtualListAlignmentInset(o, innerH, extent) - offset;
+        float contentTop = top + VirtualListAlignmentInset(o, innerH, extent) -
+                           e->PaintedScrollY(ctx);
         // Same overlap rule as VirtualListAfterPaint: a dilated reveal of
         // the last row still belongs to this list.
         bool inside = want.x < e->x + e->w && want.Right() > e->x &&
@@ -760,7 +767,8 @@ static void VirtualListPrePaint(PaintCtx* ctx, El* e, void* user) {
             delta = want.y - top;
         }
         float most = extent > innerH ? extent - innerH : 0.f;
-        float next = std::min(std::max(offset + delta, 0.f), most);
+        float from = delta != 0 ? e->PaintedScrollY(ctx) : offset;
+        float next = std::min(std::max(from + delta, 0.f), most);
         if (next != offset) {
             offset = next;
             o.handle->offset = next;

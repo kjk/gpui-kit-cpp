@@ -276,18 +276,21 @@ El* DockBindTabStrip(const DockTabGroup* g, El* strip) {
         bool measured = n.activeTabBoundsIx == n.pendingScrollIx &&
                         n.tabStripBounds.w > 0 && n.activeTabBounds.w > 0;
         if (measured) {
+            float painted = ScrollPainted(
+                g->cx->win ? &g->cx->win->paint : nullptr, n.tabScrollX);
             if (LayoutIsRtl(g->cx->app) && n.activeTabBounds
                                                    .w > n.tabStripBounds.w) {
-                float next = DockTabScrollToRtlStart(
-                    n.tabScrollX, n.tabStripBounds, n.activeTabBounds);
+                float next = DockTabScrollToRtlStart(painted, n.tabStripBounds,
+                                                     n.activeTabBounds);
                 if (DockTabGeom* geom = DockTabGeomGet(s, g->node)) {
                     float maxOff = geom->contentW - n.tabStripBounds.w;
                     if (maxOff > 0 && next > maxOff) next = maxOff;
                 }
                 n.tabScrollX = next;
             } else {
-                n.tabScrollX = DockTabScrollTo(n.tabScrollX, n.tabStripBounds,
-                                               n.activeTabBounds);
+                float next = DockTabScrollTo(painted, n.tabStripBounds,
+                                             n.activeTabBounds);
+                if (next != painted) n.tabScrollX = next;
             }
             n.pendingScrollIx = -1;
             n.revealFrameAsked = false;

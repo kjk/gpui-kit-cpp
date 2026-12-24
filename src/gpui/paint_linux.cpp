@@ -899,7 +899,7 @@ bool LinuxMovePixels(PaintCtx* ctx, Bounds clip, float dx, float dy) {
     int x = (int)roundf(clip.x * scale), y = (int)roundf(clip.y * scale);
     int w = (int)roundf(clip.w * scale), h = (int)roundf(clip.h * scale);
     int shift = (int)roundf(dy * scale);
-    if (fabs(shift - dy * scale) > .001 || !shift || abs(shift) >= h || x < 0 ||
+    if (fabs(shift - dy * scale) > .01 || !shift || abs(shift) >= h || x < 0 ||
         y < 0 || w <= 0 || x + w > roundf(ctx->viewW * scale) ||
         y + h > roundf(ctx->viewH * scale))
         return false;

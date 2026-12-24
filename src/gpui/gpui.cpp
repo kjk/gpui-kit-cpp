@@ -5721,8 +5721,8 @@ static void WriteBackChildren(LayoutCache* lc, PaintCtx* ctx, El* e) {
     // pinned to the box and does not move with it, which is what the old
     // engine's PlaceOutOfFlow did. The parent is position:relative in taffy,
     // so this child's location is already in the parent's border box.
-    float inFlowX = e->x - e->PhysicalScrollX();
-    float inFlowY = e->y - e->PhysicalScrollY();
+    float inFlowX = e->x - e->PhysicalScrollX(ctx);
+    float inFlowY = e->y - e->PhysicalScrollY(ctx);
     for (El* c = e->first; c; c = c->next) {
         if (c->style.fixed) {
             continue;
@@ -5735,10 +5735,10 @@ static void WriteBackChildren(LayoutCache* lc, PaintCtx* ctx, El* e) {
     }
 }
 
-void LayoutSetScrollY(El* e, float offset) {
-    float oldScroll = e->PhysicalScrollY();
+void LayoutSetScrollY(PaintCtx* ctx, El* e, float offset) {
+    float oldScroll = e->PhysicalScrollY(ctx);
     e->scrollY = offset;
-    float delta = oldScroll - e->PhysicalScrollY();
+    float delta = oldScroll - e->PhysicalScrollY(ctx);
     if (delta == 0) return;
     for (El* child = e->first; child; child = child->next) {
         if (!child->style.fixed && !child->style.absolute)
@@ -6986,8 +6986,37 @@ static float EdgeEnd(PaintCtx* ctx, float v) {
 // util.rs round_to_device_pixel: half-way rounds toward zero.
 float SnapToDevice(float v, float scale) {
     float px = v * scale;
+    // A float this large is whole, and the half added below would move it.
+    if (fabsf(px) >= 8388608.f) return v;
     float r = px >= 0 ? ceilf(px - 0.5f) : floorf(px + 0.5f);
     return r / scale;
+}
+
+float ScrollPainted(const PaintCtx* ctx, float offset) {
+    if (!ctx) return offset;
+    float scale = ctx->dpi > 0 ? (float)ctx->dpi / 96.f : 1.f;
+    // On macOS dpi stays 96 on a Retina display, and the drawable says how
+    // many pixels a point has.
+    if (scale == 1.f && ctx->deviceScale > 0) scale = ctx->deviceScale;
+    return SnapToDevice(offset, scale);
+}
+
+float El::PaintedScrollX(const PaintCtx* ctx) const {
+    return input || scrollExact ? scrollX : ScrollPainted(ctx, scrollX);
+}
+
+float El::PaintedScrollY(const PaintCtx* ctx) const {
+    return input || scrollExact ? scrollY : ScrollPainted(ctx, scrollY);
+}
+
+float El::PhysicalScrollX(const PaintCtx* ctx) const {
+    float painted = PaintedScrollX(ctx);
+    return scrollOriginReversedX ? -painted : painted;
+}
+
+float El::PhysicalScrollY(const PaintCtx* ctx) const {
+    float painted = PaintedScrollY(ctx);
+    return scrollOriginReversedY ? -painted : painted;
 }
 
 // Window::snap_bounds, which paint_quad puts every element's quad through:
@@ -8770,7 +8799,7 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         if (e->style.overflowX == Overflow::Scroll ||
             e->style.overflowY == Overflow::Scroll) {
             scene::RecScroll(ctx, clipBox.x, clipBox.y, clipBox.w, clipBox.h,
-                             e->PhysicalScrollX(), e->PhysicalScrollY());
+                             e->PhysicalScrollX(ctx), e->PhysicalScrollY(ctx));
         }
     }
 

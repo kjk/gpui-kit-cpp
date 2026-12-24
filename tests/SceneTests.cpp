@@ -755,13 +755,43 @@ static void RetainedFramesMoveScrolledTiles() {
         RetainedTileFrame(&paint, tile, &half, 10.5f, blue, false);
         utassert(half.valid && gMoves == 1);
 
+        // At two pixels to a DIP it is one, once a frame at that scale has
+        // been kept to compare with.
+        paint.dpi = 192.f;
+        RetainedFrame scaled = {};
+        scaled.opaque = OpaqueYes;
+        scaled.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &scaled, 10.5f, red, false);
+        utassert(scaled.valid && gMoves == 1);
+        RetainedFrame pixel = {};
+        pixel.opaque = OpaqueYes;
+        pixel.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &pixel, 10, red, false);
+        utassert(pixel.valid && gMoves == 2 && gMovedY == -.5f);
+        utassert(SameBox(gMovedClip, {2, 12, 296, 296.5f}));
+
+        // At 1.25 it moves by whole pixels as well: five of them.
+        paint.dpi = 120.f;
+        RetainedFrame five = {};
+        five.opaque = OpaqueYes;
+        five.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &five, 14, red, false);
+        utassert(five.valid && gMoves == 3 && gMovedY == 4);
+        // and not by three quarters of one
+        RetainedFrame part = {};
+        part.opaque = OpaqueYes;
+        part.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &part, 14.6f, red, false);
+        utassert(part.valid && gMoves == 3);
+        paint.dpi = 96.f;
+
         // The last frame drew its popups in a native overlay, so this buffer
         // never had them: all of it is drawn and presented.
         RetainedFrame after = {};
         after.opaque = OpaqueYes;
         after.move = MoveRecorded;
         RetainedTileFrame(&paint, tile, &after, 0.5f, blue, true);
-        utassert(!after.valid && gMoves == 1);
+        utassert(!after.valid && gMoves == 3);
         Vec<uint8_t> pixels;
         utassert(VecResize(pixels, 400 * 400 * 4));
         utassert(PaintTargetEndOffscreen(&paint, pixels.els));

@@ -164,8 +164,7 @@ The current update target is
   reads the scale from `Xft.dpi` / RandR. Here one DIP is one device pixel
   unless `SetX11Options` sets a scale before the first window opens. It can
   also draw into a server pixmap and redraw only what changed, moving the
-  pixels of a large opaque image that scrolled by whole DIPs; a fractional
-  scale redraws the damage without moving pixels. All of it is off by default
+  pixels of a large opaque image that scrolled. All of it is off by default
   (`src/gpui/window_linux.cpp`, `src/gpui/scene.cpp`).
 - **Window frame and placement differ from `WindowOptions` / `Window`.**
   Bounds are `ScreenBounds` in the platform's own unit (device pixels on
@@ -606,6 +605,13 @@ The current update target is
   the chosen tab's menu. While the popup is visible, the builder supplies
   its frame-owned items. Rust retains the menu it built on open
   (`src/ui/tab.cpp`).
+- **Each scroll offset is rounded to a device pixel on its own.** Rust's
+  `Window::layout_bounds` rounds the sum of the offsets around an element, so
+  content in nested scrollers can sit a pixel apart from it. The offset itself
+  stays exact in both. The browser rounds to a CSS pixel, which is more than
+  one device pixel on a dense screen. A list scrolled by a logical top item, the stretch of a
+  scroll bounce and a motion's paint offset are not rounded here
+  (`El::PaintedScrollY`, `src/gpui/gpui.cpp`).
 - **A clamped scroll offset is reported to the view.** Rust's scroll offset
   lives in GPUI's `ScrollHandle`/element state, so `clamp_scroll_position`
   clamps the one copy the next frame reads. Here the view owns the offset and

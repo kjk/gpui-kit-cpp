@@ -36,7 +36,7 @@ static void SidebarRevealInViewport(PaintCtx* paint, El* viewport, void* user) {
     Bounds target;
     if (!WindowTakeAutoscroll(paint->window, &target)) return;
     Bounds view = viewport->Bounds();
-    float contentTop = view.y - viewport->scrollY;
+    float contentTop = view.y - viewport->PaintedScrollY(paint);
     if (target.Right() <= view.x || target.x >= view.Right() ||
         target.Bottom() <= contentTop ||
         target.y >= contentTop + viewport->contentH) {
@@ -47,8 +47,10 @@ static void SidebarRevealInViewport(PaintCtx* paint, El* viewport, void* user) {
                       ? target.y - view.y
                       : std::max(target.Bottom() - view.Bottom(), 0.f);
     float maxY = std::max(viewport->contentH - view.h, 0.f);
-    scroll->y = std::min(std::max(viewport->scrollY + delta, 0.f), maxY);
-    LayoutSetScrollY(viewport, scroll->y);
+    float from =
+        delta != 0 ? viewport->PaintedScrollY(paint) : viewport->scrollY;
+    scroll->y = std::min(std::max(from + delta, 0.f), maxY);
+    LayoutSetScrollY(paint, viewport, scroll->y);
 }
 
 struct SidebarNavigationRow {

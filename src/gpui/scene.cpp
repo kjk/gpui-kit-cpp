@@ -1931,7 +1931,7 @@ static Bounds VisibleTile(const Vec<Prim>& list, int idx) {
     return r;
 }
 
-static ScrollPlan TilePlan(Bounds damage, RetainedFrame* frame) {
+static ScrollPlan TilePlan(Bounds damage, RetainedFrame* frame, float scale) {
     ScrollPlan plan;
     Bounds kept = {};
     float step = 0;
@@ -1950,8 +1950,11 @@ static ScrollPlan TilePlan(Bounds damage, RetainedFrame* frame) {
                 old.imageBounds.h != p.imageBounds.h)
                 continue;
             float dy = p.imageBounds.y - old.imageBounds.y;
-            if (fabsf(dy) < .5f || fabsf(dy - roundf(dy)) > .0001f) continue;
-            dy = roundf(dy);
+            // Whole device pixels, give or take what a float loses in a
+            // long document.
+            float px = dy * scale;
+            if (fabsf(px) < .5f || fabsf(px - roundf(px)) > .01f) continue;
+            dy = roundf(px) / scale;
             Bounds before = VisibleTile(gPrev, j);
             before.y += dy;
             Bounds hit =
@@ -1965,8 +1968,12 @@ static ScrollPlan TilePlan(Bounds damage, RetainedFrame* frame) {
     if (kept.w * kept.h < damage.w * damage.h * .15f || kept.w < 12 ||
         kept.h < 12)
         return plan;
-    float x = ceilf(kept.x) + 2, y = ceilf(kept.y) + 2;
-    float right = floorf(kept.Right()) - 2, bottom = floorf(kept.Bottom()) - 2;
+    // Two DIPs in from the edge, on device pixels.
+    float in = ceilf(2 * scale);
+    float x = (ceilf(kept.x * scale) + in) / scale;
+    float y = (ceilf(kept.y * scale) + in) / scale;
+    float right = (floorf(kept.Right() * scale) - in) / scale;
+    float bottom = (floorf(kept.Bottom() * scale) - in) / scale;
     plan.clip = {x, y - std::max(step, 0.f), right - x,
                  bottom - y + fabsf(step)};
     plan.shiftY = step;
@@ -2130,7 +2137,8 @@ static bool EndOrderedFrame(PaintCtx* ctx, Bounds* damage) {
         if (retained) {
             ScrollPlan plan;
             if (retained->opaque && retained->move && gHavePrev)
-                plan = TilePlan(dmg, retained);
+                plan = TilePlan(dmg, retained,
+                                ctx->dpi > 0 ? ctx->dpi / 96.f : 1.f);
             gActive->scrollPlan = plan;
         } else {
             ScrollCommit();

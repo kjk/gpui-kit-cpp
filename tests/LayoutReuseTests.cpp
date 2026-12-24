@@ -519,6 +519,44 @@ static void ListRowsKeptByIndexLayOutAsFromNothing() {
     VecReset(fresh);
 }
 
+// Window::layout_bounds adds the element offset rounded to a device pixel, so
+// a scrolled box's content moves by whole ones while the offset stays exact.
+static void ScrolledContentIsPlacedOnDevicePixels() {
+    struct Case {
+        float dpi, scroll, painted;
+    };
+    const Case cases[] = {{96, 77.7f, 78},     {96, 10.4f, 10},
+                          {96, 10.5f, 10},     {192, 77.7f, 77.5f},
+                          {120, 77.7f, 77.6f}, {96, 0, 0}};
+    for (const Case& c : cases) {
+        LayoutCache* lc = LayoutCacheNew();
+        Arena* a = ArenaNew();
+        PaintCtx paint = {};
+        paint.dpi = c.dpi;
+        El* box = Div(a)->FlexCol()->W(100)->H(100)->ClipY()->ScrollY(c.scroll);
+        El* child = Div(a)->W(100)->H(1000)->Shrink0();
+        El* pinned = Div(a)->Absolute()->Left(0)->Top(5)->W(10)->H(10);
+        box->Child(child)->Child(pinned);
+        LayoutEl(&paint, box, 0, 20, 100, 100, 14, Rgba{}, lc);
+        utassert(box->scrollY == c.scroll);
+        utassertnear(child->y, 20 - c.painted);
+        utassertnear(box->PhysicalScrollY(&paint), c.painted);
+        utassert(pinned->y == 25);
+        LayoutSetScrollY(&paint, box, 33.3f);
+        utassert(box->scrollY == 33.3f);
+        utassertnear(child->y, 20 - SnapToDevice(33.3f, c.dpi / 96.f));
+        ArenaDelete(a);
+        LayoutCacheFree(lc);
+    }
+    // A Retina window counts in points and has two pixels to one.
+    PaintCtx retina = {};
+    retina.dpi = 96;
+    retina.deviceScale = 2;
+    utassertnear(ScrollPainted(&retina, 10.4f), 10.5f);
+    // Past 2^23 every float is whole, and rounding must not move it.
+    utassert(SnapToDevice(8388609.f, 1) == 8388609.f);
+}
+
 void TestLayoutReuse() {
     AFixedOverlayOutlivesANestedLayout();
     AChildOfAnotherKindIsStillLaidOut();
@@ -532,4 +570,5 @@ void TestLayoutReuse() {
     ReuseOffRebuildsEveryFrame();
     AnUnchangedAnswerKeepsTheNodeClean();
     ListRowsKeptByIndexLayOutAsFromNothing();
+    ScrolledContentIsPlacedOnDevicePixels();
 }

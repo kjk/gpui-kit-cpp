@@ -1758,7 +1758,9 @@ static void SelectingAWideTabInARightToLeftStripShowsItsStartEdge() {
     // The start edge of a right-to-left tab is its right edge, and that is
     // the strip's right edge once the reveal has placed it.
     utassert(tabs.activeTabBounds.w > tabs.tabStripBounds.w);
-    utassertnear(tabs.activeTabBounds.Right(), tabs.tabStripBounds.Right());
+    // Bounds are on device pixels in Rust, which is what it compares.
+    utassertnear(SnapToDevice(tabs.activeTabBounds.Right(), 1),
+                 SnapToDevice(tabs.tabStripBounds.Right(), 1));
     TestAppFree(app);
 }
 
@@ -1787,7 +1789,9 @@ static void AWideActiveTabIsRevealedFromItsStartEdgeOnTheFirstLayout() {
     TestDraw(win);
     const DockNode& tabs = dock->nodes[group];
     utassert(tabs.activeTabBounds.w > tabs.tabStripBounds.w);
-    utassertnear(tabs.activeTabBounds.Right(), tabs.tabStripBounds.Right());
+    // Bounds are on device pixels in Rust, which is what it compares.
+    utassertnear(SnapToDevice(tabs.activeTabBounds.Right(), 1),
+                 SnapToDevice(tabs.tabStripBounds.Right(), 1));
     TestAppFree(app);
 }
 

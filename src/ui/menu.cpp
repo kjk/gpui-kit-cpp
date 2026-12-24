@@ -579,11 +579,13 @@ static void PopupMenuScrollSelectionIntoView(PopupMenuState* s, Ctx* cx,
     } else if (b.y + b.h > v.y + v.h) {
         delta = (b.y + b.h) - (v.y + v.h);
     }
-    float next = s->scrollY + delta;
+    float painted =
+        ScrollPainted(cx && cx->win ? &cx->win->paint : nullptr, s->scrollY);
+    float next = delta != 0 ? painted + delta : s->scrollY;
     int last = len(s->itemBounds) - 1;
     float span = (s->itemBounds.els[last].y + s->itemBounds.els[last].h) -
                  s->itemBounds.els[0].y;
-    float topPad = s->itemBounds.els[0].y + s->scrollY - v.y;
+    float topPad = s->itemBounds.els[0].y + painted - v.y;
     if (topPad < 0) {
         topPad = 0;
     }
