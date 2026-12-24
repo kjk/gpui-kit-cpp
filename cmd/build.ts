@@ -1029,10 +1029,6 @@ function linuxDeps(fail: (msg: string) => never): LinuxDeps {
   }
   const cflags = pkgConfig(linuxPkgs, "--cflags", fail);
   const libs = pkgConfig(linuxPkgs, "--libs", fail);
-  if (Bun.spawnSync(["pkg-config", "--exists", "gl"]).exitCode === 0) {
-    cflags.push(...pkgConfig(["gl"], "--cflags", fail), "-DGPUI_HAVE_GLX=1");
-    libs.push(...pkgConfig(["gl"], "--libs", fail));
-  }
   // libcurl is sys/http_linux.cpp's client, and the first of two soft
   // dependencies here: a machine without libcurl4-openssl-dev still builds,
   // it just cannot fetch, and a remote image renders as its alt text the way

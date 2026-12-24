@@ -16,9 +16,6 @@
 #include "wry/wry.h"
 
 #include <X11/Xlib.h>
-#if defined(GPUI_HAVE_GLX) && GPUI_HAVE_GLX
-#include <GL/glx.h>
-#endif
 #include <X11/Xatom.h>
 #include <X11/XF86keysym.h>
 #include <X11/cursorfont.h>
@@ -64,183 +61,23 @@ namespace gpui {
 // style enum — so the X ones are always spelled ::Window and ::Display.
 using XWindow = ::Window;
 
-static float xUiScale = 1.f;
-static bool xUseRender, xUseDamage, xUseGL;
+// SetX11Options, set before the first window opens.
+static float gUiScale = 1.f; // device pixels per DIP
+static bool gServerPixmap = false;
+static bool gPartialRedraw = false;
 
-void SetX11Options(float scale, bool serverPixmap, bool partialRedraw,
-                   bool useGL) {
-    xUiScale = scale >= 1 && scale <= 3 ? scale : 1;
-    xUseRender = serverPixmap || useGL;
-    xUseDamage = partialRedraw;
-    xUseGL = useGL;
+void SetX11Options(float scale, bool serverPixmap, bool partialRedraw) {
+    gUiScale = scale >= 1 && scale <= 3 ? scale : 1;
+    gServerPixmap = serverPixmap;
+    gPartialRedraw = partialRedraw;
 }
 
 static int ToDip(int v) {
-    return (int)roundf(v / xUiScale);
+    return (int)roundf(v / gUiScale);
 }
 static int ToPixel(int v) {
-    return (int)roundf(v * xUiScale);
+    return (int)roundf(v * gUiScale);
 }
-
-#if defined(GPUI_HAVE_GLX) && GPUI_HAVE_GLX
-struct X11Presenter {
-    ::Display* display;
-    GLXContext context;
-    GLXFBConfig config;
-    PFNGLXBINDTEXIMAGEEXTPROC bind;
-    PFNGLXRELEASETEXIMAGEEXTPROC release;
-    bool inverted;
-    bool disabled;
-    GLuint texture;
-    Pixmap backing;
-    GLXPixmap source;
-    int width, height;
-};
-
-static bool InitX11Presenter(X11Presenter* p, XWindow window) {
-    ::Display* d = p->display;
-    XWindowAttributes a{};
-    if (!XGetWindowAttributes(d, window, &a) || a.depth != 24) return false;
-    int screen = XScreenNumberOfScreen(a.screen);
-    auto extensions = glXQueryExtensionsString(d, screen);
-    if (!extensions || !strstr(extensions, "GLX_EXT_texture_from_pixmap"))
-        return false;
-    p->bind = (PFNGLXBINDTEXIMAGEEXTPROC)glXGetProcAddress(
-        (const GLubyte*)"glXBindTexImageEXT");
-    p->release = (PFNGLXRELEASETEXIMAGEEXTPROC)glXGetProcAddress(
-        (const GLubyte*)"glXReleaseTexImageEXT");
-    if (!p->bind || !p->release) return false;
-    int count = 0;
-    int attrs[] = {GLX_DRAWABLE_TYPE,
-                   GLX_PIXMAP_BIT,
-                   GLX_BIND_TO_TEXTURE_RGB_EXT,
-                   True,
-                   GLX_ALPHA_SIZE,
-                   0,
-                   GLX_RED_SIZE,
-                   8,
-                   GLX_GREEN_SIZE,
-                   8,
-                   GLX_BLUE_SIZE,
-                   8,
-                   None};
-    auto configs = glXChooseFBConfig(d, screen, attrs, &count);
-    for (int i = 0; i < count; ++i) {
-        int targets = 0, alpha = 0, inverted = 0, red = 0;
-        glXGetFBConfigAttrib(d, configs[i], GLX_RED_SIZE, &red);
-        if (red != 8) continue;
-        glXGetFBConfigAttrib(d, configs[i], GLX_BIND_TO_TEXTURE_TARGETS_EXT,
-                             &targets);
-        glXGetFBConfigAttrib(d, configs[i], GLX_ALPHA_SIZE, &alpha);
-        if (alpha || !(targets & GLX_TEXTURE_2D_BIT_EXT)) continue;
-        glXGetFBConfigAttrib(d, configs[i], GLX_Y_INVERTED_EXT, &inverted);
-        p->inverted = inverted != 0;
-        p->config = configs[i];
-        break;
-    }
-    XFree(configs);
-    if (!p->config) return false;
-    XVisualInfo match{};
-    match.visualid = XVisualIDFromVisual(a.visual);
-    auto vi = XGetVisualInfo(d, VisualIDMask, &match, &count);
-    if (!vi) return false;
-    int dbl = 0;
-    if (!glXGetConfig(d, vi, GLX_DOUBLEBUFFER, &dbl) && dbl)
-        p->context = glXCreateContext(d, vi, nullptr, True);
-    XFree(vi);
-    if (!p->context || !glXIsDirect(d, p->context) ||
-        !glXMakeCurrent(d, window, p->context))
-        return false;
-    auto renderer = (const char*)glGetString(GL_RENDERER);
-    bool ok = renderer && !strstr(renderer, "llvmpipe") &&
-              !strstr(renderer, "softpipe");
-    // Xwayland already schedules presentation through the compositor.
-    // Waiting for a second vblank can stall an occluded reader on the UI
-    // thread.
-    if (getenv("WAYLAND_DISPLAY") &&
-        strstr(extensions, "GLX_EXT_swap_control ")) {
-        auto interval = (PFNGLXSWAPINTERVALEXTPROC)glXGetProcAddress(
-            (const GLubyte*)"glXSwapIntervalEXT");
-        if (interval) interval(d, window, 0);
-    }
-    glGenTextures(1, &p->texture);
-    glBindTexture(GL_TEXTURE_2D, p->texture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glEnable(GL_TEXTURE_2D);
-    glXMakeCurrent(d, None, nullptr);
-    return ok;
-}
-
-static bool LinuxPresentGL(void** slot, void* display, unsigned long window,
-                           unsigned long pixmap, int w, int h) {
-    auto* p = (X11Presenter*)*slot;
-    auto* d = (::Display*)display;
-    if (!p) {
-        p = new X11Presenter{};
-        *slot = p;
-        p->display = d;
-        p->disabled = !InitX11Presenter(p, window);
-    }
-    if (p->disabled) return false;
-    if (glXGetCurrentContext() != p->context &&
-        !glXMakeCurrent(d, window, p->context))
-        return false;
-    int attrs[] = {GLX_TEXTURE_TARGET_EXT, GLX_TEXTURE_2D_EXT,
-                   GLX_TEXTURE_FORMAT_EXT, GLX_TEXTURE_FORMAT_RGB_EXT, None};
-    // The XRender backing is retained until resize. Only its contents change.
-    if (p->backing != pixmap || p->width != w || p->height != h) {
-        if (p->source) glXDestroyPixmap(d, p->source);
-        p->source = glXCreatePixmap(d, p->config, pixmap, attrs);
-        p->backing = pixmap;
-        p->width = w;
-        p->height = h;
-    }
-    GLXPixmap src = p->source;
-    if (src) {
-        glXWaitX();
-        p->bind(d, src, GLX_FRONT_LEFT_EXT, nullptr);
-        glViewport(0, 0, w, h);
-        float top = p->inverted ? 0.f : 1.f;
-        glBegin(GL_QUADS);
-        glTexCoord2f(0, top);
-        glVertex2f(-1, 1);
-        glTexCoord2f(1, top);
-        glVertex2f(1, 1);
-        glTexCoord2f(1, 1.f - top);
-        glVertex2f(1, -1);
-        glTexCoord2f(0, 1.f - top);
-        glVertex2f(-1, -1);
-        glEnd();
-        p->release(d, src, GLX_FRONT_LEFT_EXT);
-        if (glGetError() == GL_NO_ERROR)
-            glXSwapBuffers(d, window);
-        else
-            p->disabled = true;
-    } else
-        p->disabled = true;
-    if (p->disabled) glXMakeCurrent(d, None, nullptr);
-    return !p->disabled;
-}
-
-static void LinuxFreeGL(void* state) {
-    auto* p = (X11Presenter*)state;
-    if (!p) return;
-    if (p->context && glXGetCurrentContext() == p->context)
-        glXMakeCurrent(p->display, None, nullptr);
-    if (p->source) glXDestroyPixmap(p->display, p->source);
-    if (p->context) glXDestroyContext(p->display, p->context);
-    delete p;
-}
-
-#else
-static bool LinuxPresentGL(void**, void*, unsigned long, unsigned long, int,
-                           int) {
-    return false;
-}
-static void LinuxFreeGL(void*) {}
-#endif
 
 using XDisplay = ::Display;
 
@@ -289,7 +126,6 @@ struct PlatWindow {
     Str accessibilityTitle;
     cairo_surface_t* surf = nullptr; // the window itself
     cairo_surface_t* back = nullptr; // what a frame is drawn into
-    void* glState = nullptr;
     int retainedW = 0, retainedH = 0;
     bool exposed = true;
 #if defined(GPUI_HAVE_X11_NATIVE_OVERLAY)
@@ -328,8 +164,9 @@ struct PlatWindow {
     bool xdndInside = false;
     bool xdndAsked = false;
     bool xdndDrop = false;
-    int xdndX = 0;
-    int xdndY = 0;
+    // where the drag is over the window, in DIPs
+    float xdndX = 0;
+    float xdndY = 0;
     // The outer frame last seen, to tell a ConfigureNotify that moved or
     // sized the window from one that did not.
     ScreenBounds lastFrame = {};
@@ -717,6 +554,8 @@ cairo_surface_t* LinuxWindowNativeOverlay(Window* win) {
     if (!compositor && !PrepareOverlayRedirect(pw)) return nullptr;
     if (compositor) StopOverlayRedirect(overlay);
 #endif
+    // Until Redraw has the frame, as the window's own back buffer.
+    cairo_surface_set_device_scale(overlay.back, gUiScale, gUiScale);
     return overlay.back;
 }
 
@@ -861,8 +700,6 @@ static void EnsureSurfaces(Window* win) {
     }
     if (pw->back) {
         if (pw->retainedW != pw->pxW || pw->retainedH != pw->pxH) {
-            LinuxFreeGL(pw->glState);
-            pw->glState = nullptr;
             cairo_surface_destroy(pw->back);
             pw->back = nullptr;
         }
@@ -873,7 +710,7 @@ static void EnsureSurfaces(Window* win) {
         pw->exposed = true;
         scene::Invalidate(&win->paint);
         int opcode, event, error;
-        if (xUseRender &&
+        if (gServerPixmap &&
             XQueryExtension(gDpy, "RENDER", &opcode, &event, &error)) {
             pw->back = cairo_surface_create_similar(
                 pw->surf, CAIRO_CONTENT_COLOR, pw->pxW, pw->pxH);
@@ -899,43 +736,39 @@ static void Redraw(Window* win) {
     if (!pw->surf || !pw->back) {
         return;
     }
-    win->paint.dpi = ToPixel(96);
+    // Not rounded: the scene snaps damage to device pixels with it.
+    win->paint.dpi = 96 * gUiScale;
 #if defined(GPUI_HAVE_X11_NATIVE_OVERLAY)
     pw->nativeOverlay.ready = false;
 #endif
     RetainedFrame frame;
-    if (xUseDamage) {
-        if (xUiScale == roundf(xUiScale)) {
+    if (gPartialRedraw) {
+        if (gUiScale == roundf(gUiScale)) {
             frame.move = LinuxMovePixels;
             frame.opaque = LinuxOpaqueImage;
         }
         win->paint.retained = &frame;
     }
-    cairo_surface_set_device_scale(pw->back, xUiScale, xUiScale);
-    WindowDrawFrame(win, pw->back, pw->pxW, pw->pxH, pw->pxW / xUiScale,
-                    pw->pxH / xUiScale);
+    cairo_surface_set_device_scale(pw->back, gUiScale, gUiScale);
+    WindowDrawFrame(win, pw->back, pw->pxW, pw->pxH, pw->pxW / gUiScale,
+                    pw->pxH / gUiScale);
+    // Presented and captured pixel for pixel.
     cairo_surface_set_device_scale(pw->back, 1, 1);
+#if defined(GPUI_HAVE_X11_NATIVE_OVERLAY)
+    if (pw->nativeOverlay.back) {
+        cairo_surface_set_device_scale(pw->nativeOverlay.back, 1, 1);
+    }
+#endif
 
     win->paint.retained = nullptr;
-    Bounds xDamage = frame.damage;
-    bool presented = false;
-    if (xUseGL && pw->pxW >= 640 && pw->pxH >= 400 &&
-        cairo_surface_get_type(pw->back) == CAIRO_SURFACE_TYPE_XLIB) {
-        cairo_surface_flush(pw->back);
-        cairo_surface_flush(pw->surf);
-        presented = LinuxPresentGL(&pw->glState, gDpy, pw->xwin,
-                                   cairo_xlib_surface_get_drawable(pw->back),
-                                   pw->pxW, pw->pxH);
-    }
-    if (presented) {
-        cairo_surface_mark_dirty(pw->surf);
-    } else if (pw->exposed || !frame.valid || !xUseDamage) {
+    Bounds damage = frame.damage;
+    if (pw->exposed || !frame.valid) {
         PresentX11Surface(pw->surf, pw->back);
-    } else if (xDamage.w > 0 && xDamage.h > 0) {
+    } else if (damage.w > 0 && damage.h > 0) {
         cairo_t* cr = cairo_create(pw->surf);
         cairo_rectangle(
-            cr, floor(xDamage.x * xUiScale), floor(xDamage.y * xUiScale),
-            ceil(xDamage.w * xUiScale) + 1, ceil(xDamage.h * xUiScale) + 1);
+            cr, floor(damage.x * gUiScale), floor(damage.y * gUiScale),
+            ceil(damage.w * gUiScale) + 1, ceil(damage.h * gUiScale) + 1);
         cairo_clip(cr);
         cairo_set_source_surface(cr, pw->back, 0, 0);
         cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
@@ -1678,8 +1511,8 @@ static int ResizeEdge(Window* win, int x, int y) {
     Tiling tiling = win->tiling;
     float inset = win->clientInset >= 0 ? win->clientInset : 0;
     Edges insets = WindowBorderInsets(inset, tiling);
-    return (int)WindowResizeEdge((float)x, (float)y, (float)pw->pxW,
-                                 (float)pw->pxH, insets, tiling,
+    return (int)WindowResizeEdge(x / gUiScale, y / gUiScale, pw->pxW / gUiScale,
+                                 pw->pxH / gUiScale, insets, tiling,
                                  win->resizeHitSize);
 }
 
@@ -1987,7 +1820,7 @@ void PlatAccessibilityAddWindowRoot(Window* win) {
     AccessibilityNode root;
     root.info.role = AccessibilityRole::Window;
     root.info.label = StrDup(win->frameArena, win->plat->accessibilityTitle);
-    root.bounds = {0, 0, (float)win->plat->pxW, (float)win->plat->pxH};
+    root.bounds = {0, 0, win->plat->pxW / gUiScale, win->plat->pxH / gUiScale};
     if (!VecInsertAt(win->accessibility, 0, root)) return;
     for (int i = 1; i < len(win->accessibility); i++) {
         ++win->accessibility[i].parent;
@@ -2931,8 +2764,6 @@ static void DestroyPlatWindow(Window* win) {
 #if defined(GPUI_HAVE_X11_NATIVE_OVERLAY)
     DestroyNativeOverlay(pw->nativeOverlay);
 #endif
-    LinuxFreeGL(pw->glState);
-    pw->glState = nullptr;
     if (pw->back) {
         cairo_surface_destroy(pw->back);
         pw->back = nullptr;
@@ -3111,13 +2942,13 @@ static void XdndPosition(Window* win, int rootX, int rootY) {
     int x = 0, y = 0;
     XWindow child = 0;
     XTranslateCoordinates(gDpy, gRoot, pw->xwin, rootX, rootY, &x, &y, &child);
-    pw->xdndX = x;
-    pw->xdndY = y;
+    pw->xdndX = x / gUiScale;
+    pw->xdndY = y / gUiScale;
     if (!pw->xdndInside) {
         return;
     }
     PlatformInput in =
-        InputFileDrop(FileDropPhase::Pending, (float)x, (float)y, {});
+        InputFileDrop(FileDropPhase::Pending, pw->xdndX, pw->xdndY, {});
     WindowDispatchInput(win, &in);
 }
 
@@ -3141,9 +2972,8 @@ static void OnXdndSelection(Window* win, const XSelectionEvent* ev) {
                 list =
                     FileUriListToPaths(scratch, Str((char*)data, (int)items));
                 Str owned = len(list) > 0 ? StrDup(list) : Str{};
-                PlatformInput in =
-                    InputFileDrop(FileDropPhase::Entered, (float)pw->xdndX,
-                                  (float)pw->xdndY, owned);
+                PlatformInput in = InputFileDrop(FileDropPhase::Entered,
+                                                 pw->xdndX, pw->xdndY, owned);
                 WindowDispatchInput(win, &in);
                 StrFree(owned);
                 ArenaDelete(scratch);
@@ -3157,8 +2987,8 @@ static void OnXdndSelection(Window* win, const XSelectionEvent* ev) {
     if (pw->xdndDrop) {
         bool accepted = pw->xdndInside;
         if (accepted) {
-            PlatformInput in = InputFileDrop(
-                FileDropPhase::Submit, (float)pw->xdndX, (float)pw->xdndY, {});
+            PlatformInput in =
+                InputFileDrop(FileDropPhase::Submit, pw->xdndX, pw->xdndY, {});
             WindowDispatchInput(win, &in);
         }
         XdndFinish(pw, accepted);
@@ -3194,8 +3024,8 @@ static void OnXdndClient(Window* win, const XClientMessageEvent* ev) {
             return;
         }
         if (pw->xdndInside) {
-            PlatformInput in = InputFileDrop(
-                FileDropPhase::Exited, (float)pw->xdndX, (float)pw->xdndY, {});
+            PlatformInput in =
+                InputFileDrop(FileDropPhase::Exited, pw->xdndX, pw->xdndY, {});
             WindowDispatchInput(win, &in);
         }
         XdndReset(pw);
@@ -3206,8 +3036,8 @@ static void OnXdndClient(Window* win, const XClientMessageEvent* ev) {
             return;
         }
         if (pw->xdndInside) {
-            PlatformInput in = InputFileDrop(
-                FileDropPhase::Submit, (float)pw->xdndX, (float)pw->xdndY, {});
+            PlatformInput in =
+                InputFileDrop(FileDropPhase::Submit, pw->xdndX, pw->xdndY, {});
             WindowDispatchInput(win, &in);
             XdndFinish(pw, true);
             XdndReset(pw);
@@ -3289,6 +3119,7 @@ static FrameExtentsPx PlacementExtents(const WinOpts& opts, XWindow xwin) {
     auto e = PhysicalExtents(opts, xwin);
     return {ToDip(e.left), ToDip(e.right), ToDip(e.top), ToDip(e.bottom)};
 }
+
 static bool PointerButtonsDown() {
     XWindow root = 0, child = 0;
     int rx = 0, ry = 0, wx = 0, wy = 0;
@@ -3581,8 +3412,8 @@ static void XiTouch(App* app, const XIDeviceEvent* de) {
                   : de->evtype == XI_TouchEnd ? TouchPhase::Ended
                                               : TouchPhase::Moved;
         t.pointerId = (uint32_t)de->detail;
-        t.x = (float)de->event_x / xUiScale;
-        t.y = (float)de->event_y / xUiScale;
+        t.x = (float)de->event_x / gUiScale;
+        t.y = (float)de->event_y / gUiScale;
         // the server emulates the pointer with the first finger only
         t.primary = emulating;
         t.modifiers = ModsOf((unsigned)de->mods.effective);
@@ -3636,8 +3467,9 @@ static void XiMotion(App* app, const XIDeviceEvent* de) {
     // scroll as ScrollDelta::Lines.
     float notch = WheelNotchPixels(app);
     PlatformInput in = InputScrollWheel(
-        (float)de->event_x, (float)de->event_y, dx * notch, dy * notch, false,
-        ModsOf((unsigned)de->mods.effective), TouchPhase::Moved);
+        (float)de->event_x / gUiScale, (float)de->event_y / gUiScale,
+        dx * notch, dy * notch, false, ModsOf((unsigned)de->mods.effective),
+        TouchPhase::Moved);
     WindowDispatchInput(win, &in);
 }
 
@@ -3757,16 +3589,16 @@ static void HandleEvent(App* app, XEvent* ev) {
         case MotionNotify: {
             if (PenContactCore(win, &gPen, TouchPhase::Moved,
                                (uint32_t)ev->xmotion.time,
-                               (float)ev->xmotion.x / xUiScale,
-                               (float)ev->xmotion.y / xUiScale,
+                               (float)ev->xmotion.x / gUiScale,
+                               (float)ev->xmotion.y / gUiScale,
                                ModsOf(ev->xmotion.state))) {
                 break;
             }
             MouseButton held = MouseButton::Left;
             bool any = PressedButton(ev->xmotion.state, &held);
             PlatformInput in =
-                InputMouseMove((float)ev->xmotion.x / xUiScale,
-                               (float)ev->xmotion.y / xUiScale, any, held,
+                InputMouseMove((float)ev->xmotion.x / gUiScale,
+                               (float)ev->xmotion.y / gUiScale, any, held,
                                ModsOf(ev->xmotion.state));
             WindowDispatchInput(win, &in);
             SetEdgeCursor(win, ResizeEdge(win, ev->xmotion.x, ev->xmotion.y));
@@ -3777,8 +3609,8 @@ static void HandleEvent(App* app, XEvent* ev) {
             MouseButton held = MouseButton::Left;
             bool any = PressedButton(ev->xcrossing.state, &held);
             PlatformInput in =
-                InputMouseExited((float)ev->xcrossing.x / xUiScale,
-                                 (float)ev->xcrossing.y / xUiScale, any, held,
+                InputMouseExited((float)ev->xcrossing.x / gUiScale,
+                                 (float)ev->xcrossing.y / gUiScale, any, held,
                                  ModsOf(ev->xcrossing.state));
             WindowDispatchInput(win, &in);
             // Whatever the pointer picks up outside, the band has to claim
@@ -3787,8 +3619,8 @@ static void HandleEvent(App* app, XEvent* ev) {
             break;
         }
         case ButtonPress: {
-            float x = (float)ev->xbutton.x / xUiScale;
-            float y = (float)ev->xbutton.y / xUiScale;
+            float x = (float)ev->xbutton.x / gUiScale;
+            float y = (float)ev->xbutton.y / gUiScale;
             unsigned b = ev->xbutton.button;
             Modifiers mods = ModsOf(ev->xbutton.state);
             // X11 sends the wheel as buttons 4 and 5, and the horizontal wheel
@@ -3883,14 +3715,14 @@ static void HandleEvent(App* app, XEvent* ev) {
             if (button == MouseButton::Left &&
                 PenContactCore(win, &gPen, TouchPhase::Ended,
                                (uint32_t)ev->xbutton.time,
-                               (float)ev->xbutton.x / xUiScale,
-                               (float)ev->xbutton.y / xUiScale,
+                               (float)ev->xbutton.x / gUiScale,
+                               (float)ev->xbutton.y / gUiScale,
                                ModsOf(ev->xbutton.state))) {
                 break;
             }
             PlatformInput in = InputMouseUp(
-                button, (float)ev->xbutton.x / xUiScale,
-                (float)ev->xbutton.y / xUiScale, ModsOf(ev->xbutton.state),
+                button, (float)ev->xbutton.x / gUiScale,
+                (float)ev->xbutton.y / gUiScale, ModsOf(ev->xbutton.state),
                 WindowCurrentClickCount(win));
             WindowDispatchInput(win, &in);
             break;
@@ -3991,7 +3823,7 @@ bool WindowClientDecorated(Window* win) {
 }
 
 float WindowScaleFactor(Window*) {
-    return xUiScale;
+    return gUiScale;
 }
 
 // A window's last frame (its back buffer) and where it is on the root window.
@@ -4078,7 +3910,7 @@ TempStr WindowCapturePngTemp(Window* win, Str path, bool allWindows) {
     if (st != CAIRO_STATUS_SUCCESS) {
         return StrL("ERR write");
     }
-    return WindowCaptureOkTemp(w, h, 1, len(shots), 0);
+    return WindowCaptureOkTemp(w, h, gUiScale, len(shots), 0);
 }
 
 void AppActivate(Window* win) {
@@ -4207,8 +4039,8 @@ static XWindow TopLevelOf(XWindow xwin) {
     return 0;
 }
 
-// X11 draws in device pixels with a scale of 1, so DIPs are pixels. Asked of
-// the root, XTranslateCoordinates names its topmost mapped child there.
+// Asked of the root, XTranslateCoordinates names its topmost mapped child
+// there.
 Window* WindowAtPoint(Window* win, Point pt, Point* out) {
     XWindow xwin = XwinOf(win);
     if (!xwin) {
@@ -4217,8 +4049,8 @@ Window* WindowAtPoint(Window* win, Point pt, Point* out) {
     int ox = 0, oy = 0;
     XWindow child = 0;
     XTranslateCoordinates(gDpy, xwin, gRoot, 0, 0, &ox, &oy, &child);
-    float sx = (float)ox + pt.x;
-    float sy = (float)oy + pt.y;
+    float sx = (float)ox + pt.x * gUiScale;
+    float sy = (float)oy + pt.y * gUiScale;
     int rx = 0, ry = 0;
     child = 0;
     XTranslateCoordinates(gDpy, gRoot, gRoot, (int)floorf(sx), (int)floorf(sy),
@@ -4235,7 +4067,7 @@ Window* WindowAtPoint(Window* win, Point pt, Point* out) {
             int cx = 0, cy = 0;
             XWindow unused = 0;
             XTranslateCoordinates(gDpy, oxwin, gRoot, 0, 0, &cx, &cy, &unused);
-            *out = {sx - (float)cx, sy - (float)cy};
+            *out = {(sx - (float)cx) / gUiScale, (sy - (float)cy) / gUiScale};
         }
         return other;
     }
@@ -4626,8 +4458,9 @@ static void UpdateImePosition(Window* win) {
     }
     InputState* in = win->input;
     XPoint spot;
-    spot.x = (short)(in->lastBounds.x + in->caretX - in->scrollX);
-    spot.y = (short)(in->lastBounds.y - in->scrollY + in->lastLineH);
+    spot.x = (short)((in->lastBounds.x + in->caretX - in->scrollX) * gUiScale);
+    spot.y =
+        (short)((in->lastBounds.y - in->scrollY + in->lastLineH) * gUiScale);
     XVaNestedList preedit =
         XVaCreateNestedList(0, XNSpotLocation, &spot, nullptr);
     if (!preedit) {
@@ -4818,18 +4651,12 @@ Window* WindowOpen(App* app, Str title, int dipW, int dipH, WinOpts opts) {
     bool placed = !opts.bounds.IsEmpty();
     if (placed) {
         FrameExtentsPx e = PlacementExtents(opts, 0);
-        x = opts.bounds.x + e.left;
-        y = opts.bounds.y + e.top;
-        dipW = std::max(opts.bounds.w - e.left - e.right, 1);
-        dipH = std::max(opts.bounds.h - e.top - e.bottom, 1);
+        x = ToPixel(opts.bounds.x + e.left);
+        y = ToPixel(opts.bounds.y + e.top);
+        dipW = ToPixel(std::max(opts.bounds.w - e.left - e.right, 1));
+        dipH = ToPixel(std::max(opts.bounds.h - e.top - e.bottom, 1));
     }
 
-    if (placed) {
-        x = ToPixel(x);
-        y = ToPixel(y);
-        dipW = ToPixel(dipW);
-        dipH = ToPixel(dipH);
-    }
     auto* pw = new PlatWindow();
     pw->pxW = dipW;
     pw->pxH = dipH;

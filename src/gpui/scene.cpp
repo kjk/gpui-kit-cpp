@@ -2098,8 +2098,9 @@ static bool EndOrderedFrame(PaintCtx* ctx, Bounds* damage) {
     gStats.primsChanged = changed;
 
     // The buffer this frame draws into holds what was presented three
-    // presents ago, so the redraw has to cover that frame's damage too.
-    if (SceneDamageSupported() && !identical) {
+    // presents ago, so the redraw has to cover that frame's damage too. A
+    // retained buffer holds the last frame.
+    if (!retained && SceneDamageSupported() && !identical) {
         Bounds acc = dmg;
         for (int i = 0; i < kBufferDepth; i++) {
             acc = Union(acc, gDamageRing[i]);

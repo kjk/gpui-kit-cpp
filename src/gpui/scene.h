@@ -55,11 +55,16 @@ bool SceneTakeArg(Str arg);
 // until those targets are checked the same way.
 bool SceneDamageSupported();
 
-// A single retained buffer, valid for one draw. Other backends continue
-// to use their existing damage history and scroll implementation.
+// What PaintCtx::retained points to while a window draws into one buffer that
+// keeps its pixels from frame to frame (X11 with SetX11Options' partial
+// redraw). It turns on partial drawing where SceneDamageSupported is false;
+// the swap chain of a window that has it needs a history of damage instead.
 struct RetainedFrame {
+    // Out: what to present, when `valid`; else the whole buffer.
     Bounds damage = {};
     bool valid = false;
+    // Set both to move the pixels of an opaque image that only scrolled.
+    // `move` shifts what is in the rectangle, or answers false.
     bool (*opaque)(RenderImage*) = nullptr;
     bool (*move)(PaintCtx*, Bounds, float, float) = nullptr;
 };

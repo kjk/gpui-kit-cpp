@@ -7836,7 +7836,8 @@ enum class WindowKind : uint8_t {
 };
 
 // A rectangle in screen coordinates, in the unit the platform places windows
-// in: device pixels on Windows and X11, points on macOS. The origin is the
+// in: device pixels on Windows, points on macOS, DIPs on X11 (device pixels
+// at SetX11Options' default scale of 1). The origin is the
 // top left of the primary display and y grows down. Rust's window bounds are
 // logical pixels; see port-status.md.
 struct ScreenBounds {
@@ -9877,11 +9878,14 @@ struct WindowButtonSupport {
 
 bool WindowButtonLayoutParse(Str specification, WindowButtonLayout* out);
 #if GPUI_OS_LINUX
-// Configure before opening the first X11 window. Defaults preserve 1:1
-// coordinates and the existing image surface backend.
+// Not in Rust, which reads the scale from the X server. Call before the first
+// window opens; the defaults are 1, false, false.
+// - `scale`: device pixels per DIP, 1 to 3.
+// - `serverPixmap`: draw frames into an X server pixmap, not a client image.
+// - `partialRedraw`: draw and present only what changed, and move the pixels
+//   of a large opaque image that only scrolled.
 #define GPUI_HAS_X11_OPTIONS 1
-void SetX11Options(float scale, bool serverPixmap, bool partialRedraw,
-                   bool useGL);
+void SetX11Options(float scale, bool serverPixmap, bool partialRedraw);
 WindowButtonLayout WindowGetButtonLayout();
 WindowButtonSupport WindowGetButtonSupport(Window* win);
 #else
@@ -10053,8 +10057,8 @@ void AppOnWindowClosed(App* app, void (*fn)(void* data, Window* win),
 void WindowSendNativeKey(Window* win, int macKeyCode);
 #endif
 // window.scale_factor(): device pixels per DIP. The backing scale on macOS,
-// devicePixelRatio in a browser, DPI / 96 on Windows; 1 on X11, which draws
-// in device pixels.
+// devicePixelRatio in a browser, DPI / 96 on Windows; SetX11Options' scale on
+// X11, 1 unless set.
 float WindowScaleFactor(Window* win);
 // Not in Rust: writes a PNG of `win` as the app drew it, read back from the
 // app's own windows, so it needs no screen-recording permission. With

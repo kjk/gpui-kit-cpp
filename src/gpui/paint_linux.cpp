@@ -893,15 +893,15 @@ RenderImage* RenderImageFromBgra(PaintApp* pa, const uint8_t* bgra, int w,
 bool LinuxMovePixels(PaintCtx* ctx, Bounds clip, float dx, float dy) {
     if (!ctx || !ctx->rt || !ctx->rt->cr || dx != 0 || dy == 0) return false;
     auto* target = cairo_get_target(ctx->rt->cr);
-    double xUiScale, sy;
-    cairo_surface_get_device_scale(target, &xUiScale, &sy);
-    if (xUiScale != sy) return false;
-    int x = (int)roundf(clip.x * xUiScale), y = (int)roundf(clip.y * xUiScale);
-    int w = (int)roundf(clip.w * xUiScale), h = (int)roundf(clip.h * xUiScale);
-    int shift = (int)roundf(dy * xUiScale);
-    if (fabsf(shift - dy * xUiScale) > .001f || !shift || abs(shift) >= h ||
-        x < 0 || y < 0 || w <= 0 || x + w > roundf(ctx->viewW * xUiScale) ||
-        y + h > roundf(ctx->viewH * xUiScale))
+    double scale, sy;
+    cairo_surface_get_device_scale(target, &scale, &sy);
+    if (scale != sy) return false;
+    int x = (int)roundf(clip.x * scale), y = (int)roundf(clip.y * scale);
+    int w = (int)roundf(clip.w * scale), h = (int)roundf(clip.h * scale);
+    int shift = (int)roundf(dy * scale);
+    if (fabsf(shift - dy * scale) > .001f || !shift || abs(shift) >= h ||
+        x < 0 || y < 0 || w <= 0 || x + w > roundf(ctx->viewW * scale) ||
+        y + h > roundf(ctx->viewH * scale))
         return false;
     int from = y + (shift < 0 ? -shift : 0), to = from + shift,
         n = h - abs(shift);
@@ -990,12 +990,21 @@ void PaintBackendRenderImageDraw(PaintCtx* ctx, RenderImage* img, Bounds bounds,
     frameIndex = RenderImageFrameIndex(img, frameIndex);
     ImageFrame* frame = &img->frames[frameIndex];
     cairo_surface_t* surface = ImageSurface(frame, grayscale);
+    // Avoid blending adjacent glyph pixels on near-1:1 HiDPI page tiles.
+    double sx, sy;
+    cairo_surface_get_device_scale(cairo_get_target(cr), &sx, &sy);
+    bool native = sx > 1 && fabs(imageBounds.w * sx - frame->w) <= 2 &&
+                  fabs(imageBounds.h * sy - frame->h) <= 2;
+    // Cairo shrinks an image well only in the client, so a server pixmap
+    // would be read back on every draw, or shrunk by a worse filter.
+    bool shrunk = !native && (imageBounds.w * sx < frame->w ||
+                              imageBounds.h * sy < frame->h);
     // Upload large immutable tiles once per RenderImage, keeping the cached
     // server pixmap alive exactly as long as its source surface.
     static cairo_user_data_key_t tileKey;
     cairo_surface_t* dest = cairo_get_target(cr);
-    if (ctx->retained && surface && frame->w >= 256 && frame->h >= 256 &&
-        frame->w <= 8192 && frame->h <= 8192 &&
+    if (ctx->retained && surface && !shrunk && frame->w >= 256 &&
+        frame->h >= 256 && frame->w <= 8192 && frame->h <= 8192 &&
         cairo_surface_get_type(dest) == CAIRO_SURFACE_TYPE_XLIB) {
         auto* tile =
             (cairo_surface_t*)cairo_surface_get_user_data(surface, &tileKey);
@@ -1044,21 +1053,8 @@ void PaintBackendRenderImageDraw(PaintCtx* ctx, RenderImage* img, Bounds bounds,
     cairo_scale(cr, imageBounds.w / (double)frame->w,
                 imageBounds.h / (double)frame->h);
     cairo_set_source_surface(cr, surface, 0, 0);
-    // Avoid blending adjacent glyph pixels on near-1:1 HiDPI page tiles.
-    double sx, sy;
-    cairo_surface_get_device_scale(cairo_get_target(cr), &sx, &sy);
-    bool native = sx > 1 && fabs(imageBounds.w * sx - frame->w) <= 2 &&
-                  fabs(imageBounds.h * sy - frame->h) <= 2;
-    // During zoom-out the cached larger PDF tile is a temporary preview.
-    // Avoid Cairo's expensive convolution fallback for server-side downscaling.
-    bool preview = frame->w >= 256 && frame->h >= 256 &&
-                   cairo_surface_get_type(surface) == CAIRO_SURFACE_TYPE_XLIB &&
-                   imageBounds.w * sx < frame->w &&
-                   imageBounds.h * sy < frame->h;
-    cairo_pattern_set_filter(cairo_get_source(cr), native ? CAIRO_FILTER_NEAREST
-                                                   : preview
-                                                       ? CAIRO_FILTER_BILINEAR
-                                                       : CAIRO_FILTER_GOOD);
+    cairo_pattern_set_filter(cairo_get_source(cr),
+                             native ? CAIRO_FILTER_NEAREST : CAIRO_FILTER_GOOD);
     cairo_rectangle(cr, 0, 0, frame->w, frame->h);
     cairo_clip(cr);
     cairo_paint_with_alpha(cr, ctx->opacity < 0 ? 0 : ctx->opacity);

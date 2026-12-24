@@ -32,7 +32,10 @@ bool PaintSceneFinish(PaintCtx* ctx, bool replayUnchanged) {
         ctx->retained->valid = true;
     }
     if (draw) {
-        if (!scene::ReplayScroll(ctx)) {
+        if (ctx->retained && replayUnchanged) {
+            // The buffer lacks what the last frame put in a native overlay.
+            scene::Replay(ctx, nullptr);
+        } else if (!scene::ReplayScroll(ctx)) {
             scene::Replay(ctx, &damage);
         }
     } else if (replayUnchanged) {

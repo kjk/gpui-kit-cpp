@@ -1685,18 +1685,19 @@ static bool NodeIsInSubtree(const Window* win, int index, int root) {
     return false;
 }
 
-static int NodeAtPoint(Window* win, int root, int x, int y) {
+static int NodeAtPoint(Window* win, int root, Point pt) {
     int found = -1;
     for (int i = 0; win && i < len(win->accessibility); i++) {
         const Bounds& b = win->accessibility[i].bounds;
-        if (NodeIsInSubtree(win, i, root) && x >= b.x && x <= b.Right() &&
-            y >= b.y && y <= b.Bottom()) {
+        if (NodeIsInSubtree(win, i, root) && pt.x >= b.x && pt.x <= b.Right() &&
+            pt.y >= b.y && pt.y <= b.Bottom()) {
             found = i;
         }
     }
     return found;
 }
 
+// In device pixels for the screen (0), else in the DIPs of node bounds.
 static Point ComponentCoordOrigin(const LinuxAccessible& object,
                                   uint32_t coordType) {
     Point origin = {};
@@ -1717,13 +1718,21 @@ static Point ComponentCoordOrigin(const LinuxAccessible& object,
     return origin;
 }
 
+// AT-SPI speaks device pixels.
+static Bounds BoundsInDevicePixels(Window* win, Bounds b) {
+    float scale = WindowScaleFactor(win);
+    return {b.x * scale, b.y * scale, b.w * scale, b.h * scale};
+}
+
 static Bounds BoundsInComponentCoordinates(const LinuxAccessible& object,
                                            Bounds bounds, uint32_t coordType) {
     Point origin = ComponentCoordOrigin(object, coordType);
     if (coordType == 2) {
         bounds.x -= origin.x;
         bounds.y -= origin.y;
-    } else {
+    }
+    bounds = BoundsInDevicePixels(object.win, bounds);
+    if (coordType == 0) {
         bounds.x += origin.x;
         bounds.y += origin.y;
     }
@@ -1764,12 +1773,16 @@ static Point ComponentPointInWindow(const LinuxAccessible& object, int x, int y,
                                     uint32_t coordType) {
     Point point = {(float)x, (float)y};
     Point origin = ComponentCoordOrigin(object, coordType);
+    if (coordType == 0) {
+        point.x -= origin.x;
+        point.y -= origin.y;
+    }
+    float scale = WindowScaleFactor(object.win);
+    point.x /= scale;
+    point.y /= scale;
     if (coordType == 2) {
         point.x += origin.x;
         point.y += origin.y;
-    } else {
-        point.x -= origin.x;
-        point.y -= origin.y;
     }
     return point;
 }
@@ -1792,9 +1805,9 @@ static bool HandleComponent(const Incoming& in, const LinuxAccessible& object) {
         int y = ReadI32(in.body, in.bodyLen, &at);
         uint32_t coordType = ReadU32(in.body, in.bodyLen, &at);
         Point point = ComponentPointInWindow(object, x, y, coordType);
-        int found = object.part >= 0 ? -1
-                                     : NodeAtPoint(object.win, object.nodeIndex,
-                                                   (int)point.x, (int)point.y);
+        int found = object.part >= 0
+                        ? -1
+                        : NodeAtPoint(object.win, object.nodeIndex, point);
         PutHitRef(&body, object, found, point);
         signature = "(so)";
     } else if (StrIs(in.member, "GetExtents")) {
@@ -2847,8 +2860,9 @@ static void SendLinuxNodeChanges(Window* win, const LinuxNodeSnapshot& before,
     if (bounds.x != oldBounds.x || bounds.y != oldBounds.y ||
         bounds.w != oldBounds.w || bounds.h != oldBounds.h) {
         // AccessKit uses CoordType::Window for the event rectangle.
-        SendWireEvent(win, after.wireId, "BoundsChanged", "", 0,
-                      AtspiEventValue::Extents(bounds));
+        SendWireEvent(
+            win, after.wireId, "BoundsChanged", "", 0,
+            AtspiEventValue::Extents(BoundsInDevicePixels(win, bounds)));
     }
 }
 

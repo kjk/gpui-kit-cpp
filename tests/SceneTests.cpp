@@ -657,6 +657,122 @@ static void DynamicPathsAreSweptPromptly() {
 #endif
 }
 
+#if !GPUI_OS_WASM
+static Bounds gMovedClip;
+static float gMovedY = 0;
+static int gMoves = 0;
+
+static bool OpaqueYes(RenderImage*) {
+    return true;
+}
+
+static bool MoveRecorded(PaintCtx*, Bounds clip, float dx, float dy) {
+    utassert(dx == 0);
+    gMovedClip = clip;
+    gMovedY = dy;
+    gMoves++;
+    return true;
+}
+
+static bool SameBox(Bounds a, Bounds b) {
+    return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+}
+
+// One frame of a page tile under a status box, as a backend ends it.
+static void RetainedTileFrame(PaintCtx* paint, RenderImage* tile,
+                              RetainedFrame* frame, float y, Rgba status,
+                              bool hadOverlay) {
+    paint->retained = frame;
+    scene::FrameBegin(paint);
+    scene::RecClear(paint, Rgba8(255, 255, 255, 255));
+    scene::RecImageDraw(paint, tile, Bounds{0, y, 300, 300}, 0);
+    scene::RecFillRect(paint, 340, 20, 40, 10, status);
+    PaintSceneFinish(paint, hadOverlay);
+    paint->retained = nullptr;
+}
+#endif
+
+// SetX11Options' partial redraw: the scene names what changed since the last
+// frame of a buffer that keeps its pixels, and moves a scrolled tile.
+static void RetainedFramesMoveScrolledTiles() {
+#if !GPUI_OS_WASM
+    TestSuite("scene retained frame");
+    PaintCtx paint = {};
+    paint.pa = PaintAppNew();
+    utassert(paint.pa);
+    if (!paint.pa) return;
+    paint.viewW = paint.viewH = 400;
+    paint.dpi = 96.f;
+    Vec<uint8_t> bgra;
+    utassert(VecResize(bgra, 300 * 300 * 4));
+    memset(bgra.els, 255, (size_t)len(bgra));
+    RenderImage* tile = RenderImageFromBgra(paint.pa, bgra.els, 300, 300);
+    VecReset(bgra);
+    utassert(tile);
+    Rgba red = Rgba8(255, 0, 0, 255);
+    Rgba blue = Rgba8(0, 0, 255, 255);
+    // One target throughout: freeing one may drop what the scene remembers.
+    bool started = tile && PaintTargetBeginOffscreen(&paint, 400, 400);
+    utassert(started);
+    if (started) {
+        gMoves = 0;
+        // nothing to compare with: all of it
+        RetainedFrame first;
+        first.opaque = OpaqueYes;
+        first.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &first, 20, red, false);
+        utassert(first.valid && SameBox(first.damage, {0, 0, 400, 400}));
+        utassert(gMoves == 0);
+
+        // the same again: nothing to present
+        RetainedFrame same = {};
+        same.opaque = OpaqueYes;
+        same.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &same, 20, red, false);
+        utassert(same.valid && same.damage.w == 0 && same.damage.h == 0);
+
+        // only the box changed: it, and two DIPs for its antialiased edge
+        RetainedFrame box = {};
+        box.opaque = OpaqueYes;
+        box.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &box, 20, blue, false);
+        utassert(box.valid && SameBox(box.damage, {338, 18, 44, 14}));
+        utassert(gMoves == 0);
+
+        // the tile went up by 10: its inside moves
+        RetainedFrame up = {};
+        up.opaque = OpaqueYes;
+        up.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &up, 10, blue, false);
+        utassert(gMoves == 1 && gMovedY == -10);
+        utassert(SameBox(gMovedClip, {2, 12, 296, 306}));
+        utassert(up.valid && SameBox(up.damage, {0, 8, 302, 314}));
+
+        // half a DIP is not a move of whole pixels
+        RetainedFrame half = {};
+        half.opaque = OpaqueYes;
+        half.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &half, 10.5f, blue, false);
+        utassert(half.valid && gMoves == 1);
+
+        // The last frame drew its popups in a native overlay, so this buffer
+        // never had them: all of it is drawn and presented.
+        RetainedFrame after = {};
+        after.opaque = OpaqueYes;
+        after.move = MoveRecorded;
+        RetainedTileFrame(&paint, tile, &after, 0.5f, blue, true);
+        utassert(!after.valid && gMoves == 1);
+        Vec<uint8_t> pixels;
+        utassert(VecResize(pixels, 400 * 400 * 4));
+        utassert(PaintTargetEndOffscreen(&paint, pixels.els));
+        VecReset(pixels);
+    }
+    if (tile) RenderImageRelease(tile);
+    scene::Free(&paint);
+    PaintAppFree(paint.pa);
+#endif
+}
+
 void TestScene() {
     DeferredContentMaskClipsHitboxes();
     DeferredLayersReplayAboveNativeChildren();
@@ -675,4 +791,5 @@ void TestScene() {
     StackingContextKeepsItsDescendantsTogether();
     OffscreenPathMaskIsReused();
     DynamicPathsAreSweptPromptly();
+    RetainedFramesMoveScrolledTiles();
 }

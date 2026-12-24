@@ -160,9 +160,17 @@ The current update target is
   `CADisplayLink` from macOS 14 (Rust: `CAMetalDisplayLink`, which needs a
   Metal layer) and counts frames at the refresh rate before that (Rust:
   `CVDisplayLink`) (`WindowFrameTick`, `src/gpui/window_common.cpp`).
+- **The X11 scale and partial redraw are the application's choice.** Rust
+  reads the scale from `Xft.dpi` / RandR. Here one DIP is one device pixel
+  unless `SetX11Options` sets a scale before the first window opens. It can
+  also draw into a server pixmap and redraw only what changed, moving the
+  pixels of a large opaque image that scrolled by whole DIPs; a fractional
+  scale redraws the damage without moving pixels. All of it is off by default
+  (`src/gpui/window_linux.cpp`, `src/gpui/scene.cpp`).
 - **Window frame and placement differ from `WindowOptions` / `Window`.**
   Bounds are `ScreenBounds` in the platform's own unit (device pixels on
-  Windows and X11, points on macOS), not logical `Pixels`, and are the outer
+  Windows, points on macOS, DIPs on X11, which are device pixels unless
+  `SetX11Options` sets a scale), not logical `Pixels`, and are the outer
   frame: `WindowFrameBounds` (`bounds()`), `WindowContentBounds`,
   `WindowSetFrameBounds` (Rust has only `resize()`), `WindowFrameForContent`,
   `WindowDisplayBounds` / `WindowDisplayVisibleBounds` (`PlatformDisplay`
