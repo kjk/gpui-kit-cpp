@@ -91,16 +91,18 @@ jobs:
       # shell that calls it, so the build has to run in the same step.
       - name: Build (Windows)
         if: matrix.name == 'windows'
+        # npm installs bun as bun.cmd: without `call`, cmd.exe never comes back
+        # from the first one and the step passes with the rest unrun.
         shell: cmd
         run: |
           set VSWHERE="%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
           for /f "usebackq delims=" %%i in (`%VSWHERE% -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSPATH=%%i"
           if not defined VSPATH (echo could not find a VC toolset & exit /b 1)
           call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-          bun cmd/build.ts -rel -all || exit /b 1
-          bun cmd/build.ts -rel gpui_shell || exit /b 1
-          bun cmd/test.ts -rel || exit /b 1
-          bun cmd/build-no-amalgam.ts -rel
+          call bun cmd/build.ts -rel -all || exit /b 1
+          call bun cmd/build.ts -rel gpui_shell || exit /b 1
+          call bun cmd/test.ts -rel || exit /b 1
+          call bun cmd/build-no-amalgam.ts -rel
 
       - name: Build (Linux / macOS)
         if: matrix.name == 'linux' || matrix.name == 'macos'
@@ -216,6 +218,8 @@ jobs:
 
       - name: Build and test (clang-cl)
         if: matrix.name == 'windows-clang-mini'
+        # npm installs bun as bun.cmd: without `call`, cmd.exe never comes back
+        # from the first one and the step passes with the rest unrun.
         shell: cmd
         run: |
           set VSWHERE="%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -223,9 +227,9 @@ jobs:
           if not defined VSPATH (echo could not find a VC toolset & exit /b 1)
           call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           clang-cl --version 2>&1 | findstr /C:"22.1.7" >nul || (echo expected clang-cl 22.1.7, the runner image's 20.1.8 miscompiles shell coroutines & clang-cl --version & exit /b 1)
-          bun cmd/build.ts -clang -rel -markdown=mini -html=mini -all || exit /b 1
-          bun cmd/test.ts -clang -rel -markdown=mini -html=mini || exit /b 1
-          bun cmd/test.ts -clang -rel -markdown=full -html=full
+          call bun cmd/build.ts -clang -rel -markdown=mini -html=mini -all || exit /b 1
+          call bun cmd/test.ts -clang -rel -markdown=mini -html=mini || exit /b 1
+          call bun cmd/test.ts -clang -rel -markdown=full -html=full
 
       - name: Build and test (clang++)
         if: matrix.name == 'linux-clang-mini'

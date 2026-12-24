@@ -7317,8 +7317,6 @@ static const TextHit* HitContaining(Window* win, const char* text) {
     return nullptr;
 }
 
-#if GPUI_MARKDOWN_FULL
-
 // Where the view sits: state.rs reveal_range's Container.
 enum class TswContainer : uint8_t {
     // The whole window, fit-content: what a state with no view is drawn in.
@@ -7505,6 +7503,8 @@ static void TswClose(TswView* v) {
     MotionSetReduced(v->wasReduced);
     *v = TswView{};
 }
+
+#if GPUI_MARKDOWN_FULL
 
 // The end of a `state.update(cx, ..)`: the state notified, and the flush
 // draws the frame the parse lands in.
