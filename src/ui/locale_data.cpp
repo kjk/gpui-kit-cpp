@@ -234,29 +234,29 @@ static const char* const kV_Input_Show_Password[] = {
 static const char* const kV_Input_Unfold[] = {
     "Unfold", "展開", "Expandir", "Развернуть", "展开", "展開", "展開", nullptr, "Déplier", "Expandir", "توسيع", "Розгорнути", "Fold ud", "펼치기"};
 static const char* const kV_Input_Whole_Word[] = {
-    "Whole Word", nullptr, "Palavra inteira", nullptr, "全字匹配", "全字匹配", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "단어 단위로 일치"};
+    "Whole Word", nullptr, "Palavra inteira", nullptr, "全字匹配", "全字匹配", nullptr, nullptr, "Mot entier", nullptr, nullptr, nullptr, nullptr, "단어 단위로 일치"};
 static const char* const kV_Inspector__no_[] = {
-    "No", nullptr, nullptr, nullptr, "否", "否", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No", nullptr, "Não", nullptr, "否", "否", nullptr, nullptr, "Non", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector__yes_[] = {
-    "Yes", nullptr, nullptr, nullptr, "是", "是", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Yes", nullptr, "Sim", nullptr, "是", "是", nullptr, nullptr, "Oui", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_accessibility[] = {
-    "Accessibility", nullptr, nullptr, nullptr, "无障碍", "無障礙", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Accessibility", nullptr, "Acessibilidade", nullptr, "无障碍", "無障礙", nullptr, nullptr, "Accessibilité", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_focusable[] = {
-    "Focusable", nullptr, nullptr, nullptr, "可获取焦点", "可取得焦點", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Focusable", nullptr, "Pode receber foco", nullptr, "可获取焦点", "可取得焦點", nullptr, nullptr, "Peut recevoir le focus", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_focused[] = {
-    "Focused", nullptr, nullptr, nullptr, "已聚焦", "已聚焦", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Focused", nullptr, "Com foco", nullptr, "已聚焦", "已聚焦", nullptr, nullptr, "A le focus", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_inactive[] = {
-    "Connect assistive technology to inspect the accessibility tree.", nullptr, nullptr, nullptr, "请连接辅助技术以检查无障碍树。", "請連接輔助技術以檢查無障礙樹。", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Connect assistive technology to inspect the accessibility tree.", nullptr, "Ative uma tecnologia assistiva para inspecionar a árvore de acessibilidade.", nullptr, "请连接辅助技术以检查无障碍树。", "請連接輔助技術以檢查無障礙樹。", nullptr, nullptr, "Activez une technologie d’assistance pour inspecter l’arbre d’accessibilité.", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_name[] = {
-    "Name", nullptr, nullptr, nullptr, "名称", "名稱", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Name", nullptr, "Nome", nullptr, "名称", "名稱", nullptr, nullptr, "Nom", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_role[] = {
-    "Role", nullptr, nullptr, nullptr, "角色", "角色", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Role", nullptr, "Função", nullptr, "角色", "角色", nullptr, nullptr, "Rôle", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_styles[] = {
-    "Styles", nullptr, nullptr, nullptr, "样式", "樣式", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Styles", nullptr, "Estilos", nullptr, "样式", "樣式", nullptr, nullptr, "Styles", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_unlabeled[] = {
-    "No explicit label", nullptr, nullptr, nullptr, "未设置标签", "未設定標籤", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No explicit label", nullptr, "Sem rótulo explícito", nullptr, "未设置标签", "未設定標籤", nullptr, nullptr, "Aucun libellé explicite", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_unmatched[] = {
-    "No accessibility node matches this element.", nullptr, nullptr, nullptr, "无法找到与此元素匹配的无障碍节点。", "無法找到與此元素相符的無障礙節點。", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No accessibility node matches this element.", nullptr, "Nenhum nó da árvore de acessibilidade corresponde a este elemento.", nullptr, "无法找到与此元素匹配的无障碍节点。", "無法找到與此元素相符的無障礙節點。", nullptr, nullptr, "Aucun nœud de l’arbre d’accessibilité ne correspond à cet élément.", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_List_search_placeholder[] = {
     "Search...", "検索...", "Buscar…", "Поиск…", "搜索...", "搜索...", "搜尋...", "Ricerca...", "Rechercher…", "Buscar…", "بحث...", "Пошук…", "Søg …", "검색…"};
 static const char* const kV_Pagination_more_pages[] = {
@@ -300,7 +300,7 @@ static const char* const kV_Speech_Unavailable[] = {
 static const char* const kV_Table_SortBy[] = {
     "Sort by %{column}", "%{column} で並べ替え", "Ordenar por %{column}", "Сортировать по: %{column}", "按 %{column} 排序", "按 %{column} 排序", "依 %{column} 排序", nullptr, "Trier par %{column}", "Ordenar por %{column}", "الفرز حسب %{column}", "Сортувати за: %{column}", "Sortér efter %{column}", "%{column} 기준으로 정렬"};
 static const char* const kV_Table_SortPriority[] = {
-    "Sort by %{column}, priority %{priority}", nullptr, nullptr, nullptr, "按 %{column} 排序，优先级 %{priority}", "按 %{column} 排序，優先級 %{priority}", nullptr, nullptr, "Trier par %{column}, priorité %{priority}", "Ordenar por %{column}, prioridad %{priority}", "الفرز حسب %{column}، الأولوية %{priority}", "Сортувати за: %{column}, пріоритет %{priority}", "Sortér efter %{column}, prioritet %{priority}", "%{column} 기준으로 정렬, 우선순위 %{priority}"};
+    "Sort by %{column}, priority %{priority}", nullptr, "Ordenar por %{column}, prioridade %{priority}", nullptr, "按 %{column} 排序，优先级 %{priority}", "按 %{column} 排序，優先級 %{priority}", nullptr, nullptr, "Trier par %{column}, priorité %{priority}", "Ordenar por %{column}, prioridad %{priority}", "الفرز حسب %{column}، الأولوية %{priority}", "Сортувати за: %{column}, пріоритет %{priority}", "Sortér efter %{column}, prioritet %{priority}", "%{column} 기준으로 정렬, 우선순위 %{priority}"};
 static const char* const kV_TitleBar_close[] = {
     "Close", "閉じる", "Fechar", "Закрыть", "关闭", "關閉", "關閉", nullptr, "Fermer", "Cerrar", "إغلاق", "Закрити", "Luk", "닫기"};
 static const char* const kV_TitleBar_maximize[] = {

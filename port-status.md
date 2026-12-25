@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1a9b7c64c79f8dbedbfc0c7068fdcbb2a39ccd1b`
-(2026-12-20, select: Pass over disabled options with clicks and arrow
-keys (#4927)).
-The list under a select, combobox or searchable list knew nothing of its
-delegate's disabled options, so the arrow keys highlighted a row that
-Enter then refused.
+Processed through `55608deeb75a46c4a887df0df25ea75c78d47335`
+(2026-12-20, locales: Fill gaps in French and Brazilian Portuguese
+translations (#4928)).
+The missing French and Brazilian Portuguese component strings are filled
+in. The locale tables are generated again from upstream's ui.yml.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
