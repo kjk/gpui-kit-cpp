@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5e242a9f86f92b9a4825c1f59b210d8bff035144",
+  sha: "51a38399b0aa5a87d50aefb7ddb1a5f6156df62a",
   date: "2026-12-24",
-  subject: "locales: Add missing Ukrainian strings (#5110)",
+  subject: "select, combobox: Let Tab leave an open list for the next control (#5107)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

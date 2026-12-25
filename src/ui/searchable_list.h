@@ -292,6 +292,8 @@ struct SearchableListState {
     void WatchBlur(Window* win, InputState* query, Listener onBlur);
     // Whether one of the three has it.
     bool HoldsFocus(Window* win, const InputState* query) const;
+    // Close the menu for Tab or Shift-Tab, which then move on from the trigger.
+    void LeaveMenu(Ctx* cx, bool backward);
     SearchableListDelegate delegate = {};
     bool hasDelegate = false;
     // Combobox adapts the list's confirmation into its own Change/Confirm

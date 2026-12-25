@@ -138,6 +138,7 @@ int GpuiMain(int argc, char** argv) {
     TestCommand();
     TestNotification();
     TestSearchableList();
+    TestPickerFocus();
     TestSidebar();
     TestWindowBorder();
     TestAttachment();

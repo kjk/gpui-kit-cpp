@@ -153,6 +153,7 @@ void TestSetting();
 void TestCommand();
 void TestNotification();
 void TestSearchableList();
+void TestPickerFocus();
 void TestSidebar();
 void TestWindowBorder();
 void TestAttachment();

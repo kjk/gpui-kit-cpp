@@ -1,6 +1,7 @@
 #include "ui/searchable_list.h"
 #include "base/scroll_bounce.h"
 #include "base/actions.h"
+#include "base/focus_trap.h"
 #include "base/list.h"
 #include "base/select.h"
 #include "base/virtual_list.h"
@@ -1152,9 +1153,93 @@ El* SearchableList::IntoEl() {
     return box;
 }
 
+// searchable_list/keyboard.rs.
+
+static uint32_t LeaveMenuAction() {
+    static uint32_t id = ActionOf(StrL("searchable_list::LeaveMenu"));
+    return id;
+}
+static uint32_t LeaveMenuPrevAction() {
+    static uint32_t id = ActionOf(StrL("searchable_list::LeaveMenuPrev"));
+    return id;
+}
+
+// Bind Tab and Shift-Tab in the pickers that open a searchable list.
+//
+// An open list holds the focus, but it is drawn over the window and so comes
+// last in the tab order: moving on from it would wrap around the window. The
+// picker closes the list and focuses its trigger, then propagates the action,
+// so whatever else is bound to the key moves the focus on from the trigger.
+// A combobox is a Select here, so the one context covers both.
+static void LeaveMenuInitKeys() {
+    static uint32_t bound = 0;
+    if (bound == KeymapGeneration()) {
+        return;
+    }
+    bound = KeymapGeneration();
+    KeyBinding bindings[] = {
+        {"tab", LeaveMenuAction(), "Select"},
+        {"shift-tab", LeaveMenuPrevAction(), "Select"},
+    };
+    KeymapBind(bindings, dimofi(bindings));
+}
+
+// Nothing has to move the focus on: an application may bind the key itself.
+// Then the focus is still on the stop it was to leave from, or nowhere when a
+// frame without the popup came before this.
+static void ReturnFocusToTrigger(SearchableListState* self, Ctx* cx,
+                                 const ClickEvent*, int64_t leaveFrom) {
+    int focused = WindowFocusedId(cx->win);
+    if (!self->open && (focused == (int)leaveFrom || !focused)) {
+        FocusHandleFocus(cx->win, self->triggerFocus);
+    }
+}
+
+// Focus the trigger of a picker that Tab or Shift-Tab closes, or the last tab
+// stop of its popup when the way on from the trigger leads through the popup.
+//
+// The tab order is that of the last frame, which still has the popup's tab
+// stops, such as a search input or a button in a footer. Whatever moves the
+// focus on for the key then takes one step, which has to end outside of them.
+// The walk asks for the stops without focusing them, so no other control
+// hears about it. The list's own handle holds the query and the footer, so it
+// stands for Rust's popup_focus_handle.
+static void FocusToLeave(SearchableListState* self, Ctx* cx, bool backward) {
+    Window* win = cx->win;
+    FocusHandleFocus(win, self->triggerFocus);
+    int trap = FocusTrapActive(win);
+    int at = self->triggerFocus.id;
+    int leaveFrom = 0;
+    for (int i = 0; i < len(win->focusEls); i++) {
+        at = FocusNextFrom(win, at, trap, backward);
+        if (!WindowFocusContains(win, self->contentFocus.id, at)) {
+            break;
+        }
+        leaveFrom = at;
+    }
+    if (!leaveFrom) {
+        return;
+    }
+    WindowSetFocusId(win, leaveFrom);
+    WindowPost(win, Listen(cx, &ReturnFocusToTrigger, leaveFrom));
+}
+
+void SearchableListState::LeaveMenu(Ctx* cx, bool backward) {
+    if (open) {
+        SelectToggleOpen(this, cx);
+        FocusToLeave(this, cx, backward);
+    }
+}
+
 void SearchableListState::OnAction(SearchableListState* self, Ctx* cx,
                                    const ActionEvent* ev) {
     if (!self) {
+        return;
+    }
+    if (ev->action == LeaveMenuAction() ||
+        ev->action == LeaveMenuPrevAction()) {
+        self->LeaveMenu(cx, ev->action == LeaveMenuPrevAction());
+        const_cast<ActionEvent*>(ev)->propagate = true;
         return;
     }
     // Once it is open the root has nothing left to do with an arrow, so the
@@ -1202,8 +1287,11 @@ void SelectBindKeys(Ctx* cx, El* root, Entity<SearchableListState> state) {
         return;
     }
     SelectInitKeys();
+    LeaveMenuInitKeys();
     Listener onAction = ListenTo(state, &SearchableListState::OnAction);
     root->KeyContext(SelectContext())
+        ->OnAction(LeaveMenuAction(), onAction)
+        ->OnAction(LeaveMenuPrevAction(), onAction)
         ->OnAction(action::SelectUp(), onAction)
         ->OnAction(action::SelectDown(), onAction)
         ->OnAction(action::Confirm(), onAction)

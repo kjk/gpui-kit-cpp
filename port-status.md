@@ -16,10 +16,16 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5e242a9f86f92b9a4825c1f59b210d8bff035144`
-(2026-12-24, locales: Add missing Ukrainian strings (#5110)).
-The missing Ukrainian component strings are filled in. The locale tables
-are generated again from upstream's ui.yml.
+Processed through `51a38399b0aa5a87d50aefb7ddb1a5f6156df62a`
+(2026-12-24, select, combobox: Let Tab leave an open list for the next
+control (#5107)).
+Tab and Shift-Tab in an open Select or Combobox now close the list and
+move on from the trigger. searchable_list/keyboard.rs binds LeaveMenu
+and LeaveMenuPrev in the picker's key context; the action closes the
+list, puts the focus on the last popup stop on the way out, and
+propagates, so whatever moves the focus for the key takes one step past
+the popup. When an application takes the key itself the focus returns to
+the trigger.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

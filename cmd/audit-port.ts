@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "5e242a9f86f92b9a4825c1f59b210d8bff035144";
+const pinnedGpuiComponent = "51a38399b0aa5a87d50aefb7ddb1a5f6156df62a";
 
 const baseModules = `
 accordion actions a11y_cache a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -336,7 +336,7 @@ const testTargets: Record<string, string[]> = {
   "ui/collapsible": ["tests/AccessibilityTests.cpp"],
   "ui/clipboard": ["tests/AccessibilityTests.cpp"],
   "ui/color_picker": ["tests/ColorPickerTests.cpp", "tests/AccessibilityTests.cpp"],
-  "ui/combobox": ["tests/SelectTests.cpp", "tests/SearchableListTests.cpp"],
+  "ui/combobox": ["tests/SelectTests.cpp", "tests/SearchableListTests.cpp", "tests/PickerFocusTests.cpp"],
   "ui/command": ["tests/CommandTests.cpp"],
   "ui/description_list": [
     "tests/DescriptionListTests.cpp",
@@ -384,8 +384,8 @@ const testTargets: Record<string, string[]> = {
   "ui/window_border": ["tests/WindowBorderTests.cpp"],
   "ui/toolbar": ["tests/ToolbarTests.cpp"],
   "ui/scroll": ["tests/ScrollbarTests.cpp", "tests/AutoScrollTests.cpp"],
-  "ui/searchable_list": ["tests/SearchableListTests.cpp"],
-  "ui/select": ["tests/SelectTests.cpp"],
+  "ui/searchable_list": ["tests/SearchableListTests.cpp", "tests/PickerFocusTests.cpp"],
+  "ui/select": ["tests/SelectTests.cpp", "tests/PickerFocusTests.cpp"],
   "ui/setting": ["tests/SettingTests.cpp"],
   "ui/shimmer": ["tests/ShimmerTests.cpp"],
   "ui/skeleton": ["tests/SkeletonTests.cpp"],
