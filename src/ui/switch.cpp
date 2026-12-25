@@ -9,8 +9,7 @@ namespace component {
 
 // switch.rs no longer names a spring of its own: the thumb travels under the
 // theme's `spring_move`, the policy everything that goes from one place to
-// another shares, and the tolerance it carries is already the tenth of a
-// pixel a travel in pixels wants.
+// another shares.
 
 Switch* Switch::New(Ctx* cx, Str id) {
     Arena* a = cx->a;
@@ -90,18 +89,28 @@ struct SwitchFocusState {
 El* Switch::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     Background on = hasColor ? Background(color) : th.tokens.primary;
-    float trackW = 36;
-    float trackH = 20;
-    float thumb = 16;
+    // In rems, like the label beside the track and the checkbox and radio
+    // indicators, so the control follows the window's rem size. At the
+    // default 16px rem: 28x16, 36x20 and 44x24 tracks, 12, 16 and 20px
+    // thumbs, and a 2px inset.
+    float trackWRems = 2.25f;
+    float trackHRems = 1.25f;
+    float thumbRems = 1.f;
     if (size == UiSize::Small || size == UiSize::XSmall) {
-        trackW = 28;
-        trackH = 16;
-        thumb = 12;
+        trackWRems = 1.75f;
+        trackHRems = 1.f;
+        thumbRems = 0.75f;
     } else if (size == UiSize::Large) {
-        trackW = 44;
-        trackH = 24;
-        thumb = 20;
+        trackWRems = 2.75f;
+        trackHRems = 1.5f;
+        thumbRems = 1.25f;
     }
+    const float insetRems = 0.125f;
+    float trackW = Rems(cx, trackWRems);
+    float trackH = Rems(cx, trackHRems);
+    float thumb = Rems(cx, thumbRems);
+    float inset = Rems(cx, insetRems);
+    float radius = th.radius >= 4.f ? trackH : th.radius;
     // The unstyled parts own semantic-state priority. The unchecked fill is
     // the instance baseline; checked replaces it and disabled replaces that.
     //
@@ -134,14 +143,14 @@ El* Switch::IntoEl() {
                     // A long label in a narrow row must not squeeze the track
                     // into a circle.
                     ->Shrink0()
-                    // The thumb inset is a 1px border plus 1px padding, not a
-                    // 2px border: the focus ring tints the border solid, and
+                    // The thumb inset is a 1px border plus padding, not a
+                    // wider border: the focus ring tints the border solid, and
                     // that 1px line is what keeps the ring visible on an
                     // unchecked track. Its 50% halo alone lands within a few
                     // values of `switch.background` in both default modes.
                     ->Border(1, th.transparent)
-                    ->Pad(1)
-                    ->Radius(trackH * 0.5f)
+                    ->Pad(inset - 1.f)
+                    ->Radius(radius)
                     ->ItemsCenter();
     if (focusRing) {
         // The ring hugs the track, not the row, so the label stays outside
@@ -152,12 +161,15 @@ El* Switch::IntoEl() {
     if (!checked) {
         track->Bg(th.tokens.secondary);
     }
-    float inset = 2.f;
-    float maxX = trackW - thumb - inset * 2;
+    float maxX = trackWRems - thumbRems - insetRems * 2;
+    // The travel is in rems, and spring_move settles within a tolerance in
+    // pixels, so the tolerance is converted along with it.
+    Spring springMove = th.motion.springMove;
+    springMove = springMove.WithEpsilon(springMove.Epsilon() / Rems(cx, 1.f));
     // Keep the spring in sync even when a disabled switch snaps to its target.
-    float x = SpringValue(cx, MotionId(id, StrL("switch-thumb")),
-                          checked ? maxX : 0.f,
-                          th.motion.springMove.WithTravel(!disabled));
+    float x = Rems(cx, SpringValue(cx, MotionId(id, StrL("switch-thumb")),
+                                   checked ? maxX : 0.f,
+                                   springMove.WithTravel(!disabled)));
     // Absolutely placed, since what moves is an offset rather than which end
     // of the track the thumb is packed against.
     // The thumb keeps its own colour in every state; only the track fades.
@@ -167,7 +179,7 @@ El* Switch::IntoEl() {
                       ->Top(inset)
                       ->W(thumb)
                       ->H(thumb)
-                      ->Radius(thumb * 0.5f)
+                      ->Radius(radius)
                       ->Bg(th.tokens.switchThumb);
     track->Child(thumbEl);
     // The disabled root mutes the label, which is what Rust's
@@ -210,9 +222,9 @@ El* Switch::IntoEl() {
         // there, rather than pushing past the container.
         root->Child(TextEl(a, label)
                         ->Font(labelFont)
-                        // line_height(bg_height): one line is the track tall,
-                        // in pixels while the font follows the rem.
-                        ->LineHeight(FontPx(cx, trackH) / labelFont)
+                        // line_height(bg_height): one line is the track
+                        // tall. Both follow the rem.
+                        ->LineHeight(trackHRems * 16.f / labelFont)
                         ->MinW(0)
                         ->Wrap()
                         ->Fg(disabled ? th.mutedFg : th.foreground));

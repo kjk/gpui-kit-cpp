@@ -314,6 +314,38 @@ static void DisabledSwitchSnapsToItsNewThumbPosition() {
     }
 }
 
+// switch.rs the_thumb_eases_all_the_way_to_its_resting_place.
+static void TheSwitchThumbEasesAllTheWayToItsRestingPlace() {
+    for (float rem : {16.f, 24.f}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        MotionSetReduced(false, app);
+        auto entity = EntityNew<DisabledSwitchMotionView>(app);
+        auto* view = entity.Get(app);
+        Window* win = TestWindowOpen(app, entity, 200, 100, 1);
+        WindowSetRemSize(win, rem);
+        TestDraw(win);
+        utassertnear(view->thumb.w, rem);
+        utassertnear(view->thumb.h, rem);
+        float rest = view->thumb.x + rem;
+        view->checked = true;
+        float last = 0;
+        float beforeRest = 0;
+        for (int i = 0; i < 240; i++) {
+            TestDraw(win);
+            last = view->thumb.x;
+            float off = last - rest;
+            if (off > 0.001f || off < -0.001f) beforeRest = last;
+            TestAdvanceClock(app, 4);
+        }
+        utassertnear(last, rest);
+        // The thumb must not jump to its resting place.
+        float jump = rest - beforeRest;
+        utassert(jump <= 0.5f && jump >= -0.5f);
+        TestAppFree(app);
+    }
+}
+
 // button.rs disabling_focused_button_preserves_bidirectional_traversal.
 // Three buttons in paint order. The middle one disables itself on click.
 struct DisableDuringFocus {
@@ -652,6 +684,7 @@ void TestClick() {
     LongLabelsPreserveTrackSizeInNarrowContainers();
     LabelSidePlacesLabelBeforeOrAfterTrack();
     DisabledSwitchSnapsToItsNewThumbPosition();
+    TheSwitchThumbEasesAllTheWayToItsRestingPlace();
     SwitchPaintsItsTrackRingOnlyInKeyboardModality();
     DisablingFocusedButtonPreservesBidirectionalTraversal();
     AListenerArgumentIsSixtyFourBits();
