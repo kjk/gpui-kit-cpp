@@ -4,11 +4,15 @@
 
 namespace gpui {
 
+// NO_COLOR: where the sliders stand while there is no color, opaque black, so
+// that the first one to move gives a color that can be seen.
+static const Hsla kNoColor = {0.f, 0.f, 0.f, 1.f};
+
 HslaSliders::HslaSliders() {
-    hue = SliderStateNew(0.f, 1.f, SliderSingle(0.f), 0.01f);
-    saturation = SliderStateNew(0.f, 1.f, SliderSingle(0.f), 0.01f);
-    lightness = SliderStateNew(0.f, 1.f, SliderSingle(0.f), 0.01f);
-    alpha = SliderStateNew(0.f, 1.f, SliderSingle(0.f), 0.01f);
+    hue = SliderStateNew(0.f, 1.f, SliderSingle(kNoColor.h), 0.01f);
+    saturation = SliderStateNew(0.f, 1.f, SliderSingle(kNoColor.s), 0.01f);
+    lightness = SliderStateNew(0.f, 1.f, SliderSingle(kNoColor.l), 0.01f);
+    alpha = SliderStateNew(0.f, 1.f, SliderSingle(kNoColor.a), 0.01f);
 }
 
 SliderState* HslaSliders::At(int index) {
@@ -130,6 +134,8 @@ static void UpdateValue(ColorPickerState* s, uint32_t color, bool has) {
     WriteHexInput(s, color, has);
     if (has) {
         WriteSliders(s, color);
+    } else {
+        s->sliders.Write(kNoColor);
     }
 }
 

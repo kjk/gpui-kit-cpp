@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2c4247aea88303958c07d26480e414e1c9b56823",
+  sha: "82169fb974d2cc740d44ab280f1d4df55764af22",
   date: "2026-12-25",
-  subject: "dialog: Open a dialog from its trigger with the keyboard (#5141)",
+  subject: "color_picker: Start the sliders of an empty picker at opaque black (#5142)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

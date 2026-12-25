@@ -16,15 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2c4247aea88303958c07d26480e414e1c9b56823`
-(2026-12-25, dialog: Open a dialog from its trigger with the keyboard
-(#5141)).
-DialogTrigger and AlertDialogTrigger answered only the pointer. Enter
-and Space on a control inside one now open the dialog too, when the key
-comes up, as a button does: opening on the press would send a held
-Enter's repeats to the new dialog, where Enter confirms. A modified key,
-a held repeat, another key, or focus leaving the control in between
-opens nothing.
+Processed through `82169fb974d2cc740d44ab280f1d4df55764af22`
+(2026-12-25, color_picker: Start the sliders of an empty picker at
+opaque black (#5142)).
+With no color, all four sliders stood at zero, so moving one gave a
+transparent color; after a clear they stayed at the cleared one. They
+now stand at opaque black in both cases.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

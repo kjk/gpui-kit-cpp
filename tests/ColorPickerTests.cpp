@@ -173,6 +173,39 @@ static void RetainedSlidersEmitTypedChanges() {
     delete win;
 }
 
+// color_picker.rs a_slider_of_an_empty_picker_starts_from_opaque_black: not
+// from a transparent one or from the color that was cleared.
+static void ASliderOfAnEmptyPickerStartsFromOpaqueBlack() {
+    App app = {};
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+    Entity<ColorPickerState> picker = ColorPickerStateNew(&cx);
+    ColorPickerState* state = picker.Get(&app);
+    cx.self = picker.id;
+    auto setLightness = [&]() {
+        SliderSetValue(&state->sliders.lightness, SliderSingle(0.5f));
+        SliderEvent slider = {};
+        ColorPickerState::OnSlider(state, &cx, &slider);
+        utassert(state->hasValue);
+        Hsla color = state->sliders.Read();
+        utassertnear(color.h, 0.f);
+        utassertnear(color.s, 0.f);
+        utassertnear(color.l, 0.5f);
+        utassertnear(color.a, 1.f);
+    };
+    setLightness();
+    ColorPickerSetValue(state, 0x33a0c0f0);
+    ColorPickerClearValue(state);
+    utassert(!state->hasValue);
+    setLightness();
+
+    EntityDropAll(&app);
+    ArenaDelete(arena);
+    delete win;
+}
+
 // The unstyled root owns the source ColorPicker key context: Confirm requests
 // the opposite controlled state and Cancel dismisses only while open.
 static void ConfirmTogglesAndCancelDismisses() {
@@ -490,6 +523,7 @@ void TestColorPicker() {
     HexStringWidth();
     NoValueAndNoPreviewShowsNothing();
     RetainedSlidersEmitTypedChanges();
+    ASliderOfAnEmptyPickerStartsFromOpaqueBlack();
     ConfirmTogglesAndCancelDismisses();
     ColorSelectBuilder();
     AClickAnywhereOnTheColorSelectOpensThePicker();
