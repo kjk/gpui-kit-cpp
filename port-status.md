@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `629a28d02f64c24eb3fa8c76bdd20e44968347a3`
-(2026-12-23, list: Search again when the query goes back during a search
-(#5041)).
-Rust kept the last query only once its search had finished, so typing
-back to the query before it was taken as no change and the later
-search's rows landed under a text they do not match. It now keeps it
-when the search starts.
+Processed through `10280137d3b0dd349d45025a13b64e88967eb1b8`
+(2026-12-23, list: Highlight the first enabled match of a search
+(#5042)).
+A search highlighted the first row of its results even when that row is
+disabled, so Enter did nothing. ListFirstEnabled now picks the first row
+the arrow keys would stop at, or none when every match is disabled, both
+in the search itself and in the render that reads the new counts later.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

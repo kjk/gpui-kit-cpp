@@ -548,6 +548,22 @@ bool ListCountSource::IsCurrent(Ctx* cx) const {
            (!context.self.IsValid() || EntityGet(cx->app, context.self));
 }
 
+// end_enabled_item: the first item that is not disabled, or the last one when
+// `last`, or -1 when every item is disabled.
+static int ListEndEnabled(const ListState* s, bool last) {
+    for (int n = 0; n < s->count; n++) {
+        int ix = last ? s->count - 1 - n : n;
+        if (!ListEntryDisabled(s, ix)) {
+            return ix;
+        }
+    }
+    return -1;
+}
+
+int ListFirstEnabled(const ListState* s) {
+    return s ? ListEndEnabled(s, false) : -1;
+}
+
 static void StartSearch(ListState* s, Ctx* cx, Str query, bool dedupe,
                         bool highlightFirst = true) {
     query = TrimQuery(query);
@@ -571,7 +587,7 @@ static void StartSearch(ListState* s, Ctx* cx, Str query, bool dedupe,
     if (s->highlightSearchResults) {
         s->selected = -1;
     } else {
-        ListSetSelectedIndex(s, cx, highlightFirst && s->count > 0 ? 0 : -1,
+        ListSetSelectedIndex(s, cx, highlightFirst ? ListFirstEnabled(s) : -1,
                              false);
     }
     s->scrollY = 0;
@@ -641,18 +657,6 @@ static int ListAdjacentEnabled(const ListState* s, bool forward) {
             return next;
         }
         ix = next;
-    }
-    return -1;
-}
-
-// end_enabled_item: the first item that is not disabled, or the last one when
-// `last`, or -1 when every item is disabled.
-static int ListEndEnabled(const ListState* s, bool last) {
-    for (int n = 0; n < s->count; n++) {
-        int ix = last ? s->count - 1 - n : n;
-        if (!ListEntryDisabled(s, ix)) {
-            return ix;
-        }
     }
     return -1;
 }

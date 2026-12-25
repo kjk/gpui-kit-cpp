@@ -378,7 +378,7 @@ void ListSyncDelegate(Ctx* cx, ListState* s, const ListDelegate& delegate,
     }
     if (s->highlightSearchResults) {
         s->highlightSearchResults = false;
-        ListSetSelectedIndex(s, cx, s->count > 0 ? 0 : -1, false);
+        ListSetSelectedIndex(s, cx, ListFirstEnabled(s), false);
     }
 }
 

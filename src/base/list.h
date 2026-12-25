@@ -286,6 +286,9 @@ void ListSetItemToMeasureIndex(ListState* s, Ctx* cx, IndexPath path);
 // set_query writes the query input silently and explicitly starts the search,
 // as Rust does because InputState::set_value does not emit Change.
 void ListSetQuery(ListState* s, Ctx* cx, Str query);
+// The first item that can be selected, or -1: what a search highlights. Like
+// the arrow keys, it passes over a disabled row.
+int ListFirstEnabled(const ListState* s);
 void ListSearchFromInput(ListState* s, Ctx* cx, Str query);
 void ListCancelSearch(ListState* s, Ctx* cx);
 void ListRequestLoadMore(ListState* s, Ctx* cx);

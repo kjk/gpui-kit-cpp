@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "629a28d02f64c24eb3fa8c76bdd20e44968347a3",
+  sha: "10280137d3b0dd349d45025a13b64e88967eb1b8",
   date: "2026-12-23",
-  subject: "list: Search again when the query goes back during a search (#5041)",
+  subject: "list: Highlight the first enabled match of a search (#5042)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

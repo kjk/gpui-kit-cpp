@@ -395,6 +395,11 @@ struct ListSearchResultsView {
         delegate.renderItem = [](Ctx* cx, void*, int, int, int) {
             return component::ListItem::New(cx, Div(cx->a)->H(24));
         };
+        delegate.itemDisabled = [](void* data, IndexPath ix) {
+            const component::SearchableListItem* item =
+                ((component::SearchableVec*)data)->Item(ix);
+            return item && item->disabled;
+        };
         delegate.performSearch = Listen(cx, &Search);
         return component::List::New(cx, StrL("search-results"), self->list)
             ->WithDelegate(delegate)
@@ -428,6 +433,33 @@ static void ASearchSelectsTheFirstRowOfItsResults() {
     IndexPath selected;
     utassert(ListSelectedIndex(list, &selected) && selected == IndexPathNew(0));
     utassert(ListRowCount(list) == 2);
+    TestAppFree(app);
+}
+
+// list.rs a_search_highlights_the_first_enabled_match.
+static void ASearchHighlightsTheFirstEnabledMatch() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ListSearchResultsView>(app);
+    auto* view = entity.Get(app);
+    view->list = EntityNewState<ListState>(app);
+    component::SearchableListItem items[] = {
+        {StrL("Rust"), StrL("Rust")},
+        {StrL("Go"), StrL("Go")},
+        {StrL("Ruby"), StrL("Ruby")},
+    };
+    items[0].disabled = true;
+    view->source = component::SearchableVec::New(items, 3);
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    Ctx cx = {app, win, win->frameArena, view->list.id};
+    ListState* list = view->list.Get(app);
+    ListSetQuery(list, &cx, StrL("ru"));
+    TestDraw(win);
+    utassert(ListRowCount(list) == 2);
+    utassert(list->selected == 1);
+    ListSetQuery(list, &cx, StrL("rust"));
+    TestDraw(win);
+    utassert(ListRowCount(list) == 1);
+    utassert(list->selected == -1);
     TestAppFree(app);
 }
 
@@ -1169,6 +1201,7 @@ void TestList() {
     TheDelegateTableOwnsTheWholeContract();
     MeasuresAnExistingRowWhenTheRequestedItemIsAbsent();
     ASearchSelectsTheFirstRowOfItsResults();
+    ASearchHighlightsTheFirstEnabledMatch();
     GoingBackToThePreviousQuerySearchesItAgain();
     MeasuresSectionChromeFromASectionThatRenders();
     ListStateHasListRole();
