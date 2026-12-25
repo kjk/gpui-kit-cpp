@@ -5654,6 +5654,10 @@ const int kMaxDocumentColors = 10000;
 // upstream writes makes one edit, so this is that edit.
 struct CodeActionItem {
     Str title = {};
+    // LSP `disabled: { reason }`: the action cannot be applied now. The menu
+    // keeps it with the reason, so the user sees why it is not available.
+    bool disabled = false;
+    Str disabledReason = {};
     // Which provider answered with it, so performing it goes back to that
     // one — Rust's `provider_id`.
     int provider = 0;

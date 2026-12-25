@@ -79,7 +79,8 @@ struct InputMenuViewState {
     static void CodeActionClick(InputMenuViewState* self, Ctx* cx,
                                 const ClickEvent*, int64_t ix) {
         if (!self || !self->input || ix < 0 ||
-            ix >= len(self->input->codeActions.items)) {
+            ix >= len(self->input->codeActions.items) ||
+            self->input->codeActions.items[(int)ix].disabled) {
             return;
         }
         self->input->codeActions.selected = (int)ix;
@@ -91,6 +92,7 @@ struct InputMenuViewState {
                                 const HoverEvent* event, int64_t ix) {
         if (!self || !self->input || !event || !event->hovered || ix < 0 ||
             ix >= len(self->input->codeActions.items) ||
+            self->input->codeActions.items[(int)ix].disabled ||
             self->input->codeActions.selected == ix) {
             return;
         }
@@ -626,7 +628,8 @@ static El* CodeActionMenuContent(CodeActionMenu* self, Ctx* cx, float maxW) {
     Entity<InputMenuViewState> view =
         InputMenuView(cx, state, "code-action-menu");
     for (int i = 0; i < len(state->codeActions.items); i++) {
-        bool selected = i == state->codeActions.selected;
+        const CodeActionItem& item = state->codeActions.items[i];
+        bool selected = i == state->codeActions.selected && !item.disabled;
         El* row = Div(a)
                       ->FlexRow()
                       ->W(kFill)
@@ -636,14 +639,24 @@ static El* CodeActionMenuContent(CodeActionMenu* self, Ctx* cx, float maxW) {
                       ->ItemsCenter()
                       ->Radius(theme.radius * 0.5f)
                       ->Font(12)
-                      ->HoverBg(BackgroundOpacity(theme.tokens.accent, 0.8f))
+                      ->AriaDisabled(item.disabled)
                       ->OnClick(ListenTo(
                           view, &InputMenuViewState::CodeActionClick, i))
                       ->OnHover(ListenTo(
                           view, &InputMenuViewState::CodeActionHover, i));
+        if (item.disabled) {
+            row->Fg(theme.mutedFg);
+        } else {
+            row->HoverBg(BackgroundOpacity(theme.tokens.accent, 0.8f));
+        }
         if (selected) row->Bg(theme.tokens.accent)->Fg(theme.accentFg);
-        row->Child(TextEl(a, state->codeActions.items[i].title)
-                       ->LineHeight(1.f));
+        row->Child(TextEl(a, item.title)->LineHeight(1.f));
+        // LSP keeps an action that cannot be performed now in the list, with
+        // the reason, so the user sees why it is not available.
+        if (item.disabled) {
+            row->Child(
+                TextEl(a, item.disabledReason)->LineHeight(1.f)->Italic());
+        }
         list->Child(row);
     }
     return list;

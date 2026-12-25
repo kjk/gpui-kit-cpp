@@ -153,6 +153,107 @@ static void OneDownDoesNotPropagateFromTheCodeActionMenu() {
     OneDownIsConsumedByTheEditorMenu(false);
 }
 
+// kit input/completions.rs DisabledActions: offers the titled actions; a
+// title with a reason is disabled, as a server marks an action that cannot be
+// applied now.
+struct DisabledActions {
+    CodeActionItem items[4];
+    int n = 0;
+    Str performed[4];
+    int nPerformed = 0;
+
+    void Add(Str title, Str reason) {
+        items[n].title = title;
+        items[n].disabled = reason.s != nullptr;
+        items[n].disabledReason = reason;
+        n++;
+    }
+
+    static int Provide(void* data, Arena*, Str, Selection, CodeActionItem* out,
+                       int cap) {
+        auto* self = (DisabledActions*)data;
+        for (int i = 0; i < self->n && i < cap; i++) {
+            out[i] = self->items[i];
+        }
+        return self->n;
+    }
+
+    static bool Perform(void* data, InputState*, App*, Window*,
+                        const CodeActionItem* item) {
+        auto* self = (DisabledActions*)data;
+        if (self->nPerformed < dimofi(self->performed)) {
+            self->performed[self->nPerformed++] = item->title;
+        }
+        return true;
+    }
+};
+
+static App* DisabledActionFixture(DisabledActions* provider, Window** win,
+                                  InputState** editor) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<EditorMenuActions>(app);
+    InputState* s = &entity.Get(app)->editor;
+    s->kind = InputKind::Editor;
+    s->mode.kind = LayoutModeKind::CodeEditor;
+    InputAddCodeActionProvider(s, &DisabledActions::Provide, provider,
+                               &DisabledActions::Perform);
+    InputSetValue(s, StrL("value"));
+    *win = TestWindowOpen(app, entity, 800, 400);
+    InputFocus(s, app, *win);
+    TestDraw(*win);
+    *editor = s;
+    return app;
+}
+
+// kit input/completions.rs
+// disabled_code_actions_are_passed_over_and_never_performed.
+static void DisabledCodeActionsArePassedOverAndNeverPerformed() {
+    DisabledActions provider;
+    provider
+        .Add(StrL("Extract function"), StrL("Select an expression to extract"));
+    provider.Add(StrL("Rename"), {});
+    provider.Add(StrL("Inline variable"), StrL("No variable at the cursor"));
+    provider.Add(StrL("Organize imports"), {});
+    Window* win = nullptr;
+    InputState* editor = nullptr;
+    App* app = DisabledActionFixture(&provider, &win, &editor);
+
+    // The menu opens on the first action that can be performed.
+    TestSimulateKeystrokes(win, "secondary-.");
+    utassert(editor->codeActions.open);
+    TestSimulateKeystrokes(win, "enter");
+    utassert(provider.nPerformed == 1);
+    utassert(StrEq(provider.performed[0], StrL("Rename")));
+
+    // Down passes over the disabled action below it.
+    TestSimulateKeystrokes(win, "secondary-. down enter");
+    utassert(provider.nPerformed == 2);
+    utassert(StrEq(provider.performed[1], StrL("Organize imports")));
+    utassert(StrEq(InputValue(editor), StrL("value")));
+    TestAppFree(app);
+}
+
+// kit input/completions.rs
+// enter_performs_nothing_when_every_code_action_is_disabled.
+static void EnterPerformsNothingWhenEveryCodeActionIsDisabled() {
+    DisabledActions provider;
+    provider
+        .Add(StrL("Extract function"), StrL("Select an expression to extract"));
+    provider.Add(StrL("Inline variable"), StrL("No variable at the cursor"));
+    Window* win = nullptr;
+    InputState* editor = nullptr;
+    App* app = DisabledActionFixture(&provider, &win, &editor);
+
+    TestSimulateKeystrokes(win, "secondary-. down enter");
+    utassert(editor->codeActions.open);
+    utassert(provider.nPerformed == 0);
+    TestSimulateKeystrokes(win, "escape");
+    utassert(!editor->codeActions.open);
+    utassert(StrEq(InputValue(editor), StrL("value")));
+    TestAppFree(app);
+}
+
 // input/overlay.rs: a_reopened_completion_inserts_over_the_new_trigger.
 static void AReopenedCompletionInsertsOverTheNewTrigger() {
     Arena* arena = ArenaNew();
@@ -187,5 +288,7 @@ void TestInputCompletion() {
     leaving_the_token_without_editing_releases_the_keyboard();
     OneDownSelectsTheNextCompletion();
     OneDownDoesNotPropagateFromTheCodeActionMenu();
+    DisabledCodeActionsArePassedOverAndNeverPerformed();
+    EnterPerformsNothingWhenEveryCodeActionIsDisabled();
     AReopenedCompletionInsertsOverTheNewTrigger();
 }

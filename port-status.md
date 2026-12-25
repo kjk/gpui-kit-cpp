@@ -16,12 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c5cf6b1242090bd4a12fee1818946b09d089aede`
-(2026-12-21, calendar: Swap Left and Right in a right-to-left layout
-(#4933)).
-The week rows run right to left in RTL, so Left moves the day focus to
-the next day and Right to the previous one. DatePicker shares the
-calendar's key handler and follows along.
+Processed through `9db3567b576e0cc0b1f991f4818f3cab3edefb4c`
+(2026-12-21, input: Pass over disabled code actions and show their
+reason (#4934)).
+A server may answer a code action with `disabled: { reason }`. The menu
+drew it like any other and Enter performed it. CodeActionItem carries
+the flag and the reason: the menu opens on the first action that can be
+performed, the arrows, the pointer and Enter pass over disabled ones,
+and their rows are muted, without a hover, with the reason in italics
+and disabled to assistive technology.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

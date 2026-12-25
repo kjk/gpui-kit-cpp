@@ -11945,6 +11945,15 @@ void InputPresentCompletionItems(InputState* s, int triggerStart, Str query,
     s->completion.revision++;
 }
 
+// The first action from `ix` on, going by `step`, that can be performed, or -1.
+static int CodeActionEnabledFrom(const InputState* s, int ix, int step) {
+    const Vec<CodeActionItem>& items = s->codeActions.items;
+    for (; ix >= 0 && ix < len(items); ix += step) {
+        if (!items[ix].disabled) return ix;
+    }
+    return -1;
+}
+
 void InputPresentCodeActions(InputState* s, const CodeActionItem* items,
                              int n) {
     if (!s) {
@@ -11954,7 +11963,7 @@ void InputPresentCodeActions(InputState* s, const CodeActionItem* items,
     for (int i = 0; i < n; i++) {
         VecAppend(s->codeActions.items, items[i]);
     }
-    s->codeActions.selected = 0;
+    s->codeActions.selected = CodeActionEnabledFrom(s, 0, 1);
     s->codeActions.open = n > 0;
     s->codeActions.revision++;
 }
@@ -12841,7 +12850,7 @@ void InputToggleCodeActions(InputState* s, App* app, Window* win) {
         }
     }
     int n = len(s->codeActions.items);
-    s->codeActions.selected = 0;
+    s->codeActions.selected = CodeActionEnabledFrom(s, 0, 1);
     s->codeActions.open = n > 0;
     s->codeActions.revision++;
     Notify(app, win);
@@ -12882,7 +12891,9 @@ void InputPerformCodeAction(InputState* s, App* app, Window* win) {
         return;
     }
     int ix = s->codeActions.selected;
-    if (ix < 0 || ix >= len(s->codeActions.items)) {
+    // A disabled action is never performed.
+    if (ix < 0 || ix >= len(s->codeActions.items) ||
+        s->codeActions.items[ix].disabled) {
         return;
     }
     // The item is copied out: dismissing the menu is what frees the arena its
@@ -12935,17 +12946,19 @@ bool InputCodeActionAction(InputState* s, App* app, Window* win,
     if (!s || !s->codeActions.open) {
         return false;
     }
-    int n = len(s->codeActions.items);
+    // ListDelegate::is_item_disabled: the arrows pass over disabled actions,
+    // and stay where they are when there is no other.
+    int selected = s->codeActions.selected;
+    int next = -1;
     switch (action) {
         case InputAction::MoveUp:
-            s->codeActions.selected =
-                s->codeActions.selected > 0 ? s->codeActions.selected - 1 : 0;
+            next = CodeActionEnabledFrom(s, selected - 1, -1);
+            if (next >= 0) s->codeActions.selected = next;
             AppInvalidate(win);
             return true;
         case InputAction::MoveDown:
-            s->codeActions.selected = s->codeActions.selected + 1 < n
-                                          ? s->codeActions.selected + 1
-                                          : n - 1;
+            next = CodeActionEnabledFrom(s, selected + 1, 1);
+            if (next >= 0) s->codeActions.selected = next;
             AppInvalidate(win);
             return true;
         case InputAction::Enter:
@@ -13949,7 +13962,6 @@ enum class IndentDirection {
     Outdent
 };
 
-// Whether the line starting at `lineStart` begins with the tab.
 static bool IsEmptyRow(Str t, int row) {
     int start = RopeLineStartOffset(t, row);
     return start >= len(t) || t.s[start] == '\n' || t.s[start] == '\r';
