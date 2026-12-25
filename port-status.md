@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `669a3e891f075c6b80914360b63d0aa3627ad968`
-(2026-12-21, shell: Keep a Rating value set before max (#4944)).
-rating_settings clamped value to the max seen so far, so the script's
-new Rating("r").value(7).max(10) showed 5 of 10. It keeps the last value
-and the last max and clamps once at the end, as the Rating builder does.
+Processed through `1ffd8a82395221db457f61362f098c76c5da346b`
+(2026-12-21, chart: Draw bars when every value is zero (#4945)).
+nice_extent returned the empty (0, 0) domain for all-zero data, which
+places no bar, so a chart with a min_length drew no stubs. It now gives
+each tick a step of one.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

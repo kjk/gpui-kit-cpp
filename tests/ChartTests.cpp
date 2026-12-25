@@ -708,6 +708,17 @@ static void NiceExtentRoundsTheAxis() {
         ChartValueDomain(chart, &lo, &hi);
         utassert(lo == test.values[0] && hi == test.values[1]);
     }
+    // All zeros: one per tick, so a bar still has a place on the axis.
+    const float zeros[2] = {0, 0};
+    ChartSeries flat = {};
+    flat.kind = ChartKind::Bar;
+    flat.ys = zeros;
+    flat.n = 2;
+    flat.valueTickCount = 5;
+    float lo = -1;
+    float hi = -1;
+    ChartValueDomain(flat, &lo, &hi);
+    utassert(lo == 0 && hi == 4);
 }
 
 // bar_chart.rs a_horizontal_value_axis_keeps_its_tick_labels_inside.

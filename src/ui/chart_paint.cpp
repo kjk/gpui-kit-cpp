@@ -21,8 +21,15 @@ namespace component {
 // until it fits an even, rounded step.
 static void NiceBarValueExtent(float* low, float* high, int tickCount) {
     float span = *high - *low;
-    if (!(span > 0) || !isfinite(span)) return;
     float steps = (float)(tickCount > 2 ? tickCount - 1 : 1);
+    // Every value is the same (zero, since the extent always holds zero), so
+    // there is no span to scale: give each tick a step of one instead of an
+    // empty domain that places no bar at all.
+    if (span == 0 && isfinite(*low)) {
+        *high = *low + steps;
+        return;
+    }
+    if (!(span > 0) || !isfinite(span)) return;
     float power = powf(10.f, floorf(log10f(span / steps)));
     if (!(power > 0)) return;
     for (float factor : {1.f, 2.f, 2.5f, 5.f, 10.f}) {
@@ -73,15 +80,15 @@ void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
             seen = true;
         }
     }
-    if (!seen || hi <= lo) {
-        *outMin = 0;
-        *outMax = hi > 0 ? hi : 1;
-        return;
-    }
     if (c.kind == ChartKind::Bar) {
         NiceBarValueExtent(&lo, &hi, c.valueTickCount);
         *outMin = lo;
         *outMax = hi;
+        return;
+    }
+    if (!seen || hi <= lo) {
+        *outMin = 0;
+        *outMax = hi > 0 ? hi : 1;
         return;
     }
     // A candle keeps the extent of its own values with air on both sides.
