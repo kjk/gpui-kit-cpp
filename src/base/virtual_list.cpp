@@ -736,6 +736,8 @@ static void VirtualListPrePaint(PaintCtx* ctx, El* e, void* user) {
     }
     VirtualListBindRows(ctx, e, paint, &layout, offset, viewport, pad, innerW,
                         innerH);
+    // The rows came after the frame folded its element ids.
+    IdsCollectChildren(e);
     // List::prepaint's take_autoscroll: a row that asked, while it was being
     // bound, for a box to be shown -- a TextView revealing a line -- has it
     // scrolled in by the least that does, and the rows are bound again
@@ -775,6 +777,7 @@ static void VirtualListPrePaint(PaintCtx* ctx, El* e, void* user) {
             e->scrollY = next;
             VirtualListBindRows(ctx, e, paint, &layout, offset, viewport, pad,
                                 innerW, innerH);
+            IdsCollectChildren(e);
         }
     }
     if (o.logicalScroll && o.sizes) {

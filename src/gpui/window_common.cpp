@@ -689,6 +689,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     // Clear the last frame first so removing that wrapper removes the inset.
     win->paint.clientInset = 0;
 
+    TextSelectionRowsCapture(win);
     TextSelectionReflow selection = WindowSelectionCaptureReflow(win);
 
     // Accessibility strings and callbacks point into the frame arena. Drop
@@ -944,7 +945,8 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     }
     win->paint.selectionReflow = nullptr;
     win->paint.paintVirtualSelection = false;
-    WindowSelectionRestoreReflow(win, selection);
+    if (!TextSelectionRowsFollow(win, selection))
+        WindowSelectionRestoreReflow(win, selection);
     if (root) gFramePaintSecs = TimeNow() - tPaint0;
     // A scroll offset layout clamped (the box grew past its content) is
     // reported once the frame is painted: the listener sets its own state and
@@ -4219,6 +4221,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
             WindowScrollNoteUser(win, s.id);
         }
     }
+    if (in.deltaX != 0 || in.deltaY != 0) TextSelectionRowsNoteScroll(win);
     // div().on_scroll_wheel: the element chain under the pointer, innermost
     // first, before anything scrolls. GPUI offers the gesture to the
     // interactive elements it passes through and only then to whatever would

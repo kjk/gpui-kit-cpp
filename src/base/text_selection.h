@@ -389,6 +389,61 @@ struct TextSelectionAnchorCopy {
     int sourceEnd[2] = {-1, -1};
 };
 
+// What a row of text copies as.
+struct TextSelectionRowText {
+    Str plain;
+    Str source;
+};
+
+// text_selection/scrolled_out.rs: a row of text, by the element that draws
+// it. Kept after it scrolled out of a virtual list, with its text.
+struct TextSelectionKeptRow {
+    // A TextView's state, which is the row whatever else it holds.
+    EntityId owner = {};
+    uint32_t path = 0;
+    uint64_t hash = 0;
+    int scope = 0;
+    int containment = 0;
+    Bounds bounds;
+    // What clips it: the viewport of its list.
+    Bounds viewport;
+    // Offsets into the painted runs. For a row out of view `start` is where
+    // the rows still drawn of its list begin or end.
+    int start = 0;
+    int end = 0;
+    // Whether anything tells it apart from the other rows.
+    bool known = false;
+    bool matched = false;
+    bool selected = false;
+    bool copied = false;
+    // Whether it comes before the rows in view, and its place among the
+    // others out of view.
+    bool leads = false;
+    int64_t order = 0;
+    // The ends of the selection in it, the anchor first.
+    bool holds[2] = {};
+    int local[2] = {};
+    SelectionFormat format = SelectionFormat::Plain;
+    TextSelectionRowText whole;
+    TextSelectionRowText between;
+    TextSelectionRowText before[2];
+    TextSelectionRowText after[2];
+};
+
+struct TextSelectionRows {
+    // The rows out of view.
+    Vec<TextSelectionKeptRow> kept;
+    // Those drawn in the last frame, while the next is made.
+    Vec<TextSelectionKeptRow> before;
+    int64_t leadOrder = 0;
+    int64_t trailOrder = 0;
+    double scrolledAt = 0;
+    bool scrolled = false;
+    bool following = false;
+    // The drag passed a row that could not be followed out of view.
+    bool dragLostRow = false;
+};
+
 //
 // The runtime calls the three gestures and TextSelectionApply; an
 // application only has to say `Selectable()` on the text.
@@ -404,6 +459,7 @@ struct WindowSelection {
     TextSelectionReflow pendingReflow;
     TextSelectionCopyProjection copyProjection;
     TextSelectionAnchorCopy anchorCopies[4];
+    TextSelectionRows rows;
     // A TextView's explicit Select All owns the document as its runs move.
     EntityId selectAllOwner = {};
     // TextSelectionScopeId: the trap the gesture began in. Extending stays
@@ -534,6 +590,33 @@ SelectionFormat WindowSelectionFormat(Window* win);
 // nothing selected, which is what lets a Ctrl+C fall through to whatever
 // else wants it.
 bool WindowSelectionCopy(Window* win, bool trim = false);
+
+// The rows of a virtual list that scroll out of view (scrolled_out.rs). A
+// wheel or a finger scrolled something in the window.
+void TextSelectionRowsNoteScroll(Window* win);
+// Around a frame: what the rows drawn now hold, before their arena goes, and
+// which of them are gone once the frame painted. A document `reflow`
+// names can restore the selection itself. True when the selection was placed or
+// cleared.
+void TextSelectionRowsCapture(Window* win);
+bool TextSelectionRowsFollow(Window* win, const TextSelectionReflow& reflow);
+void TextSelectionRowsClear(TextSelectionRows* rows);
+// The cursor moved to text in view; the drag ended; anchor and cursor swap.
+void TextSelectionRowsCursorMoved(WindowSelection* s);
+void TextSelectionRowsRelease(WindowSelection* s);
+void TextSelectionRowsSwapEnds(WindowSelection* s);
+bool TextSelectionEndScrolledOut(const WindowSelection* s, int end);
+// Whether the anchor comes before the cursor. An end out of view is at the
+// offset where the rows in view begin or end, which the other may be at too.
+bool TextSelectionAnchorIsFirst(const WindowSelection* s);
+// Whether a row out of view has selected text, of `owner` when it is valid.
+bool TextSelectionRowsHave(const Window* win, EntityId owner);
+Str TextSelectionRowsTextFor(const Window* win, EntityId owner,
+                             SelectionFormat format);
+// The whole selection, the rows out of view in their places.
+void TextSelectionRowsText(Window* win, SelectionFormat format,
+                           StrBuilder* out);
+bool TextSelectionRowsFormat(const Window* win, SelectionFormat* out);
 
 TextSelectionReflow WindowSelectionCaptureReflow(Window* win);
 void WindowSelectionRestoreReflow(Window* win, const TextSelectionReflow& old);

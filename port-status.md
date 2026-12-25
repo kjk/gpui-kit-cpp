@@ -16,14 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b4fb0176879dcb3545f894009a2c1deab7260fbd`
-(2026-12-25, table: Select cells by dragging (#5130)).
-With `multiple`, a drag that starts on a cell selects the cells from
-there to the pointer. At an edge, or past it, the table keeps scrolling.
-Frozen rows and fixed columns come in reach once the cells beside them
-are scrolled all the way. Text in one cell can still be selected; from
-the next cell on the drag selects cells instead. A shift click takes no
-text.
+Processed through `2c64ce1fb6fd81345fe9fdf5f47ecb383aa3723c`
+(2026-12-25, text_selection: Keep the selection when its rows scroll out
+of a virtual list (#5120)).
+A virtual list drops a row that scrolls out of view the same way as one
+that was removed, and the selection went with it. Rust tells the two
+apart by how far the rows still drawn moved, and keeps the selection and
+its copy for a row that a scroll took past the edge.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -813,6 +812,17 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   Under `-markdown=mini` the parser
   keeps no positions, so source mapping is unavailable (`src/base/text.cpp`,
   `CopyTextHitsFiltered` in `src/gpui/gpui.cpp`).
+- **Selected rows that scroll out of a virtual list keep copied text.** Rust
+  projects the selection onto the row's document. The painted runs end with
+  their frame here, so the row's text is copied before the frame that may
+  drop it (`src/base/text_selection_scrolled_out.cpp`). An end in blank space
+  sticks to the nearest text rather than staying in the blank, which may be
+  text beside the list. The selection is a range of the document, so a row
+  with several columns copies all the text between the ends. Lists are told
+  apart by their clip, not by their ancestors, and rows without a unique
+  element id are not followed. A double-clicked word stays selected out of
+  view, and a selection within one managed TextView survives a jump; Rust
+  clears both.
 - **Markdown inline HTML uses the existing run marks.** The full parser's
   inline projection stores link attributes with the run. The mini parser
   displays the tags as literal text (`src/base/text.cpp`).

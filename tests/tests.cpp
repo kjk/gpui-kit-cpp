@@ -113,6 +113,7 @@ int GpuiMain(int argc, char** argv) {
     TestColorPicker();
     TestToast();
     TestVirtualList();
+    TestVirtualListSelection();
     TestTask();
     TestTaffy();
     TestMarkdown();

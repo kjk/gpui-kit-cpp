@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b4fb0176879dcb3545f894009a2c1deab7260fbd",
+  sha: "2c64ce1fb6fd81345fe9fdf5f47ecb383aa3723c",
   date: "2026-12-25",
-  subject: "table: Select cells by dragging (#5130)",
+  subject: "text_selection: Keep the selection when its rows scroll out of a virtual list (#5120)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

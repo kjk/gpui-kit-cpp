@@ -1083,6 +1083,7 @@ void WindowSelectionClear(Window* win) {
     s->pendingReflow = {};
     ClearCopyProjection(&s->copyProjection);
     for (auto& copy : s->anchorCopies) ClearAnchorCopy(&copy);
+    TextSelectionRowsClear(&s->rows);
     s->selectAllOwner = {};
     s->scope = 0;
     s->containment = 0;
@@ -1125,6 +1126,9 @@ bool WindowSelectionHas(const Window* win) {
     }
     if (s && s->selectAllOwner.IsValid()) {
         return EntityGet(win->app, s->selectAllOwner) != nullptr;
+    }
+    if (s && TextSelectionRowsHave(win, {})) {
+        return TextSelectionPublishes(&s->gesture);
     }
     if (!s || s->anchor < 0 || s->cursor < 0 || s->anchor == s->cursor ||
         AwaitingSelectionReflow(s)) {
@@ -1309,7 +1313,11 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         pressAnchor = TextHitOffsetIn(ctx, x, y, true, activeScope, &pressScope,
                                       0, nullptr, containment);
     }
-    if (extend && containment != s->containment) extend = false;
+    // The rows between an anchor out of view and the click may never have been
+    // drawn, so there is no text of theirs to copy.
+    if (extend &&
+        (containment != s->containment || TextSelectionEndScrolledOut(s, 0)))
+        extend = false;
     if (extend && ExtendUnpaintedSelection(win, {x, y})) return;
     // prepare_for_mouse_down: every press — a shift-click too — clears what
     // the participants hold (each hears Cleared and its clear handler runs,
@@ -1565,11 +1573,12 @@ static TouchSelectionSnapshot PaintedTouchGeometry(
         reflow = paint->selectionReflow;
     else if (AwaitingSelectionReflow(&selection))
         reflow = &selection.pendingReflow;
-    int first = selection.anchor <= selection.cursor ? 0 : 1;
+    int first = TextSelectionAnchorIsFirst(&selection) ? 0 : 1;
     Bounds carets[2] = {};
     bool visible[2] = {};
     for (int i = 0; i < 2; i++) {
         int endpoint = i == 0 ? first : 1 - first;
+        if (TextSelectionEndScrolledOut(&selection, endpoint)) continue;
         const TextHit* hit =
             reflow ? RestoreSourcePoint(
                          *paint, *reflow, reflow->endpoints[endpoint], i == 1,
@@ -1649,7 +1658,7 @@ void WindowSelectionBeginTouchEdgeDrag(Window* win, SelectionEdge edge,
 
     // The gesture's anchor is the held end, even when that end is later in
     // the text. It stays there as the moving caret passes it.
-    bool anchorIsStart = s->anchor < s->cursor;
+    bool anchorIsStart = TextSelectionAnchorIsFirst(s);
     if (anchorIsStart == (edge == SelectionEdge::Start)) {
         if (AwaitingSelectionReflow(s)) {
             auto& reflow = s->pendingReflow;
@@ -1659,6 +1668,7 @@ void WindowSelectionBeginTouchEdgeDrag(Window* win, SelectionEdge edge,
         }
         std::swap(s->anchor, s->cursor);
         std::swap(s->anchorPoint, s->cursorPoint);
+        TextSelectionRowsSwapEnds(s);
     }
     s->anchorParticipant = {};
     ParticipantAt(win, s->anchorPoint, &s->anchorParticipant);
@@ -1737,6 +1747,10 @@ static void WindowSelectionDragAt(Window* win, float x, float y) {
     float qy = y;
     ClampDragToAnchorCell(s, &qx, &qy);
     const Bounds* cell = AnchorCellOf(s);
+    if (len(s->rows.kept) > 0 &&
+        TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0, cell,
+                        s->containment) >= 0)
+        TextSelectionRowsCursorMoved(s);
     if (s->unitHeld) {
         SelectionUnitExtend(win, x, y);
     } else {
@@ -1798,6 +1812,7 @@ void WindowSelectionRelease(Window* win) {
             AppInvalidate(win);
         }
         TextSelectionEnd(&s->gesture);
+        TextSelectionRowsRelease(s);
         WindowSelectionPublish(win);
         WindowSelectionApply(win);
     }
@@ -2384,7 +2399,8 @@ bool WindowSelectionBlockRange(const PaintCtx* paint, EntityId owner, int block,
 TextSelectionReflow WindowSelectionCaptureReflow(Window* win) {
     TextSelectionReflow out;
     WindowSelection* s = win->sel;
-    if (!s || s->touchSource.entity.IsValid() || s->selectAllOwner.IsValid())
+    if (!s || s->touchSource.entity.IsValid() || s->selectAllOwner.IsValid() ||
+        len(s->rows.kept) > 0)
         return out;
     if (AwaitingSelectionReflow(s)) return s->pendingReflow;
     bool selectingCaret =
@@ -2551,6 +2567,11 @@ int WindowSelectionTextAs(Window* win, char* out, int cap,
         return 0;
     }
     WindowSelection* s = win->sel;
+    if (TextSelectionRowsHave(win, {})) {
+        StrBuilder text(GetTempArena());
+        TextSelectionRowsText(win, fmt, &text);
+        return StrCopyCapped(out, cap, Str(text.els, len(text)));
+    }
     return CopyTextHitsIn(&win->paint, s->anchor, s->cursor, s->scope, out, cap,
                           fmt, AnchorCellOf(s), s->containment);
 }
@@ -2567,6 +2588,7 @@ bool WindowSelectionHasEntity(const Window* win, EntityId owner) {
     if (selection->selectAllOwner.IsValid()) {
         return selection->selectAllOwner == owner;
     }
+    if (TextSelectionRowsHave(win, owner)) return true;
     int a = selection->anchor;
     int b = selection->cursor;
     if (a > b) {
@@ -2609,6 +2631,11 @@ int WindowSelectionTextForEntity(Window* win, EntityId owner, char* out,
     WindowSelection* selection = win->sel;
     if (AwaitingSelectionReflow(selection)) {
         Str text = RetainedSelectionText(win, fmt);
+        if (builder) return builder->Append(text) ? len(text) : 0;
+        return StrCopyCapped(out, cap, text);
+    }
+    if (TextSelectionRowsHave(win, owner)) {
+        Str text = TextSelectionRowsTextFor(win, owner, fmt);
         if (builder) return builder->Append(text) ? len(text) : 0;
         return StrCopyCapped(out, cap, text);
     }
@@ -2832,6 +2859,11 @@ static int SelectedTextInto(Window* window, App* app, char* out, int cap,
     }
     if (paintedText && !selection->touchSource.copy &&
         !selection->selectAllOwner.IsValid() && WindowSelectionHas(window)) {
+        if (TextSelectionRowsHave(window, {})) {
+            TextSelectionRowsText(window, WindowSelectionFormat(window),
+                                  paintedText);
+            return len(*paintedText);
+        }
         return CopyTextHitsIn(&window->paint, selection->anchor,
                               selection->cursor, selection->scope, paintedText,
                               WindowSelectionFormat(window),
@@ -2892,6 +2924,8 @@ SelectionFormat WindowSelectionFormat(Window* win) {
     if (const TextViewState* view = RetainedSelectionView(win))
         return view->selectionFormat;
     if (s->touchSource.copy || !WindowSelectionHas(win)) return s->format;
+    SelectionFormat rowsFormat;
+    if (TextSelectionRowsFormat(win, &rowsFormat)) return rowsFormat;
 
     EntityId owner = s->selectAllOwner;
     if (!owner.IsValid()) {

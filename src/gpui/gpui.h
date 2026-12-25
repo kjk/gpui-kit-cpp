@@ -4224,6 +4224,10 @@ struct TextHit {
     // El::SelMap: the run's source segments, for a TextView's
     // selected_source_range. Null on a run that does not map to Markdown.
     const SelSourceMap* map = nullptr;
+    // El::pathId and clickId: which element painted the run, from one frame
+    // to the next.
+    uint32_t pathId = 0;
+    int clickId = 0;
     // Whether this run continues the one before it on the same line. A
     // paragraph is one `InlineState.text` in Rust; here it is a row of word
     // elements, and this is what keeps a copy of it on one line — in both

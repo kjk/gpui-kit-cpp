@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "b4fb0176879dcb3545f894009a2c1deab7260fbd";
+const pinnedGpuiComponent = "2c64ce1fb6fd81345fe9fdf5f47ecb383aa3723c";
 
 const baseModules = `
 accordion actions a11y_cache a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -144,6 +144,12 @@ const baseOverrides: Record<string, string[]> = {
   // Private next to scroll_bounce. The displacement engine lives in that pair.
   overscroll: ["src/base/scroll_bounce.h", "src/base/scroll_bounce.cpp"],
   test_support: ["src/gpui/gpui.h", "src/gpui/test_app.h", "tests/AccessibilityTests.cpp"],
+  // text_selection/scrolled_out.rs has a file of its own.
+  text_selection: [
+    "src/base/text_selection.h",
+    "src/base/text_selection.cpp",
+    "src/base/text_selection_scrolled_out.cpp",
+  ],
   touch_selection: ["src/base/touch_selection.h", "src/base/touch_selection.cpp", "src/base/text_selection.h"],
   macos_accessibility: ["src/gpui/window_mac.cpp"],
   // crates/base/src/text/ is one C++ file per Rust module directory, and the
@@ -304,7 +310,7 @@ const testTargets: Record<string, string[]> = {
     "tests/TextSelectionTests.cpp",
     "tests/AccessibilityTests.cpp",
   ],
-  "base/text_selection": ["tests/TextSelectionTests.cpp"],
+  "base/text_selection": ["tests/TextSelectionTests.cpp", "tests/VirtualListSelectionTests.cpp"],
   "base/text_boundary": ["tests/TextBoundaryTests.cpp"],
   "base/reduce_motion": ["tests/MotionTests.cpp"],
   "base/touch_selection": ["tests/TextSelectionTests.cpp"],

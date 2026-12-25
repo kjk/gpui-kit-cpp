@@ -128,6 +128,7 @@ void TestCarousel();
 void TestColorPicker();
 void TestToast();
 void TestVirtualList();
+void TestVirtualListSelection();
 void TestTask();
 void TestTaffy();
 void TestMarkdown();

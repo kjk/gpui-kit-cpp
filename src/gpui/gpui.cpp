@@ -8277,6 +8277,8 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
     if (TextFontRangesShape(ElTextFontRanges(e))) th.highlightedElement = e;
     th.docOff = docOff;
     th.owner = e->selectionOwner;
+    th.pathId = e->pathId;
+    th.clickId = e->clickId;
     th.paragraph = ctx->selectionParagraph;
     th.hardLine = ctx->selectionHardLine;
     th.src = e->selSrc;
