@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a6233c875eb2b6df0c4dd0b187a30694df682a45",
+  sha: "e5f2af259edd5004589d19e1db86dea10acd7104",
   date: "2026-12-22",
-  subject: "text: Keep an empty HTML table cell in its column (#4990)",
+  subject: "tree: Move to the parent with the collapse arrow, as the docs say (#4991)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

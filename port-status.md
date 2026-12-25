@@ -16,10 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a6233c875eb2b6df0c4dd0b187a30694df682a45`
-(2026-12-22, text: Keep an empty HTML table cell in its column (#4990)).
-The projection here never dropped an empty `<td>`, so only the test is
-new.
+Processed through `e5f2af259edd5004589d19e1db86dea10acd7104`
+(2026-12-22, tree: Move to the parent with the collapse arrow, as the
+docs say (#4991)).
+Left on a leaf or a closed folder selects its closest ancestor that is
+not disabled, and scrolls it into view; Right does in RTL. With no such
+ancestor the selection stays. The keyboard selection steps shared with
+the up and down keys are in TreeSelectEntry.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

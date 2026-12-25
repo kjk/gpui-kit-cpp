@@ -681,6 +681,71 @@ static void ArrowKeysSkipDisabledEntries() {
     TestAppFree(app);
 }
 
+// tree.rs the_collapse_arrow_moves_to_the_parent, through the keymap so RTL
+// mirrors the keys.
+struct CollapseArrowView {
+    Entity<TreeState> tree = {};
+
+    static El* Render(CollapseArrowView* self, Ctx* cx) {
+        return component::Tree::New(cx, StrL("tree"), self->tree)
+            ->IntoEl()
+            ->H(200);
+    }
+};
+
+static void TheCollapseArrowMovesToTheParent() {
+    for (bool rtl : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        if (rtl) LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+        const char* collapse = rtl ? "right" : "left";
+        const char* expand = rtl ? "left" : "right";
+        auto entity = EntityNew<CollapseArrowView>(app);
+        entity.Get(app)->tree = EntityNewState<TreeState>(app);
+        TreeState* tree = entity.Get(app)->tree.Get(app);
+        int a = TreeAddItem(tree, StrL("a"), StrL("a"), -1);
+        int b = TreeAddItem(tree, StrL("a/b"), StrL("b"), a);
+        TreeAddItem(tree, StrL("a/b/c"), StrL("c"), b);
+        int d = TreeAddItem(tree, StrL("d"), StrL("d"), -1);
+        TreeAddItem(tree, StrL("d/e"), StrL("e"), d);
+        tree->items[a].expanded = true;
+        tree->items[b].expanded = true;
+        tree->items[d].expanded = true;
+        tree->items[d].disabled = true;
+        TreeRebuild(tree);
+        tree->selected = 2;
+        Window* win = TestWindowOpen(app, entity, 300, 300, 1);
+        TestFocus(win, tree->FocusHandleOf(app));
+
+        auto press = [&](const char* key, const char* want) {
+            TestSimulateKeystrokes(win, key);
+            const TreeItem* item = TreeEntryItem(tree, tree->selected);
+            utassert(item && StrEq(item->id, want));
+        };
+        // A leaf goes up.
+        press(collapse, "a/b");
+        // An open folder closes.
+        utassert(tree->items[b].expanded);
+        press(collapse, "a/b");
+        utassert(!tree->items[b].expanded);
+        // A closed folder goes up.
+        press(collapse, "a");
+        utassert(tree->items[a].expanded);
+        // The expand arrow still only expands.
+        press(expand, "a");
+        press(collapse, "a");
+        utassert(!tree->items[a].expanded);
+        // A root stays.
+        press(collapse, "a");
+
+        // A disabled parent is passed over: with no enabled ancestor the
+        // selection stays.
+        tree->selected = 2;
+        press(collapse, "d/e");
+        TestAppFree(app);
+    }
+}
+
 struct DeclaredFolderEvents {
     int n = 0;
     TreeEventKind kind[8] = {};
@@ -790,6 +855,7 @@ void TestTree() {
     AnEmptyDeclaredFolderExpandsAndEmitsEvents();
     ADisabledEntryIgnoresKeyboardExpansion();
     ArrowKeysSkipDisabledEntries();
+    TheCollapseArrowMovesToTheParent();
     TestSuite("tree");
     TheKeyTable();
     TheSelectionWraps();

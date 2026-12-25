@@ -490,6 +490,38 @@ void TreeClickEntry(TreeState* s, Ctx* cx, int entryIx) {
     TreeClick(s, cx, entryIx, false, false);
 }
 
+// Selects only the entry at `ix` from the keyboard and scrolls it into view
+// at the edge it was reached from.
+static void TreeSelectEntry(TreeState* s, Ctx* cx, int ix, bool forward) {
+    if (s->multiple) {
+        bool changed = s->selection.SelectOnly(ix, TreeRowsOf(s));
+        TreeNoteSelection(s, cx, changed);
+    }
+    s->selected = ix;
+    // Rust scrolls to the top for Up and the bottom for Down; both
+    // strategies come down to the same "move as little as you can" in
+    // the list, which is what keeps the row that arrived on screen.
+    TreeScrollToItem(s, ix,
+                     forward ? ScrollStrategy::Bottom : ScrollStrategy::Top);
+}
+
+// The closest ancestor that can be selected, as the sidebar menu does: the
+// entries above at a smaller depth, nearest first. -1 is none.
+static int TreeSelectableAncestor(const TreeState* s, int ix) {
+    int ancestorDepth = TreeEntryAt(s, ix).depth;
+    for (int i = ix - 1; i >= 0; i--) {
+        TreeEntry entry = TreeEntryAt(s, i);
+        if (entry.depth >= ancestorDepth) {
+            continue;
+        }
+        ancestorDepth = entry.depth;
+        if (!entry.IsDisabled()) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
     const TreeItem* sel = TreeEntryItem(s, s->selected);
     switch (act) {
@@ -519,17 +551,7 @@ void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
             if (chosen < 0) {
                 return;
             }
-            if (s->multiple) {
-                bool changed = s->selection.SelectOnly(chosen, TreeRowsOf(s));
-                TreeNoteSelection(s, cx, changed);
-            }
-            s->selected = chosen;
-            // Rust scrolls to the top for Up and the bottom for Down; both
-            // strategies come down to the same "move as little as you can" in
-            // the list, which is what keeps the row that arrived on screen.
-            TreeScrollToItem(
-                s, chosen,
-                forward ? ScrollStrategy::Bottom : ScrollStrategy::Top);
+            TreeSelectEntry(s, cx, chosen, forward);
             break;
         }
         case TreeAction::ExtendUp:
@@ -589,11 +611,23 @@ void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
             }
             return;
         }
-        case TreeAction::Collapse:
-            if (sel && TreeCollapses(TreeItemIsFolder(sel), sel->expanded)) {
-                TreeToggleExpand(s, cx, s->selected);
+        case TreeAction::Collapse: {
+            if (!sel) {
+                return;
             }
-            return;
+            if (TreeCollapses(TreeItemIsFolder(sel), sel->expanded)) {
+                TreeToggleExpand(s, cx, s->selected);
+                return;
+            }
+            // A leaf, or a folder that is already closed, moves the selection
+            // to its parent instead, as a tree view does.
+            int parent = TreeSelectableAncestor(s, s->selected);
+            if (parent < 0) {
+                return;
+            }
+            TreeSelectEntry(s, cx, parent, false);
+            break;
+        }
         case TreeAction::Expand:
             if (sel && TreeExpands(TreeItemIsFolder(sel), sel->expanded)) {
                 TreeToggleExpand(s, cx, s->selected);
