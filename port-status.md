@@ -16,13 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `363ba830d942d31852e48fe7b556a713122e4715`
-(2026-12-22, theme: Derive the scrollbar's motion from the motion tokens
-(#4959)).
-A bar appears on the fast tier and fades out and widens its thumb on the
-normal one, 120 and 180 ms, instead of 300 and 500 ms constants. The
-idle hold stays at 2 s. The tiers reach plain scroll areas through
-RuntimeStyle, since those paint without a Base scrollbar theme.
+Processed through `7e385938ffb85b5b2287907eff99bc9471f2c75e`
+(2026-12-22, theme: Show scrollbars always when macOS shows them always
+(#4961)).
+ScrollbarModeForSystem takes the platform's convention instead of a
+Windows flag: macOS with "Show scroll bars: Always", or a mouse
+attached, shows legacy scrollers all the time, so the setting maps to
+Always there and no longer to Hover. Windows and the other platforms
+keep their rules. PlatFacts gains isMac.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

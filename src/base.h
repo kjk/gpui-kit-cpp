@@ -244,6 +244,7 @@ struct PlatFacts {
     char pathSep = '/';
     bool pathsCaseFold = false;
     bool isWindows = false;
+    bool isMac = false;
     // The shortcut modifier, Rust's `secondary-`, is Command (macOS).
     bool secondaryIsCommand = false;
     // Shortcut glyphs. macOS and iOS spell them the Apple way.
@@ -308,6 +309,7 @@ extern const PlatFacts kPlatFacts;
 char PlatPathSep();
 bool PlatPathsCaseFold();
 bool PlatIsWindows();
+bool PlatIsMac();
 bool PlatSecondaryIsCommand();
 bool PlatKbdApple();
 bool PlatWordDeleteStopsAtWhitespace();

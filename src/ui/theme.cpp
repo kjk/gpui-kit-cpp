@@ -1240,17 +1240,31 @@ ScrollbarMode ScrollbarModeNow(const App* app) {
     return app ? ThemeNow(app).scrollbarMode : ScrollbarMode::Scrolling;
 }
 
-ScrollbarMode ScrollbarModeForSystem(bool autoHide, bool windows) {
-    if (windows) {
-        return autoHide ? ScrollbarMode::Hover : ScrollbarMode::Always;
+static ScrollbarConvention ScrollbarConventionNow() {
+    if (PlatIsMac()) {
+        return ScrollbarConvention::MacOs;
+    }
+    return PlatIsWindows() ? ScrollbarConvention::Windows
+                           : ScrollbarConvention::Other;
+}
+
+ScrollbarMode ScrollbarModeForSystem(bool autoHide,
+                                     ScrollbarConvention convention) {
+    switch (convention) {
+        case ScrollbarConvention::MacOs:
+            return autoHide ? ScrollbarMode::Scrolling : ScrollbarMode::Always;
+        case ScrollbarConvention::Windows:
+            return autoHide ? ScrollbarMode::Hover : ScrollbarMode::Always;
+        case ScrollbarConvention::Other:
+            break;
     }
     return autoHide ? ScrollbarMode::Scrolling : ScrollbarMode::Hover;
 }
 
 void ThemeSyncScrollbarAppearance(App* app) {
     if (!app || TestPlatformNow(nullptr)) return;
-    ScrollbarModeSet(
-        app, ScrollbarModeForSystem(PlatAutoHideScrollbars(), PlatIsWindows()));
+    ScrollbarModeSet(app, ScrollbarModeForSystem(PlatAutoHideScrollbars(),
+                                                 ScrollbarConventionNow()));
 }
 
 void ScrollbarModeSet(App* app, ScrollbarMode m) {

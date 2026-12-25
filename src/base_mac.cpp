@@ -108,6 +108,7 @@ static bool DisclaimSpeechResponsibility(int argc, char** argv, int* status) {
 }
 
 const PlatFacts kPlatFacts = {
+    .isMac = true,
     .secondaryIsCommand = true,
     .kbdApple = true,
     .wordDeleteStopsAtWhitespace = false,

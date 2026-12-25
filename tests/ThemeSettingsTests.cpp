@@ -420,10 +420,22 @@ static void TheScrollbarFollowsTheMotionTokensAnApplicationSets() {
 }
 
 static void SystemScrollbarModesFollowTheirPlatformConvention() {
-    utassert(ScrollbarModeForSystem(true, true) == ScrollbarMode::Hover);
-    utassert(ScrollbarModeForSystem(false, true) == ScrollbarMode::Always);
-    utassert(ScrollbarModeForSystem(true, false) == ScrollbarMode::Scrolling);
-    utassert(ScrollbarModeForSystem(false, false) == ScrollbarMode::Hover);
+    struct Case {
+        bool autoHide;
+        ScrollbarConvention convention;
+        ScrollbarMode mode;
+    };
+    static const Case cases[] = {
+        {true, ScrollbarConvention::MacOs, ScrollbarMode::Scrolling},
+        {false, ScrollbarConvention::MacOs, ScrollbarMode::Always},
+        {true, ScrollbarConvention::Windows, ScrollbarMode::Hover},
+        {false, ScrollbarConvention::Windows, ScrollbarMode::Always},
+        {true, ScrollbarConvention::Other, ScrollbarMode::Scrolling},
+        {false, ScrollbarConvention::Other, ScrollbarMode::Hover},
+    };
+    for (const Case& c : cases) {
+        utassert(ScrollbarModeForSystem(c.autoHide, c.convention) == c.mode);
+    }
 }
 
 void TestThemeSettings() {

@@ -2289,6 +2289,9 @@ bool PlatPathsCaseFold() {
 bool PlatIsWindows() {
     return kPlatFacts.isWindows;
 }
+bool PlatIsMac() {
+    return kPlatFacts.isMac;
+}
 bool PlatSecondaryIsCommand() {
     return kPlatFacts.secondaryIsCommand;
 }

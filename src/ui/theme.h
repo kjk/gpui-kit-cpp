@@ -566,7 +566,20 @@ ThemeMode ThemeGet(const App* app);
 // Theme::scrollbar_mode. An element that names its own mode wins.
 ScrollbarMode ScrollbarModeNow(const App* app);
 void ScrollbarModeSet(App* app, ScrollbarMode mode);
-ScrollbarMode ScrollbarModeForSystem(bool autoHide, bool windows);
+// The platform whose scrollbar convention ThemeSyncScrollbarAppearance follows.
+enum class ScrollbarConvention : uint8_t {
+    // Overlay scrollers appear while scrolling; legacy scrollers, chosen by
+    // "Show scroll bars: Always" or a connected mouse, are always shown.
+    MacOs,
+    // Auto-hidden scrollbars appear on hover; otherwise they are always shown.
+    Windows,
+    // Any other platform: auto-hidden scrollbars appear while scrolling,
+    // others on hover.
+    Other,
+};
+// Maps the system's auto-hide setting to the platform's scrollbar mode.
+ScrollbarMode ScrollbarModeForSystem(bool autoHide,
+                                     ScrollbarConvention convention);
 void ThemeSyncScrollbarAppearance(App* app);
 
 // Theme::semantic_tokens and ::apply_semantic_tokens: the projection between
