@@ -16,15 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ca834edd1d46dfa19199efff03901f3b6110736d`
-(2026-12-20, input: add begin_undo_group and end_undo_group to
-EditorState (#4921)).
-Rust added begin_undo_group and end_undo_group to EditorState: edits
-between them, typing and IME commits included, undo and redo as one
-step, for a modal editing layer. They are InputBeginUndoGroup and
-InputEndUndoGroup over UndoBeginGroup and UndoEndGroup. Unmarking text
-closes the undo transaction only when there was a composition, so it
-cannot close a group the host opened.
+Processed through `226f9e35bc79a83b9d3c4017314ce5c18950e3bc`
+(2026-12-20, select: Keep popup editors out of the root's trigger scope
+(#4912)).
+A deferred popup still lays out inside its select root in Rust, so a
+search field in one could claim the combo box semantics that belong to
+the root. Positioner now lays its children out with the root hidden.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

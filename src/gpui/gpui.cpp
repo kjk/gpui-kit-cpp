@@ -11708,10 +11708,12 @@ static void AccessibilityCaptureInputText(Arena* a, AccessibilityNode* node) {
 
 // select.rs editable_trigger: the first single-line editor of a select root
 // that can take its semantics. An editor with a list of its own already is a
-// combo box and keeps it. A popup's search field is not the root's trigger.
+// combo box and keeps it. A popup's search field is not the root's trigger:
+// a popup is a child of the root here as it is in Rust, deferred or placed by
+// a Positioner, and select.rs outside_triggers hides the root from it.
 static El* AccessibilityEditableTrigger(El* e) {
     for (El* child = e->first; child; child = child->next) {
-        if (child->style.deferred) {
+        if (child->style.deferred || child->style.explicitPositioner) {
             continue;
         }
         // A nested select root is the trigger scope of its own children.

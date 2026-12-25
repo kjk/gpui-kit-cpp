@@ -1563,6 +1563,45 @@ static void AnEditableTriggerOwnsTheComboBoxSemantics() {
     TestAppFree(app);
 }
 
+// select.rs outside_triggers: a search field in a popup under the root never
+// takes the root's semantics, whether the popup is deferred or not. Rust
+// changed positioner.rs and select.rs for this without a test.
+struct PopupEditorHarness {
+    InputState search;
+    bool deferred = false;
+
+    static El* Render(PopupEditorHarness* self, Ctx* cx) {
+        El* popup =
+            Positioner::Side(cx, {0, 0, 200, 32})
+                ->Placement(Placement::Bottom)
+                ->Child(component::Input::New(cx, StrL("search"), &self->search)
+                            ->IntoEl())
+                ->IntoEl();
+        if (self->deferred) popup->Deferred();
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(gpui::Select::New(cx, StrL("root"), true)
+                        ->W(200)
+                        ->Child(Div(cx->a)->H(32))
+                        ->Child(popup));
+    }
+};
+
+static void APopupEditorKeepsTheRootComboBox() {
+    for (bool deferred : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto view = EntityNew<PopupEditorHarness>(app);
+        view.Get(app)->deferred = deferred;
+        Window* win = TestWindowOpen(app, view, 640, 480);
+        TestDraw(win);
+        utassert(CountRole(win, AccessibilityRole::ComboBox) == 1);
+        utassert(CountRole(win, AccessibilityRole::EditableComboBox) == 0);
+        utassert(CountRole(win, AccessibilityRole::TextInput) == 1);
+        TestAppFree(app);
+    }
+}
+
 static void ASelectOnlyTriggerKeepsTheRootComboBox() {
     App* app = TestAppNew();
     component::Init(app);
@@ -1589,6 +1628,7 @@ void TestSelect() {
     ThePopupClipsItsRows();
     AnEditableTriggerOwnsTheComboBoxSemantics();
     ASelectOnlyTriggerKeepsTheRootComboBox();
+    APopupEditorKeepsTheRootComboBox();
     TheRootProjectsApplicationOwnedAccessibleState();
     ExpandAndCollapseChangeTheStateOnce();
     ComboboxNamesTheRootAndReportsItsValue();
