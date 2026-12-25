@@ -16,14 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bb798f48fd57ec30439b93a26f50590f75c16ccf`
-(2026-12-22, select: Size each option to its own content with
-`variable_item_height` (#5014)).
-Rust's list gives every option the height of the first one, so an option
-with two lines overlapped the next. variable_item_height on Select and
-Combobox measures each option instead: the ones near the view at once,
-the rest over the next frames, keeping the view in place meanwhile. Text
-that does not fit the menu then wraps.
+Processed through `e2f73efcdd67c4c9052f70e8db0a085668e67335`
+(2026-12-22, menu: Activate the highlighted item with Space (#5025)).
+Space did nothing in a menu. Before any letters are typed it now runs
+the highlighted item, as Enter does and as native menus do. After
+letters it is still part of the label, so "new y" finds "New York".
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

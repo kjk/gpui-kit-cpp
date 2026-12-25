@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bb798f48fd57ec30439b93a26f50590f75c16ccf",
+  sha: "e2f73efcdd67c4c9052f70e8db0a085668e67335",
   date: "2026-12-22",
-  subject: "select: Size each option to its own content with `variable_item_height` (#5014)",
+  subject: "menu: Activate the highlighted item with Space (#5025)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

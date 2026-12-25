@@ -1890,6 +1890,52 @@ static void TypingHighlightsTheItemThatStartsWithTheLetters() {
     TestAppFree(app);
 }
 
+struct CityMenu {
+    Entity<PopupMenuState> menu = {};
+    int activated[2] = {};
+
+    static void OnPick(CityMenu* self, Ctx*, const ClickEvent*, int64_t ix) {
+        self->activated[ix]++;
+    }
+
+    static El* Render(CityMenu* self, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("cities"), self->menu)
+                              ->Menu(StrL("Newark"))
+                              ->OnClick(Listen(cx, &OnPick, 0))
+                              ->Menu(StrL("New York"))
+                              ->OnClick(Listen(cx, &OnPick, 1));
+        return Div(cx->a)->SizeFull()->Child(menu->IntoEl());
+    }
+};
+
+// popup_menu.rs
+// space_activates_the_highlighted_item_unless_letters_come_before_it.
+static void SpaceActivatesTheHighlightedItemUnlessLettersComeBeforeIt() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<CityMenu>(app);
+    CityMenu* self = root.Get(app);
+    self->menu = EntityNewState<PopupMenuState>(app);
+    PopupMenuState* menu = self->menu.Get(app);
+    menu->open = true;
+    Window* win = TestWindowOpen(app, root, 320, 240);
+    TestDraw(win);
+    TestDraw(win);
+
+    // With nothing highlighted a space does nothing.
+    TestSimulateKeystrokes(win, "space");
+    utassert(menu->open && !self->activated[0] && !self->activated[1]);
+
+    TestSimulateKeystrokes(win, "n e w space y");
+    utassert(menu->selected == 1);
+    utassert(menu->open && !self->activated[0] && !self->activated[1]);
+
+    TestAdvanceClock(app, kTypeSelectTimeoutMs);
+    TestSimulateKeystrokes(win, "space");
+    utassert(!menu->open && !self->activated[0] && self->activated[1] == 1);
+    TestAppFree(app);
+}
+
 // menu.rs a_checked_menu_item_reports_its_check. The check mark is drawn
 // beside the row; the node has to say it is toggled or a screen reader
 // cannot tell which option is chosen. An option left unchecked says so,
@@ -3043,6 +3089,7 @@ void TestPopupMenu() {
     MenuSeparatorIsOneLineAtAnyRadius();
     AMenuThatOpensOnItsCheckedItemHighlightsIt();
     TypingHighlightsTheItemThatStartsWithTheLetters();
+    SpaceActivatesTheHighlightedItemUnlessLettersComeBeforeIt();
     HomeAndEndSelectTheFirstAndLastItemsThatCanBeChosen();
     ACheckedMenuItemReportsItsCheck();
     AnEmptyContextMenuLeavesFocusWhereItWas();

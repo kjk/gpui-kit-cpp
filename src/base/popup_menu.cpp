@@ -726,7 +726,13 @@ void PopupMenuState::OnTypeSelect(PopupMenuState* self, Ctx* cx,
     if (!self || !self->open || ev->ch < 32 || ev->ch == 127) {
         return;
     }
+    // A space before any letters activates the highlighted item. After
+    // letters it is part of the label, i.e. "New York".
     if (self->typedPrefixLen == 0 && ev->ch == ' ') {
+        if (self->selected >= 0) {
+            const_cast<KeyEvent*>(ev)->propagate = false;
+            PopupMenuPerformRows(self, cx, PopupMenuAction::Confirm);
+        }
         return;
     }
     char buf[8];
