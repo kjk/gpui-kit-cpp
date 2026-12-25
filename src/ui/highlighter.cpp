@@ -2,6 +2,7 @@
 #include <math.h>
 #include "ui/i18n.h"
 #include "base/input.h"
+#include "base/input_bracket_match.h"
 #include "base/input_keys.h"
 #include "base/input_rename.h"
 #include "base/json.h"
