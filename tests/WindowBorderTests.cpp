@@ -39,6 +39,29 @@ static void FrameShadowStaysOutOfTheFrame() {
     utassert(insideCount == 4);
 }
 
+// window_border.rs input_region_leaves_out_the_shadow_but_not_the_resize_band.
+static void InputRegionLeavesOutTheShadowButNotTheResizeBand() {
+    Size window = {300, 200};
+    Bounds region;
+    utassert(WindowInputRegion(window, EdgesAll(20), 4, &region));
+    utassert(region.x == 16 && region.y == 16);
+    utassert(region.Right() == 284 && region.Bottom() == 184);
+
+    // A side tiled against the screen has no shadow, so input reaches its
+    // edge.
+    Edges topTiled = EdgesAll(20);
+    topTiled.top = 0;
+    utassert(WindowInputRegion(window, topTiled, 4, &region));
+    utassert(region.x == 16 && region.y == 0);
+
+    // A window that can't be resized takes input on the frame alone.
+    utassert(WindowInputRegion(window, EdgesAll(20), 0, &region));
+    utassert(region.x == 20 && region.y == 20);
+
+    // Without a shadow on any side the whole window takes input.
+    utassert(!WindowInputRegion(window, EdgesAll(0), 4, &region));
+}
+
 static void TilingTakesTheShadowOffThatSide() {
     WindowTiling none;
     Edges e = WindowBorderInsets(20, none);
@@ -338,6 +361,7 @@ static void CornersRoundOnlyNextToUntiledEdges() {
 void TestWindowBorder() {
     TestSuite("window_border");
     FrameShadowStaysOutOfTheFrame();
+    InputRegionLeavesOutTheShadowButNotTheResizeBand();
     TilingTakesTheShadowOffThatSide();
     EachEdgeIsGrabbedAlongItsOwnSegment();
     ATiledSideIsNeverGrabbed();

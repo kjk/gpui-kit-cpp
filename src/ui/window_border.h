@@ -37,6 +37,17 @@ Corners WindowCornerRadii(Window* window, const App* app);
 // installed, or the platform default before its first render.
 Edges WindowPaddings(Window* window);
 
+// window_frame_bounds: the visible frame, in window coordinates. This is the
+// window without its shadow, which takes no pointer input, so nothing
+// interactive may be placed there.
+Bounds WindowVisibleFrame(Window* window);
+
+// input_region: the part of the window that takes pointer input. It is the
+// visible frame, `insets` in from the window's edges, grown by `hitSize` on
+// each side that has a shadow so the resize band outside the frame still
+// works. False, the whole window, when no side has a shadow.
+bool WindowInputRegion(Size window, Edges insets, float hitSize, Bounds* out);
+
 // window_content_insets: the per-side inset from the window bounds to the
 // visible frame's content area. This is WindowPaddings plus the frame's own
 // border, which the window wrapper draws on every side it is not tiled

@@ -16,11 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `edd99637c4e37bd003a70666558674af99f01bcb`
-(2026-12-23, input: Scroll a masked input to its caret (#5065)).
-Rust looked the caret up at its offset in the text although a masked
-input lays out one bullet per character, so scrolling to it, the bounds
-of a range, the IME bounds and the touch handles were off.
+Processed through `434f66a068da9766a0169056921b8e8710f3e1c5`
+(2026-12-23, window_border: Let clicks on the shadow reach the window
+below (#5068)).
+The shadow of a client-decorated window is part of the window, so a
+click on it focused this window instead of reaching the one below.
+WindowBorder now gives the platform an input region: the visible frame,
+plus the resize band where a side has a shadow. On X11 this is an input
+shape, applied when it changes. Rust defers it until the frame is
+presented because Wayland commits the surface with it; X11 does not.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

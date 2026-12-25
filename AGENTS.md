@@ -44,6 +44,7 @@ including its [crates.md](.claude/skills/update-port/crates.md).
    - Linux: g++/clang++, system X11, cairo, Pango, gdk-pixbuf via `pkg-config`.
      Soft dependencies: libcurl (remote images), `webkit2gtk-4.1` (webview),
      `alsa` (microphone), `xcursor` (image cursors), `xi` (touch and pen),
+     `xext` (input region of a window with a shadow, webview overlay),
      `xrandr` (refresh rate).
      Build without them; unavailable features stay empty.
    - macOS: clang++, Cocoa, Core Graphics, ImageIO, Core Text, IOKit,

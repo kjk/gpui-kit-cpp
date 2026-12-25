@@ -14,6 +14,7 @@
 #include "ui/styled.h"
 #include "ui/scroll.h"
 #include "ui/text.h"
+#include "ui/window_border.h"
 #include "base/positioner.h"
 #include "base/text_boundary.h"
 #include "sys/clock.h"
@@ -261,34 +262,42 @@ static float CaretPopupY(const InputState* s) {
 
 // fit_popup_origin. Width rules still narrow toward the space right of the
 // caret, down to 120; this only covers the leftover past the right edge.
-static float FitCaretPopupX(float anchorX, float popupW, float windowW) {
-    if (windowW <= 0 || popupW <= 0) return anchorX;
+static float FitCaretPopupX(float anchorX, float popupW, Bounds room) {
+    if (room.w <= 0 || popupW <= 0) return anchorX;
     float x = anchorX;
-    float limit = windowW - popupW;
+    float limit = room.Right() - popupW;
     if (x > limit) x = limit;
-    if (x < 0) x = 0;
+    if (x < room.x) x = room.x;
     return x;
 }
 
 static float FitCaretPopupY(const InputState* s, float below, float popupH,
-                            float windowH) {
-    if (windowH <= 0) return below;
-    float spaceBelow = windowH - below;
-    float spaceAbove = below - CaretPopupLineHeight(s) - 2.f * kCaretMenuGap;
+                            Bounds room) {
+    if (room.h <= 0) return below;
+    float bottomAbove = below - CaretPopupLineHeight(s) - 2.f * kCaretMenuGap;
+    float spaceBelow = room.Bottom() - below;
+    float spaceAbove = bottomAbove - room.y;
     if (popupH <= spaceBelow || spaceAbove <= spaceBelow) return below;
-    float top = spaceAbove - popupH;
-    return top > 0 ? top : 0;
+    return std::max(bottomAbove - popupH, room.y);
+}
+
+// The part of the window an editor popup may be placed in: the visible frame,
+// without the shadow around it.
+static Bounds PopupRoom(Ctx* cx, PaintCtx* ctx) {
+    if (cx && cx->win) return WindowVisibleFrame(cx->win);
+    return ctx ? Bounds{0, 0, ctx->viewW, ctx->viewH} : Bounds{};
 }
 
 // fit_popup_origin_above: the sides swapped. The popup goes above the caret's
 // line, and below it only when it does not fit above and there is more room
 // below.
 static float FitCaretPopupAboveY(const InputState* s, float below, float popupH,
-                                 float windowH) {
-    float spaceBelow = windowH - below;
-    float spaceAbove = below - CaretPopupLineHeight(s) - 2.f * kCaretMenuGap;
+                                 Bounds room) {
+    float bottomAbove = below - CaretPopupLineHeight(s) - 2.f * kCaretMenuGap;
+    float spaceBelow = room.Bottom() - below;
+    float spaceAbove = bottomAbove - room.y;
     if (popupH <= spaceAbove || spaceBelow <= spaceAbove) {
-        return std::max(spaceAbove - popupH, 0.f);
+        return std::max(bottomAbove - popupH, room.y);
     }
     return below;
 }
@@ -316,8 +325,8 @@ static MenuWidth CompletionWidth(float x, float configuredMax, float windowW) {
     return w;
 }
 
-static float CodeActionWidth(float x, float windowW) {
-    float maxW = windowW > x ? windowW - x : 120.f;
+static float CodeActionWidth(float x, float right) {
+    float maxW = right > x ? right - x : 120.f;
     if (maxW > 320.f) maxW = 320.f;
     if (maxW < 120.f) maxW = 120.f;
     return maxW;
@@ -364,9 +373,12 @@ static El* CodeActionMenuContent(CodeActionMenu* self, Ctx* cx, float maxW);
 static void PlaceSignatureHelp(PaintCtx* ctx, El* e, void* user) {
     auto* state = (InputState*)user;
     if (!ctx || !e || !state) return;
-    ShiftMenu(e, FitCaretPopupX(CaretPopupX(state), e->w, ctx->viewW) - e->x,
-              FitCaretPopupAboveY(state, CaretPopupY(state), e->h, ctx->viewH) -
-                  e->y);
+    Ctx frame = {};
+    frame.win = ctx->window;
+    Bounds room = PopupRoom(&frame, ctx);
+    ShiftMenu(
+        e, FitCaretPopupX(CaretPopupX(state), e->w, room) - e->x,
+        FitCaretPopupAboveY(state, CaretPopupY(state), e->h, room) - e->y);
 }
 
 static void PlaceCaretMenu(PaintCtx* ctx, El* e, void* user) {
@@ -386,9 +398,7 @@ static void PlaceCaretMenu(PaintCtx* ctx, El* e, void* user) {
     frame.path = anchor->path;
     Ctx* cx = &frame;
     float windowW = PopupWindowW(cx, ctx);
-    float windowH = ctx && ctx->viewH > 0 ? ctx->viewH
-                    : cx->win             ? WindowSize(cx->win).dipH
-                                          : 0.f;
+    Bounds room = PopupRoom(cx, ctx);
     bool rebuild = false;
     float maxW = anchor->maxW;
     bool vertical = anchor->vertical;
@@ -398,14 +408,14 @@ static void PlaceCaretMenu(PaintCtx* ctx, El* e, void* user) {
         maxW = now.maxW;
         vertical = now.vertical;
     } else {
-        float now = CodeActionWidth(x, windowW);
+        float now = CodeActionWidth(x, room.Right());
         rebuild = now != anchor->maxW;
         maxW = now;
     }
     if (!rebuild) {
         float popupW = e->w > 0 ? e->w : (e->first ? e->first->w : 0);
-        ShiftMenu(e, FitCaretPopupX(x, popupW, windowW) - e->x,
-                  FitCaretPopupY(state, y, e->h, windowH) - e->y);
+        ShiftMenu(e, FitCaretPopupX(x, popupW, room) - e->x,
+                  FitCaretPopupY(state, y, e->h, room) - e->y);
         return;
     }
     // The width the list was given no longer matches this caret. Build the
@@ -424,8 +434,8 @@ static void PlaceCaretMenu(PaintCtx* ctx, El* e, void* user) {
     e->y = y;
     e->w = content->w;
     e->h = content->h;
-    ShiftMenu(e, FitCaretPopupX(x, e->w, windowW) - e->x,
-              FitCaretPopupY(state, y, e->h, windowH) - e->y);
+    ShiftMenu(e, FitCaretPopupX(x, e->w, room) - e->x,
+              FitCaretPopupY(state, y, e->h, room) - e->y);
     IdsCollectChildren(e);
 }
 
@@ -635,9 +645,9 @@ El* CodeActionMenu::IntoEl() {
         return nullptr;
     float x = CaretPopupX(state);
     float y = CaretPopupY(state);
-    float windowW = PopupWindowW(cx, nullptr);
-    if (windowW <= 0) windowW = 320.f;
-    float maxW = CodeActionWidth(x, windowW);
+    float right = PopupRoom(cx, nullptr).Right();
+    if (right <= 0) right = 320.f;
+    float maxW = CodeActionWidth(x, right);
     Entity<InputMenuViewState> view =
         InputMenuView(cx, state, "code-action-menu");
     El* content = CodeActionMenuContent(this, cx, maxW);
@@ -761,11 +771,11 @@ static El* PlaceEditorPopover(Ctx* cx, InputState* input, El* surface,
         trigger = {hoverX, hoverY, 1, 1};
     }
     float inset = Rems(cx, 0.5f);
-    WinSize viewport = cx->win ? WindowSize(cx->win) : WinSize{512, 320};
-    float maxWidth =
-        std::min(Rems(cx, 32), std::max(0.f, viewport.dipW - 2 * inset));
-    float top = std::max(0.f, trigger.y - inset);
-    float bottom = std::max(0.f, viewport.dipH - trigger.Bottom() - inset);
+    Bounds room =
+        cx->win ? WindowVisibleFrame(cx->win) : Bounds{0, 0, 512, 320};
+    float maxWidth = std::min(Rems(cx, 32), std::max(0.f, room.w - 2 * inset));
+    float top = std::max(0.f, trigger.y - room.y - inset);
+    float bottom = std::max(0.f, room.Bottom() - trigger.Bottom() - inset);
     float height = std::min(Rems(cx, 20), std::max(top, bottom));
     const Theme& theme = ThemeNow(cx->app);
     TextViewStyle style = PopoverMarkdownStyle(cx);

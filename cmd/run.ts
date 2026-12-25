@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "edd99637c4e37bd003a70666558674af99f01bcb",
+  sha: "434f66a068da9766a0169056921b8e8710f3e1c5",
   date: "2026-12-23",
-  subject: "input: Scroll a masked input to its caret (#5065)",
+  subject: "window_border: Let clicks on the shadow reach the window below (#5068)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

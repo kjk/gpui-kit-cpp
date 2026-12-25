@@ -1041,6 +1041,17 @@ function linuxDeps(fail: (msg: string) => never): LinuxDeps {
   } else {
     console.log(`libcurl not found: remote images will not load. Install it with: ${installDeps}`);
   }
+  // The Shape extension, in libXext, keeps the shadow of a client-decorated
+  // window from taking clicks, and cuts the browser's window around what is
+  // drawn over a webview.
+  const shape = ["xext"];
+  const haveShape = Bun.spawnSync(["pkg-config", "--exists", ...shape]).exitCode === 0;
+  if (haveShape) {
+    cflags.push(...pkgConfig(shape, "--cflags", fail), "-DGPUI_HAVE_X11_SHAPE=1");
+    libs.push(...pkgConfig(shape, "--libs", fail));
+  } else {
+    console.log(`xext not found: a window's shadow will take clicks. Install it with: ${installDeps}`);
+  }
   // WebKitGTK is wry/wry_linux.cpp's webview, and the second soft dependency,
   // found the same way: without libwebkit2gtk-4.1-dev the tree still builds
   // and a webview is the empty box it was before there was a backend. Only its
@@ -1052,12 +1063,6 @@ function linuxDeps(fail: (msg: string) => never): LinuxDeps {
   const webkit = Bun.spawnSync(["pkg-config", "--exists", "webkit2gtk-4.1"], { stdout: "pipe", stderr: "pipe" });
   if ((webkit.exitCode ?? 1) === 0) {
     cflags.push(...pkgConfig(["webkit2gtk-4.1"], "--cflags", fail), "-DGPUI_HAVE_WEBKITGTK=1");
-    const shape = ["xext"];
-    const haveShape = Bun.spawnSync(["pkg-config", "--exists", ...shape]).exitCode === 0;
-    if (haveShape) {
-      cflags.push(...pkgConfig(shape, "--cflags", fail), "-DGPUI_HAVE_X11_SHAPE=1");
-      libs.push(...pkgConfig(shape, "--libs", fail));
-    }
     const overlay = ["xrender", "xfixes"];
     if (haveShape && Bun.spawnSync(["pkg-config", "--exists", ...overlay]).exitCode === 0) {
       cflags.push(...pkgConfig(overlay, "--cflags", fail), "-DGPUI_HAVE_X11_NATIVE_OVERLAY=1");

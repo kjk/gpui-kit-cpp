@@ -1059,6 +1059,60 @@ static void RightToLeftContextMenuAnchorsAtThePointer() {
     TestAppFree(app);
 }
 
+// context_menu.rs the_menu_stays_off_the_window_shadow. The shadow of a
+// client-decorated window takes no pointer input, so a menu opened by the
+// window's corner has to stay inside the visible frame.
+struct FullWindowTrigger {
+    Entity<PopupMenuState> menu;
+
+    static El* Render(FullWindowTrigger* self, Ctx* cx) {
+        // What WindowBorder does each frame.
+        cx->win->paint.clientInset = cx->win->clientInset;
+        PopupMenu* menu = PopupMenu::New(cx, StrL("full-menu"))
+                              ->Menu(StrL("Close"));
+        self->menu = menu->state;
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(ContextMenu::New(cx, StrL("trigger"))
+                        ->Child(Div(cx->a)->SizeFull())
+                        ->Menu(menu)
+                        ->IntoEl());
+    }
+};
+
+static void TheMenuStaysOffTheWindowShadow(float shadow) {
+    App* app = TestAppNew();
+    auto view = EntityNew<FullWindowTrigger>(app);
+    Window* win = TestWindowOpen(app, view, 640, 480);
+    win->opts.clientTitleBar = shadow > 0;
+    win->clientInset = shadow;
+    TestDraw(win);
+#if GPUI_OS_LINUX
+    // A window with no X11 window behind it is server-decorated.
+    shadow = 0;
+#endif
+    PopupMenuState* menu = view.Get(app)->menu.Get(app);
+    // Find the menu's size, then open it where its bottom edge would land on
+    // the shadow without crossing the window's outer edge.
+    RightClickAt(win, {100, 100});
+    utassert(menu->open);
+    utassertnear(menu->bounds.x, 100.f);
+    utassertnear(menu->bounds.y, 100.f);
+    Bounds size = menu->bounds;
+    TestSimulateKeystrokes(win, "escape");
+    TestDraw(win);
+    RightClickAt(win, {640 - size.w - 2, 480 - size.h - 2});
+    utassert(menu->open);
+    utassertnear(menu->bounds.Right(), 640 - shadow - kPopupWindowMargin);
+    utassertnear(menu->bounds.Bottom(), 480 - shadow - kPopupWindowMargin);
+    TestSimulateKeystrokes(win, "escape");
+    TestDraw(win);
+    // The pointer is outside the menu here. Its release leaves it open.
+    RightClickAt(win, {637, 477});
+    utassert(menu->open);
+    TestAppFree(app);
+}
+
 static void MenuTakesFocusBeforeItsFirstFrame() {
     App* app = TestAppNew();
     Entity<FocusRecordingMenu> view = EntityNew<FocusRecordingMenu>(app);
@@ -3127,6 +3181,8 @@ void TestPopupMenu() {
     OpeningTheMenuHidesTheTriggersManagedTooltip();
     ContextMenusKeepIndependentTooltipOverlays();
     RightToLeftContextMenuAnchorsAtThePointer();
+    TheMenuStaysOffTheWindowShadow(0);
+    TheMenuStaysOffTheWindowShadow(20);
     MenuTakesFocusBeforeItsFirstFrame();
     HoveringAwayFromAKeyboardEnteredSubmenuRefocusesItsParent();
     KeyboardConfirmDispatchesAMenuActionInContext();

@@ -41,10 +41,12 @@
 #if defined(GPUI_HAVE_XRANDR) && GPUI_HAVE_XRANDR
 #include <X11/extensions/Xrandr.h>
 #endif
+#if defined(GPUI_HAVE_X11_SHAPE)
+#include <X11/extensions/shape.h>
+#endif
 #if defined(GPUI_HAVE_X11_NATIVE_OVERLAY)
 #include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrender.h>
-#include <X11/extensions/shape.h>
 #include <cairo/cairo-xlib-xrender.h>
 #endif
 #if defined(GPUI_HAVE_X11_OVERLAY_REDIRECT)
@@ -1515,6 +1517,39 @@ static int ResizeEdge(Window* win, int x, int y) {
                                  pw->pxH / gUiScale, insets, tiling,
                                  win->resizeHitSize);
 }
+
+#if defined(GPUI_HAVE_X11_SHAPE)
+void PlatSetInputRegion(Window* win, const Bounds* region) {
+    PlatWindow* pw = win ? win->plat : nullptr;
+    if (!pw || !gDpy) {
+        return;
+    }
+    int major = 0;
+    int minor = 0;
+    // ShapeInput came with version 1.1.
+    if (!XShapeQueryVersion(gDpy, &major, &minor) ||
+        (major == 1 && minor < 1)) {
+        return;
+    }
+    if (!region) {
+        XShapeCombineMask(gDpy, pw->xwin, ShapeInput, 0, 0, None, ShapeSet);
+    } else {
+        int left = (int)floorf(region->x * gUiScale);
+        int top = (int)floorf(region->y * gUiScale);
+        int right = (int)ceilf(region->Right() * gUiScale);
+        int bottom = (int)ceilf(region->Bottom() * gUiScale);
+        XRectangle box = {(short)left, (short)top,
+                          (unsigned short)std::max(0, right - left),
+                          (unsigned short)std::max(0, bottom - top)};
+        XShapeCombineRectangles(gDpy, pw->xwin, ShapeInput, 0, 0, &box, 1,
+                                ShapeSet, Unsorted);
+    }
+    XFlush(gDpy);
+}
+#else
+// No libXext at build time: the whole window takes input.
+void PlatSetInputRegion(Window*, const Bounds*) {}
+#endif
 
 static void SetEdgeCursor(Window* win, int dir) {
     PlatWindow* pw = win->plat;

@@ -8535,6 +8535,10 @@ struct Window {
     // WindowBorder::resize_hit_size. Kept here because Linux starts native
     // resizing in its event adapter rather than from a retained element.
     float resizeHitSize = 4;
+    // The input region last given to the platform. A window starts out taking
+    // input everywhere, so one that never has a shadow is never given one.
+    bool hasInputRegion = false;
+    Bounds inputRegion = {};
     // is_window_active: whether this window has the focus. A client-decorated
     // frame dims its border when it does not.
     bool active = true;

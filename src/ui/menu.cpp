@@ -11,6 +11,7 @@
 #include "gpui/platform.h"
 #include "ui/kbd.h"
 #include "ui/styled.h"
+#include "ui/window_border.h"
 
 namespace gpui {
 
@@ -701,9 +702,10 @@ El* PopupMenu::IntoEl() {
                 subW = childW;
             }
         }
-        float winW = WindowSize(cx->win).dipW;
-        bool openLeft = LayoutIsRtl(cx->app) ? s->bounds.x >= subW
-                                             : s->bounds.Right() + subW > winW;
+        Bounds room = WindowVisibleFrame(cx->win);
+        bool openLeft = LayoutIsRtl(cx->app)
+                            ? s->bounds.x - room.x >= subW
+                            : s->bounds.Right() + subW > room.Right();
         s->submenuSide = openLeft ? Side::Left : Side::Right;
     }
     // 1.25rem / 1.625rem: 20px / 26px at the default 16px rem.
@@ -1417,8 +1419,9 @@ void ContextMenuState::OnLongPress(ContextMenuState* self, Ctx* cx,
 
 void ContextMenuState::OnMouseUpOut(ContextMenuState* self, Ctx* cx,
                                     const MouseUpEvent* ev) {
-    // An RTL menu ends at the opening pointer. Its right edge is excluded
-    // from hit testing, so the stationary release must leave it open.
+    // A menu kept inside the window can end short of the opening pointer, and
+    // an RTL menu ends right at it, where its edge is excluded from hit
+    // testing. The stationary release must leave either open.
     if (ev->button == MouseButton::Right && ev->x == self->windowPosition.x &&
         ev->y == self->windowPosition.y) {
         return;
@@ -1490,32 +1493,16 @@ El* ContextMenu::IntoEl() {
         menu->SetOpensOnCheckedItem(false);
         El* popup = menu->IntoEl();
         El* content = Div(a)->Child(popup)->OnScrollWheel(stopWheel);
-        if (LayoutIsRtl(cx->app)) {
-            popup->OnMouseUpOut(
-                ListenTo(state, &ContextMenuState::OnMouseUpOut));
-            El* positioned =
-                Positioner::Corner(cx, LogicalAnchor(Anchor::TopLeft, cx->app),
-                                   context->windowPosition)
-                    ->Margin(kPopupWindowMargin)
-                    ->Child(content)
-                    ->IntoEl();
-            box->Child(positioned->Deferred(true));
-            return box;
-        }
-        // Absolute insets are inside the border. The pointer is on the
-        // border box, so a bordered trigger (a Button) would otherwise open
-        // the menu one border-width away and the opening release would land
-        // outside it.
-        float insetX = box->style.borderL > box->style.border
-                           ? box->style.borderL
-                           : box->style.border;
-        float insetY = box->style.borderT > box->style.border
-                           ? box->style.borderT
-                           : box->style.border;
-        box->Child(content->Absolute()
-                       ->Left(st->x - insetX)
-                       ->Top(st->y - insetY)
-                       ->Deferred(true));
+        popup->OnMouseUpOut(ListenTo(state, &ContextMenuState::OnMouseUpOut));
+        // Kept inside the visible frame: the shadow around it takes no
+        // pointer input.
+        El* positioned =
+            Positioner::Corner(cx, LogicalAnchor(Anchor::TopLeft, cx->app),
+                               context->windowPosition)
+                ->Margin(kPopupWindowMargin)
+                ->Child(content)
+                ->IntoEl();
+        box->Child(positioned->Deferred(true));
     }
     return box;
 }

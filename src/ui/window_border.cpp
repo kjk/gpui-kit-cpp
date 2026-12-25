@@ -1,4 +1,5 @@
 #include "ui/window_border.h"
+#include "gpui/platform.h"
 
 namespace gpui {
 
@@ -87,6 +88,42 @@ Edges WindowPaddings(Window* window) {
     float shadow =
         window->clientInset >= 0 ? window->clientInset : WindowShadowSize();
     return WindowBorderInsets(shadow, window->tiling);
+}
+
+Bounds WindowVisibleFrame(Window* window) {
+    if (!window) {
+        return {};
+    }
+    WinSize view = WindowSize(window);
+    return Bounds{0, 0, view.dipW, view.dipH}.Inset(WindowPaddings(window));
+}
+
+bool WindowInputRegion(Size window, Edges insets, float hitSize, Bounds* out) {
+    if (insets.top == 0 && insets.bottom == 0 && insets.left == 0 &&
+        insets.right == 0) {
+        return false;
+    }
+    Edges outer = Edges::New(std::max(0.f, insets.left - hitSize),
+                             std::max(0.f, insets.right - hitSize),
+                             std::max(0.f, insets.top - hitSize),
+                             std::max(0.f, insets.bottom - hitSize));
+    *out = Bounds{0, 0, window.w, window.h}.Inset(outer);
+    return true;
+}
+
+// sync_input_region: gives the platform the region when it differs from the
+// one last given. Rust defers this until the frame is presented, since on
+// Wayland it commits the surface; an X11 shape has no such tie to a frame.
+static void SyncInputRegion(Window* window, bool has, Bounds region) {
+    const Bounds& last = window->inputRegion;
+    if (window->hasInputRegion == has &&
+        (!has || (last.x == region.x && last.y == region.y &&
+                  last.w == region.w && last.h == region.h))) {
+        return;
+    }
+    window->hasInputRegion = has;
+    window->inputRegion = has ? region : Bounds{};
+    PlatSetInputRegion(window, has ? &region : nullptr);
 }
 
 Edges WindowContentInsets(Window* window) {
@@ -178,6 +215,7 @@ El* WindowBorder::IntoEl() {
         if (cx->win) {
             cx->win->paint.clientInset = 0;
             cx->win->clientInset = 0;
+            SyncInputRegion(cx->win, false, {});
         }
         El* backdrop = Div(a)->PathClick(StrL("window-backdrop"))->SizeFull();
         if (child) backdrop->Child(child);
@@ -187,6 +225,16 @@ El* WindowBorder::IntoEl() {
     // shadow: there is nothing for one to fall on.
     float visualShadow = effectiveTiling.AllTiled() ? 0.f : shadowSize;
     Edges insets = WindowBorderInsets(visualShadow, effectiveTiling);
+    // The shadow is part of the window. Without an input region a click on it
+    // would focus this window instead of reaching the one below.
+    if (cx->win) {
+        WinSize size = WindowSize(cx->win);
+        Bounds region;
+        bool has = WindowInputRegion(
+            {size.dipW, size.dipH}, insets,
+            cx->win->opts.resizable ? resizeHitSize : 0.f, &region);
+        SyncInputRegion(cx->win, has, region);
+    }
     // GPUI reports these to the compositor on Wayland. The Linux port
     // uses X11, so the radii are applied to the drawn surfaces here.
     Corners corners = WindowCornerRadii(th.windowRadius, true, effectiveTiling);

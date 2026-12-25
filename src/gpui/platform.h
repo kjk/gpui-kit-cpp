@@ -577,6 +577,16 @@ struct CursorImage {
 // Ask the OS for a pointer shape. Only called when it changes. The platform
 // shows win->cursorImage instead when it is set and can draw it.
 void PlatSetCursor(Window* win, CursorKind kind);
+// Window::set_input_region: the part of the window that takes pointer input,
+// in window coordinates, or null for all of it. A press anywhere else goes to
+// the window below. Only X11 windows have a shadow of ours to leave out.
+#if GPUI_OS_LINUX
+void PlatSetInputRegion(Window* win, const Bounds* region);
+#else
+inline void PlatSetInputRegion(Window* win, const Bounds* region) {
+    (void)win, (void)region;
+}
+#endif
 // GPUI holds the pointer for the length of a press, so a drag that leaves the
 // window still delivers its moves and, above all, its release. Windows has
 // SetCapture, X11 an active pointer grab; Cocoa already sends dragged and up
