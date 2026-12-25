@@ -173,7 +173,9 @@ static bool DecorationCovers(const DiffDecoration& decoration, DiffSide side,
     const DiffLineRange& range = decoration.range;
     if (range.IsSingleSide()) {
         if (side != range.side) return false;
-        return line >= range.start && line <= range.end;
+        // A same-side range covers its lines in either order.
+        return line >= std::min(range.start, range.end) &&
+               line <= std::max(range.start, range.end);
     }
     if (side == range.side) return line >= range.start;
     return line <= range.end;

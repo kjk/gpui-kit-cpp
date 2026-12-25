@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `827d8e9a34abae0898b5fd71aeaf2372c67e9a72`
-(2026-12-22, chart: Label a tick at zero 0 instead of -0 (#4975)).
-The tick at zero can come out a float step below it, which printed as -0
-or -0.0. ChartFormatTick drops the sign when only zeros follow it.
+Processed through `27f3326d1296b4a6b9809109307d4f91b99ca9da`
+(2026-12-22, diff: Decorate a same-side range given end first (#4976)).
+DiffDecoration only covered a same-side range whose start came before
+its end. It covers the lines between the two in either order.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

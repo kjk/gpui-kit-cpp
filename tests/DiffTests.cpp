@@ -3704,7 +3704,26 @@ static void ReplacingTheVisibleDiffFileKeepsTheReleasedFileAlive() {
     TestAppFree(stage.app);
 }
 
+// decoration_tests.rs
+// a_same_side_range_written_backwards_still_decorates_its_lines.
+static void ASameSideRangeWrittenBackwardsDecoratesItsLines() {
+    Str path = StrL("file.txt");
+    DiffDecoration decoration =
+        DiffDecoration::New(DiffLineRange::New(path, DiffSide::Modified, 4, 2))
+            .WithBackground(Rgb(255, 0, 0));
+    for (size_t line = 1; line <= 5; line++) {
+        DiffLinePosition position =
+            DiffLinePosition::New(path, DiffSide::Modified, line);
+        const DiffDecoration* found =
+            DiffDecorationAt(&decoration, 1, position);
+        utassert((found != nullptr) == (line >= 2 && line <= 4));
+    }
+    utassert(!DiffDecorationAt(
+        &decoration, 1, DiffLinePosition::New(path, DiffSide::Original, 3)));
+}
+
 void TestDiff() {
+    ASameSideRangeWrittenBackwardsDecoratesItsLines();
     TestParser();
     SparseHunksKeepPlatformSizedLineNumbers();
     SourceLinesComeInUnifiedOrderWithTheirPositions();
