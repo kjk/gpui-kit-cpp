@@ -20,13 +20,15 @@ const root = resolve(dirname(Bun.main), "..");
 process.chdir(root);
 
 const defaultHost = "kjk@macbook-pro-14";
-const defaultDir = "~/src/gpui-cpp";
+// Tried in order; the second is the repo's old name.
+const defaultDirs = ["~/src/gpui-kit-cpp", "~/src/gpui-cpp"];
 const defaultBranch = "mac-build-tmp";
 
 const usage = `Usage: bun cmd/mac-build.ts [-h <user@host>] [-d <dir>] [-b <branch>] [build.ts flags] <example>
 
   -h, --host <user@host>  ssh target (default: ${defaultHost})
-  -d, --dir <path>        checkout on the Mac (default: ${defaultDir})
+  -d, --dir <path>        checkout on the Mac (default: the first that exists of
+                         ${defaultDirs.join(", ")})
   -b, --branch <name>     scratch branch to push (default: ${defaultBranch})
 
 Everything else is forwarded to cmd/build.ts. With -ios it is forwarded to
@@ -41,7 +43,7 @@ function die(msg: string): never {
 
 const argv = Bun.argv.slice(2);
 let host = defaultHost;
-let dir = defaultDir;
+let dirs = defaultDirs;
 let branch = defaultBranch;
 const forward: string[] = [];
 for (let i = 0; i < argv.length; i++) {
@@ -51,7 +53,7 @@ for (let i = 0; i < argv.length; i++) {
     continue;
   }
   if (a === "-d" || a === "--dir") {
-    dir = argv[++i] ?? die("-d needs a path");
+    dirs = [argv[++i] ?? die("-d needs a path")];
     continue;
   }
   if (a === "-b" || a === "--branch") {
@@ -121,12 +123,17 @@ if (!pushed.ok) {
   die(`git push failed: ${pushed.text}`);
 }
 
+const findCheckout =
+  `dir=; for d in ${dirs.join(" ")}; do if [ -e "$d/.git" ]; then dir="$d"; break; fi; done; ` +
+  `if [ -z "$dir" ]; then echo "no checkout at ${dirs.join(" or ")}" >&2; exit 1; fi; ` +
+  'echo "Using $dir"; cd "$dir"';
+
 // The Mac's non-interactive shell will not have bun on PATH; add the usual
 // install location. Detached HEAD on the pushed commit, so the scratch branch
 // can be force-pushed again without a conflict.
 const remote = [
   'export PATH="$HOME/.bun/bin:$PATH"',
-  `&& cd ${dir}`,
+  `&& { ${findCheckout}; }`,
   `&& git fetch --quiet --force origin ${branch}`,
   `&& git checkout --quiet --detach ${commit}`,
   `&& bun cmd/${ios ? "mobile-build" : "build"}.ts ${forward.join(" ")}`,
@@ -143,7 +150,7 @@ if ((r.exitCode ?? 1) !== 0) {
   console.error(`Build failed on ${host}. First time on a fresh Mac:`);
   console.error(`  ssh ${host} 'xcode-select --install'`);
   console.error(`  ssh ${host} 'curl -fsSL https://bun.sh/install | bash'`);
-  console.error(`  ssh ${host} 'git clone https://github.com/kjk/gpui-kit-cpp.git ${dir}'`);
+  console.error(`  ssh ${host} 'git clone https://github.com/kjk/gpui-kit-cpp.git ${dirs[0]}'`);
 }
 const check = out(["git", "status", "--porcelain"]);
 if (check.ok && check.text) {
