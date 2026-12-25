@@ -723,13 +723,114 @@ static float VectorAngle(float ux, float uy, float vx, float vy) {
     return atan2f(cross, dot);
 }
 
-static void PathEllipticalArc(Path* path, Point from, Point to, float rx,
+// PathBuilder::dash_array: a path taken down whole, or cut into the dashes of
+// `dash` as it goes. The pattern follows the SVG rules GridDashSegments
+// does -- values alternate dash and gap, an odd-length array repeats to an
+// even one -- and runs on over the path's whole length, subpaths included.
+struct PathPen {
+    Path* path = nullptr;
+    const float* dash = nullptr;
+    int dashCount = 0;
+    // The dash being walked and what is left of it.
+    int index = 0;
+    float left = 0;
+    bool down = false;
+    Point at = {};
+    Point start = {};
+
+    void SetDash(const float* values, int count) {
+        float sum = 0;
+        for (int i = 0; i < count; i++) {
+            // One bad value makes the array invalid, and the stroke solid.
+            if (!isfinite(values[i]) || values[i] < 0) return;
+            sum += values[i];
+        }
+        if (!(sum > 0) || !isfinite(sum)) return;
+        dash = values;
+        dashCount = count;
+        left = values[0];
+    }
+
+    void MoveTo(Point to) {
+        at = start = to;
+        down = false;
+        if (!dash) PathMoveTo(path, to.x, to.y);
+    }
+
+    void LineTo(Point to) {
+        if (!dash) {
+            PathLineTo(path, to.x, to.y);
+            at = to;
+            return;
+        }
+        Point from = at;
+        float dx = to.x - from.x;
+        float dy = to.y - from.y;
+        float length = sqrtf(dx * dx + dy * dy);
+        float walked = 0;
+        while (length - walked > 1e-4f) {
+            float run = left < length - walked ? left : length - walked;
+            float next = walked + run;
+            if (index % 2 == 0 && run > 0) {
+                if (!down) {
+                    PathMoveTo(path, from.x + dx * walked / length,
+                               from.y + dy * walked / length);
+                    down = true;
+                }
+                PathLineTo(path, from.x + dx * next / length,
+                           from.y + dy * next / length);
+            }
+            walked = next;
+            left -= run;
+            if (left <= 1e-4f) {
+                index = (index + 1) % (dashCount * 2);
+                left = dash[index % dashCount];
+                down = false;
+            }
+        }
+        at = to;
+    }
+
+    void CubicTo(Point a, Point b, Point to) {
+        if (!dash) {
+            PathCubicTo(path, a.x, a.y, b.x, b.y, to.x, to.y);
+            at = to;
+            return;
+        }
+        Point from = at;
+        float hull = hypotf(a.x - from.x, a.y - from.y) +
+                     hypotf(b.x - a.x, b.y - a.y) +
+                     hypotf(to.x - b.x, to.y - b.y);
+        // A chord every two pixels, within reason.
+        int steps = hull < 512.f ? (int)(hull * 0.5f) + 8 : 256;
+        for (int i = 1; i <= steps; i++) {
+            float t = (float)i / (float)steps;
+            float u = 1.f - t;
+            float w0 = u * u * u, w1 = 3.f * u * u * t;
+            float w2 = 3.f * u * t * t, w3 = t * t * t;
+            LineTo({w0 * from.x + w1 * a.x + w2 * b.x + w3 * to.x,
+                    w0 * from.y + w1 * a.y + w2 * b.y + w3 * to.y});
+        }
+        at = to;
+    }
+
+    void Close() {
+        if (dash) {
+            LineTo(start);
+        } else {
+            PathClose(path);
+            at = start;
+        }
+    }
+};
+
+static void PathEllipticalArc(PathPen* pen, Point from, Point to, float rx,
                               float ry, float rotationDegrees, bool largeArc,
                               bool sweep) {
     rx = fabsf(rx);
     ry = fabsf(ry);
     if (rx <= 0 || ry <= 0 || (from.x == to.x && from.y == to.y)) {
-        if (from.x != to.x || from.y != to.y) PathLineTo(path, to.x, to.y);
+        if (from.x != to.x || from.y != to.y) pen->LineTo(to);
         return;
     }
     constexpr float kArcPi = 3.14159265358979323846f;
@@ -776,8 +877,8 @@ static void PathEllipticalArc(Path* path, Point from, Point to, float rx,
         Point p1 = EllipsePoint(centerX, centerY, rx, ry, cosine, sine, next);
         Point d0 = EllipseDerivative(rx, ry, cosine, sine, angle);
         Point d1 = EllipseDerivative(rx, ry, cosine, sine, next);
-        PathCubicTo(path, p0.x + alpha * d0.x, p0.y + alpha * d0.y,
-                    p1.x - alpha * d1.x, p1.y - alpha * d1.y, p1.x, p1.y);
+        pen->CubicTo({p0.x + alpha * d0.x, p0.y + alpha * d0.y},
+                     {p1.x - alpha * d1.x, p1.y - alpha * d1.y}, p1);
         angle = next;
     }
 }
@@ -791,6 +892,17 @@ static bool MaterialPathBackground(const shell::BackgroundSpec& spec,
     return ok;
 }
 
+void shell::PathDashArray(Arena* a, const SpecNode* node,
+                          ArenaVec<float>* out) {
+    const SpecOp* last = nullptr;
+    for (int i = 0; node && i < len(node->ops); i++) {
+        if (StrEq(node->ops[i].name, StrL("dash_array"))) last = &node->ops[i];
+    }
+    for (int i = 0; last && i < last->argCount; i++) {
+        out->Append(a, AsNumber(*last, i));
+    }
+}
+
 static void PaintMaterialPath(PaintCtx* ctx, El* element, void* user) {
     MaterialPath* described = (MaterialPath*)user;
     if (!ctx || !element || !described || !described->node) return;
@@ -801,40 +913,45 @@ static void PaintMaterialPath(PaintCtx* ctx, El* element, void* user) {
     Path* path = PathNew(ctx, true);
     if (!path) return;
     Bounds bounds = element->Bounds();
-    Point current = {}, start = {};
+    PathPen pen;
+    pen.path = path;
+    ArenaVec<float> dashes;
+    shell::PathDashArray(element->arena, node, &dashes);
+    if (node->component.kind != shell::ComponentKind::PathFill && len(dashes)) {
+        float* values =
+            (float*)Alloc(element->arena, (int)sizeof(float) * len(dashes));
+        for (int i = 0; i < len(dashes); i++) values[i] = dashes[i];
+        pen.SetDash(values, len(dashes));
+    }
     bool hasCurrent = false;
     for (const shell::SpecOp& op : node->ops) {
         if (StrEq(op.name, StrL("move_to"))) {
             Point point;
             if (!PathPoint(op, 0, bounds, &point)) continue;
-            PathMoveTo(path, point.x, point.y);
-            current = start = point;
+            pen.MoveTo(point);
             hasCurrent = true;
         } else if (StrEq(op.name, StrL("line_to"))) {
             Point point;
             if (!PathPoint(op, 0, bounds, &point)) continue;
-            PathLineTo(path, point.x, point.y);
-            current = point;
-            if (!hasCurrent) start = point;
+            if (!hasCurrent) pen.start = pen.at = point;
+            pen.LineTo(point);
             hasCurrent = true;
         } else if (StrEq(op.name, StrL("curve_to")) && hasCurrent) {
             Point to, control;
             if (!PathPoint(op, 0, bounds, &to) ||
                 !PathPoint(op, 2, bounds, &control))
                 continue;
-            Point a = {current.x + (control.x - current.x) * 2.f / 3.f,
-                       current.y + (control.y - current.y) * 2.f / 3.f};
+            Point a = {pen.at.x + (control.x - pen.at.x) * 2.f / 3.f,
+                       pen.at.y + (control.y - pen.at.y) * 2.f / 3.f};
             Point b = {to.x + (control.x - to.x) * 2.f / 3.f,
                        to.y + (control.y - to.y) * 2.f / 3.f};
-            PathCubicTo(path, a.x, a.y, b.x, b.y, to.x, to.y);
-            current = to;
+            pen.CubicTo(a, b, to);
         } else if (StrEq(op.name, StrL("cubic_bezier_to")) && hasCurrent) {
             Point to, a, b;
             if (!PathPoint(op, 0, bounds, &to) ||
                 !PathPoint(op, 2, bounds, &a) || !PathPoint(op, 4, bounds, &b))
                 continue;
-            PathCubicTo(path, a.x, a.y, b.x, b.y, to.x, to.y);
-            current = to;
+            pen.CubicTo(a, b, to);
         } else if (StrEq(op.name, StrL("arc_to")) && hasCurrent) {
             float rx = 0, ry = 0;
             Point to;
@@ -842,12 +959,10 @@ static void PaintMaterialPath(PaintCtx* ctx, El* element, void* user) {
                 !PathCoordinate(Arg(op, 1), 0, bounds.h, &ry) ||
                 !PathPoint(op, 5, bounds, &to))
                 continue;
-            PathEllipticalArc(path, current, to, rx, ry, AsNumber(op, 2),
+            PathEllipticalArc(&pen, pen.at, to, rx, ry, AsNumber(op, 2),
                               AsBool(op, 3), AsBool(op, 4));
-            current = to;
         } else if (StrEq(op.name, StrL("close")) && hasCurrent) {
-            PathClose(path);
-            current = start;
+            pen.Close();
         }
     }
     if (node->component.kind == shell::ComponentKind::PathFill) {

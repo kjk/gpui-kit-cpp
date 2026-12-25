@@ -2082,6 +2082,38 @@ static void TextViewDocumentImagesKeepPoliciesSeparate() {
     FetchSetHttpSendForTests(nullptr);
 }
 
+// path.rs the_last_dash_array_call_wins.
+static void TheLastDashArrayCallWins() {
+    Arena* a = ArenaNew();
+    auto dashes = [&](const double (*calls)[2], const int* counts, int n,
+                      float* out) {
+        shell::SpecNode node;
+        for (int i = 0; i < n; i++) {
+            shell::SpecOp op;
+            op.name = StrL("dash_array");
+            op.argCount = counts[i];
+            op.args = (Bridged*)Alloc(a, 2 * (int)sizeof(Bridged));
+            for (int k = 0; k < counts[i]; k++) {
+                op.args[k] = Bridged::Number(calls[i][k]);
+            }
+            node.ops.Append(a, op);
+        }
+        ArenaVec<float> found;
+        shell::PathDashArray(a, &node, &found);
+        for (int i = 0; i < len(found) && i < 2; i++) out[i] = found[i];
+        return len(found);
+    };
+    float got[2] = {};
+    const double twice[2][2] = {{1, 1}, {8, 4}};
+    const int two[2] = {2, 2};
+    utassert(dashes(twice, two, 2, got) == 2 && got[0] == 8 && got[1] == 4);
+    // An empty array after a dash makes the stroke solid again.
+    const int cleared[2] = {2, 0};
+    utassert(dashes(twice, cleared, 2, got) == 0);
+    utassert(dashes(twice, two, 0, got) == 0);
+    ArenaDelete(a);
+}
+
 static void ShellMaterializesStateTemplatesInputsAndPaths() {
     App app;
     Window window;
@@ -7845,6 +7877,7 @@ void TestShellCore() {
     TextViewDocumentImagesKeepPoliciesSeparate();
     TextViewDocumentImagesGoWithTheView();
     TextViewDocumentImageDeadlineCoversEveryRedirect();
+    TheLastDashArrayCallWins();
     ShellMaterializesStateTemplatesInputsAndPaths();
     ShellWithoutCatalogRefusesGpuiComponent();
     ShellHostsInlineTokenOperationsAndRenderers();

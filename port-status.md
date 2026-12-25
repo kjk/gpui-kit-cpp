@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2f6cacbe329805fcf4681e5f7ede0bd9e8439799`
-(2026-12-22, pagination: Show as many pages near the first or last page
-as in the middle (#4966)).
-Near the first or last page the run of pages was half as long as in the
-middle: the pages the far side would have shown were dropped. They move
-to the near side instead, so page 1 of 10 lists 1 to 4 and page 8 with
-seven visible lists 5 to 10.
+Processed through `81a11436a47481e2387857d235033226b5c480d8`
+(2026-12-22, shell: Let the last dash_array call on a path win (#4967)).
+NativePath took the first dash_array call on a path; GPUI's PathBuilder
+replaces the array on each call, so the last one now wins and an empty
+one makes the stroke solid again.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

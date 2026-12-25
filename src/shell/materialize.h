@@ -46,6 +46,11 @@ int ListKeySearchNext(ListKeySearch* search);
 
 namespace shell {
 
+// path.rs NativePath::new's dash array. Each `dash_array` call replaces the
+// one before, as on GPUI's PathBuilder, so the last call decides the pattern;
+// empty is a solid stroke.
+void PathDashArray(Arena* a, const SpecNode* node, ArenaVec<float>* out);
+
 // materialize/text_view.rs, the seams its tests reach.
 
 // image_url: whether a document image at `url` may be requested at all — an
