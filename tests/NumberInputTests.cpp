@@ -622,6 +622,17 @@ static void ProjectsTheValueRangeAndStepToAccessibility() {
     utassert(moved && moved->accessibility.hasNumericValueStep &&
              moved->accessibility.numericValueStep == 0.5f);
 
+    // A thousands-separator mask still reports the number it shows.
+    InputState masked;
+    MaskPattern pattern = MaskPatternNumber(',');
+    pattern.fraction = 2;
+    InputSetMaskPattern(&masked, pattern);
+    InputSetValue(&masked, StrL("1234.56"));
+    utassert(StrEqI(InputValue(&masked), "1,234.56"));
+    El* shown = spin(component::NumberInput::New(&cx, &masked)->IntoEl());
+    utassert(shown && shown->accessibility.hasNumericValue &&
+             shown->accessibility.numericValue == 1234.56f);
+
     WindowKeyedFree(win);
     ArenaDelete(a);
     delete win;

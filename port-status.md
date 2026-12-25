@@ -16,14 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ac58bdf1517394ae2995ca3c01d38e2d44287185`
-(2026-12-21, calendar: Open the year grid on the page of the shown year
-(#4948)).
-The page of years was picked only when the range was set, so a calendar
-whose date moved afterwards opened its years on a page without the year
-being shown. CalendarStateSetView finds the page again each time the
-year view opens; the header's year button goes through it. The lookup is
-shared with CalendarStateSetYearRange.
+Processed through `6c2806b483290927678b60d3797ac78db7855b3b`
+(2026-12-21, number_input: Report the number behind a separator mask to
+accessibility (#4949)).
+NumberInput parsed its masked text, so "1,234.56" gave screen readers no
+numeric value. It parses the unmasked value, as stepping does.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -2095,7 +2095,8 @@ El* NumberInput::IntoEl() {
         Str inputValue = InputValue(state);
         content->AriaValue(inputValue);
         double numeric = 0;
-        if (NumberParseValue(inputValue, &numeric)) {
+        // Read past a thousands-separator mask, as stepping does.
+        if (NumberParseValue(InputUnmaskValue(a, state), &numeric)) {
             content->AriaNumericValue((float)numeric);
         }
         if (state->numberHasMin) {
