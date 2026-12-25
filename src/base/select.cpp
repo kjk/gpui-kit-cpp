@@ -73,6 +73,11 @@ El* Select::New(Ctx* cx, Str id, bool open, bool disabled,
         // Windows offers Expand and Collapse instead of Invoke. Both are
         // available; only the one that changes the current state runs.
         e->accessibility.expandCollapse = true;
+        // An editable trigger (an input inside the root) takes the combo box
+        // role, expanded state and activation, so assistive technology sees
+        // one control instead of an editor nested in a second combo box.
+        // The children are not here yet, so the collector settles it.
+        e->accessibility.yieldsToEditor = true;
         if (onOpenChange.IsValid()) {
             e->OnAccessibilityDefault(ListenerFill(onOpenChange, !open));
         }

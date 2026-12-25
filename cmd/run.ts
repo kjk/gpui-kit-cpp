@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a0f7dc3fc494e6c87788c499e0e663a0d2139a21",
+  sha: "ac69073c389c36ab5d86dd6e1125f2d70dc49832",
   date: "2026-12-19",
-  subject: "text: Add strong text color to TextViewStyle (#4464)",
+  subject: "combobox: Let an editable trigger own the combo box semantics (#4757)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

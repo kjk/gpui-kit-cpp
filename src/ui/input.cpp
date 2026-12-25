@@ -1491,8 +1491,12 @@ El* Input::IntoEl() {
     // An input with a list is a combo box unless the caller set a role.
     // The editor copies the role when it is built, so this has to be set
     // first. Expanded is filled in once the popup knows if it is showing.
+    // The editor is the control for an editable field with a list, so
+    // assistive technology reaches its text and popup on one node.
     if (suggestionList && !hasAccessibilityRole) {
-        role = AccessibilityRole::ComboBox;
+        bool editable = !disabled && !readonly && !(state && state->readonly);
+        role = editable ? AccessibilityRole::EditableComboBox
+                        : AccessibilityRole::ComboBox;
     }
     // Password content types stay private after the mask is revealed. A
     // mask that is only on right now is omitted by the editor itself.

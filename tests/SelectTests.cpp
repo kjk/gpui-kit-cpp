@@ -1491,6 +1491,92 @@ static void ThePopupClipsItsRows() {
     }
 }
 
+// crates/component/tests/combobox_editor_semantics.rs. An editable combobox
+// must expose one control to assistive technology.
+struct EditorSemanticsHarness {
+    Entity<component::ComboboxState> state = {};
+    InputState editor;
+    bool editable = false;
+
+    static El* Trigger(Ctx* cx, void* data,
+                       const component::ComboboxTriggerContext*) {
+        auto* self = (EditorSemanticsHarness*)data;
+        return component::Input::New(cx, StrL("editor"), &self->editor)
+            ->IntoEl();
+    }
+
+    static El* Render(EditorSemanticsHarness* self, Ctx* cx) {
+        static const component::SearchableItem items[] = {
+            {StrL("Rust"), StrL("rust")}};
+        auto* box = component::Combobox::New(cx, StrL("combobox"), self->state)
+                        ->Items(items, 1);
+        if (self->editable) {
+            box->RenderTrigger(self, &EditorSemanticsHarness::Trigger);
+        }
+        return Div(cx->a)->SizeFull()->Child(box->IntoEl());
+    }
+};
+
+static int CountRole(const Window* win, AccessibilityRole role,
+                     const AccessibilityNode** found = nullptr) {
+    int n = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != role) continue;
+        n++;
+        if (found) *found = &node;
+    }
+    return n;
+}
+
+static void AnEditableTriggerOwnsTheComboBoxSemantics() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<EditorSemanticsHarness>(app);
+    auto* self = view.Get(app);
+    self->state = component::ComboboxState::New(app);
+    self->editable = true;
+    Window* win = TestWindowOpen(app, view, 640, 480);
+    TestDraw(win);
+    // One editable combo box, reporting the closed popup.
+    const AccessibilityNode* node = nullptr;
+    utassert(CountRole(win, AccessibilityRole::ComboBox) == 0);
+    utassert(CountRole(win, AccessibilityRole::EditableComboBox, &node) == 1);
+    utassert(node && node->info.hasExpanded && !node->info.expanded);
+    utassert(node && (node->actions & AccessibilityActionExpand) &&
+             (node->actions & AccessibilityActionSetValue));
+
+    self->state.Get(app)->Focus(win);
+    TestSimulateKeystrokes(win, "down");
+    TestDraw(win);
+    node = nullptr;
+    utassert(self->state.Get(app)->state.open);
+    utassert(CountRole(win, AccessibilityRole::EditableComboBox, &node) == 1);
+    utassert(node && node->info.hasExpanded && node->info.expanded);
+    utassert(CountRole(win, AccessibilityRole::ComboBox) == 0);
+
+    // The editor's own Collapse closes the popup the way the root's did.
+    if (node) {
+        utassert(WindowAccessibilityPerform(win, node->id,
+                                            AccessibilityAction::Collapse));
+        utassert(!self->state.Get(app)->state.open);
+    }
+    TestAppFree(app);
+}
+
+static void ASelectOnlyTriggerKeepsTheRootComboBox() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<EditorSemanticsHarness>(app);
+    view.Get(app)->state = component::ComboboxState::New(app);
+    Window* win = TestWindowOpen(app, view, 640, 480);
+    TestDraw(win);
+    const AccessibilityNode* node = nullptr;
+    utassert(CountRole(win, AccessibilityRole::ComboBox, &node) == 1);
+    utassert(node && node->info.hasExpanded && !node->info.expanded);
+    utassert(CountRole(win, AccessibilityRole::EditableComboBox) == 0);
+    TestAppFree(app);
+}
+
 void TestSelect() {
     OpeningTheMenuRevealsTheSelectedItem();
     SelectMenuKeepsItsOpeningSideAndHoldsHeightAbove();
@@ -1501,6 +1587,8 @@ void TestSelect() {
     ThePopupRowsAreNamedAfterTheirTitles();
     TestSuite("select");
     ThePopupClipsItsRows();
+    AnEditableTriggerOwnsTheComboBoxSemantics();
+    ASelectOnlyTriggerKeepsTheRootComboBox();
     TheRootProjectsApplicationOwnedAccessibleState();
     ExpandAndCollapseChangeTheStateOnce();
     ComboboxNamesTheRootAndReportsItsValue();

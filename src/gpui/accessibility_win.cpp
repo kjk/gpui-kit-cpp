@@ -60,6 +60,10 @@ static bool AccessibilityTextRole(AccessibilityRole role) {
 }
 
 static int AccessibilityControlType(AccessibilityRole role) {
+    // An editable combo box takes text, but its control is the combo box.
+    if (role == AccessibilityRole::EditableComboBox) {
+        return UIA_ComboBoxControlTypeId;
+    }
     if (AccessibilityTextRole(role)) {
         return UIA_EditControlTypeId;
     }

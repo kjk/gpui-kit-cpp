@@ -2649,6 +2649,9 @@ struct AccessibilityInfo {
     // A combo box offers Expand and Collapse as well as the default
     // action. Only the one that changes the current state runs it.
     unsigned int expandCollapse : 1 = false;
+    // base/select: an editable field among the children takes this node's
+    // combo box role, state and action (AccessibilityYieldToEditor).
+    unsigned int yieldsToEditor : 1 = false;
 
     // Windows and Linux expose static text through their Name property.
     Str PlatformName() const {

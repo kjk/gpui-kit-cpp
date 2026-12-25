@@ -968,7 +968,7 @@ static void TheInputOffersAListAndStillAcceptsFreeText() {
 static int ComboBoxes(Window* win, bool* expanded) {
     int n = 0;
     for (const AccessibilityNode& node : win->accessibility) {
-        if (node.info.role != AccessibilityRole::ComboBox) continue;
+        if (node.info.role != AccessibilityRole::EditableComboBox) continue;
         n++;
         if (expanded) {
             *expanded = node.info.hasExpanded != 0 && node.info.expanded != 0;
@@ -977,8 +977,9 @@ static int ComboBoxes(Window* win, bool* expanded) {
     return n;
 }
 
-// list_popup.rs the_input_is_a_combo_box_that_reports_the_open_popup.
-static void TheInputIsAComboBoxThatReportsTheOpenPopup() {
+// list_popup.rs
+// the_input_is_an_editable_combo_box_that_reports_the_open_popup.
+static void TheInputIsAnEditableComboBoxThatReportsTheOpenPopup() {
     App* app = TestAppNew();
     component::Init(app);
     auto root = EntityNew<InputListTestView>(app);
@@ -1057,7 +1058,7 @@ static void MultipleListSelectsOnClickAndConfirmsOnDoubleClick() {
 
 void TestList() {
     TheInputOffersAListAndStillAcceptsFreeText();
-    TheInputIsAComboBoxThatReportsTheOpenPopup();
+    TheInputIsAnEditableComboBoxThatReportsTheOpenPopup();
     TheKeyTable();
     NextAndPrevWrap();
     AnEmptyListHasNowhereToGo();

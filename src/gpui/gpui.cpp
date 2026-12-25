@@ -11521,6 +11521,7 @@ static int AccessibilityInputFocus(El* e, InputState* input) {
 
 bool AccessibilityRoleIsTextField(AccessibilityRole role) {
     switch (role) {
+        case AccessibilityRole::EditableComboBox:
         case AccessibilityRole::DateInput:
         case AccessibilityRole::DateTimeInput:
         case AccessibilityRole::EmailInput:
@@ -11705,6 +11706,58 @@ static void AccessibilityCaptureInputText(Arena* a, AccessibilityNode* node) {
     node->textExcerptStart = start;
 }
 
+// select.rs editable_trigger: the first single-line editor of a select root
+// that can take its semantics. An editor with a list of its own already is a
+// combo box and keeps it. A popup's search field is not the root's trigger.
+static El* AccessibilityEditableTrigger(El* e) {
+    for (El* child = e->first; child; child = child->next) {
+        if (child->style.deferred) {
+            continue;
+        }
+        // A nested select root is the trigger scope of its own children.
+        if (child->accessibility.yieldsToEditor) {
+            continue;
+        }
+        const InputState* input = child->input;
+        if (input && input->accessibilitySet &&
+            !child->accessibility.disabled && InputIsEditable(input) &&
+            !child->accessibility.hasExpanded &&
+            child->accessibility
+                    .role != AccessibilityRole::MultilineTextInput) {
+            return child;
+        }
+        if (El* found = AccessibilityEditableTrigger(child)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+// TriggerScope in select.rs. The editor claims the root's semantics while it
+// renders and the root follows on the next frame. The whole tree is built
+// before it is collected here, so both change in the same frame.
+static void AccessibilityYieldToEditor(El* root) {
+    AccessibilityInfo& from = root->accessibility;
+    if (from.disabled) {
+        return;
+    }
+    El* editor = AccessibilityEditableTrigger(root);
+    if (!editor) {
+        return;
+    }
+    AccessibilityInfo& to = editor->accessibility;
+    to.role = AccessibilityRole::EditableComboBox;
+    to.hasExpanded = true;
+    to.expanded = from.expanded;
+    to.expandCollapse = from.expandCollapse;
+    if (!to.label.s) {
+        to.label = from.label;
+    }
+    editor->accessibilityDefault = root->accessibilityDefault;
+    from = {};
+    root->accessibilityDefault = {};
+}
+
 static constexpr uint64_t kAccessibilityIdentitySeed = 0xcbf29ce484222325ull;
 
 static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
@@ -11729,6 +11782,9 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
                                    sizeof(e->pathId))
                          : Fnv1a64(parentKey, &position, sizeof(position));
     int childParent = semanticParent;
+    if (e->accessibility.yieldsToEditor) {
+        AccessibilityYieldToEditor(e);
+    }
     if (e->accessibility.role != AccessibilityRole::None) {
         AccessibilityNode node;
         node.id = (*nextId)++;

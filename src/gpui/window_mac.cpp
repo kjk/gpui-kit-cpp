@@ -278,6 +278,9 @@ static id GpuiAccessibilityPartAtPoint(GpuiAccessibilityElement* owner,
 
 static NSString* GpuiAccessibilityRole(gpui::AccessibilityRole role) {
     using gpui::AccessibilityRole;
+    if (role == AccessibilityRole::EditableComboBox) {
+        return NSAccessibilityComboBoxRole;
+    }
     if (gpui::AccessibilityRoleTakesText(role)) {
         return role == AccessibilityRole::MultilineTextInput
                    ? NSAccessibilityTextAreaRole
@@ -4258,7 +4261,9 @@ bool PlatClipboardSetPaths(Window* win, Str paths, bool cut) {
 bool PlatClipboardHasImage(Window* win) {
     (void)win;
     NSPasteboard* pb = [NSPasteboard generalPasteboard];
-    return [pb availableTypeFromArray:@[ NSPasteboardTypePNG, NSPasteboardTypeTIFF ]] != nil;
+    return [pb availableTypeFromArray:@[
+               NSPasteboardTypePNG, NSPasteboardTypeTIFF
+           ]] != nil;
 }
 
 bool PlatClipboardHasPaths(Window* win) {
