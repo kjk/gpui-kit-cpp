@@ -106,83 +106,83 @@ static const char* const kV_Copy[] = {
 static const char* const kV_DatePicker_placeholder[] = {
     "Select date", "日付を選択", "Escolha uma data", "Выберите дату", "选择日期", "選擇日期", "選取日期", "Seleziona data", "Sélectionner une date", "Seleccionar fecha", "حدد تاريخًا", "Виберіть дату", "Vælg dato", "날짜 선택"};
 static const char* const kV_DatePicker_time[] = {
-    "Time", "時刻", "Hora", "Время", "时间", "時間", nullptr, nullptr, "Heure", "Hora", "الوقت", "Час", "Tid", "시간"};
+    "Time", "時刻", "Hora", "Время", "时间", "時間", "時間", nullptr, "Heure", "Hora", "الوقت", "Час", "Tid", "시간"};
 static const char* const kV_Dialog_cancel[] = {
     "Cancel", "キャンセル", "Cancelar", "Отмена", "取消", "取消", "取消", "Annulla", "Annuler", "Cancelar", "إلغاء", "Скасувати", "Annullér", "취소"};
 static const char* const kV_Dialog_ok[] = {
     "OK", "OK", "OK", "ОК", "确定", "確定", "確定", "OK", "OK", "Aceptar", "موافق", "OK", "OK", "확인"};
 static const char* const kV_Diff_AcceptBoth[] = {
-    "Accept Both", "両方の変更を取り込む", "Aceitar as duas", "Принять оба", "保留双方更改", "保留雙方變更", nullptr, nullptr, "Accepter les deux", "Aceptar ambos", "قبول كليهما", "Прийняти обидві", "Behold begge", "두 변경 사항 모두 수락"};
+    "Accept Both", "両方の変更を取り込む", "Aceitar as duas", "Принять оба", "保留双方更改", "保留雙方變更", "接受兩者變更", nullptr, "Accepter les deux", "Aceptar ambos", "قبول كليهما", "Прийняти обидві", "Behold begge", "두 변경 사항 모두 수락"};
 static const char* const kV_Diff_AcceptCurrent[] = {
-    "Accept Current", "現在の変更を取り込む", "Aceitar a atual", "Принять текущее", "采用当前更改", "採用目前變更", nullptr, nullptr, "Accepter l’actuelle", "Aceptar el actual", "قبول الحالي", "Прийняти поточну", "Behold nuværende", "현재 변경 사항 수락"};
+    "Accept Current", "現在の変更を取り込む", "Aceitar a atual", "Принять текущее", "采用当前更改", "採用目前變更", "接受目前變更", nullptr, "Accepter l’actuelle", "Aceptar el actual", "قبول الحالي", "Прийняти поточну", "Behold nuværende", "현재 변경 사항 수락"};
 static const char* const kV_Diff_AcceptIncoming[] = {
-    "Accept Incoming", "入力側の変更を取り込む", "Aceitar a que chega", "Принять входящее", "采用传入的更改", "採用傳入的變更", nullptr, nullptr, "Accepter l’entrante", "Aceptar el entrante", "قبول الوارد", "Прийняти вхідну", "Brug indkommende", "들어오는 변경 사항 수락"};
+    "Accept Incoming", "入力側の変更を取り込む", "Aceitar a que chega", "Принять входящее", "采用传入的更改", "採用傳入的變更", "接受傳入變更", nullptr, "Accepter l’entrante", "Aceptar el entrante", "قبول الوارد", "Прийняти вхідну", "Brug indkommende", "들어오는 변경 사항 수락"};
 static const char* const kV_Diff_AcceptedBoth[] = {
-    "Accepted both changes", "両方の変更を取り込みました", "As duas aceitas", "Приняты оба изменения", "已保留双方更改", "已保留雙方變更", nullptr, nullptr, "Les deux modifications acceptées", "Ambos cambios aceptados", "تم قبول التغييرين", "Прийнято обидві зміни", "Begge ændringer beholdt", "두 변경 사항을 모두 수락했습니다."};
+    "Accepted both changes", "両方の変更を取り込みました", "As duas aceitas", "Приняты оба изменения", "已保留双方更改", "已保留雙方變更", "已接受兩者變更", nullptr, "Les deux modifications acceptées", "Ambos cambios aceptados", "تم قبول التغييرين", "Прийнято обидві зміни", "Begge ændringer beholdt", "두 변경 사항을 모두 수락했습니다."};
 static const char* const kV_Diff_AcceptedCurrent[] = {
-    "Accepted current change", "現在の変更を取り込みました", "Atual aceita", "Принято текущее изменение", "已采用当前更改", "已採用目前變更", nullptr, nullptr, "Modification actuelle acceptée", "Cambio actual aceptado", "تم قبول التغيير الحالي", "Прийнято поточну зміну", "Nuværende ændring beholdt", "현재 변경 사항을 수락했습니다."};
+    "Accepted current change", "現在の変更を取り込みました", "Atual aceita", "Принято текущее изменение", "已采用当前更改", "已採用目前變更", "已接受目前變更", nullptr, "Modification actuelle acceptée", "Cambio actual aceptado", "تم قبول التغيير الحالي", "Прийнято поточну зміну", "Nuværende ændring beholdt", "현재 변경 사항을 수락했습니다."};
 static const char* const kV_Diff_AcceptedIncoming[] = {
-    "Accepted incoming change", "入力側の変更を取り込みました", "A que chega foi aceita", "Принято входящее изменение", "已采用传入的更改", "已採用傳入的變更", nullptr, nullptr, "Modification entrante acceptée", "Cambio entrante aceptado", "تم قبول التغيير الوارد", "Прийнято вхідну зміну", "Indkommende ændring brugt", "들어오는 변경 사항을 수락했습니다."};
+    "Accepted incoming change", "入力側の変更を取り込みました", "A que chega foi aceita", "Принято входящее изменение", "已采用传入的更改", "已採用傳入的變更", "已接受傳入變更", nullptr, "Modification entrante acceptée", "Cambio entrante aceptado", "تم قبول التغيير الوارد", "Прийнято вхідну зміну", "Indkommende ændring brugt", "들어오는 변경 사항을 수락했습니다."};
 static const char* const kV_Diff_AddAnnotation[] = {
-    "Add annotation to line %{line}", "%{line} 行目に注釈を追加", "Anotar a linha %{line}", "Добавить примечание к строке %{line}", "为第 %{line} 行添加批注", "為第 %{line} 行新增批註", nullptr, nullptr, "Ajouter une annotation à la ligne %{line}", "Añadir una nota a la línea %{line}", "إضافة ملاحظة إلى السطر %{line}", "Додати анотацію до рядка %{line}", "Tilføj kommentar til linje %{line}", "%{line}번째 줄에 주석 추가"};
+    "Add annotation to line %{line}", "%{line} 行目に注釈を追加", "Anotar a linha %{line}", "Добавить примечание к строке %{line}", "为第 %{line} 行添加批注", "為第 %{line} 行新增批註", "為第 %{line} 行新增註解", nullptr, "Ajouter une annotation à la ligne %{line}", "Añadir una nota a la línea %{line}", "إضافة ملاحظة إلى السطر %{line}", "Додати анотацію до рядка %{line}", "Tilføj kommentar til linje %{line}", "%{line}번째 줄에 주석 추가"};
 static const char* const kV_Diff_AddedFile[] = {
-    "Added file", "追加されたファイル", "Arquivo novo", "Файл добавлен", "新增文件", "新增檔案", nullptr, nullptr, "Fichier ajouté", "Archivo añadido", "ملف مضاف", "Файл додано", "Fil tilføjet", "추가된 파일"};
+    "Added file", "追加されたファイル", "Arquivo novo", "Файл добавлен", "新增文件", "新增檔案", "新增的檔案", nullptr, "Fichier ajouté", "Archivo añadido", "ملف مضاف", "Файл додано", "Fil tilføjet", "추가된 파일"};
 static const char* const kV_Diff_AddedLine[] = {
-    "%{side} line %{line}, added", "%{side} %{line} 行目、追加", "%{side} linha %{line}, adicionada", "%{side} строка %{line}, добавлена", "%{side}第 %{line} 行，新增", "%{side}第 %{line} 行，新增", nullptr, nullptr, "Ligne %{line} (%{side}), ajoutée", "%{side}, línea %{line}, añadida", "السطر %{line} (%{side})، مضاف", "%{side} рядок %{line}, доданий", "%{side} linje %{line}, tilføjet", "%{side}의 %{line}번째 줄, 추가됨"};
+    "%{side} line %{line}, added", "%{side} %{line} 行目、追加", "%{side} linha %{line}, adicionada", "%{side} строка %{line}, добавлена", "%{side}第 %{line} 行，新增", "%{side}第 %{line} 行，新增", "%{side}第 %{line} 行，新增", nullptr, "Ligne %{line} (%{side}), ajoutée", "%{side}, línea %{line}, añadida", "السطر %{line} (%{side})، مضاف", "%{side} рядок %{line}, доданий", "%{side} linje %{line}, tilføjet", "%{side}의 %{line}번째 줄, 추가됨"};
 static const char* const kV_Diff_BaseChange[] = {
-    "Common ancestor", "共通の祖先", "Ancestral comum", "Общий предок", "共同祖先", "共同祖先", nullptr, nullptr, "Ancêtre commun", "Antecesor común", "السلف المشترك", "Спільний предок", "Fælles udgangspunkt", "공통 조상"};
+    "Common ancestor", "共通の祖先", "Ancestral comum", "Общий предок", "共同祖先", "共同祖先", "共同祖先", nullptr, "Ancêtre commun", "Antecesor común", "السلف المشترك", "Спільний предок", "Fælles udgangspunkt", "공통 조상"};
 static const char* const kV_Diff_BinaryChanges[] = {
-    "Binary file changed", "バイナリ ファイルが変更されました", "Arquivo binário alterado", "Двоичный файл изменён", "二进制文件已变更", "二進位檔案已變更", nullptr, nullptr, "Fichier binaire modifié", "Archivo binario modificado", "تم تغيير ملف ثنائي", "Двійковий файл змінено", "Binær fil ændret", "바이너리 파일이 변경되었습니다."};
+    "Binary file changed", "バイナリ ファイルが変更されました", "Arquivo binário alterado", "Двоичный файл изменён", "二进制文件已变更", "二進位檔案已變更", "二進位檔案已變更", nullptr, "Fichier binaire modifié", "Archivo binario modificado", "تم تغيير ملف ثنائي", "Двійковий файл змінено", "Binær fil ændret", "바이너리 파일이 변경되었습니다."};
 static const char* const kV_Diff_CollapseFile[] = {
-    "Collapse %{name}", "%{name} を折りたたむ", "Recolher %{name}", "Свернуть %{name}", "收起 %{name}", "收起 %{name}", nullptr, nullptr, "Replier %{name}", "Contraer %{name}", "طي %{name}", "Згорнути %{name}", "Fold %{name} sammen", "%{name} 접기"};
+    "Collapse %{name}", "%{name} を折りたたむ", "Recolher %{name}", "Свернуть %{name}", "收起 %{name}", "收起 %{name}", "收合 %{name}", nullptr, "Replier %{name}", "Contraer %{name}", "طي %{name}", "Згорнути %{name}", "Fold %{name} sammen", "%{name} 접기"};
 static const char* const kV_Diff_ConflictedFile[] = {
-    "Conflicts", "競合", "Conflitos", "Конфликты", "有冲突", "有衝突", nullptr, nullptr, "Conflits", "Conflictos", "تعارضات", "Конфлікти", "Konflikter", "충돌"};
+    "Conflicts", "競合", "Conflitos", "Конфликты", "有冲突", "有衝突", "有衝突", nullptr, "Conflits", "Conflictos", "تعارضات", "Конфлікти", "Konflikter", "충돌"};
 static const char* const kV_Diff_CopiedFile[] = {
-    "Copied", "コピー済み", "Copiado", "Скопирован", "已复制", "已複製", nullptr, nullptr, "Copié", "Copiado", "منسوخ", "Скопійовано", "Kopieret", "복사된 파일"};
+    "Copied", "コピー済み", "Copiado", "Скопирован", "已复制", "已複製", "已複製", nullptr, "Copié", "Copiado", "منسوخ", "Скопійовано", "Kopieret", "복사된 파일"};
 static const char* const kV_Diff_CurrentChange[] = {
-    "Current change", "現在の変更", "Alteração atual", "Текущее изменение", "当前更改", "目前變更", nullptr, nullptr, "Modification actuelle", "Cambio actual", "التغيير الحالي", "Поточна зміна", "Nuværende ændring", "현재 변경 사항"};
+    "Current change", "現在の変更", "Alteração atual", "Текущее изменение", "当前更改", "目前變更", "目前的變更", nullptr, "Modification actuelle", "Cambio actual", "التغيير الحالي", "Поточна зміна", "Nuværende ændring", "현재 변경 사항"};
 static const char* const kV_Diff_DeletedFile[] = {
-    "Deleted file", "削除されたファイル", "Arquivo apagado", "Файл удалён", "已删除文件", "已刪除檔案", nullptr, nullptr, "Fichier supprimé", "Archivo eliminado", "ملف محذوف", "Файл видалено", "Fil slettet", "삭제된 파일"};
+    "Deleted file", "削除されたファイル", "Arquivo apagado", "Файл удалён", "已删除文件", "已刪除檔案", "刪除的檔案", nullptr, "Fichier supprimé", "Archivo eliminado", "ملف محذوف", "Файл видалено", "Fil slettet", "삭제된 파일"};
 static const char* const kV_Diff_EmptyFile[] = {
-    "Empty file", "空のファイル", "Arquivo vazio", "Пустой файл", "空文件", "空檔案", nullptr, nullptr, "Fichier vide", "Archivo vacío", "ملف فارغ", "Порожній файл", "Tom fil", "빈 파일"};
+    "Empty file", "空のファイル", "Arquivo vazio", "Пустой файл", "空文件", "空檔案", "空白檔案", nullptr, "Fichier vide", "Archivo vacío", "ملف فارغ", "Порожній файл", "Tom fil", "빈 파일"};
 static const char* const kV_Diff_ExpandAbove[] = {
-    "Show %{count} lines above", "上の %{count} 行を表示", "Mostrar %{count} linhas acima", "Показать строки выше: %{count}", "显示上方 %{count} 行", "顯示上方 %{count} 行", nullptr, nullptr, "Afficher %{count} lignes au-dessus", "Mostrar %{count} líneas encima", "إظهار الأسطر أعلاه (%{count})", "Показати рядки вище: %{count}", "Vis %{count} linjer over", "위의 줄 %{count}개 보기"};
+    "Show %{count} lines above", "上の %{count} 行を表示", "Mostrar %{count} linhas acima", "Показать строки выше: %{count}", "显示上方 %{count} 行", "顯示上方 %{count} 行", "顯示上方 %{count} 行", nullptr, "Afficher %{count} lignes au-dessus", "Mostrar %{count} líneas encima", "إظهار الأسطر أعلاه (%{count})", "Показати рядки вище: %{count}", "Vis %{count} linjer over", "위의 줄 %{count}개 보기"};
 static const char* const kV_Diff_ExpandBelow[] = {
-    "Show %{count} lines below", "下の %{count} 行を表示", "Mostrar %{count} linhas abaixo", "Показать строки ниже: %{count}", "显示下方 %{count} 行", "顯示下方 %{count} 行", nullptr, nullptr, "Afficher %{count} lignes en dessous", "Mostrar %{count} líneas debajo", "إظهار الأسطر أدناه (%{count})", "Показати рядки нижче: %{count}", "Vis %{count} linjer under", "아래의 줄 %{count}개 보기"};
+    "Show %{count} lines below", "下の %{count} 行を表示", "Mostrar %{count} linhas abaixo", "Показать строки ниже: %{count}", "显示下方 %{count} 行", "顯示下方 %{count} 行", "顯示下方 %{count} 行", nullptr, "Afficher %{count} lignes en dessous", "Mostrar %{count} líneas debajo", "إظهار الأسطر أدناه (%{count})", "Показати рядки нижче: %{count}", "Vis %{count} linjer under", "아래의 줄 %{count}개 보기"};
 static const char* const kV_Diff_ExpandFile[] = {
-    "Expand %{name}", "%{name} を展開", "Expandir %{name}", "Развернуть %{name}", "展开 %{name}", "展開 %{name}", nullptr, nullptr, "Déplier %{name}", "Expandir %{name}", "توسيع %{name}", "Розгорнути %{name}", "Fold %{name} ud", "%{name} 펼치기"};
+    "Expand %{name}", "%{name} を展開", "Expandir %{name}", "Развернуть %{name}", "展开 %{name}", "展開 %{name}", "展開 %{name}", nullptr, "Déplier %{name}", "Expandir %{name}", "توسيع %{name}", "Розгорнути %{name}", "Fold %{name} ud", "%{name} 펼치기"};
 static const char* const kV_Diff_ExpandLines[] = {
-    "Expand %{count} unchanged lines", "変更されていない %{count} 行を展開", "Expandir %{count} linhas sem mudança", "Развернуть неизменённые строки: %{count}", "展开 %{count} 行未变更内容", "展開 %{count} 行未變更內容", nullptr, nullptr, "Déplier %{count} lignes inchangées", "Expandir %{count} líneas sin cambios", "توسيع الأسطر غير المتغيرة (%{count})", "Розгорнути незмінені рядки: %{count}", "Vis %{count} uændrede linjer", "변경되지 않은 줄 %{count}개 펼치기"};
+    "Expand %{count} unchanged lines", "変更されていない %{count} 行を展開", "Expandir %{count} linhas sem mudança", "Развернуть неизменённые строки: %{count}", "展开 %{count} 行未变更内容", "展開 %{count} 行未變更內容", "展開 %{count} 行未變更的內容", nullptr, "Déplier %{count} lignes inchangées", "Expandir %{count} líneas sin cambios", "توسيع الأسطر غير المتغيرة (%{count})", "Розгорнути незмінені рядки: %{count}", "Vis %{count} uændrede linjer", "변경되지 않은 줄 %{count}개 펼치기"};
 static const char* const kV_Diff_HiddenLines[] = {
-    "%{count} lines not in patch", "パッチに含まれない %{count} 行", "%{count} linhas fora do patch", "Строк вне патча: %{count}", "patch 中未包含 %{count} 行", "patch 中未包含 %{count} 行", nullptr, nullptr, "%{count} lignes hors du patch", "%{count} líneas fuera del parche", "أسطر خارج الفرق: %{count}", "Рядків поза патчем: %{count}", "%{count} linjer er ikke med i patchen", "패치에 포함되지 않은 줄 %{count}개"};
+    "%{count} lines not in patch", "パッチに含まれない %{count} 行", "%{count} linhas fora do patch", "Строк вне патча: %{count}", "patch 中未包含 %{count} 行", "patch 中未包含 %{count} 行", "patch 中未包含 %{count} 行", nullptr, "%{count} lignes hors du patch", "%{count} líneas fuera del parche", "أسطر خارج الفرق: %{count}", "Рядків поза патчем: %{count}", "%{count} linjer er ikke med i patchen", "패치에 포함되지 않은 줄 %{count}개"};
 static const char* const kV_Diff_IncomingChange[] = {
-    "Incoming change", "入力側の変更", "Alteração que chega", "Входящее изменение", "传入的更改", "傳入的變更", nullptr, nullptr, "Modification entrante", "Cambio entrante", "التغيير الوارد", "Вхідна зміна", "Indkommende ændring", "들어오는 변경 사항"};
+    "Incoming change", "入力側の変更", "Alteração que chega", "Входящее изменение", "传入的更改", "傳入的變更", "傳入的變更", nullptr, "Modification entrante", "Cambio entrante", "التغيير الوارد", "Вхідна зміна", "Indkommende ændring", "들어오는 변경 사항"};
 static const char* const kV_Diff_Modified[] = {
-    "Modified", "変更済み", "Alterado", "Изменённая", "新版", "新版", nullptr, nullptr, "Modifié", "Modificado", "المعدل", "Змінений", "Ændret", "수정됨"};
+    "Modified", "変更済み", "Alterado", "Изменённая", "新版", "新版", "修改版本", nullptr, "Modifié", "Modificado", "المعدل", "Змінений", "Ændret", "수정됨"};
 static const char* const kV_Diff_NoChanges[] = {
-    "No changes", "変更なし", "Sem alterações", "Изменений нет", "没有变更", "沒有變更", nullptr, nullptr, "Aucune modification", "Sin cambios", "لا توجد تغييرات", "Змін немає", "Ingen ændringer", "변경 사항 없음"};
+    "No changes", "変更なし", "Sem alterações", "Изменений нет", "没有变更", "沒有變更", "沒有變更", nullptr, "Aucune modification", "Sin cambios", "لا توجد تغييرات", "Змін немає", "Ingen ændringer", "변경 사항 없음"};
 static const char* const kV_Diff_NoNewline[] = {
-    "No newline at end of file", "ファイル末尾に改行がありません", "Sem quebra de linha no fim do arquivo", "Нет перевода строки в конце файла", "文件末尾没有换行", "檔案末尾沒有換行", nullptr, nullptr, "Aucun saut de ligne en fin de fichier", "Sin salto de línea al final del archivo", "لا يوجد سطر جديد في نهاية الملف", "Немає символу нового рядка в кінці файлу", "Intet linjeskift i slutningen af filen", "파일 끝에 줄 바꿈이 없습니다."};
+    "No newline at end of file", "ファイル末尾に改行がありません", "Sem quebra de linha no fim do arquivo", "Нет перевода строки в конце файла", "文件末尾没有换行", "檔案末尾沒有換行", "檔案結尾沒有換行字元", nullptr, "Aucun saut de ligne en fin de fichier", "Sin salto de línea al final del archivo", "لا يوجد سطر جديد في نهاية الملف", "Немає символу нового рядка в кінці файлу", "Intet linjeskift i slutningen af filen", "파일 끝에 줄 바꿈이 없습니다."};
 static const char* const kV_Diff_NoTextChanges[] = {
-    "No text changes in this patch", "このパッチにはテキストの変更がありません", "Nenhuma mudança de texto neste patch", "В этом патче нет изменений текста", "此 patch 没有文本变更", "此 patch 沒有文字變更", nullptr, nullptr, "Aucune modification de texte dans ce patch", "Este parche no cambia texto", "لا توجد تغييرات نصية في هذا الفرق", "У цьому патчі немає змін тексту", "Ingen tekstændringer i denne patch", "이 패치에는 텍스트 변경 사항이 없습니다."};
+    "No text changes in this patch", "このパッチにはテキストの変更がありません", "Nenhuma mudança de texto neste patch", "В этом патче нет изменений текста", "此 patch 没有文本变更", "此 patch 沒有文字變更", "此 patch 沒有文字變更", nullptr, "Aucune modification de texte dans ce patch", "Este parche no cambia texto", "لا توجد تغييرات نصية في هذا الفرق", "У цьому патчі немає змін тексту", "Ingen tekstændringer i denne patch", "이 패치에는 텍스트 변경 사항이 없습니다."};
 static const char* const kV_Diff_Original[] = {
-    "Original", "オリジナル", "Original", "Исходная", "原版", "原版", nullptr, nullptr, "Original", "Original", "الأصلي", "Початковий", "Original", "원본"};
+    "Original", "オリジナル", "Original", "Исходная", "原版", "原版", "原始版本", nullptr, "Original", "Original", "الأصلي", "Початковий", "Original", "원본"};
 static const char* const kV_Diff_RemovedLine[] = {
-    "%{side} line %{line}, removed", "%{side} %{line} 行目、削除", "%{side} linha %{line}, removida", "%{side} строка %{line}, удалена", "%{side}第 %{line} 行，删除", "%{side}第 %{line} 行，刪除", nullptr, nullptr, "Ligne %{line} (%{side}), supprimée", "%{side}, línea %{line}, eliminada", "السطر %{line} (%{side})، محذوف", "%{side} рядок %{line}, видалений", "%{side} linje %{line}, fjernet", "%{side}의 %{line}번째 줄, 삭제됨"};
+    "%{side} line %{line}, removed", "%{side} %{line} 行目、削除", "%{side} linha %{line}, removida", "%{side} строка %{line}, удалена", "%{side}第 %{line} 行，删除", "%{side}第 %{line} 行，刪除", "%{side}第 %{line} 行，刪除", nullptr, "Ligne %{line} (%{side}), supprimée", "%{side}, línea %{line}, eliminada", "السطر %{line} (%{side})، محذوف", "%{side} рядок %{line}, видалений", "%{side} linje %{line}, fjernet", "%{side}의 %{line}번째 줄, 삭제됨"};
 static const char* const kV_Diff_RenamedFile[] = {
-    "Renamed", "名前変更済み", "Renomeado", "Переименован", "已重命名", "已重新命名", nullptr, nullptr, "Renommé", "Renombrado", "معاد تسميته", "Перейменовано", "Omdøbt", "이름 변경됨"};
+    "Renamed", "名前変更済み", "Renomeado", "Переименован", "已重命名", "已重新命名", "已重新命名", nullptr, "Renommé", "Renombrado", "معاد تسميته", "Перейменовано", "Omdøbt", "이름 변경됨"};
 static const char* const kV_Diff_SelectLine[] = {
-    "Select %{side} line %{line}", "%{side} %{line} 行目を選択", "Selecionar %{side} linha %{line}", "Выбрать: %{side} строка %{line}", "选择%{side}第 %{line} 行", "選擇%{side}第 %{line} 行", nullptr, nullptr, "Sélectionner la ligne %{line} (%{side})", "Seleccionar %{side}, línea %{line}", "تحديد السطر %{line} (%{side})", "Вибрати %{side} рядок %{line}", "Vælg %{side} linje %{line}", "%{side}의 %{line}번째 줄 선택"};
+    "Select %{side} line %{line}", "%{side} %{line} 行目を選択", "Selecionar %{side} linha %{line}", "Выбрать: %{side} строка %{line}", "选择%{side}第 %{line} 行", "選擇%{side}第 %{line} 行", "選取%{side}第 %{line} 行", nullptr, "Sélectionner la ligne %{line} (%{side})", "Seleccionar %{side}, línea %{line}", "تحديد السطر %{line} (%{side})", "Вибрати %{side} рядок %{line}", "Vælg %{side} linje %{line}", "%{side}의 %{line}번째 줄 선택"};
 static const char* const kV_Diff_SourceLine[] = {
-    "%{side} line %{line}", "%{side} %{line} 行目", "%{side} linha %{line}", "%{side} строка %{line}", "%{side}第 %{line} 行", "%{side}第 %{line} 行", nullptr, nullptr, "Ligne %{line} (%{side})", "%{side}, línea %{line}", "السطر %{line} (%{side})", "%{side} рядок %{line}", "%{side} linje %{line}", "%{side}의 %{line}번째 줄"};
+    "%{side} line %{line}", "%{side} %{line} 行目", "%{side} linha %{line}", "%{side} строка %{line}", "%{side}第 %{line} 行", "%{side}第 %{line} 行", "%{side}第 %{line} 行", nullptr, "Ligne %{line} (%{side})", "%{side}, línea %{line}", "السطر %{line} (%{side})", "%{side} рядок %{line}", "%{side} linje %{line}", "%{side}의 %{line}번째 줄"};
 static const char* const kV_Diff_UnchangedLines[] = {
-    "%{count} unchanged lines", "変更されていない %{count} 行", "%{count} linhas sem mudança", "Неизменённых строк: %{count}", "%{count} 行未变更内容", "%{count} 行未變更內容", nullptr, nullptr, "%{count} lignes inchangées", "%{count} líneas sin cambios", "أسطر غير متغيرة: %{count}", "Незмінених рядків: %{count}", "%{count} uændrede linjer", "변경되지 않은 줄 %{count}개"};
+    "%{count} unchanged lines", "変更されていない %{count} 行", "%{count} linhas sem mudança", "Неизменённых строк: %{count}", "%{count} 行未变更内容", "%{count} 行未變更內容", "%{count} 行未變更的內容", nullptr, "%{count} lignes inchangées", "%{count} líneas sin cambios", "أسطر غير متغيرة: %{count}", "Незмінених рядків: %{count}", "%{count} uændrede linjer", "변경되지 않은 줄 %{count}개"};
 static const char* const kV_Diff_UndoResolution[] = {
-    "Undo", "元に戻す", "Desfazer", "Отменить", "撤销", "復原", nullptr, nullptr, "Annuler", "Deshacer", "تراجع", "Скасувати", "Fortryd", "실행 취소"};
+    "Undo", "元に戻す", "Desfazer", "Отменить", "撤销", "復原", "復原", nullptr, "Annuler", "Deshacer", "تراجع", "Скасувати", "Fortryd", "실행 취소"};
 static const char* const kV_Diff_Viewer[] = {
-    "Diff for %{name}", "%{name} の差分", "Diff de %{name}", "Изменения в %{name}", "%{name} 的差异", "%{name} 的差異", nullptr, nullptr, "Différences pour %{name}", "Diferencias de %{name}", "الفروق في %{name}", "Різниця в %{name}", "Ændringer i %{name}", "%{name}의 변경 내역"};
+    "Diff for %{name}", "%{name} の差分", "Diff de %{name}", "Изменения в %{name}", "%{name} 的差异", "%{name} 的差異", "%{name} 的差異", nullptr, "Différences pour %{name}", "Diferencias de %{name}", "الفروق في %{name}", "Різниця в %{name}", "Ændringer i %{name}", "%{name}의 변경 내역"};
 static const char* const kV_Diff_ViewerFiles[] = {
-    "Diff for %{count} files", "%{count} 個のファイルの差分", "Diff de %{count} arquivos", "Изменения в файлах: %{count}", "%{count} 个文件的差异", "%{count} 個檔案的差異", nullptr, nullptr, "Différences pour %{count} fichiers", "Diferencias de %{count} archivos", "الفروق في الملفات (%{count})", "Різниця у файлах: %{count}", "Ændringer i %{count} filer", "파일 %{count}개의 변경 내역"};
+    "Diff for %{count} files", "%{count} 個のファイルの差分", "Diff de %{count} arquivos", "Изменения в файлах: %{count}", "%{count} 个文件的差异", "%{count} 個檔案的差異", "%{count} 個檔案的差異", nullptr, "Différences pour %{count} fichiers", "Diferencias de %{count} archivos", "الفروق في الملفات (%{count})", "Різниця у файлах: %{count}", "Ændringer i %{count} filer", "파일 %{count}개의 변경 내역"};
 static const char* const kV_Dock_Close[] = {
     "Close", "閉じる", "Fechar", "Закрыть", "关闭", "關閉", "關閉", "Chiudi", "Fermer", "Cerrar", "إغلاق", "Закрити", "Luk", "닫기"};
 static const char* const kV_Dock_Collapse[] = {
@@ -234,29 +234,29 @@ static const char* const kV_Input_Show_Password[] = {
 static const char* const kV_Input_Unfold[] = {
     "Unfold", "展開", "Expandir", "Развернуть", "展开", "展開", "展開", nullptr, "Déplier", "Expandir", "توسيع", "Розгорнути", "Fold ud", "펼치기"};
 static const char* const kV_Input_Whole_Word[] = {
-    "Whole Word", nullptr, "Palavra inteira", nullptr, "全字匹配", "全字匹配", nullptr, nullptr, "Mot entier", nullptr, nullptr, nullptr, nullptr, "단어 단위로 일치"};
+    "Whole Word", nullptr, "Palavra inteira", nullptr, "全字匹配", "全字匹配", "全字相符", nullptr, "Mot entier", nullptr, nullptr, nullptr, nullptr, "단어 단위로 일치"};
 static const char* const kV_Inspector__no_[] = {
-    "No", nullptr, "Não", nullptr, "否", "否", nullptr, nullptr, "Non", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No", nullptr, "Não", nullptr, "否", "否", "否", nullptr, "Non", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector__yes_[] = {
-    "Yes", nullptr, "Sim", nullptr, "是", "是", nullptr, nullptr, "Oui", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Yes", nullptr, "Sim", nullptr, "是", "是", "是", nullptr, "Oui", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_accessibility[] = {
-    "Accessibility", nullptr, "Acessibilidade", nullptr, "无障碍", "無障礙", nullptr, nullptr, "Accessibilité", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Accessibility", nullptr, "Acessibilidade", nullptr, "无障碍", "無障礙", "無障礙", nullptr, "Accessibilité", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_focusable[] = {
-    "Focusable", nullptr, "Pode receber foco", nullptr, "可获取焦点", "可取得焦點", nullptr, nullptr, "Peut recevoir le focus", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Focusable", nullptr, "Pode receber foco", nullptr, "可获取焦点", "可取得焦點", "可取得焦點", nullptr, "Peut recevoir le focus", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_focused[] = {
-    "Focused", nullptr, "Com foco", nullptr, "已聚焦", "已聚焦", nullptr, nullptr, "A le focus", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Focused", nullptr, "Com foco", nullptr, "已聚焦", "已聚焦", "已取得焦點", nullptr, "A le focus", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_inactive[] = {
-    "Connect assistive technology to inspect the accessibility tree.", nullptr, "Ative uma tecnologia assistiva para inspecionar a árvore de acessibilidade.", nullptr, "请连接辅助技术以检查无障碍树。", "請連接輔助技術以檢查無障礙樹。", nullptr, nullptr, "Activez une technologie d’assistance pour inspecter l’arbre d’accessibilité.", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Connect assistive technology to inspect the accessibility tree.", nullptr, "Ative uma tecnologia assistiva para inspecionar a árvore de acessibilidade.", nullptr, "请连接辅助技术以检查无障碍树。", "請連接輔助技術以檢查無障礙樹。", "請連接輔助技術以檢視無障礙樹。", nullptr, "Activez une technologie d’assistance pour inspecter l’arbre d’accessibilité.", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_name[] = {
-    "Name", nullptr, "Nome", nullptr, "名称", "名稱", nullptr, nullptr, "Nom", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Name", nullptr, "Nome", nullptr, "名称", "名稱", "名稱", nullptr, "Nom", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_role[] = {
-    "Role", nullptr, "Função", nullptr, "角色", "角色", nullptr, nullptr, "Rôle", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Role", nullptr, "Função", nullptr, "角色", "角色", "角色", nullptr, "Rôle", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_styles[] = {
-    "Styles", nullptr, "Estilos", nullptr, "样式", "樣式", nullptr, nullptr, "Styles", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Styles", nullptr, "Estilos", nullptr, "样式", "樣式", "樣式", nullptr, "Styles", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_unlabeled[] = {
-    "No explicit label", nullptr, "Sem rótulo explícito", nullptr, "未设置标签", "未設定標籤", nullptr, nullptr, "Aucun libellé explicite", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No explicit label", nullptr, "Sem rótulo explícito", nullptr, "未设置标签", "未設定標籤", "未設定明確的標籤", nullptr, "Aucun libellé explicite", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_unmatched[] = {
-    "No accessibility node matches this element.", nullptr, "Nenhum nó da árvore de acessibilidade corresponde a este elemento.", nullptr, "无法找到与此元素匹配的无障碍节点。", "無法找到與此元素相符的無障礙節點。", nullptr, nullptr, "Aucun nœud de l’arbre d’accessibilité ne correspond à cet élément.", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No accessibility node matches this element.", nullptr, "Nenhum nó da árvore de acessibilidade corresponde a este elemento.", nullptr, "无法找到与此元素匹配的无障碍节点。", "無法找到與此元素相符的無障礙節點。", "沒有與此元素相符的無障礙節點。", nullptr, "Aucun nœud de l’arbre d’accessibilité ne correspond à cet élément.", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_List_search_placeholder[] = {
     "Search...", "検索...", "Buscar…", "Поиск…", "搜索...", "搜索...", "搜尋...", "Ricerca...", "Rechercher…", "Buscar…", "بحث...", "Пошук…", "Søg …", "검색…"};
 static const char* const kV_Pagination_more_pages[] = {
@@ -300,7 +300,7 @@ static const char* const kV_Speech_Unavailable[] = {
 static const char* const kV_Table_SortBy[] = {
     "Sort by %{column}", "%{column} で並べ替え", "Ordenar por %{column}", "Сортировать по: %{column}", "按 %{column} 排序", "按 %{column} 排序", "依 %{column} 排序", nullptr, "Trier par %{column}", "Ordenar por %{column}", "الفرز حسب %{column}", "Сортувати за: %{column}", "Sortér efter %{column}", "%{column} 기준으로 정렬"};
 static const char* const kV_Table_SortPriority[] = {
-    "Sort by %{column}, priority %{priority}", nullptr, "Ordenar por %{column}, prioridade %{priority}", nullptr, "按 %{column} 排序，优先级 %{priority}", "按 %{column} 排序，優先級 %{priority}", nullptr, nullptr, "Trier par %{column}, priorité %{priority}", "Ordenar por %{column}, prioridad %{priority}", "الفرز حسب %{column}، الأولوية %{priority}", "Сортувати за: %{column}, пріоритет %{priority}", "Sortér efter %{column}, prioritet %{priority}", "%{column} 기준으로 정렬, 우선순위 %{priority}"};
+    "Sort by %{column}, priority %{priority}", nullptr, "Ordenar por %{column}, prioridade %{priority}", nullptr, "按 %{column} 排序，优先级 %{priority}", "按 %{column} 排序，優先級 %{priority}", "依 %{column} 排序，優先順序 %{priority}", nullptr, "Trier par %{column}, priorité %{priority}", "Ordenar por %{column}, prioridad %{priority}", "الفرز حسب %{column}، الأولوية %{priority}", "Сортувати за: %{column}, пріоритет %{priority}", "Sortér efter %{column}, prioritet %{priority}", "%{column} 기준으로 정렬, 우선순위 %{priority}"};
 static const char* const kV_TitleBar_close[] = {
     "Close", "閉じる", "Fechar", "Закрыть", "关闭", "關閉", "關閉", nullptr, "Fermer", "Cerrar", "إغلاق", "Закрити", "Luk", "닫기"};
 static const char* const kV_TitleBar_maximize[] = {

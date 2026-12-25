@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c7816899fb72b01fed84fe88884719161eb566e0`
-(2026-12-20, base: Share ashpd 0.14 with GPUI Fast on Linux (#4931)).
-Rust moves its XDG portal client to ashpd 0.14 so that both engines
-share one copy. There is no ashpd here.
+Processed through `aa7cb0e0f80ea19083e7e797f5f0a7cdc46de61c`
+(2026-12-20, locales: Fill gaps in Traditional Chinese (zh-TW)
+translations (#4932)).
+The missing zh-TW component strings are filled in. The locale tables are
+generated again from upstream's ui.yml.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
