@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "aadc381b9ea24cc870e248e0d4e5b39be04796d7",
+  sha: "83c46f6e81e092ce1defd53076f6d878aa4f007c",
   date: "2026-12-24",
-  subject: "input: Keep the caret at the start of an empty left-to-right field (#5109)",
+  subject: "highlighter: Only visit top-level nodes near the edit when folding (#5095)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
