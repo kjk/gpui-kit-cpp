@@ -16,12 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f4bae8f74cd6389aafe8d08d5276c6b94978f858`
-(2026-12-22, avatar: Take initials from words split by any whitespace
-(#4954)).
-extract_text_initials split on the space character only, so a tab or
-newline between the words, or a space before a one-word name, ended up
-in the initials. The name is trimmed and split on Unicode whitespace.
+Processed through `28b6dcf27a3a2391d60c3f573fa22b78b7f7b49b`
+(2026-12-22, input: Match non-ASCII letters in a case-insensitive search
+(#4951)).
+The find bar folded only ASCII letters, so a Cyrillic or accented query
+missed its other case. Rust builds a case-insensitive regex for a query
+that is not ASCII. FindFolded compares characters by simple case folding
+instead, taken as the lowercase of the uppercase with the few exceptions
+spelled out. A long query needs no fallback: nothing is compiled.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

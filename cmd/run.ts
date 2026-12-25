@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f4bae8f74cd6389aafe8d08d5276c6b94978f858",
+  sha: "28b6dcf27a3a2391d60c3f573fa22b78b7f7b49b",
   date: "2026-12-22",
-  subject: "avatar: Take initials from words split by any whitespace (#4954)",
+  subject: "input: Match non-ASCII letters in a case-insensitive search (#4951)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

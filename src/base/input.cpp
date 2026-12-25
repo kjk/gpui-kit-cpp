@@ -15641,7 +15641,8 @@ bool InputHitTest(const InputState* s, Window* win, Point position,
 /* Port of crates/base/src/input/editor/search.rs — the matcher behind the
    find bar. Rust builds an aho-corasick automaton over one literal pattern,
    which is a substring scan; the fold that comes with
-   `ascii_case_insensitive(true)` is ASCII only, so this is too. */
+   `ascii_case_insensitive(true)` is ASCII only, so this is too. A query that
+   is not ASCII folds every letter, as the regex Rust builds for it does. */
 
 static char FoldAscii(char c) {
     return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
@@ -15669,6 +15670,70 @@ static int FindFrom(Str hay, Str needle, int from, bool fold) {
         }
     }
     return -1;
+}
+
+// Two characters that differ only in case fold to the same one. Rust builds a
+// case-insensitive regex, which folds by Unicode's simple case folding. The
+// lowercase of a character's uppercase is that for all but these: a dotless
+// or dotted i is only itself, and two pairs of ligatures and accented letters
+// have no single uppercase.
+static uint32_t SearchFoldChar(uint32_t c) {
+    switch (c) {
+        case 0x0130:
+        case 0x0131:
+            return c;
+        case 0xFB05:
+            return 0xFB06;
+        case 0x1FD3:
+            return 0x0390;
+        case 0x1FE3:
+            return 0x03B0;
+        default:
+            break;
+    }
+    uint32_t upper[3];
+    return CharLowerSimple(CharUpper(c, upper) == 1 ? upper[0] : c);
+}
+
+// The first match of `needle` in `hay` at or after `from` with the case of
+// every letter ignored, or -1. A letter's cases can differ in byte length, so
+// the match's end is not `needle`'s length away.
+static int FindFolded(Str hay, Str needle, int from, int* end) {
+    uint32_t c = 0;
+    int firstLen = Utf8At(needle, 0, &c);
+    uint32_t first = SearchFoldChar(c);
+    for (int i = from; i < len(hay);) {
+        int n = Utf8At(hay, i, &c);
+        if (n <= 0) n = 1;
+        if (SearchFoldChar(c) == first) {
+            int h = i + n;
+            int k = firstLen;
+            while (k < len(needle) && h < len(hay)) {
+                uint32_t a = 0, b = 0;
+                int na = Utf8At(hay, h, &a);
+                int nb = Utf8At(needle, k, &b);
+                if (na <= 0 || nb <= 0 ||
+                    SearchFoldChar(a) != SearchFoldChar(b)) {
+                    break;
+                }
+                h += na;
+                k += nb;
+            }
+            if (k >= len(needle)) {
+                *end = h;
+                return i;
+            }
+        }
+        i += n;
+    }
+    return -1;
+}
+
+static bool IsAsciiText(Str s) {
+    for (int i = 0; i < len(s); i++) {
+        if ((uint8_t)s.s[i] >= 0x80) return false;
+    }
+    return true;
 }
 
 static Str MatcherText(const SearchMatcher* m) {
@@ -15710,14 +15775,18 @@ static void MatcherUpdateMatches(SearchMatcher* m) {
     m->ranges.len = 0;
     if (len(m->query) > 0) {
         Str hay = MatcherText(m);
+        // The ASCII fold leaves a query's other letters to their own case.
+        bool folded = m->caseInsensitive && !IsAsciiText(m->query);
         int at = 0;
         int previousEnd = 0;
         for (;;) {
-            int lo = FindFrom(hay, m->query, at, m->caseInsensitive);
+            int hi = 0;
+            int lo = folded ? FindFolded(hay, m->query, at, &hi)
+                            : FindFrom(hay, m->query, at, m->caseInsensitive);
             if (lo < 0) {
                 break;
             }
-            int hi = lo + len(m->query);
+            if (!folded) hi = lo + len(m->query);
             if (m->wholeWord) {
                 at = lo + 1;
                 if (lo < previousEnd ||

@@ -5117,7 +5117,8 @@ struct SearchMatcher {
     // matched_ranges, in order and non-overlapping.
     Vec<Selection> ranges;
     int current = 0;
-    // ascii_case_insensitive, which is the fold aho-corasick is built with.
+    // ascii_case_insensitive, which is the fold aho-corasick is built with. A
+    // query that is not ASCII folds the other letters too (unicode_query).
     bool caseInsensitive = true;
     // The query, owned. Empty is Rust's `None`: no automaton, no matches.
     Str query = {};

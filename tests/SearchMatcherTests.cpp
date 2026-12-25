@@ -292,6 +292,43 @@ static void WholeWordPersistsAcrossQueryEditsAndCombinesWithCaseMode() {
     utassert(RangeIs(m.ranges[3], 12, 15));
 }
 
+// case_insensitive_search_folds_non_ascii_letters
+static void CaseInsensitiveSearchFoldsNonAsciiLetters() {
+    SearchMatcher m;
+    SearchMatcherUpdate(&m, StrL("Привет привет ÄPFEL äpfel"));
+    SearchMatcherUpdateQuery(&m, StrL("ПРИВЕТ"), true);
+    utassert(SearchMatcherLen(&m) == 2);
+    SearchMatcherUpdateQuery(&m, StrL("äpfel"), true);
+    utassert(SearchMatcherLen(&m) == 2);
+
+    // A case-sensitive search still tells the cases apart.
+    SearchMatcherUpdateQuery(&m, StrL("привет"), false);
+    utassert(SearchMatcherLen(&m) == 1);
+
+    // Whole-word search applies to these matches too.
+    SearchMatcherUpdate(&m, StrL("Été été étés"));
+    SearchMatcherUpdateQuery(&m, StrL("été"), true);
+    SearchMatcherSetWholeWord(&m, true);
+    utassert(SearchMatcherLen(&m) == 2);
+    utassert(RangeIs(m.ranges[0], 0, 5));
+    utassert(RangeIs(m.ranges[1], 6, 11));
+
+    // Local: the cases of a letter can differ in length, all three sigmas are
+    // one letter, and a dotless i is not an i.
+    SearchMatcherSetWholeWord(&m, false);
+    SearchMatcherUpdate(&m, StrL("ẞa ßa"));
+    SearchMatcherUpdateQuery(&m, StrL("ßA"), true);
+    utassert(SearchMatcherLen(&m) == 2);
+    utassert(RangeIs(m.ranges[0], 0, 4));
+    utassert(RangeIs(m.ranges[1], 5, 8));
+    SearchMatcherUpdate(&m, StrL("Σσς"));
+    SearchMatcherUpdateQuery(&m, StrL("ς"), true);
+    utassert(SearchMatcherLen(&m) == 3);
+    SearchMatcherUpdate(&m, StrL("I i ı İ"));
+    SearchMatcherUpdateQuery(&m, StrL("ı"), true);
+    utassert(SearchMatcherLen(&m) == 1);
+}
+
 static void CurrentIsNoneWhileThereIsNoMatch() {
     SearchMatcher m;
     utassert(SearchMatcherCurrentIndex(&m) == -1);
@@ -320,4 +357,5 @@ void TestSearchMatcher() {
     WholeWordChecksWholeUnicodeCharactersOnBothSides();
     WholeWordKeepsLaterValidOverlappingMatch();
     WholeWordPersistsAcrossQueryEditsAndCombinesWithCaseMode();
+    CaseInsensitiveSearchFoldsNonAsciiLetters();
 }
