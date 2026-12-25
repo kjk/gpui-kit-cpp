@@ -409,6 +409,8 @@ InputDisplayMapRef InputDisplayMap(const InputState* s);
 // laid-out editor whose soft wrap never built the map still has one row
 // per logical line.
 int InputWrapRowCount(InputDisplayMapRef map);
+// TextWrapper::longest_row: the first buffer line with the most bytes.
+int InputLongestRow(const InputState* s);
 void InputAutoGrowCatchUp(InputState* s, PaintCtx* ctx);
 // Prepare cached wrap rows for the current text style before sizing a field.
 void InputAutoGrowPrepare(Ctx* cx, InputState* s,

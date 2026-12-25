@@ -16,9 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b7b1cfd7a1516a59dd097a8e3c545a7b441d3966`
-(2026-12-22, website: Give the docs tests a 30 second timeout (#5016)).
-Only the website's docs tests changed.
+Processed through `6aae66853a9f8ff169058706308c494211e7ab4d`
+(2026-12-22, input: Keep no per-line wrap items while soft wrap is off
+(#5012)).
+With soft wrap off every buffer line is one row, so the wrap map no
+longer keeps an item per line, which was most of a large file's memory.
+The row questions are answered from the text, and turning soft wrap on
+makes the items then, with estimated rows as before.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -2201,6 +2201,12 @@ static void WrapMapRebuild(InputState* s, PaintCtx* ctx) {
     m->spaceWidth = WrapCharWidthOf(&wm, ' ');
     Vec<int>& rows = wm.rows;
     int lines = len(InputLineStarts(s));
+    if (m->width <= 0) {
+        // Every buffer line is one row, which the line starts already say,
+        // so a large file does not keep an item per line.
+        m->totalRows = lines;
+        return;
+    }
     for (int line = 0; line < lines; line++) {
         float indent = 0;
         WidthRange valid = WrapOneLine(s, &wm, line, &rows, &indent);
@@ -2572,7 +2578,7 @@ static void WrapMapCatchUp(InputState* s, PaintCtx* ctx) {
     // Inlay widths affect rows, while cached plain slice measurements still
     // describe the same text and font.
     if (edited) WidthCacheDrop(m);
-    if (edited && (!m->hasEdit || m->editWhole)) {
+    if (m->width <= 0 || (edited && (!m->hasEdit || m->editWhole))) {
         WrapMapRebuild(s, ctx);
         return;
     }
@@ -2749,6 +2755,13 @@ void InputBeginWrapWidth(InputState* s, PaintCtx* ctx, float width,
                           ? std::max(1, (int)(width / charWidth))
                           : INT_MAX;
     m->width = width;
+    // The unwrapped text kept no line items, so they are made here.
+    static const int kFirstRow = 0;
+    int lines = len(InputLineStarts(s));
+    for (int line = 0; line < lines; line++) {
+        m->tree
+            .Insert(line, &kFirstRow, 1, 0, WidthRange::Empty(), m->generation);
+    }
     EstimateWrapLines(m->tree.root, InputValue(s), InputLineStarts(s), 0,
                       bytesPerRow, &wm.rows);
     m->totalRows = m->tree.RowCount();
@@ -5492,6 +5505,31 @@ bool InputLastActiveLine(const InputState* s, const Window* win, Bounds* out) {
     return true;
 }
 
+int InputLongestRow(const InputState* s) {
+    if (!s) return 0;
+    if (s->longestRow >= 0 && s->longestRowDoc == s->docVersion) {
+        return s->longestRow;
+    }
+    // PlainLines keeps the longest line of every thousand rows, because Rust
+    // has to walk the rope's text to measure a line. The line starts are an
+    // index of the lengths already, so an edit scans that instead.
+    const Vec<int>& starts = InputLineStarts(s);
+    int n = len(starts);
+    int row = 0;
+    int longest = -1;
+    for (int i = 0; i < n; i++) {
+        int end = i + 1 < n ? starts[i + 1] - 1 : len(s->text);
+        // Strictly longer, so a tie keeps the first row.
+        if (end - starts[i] > longest) {
+            longest = end - starts[i];
+            row = i;
+        }
+    }
+    s->longestRow = row;
+    s->longestRowDoc = s->docVersion;
+    return row;
+}
+
 // element.rs LongestLineKey. The byte-longest line is measured when the
 // document or the font changes. Visible lines raise the stored width and
 // never lower it, so scrolling the wide line away keeps the extent.
@@ -5503,18 +5541,7 @@ static void NoteUnwrappedExtent(InputState* state, PaintCtx* paint,
     }
     const Vec<int>& starts = InputLineStarts(state);
     int n = len(starts);
-    int total = len(state->text);
-    int row = 0;
-    int bestLen = -1;
-    for (int i = 0; i < n; i++) {
-        int a = starts[i];
-        int b = i + 1 < n ? starts[i + 1] - 1 : total;
-        int lineLen = b - a;
-        if (lineLen > bestLen) {
-            bestLen = lineLen;
-            row = i;
-        }
-    }
+    int row = InputLongestRow(state);
     Str longest = InputSliceLine(state, row);
     int tab = state->mode.tabSize > 0 ? state->mode.tabSize : 2;
     bool same =

@@ -5298,6 +5298,8 @@ struct WrapCharWidthSlot {
 };
 
 struct InputWrapMap {
+    // Empty while the text is not wrapped: every buffer line is one row then,
+    // and the line starts answer the row questions.
     InputWrapTree tree;
     // Cumulative wrapped logical lines, for measuring incremental work.
     uint64_t wrappedLines = 0;
@@ -6643,6 +6645,9 @@ struct InputState {
     // line can render wider, and the stored width does not shrink when
     // that line scrolls out of view. Empty text stays 0 so a placeholder
     // is not scrollable content. element.rs LongestLineKey.
+    // InputLongestRow's answer, and the document it is for. -1 is not asked.
+    mutable int longestRow = -1;
+    mutable uint64_t longestRowDoc = 0;
     bool longestLineSet = false;
     uint64_t longestLineDoc = 0;
     int longestLineRow = -1;

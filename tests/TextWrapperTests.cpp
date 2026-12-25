@@ -1011,6 +1011,141 @@ static void TextReplacedBeforeTheFirstLayoutDropsOldWrappedRows() {
     TestAppFree(app);
 }
 
+// Without wrapping no line item is kept, and what the map answers matches a
+// line by line reading of the text.
+static bool UnwrappedRowsMatch(InputState* s) {
+    InputUpdateWrapMap(s, nullptr, 0, 14, 0);
+    if (s->wrap.tree.root) return false;
+    Str text = InputValue(s);
+    InputDisplayMapRef map = InputDisplayMap(s);
+    int lines = 0;
+    int longest = -1;
+    int longestRow = 0;
+    for (int start = 0; start <= len(text); lines++) {
+        int end = start;
+        while (end < len(text) && text.s[end] != '\n') end++;
+        if (end - start > longest) {
+            longest = end - start;
+            longestRow = lines;
+        }
+        const int* starts = nullptr;
+        float indent = 1;
+        Selection rows = {};
+        if (InputWrapRows(s, lines, &starts, &indent) != 1 || starts[0] != 0 ||
+            indent != 0 || !InputBufferLineDisplayRows(map, lines, &rows) ||
+            rows.start != lines || rows.end != lines + 1 ||
+            InputDisplayRowBufferLine(map, lines) != lines ||
+            InputOffsetToDisplayRow(map, end) != lines) {
+            return false;
+        }
+        BufferPoint point = InputDisplayToBufferPoint(map, {lines, 0});
+        if (point.line != lines || point.col != 0) return false;
+        start = end + 1;
+    }
+    return InputWrapRowCount(map) == lines &&
+           InputDisplayRowCount(map) == lines &&
+           InputLongestRow(s) == longestRow;
+}
+
+// text_wrapper.rs unwrapped_rows_follow_edits_without_line_items.
+static void UnwrappedRowsFollowEditsWithoutLineItems() {
+    InputState s;
+    s.kind = InputKind::Editor;
+    s.softWrap = false;
+    InputSetValue(&s, StrL("a\nbb\nthe longest\nccc\n"));
+    utassert(UnwrappedRowsMatch(&s));
+
+    // A range in the current text, and its replacement.
+    const WrapEdit edits[] = {
+        // Rows before the longest shift it down.
+        {0, 0, "new first\nline\n"},
+        // A row before it changes.
+        {0, 1, ""},
+        // More rows before it.
+        {16, 16, "x\ny\nz\n"},
+        // A later row becomes the longest.
+        {30, 30, "this one is longer still"},
+        // Delete across rows, touching the longest.
+        {2, 20, ""},
+        // A tie keeps the first row.
+        {0, 0, "tie!"},
+    };
+    for (const WrapEdit& edit : edits) {
+        int n = len(InputValue(&s));
+        Selection range = {std::min(edit.start, n), std::min(edit.end, n)};
+        InputReplaceTextInRange(&s, nullptr, nullptr, &range, Str(edit.text));
+        utassert(UnwrappedRowsMatch(&s));
+    }
+
+    // Turning soft wrap on makes the items from the text, and turning it off
+    // drops them again.
+    InputSetValue(&s, StrL("one two three four five six\n\nseven"));
+    utassert(UnwrappedRowsMatch(&s));
+    s.softWrap = true;
+    InputUpdateWrapMap(&s, nullptr, 60, 14, 0);
+    utassert(s.wrap.tree.LineCount() == 3);
+    utassert(s.wrap.totalRows > 3);
+    utassert(WrapMatchesFreshWrap(s, 60));
+    s.softWrap = false;
+    utassert(UnwrappedRowsMatch(&s));
+
+    Selection all = {0, len(InputValue(&s))};
+    InputReplaceTextInRange(&s, nullptr, nullptr, &all, Str{});
+    utassert(UnwrappedRowsMatch(&s));
+}
+
+// text_wrapper.rs unwrapped_blocks_match_a_full_scan: many lines, through
+// edits that shrink, grow, split and join them, the longest one included.
+static void UnwrappedRowsMatchAcrossManyEdits() {
+    InputState s;
+    s.kind = InputKind::Editor;
+    s.softWrap = false;
+    StrBuilder text;
+    for (int i = 0; i < 1500; i++) {
+        if (i > 0) text.AppendChar('\n');
+        for (int j = (i * 7919) % 97; j > 0; j--) text.AppendChar('x');
+    }
+    InputSetValue(&s, Str(text.els, len(text)));
+
+    uint64_t seed = 7;
+    auto next = [&seed](int bound) {
+        seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+        return (int)((seed >> 33) % (uint64_t)std::max(bound, 1));
+    };
+    bool same = true;
+    for (int step = 0; step < 80; step++) {
+        StrBuilder insert;
+        Selection range = {};
+        if (step % 4 == 0) {
+            // Shrink the longest line, so another one has to be found.
+            int row = InputLongestRow(&s);
+            range.end = RopeLineEndOffset(InputValue(&s), row);
+            range
+                .start = std::max(InputLineStartOffset(&s, row), range.end - 5);
+        } else if (step % 4 == 1) {
+            // Grow a line.
+            range.start = range.end =
+                RopeLineEndOffset(InputValue(&s), next(InputLinesLen(&s)));
+            for (int n = next(150); n > 0; n--) insert.AppendChar('y');
+        } else if (step % 4 == 2) {
+            // Split lines, sometimes many at once.
+            range.start = range.end =
+                InputLineStartOffset(&s, next(InputLinesLen(&s)));
+            for (int n = 1 + next(300) * (step % 3); n > 0; n--) {
+                insert.Append(StrL("a\n"));
+            }
+        } else {
+            // Join lines across a range.
+            range.start = InputLineStartOffset(&s, next(InputLinesLen(&s)));
+            range.end = std::min(range.start + next(2000), len(InputValue(&s)));
+        }
+        InputReplaceTextInRange(&s, nullptr, nullptr, &range,
+                                Str(insert.els, len(insert)));
+        same = same && UnwrappedRowsMatch(&s);
+    }
+    utassert(same);
+}
+
 // text_wrapper.rs font_spans_follow_edits_like_decorations.
 static void FontSpansFollowEditsLikeDecorations() {
     Vec<TextFontRange> spans;
@@ -1055,6 +1190,8 @@ void TestTextWrapper() {
     MonospaceWrapWidthsAcceptFloatRounding();
     TestSuite("text_wrapper");
     TextReplacedBeforeTheFirstLayoutDropsOldWrappedRows();
+    UnwrappedRowsFollowEditsWithoutLineItems();
+    UnwrappedRowsMatchAcrossManyEdits();
     FontSpansFollowEditsLikeDecorations();
     StopsKeepTheirWidthAtFractionalGlyphPositions();
     FastWrapMatchesShapingAcrossTabAndUnicodeLines();
