@@ -5,6 +5,8 @@
 #define GPUI_INCLUDE_PRIVATE_API 1
 #include "Test.h"
 
+#include <ctype.h>
+
 using namespace gpui;
 
 // The text of a snippet, and the texts of its stops in the order Tab takes:

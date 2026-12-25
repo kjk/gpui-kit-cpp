@@ -1,5 +1,7 @@
 #include "Story.h"
 
+#include <ctype.h>
+
 // editor_preview.rs, the sample the Rust story loads into its editor.
 static const char* kEditorCode =
     "use gpui_kit::{Context, IntoElement, ParentElement, Render, Styled, "
