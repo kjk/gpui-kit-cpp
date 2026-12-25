@@ -1321,6 +1321,83 @@ static void CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal() {
     TestAppFree(app);
 }
 
+// A chart of values with gaps, and what it painted in its stroke color.
+struct NonFiniteView {
+    static constexpr Rgba kInk{12, 34, 56, 255};
+    bool radar = false;
+    int tips = 0;
+    int shapes = 0;
+    int vertices = 0;
+
+    static El* Tip(Ctx* cx, const void*, void* user) {
+        ((NonFiniteView*)user)->tips++;
+        return Div(cx->a)->W(12)->H(12);
+    }
+    static El* Render(NonFiniteView* self, Ctx* cx) {
+        static const float gaps[] = {1, NAN, 3, INFINITY, 2};
+        static const int indices[] = {0, 1, 2, 3, 4};
+        El* chart = self->radar ? RadarChart::New(cx, gaps, 5)
+                                      ->Stroke(kInk)
+                                      ->Dot()
+                                      ->Appear(false)
+                                      ->IntoEl()
+                                : AreaChart::New(cx, gaps, 5)
+                                      ->Stroke(kInk)
+                                      ->Data(indices)
+                                      ->TooltipContent(&Tip, self)
+                                      ->Appear(false)
+                                      ->IntoEl();
+        return Div(cx->a)->SizeFull()->Child(chart->W(kFill)->H(kFill));
+    }
+    static void Visit(NonFiniteView* self, const scene::PaintedShape& shape) {
+        if (!ChartColorEq(shape.color, kInk)) return;
+        utassert(isfinite(shape.bounds.x) && isfinite(shape.bounds.y));
+        self->shapes++;
+        if (shape.bounds.w == 8.f && shape.bounds.h == 8.f) self->vertices++;
+    }
+    void Record(Window* win) {
+        tips = shapes = vertices = 0;
+        scene::FrameBegin(&win->paint);
+        TestDraw(win);
+        scene::FrameEnd(&win->paint, nullptr);
+        scene::VisitPaintedShapes(&win->paint, MkFunc1(&Visit, this));
+    }
+};
+
+// area_chart.rs and radar_chart.rs test_values_that_are_not_finite_are_left_out
+// and area_chart.rs test_tooltip_has_no_dot_for_a_value_that_is_not_finite.
+static void ValuesThatAreNotFiniteAreLeftOut() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(true, app);
+    auto view = EntityNew<NonFiniteView>(app);
+    NonFiniteView* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    TestSuite("chart gaps");
+    TestSimulateMouseMove(win, {-20, -20});
+    TestDraw(win);
+    TestAdvanceClock(app, 500);
+    self->Record(win);
+    int unhovered = self->shapes;
+    utassert(self->tips == 0);
+    // The tooltip shows at every point, its dot only where there is a value.
+    for (int i = 0; i < 5; i++) {
+        TestSimulateMouseMove(win, {std::min(399.f, 1.f + 100.f * i), 40});
+        TestAdvanceClock(app, 500);
+        self->Record(win);
+        utassert(self->tips > 0);
+        bool dot = self->shapes > unhovered;
+        utassert(dot == (i != 1 && i != 3));
+    }
+    TestSimulateMouseMove(win, {-20, -20});
+    self->radar = true;
+    TestDraw(win);
+    TestAdvanceClock(app, 500);
+    self->Record(win);
+    utassert(self->vertices == 3);
+    TestAppFree(app);
+}
+
 // candlestick_chart.rs hover_lays_the_x_scale_out_once_a_frame and
 // a_prepared_x_scale_serves_only_its_width. The canvas builds the indexed
 // band scale locally in each draw, with no separate prepaint slot to reset.
@@ -1612,6 +1689,7 @@ void TestChart() {
     AHoveredSeriesChartPaintsItsTooltip();
     CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal();
     CandlestickHoverBandFollowsTheCurrentPlot();
+    ValuesThatAreNotFiniteAreLeftOut();
     RadarChartHoveredIndex();
     RadarChartBuilder();
     ALabelledChartIsAnImageNamedByItsLabel();

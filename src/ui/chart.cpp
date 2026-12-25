@@ -644,7 +644,8 @@ static void PaintRadarHover(PaintCtx* ctx, El* e, RadarChart* c) {
         float angle = -1.5707963f + 6.2831853f * (float)index / (float)c->n;
         for (int k = 0; k < series; k++) {
             const float* vs = k == 0 ? c->values : c->more[k - 1].ys;
-            float r = radius * ChartRadarFraction(lo, hi, vs ? vs[index] : 0);
+            float v = vs && isfinite(vs[index]) ? vs[index] : 0;
+            float r = radius * ChartRadarFraction(lo, hi, v);
             dots[k] = {size.w * 0.5f + r * cosf(angle),
                        size.h * 0.5f + r * sinf(angle)};
         }
@@ -672,6 +673,11 @@ static void PaintRadarHover(PaintCtx* ctx, El* e, RadarChart* c) {
         (plot::Dot*)Alloc(scratch, (int)sizeof(plot::Dot) * series);
     int nMarks = 0;
     for (int k = 0; held.dots && k < held.dotCount && k < series; k++) {
+        const float* vs = k == 0 ? c->values : c->more[k - 1].ys;
+        // A value that is not finite has no vertex to mark.
+        if (vs && !isfinite(vs[held.index])) {
+            continue;
+        }
         Rgba fill = k == 0 ? c->stroke : c->more[k - 1].stroke;
         marks[nMarks] = plot::Dot::New(held.dots[k]);
         marks[nMarks]

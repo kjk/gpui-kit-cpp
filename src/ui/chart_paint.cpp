@@ -599,22 +599,34 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             Rgba fill = k == 0 ? c.fillTop : c.more[k - 1].fillTop;
             Path* shape = PathNew(ctx, true);
             if (shape) {
+                // A NaN or infinite value has no place on the chart: its
+                // point is left out.
+                bool started = false;
                 for (int i = 0; i < n; i++) {
+                    if (!isfinite(vs[i])) {
+                        continue;
+                    }
                     Point pt = seriesPoint(vs, i);
-                    if (i == 0) {
+                    if (!started) {
+                        started = true;
                         PathMoveTo(shape, pt.x, pt.y);
                     } else {
                         PathLineTo(shape, pt.x, pt.y);
                     }
                 }
-                PathClose(shape);
-                PathFill(ctx, shape, fill);
-                PathStroke(ctx, shape, 2.f, stroke);
+                if (started) {
+                    PathClose(shape);
+                    PathFill(ctx, shape, fill);
+                    PathStroke(ctx, shape, 2.f, stroke);
+                }
                 PathFree(shape);
             }
             if (c.dot) {
                 const float kDot = 8.f;
                 for (int i = 0; i < n; i++) {
+                    if (!isfinite(vs[i])) {
+                        continue;
+                    }
                     Point pt = seriesPoint(vs, i);
                     FillRound(ctx, pt.x - kDot * 0.5f, pt.y - kDot * 0.5f, kDot,
                               kDot, kDot * 0.5f, stroke);
@@ -996,14 +1008,18 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             }
         }
         // A NaN or an infinity under the pointer has no position, so it
-        // grows no tooltip.
-        if (overPlot && ys && !isfinite(ys[index])) {
+        // grows no tooltip. An area keeps the tooltip, without a dot for the
+        // series that has no position.
+        bool hasDot = ys && isfinite(ys[index]);
+        if (overPlot && ys && !hasDot && c.kind != ChartKind::Area) {
             overPlot = false;
         }
         Point dotsBuf[5] = {};
         int nDots = 0;
         if (overPlot && ys) {
-            dotsBuf[nDots++] = {lineX - x, Yat(ys[index]) - y};
+            if (hasDot) {
+                dotsBuf[nDots++] = {lineX - x, Yat(ys[index]) - y};
+            }
             for (int k = 0; k < c.nMore && nDots < 5; k++) {
                 if (c.more[k].ys && isfinite(c.more[k].ys[index])) {
                     dotsBuf[nDots++] = {lineX - x,
@@ -1056,6 +1072,9 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                     dotInk[nDotAt] = c.more[k].stroke;
                     dotAt[nDotAt++] = {targetX, Yat(c.more[k].ys[index])};
                 }
+            }
+            if (nDotAt > held.dotCount) {
+                nDotAt = held.dotCount;
             }
             for (int k = 0; held.dots && k < held.dotCount && k < nDotAt; k++) {
                 dotAt[k] = {x + held.dots[k].x, y + held.dots[k].y};

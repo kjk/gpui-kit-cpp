@@ -16,13 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c746d047dc48fbe0c49e76f2082762679085162a`
-(2026-12-25, otp_input: Leave shortcuts with a digit to the application
-(#5144)).
-With Ctrl, Alt or Command held, a digit in an OtpInput no longer goes
-into the code: Rust returns before it reads the key, so the event
-reaches the application. Backspace keeps working with a modifier.
-OtpKeyDown does the same.
+Processed through `da8778d6824202c0f8f7da3ed73cdaf035baed64`
+(2026-12-25, chart: Skip non-finite points in AreaChart and RadarChart
+(#5145)).
+A NaN or infinite value has no place on a radar: its vertex and its dot
+are left out, and the others are joined. The area chart already left the
+point out of its shape. Its tooltip now still shows at such a point,
+with the dots of the series that have a value, where it used to need a
+finite first series; a line chart still shows none, as in Rust.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
