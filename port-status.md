@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9a533efc0827e1ecb878e3bfe9289b5a57d62f85`
-(2026-12-22, input: Move Up from the start of a selection (#5000)).
-Rust collapsed a selection to one character before its start before
-moving up, which skipped a row when the selection began a line.
-MoveVertical already collapses to the start itself, so only the test is
-ported.
+Processed through `3f46c45e0950152a49ef2155a7a9d63e3618fd39`
+(2026-12-22, tooltip: Dismiss a tooltip with Escape (#5001)).
+Any key let a hovered tooltip fade after its grace period, and the next
+pointer move over the trigger brought it back. Escape now hides it at
+once and keeps it away until the pointer leaves the trigger, as a press
+does.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

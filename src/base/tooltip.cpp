@@ -690,6 +690,20 @@ void TooltipDismissRemoved(Window* win) {
     win->redrawAfterFrame = true;
 }
 
+void TooltipDismissFromKeyboard(Window* win) {
+    if (win->tooltipOwner) {
+        for (int i = 0; i < len(win->paint.hits); i++) {
+            const HitRect& hr = win->paint.hits[i];
+            if (hr.pathId == win->tooltipOwnerPath && hr.tooltip.s) {
+                win->tooltipPressedTrigger = hr.bounds;
+                break;
+            }
+        }
+        win->tooltipOwner = false;
+    }
+    TooltipHide(win);
+}
+
 void TooltipHide(Window* win) {
     if (TooltipOverlay* overlay = TooltipWindowOverlay(win)) {
         Ctx cx = TooltipContext(win, win->tooltip);

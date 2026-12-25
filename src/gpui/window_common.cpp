@@ -1973,6 +1973,10 @@ bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
         RevealNavKey(key, ctrl, alt, platform, function)) {
         RevealKeyboardFocus(win);
     }
+    // WindowState observes every keystroke, whatever handled it.
+    if (key == KeyEscape && !shift && !ctrl && !alt && !platform && !function) {
+        TooltipDismissFromKeyboard(win);
+    }
     if (!wasKeyboard && win->lastInputKeyboard) {
         if (win->hoverId) {
             WindowHoverChanged(win, win->hoverId, 0);

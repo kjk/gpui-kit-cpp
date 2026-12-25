@@ -1083,6 +1083,28 @@ static void APressDismissesTheTooltipUntilThePointerLeaves() {
     TestAppFree(w.app);
 }
 
+// tooltip.rs escape_dismisses_the_tooltip_until_the_pointer_leaves. Escape
+// dismisses a tooltip shown on hover, which WCAG 1.4.13 asks for, and it stays
+// away while the pointer rests on its trigger.
+static void EscapeDismissesTheTooltipUntilThePointerLeaves() {
+    TipWindow w = OpenTipProbe(false);
+    Point at = {50, 25};
+    HoverTipUntilShown(&w, at);
+    utassert(TooltipIsShowing(w.win));
+
+    TestSimulateKeystrokes(w.win, "escape");
+    // At once, without the grace period another key leaves it.
+    utassert(!TooltipIsShowing(w.win));
+    HoverTipUntilShown(&w, {60, 25});
+    utassert(!TooltipIsShowing(w.win));
+
+    TestSimulateMouseMove(w.win, {300, 300});
+    TestAdvanceClock(w.app, kTooltipShowDelayMs + 50);
+    HoverTipUntilShown(&w, at);
+    utassert(TooltipIsShowing(w.win));
+    TestAppFree(w.app);
+}
+
 // tooltip.rs clicking_a_trigger_away_does_not_leave_its_tooltip.
 static void ClickingATriggerAwayDoesNotLeaveItsTooltip() {
     TipWindow w = OpenTipProbe(true);
@@ -1538,6 +1560,7 @@ void TestPopup() {
     TestSuite("popup");
     ControlledPopoverMovesFocusAfterDrawing();
     APressDismissesTheTooltipUntilThePointerLeaves();
+    EscapeDismissesTheTooltipUntilThePointerLeaves();
     ClickingATriggerAwayDoesNotLeaveItsTooltip();
     APressOnARemovedTriggerEndsWhenThePointerMovesAway();
     TooltipsSwitchInBothDirections();

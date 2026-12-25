@@ -161,6 +161,11 @@ void TooltipRequestHide(Window* win);
 // Hide a pending or visible tip on the hit subtree of a menu trigger.
 void TooltipDismissForTrigger(Window* win, const Listener& opener);
 void TooltipHide(Window* win);
+// root.rs dismiss_tooltip_from_keyboard. Escape dismisses the tooltip, as WCAG
+// asks of content shown on hover, and keeps the hovered trigger's tooltip away
+// until the pointer leaves it, as a press does. The key still goes on to
+// whatever handles it.
+void TooltipDismissFromKeyboard(Window* win);
 // The hovered trigger left the tree without a pointer event. Hide at once.
 void TooltipDismissRemoved(Window* win);
 void TooltipUpdateLinkAtPointer(Window* win);
