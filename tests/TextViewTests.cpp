@@ -1229,6 +1229,24 @@ static void TestHtmlHrIsAHorizontalRule(Arena* a) {
     }
 }
 
+// html.rs test_an_ordered_list_counts_from_its_start_attribute.
+static void TestHtmlOrderedListCountsFromItsStartAttribute(Arena* a) {
+    struct {
+        const char* html;
+        const char* markdown;
+    } const cases[] = {
+        {"<ol start=\"3\"><li>A</li><li>B</li></ol>", "3. A\n4. B"},
+        {"<ol start=\"0\"><li>A</li><li>B</li></ol>", "0. A\n1. B"},
+        {"<ol start=\" 3 \"><li>A</li><li>B</li></ol>", "3. A\n4. B"},
+        {"<ol start=\"x\"><li>A</li><li>B</li></ol>", "1. A\n2. B"},
+        {"<ol><li>A</li><li>B</li></ol>", "1. A\n2. B"},
+    };
+    for (auto& test : cases) {
+        utassert(StrEq(MdToMarkdown(a, HtmlParse(a, Str(test.html))),
+                       Str(test.markdown)));
+    }
+}
+
 // html.rs test_empty_table_cells_keep_their_column.
 static void TestHtmlEmptyTableCellsKeepTheirColumn(Arena* a) {
     utassert(
@@ -16792,6 +16810,7 @@ void TestTextView() {
     TestHtmlBreakEndsInlineMarkup(a);
     TestHtmlTableFooterRowsAreKept(a);
     TestHtmlEmptyTableCellsKeepTheirColumn(a);
+    TestHtmlOrderedListCountsFromItsStartAttribute(a);
     TestHtmlHrIsAHorizontalRule(a);
     TestHtmlTextBeforeAListOrAQuoteStaysBeforeIt(a);
     TestHtmlInlineContentOfABlockquoteIsOneParagraph(a);

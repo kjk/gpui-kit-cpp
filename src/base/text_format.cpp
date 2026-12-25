@@ -798,16 +798,17 @@ static uint8_t CellAlign(Arena* a, const html5ever::Node* node) {
 }
 
 static int ListStart(Arena* a, const html5ever::Node* node) {
-    Str value = html5ever::AttrValue(a, node, StrL("start"));
-    if (!value.s || len(value) <= 0) return 1;
-    int result = 0;
-    for (int i = 0; i < len(value); i++) {
+    // Rust's `trim().parse::<u32>()`.
+    Str value = StrTrim(html5ever::AttrValue(a, node, StrL("start")));
+    int i = len(value) > 1 && value.s[0] == '+' ? 1 : 0;
+    if (i >= len(value)) return 1;
+    uint64_t result = 0;
+    for (; i < len(value); i++) {
         if (value.s[i] < '0' || value.s[i] > '9') return 1;
-        // Too large to be a list number: unparsable, like any other junk.
-        if (result > 100000000) return 1;
-        result = result * 10 + value.s[i] - '0';
+        result = result * 10 + (uint64_t)(value.s[i] - '0');
+        if (result > UINT32_MAX) return 1;
     }
-    return result;
+    return (int)(uint32_t)result;
 }
 
 static void ProjectNode(Project* p, const html5ever::Node* source);
@@ -980,7 +981,7 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
         node->level = level;
         if (kind == MdKind::List) {
             node->ordered = StrEqI(name, "ol");
-            node->start = ListStart(p->a, source);
+            node->start = node->ordered ? ListStart(p->a, source) : 1;
         } else if (kind == MdKind::Row) {
             const html5ever::Node* sourceParent =
                 html5ever::NodeParent(p->a, source);

@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `07f922195226da2531a81660b25034a397fc3c26`
-(2026-12-23, editor: Show the lines of a fold that is no longer offered
-(#5072)).
-A closed fold whose candidate ends at another line kept the end it was
-closed with. It now takes the candidate's. The other half of the fix,
-showing the lines of a fold that is no longer offered at once, held here
-already: dropping one marked the map for a rebuild.
+Processed through `b3f0694192022582e14da8fce371b54d5ff2f2ce`
+(2026-12-23, text: Start an HTML ordered list at its start attribute
+(#5075)).
+The attribute was read here already. It now parses as Rust's does: the
+space around the number is ignored, and any 32-bit number counts.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
