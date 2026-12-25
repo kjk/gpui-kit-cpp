@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `226f9e35bc79a83b9d3c4017314ce5c18950e3bc`
-(2026-12-20, select: Keep popup editors out of the root's trigger scope
-(#4912)).
-A deferred popup still lays out inside its select root in Rust, so a
-search field in one could claim the combo box semantics that belong to
-the root. Positioner now lays its children out with the root hidden.
+Processed through `b48a0c33513c3a3393b3e2b3c9da2e99f635e1c4`
+(2026-12-20, kit: Resolve prelude derive macros through the Kit
+(#4913)).
+The Kit's prelude resolves GPUI's derive macros through the Kit. Render
+and IntoElement are plain functions here, so no macro path can be wrong.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

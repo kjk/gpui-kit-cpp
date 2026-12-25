@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "226f9e35bc79a83b9d3c4017314ce5c18950e3bc",
+  sha: "b48a0c33513c3a3393b3e2b3c9da2e99f635e1c4",
   date: "2026-12-20",
-  subject: "select: Keep popup editors out of the root's trigger scope (#4912)",
+  subject: "kit: Resolve prelude derive macros through the Kit (#4913)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
