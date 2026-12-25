@@ -124,6 +124,9 @@ struct TableColEdge {
     uint8_t resizable = 1;
     uint8_t hasPaddings = 0;
     uint8_t selectable = 1;
+    // Whether the column fills the width the other columns leave. Starts as
+    // the delegate's fill_column, and ends when the column is resized.
+    uint8_t fill = 0;
     float padL = 0;
     float padR = 0;
 };
@@ -504,8 +507,17 @@ float TableClampColWidth(const TableState* s, int col, float width);
 void TableSetColConstraints(TableState* s, int col, float minWidth,
                             float maxWidth);
 
+// Whether any scrollable column fills the width the others leave. Fixed
+// columns keep their own width.
+bool TableHasFillCols(const TableState* s);
+// Divide the width the other scrollable columns leave among the fill columns,
+// each no narrower than its minimum. Uses the width the columns were last laid
+// out in, and does nothing before the first layout.
+void TableApplyFillCols(TableState* s);
+
 // resize_cols: the column takes the new width, clamped, and the table is only
-// notified if that changed anything. True when the width changed.
+// notified if that changed anything. True when the width changed. A width
+// chosen by hand stays, so a fill column stops filling until the next refresh.
 bool TableResizeCol(TableState* s, Ctx* cx, int col, float width);
 
 // TableState::col_width. False past the last column.

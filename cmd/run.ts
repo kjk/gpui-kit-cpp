@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "fe30fa11a08fa4d5bf530b8032e5aa91d46fb5ec",
+  sha: "9ba06acdc18b768d3e7a8f8fcae4748cb44a7ec5",
   date: "2026-12-23",
-  subject: "scrollbar: End a thumb drag whose release never arrives (#5064)",
+  subject: "table: Add TableDelegate::fill_column to fill the remaining width (#4779)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

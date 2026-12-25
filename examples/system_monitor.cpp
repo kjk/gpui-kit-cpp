@@ -211,7 +211,14 @@ static El* SystemTab(Ctx* cx, MonitorApp* app) {
                           th.blue));
 }
 
-static const float kColW[4] = {70, 380, 80, 100};
+// The name column fills the width the other columns leave.
+static const int kNameCol = 1;
+static const float kColW[4] = {70, 120, 80, 100};
+
+static El* SizeColumn(El* cell, int col) {
+    return col == kNameCol ? cell->Flex1()->MinW(kColW[col])
+                           : cell->W(kColW[col])->Shrink0();
+}
 
 // render_sort_icon. Every sortable column carries one: the two chevrons at
 // half opacity while the column is not the sorted one, and the single chevron
@@ -258,8 +265,7 @@ static El* ProcTableHeader(Ctx* cx, MonitorApp* app) {
         El* icon = SortIcon(a, th, sort)
                        ->OnClick(Listen(cx, &SortBy, (int64_t)fields[i]));
         row->Child(
-            Div(a)
-                ->W(kColW[i])
+            SizeColumn(Div(a), i)
                 ->H(28)
                 ->PadX(8)
                 ->FlexRow()
@@ -287,19 +293,24 @@ static El* ProcTableRow(Arena* a, const ProcessInfo* p, int ix) {
     if (ix % 2 == 1) {
         row->Bg(th.tokens.tableEven);
     }
-    row->Child(Div(a)->W(kColW[0])->H(28)->PadX(8)->ItemsCenter()->Child(
+    row->Child(SizeColumn(Div(a), 0)->H(28)->PadX(8)->ItemsCenter()->Child(
         TextEl(a, fmt("%d", (int)p->pid))->Font(12)->Fg(th.mutedFg)));
-    row->Child(Div(a)->W(kColW[1])->H(28)->PadX(8)->ItemsCenter()->Child(
-        TextEl(a, Str(p->name))
-            ->Font(14)
-            ->Fg(th.foreground)
-            ->Truncate()
-            ->W(kColW[1] - 16)));
-    row->Child(Div(a)->W(kColW[2])->H(28)->PadX(8)->ItemsCenter()->Child(
+    row->Child(SizeColumn(Div(a), kNameCol)
+                   ->FlexRow()
+                   ->H(28)
+                   ->PadX(8)
+                   ->ItemsCenter()
+                   ->Child(TextEl(a, Str(p->name))
+                               ->Font(14)
+                               ->Fg(th.foreground)
+                               ->Truncate()
+                               ->Flex1()
+                               ->MinW(0)));
+    row->Child(SizeColumn(Div(a), 2)->H(28)->PadX(8)->ItemsCenter()->Child(
         TextEl(a, FormatPctTemp(p->cpu, 1))
             ->Font(12)
             ->Fg(CpuColor(th, p->cpu))));
-    row->Child(Div(a)->W(kColW[3])->H(28)->PadX(8)->ItemsCenter()->Child(
+    row->Child(SizeColumn(Div(a), 3)->H(28)->PadX(8)->ItemsCenter()->Child(
         TextEl(a, FormatBytesTemp(p->memory))->Font(12)->Fg(th.green)));
     return row;
 }

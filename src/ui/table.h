@@ -119,6 +119,22 @@ struct TableDelegate {
     // leave it. Called from inside the table's own update, so it must
     // not update the table again. Null leaves the column alone.
     bool (*fitColumn)(Ctx* cx, void* data, int col, float* width) = nullptr;
+    // fill_column. Whether column `col` fills the width the other columns
+    // leave, such as a trailing path or description.
+    //
+    // The table then sets the column's width in place of TableColumn::width:
+    // never less than its minWidth, and with no upper limit, since maxWidth
+    // only limits a resize. Several such columns share the width evenly. A
+    // resized column keeps the width it was given until TableRefreshCols, and
+    // a fixed column always keeps its own.
+    //
+    // While a column fills, the table leaves out renderLastEmptyCol, so the
+    // last column ends at the table's edge.
+    //
+    // Read together with `column`. To restore a width the user chose for
+    // such a column, return false for it as well as setting
+    // TableColumn::width. Null fills none.
+    bool (*fillColumn)(Ctx* cx, void* data, int col) = nullptr;
     // cell_label. The text a screen reader reads for a cell. Null is None,
     // so a delegate that does not set it leaves the cell unnamed.
     Str (*cellLabel)(Ctx* cx, void* data, int row, int col) = nullptr;
@@ -234,6 +250,8 @@ struct DataTable {
     // fit_column, when the table is not using TableDelegate. Copied onto
     // the state as it builds, which is what a double-click calls later.
     bool (*fitColumn)(Ctx* cx, void* data, int col, float* width) = nullptr;
+    // fill_column, when the table is not using TableDelegate.
+    bool (*fillColumn)(Ctx* cx, void* data, int col) = nullptr;
     // Size::table_row_height, which is what with_size(..) comes to here: 26 /
     // 30 / 32 / 40, or an explicit pixel height.
     float rowHeight = 32;
@@ -284,6 +302,8 @@ struct DataTable {
     // TableDelegate::fit_column, for a table that is not driven by the
     // whole delegate table. The same hook as TableDelegate::fitColumn.
     DataTable* FitColumn(bool (*fn)(Ctx*, void*, int, float*));
+    // The same hook as TableDelegate::fillColumn.
+    DataTable* FillColumn(bool (*fn)(Ctx*, void*, int));
     // TableState::dump. Rust answers `(Vec<String>, Vec<Vec<String>>)`; the
     // rows come back flat here, `nColumns` to a row, since a Vec of Vecs is
     // not a thing this tree builds. Both are arena strings, so neither is

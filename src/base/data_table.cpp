@@ -231,21 +231,98 @@ void TableSetColConstraints(TableState* s, int col, float minWidth,
     s->colMaxWidths[col] = maxWidth;
 }
 
+static bool TableColFills(const TableState* s, int col) {
+    return col >= 0 && col < len(s->colFit) && s->colFit[col].fill != 0;
+}
+
+bool TableHasFillCols(const TableState* s) {
+    if (!s) {
+        return false;
+    }
+    for (int d = s->fixedCols; d < s->colCount - s->rightCols; d++) {
+        if (TableColFills(s, TableColAt(s, d))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void TableApplyFillCols(TableState* s) {
+    if (!s || s->bodyBounds.w <= 0 || !TableHasFillCols(s)) {
+        return;
+    }
+    TableEnsureCols(s, s->colCount);
+    int first = s->fixedCols;
+    int end = s->colCount - s->rightCols;
+    float remaining = s->bodyBounds.w;
+    int open = 0;
+    for (int d = first; d < end; d++) {
+        int col = TableColAt(s, d);
+        if (TableColFills(s, col)) {
+            open++;
+        } else {
+            remaining -= s->colWidth[col];
+        }
+    }
+    // A column whose minimum is more than an even share keeps its minimum,
+    // which leaves less for the rest, so share again until every column left
+    // takes the share. The width of a settled column is its minimum; every
+    // other one is below it until the share is known.
+    Vec<bool> settled;
+    VecResize(settled, s->colCount);
+    for (bool& done : settled) done = false;
+    float share = 0;
+    while (open > 0) {
+        share = std::max(remaining, 0.f) / (float)open;
+        int before = open;
+        for (int d = first; d < end; d++) {
+            int col = TableColAt(s, d);
+            if (!TableColFills(s, col) || settled[col] ||
+                s->colMinWidths[col] <= share) {
+                continue;
+            }
+            settled[col] = true;
+            remaining -= s->colMinWidths[col];
+            open--;
+        }
+        if (open == before) {
+            break;
+        }
+    }
+    for (int d = first; d < end; d++) {
+        int col = TableColAt(s, d);
+        if (!TableColFills(s, col)) {
+            continue;
+        }
+        float width = settled[col] ? s->colMinWidths[col] : share;
+        if (fabsf(s->colWidth[col] - width) > 0.01f) {
+            s->colWidth[col] = width;
+            s->colOriginsDirty = true;
+        }
+    }
+    VecReset(settled);
+}
+
 bool TableResizeCol(TableState* s, Ctx* cx, int col, float width) {
     if (!s->colResizable || col < 0 || col >= s->colCount) {
         return false;
     }
     TableEnsureCols(s, col + 1);
     width = TableClampColWidth(s, col, width);
+    // A width chosen by hand stays until the next refresh.
+    bool stoppedFilling = TableColFills(s, col);
+    s->colFit[col].fill = 0;
     // Rust only lays the header out again and notifies when the clamp let
     // something through.
-    if (s->colWidth[col] == width) {
+    bool changed = s->colWidth[col] != width;
+    if (!changed && !stoppedFilling) {
         return false;
     }
     s->colWidth[col] = width;
     s->colOriginsDirty = true;
+    TableApplyFillCols(s);
     Notify(cx);
-    return true;
+    return changed;
 }
 
 void TableSetColEdge(TableState* s, int col, bool resizable, bool hasPaddings,

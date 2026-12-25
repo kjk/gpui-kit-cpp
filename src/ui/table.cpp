@@ -547,6 +547,10 @@ DataTable* DataTable::RowLabel(Str (*fn)(Ctx*, void*, int)) {
     rowLabel = fn;
     return this;
 }
+DataTable* DataTable::FillColumn(bool (*fn)(Ctx*, void*, int)) {
+    fillColumn = fn;
+    return this;
+}
 DataTable* DataTable::FitColumn(bool (*fn)(Ctx*, void*, int, float*)) {
     fitColumn = fn;
     return this;
@@ -1274,6 +1278,7 @@ El* DataTable::BuildEl() {
         cell = delegate.renderTd;
         contextMenu = delegate.contextMenu;
         lastEmptyCol = delegate.renderLastEmptyCol;
+        fillColumn = delegate.fillColumn;
         visibleRowsChanged = delegate.visibleRowsChanged;
         visibleColsChanged = delegate.visibleColumnsChanged;
         cellText = delegate.cellText;
@@ -1327,7 +1332,13 @@ El* DataTable::BuildEl() {
         }
         TableSeedColOrder(s, nColumns);
         TableSyncMultiSort(s, columns);
+        TableEnsureCols(s, nColumns);
         for (int c = 0; c < nColumns; c++) {
+            // A column the table has no width for yet is being prepared, the
+            // first time or after a refresh.
+            if (s->colWidth[c] <= 0) {
+                s->colFit[c].fill = fillColumn && fillColumn(cx, data, c);
+            }
             TableSeedColWidth(s, c, columns[c].width);
             TableSetColConstraints(s, c, columns[c].minWidth,
                                    columns[c].maxWidth);
@@ -1350,7 +1361,11 @@ El* DataTable::BuildEl() {
         // it — the columns are the caller's and a click has none.
         s->fixedCols = nFixed;
         s->rightCols = nRight;
+        // The width is the last layout's. One laid out at another width builds
+        // the table again at prepaint, so the columns follow in that frame.
+        TableApplyFillCols(s);
     }
+    bool hasFillCols = TableHasFillCols(s);
     bool virtualCols = s && cx->win && cx->win->root.IsValid();
     if (virtualCols) ClampTableHorizontalScroll(s);
     float scrollX = s ? s->scrollX : 0;
@@ -1817,7 +1832,9 @@ El* DataTable::BuildEl() {
     if (trailingWidth > 0) {
         headScroll->Child(Div(a)->Shrink0()->W(trailingWidth)->H(headerH));
     }
-    El* trailingHead = LastEmptyColEl(cx, lastEmptyCol, data);
+    // The last column ends at the table's edge while a column fills.
+    El* trailingHead = hasFillCols ? Div(a)->Shrink0()
+                                   : LastEmptyColEl(cx, lastEmptyCol, data);
     headScroll->Child(trailingHead);
     if (layout) layout->trailingHead = trailingHead;
     fixedPane->Child(headFixed);
@@ -2185,7 +2202,9 @@ El* DataTable::BuildEl() {
                 rowDest->Child(td);
             }
         }
-        rowScroll->Child(LastEmptyColEl(cx, lastEmptyCol, data));
+        if (!hasFillCols) {
+            rowScroll->Child(LastEmptyColEl(cx, lastEmptyCol, data));
+        }
         // The body's copy: one line per row, on the inner edge of each fixed
         // side, so it scrolls with the row and stops at the last one.
         if (drawFixedBorder) {

@@ -3574,6 +3574,244 @@ static void FirstFrameBuildsOnlyVisibleHeaderColumns() {
     TestAppFree(app);
 }
 
+// state.rs mod fill_column. The table is as wide as the view says, with no
+// border.
+struct FillColumnView {
+    Entity<TableState> table;
+    component::TableColumn columns[10] = {};
+    int count = 0;
+    bool fill[10] = {};
+    int leftGroup = 0;
+    float groupWidths[2] = {};
+    int lastEmpty = 0;
+    float width = 0;
+    bool refreshOnRender = false;
+
+    void Add(const char* key, float w, bool fills = false, float minW = 20) {
+        columns[count] = component::TableColumn::New(Str(key), Str(key))
+                             .Width(w)
+                             .MinWidth(minW);
+        fill[count++] = fills;
+    }
+
+    static El* Render(FillColumnView* self, Ctx* cx) {
+        if (self->refreshOnRender) {
+            TableRefreshCols(self->table.Get(cx));
+        }
+        component::TableDelegate delegate = {};
+        delegate.data = self;
+        delegate.columnsCount = [](Ctx*, void* data) {
+            auto* self = (FillColumnView*)data;
+            // A frame may build the table twice. Keep the one that paints.
+            self->lastEmpty = 0;
+            return self->count;
+        };
+        delegate.rowsCount = [](Ctx*, void*) { return 4; };
+        delegate.column = [](Ctx*, void* data, int col) {
+            return ((FillColumnView*)data)->columns[col];
+        };
+        delegate.fillColumn = [](Ctx*, void* data, int col) {
+            return ((FillColumnView*)data)->fill[col];
+        };
+        if (self->leftGroup > 0) {
+            delegate.groupHeaders = [](Ctx*, void* data,
+                                       component::DataTable* table) {
+                auto* self = (FillColumnView*)data;
+                component::ColumnGroup groups[] = {
+                    component::ColumnGroup::New(StrL("Left"), (size_t)self
+                                                                  ->leftGroup),
+                    component::ColumnGroup::New(
+                        StrL("Right"), (size_t)(self->count - self->leftGroup)),
+                };
+                table->GroupHeader(groups, 2);
+            };
+            delegate.renderGroupTh = [](Ctx* cx, void* data, Str label, int,
+                                        float width) {
+                auto* self = (FillColumnView*)data;
+                self->groupWidths[StrEq(label, "Left") ? 0 : 1] = width;
+                return Div(cx->a);
+            };
+        }
+        delegate.renderTd = [](Ctx* cx, void*, int, int) { return Div(cx->a); };
+        delegate.renderLastEmptyCol = [](Ctx* cx, void* data) {
+            ((FillColumnView*)data)->lastEmpty++;
+            return Div(cx->a)->W(12)->Shrink0();
+        };
+        return Div(cx->a)
+            ->W(self->width)
+            ->H(200)
+            ->Child(component::DataTable::New(cx, StrL("fill"), self->table)
+                        ->Delegate(delegate)
+                        ->Bordered(false)
+                        ->IntoEl());
+    }
+};
+
+struct FillFixture {
+    App* app = nullptr;
+    Entity<FillColumnView> view = {};
+    Window* win = nullptr;
+
+    FillFixture() {
+        app = TestAppNew();
+        component::Init(app);
+        view = EntityNew<FillColumnView>(app);
+        view.Get(app)->table = EntityNewState<TableState>(app);
+    }
+    ~FillFixture() { TestAppFree(app); }
+    FillColumnView* View() { return view.Get(app); }
+    TableState* Table() { return View()->table.Get(app); }
+    void Open(float width) {
+        View()->width = width;
+        win = TestWindowOpen(app, view, 1600, 400, 1);
+    }
+    void SetWidth(float width) {
+        View()->width = width;
+        TestDraw(win);
+    }
+    void Resize(int col, float width) {
+        Ctx cx = {app, win, nullptr, View()->table.id};
+        TableResizeCol(Table(), &cx, col, width);
+    }
+    void Widths(std::initializer_list<float> want) {
+        int i = 0;
+        for (float w : want) {
+            utassertnear(TableColWidth(Table(), i, -1), w);
+            i++;
+        }
+        utassert(i == Table()->colCount);
+    }
+};
+
+static void AFillColumnTakesTheWidthTheOthersLeave() {
+    FillFixture f;
+    f.View()->Add("name", 140);
+    f.View()->Add("size", 80);
+    f.View()->Add("the path of the file in its project", 100, true, 60);
+    f.Open(600);
+    // The header and the body agree in the first frame, and the last column
+    // ends at the table's edge.
+    f.Widths({140, 80, 380});
+    utassert(f.win->frameSeq == 1);
+    const Bounds& head = f.Table()->colBounds[2];
+    utassertnear(head.x, 220);
+    utassertnear(head.Right(), 600);
+    utassert(f.View()->lastEmpty == 0);
+    utassertnear(f.Table()->scrollTrailingWidth, 0);
+
+    // Another column's resize is taken up at once.
+    f.Resize(0, 200);
+    f.Widths({200, 80, 320});
+    f.SetWidth(500);
+    f.Widths({200, 80, 220});
+    utassertnear(f.Table()->colBounds[2].Right(), 500);
+    // The minimum holds, also when the title is wider.
+    f.SetWidth(300);
+    f.Widths({200, 80, 60});
+}
+
+static void AResizedFillColumnKeepsItsWidthUntilRefresh() {
+    FillFixture f;
+    f.View()->Add("name", 100);
+    f.View()->Add("path", 100, true);
+    f.Open(600);
+    f.Widths({100, 500});
+    // Also when it is given the width it already has.
+    f.Resize(1, 500);
+    f.SetWidth(700);
+    f.Widths({100, 500});
+    utassert(f.View()->lastEmpty > 0);
+    TableRefreshCols(f.Table());
+    TestDraw(f.win);
+    f.Widths({100, 600});
+    utassert(f.View()->lastEmpty == 0);
+}
+
+static void FillColumnsShareTheWidthAndKeepTheirMinWidth() {
+    FillFixture f;
+    f.View()->Add("pinned", 100, true);
+    f.View()->columns[0] = f.View()->columns[0].FixedLeft();
+    f.View()->Add("name", 100);
+    f.View()->Add("a", 100, true, 200);
+    f.View()->Add("b", 100, true, 50);
+    // Fixed columns keep their own width.
+    f.View()->Add("pinned-right", 100, true);
+    f.View()->columns[4] = f.View()->columns[4].FixedRight();
+    f.Open(800);
+    f.Widths({100, 100, 250, 250, 100});
+    // An even share of 300 is below the first column's minimum.
+    f.SetWidth(600);
+    f.Widths({100, 100, 200, 100, 100});
+    f.Resize(1, 120);
+    f.Widths({100, 120, 200, 80, 100});
+}
+
+static void AMovedFillColumnStillFills() {
+    FillFixture f;
+    f.View()->Add("path", 100, true);
+    f.View()->Add("name", 100);
+    f.Open(600);
+    utassert(TableMoveColumn(f.Table(), 0, 2));
+    f.SetWidth(700);
+    f.Widths({600, 100});
+    utassertnear(f.Table()->colBounds[1].Right(), 700);
+}
+
+static void GroupHeadersFollowAFillColumn() {
+    FillFixture f;
+    f.View()->Add("a", 100);
+    f.View()->Add("b", 100);
+    f.View()->Add("c", 100, true, 60);
+    f.View()->leftGroup = 1;
+    f.Open(500);
+    for (float width : {800.f, 500.f}) {
+        f.SetWidth(width);
+        f.Widths({100, 100, width - 200});
+        utassertnear(f.View()->groupWidths[1], width - 100);
+    }
+}
+
+static void ColumnsUncoveredByANarrowerFillColumnGetTheirHeaders() {
+    // The first build has room for the wide column only.
+    FillFixture f;
+    f.View()->Add("path", 2400, true);
+    f.View()->Add("a", 100);
+    f.View()->Add("b", 100);
+    f.View()->Add("c", 100);
+    f.Open(600);
+    f.Widths({300, 100, 100, 100});
+    const float rights[] = {300, 400, 500, 600};
+    for (int i = 0; i < 4; i++) {
+        utassertnear(f.Table()->colBounds[i].Right(), rights[i]);
+    }
+}
+
+static void ATableRefreshedOnEveryRenderStopsAskingForFrames() {
+    FillFixture f;
+    f.View()->Add("a", 100, true);
+    f.View()->Add("b", 100, true);
+    f.View()->Add("c", 100, true);
+    f.View()->leftGroup = 1;
+    f.Open(800);
+    f.View()->refreshOnRender = true;
+    f.SetWidth(500);
+    uint64_t before = f.win->frameSeq;
+    TestAdvanceClock(f.app, 200);
+    utassert(f.win->frameSeq <= before + 1);
+}
+
+static void FillColumnsScrolledOutOfTheHeaderShareTheWidth() {
+    FillFixture f;
+    for (int i = 0; i < 10; i++) {
+        f.View()->Add("C", 100, i == 0 || i == 9, 100);
+    }
+    f.Open(500);
+    f.Widths({100, 100, 100, 100, 100, 100, 100, 100, 100, 100});
+    f.SetWidth(1400);
+    utassertnear(TableColWidth(f.Table(), 0, -1), 300);
+    utassertnear(TableColWidth(f.Table(), 9, -1), 300);
+}
+
 static bool TableRowsAre(const TableState* s, const int* expect, int n) {
     Vec<int> got;
     TableSelectedRows(s, &got);
@@ -3737,6 +3975,14 @@ static void SingleSelectionFollowsItsRowByKeyWithoutEvents() {
 
 void TestDataTable() {
     FirstFrameBuildsOnlyVisibleHeaderColumns();
+    AFillColumnTakesTheWidthTheOthersLeave();
+    AResizedFillColumnKeepsItsWidthUntilRefresh();
+    FillColumnsShareTheWidthAndKeepTheirMinWidth();
+    AMovedFillColumnStillFills();
+    GroupHeadersFollowAFillColumn();
+    ColumnsUncoveredByANarrowerFillColumnGetTheirHeaders();
+    ATableRefreshedOnEveryRenderStopsAskingForFrames();
+    FillColumnsScrolledOutOfTheHeaderShareTheWidth();
     PageNavigationKeepsAnEmptyTableUnselected();
     ClickingACellInANonSelectableColumnKeepsTheSelection();
     KeyboardNavigationSkipsNonSelectableColumns();
