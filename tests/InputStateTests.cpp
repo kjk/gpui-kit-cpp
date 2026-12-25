@@ -14798,6 +14798,35 @@ static void TripleClickOnACrlfLineKeepsItsNewline() {
     InputViewFree(&view);
 }
 
+// state.rs test_enter_inside_the_indentation_keeps_it: Enter with the caret
+// inside a line's indentation keeps the line's indentation instead of adding
+// its whole indent again.
+static void EnterInsideTheIndentationKeepsIt() {
+    InputView view = InputViewNew();
+    // The caret, then the text and the caret Enter leaves.
+    const struct {
+        const char* text;
+        int caret;
+        const char* want;
+        int wantCaret;
+    } cases[] = {
+        {"    foo", 0, "\n    foo", 1},
+        {"    foo", 2, "  \n    foo", 5},
+        {"\t\tfoo", 1, "\t\n\t\tfoo", 3},
+        {"    foo\n      bar", 2, "  \n    foo\n      bar", 5},
+        // At the end of the indentation it is copied as before.
+        {"    foo", 4, "    \n    foo", 9},
+    };
+    for (const auto& test : cases) {
+        InputSetValue(view.input, Str(test.text));
+        InputMoveTo(view.input, view.app, view.win, test.caret);
+        EnterB(view);
+        utassert(ViewValueIs(view, test.want));
+        utassert(InputCursor(view.input) == test.wantCaret);
+    }
+    InputViewFree(&view);
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -15056,6 +15085,7 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    EnterInsideTheIndentationKeepsIt();
     LineRangeLeavesTheCrlfOut();
     TripleClickOnACrlfLineKeepsItsNewline();
     BlockIndentLeavesTheEmptyLinesOfASelectionEmpty();

@@ -14209,6 +14209,15 @@ static Str InputNextLineIndent(InputState* s, App* app, Arena* a,
         return Str(all.s + start, end - start);
     };
     Str indent = leadingIndent(lineStart);
+    // A caret inside the leading whitespace splits it: the whitespace after
+    // the caret already moves down with the text, so the new line gets only
+    // the part before the caret, or Enter would double it.
+    if (cursor < lineStart + len(indent)) {
+        StrBuilder part(a);
+        part.AppendChar('\n');
+        part.Append(Str(all.s + lineStart, cursor - lineStart));
+        return part.TakeStr();
+    }
     int lineEnd = cursor;
     while (lineEnd < len(all) && all.s[lineEnd] != '\n' &&
            all.s[lineEnd] != '\r') {

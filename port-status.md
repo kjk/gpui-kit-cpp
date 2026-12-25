@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ddf70877d8a617121f55f4c1724efce4d061a099`
-(2026-12-22, color_picker: Name the color sliders for assistive
-technology (#4998)).
-The labels beside the hue, saturation, lightness and alpha sliders are
-plain text, so each slider carries its own accessible name.
+Processed through `f401263691c18c2456294c76b9882b9429fecbe8`
+(2026-12-22, input: Keep the indentation when Enter splits it (#4999)).
+Enter with the caret inside a line's leading whitespace copied the whole
+indent onto a line that already kept the rest of it. The new line now
+gets only the whitespace before the caret.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
