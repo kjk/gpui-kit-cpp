@@ -16,15 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `12199783ae34714257facd492fbf8ae8d9670db3`
-(2026-12-19, input: Name the gutter's fold buttons for screen readers
-(#4902)).
-A fold arrow is an icon with no text, so it read as a bare "button" for
-every foldable block. Rust names the button its themed fold icon
-renderer builds; here Base draws the chevron, so the editor style
-carries the two labels, the themed editor fills them from Input.Fold and
-Input.Unfold, and the chevron projects a button with the one for what
-pressing it does.
+Processed through `a8c5a46166338d88daebf29b728d82090e6cdc43`
+(2026-12-19, input: Block indent skips the line a selection ends at the
+start of (#4903)).
+A selection that ends at column 0 of a later line does not cover that
+line, so indenting or outdenting the block leaves it alone. The kit test
+drives it through the keymap.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

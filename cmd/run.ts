@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "12199783ae34714257facd492fbf8ae8d9670db3",
+  sha: "a8c5a46166338d88daebf29b728d82090e6cdc43",
   date: "2026-12-19",
-  subject: "input: Name the gutter's fold buttons for screen readers (#4902)",
+  subject: "input: Block indent skips the line a selection ends at the start of (#4903)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

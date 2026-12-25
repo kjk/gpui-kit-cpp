@@ -13682,7 +13682,10 @@ static void ComputeBlockIndent(Arena* a, const InputState* s,
     int nRows = 0;
     for (int i = 0; i < n; i++) {
         int r0 = RopeOffsetToPoint(t, sels[i].range.start).row;
-        int r1 = RopeOffsetToPoint(t, sels[i].range.end).row;
+        RopePoint end = RopeOffsetToPoint(t, sels[i].range.end);
+        // A selection that ends at the start of a line does not cover that
+        // line.
+        int r1 = end.column == 0 && end.row > r0 ? end.row - 1 : end.row;
         for (int r = r0; r <= r1; r++) {
             // Sorted and unique as it fills, the set Rust sorts afterwards.
             int j = nRows;

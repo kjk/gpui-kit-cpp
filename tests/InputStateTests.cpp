@@ -14364,6 +14364,24 @@ static void GutterFoldArrowsAreNamedForScreenReaders() {
     InputViewFree(&view);
 }
 
+// kit tests/integration/input/editor.rs
+// block_indent_skips_the_line_a_selection_ends_at_the_start_of.
+static void BlockIndentSkipsTheLineASelectionEndsAtTheStartOf() {
+    InputView view = InputViewNew();
+    InputSetValue(view.input, StrL("one\ntwo\nthree"));
+    InputFocus(view.input, view.app, view.win);
+    ViewAct(view, InputAction::MoveToStart);
+    TestSimulateKeystrokes(view.win, "shift-down shift-down");
+    utassert(ViewRangeIs(view, 0, 8));
+    TestSimulateKeystrokes(view.win, "secondary-]");
+    utassert(ViewValueIs(view, "  one\n  two\nthree"));
+    utassert(ViewRangeIs(view, 2, 12));
+    TestSimulateKeystrokes(view.win, "secondary-[");
+    utassert(ViewValueIs(view, "one\ntwo\nthree"));
+    utassert(ViewRangeIs(view, 0, 8));
+    InputViewFree(&view);
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -14622,6 +14640,7 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    BlockIndentSkipsTheLineASelectionEndsAtTheStartOf();
     InsertShortcutsCopyAndPaste();
     ShiftDeleteCutsSelection();
     GutterFoldArrowsAreNamedForScreenReaders();
