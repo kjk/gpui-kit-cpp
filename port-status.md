@@ -16,12 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d3147dbc67e3e910a6e5fff12b1ced7a7b2cd604`
-(2026-12-22, accordion: Find the named header by id in the accessibility
-label test (#5008)).
-A fix to Rust's own test only, which picked the header buttons from a
-HashMap in no particular order. The accessibility nodes here are in tree
-order, and the test already checks both headers.
+Processed through `b7b1cfd7a1516a59dd097a8e3c545a7b441d3966`
+(2026-12-22, website: Give the docs tests a 30 second timeout (#5016)).
+Only the website's docs tests changed.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

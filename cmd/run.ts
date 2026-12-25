@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d3147dbc67e3e910a6e5fff12b1ced7a7b2cd604",
+  sha: "b7b1cfd7a1516a59dd097a8e3c545a7b441d3966",
   date: "2026-12-22",
-  subject: "accordion: Find the named header by id in the accessibility label test (#5008)",
+  subject: "website: Give the docs tests a 30 second timeout (#5016)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
