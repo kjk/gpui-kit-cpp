@@ -8697,6 +8697,21 @@ static void ARegisteredMarkerDrawsItsBlockquoteInAPanel() {
         Str selected = Trimmed(buf, n);
         utassert(StrEq(selected, StrL("> [!summary]\n> mid")));
     }
+    // Between blocks the copy keeps the quoted blank line.
+    const TextHit* first = HitContaining(v.win, "first");
+    const TextHit* last = HitContaining(v.win, "last");
+    utassert(first && last);
+    if (first && last) {
+        Point start = {first->bounds.x + 0.1f, first->bounds.CenterY()};
+        Point end = {last->bounds.x + last->bounds.w - 0.1f, last->bounds
+                                                                 .CenterY()};
+        TestSimulateMouseDown(v.win, start);
+        TestSimulateMouseMove(v.win, end, true);
+        TestDraw(v.win);
+        char buf[512];
+        int n = v.State()->SelectedText(v.win, buf, (int)sizeof(buf));
+        utassert(StrEq(Trimmed(buf, n), Str(quoted)));
+    }
     TswClose(&v);
     ArenaDelete(ext);
 }

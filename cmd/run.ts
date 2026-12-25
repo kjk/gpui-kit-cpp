@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0da5dda349dcefb67941a431f270a44663c77b0a",
+  sha: "f058c30cdaf7faf9c381af0ec02058fc2e5a6369",
   date: "2026-12-23",
-  subject: "diff: Add `DiffHunkSeparator::None` for hunks without a marker row (#5053)",
+  subject: "text: Expect the blank line between blocks in the block surface copy test (#5056)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

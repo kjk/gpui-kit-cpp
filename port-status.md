@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0da5dda349dcefb67941a431f270a44663c77b0a`
-(2026-12-23, diff: Add `DiffHunkSeparator::None` for hunks without a
-marker row (#5053)).
-DiffHunkSeparator::None draws nothing between hunks, for callers that
-mark them in their own content. The shell's hunk_separator takes "none"
-and the story offers it.
+Processed through `f058c30cdaf7faf9c381af0ec02058fc2e5a6369`
+(2026-12-23, text: Expect the blank line between blocks in the block
+surface copy test (#5056)).
+The quote copy from 88681c8b already keeps that line in a block surface;
+the C++ surface test now drags across its blocks as well.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
