@@ -18842,8 +18842,9 @@ static void AccessibilityActionsRecheckLiveEditability() {
     InputSetEditability(view.input, false, false);
     InputAccessibilityFocus(view.input, view.win);
     TestDraw(view.win);
-    utassert(!ViewAct(view, InputAction::Undo));
-    utassert(StrEq(InputValue(view.input), updated));
+    // The edit from before the lock is still there to undo.
+    utassert(ViewAct(view, InputAction::Undo));
+    utassert(ViewValueIs(view, "initial"));
     view.input->masked = true;
     utassert(
         InputAccessibilitySetValue(view.input, view.app, view.win, &updated));
@@ -18867,7 +18868,60 @@ static void ReadonlyTextareaKeepsProgrammaticEditsWithoutHistory() {
     InputViewFree(&view);
 }
 
-static void LeavingEditableModeClearsUndoAndRedo() {
+// state.rs test_leaving_editable_mode_keeps_undo_and_redo.
+static void LeavingEditableModeKeepsUndoAndRedo() {
+    InputView view = InputViewBuildTextarea();
+    InputState* s = view.input;
+    InputSetValue(s, StrL("original"));
+    InputSetSelectedRange(s, view.app, view.win, 8, 8);
+    InputInsert(s, view.app, view.win, StrL(" one"));
+    InputInsert(s, view.app, view.win, StrL(" two"));
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "original one"));
+
+    for (bool readonly : {false, true}) {
+        InputSetEditability(s, !readonly, readonly);
+        // Nothing replays while it is locked.
+        ViewAct(view, InputAction::Undo);
+        ViewAct(view, InputAction::Redo);
+        utassert(ViewValueIs(view, "original one"));
+        // Rewriting the text as it is leaves the steps valid.
+        InputReplaceAll(s, view.app, view.win, StrL("original one"));
+        InputSetEditability(s, false, false);
+
+        ViewAct(view, InputAction::Redo);
+        utassert(ViewValueIs(view, "original one two"));
+        ViewAct(view, InputAction::Undo);
+        ViewAct(view, InputAction::Undo);
+        utassert(ViewValueIs(view, "original"));
+        ViewAct(view, InputAction::Redo);
+        utassert(ViewValueIs(view, "original one"));
+    }
+    InputViewFree(&view);
+}
+
+// state.rs test_typing_after_a_lock_is_its_own_undo_step.
+static void TypingAfterALockIsItsOwnUndoStep() {
+    InputView view = InputViewBuild();
+    InputState* s = view.input;
+    ViewTypeText(view, "a");
+    InputBeginUndoGroup(s);
+    ViewTypeText(view, "b");
+    InputSetEditability(s, true, false);
+    utassert(s->undo.transactionDepth == 0);
+    InputSetEditability(s, false, false);
+    InputEndUndoGroup(s);
+    ViewTypeText(view, "c");
+    utassert(ViewValueIs(view, "abc"));
+    for (const char* expected : {"ab", "a", ""}) {
+        ViewAct(view, InputAction::Undo);
+        utassert(ViewValueIs(view, expected));
+    }
+    InputViewFree(&view);
+}
+
+// state.rs test_editing_a_locked_input_clears_undo_and_redo.
+static void EditingALockedInputClearsUndoAndRedo() {
     InputView view = InputViewBuild();
     InputState* s = view.input;
     InputSetValue(s, StrL("original"));
@@ -18877,10 +18931,11 @@ static void LeavingEditableModeClearsUndoAndRedo() {
     utassert(ViewValueIs(view, "original one"));
     utassert(len(s->undo.undos) == 1 && len(s->undo.redos) == 1);
     InputSetEditability(s, false, true);
-    utassert(len(s->undo.undos) == 0 && len(s->undo.redos) == 0);
     InputSetEditability(s, true, false);
+    utassert(len(s->undo.undos) == 1 && len(s->undo.redos) == 1);
     InputInsert(s, view.app, view.win, StrL(" disabled"));
     utassert(ViewValueIs(view, "original one disabled"));
+    utassert(len(s->undo.undos) == 0 && len(s->undo.redos) == 0);
     InputSetEditability(s, false, false);
     utassert(!ViewAct(view, InputAction::Redo));
     InputInsert(s, view.app, view.win, StrL(" editable"));
@@ -18904,6 +18959,8 @@ static void CompositionResumesAfterReadonlyMode() {
     utassert(ViewValueIs(view, "a?"));
     utassert(ViewAct(view, InputAction::Undo));
     utassert(ViewValueIs(view, "as"));
+    utassert(ViewAct(view, InputAction::Undo));
+    utassert(ViewValueIs(view, "a"));
     utassert(!ViewAct(view, InputAction::Undo));
     InputViewFree(&view);
 }
@@ -21010,6 +21067,39 @@ static void SetMaskedAndMoveInOneUpdateKeepsTheCaretInView() {
     ArenaDelete(arena);
 }
 
+// crates/kit/tests/integration/input/constraints.rs protected_after_focus:
+// the text did not change while it was protected, so what was pasted before
+// can still be undone; the rejected edits left nothing of their own to undo.
+static void ProtectedAfterFocusKeepsHistory() {
+    for (bool disabled : {false, true}) {
+        InputView view = InputViewBuild();
+        InputState* s = view.input;
+        InputFocus(s, view.app, view.win);
+        TestWriteToClipboard(StrL("edit"));
+        ViewAct(view, InputAction::Paste);
+        utassert(ViewValueIs(view, "edit"));
+        InputSetEditability(s, disabled, !disabled);
+        TestDraw(view.win);
+        ViewTypeText(view, "x");
+        ViewAct(view, InputAction::Backspace);
+        ViewAct(view, InputAction::Undo);
+        utassert(ViewValueIs(view, "edit"));
+
+        InputSetEditability(s, false, false);
+        TestDraw(view.win);
+        ViewAct(view, InputAction::SelectAll);
+        ViewTypeText(view, "R");
+        utassert(ViewValueIs(view, "R"));
+        ViewAct(view, InputAction::Undo);
+        utassert(ViewValueIs(view, "edit"));
+        ViewAct(view, InputAction::Undo);
+        utassert(ViewValueIs(view, ""));
+        ViewAct(view, InputAction::Undo);
+        utassert(ViewValueIs(view, ""));
+        InputViewFree(&view);
+    }
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21055,7 +21145,9 @@ void TestInputState() {
     TapAsksForTheVirtualKeyboard();
     AccessibilityActionsRecheckLiveEditability();
     ReadonlyTextareaKeepsProgrammaticEditsWithoutHistory();
-    LeavingEditableModeClearsUndoAndRedo();
+    LeavingEditableModeKeepsUndoAndRedo();
+    TypingAfterALockIsItsOwnUndoStep();
+    EditingALockedInputClearsUndoAndRedo();
     CompositionResumesAfterReadonlyMode();
     AccessibilitySetValuePreservesExactEditorText();
     PasswordContentTypesKeepAccessibilityValuesPrivate();
@@ -21266,4 +21358,5 @@ void TestInputState() {
     SelectAllAfterAReversedSelection();
     ToggleMaskedKeepsTheCaretInView();
     SetMaskedAndMoveInOneUpdateKeepsTheCaretInView();
+    ProtectedAfterFocusKeepsHistory();
 }

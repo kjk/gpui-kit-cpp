@@ -4952,7 +4952,15 @@ void UndoEndGroup(UndoManager* m, const CursorSelection* sels, int n);
 // keeps the default unlimited grouping; zero keeps transactions separate.
 void UndoSetGroupInterval(UndoManager* m, double milliseconds);
 void UndoBreakCoalescing(UndoManager* m);
+// Suspend or resume history. The recorded steps stay while history is
+// suspended, so they are still there when it resumes. An edit made in between
+// is not recorded and leaves them stale: it has to call UndoDiscardSteps.
 void UndoSetEnabled(UndoManager* m, bool enabled);
+// Whether an edit made now, while history is suspended, would leave recorded
+// steps that no longer match the document.
+bool UndoHasSuspendedSteps(const UndoManager* m);
+// Drop every recorded step, keeping any open transaction.
+void UndoDiscardSteps(UndoManager* m);
 void UndoSetIgnoring(UndoManager* m, bool ignoring);
 bool UndoIsIgnoring(const UndoManager* m);
 void UndoClear(UndoManager* m);
@@ -6882,7 +6890,9 @@ Str InputSelectedValue(const InputState* s);
 bool InputIsMultiLine(const InputState* s);
 bool InputIsSingleLine(const InputState* s);
 bool InputIsEditable(const InputState* s);
-// Leaving editable mode discards undo and redo history.
+// Undo and redo do nothing while the field is disabled or read-only. Their
+// history is kept for when it is editable again, unless the text changes in
+// the meantime.
 void InputSetEditability(InputState* s, bool disabled, bool readonly);
 // Returns true if an IME composition is in progress.
 bool InputIsComposing(const InputState* s);

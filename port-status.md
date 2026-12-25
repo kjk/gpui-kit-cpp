@@ -16,13 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `635837d1c0f7067ed4d6b41d51467b6434263891`
-(2026-12-23, shell: Keep the column widths and order a user sets in a
-DataTable (#5090)).
-The shell DataTable refreshes its columns from the delegate on every
-render, which undid a resize and a move. The retained state now holds
-the widths next to the column keys: they are taken from the native state
-before each refresh, and move_column reorders both.
+Processed through `61a847f6b64ecdd48cb73eb3ef40b57e64980973`
+(2026-12-24, input: Keep undo and redo while an input is disabled or
+read-only (#5063)).
+Disabling an input or making it read-only cleared its history even when
+the text stayed the same. The history is now suspended: undo and redo do
+nothing while the field is locked and are there again when it is not. An
+edit made from code while it is locked is not recorded and, if it
+changes the text, clears both stacks. Locking closes an open undo group
+and typing after it starts a new step.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

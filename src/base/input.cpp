@@ -10583,16 +10583,22 @@ static void PushHistory(InputState* s, Str oldAll, Selection range, Str newText,
                         bool hasIntent, EditIntent requested,
                         Selection selBefore, const Selection* selAfter) {
     TokenDelta* delta = EditTokens(s, range.start, range.end, len(newText));
-    if (UndoIsIgnoring(&s->undo)) {
-        TokenDeltaFree(delta);
-        return;
-    }
     Selection r = {RopeClipOffset(oldAll, range.start, Bias::Left),
                    RopeClipOffset(oldAll, range.end, Bias::Right)};
     if (r.end < r.start) {
         r.end = r.start;
     }
     Str oldText = Str(oldAll.s + r.start, r.end - r.start);
+    if (UndoHasSuspendedSteps(&s->undo) &&
+        (delta || !base::StrEq(oldText, newText))) {
+        // Nothing records this edit, so replaying the steps from before it
+        // would change the wrong text.
+        UndoDiscardSteps(&s->undo);
+    }
+    if (UndoIsIgnoring(&s->undo)) {
+        TokenDeltaFree(delta);
+        return;
+    }
     Selection newRange = {r.start, r.start + len(newText)};
 
     EditIntent intent = requested;
@@ -17570,8 +17576,21 @@ bool UndoIsIgnoring(const UndoManager* m) {
 
 void UndoSetEnabled(UndoManager* m, bool enabled) {
     if (m->enabled == enabled) return;
+    if (!enabled) {
+        CommitAllTransactions(m);
+        m->hasPendingIntent = false;
+        m->coalescingBoundary = true;
+    }
     m->enabled = enabled;
-    if (!enabled) UndoClear(m);
+}
+
+bool UndoHasSuspendedSteps(const UndoManager* m) {
+    return !m->enabled && (len(m->undos) > 0 || len(m->redos) > 0);
+}
+
+void UndoDiscardSteps(UndoManager* m) {
+    StackClear(m->undos);
+    StackClear(m->redos);
 }
 
 void UndoSetIgnoring(UndoManager* m, bool ignoring) {
@@ -17582,8 +17601,7 @@ void UndoSetIgnoring(UndoManager* m, bool ignoring) {
 }
 
 void UndoClear(UndoManager* m) {
-    StackClear(m->undos);
-    StackClear(m->redos);
+    UndoDiscardSteps(m);
     m->transactionDepth = 0;
     TransactionFree(&m->pending);
     m->hasPendingIntent = false;
