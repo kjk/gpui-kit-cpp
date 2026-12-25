@@ -390,6 +390,18 @@ static void UsesLargerSideWhenNeitherVerticalSideFits() {
     utassertnear(p.bounds.x, 60.f);
 }
 
+// positioner.rs side_flips_when_the_offset_leaves_no_room. Below the trigger
+// is 76px, exactly the popup's height, so the 8px gap does not fit there;
+// above there is plenty of room.
+static void SideFlipsWhenTheOffsetLeavesNoRoom() {
+    Placement bottom = Placement::Bottom;
+    Positioned p =
+        PositionSide(Trigger(200, 300, 40, 20), {40, 76}, {kViewW, kViewH},
+                     kMargin, &bottom, PopupAlign::Center, 8);
+    utassert(p.hasPlacement && p.placement == Placement::Top);
+    utassertnear(p.bounds.Bottom(), 292.f);
+}
+
 // tooltip.rs `tooltip_priority_exceeds_popup_layer`: a tip floats above the
 // dialog and popup layers. Rust sorts deferred elements by priority; the
 // layers here are painted in order, so what has to hold is the same relation.
@@ -414,6 +426,7 @@ void TestPositioner() {
     AlignmentSelectsTheLeadingCenterOrTrailingEdge();
     CornerPositionCanBeUpdatedWithoutRebuildingThePositioner();
     SideOffsetAddsAGapBetweenTriggerAndPopup();
+    SideFlipsWhenTheOffsetLeavesNoRoom();
     CornerPositioningPlacesTheNamedCornerAndNeverReportsASide();
     CornerPositioningSupportsGpuisWholeAnchorVocabulary();
     CornerPositioningClampsButDoesNotFlip();

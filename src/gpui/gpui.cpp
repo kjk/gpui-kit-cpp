@@ -6094,33 +6094,36 @@ AnchoredPosition AnchoredSideResolve(Bounds trigger, Size popup, Size view,
     float availAbove = PositionMax(trigger.y - margin.top, 0.f);
     float availBelow = PositionMax(bottomLimit - trigger.Bottom(), 0.f);
 
+    // A side fits when it has room for the popup and the `offset` gap before
+    // it.
+    float needW = popup.w + offset;
+    float needH = popup.h + offset;
+
     // Placement ordinals: Top 0, Bottom 1, Left 2, Right 3. The arms are in
     // positioner.rs order: preferred, opposite, then the roomier side.
     int placed = 0;
     if (preferred == 3) {
         placed =
-            popup.w <= availRight
+            needW <= availRight
                 ? 3
-                : (popup.w <= availLeft ? 2
-                                        : (availRight >= availLeft ? 3 : 2));
+                : (needW <= availLeft ? 2 : (availRight >= availLeft ? 3 : 2));
     } else if (preferred == 2) {
         placed =
-            popup.w <= availLeft
+            needW <= availLeft
                 ? 2
-                : (popup.w <= availRight ? 3
-                                         : (availLeft >= availRight ? 2 : 3));
+                : (needW <= availRight ? 3 : (availLeft >= availRight ? 2 : 3));
     } else if (preferred == 1) {
         placed =
-            popup.h <= availBelow
+            needH <= availBelow
                 ? 1
-                : (popup.h <= availAbove ? 0
-                                         : (availBelow >= availAbove ? 1 : 0));
+                : (needH <= availAbove ? 0
+                                       : (availBelow >= availAbove ? 1 : 0));
     } else {
         placed =
-            popup.h <= availAbove
+            needH <= availAbove
                 ? 0
-                : (popup.h <= availBelow ? 1
-                                         : (availBelow >= availAbove ? 1 : 0));
+                : (needH <= availBelow ? 1
+                                       : (availBelow >= availAbove ? 1 : 0));
     }
 
     float alignedX = trigger.x;

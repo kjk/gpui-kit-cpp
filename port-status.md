@@ -16,13 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0ab8327596a937ae33d052fa21009fa5211270be`
-(2026-12-22, input: Apply a number mask's fraction limit without a group
-separator (#4950)).
-MaskPattern::Number kept every fraction digit when it had no group
-separator. MaskNumber now cuts the fraction to its limit there too,
-drops the point for a limit of 0, and clamps the cursor to the shorter
-text.
+Processed through `a099d9e48b867f762a51969baf815c9ad7b0785b`
+(2026-12-22, positioner: Count the offset when choosing a side (#4952)).
+A side was taken when the popup alone fitted there, so the gap in front
+of it pushed the popup against the window margin and over its trigger.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

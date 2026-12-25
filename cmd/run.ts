@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0ab8327596a937ae33d052fa21009fa5211270be",
+  sha: "a099d9e48b867f762a51969baf815c9ad7b0785b",
   date: "2026-12-22",
-  subject: "input: Apply a number mask's fraction limit without a group separator (#4950)",
+  subject: "positioner: Count the offset when choosing a side (#4952)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
