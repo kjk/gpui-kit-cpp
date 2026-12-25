@@ -2204,6 +2204,9 @@ El* OtpInput::IntoEl() {
                   ->FlexRow()
                   ->ItemsCenter()
                   ->Gap(Rems(cx, 1.25f));
+    if (disabled) {
+        row->TabStop(false);
+    }
     if (onFocus.IsValid() && !disabled) {
         row->OnClick(onFocus);
     }

@@ -158,6 +158,47 @@ static void GroupsSplitTheDigitsEvenly() {
     AppGlobalClear(&app);
 }
 
+// otp_input.rs tab_reaches_the_input_unless_it_is_disabled.
+struct OtpFields {
+    Entity<OtpState> otp = {};
+    FocusHandle next = {};
+    bool disabled = false;
+
+    static El* Render(OtpFields* self, Ctx* cx) {
+        return Div(cx->a)
+            ->Child(component::OtpInput::New(cx, StrL("otp"), self->otp)
+                        ->Disabled(self->disabled)
+                        ->IntoEl())
+            ->Child(Div(cx->a)->W(20)->H(20)->TrackFocus(self->next));
+    }
+};
+
+static void TabReachesTheInputUnlessItIsDisabled() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<OtpFields>(app);
+    OtpFields* fields = view.Get(app);
+    fields->otp = EntityNewState<OtpState>(app);
+    fields->next = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    auto focusNext = [&]() {
+        TestDraw(win);
+        WindowSetFocusId(win, 0);
+        FocusNext(win, 0, false);
+        TestDraw(win);
+    };
+    focusNext();
+    utassert(FocusHandleIsFocused(win, fields->otp.Get(app)->focus));
+    utassert(!FocusHandleIsFocused(win, fields->next));
+
+    fields->disabled = true;
+    AppInvalidate(win);
+    focusNext();
+    utassert(!FocusHandleIsFocused(win, fields->otp.Get(app)->focus));
+    utassert(FocusHandleIsFocused(win, fields->next));
+    TestAppFree(app);
+}
+
 void TestOtpInput() {
     TestSuite("otp_input");
     OnlyDigitsAreTaken();
@@ -167,4 +208,5 @@ void TestOtpInput() {
     ALongCodeFillsToItsOwnLength();
     EditingEmitsChangeAndThenComplete();
     GroupsSplitTheDigitsEvenly();
+    TabReachesTheInputUnlessItIsDisabled();
 }

@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0f2b0f6b2e73ec807d1c19aa614c5509d3cbcbda`
-(2026-12-23, text: Copy code that contains backticks as valid Markdown
-(#5076)).
-Code spans take one backtick more than the longest run inside them, and
-a space when they start or end with one; fences grow the same way. A
-copy of part of a code block uses the fence of the whole block.
+Processed through `44c8322bb34df8ddc6a31ca39676dce448a170a1`
+(2026-12-23, otp_input: Reach the input with Tab (#5077)).
+Rust's OtpInput was no tab stop. It is one here already, as every
+focusable element is unless told otherwise, but a disabled one was too:
+a disabled OtpInput is now skipped, by its state or its element.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

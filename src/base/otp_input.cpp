@@ -150,7 +150,7 @@ El* OtpInput::New(Ctx* cx, Str id, Entity<OtpState> state) {
     if (!s->focus.IsValid()) {
         s->focus = FocusHandleNew(cx);
     }
-    e->TrackFocus(s->focus);
+    e->TrackFocus(s->focus)->TabStop(!s->disabled);
     // focused follows the window, so a click anywhere else blurs the field
     // without every page having to say so.
     bool has = FocusHandleIsFocused(cx->win, s->focus);
