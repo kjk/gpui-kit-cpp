@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6e1106cbe233362b29ba83f5e30696181627705a`
-(2026-12-23, resizable: Keep the panels added before children (#5047)).
-ResizablePanelGroup::Children replaced the panels already in the group.
-It appends them now, as adding children does everywhere else.
+Processed through `5ca47fc49718e27b7d662cd58fa46e108916373f`
+(2026-12-23, highlighter: Color the Ruby in ERB templates (#5046)).
+Rust gives ERB its own tree-sitter injection query, so the code between
+<% and %> is colored as Ruby rather than as JavaScript.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
