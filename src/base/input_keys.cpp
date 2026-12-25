@@ -103,11 +103,13 @@ void InputBindKeysNonMac(const char* ctx, const KeyBinding* extra, int nExtra) {
         // chords a menu shows for Copy and Paste: the last binding wins.
         {"ctrl-insert", input::Copy(), ctx},
         {"shift-insert", input::Paste(), ctx},
-        // The rest of the common Windows editor keyboard, which state.rs
-        // does not bind: shift-delete as the cut chord, scrolling by a line
-        // without moving the caret, the line-boundary deletes, and the
-        // keyboard's context menu keys.
+        // Windows/Linux convention: Shift+Delete cuts the selection. Rust
+        // binds Cut, which does nothing at a caret; the Win32 edit control
+        // deletes forward there, and so does this.
         {"shift-delete", input::CutOrDelete(), ctx},
+        // The rest of the common Windows editor keyboard, which state.rs
+        // does not bind: scrolling by a line without moving the caret, the
+        // line-boundary deletes, and the keyboard's context menu keys.
         {"ctrl-up", input::ScrollLineUp(), ctx},
         {"ctrl-down", input::ScrollLineDown(), ctx},
         {"ctrl-shift-backspace", input::DeleteToBeginningOfLine(), ctx},

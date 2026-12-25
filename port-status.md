@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `813b630ca6878ca6b7508c2c6a65177bdfd55f0a`
-(2026-12-19, story: Support keyboard input in collapsible examples
-(#4894)).
-Whole-row triggers in the Collapsible story could only be clicked.
-Rust's trigger_row now makes each row focusable and a Tab stop, a Button
-with a label and an expanded state, with an inset 2px focus ring; Enter
-and Space toggle it through the existing click handler.
+Processed through `d1ea8bb3a3138cd810377c3f5f8fc49337cdab98`
+(2026-12-19, input: Bind Shift+Delete to Cut outside macOS (#4896)).
+Rust changes shift-delete from Delete to Cut on Windows and Linux. Here
+the chord already ran CutOrDelete, which cuts a selection to the
+clipboard and, like the Win32 edit control, still deletes forward from a
+bare caret where Rust's Cut does nothing. That difference is kept and
+now documented at the binding. The keymap test is ported.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

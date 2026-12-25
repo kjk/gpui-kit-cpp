@@ -14310,6 +14310,23 @@ static void InsertShortcutsCopyAndPaste() {
 #endif
 }
 
+// state.rs test_shift_delete_cuts_selection.
+static void ShiftDeleteCutsSelection() {
+#if !GPUI_OS_MAC
+    InputView view = InputViewBuild();
+    SetupCursorsD(view, "a|bc");
+    InputFocus(view.input, view.app, view.win);
+
+    // Shift+Delete moves the selected text to the clipboard instead of
+    // silently deleting it.
+    InputSetSelectedRange(view.input, view.app, view.win, 1, 3);
+    TestSimulateKeystrokes(view.win, "shift-delete");
+    utassert(ViewValueIs(view, "a"));
+    utassert(base::StrEq(TestReadFromClipboard(GetTempArena()), StrL("bc")));
+    InputViewFree(&view);
+#endif
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -14569,6 +14586,7 @@ static void RunWindowTestsD() {
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
     InsertShortcutsCopyAndPaste();
+    ShiftDeleteCutsSelection();
     MultiCursorWordMovement();
     MultiCursorSelectionCommands();
     MultiCursorReplaceSelection();
