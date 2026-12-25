@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "00c114a6d7d94f87ca0b10883b1755942f0843bb",
+  sha: "635837d1c0f7067ed4d6b41d51467b6434263891",
   date: "2026-12-23",
-  subject: "theme: Use the default editor colors of the mode when a theme has none (#5087)",
+  subject: "shell: Keep the column widths and order a user sets in a DataTable (#5090)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

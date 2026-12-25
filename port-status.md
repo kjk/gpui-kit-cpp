@@ -16,14 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `00c114a6d7d94f87ca0b10883b1755942f0843bb`
-(2026-12-23, theme: Use the default editor colors of the mode when a
-theme has none (#5087)).
-A theme file that leaves `highlight` out gets the editor colors of the
-bundled default of its mode. Rust kept those of the theme before it. The
-C++ editor reads the highlight object of the active theme each frame, so
-it had no stale colors, but fell back to the UI palette instead.
-ThemeHighlightConfig picks the object the editor reads.
+Processed through `635837d1c0f7067ed4d6b41d51467b6434263891`
+(2026-12-23, shell: Keep the column widths and order a user sets in a
+DataTable (#5090)).
+The shell DataTable refreshes its columns from the delegate on every
+render, which undid a resize and a move. The retained state now holds
+the widths next to the column keys: they are taken from the native state
+before each refresh, and move_column reorders both.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

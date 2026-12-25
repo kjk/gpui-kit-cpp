@@ -5495,6 +5495,63 @@ void DataTableRejectsNonArraySnapshotWithoutPanicking() {
     component_shell::SetDataTableProbe(nullptr);
 }
 
+// data_table_host.rs data_table_keeps_the_columns_as_the_user_arranged_them:
+// the state holds the widths and the order the user gives the columns, so they
+// outlast the next render, which binds the rows again.
+void DataTableKeepsTheColumnsAsTheUserArrangedThem() {
+    WindowedScript script(StrL(R"JS(
+import { View, div } from 'gpui-kit';
+import { DataTableState, DataTable } from 'gpui-component';
+export default class App extends View {
+init() { this.table = DataTableState(['name', 'status', 'owner']); }
+render() { return new DataTable(
+  this.table,
+  () => [{name: 'Ada', status: 'Ready', owner: 'Lin'}],
+  (row, column) => div().child(row[column])
+).column_resizable(true).column_movable(true); } }
+)JS"));
+    if (!script.win) return;
+    auto drag = [&](float from, float to) {
+        TestSimulateMouseDown(script.win, {from, 16});
+        for (float x : {(from + to) / 2.f, to, to}) {
+            TestSimulateMouseMove(script.win, {x, 16}, true);
+            script.Refresh();
+        }
+        TestSimulateMouseUp(script.win, {to, 16});
+        script.Refresh();
+        script.Refresh();
+    };
+    // The name and the width of each column, from left to right.
+    struct Head {
+        const char* name;
+        float width;
+    };
+    auto columns = [&](const Head(&want)[3]) {
+        float left = -1;
+        for (int i = 0; i < 3; i++) {
+            const AccessibilityNode* head = nullptr;
+            for (const AccessibilityNode& node : script.win->accessibility) {
+                if (node.info.role == AccessibilityRole::ColumnHeader &&
+                    StrEq(node.info.label, want[i].name))
+                    head = &node;
+            }
+            utassert(head != nullptr);
+            if (!head) return;
+            utassertnear(head->bounds.w, want[i].width);
+            utassert(head->bounds.x > left);
+            left = head->bounds.x;
+        }
+    };
+    script.Refresh();
+    columns({{"name", 100}, {"status", 100}, {"owner", 100}});
+    // The divider after the first column, 80px to the right.
+    drag(100, 180);
+    columns({{"name", 180}, {"status", 100}, {"owner", 100}});
+    // The last column, onto the left half of the first.
+    drag(330, 40);
+    columns({{"owner", 100}, {"name", 180}, {"status", 100}});
+}
+
 // mod.rs: DataTableState's column refusals, and a DataTable takes no
 // children.
 void DataTableRefusesWhatRustRefuses() {
@@ -9307,6 +9364,7 @@ void TestComponentShell() {
     DataTableCatalogIsRetainedDataTableOnly();
     RetainedDataTableRendersLazyCellsFromPlainRows();
     DataTableRejectsNonArraySnapshotWithoutPanicking();
+    DataTableKeepsTheColumnsAsTheUserArrangedThem();
     DataTableRefusesWhatRustRefuses();
 
     TestSuite("structured");

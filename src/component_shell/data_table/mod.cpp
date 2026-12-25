@@ -17,11 +17,14 @@ struct State {
     App* app = nullptr;
     Entity<TableState> entity = {};
     Str* keys = nullptr;
+    // Column::width, by the same index: 0 until the native state has one.
+    float* widths = nullptr;
     int count = 0;
 
     ~State() {
         for (int i = 0; i < count; i++) StrFree(keys[i]);
         free(keys);
+        free(widths);
         if (app && entity.IsValid()) EntityDrop(app, entity.id);
     }
 };
@@ -31,7 +34,7 @@ struct State {
 // here the frame's copy lives in the frame arena.
 struct Delegate {
     ShellRuntime* runtime = nullptr;
-    const State* state = nullptr;
+    State* state = nullptr;
     const shell::ComponentDataValue* rows = nullptr;
     int count = 0;
     shell::ComponentCallback renderCell = {};
@@ -45,8 +48,47 @@ static int RowsCount(Ctx*, void* data) {
 }
 // Column::new(key, key).
 static component::TableColumn Column(Ctx*, void* data, int col) {
-    Str key = ((Delegate*)data)->state->keys[col];
-    return component::TableColumn::New(key, key);
+    const State* state = ((Delegate*)data)->state;
+    Str key = state->keys[col];
+    component::TableColumn column = component::TableColumn::New(key, key);
+    if (state->widths[col] > 0) column.width = state->widths[col];
+    return column;
+}
+
+// The refresh reads the widths from the delegate, so hand it the ones the
+// user dragged the columns to.
+static void Refresh(State* state, TableState* native) {
+    for (int i = 0; i < state->count; i++) {
+        float width = TableColWidth(native, i, 0);
+        if (width > 0) state->widths[i] = width;
+    }
+    // state.refresh(cx): the column groups are taken from the delegate again,
+    // every render, as Rust does.
+    TableRefreshCols(native);
+}
+
+// move_column: the delegate's own columns take the order the user gave them.
+// `to` is the gap the column was dropped into, counted before it came out.
+// The native state reordered its display order; the refresh drops that, since
+// the delegate now lists the columns in it.
+static void MoveColumn(Ctx* cx, void* data, int from, int to) {
+    State* state = ((Delegate*)data)->state;
+    TableState* native = state->entity.Get(cx);
+    int at = to > from ? to - 1 : to;
+    if (!native || from < 0 || from >= state->count || at < 0 ||
+        at >= state->count) {
+        return;
+    }
+    Refresh(state, native);
+    Str key = state->keys[from];
+    float width = state->widths[from];
+    int step = at > from ? 1 : -1;
+    for (int i = from; i != at; i += step) {
+        state->keys[i] = state->keys[i + step];
+        state->widths[i] = state->widths[i + step];
+    }
+    state->keys[at] = key;
+    state->widths[at] = width;
 }
 
 static El* CellFailure(Ctx* cx, Str error) {
@@ -185,15 +227,14 @@ static El* Render(MaterializeRequest* request, State* state,
                     break;
             }
         });
-        // state.refresh(cx): the column groups are taken from the delegate
-        // again, every render, as Rust does.
-        TableRefreshCols(native);
+        Refresh(state, native);
     }
     component::TableDelegate native;
     native.data = delegate;
     native.columnsCount = &ColumnsCount;
     native.rowsCount = &RowsCount;
     native.column = &Column;
+    native.moveColumn = &MoveColumn;
     native.renderTd = &RenderTd;
     native.cellText = &CellText;
     component::DataTable* table =
@@ -349,6 +390,8 @@ static bool NewState(shell::StateBuild* build, const ComponentArgument* args,
     State* state = build->New<State>();
     state->app = build->app;
     state->keys = (Str*)calloc((size_t)(uint32_t)columns.count, sizeof(Str));
+    state->widths =
+        (float*)calloc((size_t)(uint32_t)columns.count, sizeof(float));
     state->count = columns.count;
     for (int i = 0; i < columns.count; i++)
         state->keys[i] = StrDup(columns.items[i].string);
