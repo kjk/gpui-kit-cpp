@@ -16,11 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `89f2c9066ae870860439b90fb63ede3de59d7bdf`
-(2026-12-22, theme: Parse slate, zinc and stone color names (#4947)).
-try_parse_color went through ColorName, whose frozen variants have no
-slate, zinc or stone, and now looks their scales up by name, falling
-back to 500 for a scale they do not carry.
+Processed through `0ab8327596a937ae33d052fa21009fa5211270be`
+(2026-12-22, input: Apply a number mask's fraction limit without a group
+separator (#4950)).
+MaskPattern::Number kept every fraction digit when it had no group
+separator. MaskNumber now cuts the fraction to its limit there too,
+drops the point for a limit of 0, and clamps the cursor to the shorter
+text.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

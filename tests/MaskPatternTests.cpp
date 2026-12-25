@@ -201,6 +201,33 @@ static void NumberWithFractionDigits() {
                          StrL("1,234,567")));
 }
 
+namespace gpui {
+Str MaskApplyWithCursor(Arena* a, const MaskPattern& p, Str text, int* cursor);
+}
+
+// mask_pattern.rs test_number_fraction_digits_without_separator.
+static void NumberFractionDigitsWithoutSeparator() {
+    MaskPattern mask = MaskPatternNumber(0);
+    mask.fraction = 2;
+    utassert(StrEq(MaskApply(Tmp(), mask, StrL("1234.5")), StrL("1234.5")));
+    utassert(StrEq(MaskApply(Tmp(), mask, StrL("1234.5678")), StrL("1234.56")));
+    int cursor = 6;
+    utassert(StrEq(MaskApplyWithCursor(Tmp(), mask, StrL("1.2345"), &cursor),
+                   StrL("1.23")));
+    utassert(cursor == 4);
+    cursor = 1;
+    utassert(StrEq(MaskApplyWithCursor(Tmp(), mask, StrL("1.2345"), &cursor),
+                   StrL("1.23")));
+    utassert(cursor == 1);
+
+    mask.fraction = 0;
+    utassert(StrEq(MaskApply(Tmp(), mask, StrL("1234.5")), StrL("1234")));
+
+    mask.fraction = -1;
+    utassert(
+        StrEq(MaskApply(Tmp(), mask, StrL("1234.5678")), StrL("1234.5678")));
+}
+
 static void SignedNumbers() {
     MaskPattern mask = MaskPatternNumber(',');
     mask.fraction = 2;
@@ -310,10 +337,6 @@ static void Placeholder() {
     MaskPatternFree(&mask);
 }
 
-namespace gpui {
-Str MaskApplyWithCursor(Arena* a, const MaskPattern& p, Str text, int* cursor);
-}
-
 // mask_pattern.rs test_mask_with_cursor.
 static void MaskWithCursor() {
     auto check = [](const MaskPattern& mask, Str text, int cursor, Str expected,
@@ -365,6 +388,7 @@ void TestMaskPattern() {
     NumberWithGroupSeparator();
     UnmaskNumberDropsAZeroFraction();
     NumberWithFractionDigits();
+    NumberFractionDigitsWithoutSeparator();
     SignedNumbers();
     NumberLeadingDot();
     NormalizeNumber();

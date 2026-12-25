@@ -9432,6 +9432,20 @@ static void NumberInputNormalizationWithSeparator() {
     InputViewFree(&view);
 }
 
+// state.rs test_number_input_fraction_limit_without_separator.
+static void NumberInputFractionLimitWithoutSeparator() {
+    InputView view = InputViewBuild([](InputState* s, App*) {
+        MaskPattern p = MaskPatternNumber(0);
+        p.fraction = 2;
+        InputSetMaskPattern(s, p);
+    });
+    ViewTypeText(view, "1234.5678");
+    Flush(view);
+    TestRunUntilParked(view.app);
+    utassert(ViewValueIs(view, "1234.56"));
+    InputViewFree(&view);
+}
+
 // state.rs test_number_input_clamp_on_blur: out-of-range values are allowed
 // while typing and clamped on blur. Rust calls clamp_number_value, which is
 // the half of on_blur that clamps; the port clamps inside InputBlur.
@@ -9786,6 +9800,7 @@ static void RunWindowTestsA() {
     NumberStepInAWindow();
     NumberInputNormalization();
     NumberInputNormalizationWithSeparator();
+    NumberInputFractionLimitWithoutSeparator();
     NumberInputClampOnBlur();
     NumberInputCursorCountsDigitsAcrossSeparators();
     NumberInputUndoWithMask();

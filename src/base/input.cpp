@@ -16096,7 +16096,24 @@ bool MaskIsValidAt(const MaskPattern& p, uint32_t ch, int pos) {
 // `fraction` decimals, and put the sign back on the front.
 static Str MaskNumber(Arena* a, const MaskPattern& p, Str text, int* cursor) {
     if (!p.separator) {
-        return StrDup(a, text);
+        // Without a separator nothing is regrouped, but the fraction limit
+        // still applies.
+        int end = len(text);
+        for (int dot = 0; p.fraction >= 0 && dot < len(text); dot++) {
+            if (text.s[dot] != '.') continue;
+            end = dot;
+            if (p.fraction > 0) {
+                end++;
+                for (int i = 0; i < p.fraction && end < len(text); i++) {
+                    uint32_t ch = 0;
+                    end += std::max(1, Utf8At(text, end, &ch));
+                }
+            }
+            break;
+        }
+        end = std::min(end, len(text));
+        if (cursor) *cursor = std::min(*cursor, end);
+        return StrDup(a, Str(text.s, end));
     }
     // Remove group separators and count the input characters before the caret.
     StrBuilder bare;
