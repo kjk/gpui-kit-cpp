@@ -116,6 +116,10 @@ void OtpKeyDown(OtpState* self, Ctx* cx, const KeyEvent* ev) {
     if (!self || self->disabled || !self->focused) {
         return;
     }
+    // Ctrl-1 is a shortcut of the application, not a digit.
+    if ((ev->ctrl || ev->alt || ev->platform) && ev->vk != KeyBack) {
+        return;
+    }
     if (!OtpEditValue(self, ev->vk, ev->ch)) {
         return;
     }

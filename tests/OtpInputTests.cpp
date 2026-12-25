@@ -199,6 +199,33 @@ static void TabReachesTheInputUnlessItIsDisabled() {
     TestAppFree(app);
 }
 
+// otp_input.rs a_shortcut_with_a_digit_is_not_typed.
+static void AShortcutWithADigitIsNotTyped() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<OtpFields>(app);
+    OtpFields* fields = view.Get(app);
+    fields->otp = EntityNewState<OtpState>(app);
+    fields->next = FocusHandleNew(app);
+    OtpState* otp = fields->otp.Get(app);
+    otp->length = 6;
+    utassert(OtpEditValue(otp, '1', 0) && OtpEditValue(otp, '2', 0));
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    TestDraw(win);
+    FocusHandleFocus(win, otp->focus);
+    TestDraw(win);
+
+    for (const char* shortcut : {"ctrl-1", "alt-2", "cmd-3", "ctrl-shift-4"}) {
+        TestSimulateKeystrokes(win, shortcut);
+        utassert(StrEq(OtpValue(otp), StrL("12")));
+    }
+    TestSimulateKeystrokes(win, "3");
+    utassert(StrEq(OtpValue(otp), StrL("123")));
+    TestSimulateKeystrokes(win, "ctrl-backspace");
+    utassert(StrEq(OtpValue(otp), StrL("12")));
+    TestAppFree(app);
+}
+
 void TestOtpInput() {
     TestSuite("otp_input");
     OnlyDigitsAreTaken();
@@ -209,4 +236,5 @@ void TestOtpInput() {
     EditingEmitsChangeAndThenComplete();
     GroupsSplitTheDigitsEvenly();
     TabReachesTheInputUnlessItIsDisabled();
+    AShortcutWithADigitIsNotTyped();
 }

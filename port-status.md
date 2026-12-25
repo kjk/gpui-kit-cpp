@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `84eab6618ae75c2c3db1cd606803049052798c53`
-(2026-12-25, text: Preserve nested formatting in table Markdown
-(#5143)).
-A paragraph is written by the writer that copies a selection
-(MarkLayersSource), so a style that covers several runs is written once
-around all of them, and code keeps its backticks inside emphasis. Links
-and copied images keep their titles.
+Processed through `c746d047dc48fbe0c49e76f2082762679085162a`
+(2026-12-25, otp_input: Leave shortcuts with a digit to the application
+(#5144)).
+With Ctrl, Alt or Command held, a digit in an OtpInput no longer goes
+into the code: Rust returns before it reads the key, so the event
+reaches the application. Backspace keeps working with a modifier.
+OtpKeyDown does the same.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
