@@ -16,13 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ff192e8eb6c92092644950031bbad6aa894951cb`
-(2026-12-24, dialog: Focus the primary OK button of a confirm alert
-(#5104)).
-A confirm alert put the focus on Cancel, the first tab stop, so Enter on
-opening always canceled. It now moves on to OK while OK is the primary
-variant. Any other variant leaves the focus on Cancel. A control in the
-body still comes first, and a custom footer is left alone.
+Processed through `0bcd7f8805014465475bc85b0a0a2dc84be8109f`
+(2026-12-24, deps: Clear 18 dependency advisories (#5106)).
+Rust updates JavaScript packages of its wasm examples and website and a
+few Cargo.lock entries. None of them is a ported crate.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ff192e8eb6c92092644950031bbad6aa894951cb",
+  sha: "0bcd7f8805014465475bc85b0a0a2dc84be8109f",
   date: "2026-12-24",
-  subject: "dialog: Focus the primary OK button of a confirm alert (#5104)",
+  subject: "deps: Clear 18 dependency advisories (#5106)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
