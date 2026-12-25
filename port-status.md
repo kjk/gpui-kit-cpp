@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d2282687943f39998db66a104cc8388e672f0bb6`
-(2026-12-22, input: Leave the CRLF out of a triple-clicked line
-(#4997)).
-A triple click on a CRLF line took the \r with it, so typing over the
-line left a lone \n. InputLineRangeAt is TextSelector::line_range and
-stops before the \r. TextLineRangeAt, which static text also uses, is
-text_boundary.rs's and stays as it is, as in Rust.
+Processed through `ddf70877d8a617121f55f4c1724efce4d061a099`
+(2026-12-22, color_picker: Name the color sliders for assistive
+technology (#4998)).
+The labels beside the hue, saturation, lightness and alpha sliders are
+plain text, so each slider carries its own accessible name.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

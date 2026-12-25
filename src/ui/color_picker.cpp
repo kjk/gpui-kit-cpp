@@ -256,6 +256,8 @@ static El* SliderRow(Ctx* cx, Entity<ColorPickerState> st, Str label, El* track,
     mid->Child(track);
     mid->Child(Slider::New(cx, StrDup(a, fmt("cp-sl%d", slot)),
                            s ? s->sliders.At(slot) : nullptr)
+                   // The label beside the slider is plain text.
+                   ->AccessibilityLabel(label)
                    ->WFill()
                    ->Bg(Rgba8(0, 0, 0, 0))
                    ->OnChange(ListenTo(st, &ColorPickerState::OnSlider))

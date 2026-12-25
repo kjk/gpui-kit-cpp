@@ -412,6 +412,28 @@ static void FeaturedColorsKeepTheirSwatchSizeInThePalette() {
     TestAppFree(app);
 }
 
+// color_picker.rs every_slider_is_named.
+static void EverySliderIsNamed() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<FeaturedSwatchSizeView>(app);
+    Window* win = TestWindowOpen(app, entity, 850, 600);
+    entity.Get(app)->state.Get(app)->activeTab = 1;
+    TestDraw(win);
+    TestDraw(win);
+    const char* keys[] = {"ColorPicker.Hue", "ColorPicker.Saturation",
+                          "ColorPicker.Lightness", "ColorPicker.Alpha"};
+    int sliders = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::Slider) continue;
+        utassert(sliders < 4 &&
+                 StrEq(node.info.label, component::Tr(keys[sliders])));
+        sliders++;
+    }
+    utassert(sliders == 4);
+    TestAppFree(app);
+}
+
 // crates/component/src/color_picker.rs
 // anchor_places_the_popover_on_the_named_corner.
 static void AnchorPlacesThePopoverOnTheNamedCorner() {
@@ -474,4 +496,5 @@ void TestColorPicker() {
     DisabledControlsMarkTheirNodesDisabled();
     AnchorPlacesThePopoverOnTheNamedCorner();
     FeaturedColorsKeepTheirSwatchSizeInThePalette();
+    EverySliderIsNamed();
 }

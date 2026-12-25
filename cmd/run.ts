@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d2282687943f39998db66a104cc8388e672f0bb6",
+  sha: "ddf70877d8a617121f55f4c1724efce4d061a099",
   date: "2026-12-22",
-  subject: "input: Leave the CRLF out of a triple-clicked line (#4997)",
+  subject: "color_picker: Name the color sliders for assistive technology (#4998)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
