@@ -11,6 +11,7 @@
 #include "ui/scroll.h"
 #include "ui/text.h"
 #include "base/positioner.h"
+#include "base/text_boundary.h"
 #include "sys/clock.h"
 #include "sys/executor.h"
 
@@ -260,6 +261,19 @@ static float FitCaretPopupY(const InputState* s, float below, float popupH,
     return top > 0 ? top : 0;
 }
 
+// fit_popup_origin_above: the sides swapped. The popup goes above the caret's
+// line, and below it only when it does not fit above and there is more room
+// below.
+static float FitCaretPopupAboveY(const InputState* s, float below, float popupH,
+                                 float windowH) {
+    float spaceBelow = windowH - below;
+    float spaceAbove = below - CaretPopupLineHeight(s) - 2.f * kCaretMenuGap;
+    if (popupH <= spaceAbove || spaceBelow <= spaceAbove) {
+        return std::max(spaceAbove - popupH, 0.f);
+    }
+    return below;
+}
+
 static float PopupWindowW(Ctx* cx, PaintCtx* ctx) {
     if (ctx && ctx->viewW > 0) return ctx->viewW;
     if (cx && cx->win) return WindowSize(cx->win).dipW;
@@ -325,6 +339,16 @@ static void ShiftMenu(El* e, float dx, float dy) {
 static El* CompletionMenuContent(CompletionMenu* self, Ctx* cx, float maxW,
                                  bool vertical);
 static El* CodeActionMenuContent(CodeActionMenu* self, Ctx* cx, float maxW);
+
+// Signature help goes above the caret's line, so it leaves the room below to
+// a completion menu opened beside it. Its width does not follow the caret.
+static void PlaceSignatureHelp(PaintCtx* ctx, El* e, void* user) {
+    auto* state = (InputState*)user;
+    if (!ctx || !e || !state) return;
+    ShiftMenu(e, FitCaretPopupX(CaretPopupX(state), e->w, ctx->viewW) - e->x,
+              FitCaretPopupAboveY(state, CaretPopupY(state), e->h, ctx->viewH) -
+                  e->y);
+}
 
 static void PlaceCaretMenu(PaintCtx* ctx, El* e, void* user) {
     auto* anchor = (CaretMenuAnchor*)user;
@@ -672,6 +696,19 @@ DiagnosticPopover* DiagnosticPopover::New(Ctx* cx, InputState* state,
     return popover;
 }
 
+// render_markdown's style.
+static TextViewStyle PopoverMarkdownStyle(Ctx* cx) {
+    TextViewStyle style = TextViewStyle::Default();
+    style.WithParagraphGap(Rems(cx, 0.5f));
+    Style code;
+    code.hasBg = true;
+    code.bg = ThemeNow(cx->app).transparent;
+    code.fontSize = 12;
+    style.WithCodeBlock(code, StyleFieldBg | StyleFieldPad | StyleFieldBorder |
+                                  StyleFieldRadius | StyleFieldFontSize);
+    return style;
+}
+
 // The markdown body both the popover and its width measurement show.
 static El* HoverPopoverDocument(Ctx* cx, Str markdown, TextViewStyle style) {
     return TextView::New(cx, markdown)
@@ -712,14 +749,7 @@ static El* PlaceEditorPopover(Ctx* cx, InputState* input, El* surface,
     float bottom = std::max(0.f, viewport.dipH - trigger.Bottom() - inset);
     float height = std::min(Rems(cx, 20), std::max(top, bottom));
     const Theme& theme = ThemeNow(cx->app);
-    TextViewStyle style = TextViewStyle::Default();
-    style.WithParagraphGap(Rems(cx, 0.5f));
-    Style code;
-    code.hasBg = true;
-    code.bg = theme.transparent;
-    code.fontSize = 12;
-    style.WithCodeBlock(code, StyleFieldBg | StyleFieldPad | StyleFieldBorder |
-                                  StyleFieldRadius | StyleFieldFontSize);
+    TextViewStyle style = PopoverMarkdownStyle(cx);
     // A short hover shrinks to its text. Long markdown still wraps at the
     // readable width. The probe is the padded body at max-content, measured
     // once; the popover then lays out at that width.
@@ -805,6 +835,185 @@ El* HoverPopover::IntoEl() {
     El* surface = PopoverSurface(cx, Div(a)->FlexCol())->Fg(theme.foreground);
     return PlaceEditorPopover(cx, editor, surface, "hover-popover", symbolRange,
                               hover, editor->hoverX, editor->hoverY);
+}
+
+// ─── popovers/signature_help_popover.rs ──────────────────────────────────
+
+const SignatureInformation* ActiveSignature(const SignatureHelp& help) {
+    if (!help.signatures || help.nSignatures <= 0) return nullptr;
+    int ix = help.activeSignature;
+    if (ix < 0 || ix >= help.nSignatures) ix = 0;
+    return &help.signatures[ix];
+}
+
+int ActiveParameter(const SignatureHelp& help,
+                    const SignatureInformation& signature) {
+    int ix = signature.activeParameter >= 0 ? signature.activeParameter
+                                            : help.activeParameter;
+    if (ix < 0) ix = 0;
+    int count = signature.parameters ? signature.nParameters : 0;
+    return ix < count ? ix : -1;
+}
+
+// The first occurrence of `word` in `text` at or after the byte `from` that
+// is not part of a longer identifier.
+static bool FindLabelWord(Str text, Str word, int from, ByteRange* out) {
+    if (len(word) <= 0) return false;
+    uint32_t ch = 0;
+    Utf8At(word, 0, &ch);
+    bool startsWord = TextIsIdentifierWord(ch);
+    Utf8At(word, Utf8Prev(word, len(word)), &ch);
+    bool endsWord = TextIsIdentifierWord(ch);
+    // match_indices: matches do not overlap.
+    for (int at = from; at + len(word) <= len(text);) {
+        int found = StrFind(Str(text.s + at, len(text) - at), word);
+        if (found < 0) return false;
+        int start = at + found;
+        int end = start + len(word);
+        bool before = false;
+        bool after = false;
+        if (startsWord && start > 0) {
+            Utf8At(text, Utf8Prev(text, start), &ch);
+            before = TextIsIdentifierWord(ch);
+        }
+        if (endsWord && end < len(text)) {
+            Utf8At(text, end, &ch);
+            after = TextIsIdentifierWord(ch);
+        }
+        if (!before && !after) {
+            *out = {start, end};
+            return true;
+        }
+        at = end;
+    }
+    return false;
+}
+
+// The byte offset of the UTF-16 `offset` in `text`, when it falls on a
+// character boundary inside the text, and -1 otherwise.
+static int LabelUtf16ToByte(Str text, int offset) {
+    int at = RopeOffsetUtf16ToOffset(text, offset);
+    return RopeOffsetToOffsetUtf16(text, at) == offset ? at : -1;
+}
+
+bool ParameterLabelRange(const SignatureInformation& signature, int ix,
+                         ByteRange* out) {
+    if (!signature.parameters || ix < 0 || ix >= signature.nParameters) {
+        return false;
+    }
+    Str label = signature.label;
+    // find('(') answers -1 without one, which starts at the first byte too.
+    int from = StrFind(label, StrL("(")) + 1;
+    ByteRange found = {};
+    for (int i = 0; i <= ix; i++) {
+        const ParameterInformation& parameter = signature.parameters[i];
+        if (parameter.labelEnd >= 0) {
+            found.start = LabelUtf16ToByte(label, parameter.labelStart);
+            found.end = LabelUtf16ToByte(label, parameter.labelEnd);
+            if (found.start < 0 || found.end < 0) return false;
+        } else if (!FindLabelWord(label, parameter.label, from, &found)) {
+            return false;
+        }
+        from = std::max(found.end, from);
+    }
+    if (found.start >= found.end) return false;
+    *out = found;
+    return true;
+}
+
+SignatureHelpPopover* SignatureHelpPopover::New(Ctx* cx, InputState* editor) {
+    SignatureHelpPopover* popover = ArenaNew<SignatureHelpPopover>(cx->a);
+    popover->a = cx->a;
+    popover->cx = cx;
+    popover->editor = editor;
+    return popover;
+}
+
+static El* SignatureLabel(Ctx* cx, const SignatureInformation& signature,
+                          int parameter) {
+    const Theme& theme = ThemeNow(cx->app);
+    El* label = TextEl(cx->a, signature.label)
+                    ->Wrap()
+                    ->Font(14)
+                    ->FontFamily(theme.monoFontFamily);
+    ByteRange range;
+    if (ParameterLabelRange(signature, parameter, &range)) {
+        auto* span = ArenaNew<TextSpan>(cx->a);
+        span->lo = range.start;
+        span->hi = range.end;
+        span->color = theme.blue;
+        span->fontWeight = FontWeight::Semibold;
+        label->Spans(span, 1);
+    }
+    return label;
+}
+
+El* SignatureHelpPopover::IntoEl() {
+    const SignatureHelp* help = InputSignatureHelp(editor);
+    const SignatureInformation* signature =
+        help ? ActiveSignature(*help) : nullptr;
+    if (!signature) return nullptr;
+    int parameter = ActiveParameter(*help, *signature);
+    // The parameter being typed is described first, then the call.
+    Str documentation[2];
+    int nDocumentation = 0;
+    if (parameter >= 0) {
+        documentation[nDocumentation++] = signature->parameters[parameter]
+                                              .documentation;
+    }
+    documentation[nDocumentation++] = signature->documentation;
+    Entity<InputMenuViewState> view =
+        InputMenuView(cx, editor, "signature-help-popover");
+    InputMenuViewState* state = view.Get(cx);
+    if (!state) return nullptr;
+    TextViewStyle style = PopoverMarkdownStyle(cx);
+    auto content = [&](El* box) {
+        box->FlexCol()
+            ->Font(14)
+            ->PadX(Rems(cx, 0.5f))
+            ->PadY(Rems(cx, 0.25f))
+            ->Child(SignatureLabel(cx, *signature, parameter));
+        El* docs = nullptr;
+        for (int i = 0; i < nDocumentation; i++) {
+            if (len(StrTrim(documentation[i])) <= 0) continue;
+            if (!docs) docs = Div(a)->FlexCol();
+            docs->Child(HoverPopoverDocument(cx, documentation[i], style));
+        }
+        return docs;
+    };
+    // A flex root measures to its contents, up to the readable width. A
+    // TextView fills what it is given, so the width is measured first.
+    El* probe = Div(a);
+    if (El* docs = content(probe)) probe->Child(docs);
+    LayoutEl(cx->win ? &cx->win->paint : nullptr, probe, 0, 0, 0, 0, 14, {});
+    float width = std::min(ceilf(probe->w), Rems(cx, 32));
+    float windowW = PopupWindowW(cx, nullptr);
+    if (windowW > 0) width = std::min(width, windowW);
+
+    El* surface = PopoverSurface(cx, Div(a))->W(width);
+    if (El* docs = content(surface)) {
+        El* area = Div(a)->FlexCol()->W(kFill)->MaxH(Rems(cx, 12))->Child(docs);
+        state->popoverScrollArea = ScrollableElement::VerticalScrollbar(
+            cx, area, StrL("signature-help-documentation"),
+            state->popoverScroll,
+            ListenTo(view, &InputMenuViewState::PopoverScroll));
+        surface
+            ->Child(Div(a)
+                        ->FlexCol()
+                        ->W(kFill)
+                        ->MarginT(Rems(cx, 0.25f))
+                        ->Child(state->popoverScrollArea))
+            ->OnScrollWheel(ListenTo(view, &InputMenuViewState::PopoverWheel));
+    }
+    El* root = Div(a)
+                   ->Fixed()
+                   ->Left(CaretPopupX(editor))
+                   ->Top(CaretPopupY(editor))
+                   ->PathClick(StrL("signature-help-popover"))
+                   ->Child(surface);
+    root->customUser = editor;
+    root->prePaint = &PlaceSignatureHelp;
+    return root;
 }
 
 // HighlightTheme::style — what registry.rs resolves a capture name with.
@@ -2373,6 +2582,8 @@ El* Highlighter::IntoEl() {
                 ->PadB(editorPad.bottom);
         }
     }
+    // Signature help goes first, so a completion menu over it stays on top.
+    El* signatureHelp = SignatureHelpPopover::New(cx, state)->IntoEl();
     El* completionMenu = CompletionMenu::New(cx, state)->IntoEl();
     if (!completionMenu) {
         completionMenu = CodeActionMenu::New(cx, state)->IntoEl();
@@ -2393,8 +2604,9 @@ El* Highlighter::IntoEl() {
     // them out of flex flow, so a row gap cannot narrow the text while
     // one is open.
     El* floating = nullptr;
-    if (completionMenu || diagPopover) {
+    if (signatureHelp || completionMenu || diagPopover) {
         floating = Div(a)->Absolute()->Top(0)->Left(0)->W(0)->H(0);
+        if (signatureHelp) floating->Child(signatureHelp);
         if (completionMenu) floating->Child(completionMenu);
         if (diagPopover) floating->Child(diagPopover);
     }

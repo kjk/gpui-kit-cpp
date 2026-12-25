@@ -5735,6 +5735,80 @@ struct CodeActionSession {
 // a provider answers out of its own store, not off the stack.
 using HoverFn = Str (*)(void* data, Str text, int offset);
 
+// lsp_types::ParameterInformation. ParameterLabel::Simple is `label`;
+// ParameterLabel::LabelOffsets is the pair, UTF-16 offsets into the
+// signature's label, when labelEnd is not negative. The documentation is
+// markdown.
+struct ParameterInformation {
+    Str label = {};
+    int labelStart = 0;
+    int labelEnd = -1;
+    Str documentation = {};
+};
+
+// lsp_types::SignatureInformation. -1 is a missing index.
+struct SignatureInformation {
+    Str label = {};
+    Str documentation = {};
+    const ParameterInformation* parameters = nullptr;
+    int nParameters = 0;
+    int activeParameter = -1;
+};
+
+// lsp_types::SignatureHelp.
+struct SignatureHelp {
+    const SignatureInformation* signatures = nullptr;
+    int nSignatures = 0;
+    int activeSignature = -1;
+    int activeParameter = -1;
+};
+
+// lsp_types::SignatureHelpTriggerKind.
+enum class SignatureHelpTriggerKind : uint8_t {
+    Invoked = 1,
+    TriggerCharacter = 2,
+    ContentChange = 3,
+};
+
+struct SignatureHelpContext {
+    SignatureHelpTriggerKind triggerKind = SignatureHelpTriggerKind::Invoked;
+    // None in Rust. Empty unless a character was typed.
+    Str triggerCharacter = {};
+    bool isRetrigger = false;
+    // The answer on screen, or null.
+    const SignatureHelp* activeSignatureHelp = nullptr;
+};
+
+// SignatureHelpProvider::signature_help, without the task: the signatures of
+// the call around the byte `offset`. False, or no signatures, closes
+// signature help. Whatever `out` points at is allocated out of `a`, which
+// lives as long as the answer is shown.
+using SignatureHelpFn = bool (*)(void* data, Arena* a, Str text, int offset,
+                                 const SignatureHelpContext* context,
+                                 SignatureHelp* out);
+// SignatureHelpProvider::is_signature_help_trigger: whether typing `newText`
+// at the byte `offset` should open signature help, or ask again while it is
+// open, for example `(` or `,`. Null is Rust's default, which says no.
+using SignatureHelpTriggerFn = bool (*)(void* data, int offset, Str newText);
+
+// The signature help of an editor: the answer on screen, and the requests
+// that keep it in step with the call being typed.
+struct SignatureHelpSession {
+    // The provider's last answer, while `shown`.
+    SignatureHelp help = {};
+    bool shown = false;
+    // Open or opening: Rust's `window` is Some.
+    bool open = false;
+    // An edit or a caret move asks again, once it is done: the next frame.
+    bool refresh = false;
+    // Dropping a request in flight. The provider answers synchronously, but
+    // may re-enter the editor.
+    uint64_t request = 0;
+    Arena* arena = nullptr;
+
+    ~SignatureHelpSession();
+};
+
 // CompletionProvider::is_completion_trigger: whether what was just typed at
 // that offset should open, keep or close the menu. Rust asks the provider on
 // every keystroke; a provider that names none of this gets the rule below,
@@ -6407,6 +6481,11 @@ struct InputState {
     Point hoverMousePosition = {};
     // Also invalidates a synchronous answer if the provider re-enters input.
     uint64_t hoverRequestVersion = 0;
+    // Lsp::signature_help_provider and what it answered.
+    SignatureHelpFn signatureHelpProvider = nullptr;
+    SignatureHelpTriggerFn signatureHelpTrigger = nullptr;
+    void* signatureHelpData = nullptr;
+    SignatureHelpSession signatureHelp;
     // The colours a provider found in the document, and who is asked. Rust
     // asks on a timer after every edit and diffs the answer; this asks the
     // frame after the edit, which is the same answer a frame sooner.
@@ -7068,7 +7147,9 @@ enum class InputAction : uint8_t {
     // application that wants one binds it in the `Input` context.
     ActivateToken,
     // Editor-only caret hover, bound by the host.
-    ShowHover
+    ShowHover,
+    // Editor-only signature help at the caret, bound by the host.
+    ShowSignatureHelp
 };
 
 // `platform` is Command on macOS and the Windows key elsewhere;
@@ -7142,6 +7223,16 @@ void InputPresentHover(InputState* s, Selection symbolRange, Str text);
 void InputShowHover(InputState* s, App* app, Window* win);
 // Close hover and cancel its request independently of the definition underline.
 bool InputDismissHover(InputState* s);
+// show_signature_help: ask the provider about the call around the caret and
+// open signature help there. Focuses the editor. While signature help is open
+// this is a retrigger. Disabled editors, editors without a provider and IME
+// preedit issue no request.
+void InputShowSignatureHelp(InputState* s, App* app, Window* win);
+// signature_help: the answer on screen, or null while signature help is
+// closed.
+const SignatureHelp* InputSignatureHelp(const InputState* s);
+// dismiss_signature_help: close it and cancel its requests.
+void InputDismissSignatureHelp(InputState* s);
 void InputPresentDiagnostic(InputState* s, int index);
 void InputClearDiagnosticPopover(InputState* s);
 // route_overlay_action: whichever menu is open takes the action. True when

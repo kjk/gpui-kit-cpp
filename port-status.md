@@ -16,15 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1553ea3bc89af9d4d73840b0b158fc78f29f44ff`
-(2026-12-22, input: Open the context menu at the caret with Shift+F10
-(#5003)).
-InputShowContextMenu is show_context_menu: it opens the field's menu
-below the caret, keeps the selection, reports the caret as the menu's
-offset, and answers false when the field has no menu, so the key reaches
-an enclosing one. The port already had the chord off macOS and reported
-the start of the selection; menu::ShowContextMenu, which Shift+F10 is
-bound to on every platform, now reaches the focused field too.
+Processed through `174dfe722eadad16ee6d253cca28d87a8d6361b5`
+(2026-12-22, editor: Show signature help while typing a call's arguments
+(#5002)).
+A language server's signature help opens above the caret: the active
+signature with its active parameter highlighted, then the parameter's
+and the signature's documentation. The provider names the text that
+opens it, ShowSignatureHelp asks for it by hand, and while it is open
+every edit and caret move asks again. Escape closes it after an open
+completion menu, and so do leaving the call and losing focus.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -909,10 +909,11 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   reconstructed per-edit text falls back to a whole-document update
   (`src/base/input.cpp`, `src/ui/highlighter.cpp`).
 - **No language server.** Every seam in `input/editor/lsp` is ported —
-  completion, resolve, ghost text, hover, code actions, document colours,
-  semantic tokens, go-to-definition — but there is no JSON-RPC, no child
-  process and no `lsp_types` (hard rule 3). A provider is a function pointer
-  an application fills.
+  completion, resolve, ghost text, hover, signature help, code actions,
+  document colours, semantic tokens, go-to-definition — but there is no
+  JSON-RPC, no child process and no `lsp_types` (hard rule 3). A provider is
+  a function pointer an application fills. Signature help providers answer
+  synchronously, and an edit or a caret move asks again on the next frame.
 - **Editor hover uses a synchronous provider and a caret word range.**
   `HoverProvider` returns Markdown immediately. The editor anchors it to
   the word at the caret and invalidates a response if the provider moved

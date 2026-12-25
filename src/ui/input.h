@@ -475,6 +475,35 @@ struct HoverPopover {
     El* IntoEl();
 };
 
+// Signature help: the active signature of the call being typed, above the
+// caret, with its active parameter highlighted.
+struct SignatureHelpPopover {
+    Arena* a = nullptr;
+    Ctx* cx = nullptr;
+    InputState* editor = nullptr;
+
+    static SignatureHelpPopover* New(Ctx* cx, InputState* editor);
+    El* IntoEl();
+};
+
+// active_signature: the answer's active one, or its first when the index is
+// missing or out of range, as the protocol says. Null without signatures.
+const SignatureInformation* ActiveSignature(const SignatureHelp& help);
+// active_parameter: the index of the parameter being typed, or -1. The
+// signature's own index comes before the answer's, and a missing one means
+// the first parameter, as the protocol says. An index past the last
+// parameter, which servers send for an extra argument, highlights nothing, as
+// in VS Code and Zed.
+int ActiveParameter(const SignatureHelp& help,
+                    const SignatureInformation& signature);
+// parameter_label_range: the bytes of parameter `ix` in the signature's
+// label. Offsets are UTF-16, as the protocol defines them. A simple label is
+// looked for as a whole word, inside the parentheses and after the parameters
+// before it, so a parameter that shares a name with the function or with an
+// earlier parameter's type is still found in its own place.
+bool ParameterLabelRange(const SignatureInformation& signature, int ix,
+                         ByteRange* out);
+
 struct Textarea : InputFieldHooks<Textarea> {
     Arena* a = nullptr;
     Ctx* cx = nullptr;

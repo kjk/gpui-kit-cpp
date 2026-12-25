@@ -214,6 +214,78 @@ static CompletionHighlightFn StoryHighlightFn(StoryCompletionHighlight mode) {
     return HighlightPrefix;
 }
 
+static const char* kSignatureHelpText =
+    "let value = clamp\nlet price = format_price\n";
+
+// The functions the Signature Help tab knows: a label and its parameters,
+// each with a line of documentation.
+static const ParameterInformation kClampParameters[] = {
+    {StrL("value: f32"), 0, -1, StrL("The number to restrict.")},
+    {StrL("min: f32"), 0, -1, StrL("The lower bound.")},
+    {StrL("max: f32"), 0, -1, StrL("The upper bound, at least `min`.")},
+};
+static const ParameterInformation kFormatPriceParameters[] = {
+    {StrL("amount: f64"), 0, -1,
+     StrL("The price in the currency's major unit.")},
+    {StrL("currency: &str"), 0, -1, StrL("An ISO 4217 code, such as `USD`.")},
+    {StrL("decimals: usize"), 0, -1, StrL("Digits after the decimal point.")},
+};
+static const struct {
+    Str name;
+    SignatureInformation signature;
+} kStorySignatures[] = {
+    {StrL("clamp"),
+     {StrL("fn clamp(value: f32, min: f32, max: f32) -> f32"),
+      {},
+      kClampParameters,
+      3}},
+    {StrL("format_price"),
+     {StrL("fn format_price(amount: f64, currency: &str, decimals: usize) -> "
+           "String"),
+      {},
+      kFormatPriceParameters,
+      3}},
+};
+
+// Answers for the caret inside the parentheses of a known function, with the
+// argument the caret is in as the active parameter.
+static bool StorySignatureHelp(void*, Arena*, Str text, int offset,
+                               const SignatureHelpContext*,
+                               SignatureHelp* out) {
+    int depth = 0;
+    int commas = 0;
+    for (int ix = offset - 1; ix >= 0; ix--) {
+        char ch = text.s[ix];
+        if (ch == ')') {
+            depth++;
+        } else if (ch == '(' && depth > 0) {
+            depth--;
+        } else if (ch == '(') {
+            Str before(text.s, ix);
+            for (const auto& known : kStorySignatures) {
+                int start = ix - len(known.name);
+                if (!StrEndsWith(before, known.name) ||
+                    (start > 0 && (text.s[start - 1] == '_' ||
+                                   isalnum((uint8_t)text.s[start - 1])))) {
+                    continue;
+                }
+                out->signatures = &known.signature;
+                out->nSignatures = 1;
+                out->activeParameter = commas;
+                return true;
+            }
+            return false;
+        } else if (ch == ',' && depth == 0) {
+            commas++;
+        }
+    }
+    return false;
+}
+
+static bool StorySignatureTrigger(void*, int, Str newText) {
+    return StrEq(newText, StrL("(")) || StrEq(newText, StrL(","));
+}
+
 struct EditorStory {
     int tab = 0;
     bool readOnly = false;
@@ -227,6 +299,7 @@ struct EditorStory {
     InputState code;
     InputState decorations;
     InputState completions;
+    InputState signatureHelp;
     StoryCompletionHighlight completionHighlight =
         StoryCompletionHighlight::Prefix;
     // create_range_decorations_collection: geometry is a separate owner
@@ -292,6 +365,11 @@ El* EditorStory::Render(EditorStory* self, Ctx* cx) {
         self->completions.completionData = &self->completionHighlight;
         self->completions.completionTrigger = &StoryCompletionAlways;
         self->completions.completionHighlight.fn = HighlightPrefix;
+        self->signatureHelp.kind = InputKind::Editor;
+        InputSetValue(&self->signatureHelp, Str(kSignatureHelpText));
+        SignatureHelpProvider{nullptr, &StorySignatureHelp,
+                              &StorySignatureTrigger}
+            .Install(&self->signatureHelp);
         Str text = Str(kDecorationText);
         Str fill = StrL("marks a tracked range.");
         Str frame = StrL("outlines a tracked range.");
@@ -345,20 +423,22 @@ El* EditorStory::Render(EditorStory* self, Ctx* cx) {
     self->code.readonly = self->readOnly;
     self->decorations.readonly = self->readOnly;
     self->completions.readonly = self->readOnly;
+    self->signatureHelp.readonly = self->readOnly;
     // v_flex().size_full(): StoryContainerBody gives this page the pane's
     // height, and the editor takes what the tab row leaves.
     El* page = Div(a)->FlexCol()->Gap(12)->SizeFull();
 
     // The tab bar on the left, the Options menu on the right.
     El* head = Div(a)->FlexRow()->W(kFill)->ItemsCenter()->JustifyBetween();
-    // TabBar::new(..).w(px(420)).underline(): three tabs, Code,
-    // Decorations and Completions.
+    // TabBar::new(..).w(px(540)).underline(): four tabs, Code, Decorations,
+    // Completions and Signature Help.
     head->Child(Div(a)->Child(component::Tabs::New(cx)
-                                  ->W(420)
+                                  ->W(540)
                                   ->Underline()
                                   ->Tab(StrL("Code"))
                                   ->Tab(StrL("Decorations"))
                                   ->Tab(StrL("Completions"))
+                                  ->Tab(StrL("Signature Help"))
                                   ->Selected(self->tab)
                                   ->OnChange(Listen(cx, &SetEditorTab))
                                   ->IntoEl()));
@@ -411,12 +491,20 @@ El* EditorStory::Render(EditorStory* self, Ctx* cx) {
         edited = &self->decorations;
     } else if (self->tab == 2) {
         edited = &self->completions;
+    } else if (self->tab == 3) {
+        edited = &self->signatureHelp;
     }
     component::Editor* ed = component::Editor::New(cx, StrL("editor"), edited);
     float editorH = WindowSize(cx->win).dipH - 262;
     if (self->tab == 2) {
         // Label::new("Type fl or log to compare highlights.").text_sm()
         box->Child(TextEl(a, StrL("Type fl or log to compare highlights."))
+                       ->Font(14)
+                       ->Fg(th.mutedFg));
+        editorH -= 28.f;
+    } else if (self->tab == 3) {
+        box->Child(TextEl(a, StrL("Type ( after clamp or format_price, and a "
+                                  "comma for the next argument."))
                        ->Font(14)
                        ->Fg(th.mutedFg));
         editorH -= 28.f;

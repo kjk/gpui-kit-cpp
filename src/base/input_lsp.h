@@ -65,6 +65,21 @@ struct HoverProvider {
     void Install(InputState* state) const;
 };
 
+// The signature of the call the caret is in, shown while its arguments are
+// typed, with the parameter being typed highlighted. It opens on
+// input::ShowSignatureHelp, or when text is typed for which
+// isSignatureHelpTrigger answers true. While it is open, edits and caret moves
+// ask again. An answer without signatures closes it, and so do Escape and
+// losing focus.
+struct SignatureHelpProvider {
+    void* data = nullptr;
+    SignatureHelpFn signatureHelp = nullptr;
+    SignatureHelpTriggerFn isSignatureHelpTrigger = nullptr;
+
+    bool IsValid() const { return signatureHelp != nullptr; }
+    void Install(InputState* state) const;
+};
+
 struct DocumentRangeSemanticTokensProvider {
     void* data = nullptr;
     const Str* legend = nullptr;
@@ -143,6 +158,7 @@ struct Lsp {
     DocumentColorProvider documentColorProvider = {};
     DocumentRangeSemanticTokensProvider semanticTokensProvider = {};
     InlayHintProvider inlayHintProvider = {};
+    SignatureHelpProvider signatureHelpProvider = {};
     ShowDocumentHandler showDocument = {};
     CompletionMenuOptions completionMenu = {};
     // completion_highlighter. Private in Rust; the three methods below are
@@ -160,6 +176,7 @@ struct Lsp {
     Lsp& DocumentColors(const DocumentColorProvider& provider);
     Lsp& SemanticTokens(const DocumentRangeSemanticTokensProvider& provider);
     Lsp& InlayHints(const InlayHintProvider& provider);
+    Lsp& SignatureHelp(const SignatureHelpProvider& provider);
     Lsp& ShowDocuments(const ShowDocumentHandler& handler);
     Lsp& CompletionMenu(const CompletionMenuOptions& options);
     // with_completion_highlighter / set_completion_highlighter /

@@ -68,6 +68,7 @@ uint32_t Enter();
 uint32_t ToggleCodeActions();
 uint32_t ShowCompletions();
 uint32_t ShowHover();
+uint32_t ShowSignatureHelp();
 
 } // namespace input
 

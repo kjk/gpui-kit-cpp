@@ -5839,13 +5839,22 @@ void InputAutoGrowPrepare(Ctx* cx, InputState* s,
     s->contentH = DisplayRowDocY(s, InputLinesLen(s), InputLineH(cx));
 }
 
-static void DispatchEditorShowHover(void*, Ctx* cx, const void* event) {
+static void PerformEditorAction(Ctx* cx, const void* event,
+                                InputAction action) {
     InputState* input = cx->win ? cx->win->input : nullptr;
     if (!input || !input->focused ||
-        !InputPerform(input, cx->app, cx->win, InputAction::ShowHover, false)) {
+        !InputPerform(input, cx->app, cx->win, action, false)) {
         const_cast<ActionEvent*>(static_cast<const ActionEvent*>(event))
             ->propagate = true;
     }
+}
+
+static void DispatchEditorShowHover(void*, Ctx* cx, const void* event) {
+    PerformEditorAction(cx, event, InputAction::ShowHover);
+}
+
+static void DispatchEditorShowSignatureHelp(void*, Ctx* cx, const void* event) {
+    PerformEditorAction(cx, event, InputAction::ShowSignatureHelp);
 }
 
 // state.rs on_modifiers_changed: a stationary pointer can arm the same
@@ -5868,6 +5877,8 @@ static void DispatchInputModifiersChanged(void*, Ctx* cx, const void* event) {
             input, InputIndexForPosition(input, &win->paint, at.x, at.y));
     }
 }
+
+static void RefreshSignatureHelp(InputState* s, App* app, Window* win);
 
 // Two rows of slack at each end, so a scroll of a few pixels does not uncover
 // an empty band before the next frame fills it.
@@ -5901,6 +5912,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     if (state->kind == InputKind::Editor && !LayoutInScratchPass()) {
         InputBindDecorationOwner(state, cx);
         UpdateInlays(state, cx->win);
+        RefreshSignatureHelp(state, cx->app, cx->win);
     }
     InputRenderBasics basics = InputRenderBegin(cx, state, projected, true);
     const InputEditorStyle& style = basics.style;
@@ -5925,6 +5937,10 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         showHover.view = cx->self;
         showHover.SetFn(&DispatchEditorShowHover);
         col->OnAction(input::ShowHover(), showHover);
+        Listener showSignatureHelp;
+        showSignatureHelp.view = cx->self;
+        showSignatureHelp.SetFn(&DispatchEditorShowSignatureHelp);
+        col->OnAction(input::ShowSignatureHelp(), showSignatureHelp);
     }
     BindSpellingActions(cx, col, state);
     col->BoundsOut(&state->contentBox);
@@ -7704,6 +7720,8 @@ void InputSkipHighlighterEdits(InputState* s) {
     s->hasPendingEdit = false;
 }
 
+static void ScheduleSignatureHelpRefresh(InputState* s);
+
 // Rope::replace, over the flat buffer.
 static void TextSplice(InputState* s, int a, int b, Str ins) {
     int n = len(s->text);
@@ -7722,6 +7740,7 @@ static void TextSplice(InputState* s, int a, int b, Str ins) {
     }
     VecClear(s->folds.pendingInitialFolds);
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     HighlightLogEdit(s, a, b, insLen);
     memmove(s->text.els + a + insLen, s->text.els + b, (size_t)(n - b));
     if (insLen > 0) {
@@ -7744,6 +7763,7 @@ static void TextSet(InputState* s, Str v) {
     }
     VecClear(s->folds.pendingInitialFolds);
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     if (n > 0) {
         memmove(s->text.els, v.s, (size_t)n);
     }
@@ -9504,6 +9524,7 @@ void InputMoveToWithAffinity(InputState* s, App* app, Window* win, int offset,
     // scroll_to: the caret takes the view with it.
     InputScrollToCursor(s, InputMoveDir::None);
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     InputClearInlineCompletion(s);
     Notify(app, win);
 }
@@ -9550,6 +9571,7 @@ static int InputSnapToSelectedUnit(const InputState* s, int offset) {
 void InputSelectToWithAffinity(InputState* s, App* app, Window* win, int offset,
                                bool lineEndAffinity) {
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     InputClearInlineCompletion(s);
     offset = InputCursorBoundary(s, offset, Bias::Left);
     offset = InputSnapToSelectedUnit(s, offset);
@@ -9586,6 +9608,7 @@ void InputSelectTo(InputState* s, App* app, Window* win, int offset) {
 
 void InputSelectAll(InputState* s, App* app, Window* win) {
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     UndoBreakCoalescing(&s->undo);
     InputRemoveExtraCursors(s);
     s->cursorLineEndAffinity = false;
@@ -9597,6 +9620,7 @@ void InputSelectAll(InputState* s, App* app, Window* win) {
 
 void InputUnselect(InputState* s, App* app, Window* win) {
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     UndoBreakCoalescing(&s->undo);
     int offset = InputCursor(s);
     s->cursorLineEndAffinity = false;
@@ -9721,6 +9745,7 @@ int InputTextLengthUtf16(const InputState* s) {
 // selection.rs: what a double and a triple click take.
 void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     int a = 0;
     int b = 0;
     // A masked value renders as one unbroken run of mask characters, so it
@@ -9744,6 +9769,7 @@ void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
 
 void InputSelectLine(InputState* s, App* app, Window* win, int offset) {
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     UndoBreakCoalescing(&s->undo);
     InputRemoveExtraCursors(s);
     s->cursorLineEndAffinity = false;
@@ -10011,6 +10037,7 @@ void InputAddSelection(InputState* s, App* app, Window* win, int a, int b) {
     PauseBlink(s, app, win);
     InputHideContextMenu(s);
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     InputClearInlineCompletion(s);
     CursorSelection added;
     added.range = range;
@@ -11394,6 +11421,8 @@ void InputSetValue(InputState* s, Str value) {
     if (s->tokens) {
         InlineTokenSpansClear(&s->tokens->spans);
     }
+    // reset_annotations: the text is replaced wholesale.
+    InputDismissSignatureHelp(s);
     UndoSetIgnoring(&s->undo, true);
     s->emitEvents = false;
     ReplaceText(s, app, win, value);
@@ -12055,6 +12084,160 @@ void InputShowHover(InputState* s, App* app, Window* win) {
     Notify(app, win);
 }
 
+// ─── signature help (lsp/signature_help.rs) ──────────────────────────────
+
+SignatureHelpSession::~SignatureHelpSession() {
+    if (arena) {
+        ArenaDelete(arena);
+    }
+}
+
+const SignatureHelp* InputSignatureHelp(const InputState* s) {
+    return s && s->signatureHelp.shown ? &s->signatureHelp.help : nullptr;
+}
+
+// close_signature_help and the two cancelled tasks.
+void InputDismissSignatureHelp(InputState* s) {
+    if (!s) return;
+    SignatureHelpSession& session = s->signatureHelp;
+    session.request++;
+    session.refresh = false;
+    session.open = false;
+    session.help = {};
+    if (session.arena) {
+        ArenaDelete(session.arena);
+        session.arena = nullptr;
+    }
+    if (session.shown) {
+        session.shown = false;
+        if (s->focusWin) AppInvalidate(s->focusWin);
+    }
+}
+
+// Asks again about the call around the caret, once the edit or caret move in
+// progress is done. Does nothing while signature help is closed. Rust waits
+// for the next turn of the event loop; the next frame is that turn here.
+static void ScheduleSignatureHelpRefresh(InputState* s) {
+    SignatureHelpSession& session = s->signatureHelp;
+    if (!session.open) return;
+    // An answer in flight is about the text and caret before this change.
+    session.request++;
+    session.refresh = true;
+    if (s->focusWin) AppInvalidate(s->focusWin);
+}
+
+// escape_signature_help: true when it was on screen, so the Escape is
+// consumed. A refresh that has not been asked yet is cancelled without
+// consuming it.
+static bool EscapeSignatureHelp(InputState* s, Window* win) {
+    bool shown = s->signatureHelp.shown;
+    InputDismissSignatureHelp(s);
+    if (shown && win) AppInvalidate(win);
+    return shown;
+}
+
+static void AskSignatureHelp(InputState* s, App* app, Window* win,
+                             SignatureHelpTriggerKind kind, Str character) {
+    SignatureHelpSession& session = s->signatureHelp;
+    // The provider may close the session while it reads the answer on
+    // screen, so that answer's arena is held here until it returns.
+    SignatureHelp active = session.help;
+    Arena* activeArena = session.arena;
+    session.arena = nullptr;
+    SignatureHelpContext context;
+    context.triggerKind = kind;
+    context.triggerCharacter = character;
+    context.isRetrigger = session.shown;
+    context.activeSignatureHelp = session.shown ? &active : nullptr;
+    session.open = true;
+    session.refresh = false;
+    uint64_t request = ++session.request;
+
+    int offset = InputCursor(s);
+    uint64_t revision = s->docVersion;
+    Arena* arena = ArenaNew();
+    SignatureHelp help;
+    bool answered = arena && s->signatureHelpProvider(s->signatureHelpData,
+                                                      arena, InputValue(s),
+                                                      offset, &context, &help);
+    if (session.request == request) {
+        // The change that made an answer stale has asked again.
+        bool stale = s->docVersion != revision || InputCursor(s) != offset ||
+                     s->imeMarking;
+        if (s->disabled || (win && !FocusHandleIsFocused(win, s->focus))) {
+            InputDismissSignatureHelp(s);
+        } else if (!stale) {
+            if (answered && help.signatures && help.nSignatures > 0) {
+                session.help = help;
+                session.shown = true;
+                session.arena = arena;
+                arena = nullptr;
+            } else {
+                InputDismissSignatureHelp(s);
+            }
+        }
+        Notify(app, win);
+    }
+    if (arena) ArenaDelete(arena);
+    if (session.shown && !session.arena) {
+        // The answer on screen stays.
+        session.arena = activeArena;
+    } else if (activeArena) {
+        ArenaDelete(activeArena);
+    }
+}
+
+void InputShowSignatureHelp(InputState* s, App* app, Window* win) {
+    if (!s || s->kind != InputKind::Editor || s->disabled || s->imeMarking ||
+        !s->signatureHelpProvider) {
+        return;
+    }
+    if (win && !FocusHandleIsFocused(win, s->focus)) {
+        InputFocus(s, app, win);
+        if (!FocusHandleIsFocused(win, s->focus) || s->disabled ||
+            s->imeMarking || !s->signatureHelpProvider) {
+            return;
+        }
+    }
+    AskSignatureHelp(s, app, win, SignatureHelpTriggerKind::Invoked, Str{});
+}
+
+// Opens signature help, or asks again while it is open, when the provider
+// takes the just typed `newText` for a trigger.
+static void HandleSignatureHelpTrigger(InputState* s, App* app, Window* win,
+                                       Str newText) {
+    if (s->kind != InputKind::Editor || !s->signatureHelpProvider ||
+        !s->signatureHelpTrigger || !InputIsEditable(s)) {
+        return;
+    }
+    // The active caret ends right after the typed text, as for completion.
+    int start = InputCursor(s) - len(newText);
+    if (start < 0 ||
+        !s->signatureHelpTrigger(s->signatureHelpData, start, newText)) {
+        return;
+    }
+    // One character is typed at a time, so it is the one before the caret,
+    // which servers match against their trigger characters.
+    AskSignatureHelp(s, app, win, SignatureHelpTriggerKind::TriggerCharacter,
+                     newText);
+}
+
+static void RefreshSignatureHelp(InputState* s, App* app, Window* win) {
+    SignatureHelpSession& session = s->signatureHelp;
+    if (!session.open) return;
+    if (s->disabled || !s->signatureHelpProvider ||
+        (win && !FocusHandleIsFocused(win, s->focus))) {
+        InputDismissSignatureHelp(s);
+        return;
+    }
+    if (!session.refresh) return;
+    session.refresh = false;
+    // The preedit is not text yet; committing it is an edit that asks again.
+    if (s->imeMarking) return;
+    AskSignatureHelp(s, app, win, SignatureHelpTriggerKind::ContentChange,
+                     Str{});
+}
+
 void InputPresentDiagnostic(InputState* s, int index) {
     if (!s) {
         return;
@@ -12087,6 +12270,8 @@ bool InputIsContextMenuOpen(const InputState* s) {
     return s && (s->completion.open || s->codeActions.open);
 }
 
+static bool EscapeSignatureHelp(InputState* s, Window* win);
+
 bool InputRouteOverlayAction(InputState* s, App* app, Window* win,
                              InputAction action) {
     if (!s) {
@@ -12108,10 +12293,12 @@ bool InputRouteOverlayAction(InputState* s, App* app, Window* win,
             return true;
         }
     }
-    if (InputCompletionAction(s, app, win, action)) {
+    if (InputCompletionAction(s, app, win, action) ||
+        InputCodeActionAction(s, app, win, action)) {
         return true;
     }
-    return InputCodeActionAction(s, app, win, action);
+    // With no menu to take it, Escape closes signature help.
+    return action == InputAction::Escape && EscapeSignatureHelp(s, win);
 }
 
 void InputDismissLspOverlays(InputState* s) {
@@ -12122,6 +12309,7 @@ void InputDismissLspOverlays(InputState* s) {
     InputDismissCodeActions(s);
     InputClearHoverDefinition(s);
     InputDismissHover(s);
+    InputDismissSignatureHelp(s);
     s->hoverDiagnostic = -1;
 }
 
@@ -13061,6 +13249,7 @@ void InputTypeChar(InputState* s, App* app, Window* win, uint32_t ch) {
             InputDismissCompletion(s);
         }
     }
+    HandleSignatureHelpTrigger(s, app, win, Str(buf, n));
 }
 
 // ─── movement ─────────────────────────────────────────────────────────────
@@ -15036,6 +15225,12 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             }
             InputShowHover(s, app, win);
             return true;
+        case InputAction::ShowSignatureHelp:
+            if (s->kind != InputKind::Editor) {
+                return false;
+            }
+            InputShowSignatureHelp(s, app, win);
+            return true;
         case InputAction::ActivateToken:
             ActivateSelectedToken(s, app, win);
             return true;
@@ -15398,6 +15593,7 @@ void InputBlur(InputState* s, App* app, Window* win) {
     // focus); the focus bookkeeping below has to happen here regardless, so
     // only the overlays wait for the menu.
     InputDismissHover(s);
+    ScheduleSignatureHelpRefresh(s);
     if (!InputIsContextMenuOpen(s)) {
         InputClearHoverDefinition(s);
         s->hoverDiagnostic = -1;

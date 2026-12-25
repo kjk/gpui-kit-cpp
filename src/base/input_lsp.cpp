@@ -63,6 +63,14 @@ void InlayHintProvider::Install(InputState* state) const {
     InputInstallInlayHints(state, inlayHints, data);
 }
 
+void SignatureHelpProvider::Install(InputState* state) const {
+    if (state) {
+        state->signatureHelpProvider = signatureHelp;
+        state->signatureHelpTrigger = isSignatureHelpTrigger;
+        state->signatureHelpData = data;
+    }
+}
+
 bool ShowDocumentHandler::Show(Str uri, bool external,
                                Selection selection) const {
     return show && show(data, uri, external, selection);
@@ -151,6 +159,11 @@ Lsp& Lsp::InlayHints(const InlayHintProvider& provider) {
     return *this;
 }
 
+Lsp& Lsp::SignatureHelp(const SignatureHelpProvider& provider) {
+    signatureHelpProvider = provider;
+    return *this;
+}
+
 Lsp& Lsp::ShowDocuments(const ShowDocumentHandler& handler) {
     showDocument = handler;
     return *this;
@@ -196,6 +209,7 @@ void Lsp::Install(InputState* input) {
     documentColorProvider.Install(state);
     semanticTokensProvider.Install(state);
     inlayHintProvider.Install(state);
+    signatureHelpProvider.Install(state);
     showDocument.Install(state);
     for (int i = 0; i < len(codeActionProviders); i++) {
         codeActionProviders[i].Install(state);

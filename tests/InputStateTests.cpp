@@ -14955,6 +14955,422 @@ static void EnterInsideTheIndentationKeepsIt() {
     InputViewFree(&view);
 }
 
+// ─── signature help (kit/tests/integration/input/signature_help.rs) ──────
+
+// One request the editor made: the caret, why it asked, and what it said
+// about the answer on screen. `active` is -1 without one.
+struct SignatureRequest {
+    int offset = 0;
+    SignatureHelpTriggerKind kind = SignatureHelpTriggerKind::Invoked;
+    char character = 0;
+    int active = -1;
+
+    bool operator==(const SignatureRequest& other) const {
+        return offset == other.offset && kind == other.kind &&
+               character == other.character && active == other.active;
+    }
+};
+
+// Knows one function, `draw(x: i32, y: i32)`, and answers for the caret
+// inside its parentheses.
+struct SignatureEditor {
+    InputState editor;
+    InputState other;
+    // Whether `(` and `,` open it; off is the provider's default.
+    bool triggers = false;
+    // Move the caret away while a request is being answered.
+    bool moveDuringRequest = false;
+    Vec<SignatureRequest> requests;
+    bool popoverPainted = false;
+    El* popover = nullptr;
+
+    static bool Fetch(void* data, Arena* a, Str text, int offset,
+                      const SignatureHelpContext* context, SignatureHelp* out) {
+        auto* self = (SignatureEditor*)data;
+        const SignatureHelp* active = context->activeSignatureHelp;
+        utassert(context->isRetrigger == (active != nullptr));
+        SignatureRequest request;
+        request.offset = offset;
+        request.kind = context->triggerKind;
+        if (len(context->triggerCharacter) == 1) {
+            request.character = context->triggerCharacter.s[0];
+        }
+        if (active) request.active = active->activeParameter;
+        VecAppend(self->requests, request);
+        if (self->moveDuringRequest) {
+            self->moveDuringRequest = false;
+            Window* win = self->editor.focusWin;
+            InputMoveTo(&self->editor, win->app, win, offset - 1);
+        }
+        int depth = 0;
+        int commas = 0;
+        for (int ix = offset - 1; ix >= 0; ix--) {
+            char ch = text.s[ix];
+            if (ch == ')') {
+                depth++;
+            } else if (ch == '(' && depth > 0) {
+                depth--;
+            } else if (ch == '(') {
+                if (!StrEndsWith(Str(text.s, ix), StrL("draw"))) return false;
+                auto* parameters = (ParameterInformation*)Alloc(
+                    a, 2 * (int)sizeof(ParameterInformation));
+                parameters[0] = {StrL("x: i32")};
+                parameters[1] = {StrL("y: i32")};
+                auto* signature = ArenaNew<SignatureInformation>(a);
+                signature->label = StrL("draw(x: i32, y: i32)");
+                signature->parameters = parameters;
+                signature->nParameters = 2;
+                out->signatures = signature;
+                out->nSignatures = 1;
+                out->activeParameter = commas;
+                return true;
+            } else if (ch == ',' && depth == 0) {
+                commas++;
+            }
+        }
+        return false;
+    }
+
+    static bool IsTrigger(void* data, int, Str text) {
+        return ((SignatureEditor*)data)->triggers &&
+               (StrEq(text, StrL("(")) || StrEq(text, StrL(",")));
+    }
+
+    // Suggests `width` for any letter typed, to put a menu over signature
+    // help.
+    static int Words(void*, Str, int, Str, const CompletionContext*,
+                     CompletionItem* out, int cap) {
+        if (cap > 0) out[0].label = StrL("width");
+        return 1;
+    }
+
+    static El* Render(SignatureEditor* self, Ctx* cx) {
+        El* root = Div(cx->a)->SizeFull()->FlexCol()->Pad(16);
+        root->Child(component::Input::New(cx, StrL("other"), &self->other)
+                        ->IntoEl());
+        root->Child(component::Editor::New(cx, StrL("editor"), &self->editor)
+                        ->H(300)
+                        ->IntoEl());
+        self->popover = FindNamedEl(root, "signature-help-popover");
+        self->popoverPainted = self->popover != nullptr;
+        return root;
+    }
+};
+
+// The call is on the third line, so there is room above it.
+static const char* kSignatureText = "one\ntwo\ndraw";
+static const int kSignatureEnd = 12;
+
+struct SignatureFixture {
+    App* app = nullptr;
+    Window* win = nullptr;
+    SignatureEditor* view = nullptr;
+
+    explicit SignatureFixture(bool triggers, bool completions = false) {
+        app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<SignatureEditor>(app);
+        view = entity.Get(app);
+        view->triggers = triggers;
+        InputState* s = &view->editor;
+        s->kind = InputKind::Editor;
+        s->mode.kind = LayoutModeKind::CodeEditor;
+        InputSetValue(s, Str(kSignatureText));
+        Lsp lsp;
+        lsp.SignatureHelp(
+            {view, &SignatureEditor::Fetch, &SignatureEditor::IsTrigger});
+        if (completions) {
+            CompletionProvider words;
+            words.completions = &SignatureEditor::Words;
+            lsp.Completion(words);
+        }
+        lsp.Install(s);
+        const KeyBinding keys[] = {
+            {"ctrl-alt-s", input::ShowSignatureHelp(),
+             "Input && mode == editor"},
+        };
+        KeymapBind(keys, dimofi(keys));
+        win = TestWindowOpen(app, entity, 800, 480, 1);
+        TestFocus(win, s->focus);
+        InputSetSelectedRange(s, app, win, kSignatureEnd, kSignatureEnd);
+        TestDraw(win);
+        VecClear(view->requests);
+    }
+    ~SignatureFixture() { TestAppFree(app); }
+
+    void Press(const char* keys) {
+        TestSimulateKeystrokes(win, keys);
+        TestDraw(win);
+    }
+    void Input(const char* text) {
+        TestSimulateInput(win, Str(text));
+        TestDraw(win);
+    }
+    // The active parameter of the answer on screen, or -1 when closed.
+    int Shown() const {
+        const SignatureHelp* help = InputSignatureHelp(&view->editor);
+        return help ? help->activeParameter : -1;
+    }
+    // Takes the requests made since the last call: exactly one, this one.
+    bool Requested(SignatureRequest want) {
+        bool same = len(view->requests) == 1 && view->requests[0] == want;
+        VecClear(view->requests);
+        return same;
+    }
+    bool NoRequests() const { return len(view->requests) == 0; }
+    bool Focused() const {
+        return FocusHandleIsFocused(win, view->editor.focus);
+    }
+};
+
+using SignatureKind = SignatureHelpTriggerKind;
+
+static void ATriggerOpensSignatureHelpAndEditsKeepItInStep() {
+    SignatureFixture fixture(true);
+    utassert(fixture.Shown() == -1);
+
+    fixture.Input("(");
+    const int end = kSignatureEnd;
+    utassert(fixture
+                 .Requested({end + 1, SignatureKind::TriggerCharacter, '('}));
+    utassert(fixture.Shown() == 0);
+    utassert(fixture.view->popoverPainted);
+
+    // Typing inside the call asks again, as a retrigger with the answer
+    // shown.
+    fixture.Input("1");
+    utassert(fixture.Requested({end + 2, SignatureKind::ContentChange, 0, 0}));
+    utassert(fixture.Shown() == 0);
+
+    // A retrigger character moves on to the next parameter.
+    fixture.Input(",");
+    utassert(
+        fixture.Requested({end + 3, SignatureKind::TriggerCharacter, ',', 0}));
+    utassert(fixture.Shown() == 1);
+
+    // Deleting back over the comma follows the caret too.
+    fixture.Press("backspace");
+    utassert(fixture.Requested({end + 2, SignatureKind::ContentChange, 0, 1}));
+    utassert(fixture.Shown() == 0);
+    utassert(fixture.Focused());
+}
+
+static void TypingOpensNothingUntilTheProviderOptsIn() {
+    SignatureFixture fixture(false);
+    fixture.Input("(");
+    utassert(fixture.NoRequests());
+    utassert(fixture.Shown() == -1);
+    utassert(!fixture.view->popoverPainted);
+
+    // The command asks for the caret as it is.
+    fixture.Press("ctrl-alt-s");
+    utassert(fixture.Requested({kSignatureEnd + 1, SignatureKind::Invoked}));
+    utassert(fixture.Shown() == 0);
+    utassert(fixture.view->popoverPainted);
+}
+
+static void ShowSignatureHelpFromACommandFocusesTheEditor() {
+    SignatureFixture fixture(false);
+    fixture.Input("(");
+    TestFocus(fixture.win, fixture.view->other.focus);
+    utassert(!fixture.Focused());
+    InputShowSignatureHelp(&fixture.view->editor, fixture.app, fixture.win);
+    TestDraw(fixture.win);
+    utassert(fixture.Shown() == 0);
+    utassert(fixture.Focused());
+}
+
+static void MovingTheCaretOutOfTheCallClosesSignatureHelp() {
+    SignatureFixture fixture(true);
+    fixture.Input("(");
+    utassert(fixture.Shown() == 0);
+    VecClear(fixture.view->requests);
+
+    // The provider has no signature before the parenthesis, which closes it.
+    fixture.Press("left");
+    utassert(
+        fixture.Requested({kSignatureEnd, SignatureKind::ContentChange, 0, 0}));
+    utassert(fixture.Shown() == -1);
+    TestDraw(fixture.win);
+    utassert(!fixture.view->popoverPainted);
+
+    // Once closed, moving back into the call does not ask again.
+    fixture.Press("right");
+    utassert(fixture.NoRequests());
+    utassert(fixture.Shown() == -1);
+}
+
+static void EscapeClosesSignatureHelpAndKeepsTextAndFocus() {
+    SignatureFixture fixture(true);
+    fixture.Input("(");
+    Str typed = StrDup(InputValue(&fixture.view->editor));
+    utassert(fixture.Shown() == 0);
+    fixture.Press("escape");
+    utassert(fixture.Shown() == -1);
+    utassert(!fixture.view->popoverPainted);
+    utassert(StrEq(InputValue(&fixture.view->editor), typed));
+    StrFree(typed);
+    utassert(fixture.Focused());
+
+    // Closed by Escape, it stays closed while typing on in the call.
+    VecClear(fixture.view->requests);
+    fixture.Input("1");
+    utassert(fixture.NoRequests());
+    utassert(fixture.Shown() == -1);
+}
+
+static void EscapeClosesTheCompletionMenuBeforeSignatureHelp() {
+    SignatureFixture fixture(true, true);
+    fixture.Input("(");
+    fixture.Input("w");
+    utassert(fixture.view->editor.completion.open);
+    utassert(fixture.Shown() == 0);
+
+    fixture.Press("escape");
+    utassert(!fixture.view->editor.completion.open);
+    utassert(fixture.Shown() == 0);
+
+    fixture.Press("escape");
+    utassert(fixture.Shown() == -1);
+    utassert(fixture.Focused());
+}
+
+static void LosingFocusClosesSignatureHelp() {
+    SignatureFixture fixture(true);
+    fixture.Input("(");
+    utassert(fixture.Shown() == 0);
+    TestFocus(fixture.win, fixture.view->other.focus);
+    TestDraw(fixture.win);
+    utassert(fixture.Shown() == -1);
+    utassert(!fixture.view->popoverPainted);
+}
+
+// a_late_answer_for_an_old_caret_is_dropped. This provider answers
+// synchronously, so the caret moves while it runs.
+static void ALateSignatureAnswerForAnOldCaretIsDropped() {
+    SignatureFixture fixture(false);
+    fixture.Input("(1, 2");
+    fixture.view->moveDuringRequest = true;
+    InputShowSignatureHelp(&fixture.view->editor, fixture.app, fixture.win);
+    utassert(len(fixture.view->requests) == 1);
+    utassert(fixture.Shown() == -1);
+    // Moving the caret asks again and cancels the first request.
+    TestDraw(fixture.win);
+    utassert(len(fixture.view->requests) == 2);
+    utassert(fixture.Shown() == 1);
+}
+
+static void SignatureHelpOpensAboveTheCaret() {
+    SignatureFixture fixture(true);
+    fixture.Input("(");
+    TestDraw(fixture.win);
+    El* popover = fixture.view->popover;
+    utassert(popover && popover->h > 0);
+    Point caret = {};
+    utassert(InputLastCaretPoint(&fixture.view->editor, fixture.win,
+                                 InputCursor(&fixture.view->editor), &caret));
+    if (popover) utassert(popover->y + popover->h <= caret.y);
+}
+
+static void ShowSignatureHelpWithoutAProviderDoesNothing() {
+    SignatureFixture fixture(false);
+    SignatureHelpProvider{}.Install(&fixture.view->editor);
+    fixture.Input("(");
+    fixture.Press("ctrl-alt-s");
+    utassert(fixture.NoRequests());
+    utassert(fixture.Shown() == -1);
+}
+
+static bool ParameterRangeIs(const char* label,
+                             const ParameterInformation* parameters, int n,
+                             int ix, int start, int end) {
+    SignatureInformation signature;
+    signature.label = Str(label);
+    signature.parameters = parameters;
+    signature.nParameters = n;
+    ByteRange range = {-1, -1};
+    component::ParameterLabelRange(signature, ix, &range);
+    return range.start == start && range.end == end;
+}
+
+// signature_help_popover.rs simple_labels_are_found_in_their_own_place.
+static void SimpleSignatureLabelsAreFoundInTheirOwnPlace() {
+    const ParameterInformation draw[] = {{StrL("x: i32")}, {StrL("y: i32")}};
+    const char* label = "draw(x: i32, y: i32)";
+    utassert(ParameterRangeIs(label, draw, 2, 0, 5, 11));
+    utassert(ParameterRangeIs(label, draw, 2, 1, 13, 19));
+    utassert(ParameterRangeIs(label, draw, 2, 2, -1, -1));
+
+    // `max` is the function's name and `a` is in `max`; both parameters are
+    // found inside the parentheses, the second after the first.
+    const ParameterInformation max[] = {
+        {StrL("max")}, {StrL("a")}, {StrL("a")}};
+    label = "max(max, a, a)";
+    utassert(ParameterRangeIs(label, max, 3, 0, 4, 7));
+    utassert(ParameterRangeIs(label, max, 3, 1, 9, 10));
+    utassert(ParameterRangeIs(label, max, 3, 2, 12, 13));
+
+    // A parameter named like part of another word is matched whole.
+    const ParameterInformation fill[] = {{StrL("i")}};
+    utassert(ParameterRangeIs("fill(id: Id, i: usize)", fill, 1, 0, 13, 14));
+
+    const ParameterInformation missing[] = {{StrL("b")}};
+    utassert(ParameterRangeIs("f(a)", missing, 1, 0, -1, -1));
+}
+
+// signature_help_popover.rs label_offsets_are_utf16.
+static void SignatureLabelOffsetsAreUtf16() {
+    // `é` is one UTF-16 unit and two bytes; `𝑥` is two units and four bytes.
+    const char* label = "café(𝑥: f64, y: f64)";
+    const ParameterInformation offsets[] = {{{}, 5, 12}, {{}, 14, 20}};
+    utassert(ParameterRangeIs(label, offsets, 2, 0, 6, 15));
+    utassert(ParameterRangeIs(label, offsets, 2, 1, 17, 23));
+
+    // Offsets inside a surrogate pair or past the label highlight nothing.
+    const ParameterInformation broken[] = {{{}, 6, 9}};
+    utassert(ParameterRangeIs(label, broken, 1, 0, -1, -1));
+    const ParameterInformation past[] = {{{}, 14, 99}};
+    utassert(ParameterRangeIs(label, past, 1, 0, -1, -1));
+}
+
+// signature_help_popover.rs
+// the_active_signature_and_parameter_follow_the_protocol.
+static void TheActiveSignatureAndParameterFollowTheProtocol() {
+    const ParameterInformation parameters[] = {{StrL("a")}, {StrL("b")}};
+    SignatureInformation signatures[2];
+    signatures[0].label = StrL("f(a)");
+    signatures[0].parameters = parameters;
+    signatures[0].nParameters = 1;
+    signatures[1].label = StrL("f(a, b)");
+    signatures[1].parameters = parameters;
+    signatures[1].nParameters = 2;
+    signatures[1].activeParameter = 1;
+    SignatureHelp help;
+    help.signatures = signatures;
+    help.nSignatures = 2;
+
+    // A missing index is the first signature and its first parameter.
+    const SignatureInformation* shown = component::ActiveSignature(help);
+    utassert(shown == &signatures[0]);
+    utassert(component::ActiveParameter(help, *shown) == 0);
+
+    // An index out of range falls back to the first signature.
+    help.activeSignature = 7;
+    utassert(component::ActiveSignature(help) == &signatures[0]);
+
+    // The signature's own active parameter wins over the answer's.
+    help.activeSignature = 1;
+    help.activeParameter = 0;
+    shown = component::ActiveSignature(help);
+    utassert(component::ActiveParameter(help, *shown) == 1);
+
+    // An extra argument past the last parameter highlights nothing.
+    help.activeSignature = 0;
+    help.activeParameter = 1;
+    shown = component::ActiveSignature(help);
+    utassert(component::ActiveParameter(help, *shown) == -1);
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -15213,6 +15629,19 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    ATriggerOpensSignatureHelpAndEditsKeepItInStep();
+    TypingOpensNothingUntilTheProviderOptsIn();
+    ShowSignatureHelpFromACommandFocusesTheEditor();
+    MovingTheCaretOutOfTheCallClosesSignatureHelp();
+    EscapeClosesSignatureHelpAndKeepsTextAndFocus();
+    EscapeClosesTheCompletionMenuBeforeSignatureHelp();
+    LosingFocusClosesSignatureHelp();
+    ALateSignatureAnswerForAnOldCaretIsDropped();
+    SignatureHelpOpensAboveTheCaret();
+    ShowSignatureHelpWithoutAProviderDoesNothing();
+    SimpleSignatureLabelsAreFoundInTheirOwnPlace();
+    SignatureLabelOffsetsAreUtf16();
+    TheActiveSignatureAndParameterFollowTheProtocol();
     EnterInsideTheIndentationKeepsIt();
     LineRangeLeavesTheCrlfOut();
     TripleClickOnACrlfLineKeepsItsNewline();

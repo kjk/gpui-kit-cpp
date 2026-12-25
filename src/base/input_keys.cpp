@@ -80,6 +80,7 @@ GPUI_INPUT_ACTION(Enter, "input::Enter")
 GPUI_INPUT_ACTION(ToggleCodeActions, "input::ToggleCodeActions")
 GPUI_INPUT_ACTION(ShowCompletions, "input::ShowCompletions")
 GPUI_INPUT_ACTION(ShowHover, "input::ShowHover")
+GPUI_INPUT_ACTION(ShowSignatureHelp, "input::ShowSignatureHelp")
 // Not in Rust: the Windows editor chords InputBindKeysNonMac adds.
 GPUI_INPUT_ACTION(CutOrDelete, "input::CutOrDelete")
 GPUI_INPUT_ACTION(ScrollLineDown, "input::ScrollLineDown")
@@ -296,6 +297,9 @@ InputAction InputActionOf(uint32_t id, int64_t arg) {
     }
     if (id == input::ShowHover()) {
         return InputAction::ShowHover;
+    }
+    if (id == input::ShowSignatureHelp()) {
+        return InputAction::ShowSignatureHelp;
     }
     if (id == input::ActivateToken()) {
         return InputAction::ActivateToken;
