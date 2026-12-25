@@ -223,6 +223,35 @@ static void SourceConstructorsAndHandleAppearanceRemainConcrete() {
     ArenaDelete(arena);
 }
 
+// mod.rs panels_added_together_join_the_ones_before.
+static void PanelsAddedTogetherJoinTheOnesBefore() {
+    App app = {};
+    Arena* arena = ArenaNew();
+    Window* win = new Window();
+    win->app = &app;
+    Ctx cx = {};
+    cx.app = &app;
+    cx.a = arena;
+    cx.win = win;
+    El* names[3] = {Div(arena), Div(arena), Div(arena)};
+    ResizablePanel* rest[2] = {resizable_panel(&cx)->Child(names[1]),
+                               resizable_panel(&cx)->Child(names[2])};
+    ResizablePanelGroup* group =
+        h_resizable(&cx, StrL("panels"))
+            ->Child(resizable_panel(&cx)->Child(names[0]))
+            ->Children(rest, 2);
+    utassert(len(group->panels) == 3);
+    int i = 0;
+    for (El* content : group->panels) {
+        utassert(i < 3 && content == names[i]);
+        i++;
+    }
+    utassert(i == 3);
+    delete win;
+    ArenaDelete(arena);
+    EntityDropAll(&app);
+}
+
 static void MixedSizingSettlesAfterContainerResize() {
     ExecInit();
     for (int callerOwned = 0; callerOwned < 2; callerOwned++) {
@@ -1407,6 +1436,7 @@ void TestResizable() {
     PanelMadeFixedInPlaceKeepsItsSizeAcrossAContainerResize();
     SourceConstructorsAndHandleAppearanceRemainConcrete();
     MixedSizingSettlesAfterContainerResize();
+    PanelsAddedTogetherJoinTheOnesBefore();
     AHandleStateReportsOnlyRealChanges();
     AHandleReportsThePressAndTheDragToItsRenderer();
     AHuggingHandleDrawsItsLineOnTheSeam();

@@ -858,14 +858,6 @@ ResizablePanelGroup* ResizablePanelGroup::Child(ResizablePanel* panel) {
 
 ResizablePanelGroup* ResizablePanelGroup::Children(ResizablePanel** values,
                                                    int count) {
-    panels.len = 0;
-    sizes.len = 0;
-    mins.len = 0;
-    maxs.len = 0;
-    grows.len = 0;
-    shown.len = 0;
-    fixed.len = 0;
-    sources.len = 0;
     for (int i = 0; values && i < count; i++) Child(values[i]);
     return this;
 }

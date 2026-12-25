@@ -16,13 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `17b1d0e8d4864a8d3bf9afc12f5f84d586485674`
-(2026-12-23, shell: Disable the form controls, pickers and menus a
-script disables (#5048)).
-disabled() on a registered component is a common behavior the request
-carries, so a materializer that waited for a recorded op never saw it.
-Rust now reads request.disabled() in the form controls, the pickers,
-Menu and MenuItem, the questionnaire, SettingItem and TreeItem.
+Processed through `6e1106cbe233362b29ba83f5e30696181627705a`
+(2026-12-23, resizable: Keep the panels added before children (#5047)).
+ResizablePanelGroup::Children replaced the panels already in the group.
+It appends them now, as adding children does everywhere else.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
