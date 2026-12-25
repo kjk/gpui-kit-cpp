@@ -3365,6 +3365,16 @@ Str ThemeRegistryActive(const App* app, ThemeMode mode) {
     return state ? state->active[(int)mode] : Str{};
 }
 
+const ThemeConfig* ThemeHighlightConfig(const App* app, ThemeMode mode) {
+    const ThemeConfig* active =
+        ThemeRegistryFind(app, ThemeRegistryActive(app, mode));
+    if (active && active->highlight) return active;
+    // HighlightTheme::default_dark() / default_light().
+    return ThemeRegistryFind(app, mode == ThemeMode::Dark
+                                      ? StrL("Default Dark")
+                                      : StrL("Default Light"));
+}
+
 bool ThemeRegistryApply(App* app, const ThemeConfig* cfg) {
     if (!cfg) {
         return false;

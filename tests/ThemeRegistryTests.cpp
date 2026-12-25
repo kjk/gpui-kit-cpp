@@ -123,6 +123,33 @@ static void EditorKeysMatchTheThemeFormat() {
     AppGlobalClear(&app);
 }
 
+// theme/mod.rs a_config_without_highlight_uses_the_defaults_of_its_mode: not
+// the editor colors of the theme before it.
+static void AConfigWithoutHighlightUsesTheDefaultsOfItsMode() {
+    App app;
+    const ThemeMode modes[] = {ThemeMode::Dark, ThemeMode::Light};
+    const char* names[] = {"dark", "light"};
+    const char* defaults[] = {"Default Dark", "Default Light"};
+    for (int i = 0; i < 2; i++) {
+        Str doc =
+            fmt("{\"name\":\"P\",\"themes\":["
+                "{\"name\":\"Styled %s\",\"mode\":\"%s\",\"colors\":{},"
+                "\"highlight\":{\"editor.background\":\"#123456\"}},"
+                "{\"name\":\"Plain %s\",\"mode\":\"%s\",\"colors\":{}}]}",
+                Str(names[i]), Str(names[i]), Str(names[i]), Str(names[i]));
+        utassert(ThemeRegistryLoadStr(&app, doc) == 2);
+        utassert(ThemeRegistryApply(&app, fmt("Styled %s", Str(names[i]))));
+        Rgba c = {};
+        utassert(ThemeHighlightColor(ThemeHighlightConfig(&app, modes[i]),
+                                     "editor.background", &c));
+        utassert(Is(c, 0x123456));
+        utassert(ThemeRegistryApply(&app, fmt("Plain %s", Str(names[i]))));
+        utassert(ThemeHighlightConfig(&app, modes[i]) ==
+                 ThemeRegistryFind(&app, Str(defaults[i])));
+    }
+    AppGlobalClear(&app);
+}
+
 // Resolving the file the hardcoded palette was transcribed from has to give
 // the hardcoded palette back. That is the whole point of reading the file:
 // the two cannot drift without this failing.
@@ -936,6 +963,7 @@ void TestThemeRegistry() {
     AScaleOrOpacityThatIsNotANumberIsAnError();
     TheDefaultsAreInTheTable();
     EditorKeysMatchTheThemeFormat();
+    AConfigWithoutHighlightUsesTheDefaultsOfItsMode();
     TheDefaultThemeResolvesToTheDefaultPalette();
     TheDefaultThemeDeclaresOnlyColorKeysTheSchemaReads();
     ABackgroundIsAColourOrAGradient();

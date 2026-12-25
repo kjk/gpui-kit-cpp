@@ -834,6 +834,9 @@ bool ThemeConfigNames(const ThemeConfig* cfg, const char* key);
 // object. wasm_stub.rs names these `editor.background` and the rest;
 // a missing key or a value that is not hex is false.
 bool ThemeHighlightColor(const ThemeConfig* cfg, const char* key, Rgba* out);
+// The theme whose highlight object colours the editor in `mode`: the active
+// one, or the bundled default of the mode when it leaves `highlight` out.
+const ThemeConfig* ThemeHighlightConfig(const App* app, ThemeMode mode);
 
 // ThemeColor::apply_config: every token of `out` is read from the config,
 // falling back to `base` — Rust's `ThemeColor::light()` / `::dark()` — or to

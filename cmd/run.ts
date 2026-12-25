@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8cf8570af5ffdf115da427d14e13c6bc422d3374",
+  sha: "00c114a6d7d94f87ca0b10883b1755942f0843bb",
   date: "2026-12-23",
-  subject: "menu: Keep a submenu of an application menu disabled (#5085)",
+  subject: "theme: Use the default editor colors of the mode when a theme has none (#5087)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

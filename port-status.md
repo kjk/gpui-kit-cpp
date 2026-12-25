@@ -16,15 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8cf8570af5ffdf115da427d14e13c6bc422d3374`
-(2026-12-23, menu: Keep a submenu of an application menu disabled
-(#5085)).
-Rust's PopupMenu::with_menu_items dropped the disabled state of a
-submenu when it turned an application menu into a popup. There is no
-such function here. The programs that draw their MenuDef rows in the
-window (story, editor) build the popup themselves and pass
-MenuRow::disabled on for submenus as for actions, the owned copy of the
-menus keeps it, and so does the native menu's fallback.
+Processed through `00c114a6d7d94f87ca0b10883b1755942f0843bb`
+(2026-12-23, theme: Use the default editor colors of the mode when a
+theme has none (#5087)).
+A theme file that leaves `highlight` out gets the editor colors of the
+bundled default of its mode. Rust kept those of the theme before it. The
+C++ editor reads the highlight object of the active theme each frame, so
+it had no stale colors, but fell back to the UI palette instead.
+ThemeHighlightConfig picks the object the editor reads.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

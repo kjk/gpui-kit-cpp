@@ -2461,8 +2461,8 @@ El* Highlighter::IntoEl() {
     style.mono = true;
     style.fontFamily =
         FontFamilyIntern(len(fontFamily) > 0 ? fontFamily : th.monoFontFamily);
-    const ThemeConfig* highlightCfg = ThemeRegistryFind(
-        cx->app, ThemeRegistryActive(cx->app, ThemeGet(cx->app)));
+    const ThemeConfig* highlightCfg =
+        ThemeHighlightConfig(cx->app, ThemeGet(cx->app));
     Rgba highlight = {};
     // wasm_stub.rs: these keys were dropped until they carried the same
     // serde names as registry.rs. A theme that omits one keeps the
