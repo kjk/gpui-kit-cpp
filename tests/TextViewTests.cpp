@@ -1214,6 +1214,21 @@ static void TestHtmlTextBeforeAListOrAQuoteStaysBeforeIt(Arena* a) {
     }
 }
 
+// html.rs test_hr_is_a_horizontal_rule.
+static void TestHtmlHrIsAHorizontalRule(Arena* a) {
+    struct {
+        const char* html;
+        const char* markdown;
+    } const cases[] = {
+        {"<p>one</p><hr><p>two</p>", "one\n\n---\n\ntwo"},
+        {"<div>one<hr/>two</div>", "one\n\n---\n\ntwo"},
+    };
+    for (auto& test : cases) {
+        utassert(StrEq(MdToMarkdown(a, HtmlParse(a, Str(test.html))),
+                       Str(test.markdown)));
+    }
+}
+
 // html.rs test_empty_table_cells_keep_their_column.
 static void TestHtmlEmptyTableCellsKeepTheirColumn(Arena* a) {
     utassert(
@@ -16567,6 +16582,7 @@ void TestTextView() {
     TestHtmlBreakEndsInlineMarkup(a);
     TestHtmlTableFooterRowsAreKept(a);
     TestHtmlEmptyTableCellsKeepTheirColumn(a);
+    TestHtmlHrIsAHorizontalRule(a);
     TestHtmlTextBeforeAListOrAQuoteStaysBeforeIt(a);
     TestHtmlInlineContentOfABlockquoteIsOneParagraph(a);
     TestHtmlSpacesAtTheEdgesOfInlineElements(a);

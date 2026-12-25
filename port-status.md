@@ -16,11 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1f9b73a64adfa1d55f8e2c4717f24024a08d5a23`
-(2026-12-23, text: Keep the text before an HTML list or quote outside it
-(#5039)).
-A block element closes the open paragraph here before it opens, so only
-the test is new.
+Processed through `b94cd51d136c4056f9ab099ef629b2d3d7779d1b`
+(2026-12-23, text: Draw the rule of an HTML hr tag (#5040)).
+`<hr>` was already a rule here; only the test is new.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

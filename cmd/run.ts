@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1f9b73a64adfa1d55f8e2c4717f24024a08d5a23",
+  sha: "b94cd51d136c4056f9ab099ef629b2d3d7779d1b",
   date: "2026-12-23",
-  subject: "text: Keep the text before an HTML list or quote outside it (#5039)",
+  subject: "text: Draw the rule of an HTML hr tag (#5040)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
