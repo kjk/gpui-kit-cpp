@@ -359,6 +359,8 @@ int InputLastVisualRows(const InputState* s, Window* win,
 bool InputLastActiveLine(const InputState* s, const Window* win, Bounds* out);
 bool InputLastTextMask(const InputState* s, const Window* win, Bounds* out);
 
+// Where the background of a completion's line below the caret is painted.
+Bounds InputInlineCompletionLineBounds(Bounds line, Bounds view);
 struct LineDecorationBackground {
     int row = 0;
     Bounds bounds = {};

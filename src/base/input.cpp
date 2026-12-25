@@ -5613,6 +5613,28 @@ static void MaskEditorText(El* el, const EditorUnderlay* underlay) {
     }
 }
 
+struct InlineCompletionLine {
+    const EditorUnderlay* underlay = nullptr;
+    Rgba background = {};
+};
+
+Bounds InputInlineCompletionLineBounds(Bounds line, Bounds view) {
+    return {view.x, line.y, view.w, line.h};
+}
+
+// The background of a completion's line below the caret. It is as wide as the
+// view, however far the text is scrolled, because a mark that goes from the
+// line above to the one below passes behind it.
+static void PaintInlineCompletionLine(PaintCtx* ctx, El* line, void* user) {
+    const auto* ghost = static_cast<const InlineCompletionLine*>(user);
+    if (ghost->background.a == 0) return;
+    Bounds view = ghost->underlay   ? ghost->underlay->textMask
+                  : ctx->hasHitMask ? ctx->hitMask
+                                    : line->Bounds();
+    Bounds fill = InputInlineCompletionLineBounds(line->Bounds(), view);
+    CanvasFillRect(ctx, fill.x, fill.y, fill.w, fill.h, ghost->background);
+}
+
 bool InputLastTextMask(const InputState* s, const Window* win, Bounds* out) {
     const InputPaintedRows* rows = LastPaintedRows(s, win);
     if (!rows || !rows->underlay) {
@@ -6994,6 +7016,11 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             int newline = StrFind(rest, StrL("\n"));
             Str one = newline < 0 ? rest : Str(rest.s, newline);
             El* band = Div(a)->H(lineH)->Shrink0()->PadL(textOriginOffset);
+            if (auto* ghost = ArenaNew<InlineCompletionLine>(a)) {
+                *ghost = {underlay, style.background};
+                band->customPaint = &PaintInlineCompletionLine;
+                band->customUser = ghost;
+            }
             if (len(one) > 0) {
                 El* run = TextEl(a, one)->Font(font)->LineHeight(lineMult)->Fg(
                     ghostFg);

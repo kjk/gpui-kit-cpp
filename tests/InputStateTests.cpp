@@ -17500,6 +17500,9 @@ static void InlineCompletionMovesDocumentRowsAndGutterMarks() {
     utassert(InputLayoutGutterMarks(s, 0, 0, lineH, 0, -1, &gutterBefore, 1) ==
              1);
     int rows = InputDisplayRowCount(InputDisplayMap(s));
+    Bounds first, last;
+    utassert(InputRangeToBounds(s, d.win, {0, 3}, &first));
+    utassert(InputRangeToBounds(s, d.win, {11, 14}, &last));
     s->inlineCompletion.text = StrL(" preview\none\n");
     s->inlineCompletion.at = 5;
     s->inlineCompletion.asked = true;
@@ -17508,6 +17511,13 @@ static void InlineCompletionMovesDocumentRowsAndGutterMarks() {
     Bounds after;
     utassert(InputRangeToBounds(s, d.win, {6, 7}, &after));
     utassertnear(after.y, before.y + 2 * lineH);
+    // Selections, search matches and range decorations are drawn on the same
+    // rows as the text.
+    Bounds below;
+    utassert(InputRangeToBounds(s, d.win, {0, 3}, &below));
+    utassertnear(below.y, first.y);
+    utassert(InputRangeToBounds(s, d.win, {11, 14}, &below));
+    utassertnear(below.y, last.y + 2 * lineH);
     utassert(InputDisplayRowCount(InputDisplayMap(s)) == rows);
     Point ghost = {before.x, before.y + lineH / 2};
     InputHit hit;
@@ -21232,6 +21242,69 @@ static void AnEditDropsTheAnswerOfARemovedProvider() {
     TestAppFree(plain.app);
 }
 
+struct CompletionLinesView {
+    InputState input;
+
+    static El* Render(CompletionLinesView* self, Ctx* cx) {
+        InputEditorStyle style;
+        style.background = Rgba8(255, 0, 0, 255);
+        InputState* s = &self->input;
+        return Div(cx->a)
+            ->SizeFull()
+            ->FlexRow()
+            ->ClipY()
+            ->ScrollX(s->scrollX)
+            ->BindInputText(s)
+            ->Child(gpui::Editor::New(cx, s, style));
+    }
+};
+
+struct CompletionLinesPaint {
+    Bounds mask = {};
+    int rows = 0;
+
+    static void Visit(CompletionLinesPaint* self,
+                      const scene::PaintedShape& shape) {
+        if (!RgbaEq(shape.color, Rgba8(255, 0, 0, 255))) return;
+        self->rows++;
+        // A quad snaps to the nearest pixel, and the mask to the one outside.
+        utassert(shape.bounds.x <= self->mask.x + 1.f);
+        utassert(shape.bounds.Right() >= self->mask.Right() - 1.f);
+    }
+};
+
+// element.rs the_lines_of_an_inline_completion_cover_the_view_when_scrolled.
+static void TheLinesOfAnInlineCompletionCoverTheViewWhenScrolled() {
+    Arena* a = ArenaNew();
+    App* app = TestAppNew();
+    auto view = EntityNew<CompletionLinesView>(app);
+    InputState* s = &view.Get(app)->input;
+    MakeCodeEditor(s);
+    s->softWrap = false;
+    Str line = RepeatedText(a, "wide ", 40);
+    InputSetValue(s, fmt("%s\n%s", line, line));
+    Window* win = TestWindowOpen(app, view, 240, 140);
+    InputFocus(s, app, win);
+    TestDraw(win);
+    s->inlineCompletion.text = StrL("\nghost\nghost");
+    s->inlineCompletion.at = 0;
+    s->inlineCompletion.asked = true;
+    InputSetScrollOffset(s, app, win, {40, 0});
+    TestDraw(win);
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    utassert(s->scrollX == 40);
+    CompletionLinesPaint paint;
+    utassert(InputLastTextMask(s, win, &paint.mask));
+    scene::VisitPaintedShapes(&win->paint,
+                              MkFunc1(&CompletionLinesPaint::Visit, &paint));
+    // One for each line below the caret.
+    utassert(paint.rows == 2);
+    TestAppFree(app);
+    ArenaDelete(a);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21493,4 +21566,5 @@ void TestInputState() {
     ProtectedAfterFocusKeepsHistory();
     EmptyCaretIgnoresPlaceholderDirection();
     AnEditDropsTheAnswerOfARemovedProvider();
+    TheLinesOfAnInlineCompletionCoverTheViewWhenScrolled();
 }

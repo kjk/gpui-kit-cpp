@@ -16,14 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a8b719fc61a94cd4b21472fc164bd0532f921932`
-(2026-12-24, editor: Drop the pending answer of a removed provider on
-the next edit (#5111)).
-Rust kept the pending request of a document color, semantic token or
-inlay hint provider that was removed, and used its answer with text
-edited since. There is no request in flight here: a provider is asked at
-the frame, with the text of that frame, and removing it clears what it
-had answered. Only the test is ported.
+Processed through `1212c9925189e5aab3a9ba2aabf25190ea6f2514`
+(2026-12-24, input: Keep marks on their lines below an inline completion
+(#5113)).
+The marks of a line are drawn with its row here, and the lines of an
+inline completion are rows of the same column, so they already followed.
+The background of those lines is new: it is as wide as the view however
+far the text is scrolled, so a mark that goes from the line above to the
+one below passes behind it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
