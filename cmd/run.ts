@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "dc67b5cefd00cd0ffebbd333f3f8a31929c9fa57",
+  sha: "acfbb736b0bc62855e59b7623fd8edb659fb67e4",
   date: "2026-12-25",
-  subject: "searchable_list: Keep flat list lookups in section zero (#5161)",
+  subject: "chart: Skip a candlestick with an incomplete quote (#5162)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

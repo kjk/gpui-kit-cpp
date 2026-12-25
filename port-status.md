@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dc67b5cefd00cd0ffebbd333f3f8a31929c9fa57`
-(2026-12-25, searchable_list: Keep flat list lookups in section zero
-(#5161)).
-Rust's Vec and SearchableVec delegates answered for any section with the
-rows of the first. SearchableListDelegate and SearchableVec here already
-answer nothing outside section zero, in ItemsCount and in Item. The Rust
-test is added.
+Processed through `acfbb736b0bc62855e59b7623fd8edb659fb67e4`
+(2026-12-25, chart: Skip a candlestick with an incomplete quote
+(#5162)).
+A quote is checked as a whole: one with a NaN or infinite price neither
+extends the price domain, nor draws its candle, nor shows a tooltip. The
+domain took the finite prices of such a quote and the wick or body was
+painted at a NaN position.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

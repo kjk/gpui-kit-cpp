@@ -51,6 +51,18 @@ static void NiceBarValueExtent(float* low, float* high, int tickCount) {
     }
 }
 
+// candlestick_chart.rs has_quote: whether every price of candle `i` is a
+// number.
+static bool ChartHasQuote(const ChartSeries& c, int i) {
+    const float* prices[4] = {c.ys, c.opens, c.highs, c.lows};
+    for (const float* price : prices) {
+        if (price && !isfinite(price[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The value domain a chart's y axis is scaled to: what the caller named, or
 // the extent of the data — which is what a ScaleLinear over it comes to.
 void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
@@ -64,6 +76,11 @@ void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
     // Bars always include zero, even when every sample is negative.
     bool seen = c.kind == ChartKind::Bar;
     for (int i = 0; i < c.n; i++) {
+        // price_scale: a quote is checked as a whole before it extends the
+        // domain.
+        if (c.kind == ChartKind::Candlestick && !ChartHasQuote(c, i)) {
+            continue;
+        }
         const float* series[4] = {c.ys, c.opens, c.highs, c.lows};
         for (int k = 0; k < 4 + c.nMore; k++) {
             const float* ys = k < 4 ? series[k] : c.more[k - 4].ys;
@@ -824,7 +841,11 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                 continue;
             }
             // A candle: the wick from low to high, and the body between open
-            // and close, colored by which way it closed.
+            // and close, colored by which way it closed. One without all of
+            // its prices is left out.
+            if (!ChartHasQuote(c, i)) {
+                continue;
+            }
             float open = c.opens ? c.opens[i] : ys[i];
             float close = ys[i];
             float high = c.highs ? c.highs[i] : (open > close ? open : close);
@@ -1011,6 +1032,10 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         // grows no tooltip. An area keeps the tooltip, without a dot for the
         // series that has no position.
         bool hasDot = ys && isfinite(ys[index]);
+        if (overPlot && c.kind == ChartKind::Candlestick &&
+            !ChartHasQuote(c, index)) {
+            overPlot = false;
+        }
         if (overPlot && ys && !hasDot && c.kind != ChartKind::Area) {
             overPlot = false;
         }

@@ -1216,6 +1216,8 @@ struct CandlestickLayerView {
     bool visible = false;
     bool appear = true;
     float maxBandWidth = kChartMaxBandWidth;
+    // Leaves the high of the third candle out.
+    bool gap = false;
     int tipIndex = -1;
     int tips = 0;
 
@@ -1231,20 +1233,22 @@ struct CandlestickLayerView {
         if (!self->visible) return root;
         static const float opens[] = {10, 11, 12, 13, 14, 15};
         static const float highs[] = {14, 15, 16, 17, 18, 19};
+        static const float gapHighs[] = {14, 15, NAN, 17, 18, 19};
         static const float lows[] = {7, 8, 9, 10, 11, 12};
         static const float closes[] = {12, 9, 14, 11, 16, 13};
         static const char* labels[] = {"d0", "d1", "d2", "d3", "d4", "d5"};
         static const int indices[] = {0, 1, 2, 3, 4, 5};
-        return root->Child(
-            CandlestickChart::New(cx, opens, highs, lows, closes, self->count)
-                ->Id(StrL("layer-order"))
-                ->Appear(self->appear)
-                ->Labels(labels)
-                ->Colors(kBull, kBear)
-                ->MaxBandWidth(self->maxBandWidth)
-                ->Data(indices)
-                ->TooltipContent(&Tip, self)
-                ->IntoEl());
+        return root->Child(CandlestickChart::New(cx, opens,
+                                                 self->gap ? gapHighs : highs,
+                                                 lows, closes, self->count)
+                               ->Id(StrL("layer-order"))
+                               ->Appear(self->appear)
+                               ->Labels(labels)
+                               ->Colors(kBull, kBear)
+                               ->MaxBandWidth(self->maxBandWidth)
+                               ->Data(indices)
+                               ->TooltipContent(&Tip, self)
+                               ->IntoEl());
     }
 };
 
@@ -1348,6 +1352,54 @@ static void CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal() {
     utassert(single.count == 2);
     // More candles are more shapes inside the same canvas stacking context.
     utassert(scene::Stats(&win->paint).contexts == contexts);
+    TestAppFree(app);
+}
+
+// candlestick_chart.rs an_incomplete_quote_cannot_stretch_the_price_scale and
+// an_incomplete_quote_has_no_tooltip. Our scale keeps a tenth of the extent
+// clear on both sides.
+static void AnIncompleteQuoteIsSkipped() {
+    TestSuite("candlestick gaps");
+    App* app = TestAppNew();
+    component::Init(app);
+    Arena* arena = ArenaNew();
+    Ctx cx = {};
+    cx.a = arena;
+    cx.app = app;
+    const float highs[] = {NAN, 102, 1000, 108};
+    const float lows[] = {10, 98, 90, 100};
+    const float opens[] = {90, 99, 100, 101};
+    const float closes[] = {100, 101, INFINITY, 107};
+    El* chart = CandlestickChart::New(&cx, opens, highs, lows, closes, 4)
+                    ->IntoEl();
+    float lo = 0;
+    float hi = 0;
+    ChartValueDomain(*ChartOf(chart), &lo, &hi);
+    utassertnear(lo, 97.f);
+    utassertnear(hi, 109.f);
+    ArenaDelete(arena);
+
+    auto view = EntityNew<CandlestickLayerView>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    TestRunUntilParked(app);
+    MotionSetReduced(true, app);
+    CandlestickLayerView* state = view.Get(app);
+    state->appear = false;
+    state->visible = true;
+    state->maxBandWidth = -1;
+    state->gap = true;
+    for (int i = 1; i <= 3; i++) {
+        TestSimulateMouseMove(win, {-20, -20});
+        TestDraw(win);
+        TestAdvanceClock(app, 1000);
+        TestDraw(win);
+        state->tips = 0;
+        TestSimulateMouseMove(win, {400.f * ((float)i + 0.5f) / 6.f, 40});
+        CandlePaintOrder frame = RecordCandles(win);
+        utassert(frame.count == 10);
+        utassert((state->tips > 0) == (i != 2));
+        utassert(i == 2 || state->tipIndex == i);
+    }
     TestAppFree(app);
 }
 
@@ -1719,6 +1771,7 @@ void TestChart() {
     AHoveredSeriesChartPaintsItsTooltip();
     CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal();
     CandlestickHoverBandFollowsTheCurrentPlot();
+    AnIncompleteQuoteIsSkipped();
     ValuesThatAreNotFiniteAreLeftOut();
     APieKeepsFiniteSlicesAndTheirIndices();
     RadarChartHoveredIndex();
