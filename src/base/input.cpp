@@ -12653,18 +12653,14 @@ static void RunContextMenuJob(InputContextMenuJob* job) {
     delete job;
 }
 
-void InputHandleRightClickMenu(InputState* s, App* app, Window* win,
-                               Point position, int offset,
-                               const InputHit* hit) {
-    if (!s || s->disabled || BaseIsInDeferredContext(app)) {
-        return;
-    }
+// open_context_menu: record what the menu was opened over and hand it to the
+// handler.
+static void OpenInputContextMenu(InputState* s, App* app, Window* win,
+                                 Point position, int offset,
+                                 const InputHit* hit) {
     s->contextMenuOffset = offset;
     s->hasContextMenuHit = hit != nullptr;
     if (hit) s->contextMenuHit = *hit;
-    if (!s->selectedRange.Contains(offset)) {
-        InputMoveTo(s, app, win, offset);
-    }
     if (s->kind == InputKind::Editor) {
         InputHoverDefinition(s, offset);
     }
@@ -12686,6 +12682,49 @@ void InputHandleRightClickMenu(InputState* s, App* app, Window* win,
     job->next = s->contextMenuJobs;
     s->contextMenuJobs = job;
     ExecPost(MkFunc0(&RunContextMenuJob, job));
+}
+
+void InputHandleRightClickMenu(InputState* s, App* app, Window* win,
+                               Point position, int offset,
+                               const InputHit* hit) {
+    if (!s || s->disabled || BaseIsInDeferredContext(app)) {
+        return;
+    }
+    if (!s->selectedRange.Contains(offset)) {
+        InputMoveTo(s, app, win, offset);
+    }
+    OpenInputContextMenu(s, app, win, position, offset, hit);
+}
+
+bool InputShowContextMenu(InputState* s, App* app, Window* win) {
+    if (!s || !win || s->disabled || !s->enableContextMenu ||
+        !s->contextMenuHandler || BaseIsInDeferredContext(app)) {
+        return false;
+    }
+    const Bounds& viewport = s->inputBounds;
+    if (s->lastLineH <= 0 || viewport.w <= 0 || viewport.h <= 0) {
+        return false;
+    }
+    int offset = InputCursor(s);
+    float right = std::max(viewport.x, viewport.Right() - 1.f);
+    float bottom = std::max(viewport.y, viewport.Bottom() - 1.f);
+    Point at = {};
+    if (InputLastCaretPoint(s, win, offset, &at)) {
+        // The caret's bottom edge, as a right click on its line would open
+        // there.
+        at.y += s->lastLineH;
+    } else {
+        // Only the rows on screen know where their text is, so a caret
+        // scrolled out of view opens at the field's near edge.
+        const InputPaintedRows* rows = LastPaintedRows(s, win);
+        bool above = rows && rows->geometry.nRows > 0 &&
+                     offset < rows->geometry.rows[0].start;
+        at = {viewport.x, above ? viewport.y : bottom};
+    }
+    at.x = ClampF(at.x, viewport.x, right);
+    at.y = ClampF(at.y, viewport.y, bottom);
+    OpenInputContextMenu(s, app, win, at, offset, nullptr);
+    return true;
 }
 
 static bool DefinitionIsExternal(Str uri) {
@@ -14947,24 +14986,8 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
                 s, app, win,
                 InputHasSelection(s) ? InputAction::Cut : InputAction::Delete,
                 shift, secondary);
-        case InputAction::ShowContextMenu: {
-            if (!win || s->disabled || !s->enableContextMenu ||
-                !s->contextMenuHandler) {
-                return false;
-            }
-            // The menu opens below the caret, and a selection stays: the
-            // offset is its start, which the menu treats as inside it.
-            int offset = s->selectedRange.IsEmpty() ? InputCursor(s)
-                                                    : s->selectedRange.start;
-            Point at = {};
-            if (InputLastCaretPoint(s, win, InputCursor(s), &at)) {
-                at.y += s->lastLineH > 0 ? s->lastLineH : kInputLineH;
-            } else {
-                at = {s->inputBounds.x, s->inputBounds.y};
-            }
-            InputHandleRightClickMenu(s, app, win, at, offset, nullptr);
-            return true;
-        }
+        case InputAction::ShowContextMenu:
+            return InputShowContextMenu(s, app, win);
         case InputAction::Paste: {
             if (!win || !InputIsEditable(s)) {
                 return true;

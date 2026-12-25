@@ -363,7 +363,10 @@ InputAction InputActionOf(uint32_t id, int64_t arg) {
     if (id == input::ScrollLineUp()) {
         return InputAction::ScrollLineUp;
     }
-    if (id == input::ShowContextMenu()) {
+    // The component layer's ShowContextMenu, Shift+F10 on every platform,
+    // opens the focused field's own menu too.
+    static const uint32_t menuShow = ActionOf(StrL("menu::ShowContextMenu"));
+    if (id == input::ShowContextMenu() || id == menuShow) {
         return InputAction::ShowContextMenu;
     }
     return InputAction::None;

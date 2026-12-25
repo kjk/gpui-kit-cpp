@@ -16,12 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ba78a3f3a56140ec2636e945ac79af05352b861e`
-(2026-12-22, list: Select the first and last items with Home and End
-(#5005)).
-Home and End go to the first and last items of a list that are not
-disabled, across sections. ListInitKeys binds both and ListPerform
-selects and scrolls as the arrows do.
+Processed through `1553ea3bc89af9d4d73840b0b158fc78f29f44ff`
+(2026-12-22, input: Open the context menu at the caret with Shift+F10
+(#5003)).
+InputShowContextMenu is show_context_menu: it opens the field's menu
+below the caret, keeps the selection, reports the caret as the menu's
+offset, and answers false when the field has no menu, so the key reaches
+an enclosing one. The port already had the chord off macOS and reported
+the start of the selection; menu::ShowContextMenu, which Shift+F10 is
+bound to on every platform, now reaches the focused field too.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

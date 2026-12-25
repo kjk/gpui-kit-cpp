@@ -8573,10 +8573,12 @@ static void CursorLayoutConsumerUpdatesAfterSelection() {
 static int gContextMenuCalls = 0;
 static int gContextMenuItems = -1;
 static Point gContextMenuAt = {};
+static bool gContextMenuHasSelection = false;
 
 static void CountContextMenu(void*, NativeMenu* menu,
-                             const InputContextMenuCapabilities&,
+                             const InputContextMenuCapabilities& caps,
                              Point position, App*, Window*) {
+    gContextMenuHasSelection = caps.selection;
     gContextMenuCalls++;
     gContextMenuItems = len(menu->items);
     gContextMenuAt = position;
@@ -8621,8 +8623,111 @@ static void ContextMenuHandlerIsDeferredAndRespectsDisabled() {
     InputViewFree(&view);
 }
 
-// Not in Rust: shift-f10 and the menu key open the same menu at the caret,
-// off macOS. A field without a handler leaves the chord to its ancestors.
+// state.rs show_context_menu_opens_below_the_caret_and_keeps_the_selection.
+static void ShowContextMenuOpensBelowTheCaretAndKeepsTheSelection() {
+    InputView view = InputViewBuildTextarea();
+    InputState* s = view.input;
+    // Nothing to show yet: the key goes on to an enclosing menu.
+    utassert(!InputShowContextMenu(s, view.app, view.win));
+    gContextMenuCalls = 0;
+    gContextMenuHasSelection = false;
+    InputOnContextMenu(s, &CountContextMenu, nullptr);
+    InputSetValue(s, StrL("one\ntwo three"));
+    InputFocus(s, view.app, view.win);
+    InputSetSelectedRange(s, view.app, view.win, 8, 13);
+    TestDraw(view.win);
+
+    Point caret = {};
+    utassert(InputLastCaretPoint(s, view.win, 13, &caret));
+    utassert(InputShowContextMenu(s, view.app, view.win));
+    TestRunUntilParked(view.app);
+    utassert(gContextMenuCalls == 1);
+    utassert(gContextMenuAt.x == caret.x);
+    utassert(gContextMenuAt.y == caret.y + s->lastLineH);
+    // The menu must offer Cut and Copy.
+    utassert(gContextMenuHasSelection);
+    utassert(ViewRangeIs(view, 8, 13));
+    utassert(InputContextMenuOffset(s) == 13);
+    InputHit hit;
+    utassert(!InputContextMenuHit(s, &hit));
+
+    s->enableContextMenu = false;
+    utassert(!InputShowContextMenu(s, view.app, view.win));
+    s->enableContextMenu = true;
+    s->disabled = true;
+    utassert(!InputShowContextMenu(s, view.app, view.win));
+    InputViewFree(&view);
+}
+
+// crates/component input/editor.rs OuterMenuHarness.
+struct OuterMenuHarness {
+    InputState editor;
+    Entity<PopupMenuState> outer;
+    int opened = 0;
+    bool copy = false;
+
+    static component::NativeMenu* Build(Ctx*, component::NativeMenu* menu,
+                                        void* data) {
+        auto* self = (OuterMenuHarness*)data;
+        component::DefaultContextMenu(
+            menu, InputContextMenuCapabilities::Of(&self->editor));
+        self->opened++;
+        for (int i = 0; i < len(menu->items); i++) {
+            if (StrEq(menu->items[i].label, component::Tr("Input.Copy")))
+                self->copy = true;
+        }
+        return nullptr;
+    }
+
+    static El* Render(OuterMenuHarness* self, Ctx* cx) {
+        component::PopupMenu* menu =
+            component::PopupMenu::New(cx, StrL("outer-popup"))
+                ->Label(StrL("Outer"));
+        self->outer = menu->state;
+        return component::ContextMenu::New(cx, StrL("outer"))
+            ->Child(Div(cx->a)->SizeFull()->Child(
+                component::Editor::New(cx, StrL("editor"), &self->editor)
+                    ->ContextMenu(&OuterMenuHarness::Build, self)
+                    ->IntoEl()))
+            ->Menu(menu)
+            ->IntoEl();
+    }
+};
+
+// input/editor.rs shift_f10_opens_the_context_menu_at_the_caret, and
+// shift_f10_reaches_an_enclosing_menu_when_the_editor_has_none.
+static void ShiftF10OpensTheInnermostContextMenu() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<OuterMenuHarness>(app);
+    OuterMenuHarness* view = entity.Get(app);
+    InputState* s = &view->editor;
+    MakeCodeEditor(s);
+    InputSetValue(s, StrL("one\ntwo\nthree"));
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    InputFocus(s, app, win);
+    InputSetSelectedRange(s, app, win, 4, 7);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "shift-f10");
+    TestRunUntilParked(app);
+    // Shift+F10 opens the editor's own menu.
+    utassert(view->opened == 1 && view->copy);
+    utassert(!view->outer.Get(app)->open);
+    // The selection stays for Cut and Copy.
+    utassert(s->selectedRange.start == 4 && s->selectedRange.end == 7);
+    utassert(InputContextMenuOffset(s) == 7);
+
+    s->enableContextMenu = false;
+    TestSimulateKeystrokes(win, "shift-f10");
+    TestRunUntilParked(app);
+    TestDraw(win);
+    utassert(view->opened == 1);
+    utassert(view->outer.Get(app)->open);
+    TestAppFree(app);
+}
+
+// Not in Rust: the menu key opens the same menu at the caret, off macOS. A
+// field without a handler leaves the chord to its ancestors.
 static void TheKeyboardOpensTheContextMenuAtTheCaret() {
 #if !GPUI_OS_MAC
     InputView view = InputViewNew();
@@ -8644,7 +8749,7 @@ static void TheKeyboardOpensTheContextMenuAtTheCaret() {
     // The selection the menu acts on is still there.
     utassert(view.input->selectedRange.start == 6 && view.input->selectedRange
                                                              .end == 11);
-    utassert(InputContextMenuOffset(view.input) == 6);
+    utassert(InputContextMenuOffset(view.input) == 11);
     TestSimulateKeystrokes(view.win, "menu");
     TestRunUntilParked(view.app);
     utassert(gContextMenuCalls == 2);
@@ -13079,6 +13184,8 @@ static void RunWindowTestsC() {
     BlurKeepsDecorations();
     TextareaHasNoDecorationExtras();
     ContextMenuHandlerIsDeferredAndRespectsDisabled();
+    ShowContextMenuOpensBelowTheCaretAndKeepsTheSelection();
+    ShiftF10OpensTheInnermostContextMenu();
     TheKeyboardOpensTheContextMenuAtTheCaret();
     DeferredContextMenusExpireWithTheirFieldOrOwnedHandler();
     ContextMenuHandlerCanReadItsInput();

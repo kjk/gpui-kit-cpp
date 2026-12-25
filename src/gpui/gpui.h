@@ -6800,10 +6800,19 @@ bool InputIsCopyable(const InputState* s);
 // cursor(): the caret offset, which end of the selection depends on which way
 // it was dragged.
 int InputCursor(const InputState* s);
-// UTF-8 byte offset of the last right-click context menu. Returns -1
-// before a context menu has opened, including during a pending press.
+// UTF-8 byte offset of the text under the right click that last opened the
+// context menu, or of the caret when InputShowContextMenu opened it. Returns
+// -1 before a context menu has opened, including during a pending press.
 int InputContextMenuOffset(const InputState* s);
+// What that right click was over. False when InputShowContextMenu opened it.
 bool InputContextMenuHit(const InputState* s, InputHit* out);
+// show_context_menu: opens the context menu at the caret, as a right click
+// there would. The selection is kept, so the menu's Cut and Copy act on it.
+// The menu opens below the caret, inside the field when the caret is scrolled
+// out of view. False, opening nothing, while the field is disabled, its
+// context menu is off, no menu is set, a popup owns the interaction, or before
+// the field is laid out, so the key can reach an enclosing menu.
+bool InputShowContextMenu(InputState* s, App* app, Window* win);
 // cursor_position(): the row the caret is on, and its column counted in
 // characters (Position::character), not bytes; InputOffsetToPoint has bytes.
 RopePoint InputCursorPosition(const InputState* s);
@@ -7038,8 +7047,9 @@ enum class InputAction : uint8_t {
     Paste,
     Undo,
     Redo,
-    // shift-f10 and the menu key off macOS: the right-click menu, opened at
-    // the caret. A field without a menu handler leaves the key alone.
+    // Shift+F10, and the menu key off macOS: the right-click menu, opened at
+    // the caret. A field with no menu to show leaves the key to an enclosing
+    // one.
     ShowContextMenu,
     // ctrl-f and ctrl-h, which open the find bar over the field — the second
     // with its replace row already out. Rust binds both in the input's key
