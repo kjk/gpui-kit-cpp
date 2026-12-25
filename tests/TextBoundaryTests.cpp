@@ -174,6 +174,15 @@ void TestTextBoundary() {
     CheckLine("first line\nsecond line\nthird", 15, 11, 22);
     CheckLine("first line\nsecond line\nthird", 0, 0, 10);
     CheckLine("first line\nsecond line\nthird", 23, 23, 28);
+    // test_line_range_at_leaves_out_the_carriage_return_of_crlf.
+    const char* crlf = "first\r\nsecond\r\n\r\nthird";
+    CheckLine(crlf, 2, 0, 5);
+    CheckLine(crlf, 5, 0, 5);
+    CheckLine(crlf, 9, 7, 13);
+    CheckLine(crlf, 16, 15, 15);
+    CheckLine(crlf, 18, 17, 22);
+    // A carriage return inside a line is not a line ending.
+    CheckLine("a\rb\nc", 0, 0, 3);
     // No newline at all: the whole run, which is what a triple click on a
     // paragraph element gets.
     CheckLine("second line", 4, 0, 11);

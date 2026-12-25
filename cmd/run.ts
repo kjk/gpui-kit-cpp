@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ac69073c389c36ab5d86dd6e1125f2d70dc49832",
-  date: "2026-12-19",
-  subject: "combobox: Let an editable trigger own the combo box semantics (#4757)",
+  sha: "ea3243ba2ed6a5126be7000f206d9ef903ae6a70",
+  date: "2026-12-20",
+  subject: "text: Leave the carriage return out of a triple-clicked CRLF line (#4900)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

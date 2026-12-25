@@ -16,14 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ac69073c389c36ab5d86dd6e1125f2d70dc49832`
-(2026-12-19, combobox: Let an editable trigger own the combo box
-semantics (#4757)).
-An input inside a select root used to be an editor nested in a second
-combo box. Upstream lets the first single-line, editable editor of the
-root claim the combo box role, the expanded state and the activation,
-takes them off the root, and names the editor after the root when it has
-no name. An input with a list of its own is an EditableComboBox now too.
+Processed through `ea3243ba2ed6a5126be7000f206d9ef903ae6a70`
+(2026-12-20, text: Leave the carriage return out of a triple-clicked
+CRLF line (#4900)).
+line_range_at, what a triple click selects, ends before the `\r` of a
+CRLF line ending. A carriage return inside a line is still text.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -827,6 +827,9 @@ void TextLineRangeAt(Str s, int off, int* outA, int* outB) {
             break;
         }
     }
+    // A CRLF line ends before its `\r`, as a word selection treats it as a
+    // break.
+    if (b > a && s.s[b - 1] == '\r') b--;
     *outA = a;
     *outB = b;
 }
