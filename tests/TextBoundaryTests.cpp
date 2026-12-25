@@ -148,6 +148,13 @@ void TestTextBoundary() {
     CheckWord("Ἑλληνικὴ γλῶσσα", 3, "Ἑλληνικὴ");
     CheckWord("κάνεις; ναι", 2, "κάνεις");
     CheckWord("κάνεις; ναι", 12, ";");
+    // text_boundary.rs test_word_range_at_math_signs.
+    CheckWord("1920×1080", 0, "1920");
+    CheckWord("1920×1080", StrFind(Str("1920×1080"), "1080"), "1080");
+    CheckWord("6÷3", 0, "6");
+    // Accented Latin and Cyrillic letters still join their words.
+    CheckWord("naïve café", StrFind(Str("naïve café"), "fé"), "café");
+    CheckWord("Ёлка ёж", StrFind(Str("Ёлка ёж"), "лка"), "Ёлка");
     AClickBesideTheTextLandsOnTheLastWordBeforeIt();
     WordRangeAtRtl();
     // text_boundary.rs test_word_range_at_hangul. The last word uses

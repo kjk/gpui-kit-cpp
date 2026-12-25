@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3977e32c05dde452355fb227736591f315f95d79",
+  sha: "bbc800ede6659130a68a04bba8866dfde362a85c",
   date: "2026-12-19",
-  subject: "text_view: Map numeric entities that render as U+FFFD back to their source (#4898)",
+  subject: "text: Break words at × and ÷ (#4899)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

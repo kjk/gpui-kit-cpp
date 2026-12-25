@@ -359,9 +359,13 @@ CharKind CharKindOf(uint32_t c) {
         (c >= 'A' && c <= 'Z') ||
         // Latin-1 Supplement through Latin Extended-B, the combining
         // marks, Cyrillic, and Latin Extended Additional: the ranges
-        // CharacterKind::from spells out.
-        (c >= 0x00C0 && c <= 0x024F) || (c >= 0x0300 && c <= 0x036F) ||
-        (c >= 0x0400 && c <= 0x04FF) || (c >= 0x1E00 && c <= 0x1EFF) ||
+        // CharacterKind::from spells out. Every character in them is a
+        // letter or a nonspacing mark except the signs `×`, `÷` and `҂`,
+        // which break words.
+        (c >= 0x00C0 && c <= 0x024F && c != 0x00D7 && c != 0x00F7) ||
+        (c >= 0x0300 && c <= 0x036F) ||
+        (c >= 0x0400 && c <= 0x04FF && c != 0x0482) ||
+        (c >= 0x1E00 && c <= 0x1EFF) ||
         (c >= 0x0591 && BoundaryRangeAt(kHebrewArabicWordRanges, c)) ||
         (((c >= 0x0370 && c <= 0x03ff) || (c >= 0x1f00 && c <= 0x1fff)) &&
          BoundaryRangeAt(kGreekWordRanges, c)) ||

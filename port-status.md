@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3977e32c05dde452355fb227736591f315f95d79`
-(2026-12-19, text_view: Map numeric entities that render as U+FFFD back
-to their source (#4898)).
-decoded_number: a numeric character reference the parser renders as
-U+FFFD (NUL, the other C0 and C1 controls, a surrogate, or a code point
-past U+10FFFF) decodes to U+FFFD in the source map too, so a selection
-over it still maps back to the reference that wrote it.
+Processed through `bbc800ede6659130a68a04bba8866dfde362a85c`
+(2026-12-19, text: Break words at × and ÷ (#4899)).
+The Latin and Cyrillic blocks a word may be made of are now only their
+letters and combining marks, so the signs `×`, `÷` and `҂` break words.
+CharKindOf spells those three out: they are the only characters of the
+blocks that are neither alphanumeric nor nonspacing marks.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
