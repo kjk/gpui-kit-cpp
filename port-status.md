@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `80459ed37ab3850d531a988ab79a9863b8e86dda`
-(2026-12-22, shell: Let the last trigger_element call on a HoverCard win
-(#4992)).
-The catalog's HoverCard kept the first trigger_element call; like
-HoverCard::Trigger, a later call replaces an earlier one now.
+Processed through `92665235c20e89d599a1cb876ab1c2145b3a0967`
+(2026-12-22, shell: Multiply chained Background opacity calls, as GPUI
+does (#4993)).
+A second opacity() call on a script's Background replaced the first.
+Each call scales the alpha by its factor, clamped to 0..1, as GPUI's
+Background::opacity does.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

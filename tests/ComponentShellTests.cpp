@@ -4654,6 +4654,39 @@ void OverlaysRefuseWhatRustRefuses() {
 // overlay_host.rs hover_card_materializes_real_trigger_content_style_and_
 // closed_methods. The port's DebugTree spells a style `.p(2)` where Rust's
 // prints `.p[Number(2.0)]`.
+// render.rs background_opacity_compounds_like_gpui.
+void BackgroundOpacityCompoundsLikeGpui() {
+    Host host(
+        StrL("import { View, div, Background } from 'gpui-kit';\n"
+             "const red = Background.solid('#ff0000');\n"
+             "export default class Surface extends View {\n"
+             "  render() {\n"
+             "    return div()\n"
+             "      .child(div().bg(red.opacity(0.5).opacity(0.5)))\n"
+             "      .child(div().bg(red.opacity(0.5).opacity(4)))\n"
+             "      .child(div().bg(red.opacity(0.8)));\n"
+             "  }\n"
+             "}\n"));
+    El* root = host.Render();
+    utassert(root && len(host.ViewError()) == 0);
+    const float expected[] = {0.25f, 0.5f, 0.8f};
+    int found = 0;
+    struct Walk {
+        static void Reds(El* e, const float* want, int* n) {
+            for (; e; e = e->next) {
+                if (e->style.hasBg && e->style.bg.color.r == 255 && *n < 3) {
+                    float alpha = (float)e->style.bg.color.a / 255.f;
+                    utassert(fabsf(alpha - want[*n]) < 0.01f);
+                    (*n)++;
+                }
+                Reds(e->first, want, n);
+            }
+        }
+    };
+    if (root) Walk::Reds(root->first, expected, &found);
+    utassert(found == 3);
+}
+
 // hover_card.rs the_last_trigger_element_call_wins.
 void TheLastTriggerElementCallWins() {
     Host host(
@@ -9238,6 +9271,7 @@ void TestComponentShell() {
     TestSuite("overlays");
     OverlayDescriptorsUseClosedSchemas();
     OverlaysRefuseWhatRustRefuses();
+    BackgroundOpacityCompoundsLikeGpui();
     TheLastTriggerElementCallWins();
     HoverCardMaterializesRealTriggerContentStyleAndClosedMethods();
     PopoverContentIsLazyAndOpenChangesCrossTheRegisteredBoundary();

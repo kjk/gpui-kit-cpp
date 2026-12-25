@@ -9863,7 +9863,12 @@ globalThis.__gpui = (() => {
     values: Object.freeze(values),
     opacityFactor,
     colorSpace,
-    opacity(factor) { return background(kind, values, finiteNonNegative(factor, "background opacity"), colorSpace); },
+    // As GPUI's Background::opacity: each call scales the alpha by its factor,
+    // clamped to 0..1, so a second call fades further instead of replacing the first.
+    opacity(factor) {
+      const scale = Math.min(finiteNonNegative(factor, "background opacity"), 1);
+      return background(kind, values, opacityFactor * scale, colorSpace);
+    },
     color_space(space) {
       space = String(space).toLowerCase();
       if (!["srgb", "oklab"].includes(space)) throw new TypeError("background color_space must be srgb or oklab");

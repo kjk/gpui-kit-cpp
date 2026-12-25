@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "80459ed37ab3850d531a988ab79a9863b8e86dda",
+  sha: "92665235c20e89d599a1cb876ab1c2145b3a0967",
   date: "2026-12-22",
-  subject: "shell: Let the last trigger_element call on a HoverCard win (#4992)",
+  subject: "shell: Multiply chained Background opacity calls, as GPUI does (#4993)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
