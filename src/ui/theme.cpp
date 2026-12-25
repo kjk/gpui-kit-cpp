@@ -1864,7 +1864,8 @@ static bool ParseGradientAngle(Str angle, float* out) {
         base::StrEqI(Str(angle.s + len(angle) - 3, 3), "deg")) {
         Str num = base::StrTrimAscii(Str(angle.s, len(angle) - 3));
         float deg = ParseFloatOr(num.s, len(num), 1e30f);
-        if (deg >= 1e29f) {
+        // An infinity or a NaN parses, and is no angle.
+        if (!isfinite(deg) || deg >= 1e29f) {
             return false;
         }
         // rem_euclid(360): a negative angle comes back positive.
@@ -1897,7 +1898,7 @@ static bool ParseColorStop(Str stop, float defaultPct, ColorStop* out) {
             i--;
         }
         float v = ParseFloatOr(stop.s + i, len(stop) - 1 - i, 1e30f);
-        if (v >= 1e29f) {
+        if (!isfinite(v) || v >= 1e29f) {
             return false;
         }
         pct = Clamp01f(v / 100.f);

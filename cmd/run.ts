@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5248aaf2a198cb66c083a26ad059f66fc550c7b8",
+  sha: "1e1925b56091b1febddb73218e01db7d3695a6c2",
   date: "2026-12-25",
-  subject: "theme: Stop lightening at white (#5154)",
+  subject: "theme: Reject non-finite gradient angles and stops (#5155)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

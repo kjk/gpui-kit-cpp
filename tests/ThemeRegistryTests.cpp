@@ -320,6 +320,21 @@ static void ABackgroundIsAColourOrAGradient() {
     utassert(!ThemeParseBackground(StrL("linear-gradient(#fff, notacolour)"),
                                    &junk));
     utassert(!ThemeParseBackground(StrL("radial-gradient(#fff, #000)"), &junk));
+
+    // color.rs gradients_require_finite_angles_and_stops.
+    const char* notFinite[] = {
+        "linear-gradient(NaNdeg, black, white)",
+        "linear-gradient(1e99deg, black, white)",
+        "linear-gradient(-1e99deg, black, white)",
+        "linear-gradient(black NaN%, white)",
+        "linear-gradient(black, white inf%)",
+        "linear-gradient(black, white -inf%)",
+    };
+    for (const char* input : notFinite) {
+        utassert(!ThemeParseBackground(Str(input), &junk));
+    }
+    utassert(ThemeParseBackground(
+        StrL("linear-gradient(-45deg, black 10%, white)"), &junk));
 }
 
 // apply_background_color!: the token carries the gradient, the flat field

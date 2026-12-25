@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5248aaf2a198cb66c083a26ad059f66fc550c7b8`
-(2026-12-25, theme: Stop lightening at white (#5154)).
-ScaleLightness clamps the lightness to one before it converts back, so
-`RgbaLighten` never went past white. The Rust test is ported.
+Processed through `1e1925b56091b1febddb73218e01db7d3695a6c2`
+(2026-12-25, theme: Reject non-finite gradient angles and stops
+(#5155)).
+A NaN and a negative infinity parsed as an angle or a stop position and
+put a NaN in the gradient. They are refused, as the positive infinity
+already was, and the token keeps its fallback.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
