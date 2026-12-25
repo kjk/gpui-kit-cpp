@@ -131,6 +131,11 @@ void TestAvatar() {
     CheckInitials("élodie àlvarez", "ÉÀ");
     CheckInitials("ﬃdel", "FFID");
     CheckInitials("안녕하세요", "안녕");
+    // Space around the name, or a tab or newline between its words, is not
+    // part of an initial.
+    CheckInitials(" jason ", "JA");
+    CheckInitials("Jason\tLee", "JL");
+    CheckInitials("Jason\nLee", "JL");
     NonSquarePicturesCoverTheAvatar();
     ACustomSizeGivesTheInitialsATextSizeAndNoBox();
     ABrokenPictureFallsBackToTheInitials();

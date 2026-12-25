@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a099d9e48b867f762a51969baf815c9ad7b0785b",
+  sha: "f4bae8f74cd6389aafe8d08d5276c6b94978f858",
   date: "2026-12-22",
-  subject: "positioner: Count the offset when choosing a side (#4952)",
+  subject: "avatar: Take initials from words split by any whitespace (#4954)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

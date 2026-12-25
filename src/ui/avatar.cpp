@@ -15,6 +15,7 @@ Avatar* Avatar::New(Ctx* cx) {
 }
 
 TempStr AvatarInitialsTemp(Str name) {
+    name = StrTrim(name);
     // The first letter of each of the first two words.
     uint32_t initials[2] = {};
     int n = 0;
@@ -22,7 +23,7 @@ TempStr AvatarInitialsTemp(Str name) {
     for (int i = 0; i < len(name) && n < dimofi(initials);) {
         uint32_t c;
         i += Utf8At(name, i, &c);
-        if (c == ' ') {
+        if (IsUnicodeWhitespace(c)) {
             atWord = true;
             continue;
         }

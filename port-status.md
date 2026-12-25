@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a099d9e48b867f762a51969baf815c9ad7b0785b`
-(2026-12-22, positioner: Count the offset when choosing a side (#4952)).
-A side was taken when the popup alone fitted there, so the gap in front
-of it pushed the popup against the window margin and over its trigger.
+Processed through `f4bae8f74cd6389aafe8d08d5276c6b94978f858`
+(2026-12-22, avatar: Take initials from words split by any whitespace
+(#4954)).
+extract_text_initials split on the space character only, so a tab or
+newline between the words, or a space before a one-word name, ended up
+in the initials. The name is trimmed and split on Unicode whitespace.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
