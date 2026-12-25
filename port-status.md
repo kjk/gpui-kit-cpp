@@ -16,16 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4adbaac2ac29ea90e5de7eca2b282772e2d9f46b`
-(2026-12-22, scrollbar: Reveal only for scrolls the user makes (#4957)).
-A scrolling-mode bar came up whenever its offset changed, the
-application's own scrolls included. The fade state now adopts the offset
-it is first painted with, and only a change after a wheel or touch
-scroll, a drag or a track press refreshes the idle hold. The wheel
-dispatch marks every scroll area under the pointer before its content
-moves; the next paint takes the mark back whether or not the offset
-moved. The unhandled Page Up / Page Down scroll, which Rust does not
-have, counts as the user's.
+Processed through `363ba830d942d31852e48fe7b556a713122e4715`
+(2026-12-22, theme: Derive the scrollbar's motion from the motion tokens
+(#4959)).
+A bar appears on the fast tier and fades out and widens its thumb on the
+normal one, 120 and 180 ms, instead of 300 and 500 ms constants. The
+idle hold stays at 2 s. The tiers reach plain scroll areas through
+RuntimeStyle, since those paint without a Base scrollbar theme.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4adbaac2ac29ea90e5de7eca2b282772e2d9f46b",
+  sha: "363ba830d942d31852e48fe7b556a713122e4715",
   date: "2026-12-22",
-  subject: "scrollbar: Reveal only for scrolls the user makes (#4957)",
+  subject: "theme: Derive the scrollbar's motion from the motion tokens (#4959)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

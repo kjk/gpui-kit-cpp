@@ -393,6 +393,32 @@ static void CursorBlinkSurvivesThemeUpdatesAndModeChanges() {
     AppGlobalClear(&app);
 }
 
+static void TheScrollbarFollowsTheMotionTokensAnApplicationSets() {
+    App app;
+    component::Init(&app);
+    const ScrollbarMotion* motion = &BaseThemeGlobal(&app)->scrollbar.motion;
+    utassertnear(motion->idle, 2.f);
+    utassertnear(motion->enter, 0.12f);
+    utassertnear(motion->exit, 0.18f);
+    utassertnear(motion->expand, 0.18f);
+
+    ThemeUpdate(&app, [](Theme* theme) {
+        theme->motion.durationFastMs = 0;
+        theme->motion.durationNormalMs = 90;
+    });
+    motion = &BaseThemeGlobal(&app)->scrollbar.motion;
+    utassertnear(motion->enter, 0.f);
+    utassertnear(motion->exit, 0.09f);
+    utassertnear(motion->expand, 0.09f);
+    utassertnear(RuntimeStyleNow(&app).motionNormal, 0.09f);
+
+    // A theme change rebuilds the Base theme; the timing stays.
+    ThemeSet(&app, ThemeMode::Dark);
+    motion = &BaseThemeGlobal(&app)->scrollbar.motion;
+    utassertnear(motion->exit, 0.09f);
+    AppGlobalClear(&app);
+}
+
 static void SystemScrollbarModesFollowTheirPlatformConvention() {
     utassert(ScrollbarModeForSystem(true, true) == ScrollbarMode::Hover);
     utassert(ScrollbarModeForSystem(false, true) == ScrollbarMode::Always);
@@ -408,6 +434,7 @@ void TestThemeSettings() {
     TheFontSizeIsTheOneEverythingIsMeasuredAgainst();
     TheScrollbarModeIsTheThemesUntilAnElementSaysOtherwise();
     SystemScrollbarModesFollowTheirPlatformConvention();
+    TheScrollbarFollowsTheMotionTokensAnApplicationSets();
     ThemeSettingsAreIsolatedPerApplication();
     StyledThemeChangesProjectIntoBase();
     UnprojectedBaseVisualsResolveFromSemanticTokens();

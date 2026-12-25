@@ -1341,6 +1341,10 @@ struct RuntimeStyle {
     float windowRadius = 0.f;
     float fontSize = 16.f;
     ScrollbarMode scrollbarMode = ScrollbarMode::Scrolling;
+    // The motion tokens' fast and normal durations, in seconds, which time
+    // the scrollbars.
+    float motionFast = 0.12f;
+    float motionNormal = 0.18f;
     bool focusRing = true;
 };
 
@@ -1433,8 +1437,14 @@ struct ScrollbarMotion {
 // hover reveal a bar by fading it in place; in hover mode, pointing at the
 // thumb slides it in from the nearest edge as it fades. Reduced motion zeroes
 // every duration, which is how a policy with no motion arrives here.
+//
+// The timing is the theme's fast and normal motion tiers, in seconds: a bar
+// appears on the fast one and fades out and widens its thumb on the normal
+// one. macOS shows overlay scrollers at once and fades them out in about a
+// fifth of a second. The idle hold before the fade is not motion.
 ScrollbarMotion ScrollbarMotionFor(ScrollbarMode mode);
-ScrollbarMotion ScrollbarMotionFor(ScrollbarMode mode, bool reduced);
+ScrollbarMotion ScrollbarMotionFor(ScrollbarMode mode, bool reduced,
+                                   float fast = 0.12f, float normal = 0.18f);
 
 // What `VisibilityAnimation::sample` answers: how much of the bar is there,
 // how far along its slide it is, and whether it is still moving.

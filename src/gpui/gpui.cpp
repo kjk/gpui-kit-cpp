@@ -1429,12 +1429,14 @@ static void ReduceScrollbarMotion(ScrollbarMotion* motion) {
     motion->expand = 0;
 }
 
-ScrollbarMotion ScrollbarMotionFor(ScrollbarMode mode, bool reduced) {
+ScrollbarMotion ScrollbarMotionFor(ScrollbarMode mode, bool reduced, float fast,
+                                   float normal) {
     ScrollbarMotion m;
+    // SCROLLBAR_IDLE: not motion, so no token names it.
     m.idle = 2.f;
-    m.enter = 0.3f;
-    m.exit = 0.5f;
-    m.expand = 0.3f;
+    m.enter = fast;
+    m.exit = normal;
+    m.expand = normal;
     // `with_thumb_hover_entrance`: hover mode slides, the other two fade.
     m.thumbHoverEntrance = mode == ScrollbarMode::Hover
                                ? ScrollbarEntrance::SlideAndFade
@@ -9469,9 +9471,12 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         }
     }
     bool dragging = ctx->scrollDragId != 0 && ctx->scrollDragId == e->scrollId;
-    ScrollbarMotion barMotion = e->scrollThemeSet
-                                    ? e->scrollMotion
-                                    : ScrollbarMotionFor(barMode, false);
+    ScrollbarMotion barMotion =
+        e->scrollThemeSet
+            ? e->scrollMotion
+            : ScrollbarMotionFor(barMode, false,
+                                 RuntimeStyleNow(ctx->app).motionFast,
+                                 RuntimeStyleNow(ctx->app).motionNormal);
     if (MotionReduced(ctx->app)) {
         ReduceScrollbarMotion(&barMotion);
     }

@@ -692,6 +692,8 @@ static void ThemeSyncRuntime(App* app, const AppThemeState* state) {
     style.windowRadius = ui.windowRadius;
     style.fontSize = ui.fontSize;
     style.scrollbarMode = ui.scrollbarMode;
+    style.motionFast = ui.motion.durationFastMs / 1000.f;
+    style.motionNormal = ui.motion.durationNormalMs / 1000.f;
     style.focusRing = ui.focusRing;
     RuntimeStyleInstall(app, style);
 }
@@ -1076,9 +1078,11 @@ void ThemeEndUpdate(ThemeUpdateScope* scope) {
         return;
     }
     Theme* t = &state->active[(int)scope->modeBefore];
-    // cursor_blink is application-wide, not part of either palette. Capture
-    // it before a mode switch or a file reload replaces the slot.
+    // cursor_blink and the motion tokens are application-wide, not part of
+    // either palette. Capture them before a mode switch or a file reload
+    // replaces the slot.
     CursorBlink blink = t->cursorBlink;
+    MotionTokens motion = t->motion;
     ThemeTokensReconcile(t, &scope->colorsBefore, &scope->tokensBefore);
     ThemeMode modeAfter = t->mode;
     bool modeChanged = modeAfter != scope->modeBefore;
@@ -1093,8 +1097,7 @@ void ThemeEndUpdate(ThemeUpdateScope* scope) {
             state->active[(int)modeAfter] = *t;
             state->active[(int)scope->modeBefore] = scope->colorsBefore;
         } else {
-            // A mode switch shows the other palette. Scrollbar idle and
-            // exit are constants, so nothing on the motion policy moves.
+            // A mode switch shows the other palette.
             t->mode = scope->modeBefore;
         }
         state->mode = modeAfter;
@@ -1117,6 +1120,8 @@ void ThemeEndUpdate(ThemeUpdateScope* scope) {
     }
     state->active[0].cursorBlink = blink;
     state->active[1].cursorBlink = blink;
+    state->active[0].motion = motion;
+    state->active[1].motion = motion;
     const Theme& current = state->active[(int)state->mode];
     bool fontsChanged =
         !StrEq(current.fontFamily, scope->colorsBefore.fontFamily) ||
@@ -1401,9 +1406,12 @@ void ThemeSyncBase(App* app) {
                                                  : BaseThemeAppearance::Light;
     base.tokens = ThemeSemanticTokens(ui, ThemeFontSize(app));
     base.scrollbar.mode = ScrollbarModeNow(app);
-    // scrollbar_motion: idle is 2s and exit is 500ms. Enter and expand are
-    // 300ms. Reduced motion zeros enter, exit and expand; the hold stays.
-    base.scrollbar.motion = ScrollbarMotionFor(base.scrollbar.mode, false);
+    // scrollbar_motion: the timing comes from the motion tokens, so an
+    // application that changes them changes the scrollbar with everything
+    // else. Reduced motion zeros enter, exit and expand; the hold stays.
+    base.scrollbar.motion = ScrollbarMotionFor(
+        base.scrollbar.mode, false, ui.motion.durationFastMs / 1000.f,
+        ui.motion.durationNormalMs / 1000.f);
     // plot_motion: the plot hover motion this design system projects onto
     // Base. A pointer chases the cursor across neighbouring data, so it has
     // to arrive well within the time the cursor takes to reach the next
