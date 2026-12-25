@@ -1923,6 +1923,34 @@ static void QuoteSourceKeepsParagraphsApart() {
     TestAppFree(app);
 }
 
+// node.rs code_with_backticks_is_copied_as_the_same_code.
+static void CodeWithBackticksIsCopiedAsTheSameCode() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ScriptTextView>(app);
+    ScriptTextView* view = entity.Get(app);
+    view->markdown = true;
+    Window* win = TestWindowOpen(app, entity, 480, 400);
+    for (const char* source : {"````md\nRun it:\n\n```sh\nls\n```\n````",
+                               "``a`b``", "```a``b`c```", "`` `ls` ``"}) {
+        view->source = Str(source);
+        TestDraw(win);
+        TestDraw(win);
+        int count = len(win->paint.texts);
+        utassert(count > 0);
+        if (!count) continue;
+        const TextHit& last = win->paint.texts[count - 1];
+        char buf[256];
+        int n = CopyTextHitsIn(&win->paint, win->paint.texts[0].docOff,
+                               last.docOff + len(last.text), -1, buf,
+                               (int)sizeof(buf), SelectionFormat::Source);
+        utassert(StrEq(Str(buf, n), Str(source)));
+        Arena* a = ArenaNew();
+        utassert(StrEq(MdToMarkdown(a, MdParse(a, Str(source))), Str(source)));
+        ArenaDelete(a);
+    }
+    TestAppFree(app);
+}
+
 // reconstruct_markdown: a partial selection inside a marked run still wraps
 // the slice.
 static void TestSourcePartialMark() {
@@ -16767,6 +16795,7 @@ void TestTextView() {
     // ~~ and raw <u> are both outside the mini markdown contract.
     if (TestMarkdownIsFull()) OverlappingMarksCopyOnce();
     QuoteSourceKeepsParagraphsApart();
+    if (TestMarkdownIsFull()) CodeWithBackticksIsCopiedAsTheSameCode();
     TestSourceAcrossStyles();
     TestSourcePartialMark();
     TestSourceCodeAndLink();

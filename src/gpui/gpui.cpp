@@ -10440,6 +10440,27 @@ static void MarkLayerClear(MarkLayerPiece* p, int layer) {
     }
 }
 
+int LongestBacktickRun(Str code) {
+    int longest = 0;
+    int run = 0;
+    for (int i = 0; i < len(code); i++) {
+        run = code.s[i] == '`' ? run + 1 : 0;
+        longest = std::max(longest, run);
+    }
+    return longest;
+}
+
+void AppendCodeSpan(StrBuilder* out, Str code) {
+    int ticks = LongestBacktickRun(code) + 1;
+    bool pad =
+        len(code) > 0 && (code.s[0] == '`' || code.s[len(code) - 1] == '`');
+    for (int i = 0; i < ticks; i++) out->AppendChar('`');
+    if (pad) out->AppendChar(' ');
+    out->Append(code);
+    if (pad) out->AppendChar(' ');
+    for (int i = 0; i < ticks; i++) out->AppendChar('`');
+}
+
 static void MarkLayerWrap(StrBuilder* out, Str inner, int layer, uint8_t script,
                           Str href) {
     if (len(inner) <= 0) {
@@ -10447,9 +10468,7 @@ static void MarkLayerWrap(StrBuilder* out, Str inner, int layer, uint8_t script,
     }
     switch (layer) {
         case 7:
-            out->AppendChar('`');
-            out->Append(inner);
-            out->AppendChar('`');
+            AppendCodeSpan(out, inner);
             break;
         case 6:
             out->AppendChar('*');

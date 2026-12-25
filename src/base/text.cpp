@@ -4008,7 +4008,9 @@ static void MdAppendRuns(Arena* a, const MdNode* n, StrBuilder& out) {
             text = wrapped.TakeStr();
         };
         if (r->marks & MdCode) {
-            wrap(StrL("`"), StrL("`"));
+            StrBuilder span(a);
+            AppendCodeSpan(&span, text);
+            text = span.TakeStr();
         }
         if (r->marks & MdItalic) {
             wrap(StrL("*"), StrL("*"));
@@ -4070,6 +4072,17 @@ static void MdAppendQuoteLines(StrBuilder& out, Str content, bool bareEmpty) {
         }
         i++;
     }
+}
+
+// The fence of a code block: longer than any run of backticks inside it.
+static Str CodeFence(Arena* a, const MdNode* n) {
+    int ticks = 3;
+    for (const MdRun* r = n->runFirst; r; r = r->next) {
+        ticks = std::max(ticks, LongestBacktickRun(r->text) + 1);
+    }
+    StrBuilder out(a);
+    for (int i = 0; i < ticks; i++) out.AppendChar('`');
+    return out.TakeStr();
 }
 
 static void MdAppendRaw(Arena* a, const MdNode* n, StrBuilder& out);
@@ -4166,11 +4179,12 @@ static void MdAppendRaw(Arena* a, const MdNode* n, StrBuilder& out) {
             break;
         }
         case MdKind::Code:
-            out.Append(StrL("```"));
+            out.Append(CodeFence(a, n));
             out.Append(n->lang);
             out.AppendChar('\n');
             MdAppendRuns(a, n, out);
-            out.Append(StrL("\n```"));
+            out.AppendChar('\n');
+            out.Append(CodeFence(a, n));
             break;
         case MdKind::Rule:
             out.Append(StrL("---"));
@@ -7496,8 +7510,11 @@ El* TextView::CodeBlock(MdNode* n) {
     // the block's language, so it round-trips as Markdown rather than pasting
     // as bare text. The opening fence ends its own line, so the prefix the
     // block sits under has to start the first code line again.
-    SrcOpen(SrcCat(a, StrL("```"), n->lang, StrL("\n"), srcLinePre),
-            SrcCat(a, StrL("\n"), srcLinePre, StrL("```")));
+    // Rust sizes the fence to the selected code; this one is sized to the
+    // whole block, which fences any part of it.
+    Str fence = CodeFence(a, n);
+    SrcOpen(SrcCat(a, fence, n->lang, StrL("\n"), srcLinePre),
+            SrcCat(a, StrL("\n"), srcLinePre, fence));
     // px_4 on the sides, 14 below, and 28 above when the language label
     // sits in that corner. A 1 px border, line height 1.6.
     bool showLang = len(n->lang) > 0 && !codeActions;

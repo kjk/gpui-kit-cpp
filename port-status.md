@@ -16,14 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9ba06acdc18b768d3e7a8f8fcae4748cb44a7ec5`
-(2026-12-23, table: Add TableDelegate::fill_column to fill the remaining
-width (#4779)).
-A column named by TableDelegate::fillColumn takes the width the other
-scrollable columns leave, and several share it, none below its minimum.
-It stops at a resize and starts again with TableRefreshCols. While one
-fills, the empty last column is left out. DataTable::FillColumn is the
-same hook for a table without a delegate.
+Processed through `0f2b0f6b2e73ec807d1c19aa614c5509d3cbcbda`
+(2026-12-23, text: Copy code that contains backticks as valid Markdown
+(#5076)).
+Code spans take one backtick more than the longest run inside them, and
+a space when they start or end with one; fences grow the same way. A
+copy of part of a code block uses the fence of the whole block.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "9ba06acdc18b768d3e7a8f8fcae4748cb44a7ec5",
+  sha: "0f2b0f6b2e73ec807d1c19aa614c5509d3cbcbda",
   date: "2026-12-23",
-  subject: "table: Add TableDelegate::fill_column to fill the remaining width (#4779)",
+  subject: "text: Copy code that contains backticks as valid Markdown (#5076)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

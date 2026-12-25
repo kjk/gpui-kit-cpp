@@ -2305,6 +2305,12 @@ struct SelBlock {
     const SelQuoteChild* quote = nullptr;
 };
 
+// The length of the longest run of backticks in `code`.
+int LongestBacktickRun(Str code);
+// `code` between backticks: more of them than any run inside it, which would
+// end the span early, and padded when it starts or ends with one.
+void AppendCodeSpan(StrBuilder* out, Str code);
+
 // What SelectionFormat::Source needs from one selectable run: the marks
 // around it, and the block it sits in.
 //
