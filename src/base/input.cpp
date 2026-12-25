@@ -2338,17 +2338,31 @@ static void ClearInlays(InputState* state, bool invalidateWrap) {
     hints->generation++;
 }
 
+void InputRefreshInlayHints(InputState* state) {
+    if (!state || !state->inlayHints) return;
+    ScheduleInlays(state->inlayHints);
+    AppInvalidate(state->focusWin);
+}
+
 void InputInstallInlayHints(InputState* state, InlayHintsFn provider,
-                            void* data) {
+                            void* data, InlayHintColorFn color) {
     if (!state) return;
     if (!state->inlayHints && provider) {
         state->inlayHints = new InputInlayHints();
     }
     InputInlayHints* hints = state->inlayHints;
-    if (!hints || (hints->provider == provider && hints->data == data)) return;
+    if (!hints) return;
+    if (hints->provider == provider && hints->data == data) {
+        hints->color = color;
+        return;
+    }
+    // The hints go with the provider that answered, so one is only asked for
+    // the colors of its own. Rust keeps them, in the muted color, until the
+    // next answer.
     ClearInlays(state, true);
     hints->provider = provider;
     hints->data = data;
+    hints->color = color;
     ScheduleInlays(hints);
     AppInvalidate(state->focusWin);
 }
@@ -2375,7 +2389,19 @@ static InputInlay InputInlayFromHint(InputState* state, Arena* arena,
         offset +=
             RopeCharIndexToOffset(line, std::max(0, hint.position.column));
     }
-    return {offset, text, 0, order, hint.kind != InlayHintKind::Parameter};
+    InputInlay inlay = {offset, text, 0, order,
+                        hint.kind != InlayHintKind::Parameter};
+    inlay.hint = hint;
+    inlay.hint.label = StrDup(arena, hint.label);
+    if (hint.labelParts && hint.nLabelParts > 0) {
+        auto* parts = (Str*)Alloc(arena, (int)sizeof(Str) * hint.nLabelParts);
+        for (int i = 0; parts && i < hint.nLabelParts; i++) {
+            parts[i] = StrDup(arena, hint.labelParts[i]);
+        }
+        inlay.hint.labelParts = parts;
+        if (!parts) inlay.hint.nLabelParts = 0;
+    }
+    return inlay;
 }
 
 static void UpdateInlays(InputState* state, Window* win) {
@@ -2427,14 +2453,19 @@ static void UpdateInlays(InputState* state, Window* win) {
                   !StrEq(a.label, b.label);
     }
     if (!changed) {
-        ArenaDelete(labels);
-        return;
+        // The same labels in the same places take the same room, but can have
+        // other colors.
+        for (int i = 0; i < len(next); i++) {
+            next[i].width = hints->items[i].width;
+        }
+    } else {
+        MarkInlayLines(state, hints->items);
+        MarkInlayLines(state, next);
     }
-    MarkInlayLines(state, hints->items);
-    MarkInlayLines(state, next);
     if (hints->labels) ArenaDelete(hints->labels);
     hints->labels = labels;
     hints->items = std::move(next);
+    if (!changed) return;
     hints->measuredFont = 0;
     state->longestLineSet = false;
 }
@@ -4051,11 +4082,16 @@ static void AppendInlayPieces(El* row, Ctx* cx, InputState* state,
         if (el) pieces.Append(cx->a, {el, at, end, false, false, shown.map});
         at = end;
     };
-    Rgba color = state->disabled ? RgbaOpacity(style.mutedForeground, 0.5f)
-                                 : style.mutedForeground;
+    const InputInlayHints* provider = state->inlayHints;
     for (int i = 0; i < hints.count; i++) {
         const InputInlay& hint = hints.items[i];
         text(hint.offset);
+        Rgba color = {};
+        if (!provider->color ||
+            !provider->color(provider->data, hint.hint, cx->app, &color)) {
+            color = style.mutedForeground;
+        }
+        if (state->disabled) color = RgbaOpacity(color, 0.5f);
         El* el = TextEl(cx->a, StrDup(cx->a, hint.label))
                      ->Font(font)
                      ->LineHeight(lineMult)

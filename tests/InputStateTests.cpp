@@ -21695,6 +21695,177 @@ static void LongPlaceholderEndsInAnEllipsis() {
     }
 }
 
+// Two hints that say `42`, after the words of `alpha beta`. The one marked in
+// its `data` has a color of its own.
+struct InlayValues {
+    Rgba color = {};
+    int marked = 0;
+    int requests = 0;
+    // The columns of the hints it was asked to color, one bit each.
+    uint32_t askedAbout = 0;
+
+    static int Fetch(void* data, Str text, Selection, InlayHint* out, int cap) {
+        auto* self = (InlayValues*)data;
+        self->requests++;
+        int ends[2] = {len(text) - 5, len(text)};
+        for (int i = 0; i < 2 && i < cap; i++) {
+            out[i] = TestHint(ends[i], StrL("42"), InlayHintKind::Other);
+            out[i].paddingLeft = true;
+            out[i].data = self->marked == i;
+        }
+        return 2;
+    }
+    static bool Color(void* data, const InlayHint& hint, App*, Rgba* color) {
+        auto* self = (InlayValues*)data;
+        self->askedAbout |= 1u << hint.position.column;
+        utassert(StrEq(hint.label, StrL("42")));
+        if (!hint.data) return false;
+        *color = self->color;
+        return true;
+    }
+    uint32_t TakeAsked() {
+        uint32_t asked = askedAbout;
+        askedAbout = 0;
+        return asked;
+    }
+    InlayHintProvider Provider() { return {this, &Fetch, &Color}; }
+};
+
+struct InlayColorView {
+    InputState editor;
+    El* field = nullptr;
+
+    static El* Render(InlayColorView* self, Ctx* cx) {
+        InputEditorStyle style;
+        style.mutedForeground = {90, 91, 92, 255};
+        self->field = Editor::New(cx, &self->editor, style);
+        return Div(cx->a)->SizeFull()->Child(self->field);
+    }
+};
+
+static int CollectHintColors(const El* root, Rgba* out, int n) {
+    if (!root) return n;
+    if (root->kind == ElKind::Text && StrEq(root->text, StrL(" 42"))) {
+        if (n < 2) out[n] = root->style.color;
+        n++;
+    }
+    for (const El* child = root->first; child; child = child->next) {
+        n = CollectHintColors(child, out, n);
+    }
+    return n;
+}
+
+struct InlayColorTest {
+    App* app = nullptr;
+    Window* win = nullptr;
+    InlayColorView* view = nullptr;
+    InputState* s = nullptr;
+
+    explicit InlayColorTest(InlayValues* provider) {
+        app = TestAppNew();
+        auto entity = EntityNew<InlayColorView>(app);
+        view = entity.Get(app);
+        s = &view->editor;
+        MakeCodeEditor(s);
+        s->mode.lineNumber = false;
+        InputSetValue(s, StrL("alpha beta"));
+        Lsp().InlayHints(provider->Provider()).Install(s);
+        win = TestWindowOpen(app, entity, 400, 140);
+        TestDraw(win);
+    }
+    ~InlayColorTest() { TestAppFree(app); }
+
+    void Draw() {
+        AppInvalidate(win);
+        TestDraw(win);
+    }
+    void Answer() {
+        TestAdvanceClock(app, 101);
+        Draw();
+    }
+    // The colors of the two hints in the last frame.
+    bool ColorsAre(Rgba first, Rgba second) const {
+        Rgba got[2] = {};
+        return CollectHintColors(view->field, got, 0) == 2 &&
+               RgbaEq(got[0], first) && RgbaEq(got[1], second);
+    }
+};
+
+static const Rgba kHintGreen = {0, 128, 0, 255};
+static const Rgba kHintBlue = {0, 0, 255, 255};
+static const Rgba kHintMuted = {90, 91, 92, 255};
+
+// element.rs inlay_hints_take_the_color_of_their_provider.
+static void InlayHintsTakeTheColorOfTheirProvider() {
+    InlayValues provider;
+    provider.color = kHintGreen;
+    InlayColorTest t(&provider);
+    t.Answer();
+    utassert(t.ColorsAre(kHintGreen, kHintMuted));
+
+    // A redraw is enough for another color.
+    int requests = provider.requests;
+    provider.color = kHintBlue;
+    t.Draw();
+    utassert(t.ColorsAre(kHintBlue, kHintMuted));
+    t.s->disabled = true;
+    t.Draw();
+    utassert(
+        t.ColorsAre(RgbaOpacity(kHintBlue, .5f), RgbaOpacity(kHintMuted, .5f)));
+    t.s->disabled = false;
+    t.Answer();
+    utassert(t.ColorsAre(kHintBlue, kHintMuted));
+    utassert(provider.requests == requests);
+
+    // Only `data` changes here, not what the hints say, nor the room they take.
+    float width = t.s->inlayHints->items[1].width;
+    utassert(width > 0);
+    provider.marked = 1;
+    Lsp lsp;
+    lsp.state = t.s;
+    lsp.Update();
+    t.Draw();
+    t.Answer();
+    utassert(provider.requests == requests + 1);
+    utassert(t.ColorsAre(kHintMuted, kHintBlue));
+    utassert(t.s->inlayHints->items[1].width == width);
+}
+
+// element.rs a_provider_colors_only_the_hints_of_its_own_last_answer.
+static void AProviderColorsOnlyTheHintsOfItsOwnLastAnswer() {
+    InlayValues first;
+    first.color = kHintGreen;
+    InlayColorTest t(&first);
+    t.Answer();
+    utassert(t.ColorsAre(kHintGreen, kHintMuted));
+    const uint32_t before = 1u << 5 | 1u << 10;
+    utassert(first.TakeAsked() == before);
+
+    // Until the answer to an edit, the provider is asked about the hints of
+    // the last one. They moved with the text, but have the positions that it
+    // gave them.
+    Selection start = {0, 0};
+    InputReplaceTextInRange(t.s, t.app, t.win, &start, StrL("x"));
+    const Vec<InputInlay>& items = t.s->inlayHints->items;
+    utassert(len(items) == 2 && items[0].offset == 6 && items[1].offset == 11);
+    t.Draw();
+    utassert(t.ColorsAre(kHintGreen, kHintMuted));
+    utassert(first.TakeAsked() == before);
+
+    // Another provider starts without hints, so it is not asked about these.
+    InlayValues second;
+    second.color = kHintBlue;
+    Lsp().InlayHints(second.Provider()).Install(t.s);
+    t.Draw();
+    utassert(len(items) == 0 && second.TakeAsked() == 0);
+    t.Answer();
+    utassert(t.ColorsAre(kHintBlue, kHintMuted));
+    utassert(second.TakeAsked() == (1u << 6 | 1u << 11));
+    Lsp().InlayHints({}).Install(t.s);
+    t.Draw();
+    utassert(first.TakeAsked() == 0 && second.TakeAsked() == 0);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21964,4 +22135,6 @@ void TestInputState() {
     SearchRegexPanelKeepsAPatternOfSeveralLines();
     SearchPanelFindsASelectionOfSeveralLines();
     LongPlaceholderEndsInAnEllipsis();
+    InlayHintsTakeTheColorOfTheirProvider();
+    AProviderColorsOnlyTheHintsOfItsOwnLastAnswer();
 }

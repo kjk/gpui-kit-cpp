@@ -70,7 +70,7 @@ void DocumentRangeSemanticTokensProvider::Install(InputState* state) const {
 }
 
 void InlayHintProvider::Install(InputState* state) const {
-    InputInstallInlayHints(state, inlayHints, data);
+    InputInstallInlayHints(state, inlayHints, data, inlayHintColor);
 }
 
 void SignatureHelpProvider::Install(InputState* state) const {
@@ -248,6 +248,7 @@ void Lsp::Install(InputState* input) {
 
 void Lsp::Update() {
     InputLspUpdate(state);
+    InputRefreshInlayHints(state);
     // The next frame asks the provider again.
     InputClearDocumentHighlights(state);
 }

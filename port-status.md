@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9fe1e70e79862a2d2d4f33d892d2d7b81d9f6a55`
-(2026-12-25, input: End a long placeholder with an ellipsis (#5129)).
-A placeholder wider than its field ends in an ellipsis, and is whole
-again once there is room. Each line of a text area's has the width to
-itself. Typed text, a preedit and the pattern of a mask are never
-shortened.
+Processed through `2a547bd8a05624b8500fce486de314d6e4c7703d`
+(2026-12-25, editor: Let the provider choose the color of an inlay hint
+(#5131)).
+InlayHintProvider takes an optional inlayHintColor. It is asked about
+the hints in view as they are drawn, so a redraw is enough to change a
+color; False leaves the muted foreground. A disabled editor halves the
+opacity of either.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

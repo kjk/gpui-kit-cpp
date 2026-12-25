@@ -122,10 +122,12 @@ struct DocumentRangeSemanticTokensProvider {
 };
 
 // Read-only labels placed between the editor's characters. The provider is
-// asked for the whole document after a 100 ms debounce.
+// asked for the whole document after a 100 ms debounce. A hint is drawn in the
+// muted foreground color unless inlayHintColor gives another one.
 struct InlayHintProvider {
     void* data = nullptr;
     InlayHintsFn inlayHints = nullptr;
+    InlayHintColorFn inlayHintColor = nullptr;
 
     bool IsValid() const { return inlayHints != nullptr; }
     void Install(InputState* state) const;

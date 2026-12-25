@@ -45,12 +45,15 @@ struct InputInlay {
     float width = 0;
     int order = 0;
     bool caretBefore = true;
+    // The provider's hint, to ask it for the color.
+    InlayHint hint = {};
 };
 
 struct InputInlayHints {
     Vec<InputInlay> items;
     Arena* labels = nullptr;
     InlayHintsFn provider = nullptr;
+    InlayHintColorFn color = nullptr;
     void* data = nullptr;
     double dueAt = 0;
     uint64_t generation = 0;
@@ -63,7 +66,9 @@ struct InputInlayHints {
 };
 
 void InputInstallInlayHints(InputState* state, InlayHintsFn provider,
-                            void* data);
+                            void* data, InlayHintColorFn color);
+// Asks the provider again, after the pause of an edit.
+void InputRefreshInlayHints(InputState* state);
 
 // crates/base/src/input/scrollbar_presentation.rs. The track is the padded
 // editor; the scroll range is the content minus the unpadded viewport.

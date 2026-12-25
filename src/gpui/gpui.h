@@ -6124,12 +6124,28 @@ struct InlayHint {
     InlayHintKind kind = InlayHintKind::Other;
     bool paddingLeft = false;
     bool paddingRight = false;
+    // Whatever the provider needs to tell its hints apart.
+    intptr_t data = 0;
 };
 
 // Returns the total hint count, writing at most cap results. The editor
 // copies labels and joins label parts after the provider returns.
 using InlayHintsFn = int (*)(void* data, Str text, Selection range,
                              InlayHint* out, int cap);
+
+// InlayHintProvider::inlay_hint_color: the color to draw `hint` in. False, or
+// no function, is None: the muted foreground color.
+//
+// Called once or more in a frame for every hint of the lines in view, also for
+// those out of view to the side, so keep it cheap: search no list in it. A
+// redraw is enough to change a color, such as one read from the theme of
+// `app`; Lsp::Update asks for new hints.
+//
+// `hint` comes from this provider's own last answer, as it was then: its
+// `position` does not follow later edits. The color is of the whole label, also
+// of one in parts.
+using InlayHintColorFn = bool (*)(void* data, const InlayHint& hint, App* app,
+                                  Rgba* color);
 
 // decode_semantic_tokens: the delta encoding unpacked into absolute
 // positions, in document order. A token whose type is not in the legend is
