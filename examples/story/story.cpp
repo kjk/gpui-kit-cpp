@@ -173,6 +173,9 @@ static const StoryInfo kMeta[StoryCount] = {
     {"radio", "Radio", "Choose one option from a set."},
     {"rating", "Rating", "A simple interactive star rating component."},
     {"resizable", "Resizable", "The resizable panels."},
+    {"reveal-tab-focus", "Reveal Tab Focus",
+     "Scroll areas keep the focused control in view during keyboard "
+     "navigation."},
     {"scrollbar", "Scrollbar", "Add scrollbar to a scrollable element."},
     {"select", "Select",
      "Displays a list of options for the user to pick "

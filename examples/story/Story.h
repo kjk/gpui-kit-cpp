@@ -62,6 +62,7 @@ enum {
     StoryRadio,
     StoryRating,
     StoryResizable,
+    StoryRevealTabFocus,
     StoryScrollbar,
     StorySelect,
     StorySeparator,
