@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `717d1b392d15c9e30c6a6c1ee005ba9ddf75f923`
-(2026-12-23, input: Find a long diagnostic around shorter ones (#5073)).
-Rust's tree of diagnostics summed up a node by the end of its last
-entry, so a search below it missed a longer one around the others.
-DiagnosticSet scans its list and did not, but its Summary had the same
-last end and now gives the furthest. Range also takes an entry that ends
-where the range starts, as Rust's does.
+Processed through `268d9fb1455f91a55c7beafa437671e12b6376b7`
+(2026-12-23, input: Put the caret at the end after Select All (#5070)).
+Select All kept the direction of the selection it replaced and the
+column Up and Down aim for. InputSelectAll already reset the direction;
+it now takes the column from the end of the text too.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

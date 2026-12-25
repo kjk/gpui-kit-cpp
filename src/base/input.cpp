@@ -9743,9 +9743,11 @@ void InputSelectAll(InputState* s, App* app, Window* win) {
     UndoBreakCoalescing(&s->undo);
     InputRemoveExtraCursors(s);
     s->cursorLineEndAffinity = false;
+    // The caret is at the end, whichever way the previous selection ran.
     s->selectedRange = Selection{0, len(InputValue(s))};
     s->selectionReversed = false;
     s->hasSelectedWordRange = false;
+    UpdatePreferredColumn(s);
     Notify(app, win);
 }
 

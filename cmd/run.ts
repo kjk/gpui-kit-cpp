@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "717d1b392d15c9e30c6a6c1ee005ba9ddf75f923",
+  sha: "268d9fb1455f91a55c7beafa437671e12b6376b7",
   date: "2026-12-23",
-  subject: "input: Find a long diagnostic around shorter ones (#5073)",
+  subject: "input: Put the caret at the end after Select All (#5070)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

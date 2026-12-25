@@ -20890,6 +20890,26 @@ static void ADiagnosticIsFoundAroundOthers() {
     utassert(!set.ForOffset(160 * 9));
 }
 
+// state.rs test_select_all_after_a_reversed_selection: Select All puts the
+// caret at the end, whichever way the selection it replaces was made.
+static void SelectAllAfterAReversedSelection() {
+    InputView view = InputViewBuildTextarea(
+        [](InputState* s, App*) { InputSetValue(s, StrL("one\ntwo")); });
+    InputState* s = view.input;
+    InputSetSelectedRange(s, view.app, view.win, 3, 3);
+    ViewAct(view, InputAction::SelectLeft);
+    utassert(InputIsSelectionReversed(s));
+
+    InputSelectAll(s, view.app, view.win);
+    utassert(!InputIsSelectionReversed(s));
+    utassert(InputCursor(s) == 7);
+    utassert(s->preferredColumn == 3);
+
+    ViewAct(view, InputAction::SelectLeft);
+    utassert(ViewRangeIs(view, 0, 6));
+    InputViewFree(&view);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21143,4 +21163,5 @@ void TestInputState() {
     DeletingNothingIsNotAChange();
     FoldsFollowTheirCandidates();
     ADiagnosticIsFoundAroundOthers();
+    SelectAllAfterAReversedSelection();
 }
