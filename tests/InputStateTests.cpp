@@ -20457,6 +20457,86 @@ static void AccessibilityProjectsTheExpandedState() {
     EntityDropAll(&app);
 }
 
+// state.rs aligned_input_paints_at_the_scrolled_text_origin.
+struct AlignedInput {
+    InputState input;
+    int align = 0;
+
+    static El* Render(AlignedInput* self, Ctx* cx) {
+        InputEditorStyle style;
+        style.fontSize = 14;
+        style.align = self->align;
+        return Div(cx->a)->W(120)->H(60)->FlexRow()->Child(
+            gpui::Input::New(cx, &self->input, style));
+    }
+};
+
+static void AlignedInputPaintsAtTheScrolledTextOrigin() {
+    App* app = TestAppNew();
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto view = EntityNew<AlignedInput>(app);
+    AlignedInput* root = view.Get(app);
+    InputState* s = &root->input;
+    s->kind = InputKind::Input;
+    Window* win = TestWindowOpen(app, view, 120, 60);
+    const char* texts[] = {
+        "folder/file.txt",
+        "01234567890123456789",
+        "/documents/quarterly/report.pdf",
+        "هذا نص عربي طويل يتجاوز عرض الحقل",
+    };
+    int overflowing = 0;
+    for (const char* text : texts) {
+        for (int align = 0; align < 3; align++) {
+            for (float target : {0.f, 1000.f}) {
+                root->align = align;
+                Selection all = {0, len(InputValue(s))};
+                InputReplaceAndMarkText(s, app, win, &all, Str(text), nullptr);
+                InputSetScrollOffset(s, app, win, {target, 0});
+                TestDraw(win);
+                float left = s->lastBounds.x;
+                float space = std::max(0.f, s->inputBounds.w - s->lastBounds.w);
+                if (target == 0) {
+                    utassert(s->scrollX == 0);
+                } else {
+                    utassert(left + s->lastBounds.w <=
+                             s->inputBounds.Right() + 1.f);
+                }
+                if (s->lastBounds.w > s->inputBounds.w) overflowing++;
+                float inset = align == 1   ? space / 2.f
+                              : align == 2 ? space
+                                           : 0.f;
+                utassert(fabsf(left -
+                               (s->inputBounds.x - s->scrollX + inset)) <= 1.f);
+
+                // Select up to a visible character and hit its edge in the
+                // painted line.
+                Point center = {s->inputBounds.CenterX(), s->inputBounds
+                                                              .CenterY()};
+                int index =
+                    InputIndexForPosition(s, &win->paint, center.x, center.y);
+                InputUnmarkText(s, app, win);
+                Selection range = {InputPreviousBoundary(s, index), index};
+                InputSetSelectedRange(s, app, win, range.start, range.end);
+                InputSetScrollOffset(s, app, win, {target, 0});
+                TestDraw(win);
+                Point caret = {};
+                Bounds selection = {}, ime = {};
+                utassert(InputLastCaretPoint(s, win, index, &caret));
+                utassert(InputRangeToBounds(s, win, range, &selection));
+                utassert(InputImeCandidateBounds(s, win, {index, index}, &ime));
+                utassertnear(selection.x + selection.w, caret.x);
+                utassertnear(ime.x, caret.x);
+                TestSimulateClick(win, {caret.x - 1.f, center.y});
+                utassert(s->selectedRange.IsEmpty());
+                utassert(InputCursor(s) == index);
+            }
+        }
+    }
+    utassert(overflowing > 0);
+    TestAppFree(app);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -20700,4 +20780,5 @@ void TestInputState() {
     RunWindowTests();
     RunElementWindowTests();
     RunTouchWindowTests();
+    AlignedInputPaintsAtTheScrolledTextOrigin();
 }

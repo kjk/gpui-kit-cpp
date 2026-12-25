@@ -16,10 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4e8c17d76d7831bf053127d1dee1dbc22f902a60`
-(2026-12-23, locales: Update Arabic (ar) (#5058)).
-The missing Arabic component strings are filled in. The locale tables
-are generated again from upstream's ui.yml.
+Processed through `806fc77c75584eb1ec16ba63937b11af24d6e513`
+(2026-12-23, input: Keep long right-aligned and centered text under the
+caret (#5061)).
+Rust painted aligned text that does not fit at an offset of its own on
+top of the scroll that prepaint had applied, away from its caret, its
+selection and the presses on it. A single-line field here draws long
+text from the leading edge at the scrolled origin and measures all three
+from the box it drew, so only the test is ported.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
