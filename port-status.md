@@ -16,9 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b94cd51d136c4056f9ab099ef629b2d3d7779d1b`
-(2026-12-23, text: Draw the rule of an HTML hr tag (#5040)).
-`<hr>` was already a rule here; only the test is new.
+Processed through `629a28d02f64c24eb3fa8c76bdd20e44968347a3`
+(2026-12-23, list: Search again when the query goes back during a search
+(#5041)).
+Rust kept the last query only once its search had finished, so typing
+back to the query before it was taken as no change and the later
+search's rows landed under a text they do not match. It now keeps it
+when the search starts.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

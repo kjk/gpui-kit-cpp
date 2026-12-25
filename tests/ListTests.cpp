@@ -431,6 +431,72 @@ static void ASearchSelectsTheFirstRowOfItsResults() {
     TestAppFree(app);
 }
 
+// Shows the query of the last search that finished.
+struct SlowSearchView {
+    Entity<ListState> list;
+    InputState query;
+    Str pending = {};
+    Str shown = {};
+    int timer = 0;
+
+    ~SlowSearchView() {
+        StrFree(pending);
+        StrFree(shown);
+    }
+
+    static void Finish(SlowSearchView* self, Ctx*, const TickEvent*) {
+        self->timer = 0;
+        StrFree(self->shown);
+        self->shown = StrDup(self->pending);
+    }
+
+    static void Search(SlowSearchView* self, Ctx* cx,
+                       const ListSearchRequest* request) {
+        if (self->timer) WindowCancelTimer(cx->win, self->timer);
+        StrFree(self->pending);
+        self->pending = StrDup(request->query);
+        self->timer = WindowSetTimeout(cx->win, 150, Listen(cx, &Finish));
+    }
+
+    static El* Render(SlowSearchView* self, Ctx* cx) {
+        component::ListDelegate delegate;
+        delegate.data = self;
+        delegate.itemsCount = [](Ctx*, void*, int) { return 1; };
+        delegate.renderItem = [](Ctx* cx, void*, int, int, int) {
+            return component::ListItem::New(cx, Div(cx->a)->H(24));
+        };
+        delegate.performSearch = Listen(cx, &Search);
+        return component::List::New(cx, StrL("slow-search"), self->list)
+            ->WithDelegate(delegate)
+            ->Searchable(&self->query, {})
+            ->H(300)
+            ->IntoEl();
+    }
+};
+
+// list.rs going_back_to_the_previous_query_searches_it_again.
+static void GoingBackToThePreviousQuerySearchesItAgain() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<SlowSearchView>(app);
+    auto* view = entity.Get(app);
+    view->list = EntityNewState<ListState>(app);
+    Window* win = TestWindowOpen(app, entity, 300, 300);
+    TestDraw(win);
+    InputFocus(&view->query, app, win);
+    TestSimulateInput(win, StrL("ru"));
+    TestAdvanceClock(app, 1000);
+    utassert(StrEq(view->shown, StrL("ru")));
+
+    // Back to "ru" before the search for "rus" finishes.
+    TestSimulateInput(win, StrL("s"));
+    utassert(StrEq(view->pending, StrL("rus")));
+    TestSimulateKeystrokes(win, "backspace");
+    TestAdvanceClock(app, 1000);
+    utassert(StrEq(view->shown, StrL("ru")));
+    TestAppFree(app);
+}
+
 // list.rs measures_section_chrome_from_a_section_that_renders.
 static void MeasuresSectionChromeFromASectionThatRenders() {
     App* app = TestAppNew();
@@ -1103,6 +1169,7 @@ void TestList() {
     TheDelegateTableOwnsTheWholeContract();
     MeasuresAnExistingRowWhenTheRequestedItemIsAbsent();
     ASearchSelectsTheFirstRowOfItsResults();
+    GoingBackToThePreviousQuerySearchesItAgain();
     MeasuresSectionChromeFromASectionThatRenders();
     ListStateHasListRole();
     ListRowsAreNumberedAcrossSections();
