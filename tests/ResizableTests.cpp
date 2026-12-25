@@ -873,6 +873,88 @@ static ResizableState* DragState(DragHarness harness) {
     return page ? page->state.Get(harness.app) : nullptr;
 }
 
+// A page between two side panels, 200 and 448 wide, hidden at first.
+struct HiddenSidesPage {
+    Entity<ResizableState> state;
+    bool fixed = false;
+    bool shown[2] = {};
+    Bounds drawn[3] = {};
+
+    static El* Render(HiddenSidesPage* self, Ctx* cx) {
+        for (Bounds& bounds : self->drawn) bounds = {};
+        auto body = [&](int ix) {
+            return Div(cx->a)->SizeFull()->BoundsOut(&self->drawn[ix]);
+        };
+        auto side = [&](int ix, float size) {
+            ResizablePanel* panel =
+                resizable_panel(cx)->Size(size)->Visible(self->shown[ix]);
+            if (self->fixed) panel->Fixed();
+            return panel->Child(body(ix * 2));
+        };
+        return Div(cx->a)->W(1158)->H(100)->Child(
+            ResizablePanelGroup::New(cx, StrL("hidden-sides"), self->state,
+                                     Axis::Horizontal)
+                ->Child(side(0, 200))
+                ->Child(resizable_panel(cx)->Child(body(1)))
+                ->Child(side(1, 448))
+                ->IntoEl());
+    }
+};
+
+// a_panel_hidden_at_first_shows_at_its_declared_size, as one shown from the
+// start does: before or after the panel that filled its space, together with
+// another one or while that one is still hidden. From then on it keeps the
+// width a drag gives it.
+static void APanelHiddenAtFirstShowsAtItsDeclaredSize() {
+    struct Case {
+        bool shown[2];
+        float want[3];
+    };
+    const Case cases[] = {
+        {{true, true}, {200, 510, 448}},
+        {{true, false}, {200, 958, 0}},
+        {{false, true}, {0, 710, 448}},
+    };
+    for (bool fixed : {true, false}) {
+        for (const Case& c : cases) {
+            App* app = TestAppNew();
+            auto view = EntityNew<HiddenSidesPage>(app);
+            auto entity = EntityNewState<ResizableState>(app);
+            HiddenSidesPage* page = view.Get(app);
+            page->state = entity;
+            page->fixed = fixed;
+            Window* win = TestWindowOpen(app, view, 1200, 100, 1);
+            auto show = [&](bool left, bool right) {
+                page->shown[0] = left;
+                page->shown[1] = right;
+                TestDraw(win);
+                TestDraw(win);
+            };
+            auto drawn = [&](float left, float middle, float right) {
+                utassertnear(page->drawn[0].w, left);
+                utassertnear(page->drawn[1].w, middle);
+                utassertnear(page->drawn[2].w, right);
+            };
+            TestDraw(win);
+            TestDraw(win);
+            drawn(0, 1158, 0);
+            show(c.shown[0], c.shown[1]);
+            drawn(c.want[0], c.want[1], c.want[2]);
+            for (int i = 0; i < 3; i++) {
+                utassertnear(entity.Get(app)->sizes[i], c.want[i]);
+            }
+            if (c.shown[0] && c.shown[1]) {
+                Ctx cx = {app, win, nullptr, entity.id};
+                entity.Get(app)->ResizePanel(&cx, 2, 500);
+                show(true, false);
+                show(true, true);
+                drawn(200, 458, 500);
+            }
+            TestAppFree(app);
+        }
+    }
+}
+
 struct PanelCountPage {
     Entity<ResizableState> state;
     int count = 3;
@@ -1230,6 +1312,10 @@ static void SavingAndRevealingAnInitiallyHiddenSplit() {
         utassertnear(saved[0], view->firstSize);
         utassertnear(saved[1], 405.f);
 
+        // Rust adopts the saved sizes through adopt_sizes, so the hidden panel
+        // has a preferred size and is not one shown for the first time.
+        utassert(len(state->everShown) == 2);
+        state->everShown[1] = true;
         view->secondVisible = true;
         TestDraw(win);
         TestRunUntilParked(app);
@@ -1483,6 +1569,7 @@ void TestResizable() {
     MixedSizingSettlesAfterContainerResize();
     PanelsAddedTogetherJoinTheOnesBefore();
     RemovingPanelsMidDragStopsResizing();
+    APanelHiddenAtFirstShowsAtItsDeclaredSize();
     AHandleStateReportsOnlyRealChanges();
     AHandleReportsThePressAndTheDragToItsRenderer();
     AHuggingHandleDrawsItsLineOnTheSeam();

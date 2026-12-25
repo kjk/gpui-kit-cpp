@@ -254,6 +254,12 @@ struct ResizableState {
     // Zero means no saved size, and kAuto represents a saved flex slot
     // whose size had yet to be measured.
     Vec<float> preferred;
+    // Whether a panel has been shown since it joined the group. One hidden
+    // from the start was never laid out.
+    Vec<bool> everShown;
+    // A panel shown for the first time at the size it declares. It is held as
+    // a fixed one until its first measure, so that its siblings make room.
+    Vec<bool> held;
     // Measured sizes and their corresponding preferences while another slot
     // is hidden. Input between draws shares the same measurement.
     Vec<ResizablePanelMeasurement> measurement;
@@ -284,6 +290,8 @@ struct ResizableState {
         VecReset(grows);
         VecReset(shown);
         VecReset(preferred);
+        VecReset(everShown);
+        VecReset(held);
         VecReset(measurement);
         VecReset(fixed);
         VecReset(laid);
@@ -316,6 +324,10 @@ struct ResizableState {
     // it while building and reads the sizes right after, so the change is
     // already in the frame being built.
     bool SyncPanelVisibility(const bool* visible, int n);
+    // adopt_initial_sizes: give each panel about to show for the first time
+    // the size it declares. A panel hidden since it joined the group has no
+    // preferred size, only a placeholder.
+    void AdoptInitialSizes(const bool* visible, const float* declared, int n);
     // previous_visible_panel / next_visible_panel, or -1 for none.
     int PreviousVisiblePanel(int ix) const;
     int NextVisiblePanel(int ix) const;

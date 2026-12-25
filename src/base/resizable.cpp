@@ -321,6 +321,23 @@ int ResizableState::NextVisiblePanel(int ix) const {
     return -1;
 }
 
+void ResizableState::AdoptInitialSizes(const bool* visible,
+                                       const float* declared, int n) {
+    while (len(everShown) < len(sizes)) VecAppend(everShown, false);
+    while (len(held) < len(sizes)) VecAppend(held, false);
+    while (len(preferred) < len(sizes)) VecAppend(preferred, 0.f);
+    for (int i = 0; i < n && i < len(sizes); i++) {
+        if (!visible[i] || everShown[i]) {
+            continue;
+        }
+        everShown[i] = true;
+        if (i < len(shown) && !shown[i] && declared[i] > 0) {
+            preferred[i] = std::max(std::min(declared[i], maxs[i]), mins[i]);
+            held[i] = true;
+        }
+    }
+}
+
 bool ResizableState::SyncPanelVisibility(const bool* visible, int n) {
     while (len(shown) < len(sizes)) VecAppend(shown, true);
     while (len(preferred) < len(sizes)) VecAppend(preferred, 0.f);
@@ -353,11 +370,15 @@ bool ResizableState::SyncPanelVisibility(const bool* visible, int n) {
         }
         bool hidden = HasHiddenResizablePanels(*this);
         if (hidden) RememberShownPanelPreferences(this);
-        const bool* fixedFlags = len(fixed) == len(sizes) ? fixed.els : nullptr;
+        Vec<bool> keep;
+        for (int i = 0; i < len(sizes); i++) {
+            VecAppend(keep, (i < len(fixed) && fixed[i]) ||
+                                (i < len(held) && held[i]));
+        }
         // Old layouts can name more space than fits. Scale the shown flex
         // sizes down and preserve fixed sizes and any remaining hidden split.
         FitResizableToContainer(sizes.els, len(sizes), ContainerSize(),
-                                fixedFlags, shown.els, true);
+                                keep.els, shown.els, true);
         if (!hidden) ForgetShownPanelPreferences(this);
     }
     if (changed) {
@@ -419,6 +440,10 @@ bool ResizableState::InsertPanel(Ctx* cx, float size, int ix) {
     VecInsertAt(grows, ix, false);
     VecInsertAt(shown, ix, true);
     VecInsertAt(preferred, ix, 0.f);
+    while (len(everShown) < n) VecAppend(everShown, true);
+    while (len(held) < n) VecAppend(held, false);
+    VecInsertAt(everShown, ix, true);
+    VecInsertAt(held, ix, false);
     VecInsertAt(measurement, ix, ResizablePanelMeasurement{});
     if (len(fixed) == n) VecInsertAt(fixed, ix, false);
     VecInsertAt(laid, ix, Bounds{});
@@ -436,6 +461,8 @@ bool ResizableState::RemovePanel(Ctx* cx, int ix) {
     if (ix < len(grows)) ResizableVecRemove(&grows, ix);
     if (ix < len(shown)) ResizableVecRemove(&shown, ix);
     if (ix < len(preferred)) ResizableVecRemove(&preferred, ix);
+    if (ix < len(everShown)) ResizableVecRemove(&everShown, ix);
+    if (ix < len(held)) ResizableVecRemove(&held, ix);
     if (ix < len(measurement)) ResizableVecRemove(&measurement, ix);
     if (hadFixed) ResizableVecRemove(&fixed, ix);
     if (ix < len(laid)) ResizableVecRemove(&laid, ix);
@@ -477,6 +504,8 @@ void ResizableState::Clear() {
     VecClear(grows);
     VecClear(shown);
     VecClear(preferred);
+    VecClear(everShown);
+    VecClear(held);
     VecClear(measurement);
     VecClear(fixed);
     VecClear(laid);
@@ -888,6 +917,14 @@ static void MeasureResizableGroup(PaintCtx* paint, El* root, void* data) {
     float container = horizontal ? root->w : root->h;
     state->bounds = {root->x, root->y, root->w, root->h};
     if (container <= 0) return;
+    // What the siblings of a panel shown for the first time preferred was
+    // measured without it, so they keep the size that makes room for it, also
+    // while another panel is still hidden.
+    bool firstShown = false;
+    for (bool& held : state->held) {
+        firstShown = firstShown || held;
+        held = false;
+    }
     if (HasHiddenResizablePanels(*state)) {
         bool changed = false;
         El* panel = root->first;
@@ -896,6 +933,7 @@ static void MeasureResizableGroup(PaintCtx* paint, El* root, void* data) {
             float size = horizontal ? panel->w : panel->h;
             auto& measure = state->measurement[i];
             measure.size = size;
+            if (firstShown) state->preferred[i] = size;
             measure.preference = state->preferred[i];
             changed |= state->sizes[i] != size;
             state->sizes[i] = size;
@@ -979,6 +1017,8 @@ El* ResizablePanelGroup::IntoEl() {
         // preference.
         VecClear(s->shown);
         VecClear(s->preferred);
+        VecClear(s->everShown);
+        VecClear(s->held);
         VecClear(s->measurement);
         s->lastContainer = 0;
     } else {
@@ -1000,6 +1040,9 @@ El* ResizablePanelGroup::IntoEl() {
     }
     bool* visible = (bool*)Alloc(a, (int)sizeof(bool) * (len(shown) + 1));
     for (int i = 0; i < len(shown); i++) visible[i] = shown[i];
+    float* declared = (float*)Alloc(a, (int)sizeof(float) * (len(sizes) + 1));
+    for (int i = 0; i < len(sizes); i++) declared[i] = sizes[i];
+    s->AdoptInitialSizes(visible, declared, len(shown));
     s->SyncPanelVisibility(visible, len(shown));
     bool hidden = HasHiddenResizablePanels(*s);
     if (hidden) RememberShownPanelPreferences(s);
@@ -1092,7 +1135,8 @@ El* ResizablePanelGroup::IntoEl() {
         } else {
             box->H(s->sizes[i])->W(kFill);
         }
-        if (i < len(s->fixed) && s->fixed[i]) {
+        if ((i < len(s->fixed) && s->fixed[i]) ||
+            (i < len(s->held) && s->held[i])) {
             // flex_grow(0).flex_shrink(0). The first frame of a container
             // resize already has this panel's size. Not FlexNone(): that
             // also resets the basis set above.

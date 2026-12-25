@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ec0b7bb152a041587849f9c1504892b7590dc2d8`
-(2026-12-25, plot: Keep x-axis labels above the line clear of it at any
-font size (#5135)).
-The top of a label above the x axis is its own font size and the gap
-from the line. It was the height of a label at the default size, so a
-larger one ran into the line.
+Processed through `94427b8be3fbb51dd7fba77b093e837b5690058a`
+(2026-12-25, resizable: Show a panel hidden at first at its declared
+size (#5134)).
+A panel hidden since it joined its group shows at the size it declares,
+as one shown from the start does. It is held like a fixed panel until
+its first measure, so its siblings make room for it, also while another
+panel is still hidden. That measure is then what the siblings prefer.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
