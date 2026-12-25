@@ -1,5 +1,7 @@
 #include "Story.h"
 
+#include "DateRangeFormat.h"
+
 // The DatePickerState entities in the Rust story, in declaration order.
 enum {
     DpDefault = 0,
@@ -69,6 +71,10 @@ void DatePickerStory::OnDateTimeChange(DatePickerStory* self, Ctx* cx,
     Notify(cx);
 }
 
+static Str FormatDateRange(Arena* a, void*, const component::DateTime& value) {
+    return StoryFormatDateRange(a, value.DateValue(), component::LocaleNow());
+}
+
 static void InitializeStory(DatePickerStory* self, Ctx* cx) {
     if (self->seeded) {
         return;
@@ -76,7 +82,8 @@ static void InitializeStory(DatePickerStory* self, Ctx* cx) {
     self->seeded = true;
     LocalDate now = DateToday();
     for (int i = 0; i < DpCount; i++) {
-        self->pickers[i] = component::DatePickerStateNew(cx, i == DpEmptyRange);
+        self->pickers[i] = component::DatePickerStateNew(
+            cx, i == DpEmptyRange || i == DpDateRange);
     }
 
     component::DatePickerState* state = self->pickers[DpDefault].Get(cx);
@@ -102,6 +109,8 @@ static void InitializeStory(DatePickerStory* self, Ctx* cx) {
     component::DatePickerStateSetDate(state, Date::Single(now), cx);
 
     state = self->pickers[DpDateRange].Get(cx);
+    component::DatePickerStateSetDateFormatter(state, &FormatDateRange, nullptr,
+                                               cx);
     component::DatePickerStateSetDate(
         state, Date::Range(now, DateAddDays(now, 4)), cx);
 
@@ -211,9 +220,13 @@ El* DatePickerStory::Render(DatePickerStory* self, Ctx* cx) {
     page->Child(disabled);
 
     El* range =
-        StorySection(cx, "Date range", "Two months with range presets.");
+        StorySection(cx, "Date range",
+                     "Two months with range presets and a compact range "
+                     "format.");
     StorySectionBody(range)->W(512);
     StorySectionAdd(range, Picker(self, cx, DpDateRange)
+                               ->AccessibilityLabel(StrL("Date range"))
+                               ->W(400)
                                ->NumberOfMonths(2)
                                ->Cleanable()
                                ->Presets(rangePresets, 4)

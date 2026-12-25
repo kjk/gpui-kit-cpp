@@ -191,6 +191,10 @@ enum class DateFormat : uint8_t {
     Dash
 };
 
+// DatePickerState::date_formatter's closure. The text goes in the arena, or
+// is a literal; `data` is the caller's and has to outlive the state.
+using DatePickerFormatFn = Str (*)(Arena* a, void* data, const DateTime& value);
+
 // The retained state in crates/ui/src/time/date_picker.rs. The picker owns
 // its Base calendar entity and forwards its completed selections as
 // DatePickerEvent::Change.
@@ -203,6 +207,9 @@ struct DatePickerState {
     // Heap-owned because this state outlives every frame arena. Empty is
     // Rust's None: the display format then follows the time precision.
     Str dateFormat = {};
+    // date_formatter: writes the field text itself, in place of a pattern.
+    DatePickerFormatFn dateFormatter = nullptr;
+    void* dateFormatterData = nullptr;
     // time_precision: None (false) edits dates only.
     bool hasTimePrecision = false;
     TimePrecision timePrecision = TimePrecision::Minute;
@@ -247,6 +254,13 @@ void DatePickerStateSetDate(DatePickerState* state, Date date, Ctx* cx,
                             bool emit = false);
 void DatePickerStateSetDateFormat(DatePickerState* state, Str format,
                                   Ctx* cx = nullptr);
+// date_formatter: set the field text and accessibility value from a complete
+// date or range, including its times. Empty or incomplete selections show
+// the placeholder and never reach the formatter. Of this and the pattern of
+// DatePickerStateSetDateFormat, the last one set wins.
+void DatePickerStateSetDateFormatter(DatePickerState* state,
+                                     DatePickerFormatFn format,
+                                     void* data = nullptr, Ctx* cx = nullptr);
 void DatePickerStateSetNumberOfMonths(DatePickerState* state, int count,
                                       Ctx* cx = nullptr);
 void DatePickerStateSetFirstDayOfWeek(DatePickerState* state, int weekday,
@@ -281,6 +295,9 @@ void DatePickerStateSetDateTime(DatePickerState* state, DateTime value,
 // The format the trigger shows: date_format, or %Y/%m/%d followed by the
 // time at the precision and hour cycle while the picker edits times.
 Str DatePickerStateDisplayFormat(Arena* a, const DatePickerState* state);
+// display_value: the text the field shows for a complete selection, from the
+// formatter or the display format. Empty is Rust's None.
+Str DatePickerStateDisplayValue(Arena* a, const DatePickerState* state);
 
 // chrono's formatting seam, kept dependency-free. It covers the numeric,
 // name and weekday directives used by gpui-kit, the time directives Base's

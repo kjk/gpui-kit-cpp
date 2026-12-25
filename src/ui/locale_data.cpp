@@ -351,6 +351,12 @@ static const char* const kV_TitleBar_minimize[] = {
     "Minimize", "最小化", "Minimizar", "Свернуть", "最小化", "最小化", "最小化", nullptr, "Réduire", "Minimizar", "تصغير", "Згорнути", "Minimer", "최소화"};
 static const char* const kV_TitleBar_restore[] = {
     "Restore", "元に戻す", "Restaurar", "Восстановить", "还原", "還原", "還原", nullptr, "Restaurer", "Restaurar", "استعادة", "Відновити", "Gendan", "이전 크기로 복원"};
+static const char* const kV_date_picker_date[] = {
+    "%{month} %{day}, %{year}", nullptr, nullptr, nullptr, "%{year}年%{month}月%{day}日", "%{year}年%{month}月%{day}日", nullptr, nullptr, "%{day} %{month} %{year}", nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_date_picker_range[] = {
+    "%{start} to %{end}", nullptr, nullptr, nullptr, "%{start}至%{end}", "%{start}至%{end}", nullptr, nullptr, "Du %{start} au %{end}", nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_date_picker_same_month[] = {
+    "%{month} %{start} to %{end}, %{year}", nullptr, nullptr, nullptr, "%{year}年%{month}月%{start}日至%{end}日", "%{year}年%{month}月%{start}日至%{end}日", nullptr, nullptr, "Du %{start} au %{end} %{month} %{year}", nullptr, nullptr, nullptr, nullptr, nullptr};
 
 extern const LocaleRow kLocaleRows[] = {
     {"Attachment.Remove", kV_Attachment_Remove},
@@ -521,6 +527,9 @@ extern const LocaleRow kLocaleRows[] = {
     {"TitleBar.maximize", kV_TitleBar_maximize},
     {"TitleBar.minimize", kV_TitleBar_minimize},
     {"TitleBar.restore", kV_TitleBar_restore},
+    {"date_picker.date", kV_date_picker_date},
+    {"date_picker.range", kV_date_picker_range},
+    {"date_picker.same_month", kV_date_picker_same_month},
 };
 extern const int kLocaleRowCount = dimofi(kLocaleRows);
 

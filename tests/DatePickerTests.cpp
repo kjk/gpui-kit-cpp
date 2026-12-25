@@ -6,6 +6,8 @@
 
 #include "Test.h"
 
+#include "../examples/story/DateRangeFormat.h"
+
 #include <ctime>
 
 // The chord, resolved in the picker's context, read as what the picker does.
@@ -875,6 +877,125 @@ static void AccessibilityLabelNamesThePicker() {
     EntityDropAll(&app);
 }
 
+// date_formatter_changes_only_the_displayed_value and
+// date_formatter_receives_only_complete_ranges.
+struct DateFormatterProbe {
+    const char* pattern = "%d at %H:%M";
+    int incomplete = 0;
+
+    static Str Write(Arena* a, void* data, const component::DateTime& value) {
+        auto* probe = (DateFormatterProbe*)data;
+        component::LocalDateTime start = {};
+        component::LocalDateTime end = {};
+        if (!value.IsComplete() || !value.Start(&start)) {
+            probe->incomplete++;
+            return {};
+        }
+        Str first = component::DatePickerFormatDate(a, Str(probe->pattern),
+                                                    start.date, start.time);
+        if (value.kind == DateKind::Single || !value.End(&end)) {
+            return first;
+        }
+        return StrDup(a, fmt("%s to %s", first,
+                             component::DatePickerFormatDate(
+                                 a, Str(probe->pattern), end.date, end.time)));
+    }
+};
+
+static void ADateFormatterWritesTheDisplayedValue() {
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.app = &app;
+    cx.win = win;
+    cx.a = a;
+    DateFormatterProbe probe;
+    auto shown = [&](Entity<component::DatePickerState> picker) {
+        El* root = component::DatePicker::New(&cx, picker)
+                       ->Placeholder(StrL("Select dates"))
+                       ->IntoEl();
+        return root->accessibility.value;
+    };
+
+    Entity<component::DatePickerState> picker =
+        component::DatePickerStateNew(&cx);
+    component::DatePickerState* state = picker.Get(&app);
+    component::DatePickerStateSetTimePrecision(state, TimePrecision::Second);
+    component::DatePickerStateSetDateFormat(state, StrL("%Y"), &cx);
+    component::DatePickerStateSetDateFormatter(state, DateFormatterProbe::Write,
+                                               &probe, &cx);
+    component::DatePickerStateSetDateTime(
+        state, component::DateTime::Single({D(2026, 9, 15), {8, 45, 12}}), &cx);
+    Entity<DatePickerSink> sink = EntityNewState<DatePickerSink>(&app);
+    SubscribeTo(&app, picker, sink, &DatePickerSink::OnChange);
+    utassert(StrEq(shown(picker), StrL("15 at 08:45")));
+    probe.pattern = "%d \xc3\xa0 %H:%M";
+    utassert(StrEq(shown(picker), StrL("15 \xc3\xa0 08:45")));
+    utassert(sink.Get(&app)->changes == 0);
+    cx.self = state->calendar.id;
+    CalendarStateSelectDate(state->calendar.Get(&app), D(2026, 9, 16), &cx);
+    utassert(StrEq(shown(picker), StrL("16 \xc3\xa0 08:45")));
+    utassert(sink.Get(&app)->changes == 1);
+    component::LocalDateTime selected = {};
+    utassert(component::DatePickerStateDateTime(state).Start(&selected));
+    utassert(SameDate(selected.date, D(2026, 9, 16)));
+    utassert(selected.time.second == 12);
+
+    picker = component::DatePickerStateRange(&cx);
+    state = picker.Get(&app);
+    probe.pattern = "%d %H:%M";
+    component::DatePickerStateSetDateFormatter(state, DateFormatterProbe::Write,
+                                               &probe, &cx);
+    utassert(!shown(picker).s);
+    component::LocalDateTime start = {D(2026, 9, 15), {9, 0, 0}};
+    component::DatePickerStateSetDateTime(
+        state, component::DateTime::Range(start, {}), &cx);
+    utassert(StrEq(shown(picker), StrL("Select dates")));
+    component::DatePickerStateSetDateTime(
+        state, component::DateTime::Range(start, {D(2026, 9, 18), {18, 30, 0}}),
+        &cx);
+    utassert(StrEq(shown(picker), StrL("15 09:00 to 18 18:30")));
+    utassert(probe.incomplete == 0);
+    // The last one set wins.
+    component::DatePickerStateSetDateFormat(state, StrL("%d"), &cx);
+    utassert(StrEq(shown(picker), StrL("15 - 18")));
+
+    ArenaDelete(a);
+    delete win;
+    EntityDropAll(&app);
+}
+
+// date_picker_story.rs formats_date_ranges_in_the_selected_language.
+static void TheStoryFormatsDateRangesInTheSelectedLanguage() {
+    Arena* a = ArenaNew();
+    struct Case {
+        LocalDate start;
+        LocalDate end;
+        const char* locale;
+        const char* want;
+    };
+    const Case cases[] = {
+        {D(2026, 2, 3), D(2026, 2, 3), "en", "Feb 3, 2026"},
+        {D(2026, 2, 3), D(2026, 2, 3), "fr", "3 f\xc3\xa9vrier 2026"},
+        {D(2026, 2, 1), D(2026, 2, 1), "fr", "1er f\xc3\xa9vrier 2026"},
+        {D(2026, 2, 1), D(2026, 2, 3), "fr", "Du 1er au 3 f\xc3\xa9vrier 2026"},
+        {D(2026, 2, 3), D(2026, 2, 7), "en", "Feb 3 to 7, 2026"},
+        {D(2026, 2, 3), D(2026, 2, 7), "fr", "Du 3 au 7 f\xc3\xa9vrier 2026"},
+        {D(2026, 2, 3), D(2026, 2, 7), "zh-CN", "2026年2月3日至7日"},
+        {D(2026, 2, 3), D(2026, 3, 3), "fr",
+         "Du 3 f\xc3\xa9vrier 2026 au 3 mars 2026"},
+        {D(2026, 2, 3), D(2027, 2, 3), "en", "Feb 3, 2026 to Feb 3, 2027"},
+    };
+    for (const Case& c : cases) {
+        utassert(StrEq(
+            StoryFormatDateRange(a, Date::Range(c.start, c.end), Str(c.locale)),
+            Str(c.want)));
+    }
+    ArenaDelete(a);
+}
+
 void TestDatePicker() {
     TestSuite("date_picker");
     EnterOpensAndCloses();
@@ -894,6 +1015,8 @@ void TestDatePicker() {
     StateSetTimeZoneMovesToday();
     RetainedFacadeUsesTheStateIdentity();
     AccessibilityLabelNamesThePicker();
+    ADateFormatterWritesTheDisplayedValue();
+    TheStoryFormatsDateRangesInTheSelectedLanguage();
     DateTimePickerReportsEachEditAndStaysOpen();
     TwelveHourPickerTypesThePeriod();
     RangePickerEditsDatesOnly();

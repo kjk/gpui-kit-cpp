@@ -16,14 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1212c9925189e5aab3a9ba2aabf25190ea6f2514`
-(2026-12-24, input: Keep marks on their lines below an inline completion
-(#5113)).
-The marks of a line are drawn with its row here, and the lines of an
-inline completion are rows of the same column, so they already followed.
-The background of those lines is new: it is as wide as the view however
-far the text is scrolled, so a mark that goes from the line above to the
-one below passes behind it.
+Processed through `8af5d4314575c627dc26c1d984dd62f81b71db35`
+(2026-12-24, date_picker: Let applications format the selected date or
+range (#5108)).
+DatePickerStateSetDateFormatter takes a function that writes the field
+text and the accessibility value from a complete date or range, times
+included. An empty or incomplete selection shows the placeholder and
+never reaches it. Of a formatter and a pattern, the last one set wins.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

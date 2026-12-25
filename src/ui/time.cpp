@@ -921,6 +921,19 @@ Str DatePickerStateDisplayFormat(Arena* a, const DatePickerState* state) {
     return StrL("%Y/%m/%d");
 }
 
+Str DatePickerStateDisplayValue(Arena* a, const DatePickerState* state) {
+    if (!state->date.IsComplete()) {
+        return {};
+    }
+    DateTime value = DatePickerStateDateTime(state);
+    if (state->dateFormatter) {
+        Str text = state->dateFormatter(a, state->dateFormatterData, value);
+        // A formatter that writes nothing leaves the field empty.
+        return text.s ? text : StrL("");
+    }
+    return value.Format(a, DatePickerStateDisplayFormat(a, state));
+}
+
 void DatePickerStateSetDate(DatePickerState* state, Date date, Ctx* cx,
                             bool emit) {
     if (!state) {
@@ -948,6 +961,21 @@ void DatePickerStateSetDateFormat(DatePickerState* state, Str format, Ctx* cx) {
     Str copy = StrDup(format.s ? format : StrL("%Y/%m/%d"));
     StrFree(state->dateFormat);
     state->dateFormat = copy;
+    state->dateFormatter = nullptr;
+    state->dateFormatterData = nullptr;
+    NotifyDatePicker(state, cx);
+}
+
+void DatePickerStateSetDateFormatter(DatePickerState* state,
+                                     DatePickerFormatFn format, void* data,
+                                     Ctx* cx) {
+    if (!state) {
+        return;
+    }
+    StrFree(state->dateFormat);
+    state->dateFormat = {};
+    state->dateFormatter = format;
+    state->dateFormatterData = data;
     NotifyDatePicker(state, cx);
 }
 
@@ -1317,12 +1345,9 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
     }
 
     bool hasDate = state->date.IsSome();
-    bool complete = state->date.IsComplete();
     TimePrecision editedPrecision = TimePrecision::Minute;
     bool editsTime = EditedTimePrecision(state, &editedPrecision);
-    Str title = DatePickerStateDateTime(state)
-                    .Format(a, DatePickerStateDisplayFormat(a, state));
-    bool showedDate = title.s != nullptr;
+    Str title = DatePickerStateDisplayValue(a, state);
     if (!title.s) {
         title = self->placeholder.s ? self->placeholder
                                     : Tr("DatePicker.placeholder");
@@ -1372,7 +1397,7 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
 
     El* text = TextEl(a, title)
                    ->Font(font)
-                   ->Fg(complete ? th.foreground : th.mutedFg)
+                   ->Fg(hasDate ? th.foreground : th.mutedFg)
                    ->Flex1()
                    ->MinW(0)
                    ->Truncate();
@@ -1479,7 +1504,7 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
         root->AriaLabel(self->accessibilityLabel);
     }
     root->AccessibilityId(self->accessibilityId);
-    if (showedDate) {
+    if (hasDate) {
         root->AriaValue(title);
     }
     DatePickerBindKeys(cx, root, self->id, toggle, clear, state->open,

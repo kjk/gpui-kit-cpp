@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1212c9925189e5aab3a9ba2aabf25190ea6f2514",
+  sha: "8af5d4314575c627dc26c1d984dd62f81b71db35",
   date: "2026-12-24",
-  subject: "input: Keep marks on their lines below an inline completion (#5113)",
+  subject: "date_picker: Let applications format the selected date or range (#5108)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
