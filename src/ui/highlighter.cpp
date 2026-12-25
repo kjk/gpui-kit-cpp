@@ -2144,6 +2144,10 @@ static void SynHlMoveRuns(SyntaxInputHighlighter* hl, const InputEdit& edit) {
     VecRemoveAtN(hl->runs, kept, len(hl->runs) - kept);
 }
 
+// A batch of more edits than this is one replacement, such as Replace All, and
+// not a burst of keystrokes to wait for the end of.
+static const int kLargeEditBatch = 32;
+
 static void SynHlRescan(SyntaxInputHighlighter* hl,
                         const InputEditWithText* edits, int n, Str text) {
     // A tree-sitter implementation would hand `edit` to its tree and reparse
@@ -2164,7 +2168,8 @@ static void SynHlRescan(SyntaxInputHighlighter* hl,
     for (int i = 0; i < n; i++) SynHlMoveRuns(hl, edits[i].edit);
     hl->valid = false;
     hl->lexDueVersion = version;
-    hl->lexDueAt = TimeNow() + (hl->parsed ? kLexDebounce : 0);
+    bool waits = hl->parsed && n <= kLargeEditBatch;
+    hl->lexDueAt = TimeNow() + (waits ? kLexDebounce : 0);
 }
 
 static void SynHlUpdate(void* data, const InputEdit* edit, Str text, bool) {

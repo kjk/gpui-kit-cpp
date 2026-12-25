@@ -461,6 +461,43 @@ static void RapidLargeEditsPublishTheSettledSnapshot() {
     TestAppFree(app);
 }
 
+// input_adapter.rs large_batch_reparses_once_and_recovers_the_folds: Replace
+// All does not wait for the end of the typing.
+static void ALargeBatchIsReadStraightAway() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<FoldLineView>(app);
+    InputState* s = &entity.Get(app)->input;
+    s->kind = InputKind::Editor;
+    entity.Get(app)->language = StrL("json");
+    StrBuilder source;
+    source.Append(StrL("[\n"));
+    for (int i = 0; i < 40; i++) source.Append(StrL("  \"foo\",\n"));
+    while (len(source) < 260 * 1024) source.Append(StrL("  1234567,\n"));
+    source.Append(StrL("0\n]"));
+    InputSetValue(s, Str(source.els, len(source)));
+    Window* win = TestWindowOpen(app, entity, 420, 300);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    utassert(len(s->folds.candidates) == 1);
+
+    double now = TestClockNow();
+    InputSetSearchQuery(s, app, win, StrL("\"foo\""), true);
+    Str insert = StrL("[1,\n2]");
+    utassert(InputSearchReplaceAll(s, app, win, insert) == 40);
+    utassert(InputLastEditCount(s) == 40);
+    TestDraw(win);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    utassert(TestClockNow() == now);
+    utassert(len(s->folds.candidates) == 41);
+    TextSpan* spans = nullptr;
+    // The `1` of the first replacement.
+    utassert(s->highlighter
+                 .Styles({5, 6}, nullptr, win->frameArena, &spans) == 1);
+    TestAppFree(app);
+}
+
 // highlighter/input_adapter.rs first_parse. The scanner can finish the
 // larger tree-sitter example synchronously, so the background case crosses
 // the same 256 KiB synchronous size cap.
@@ -912,6 +949,7 @@ void TestSyntax() {
     TestSyntaxColors();
     TheLexDebounceIsOneTimer();
     RapidLargeEditsPublishTheSettledSnapshot();
+    ALargeBatchIsReadStraightAway();
     EditorFirstParseUsesTheFirstFrameBudget();
     CppHighlightsCShapedConstructs();
     RetainedViewportRunsResolveAgainstEachCurrentPalette();

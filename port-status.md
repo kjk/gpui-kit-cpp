@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ebf74ae8005e8b82ed2850964be3da7e37a850ee`
-(2026-12-25, input: Skip a disabled input with Tab (#5139)).
-Rust registers the field's focus handle as a tab stop only while the
-field is enabled. A read-only field stays in the order, since its text
-can be selected and copied.
+Processed through `b0afb4a3a6903418432443e643358baf508f8422`
+(2026-12-25, editor: Keep folds and the cursor on Replace All (#5140)).
+Rust replaces the match ranges of a multi-line field one by one in one
+undo step instead of rewriting the document. Folds between matches stay
+closed and the caret follows its place in the text. A single-line field
+still checks the whole result against its mask or pattern.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -39,6 +40,8 @@ The current update target is
   `InputReplaceTextInRange` for each range (`src/base/input.cpp`). The
   document matches applying those edits one at a time. Upstream batches
   the fold, decoration, wrap and search refresh into one pass per run.
+  Replace All past 64 MB of such copies (matches times bytes of text) is
+  one edit from the first match to the last, which opens the folds there.
 
 - **A text view keeps eight named custom-block styles.** The name is a
   view and must outlive the style. A ninth name is dropped.

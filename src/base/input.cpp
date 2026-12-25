@@ -8250,13 +8250,15 @@ static void WrapMapNoteEdit(InputWrapMap* m, int a, int b, int insLen) {
 }
 
 // How many edits the highlighter log keeps before it gives up and asks for a
-// whole-document update. Each logical change drives the highlighter, so this
-// bounds the splices in one change -- a multi-cursor keystroke is one per
-// cursor -- before the batch costs more to hand over than a re-scan.
-static const int kMaxHighlightEdits = 64;
-// And how many bytes of reconstructed text a batch may take: past it, a
-// large document edited at many cursors is handed over whole instead.
+// whole-document update: past this many bytes of reconstructed text, a large
+// document edited at many places is handed over whole instead.
 static const int64_t kMaxHighlightBatchBytes = 64ll << 20;
+
+// Whether `n` edits of the text, each with a copy of the text after it, take
+// too many bytes.
+static bool EditBatchIsTooBig(const InputState* s, int n) {
+    return (int64_t)n * (int64_t)len(s->text) > kMaxHighlightBatchBytes;
+}
 
 static void HighlightLogClear(InputState* s) {
     VecClear(s->highlightEdits);
@@ -8276,7 +8278,7 @@ static void HighlightLogEdit(InputState* s, int a, int b, int insLen) {
     if (!s->highlighter.update || s->highlightWhole) {
         return;
     }
-    if (len(s->highlightEdits) >= kMaxHighlightEdits) {
+    if (EditBatchIsTooBig(s, len(s->highlightEdits))) {
         HighlightLogWhole(s);
         return;
     }
@@ -8296,9 +8298,7 @@ void InputDriveHighlighter(InputState* s, bool folding) {
     }
     Str text = InputValue(s);
     int n = len(s->highlightEdits);
-    bool tooBig =
-        (int64_t)(n - 1) * (int64_t)len(text) > kMaxHighlightBatchBytes;
-    if (s->highlightWhole || n == 0 || (n > 1 && tooBig)) {
+    if (s->highlightWhole || n == 0 || EditBatchIsTooBig(s, n - 1)) {
         // update(None): the text as a whole, the first time a highlighter
         // sees it or when the log could not say what moved.
         InputEdit whole = {};
@@ -16548,6 +16548,86 @@ bool InputSearchReplaceOne(InputState* s, App* app, Window* win, Str with) {
     return true;
 }
 
+// replace_ranges_in_place: replaces each of the ascending `ranges` with
+// `newText` as one undo step.
+//
+// The text between them is not part of the edit, so the folds there stay
+// closed. The cursor stays where it is in the text, after the replacement if it
+// was inside of one.
+static void ReplaceRangesInPlace(InputState* s, App* app, Window* win,
+                                 const Vec<Selection>& ranges, Str newText) {
+    HighlightChange highlightChange(s);
+    Arena* a = GetTempArena();
+    int n = len(ranges);
+    Str insert = NormalizeInput(a, s, newText);
+    InputRemoveExtraCursors(s);
+    CursorSelection before;
+    before.range = s->selectedRange;
+    before.reversed = s->selectionReversed;
+    int cursor = InputCursor(s);
+    for (int i = n - 1; i >= 0; i--) {
+        if (ranges[i].start < cursor) {
+            cursor =
+                std::max(cursor, ranges[i].end) - ranges[i].Len() + len(insert);
+        }
+    }
+
+    // The ropes of Rust share what the edits leave alone. Each edit takes
+    // copies of the flat text here, so past the limit all of them go in as one
+    // edit of the text from the first range to the last, which opens the folds
+    // there.
+    const Selection* edits = ranges.els;
+    int nEdits = n;
+    Selection span = {ranges[0].start, ranges[n - 1].end};
+    Str spanText;
+    if (n > 1 && EditBatchIsTooBig(s, n)) {
+        Str text = InputValue(s);
+        StrBuilder joined;
+        int at = span.start;
+        for (const Selection& range : ranges) {
+            joined.Append(Str(text.s + at, range.start - at));
+            joined.Append(insert);
+            at = range.end;
+        }
+        spanText = joined.TakeStr();
+        edits = &span;
+        nEdits = 1;
+    }
+    auto* texts = (Str*)Alloc(a, nEdits * (int)sizeof(Str));
+    for (int i = 0; i < nEdits; i++) {
+        texts[i] = spanText.s ? spanText : insert;
+    }
+
+    // The matches are looked up once, for the text after all the edits, and a
+    // listener of the change finds the cursor in its place.
+    bool searches = s->search.active;
+    s->search.active = false;
+    s->holdEditBatch = true;
+    EditBatchClear(s);
+    UndoBeginTransactionWith(&s->undo, EditIntent::Atomic);
+    s->undo.hasPendingIntent = true;
+    s->undo.pendingIntent = EditIntent::Atomic;
+    InputReplaceTextInRanges(s, app, win, edits, texts, nEdits);
+    StrFree(spanText);
+
+    InputRemoveExtraCursors(s);
+    s->selectedRange = SelectionAt(cursor);
+    s->selectionReversed = false;
+    UpdatePreferredColumn(s);
+    CursorSelection after;
+    after.range = s->selectedRange;
+    after.preferredColumn = s->preferredColumn;
+    UndoRecordSelections(&s->undo, &before, 1, &after, 1);
+    UndoCommitTransaction(&s->undo);
+    s->holdEditBatch = false;
+    s->search.active = searches;
+    InputUpdateSearch(s);
+    if (InputLastEditCount(s) > 0) {
+        EmitEditsAndChange(s, app, win);
+    }
+    Notify(app, win);
+}
+
 int InputSearchReplaceAll(InputState* s, App* app, Window* win, Str with) {
     if (!InputIsReplaceable(s)) {
         return 0;
@@ -16558,9 +16638,15 @@ int InputSearchReplaceAll(InputState* s, App* app, Window* win, Str with) {
     if (count == 0) {
         return 0;
     }
-    // Back to front, so the offsets ahead of each edit are still good. Rust
-    // builds the whole new text and writes it in one go, and so does this —
-    // one undo step for the lot.
+    if (InputIsMultiLine(s)) {
+        Vec<Selection> ranges;
+        VecAppendN(ranges, m->ranges.els, count);
+        SearchMatcherBeginReplacement(m);
+        ReplaceRangesInPlace(s, app, win, ranges, with);
+        InputScrollToOffset(s, 0, InputMoveDir::Down);
+        return count;
+    }
+    // A single-line field checks the whole result against its mask or pattern.
     Str text = InputValue(s);
     StrBuilder sb;
     int at = 0;

@@ -22036,6 +22036,130 @@ static void TabSkipsADisabledInput() {
     }
 }
 
+// state.rs test_replace_all_edits_only_the_matches.
+static void ReplaceAllEditsOnlyTheMatches() {
+    InputView view = InputViewBuildEditor();
+    InputState* s = view.input;
+    auto lastIsAt = [&](Str value) {
+        int at = StrFind(value, StrL("last"));
+        return at > 0 && ViewRangeIs(view, at, at);
+    };
+    auto foldsAre = [&] {
+        return len(s->folds.folded) == 1 && s->folds.folded[0].startLine == 1;
+    };
+    Str text = StrL("foo\nb {\n  c\n}\nfoo foo\nlast");
+    InputSetValue(s, text);
+    FoldRange fold = {1, 3};
+    InputSetFoldCandidates(s, &fold, 1);
+    utassert(InputSetFolded(s, view.app, view.win, 1, true));
+    int last = StrFind(text, StrL("last"));
+    InputSetSelectedRange(s, view.app, view.win, last, last);
+
+    InputSetSearchQuery(s, view.app, view.win, StrL("foo"), true);
+    utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("quux")) == 3);
+    Str replaced = StrL("quux\nb {\n  c\n}\nquux quux\nlast");
+    utassert(StrEq(InputValue(s), replaced));
+    utassert(foldsAre() && lastIsAt(replaced));
+    UndoB(view);
+    utassert(StrEq(InputValue(s), text));
+    utassert(foldsAre() && lastIsAt(text));
+    RedoB(view);
+    utassert(StrEq(InputValue(s), replaced));
+    utassert(foldsAre() && lastIsAt(replaced));
+
+    // Inside of a match the cursor goes to the end of the replacement, and at
+    // the start of one it stays there.
+    int carets[][2] = {{1, 1}, {0, 0}, {3, 1}, {5, 3}, {4, 2}};
+    for (auto& caret : carets) {
+        InputSetValue(s, StrL("foo foo"));
+        InputSetSelectedRange(s, view.app, view.win, caret[0], caret[0]);
+        utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("x")) == 2);
+        utassert(ViewValueIs(view, "x x"));
+        utassert(ViewRangeIs(view, caret[1], caret[1]));
+        utassert(SearchMatcherLen(&s->search.matcher) == 0);
+    }
+    InputViewFree(&view);
+}
+
+// state.rs dense_replace_all_keeps_the_fold_between_matches_through_undo.
+static void DenseReplaceAllKeepsTheFoldBetweenMatchesThroughUndo() {
+    InputView view = InputViewBuildEditor();
+    InputState* s = view.input;
+    Arena* a = ArenaNew();
+    auto build = [&](const char* match) {
+        StrBuilder out;
+        out.Append(StrL("before\r\n"));
+        for (int side = 0; side < 2; side++) {
+            for (int i = 0; i < 40; i++) {
+                out.Append(StrL("x "));
+                out.Append(Str(match));
+                out.Append(StrL("\r\n"));
+            }
+            out.Append(side ? StrL("after") : StrL("b {\r\n  c\r\n}\r\n"));
+        }
+        return StrDup(a, Str(out.els, len(out)));
+    };
+    Str text = build("命中");
+    Str expected = build("a\r\nb");
+    InputSetValue(s, text);
+    FoldRange fold = {41, 43};
+    InputSetFoldCandidates(s, &fold, 1);
+    utassert(InputSetFolded(s, view.app, view.win, 41, true));
+    int at = StrFind(text, StrL("after"));
+    InputSetSelectedRange(s, view.app, view.win, at, at);
+    Flush(view);
+    auto check = [&](Str value, int row) {
+        utassert(StrEq(InputValue(s), value));
+        utassert(InputWrapRowCount(InputDisplayMap(s)) == InputLinesLen(s));
+        utassert(len(s->folds.folded) == 1 &&
+                 s->folds.folded[0].startLine == row &&
+                 s->folds.folded[0].endLine == row + 2);
+        int after = StrFind(value, StrL("after"));
+        utassert(ViewRangeIs(view, after, after));
+    };
+    InputSetSearchQuery(s, view.app, view.win, StrL("命中"), false);
+    utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("a\r\nb")) ==
+             80);
+    utassert(InputLastEditCount(s) == 80);
+    check(expected, 81);
+    UndoB(view);
+    check(text, 41);
+    RedoB(view);
+    check(expected, 81);
+    ArenaDelete(a);
+    InputViewFree(&view);
+}
+
+// Replace All of many matches in a large text is one edit, since each edit of
+// the flat text copies it.
+static void ReplaceAllOfALargeTextIsOneEdit() {
+    InputView view = InputViewBuildEditor();
+    InputState* s = view.input;
+    StrBuilder text;
+    for (int i = 0; i < 100; i++) {
+        text.Append(StrL("foo "));
+        for (int k = 0; k < 7500; k++) text.Append(StrL("1234567 "));
+        text.AppendChar('\n');
+    }
+    text.Append(StrL("foo last"));
+    Str before = Str(text.els, len(text));
+    InputSetValue(s, before);
+    InputSetSelectedRange(s, view.app, view.win, len(before) - 4,
+                          len(before) - 4);
+    InputSetSearchQuery(s, view.app, view.win, StrL("foo"), true);
+    utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("a")) == 101);
+    utassert(InputLastEditCount(s) == 1);
+    Str after = InputValue(s);
+    utassert(len(after) == len(before) - 202);
+    utassert(StrStartsWith(after, StrL("a 1234567 ")));
+    utassert(StrEndsWith(after, StrL("1234567 \na last")));
+    utassert(ViewRangeIs(view, len(after) - 4, len(after) - 4));
+    UndoB(view);
+    utassert(StrEq(InputValue(s), before));
+    utassert(ViewRangeIs(view, len(before) - 4, len(before) - 4));
+    InputViewFree(&view);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -22310,4 +22434,7 @@ void TestInputState() {
     AutoGrowTextareaScrollsInALimitedHeight();
     AutoGrowAcceptsAMaximumBelowTheMinimum();
     TabSkipsADisabledInput();
+    ReplaceAllEditsOnlyTheMatches();
+    DenseReplaceAllKeepsTheFoldBetweenMatchesThroughUndo();
+    ReplaceAllOfALargeTextIsOneEdit();
 }
