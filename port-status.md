@@ -16,11 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4b5ed5dc3a32d02bd47c47d718fa820f2b6cc7f5`
-(2026-12-22, theme: Invert a color to its RGB complement (#4977)).
-Rust's Colorize::invert mirrored the hue and saturation as well, which
-is not a complement. It now turns the hue half way round and keeps the
-saturation, so red becomes cyan.
+Processed through `39bdcd41467e1af84bb7f0a9ca81941027f4d2d6`
+(2026-12-22, menu: Select the first and last items with Home and End
+(#5004)).
+Home and End go to the first and last items of a menu that can be
+chosen, as in native menus. Both are bound in the PopupMenu context, and
+PopupMenuPerform answers them by starting the arrow walk from no
+selection.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

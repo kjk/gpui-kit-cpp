@@ -7,12 +7,14 @@
 namespace gpui {
 
 // What a keystroke asks an open menu to do. Rust binds enter, escape, up,
-// down, left and right in the "PopupMenu" key context; this is that table,
-// read as an answer rather than routed as an action.
+// down, home, end, left and right in the "PopupMenu" key context; this is that
+// table, read as an answer rather than routed as an action.
 enum class PopupMenuAction : uint8_t {
     None,
     SelectPrev,
     SelectNext,
+    SelectFirst,
+    SelectLast,
     Confirm,
     Cancel,
     // The arrow that reaches into the selected item's submenu, and the one
@@ -22,7 +24,7 @@ enum class PopupMenuAction : uint8_t {
     CloseSubmenu
 };
 
-// popup_menu.rs::init. The six chords Rust binds in the "PopupMenu" key
+// popup_menu.rs::init. The chords Rust binds in the "PopupMenu" key
 // context, bound here the same way; the element declares the context and the
 // dispatch finds them while focus is in the menu. Called as a menu builds,
 // and does its work once.
@@ -163,7 +165,7 @@ struct PopupMenuState {
     // Clears `typedPrefix` after a pause.
     int typeSelectTimer = 0;
 
-    // The six actions, all through one handler. Rust has a method per action
+    // The menu's actions, all through one handler. Rust has a method per action
     // because it dispatches on the type; there is one id to switch on here,
     // and one place that switches on it.
     static void OnAction(PopupMenuState* self, Ctx* cx, const ActionEvent* ev);

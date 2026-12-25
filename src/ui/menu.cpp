@@ -714,7 +714,7 @@ El* PopupMenu::IntoEl() {
     // The menu's own name, so a row is `("item", ix)` and two menus on one
     // page do not have to be told apart by their rows' spelling.
     root->Id(id);
-    // .key_context(CONTEXT).track_focus(&self.focus_handle) and the six
+    // .key_context(CONTEXT).track_focus(&self.focus_handle) and the
     // on_action handlers behind it. The menu is its own focus trap and the
     // only focusable inside it, so arming the trap while it is the deepest
     // menu on screen is `focus_handle.focus(window)` — and a submenu that
@@ -751,6 +751,8 @@ El* PopupMenu::IntoEl() {
         ->OnAction(action::Cancel(), onAction)
         ->OnAction(action::SelectUp(), onAction)
         ->OnAction(action::SelectDown(), onAction)
+        ->OnAction(action::SelectFirst(), onAction)
+        ->OnAction(action::SelectLast(), onAction)
         ->OnAction(action::SelectLeft(), onAction)
         ->OnAction(action::SelectRight(), onAction);
     // The rows, as the keyboard sees them. Rust's menu owns its items; here

@@ -21,6 +21,8 @@ void PopupMenuInitKeys() {
         {"escape", action::Cancel(), ctx},
         {"up", action::SelectUp(), ctx},
         {"down", action::SelectDown(), ctx},
+        {"home", action::SelectFirst(), ctx},
+        {"end", action::SelectLast(), ctx},
         {"left", action::SelectLeft(), ctx},
         {"right", action::SelectRight(), ctx},
     };
@@ -33,6 +35,12 @@ PopupMenuAction PopupMenuActionOf(uint32_t id, Side side) {
     }
     if (id == action::SelectDown()) {
         return PopupMenuAction::SelectNext;
+    }
+    if (id == action::SelectFirst()) {
+        return PopupMenuAction::SelectFirst;
+    }
+    if (id == action::SelectLast()) {
+        return PopupMenuAction::SelectLast;
     }
     if (id == action::Confirm()) {
         return PopupMenuAction::Confirm;
@@ -256,6 +264,14 @@ void PopupMenuPerform(PopupMenuState* s, Ctx* cx, PopupMenuAction act,
         case PopupMenuAction::SelectNext:
             PopupMenuSelect(s, cx,
                             PopupMenuNextIndex(clickable, n, s->selected));
+            break;
+        case PopupMenuAction::SelectFirst:
+            // Home: the first item that can be chosen, as in native menus.
+            PopupMenuSelect(s, cx, PopupMenuNextIndex(clickable, n, -1));
+            break;
+        case PopupMenuAction::SelectLast:
+            // End: the last item that can be chosen.
+            PopupMenuSelect(s, cx, PopupMenuPrevIndex(clickable, n, -1));
             break;
         case PopupMenuAction::Confirm:
             // A separator, a label or a disabled row is not clickable.

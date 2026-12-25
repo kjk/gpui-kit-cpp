@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4b5ed5dc3a32d02bd47c47d718fa820f2b6cc7f5",
+  sha: "39bdcd41467e1af84bb7f0a9ca81941027f4d2d6",
   date: "2026-12-22",
-  subject: "theme: Invert a color to its RGB complement (#4977)",
+  subject: "menu: Select the first and last items with Home and End (#5004)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

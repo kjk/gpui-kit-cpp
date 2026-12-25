@@ -37,10 +37,13 @@ static void TheBindingsAreTheOnesRustBinds() {
     utassert(ForChord("left", Side::Left) == PopupMenuAction::OpenSubmenu);
     utassert(ForChord("right", Side::Left) == PopupMenuAction::CloseSubmenu);
 
+    utassert(ForChord("home", Side::Right) == PopupMenuAction::SelectFirst);
+    utassert(ForChord("end", Side::Right) == PopupMenuAction::SelectLast);
+
     // Nothing is bound to space in a menu, and an action from somewhere else
-    // is not one of the menu's six.
+    // is not one of the menu's.
     utassert(ForChord("space", Side::Right) == PopupMenuAction::None);
-    utassert(PopupMenuActionOf(ActionOf(StrL("ui::SelectFirst")),
+    utassert(PopupMenuActionOf(ActionOf(StrL("ui::SelectPageUp")),
                                Side::Right) == PopupMenuAction::None);
 
     // Outside the menu's context the same chords resolve to nothing, which is
@@ -1761,6 +1764,48 @@ static void MenuSeparatorIsOneLineAtAnyRadius() {
     }
 }
 
+struct HomeEndMenu {
+    Entity<PopupMenuState> menu = {};
+
+    static El* Render(HomeEndMenu* self, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("home-end"), self->menu)
+                              ->Label(StrL("Recent"))
+                              ->Menu(StrL("Off"))
+                              ->Disabled(true)
+                              ->Menu(StrL("Open"))
+                              ->Separator()
+                              ->Menu(StrL("Save"))
+                              ->Menu(StrL("Close"))
+                              ->Menu(StrL("Quit"))
+                              ->Disabled(true)
+                              ->Separator();
+        return Div(cx->a)->SizeFull()->Child(menu->IntoEl());
+    }
+};
+
+// popup_menu.rs
+// home_and_end_select_the_first_and_last_items_that_can_be_chosen.
+static void HomeAndEndSelectTheFirstAndLastItemsThatCanBeChosen() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<HomeEndMenu>(app);
+    root.Get(app)->menu = EntityNewState<PopupMenuState>(app);
+    PopupMenuState* menu = root.Get(app)->menu.Get(app);
+    menu->open = true;
+    Window* win = TestWindowOpen(app, root, 320, 240);
+    TestDraw(win);
+    TestDraw(win);
+    auto press = [&](const char* keys, const char* label) {
+        TestSimulateKeystrokes(win, keys);
+        utassert(menu->selected >= 0 &&
+                 StrEq(menu->rows[menu->selected].label, Str(label)));
+    };
+    press("end", "Close");
+    press("home", "Open");
+    press("down end", "Close");
+    TestAppFree(app);
+}
+
 struct FruitMenu {
     Entity<PopupMenuState> menu = {};
 
@@ -2972,6 +3017,7 @@ void TestPopupMenu() {
     AShortScrollableMenuHasNoScrollRange();
     MenuSeparatorIsOneLineAtAnyRadius();
     TypingHighlightsTheItemThatStartsWithTheLetters();
+    HomeAndEndSelectTheFirstAndLastItemsThatCanBeChosen();
     ACheckedMenuItemReportsItsCheck();
     AnEmptyContextMenuLeavesFocusWhereItWas();
     ASubmenuWithRoomOpensOnTheRight();
