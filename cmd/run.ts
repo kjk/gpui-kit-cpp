@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "22e101699a184a3c18eb6a8e6c0fbd3d75d1f482",
+  sha: "4cc81eb0c7aaa4e2109db27207968472aee9f0d5",
   date: "2026-12-23",
-  subject: "select: Repaint after the selection is cleared from code (#5084)",
+  subject: "resizable: Survive panels that go away during a drag (#5086)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

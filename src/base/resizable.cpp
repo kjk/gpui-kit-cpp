@@ -957,6 +957,11 @@ El* ResizablePanelGroup::IntoEl() {
     // count is the caller's: a page that changes how many panels it has gets
     // what it declared rather than the old group's numbers.
     if (len(s->sizes) != len(panels)) {
+        // The divider being dragged may have gone with its panel.
+        if (s->dragging >= len(panels)) {
+            s->dragging = -1;
+            s->dragStarted = false;
+        }
         VecClear(s->sizes);
         VecClear(s->mins);
         VecClear(s->maxs);

@@ -16,14 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `22e101699a184a3c18eb6a8e6c0fbd3d75d1f482`
-(2026-12-23, select: Repaint after the selection is cleared from code
-(#5084)).
-Rust's SelectState::set_selected_index forgot cx.notify(), so a select
-cleared from code kept showing the old value until something else
-repainted it. The C++ SetSelectedIndex notifies for every index, none
-included, and SetSelectedValue goes through it. The upstream test is
-ported.
+Processed through `4cc81eb0c7aaa4e2109db27207968472aee9f0d5`
+(2026-12-23, resizable: Survive panels that go away during a drag
+(#5086)).
+A resizable group that lost the panel whose divider was being dragged
+kept the index of that divider. The drag moves already checked it, so
+nothing crashed here, but the group went on reporting that it was
+resizing. The index is now cleared when it is past the new panel count.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

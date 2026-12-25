@@ -873,6 +873,51 @@ static ResizableState* DragState(DragHarness harness) {
     return page ? page->state.Get(harness.app) : nullptr;
 }
 
+struct PanelCountPage {
+    Entity<ResizableState> state;
+    int count = 3;
+
+    static El* Render(PanelCountPage* self, Ctx* cx) {
+        ResizablePanelGroup* group = ResizablePanelGroup::New(
+            cx, StrL("panels"), self->state, Axis::Horizontal);
+        for (int i = 0; i < self->count; i++) {
+            group->Child(resizable_panel(cx)->Child(Div(cx->a)->SizeFull()));
+        }
+        return Div(cx->a)->W(400)->H(100)->Child(group->IntoEl());
+    }
+};
+
+// removing_panels_mid_drag_stops_resizing. Panels that go away while a
+// divider is dragged, such as a pane that closes itself, take the drag of
+// their divider with them.
+static void RemovingPanelsMidDragStopsResizing() {
+    App* app = TestAppNew();
+    auto page = EntityNew<PanelCountPage>(app);
+    auto entity = EntityNewState<ResizableState>(app);
+    page.Get(app)->state = entity;
+    Window* win = TestWindowOpen(app, page, 400, 100, 1);
+    TestDraw(win);
+    TestDraw(win);
+    ResizableState* state = entity.Get(app);
+    utassert(len(state->sizes) == 3);
+    float edge = state->sizes[0] + state->sizes[1];
+    TestSimulateMouseDown(win, {edge - 2, 50});
+    TestSimulateMouseMove(win, {edge + 10, 50}, true);
+    TestDraw(win);
+    utassert(win->activeDrag.IsValid());
+    utassert(state->dragging == 1);
+
+    page.Get(app)->count = 1;
+    TestDraw(win);
+    TestSimulateMouseMove(win, {edge + 20, 50}, true);
+    TestDraw(win);
+    utassert(!state->IsResizing());
+    utassert(len(state->sizes) == 1);
+    utassertnear(state->sizes[0], 400.f);
+    TestSimulateMouseUp(win, {edge + 20, 50});
+    TestAppFree(app);
+}
+
 // dragging_before_the_next_paint_resizes_and_emits_once. The whole gesture
 // is one update: no draw between the press, the moves and the releases.
 static void DraggingBeforeTheNextPaintResizesAndEmitsOnce() {
@@ -1437,6 +1482,7 @@ void TestResizable() {
     SourceConstructorsAndHandleAppearanceRemainConcrete();
     MixedSizingSettlesAfterContainerResize();
     PanelsAddedTogetherJoinTheOnesBefore();
+    RemovingPanelsMidDragStopsResizing();
     AHandleStateReportsOnlyRealChanges();
     AHandleReportsThePressAndTheDragToItsRenderer();
     AHuggingHandleDrawsItsLineOnTheSeam();
