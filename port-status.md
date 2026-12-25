@@ -16,14 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `28b6dcf27a3a2391d60c3f573fa22b78b7f7b49b`
-(2026-12-22, input: Match non-ASCII letters in a case-insensitive search
-(#4951)).
-The find bar folded only ASCII letters, so a Cyrillic or accented query
-missed its other case. Rust builds a case-insensitive regex for a query
-that is not ASCII. FindFolded compares characters by simple case folding
-instead, taken as the lowercase of the uppercase with the few exceptions
-spelled out. A long query needs no fallback: nothing is compiled.
+Processed through `c274cb6927c17bf81ec9779e32e23ee24dd10e7b`
+(2026-12-22, docs: Fix the set_year_range call in the DatePicker guide
+(#4969)).
+Only the DatePicker page of the website changed.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
