@@ -1988,6 +1988,21 @@ static char* ModuleNormalize(JSContext* ctx, const char* base, const char* name,
                 PlatFileExists(candidate.s);
     }
     if (!found) {
+        // Replacing the extension comes last: it makes `./view.ts` find
+        // `view.js`, but would take the `.config` of `./chart.config` for
+        // one too.
+        int dot = len(tail) - 1;
+        while (dot > 0 && tail.s[dot] != '.' && tail.s[dot] != '/') dot--;
+        if (dot > 0 && tail.s[dot] == '.' && tail.s[dot - 1] != '/' &&
+            tail.s[dot - 1] != '.') {
+            joined = fmt("%s/%s.js", start, Str(tail.s, dot));
+            found =
+                joined && len(joined) < kMaxPath &&
+                PlatCanonicalPath(joined.s, candidate.s, len(candidate) + 1) &&
+                PlatFileExists(candidate.s);
+        }
+    }
+    if (!found) {
         // A bare `gpui-component` that no catalog answered. The file search
         // already failed, which is when Rust's resolver reports the missing
         // catalog rather than listing the module as a built-in.

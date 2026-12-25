@@ -16,14 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `da8778d6824202c0f8f7da3ed73cdaf035baed64`
-(2026-12-25, chart: Skip non-finite points in AreaChart and RadarChart
-(#5145)).
-A NaN or infinite value has no place on a radar: its vertex and its dot
-are left out, and the others are joined. The area chart already left the
-point out of its shape. Its tooltip now still shows at such a point,
-with the dots of the series that have a value, where it used to need a
-finite first series; a line chart still shows none, as in Rust.
+Processed through `f880608945a4ad3e49ae20158e45a02feba407db`
+(2026-12-25, shell: Keep dots in an imported module name (#5146)).
+The C++ loader already appended .js before anything else, so
+`./chart.config` found chart.config.js. It never replaced an extension;
+now it does last, as Rust does, so `./view.ts` finds view.js.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

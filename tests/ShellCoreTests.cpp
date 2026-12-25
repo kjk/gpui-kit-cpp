@@ -1395,6 +1395,63 @@ static void RuntimeLoadsOnlyModulesInsideTheApplicationRoot() {
     remove(outsideName);
 }
 
+// render.rs an_import_without_js_keeps_the_dots_in_its_name: `./chart.config`
+// is `chart.config.js`. Another extension is still replaced.
+static void AnImportWithoutJsKeepsTheDotsInItsName() {
+#if GPUI_OS_WASM
+    // The browser host has no application directory.
+    return;
+#endif
+    struct File {
+        const char* name;
+        const char* source;
+    };
+    const File files[] = {
+        {"shell_dotted_main.js",
+         "import { View, div } from 'gpui';\n"
+         "import { caption } from './shell_dotted';\n"
+         "import { config } from './shell_dotted.config';\n"
+         "import { theme } from './shell_dotted.theme.js';\n"
+         "import { view } from './shell_dotted.ts';\n"
+         "export default class Main extends View { render(cx) { return "
+         "div().child(`${caption} ${config} ${theme} ${view}`); } }\n"},
+        {"shell_dotted.js",
+         "export const caption = 'the chart', config = 'wrong', view = 'its "
+         "view';\n"},
+        {"shell_dotted.config.js", "export const config = 'its config';\n"},
+        {"shell_dotted.theme.js", "export const theme = 'its theme';\n"},
+    };
+    for (const File& file : files) {
+        utassert(WriteTestModule(file.name, file.source));
+    }
+    App app;
+    Window window;
+    window.app = &app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    ViewType* type =
+        runtime ? runtime->LoadApp(StrL("."), Str(files[0].name), &error)
+                : nullptr;
+    utassert(type != nullptr && !error.IsSet());
+    ViewObject* object =
+        type ? runtime->Instantiate(type, &window, &app, nullptr, &error)
+             : nullptr;
+    Arena* arena = ArenaNew();
+    Str tree = object ? runtime->RenderToSpec(arena, object, &window, &app, {},
+                                              nullptr, &error)
+                      : Str{};
+    utassert(
+        StrEq(tree, StrL("div\n  text \"the chart its config its theme its "
+                         "view\"\n")));
+    ViewObjectRelease(object);
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    ArenaDelete(arena);
+    AppGlobalClear(&app);
+    for (const File& file : files) remove(file.name);
+}
+
 static void PublishedSnapshotsMaterializeToNativeElements() {
     App app;
     Window window;
@@ -7920,6 +7977,7 @@ void TestShellCore() {
     ShellSourceWatchReloadsAtomically();
     ShellHostModulesBridgePlainDataAndPromises();
     ShellTypeDeclarationsMatchRuntimeAndRefreshImportDirectories();
+    AnImportWithoutJsKeepsTheDotsInItsName();
     PublishedSnapshotsMaterializeToNativeElements();
     ShellHostsHtmlAndMarkdownTextViews();
     TextViewDocumentImageUrlsObeyGetGrants();

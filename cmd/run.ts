@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "da8778d6824202c0f8f7da3ed73cdaf035baed64",
+  sha: "f880608945a4ad3e49ae20158e45a02feba407db",
   date: "2026-12-25",
-  subject: "chart: Skip non-finite points in AreaChart and RadarChart (#5145)",
+  subject: "shell: Keep dots in an imported module name (#5146)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
