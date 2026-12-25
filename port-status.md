@@ -16,12 +16,9 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6a2844b0817ac38722b1d6fdeadda2c0c9265554`
-(2026-12-19, marker: Announce explicit status text (#4892)).
-A Marker with an id and the Status role set the role on its row, but the
-node carried no text and was not live. Rust now wraps such a row in a
-polite LiveRegion labelled with the marker's own MarkerContent text,
-joined with spaces; controls given as children keep their own names.
+Processed through `51ccee897e5c3c39ce38086b8dfa48f7de3fcee4`
+(2026-12-19, docs: Keep view cache examples accessible (#4893)).
+Only the website's view cache examples changed.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
