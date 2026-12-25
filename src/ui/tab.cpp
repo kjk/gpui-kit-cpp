@@ -739,32 +739,87 @@ static void RecordTabBound(PaintCtx*, El* e, void* user) {
     }
 }
 
-// tab_bar.rs TabIndicatorBounds::placed, plus the strip it is measured
-// against. Render writes where it put the indicator. The selected tab's
-// prepaint asks for another frame when the measurement disagrees, which
-// is the bar's first frame and any later move. A bar with no width asks
-// for none: render leaves the indicator where it was.
-struct TabIndicatorWatch {
-    float placedX = 0;
-    float placedW = 0;
-    El* strip = nullptr;
-    Window* win = nullptr;
-    void* paintUser = nullptr;
+// tab_bar.rs TabIndicatorBounds: where the last frame laid out the tabs, and
+// where render placed the indicator.
+//
+// The indicator's place is its left edge from the start edge of the first
+// tab, which stays put when tabs are added or removed at the end, and its
+// width. It is painted behind every tab. The first tab's layout is known by
+// the time the bar is prepainted, so the two never disagree for a frame: that
+// is what Rust's RtlIndicatorPart is for, and it serves both directions here.
+struct TabIndicatorState {
+    // One for each tab, empty before it is measured.
+    Vec<Bounds> tabs;
+    // Whether the bar had a width when they were.
+    bool hasWidth = false;
+    // The direction the tabs were laid out in.
+    bool rtl = false;
+    // Whether the last render drew it. The springs start over after a break.
+    bool shown = false;
+    // The place it is heading for. No width before the tabs were measured.
+    float toLeft = 0;
+    float toWidth = 0;
+
+    ~TabIndicatorState() { VecReset(tabs); }
+
+    void Resize(int n, bool isRtl) {
+        // The other direction places every tab elsewhere, so the indicator
+        // starts anew once they are measured, as on the bar's first frame.
+        if (rtl != isRtl) {
+            rtl = isRtl;
+            VecClear(tabs);
+        }
+        int old = len(tabs);
+        VecResize(tabs, n);
+        for (int i = old; i < n; i++) {
+            tabs[i] = {};
+        }
+    }
+
+    float Start() const { return rtl ? tabs[0].Right() : tabs[0].x; }
+
+    bool Place(int ix, float* left, float* width) const {
+        if (ix < 0 || ix >= len(tabs)) {
+            return false;
+        }
+        *left = tabs[ix].x - Start();
+        *width = tabs[ix].w;
+        return true;
+    }
 };
 
-static void TabIndicatorPrePaint(PaintCtx*, El* e, void* user) {
-    auto* watch = (TabIndicatorWatch*)user;
-    if (!watch || !watch->strip || !watch->win) return;
-    if (!(watch->strip->w > 0)) return;
-    float rel = e->x - watch->strip->x;
-    if (rel != watch->placedX || e->w != watch->placedW) {
-        WindowRequestAnimationFrame(watch->win);
-    }
-}
+struct TabIndicatorFrame {
+    TabIndicatorState* state = nullptr;
+    Window* win = nullptr;
+    El* strip = nullptr;
+    El** tabs = nullptr;
+    int count = 0;
+    int selected = -1;
+    // Null when render had no place for it.
+    El* indicator = nullptr;
+    float left = 0;
+};
 
-static void RecordTabBoundWatched(PaintCtx* ctx, El* e, void* user) {
-    auto* watch = (TabIndicatorWatch*)user;
-    RecordTabBound(ctx, e, watch ? watch->paintUser : nullptr);
+// Measures the tabs and puts the indicator beside the first one. When the
+// selected tab is measured elsewhere than its indicator, on the bar's first
+// frame above all, the view renders again on the next frame. Not while the
+// bar has no width: render leaves the indicator where it was then.
+static void TabIndicatorPrePaint(PaintCtx*, El*, void* user) {
+    auto* frame = (TabIndicatorFrame*)user;
+    TabIndicatorState* state = frame->state;
+    for (int i = 0; i < frame->count; i++) {
+        state->tabs[i] = frame->tabs[i]->Bounds();
+    }
+    state->hasWidth = frame->strip->w > 0;
+    if (frame->indicator) {
+        frame->indicator->x = state->Start() + frame->left;
+    }
+    float left = 0;
+    float width = 0;
+    if (state->hasWidth && state->Place(frame->selected, &left, &width) &&
+        (left != state->toLeft || width != state->toWidth)) {
+        WindowRequestAnimationFrame(frame->win);
+    }
 }
 
 // How much of the neighbouring tab a click leaves showing.
@@ -1204,50 +1259,61 @@ El* TabBar::IntoEl() {
         // the bar space above the tabs.
         strip->PadX(folderM.radius)->PadT(folderM.topPadding);
     }
-    // Where the selected tab was last frame, and where the indicator has got
-    // to on its way there. Both outlive the frame, so both are motion slots.
-    auto* selBox = (Bounds*)MotionSlot(cx, MotionId(StrL("tab-sel"), id),
-                                       (int)sizeof(Bounds));
-    auto* stripBox = (Bounds*)MotionSlot(cx, MotionId(StrL("tab-strip"), id),
-                                         (int)sizeof(Bounds));
-    strip->BoundsOut(stripBox);
-    // spring_move: the selection moves again while the indicator is still
-    // travelling — a run down a row of tabs — so it is sprung, and slightly
-    // under critical so it arrives with a little of the overshoot the eye
-    // reads as weight. A tenth of a pixel is arrived.
-    Spring indSpring = th.motion.springMove;
-    float indX = 0;
-    float indW = 0;
     // A folder tab paints its own selected shape. It does not share the
     // sliding indicator, so the shape is there on the first frame.
     // The indicator is drawn from the bounds the previous frame measured.
     // On the bar's first frame those are empty, so nothing is drawn and the
-    // selected tab asks for the frame that places it.
+    // measurement asks for the frame that places it.
     // The other variants mark the selected tab itself.
     bool hasIndicator = variant == TabVariant::Segmented ||
                         variant == TabVariant::Pill ||
                         variant == TabVariant::Underline;
-    bool showIndicator = hasIndicator && selBox && selBox->w > 0 && stripBox;
-    if (showIndicator) {
-        indX = SpringValue(cx, MotionId(StrL("tab-ind-x"), id), selBox->x,
-                           indSpring);
-        indW = SpringValue(cx, MotionId(StrL("tab-ind-w"), id), selBox->w,
-                           indSpring);
-    }
-    TabIndicatorWatch* indicator = nullptr;
-    if (hasIndicator) {
-        indicator = ArenaNew<TabIndicatorWatch>(a);
-        indicator->strip = strip;
+    TabIndicatorFrame* indicator = nullptr;
+    if (hasIndicator && cx->win && len(items) > 0) {
+        TabIndicatorState* state = ElementState<TabIndicatorState>(
+            cx, id, StrL("gpui::component::TabIndicatorState"));
+        indicator = ArenaNew<TabIndicatorFrame>(a);
+        indicator->state = state;
         indicator->win = cx->win;
-        // Where render placed the indicator: the selected tab's left edge
-        // from the strip, and its width. Zero before the first measure.
-        // Compared with this frame's tab, not with the spring, so a slide
-        // that is still in flight does not ask for a frame of its own.
-        if (showIndicator) {
-            indicator->placedX = selBox->x - stripBox->x;
-            indicator->placedW = selBox->w;
+        indicator->strip = strip;
+        indicator->count = len(items);
+        indicator->tabs = (El**)Alloc(a, len(items) * (int)sizeof(El*));
+        for (int i = 0; i < len(items) && indicator->selected < 0; i++) {
+            if (selected >= 0 ? i == selected : items[i].selected) {
+                indicator->selected = i;
+            }
         }
+        state->Resize(len(items), rtl);
+        if (state->hasWidth) {
+            state->Place(indicator->selected, &state->toLeft, &state->toWidth);
+        }
+        bool show = indicator->selected >= 0 && state->toWidth > 0;
+        if (show) {
+            // spring_move: the selection moves again while the indicator is
+            // still travelling — a run down a row of tabs — so it is sprung,
+            // and slightly under critical so it arrives with a little of the
+            // overshoot the eye reads as weight.
+            uint32_t leftKey = MotionId(StrL("tab-ind-x"), id);
+            uint32_t widthKey = MotionId(StrL("tab-ind-w"), id);
+            if (!state->shown) {
+                SpringSeed(cx, leftKey, state->toLeft);
+                SpringSeed(cx, widthKey, state->toWidth);
+            }
+            const Spring& spring = th.motion.springMove;
+            indicator->left = SpringValue(cx, leftKey, state->toLeft, spring);
+            float drawnW = SpringValue(cx, widthKey, state->toWidth, spring);
+            // The strip's first child, so that every tab paints over it. It is
+            // styled below, once the selected tab's corners are known.
+            indicator->indicator =
+                Div(a)->Absolute()->Left(indicator->left)->W(drawnW);
+            strip->Child(indicator->indicator);
+        }
+        state->shown = show;
+        // After the strip and the tabs in it are placed.
+        viewport->prePaint = &TabIndicatorPrePaint;
+        viewport->customUser = indicator;
     }
+    bool showIndicator = indicator && indicator->indicator;
     Entity<TabReorderHost> reorder = {};
     TabReorderHost* reorderHost = nullptr;
     if (onReorder.IsValid() && cx->win) {
@@ -1494,10 +1560,8 @@ El* TabBar::IntoEl() {
         if (maxWidth > 0 && item.icon == IconName::None) {
             tab->MaxW(maxWidth);
         }
-        if (on && selBox) {
-            // The box the indicator is heading for, measured where it is.
-            tab->BoundsOut(selBox);
-        }
+        // Before a context menu wraps the tab.
+        if (indicator) indicator->tabs[i] = tab;
         // Drag reorder rides on the tab itself: the base tab stops a
         // left-button press, so a wrapper would never see it. A disabled
         // tab neither starts a drag nor takes a drop.
@@ -1563,14 +1627,6 @@ El* TabBar::IntoEl() {
                 tab->customPaint = &RecordTabBound;
                 tab->customUser = &scrollState->tabs[i];
             }
-            if (on && indicator) {
-                indicator->paintUser = tab->customUser;
-                if (tab->customPaint) {
-                    tab->customPaint = &RecordTabBoundWatched;
-                }
-                tab->customUser = indicator;
-                tab->prePaint = &TabIndicatorPrePaint;
-            }
             if (pushEnd) tab->MlAuto();
             strip->Child(tab);
         }
@@ -1582,8 +1638,7 @@ El* TabBar::IntoEl() {
         // The indicator itself, which is whatever the selected tab would have
         // painted: the raised inner box for a segmented strip, the filled
         // pill, or the two-pixel rule under an underline tab.
-        float x = indX - stripBox->x;
-        El* ind = Div(a)->Absolute()->Left(x)->W(indW);
+        El* ind = indicator->indicator;
         switch (variant) {
             case TabVariant::Underline:
                 ind->Bottom(0)->H(2)->Bg(th.tokens.primary);
@@ -1601,11 +1656,7 @@ El* TabBar::IntoEl() {
                 RaisedShadow(ind);
                 break;
             default:
-                ind = nullptr;
                 break;
-        }
-        if (ind) {
-            strip->Child(ind);
         }
     }
     viewport->Child(strip);

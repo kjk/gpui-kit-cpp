@@ -924,6 +924,297 @@ static void ABarWithNoWidthAsksForNoFrames() {
     TestAppFree(app);
 }
 
+// tab_bar.rs RtlIndicatorHarness: a right-to-left bar whose tabs have the
+// given widths, the one at `selected` selected. A colored box fills each tab
+// in place of a label.
+struct RtlIndicator {
+    TabVariant variant = TabVariant::Underline;
+    float widths[5] = {};
+    int count = 3;
+    int selected = 0;
+    bool menu = false;
+    // The width of the box the bar, 400 wide, is centered in.
+    float width = 400;
+
+    static Rgba ContentColor(int ix) {
+        return Rgb((uint8_t)(200 + ix), 10, 20);
+    }
+
+    static El* Render(RtlIndicator* self, Ctx* cx) {
+        TabBar* bar = TabBar::New(cx, StrL("rtl-indicator-tabs"))
+                          ->WFill()
+                          ->Variant(self->variant)
+                          ->Menu(self->menu)
+                          ->Selected(self->selected);
+        for (int i = 0; i < self->count; i++) {
+            Style width = {};
+            width.width = self->widths[i];
+            component::Tab* tab = component::Tab::New(cx, Str{})
+                                      ->Refine(width, StyleFieldWidth);
+            tab->Child(Div(cx->a)->W(10)->H(10)->Bg(ContentColor(i)));
+            bar->Child(tab);
+        }
+        return Div(cx->a)
+            ->W(self->width)
+            ->FlexRow()
+            ->JustifyCenter()
+            ->Child(Div(cx->a)->Shrink0()->W(400)->Child(bar->IntoEl()));
+    }
+};
+
+// The indicators of the frame drawn last, and the order things came in.
+struct PaintedIndicators {
+    Rgba fill;
+    float height = 0;
+    // The place an indicator has to be at, when `at.w` is not 0.
+    Bounds at = {};
+    Rgba content;
+    int step = 0;
+    int count = 0;
+    int order = -1;
+    int contentOrder = -1;
+    Bounds bounds = {};
+
+    static void Visit(PaintedIndicators* self,
+                      const scene::PaintedShape& shape) {
+        self->step++;
+        if (RgbaEq(shape.color, self->content)) {
+            self->contentOrder = self->step;
+        }
+        if (!RgbaEq(shape.color, self->fill)) return;
+        if (self->height > 0 && shape.bounds.h != self->height) return;
+        if (self->at.w > 0 && (fabsf(shape.bounds.x - self->at.x) > 1 ||
+                               fabsf(shape.bounds.w - self->at.w) > 1)) {
+            return;
+        }
+        self->count++;
+        self->order = self->step;
+        self->bounds = shape.bounds;
+    }
+};
+
+struct RtlIndicatorFixture {
+    App* app = nullptr;
+    Window* win = nullptr;
+    Entity<RtlIndicator> view = {};
+
+    RtlIndicatorFixture(TabVariant variant, float w0, float w1, float w2,
+                        int selected, bool menu) {
+        app = TestAppNew();
+        component::Init(app);
+        LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+        view = EntityNew<RtlIndicator>(app);
+        RtlIndicator* self = View();
+        self->variant = variant;
+        self->widths[0] = w0;
+        self->widths[1] = w1;
+        self->widths[2] = w2;
+        self->selected = selected;
+        self->menu = menu;
+        win = TestWindowOpen(app, view, 500, 80, 1);
+        TestDraw(win);
+        Settle();
+    }
+    ~RtlIndicatorFixture() {
+        LayoutDirectionSetGlobal(app, LayoutDirection::Ltr);
+        TestAppFree(app);
+    }
+
+    RtlIndicator* View() { return view.Get(app); }
+    void Draw() { DrawRecorded(win); }
+    void Changed() {
+        NotifyEntity(app, view.id, win);
+        Draw();
+    }
+    void NextFrame() {
+        TestAdvanceClock(app, 16);
+        Draw();
+    }
+    // Draws until the indicator has stopped.
+    void Settle() {
+        for (int i = 0; i < 120; i++) NextFrame();
+        utassert(!win->animFrame);
+    }
+    Bounds TabAt(int ix) {
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.info.role == AccessibilityRole::Tab &&
+                node.info.positionInSet == ix + 1) {
+                return node.bounds;
+            }
+        }
+        return {};
+    }
+    PaintedIndicators Painted(Bounds at = {}) {
+        const Theme& th = ThemeNow(app);
+        PaintedIndicators out = {};
+        RtlIndicator* self = View();
+        out.fill =
+            self->variant == TabVariant::Segmented ? th.background : th.primary;
+        out.height = self->variant == TabVariant::Underline ? 2.f : 0.f;
+        out.at = at;
+        out.content = RtlIndicator::ContentColor(self->selected);
+        scene::VisitPaintedShapes(&win->paint,
+                                  MkFunc1(&PaintedIndicators::Visit, &out));
+        return out;
+    }
+    // The underline the frame drawn last painted.
+    Bounds Underline() {
+        PaintedIndicators painted = Painted();
+        utassert(painted.count == 1);
+        return painted.bounds;
+    }
+    void UnderlineIsNear(Bounds want) {
+        Bounds got = Underline();
+        utassert(want.w > 0);
+        utassert(fabsf(got.x - want.x) <= 1 && fabsf(got.w - want.w) <= 1);
+    }
+};
+
+// tab_bar.rs an_rtl_indicator_is_painted_behind_the_tabs. The indicator is
+// painted behind the content of every tab, whichever one is selected. An
+// underline lies below the content, so its order says nothing. A bar in the
+// other direction is no different.
+static void AnIndicatorIsPaintedBehindTheTabs() {
+    for (LayoutDirection direction :
+         {LayoutDirection::Rtl, LayoutDirection::Ltr}) {
+        for (TabVariant variant : {TabVariant::Pill, TabVariant::Segmented}) {
+            for (int selected = 0; selected < 3; selected++) {
+                RtlIndicatorFixture f(variant, 60, 80, 100, selected, false);
+                LayoutDirectionSetGlobal(f.app, direction);
+                f.Changed();
+                f.Settle();
+                PaintedIndicators painted = f.Painted(f.TabAt(selected));
+                utassert(painted.count > 0);
+                utassert(painted.order >= 0 &&
+                         painted.order < painted.contentOrder);
+            }
+        }
+    }
+}
+
+// tab_bar.rs an_rtl_indicator_stays_on_its_tab_as_the_end_changes. Tabs added
+// and removed at the end leave the indicator on its tab in every frame,
+// whether the others stay in place or move.
+static void AnRtlIndicatorStaysOnItsTabAsTheEndChanges() {
+    // With room to spare, overflowing, and with the menu at the end.
+    for (bool menu : {false, true}) {
+        for (float width : {50.f, 130.f}) {
+            for (int selected = 0; selected < 3; selected++) {
+                RtlIndicatorFixture f(TabVariant::Underline, width, width + 10,
+                                      width + 20, selected, menu);
+                for (bool add : {true, false}) {
+                    if (add) {
+                        f.View()->widths[3] = width + 30;
+                        f.View()->count = 4;
+                    } else {
+                        f.View()->count = 3;
+                    }
+                    f.Changed();
+                    for (int frame = 0; frame < 30; frame++) {
+                        Bounds tab = f.TabAt(selected);
+                        // A tab pushed out of the bar takes the indicator
+                        // along.
+                        if (tab.w > 0 && tab.x < 400) {
+                            f.UnderlineIsNear(tab);
+                        } else {
+                            utassert(f.Painted().count == 0);
+                        }
+                        f.NextFrame();
+                    }
+                }
+            }
+        }
+    }
+}
+
+// tab_bar.rs an_rtl_indicator_slides_from_where_it_was. Selecting another tab
+// slides the indicator there from where it was, also when tabs are added or
+// removed in the same frame.
+static void AnRtlIndicatorSlidesFromWhereItWas() {
+    using Change = void (*)(RtlIndicator*);
+    struct Case {
+        int selected;
+        Change change;
+    };
+    const Case cases[] = {
+        // Toward the end, and toward the start.
+        {0, [](RtlIndicator* v) { v->selected = 2; }},
+        {2, [](RtlIndicator* v) { v->selected = 0; }},
+        // Add a tab and select another.
+        {0,
+         [](RtlIndicator* v) {
+             v->widths[v->count++] = 90;
+             v->selected = 1;
+         }},
+        // Remove the selected last tab.
+        {2,
+         [](RtlIndicator* v) {
+             v->count--;
+             v->selected = 1;
+         }},
+        // Remove the first tab. The tab selected before stays selected.
+        {2,
+         [](RtlIndicator* v) {
+             v->widths[0] = v->widths[1];
+             v->widths[1] = v->widths[2];
+             v->count--;
+             v->selected = 1;
+         }},
+    };
+    for (const Case& c : cases) {
+        RtlIndicatorFixture f(TabVariant::Underline, 50, 60, 80, c.selected,
+                              false);
+        Bounds from = f.Underline();
+        f.UnderlineIsNear(f.TabAt(c.selected));
+        c.change(f.View());
+        f.Changed();
+        f.UnderlineIsNear(from);
+        Bounds to = f.TabAt(f.View()->selected);
+        Bounds last = from;
+        for (int i = 0; i < 120; i++) {
+            f.NextFrame();
+            Bounds next = f.Underline();
+            utassert(fabsf(next.x - to.x) <= fabsf(last.x - to.x) + 1);
+            last = next;
+        }
+        f.UnderlineIsNear(to);
+    }
+}
+
+// tab_bar.rs an_indicator_follows_a_change_of_direction. Changing the
+// direction puts the indicator on its tab at once.
+static void AnIndicatorFollowsAChangeOfDirection() {
+    for (int selected = 0; selected < 3; selected++) {
+        RtlIndicatorFixture f(TabVariant::Underline, 50, 60, 80, selected,
+                              false);
+        for (LayoutDirection direction :
+             {LayoutDirection::Ltr, LayoutDirection::Rtl}) {
+            LayoutDirectionSetGlobal(f.app, direction);
+            f.Changed();
+            for (int frame = 0; frame < 30; frame++) {
+                f.NextFrame();
+                f.UnderlineIsNear(f.TabAt(selected));
+            }
+        }
+    }
+}
+
+// tab_bar.rs an_rtl_indicator_shares_the_pixels_of_its_tab. A bar that starts
+// between two device pixels keeps the indicator on the pixels of its tab.
+static void AnRtlIndicatorSharesThePixelsOfItsTab() {
+    for (int selected = 0; selected < 3; selected++) {
+        RtlIndicatorFixture f(TabVariant::Underline, 100, 100, 100, selected,
+                              false);
+        f.View()->width = 400.5f;
+        f.Changed();
+        f.Settle();
+        Bounds tab = f.TabAt(selected);
+        Bounds line = f.Underline();
+        utassert(roundf(line.x) == roundf(tab.x));
+        utassert(roundf(line.Right()) == roundf(tab.Right()));
+    }
+}
+
 struct OverflowMenuTabs {
     bool group = false;
     int tabs = 0;
@@ -1823,6 +2114,11 @@ void TestTab() {
     ClickingTheLastTabRevealsTheEndOfTheBar();
     RevealAnimatesAndYieldsToManualScrolling();
     ABarShownLaterDrawsItsIndicatorOnTheNextFrame();
+    AnIndicatorIsPaintedBehindTheTabs();
+    AnRtlIndicatorStaysOnItsTabAsTheEndChanges();
+    AnRtlIndicatorSlidesFromWhereItWas();
+    AnIndicatorFollowsAChangeOfDirection();
+    AnRtlIndicatorSharesThePixelsOfItsTab();
     ABarWithNoWidthAsksForNoFrames();
     OverflowMenuRunsTheTabCallbackWithoutABarCallback();
     OverflowMenuPrefersTheBarCallback();

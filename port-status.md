@@ -16,10 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `06576d8708e7181d3ba20e5b368cd1123db7e1cd`
-(2026-12-25, docs: Debounce a remote List search in the delegate
-(#5167)).
-Only the List page of the website changed.
+Processed through `141aa755a0fafcec191b854873de36ae6e4b425f`
+(2026-12-25, tab: Paint the selection indicator behind the tabs in
+right-to-left bars (#5169)).
+The sliding indicator of the Segmented, Pill and Underline variants is
+painted behind every tab. It is placed from the start edge of the first
+tab, so tabs added or removed at the end leave it on its tab, and a
+change of direction puts it on its tab at once.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
