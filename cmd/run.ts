@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "21c8105847628e24652b25329825587f406fb390",
+  sha: "ac58bdf1517394ae2995ca3c01d38e2d44287185",
   date: "2026-12-21",
-  subject: "plot: Leave NaN and infinite values out of a linear scale's extent (#4946)",
+  subject: "calendar: Open the year grid on the page of the shown year (#4948)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

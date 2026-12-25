@@ -48,6 +48,31 @@ static void TheYearGridPagesAndStopsAtItsEnds() {
     utassert(s.yearPage == 1);
 }
 
+static void YearViewOpensOnThePageOfTheShownYear() {
+    auto shown = [](const CalendarState& s, int year) {
+        int first = s.yearMin + s.yearPage * 20;
+        return year >= first && year < first + 20;
+    };
+    CalendarState s;
+    CalendarStateSetYearRange(&s, 1976, 2076);
+    s.currentYear = 1990;
+    CalendarStateSetView(&s, CalendarView::Year);
+    utassert(s.view == CalendarView::Year && shown(s, 1990));
+
+    // Paging the year grid away and reopening it comes back too.
+    utassert(CalendarNextYearPage(&s));
+    utassert(!shown(s, 1990));
+    CalendarStateSetView(&s, CalendarView::Day);
+    CalendarStateSetView(&s, CalendarView::Year);
+    utassert(shown(s, 1990));
+
+    // A year outside the range leaves the page alone.
+    s.currentYear = 1900;
+    s.yearPage = 2;
+    CalendarStateSetView(&s, CalendarView::Year);
+    utassert(s.yearPage == 2);
+}
+
 static void TheGridStartsOnTheWeekAndRunsInWholeWeeks() {
     // A month starting on Sunday needs no lead-in.
     utassert(CalendarGridOffset(0) == 0);
@@ -508,6 +533,7 @@ void TestCalendar() {
     TestSuite("calendar");
     SteppingAMonthCarriesIntoTheYear();
     TheYearGridPagesAndStopsAtItsEnds();
+    YearViewOpensOnThePageOfTheShownYear();
     TheGridStartsOnTheWeekAndRunsInWholeWeeks();
     TodayFollowsTheSystemClock();
     TodayFollowsTheTimeZone();

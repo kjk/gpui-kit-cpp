@@ -134,6 +134,26 @@ bool MatcherMatches(const Matcher& matcher, Date date) {
             DateMatcherMatches(matcher, date.end));
 }
 
+// The page of years that holds the year being shown, or -1.
+static int CalendarCurrentYearPage(const CalendarState* s) {
+    if (s->currentYear < s->yearMin || s->currentYear >= s->yearMax) {
+        return -1;
+    }
+    return (s->currentYear - s->yearMin) / 20;
+}
+
+void CalendarStateSetView(CalendarState* s, CalendarView view) {
+    // Open the year grid on the page of the year being shown, which may have
+    // moved since the range was set.
+    if (view == CalendarView::Year) {
+        int page = CalendarCurrentYearPage(s);
+        if (page >= 0) {
+            s->yearPage = page;
+        }
+    }
+    s->view = view;
+}
+
 void CalendarStateSetYearRange(CalendarState* s, int minYear, int maxYear,
                                Ctx* cx) {
     if (!s) {
@@ -150,11 +170,8 @@ void CalendarStateSetYearRange(CalendarState* s, int minYear, int maxYear,
         }
         return;
     }
-    int offset = s->currentYear - minYear;
-    s->yearPage = offset > 0 ? offset / 20 : 0;
-    if (s->yearPage >= s->yearPageCount) {
-        s->yearPage = s->yearPageCount - 1;
-    }
+    int page = CalendarCurrentYearPage(s);
+    s->yearPage = page < 0 ? 0 : page;
     if (cx) {
         Notify(cx);
     }
@@ -481,8 +498,9 @@ void CalendarState::OnMonthToggle(CalendarState* self, Ctx* cx,
 
 void CalendarState::OnYearToggle(CalendarState* self, Ctx* cx,
                                  const ClickEvent*) {
-    self->view = self->view == CalendarView::Year ? CalendarView::Day
-                                                  : CalendarView::Year;
+    CalendarStateSetView(self, self->view == CalendarView::Year
+                                   ? CalendarView::Day
+                                   : CalendarView::Year);
     Notify(cx);
 }
 

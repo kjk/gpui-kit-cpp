@@ -149,6 +149,9 @@ void CalendarStateSetDisabledMatcher(CalendarState* s, Matcher matcher,
                                      Ctx* cx = nullptr);
 void CalendarStateSetYearRange(CalendarState* s, int minYear, int maxYear,
                                Ctx* cx = nullptr);
+// Show a view. The year grid opens on the page of the year being shown, when
+// the range holds it.
+void CalendarStateSetView(CalendarState* s, CalendarView view);
 // set_time_zone. `set` false is the system zone. A calendar with no date
 // that still shows the old today's month moves to the new one.
 void CalendarStateSetTimeZone(CalendarState* s, bool set, int offsetMinutes,

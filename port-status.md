@@ -16,13 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `21c8105847628e24652b25329825587f406fb390`
-(2026-12-21, plot: Leave NaN and infinite values out of a linear scale's
-extent (#4946)).
-ScaleLinear::new filters NaN and infinite domain values, which otherwise
-became an end of the scale. MinMax does the same here, and so does
-ChartValueDomain, which finds the extent of a bar, candlestick or radar
-chart without going through ScaleLinear.
+Processed through `ac58bdf1517394ae2995ca3c01d38e2d44287185`
+(2026-12-21, calendar: Open the year grid on the page of the shown year
+(#4948)).
+The page of years was picked only when the range was set, so a calendar
+whose date moved afterwards opened its years on a page without the year
+being shown. CalendarStateSetView finds the page again each time the
+year view opens; the header's year button goes through it. The lookup is
+shared with CalendarStateSetYearRange.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
