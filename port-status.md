@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `83c46f6e81e092ce1defd53076f6d878aa4f007c`
-(2026-12-24, highlighter: Only visit top-level nodes near the edit when
-folding (#5095)).
-Rust limits an edit's fold query to the top-level tree-sitter nodes near
-the edit. The C++ editor has no tree-sitter: its scanner finds folds
-from the lines, so there is no query to narrow.
+Processed through `5e242a9f86f92b9a4825c1f59b210d8bff035144`
+(2026-12-24, locales: Add missing Ukrainian strings (#5110)).
+The missing Ukrainian component strings are filled in. The locale tables
+are generated again from upstream's ui.yml.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

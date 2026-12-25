@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "83c46f6e81e092ce1defd53076f6d878aa4f007c",
+  sha: "5e242a9f86f92b9a4825c1f59b210d8bff035144",
   date: "2026-12-24",
-  subject: "highlighter: Only visit top-level nodes near the edit when folding (#5095)",
+  subject: "locales: Add missing Ukrainian strings (#5110)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
