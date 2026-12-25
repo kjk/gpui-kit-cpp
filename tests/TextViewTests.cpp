@@ -1173,6 +1173,30 @@ static void TestHtmlSpacesAtTheEdgesOfInlineElements(Arena* a) {
     }
 }
 
+// html.rs test_inline_content_of_a_blockquote_is_one_paragraph.
+static void TestHtmlInlineContentOfABlockquoteIsOneParagraph(Arena* a) {
+    struct {
+        const char* html;
+        const char* markdown;
+    } const cases[] = {
+        {"<blockquote>Stay <b>hungry</b>, stay foolish.</blockquote>",
+         "> Stay **hungry**, stay foolish."},
+        {"<blockquote>One <i>two</i><p>Three</p>Four <b>five</b></blockquote>",
+         "> One *two*\n> \n> Three\n> \n> Four **five**"},
+        {"<blockquote>To <b>do</b>:<ul><li>Rest</li></ul></blockquote>",
+         "> To **do**:\n> \n> - Rest"},
+        {"<ul>Fresh <b>fruit</b><li>Apple</li><li>Pear</li></ul>",
+         "- Fresh **fruit**\n- Apple\n- Pear"},
+    };
+    for (auto& test : cases) {
+        utassert(StrEq(MdToMarkdown(a, HtmlParse(a, Str(test.html))),
+                       Str(test.markdown)));
+    }
+    MdNode* quote =
+        Child(HtmlParse(a, StrL("<blockquote>one<br>two</blockquote>")), 0);
+    utassert(quote && quote->kind == MdKind::Quote && Children(quote) == 1);
+}
+
 // html.rs test_empty_table_cells_keep_their_column.
 static void TestHtmlEmptyTableCellsKeepTheirColumn(Arena* a) {
     utassert(
@@ -16526,6 +16550,7 @@ void TestTextView() {
     TestHtmlBreakEndsInlineMarkup(a);
     TestHtmlTableFooterRowsAreKept(a);
     TestHtmlEmptyTableCellsKeepTheirColumn(a);
+    TestHtmlInlineContentOfABlockquoteIsOneParagraph(a);
     TestHtmlSpacesAtTheEdgesOfInlineElements(a);
     TestHtmlLiteralTrailingLineFeeds(a);
     TestHtmlTrailingBreaksAtTextBlocks(a);

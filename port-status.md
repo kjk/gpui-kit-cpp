@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `201070bc4cc0fb402ed0a83f5c72b2e2445c6d5a`
-(2026-12-23, text: Keep the space at the edge of an inline HTML tag
-(#5037)).
-Of the spaces that meet across inline tags one is kept, the later one,
-and none is left at the end of a line. Rust does it in its minifier; the
-projection here reads the unminified tree, so it tracks the space the
-open text ends with.
+Processed through `8bff589d2f91ea1389baf39034363d4674f7f3cc`
+(2026-12-23, text: Keep the inline content of an HTML quote in one
+paragraph (#5038)).
+The projection already keeps one paragraph open until a block starts, so
+the quote itself needed no change. The writer that copies an HTML list
+as Markdown dropped the text of the list and of children that are not
+items; it keeps them now, and they are drawn between the items.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

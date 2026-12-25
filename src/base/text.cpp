@@ -4138,10 +4138,8 @@ static void MdAppendRaw(Arena* a, const MdNode* n, StrBuilder& out) {
         }
         case MdKind::List: {
             int ix = 0;
+            // HTML can put text between the items; it takes a number too.
             for (const MdNode* c = n->first; c; c = c->next) {
-                if (c->kind != MdKind::Item) {
-                    continue;
-                }
                 if (ix > 0) {
                     out.AppendChar('\n');
                 }
@@ -4161,6 +4159,9 @@ static void MdAppendRaw(Arena* a, const MdNode* n, StrBuilder& out) {
             if (n->hasCheck) {
                 out.Append(n->checked ? StrL("[x] ") : StrL("[ ] "));
             }
+            // The text of an HTML item stands on the item itself.
+            MdAppendRuns(a, n, out);
+            if (n->runFirst && n->first) out.AppendChar('\n');
             MdAppendJoined(a, n, out, "\n");
             break;
         }
@@ -11023,6 +11024,10 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
             int ix = 0;
             for (MdNode* c = n->first; c; c = c->next) {
                 if (c->kind != MdKind::Item) {
+                    // Text HTML puts between the items: no marker, and it
+                    // takes a number.
+                    list->Child(Block(c, depth, true, false));
+                    ix++;
                     continue;
                 }
                 Str marker = ListItemPrefix(

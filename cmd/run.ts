@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "201070bc4cc0fb402ed0a83f5c72b2e2445c6d5a",
+  sha: "8bff589d2f91ea1389baf39034363d4674f7f3cc",
   date: "2026-12-23",
-  subject: "text: Keep the space at the edge of an inline HTML tag (#5037)",
+  subject: "text: Keep the inline content of an HTML quote in one paragraph (#5038)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
