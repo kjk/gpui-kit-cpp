@@ -100,22 +100,53 @@ static El* FileRow(Ctx* cx, Str name) {
         ->Child(TextEl(a, name));
 }
 
+// focus_visible(shadow([.. inset 2px ring])): the trigger's focus ring, drawn
+// just inside the row so a clipping card does not cut it.
+static void TriggerRowFocusRing(PaintCtx* paint, El* row, void*) {
+    if (!paint || !paint->window) {
+        return;
+    }
+    Window* win = paint->window;
+    if (!row->style.focusId || row->style.focusId != WindowFocusedId(win) ||
+        !WindowLastInputWasKeyboard(win)) {
+        return;
+    }
+    BoxShadow ring{0, 0, 0, 2, ThemeNow(paint->app).ring, true};
+    row->Shadows(&ring, 1);
+}
+
+// trigger_row(): a row that toggles `key` on click, Enter or Space.
+static El* TriggerRow(CollapsibleStory* self, Ctx* cx, int key, Str label) {
+    static const char* const kIds[CollCount] = {
+        "order",   "faq",      "usage",          "settings",
+        "profile", "api-keys", "components-dir", "ui-dir"};
+    El* row = Div(cx->a)
+                  ->FlexRow()
+                  ->PathClick(Str(kIds[key]))
+                  ->PathId(Str(kIds[key]))
+                  ->Role(AccessibilityRole::Button)
+                  ->AriaLabel(label)
+                  ->AriaExpanded(self->open[key])
+                  ->TabStop(true)
+                  ->W(kFill)
+                  ->ItemsCenter()
+                  ->OnClick(Listen(cx, &OnColl, key));
+    row->prePaint = &TriggerRowFocusRing;
+    return row;
+}
+
 // A branch: the chevron, an open or closed folder, and the name.
 static El* FolderRow(CollapsibleStory* self, Ctx* cx, int key, Str name) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
     bool open = self->open[key];
-    return Div(a)
-        ->FlexRow()
+    return TriggerRow(self, cx, key, name)
         ->H(28)
-        ->W(kFill)
         ->PadX(8)
         ->Gap(8)
-        ->ItemsCenter()
         ->Radius(th.radius)
         ->HoverBg(th.tokens.accent)
         ->Font(14)
-        ->OnClick(Listen(cx, &OnColl, key))
         ->Child(Chevron(cx, open))
         ->Child(IconEl(a, open ? IconName::FolderOpen : IconName::Folder,
                        UiIconPx(cx, UiSize::XSmall))
@@ -200,16 +231,12 @@ El* CollapsibleStory::Render(CollapsibleStory* self, Ctx* cx) {
     El* row =
         CollSection(cx, "Row trigger",
                     "The whole row is the trigger, as used by FAQ entries.");
-    El* faqTrig =
-        Div(a)
-            ->FlexRow()
-            ->W(kFill)
-            ->ItemsCenter()
-            ->JustifyBetween()
-            ->Gap(8)
-            ->OnClick(Listen(cx, &OnColl, CollFaq))
-            ->Child(TextEl(a, StrL("How do I reset my password?"))->Font(14))
-            ->Child(Chevron(cx, self->open[CollFaq]));
+    Str question = StrL("How do I reset my password?");
+    El* faqTrig = TriggerRow(self, cx, CollFaq, question)
+                      ->JustifyBetween()
+                      ->Gap(8)
+                      ->Child(TextEl(a, question)->Font(14))
+                      ->Child(Chevron(cx, self->open[CollFaq]));
     El* faqBody = Div(a)->PadT(12)->W(kFill)->Child(
         TextEl(a, StrL("Click the Forgot Password link on the sign in "
                        "page, and we will send you an email with "
@@ -346,10 +373,11 @@ El* CollapsibleStory::Render(CollapsibleStory* self, Ctx* cx) {
                     "Actions live beside the trigger, in the header and in "
                     "every row.");
     El* keysHead = Div(a)->FlexRow()->W(kFill)->Gap(8)->ItemsCenter();
-    El* keysTrig = Div(a)->FlexRow()->Flex1()->Gap(8)->ItemsCenter()->OnClick(
-        Listen(cx, &OnColl, CollApiKeys));
+    Str keysTitle = StrL("API Keys");
+    El* keysTrig =
+        TriggerRow(self, cx, CollApiKeys, keysTitle)->Flex1()->Gap(8);
     keysTrig->Child(Chevron(cx, self->open[CollApiKeys]));
-    keysTrig->Child(TextEl(a, StrL("API Keys"))->Font(14)->Medium());
+    keysTrig->Child(TextEl(a, keysTitle)->Font(14)->Medium());
     keysHead->Child(keysTrig);
     keysHead->Child(component::Button::New(cx, StrL("add-key"))
                         ->Ghost()
@@ -444,19 +472,15 @@ El* CollapsibleStory::Render(CollapsibleStory* self, Ctx* cx) {
     El* profile =
         CollSection(cx, "Profile",
                     "Shows who someone is, and their details only on request.");
-    El* profTrig = Div(a)
-                       ->FlexRow()
-                       ->W(kFill)
-                       ->ItemsCenter()
-                       ->JustifyBetween()
-                       ->Gap(8)
-                       ->OnClick(Listen(cx, &OnColl, CollProfile));
+    Str username = StrL("@huacnlee");
+    El* profTrig =
+        TriggerRow(self, cx, CollProfile, username)->JustifyBetween()->Gap(8);
     El* who = Div(a)->FlexRow()->Gap(8)->ItemsCenter();
     who->Child(component::Avatar::New(cx)
                    ->Name(StrL("Jason Lee"))
                    ->WithSize(UiSize::XSmall)
                    ->IntoEl());
-    who->Child(TextEl(a, StrL("@huacnlee"))->Font(14)->Medium());
+    who->Child(TextEl(a, username)->Font(14)->Medium());
     profTrig->Child(who)->Child(Chevron(cx, self->open[CollProfile]));
     El* profBody = Div(a)->FlexCol()->Gap(8)->W(kFill);
     struct Field {

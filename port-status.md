@@ -16,9 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `51ccee897e5c3c39ce38086b8dfa48f7de3fcee4`
-(2026-12-19, docs: Keep view cache examples accessible (#4893)).
-Only the website's view cache examples changed.
+Processed through `813b630ca6878ca6b7508c2c6a65177bdfd55f0a`
+(2026-12-19, story: Support keyboard input in collapsible examples
+(#4894)).
+Whole-row triggers in the Collapsible story could only be clicked.
+Rust's trigger_row now makes each row focusable and a Tab stop, a Button
+with a label and an expanded state, with an inset 2px focus ring; Enter
+and Space toggle it through the existing click handler.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
