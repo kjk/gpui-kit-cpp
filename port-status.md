@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c2366fde56899267b4699cb2e600fde445071dd6`
-(2026-12-24, diff: Draw one border between a collapsed file and the next
-header (#5112)).
-Rust drops the top border of a file header that follows a collapsed
-file, which doubled the border above it. The C++ header is a tinted
-strip without borders, so consecutive collapsed files show no double
-line.
+Processed through `cd692ddbe5fb3bdf979a40c39a156e694a9b151f`
+(2026-12-24, highlighter: Give only a buffer's first parse the larger
+sync budget (#5121)).
+Rust gives the first tree-sitter parse a budget and caches compiled
+queries per language. The C++ highlighter is a line scanner with neither
+a parse to wait for nor a query to compile.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
