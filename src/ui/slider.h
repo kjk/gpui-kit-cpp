@@ -43,6 +43,7 @@ struct Slider {
     // It is applied when the element is built, so a later frame can rename
     // it or clear it.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     Listener onChange;
 
     static Slider* New(Ctx* cx, Str id, SliderState* state);
@@ -59,6 +60,8 @@ struct Slider {
     // Sets the label exposed to accessibility clients. Forwarded to the
     // base slider's existing Role::Slider node.
     Slider* AccessibilityLabel(Str s);
+    // The author id platform accessibility clients read.
+    Slider* AccessibilityId(Str value);
     // cx.subscribe(&state, ..): the view hears SliderEvent::Change while the
     // slider moves and Release when a pointer or keyboard gesture ends.
     Slider* OnChange(Listener fn);

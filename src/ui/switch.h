@@ -16,6 +16,7 @@ struct Switch {
     Side labelSide = Side::Right;
     // The announced name, when the visible label is not it.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     bool checked = false;
     bool disabled = false;
     UiSize size = UiSize::Medium;
@@ -41,6 +42,8 @@ struct Switch {
     // switch without a label has no accessible name, so set this whenever
     // the switch is drawn without visible text.
     Switch* AccessibilityLabel(Str s);
+    // The author id platform accessibility clients read.
+    Switch* AccessibilityId(Str value);
     Switch* Checked(bool v);
     Switch* Disabled(bool v);
     Switch* WithSize(UiSize s);

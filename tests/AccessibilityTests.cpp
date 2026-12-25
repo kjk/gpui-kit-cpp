@@ -1276,6 +1276,142 @@ static void SliderAccessibilityLabelsFollowTheExistingNodes() {
     FreeAccessibilityFrame(&f);
 }
 
+// The accessibility_id assertions of the Rust a11y tests: the id lands on the
+// node that has the role and the name.
+static void AccessibilityIdsLandOnTheLabelledNode() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    Ctx* cx = &f.cx;
+    Str name = StrL("Name");
+    Str id = StrL("app.id");
+    SliderState slider = SliderStateNew(0, 100, SliderSingle(20), 1);
+    InputState number;
+    InputState editor;
+    InputState text;
+    Entity<TableState> table = EntityNewState<TableState>(&f.app);
+    Entity<component::SelectState> select = component::SelectState::New(&f.app);
+    Entity<component::DatePickerState> date = component::DatePickerStateNew(cx);
+    component::TableColumn column =
+        component::TableColumn::New(StrL("a"), StrL("A"));
+    component::PopupMenu* menu = component::PopupMenu::New(cx, StrL("menu"));
+    menu->Menu(StrL("Open"));
+
+    struct Case {
+        AccessibilityRole role;
+        El* el;
+    };
+    Case cases[] = {
+        {AccessibilityRole::Switch, component::Switch::New(cx, StrL("switch"))
+                                        ->AccessibilityLabel(name)
+                                        ->AccessibilityId(id)
+                                        ->IntoEl()},
+        {AccessibilityRole::CheckBox,
+         component::Checkbox::New(cx, StrL("checkbox"))
+             ->AccessibilityLabel(name)
+             ->AccessibilityId(id)
+             ->IntoEl()},
+        {AccessibilityRole::RadioButton,
+         component::Radio::New(cx, StrL("radio"))
+             ->AccessibilityLabel(name)
+             ->AccessibilityId(id)
+             ->IntoEl()},
+        {AccessibilityRole::ProgressIndicator, component::Progress::New(cx)
+                                                   ->AccessibilityLabel(name)
+                                                   ->AccessibilityId(id)
+                                                   ->IntoEl()},
+        {AccessibilityRole::ProgressIndicator,
+         component::ProgressCircle::New(cx)
+             ->AccessibilityLabel(name)
+             ->AccessibilityId(id)
+             ->IntoEl()},
+        {AccessibilityRole::Slider,
+         component::Slider::New(cx, StrL("slider"), &slider)
+             ->AccessibilityLabel(name)
+             ->AccessibilityId(id)
+             ->IntoEl()},
+        {AccessibilityRole::Table, component::Table::New(cx, StrL("table"))
+                                       ->AccessibilityLabel(name)
+                                       ->AccessibilityId(id)
+                                       ->IntoEl()},
+        {AccessibilityRole::Grid,
+         component::DataTable::New(cx, StrL("grid"), table)
+             ->Columns(&column, 1)
+             ->AccessibilityLabel(name)
+             ->AccessibilityId(id)
+             ->IntoEl()},
+        {AccessibilityRole::SpinButton,
+         component::NumberInput::New(cx, StrL("number"), &number)
+             ->AccessibilityLabel(name)
+             ->AccessibilityId(id)
+             ->IntoEl()},
+        {AccessibilityRole::Group, component::InputGroup::New(cx, StrL("group"))
+                                       ->AriaLabel(name)
+                                       ->AccessibilityId(id)
+                                       ->IntoEl()},
+        {AccessibilityRole::ComboBox,
+         component::Select::New(cx, StrL("select"), select)
+             ->AccessibilityLabel(name)
+             ->AccessibilityId(id)
+             ->IntoEl()},
+        {AccessibilityRole::ComboBox, component::DatePicker::New(cx, date)
+                                          ->AccessibilityLabel(name)
+                                          ->AccessibilityId(id)
+                                          ->IntoEl()},
+        {AccessibilityRole::Button,
+         component::ColorPicker::New(cx, StrL("color"))
+             ->AccessibilityLabel(name)
+             ->AccessibilityId(id)
+             ->IntoEl()},
+        {AccessibilityRole::Button,
+         component::Clipboard::New(cx, StrL("clipboard"))
+             ->AccessibilityLabel(name)
+             ->AccessibilityId(id)
+             ->IntoEl()},
+        {AccessibilityRole::Button, component::SidebarToggleButton::New(cx)
+                                        ->AccessibilityLabel(name)
+                                        ->AccessibilityId(id)
+                                        ->IntoEl()},
+        {AccessibilityRole::TreeItem, component::SidebarMenuItem::New(cx, name)
+                                          ->AccessibilityId(id)
+                                          ->IntoEl(StrL("row"))},
+        {AccessibilityRole::Tab,
+         component::TabBar::New(cx, StrL("tabs"))
+             ->Child(component::Tab::New(cx, name)->AccessibilityId(id))
+             ->IntoEl()},
+        {AccessibilityRole::Menu,
+         menu->AccessibilityLabel(name)->AccessibilityId(id)->IntoEl()},
+    };
+    for (const Case& c : cases) {
+        AccessibilityCollect(c.el, &f.win->accessibility);
+        const AccessibilityNode* node = RoleNode(f.win->accessibility, c.role);
+        utassert(node && base::StrEq(node->info.authorId, id));
+        utassert(node && base::StrEq(node->info.label, name));
+    }
+
+    component::ToggleGroup* toggles =
+        component::ToggleGroup::New(cx, StrL("toggles"))
+            ->AccessibilityLabel(name)
+            ->AccessibilityId(id);
+    El* root = toggles->IntoEl();
+    utassert(base::StrEq(root->accessibility.authorId, id));
+
+    // The editor's id is on the text node its label is on.
+    component::Editor::New(cx, StrL("editor"), &editor)
+        ->AriaLabel(name)
+        ->AccessibilityId(id)
+        ->IntoEl();
+    utassert(base::StrEq(editor.accessibilityAuthorId, id));
+
+    // No id, no attribute.
+    AccessibilityCollect(
+        component::Checkbox::New(cx, StrL("plain"))->Label(name)->IntoEl(),
+        &f.win->accessibility);
+    const AccessibilityNode* plain =
+        RoleNode(f.win->accessibility, AccessibilityRole::CheckBox);
+    utassert(plain && !plain->info.authorId);
+    FreeAccessibilityFrame(&f);
+}
+
 static void EditableTextOffersSetValueAndReadOnlyTextDoesNot() {
     AccessibilityFrame f = NewAccessibilityFrame();
     InputState editable;
@@ -2702,6 +2838,7 @@ void TestAccessibility() {
     TablesKeepCountsAndOneBasedIndices();
     SliderActionsUseTheSlidersOwnStep();
     SliderAccessibilityLabelsFollowTheExistingNodes();
+    AccessibilityIdsLandOnTheLabelledNode();
     EditableTextOffersSetValueAndReadOnlyTextDoesNot();
 #if GPUI_OS_LINUX
     utassert(AccessibilityLinuxEventSmokeTest());

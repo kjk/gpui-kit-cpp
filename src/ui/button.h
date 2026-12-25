@@ -391,6 +391,7 @@ struct ToggleGroup {
     bool single = false;
     // Names the toolbar for assistive technology. Nothing is drawn.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     Listener onClick = {};
 
     static ToggleGroup* New(Ctx* cx, Str id);
@@ -405,6 +406,8 @@ struct ToggleGroup {
     ToggleGroup* Outline();
     ToggleGroup* Disabled(bool value);
     ToggleGroup* AccessibilityLabel(Str value);
+    // The author id platform accessibility clients read.
+    ToggleGroup* AccessibilityId(Str value);
     El* IntoEl();
 };
 

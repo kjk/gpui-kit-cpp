@@ -157,6 +157,7 @@ struct Carousel {
     Entity<CarouselState> state = {};
     // Empty: Tr("Carousel.label") at render, in the locale then in force.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     bool focusRingEnabled = true;
     ArenaVec<El*> children;
     Style style = {};
@@ -166,6 +167,8 @@ struct Carousel {
 
     static Carousel* New(Ctx* cx, Str id, Entity<CarouselState> state);
     Carousel* AccessibilityLabel(Str value);
+    // The author id platform accessibility clients read.
+    Carousel* AccessibilityId(Str value);
     Carousel* FocusRing(bool enabled);
     Carousel* Child(El* child);
     Carousel* Refine(const Style& value, uint32_t fields);
@@ -198,6 +201,7 @@ struct CarouselItem {
     int index = 0;
     Entity<CarouselState> state = {};
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     ArenaVec<El*> children;
     Style style = {};
     uint32_t styleSet = 0;
@@ -207,6 +211,8 @@ struct CarouselItem {
     static CarouselItem* New(Ctx* cx, Str id, int index,
                              Entity<CarouselState> state);
     CarouselItem* AccessibilityLabel(Str value);
+    // The author id platform accessibility clients read.
+    CarouselItem* AccessibilityId(Str value);
     CarouselItem* Child(El* child);
     CarouselItem* Refine(const Style& value, uint32_t fields);
     El* IntoEl();
@@ -218,6 +224,7 @@ struct CarouselControl {
     Entity<CarouselState> state = {};
     UiSize size = UiSize::Medium;
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     ArenaVec<El*> children;
     Style style = {};
     uint32_t styleSet = 0;
@@ -227,6 +234,8 @@ struct CarouselControl {
 
     CarouselControl* WithSize(UiSize value);
     CarouselControl* AccessibilityLabel(Str value);
+    // The author id platform accessibility clients read.
+    CarouselControl* AccessibilityId(Str value);
     CarouselControl* Child(El* child);
     CarouselControl* Refine(const Style& value, uint32_t fields);
     El* IntoEl();
@@ -245,6 +254,7 @@ struct CarouselPagination {
     Ctx* cx = nullptr;
     // Empty: Tr("Carousel.pagination") at render.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     ArenaVec<El*> children;
     Style style = {};
     uint32_t styleSet = 0;
@@ -253,6 +263,8 @@ struct CarouselPagination {
 
     static CarouselPagination* New(Ctx* cx);
     CarouselPagination* AccessibilityLabel(Str value);
+    // The author id platform accessibility clients read.
+    CarouselPagination* AccessibilityId(Str value);
     CarouselPagination* Child(El* child);
     CarouselPagination* Refine(const Style& value, uint32_t fields);
     El* IntoEl();
@@ -266,6 +278,7 @@ struct CarouselPaginationItem {
     Entity<CarouselState> state = {};
     UiSize size = UiSize::XSmall;
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     ArenaVec<El*> children;
     Style style = {};
     uint32_t styleSet = 0;
@@ -276,6 +289,8 @@ struct CarouselPaginationItem {
                                        Entity<CarouselState> state);
     CarouselPaginationItem* WithSize(UiSize value);
     CarouselPaginationItem* AccessibilityLabel(Str value);
+    // The author id platform accessibility clients read.
+    CarouselPaginationItem* AccessibilityId(Str value);
     CarouselPaginationItem* Child(El* child);
     CarouselPaginationItem* Refine(const Style& value, uint32_t fields);
     El* IntoEl();

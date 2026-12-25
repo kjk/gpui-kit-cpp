@@ -1550,6 +1550,11 @@ GridItem* GridItem::Label(Str text) {
     return this;
 }
 
+GridItem* GridItem::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
+
 GridItem* GridItem::DragHandleOnly(bool value) {
     handleOnly = value;
     return this;
@@ -1602,6 +1607,11 @@ GridLayout* GridLayout::New(Ctx* cx, Str id, Entity<GridLayoutState> state) {
 
 GridLayout* GridLayout::Label(Str text) {
     label = text;
+    return this;
+}
+
+GridLayout* GridLayout::AccessibilityId(Str value) {
+    accessibilityId = value;
     return this;
 }
 
@@ -1758,6 +1768,7 @@ El* GridLayout::IntoEl() {
                       ->PathId(StrL("grid-layout-surface"))
                       ->Role(AccessibilityRole::Group)
                       ->AriaLabel(label.s ? label : StrL("Grid layout"))
+                      ->AccessibilityId(accessibilityId)
                       ->KeyContext(Str(grid_layout::Context()))
                       ->TrackFocus(grid->focus)
                       ->TabStop(true)
@@ -1852,6 +1863,7 @@ El* GridLayout::IntoEl() {
         if (item.hasLabel) {
             placed->AriaLabel(item.label);
         }
+        placed->AccessibilityId(item.accessibilityId);
         if (ix >= 0) {
             placed->OnMouseDown(ListenTo(state, &OnGridItemDown, arg));
         }

@@ -73,6 +73,10 @@ Progress* Progress::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
     return this;
 }
+Progress* Progress::AccessibilityId(Str s) {
+    accessibilityId = s;
+    return this;
+}
 
 El* Progress::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
@@ -117,6 +121,7 @@ El* Progress::IntoEl() {
     }
     El* root = gpui::Progress::New(cx, id.s ? id : StrL("progress"), value,
                                    loading, accessibilityLabel)
+                   ->AccessibilityId(accessibilityId)
                    ->W(w);
     return root->Child(gpui::ProgressTrack::New(cx)
                            ->FlexRowDir(cx->app)
@@ -161,6 +166,10 @@ ProgressCircle* ProgressCircle::Id(Str v) {
 }
 ProgressCircle* ProgressCircle::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
+    return this;
+}
+ProgressCircle* ProgressCircle::AccessibilityId(Str s) {
+    accessibilityId = s;
     return this;
 }
 
@@ -232,6 +241,7 @@ El* ProgressCircle::IntoEl() {
     if (accessibilityLabel.s) {
         e->AriaLabel(accessibilityLabel);
     }
+    e->AccessibilityId(accessibilityId);
     e->customPaint = PaintCircleProgress;
     e->customUser = this;
     if (showLabel && size >= 28) {

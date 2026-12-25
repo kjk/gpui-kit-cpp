@@ -61,6 +61,10 @@ Clipboard* Clipboard::AccessibilityLabel(Str name) {
     accessibilityLabel = name;
     return this;
 }
+Clipboard* Clipboard::AccessibilityId(Str s) {
+    accessibilityId = s;
+    return this;
+}
 Clipboard* Clipboard::OnCopied(Listener fn) {
     onCopied = fn;
     return this;
@@ -103,6 +107,7 @@ El* Clipboard::IntoEl() {
     } else if (!label.s) {
         btn->AccessibilityLabel(Tr("Copy"));
     }
+    btn->AccessibilityId(accessibilityId);
     if (!copied) {
         btn->OnClick(ListenTo(st, &ClipboardState::OnCopy));
     }

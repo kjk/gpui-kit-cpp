@@ -1214,6 +1214,10 @@ DatePicker* DatePicker::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
     return this;
 }
+DatePicker* DatePicker::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 DatePicker* DatePicker::Placeholder(Str s) {
     placeholder = s;
     return this;
@@ -1474,6 +1478,7 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
     if (self->accessibilityLabel.s) {
         root->AriaLabel(self->accessibilityLabel);
     }
+    root->AccessibilityId(self->accessibilityId);
     if (showedDate) {
         root->AriaValue(title);
     }
@@ -1597,6 +1602,7 @@ El* DatePicker::IntoEl() {
     if (accessibilityLabel.s) {
         root->AriaLabel(accessibilityLabel);
     }
+    root->AccessibilityId(accessibilityId);
     if (complete) {
         root->AriaValue(title);
     }

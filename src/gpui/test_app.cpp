@@ -277,6 +277,10 @@ bool TestElementSnapshot::NumericValue(double* value) const {
     return true;
 }
 
+Str TestElementSnapshot::AuthorId() const {
+    return semantic ? semantic->info.authorId : Str{};
+}
+
 Str TestElementSnapshot::Value() const {
     return semantic ? semantic->info.value : Str{};
 }

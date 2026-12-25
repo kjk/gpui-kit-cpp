@@ -41,6 +41,10 @@ ColorPicker* ColorPicker::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
     return this;
 }
+ColorPicker* ColorPicker::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 ColorPicker* ColorPicker::Icon(IconName v) {
     icon = v;
     return this;
@@ -93,6 +97,11 @@ ColorSelect* ColorSelect::Placeholder(Str s) {
 }
 ColorSelect* ColorSelect::AccessibilityLabel(Str s) {
     picker->AccessibilityLabel(s);
+    return this;
+}
+
+ColorSelect* ColorSelect::AccessibilityId(Str value) {
+    picker->AccessibilityId(value);
     return this;
 }
 ColorSelect* ColorSelect::WithSize(UiSize s) {
@@ -461,6 +470,7 @@ El* ColorPicker::IntoEl() {
     El* root = gpui::ColorPicker::New(
                    cx, id, s->open, false, name, AccessibilityRole::Button,
                    ListenTo(st, &ColorPickerState::OnOpenChange), s->focus)
+                   ->AccessibilityId(accessibilityId)
                    ->Child(popover);
     if (field) {
         // .when(self.field, w_full) on the picker and trigger_style(w_full)

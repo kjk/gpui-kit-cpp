@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "75cdb35801b59afca7f9bb9f17ab8a060644323c",
+  sha: "ebb3a9412bc12a8bdde3567e20a63c012c889ca9",
   date: "2026-12-21",
-  subject: "table: Follow the selected row by row_key in single selection (#4919)",
+  subject: "a11y: Expose accessibility_id on every labelled component (#4937)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

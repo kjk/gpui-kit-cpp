@@ -691,6 +691,10 @@ Editor* Editor::AriaLabel(Str value) {
     ariaLabel = value;
     return this;
 }
+Editor* Editor::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 
 Editor* Editor::Language(Str value) {
     language = value;
@@ -837,6 +841,9 @@ El* Editor::IntoEl() {
                                     .WithValueExposed(true);
     if (ariaLabel.s) {
         access = access.WithLabel(ariaLabel);
+    }
+    if (accessibilityId.s) {
+        access = access.WithAccessibilityId(accessibilityId);
     }
     InputSetAccessibility(state, access);
     El* element = highlighter->IntoEl();
@@ -1863,6 +1870,10 @@ NumberInput* NumberInput::AccessibilityLabel(Str label) {
     accessibilityLabel = label;
     return this;
 }
+NumberInput* NumberInput::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 NumberInput* NumberInput::Stepper(bool v) {
     showStepper = v;
     return this;
@@ -2066,6 +2077,9 @@ El* NumberInput::IntoEl() {
     // element Compose returns is that button.
     if (accessibilityLabel.s) {
         content->AriaLabel(accessibilityLabel);
+    }
+    if (accessibilityId.s) {
+        content->AccessibilityId(accessibilityId);
     }
     if (onInc.IsValid()) {
         content->OnAccessibilityIncrement(onInc);
@@ -2678,6 +2692,13 @@ InputGroupButton* InputGroupButton::AriaLabel(Str s) {
     return this;
 }
 
+InputGroupButton* InputGroupButton::AccessibilityId(Str value) {
+    if (button) {
+        button->AccessibilityId(value);
+    }
+    return this;
+}
+
 InputGroupButton* InputGroupButton::WithSize(UiSize s) {
     size = s;
     return this;
@@ -2980,6 +3001,10 @@ InputGroup* InputGroup::AriaLabel(Str label) {
     ariaLabel = label;
     return this;
 }
+InputGroup* InputGroup::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 
 InputGroup* InputGroup::WithSize(UiSize s) {
     size = s;
@@ -3084,6 +3109,7 @@ El* InputGroup::IntoEl() {
     if (ariaLabel.s) {
         frame->AriaLabel(ariaLabel);
     }
+    frame->AccessibilityId(accessibilityId);
     if (!multiline && !blockStart && !blockEnd) {
         // input_h, in rems.
         float h = size == UiSize::Large    ? 2.75f

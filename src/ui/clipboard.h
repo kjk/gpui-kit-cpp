@@ -43,6 +43,7 @@ struct Clipboard {
     Str tooltipText = {};
     int tooltipShowDelayMs = -1;
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     Listener onCopied;
     UiSize size = UiSize::XSmall;
 
@@ -54,6 +55,8 @@ struct Clipboard {
     // Override the accessible name. It defaults to the visible label,
     // or to the localized "Copy" for the icon-only button.
     Clipboard* AccessibilityLabel(Str name);
+    // The author id platform accessibility clients read.
+    Clipboard* AccessibilityId(Str s);
     Clipboard* OnCopied(Listener fn);
     Clipboard* WithSize(UiSize sizeValue);
     El* IntoEl();

@@ -1049,6 +1049,10 @@ Carousel* Carousel::AccessibilityLabel(Str value) {
     accessibilityLabel = value;
     return this;
 }
+Carousel* Carousel::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 Carousel* Carousel::FocusRing(bool enabled) {
     focusRingEnabled = enabled;
     return this;
@@ -1077,6 +1081,7 @@ El* Carousel::IntoEl() {
             ->Role(AccessibilityRole::Region)
             ->AriaLabel(accessibilityLabel.s ? accessibilityLabel
                                              : Tr("Carousel.label"))
+            ->AccessibilityId(accessibilityId)
             ->KeyContext(StrL("Carousel"))
             ->OnMouseDown(ListenTo(state, &CarouselState::OnRootMouseDown),
                           DispatchPhase::Capture)
@@ -1263,6 +1268,10 @@ CarouselItem* CarouselItem::AccessibilityLabel(Str value) {
     accessibilityLabel = value;
     return this;
 }
+CarouselItem* CarouselItem::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 CarouselItem* CarouselItem::Child(El* child) {
     children.Append(a, child);
     return this;
@@ -1286,6 +1295,7 @@ El* CarouselItem::IntoEl() {
                    ->Id(id)
                    ->Role(AccessibilityRole::Group)
                    ->AriaLabel(label)
+                   ->AccessibilityId(accessibilityId)
                    ->AriaPositionInSet(index + 1)
                    ->AriaSizeOfSet(count)
                    ->MinW(0)
@@ -1308,6 +1318,10 @@ CarouselControl* CarouselControl::WithSize(UiSize value) {
 }
 CarouselControl* CarouselControl::AccessibilityLabel(Str value) {
     accessibilityLabel = value;
+    return this;
+}
+CarouselControl* CarouselControl::AccessibilityId(Str value) {
+    accessibilityId = value;
     return this;
 }
 CarouselControl* CarouselControl::Child(El* child) {
@@ -1337,6 +1351,7 @@ El* CarouselControl::IntoEl() {
                          ->Rounded(1000.f)
                          ->Disabled(disabled)
                          ->AccessibilityLabel(label)
+                         ->AccessibilityId(accessibilityId)
                          ->Tooltip(label);
     if (len(children) == 0)
         button->Icon(icon);
@@ -1402,6 +1417,10 @@ CarouselPagination* CarouselPagination::AccessibilityLabel(Str value) {
     accessibilityLabel = value;
     return this;
 }
+CarouselPagination* CarouselPagination::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 CarouselPagination* CarouselPagination::Child(El* child) {
     children.Append(a, child);
     return this;
@@ -1417,6 +1436,7 @@ El* CarouselPagination::IntoEl() {
                    ->Role(AccessibilityRole::Group)
                    ->AriaLabel(accessibilityLabel.s ? accessibilityLabel
                                                     : Tr("Carousel.pagination"))
+                   ->AccessibilityId(accessibilityId)
                    ->FlexRow()
                    ->ItemsCenter()
                    ->JustifyCenter()
@@ -1443,6 +1463,10 @@ CarouselPaginationItem* CarouselPaginationItem::AccessibilityLabel(Str value) {
     accessibilityLabel = value;
     return this;
 }
+CarouselPaginationItem* CarouselPaginationItem::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 CarouselPaginationItem* CarouselPaginationItem::Child(El* child) {
     children.Append(a, child);
     return this;
@@ -1466,7 +1490,8 @@ El* CarouselPaginationItem::IntoEl() {
                          ->WithSize(size)
                          ->Selected(selected)
                          ->Disabled(disabled)
-                         ->AccessibilityLabel(label);
+                         ->AccessibilityLabel(label)
+                         ->AccessibilityId(accessibilityId);
     for (El* child : children) button->Child(child);
     if (!disabled)
         button->OnClick(

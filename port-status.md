@@ -16,12 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `75cdb35801b59afca7f9bb9f17ab8a060644323c`
-(2026-12-21, table: Follow the selected row by row_key in single
-selection (#4919)).
-A single selection keeps the row_key of its row and finds the row again
-in TableRowsChanged, silently: the selection did not change. A row that
-is gone hides the selection until its key returns.
+Processed through `ebb3a9412bc12a8bdde3567e20a63c012c889ca9`
+(2026-12-21, a11y: Expose accessibility_id on every labelled component
+(#4937)).
+Every builder with an accessibility label takes the author id too, and
+it lands on the node that has the role and the label. Base primitives
+return an El here, which had AccessibilityId already, so only Dialog,
+GridLayout and GridItem gain it in Base. Checkbox, Radio, ListItem, Tab
+and InputGroupButton need a setter here, where Rust forwards to the base
+element. A sidebar item keeps "sidebar-item" as its id until one is set.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

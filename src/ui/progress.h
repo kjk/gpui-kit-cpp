@@ -23,6 +23,7 @@ struct Progress {
     // The accessible name. Explicit only: a progress value is not inferred
     // as one.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
 
     static Progress* New(Ctx* cx);
     Progress* Value(float v);
@@ -32,6 +33,8 @@ struct Progress {
     Progress* Id(Str v);
     // Set the accessible name exposed by the progress indicator.
     Progress* AccessibilityLabel(Str s);
+    // The author id platform accessibility clients read.
+    Progress* AccessibilityId(Str s);
     // Sizable: the bar's height, 4 / 6 / 8 / 10 px or a custom one.
     Progress* WithSize(UiSize s);
     El* IntoEl();
@@ -51,12 +54,15 @@ struct ProgressCircle {
     Str id = {};
     // The accessible name. Explicit only, as the bar's is.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
 
     static ProgressCircle* New(Ctx* cx);
     ProgressCircle* Loading(bool v);
     ProgressCircle* Id(Str v);
     // Set the accessible name exposed by the progress indicator.
     ProgressCircle* AccessibilityLabel(Str s);
+    // The author id platform accessibility clients read.
+    ProgressCircle* AccessibilityId(Str s);
     ProgressCircle* Value(float v);
     ProgressCircle* Size(float v);
     ProgressCircle* Color(Rgba c);

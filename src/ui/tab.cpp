@@ -248,6 +248,10 @@ Tab* Tab::AriaLabel(Str value) {
     ariaLabel = value;
     return this;
 }
+Tab* Tab::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 Tab* Tab::Icon(IconName value) {
     icon = value;
     return this;
@@ -1303,6 +1307,9 @@ El* TabBar::IntoEl() {
         // the same order gpui-base::Tab resolves its StateStyle.
         StyleApplyFields(&tab->style, item.style, item.styleSet);
         item.refiner.Apply(tab);
+        if (item.accessibilityId.s) {
+            tab->AccessibilityId(item.accessibilityId);
+        }
         // caller_corners: a radius the caller set takes the variant's place
         // on the tab, and on the highlight that marks it selected.
         const El* callerCorners = nullptr;

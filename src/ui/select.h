@@ -188,6 +188,7 @@ struct Select : SelectBuilder<Select> {
     // used as one, because they describe the current value rather than the
     // control itself.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     Str titlePrefix = {};
     El* emptyEl = nullptr;
     // None defers to the platform. 0 off, 1 on.
@@ -205,6 +206,8 @@ struct Select : SelectBuilder<Select> {
     static Select* New(Ctx* cx, Str id, Entity<SelectState> state);
     // Set the name a screen reader announces for the select.
     Select* AccessibilityLabel(Str s);
+    // The author id platform accessibility clients read.
+    Select* AccessibilityId(Str value);
     Select* TitlePrefix(Str s);
     Select* Empty(El* element);
     Select* Searchable(InputState* query, Listener onFocus);

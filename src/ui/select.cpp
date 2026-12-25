@@ -332,6 +332,10 @@ Select* Select::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
     return this;
 }
+Select* Select::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 Select* Select::TitlePrefix(Str s) {
     titlePrefix = s;
     return this;
@@ -645,6 +649,7 @@ El* Select::IntoEl() {
     Str accessibilityValue = SelectTriggerTitle(s, placeholder, titlePrefix, a);
     El* root = gpui::Select::New(cx, id, open, disabled, accessibilityLabel,
                                  onToggle, accessibilityValue)
+                   ->AccessibilityId(accessibilityId)
                    ->W(width)
                    ->Child(box);
     // `("select-popup", cx.entity_id())`: the open list is deferred out of

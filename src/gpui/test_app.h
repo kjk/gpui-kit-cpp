@@ -58,6 +58,8 @@ struct TestElementSnapshot {
     const AccessibilityNode* semantic = nullptr;
 
     bool NumericValue(double* value) const;
+    // The author-provided accessibility id, such as AutomationId on Windows.
+    Str AuthorId() const;
     Str Value() const;
     bool TryFocused(const Window* win, bool* observed, bool* focused,
                     StrBuilder* error) const;

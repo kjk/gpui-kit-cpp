@@ -267,6 +267,7 @@ struct Command {
     bool highlightMatches = false;
     Str placeholder = {};
     Str ariaLabel = {};
+    Str accessibilityId = {};
     // Command::empty / header / footer: Rust builds them from a closure it
     // hands the state; they are elements here, built by the caller for this
     // frame like every other child.
@@ -310,6 +311,8 @@ struct Command {
     // Sets the search field's accessible name. When unset, the name follows
     // the placeholder. Applies only when the search field is shown.
     Command* AriaLabel(Str label);
+    // The author id platform accessibility clients read.
+    Command* AccessibilityId(Str value);
     Command* Empty(El* e);
     Command* Header(El* e);
     Command* Header(El* (*build)(Ctx* cx, const CommandState* s));

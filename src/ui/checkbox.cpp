@@ -40,6 +40,9 @@ El* ChoiceRow(Ctx* cx, El* row, const ChoiceFields& f) {
     if (name.s) {
         row->AriaLabel(name);
     }
+    if (f.accessibilityId.s) {
+        row->AccessibilityId(f.accessibilityId);
+    }
     if (f.tooltip.s) {
         row->Tip(f.tooltip);
         if (f.tooltipShowDelayMs >= 0) {

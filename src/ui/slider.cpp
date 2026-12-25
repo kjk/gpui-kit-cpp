@@ -75,6 +75,10 @@ Slider* Slider::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
     return this;
 }
+Slider* Slider::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 
 El* Slider::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
@@ -115,6 +119,7 @@ El* Slider::IntoEl() {
     SliderState* bind = disabled ? nullptr : state;
     El* root = gpui::Slider::New(cx, state, axis, 0, accessibilityLabel)
                    ->Id(id.s ? id : StrL("slider"))
+                   ->AccessibilityId(accessibilityId)
                    ->AriaDisabled(disabled);
     bool focused = false;
     if (cx->win && state) {

@@ -36,6 +36,7 @@ struct ListItem {
     // accessibility_label: without it a row reaches assistive technology
     // with no name -- its visible children do not become the item's name.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
 
     static ListItem* New(Ctx* cx, El* child);
     ListItem* Selected(bool v);
@@ -46,6 +47,8 @@ struct ListItem {
     ListItem* Disabled(bool v);
     ListItem* Style(const StateStyle& s);
     ListItem* AccessibilityLabel(Str label);
+    // The author id platform accessibility clients read.
+    ListItem* AccessibilityId(Str value);
     El* IntoEl(Str id, Listener onClick, Listener onMouseDown);
 };
 

@@ -51,6 +51,10 @@ ListItem* ListItem::AccessibilityLabel(Str label) {
     accessibilityLabel = label;
     return this;
 }
+ListItem* ListItem::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 
 El* ListItem::IntoEl(Str id, Listener onClick, Listener onMouseDown) {
     const Theme& th = ThemeNow(cx->app);
@@ -89,6 +93,9 @@ El* ListItem::IntoEl(Str id, Listener onClick, Listener onMouseDown) {
     }
     if (accessibilityLabel.s) {
         row->AriaLabel(accessibilityLabel);
+    }
+    if (accessibilityId.s) {
+        row->AccessibilityId(accessibilityId);
     }
     if (!disabled && selected) {
         // list_item.rs: the selection takes the active highlight when the

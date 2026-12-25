@@ -180,6 +180,11 @@ struct DialogBuilder {
         if (root) root->AriaLabel(label);
         return static_cast<Self*>(this);
     }
+    // The author id platform accessibility clients read.
+    Self* AccessibilityId(Str value) {
+        if (root) root->AccessibilityId(value);
+        return static_cast<Self*>(this);
+    }
     Self* AccessibilityDescription(Str description) {
         if (root) root->AriaDescription(description);
         return static_cast<Self*>(this);

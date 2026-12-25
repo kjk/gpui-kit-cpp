@@ -371,6 +371,10 @@ Table* Table::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
     return this;
 }
+Table* Table::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 Table* Table::Child(TableGroup* g) {
     TablePart part;
     part.group = g;
@@ -387,6 +391,7 @@ Table* Table::Child(TableCaption* c) {
 El* Table::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     El* t = gpui::Table::New(cx, id, -1, -1, accessibilityLabel)
+                ->AccessibilityId(accessibilityId)
                 ->FlexCol()
                 ->W(kFill)
                 ->Font(14)
@@ -472,6 +477,10 @@ DataTable* DataTable::FocusRing(bool v) {
 
 DataTable* DataTable::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
+    return this;
+}
+DataTable* DataTable::AccessibilityId(Str value) {
+    accessibilityId = value;
     return this;
 }
 DataTable* DataTable::FixedColsBorder(bool v) {
@@ -1362,6 +1371,7 @@ El* DataTable::BuildEl() {
     if (len(accessibilityLabel) > 0) {
         box->AriaLabel(accessibilityLabel);
     }
+    box->AccessibilityId(accessibilityId);
     if (bordered) {
         box->Radius(th.radius)->Border(1, th.border);
     }

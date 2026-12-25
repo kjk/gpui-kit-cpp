@@ -939,6 +939,10 @@ Command* Command::AriaLabel(Str label) {
     ariaLabel = label;
     return this;
 }
+Command* Command::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 Command* Command::Empty(El* e) {
     empty = e;
     return this;
@@ -1220,6 +1224,7 @@ El* Command::IntoEl() {
             Input::New(cx, StrL("query"), &s->query)
                 ->WithSize(size)
                 ->AriaLabel(ariaLabel)
+                ->AccessibilityId(accessibilityId)
                 ->Prefix(IconEl(a, IconName::Search)->Fg(th.mutedFg))
                 ->Appearance(false)
                 ->IntoEl()

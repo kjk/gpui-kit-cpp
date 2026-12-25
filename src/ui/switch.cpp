@@ -33,6 +33,10 @@ Switch* Switch::AccessibilityLabel(Str s) {
     accessibilityLabel = s;
     return this;
 }
+Switch* Switch::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 Switch* Switch::Checked(bool v) {
     checked = v;
     return this;
@@ -179,6 +183,7 @@ El* Switch::IntoEl() {
     El* root =
         gpui::Switch::New(cx, id, checked, disabled, onClick, &rootStyles,
                           nullptr, name, tabIndex, tabStop, focus)
+            ->AccessibilityId(accessibilityId)
             ->ItemsCenter()
             ->Gap(Rems(cx, 0.5f));
     if ((labelSide == Side::Left) != LayoutIsRtl(cx->app)) {

@@ -97,6 +97,7 @@ struct SidebarMenuItem {
     Str label = {};
     // accessibility_label: the row's accessible name; the label when unset.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     Listener onClick;
     bool active = false;
     bool disabled = false;
@@ -125,6 +126,8 @@ struct SidebarMenuItem {
     SidebarMenuItem* Refine(const Style& v, uint32_t fields);
     SidebarMenuItem* LabelStyle(const Style& v, uint32_t fields);
     SidebarMenuItem* AccessibilityLabel(Str v);
+    // The author id platform accessibility clients read.
+    SidebarMenuItem* AccessibilityId(Str value);
     SidebarMenuItem* Active(bool v);
     SidebarMenuItem* Disabled(bool v);
     SidebarMenuItem* DefaultOpen(bool v);
@@ -230,12 +233,15 @@ struct SidebarToggleButton {
     // accessibility_label: the default toggle is icon-only, so without one
     // it has no accessible name.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
 
     static SidebarToggleButton* New(Ctx* cx);
     SidebarToggleButton* Collapsed(bool v);
     SidebarToggleButton* WithSide(Side v);
     SidebarToggleButton* OnClick(Listener fn);
     SidebarToggleButton* AccessibilityLabel(Str v);
+    // The author id platform accessibility clients read.
+    SidebarToggleButton* AccessibilityId(Str value);
     El* IntoEl();
 };
 

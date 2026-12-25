@@ -262,6 +262,7 @@ struct GridItem {
     Str id = {};
     Str label = {};
     bool hasLabel = false;
+    Str accessibilityId = {};
     bool handleOnly = false;
     StateStyle style = {};
     GridItemChild* children = nullptr;
@@ -269,6 +270,8 @@ struct GridItem {
 
     static GridItem* New(Ctx* cx, Str id);
     GridItem* Label(Str text);
+    // The author id platform accessibility clients read.
+    GridItem* AccessibilityId(Str value);
     GridItem* DragHandleOnly(bool value);
     GridItem* Radius(float v);
     GridItem* Pad(float x, float y);
@@ -293,6 +296,7 @@ struct GridLayout {
     Arena* arena = nullptr;
     Str id = {};
     Str label = {};
+    Str accessibilityId = {};
     Entity<GridLayoutState> state = {};
     GridItemNode* items = nullptr;
     GridItemNode* lastItem = nullptr;
@@ -314,6 +318,8 @@ struct GridLayout {
 
     static GridLayout* New(Ctx* cx, Str id, Entity<GridLayoutState> state);
     GridLayout* Label(Str text);
+    // The author id platform accessibility clients read.
+    GridLayout* AccessibilityId(Str value);
     GridLayout* Item(GridItem* item);
     GridLayout* RowHeight(float rems);
     GridLayout* Gap(float px);

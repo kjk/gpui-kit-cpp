@@ -527,6 +527,10 @@ SidebarMenuItem* SidebarMenuItem::AccessibilityLabel(Str v) {
     accessibilityLabel = v;
     return this;
 }
+SidebarMenuItem* SidebarMenuItem::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 SidebarMenuItem* SidebarMenuItem::Active(bool v) {
     active = v;
     return this;
@@ -612,7 +616,8 @@ El* SidebarMenuItem::IntoEl(Str id, SidebarNavigationBuild* navigation,
                   ->Font(14)
                   ->PathId(StrL("item"))
                   ->Role(AccessibilityRole::TreeItem)
-                  ->AccessibilityId(StrL("sidebar-item"))
+                  ->AccessibilityId(accessibilityId.s ? accessibilityId
+                                                      : StrL("sidebar-item"))
                   ->AriaLabel(accessibilityLabel.s ? accessibilityLabel : label)
                   ->AriaDisabled(disabled)
                   ->AriaSelected(active);
@@ -1008,6 +1013,10 @@ SidebarToggleButton* SidebarToggleButton::AccessibilityLabel(Str v) {
     accessibilityLabel = v;
     return this;
 }
+SidebarToggleButton* SidebarToggleButton::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 
 El* SidebarToggleButton::IntoEl() {
     IconName icon;
@@ -1029,7 +1038,7 @@ El* SidebarToggleButton::IntoEl() {
     if (accessibilityLabel.s) {
         btn->AccessibilityLabel(accessibilityLabel);
     }
-    return btn->IntoEl();
+    return btn->AccessibilityId(accessibilityId)->IntoEl();
 }
 
 Sidebar* Sidebar::New(Ctx* cx, Str id) {

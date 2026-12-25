@@ -266,7 +266,7 @@ struct Input : InputFieldHooks<Input> {
     Input* ContentType(InputContentType value);
     // AccessibilityRole::None is the presentational override.
     Input* Role(AccessibilityRole role);
-    Input* AccessibilityId(Str id);
+    Input* AccessibilityId(Str value);
     Input* AriaLabel(Str label);
     Input* Cleanable(bool v = true);
     Input* Masked(bool v);
@@ -376,6 +376,7 @@ struct Editor : EditorHooks<Editor> {
     int tabIndex = 0;
     AccessibilityRole accessibilityRole = AccessibilityRole::MultilineTextInput;
     Str ariaLabel = {};
+    Str accessibilityId = {};
     component::GutterStyle gutterStyle = {};
     // The port keeps EditorState's source-language/decorations settings on
     // the frame value which binds that state. These are forwarded to the
@@ -410,6 +411,8 @@ struct Editor : EditorHooks<Editor> {
     Editor* TabIndex(int value);
     Editor* Role(AccessibilityRole value);
     Editor* AriaLabel(Str value);
+    // The author id platform accessibility clients read.
+    Editor* AccessibilityId(Str value);
     Editor* Language(Str value);
     Editor* Decorations(const TextSpan* runs, int n);
     Editor* ActiveLine(bool value = true);
@@ -509,7 +512,7 @@ struct Textarea : InputFieldHooks<Textarea> {
     Textarea* H(float px);
     Textarea* SoftWrap(bool v);
     Textarea* Role(AccessibilityRole role);
-    Textarea* AccessibilityId(Str id);
+    Textarea* AccessibilityId(Str value);
     Textarea* AriaLabel(Str label);
     Textarea* Disabled(bool v);
     Textarea* Readonly(bool v = true);
@@ -554,6 +557,8 @@ struct InputGroupButton {
     InputGroupButton* Tooltip(Str s);
     InputGroupButton* TooltipShowDelay(int ms);
     InputGroupButton* AriaLabel(Str s);
+    // The author id platform accessibility clients read.
+    InputGroupButton* AccessibilityId(Str value);
     InputGroupButton* WithSize(UiSize s);
     InputGroupButton* WithVariant(ButtonVariant v);
     InputGroupButton* Disabled(bool v);
@@ -631,6 +636,7 @@ struct InputGroup {
     bool invalid = false;
     bool focusRing = true;
     Str ariaLabel = {};
+    Str accessibilityId = {};
     // Styled::style: the group's refinement, applied to the frame.
     ElRefiner refiner = {};
     // Filled by IntoEl so a host can apply the control's own style ops
@@ -646,6 +652,8 @@ struct InputGroup {
     InputGroup* Invalid(bool v);
     InputGroup* FocusRing(bool v);
     InputGroup* AriaLabel(Str label);
+    // The author id platform accessibility clients read.
+    InputGroup* AccessibilityId(Str value);
     InputGroup* WithSize(UiSize s);
     El* IntoEl();
 };
@@ -664,6 +672,7 @@ struct NumberInput : NumberRange {
     // NumberInput::accessibility_label. A number input has no visible text
     // of its own, so the name is set by the caller.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     El* suffix = nullptr;
     Background bg = {};
     bool hasBg = false;
@@ -687,6 +696,8 @@ struct NumberInput : NumberRange {
     NumberInput* FocusRing(bool v);
     // The name a screen reader announces. It does not change what is shown.
     NumberInput* AccessibilityLabel(Str label);
+    // The author id platform accessibility clients read.
+    NumberInput* AccessibilityId(Str value);
     // Show the step buttons. Up and Down keep stepping when they are hidden.
     NumberInput* Stepper(bool v);
     NumberInput* Suffix(El* el);

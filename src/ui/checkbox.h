@@ -17,6 +17,7 @@ struct ChoiceFields {
     Str label = {};
     // The announced name, when the visible label is not it.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     Str hint = {};
     Str tooltip = {};
     int tooltipShowDelayMs = -1;
@@ -57,6 +58,11 @@ struct ChoiceBuilder : ChoiceFields {
     // it is drawn without visible text.
     Self* AccessibilityLabel(Str s) {
         accessibilityLabel = s;
+        return This();
+    }
+    // The author id platform accessibility clients read.
+    Self* AccessibilityId(Str value) {
+        accessibilityId = value;
         return This();
     }
     Self* Hint(Str s) {

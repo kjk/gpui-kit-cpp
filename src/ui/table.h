@@ -177,6 +177,7 @@ struct DataTable {
     // data_table.rs accessibility_label: the name a screen reader reads
     // when the table takes focus. Empty leaves it unnamed.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     // TableOptions::fixed_cols_border: the hairline on the inner edge of
     // the fixed columns, the right edge of the left-fixed ones and the left
     // edge of the right-fixed ones, in the header and on each body row. Off
@@ -255,6 +256,8 @@ struct DataTable {
     DataTable* FocusRing(bool v);
     // data_table.rs accessibility_label.
     DataTable* AccessibilityLabel(Str s);
+    // The author id platform accessibility clients read.
+    DataTable* AccessibilityId(Str value);
     DataTable* FixedColsBorder(bool v);
     DataTable* ScrollbarVisible(bool vertical, bool horizontal);
     // Override the theme's mode for both visible scrollbars.
@@ -447,12 +450,15 @@ struct Table {
     // The accessible name. A TableCaption is visible descriptive content and
     // is not used automatically as the table's accessible name.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
 
     // The constructor ID serves the same purpose as Rust's Table::id.
     static Table* New(Ctx* cx, Str id);
     Table* WithSize(UiSize s);
     // Set the name a screen reader announces for the table.
     Table* AccessibilityLabel(Str s);
+    // The author id platform accessibility clients read.
+    Table* AccessibilityId(Str value);
     // `.border_1().border_color(..).rounded(..)`, which the story's second
     // table asks for by hand. Kept as one flag rather than as a style
     // refinement, since a frame is the only refinement anything makes.

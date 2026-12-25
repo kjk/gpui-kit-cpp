@@ -89,6 +89,7 @@ struct PopupMenu {
     Str id = {};
     Entity<PopupMenuState> state = {};
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     // As many items as the caller adds; the builder is on the frame arena.
     ArenaVec<MenuItem> items;
     UiSize size = UiSize::Medium;
@@ -148,6 +149,8 @@ struct PopupMenu {
     // Name announced by assistive technology. A submenu defaults to its row's
     // label.
     PopupMenu* AccessibilityLabel(Str label);
+    // The author id platform accessibility clients read.
+    PopupMenu* AccessibilityId(Str value);
     // Applies to the last row added.
     PopupMenu* Disabled(bool v);
     // Marks the last regular item or link as a destructive action.

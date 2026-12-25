@@ -92,6 +92,7 @@ struct Tab {
     Ctx* cx = nullptr;
     Str label = {};
     Str ariaLabel = {};
+    Str accessibilityId = {};
     IconName icon = IconName::None;
     El* prefix = nullptr;
     El* suffix = nullptr;
@@ -116,6 +117,8 @@ struct Tab {
     static Tab* New(Ctx* cx, Str label);
     Tab* Label(Str value);
     Tab* AriaLabel(Str value);
+    // The author id platform accessibility clients read.
+    Tab* AccessibilityId(Str value);
     Tab* Icon(IconName value);
     Tab* Prefix(El* value);
     Tab* Suffix(El* value);

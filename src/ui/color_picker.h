@@ -21,6 +21,7 @@ struct ColorPicker {
     Str label = {};
     // The announced name, when the visible label is not it.
     Str accessibilityLabel = {};
+    Str accessibilityId = {};
     // icon(): the trigger is that icon rather than a square of the value.
     IconName icon = IconName::None;
     UiSize size = UiSize::Medium;
@@ -47,6 +48,8 @@ struct ColorPicker {
     // it. A color picker's name comes from its Label by default; setting
     // this replaces the announced name without changing the visible label.
     ColorPicker* AccessibilityLabel(Str s);
+    // The author id platform accessibility clients read.
+    ColorPicker* AccessibilityId(Str value);
     ColorPicker* Icon(IconName v);
     ColorPicker* WithSize(UiSize s);
     ColorPicker* Anchor(PopupAnchor value);
@@ -75,6 +78,8 @@ struct ColorSelect {
     ColorSelect* Placeholder(Str s);
     // Set the name a screen reader announces.
     ColorSelect* AccessibilityLabel(Str s);
+    // The author id platform accessibility clients read.
+    ColorSelect* AccessibilityId(Str value);
     ColorSelect* WithSize(UiSize s);
     ColorSelect* Refine(const Style& s, uint32_t fields);
     FocusHandle FocusHandleOf(Ctx* cx) const;

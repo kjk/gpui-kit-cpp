@@ -175,6 +175,10 @@ PopupMenu* PopupMenu::AccessibilityLabel(Str label) {
     accessibilityLabel = label;
     return this;
 }
+PopupMenu* PopupMenu::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 PopupMenu* PopupMenu::Disabled(bool v) {
     if (len(items) > 0) {
         items[len(items) - 1].disabled = v;
@@ -703,6 +707,7 @@ El* PopupMenu::IntoEl() {
                                       ->Id(id)
                                       ->Role(AccessibilityRole::Menu)
                                       ->AriaLabel(accessibilityLabel)
+                                      ->AccessibilityId(accessibilityId)
                                       ->FlexCol()
                                       ->W(menuW));
     // The menu's own name, so a row is `("item", ix)` and two menus on one

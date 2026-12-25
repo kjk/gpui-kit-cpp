@@ -1207,6 +1207,10 @@ ToggleGroup* ToggleGroup::AccessibilityLabel(Str value) {
     accessibilityLabel = value;
     return this;
 }
+ToggleGroup* ToggleGroup::AccessibilityId(Str value) {
+    accessibilityId = value;
+    return this;
+}
 
 struct ToggleGroupState {
     Vec<bool> checked;
@@ -1251,6 +1255,7 @@ El* ToggleGroup::IntoEl() {
 
     El* root = gpui::ToggleGroup::New(cx, id, Axis::Horizontal);
     if (accessibilityLabel.s) root->AriaLabel(accessibilityLabel);
+    if (accessibilityId.s) root->AccessibilityId(accessibilityId);
     El* row = Div(a)->FlexRowDir(cx->app)->ItemsCenter();
     if (!segmented) row->Gap(Rems(cx, 0.5f));
     int n = len(items);
