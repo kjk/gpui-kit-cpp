@@ -762,6 +762,45 @@ void SearchableListState::OnRowClick(SearchableListState* self, Ctx* cx,
     Notify(cx);
 }
 
+void SearchableListState::WatchBlur(Window* win, InputState* query,
+                                    Listener onBlur) {
+    if (!win || !win->app) {
+        return;
+    }
+    // The handles are asked for here as well as in the render, since the
+    // listeners are keyed by them.
+    if (!triggerFocus.IsValid()) {
+        triggerFocus = FocusHandleNew(win->app);
+    }
+    if (!contentFocus.IsValid()) {
+        contentFocus = FocusHandleNew(win->app);
+    }
+    if (blurWin != win) {
+        blurWin = win;
+        blurQueryFocus = 0;
+        WindowOnBlur(win, contentFocus, onBlur);
+        WindowOnBlur(win, triggerFocus, onBlur);
+    }
+    // The query field's handle is the input's own, made when it is first
+    // focused, and a caller can hand the list a different field.
+    if (query) {
+        if (!query->focus.IsValid()) {
+            query->focus = FocusHandleNew(win->app);
+        }
+        if (query->focus.id != blurQueryFocus) {
+            blurQueryFocus = query->focus.id;
+            WindowOnBlur(win, query->focus, onBlur);
+        }
+    }
+}
+
+bool SearchableListState::HoldsFocus(Window* win,
+                                     const InputState* query) const {
+    return FocusHandleIsFocused(win, contentFocus) ||
+           (query && FocusHandleIsFocused(win, query->focus)) ||
+           FocusHandleIsFocused(win, triggerFocus);
+}
+
 El* SearchableListPlaceMenu(Ctx* cx, El* menu, SearchableListState* state,
                             El* items) {
     if (!state) return DropdownPlaceContent(menu);

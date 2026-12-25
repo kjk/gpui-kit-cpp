@@ -87,6 +87,12 @@ struct ComboboxState {
 
     static void OnListChange(ComboboxState* self, Ctx* cx,
                              const ListEvent* event);
+    void WatchBlur(Window* win);
+    // Every way of closing the open popup but a confirming row click, which
+    // emits Confirm from OnListChange, comes here and emits it.
+    static void OnListClose(ComboboxState* self, Ctx* cx,
+                            const TickEvent* event);
+    static void OnBlur(ComboboxState* self, Ctx* cx, const FocusHandle* lost);
     static void OnToggle(ComboboxState* self, Ctx* cx, const ClickEvent* event);
     static void OnClear(ComboboxState* self, Ctx* cx, const ClickEvent* event);
     static void OnMouseDownOut(ComboboxState* self, Ctx* cx,

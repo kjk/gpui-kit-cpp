@@ -897,6 +897,55 @@ static void RemovingASelectedIndexNotifiesTheCombobox() {
     EntityDropAll(&app);
 }
 
+// combobox.rs test_combo_box_confirms_when_it_closes_on_blur. Moving the
+// focus away closes the popup, and closing confirms. So does Escape.
+static void AComboboxConfirmsWhenItClosesOnBlur() {
+    using namespace gpui::component;
+    for (bool searchable : {false, true}) {
+        App app;
+        Window* win = new Window();
+        win->app = &app;
+        auto state = ComboboxState::New(&app);
+        Ctx cx = {&app, win, nullptr, state.id};
+        ComboboxState* s = state.Get(&app);
+        const SearchableListItem items[] = {
+            {StrL("React"), StrL("React")},
+            {StrL("Vue"), StrL("Vue")},
+            {StrL("Angular"), StrL("Angular")},
+        };
+        s->SetItems(items, dimofi(items));
+        s->Multiple(true)->Searchable(searchable);
+        IndexPath vue = IndexPathNew(1);
+        s->SetSelectedIndices(&vue, 1, &cx);
+        s->WatchBlur(win);
+        auto sink = EntityNewState<ComboboxEventSink>(&app);
+        SubscribeTo(&app, state, sink, &ComboboxEventSink::OnEvent);
+        ComboboxEventSink* heard = sink.Get(&app);
+
+        FocusHandle elsewhere = FocusHandleNew(&app);
+        s->SetOpen(true, &cx);
+        utassert(s->state.open && heard->confirms == 0);
+        FocusHandleFocus(win, elsewhere);
+        utassert(!s->state.open);
+        utassert(heard->confirms == 1 && heard->lastCount == 1);
+        utassert(StrEq(heard->first, StrL("Vue")));
+        utassert(FocusHandleIsFocused(win, elsewhere));
+
+        // Leaving a closed combobox closes nothing.
+        s->Focus(win);
+        FocusHandleFocus(win, elsewhere);
+        utassert(heard->confirms == 1);
+
+        s->SetOpen(true, &cx);
+        ActionEvent escape = {};
+        escape.action = action::Cancel();
+        SearchableListState::OnAction(s->List(), &cx, &escape);
+        utassert(!s->state.open && heard->confirms == 2);
+        delete win;
+        EntityDropAll(&app);
+    }
+}
+
 // combobox.rs replacing_items_reconciles_the_selection_and_snapshot.
 static void ReplacingItemsReconcilesTheSelectionAndSnapshot() {
     using namespace gpui::component;
@@ -1867,6 +1916,7 @@ void TestSelect() {
     SourceSelectBuilderWritesItsOwnState();
     ComboboxOwnsStateEventsAndTriggerContext();
     RemovingASelectedIndexNotifiesTheCombobox();
+    AComboboxConfirmsWhenItClosesOnBlur();
     ReplacingItemsReconcilesTheSelectionAndSnapshot();
     SingleSelectConfirmsDelegateReplacement();
     FilteredRowReplacementSelectsTheVisibleValue();

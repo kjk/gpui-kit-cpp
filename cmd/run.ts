@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a98769d4edc9d7224378aa078b544a42e7d66879",
+  sha: "7f73c93f04f3a3755b88b1924083ed0d7b60aaef",
   date: "2026-12-23",
-  subject: "tab_bar: Ignore a tab dragged from another bar (#5082)",
+  subject: "combobox: Confirm when losing the focus closes the popup (#5083)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

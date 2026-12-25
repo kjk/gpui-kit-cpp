@@ -68,6 +68,7 @@ Entity<ComboboxState> ComboboxState::New(App* app) {
     if (self) {
         self->self = out;
         self->state.onChange = ListenTo(out, &ComboboxState::OnListChange);
+        self->state.onClose = ListenTo(out, &ComboboxState::OnListClose);
     }
     return out;
 }
@@ -350,6 +351,26 @@ void ComboboxState::OnListChange(ComboboxState* self, Ctx* cx,
     }
 }
 
+void ComboboxState::OnListClose(ComboboxState* self, Ctx* cx,
+                                const TickEvent*) {
+    self->Emit(cx, ComboboxEventKind::Confirm);
+}
+
+void ComboboxState::WatchBlur(Window* win) {
+    state.WatchBlur(win, searchable ? &queryInput : nullptr,
+                    ListenTo(self, &ComboboxState::OnBlur));
+}
+
+// on_blur: focus that moves between the trigger, the list and its query stays
+// inside the combobox; anywhere else closes the popup, which confirms.
+void ComboboxState::OnBlur(ComboboxState* self, Ctx* cx, const FocusHandle*) {
+    if (self->state.HoldsFocus(cx->win, &self->queryInput)) {
+        return;
+    }
+    self->SetOpen(false, cx);
+    Notify(cx);
+}
+
 void ComboboxState::OnToggle(ComboboxState* self, Ctx* cx, const ClickEvent*) {
     if (!self) {
         return;
@@ -357,7 +378,6 @@ void ComboboxState::OnToggle(ComboboxState* self, Ctx* cx, const ClickEvent*) {
     bool wasOpen = self->state.open;
     self->SetOpen(!wasOpen, cx);
     if (wasOpen) {
-        self->Emit(cx, ComboboxEventKind::Confirm);
         self->Focus(cx->win);
     }
 }
@@ -374,7 +394,6 @@ void ComboboxState::OnMouseDownOut(ComboboxState* self, Ctx* cx,
         (event && self->bounds.Contains({event->x, event->y}))) {
         return;
     }
-    self->Emit(cx, ComboboxEventKind::Confirm);
     self->SetOpen(false, cx);
     self->Focus(cx->win);
 }
@@ -474,6 +493,7 @@ El* Combobox::IntoEl() {
         owner->checkIcon = checkIcon;
         owner->focusRingEnabled = focusRing;
         owner->state.suppressDelegateConfirm = true;
+        owner->WatchBlur(cx->win);
         if (hasDelegate) {
             owner->SetDelegate(delegate);
         }

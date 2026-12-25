@@ -282,6 +282,16 @@ struct SearchableListState {
     FocusHandle triggerFocus = {};
     FocusHandle contentFocus = {};
     FocusHandle previousFocus = {};
+    // SearchableListState::new's three cx.on_blur subscriptions — the list,
+    // its query field and the trigger — and the window they are on. Rust
+    // makes them with the state; this state is made without a window, so the
+    // first render (or WatchBlur) makes them instead.
+    Window* blurWin = nullptr;
+    int blurQueryFocus = 0;
+    // `onBlur` hears each of the three lose the focus.
+    void WatchBlur(Window* win, InputState* query, Listener onBlur);
+    // Whether one of the three has it.
+    bool HoldsFocus(Window* win, const InputState* query) const;
     SearchableListDelegate delegate = {};
     bool hasDelegate = false;
     // Combobox adapts the list's confirmation into its own Change/Confirm

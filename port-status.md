@@ -16,12 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a98769d4edc9d7224378aa078b544a42e7d66879`
-(2026-12-23, tab_bar: Ignore a tab dragged from another bar (#5082)).
-The index a tab drag carries counts in the bar it started from. A drop
-on another bar used to reorder that bar with it, and the drop line
-showed there too. The payload already names the bar's own state, so the
-drop and the line now check it. The test drags between two bars.
+Processed through `7f73c93f04f3a3755b88b1924083ed0d7b60aaef`
+(2026-12-23, combobox: Confirm when losing the focus closes the popup
+(#5083)).
+A combobox commits its selection when the popup closes, so closing emits
+Confirm. The C++ combobox did not watch the focus at all: moving it away
+left the popup open. ComboboxState now subscribes to the blur of its
+list, query and trigger, through the code SelectState used, which moves
+to SearchableListState.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

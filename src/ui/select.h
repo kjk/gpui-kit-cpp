@@ -56,12 +56,6 @@ struct SelectState {
     Str titlePrefix = {};
     bool focusRingEnabled = true;
     Entity<SelectState> self = {};
-    // SearchableListState::new's three cx.on_blur subscriptions — the list,
-    // its query field and the trigger — and the window they are on. Rust
-    // makes them with the state; this state is made without a window, so the
-    // first render (or WatchBlur) makes them instead.
-    Window* blurWin = nullptr;
-    int blurQueryFocus = 0;
 
     static Entity<SelectState> New(App* app);
     SearchableListState* List() { return &state; }
