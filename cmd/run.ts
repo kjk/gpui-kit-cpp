@@ -532,17 +532,17 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ebb3a9412bc12a8bdde3567e20a63c012c889ca9",
+  sha: "69b14e8f8481e4e675b179c38dfff33e29b304f5",
   date: "2026-12-21",
-  subject: "a11y: Expose accessibility_id on every labelled component (#4937)",
+  subject: "Bump v1.1.0 (#4939)",
   crates: {
-    "gpui-kit": "1.0.0",
-    "gpui-base": "1.0.0",
-    "gpui-component": "1.0.0",
-    "gpui-component-story": "1.0.0",
-    "gpui-webview": "1.0.0",
-    "gpui-shell": "1.0.0",
-    "gpui-kit-native-http": "1.0.0",
+    "gpui-kit": "1.1.0",
+    "gpui-base": "1.1.0",
+    "gpui-component": "1.1.0",
+    "gpui-component-story": "1.1.0",
+    "gpui-webview": "1.1.0",
+    "gpui-shell": "1.1.0",
+    "gpui-kit-native-http": "1.1.0",
   },
   dir: ".work/gpui-component",
 } as const;
@@ -602,13 +602,13 @@ export const taffy = {
 
 /**
  * The CommonMark + GFM parser gpui-kit's `crates/component/Cargo.toml` asks
- * for (`markdown = { version = "1.0.0", features = ["serde"] }`). We port it:
+ * for (`markdown = { version = "1.1.0", features = ["serde"] }`). We port it:
  * `src/markdown/` is a C++ port of exactly this version, and
  * `component::TextView` parses through it. See `src/markdown/readme.md`.
  */
 export const markdown = {
   repo: "https://github.com/wooorm/markdown-rs",
-  version: "1.0.0",
+  version: "1.1.0",
   crateSha256: "a5cab8f2cadc416a82d2e783a1946388b31654d391d1c7d92cc1f03e295b1deb",
   dir: "src/markdown",
 } as const;

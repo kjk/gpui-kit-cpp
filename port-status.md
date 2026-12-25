@@ -16,15 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ebb3a9412bc12a8bdde3567e20a63c012c889ca9`
-(2026-12-21, a11y: Expose accessibility_id on every labelled component
-(#4937)).
-Every builder with an accessibility label takes the author id too, and
-it lands on the node that has the role and the label. Base primitives
-return an El here, which had AccessibilityId already, so only Dialog,
-GridLayout and GridItem gain it in Base. Checkbox, Radio, ListItem, Tab
-and InputGroupButton need a setter here, where Rust forwards to the base
-element. A sidebar item keeps "sidebar-item" as its id until one is set.
+Processed through `69b14e8f8481e4e675b179c38dfff33e29b304f5`
+(2026-12-21, Bump v1.1.0 (#4939)).
+The workspace version moves to 1.1.0. Only the pinned crate versions
+follow; no ported crate moved in Cargo.lock.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
