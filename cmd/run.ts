@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "37e1bfd31fa37dcf7c3d281e1d834f0a050981b4",
+  sha: "cdd12bfc3f744a39e615bf3cc522c8b8fdf63254",
   date: "2026-12-21",
-  subject: "chore: Update the Kit workspace lockfile for serde_json, heapless and url (#4869)",
+  subject: "menu: Add `set_window_menu` for a localized macOS Window menu (#4941)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

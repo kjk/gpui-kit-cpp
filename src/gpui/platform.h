@@ -756,6 +756,17 @@ void PlatSetMenuBarVisible(bool visible);
 // AppSetOsFullScreenMenuItem.
 void PlatSetOsFullScreenMenuItem(bool shown);
 
+// Make the top-level menu named `name` the one macOS keeps the open windows
+// in. Nothing happens when the bar has no such menu. No other platform has a
+// Window menu, so there is nothing for a host adapter to supply.
+#if GPUI_OS_MAC
+void PlatSetWindowMenu(Str name);
+#else
+inline void PlatSetWindowMenu(Str name) {
+    (void)name;
+}
+#endif
+
 // The three where the application draws its own bar: nothing to install.
 #if GPUI_OS_WINDOWS || GPUI_OS_LINUX || GPUI_OS_WASM
 inline bool PlatHasAppMenu() {

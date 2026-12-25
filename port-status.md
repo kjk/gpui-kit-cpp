@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `37e1bfd31fa37dcf7c3d281e1d834f0a050981b4`
-(2026-12-21, chore: Update the Kit workspace lockfile for serde_json,
-heapless and url (#4869)).
-The lockfile moves serde_json, heapless and url. None of them is a
-ported crate.
+Processed through `cdd12bfc3f744a39e615bf3cc522c8b8fdf63254`
+(2026-12-21, menu: Add `set_window_menu` for a localized macOS Window
+menu (#4941)).
+GPUI only recognizes a top-level menu literally named "Window", so an
+application that localizes the name had no Window menu for macOS to
+fill.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

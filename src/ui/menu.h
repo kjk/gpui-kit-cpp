@@ -332,6 +332,16 @@ void init();
 }
 Str AppMenuBarContext();
 
+// window_menu.rs set_window_menu. Makes the top-level menu named `name` the
+// macOS Window menu, which the system fills with the open windows and its
+// window-arranging commands.
+//
+// The platform only recognizes a top-level menu literally named "Window", so
+// an application that localizes the name calls this after each AppSetMenus;
+// that call replaces the whole menu bar. Other platforms have no such menu
+// and ignore it.
+void SetWindowMenu(Str name, App* app);
+
 } // namespace component
 } // namespace gpui
 #endif // GPUI_UI_MENU_H_

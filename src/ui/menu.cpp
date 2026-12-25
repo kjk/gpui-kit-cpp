@@ -8,6 +8,7 @@
 #include "base/text_selection.h"
 #include "base/tooltip.h"
 #include "gpui/keymap.h"
+#include "gpui/platform.h"
 #include "ui/kbd.h"
 #include "ui/styled.h"
 
@@ -1686,6 +1687,11 @@ El* AppMenuBar::IntoEl() {
         bar->Child(wrap);
     }
     return bar;
+}
+
+void SetWindowMenu(Str name, App* app) {
+    (void)app;
+    PlatSetWindowMenu(name);
 }
 
 } // namespace component

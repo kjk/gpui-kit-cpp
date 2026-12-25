@@ -3687,6 +3687,19 @@ void PlatSetAppMenu(App* app, const PlatMenuItem* items, int n) {
     [NSApp setMainMenu:bar];
 }
 
+void PlatSetWindowMenu(Str name) {
+    NSString* title = [[NSString alloc] initWithBytes:(name.s ? name.s : "")
+                                               length:(NSUInteger)len(name)
+                                             encoding:NSUTF8StringEncoding];
+    if (!title) {
+        return;
+    }
+    NSMenu* menu = [[[NSApp mainMenu] itemWithTitle:title] submenu];
+    if (menu) {
+        [NSApp setWindowsMenu:menu];
+    }
+}
+
 // cx.open_url. NSWorkspace hands the URL to whichever application is
 // registered for its scheme.
 // The macOS switch is Accessibility ▸ Display ▸ Reduce motion, which
