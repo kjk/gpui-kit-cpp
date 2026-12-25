@@ -133,6 +133,21 @@ struct TableColEdge {
     float padR = 0;
 };
 
+// CellDrag: a press on a cell, and the drag it becomes.
+struct TableCellDrag {
+    bool active = false;
+    // The pressed cell, where the range starts.
+    int anchorRow = -1;
+    int anchorCol = -1;
+    Point position = {};
+    // Whether the pointer went to another cell. The release is then no click.
+    bool hasMoved = false;
+    // How far each tick of the timer scrolls, 0 for an axis that stands.
+    float scrollX = 0;
+    float scrollY = 0;
+    int timer = 0;
+};
+
 // What a table is between frames: the selection, what is sorted by what, and
 // the flags that say which of those a user is allowed to move. The rows and
 // columns themselves stay with the delegate, which is the caller here.
@@ -153,6 +168,8 @@ struct TableState {
     // started. -1 is the selected cell itself.
     int cellAnchorRow = -1;
     int cellAnchorCol = -1;
+    // The press on a cell that selects a range when it is dragged.
+    TableCellDrag cellDrag = {};
     // right_clicked_row: the row under a secondary press, cleared by the next
     // selection.
     int rightClickedRow = -1;
@@ -173,7 +190,7 @@ struct TableState {
     // multiple: more than one selected row, and with cellSelectable a range of
     // cells. Columns stay single. While a cell is selected, Shift with a
     // click, the arrow, Home, End and Page keys selects cells, and so does
-    // secondary-A.
+    // secondary-A. A drag selects the cells it covers.
     // Off does no selection-model work.
     bool multiple = false;
     bool cellSelectable = false;
@@ -300,6 +317,9 @@ struct TableState {
     bool colFixed = true;
     // The laid-out scrolling viewport, shared by the header and body.
     Bounds bodyBounds = {};
+    // header_band_height: the head and the group rows over it. The rows start
+    // that far down in bodyBounds.
+    float headBandH = 0;
     float scrollTrailingWidth = 0;
     int pendingScrollCol = -1;
     ScrollStrategy pendingScrollStrategy = ScrollStrategy::Top;
@@ -376,6 +396,12 @@ struct TableState {
     // press, so the row under it does not also mark itself.
     static void OnCellMouseDown(TableState* self, Ctx* cx,
                                 const MouseDownEvent* ev, int64_t packed);
+    // Follow a drag that selects cells, also outside the table.
+    static void OnCellDragMove(TableState* self, Ctx* cx,
+                               const MouseMoveEvent* ev);
+    static void OnCellDragUp(TableState* self, Ctx* cx, const MouseUpEvent* ev);
+    static void OnCellDragEnd(TableState* self, Ctx* cx, const void*);
+    static void OnCellDragTick(TableState* self, Ctx* cx, const void*);
     // on_mouse_down_out while a row or a cell is right-clicked: the same
     // clear as on_row_right_click(None).
     static void OnRightClickOutside(TableState* self, Ctx* cx,
@@ -606,7 +632,8 @@ bool TableSelectedCell(const TableState* s, int* row, int* col);
 // exclusive. False when no cell is selected.
 //
 // With `multiple`, Shift selects every cell between the one last selected
-// without it and TableSelectedCell. Otherwise this is one cell. A column in
+// without it and TableSelectedCell, and a drag every cell from the pressed
+// one. Otherwise this is one cell. A column in
 // between that is not selectable is part of the range, though its cells are
 // not selected.
 //

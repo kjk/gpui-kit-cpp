@@ -3584,6 +3584,10 @@ struct CellsView {
     int cols = 5;
     int changes = 0;
     int passedOn = 0;
+    // Whether the first and the last column are fixed.
+    bool fixedCols = false;
+    bool draggable = false;
+    bool text = false;
 
     static void OnChange(CellsView* self, Ctx*, const void*) {
         self->changes++;
@@ -3601,23 +3605,49 @@ struct CellsView {
         delegate.rowsCount = [](Ctx*, void* data) {
             return ((CellsView*)data)->rows;
         };
-        delegate.column = [](Ctx* cx, void*, int col) {
+        delegate.column = [](Ctx* cx, void* data, int col) {
+            auto* self = (CellsView*)data;
             Str key = StrDup(cx->a, fmt("col-%d", col));
-            return component::TableColumn::New(key, {})
-                .Width(60)
-                .Selectable(col != 1);
+            component::TableColumn column = component::TableColumn::New(key, {})
+                                                .Width(60)
+                                                .Selectable(col != 1);
+            if (self->fixedCols && col == 0) column = column.FixedLeft();
+            if (self->fixedCols && col + 1 == self->cols) {
+                column = column.FixedRight();
+            }
+            return column;
         };
-        delegate.renderTd = [](Ctx* cx, void*, int, int) { return Div(cx->a); };
+        delegate.renderTd = [](Ctx* cx, void* data, int row, int col) {
+            auto* self = (CellsView*)data;
+            El* content = Div(cx->a)->H(20);
+            if (self->draggable) {
+                content->Id(StrL("content"))->OnDrag(StrL("dragged"), 0);
+            }
+            if (self->text) {
+                Str id = StrDup(cx->a, fmt("text-%d-%d", row, col));
+                content->Child(SelectableText::New(cx, id, StrL("cell"))
+                                   ->IntoEl());
+            }
+            return content;
+        };
         if (TableState* table = self->table.Get(cx)) {
             table->onSelectionChange = Listen(cx, &CellsView::OnChange);
         }
+        El* box = Div(cx->a)
+                      ->OnAction(action::ExtendSelectionRight(),
+                                 Listen(cx, &CellsView::OnPassedOn))
+                      ->W(400)
+                      ->H(300)
+                      ->Child(component::DataTable::New(cx, StrL("cells"),
+                                                        self->table)
+                                  ->Delegate(delegate)
+                                  ->IntoEl());
         return Div(cx->a)
-            ->OnAction(action::ExtendSelectionRight(),
-                       Listen(cx, &CellsView::OnPassedOn))
-            ->W(400)
-            ->H(300)
-            ->Child(component::DataTable::New(cx, StrL("cells"), self->table)
-                        ->Delegate(delegate)
+            ->FlexCol()
+            ->Child(TextSelectionLayer::New(cx))
+            ->Child(box)
+            ->Child(SelectableText::New(cx, StrL("paragraph"),
+                                        StrL("next to the table"))
                         ->IntoEl());
     }
 };
@@ -3665,13 +3695,54 @@ struct CellsFixture {
                lead.kind == TableSelectionKind::Cell && lead.row == row &&
                lead.col == col;
     }
+    // The middle of a cell in view.
     Point Center(int row, int col) {
         TableState* s = Table();
-        return {s->bodyBounds.x + TableColOrigin(s, col) - s->scrollX +
-                    s->colWidth[col] * 0.5f,
-                s->colBounds[0].Bottom() + ((float)row + 0.5f) * s->rowH -
-                    s->scrollY};
+        float x = TableColOrigin(s, col) + s->colWidth[col] * 0.5f;
+        if (col < s->fixedCols) {
+            x += s->bodyBounds.x - TableColOrigin(s, s->fixedCols);
+        } else if (col >= s->colCount - s->rightCols) {
+            x += s->bodyBounds.Right() -
+                 TableColOrigin(s, s->colCount - s->rightCols);
+        } else {
+            x += s->bodyBounds.x - TableColOrigin(s, s->fixedCols) - s->scrollX;
+        }
+        float y =
+            s->bodyBounds.y + s->headBandH + ((float)row + 0.5f) * s->rowH;
+        if (row >= s->FrozenRowCount()) y -= s->scrollY;
+        return {x, y};
     }
+    void MoveTo(Point at) { TestSimulateMouseMove(win, at, true); }
+    // Presses in the first of the cells and drags to the others, without a
+    // release.
+    void Drag(std::initializer_list<TableSelection> cells) {
+        bool first = true;
+        for (const TableSelection& cell : cells) {
+            Point at = Center(cell.row, cell.col);
+            if (first) {
+                TestSimulateMouseDown(win, at);
+            } else {
+                MoveTo(at);
+            }
+            first = false;
+        }
+    }
+    void ReleaseAt(Point at) {
+        TestSimulateMouseUp(win, at);
+        TestDraw(win);
+        utassert(!Table()->cellDrag.active);
+    }
+    void Release(int row, int col) { ReleaseAt(Center(row, col)); }
+    void Wait(int frames) {
+        for (int i = 0; i < frames; i++) TestAdvanceClock(app, 16);
+        TestDraw(win);
+    }
+    bool TextIs(const char* want) {
+        char text[64] = {};
+        int n = TextSelection::SelectedText(win, app, text, sizeof(text));
+        return StrEq(Str(text, n), Str(want));
+    }
+    bool HasText() { return !TextIs(""); }
     void Click(int row, int col, Modifiers modifiers = {}) {
         TestSimulateClick(win, Center(row, col), modifiers);
         TestDraw(win);
@@ -3770,6 +3841,14 @@ static void ARangeLosesTheRowsAndColumnsThatAreGone() {
     utassert(f.Is(0, 4, 0, 5, 3, 4));
     utassert(f.Resize(4, 3) == 1);
     utassert(f.Is(0, 4, 0, 3, 3, 2));
+    // The corner does not go to a column that is not selectable.
+    f.Select(0, 0);
+    f.Keys("secondary-a");
+    utassert(f.Resize(4, 2) == 1);
+    utassert(f.Is(0, 4, 0, 1, 3, 0));
+    f.Resize(4, 3);
+    f.Select(0, 0);
+    f.Keys("secondary-a");
     // More rows and columns, and the same ones again, change nothing.
     utassert(f.Resize(6, 5) == 0);
     utassert(f.Is(0, 4, 0, 3, 3, 2));
@@ -3815,6 +3894,346 @@ static void ShiftClickSelectsARange() {
     TestDraw(f.win);
     f.Click(1, 0);
     utassert(f.Is(1, 2, 0, 1, 1, 0));
+}
+
+static TableSelection Cell(int row, int col) {
+    return {TableSelectionKind::Cell, row, col};
+}
+
+static void ADragSelectsFromThePressedCell() {
+    CellsFixture f(true);
+    f.Drag({Cell(1, 2), Cell(2, 3), Cell(3, 4)});
+    utassert(f.Is(1, 4, 2, 5, 3, 4));
+    utassert(f.View()->changes == 2);
+    f.Release(3, 4);
+    utassert(f.Is(1, 4, 2, 5, 3, 4));
+    // Over the anchor, to a column that is not selectable.
+    f.Drag({Cell(3, 3), Cell(1, 1)});
+    utassert(f.Is(1, 4, 2, 4, 1, 2));
+    f.Release(1, 1);
+    utassert(f.Is(1, 4, 2, 4, 1, 2));
+    // The pointer is free again.
+    TestSimulateMouseMove(f.win, f.Center(5, 4));
+    utassert(f.Is(1, 4, 2, 4, 1, 2));
+    f.Keys("shift-down");
+    utassert(f.Is(2, 4, 2, 4, 2, 2));
+    // The release in the pressed row does not select the row.
+    f.Drag({Cell(5, 4), Cell(5, 2)});
+    f.Release(5, 2);
+    utassert(f.Is(5, 6, 2, 5, 5, 2));
+}
+
+static void ADragInsideOneCellIsAClick() {
+    CellsFixture f(true);
+    Point start = f.Center(4, 3);
+    TestSimulateMouseDown(f.win, start);
+    f.MoveTo({start.x + 3, start.y + 3});
+    utassert(f.Is(2, 3, 2, 3, 2, 2));
+    f.Release(4, 3);
+    utassert(f.Is(4, 5, 3, 4, 4, 3));
+}
+
+static void ADragBackToThePressedCellSelectsItAlone() {
+    // Without a row header, a click on the selected cell selects its row.
+    CellsFixture f(true);
+    f.Table()->rowHeader = false;
+    TestDraw(f.win);
+    f.Drag({Cell(2, 2), Cell(3, 3), Cell(2, 2)});
+    f.Release(2, 2);
+    utassert(f.Is(2, 3, 2, 3, 2, 2));
+}
+
+static void ADragPastTheEdgeScrolls() {
+    CellsFixture f(true, 200);
+    f.Drag({Cell(1, 2), Cell(3, 3)});
+    const Bounds& body = f.Table()->bodyBounds;
+    Point below = {body.Right() + 50, body.Bottom() + 50};
+    f.MoveTo(below);
+    f.Wait(20);
+    TableCellRange cells;
+    utassert(TableSelectedCells(f.Table(), &cells));
+    utassert(cells.rowStart == 1 && cells.colStart == 2 && cells.colEnd == 5);
+    utassert(cells.rowEnd > 15);
+    // The release stops it.
+    f.ReleaseAt(below);
+    f.Wait(5);
+    TableCellRange after;
+    utassert(TableSelectedCells(f.Table(), &after));
+    utassert(after.rowStart == 1 && after.rowEnd == cells.rowEnd);
+}
+
+static void ADragReachesFrozenRowsOnceTheOthersAreAtTheTop() {
+    CellsFixture f(true, 200);
+    f.Table()->FrozenRows(2);
+    TestDraw(f.win);
+    f.Drag({Cell(4, 2), Cell(1, 3)});
+    utassert(f.Is(1, 5, 2, 4, 1, 3));
+    f.Release(1, 3);
+
+    f.Table()->scrollY = f.Table()->rowH * 50;
+    TestDraw(f.win);
+    f.Drag({Cell(54, 2), Cell(1, 3)});
+    utassert(f.Is(52, 55, 2, 4, 52, 3));
+    f.Release(1, 3);
+    // From a frozen row, the others are the ones that wait.
+    f.Drag({Cell(0, 2), Cell(1, 3)});
+    utassert(f.Is(0, 2, 2, 4, 1, 3));
+    f.Release(1, 3);
+}
+
+// A table whose first and last column are fixed, with more columns between
+// them than fit.
+static void OpenFixedCells(CellsFixture* f) {
+    f->Table()->FrozenRows(2);
+    f->View()->cols = 12;
+    f->View()->fixedCols = true;
+    TableRefreshCols(f->Table());
+    TestDraw(f->win);
+    TestDraw(f->win);
+}
+
+static void ADragReachesTheFixedColumnsOfTheOtherSide() {
+    CellsFixture f(true, 200);
+    OpenFixedCells(&f);
+    // The columns between them scroll by first.
+    f.Drag({Cell(0, 0), Cell(1, 11)});
+    TableCellRange cells;
+    utassert(TableSelectedCells(f.Table(), &cells));
+    utassert(cells.colStart == 0 && cells.colEnd < 11);
+    f.Wait(40);
+    utassert(f.Is(0, 2, 0, 12, 1, 11));
+    f.Release(1, 11);
+    f.Drag({Cell(0, 11), Cell(1, 0)});
+    f.Wait(40);
+    utassert(f.Is(0, 2, 0, 12, 1, 0));
+    f.Release(1, 0);
+}
+
+static void ADragWithinFixedCellsDoesNotScroll() {
+    CellsFixture f(true, 200);
+    OpenFixedCells(&f);
+    TableState* s = f.Table();
+    s->scrollX = 150;
+    s->scrollY = 1000;
+    TestDraw(f.win);
+    utassertnear(s->scrollX, 150);
+    const int cells[][4] = {{0, 0, 1, 0}, {1, 11, 0, 11}};
+    for (const auto& c : cells) {
+        f.Drag({Cell(c[0], c[1]), Cell(c[2], c[3])});
+        f.Wait(5);
+        utassert(s->scrollX == 150 && s->scrollY == 1000);
+        f.Release(c[2], c[3]);
+    }
+    // A click that shakes is no drag, wherever it is.
+    Point start = f.Center(0, 0);
+    TestSimulateMouseDown(f.win, start);
+    f.MoveTo({start.x + 3, start.y + 3});
+    f.Wait(5);
+    utassert(s->scrollX == 150 && s->scrollY == 1000);
+    f.ReleaseAt(start);
+}
+
+// Drags from `start` along the edge there, then `inwards` and past the edge.
+static void CheckDragAlongEdge(CellsFixture* f, Point start, Point along,
+                               Point inwards) {
+    TableState* s = f->Table();
+    Point before = {s->scrollX, s->scrollY};
+    auto dragTo = [&](float x, float y) {
+        f->MoveTo({x, y});
+        f->Wait(3);
+        return Point{s->scrollX, s->scrollY};
+    };
+    auto same = [](Point a, Point b) { return a.x == b.x && a.y == b.y; };
+    TestSimulateMouseDown(f->win, start);
+    utassert(same(dragTo(start.x + along.x, start.y + along.y), before));
+    TableCellRange cells;
+    utassert(TableSelectedCells(s, &cells));
+    utassert(
+        (cells.rowEnd - cells.rowStart) * (cells.colEnd - cells.colStart) == 2);
+    utassert(same(dragTo(start.x + inwards.x, start.y + inwards.y), before));
+    Point past = dragTo(start.x - inwards.x * 0.5f, start.y - inwards.y * 0.5f);
+    utassert(!same(past, before));
+    // The pressed row or column is elsewhere now, and the edge scrolls.
+    utassert(!same(dragTo(start.x, start.y), past));
+    f->ReleaseAt(start);
+}
+
+static void ADragAlongTheFirstOrLastRowDoesNotScroll() {
+    CellsFixture f(true, 200);
+    TableState* s = f.Table();
+    for (bool atEnd : {false, true}) {
+        float top = s->bodyBounds.y + s->headBandH;
+        // A whole row is at the edge.
+        s->scrollY = s->rowH * 50 - (atEnd ? s->viewportH : 0);
+        TestDraw(f.win);
+        float edge = atEnd ? top + s->viewportH - 6 : top + 6;
+        CheckDragAlongEdge(&f, {f.Center(0, 2).x, edge}, {60, 0},
+                           {0, atEnd ? -s->rowH : s->rowH});
+    }
+}
+
+static void ADragAlongTheFirstOrLastColumnDoesNotScroll() {
+    CellsFixture f(true, 200);
+    OpenFixedCells(&f);
+    TableState* s = f.Table();
+    for (bool atEnd : {false, true}) {
+        const Bounds& cols = s->bodyBounds;
+        s->scrollX = 300 - (atEnd ? cols.w : 0);
+        s->scrollY = 1000;
+        TestDraw(f.win);
+        float edge = atEnd ? cols.Right() - 14 : cols.x + 6;
+        CheckDragAlongEdge(&f, {edge, cols.y + cols.h * 0.5f}, {0, s->rowH},
+                           {atEnd ? -60.f : 60.f, 0});
+    }
+}
+
+static void TheWheelMovesADragOn() {
+    CellsFixture f(true, 200);
+    float rowH = f.Table()->rowH;
+    auto wheel = [&](float rows, int row, int col) {
+        TestSimulateScrollWheel(f.win, f.Center(row, col), {0, rowH * -rows});
+        TestDraw(f.win);
+    };
+    f.Drag({Cell(1, 2), Cell(3, 3)});
+    wheel(4, 3, 3);
+    utassert(f.Is(1, 8, 2, 4, 7, 3));
+    wheel(-2, 7, 3);
+    utassert(f.Is(1, 6, 2, 4, 5, 3));
+    f.Release(5, 3);
+    // Not after the release.
+    wheel(2, 5, 3);
+    utassert(f.Is(1, 6, 2, 4, 5, 3));
+    // Nor when the press belongs to the content.
+    f.Drag({Cell(6, 2)});
+    TestFocus(f.win, FocusHandleNew(f.app));
+    wheel(2, 6, 2);
+    utassert(f.Is(1, 6, 2, 4, 5, 3));
+}
+
+static void ADragSelectsEitherCellsOrText() {
+    CellsFixture f(true, 200);
+    f.View()->text = true;
+    TestDraw(f.win);
+    auto press = [&](int row, int col) {
+        // From the start of the text to its end.
+        Point start = f.Center(row, col);
+        start.x -= 20;
+        TestSimulateMouseDown(f.win, start);
+        f.MoveTo({start.x + 40, start.y});
+    };
+    // Within one cell it is the text.
+    press(1, 2);
+    utassert(f.HasText());
+    utassert(f.Is(2, 3, 2, 3, 2, 2));
+    // From the next one on it is the cells, also back and past the table.
+    f.MoveTo(f.Center(3, 3));
+    utassert(!f.HasText());
+    utassert(f.Is(1, 4, 2, 4, 3, 3));
+    f.MoveTo(f.Center(1, 2));
+    utassert(!f.HasText());
+    utassert(f.Is(1, 2, 2, 3, 1, 2));
+    f.MoveTo(f.Center(2, 3));
+    utassert(!f.HasText());
+    utassert(f.Is(1, 3, 2, 4, 2, 3));
+    Point paragraph = {60, 312};
+    f.MoveTo(paragraph);
+    utassert(!f.HasText());
+    f.ReleaseAt(paragraph);
+    utassert(!f.HasText());
+
+    // The next cell can also come to the pointer.
+    TableClearSelection(f.Table(), &f.cx);
+    f.Table()->scrollY = 0;
+    TestDraw(f.win);
+    press(1, 2);
+    utassert(f.HasText());
+    TestSimulateScrollWheel(f.win, f.Center(1, 2), {0, -60});
+    utassert(!f.HasText());
+    TableCellRange cells;
+    utassert(TableSelectedCells(f.Table(), &cells));
+    utassert(cells.rowStart == 1 && cells.rowEnd > 2);
+}
+
+static void AShiftClickSelectsEitherCellsOrText() {
+    CellsFixture f(true, 200);
+    f.View()->text = true;
+    TestDraw(f.win);
+    Modifiers shift;
+    shift.shift = true;
+    Point start = f.Center(1, 2);
+    start.x -= 20;
+    TestSimulateClick(f.win, start);
+    // In the selected cell it extends the text, in another one the range.
+    TestSimulateClick(f.win, {start.x + 40, start.y}, shift);
+    utassert(f.HasText());
+    utassert(f.Is(1, 2, 2, 3, 1, 2));
+    Point at = f.Center(3, 3);
+    TestSimulateMouseDown(f.win, at, MouseButton::Left, shift);
+    utassert(!f.HasText());
+    TestSimulateMouseUp(f.win, at, MouseButton::Left, shift);
+    utassert(f.Is(1, 4, 2, 4, 3, 3));
+    utassert(!f.HasText());
+}
+
+static void ADragGoesOnWithTheRowsThatAreLeft() {
+    CellsFixture f(true);
+    // The pressed cell goes away, but not the whole range.
+    f.Drag({Cell(5, 4), Cell(1, 2)});
+    f.Resize(3, 5);
+    utassert(f.Is(1, 3, 2, 5, 1, 2));
+    f.MoveTo(f.Center(0, 3));
+    utassert(f.Is(0, 3, 3, 5, 0, 3));
+    f.Release(0, 3);
+
+    // Nothing of the range is left, or of the cell before the first move.
+    for (bool moved : {true, false}) {
+        f.Resize(6, 5);
+        TableClearSelection(f.Table(), &f.cx);
+        f.Drag({Cell(4, 2)});
+        if (moved) f.MoveTo(f.Center(5, 3));
+        f.Resize(3, 5);
+        f.MoveTo(f.Center(1, 3));
+        utassert(f.None());
+        f.ReleaseAt({0, 0});
+    }
+}
+
+static void EscapeEndsADrag() {
+    CellsFixture f(true);
+    f.Drag({Cell(5, 4), Cell(5, 2)});
+    f.Keys("escape");
+    f.MoveTo(f.Center(5, 3));
+    utassert(f.None());
+    // The release in the pressed row is still no click.
+    f.Release(5, 3);
+    utassert(TableSelectionOf(f.Table()).kind == TableSelectionKind::None);
+}
+
+static void ADragOfTheContentSelectsNothing() {
+    CellsFixture f(true);
+    f.View()->draggable = true;
+    TestDraw(f.win);
+    f.Drag({Cell(1, 2), Cell(3, 3), Cell(4, 4)});
+    utassert(f.win->activeDrag.IsValid());
+    utassert(f.Is(2, 3, 2, 3, 2, 2));
+    utassert(f.View()->changes == 0);
+}
+
+static void APressThatBelongsToTheContentSelectsNothing() {
+    CellsFixture f(true);
+    f.Drag({Cell(1, 2)});
+    // As an input in the cell does.
+    TestFocus(f.win, FocusHandleNew(f.app));
+    f.MoveTo(f.Center(3, 3));
+    utassert(f.Is(2, 3, 2, 3, 2, 2));
+}
+
+static void ASingleSelectionHasNoDrag() {
+    CellsFixture f(false);
+    f.Drag({Cell(1, 2), Cell(3, 3)});
+    utassert(f.Is(2, 3, 2, 3, 2, 2));
+    f.Release(3, 3);
+    utassert(f.Is(2, 3, 2, 3, 2, 2));
 }
 
 // state.rs mod fill_column. The table is as wide as the view says, with no
@@ -4225,6 +4644,23 @@ void TestDataTable() {
     ARangeLosesTheRowsAndColumnsThatAreGone();
     SelectingNoRowsDropsTheCells();
     ShiftClickSelectsARange();
+    ADragSelectsFromThePressedCell();
+    ADragInsideOneCellIsAClick();
+    ADragBackToThePressedCellSelectsItAlone();
+    ADragPastTheEdgeScrolls();
+    ADragReachesFrozenRowsOnceTheOthersAreAtTheTop();
+    ADragReachesTheFixedColumnsOfTheOtherSide();
+    ADragWithinFixedCellsDoesNotScroll();
+    ADragAlongTheFirstOrLastRowDoesNotScroll();
+    ADragAlongTheFirstOrLastColumnDoesNotScroll();
+    TheWheelMovesADragOn();
+    ADragSelectsEitherCellsOrText();
+    AShiftClickSelectsEitherCellsOrText();
+    ADragGoesOnWithTheRowsThatAreLeft();
+    EscapeEndsADrag();
+    ADragOfTheContentSelectsNothing();
+    APressThatBelongsToTheContentSelectsNothing();
+    ASingleSelectionHasNoDrag();
     AFillColumnTakesTheWidthTheOthersLeave();
     AResizedFillColumnKeepsItsWidthUntilRefresh();
     FillColumnsShareTheWidthAndKeepTheirMinWidth();

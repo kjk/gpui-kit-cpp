@@ -16,14 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d6d8be239727671d40eefb6d64265a6d921ceb29`
-(2026-12-25, editor: Select the next or all occurrences of the selected
-text (#5102)).
-Rust adds SelectNextOccurrence and SelectAllOccurrences to the editor.
-The first press selects the word at each caret, a later one adds the
-next match of the selected text and wraps to the top; the other selects
-every match. Words selected at the carets match whole words only.
-Selections that only touch now stay apart, so typing replaces each one.
+Processed through `b4fb0176879dcb3545f894009a2c1deab7260fbd`
+(2026-12-25, table: Select cells by dragging (#5130)).
+With `multiple`, a drag that starts on a cell selects the cells from
+there to the pointer. At an edge, or past it, the table keeps scrolling.
+Frozen rows and fixed columns come in reach once the cells beside them
+are scrolled all the way. Text in one cell can still be selected; from
+the next cell on the drag selects cells instead. A shift click takes no
+text.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

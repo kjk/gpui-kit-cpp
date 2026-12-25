@@ -1,6 +1,9 @@
 #include "base/data_table.h"
 #include "base/actions.h"
+#include "base/auto_scroll.h"
+#include "base/global_state.h"
 #include "base/input_keys.h"
+#include "base/text_selection.h"
 #include "gpui/keymap.h"
 
 namespace gpui {
@@ -855,8 +858,14 @@ void TableClickRow(TableState* s, Ctx* cx, int row, bool secondary,
     TableChangeRow(s, cx, row, true, gesture);
 }
 
+static bool TableColumnSelectable(const TableState* s, int col) {
+    return col >= 0 && col < s->colCount &&
+           (col >= len(s->colFit) || s->colFit[col].selectable);
+}
+
 // limit_cells: takes the rows and columns that are gone out of the range of
-// cells, and clears it when none is left. True when the range changed.
+// cells, and clears it when none is left. The last column is one that can be
+// selected. True when the range changed.
 static bool TableLimitCells(TableState* s) {
     TableCellRange cells;
     if (!TableSelectedCells(s, &cells)) {
@@ -865,21 +874,29 @@ static bool TableLimitCells(TableState* s) {
     if (cells.rowEnd <= s->rowCount && cells.colEnd <= s->colCount) {
         return false;
     }
-    if (cells.rowStart >= s->rowCount || cells.colStart >= s->colCount) {
+    int lastPlace = cells.colEnd - 1;
+    if (cells.colEnd > s->colCount) {
+        lastPlace = s->colCount - 1;
+        while (lastPlace >= cells.colStart &&
+               !TableColumnSelectable(s, TableColAt(s, lastPlace))) {
+            lastPlace--;
+        }
+    }
+    if (cells.rowStart >= s->rowCount || lastPlace < cells.colStart) {
         TableForgetCell(s);
         return true;
     }
     int anchorRow = -1;
     int anchorCol = -1;
     TableCellAnchor(s, &anchorRow, &anchorCol);
-    int lastCol = TableColAt(s, s->colCount - 1);
+    int lastCol = TableColAt(s, lastPlace);
     s->selectedCellRow = std::min(s->selectedCellRow, s->rowCount - 1);
     s->cellAnchorRow = std::min(anchorRow, s->rowCount - 1);
-    if (TableCellPlace(s, s->selectedCellCol) >= s->colCount) {
+    if (TableCellPlace(s, s->selectedCellCol) > lastPlace) {
         s->selectedCellCol = lastCol;
     }
     s->cellAnchorCol =
-        TableCellPlace(s, anchorCol) >= s->colCount ? lastCol : anchorCol;
+        TableCellPlace(s, anchorCol) > lastPlace ? lastCol : anchorCol;
     return true;
 }
 
@@ -931,11 +948,6 @@ bool TableSelectedCells(const TableState* s, TableCellRange* out) {
     out->colStart = std::min(col, anchorCol);
     out->colEnd = std::max(col, anchorCol) + 1;
     return true;
-}
-
-static bool TableColumnSelectable(const TableState* s, int col) {
-    return col >= 0 && col < s->colCount &&
-           (col >= len(s->colFit) || s->colFit[col].selectable);
 }
 
 bool TableIsCellSelected(const TableState* s, int row, int col) {
@@ -1342,6 +1354,289 @@ void TablePerform(TableState* s, Ctx* cx, TableAction act) {
     }
 }
 
+// ─── dragging across cells ────────────────────────────────────────────────
+
+// is_cell_drag_release: whether the click being handled is the end of a drag
+// that selected cells.
+static bool TableIsCellDragRelease(const TableState* s) {
+    return s->cellDrag.active && s->cellDrag.hasMoved;
+}
+
+static void TableStopCellScroll(TableState* s, Ctx* cx) {
+    s->cellDrag.scrollX = 0;
+    s->cellDrag.scrollY = 0;
+    if (s->cellDrag.timer) {
+        WindowCancelTimer(cx->win, s->cellDrag.timer);
+        s->cellDrag.timer = 0;
+    }
+}
+
+static void TableEndCellDrag(TableState* s, Ctx* cx) {
+    if (!s->cellDrag.active) {
+        return;
+    }
+    TableStopCellScroll(s, cx);
+    s->cellDrag = {};
+    Notify(cx);
+}
+
+// is_drag_of_content: whether the press belongs to what is in the cell. An
+// input takes the focus to select its text, and a draggable element is
+// dragged itself.
+static bool TableIsDragOfContent(const TableState* s, Ctx* cx) {
+    return !FocusHandleIsFocused(cx->win, s->focus) || cx->win->activeDrag
+                                                           .IsValid();
+}
+
+// drag_anchor: the cell that the drag selects from. False when the rows or
+// columns that went away took it with them, or the selection was cleared: the
+// drag selects nothing more then.
+static bool TableDragAnchor(const TableState* s, int* row, int* col) {
+    if (!s->cellDrag.active) {
+        return false;
+    }
+    if (s->cellDrag.hasMoved) {
+        // The table keeps the range within the rows and columns there are.
+        return TableCellAnchor(s, row, col);
+    }
+    *row = s->cellDrag.anchorRow;
+    *col = s->cellDrag.anchorCol;
+    return *row < s->rowCount && TableColumnSelectable(s, *col);
+}
+
+// The scrollable rows on screen: the band under the head and the frozen rows.
+static Bounds TableRowsViewport(const TableState* s) {
+    float top =
+        s->bodyBounds.y + s->headBandH + (float)s->FrozenRowCount() * s->rowH;
+    float height = s->viewportH;
+    // A table with no height of its own draws every row.
+    if (height <= 0) {
+        height = std::max(s->bodyBounds.Bottom() - top, 0.f);
+    }
+    return {s->bodyBounds.x, top, s->bodyBounds.w, height};
+}
+
+static float TableMaxScrollX(const TableState* s) {
+    float start = TableColOrigin(s, s->fixedCols);
+    float end = TableColOrigin(s, s->colCount - s->rightCols);
+    return std::max(end - start + s->scrollTrailingWidth - s->bodyBounds.w,
+                    0.f);
+}
+
+static float TableMaxScrollY(const TableState* s) {
+    return s->viewportH > 0 ? std::max(s->contentH - s->viewportH, 0.f) : 0.f;
+}
+
+// cell_at: the cell that a drag from the anchor reaches with the pointer at
+// `at`, the one there or the nearest one in view.
+//
+// Frozen rows and fixed columns are in reach once the cells next to them are
+// scrolled all the way, so that a drag towards them scrolls first.
+static bool TableCellAt(const TableState* s, Point at, int anchorRow,
+                        int anchorCol, int* outRow, int* outCol) {
+    if (s->rowCount <= 0 || s->colCount <= 0 || s->rowH <= 0) {
+        return false;
+    }
+    auto rowAt = [s](float y) { return std::max((int)floorf(y / s->rowH), 0); };
+    Bounds body = TableRowsViewport(s);
+    int frozen = s->FrozenRowCount();
+    float frozenTop = s->bodyBounds.y + s->headBandH;
+    bool reachesFrozen = anchorRow < frozen || s->scrollY <= 0;
+    int row = 0;
+    if (frozen >= s->rowCount || (at.y < body.y && reachesFrozen)) {
+        if (frozen <= 0) {
+            return false;
+        }
+        row = std::min(rowAt(at.y - frozenTop), frozen - 1);
+    } else {
+        float y = std::max(std::min(at.y, body.Bottom() - 1), body.y);
+        row =
+            std::min(frozen + rowAt(y - body.y + s->scrollY), s->rowCount - 1);
+    }
+
+    int first = s->fixedCols;
+    int end = s->colCount - s->rightCols;
+    int anchorPlace = TableDisplayOfCol(s, anchorCol);
+    const Bounds& view = s->bodyBounds;
+    bool reachesLeft = anchorPlace < first || s->scrollX <= 0;
+    bool reachesRight =
+        anchorPlace >= end || s->scrollX + 0.5f >= TableMaxScrollX(s);
+    // The columns there, and how far into them the pointer is.
+    int from = first;
+    int to = end;
+    float x = 0;
+    if (first > 0 && at.x < view.x && reachesLeft) {
+        from = 0;
+        to = first;
+        x = at.x - (view.x - TableColOrigin(s, first));
+    } else if (end < s->colCount && at.x >= view.Right() && reachesRight) {
+        from = end;
+        to = s->colCount;
+        x = at.x - view.Right();
+    } else {
+        x = std::max(std::min(at.x, view.Right() - 1), view.x) - view.x +
+            s->scrollX;
+    }
+    if (from >= to) {
+        return false;
+    }
+    x += TableColOrigin(s, from);
+    int place = from;
+    while (place < to - 1 && TableColOrigin(s, place + 1) <= x) {
+        place++;
+    }
+    int col = TableColAt(s, place);
+    if (!TableColumnSelectable(s, col)) {
+        // A column that opts out of selection leaves the range at the one
+        // before it.
+        int step = place < anchorPlace ? 1 : -1;
+        col = SelectableColumnFrom(s, place + step, step);
+        if (col < 0) {
+            return false;
+        }
+    }
+    *outRow = row;
+    *outCol = col;
+    return true;
+}
+
+// select_to_drag: selects the cells from the pressed one to the one at the
+// pointer.
+static void TableSelectToDrag(TableState* s, Ctx* cx) {
+    int anchorRow = -1, anchorCol = -1, row = -1, col = -1;
+    if (!TableDragAnchor(s, &anchorRow, &anchorCol) ||
+        !TableCellAt(s, s->cellDrag.position, anchorRow, anchorCol, &row,
+                     &col)) {
+        return;
+    }
+    if (!s->cellDrag.hasMoved) {
+        if (row == anchorRow && col == anchorCol) {
+            return;
+        }
+        s->cellDrag.hasMoved = true;
+        // Until here the drag may have selected text in the pressed cell.
+        TextSelection::ClearForWindow(cx->win, cx->app);
+    }
+    int leadRow = -1, leadCol = -1, oldRow = -1, oldCol = -1;
+    if (TableSelectedCell(s, &leadRow, &leadCol) &&
+        TableCellAnchor(s, &oldRow, &oldCol) && leadRow == row &&
+        leadCol == col && oldRow == anchorRow && oldCol == anchorCol) {
+        return;
+    }
+    TableChangeCells(s, cx, anchorRow, anchorCol, row, col);
+}
+
+// scroll_with_drag: keeps scrolling while the pointer is at an edge of the
+// scrollable cells or past it, faster the farther it is. At an edge, only once
+// the drag has left the pressed row or column: along it, it stays where it is.
+static void TableScrollWithDrag(TableState* s, Ctx* cx) {
+    TableCellDrag& drag = s->cellDrag;
+    drag.scrollX = 0;
+    drag.scrollY = 0;
+    int anchorRow = -1;
+    int anchorCol = -1;
+    if (TableDragAnchor(s, &anchorRow, &anchorCol)) {
+        int leadRow = anchorRow;
+        int leadCol = anchorCol;
+        if (drag.hasMoved) {
+            TableSelectedCell(s, &leadRow, &leadCol);
+        }
+        // AutoScroll measures along the y axis.
+        auto delta = [](float at, float start, float end, bool hasLeft) {
+            float out = 0;
+            Bounds range = {0, start, 0, end - start};
+            if (!AutoScrollComputeDelta(at, range, &out) ||
+                (!hasLeft && at >= start && at <= end)) {
+                return 0.f;
+            }
+            return out;
+        };
+        Point at = drag.position;
+        const Bounds& cols = s->bodyBounds;
+        Bounds rows = TableRowsViewport(s);
+        int place = TableDisplayOfCol(s, anchorCol);
+        // From a fixed cell, the other ones on its side are in reach as they
+        // are.
+        bool amongFixed =
+            (at.x < cols.x && place < s->fixedCols) ||
+            (at.x > cols.Right() && place >= s->colCount - s->rightCols);
+        if (!amongFixed) {
+            drag.scrollX =
+                delta(at.x, cols.x, cols.Right(), anchorCol != leadCol);
+        }
+        if (!(at.y < rows.y && anchorRow < s->FrozenRowCount())) {
+            drag.scrollY =
+                delta(at.y, rows.y, rows.Bottom(), anchorRow != leadRow);
+        }
+    }
+    if (drag.scrollX == 0 && drag.scrollY == 0) {
+        TableStopCellScroll(s, cx);
+    } else if (!drag.timer) {
+        // The 16 ms task of Rust's AutoScroll.
+        drag.timer = WindowSetInterval(
+            cx->win, 16, ListenTo(s->self, &TableState::OnCellDragTick));
+    }
+}
+
+// on_cell_drag_wheel: the wheel brings other cells to the pointer of a drag.
+static void TableOnDragScrolled(TableState* s, Ctx* cx) {
+    if (!s->cellDrag.active) {
+        return;
+    }
+    if (TableIsDragOfContent(s, cx)) {
+        TableEndCellDrag(s, cx);
+    } else {
+        TableSelectToDrag(s, cx);
+    }
+}
+
+// scroll_drag: scrolls and selects the cells that come to the pointer.
+void TableState::OnCellDragTick(TableState* self, Ctx* cx, const void*) {
+    int row = -1;
+    int col = -1;
+    if (!TableDragAnchor(self, &row, &col)) {
+        return;
+    }
+    float x = ClampF(self->scrollX + self->cellDrag.scrollX, 0,
+                     TableMaxScrollX(self));
+    float y = ClampF(self->scrollY + self->cellDrag.scrollY, 0,
+                     TableMaxScrollY(self));
+    if (x != self->scrollX || y != self->scrollY) {
+        self->scrollX = x;
+        self->scrollY = y;
+        Notify(cx);
+    }
+    TableSelectToDrag(self, cx);
+}
+
+void TableState::OnCellDragMove(TableState* self, Ctx* cx,
+                                const MouseMoveEvent* ev) {
+    if (!self->cellDrag.active) {
+        return;
+    }
+    if (!ev->Dragging() || ev->pressedButton != MouseButton::Left ||
+        TableIsDragOfContent(self, cx)) {
+        TableEndCellDrag(self, cx);
+        return;
+    }
+    self->cellDrag.position = {ev->x, ev->y};
+    TableSelectToDrag(self, cx);
+    TableScrollWithDrag(self, cx);
+}
+
+void TableState::OnCellDragUp(TableState* self, Ctx* cx, const MouseUpEvent*) {
+    if (!self->cellDrag.active) {
+        return;
+    }
+    TableStopCellScroll(self, cx);
+    // The click that the release may be still asks for the drag.
+    WindowPost(cx->win, ListenTo(self->self, &TableState::OnCellDragEnd));
+}
+
+void TableState::OnCellDragEnd(TableState* self, Ctx* cx, const void*) {
+    TableEndCellDrag(self, cx);
+}
+
 void TableState::OnRowClick(TableState* self, Ctx* cx, const ClickEvent* ev,
                             int64_t row) {
     // set_selected_row used to stop the event itself, so a cell's mouse-down
@@ -1349,6 +1644,10 @@ void TableState::OnRowClick(TableState* self, Ctx* cx, const ClickEvent* ev,
     // on the two clicks that need it — the row, and the row header, which
     // shares this handler — so a header click still selects its row once.
     WindowStopPropagation(cx);
+    // Cells selected within one row are a press and a release on the row.
+    if (TableIsCellDragRelease(self)) {
+        return;
+    }
     Modifiers modifiers = ev ? ev->modifiers : Modifiers{};
     if (self->multiple) {
         TableClickRow(self, cx, (int)row, modifiers.Secondary(),
@@ -1368,6 +1667,9 @@ void TableState::OnCellClick(TableState* self, Ctx* cx, const ClickEvent* ev,
         return;
     }
     WindowStopPropagation(cx);
+    if (TableIsCellDragRelease(self)) {
+        return;
+    }
     int row = TableCellRow(packed);
     int col = TableCellCol(packed);
     if (!TableColumnSelectable(self, col)) {
@@ -1421,7 +1723,38 @@ void TableState::OnRightClickOutside(TableState* self, Ctx* cx,
 
 void TableState::OnCellMouseDown(TableState* self, Ctx* cx,
                                  const MouseDownEvent* ev, int64_t packed) {
-    if (ev->button != MouseButton::Right || !self->cellSelectable) {
+    if (!self->cellSelectable) {
+        return;
+    }
+    if (ev->button == MouseButton::Left) {
+        // Remember the press, for the case that the pointer drags on to
+        // another cell. A press with Shift extends the range on release.
+        int pressedRow = TableCellRow(packed);
+        int pressedCol = TableCellCol(packed);
+        if (!self->multiple || !TableColumnSelectable(self, pressedCol)) {
+            return;
+        }
+        if (ev->modifiers.shift) {
+            // The release extends the range of cells, so the press extends no
+            // text.
+            int anchorRow = -1;
+            int anchorCol = -1;
+            if (TableCellAnchor(self, &anchorRow, &anchorCol) &&
+                (anchorRow != pressedRow || anchorCol != pressedCol)) {
+                BaseSuppressTextSelection(cx->app);
+            }
+            return;
+        }
+        TableStopCellScroll(self, cx);
+        self->cellDrag = {};
+        self->cellDrag.active = true;
+        self->cellDrag.anchorRow = pressedRow;
+        self->cellDrag.anchorCol = pressedCol;
+        self->cellDrag.position = {ev->x, ev->y};
+        Notify(cx);
+        return;
+    }
+    if (ev->button != MouseButton::Right) {
         return;
     }
     // on_cell_right_click stops the press here, so the row under the cell
@@ -1927,21 +2260,25 @@ void TableState::OnBounceWheel(TableState* self, Ctx* cx,
     ScrollBounceOwnedWheel(self->overscroll, &self->bounceLock,
                            PositiveScrollHandle(&self->bounce), self->bounceOn,
                            ev, cx, onScroll);
+    TableOnDragScrolled(self, cx);
 }
 
 void TableState::OnScroll(TableState* self, Ctx* cx, const ScrollEvent* ev) {
     self->scrollY = ev->offsetY;
+    TableOnDragScrolled(self, cx);
     Notify(cx);
 }
 
 void TableState::OnScrollXY(TableState* self, Ctx* cx, const ScrollEvent* ev) {
     self->scrollY = ev->offsetY;
     self->scrollX = ev->offsetX;
+    TableOnDragScrolled(self, cx);
     Notify(cx);
 }
 
 void TableState::OnScrollX(TableState* self, Ctx* cx, const ScrollEvent* ev) {
     self->scrollX = ev->offsetX;
+    TableOnDragScrolled(self, cx);
     Notify(cx);
 }
 

@@ -1439,6 +1439,7 @@ El* DataTable::BuildEl() {
     // reserves the leaf row (header_layout.len().max(1)).
     float headerH = headerRowHeight > 0 ? headerRowHeight : rowHeight;
     float headsH = (float)(len(groupHeaders) + 1) * headerH;
+    if (s) s->headBandH = headsH;
     float first = h > 0 ? h : (cx->win ? WindowSize(cx->win).dipH : 0.f);
     LaidOutHeight* laid = UseLaidOutHeight(cx, id, first);
     if (laid) {
@@ -1479,6 +1480,15 @@ El* DataTable::BuildEl() {
     // an ordinary table does not take those presses.
     if (s && (s->rightClickedRow >= 0 || s->rightClickedCellRow >= 0)) {
         box->OnMouseDownOut(ListenTo(state, &TableState::OnRightClickOutside));
+    }
+
+    // A drag that selects cells is followed outside the table too.
+    if (s && s->multiple && s->cellSelectable) {
+        if (!box->lifecycle) box->lifecycle = ArenaNew<ElLifecycle>(a);
+        box->lifecycle
+            ->observeMouseMove = ListenTo(state, &TableState::OnCellDragMove);
+        box->lifecycle
+            ->observeMouseUp = ListenTo(state, &TableState::OnCellDragUp);
     }
 
     // The table is three panes side by side: the left-pinned columns, the
