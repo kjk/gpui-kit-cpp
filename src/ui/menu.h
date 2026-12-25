@@ -241,6 +241,11 @@ uint32_t ShowContextMenu();
 
 void ContextMenuInitKeys();
 bool ContextMenuOpenFromKeyboard(Ctx* cx, Entity<ContextMenuState> state);
+// Open the menu of `state` from the keyboard at `at`, a window position
+// inside its trigger, as a right click there would. Whether the trigger had
+// been painted, and so could be opened.
+bool ContextMenuOpenAtPosition(Ctx* cx, Entity<ContextMenuState> state,
+                               Point at);
 
 // context_menu.rs: an element whose right press opens a menu where the
 // pointer is.
@@ -252,6 +257,8 @@ struct ContextMenu {
     El* child = nullptr;
     PopupMenu* menu = nullptr;
     bool occlude = false;
+    // Off when the element inside answers ShowContextMenu itself.
+    bool keyboard = true;
 
     static ContextMenu* New(Ctx* cx, Str id);
     ContextMenu* Child(El* e);

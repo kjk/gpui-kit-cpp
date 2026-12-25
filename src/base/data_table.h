@@ -147,6 +147,9 @@ struct TableState {
     // mark, and a press outside the table clears whichever mark is set.
     int rightClickedCellRow = -1;
     int rightClickedCellCol = -1;
+    // The row ShowContextMenu asked for, while its menu is open;
+    // rightClickedRow would leave its highlight behind a keyboard menu.
+    int rowMenuRow = -1;
     bool rowSelectable = true;
     bool colSelectable = true;
     // select_on_modifier_click: a row click with the secondary modifier or

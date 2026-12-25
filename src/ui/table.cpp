@@ -924,14 +924,28 @@ struct TableContextMenu {
     EntityId owner;
     PopupMenu* (*build)(Ctx*, void*, int, PopupMenu*);
     void* data;
+    const DataTable* view;
+    const El* box;
+    Entity<ContextMenuState> trigger;
 };
+
+// How far in from the body's start edge the row menu of ShowContextMenu
+// opens.
+static const float kRowMenuInset = 32;
+
+// The keyboard's request is for the menu being built now, and wins over an
+// older right click.
+static int TableMenuRow(const TableState* s) {
+    return s->rowMenuRow >= 0 ? s->rowMenuRow : s->rightClickedRow;
+}
 
 static bool TableContextMenuHasItems(Ctx* cx, void* data,
                                      Entity<PopupMenuState> state) {
     auto* context = (TableContextMenu*)data;
     TableState* table = context->table.Get(cx);
     if (!table) return false;
-    if (table->rightClickedRow < 0) {
+    int row = TableMenuRow(table);
+    if (row < 0) {
         if (table->rightClickedCellRow < 0) {
             TableState::OnRightClickOutside(table, cx, nullptr);
         }
@@ -942,9 +956,70 @@ static bool TableContextMenuHasItems(Ctx* cx, void* data,
     Ctx buildCx = *cx;
     buildCx.self = context->owner;
     auto* menu = PopupMenu::New(&buildCx, StrL("ctx-menu"), state);
-    menu = context
-               ->build(&buildCx, context->data, table->rightClickedRow, menu);
+    menu = context->build(&buildCx, context->data, row, menu);
     return menu && len(menu->items) > 0;
+}
+
+// reveal_row: the window position of the row near the body's start edge,
+// after scrolling it into view at once. A deferred scroll lands a frame too
+// late to place the menu. False before the body is laid out.
+static bool TableRevealRow(const DataTable* view, const El* box, TableState* s,
+                           Ctx* cx, int row, Point* at) {
+    Bounds bounds = box->Bounds();
+    float border = view->bordered ? 1.f : 0.f;
+    float headerH =
+        view->headerRowHeight > 0 ? view->headerRowHeight : view->rowHeight;
+    int frozen = s->FrozenRowCount();
+    float top = bounds.y + border +
+                (float)(len(view->groupHeaders) + 1) * headerH +
+                (float)frozen * s->rowH;
+    float height = s->viewportH;
+    if (height <= 0 || bounds.w <= 0) {
+        return false;
+    }
+    float center = 0;
+    if (row >= frozen) {
+        float rowTop = (float)(row - frozen) * s->rowH;
+        float rowBottom = rowTop + s->rowH;
+        float y = s->scrollY;
+        if (rowTop < y) {
+            y = rowTop;
+        } else if (rowBottom > y + height) {
+            y = rowBottom - height;
+        }
+        y = ClampF(y, 0, std::max(s->contentH - height, 0.f));
+        s->scrollY = y;
+        s->pendingScrollRow = -1;
+        center = top - y + rowTop + s->rowH / 2;
+    } else {
+        // A frozen row stays where it is, above the list.
+        center = top - (float)(frozen - row) * s->rowH + s->rowH / 2;
+    }
+    float inset = std::min(kRowMenuInset, bounds.w / 2);
+    *at = {LayoutIsRtl(cx->app) ? bounds.Right() - border - inset
+                                : bounds.x + border + inset,
+           center};
+    return true;
+}
+
+// action_show_context_menu: opens the selected row's menu at that row,
+// scrolling it into view. Without a selected row the action propagates.
+static void TableShowContextMenu(TableState* s, Ctx* cx, const ActionEvent* ev,
+                                 int64_t frame) {
+    const auto* context =
+        reinterpret_cast<const TableContextMenu*>((intptr_t)frame);
+    int row = TableSelectedRow(s);
+    Point at;
+    if (row >= 0 && row < s->rowCount &&
+        TableRevealRow(context->view, context->box, s, cx, row, &at)) {
+        s->rowMenuRow = row;
+        if (ContextMenuOpenAtPosition(cx, context->trigger, at)) {
+            Notify(cx);
+            return;
+        }
+    }
+    s->rowMenuRow = -1;
+    const_cast<ActionEvent*>(ev)->propagate = true;
 }
 
 static void TableCaptureContextPress(TableState* state, Ctx*,
@@ -953,12 +1028,16 @@ static void TableCaptureContextPress(TableState* state, Ctx*,
         state->rightClickedRow = -1;
         state->rightClickedCellRow = -1;
         state->rightClickedCellCol = -1;
+        state->rowMenuRow = -1;
     }
 }
 
-static El* WrapContextMenu(Ctx* cx, Str id, El* box, Entity<TableState> table,
-                           PopupMenu* (*build)(Ctx*, void*, int, PopupMenu*),
-                           void* data) {
+static El* WrapContextMenu(const DataTable* view, El* box) {
+    Ctx* cx = view->cx;
+    Str id = view->id;
+    Entity<TableState> table = view->state;
+    auto* build = view->contextMenu;
+    void* data = view->data;
     Arena* a = cx->a;
     // Everything the wrapper builds is the table's, so the table's name goes
     // on the stack of ids around it and the menu's state is named by its
@@ -969,10 +1048,14 @@ static El* WrapContextMenu(Ctx* cx, Str id, El* box, Entity<TableState> table,
     // over it to fold under.
     IdScope scope(cx, id);
     PopupMenu* menu = PopupMenu::New(cx, StrL("ctx-menu"));
-    const TableState* s = table.Get(cx);
+    TableState* s = table.Get(cx);
     const PopupMenuState* menuState = menu->state.Get(cx);
-    if (s && s->rightClickedRow >= 0 && menuState && menuState->open) {
-        menu = build(cx, data, s->rightClickedRow, menu);
+    bool open = menuState && menuState->open;
+    if (s && !open) {
+        s->rowMenuRow = -1;
+    }
+    if (s && open && TableMenuRow(s) >= 0) {
+        menu = build(cx, data, TableMenuRow(s), menu);
     }
     if (!menu) {
         return box;
@@ -983,11 +1066,17 @@ static El* WrapContextMenu(Ctx* cx, Str id, El* box, Entity<TableState> table,
     auto* trigger = ContextMenu::New(cx, StrDup(a, fmt("%s-ctx", id)))
                         ->Child(wrap)
                         ->Menu(menu);
+    // Focus is on the table, which answers for its selected row.
+    trigger->keyboard = false;
+    auto* context = ArenaNew<TableContextMenu>(
+        a, TableContextMenu{table, cx->self, build, data, view, box,
+                            trigger->state});
     if (auto* state = trigger->state.Get(cx)) {
         state->canOpen = &TableContextMenuHasItems;
-        state->openData = ArenaNew<TableContextMenu>(
-            a, TableContextMenu{table, cx->self, build, data});
+        state->openData = context;
     }
+    box->OnAction(menu::ShowContextMenu(),
+                  ListenTo(table, &TableShowContextMenu, (intptr_t)context));
     return trigger->IntoEl();
 }
 
@@ -1074,7 +1163,7 @@ El* DataTable::IntoEl() {
     if (!contextMenu) {
         return box;
     }
-    return WrapContextMenu(cx, id, box, state, contextMenu, data);
+    return WrapContextMenu(this, box);
 }
 
 // render_row_header_cell: `w_3`, a rule down its right edge and the head's

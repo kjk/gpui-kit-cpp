@@ -3378,6 +3378,79 @@ static void TableContextMenuLetsTheEnclosingMenuHandleEmptySpace() {
     }
 }
 
+struct RowMenuTable {
+    Entity<TableState> table;
+    int lastRow = -1;
+
+    static El* Cell(Ctx* cx, void*, int, int) { return Div(cx->a); }
+
+    static component::PopupMenu* RowMenu(Ctx*, void* data, int row,
+                                         component::PopupMenu* menu) {
+        ((RowMenuTable*)data)->lastRow = row;
+        return menu->Menu(StrL("Open"));
+    }
+
+    static El* Render(RowMenuTable* self, Ctx* cx) {
+        component::TableColumn columns[] = {
+            component::TableColumn::New(StrL("c0"), StrL("Column 0")),
+            component::TableColumn::New(StrL("c1"), StrL("Column 1")),
+        };
+        return Div(cx->a)->W(300)->H(200)->Child(
+            component::DataTable::New(cx, StrL("row-menu"), self->table)
+                ->Columns(columns, 2)
+                ->Rows(40, self, &Cell)
+                ->ContextMenu(&RowMenu)
+                ->IntoEl());
+    }
+};
+
+// Selects `selected`, with `frozen` leading rows frozen, and presses
+// Shift+F10 in the table.
+static int KeyboardMenuRow(int selected, int frozen) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<RowMenuTable>(app);
+    auto* self = view.Get(app);
+    self->table = EntityNewState<TableState>(app);
+    auto* table = self->table.Get(app)->FrozenRows(frozen);
+    Window* win = TestWindowOpen(app, view, 400, 400);
+    TestDraw(win);
+    if (selected >= 0) {
+        Ctx cx = {app, win, win->frameArena, self->table.id};
+        TableSetSelectedRow(table, &cx, selected);
+    }
+    TestFocus(win, table->focus);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "shift-f10");
+    TestDraw(win);
+    if (selected >= 0) {
+        // The keyboard leaves no right-click outline, and the row is in view.
+        utassert(table->rightClickedRow == -1 && table->rowMenuRow == selected);
+        utassert(selected < frozen ||
+                 (table->visibleRange.rowFirst <= selected &&
+                  selected < table->visibleRange.rowEnd));
+        TestSimulateKeystrokes(win, "escape");
+        TestDraw(win);
+        utassert(table->rowMenuRow == -1);
+    }
+    int row = self->lastRow;
+    TestAppFree(app);
+    return row;
+}
+
+// table/state.rs shift_f10_opens_the_menu_of_the_selected_row.
+static void ShiftF10OpensTheMenuOfTheSelectedRow() {
+    utassert(KeyboardMenuRow(1, 0) == 1);
+    // A row out of view scrolls in first.
+    utassert(KeyboardMenuRow(30, 0) == 30);
+    // A frozen row sits above the list, and the rows below it keep their
+    // table index.
+    utassert(KeyboardMenuRow(0, 1) == 0);
+    utassert(KeyboardMenuRow(2, 1) == 2);
+    // No selected row, no menu.
+    utassert(KeyboardMenuRow(-1, 0) == -1);
+}
+
 struct WideHeaderView {
     Entity<TableState> table;
     int heads = 0;
@@ -3527,6 +3600,7 @@ void TestDataTable() {
     ClickingACellInANonSelectableColumnKeepsTheSelection();
     KeyboardNavigationSkipsNonSelectableColumns();
     TableContextMenuLetsTheEnclosingMenuHandleEmptySpace();
+    ShiftF10OpensTheMenuOfTheSelectedRow();
     ProgrammaticSelectionKeepsTheViewportButKeyboardReveals();
     AThemedTableRowKeepsItsOptionalHoverStyle();
     AThemedTableRowKeepsItsIdentityWhenRowsMove();

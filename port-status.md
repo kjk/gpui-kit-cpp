@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ea3243ba2ed6a5126be7000f206d9ef903ae6a70`
-(2026-12-20, text: Leave the carriage return out of a triple-clicked
-CRLF line (#4900)).
-line_range_at, what a triple click selects, ends before the `\r` of a
-CRLF line ending. A carriage return inside a line is still text.
+Processed through `0cc9abf0a645c01d1037b573edb0c90bf3771536`
+(2026-12-20, table: Open the row menu with Shift+F10 (#4917)).
+Shift+F10 in a DataTable with a selected row scrolls that row into view
+and opens its context menu there, 32px in from the body's start edge.
+Without a selected row the action propagates.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

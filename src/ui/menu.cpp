@@ -1283,7 +1283,8 @@ void ContextMenuInitKeys() {
     KeymapBind(&binding, 1);
 }
 
-bool ContextMenuOpenFromKeyboard(Ctx* cx, Entity<ContextMenuState> state) {
+static bool ContextMenuOpenKeyboard(Ctx* cx, Entity<ContextMenuState> state,
+                                    const Point* at) {
     ContextMenuState* context = state.Get(cx);
     if (!context || !cx->win || !WindowFocused(cx->win).IsValid()) return false;
     // The trigger must have painted in this window. This also keeps an
@@ -1308,6 +1309,9 @@ bool ContextMenuOpenFromKeyboard(Ctx* cx, Entity<ContextMenuState> state) {
         }
         Ctx menuCx = *cx;
         menuCx.self = state.id;
+        if (at) {
+            return ContextMenuOpenAt(context, &menuCx, at->x, at->y, bounds);
+        }
         // The menu anchor is logical. The trigger's right edge is exclusive.
         float x = LayoutIsRtl(cx->app)
                       ? std::max(bounds.x, bounds.Right() - 1.f)
@@ -1317,6 +1321,15 @@ bool ContextMenuOpenFromKeyboard(Ctx* cx, Entity<ContextMenuState> state) {
                                  bounds);
     }
     return false;
+}
+
+bool ContextMenuOpenFromKeyboard(Ctx* cx, Entity<ContextMenuState> state) {
+    return ContextMenuOpenKeyboard(cx, state, nullptr);
+}
+
+bool ContextMenuOpenAtPosition(Ctx* cx, Entity<ContextMenuState> state,
+                               Point at) {
+    return ContextMenuOpenKeyboard(cx, state, &at);
 }
 
 void ContextMenuState::OnShowContextMenu(ContextMenuState*, Ctx* cx,
@@ -1400,9 +1413,11 @@ El* ContextMenu::IntoEl() {
         box->TrackFocus(context->triggerFocus)->TabStop(false);
     }
     st->triggerFocus = {box->style.focusId};
+    if (keyboard) {
+        box->OnAction(menu::ShowContextMenu(),
+                      ListenTo(state, &ContextMenuState::OnShowContextMenu));
+    }
     box->PathClick(box->style.focusFromPath ? box->id : id)
-        ->OnAction(menu::ShowContextMenu(),
-                   ListenTo(state, &ContextMenuState::OnShowContextMenu))
         ->OnMouseDown(ListenTo(state, &ContextMenuState::OnMouseDown))
         ->OnLongPress(ListenTo(state, &ContextMenuState::OnLongPress));
     if (st->open) {
