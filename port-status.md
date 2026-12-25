@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d85fac4b5fa0c42aa60953305d78be5f67b2fe52`
-(2026-12-22, menu: Highlight the checked item when a menu opens on it
-(#4986)).
-A menu that picks one value opened scrolled to its checked item but with
-nothing highlighted, so the first arrow key went to the first item. The
-first draw after opening now highlights the checked item, unless the
-menu holds commands, as a context menu and an application menu do.
+Processed through `75fa82633b75e4daf4e931979d81c8b4953c0ebc`
+(2026-12-22, sidebar: Reach rows in groups scrolled out of view with the
+keyboard (#5006)).
+Rust draws a sidebar's groups in a virtual list, and the arrow keys,
+Home and End only knew the rows of the groups on screen. It now scrolls
+an undrawn group in first and continues the move once it is drawn.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

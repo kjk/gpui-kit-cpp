@@ -790,6 +790,75 @@ static void SidebarMovesThroughAllGroupsWithOneTabStop() {
     TestAppFree(app);
 }
 
+struct LongSidebarView {
+    int clicked = 0;
+
+    static void OnItem(LongSidebarView* self, Ctx*, const ClickEvent*,
+                       int64_t item) {
+        self->clicked = (int)item;
+    }
+
+    static El* Render(LongSidebarView* self, Ctx* cx) {
+        (void)self;
+        Sidebar* side = Sidebar::New(cx, StrL("long"));
+        for (int g = 1; g <= 6; g++) {
+            SidebarMenu* menu = SidebarMenu::New(cx);
+            for (int i = 1; i <= 12; i++) {
+                menu->Child(SidebarMenuItem::New(
+                                cx, StrDup(cx->a, fmt("Item %d.%d", g, i)))
+                                ->OnClick(Listen(cx, &LongSidebarView::OnItem,
+                                                 g * 100 + i)));
+            }
+            side->Child(SidebarGroup::New(cx, StrDup(cx->a, fmt("Group %d", g)))
+                            ->Child(menu));
+        }
+        return side->IntoEl();
+    }
+};
+
+// sidebar/mod.rs the_keyboard_reaches_groups_scrolled_out_of_view. End, Home
+// and the arrow keys scroll the target group in and focus its row.
+static void TheKeyboardReachesGroupsScrolledOutOfView() {
+    // Groups 1 to 2 fit at 600; at 160 a group is taller than the sidebar.
+    for (float height : {600.f, 160.f}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto view = EntityNew<LongSidebarView>(app);
+        auto* self = view.Get(app);
+        Window* win = TestWindowOpen(app, view, 300, height);
+        TestDraw(win);
+        TestDraw(win);
+        auto press = [&](const char* key, int times, int group, int item) {
+            for (int i = 0; i < times; i++) {
+                TestSimulateKeystrokes(win, key);
+                TestDraw(win);
+            }
+            char label[32];
+            snprintf(label, sizeof(label), "Item %d.%d", group, item);
+            const AccessibilityNode* row = SidebarAccessNode(win, Str(label));
+            utassert(row && row->info.activeDescendant);
+            utassert(row && row->bounds.y >= 0 &&
+                     row->bounds.Bottom() <= height + 0.5f);
+            self->clicked = 0;
+            TestSimulateKeystrokes(win, "enter");
+            TestDraw(win);
+            utassert(self->clicked == group * 100 + item);
+        };
+        TestSimulateClick(win, {60, 60});
+        TestDraw(win);
+        utassert(self->clicked == 101);
+        press("end", 1, 6, 12);
+        press("up", 1, 6, 11);
+        press("home", 1, 1, 1);
+        press("down", 12 * 4, 5, 1);
+        press("up", 1, 4, 12);
+        press("down", 1, 5, 1);
+        press("up", 12 * 3, 2, 1);
+        press("end", 1, 6, 12);
+        TestAppFree(app);
+    }
+}
+
 // collections.rs sidebar_group_header_buttons_keep_their_tab_stop.
 static void SidebarGroupHeaderButtonsKeepTheirTabStop() {
     App* app = TestAppNew();
@@ -1144,6 +1213,7 @@ void TestSidebar() {
     DisabledMenuItemsExposeTheirStateToAccessibility();
     AContextMenuRowStillOpensItsMenu();
     SidebarMovesThroughAllGroupsWithOneTabStop();
+    TheKeyboardReachesGroupsScrolledOutOfView();
     SidebarGroupHeaderButtonsKeepTheirTabStop();
     SidebarMenuNavigatesAndActivatesWithOneTabStop();
     SidebarMenuRevealsKeyboardFocusAndFollowsRtl();

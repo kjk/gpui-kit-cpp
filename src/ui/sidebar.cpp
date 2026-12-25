@@ -84,6 +84,8 @@ struct SidebarNavigation {
                         const ClickEvent* event, int64_t index);
     static void OnKeyDown(SidebarNavigation* self, Ctx* cx,
                           const KeyEvent* event);
+    static void OnMouseDown(SidebarNavigation* self, Ctx* cx,
+                            const MouseDownEvent* event);
 };
 
 struct SidebarNavigationBuild {
@@ -336,6 +338,17 @@ void SidebarNavigation::OnClick(SidebarNavigation* self, Ctx* cx,
     if (row.activate.IsValid()) {
         ListenerCall(cx->app, cx->win, row.activate, event);
     }
+}
+
+// GPUI focuses an element's tracked handle on a press inside it, so the
+// arrow keys go on from the row that was clicked.
+void SidebarNavigation::OnMouseDown(SidebarNavigation* self, Ctx* cx,
+                                    const MouseDownEvent* event) {
+    if (!event || event->button != MouseButton::Left ||
+        WindowDefaultPrevented(cx->win)) {
+        return;
+    }
+    FocusHandleFocus(cx->win, self->focus);
 }
 
 void SidebarNavigation::OnKeyDown(SidebarNavigation* self, Ctx* cx,
@@ -846,7 +859,10 @@ El* SidebarMenu::IntoEl(Str id) {
         }
         if (!focused) state->revealed = 0;
         if (current >= 0 || focused) {
-            col->TrackFocus(state->focus)->TabStop(tabStop);
+            col->TrackFocus(state->focus)
+                ->TabStop(tabStop)
+                ->OnMouseDown(ListenTo(navigation->entity,
+                                       &SidebarNavigation::OnMouseDown));
         }
         if (current >= 0) {
             col->OnKeyDown(
