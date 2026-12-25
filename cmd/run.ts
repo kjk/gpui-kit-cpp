@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "cffda6c7c6881895b8a4c97db7e2a576e7bcb1e6",
+  sha: "6fe1d257d794fbc0573fd8297e63148af57639ee",
   date: "2026-12-22",
-  subject: "input: Find diagnostics pushed out of document order (#5033)",
+  subject: "input: Keep the indent when Enter splits brackets on a wrapped row (#5034)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

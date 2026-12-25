@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `cffda6c7c6881895b8a4c97db7e2a576e7bcb1e6`
-(2026-12-22, input: Find diagnostics pushed out of document order
-(#5033)).
-A language server does not promise to report diagnostics in document
-order, and Rust's lookup by offset missed the ones that came out of it.
-They are now inserted where they stand in the text.
+Processed through `6fe1d257d794fbc0573fd8297e63148af57639ee`
+(2026-12-22, input: Keep the indent when Enter splits brackets on a
+wrapped row (#5034)).
+Rust read the base indent from the start of the wrapped row the caret is
+on, so with the brackets on a continuation row the closing one landed in
+the first column. NewlineWithIndent reads it from the start of the
+logical line and never did that, so only the test is ported.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

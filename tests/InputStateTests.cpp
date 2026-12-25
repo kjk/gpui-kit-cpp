@@ -15461,6 +15461,24 @@ static void ReplaceMovesPastAReplacementThatMatches() {
     }
 }
 
+// state.rs test_enter_splits_brackets_on_a_wrapped_row.
+static void EnterSplitsBracketsOnAWrappedRow() {
+    InputView view = InputViewNew();
+    StrBuilder line;
+    line.Append(StrL("    let value = "));
+    for (int i = 0; i < 10; i++) line.Append(StrL("word "));
+    Str prefix(line.els, len(line));
+    SetupCursorsD(view, fmt("%s{|}", prefix).s);
+    view.input->softWrap = true;
+    InputUpdateWrapMap(view.input, nullptr, 60, 14, 0);
+    const InputWrapLine* wrapped = view.input->wrap.tree.Line(0);
+    utassert(wrapped && wrapped->nRows > 1);
+    EnterD(view);
+    Flush(view);
+    utassert(CursorsAreD(view, fmt("%s{\n      |\n    }", prefix).s));
+    InputViewFree(&view);
+}
+
 static void OverloadSignaturesCanBeSwitchedWithoutAskingAgain() {
     SignatureFixture fixture(true);
     fixture.view->overloads = true;
@@ -15782,6 +15800,7 @@ static void RunWindowTestsD() {
     BlockIndentOutdentWithSelection();
     OverloadSignaturesCanBeSwitchedWithoutAskingAgain();
     ASingleSignatureLeavesUpAndDownToCaretMovement();
+    EnterSplitsBracketsOnAWrappedRow();
     ReplaceMovesPastAReplacementThatMatches();
     ATriggerOpensSignatureHelpAndEditsKeepItInStep();
     TypingOpensNothingUntilTheProviderOptsIn();
