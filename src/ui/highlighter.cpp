@@ -2496,7 +2496,7 @@ El* Highlighter::IntoEl() {
         // and a hover both read the same one.
         VecClear(state->diagnostics);
         for (int i = 0; i < nDiagnostics; i++) {
-            VecAppend(state->diagnostics, diagnostics[i]);
+            InputPushDiagnostic(state, diagnostics[i]);
         }
     }
     if (state) {

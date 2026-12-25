@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ec4b1d31d17b98f8305e52cc637ac35bb49881b1`
-(2026-12-22, title_bar: Keep the window controls inside the window with
-wide content (#5031)).
-Rust's bar was never narrower than its content, so wide content pushed
-the window controls off the window. The content box here has had a zero
-minimum width from the start; the test is ported to keep it that way.
+Processed through `cffda6c7c6881895b8a4c97db7e2a576e7bcb1e6`
+(2026-12-22, input: Find diagnostics pushed out of document order
+(#5033)).
+A language server does not promise to report diagnostics in document
+order, and Rust's lookup by offset missed the ones that came out of it.
+They are now inserted where they stand in the text.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

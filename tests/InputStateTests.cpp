@@ -3703,10 +3703,50 @@ static void DiagnosticSetOwnsMetadataAndAnswersRanges() {
     utassert(found->diagnostic.tags[0] == DiagnosticTag::Deprecated);
     utassert(set.ForOffset(30) == nullptr);
 
-    const DiagnosticEntry* entries[2] = {};
+    const DiagnosticEntry* entries[3] = {};
     utassert(set.Range({6, 48}, entries, 2) == 2);
+
+    // Pushed last, but found where it stands in the text.
+    Diagnostic info;
+    info.range = {25, 29};
+    info.severity = DiagnosticSeverity::Info;
+    info.message = StrL("Info message");
+    set.Push(info);
+    found = set.ForOffset(26);
+    utassert(found && StrEq(found->diagnostic.message, info.message));
+    utassert(set.Range({20, 44}, entries, 3) == 1);
+    utassert(StrEq(entries[0]->diagnostic.message, info.message));
+    utassert(set.Range({0, len(set.text)}, entries, 3) == 3);
+    utassert(StrEq(entries[0]->diagnostic.message, spelling.message));
+    utassert(StrEq(entries[1]->diagnostic.message, info.message));
+    utassert(StrEq(entries[2]->diagnostic.message, syntax.message));
     set.Clear();
     utassert(set.IsEmpty());
+
+    // Pushed backwards, and one that starts where another does.
+    StrBuilder lines;
+    for (int i = 0; i < 200; i++) lines.Append(StrL("abcdefgh\n"));
+    set.Reset(Str(lines.els, len(lines)));
+    InputState editor;
+    for (int line = 199; line >= 0; line--) {
+        Diagnostic item;
+        item.range = {line * 9 + 2, line * 9 + 5};
+        set.Push(item);
+        InputPushDiagnostic(&editor, item);
+    }
+    Diagnostic second;
+    second.range = {2, 4};
+    InputPushDiagnostic(&editor, second);
+    utassert(len(editor.diagnostics) == 201);
+    utassert(editor.diagnostics[0].range.end == 5);
+    utassert(editor.diagnostics[1].range.end == 4);
+    for (int line = 0; line < 200; line++) {
+        const DiagnosticEntry* item = set.ForOffset(line * 9 + 3);
+        utassert(item && item->range.start == line * 9 + 2);
+        utassert(!set.ForOffset(line * 9 + 7));
+        utassert(editor.diagnostics[line ? line + 1 : 0]
+                     .range.start == line * 9 + 2);
+    }
 }
 
 static bool ResolveKeyword(void*, Str name, TextSpan* out) {

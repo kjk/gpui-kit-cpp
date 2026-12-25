@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ec4b1d31d17b98f8305e52cc637ac35bb49881b1",
+  sha: "cffda6c7c6881895b8a4c97db7e2a576e7bcb1e6",
   date: "2026-12-22",
-  subject: "title_bar: Keep the window controls inside the window with wide content (#5031)",
+  subject: "input: Find diagnostics pushed out of document order (#5033)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

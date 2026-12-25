@@ -5505,6 +5505,18 @@ bool InputLastActiveLine(const InputState* s, const Window* win, Bounds* out) {
     return true;
 }
 
+void InputPushDiagnostic(InputState* s, const Diagnostic& diagnostic) {
+    if (!s) return;
+    // A server does not promise to report them in document order. Most come
+    // in order, so the place is looked for from the end.
+    int at = len(s->diagnostics);
+    while (at > 0 && s->diagnostics[at - 1].range.start > diagnostic.range
+                                                              .start) {
+        at--;
+    }
+    VecInsertAt(s->diagnostics, at, diagnostic);
+}
+
 int InputLongestRow(const InputState* s) {
     if (!s) return 0;
     if (s->longestRow >= 0 && s->longestRowDoc == s->docVersion) {

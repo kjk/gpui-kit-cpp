@@ -409,6 +409,9 @@ InputDisplayMapRef InputDisplayMap(const InputState* s);
 // laid-out editor whose soft wrap never built the map still has one row
 // per logical line.
 int InputWrapRowCount(InputDisplayMapRef map);
+// DiagnosticSet::push: insert the diagnostic where it stands in the text,
+// after those that start at the same offset.
+void InputPushDiagnostic(InputState* s, const Diagnostic& diagnostic);
 // TextWrapper::longest_row: the first buffer line with the most bytes.
 int InputLongestRow(const InputState* s);
 void InputAutoGrowCatchUp(InputState* s, PaintCtx* ctx);
