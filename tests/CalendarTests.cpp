@@ -341,6 +341,30 @@ static void CalendarArrowKeysFollowTheMirroredWeekInRtl() {
     TestAppFree(app);
 }
 
+// calendar.rs
+// calendar_keyboard_starts_from_the_selected_day_after_the_view_moves.
+static void CalendarKeyboardStartsFromTheSelectedDayAfterTheViewMoves() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<CalendarTestView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    auto calendar = CalendarStateNew(&cx, Date::Single(CalDate(2026, 1, 15)));
+    entity.Get(app)->calendar = calendar;
+    Window* win = TestWindowOpen(app, entity, 400, 320);
+    CalendarState* state = calendar.Get(app);
+    TestFocus(win, state->focus);
+    TestSimulateKeystrokes(win, "right");
+    utassert(DatePickerDateKey(state->focusedDay) == 20260116);
+
+    // The app selects a day in another month: the view follows it, and the
+    // keyboard starts from it, not from the 1st.
+    CalendarStateApplyDate(state, Date::Single(CalDate(2026, 3, 10)));
+    utassert(state->currentMonth == 3);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "right");
+    utassert(DatePickerDateKey(state->focusedDay) == 20260311);
+    TestAppFree(app);
+}
+
 static Str CaptureWeekday(void* user, Ctx*, CalendarItemKind kind, int value) {
     WeekdayLabels* labels = (WeekdayLabels*)user;
     if (kind == CalendarItemKind::Weekday && labels->count < 7) {
@@ -540,6 +564,7 @@ void TestCalendar() {
     ANewTodayMovesOnlyACalendarWithNoDate();
     CalendarKeyboardMovesPagesAndSelects();
     CalendarArrowKeysFollowTheMirroredWeekInRtl();
+    CalendarKeyboardStartsFromTheSelectedDayAfterTheViewMoves();
     DateAndMatcherRetainTheirPayloadSemantics();
     RetainedStateOwnsSelectionEventsAndRendering();
     ADisabledCalendarItemMarksItsNodeDisabled();

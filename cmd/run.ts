@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2068e8ea2fa40bffa3138b31d8bf186b01e627fb",
+  sha: "1e869621b0b6e547dfb261a8a4dc824e1e01994b",
   date: "2026-12-22",
-  subject: "plot: Draw a grid line solid when its dash array is invalid (#4995)",
+  subject: "calendar: Start the keyboard from the selected day once the view moves (#4996)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

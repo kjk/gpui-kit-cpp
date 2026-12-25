@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2068e8ea2fa40bffa3138b31d8bf186b01e627fb`
-(2026-12-22, plot: Draw a grid line solid when its dash array is invalid
-(#4995)).
-A negative or non-finite value, or an array with no length, makes the
-whole array invalid, and the line is drawn undashed, as PathBuilder
-strokes it.
+Processed through `1e869621b0b6e547dfb261a8a4dc824e1e01994b`
+(2026-12-22, calendar: Start the keyboard from the selected day once the
+view moves (#4996)).
+The day the arrow keys start from is the first of the keyboard's own
+day, the selected day and today that is on the visible page. Only the
+first one set was looked at before, so a selection made by the
+application in another month started the keyboard from the 1st.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

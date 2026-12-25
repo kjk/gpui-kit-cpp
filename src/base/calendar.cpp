@@ -374,11 +374,15 @@ static bool CalendarKeyboardDateValid(LocalDate date) {
 }
 
 static LocalDate CalendarKeyboardDay(const CalendarState* state) {
-    LocalDate day = state->focusedDay;
-    if (!CalendarDateValid(day)) day = state->date.start;
-    if (!CalendarDateValid(day)) day = state->Today();
-    if (CalendarKeyboardDateValid(day) && CalendarDayIsVisible(state, day)) {
-        return day;
+    // Each candidate has to be on the visible page, so a moved-to day the
+    // view has since paged away from gives way to the selected day.
+    const LocalDate candidates[] = {state->focusedDay, state->date.start,
+                                    state->Today()};
+    for (const LocalDate& day : candidates) {
+        if (CalendarKeyboardDateValid(day) &&
+            CalendarDayIsVisible(state, day)) {
+            return day;
+        }
     }
     LocalDate first = {state->currentYear, state->currentMonth, 1};
     return CalendarKeyboardDateValid(first) ? first : state->Today();
