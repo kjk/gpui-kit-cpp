@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `556ef7d99245dc91f9cfe263dd7fdfd717d0842d`
-(2026-12-23, diff: Add `DiffAnnotation::full_width` for cards spanning
-both columns (#5059)).
-DiffAnnotation::FullWidth lets an annotation on a line span the two
-columns of a split diff, beneath the row instead of within its side's
-column. Unified mode and file annotations already use the full width.
-The story has the option "Comments span both columns".
+Processed through `23cff5d1057d9330b038d7813d931e478035364c`
+(2026-12-23, text: Decode the character references in an inline HTML
+link (#5074)).
+The `href` and `title` of an inline `<a>` in Markdown go through the
+entity decoder the source segments use, as those of a Markdown link and
+of block HTML already did.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -1890,6 +1890,27 @@ static bool DecodedEntity(Arena* a, Str source, Str* decoded, int* sourceLen) {
     return true;
 }
 
+// markdown.rs decode_entities: `source` with the character references in it
+// decoded. One without its semicolon stays as it is.
+static Str DecodeEntities(Arena* a, Str source) {
+    if (!StrContains(source, StrL("&"))) return source;
+    StrBuilder out(a);
+    int at = 0;
+    while (at < len(source)) {
+        Str decoded;
+        int used = 0;
+        if (source.s[at] == '&' &&
+            DecodedEntity(a, Str(source.s + at, len(source) - at), &decoded,
+                          &used)) {
+            out.Append(decoded);
+            at += used;
+        } else {
+            out.AppendChar(source.s[at++]);
+        }
+    }
+    return out.TakeStr();
+}
+
 // A UTF-8 character's bytes packed into one key. The lead byte fixes the
 // length, so two different characters never share a key.
 static uint32_t SourceCharKey(const char* ch, int cl) {
@@ -2647,8 +2668,9 @@ static void MdInlineItems(MdBuild* b, const MdInlineItem* items, int count) {
                 b->marks = (uint8_t)(b->marks | mark);
                 if (script != TextScript::None) b->script = script;
                 if (mark & MdLink) {
-                    b->href = href;
+                    b->href = DecodeEntities(b->a, href);
                     MdInlineHtmlAttr(attrs, "title", &b->linkTitle);
+                    b->linkTitle = DecodeEntities(b->a, b->linkTitle);
                 }
                 if (mark & MdHighlight) {
                     Str colorAttr;

@@ -3796,12 +3796,30 @@ static void InlineHtmlCodeLinkAndUnderlineTagsAreMarked() {
     runs = FirstRunOfKind(nested, MdKind::Paragraph);
     link = RunText(runs, "B");
     utassert(link && link->marks == (MdLink | MdBold));
-    utassert(link && StrEq(link->href, StrL("/url?x=1&amp;y=2")));
+    utassert(link && StrEq(link->href, StrL("/url?x=1&y=2")));
     utassert(link && StrEq(link->linkTitle, StrL("A B")));
     for (const char* plain : {"Empty", "After", "Tail"}) {
         MdRun* run = RunText(runs, plain);
         utassert(run && run->marks == 0 && !run->href.s);
     }
+    ArenaDelete(a);
+}
+
+// markdown.rs inline_html_link_attributes_are_decoded. A reference without
+// its semicolon is part of the URL.
+static void InlineHtmlLinkAttributesAreDecoded() {
+    Arena* a = ArenaNew();
+    MdNode* doc = MdParse(
+        a,
+        StrL("<a href=\"https://example.com/?a=1&amp;b=2&copy=3\" "
+             "title=\"Q&#38;A\">L</a> [M](https://example.com/?a=1&amp;b=2)"));
+    MdRun* runs = FirstRunOfKind(doc, MdKind::Paragraph);
+    MdRun* html = RunText(runs, "L");
+    MdRun* link = RunText(runs, "M");
+    utassert(html &&
+             StrEq(html->href, StrL("https://example.com/?a=1&b=2&copy=3")));
+    utassert(html && StrEq(html->linkTitle, StrL("Q&A")));
+    utassert(link && StrEq(link->href, StrL("https://example.com/?a=1&b=2")));
     ArenaDelete(a);
 }
 
@@ -16842,6 +16860,7 @@ void TestTextView() {
     if (TestMarkdownIsFull()) ClaimedInlineMathSurvivesProseFlattening();
     if (TestMarkdownIsFull()) InlineHtmlFormattingTagsPairAcrossSiblings();
     if (TestMarkdownIsFull()) InlineHtmlCodeLinkAndUnderlineTagsAreMarked();
+    if (TestMarkdownIsFull()) InlineHtmlLinkAttributesAreDecoded();
     if (TestMarkdownIsFull()) InlineHtmlMarkAppliesHighlightColors();
     MarkSetsAReadableTextColorWithItsBackground();
 #if !GPUI_MARKDOWN_MINI
