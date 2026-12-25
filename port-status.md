@@ -16,15 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b4d1261cdf255b3245a0e361db25291dd1c933da`
-(2026-12-24, input: Add a regular expression option to the search panel
-(#5114)).
-The search of an editor can read its query as a regular expression:
-InputSetSearchRegex, SearchMatcherSetRegex and a third toggle in the
-panel, on alt-r (cmd-alt-r on macOS). The query of a panel is kept as it
-was given until its field is edited, a pattern that is not valid shows a
-danger border and "Invalid", and opening the search with the option on
-escapes the selection.
+Processed through `374c99722460503aeb164ee882c68159343849b8`
+(2026-12-24, table: Select a range of cells in a multiple selection
+(#5099)).
+With multiple and cellSelectable, Shift with a click, the arrow, Home,
+End and Page keys selects the cells between the one last selected
+without it and the lead, and secondary-A selects every cell.
+ExtendSelectionLeft and ExtendSelectionRight are new actions, which go
+on when no cell is selected. TableSelectedCells gives the range.
+onSelectionChange now also reports cells.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

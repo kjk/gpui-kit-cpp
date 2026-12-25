@@ -31,6 +31,8 @@ void TableInitKeys() {
         {"pagedown", action::SelectPageDown(), ctx},
         {"shift-up", action::ExtendSelectionUp(), ctx},
         {"shift-down", action::ExtendSelectionDown(), ctx},
+        {"shift-left", action::ExtendSelectionLeft(), ctx},
+        {"shift-right", action::ExtendSelectionRight(), ctx},
         {"shift-home", action::ExtendSelectionToFirst(), ctx},
         {"shift-end", action::ExtendSelectionToLast(), ctx},
         {"shift-pageup", action::ExtendSelectionPageUp(), ctx},
@@ -73,6 +75,12 @@ TableAction TableActionOf(uint32_t id) {
     }
     if (id == action::ExtendSelectionDown()) {
         return TableAction::ExtendDown;
+    }
+    if (id == action::ExtendSelectionLeft()) {
+        return TableAction::ExtendLeft;
+    }
+    if (id == action::ExtendSelectionRight()) {
+        return TableAction::ExtendRight;
     }
     if (id == action::ExtendSelectionToFirst()) {
         return TableAction::ExtendFirst;
@@ -571,6 +579,13 @@ static bool TableApplyGesture(SelectionModel* model, const SelectionRows& rows,
     }
 }
 
+static void TableForgetCell(TableState* s) {
+    s->selectedCellRow = -1;
+    s->selectedCellCol = -1;
+    s->cellAnchorRow = -1;
+    s->cellAnchorCol = -1;
+}
+
 static void TableChangeRow(TableState* s, Ctx* cx, int row, bool reveal,
                            TableRowGesture gesture) {
     if (!s->rowSelectable || row < 0 || row >= s->rowCount) {
@@ -582,8 +597,7 @@ static void TableChangeRow(TableState* s, Ctx* cx, int row, bool reveal,
               changed;
     s->mode = TableSelectionMode::Row;
     s->selectedRow = row;
-    s->selectedCellRow = -1;
-    s->selectedCellCol = -1;
+    TableForgetCell(s);
     s->rightClickedRow = -1;
     s->rightClickedCellRow = -1;
     s->rightClickedCellCol = -1;
@@ -598,12 +612,36 @@ static void TableChangeRow(TableState* s, Ctx* cx, int row, bool reveal,
     TableNoteSelection(s, cx, changed);
 }
 
-static void TableClearRows(TableState* s, Ctx* cx) {
-    if (!s->multiple) {
-        return;
+// clear_rows: empties a multiple row selection. True when there was one.
+static bool TableClearRows(TableState* s) {
+    return s->multiple && s->selection.Clear(TableRowsOf(s));
+}
+
+// clear_multiple: tells listeners that a multiple selection is gone, as
+// selecting a column does.
+static void TableClearMultiple(TableState* s, Ctx* cx) {
+    bool hadCells = s->multiple && TableSelectedCell(s, nullptr, nullptr);
+    bool cleared = TableClearRows(s);
+    TableNoteSelection(s, cx, cleared || hadCells);
+}
+
+// The cell opposite the selected one: the anchor, or the cell itself.
+static bool TableCellAnchor(const TableState* s, int* row, int* col) {
+    if (!TableSelectedCell(s, row, col)) {
+        return false;
     }
-    bool changed = s->selection.Clear(TableRowsOf(s));
-    TableNoteSelection(s, cx, changed);
+    if (s->cellAnchorRow >= 0 && s->cellAnchorCol >= 0) {
+        *row = s->cellAnchorRow;
+        *col = s->cellAnchorCol;
+    }
+    return true;
+}
+
+// A column's place in the display order. One past the columns there are keeps
+// its index, which is past the last place too.
+static int TableCellPlace(const TableState* s, int col) {
+    int display = TableDisplayOfCol(s, col);
+    return display < 0 ? col : display;
 }
 
 static void TableSelectRow(TableState* s, Ctx* cx, int row, bool reveal) {
@@ -621,8 +659,7 @@ static void TableSelectRow(TableState* s, Ctx* cx, int row, bool reveal) {
     s->selectedRow = row;
     TableForgetRowKey(s);
     s->hasSelectedRowKey = TableRowKeyOf(s, row, &s->selectedRowKey);
-    s->selectedCellRow = -1;
-    s->selectedCellCol = -1;
+    TableForgetCell(s);
     if (reveal) {
         // Both of Rust's directional strategies reveal with minimal scrolling.
         TableScrollToRow(s, row, ScrollStrategy::Top);
@@ -641,12 +678,48 @@ static void TableSelectCol(TableState* s, Ctx* cx, int col, bool reveal) {
     if (!s->colSelectable || col < 0 || col >= s->colCount) {
         return;
     }
-    TableClearRows(s, cx);
+    TableClearMultiple(s, cx);
     s->mode = TableSelectionMode::Column;
     s->selectedCol = col;
     if (reveal) TableScrollToCol(s, col, ScrollStrategy::Top);
     Notify(cx);
     TableEmit(s, cx, TableEventKind::SelectCol, -1, col, ColumnSort::Default);
+}
+
+// change_cells: selects the cells between the anchor and the lead.
+static void TableChangeCells(TableState* s, Ctx* cx, int anchorRow,
+                             int anchorCol, int row, int col) {
+    bool rowsCleared = TableClearRows(s);
+    int leadRow = -1, leadCol = -1, oldRow = -1, oldCol = -1;
+    bool same = TableSelectedCell(s, &leadRow, &leadCol) &&
+                TableCellAnchor(s, &oldRow, &oldCol) && leadRow == row &&
+                leadCol == col && oldRow == anchorRow && oldCol == anchorCol;
+    s->mode = TableSelectionMode::Cell;
+    s->selectedCellRow = row;
+    s->selectedCellCol = col;
+    s->cellAnchorRow = anchorRow;
+    s->cellAnchorCol = anchorCol;
+    // set_selected_cell drops the right-click outline. The row mark is a
+    // different gesture and stays until its own clear.
+    s->rightClickedCellRow = -1;
+    s->rightClickedCellCol = -1;
+    Notify(cx);
+    TableEmit(s, cx, TableEventKind::SelectCell, row, col, ColumnSort::Default);
+    TableNoteSelection(s, cx, rowsCleared || (s->multiple && !same));
+}
+
+static void TableRevealCell(TableState* s, int row, int col) {
+    TableScrollToRow(s, row, ScrollStrategy::Center);
+    TableScrollToCol(s, col, ScrollStrategy::Top);
+}
+
+// extend_cells: moves the lead of a range of cells, keeping its anchor.
+static void TableExtendCells(TableState* s, Ctx* cx, int row, int col) {
+    int anchorRow = row;
+    int anchorCol = col;
+    TableCellAnchor(s, &anchorRow, &anchorCol);
+    TableRevealCell(s, row, col);
+    TableChangeCells(s, cx, anchorRow, anchorCol, row, col);
 }
 
 static void TableSelectCell(TableState* s, Ctx* cx, int row, int col,
@@ -655,20 +728,10 @@ static void TableSelectCell(TableState* s, Ctx* cx, int row, int col,
         col >= s->colCount) {
         return;
     }
-    TableClearRows(s, cx);
-    s->mode = TableSelectionMode::Cell;
-    s->selectedCellRow = row;
-    s->selectedCellCol = col;
-    // set_selected_cell drops the right-click outline. The row mark is a
-    // different gesture and stays until its own clear.
-    s->rightClickedCellRow = -1;
-    s->rightClickedCellCol = -1;
     if (reveal) {
-        TableScrollToRow(s, row, ScrollStrategy::Center);
-        TableScrollToCol(s, col, ScrollStrategy::Top);
+        TableRevealCell(s, row, col);
     }
-    Notify(cx);
-    TableEmit(s, cx, TableEventKind::SelectCell, row, col, ColumnSort::Default);
+    TableChangeCells(s, cx, row, col, row, col);
 }
 
 void TableSetSelectedRow(TableState* s, Ctx* cx, int row) {
@@ -755,8 +818,10 @@ void TableSetSelectedRows(TableState* s, Ctx* cx, const int* rows, int n) {
         }
         return;
     }
+    bool hadCells = TableSelectedCell(s, nullptr, nullptr);
     bool changed = TablePrepareSelection(s);
-    changed = s->selection.SelectRows(rows, n, TableRowsOf(s)) || changed;
+    changed =
+        s->selection.SelectRows(rows, n, TableRowsOf(s)) || changed || hadCells;
     s->mode = TableSelectionMode::Row;
     TableSyncLead(s);
     Notify(cx);
@@ -790,6 +855,34 @@ void TableClickRow(TableState* s, Ctx* cx, int row, bool secondary,
     TableChangeRow(s, cx, row, true, gesture);
 }
 
+// limit_cells: takes the rows and columns that are gone out of the range of
+// cells, and clears it when none is left. True when the range changed.
+static bool TableLimitCells(TableState* s) {
+    TableCellRange cells;
+    if (!TableSelectedCells(s, &cells)) {
+        return false;
+    }
+    if (cells.rowEnd <= s->rowCount && cells.colEnd <= s->colCount) {
+        return false;
+    }
+    if (cells.rowStart >= s->rowCount || cells.colStart >= s->colCount) {
+        TableForgetCell(s);
+        return true;
+    }
+    int anchorRow = -1;
+    int anchorCol = -1;
+    TableCellAnchor(s, &anchorRow, &anchorCol);
+    int lastCol = TableColAt(s, s->colCount - 1);
+    s->selectedCellRow = std::min(s->selectedCellRow, s->rowCount - 1);
+    s->cellAnchorRow = std::min(anchorRow, s->rowCount - 1);
+    if (TableCellPlace(s, s->selectedCellCol) >= s->colCount) {
+        s->selectedCellCol = lastCol;
+    }
+    s->cellAnchorCol =
+        TableCellPlace(s, anchorCol) >= s->colCount ? lastCol : anchorCol;
+    return true;
+}
+
 void TableRowsChanged(TableState* s, Ctx* cx) {
     if (!s) {
         return;
@@ -798,7 +891,8 @@ void TableRowsChanged(TableState* s, Ctx* cx) {
         TableFollowRowKey(s);
         return;
     }
-    bool changed = s->selection.InvalidateRows(s->rowCount);
+    bool changed = TableLimitCells(s);
+    changed = s->selection.InvalidateRows(s->rowCount) || changed;
     s->selectionRowCount = s->rowCount;
     if (s->mode == TableSelectionMode::Row) {
         s->selectedRow = s->selection.LeadRow(TableRowsOf(s));
@@ -822,6 +916,44 @@ bool TableSelectedCell(const TableState* s, int* row, int* col) {
         *col = s->selectedCellCol;
     }
     return true;
+}
+
+bool TableSelectedCells(const TableState* s, TableCellRange* out) {
+    int row = -1, col = -1, anchorRow = -1, anchorCol = -1;
+    if (!s || !out || !TableSelectedCell(s, &row, &col) ||
+        !TableCellAnchor(s, &anchorRow, &anchorCol)) {
+        return false;
+    }
+    col = TableCellPlace(s, col);
+    anchorCol = TableCellPlace(s, anchorCol);
+    out->rowStart = std::min(row, anchorRow);
+    out->rowEnd = std::max(row, anchorRow) + 1;
+    out->colStart = std::min(col, anchorCol);
+    out->colEnd = std::max(col, anchorCol) + 1;
+    return true;
+}
+
+static bool TableColumnSelectable(const TableState* s, int col) {
+    return col >= 0 && col < s->colCount &&
+           (col >= len(s->colFit) || s->colFit[col].selectable);
+}
+
+bool TableIsCellSelected(const TableState* s, int row, int col) {
+    int leadRow = -1;
+    int leadCol = -1;
+    if (!s || !TableSelectedCell(s, &leadRow, &leadCol)) {
+        return false;
+    }
+    if (leadRow == row && leadCol == col) {
+        return true;
+    }
+    TableCellRange cells;
+    if (!TableColumnSelectable(s, col) || !TableSelectedCells(s, &cells)) {
+        return false;
+    }
+    int place = TableCellPlace(s, col);
+    return row >= cells.rowStart && row < cells.rowEnd &&
+           place >= cells.colStart && place < cells.colEnd;
 }
 
 TableSelection TableSelectionOf(const TableState* s) {
@@ -877,20 +1009,25 @@ bool TableEscalatesToRow(const TableState* s, int row, int col,
                          bool doubleClick, const Modifiers& modifiers) {
     int cellRow = -1;
     int cellCol = -1;
+    int anchorRow = -1;
+    int anchorCol = -1;
+    // One cell of a range is first selected alone.
     bool reselect = TableSelectedCell(s, &cellRow, &cellCol) &&
-                    cellRow == row && cellCol == col;
+                    cellRow == row && cellCol == col &&
+                    TableCellAnchor(s, &anchorRow, &anchorCol) &&
+                    anchorRow == row && anchorCol == col;
     return !s->rowHeader && s->rowSelectable && reselect && !doubleClick &&
            TableSelectsRowOnClick(s, modifiers);
 }
 
 void TableClearSelection(TableState* s, Ctx* cx) {
     if (s->multiple) {
-        bool changed = s->selection.Clear(TableRowsOf(s));
+        bool hadCells = TableSelectedCell(s, nullptr, nullptr);
+        bool changed = TableClearRows(s) || hadCells;
         s->mode = TableSelectionMode::Row;
         s->selectedRow = -1;
         s->selectedCol = -1;
-        s->selectedCellRow = -1;
-        s->selectedCellCol = -1;
+        TableForgetCell(s);
         Notify(cx);
         TableEmit(s, cx, TableEventKind::Cancel, -1, -1, ColumnSort::Default);
         TableNoteSelection(s, cx, changed);
@@ -900,8 +1037,7 @@ void TableClearSelection(TableState* s, Ctx* cx) {
     s->selectedRow = -1;
     TableForgetRowKey(s);
     s->selectedCol = -1;
-    s->selectedCellRow = -1;
-    s->selectedCellCol = -1;
+    TableForgetCell(s);
     Notify(cx);
     TableEmit(s, cx, TableEventKind::Cancel, -1, -1, ColumnSort::Default);
 }
@@ -932,11 +1068,6 @@ static int RowNext(const TableState* s) {
         return s->selectedRow + 1;
     }
     return s->loopSelection ? 0 : last;
-}
-
-static bool TableColumnSelectable(const TableState* s, int col) {
-    return col >= 0 && col < s->colCount &&
-           (col >= len(s->colFit) || s->colFit[col].selectable);
 }
 
 static int SelectableColumnFrom(const TableState* s, int display, int step) {
@@ -979,12 +1110,9 @@ static int CellRowNext(const TableState* s) {
     return s->loopSelection ? 0 : last;
 }
 
-static int TableExtendTarget(const TableState* s, TableAction act) {
+static int TableExtendTarget(const TableState* s, int lead, TableAction act) {
     int last = s->rowCount - 1;
-    int lead = s->selectedRow < 0 ? 0 : s->selectedRow;
-    if (lead > last) {
-        lead = last;
-    }
+    lead = ClampI(lead, 0, last);
     switch (act) {
         case TableAction::ExtendUp:
             return lead > 0 ? lead - 1 : 0;
@@ -1003,7 +1131,66 @@ static int TableExtendTarget(const TableState* s, TableAction act) {
     }
 }
 
+static bool TableExtends(TableAction act) {
+    return act >= TableAction::ExtendUp && act <= TableAction::ExtendPageDown;
+}
+
+// The Shift keys and select-all while a cell of a multiple selection is
+// selected. False leaves the action to the rows.
+static bool TablePerformOnCells(TableState* s, Ctx* cx, TableAction act) {
+    int row = -1;
+    int col = -1;
+    if (!s->multiple || (act != TableAction::SelectAll && !TableExtends(act)) ||
+        !TableSelectedCell(s, &row, &col)) {
+        return false;
+    }
+    if (s->rowCount < 1) {
+        return true;
+    }
+    int first = SelectableColumnFrom(s, 0, 1);
+    int last = SelectableColumnFrom(s, s->colCount - 1, -1);
+    if (act == TableAction::SelectAll) {
+        if (first >= 0) {
+            TableChangeCells(s, cx, 0, first, s->rowCount - 1, last);
+        }
+        return true;
+    }
+    switch (act) {
+        // The ends do not wrap around, as they do without Shift.
+        case TableAction::ExtendLeft:
+        case TableAction::ExtendRight: {
+            int step = act == TableAction::ExtendLeft ? -1 : 1;
+            int next =
+                SelectableColumnFrom(s, TableDisplayOfCol(s, col) + step, step);
+            if (next >= 0) {
+                col = next;
+            }
+            break;
+        }
+        // As Home and End do, to the first or last column of the row.
+        case TableAction::ExtendFirst:
+        case TableAction::ExtendLast:
+            col = act == TableAction::ExtendFirst ? first : last;
+            if (col < 0) {
+                return true;
+            }
+            break;
+        default:
+            row = TableExtendTarget(s, row, act);
+            break;
+    }
+    TableExtendCells(s, cx, row, col);
+    return true;
+}
+
 void TablePerform(TableState* s, Ctx* cx, TableAction act) {
+    if (TablePerformOnCells(s, cx, act)) {
+        return;
+    }
+    // Rows do not extend to the side.
+    if (act == TableAction::ExtendLeft || act == TableAction::ExtendRight) {
+        return;
+    }
     if (act == TableAction::SelectAll) {
         if (!s->rowSelectable) {
             return;
@@ -1052,7 +1239,9 @@ void TablePerform(TableState* s, Ctx* cx, TableAction act) {
                 TableSyncLead(s);
             }
             {
-                int row = s->selectedRow < 0 ? 0 : TableExtendTarget(s, act);
+                int row = s->selectedRow < 0
+                              ? 0
+                              : TableExtendTarget(s, s->selectedRow, act);
                 if (s->multiple) {
                     TableChangeRow(s, cx, row, true, TableRowGesture::Extend);
                 } else {
@@ -1182,6 +1371,11 @@ void TableState::OnCellClick(TableState* self, Ctx* cx, const ClickEvent* ev,
     int row = TableCellRow(packed);
     int col = TableCellCol(packed);
     if (!TableColumnSelectable(self, col)) {
+        return;
+    }
+    if (ev && ev->modifiers.shift && self->multiple &&
+        TableSelectedCell(self, nullptr, nullptr)) {
+        TableExtendCells(self, cx, row, col);
         return;
     }
     bool isDouble = ev->clickCount == 2;
@@ -1756,8 +1950,11 @@ void TableOnAction(TableState* self, Ctx* cx, const ActionEvent* ev) {
         return;
     }
     TableAction act = TableActionOf(ev->action);
-    if (act == TableAction::None ||
-        (act == TableAction::SelectAll && !self->rowSelectable)) {
+    bool cells = self->multiple && TableSelectedCell(self, nullptr, nullptr);
+    bool toSide =
+        act == TableAction::ExtendLeft || act == TableAction::ExtendRight;
+    if (act == TableAction::None || (toSide && !cells) ||
+        (act == TableAction::SelectAll && !self->rowSelectable && !cells)) {
         const_cast<ActionEvent*>(ev)->propagate = true;
         return;
     }
@@ -1782,6 +1979,8 @@ void TableBindKeys(Ctx* cx, El* root, Entity<TableState> state) {
         ->OnAction(action::SelectPageDown(), onAction)
         ->OnAction(action::ExtendSelectionUp(), onAction)
         ->OnAction(action::ExtendSelectionDown(), onAction)
+        ->OnAction(action::ExtendSelectionLeft(), onAction)
+        ->OnAction(action::ExtendSelectionRight(), onAction)
         ->OnAction(action::ExtendSelectionToFirst(), onAction)
         ->OnAction(action::ExtendSelectionToLast(), onAction)
         ->OnAction(action::ExtendSelectionPageUp(), onAction)

@@ -54,6 +54,8 @@ uint32_t SelectPageUp();
 uint32_t SelectPageDown();
 uint32_t ExtendSelectionUp();
 uint32_t ExtendSelectionDown();
+uint32_t ExtendSelectionLeft();
+uint32_t ExtendSelectionRight();
 uint32_t ExtendSelectionToFirst();
 uint32_t ExtendSelectionToLast();
 uint32_t ExtendSelectionPageUp();

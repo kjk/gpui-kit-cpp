@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b4d1261cdf255b3245a0e361db25291dd1c933da",
+  sha: "374c99722460503aeb164ee882c68159343849b8",
   date: "2026-12-24",
-  subject: "input: Add a regular expression option to the search panel (#5114)",
+  subject: "table: Select a range of cells in a multiple selection (#5099)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

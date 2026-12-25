@@ -1258,6 +1258,36 @@ static void TableSyncMultiSort(TableState* s, const TableColumn* columns) {
     }
 }
 
+// render_cell_selection: the fill over a selected cell, with a border around
+// the lead and along the edges of the range. `display` is the column's place.
+static El* CellSelectionEl(Ctx* cx, const TableState* s, int row, int col,
+                           int display) {
+    const Theme& th = ThemeNow(cx->app);
+    int leadRow = -1;
+    int leadCol = -1;
+    bool lead = TableSelectedCell(s, &leadRow, &leadCol) && leadRow == row &&
+                leadCol == col;
+    TableCellRange cells;
+    TableSelectedCells(s, &cells);
+    El* fill = Div(cx->a)->Absolute()->Inset0()->Bg(th.tokens.tableActive);
+    if (lead) {
+        return fill->Border(1, th.tableActiveBorder);
+    }
+    if (row == cells.rowStart) {
+        fill->BorderT(1, th.tableActiveBorder);
+    }
+    if (row + 1 == cells.rowEnd) {
+        fill->BorderB(1, th.tableActiveBorder);
+    }
+    if (display == cells.colStart) {
+        fill->BorderL(1, th.tableActiveBorder);
+    }
+    if (display + 1 == cells.colEnd) {
+        fill->BorderR(1, th.tableActiveBorder);
+    }
+    return fill;
+}
+
 El* DataTable::BuildEl() {
     const Theme& th = ThemeNow(cx->app);
     if (hasDelegate) {
@@ -1299,13 +1329,14 @@ El* DataTable::BuildEl() {
         // The counts are the caller's every frame, which is what keeps the
         // keys inside the rows and columns there actually are.
         int previousRows = s->rowCount;
+        int previousColumns = s->colCount;
         s->rowCount = nRows;
         s->colCount = nColumns;
         if (hasDelegate) {
             s->rowKey = delegate.rowKey;
             s->rowKeyData = data;
         }
-        if (previousRows != nRows) {
+        if (previousRows != nRows || previousColumns != nColumns) {
             TableRowsChanged(s, cx);
         }
         s->rowH = rowHeight;
@@ -2135,17 +2166,11 @@ El* DataTable::BuildEl() {
                 if (s && TableSelectedCol(s) == c) {
                     td->Bg(BackgroundOpacity(th.tokens.accent, 0.5f));
                 }
-                int cellRow = -1;
-                int cellCol = -1;
-                if (s && TableSelectedCell(s, &cellRow, &cellCol) &&
-                    cellRow == r && cellCol == c) {
+                bool cellSelected = s && TableIsCellSelected(s, r, c);
+                if (cellSelected) {
                     // The border overlays the cell and leaves its content box
                     // the same size when selection moves.
-                    td->Child(Div(a)
-                                  ->Absolute()
-                                  ->Inset0()
-                                  ->Bg(th.tokens.tableActive)
-                                  ->Border(1, th.tableActiveBorder));
+                    td->Child(CellSelectionEl(cx, s, r, c, d));
                 } else if (s && s->rightClickedCellRow == r &&
                            s->rightClickedCellCol == c) {
                     td->Bg(BackgroundOpacity(th.tokens.accent, 0.5f));
@@ -2153,15 +2178,16 @@ El* DataTable::BuildEl() {
                 // a11y_cell: a selectable cell is a grid cell that reports its
                 // selection. Otherwise it is a plain cell.
                 if (s && s->cellSelectable) {
-                    int selRow = -1;
-                    int selCol = -1;
-                    bool selected = TableSelectedCell(s, &selRow, &selCol) &&
-                                    selRow == r && selCol == c;
+                    int leadRow = -1;
+                    int leadCol = -1;
+                    bool lead = TableSelectedCell(s, &leadRow, &leadCol) &&
+                                leadRow == r && leadCol == c;
                     td->Role(AccessibilityRole::GridCell)
-                        ->AriaSelected(selected);
-                    // While the table has focus, the selected cell is the
-                    // focused node for assistive technology.
-                    if (selected && FocusHandleIsFocused(cx->win, s->focus)) {
+                        ->AriaSelected(cellSelected);
+                    // While the table has focus, the selected cell (the lead
+                    // of a range) is the focused node for assistive
+                    // technology.
+                    if (lead && FocusHandleIsFocused(cx->win, s->focus)) {
                         td->AriaActiveDescendant();
                     }
                 }

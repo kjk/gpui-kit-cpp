@@ -47,6 +47,8 @@ enum class TableAction : uint8_t {
     Cancel,
     ExtendUp,
     ExtendDown,
+    ExtendLeft,
+    ExtendRight,
     ExtendFirst,
     ExtendLast,
     ExtendPageUp,
@@ -144,8 +146,13 @@ struct TableState {
     SelectionKey selectedRowKey = {};
     bool hasSelectedRowKey = false;
     int selectedCol = -1;
+    // The selected cell; with `multiple` the lead of the range.
     int selectedCellRow = -1;
     int selectedCellCol = -1;
+    // The cell opposite the selected one in the range, where the range
+    // started. -1 is the selected cell itself.
+    int cellAnchorRow = -1;
+    int cellAnchorCol = -1;
     // right_clicked_row: the row under a secondary press, cleared by the next
     // selection.
     int rightClickedRow = -1;
@@ -163,7 +170,10 @@ struct TableState {
     // Shift still selects the row. An app that keeps its own multi-row
     // selection turns this off so that click is left alone.
     bool selectOnModifierClick = true;
-    // multiple: more than one selected row. Columns and cells stay single.
+    // multiple: more than one selected row, and with cellSelectable a range of
+    // cells. Columns stay single. While a cell is selected, Shift with a
+    // click, the arrow, Home, End and Page keys selects cells, and so does
+    // secondary-A.
     // Off does no selection-model work.
     bool multiple = false;
     bool cellSelectable = false;
@@ -591,6 +601,29 @@ void TableClickRow(TableState* s, Ctx* cx, int row, bool secondary, bool shift);
 void TableRowsChanged(TableState* s, Ctx* cx);
 int TableSelectedCol(const TableState* s);
 bool TableSelectedCell(const TableState* s, int* row, int* col);
+
+// selected_cells: the rows and the columns of the selected cells, ends
+// exclusive. False when no cell is selected.
+//
+// With `multiple`, Shift selects every cell between the one last selected
+// without it and TableSelectedCell. Otherwise this is one cell. A column in
+// between that is not selectable is part of the range, though its cells are
+// not selected.
+//
+// The columns are display positions: TableColAt names the caller's column at
+// one. In Rust the two are the same, since the delegate reorders its columns.
+//
+// The range stays in its place when the rows are sorted. With `multiple`,
+// the rows and columns that are gone are taken out of it on the next build.
+struct TableCellRange {
+    int rowStart = 0;
+    int rowEnd = 0;
+    int colStart = 0;
+    int colEnd = 0;
+};
+bool TableSelectedCells(const TableState* s, TableCellRange* out);
+// Whether the cell of the caller's row and column is selected.
+bool TableIsCellSelected(const TableState* s, int row, int col);
 
 void TableSetSelectedRow(TableState* s, Ctx* cx, int row);
 void TableSetSelectedCol(TableState* s, Ctx* cx, int col);

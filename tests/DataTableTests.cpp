@@ -3574,6 +3574,249 @@ static void FirstFrameBuildsOnlyVisibleHeaderColumns() {
     TestAppFree(app);
 }
 
+static bool TableRowsAre(const TableState* s, const int* expect, int n);
+
+// state.rs mod cell_ranges. Six rows and five columns, of which the second
+// does not take part in selection. The cell at row 2, column 2 is selected.
+struct CellsView {
+    Entity<TableState> table;
+    int rows = 6;
+    int cols = 5;
+    int changes = 0;
+    int passedOn = 0;
+
+    static void OnChange(CellsView* self, Ctx*, const void*) {
+        self->changes++;
+    }
+    static void OnPassedOn(CellsView* self, Ctx*, const ActionEvent*) {
+        self->passedOn++;
+    }
+
+    static El* Render(CellsView* self, Ctx* cx) {
+        component::TableDelegate delegate = {};
+        delegate.data = self;
+        delegate.columnsCount = [](Ctx*, void* data) {
+            return ((CellsView*)data)->cols;
+        };
+        delegate.rowsCount = [](Ctx*, void* data) {
+            return ((CellsView*)data)->rows;
+        };
+        delegate.column = [](Ctx* cx, void*, int col) {
+            Str key = StrDup(cx->a, fmt("col-%d", col));
+            return component::TableColumn::New(key, {})
+                .Width(60)
+                .Selectable(col != 1);
+        };
+        delegate.renderTd = [](Ctx* cx, void*, int, int) { return Div(cx->a); };
+        if (TableState* table = self->table.Get(cx)) {
+            table->onSelectionChange = Listen(cx, &CellsView::OnChange);
+        }
+        return Div(cx->a)
+            ->OnAction(action::ExtendSelectionRight(),
+                       Listen(cx, &CellsView::OnPassedOn))
+            ->W(400)
+            ->H(300)
+            ->Child(component::DataTable::New(cx, StrL("cells"), self->table)
+                        ->Delegate(delegate)
+                        ->IntoEl());
+    }
+};
+
+struct CellsFixture {
+    App* app = nullptr;
+    Entity<CellsView> view = {};
+    Window* win = nullptr;
+    Ctx cx = {};
+
+    explicit CellsFixture(bool multiple, int rows = 6) {
+        app = TestAppNew();
+        component::Init(app);
+        view = EntityNew<CellsView>(app);
+        View()->rows = rows;
+        View()->table = EntityNewState<TableState>(app);
+        Table()->Multiple(multiple);
+        Table()->cellSelectable = true;
+        win = TestWindowOpen(app, view, 500, 400, 1);
+        cx = {app, win, nullptr, View()->table.id};
+        TableSetSelectedCell(Table(), &cx, 2, 2);
+        TestFocus(win, Table()->focus);
+        TestDraw(win);
+        View()->changes = 0;
+    }
+    ~CellsFixture() { TestAppFree(app); }
+    CellsView* View() { return view.Get(app); }
+    TableState* Table() { return View()->table.Get(app); }
+    void Keys(const char* keys) {
+        TestSimulateKeystrokes(win, keys);
+        TestDraw(win);
+    }
+    bool None() {
+        TableCellRange cells;
+        return !TableSelectedCells(Table(), &cells);
+    }
+    // The range, and its lead.
+    bool Is(int rowStart, int rowEnd, int colStart, int colEnd, int row,
+            int col) {
+        TableCellRange cells;
+        TableSelection lead = TableSelectionOf(Table());
+        return TableSelectedCells(Table(), &cells) &&
+               cells.rowStart == rowStart && cells.rowEnd == rowEnd &&
+               cells.colStart == colStart && cells.colEnd == colEnd &&
+               lead.kind == TableSelectionKind::Cell && lead.row == row &&
+               lead.col == col;
+    }
+    Point Center(int row, int col) {
+        TableState* s = Table();
+        return {s->bodyBounds.x + TableColOrigin(s, col) - s->scrollX +
+                    s->colWidth[col] * 0.5f,
+                s->colBounds[0].Bottom() + ((float)row + 0.5f) * s->rowH -
+                    s->scrollY};
+    }
+    void Click(int row, int col, Modifiers modifiers = {}) {
+        TestSimulateClick(win, Center(row, col), modifiers);
+        TestDraw(win);
+    }
+    void Select(int row, int col) {
+        TableSetSelectedCell(Table(), &cx, row, col);
+    }
+    // Selects from one cell to another, as Shift does.
+    void SelectTo(int fromRow, int fromCol, int row, int col) {
+        Select(fromRow, fromCol);
+        TestDraw(win);
+        Modifiers shift;
+        shift.shift = true;
+        Click(row, col, shift);
+    }
+    int Resize(int rows, int cols) {
+        View()->changes = 0;
+        View()->rows = rows;
+        View()->cols = cols;
+        TableRefreshCols(Table());
+        TestDraw(win);
+        return View()->changes;
+    }
+};
+
+static void ShiftKeysSelectFromTheAnchor() {
+    CellsFixture f(true);
+    f.Keys("shift-right shift-down");
+    utassert(f.Is(2, 4, 2, 4, 3, 3));
+    utassert(f.View()->changes == 2);
+    // The lead turns over the anchor, past the column that is not
+    // selectable.
+    f.Keys("shift-up shift-up shift-left shift-left");
+    utassert(f.Is(1, 3, 0, 3, 1, 0));
+    utassert(TableIsCellSelected(f.Table(), 2, 2));
+    utassert(!TableIsCellSelected(f.Table(), 2, 1));
+    utassert(!TableIsCellSelected(f.Table(), 3, 2));
+    // Unlike without Shift, the ends do not wrap around.
+    int before = f.View()->changes;
+    f.Keys("shift-left");
+    utassert(f.Is(1, 3, 0, 3, 1, 0));
+    utassert(f.View()->changes == before);
+
+    f.Keys("shift-end shift-pagedown");
+    utassert(f.Is(2, 6, 2, 5, 5, 4));
+    f.Keys("shift-home shift-pageup");
+    utassert(f.Is(0, 3, 0, 3, 0, 0));
+
+    // Without Shift the next cell is selected alone, from the lead.
+    f.Keys("down");
+    utassert(f.Is(1, 2, 0, 1, 1, 0));
+    f.Keys("shift-down escape");
+    utassert(f.None());
+}
+
+static void SelectAllSelectsEveryCellWhileOneIsSelected() {
+    CellsFixture f(true);
+    f.Keys("secondary-a");
+    utassert(f.Is(0, 6, 0, 5, 5, 4));
+    // Selecting rows drops the cells, and tells listeners once.
+    f.View()->changes = 0;
+    TableSetSelectedRow(f.Table(), &f.cx, 1);
+    utassert(f.View()->changes == 1);
+    utassert(f.None());
+    const int row[] = {1};
+    utassert(TableRowsAre(f.Table(), row, 1));
+    f.Keys("secondary-a");
+    utassert(TableSelectedRowCount(f.Table()) == 6);
+}
+
+static void OneCellAtATimeWithoutMultiple() {
+    CellsFixture f(false);
+    f.Keys("shift-down shift-right");
+    utassert(f.Is(2, 3, 2, 3, 2, 2));
+    utassert(f.View()->changes == 0);
+}
+
+static void ShiftToTheSideGoesOnWhileNoCellIsSelected() {
+    CellsFixture f(true);
+    TableSetSelectedRow(f.Table(), &f.cx, 1);
+    f.Keys("shift-right");
+    utassert(f.View()->passedOn == 1);
+    const int row[] = {1};
+    utassert(TableRowsAre(f.Table(), row, 1));
+    f.Select(2, 2);
+    f.Keys("shift-right");
+    utassert(f.Is(2, 3, 2, 4, 2, 3));
+    utassert(f.View()->passedOn == 1);
+}
+
+static void ARangeLosesTheRowsAndColumnsThatAreGone() {
+    CellsFixture f(true);
+    f.Select(0, 0);
+    f.Keys("secondary-a");
+    utassert(f.Resize(4, 5) == 1);
+    utassert(f.Is(0, 4, 0, 5, 3, 4));
+    utassert(f.Resize(4, 3) == 1);
+    utassert(f.Is(0, 4, 0, 3, 3, 2));
+    // More rows and columns, and the same ones again, change nothing.
+    utassert(f.Resize(6, 5) == 0);
+    utassert(f.Is(0, 4, 0, 3, 3, 2));
+
+    // Either corner can be the one that is gone.
+    f.SelectTo(5, 4, 1, 2);
+    utassert(f.Is(1, 6, 2, 5, 1, 2));
+    utassert(f.Resize(3, 4) == 1);
+    utassert(f.Is(1, 3, 2, 4, 1, 2));
+
+    const int sizes[][2] = {{1, 5}, {6, 2}, {0, 5}, {6, 0}};
+    for (const auto& size : sizes) {
+        f.Resize(6, 5);
+        f.SelectTo(1, 2, 3, 3);
+        utassert(f.Is(1, 4, 2, 4, 3, 3));
+        utassert(f.Resize(size[0], size[1]) == 1);
+        utassert(f.None());
+        utassert(TableSelectionOf(f.Table()).kind == TableSelectionKind::None);
+    }
+}
+
+static void SelectingNoRowsDropsTheCells() {
+    CellsFixture f(true);
+    TableSetSelectedRows(f.Table(), &f.cx, nullptr, 0);
+    utassert(f.None());
+    utassert(f.View()->changes == 1);
+    TableSetSelectedRows(f.Table(), &f.cx, nullptr, 0);
+    utassert(f.View()->changes == 1);
+}
+
+static void ShiftClickSelectsARange() {
+    CellsFixture f(true);
+    Modifiers shift;
+    shift.shift = true;
+    f.Click(4, 3, shift);
+    utassert(f.Is(2, 5, 2, 4, 4, 3));
+    f.Click(1, 0, shift);
+    utassert(f.Is(1, 3, 0, 3, 1, 0));
+    f.Click(3, 1, shift);
+    utassert(f.Is(1, 3, 0, 3, 1, 0));
+    // A click on the lead selects it alone before it can select its row.
+    f.Table()->rowHeader = false;
+    TestDraw(f.win);
+    f.Click(1, 0);
+    utassert(f.Is(1, 2, 0, 1, 1, 0));
+}
+
 // state.rs mod fill_column. The table is as wide as the view says, with no
 // border.
 struct FillColumnView {
@@ -3975,6 +4218,13 @@ static void SingleSelectionFollowsItsRowByKeyWithoutEvents() {
 
 void TestDataTable() {
     FirstFrameBuildsOnlyVisibleHeaderColumns();
+    ShiftKeysSelectFromTheAnchor();
+    SelectAllSelectsEveryCellWhileOneIsSelected();
+    OneCellAtATimeWithoutMultiple();
+    ShiftToTheSideGoesOnWhileNoCellIsSelected();
+    ARangeLosesTheRowsAndColumnsThatAreGone();
+    SelectingNoRowsDropsTheCells();
+    ShiftClickSelectsARange();
     AFillColumnTakesTheWidthTheOthersLeave();
     AResizedFillColumnKeepsItsWidthUntilRefresh();
     FillColumnsShareTheWidthAndKeepTheirMinWidth();
