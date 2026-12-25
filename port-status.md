@@ -16,15 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `374c99722460503aeb164ee882c68159343849b8`
-(2026-12-24, table: Select a range of cells in a multiple selection
-(#5099)).
-With multiple and cellSelectable, Shift with a click, the arrow, Home,
-End and Page keys selects the cells between the one last selected
-without it and the lead, and secondary-A selects every cell.
-ExtendSelectionLeft and ExtendSelectionRight are new actions, which go
-on when no cell is selected. TableSelectedCells gives the range.
-onSelectionChange now also reports cells.
+Processed through `eb9824aad4613093c2e7754d8dcf76d7708e8da4`
+(2026-12-24, input: Use words the typo check accepts in tests (#5122)).
+Upstream changed three literals of its tests, a search pattern, an
+invalid pattern and a letter typed into a snippet. The ported tests use
+the same ones now.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "374c99722460503aeb164ee882c68159343849b8",
+  sha: "eb9824aad4613093c2e7754d8dcf76d7708e8da4",
   date: "2026-12-24",
-  subject: "table: Select a range of cells in a multiple selection (#5099)",
+  subject: "input: Use words the typo check accepts in tests (#5122)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

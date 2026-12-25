@@ -21385,7 +21385,7 @@ static void SearchChangesLookAtTextEditedWhileClosed() {
     utassert(SearchRangesAre(s, regex, 2));
 
     InputSetValue(s, StrL("a foo"));
-    InputSetSearchQuery(s, view.app, view.win, StrL("fo+"), true);
+    InputSetSearchQuery(s, view.app, view.win, StrL("f.+"), true);
     const Selection query[] = {{2, 5}};
     utassert(SearchRangesAre(s, query, 1));
     InputViewFree(&view);

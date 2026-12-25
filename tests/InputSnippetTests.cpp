@@ -394,7 +394,7 @@ static void ACompletionReachesEveryPlaceOfAStop() {
         {SnippetStep::Type, "for i| in items { use(i|); }", "i"},
         {SnippetStep::Accept, "for index| in items { use(index|); }", "index",
          &PlainText},
-        {SnippetStep::Type, "for indexs| in items { use(indexs|); }", "s"},
+        {SnippetStep::Type, "for index2| in items { use(index2|); }", "2"},
         {SnippetStep::Undo, "for index| in items { use(index|); }"},
         {SnippetStep::Undo, "for i| in items { use(i|); }"},
         {SnippetStep::Redo, "for index| in items { use(index|); }"},

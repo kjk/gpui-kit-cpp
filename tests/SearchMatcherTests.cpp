@@ -482,7 +482,7 @@ static void RegexCombinesWithCaseModeAndWholeWord() {
     utassert(MatchesAre(&symbols, plus, 1));
 
     // Not a pattern on its own, even if a group around it makes it one.
-    SearchMatcherUpdateQuery(&m, StrL("cat)(alog"), true);
+    SearchMatcherUpdateQuery(&m, StrL("cat)(dog"), true);
     utassert(SearchMatcherIsInvalid(&m));
 
     SearchMatcherUpdateQuery(&m, StrL("cat.*"), true);
