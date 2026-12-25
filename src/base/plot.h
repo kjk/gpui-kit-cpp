@@ -327,7 +327,8 @@ Bounds GridLineBounds(Point start, Point end);
 // `dash`, walked from `start` with the SVG stroke-dasharray rules: values
 // alternate dash and gap, and an odd-length array repeats to an even one.
 // Each dash is appended to `out` as its two ends; without a dash array the
-// whole line is one.
+// whole line is one, and so it is with an invalid one: a negative or
+// non-finite value, or no length at all.
 void GridDashSegments(Arena* arena, Point start, Point end, const float* dash,
                       int dashCount, ArenaVec<Point>* out);
 

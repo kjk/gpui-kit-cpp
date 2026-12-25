@@ -666,11 +666,14 @@ void GridDashSegments(Arena* arena, Point start, Point end, const float* dash,
     float dx = end.x - start.x;
     float dy = end.y - start.y;
     float length = sqrtf(dx * dx + dy * dy);
-    bool anyDash = false;
+    bool invalid = false;
+    float sum = 0;
     for (int i = 0; dash && i < dashCount; i++) {
-        anyDash = anyDash || dash[i] > 0;
+        invalid = invalid || !isfinite(dash[i]) || dash[i] < 0;
+        sum += dash[i];
     }
-    if (!dash || dashCount <= 0 || length <= 0 || !anyDash) {
+    if (!dash || dashCount <= 0 || length <= 0 || invalid || !(sum > 0) ||
+        !isfinite(sum)) {
         out->Append(arena, start);
         out->Append(arena, end);
         return;
@@ -679,7 +682,7 @@ void GridDashSegments(Arena* arena, Point start, Point end, const float* dash,
     float position = 0;
     int index = 0;
     while (position < length) {
-        float run = dash[index % dashCount] > 0 ? dash[index % dashCount] : 0;
+        float run = dash[index % dashCount];
         float next = position + run < length ? position + run : length;
         if (index % 2 == 0 && next > position) {
             out->Append(arena, Point{start.x + dx * position / length,

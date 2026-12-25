@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "833f491f53e1d80c3ddc59041f289ebfcbd69dce",
+  sha: "2068e8ea2fa40bffa3138b31d8bf186b01e627fb",
   date: "2026-12-22",
-  subject: "attachment: Treat a NaN progress as 0, as Progress does (#4994)",
+  subject: "plot: Draw a grid line solid when its dash array is invalid (#4995)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

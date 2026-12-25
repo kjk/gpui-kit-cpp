@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `833f491f53e1d80c3ddc59041f289ebfcbd69dce`
-(2026-12-22, attachment: Treat a NaN progress as 0, as Progress does
-(#4994)).
-A NaN, such as a zero-byte file's sent / total, reads as no progress, as
-Progress already treats it.
+Processed through `2068e8ea2fa40bffa3138b31d8bf186b01e627fb`
+(2026-12-22, plot: Draw a grid line solid when its dash array is invalid
+(#4995)).
+A negative or non-finite value, or an array with no length, makes the
+whole array invalid, and the line is drawn undashed, as PathBuilder
+strokes it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

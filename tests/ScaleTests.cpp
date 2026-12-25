@@ -1027,6 +1027,14 @@ static void PlotGridDashSegments() {
     Point* none = DashEnds(a, {0, 5}, {10, 5}, empty, 0, &n);
     utassert(n == 2 && none[0].x == 0 && none[1].x == 10);
 
+    // an_invalid_dash_array_draws_a_solid_line.
+    const float invalid[5][2] = {
+        {-1, 2}, {0, 0}, {INFINITY, 2}, {NAN, NAN}, {2, NAN}};
+    for (const float* bad : invalid) {
+        Point* line = DashEnds(a, {0, 5}, {10, 5}, bad, 2, &n);
+        utassert(n == 2 && line[0].x == 0 && line[1].x == 10);
+    }
+
     const float dashes[2] = {4, 2};
     Point* clipped = DashEnds(a, {0, 5}, {11, 5}, dashes, 2, &n);
     utassert(n == 4);
