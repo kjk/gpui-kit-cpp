@@ -16,13 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fe6d0c482b154007d36971e669b564ce9b0e7682`
-(2026-12-24, editor: Expand snippets in accepted completions (#5103)).
-An accepted item whose insertTextFormat is Snippet goes in without its
-syntax and selects its first stop. Tab and Shift-Tab walk through the
-stops, one used in several places is edited in all of them, and Escape,
-the last stop or a caret outside of the stops ends it. Inline
-completions wait for that.
+Processed through `b4d1261cdf255b3245a0e361db25291dd1c933da`
+(2026-12-24, input: Add a regular expression option to the search panel
+(#5114)).
+The search of an editor can read its query as a regular expression:
+InputSetSearchRegex, SearchMatcherSetRegex and a third toggle in the
+panel, on alt-r (cmd-alt-r on macOS). The query of a panel is kept as it
+was given until its field is edited, a pattern that is not valid shows a
+danger border and "Invalid", and opening the search with the option on
+escapes the selection.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -32,6 +34,10 @@ The current update target is
   ported (`src/base` has no view-element cache). A screen reader cannot
   drop a subtree that is built again every frame.
 
+- **The search's regular expressions are ours.** `src/base/regex.cpp` takes
+  the syntax of the regex crate and runs a Pike VM without its literal and
+  DFA prefilters. `\p{..}` knows letters, numbers, marks and the common
+  scripts; another name is an invalid pattern.
 - **Multi-range edits refresh folds, decorations, wrap and search once per range.**
   `InputReplaceTextInRanges` and undo/redo replay call
   `InputReplaceTextInRange` for each range (`src/base/input.cpp`). The

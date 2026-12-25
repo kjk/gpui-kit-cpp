@@ -19,6 +19,7 @@ void Init(App* app) {
     CarouselInitKeys();
     ListInitKeys();
     CommandInitKeys();
+    SearchPanelInitKeys();
     NotificationInitSystem(app);
     ContextMenuInitKeys();
     PopupMenuInitKeys();

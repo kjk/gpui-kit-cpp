@@ -21305,6 +21305,241 @@ static void TheLinesOfAnInlineCompletionCoverTheViewWhenScrolled() {
     ArenaDelete(a);
 }
 
+static bool SearchRangesAre(const InputState* s, const Selection* want, int n) {
+    const SearchMatcher& m = s->search.matcher;
+    if (SearchMatcherLen(&m) != n) return false;
+    for (int i = 0; i < n; i++) {
+        if (m.ranges[i].start != want[i].start || m.ranges[i].end != want[i]
+                                                                         .end)
+            return false;
+    }
+    return true;
+}
+
+// state.rs test_regex_search_replaces_each_match_once_with_literal_text.
+static void RegexSearchReplacesEachMatchOnceWithLiteralText() {
+    InputView view = InputViewBuildEditor();
+    InputState* s = view.input;
+    InputSetValue(s, StrL("a1 b2 a3"));
+    InputSetSearchQuery(s, view.app, view.win, StrL("([a-z])\\d"), true);
+    InputSetSearchRegex(s, view.app, view.win, true);
+    // The replacement holds a match of its own, which is not replaced again.
+    const char* steps[] = {"$1 c0 b2 a3", "$1 c0 $1 c0 a3",
+                           "$1 c0 $1 c0 $1 c0"};
+    for (int i = 0; i < 3; i++) {
+        utassert(SearchMatcherCurrentIndex(&s->search.matcher) == i);
+        utassert(InputSearchReplaceOne(s, view.app, view.win, StrL("$1 c0")));
+        utassert(ViewValueIs(view, steps[i]));
+    }
+
+    InputSetValue(s, StrL("one\r\n\r\ntwo\r\n"));
+    InputSetSearchQuery(s, view.app, view.win, StrL("^.*$"), true);
+    utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("$0")) == 2);
+    utassert(ViewValueIs(view, "$0\r\n\r\n$0\r\n"));
+
+    // A pattern that matches no characters has nothing to replace.
+    InputSetSearchQuery(s, view.app, view.win, StrL("^"), true);
+    utassert(!InputSearchReplaceOne(s, view.app, view.win, StrL("> ")));
+    utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("> ")) == 0);
+    utassert(ViewValueIs(view, "$0\r\n\r\n$0\r\n"));
+    InputViewFree(&view);
+}
+
+// state.rs test_open_search_finds_the_selected_text_with_regex_on.
+static void OpenSearchFindsTheSelectedTextWithRegexOn() {
+    InputView view = InputViewBuildEditor();
+    InputState* s = view.input;
+    s->searchable = true;
+    InputSetValue(s, StrL("f(x)\r\n\ty f(x)\r\n\ty"));
+    InputSetSearchRegex(s, view.app, view.win, true);
+    InputSetSelectedRange(s, view.app, view.win, 0, 8);
+    InputOpenSearch(s, view.app, view.win, false);
+    utassert(StrEq(s->search.query, StrL("f\\(x\\)\\r\\n\\ty")));
+    const Selection want[] = {{0, 8}, {9, 17}};
+    utassert(SearchRangesAre(s, want, 2));
+
+    // The same selection keeps the current match.
+    Selection next = {};
+    InputSearchNext(s, view.app, view.win, &next);
+    InputOpenSearch(s, view.app, view.win, false);
+    utassert(StrEq(SearchMatcherLabel(GetTempArena(), &s->search.matcher),
+                   StrL("2/2")));
+    InputViewFree(&view);
+}
+
+// state.rs test_search_changes_look_at_text_edited_while_closed.
+static void SearchChangesLookAtTextEditedWhileClosed() {
+    InputView view = InputViewBuildEditor();
+    InputState* s = view.input;
+    InputSetSearchQuery(s, view.app, view.win, StrL("b.r"), true);
+    InputCloseSearch(s, view.app, view.win);
+
+    InputSetValue(s, StrL("ab.r b.r bar"));
+    InputSetSearchWholeWord(s, view.app, view.win, true);
+    const Selection whole[] = {{5, 8}};
+    utassert(SearchRangesAre(s, whole, 1));
+
+    InputSetValue(s, StrL("bar abar b.r"));
+    InputSetSearchRegex(s, view.app, view.win, true);
+    const Selection regex[] = {{0, 3}, {9, 12}};
+    utassert(SearchRangesAre(s, regex, 2));
+
+    InputSetValue(s, StrL("a foo"));
+    InputSetSearchQuery(s, view.app, view.win, StrL("fo+"), true);
+    const Selection query[] = {{2, 5}};
+    utassert(SearchRangesAre(s, query, 1));
+    InputViewFree(&view);
+}
+
+// The styled editor of the kit's integration tests.
+struct StyledEditorView {
+    InputState editor;
+
+    static El* Render(StyledEditorView* self, Ctx* cx) {
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(component::Editor::New(cx, StrL("editor"), &self->editor)
+                        ->IntoEl());
+    }
+};
+
+static Window* StyledEditorOpen(App* app, const char* text, InputState** out) {
+    component::Init(app);
+    auto entity = EntityNew<StyledEditorView>(app);
+    InputState* s = &entity.Get(app)->editor;
+    MakeCodeEditor(s);
+    s->searchable = true;
+    InputSetValue(s, Str(text));
+    Window* win = TestWindowOpen(app, entity, 900, 600, 1);
+    InputFocus(s, app, win);
+    InputSetSelectedRange(s, app, win, 0, 0);
+    TestDraw(win);
+    *out = s;
+    return win;
+}
+
+struct ColorSeen {
+    Rgba color = {};
+    bool seen = false;
+
+    static void Visit(ColorSeen* self, const scene::PaintedShape& shape) {
+        if (RgbaEq(shape.color, self->color)) self->seen = true;
+    }
+};
+
+static bool FramePaintsColor(Window* win, Rgba color) {
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    ColorSeen seen;
+    seen.color = color;
+    scene::VisitPaintedShapes(&win->paint, MkFunc1(&ColorSeen::Visit, &seen),
+                              true);
+    return seen.seen;
+}
+
+// kit editor.rs
+// search_regex_key_keeps_the_field_focused_while_a_pattern_is_typed.
+static void SearchRegexKeyKeepsTheFieldFocusedWhileAPatternIsTyped() {
+    App* app = TestAppNew();
+    InputState* s = nullptr;
+    Window* win = StyledEditorOpen(app, "a.b axb a.b", &s);
+    Rgba danger = ThemeNow(app).danger;
+    TestSimulateKeystrokes(win, "secondary-f");
+    struct Row {
+        const char* typed;
+        const char* label;
+        bool invalid;
+    };
+    const Row rows[] = {
+        {"a.b", "1/2", false},
+        {"[", "0/0", true},
+        {"[z]", "0/0", false},
+        {"a.b", "1/3", false},
+    };
+    for (const Row& row : rows) {
+        TestSimulateKeystrokes(win, "secondary-a");
+        TestSimulateInput(win, Str(row.typed));
+        utassert(StrEq(s->search.query, Str(row.typed)));
+        utassert(StrEq(SearchMatcherLabel(GetTempArena(), &s->search.matcher),
+                       Str(row.label)));
+        utassert(SearchMatcherIsInvalid(&s->search.matcher) == row.invalid);
+        utassert(FramePaintsColor(win, danger) == row.invalid);
+        if (!SearchSessionIsRegex(&s->search)) {
+            TestSimulateKeystrokes(
+                win, PlatSecondaryIsCommand() ? "cmd-alt-r" : "alt-r");
+            utassert(SearchSessionIsRegex(&s->search));
+        }
+    }
+    utassert(StrEq(InputValue(s), StrL("a.b axb a.b")));
+    TestAppFree(app);
+}
+
+// kit editor.rs search_regex_panel_keeps_a_pattern_of_several_lines.
+static void SearchRegexPanelKeepsAPatternOfSeveralLines() {
+    App* app = TestAppNew();
+    InputState* s = nullptr;
+    Window* win = StyledEditorOpen(app, "foo foobar foobar", &s);
+    Str pattern = StrL("(?x)foo # comment\nbar");
+    InputSetSearchRegex(s, app, win, true);
+    InputSetSearchQuery(s, app, win, pattern, true);
+    Selection next = {};
+    utassert(InputSearchNext(s, app, win, &next));
+    InputOpenSearch(s, app, win, true);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    utassert(StrEq(s->search.query, pattern));
+    TestSimulateKeystrokes(win, "tab");
+    TestSimulateInput(win, StrL("-"));
+    TestDispatchAction(win, input::ReplaceNext());
+    utassert(StrEq(InputValue(s), StrL("foo foobar -")));
+
+    // Without its line break, the comment would hide what is not valid.
+    InputSetSearchQuery(s, app, win, StrL("(?x)foo # comment\n["), true);
+    TestDraw(win);
+    utassert(StrEq(s->search.query, StrL("(?x)foo # comment\n[")));
+    utassert(SearchMatcherIsInvalid(&s->search.matcher));
+    TestAppFree(app);
+}
+
+// kit editor.rs
+// search_panel_finds_a_selection_of_several_lines_until_its_field_is_edited,
+// and the end of overlay.rs reopening_search_selects_the_query_again.
+static void SearchPanelFindsASelectionOfSeveralLines() {
+    App* app = TestAppNew();
+    InputState* s = nullptr;
+    Window* win = StyledEditorOpen(app, "a\n\tb ab", &s);
+    InputSetSelectedRange(s, app, win, 0, 4);
+    TestSimulateKeystrokes(win, "secondary-f");
+    TestDraw(win);
+    const Selection both[] = {{0, 4}};
+    utassert(SearchRangesAre(s, both, 1));
+    // The one-line field already shows this text.
+    TestSimulateInput(win, StrL("ab"));
+    const Selection last[] = {{5, 7}};
+    utassert(SearchRangesAre(s, last, 1));
+
+    // The field would look empty with a line break and a tab alone.
+    TestSimulateKeystrokes(win, "escape");
+    InputSetSelectedRange(s, app, win, 1, 3);
+    TestSimulateKeystrokes(win, "secondary-f");
+    TestDraw(win);
+    utassert(s->search.open);
+    utassert(len(s->search.query) == 0);
+    utassert(SearchMatcherIsEmpty(&s->search.matcher));
+
+    // A query cleared from code clears the field, which must not put the old
+    // one back.
+    TestSimulateInput(win, StrL("ab"));
+    InputState* field = win->input;
+    utassert(field != s && StrEq(InputValue(field), StrL("ab")));
+    InputSetSearchQuery(s, app, win, Str{}, true);
+    TestDraw(win);
+    utassert(len(InputValue(field)) == 0);
+    utassert(len(s->search.query) == 0);
+    TestAppFree(app);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21567,4 +21802,10 @@ void TestInputState() {
     EmptyCaretIgnoresPlaceholderDirection();
     AnEditDropsTheAnswerOfARemovedProvider();
     TheLinesOfAnInlineCompletionCoverTheViewWhenScrolled();
+    RegexSearchReplacesEachMatchOnceWithLiteralText();
+    OpenSearchFindsTheSelectedTextWithRegexOn();
+    SearchChangesLookAtTextEditedWhileClosed();
+    SearchRegexKeyKeepsTheFieldFocusedWhileAPatternIsTyped();
+    SearchRegexPanelKeepsAPatternOfSeveralLines();
+    SearchPanelFindsASelectionOfSeveralLines();
 }

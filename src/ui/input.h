@@ -315,6 +315,10 @@ struct InputToken {
     El* IntoEl();
 };
 
+// search.rs init: the key that toggles the regular expression option while the
+// panel has the focus.
+void SearchPanelInitKeys();
+
 // SearchPanel, crates/ui/src/input/search.rs: the find bar over a searchable
 // field. Rust hangs it off the input's overlay; here the caller puts it above
 // the field it searches, which is where it renders. It owns the two fields it

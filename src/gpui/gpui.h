@@ -1590,6 +1590,7 @@ enum class IconName : uint8_t {
     WindowMinimize,
     WindowRestore,
     WholeWord,
+    Regex,
 
     // Compatibility with the earlier port. Pinned gpui-kit calls this
     // asset `Close`; keeping X avoids forcing applications to migrate in one
@@ -5158,7 +5159,9 @@ struct AutoScroll {
 // found in the text, and a cursor into that list. Rust builds an aho-corasick
 // automaton over a single literal pattern, which is a substring scan with an
 // ASCII case fold on the side — so that is what this is, and no library comes
-// with it.
+// with it. A regular expression goes through base/regex.h.
+struct Regex;
+void RegexFree(Regex* re);
 struct SearchMatcher {
     // matched_ranges, in order and non-overlapping.
     Vec<Selection> ranges;
@@ -5166,8 +5169,12 @@ struct SearchMatcher {
     // ascii_case_insensitive, which is the fold aho-corasick is built with. A
     // query that is not ASCII folds the other letters too (unicode_query).
     bool caseInsensitive = true;
-    // The query, owned. Empty is Rust's `None`: no automaton, no matches.
+    // The query as it was set, owned. Empty is Rust's `None`: no automaton,
+    // no matches. Literal text, or a pattern while `regex` is on.
     Str query = {};
+    // The pattern compiled, null while it is not valid. Only for a regular
+    // expression search.
+    Regex* pattern = nullptr;
     // The text the ranges were found in. Rust clones the rope and compares
     // it to know whether anything moved; a clone is structural there and a
     // copy of the document here, which is the one cost this port pays for
@@ -5180,24 +5187,42 @@ struct SearchMatcher {
     // whole_word: a match whose neighbours are not word characters. Off by
     // default, and a query or case change leaves it as it is.
     bool wholeWord = false;
+    // The query is a regular expression. Off by default, and kept likewise.
+    bool regex = false;
 
     ~SearchMatcher() {
         VecReset(ranges);
         VecReset(text);
         StrFree(query);
+        RegexFree(pattern);
     }
 };
 
 // new(). A matcher is a plain value, so this is only for putting a used one
 // back to the start.
 void SearchMatcherReset(SearchMatcher* m);
+// set_text: the source text right before a change that recomputes the matches.
+void SearchMatcherSetText(SearchMatcher* m, Str text);
 // update(&text): the text is what it is now, and the matches follow.
 void SearchMatcherUpdate(SearchMatcher* m, Str text);
 void SearchMatcherUpdateQuery(SearchMatcher* m, Str query, bool insensitive);
-// set_whole_word / is_whole_word. The same value again does not rescan.
+// set_whole_word / is_whole_word. The same value again does not rescan. In a
+// regular expression search the word characters are the ones \w matches.
 void SearchMatcherSetWholeWord(SearchMatcher* m, bool wholeWord);
 inline bool SearchMatcherIsWholeWord(const SearchMatcher* m) {
     return m && m->wholeWord;
+}
+// set_regex / is_regex. The same value again does not rescan.
+// InputSetSearchRegex says what a pattern matches.
+void SearchMatcherSetRegex(SearchMatcher* m, bool regex);
+inline bool SearchMatcherIsRegex(const SearchMatcher* m) {
+    return m && m->regex;
+}
+// is_invalid: the query is not a valid regular expression, so nothing can
+// match it. One that takes too much to compile is invalid too. A literal or
+// an empty query never is.
+inline bool SearchMatcherIsInvalid(const SearchMatcher* m) {
+    return m && m->regex && len(m->query) > 0 && !m->pattern;
 }
 inline int SearchMatcherLen(const SearchMatcher* m) {
     return len(m->ranges);
@@ -5523,6 +5548,9 @@ inline bool SearchSessionIsActive(const SearchSession* s) {
 }
 inline bool SearchSessionIsWholeWord(const SearchSession* s) {
     return s && s->matcher.wholeWord;
+}
+inline bool SearchSessionIsRegex(const SearchSession* s) {
+    return s && s->matcher.regex;
 }
 
 void SearchSessionSetQuery(SearchSession* s, Str query, bool insensitive);
@@ -7469,6 +7497,16 @@ void InputSetSearchQuery(InputState* s, App* app, Window* win, Str query,
 // The same value again does nothing. A change starts at the viewport.
 void InputSetSearchWholeWord(InputState* s, App* app, Window* win,
                              bool wholeWord);
+// set_search_regex: treat the query as a regular expression, in the syntax of
+// the regex crate (base/regex.h). Unless the pattern sets other flags, '^' and
+// '$' match at every line and '.' stops at the end of one. A pattern that names
+// a line break, as \n or \s does, can match across lines. Matches of no
+// characters, as a* finds between other letters, are left out. Replacements
+// stay literal: $1 inserts $1. While a pattern is not valid there are no
+// matches, and SearchMatcherIsInvalid tells it from one that finds nothing.
+// Off by default. Combines with the case mode and whole words, and stays in
+// effect across query changes like them.
+void InputSetSearchRegex(InputState* s, App* app, Window* win, bool regex);
 // next_search_match / previous_search_match: the cursor moves, wrapping, and
 // the view follows. False when nothing matched.
 bool InputSearchNext(InputState* s, App* app, Window* win, Selection* out);

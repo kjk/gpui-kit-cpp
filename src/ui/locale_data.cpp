@@ -215,12 +215,16 @@ static const char* const kV_Input_Hide_Password[] = {
     "Hide password", "パスワードを非表示", "Esconder senha", "Скрыть пароль", "隐藏密码", "隱藏密碼", "隱藏密碼", nullptr, "Masquer le mot de passe", "Ocultar contraseña", "إخفاء كلمة المرور", "Сховати пароль", "Skjul adgangskode", "암호 가리기"};
 static const char* const kV_Input_Increment[] = {
     "Increment", "増やす", "Aumentar", "Увеличить", "增加", "增加", "增加", nullptr, "Augmenter", "Aumentar", "زيادة", "Збільшити", "Mere", "늘리기"};
+static const char* const kV_Input_Invalid[] = {
+    "Invalid", nullptr, nullptr, nullptr, "无效", "無效", "無效", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Input_Learn_Spelling[] = {
     "Learn Spelling", "スペルを学習", "Aprender ortografia", "Запомнить написание", "学习拼写", "學習拼字", "學習拼字", nullptr, "Mémoriser l’orthographe", "Aprender ortografía", "تعلُّم التهجئة", "Запам’ятати написання", "Lær stavemåden", "사전에 추가"};
 static const char* const kV_Input_No_Guesses_Found[] = {
     "No Guesses Found", "候補が見つかりません", "Nenhuma sugestão encontrada", "Нет вариантов", "未找到建议", "找不到建議", "找不到建議", nullptr, "Aucune suggestion", "No hay sugerencias", "لا توجد اقتراحات", "Варіантів не знайдено", "Ingen forslag", "맞춤법 제안 없음"};
 static const char* const kV_Input_Paste[] = {
     "Paste", "貼り付け", "Colar", "Вставить", "粘贴", "貼上", "貼上", nullptr, "Coller", "Pegar", "لصق", "Вставити", "Sæt ind", "붙여넣기"};
+static const char* const kV_Input_Regular_Expression[] = {
+    "Regular Expression", nullptr, nullptr, nullptr, "正则表达式", "正則表達式", "正規表示式", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Input_Replace[] = {
     "Replace", "置換", "Substituir", "Заменить", "替换", "替換", "取代", nullptr, "Remplacer", "Reemplazar", "استبدال", "Замінити", "Erstat", "바꾸기"};
 static const char* const kV_Input_Replace_All[] = {
@@ -459,9 +463,11 @@ extern const LocaleRow kLocaleRows[] = {
     {"Input.Go to Definition", kV_Input_Go_to_Definition},
     {"Input.Hide Password", kV_Input_Hide_Password},
     {"Input.Increment", kV_Input_Increment},
+    {"Input.Invalid", kV_Input_Invalid},
     {"Input.Learn Spelling", kV_Input_Learn_Spelling},
     {"Input.No Guesses Found", kV_Input_No_Guesses_Found},
     {"Input.Paste", kV_Input_Paste},
+    {"Input.Regular Expression", kV_Input_Regular_Expression},
     {"Input.Replace", kV_Input_Replace},
     {"Input.Replace All", kV_Input_Replace_All},
     {"Input.Select All", kV_Input_Select_All},

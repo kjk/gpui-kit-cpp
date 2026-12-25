@@ -780,6 +780,10 @@ bool TextWordRangeAt(Str s, int off, int* outA, int* outB) {
     return true;
 }
 
+bool TextExtendsWord(uint32_t code) {
+    return WordCategoryOf(code) == WordCategory::Extend;
+}
+
 bool TextIsIdentifierWord(uint32_t code) {
     return BoundaryRangeAt(kIdentifierWordRanges, code) != nullptr;
 }

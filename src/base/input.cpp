@@ -13,6 +13,7 @@
 #include "base/layout_direction.h"
 #include "base/motion.h"
 #include "base/number_input.h"
+#include "base/regex.h"
 #include "base/scroll_bounce.h"
 #include "base/text_boundary.h"
 #include "base/theme.h"
@@ -15860,6 +15861,19 @@ static int FirstVisibleOffset(const InputState* s) {
     return RopeLineStartOffset(text, row);
 }
 
+// change_search, around a change of the query or an option of the search. It
+// starts at the current viewport, and the change recomputes the matches over
+// the current text: a closed search still has the one it was closed with.
+static void ChangeSearchBegin(InputState* s) {
+    s->search.anchorOffset = FirstVisibleOffset(s);
+    SearchMatcherSetText(&s->search.matcher, InputValue(s));
+}
+
+static void ChangeSearchEnd(InputState* s, App* app, Window* win) {
+    SearchMatcherCursorByOffset(&s->search.matcher, s->search.anchorOffset);
+    Notify(app, win);
+}
+
 void InputOpenSearch(InputState* s, App* app, Window* win, bool replaceMode) {
     if (!s || !s->searchable) {
         return;
@@ -15871,17 +15885,30 @@ void InputOpenSearch(InputState* s, App* app, Window* win, bool replaceMode) {
     // Whatever is selected becomes the query, which is what makes ctrl-f on
     // a word search for that word. An empty selection leaves the last one.
     Str selected = InputSelectedValue(s);
-    Str query = len(selected) > 0 ? selected : s->search.query;
-    bool queryChanged = !StrEq(query, s->search.query);
-    // A retained query resumes its previous occurrence. Only a new query is
-    // anchored to the current viewport.
-    s->search.anchorOffset = queryChanged ? FirstVisibleOffset(s) : -1;
-    SearchSessionSetQuery(&s->search, query, s->search.caseInsensitive);
-    SearchMatcherUpdate(&s->search.matcher, InputValue(s));
-    if (queryChanged && s->search.anchorOffset >= 0) {
-        SearchMatcherCursorByOffset(&s->search.matcher, s->search.anchorOffset);
+    StrBuilder escaped;
+    Str query = selected;
+    if (len(selected) == 0) {
+        query = s->search.query;
+    } else if (s->search.matcher.regex) {
+        // The selection is the text to find, not a pattern. A one-line search
+        // field can show its line breaks and tabs only as escapes.
+        StrBuilder pattern;
+        RegexEscape(&pattern, selected);
+        for (int i = 0; i < len(pattern); i++) {
+            char c = pattern.els[i];
+            if (c == '\n') {
+                escaped.Append(StrL("\\n"));
+            } else if (c == '\r') {
+                escaped.Append(StrL("\\r"));
+            } else if (c == '\t') {
+                escaped.Append(StrL("\\t"));
+            } else {
+                escaped.AppendChar(c);
+            }
+        }
+        query = Str(escaped.els, len(escaped));
     }
-    Notify(app, win);
+    InputSetSearchQuery(s, app, win, query, s->search.caseInsensitive);
 }
 
 uint64_t InputSearchActivationRevision(const InputState* s) {
@@ -15910,18 +15937,19 @@ void InputSetSearchQuery(InputState* s, App* app, Window* win, Str query,
     if (!s) {
         return;
     }
+    s->search.active = true;
     // A changed query or case mode starts at the viewport. The same query
     // and case again keep the occurrence the reader is already on.
-    bool queryChanged = !StrEq(query, s->search.query) ||
-                        insensitive != s->search.caseInsensitive;
-    s->search.anchorOffset = queryChanged ? FirstVisibleOffset(s) : -1;
-    s->search.active = true;
-    SearchSessionSetQuery(&s->search, query, insensitive);
-    SearchMatcherUpdate(&s->search.matcher, InputValue(s));
-    if (queryChanged && s->search.anchorOffset >= 0) {
-        SearchMatcherCursorByOffset(&s->search.matcher, s->search.anchorOffset);
+    if (StrEq(query, s->search.query) && insensitive == s->search
+                                                            .caseInsensitive) {
+        s->search.anchorOffset = -1;
+        SyncSearchMatcher(s);
+        Notify(app, win);
+        return;
     }
-    Notify(app, win);
+    ChangeSearchBegin(s);
+    SearchSessionSetQuery(&s->search, query, insensitive);
+    ChangeSearchEnd(s, app, win);
 }
 
 void InputSetSearchWholeWord(InputState* s, App* app, Window* win,
@@ -15929,13 +15957,18 @@ void InputSetSearchWholeWord(InputState* s, App* app, Window* win,
     if (!s || s->search.matcher.wholeWord == wholeWord) {
         return;
     }
-    s->search.anchorOffset = FirstVisibleOffset(s);
+    ChangeSearchBegin(s);
     SearchMatcherSetWholeWord(&s->search.matcher, wholeWord);
-    SearchMatcherUpdate(&s->search.matcher, InputValue(s));
-    if (s->search.anchorOffset >= 0) {
-        SearchMatcherCursorByOffset(&s->search.matcher, s->search.anchorOffset);
+    ChangeSearchEnd(s, app, win);
+}
+
+void InputSetSearchRegex(InputState* s, App* app, Window* win, bool regex) {
+    if (!s || s->search.matcher.regex == regex) {
+        return;
     }
-    Notify(app, win);
+    ChangeSearchBegin(s);
+    SearchMatcherSetRegex(&s->search.matcher, regex);
+    ChangeSearchEnd(s, app, win);
 }
 
 bool InputSearchNext(InputState* s, App* app, Window* win, Selection* out) {
@@ -16531,6 +16564,67 @@ static bool SearchHasWholeWordBoundaries(Str text, int start, int end) {
            !SearchNeighbourIsWord(text, end, false);
 }
 
+// compile_pattern: null when the query is not a valid one.
+//
+// The whole-word bounds are part of the pattern rather than a filter over its
+// matches, so cat|catalog finds the whole word catalog.
+static Regex* CompileSearchPattern(Str query, bool caseInsensitive,
+                                   bool wholeWord) {
+    RegexOptions options;
+    options.caseInsensitive = caseInsensitive;
+    options.multiLine = true;
+    options.crlf = true;
+    // The query has to be valid on its own: a)(b is not, but the group
+    // around it below would make it so.
+    Regex* pattern = RegexNew(query, options);
+    if (!pattern || !wholeWord) return pattern;
+    RegexFree(pattern);
+    // A (?x) query can end in a comment, which takes the rest of the pattern
+    // with it unless a line break ends it.
+    const char* ends[] = {"", "\n"};
+    for (const char* end : ends) {
+        StrBuilder sb;
+        sb.Append(StrL("\\b{start-half}(?:"));
+        sb.Append(query);
+        sb.Append(Str(end));
+        sb.Append(StrL(")\\b{end-half}"));
+        pattern = RegexNew(Str(sb.els, len(sb)), options);
+        if (pattern) return pattern;
+    }
+    return nullptr;
+}
+
+// compile_query. A literal query needs nothing compiled here.
+static void MatcherCompileQuery(SearchMatcher* m) {
+    RegexFree(m->pattern);
+    m->pattern = nullptr;
+    if (m->regex && len(m->query) > 0) {
+        m->pattern =
+            CompileSearchPattern(m->query, m->caseInsensitive, m->wholeWord);
+    }
+}
+
+// find_iter, without the matches of no characters: those have nothing to
+// highlight or replace. They still say where the next search starts.
+static void MatcherFindPattern(SearchMatcher* m) {
+    if (!m->pattern) return;
+    Str hay = MatcherText(m);
+    int at = 0;
+    int lastEnd = -1;
+    Selection found = {};
+    while (at <= len(hay) && RegexFindAt(m->pattern, hay, at, &found)) {
+        if (found.start == found.end && found.end == lastEnd) {
+            // The empty match right after another one is not a match.
+            uint32_t c = 0;
+            at = found.end + std::max(1, Utf8At(hay, found.end, &c));
+            lastEnd = -1;
+            continue;
+        }
+        at = lastEnd = found.end;
+        if (found.start < found.end) VecAppend(m->ranges, found);
+    }
+}
+
 // update_matches. `stream_find_iter` answers leftmost non-overlapping
 // matches, which is what stepping past the end of each one comes to.
 // Whole words use the overlapping scan first, so a rejected candidate
@@ -16538,7 +16632,9 @@ static bool SearchHasWholeWordBoundaries(Str text, int start, int end) {
 static void MatcherUpdateMatches(SearchMatcher* m) {
     VecClear(m->ranges);
     m->ranges.len = 0;
-    if (len(m->query) > 0) {
+    if (m->regex) {
+        MatcherFindPattern(m);
+    } else if (len(m->query) > 0) {
         Str hay = MatcherText(m);
         // The ASCII fold leaves a query's other letters to their own case.
         bool folded = m->caseInsensitive && !IsAsciiText(m->query);
@@ -16581,6 +16677,19 @@ void SearchMatcherReset(SearchMatcher* m) {
     m->current = 0;
     m->replacing = false;
     m->wholeWord = false;
+    m->regex = false;
+    MatcherCompileQuery(m);
+}
+
+void SearchMatcherSetText(SearchMatcher* m, Str text) {
+    m->text.len = 0;
+    if (len(text) > 0) {
+        char* dst = VecAppendBlanks(m->text, len(text));
+        if (dst) {
+            memcpy(dst, text.s, (size_t)len(text));
+        }
+    }
+    m->replacing = false;
 }
 
 void SearchMatcherUpdate(SearchMatcher* m, Str text) {
@@ -16590,13 +16699,9 @@ void SearchMatcherUpdate(SearchMatcher* m, Str text) {
         m->replacing = false;
         return;
     }
-    m->text.len = 0;
-    if (len(text) > 0) {
-        char* dst = VecAppendBlanks(m->text, len(text));
-        if (dst) {
-            memcpy(dst, text.s, (size_t)len(text));
-        }
-    }
+    bool replacing = m->replacing;
+    SearchMatcherSetText(m, text);
+    m->replacing = replacing;
     MatcherUpdateMatches(m);
 }
 
@@ -16604,6 +16709,7 @@ void SearchMatcherUpdateQuery(SearchMatcher* m, Str query, bool insensitive) {
     StrFree(m->query);
     m->query = len(query) > 0 ? StrDup(query) : Str{};
     m->caseInsensitive = insensitive;
+    MatcherCompileQuery(m);
     MatcherUpdateMatches(m);
 }
 
@@ -16612,6 +16718,16 @@ void SearchMatcherSetWholeWord(SearchMatcher* m, bool wholeWord) {
         return;
     }
     m->wholeWord = wholeWord;
+    MatcherCompileQuery(m);
+    MatcherUpdateMatches(m);
+}
+
+void SearchMatcherSetRegex(SearchMatcher* m, bool regex) {
+    if (!m || m->regex == regex) {
+        return;
+    }
+    m->regex = regex;
+    MatcherCompileQuery(m);
     MatcherUpdateMatches(m);
 }
 
@@ -16677,7 +16793,9 @@ bool SearchMatcherCurrent(const SearchMatcher* m, Selection* out) {
 void SearchMatcherCursorByOffset(SearchMatcher* m, int offset) {
     for (int i = 0; i < len(m->ranges); i++) {
         m->current = i;
-        if (m->ranges[i].Contains(offset) || m->ranges[i].end >= offset) {
+        // A match that takes a line break with it can end right at the
+        // offset, and is before it then.
+        if (m->ranges[i].end > offset) {
             return;
         }
     }

@@ -50,6 +50,8 @@ bool TextIdentifierWordRangeAt(Str text, int offset, int* start, int* end);
 // Letters, digits, '_' and the nonspacing marks in that same table.
 // Search whole-word uses it as Rust's is_alphanumeric() || '_'.
 bool TextIsIdentifierWord(uint32_t code);
+// The marks that extend a word: WordBreak=Extend.
+bool TextExtendsWord(uint32_t code);
 // The same for the line: back to the previous newline, on to the next.
 void TextLineRangeAt(Str s, int off, int* outA, int* outB);
 

@@ -2278,6 +2278,12 @@ struct SearchPanelState {
     // caret in the query field exactly once.
     bool wasOpen = false;
     uint64_t activationRevision = 0;
+    // given_query: the query the field was given, until the user edits it.
+    // The field is one line and drops the line breaks and tabs. Owned.
+    Str givenQuery = {};
+    bool hasGivenQuery = false;
+
+    ~SearchPanelState() { StrFree(givenQuery); }
 
     static void OnQueryEvent(SearchPanelState* self, Ctx* cx,
                              const InputEvent* ev);
@@ -2287,6 +2293,10 @@ struct SearchPanelState {
                              const ClickEvent*);
     static void OnToggleWholeWord(SearchPanelState* self, Ctx* cx,
                                   const ClickEvent*);
+    static void OnToggleRegex(SearchPanelState* self, Ctx* cx,
+                              const ClickEvent*);
+    static void OnToggleRegexAction(SearchPanelState* self, Ctx* cx,
+                                    const ActionEvent* ev);
     static void OnToggleReplace(SearchPanelState* self, Ctx* cx,
                                 const ClickEvent*);
     static void OnPrev(SearchPanelState* self, Ctx* cx, const ClickEvent*);
@@ -2300,6 +2310,52 @@ struct SearchPanelState {
                                 const ActionEvent* ev);
     static void OnKey(SearchPanelState* self, Ctx* cx, const KeyEvent* ev);
 };
+
+static constexpr const char* kSearchPanelContext = "SearchPanel";
+
+void SearchPanelInitKeys() {
+    static uint32_t bound = 0;
+    if (bound == KeymapGeneration()) return;
+    bound = KeymapGeneration();
+    KeyBinding binding = {PlatSecondaryIsCommand() ? "cmd-alt-r" : "alt-r",
+                          input::ToggleSearchRegex(), kSearchPanelContext};
+    KeymapBind(&binding, 1);
+}
+
+// The query the panel's search field stands for.
+static Str PanelQuery(const SearchPanelState* self) {
+    return self->hasGivenQuery ? self->givenQuery : InputValue(&self->query);
+}
+
+static void PanelDropGivenQuery(SearchPanelState* self) {
+    StrFree(self->givenQuery);
+    self->givenQuery = {};
+    self->hasGivenQuery = false;
+}
+
+// show_with_focus: the query of the session in the field, picked out.
+static void PanelShow(SearchPanelState* self, Ctx* cx) {
+    SearchSession* ss = &self->target->search;
+    Str query = StrDup(ss->query);
+    InputSetValue(&self->query, query);
+    InputFocus(&self->query, cx->app, cx->win);
+    InputSelectAll(&self->query, cx->app, cx->win);
+    PanelDropGivenQuery(self);
+    // Of line breaks and tabs alone the field shows nothing, so nobody could
+    // see or clear that query.
+    if (len(InputValue(&self->query)) > 0) {
+        self->givenQuery = query;
+        self->hasGivenQuery = true;
+    } else {
+        StrFree(query);
+    }
+    // InputSetValue does not emit a Change, so the query is updated here to
+    // match the field.
+    if (!StrEq(PanelQuery(self), ss->query)) {
+        InputSetSearchQuery(self->target, cx->app, cx->win, PanelQuery(self),
+                            ss->caseInsensitive);
+    }
+}
 
 // The bar closes and the field it was over takes the caret back, which is
 // what makes escape put you where you were.
@@ -2317,6 +2373,7 @@ void SearchPanelState::OnQueryEvent(SearchPanelState* self, Ctx* cx,
         return;
     }
     if (ev->kind == InputEventKind::Change) {
+        PanelDropGivenQuery(self);
         InputSetSearchQuery(self->target, cx->app, cx->win,
                             InputValue(&self->query),
                             self->target->search.caseInsensitive);
@@ -2355,8 +2412,8 @@ void SearchPanelState::OnToggleCase(SearchPanelState* self, Ctx* cx,
         return;
     }
     SearchSession* ss = &self->target->search;
-    InputSetSearchQuery(self->target, cx->app, cx->win,
-                        InputValue(&self->query), !ss->caseInsensitive);
+    InputSetSearchQuery(self->target, cx->app, cx->win, PanelQuery(self),
+                        !ss->caseInsensitive);
 }
 
 void SearchPanelState::OnToggleWholeWord(SearchPanelState* self, Ctx* cx,
@@ -2366,6 +2423,19 @@ void SearchPanelState::OnToggleWholeWord(SearchPanelState* self, Ctx* cx,
     }
     InputSetSearchWholeWord(self->target, cx->app, cx->win,
                             !self->target->search.matcher.wholeWord);
+}
+
+void SearchPanelState::OnToggleRegex(SearchPanelState* self, Ctx* cx,
+                                     const ClickEvent*) {
+    if (self->target) {
+        InputSetSearchRegex(self->target, cx->app, cx->win,
+                            !SearchSessionIsRegex(&self->target->search));
+    }
+}
+
+void SearchPanelState::OnToggleRegexAction(SearchPanelState* self, Ctx* cx,
+                                           const ActionEvent*) {
+    OnToggleRegex(self, cx, nullptr);
 }
 
 void SearchPanelState::OnToggleReplace(SearchPanelState* self, Ctx* cx,
@@ -2432,7 +2502,7 @@ void SearchPanelState::OnKey(SearchPanelState* self, Ctx* cx,
     if (ev->vk == KeyEscape) {
         // on_action_escape.
         PanelClose(self, cx);
-        WindowStopPropagation(cx);
+        const_cast<KeyEvent*>(ev)->propagate = false;
         return;
     }
     if (ev->vk == KeyTab && self->target->search.replaceMode) {
@@ -2442,7 +2512,7 @@ void SearchPanelState::OnKey(SearchPanelState* self, Ctx* cx,
             self->query.focused ? &self->replacement : &self->query;
         InputFocus(to, cx->app, cx->win);
         InputSelectAll(to, cx->app, cx->win);
-        WindowStopPropagation(cx);
+        const_cast<KeyEvent*>(ev)->propagate = false;
     }
 }
 
@@ -2488,16 +2558,19 @@ El* SearchPanel::IntoEl(El* actionRoot) {
     // anchorOffset stays out of this. A changed query records the viewport
     // there in the same write the panel just made, and treating that as a
     // new session selects the field, so the next character replaces the one
-    // just typed. Find again still bumps searchActivationRevision.
+    // just typed. Find again still bumps searchActivationRevision, and a
+    // query set from code is not the one the field stands for.
     if (!st->wasOpen ||
-        st->activationRevision != target->searchActivationRevision) {
+        st->activationRevision != target->searchActivationRevision ||
+        !StrEq(PanelQuery(st), ss->query)) {
         st->wasOpen = true;
         st->activationRevision = target->searchActivationRevision;
-        InputSetValue(&st->query, ss->query);
-        InputFocus(&st->query, cx->app, cx->win);
-        InputSelectAll(&st->query, cx->app, cx->win);
+        PanelShow(st, cx);
     }
     bool hasMatches = !SearchMatcherIsEmpty(&ss->matcher);
+    bool invalid = SearchMatcherIsInvalid(&ss->matcher);
+    Str status =
+        invalid ? Tr("Input.Invalid") : SearchMatcherLabel(a, &ss->matcher);
     bool allowReplace = InputIsReplaceable(target);
     if (!allowReplace) {
         ss->replaceMode = false;
@@ -2507,17 +2580,21 @@ El* SearchPanel::IntoEl(El* actionRoot) {
     // the two fields under it are named by their place in it rather than by
     // the bar's id spelled into each one. The id is the caller's, standing in
     // for the fold upstream gets from the tree the panel is rendered in.
-    El* panel = Div(a)
-                    ->Id(id)
-                    ->FlexCol()
-                    ->W(kFill)
-                    ->PadY(Rems(cx, 0.5f))
-                    ->PadX(Rems(cx, 0.75f))
-                    ->Gap(Rems(cx, 0.25f))
-                    ->Bg(th.tokens.popover)
-                    ->BorderB(1, th.border)
-                    ->Radius(th.radius * 0.5f)
-                    ->OnKeyDown(ListenTo(ent, &SearchPanelState::OnKey));
+    El* panel =
+        Div(a)
+            ->Id(id)
+            ->KeyContext(StrL("SearchPanel"))
+            ->OnAction(input::ToggleSearchRegex(),
+                       ListenTo(ent, &SearchPanelState::OnToggleRegexAction))
+            ->FlexCol()
+            ->W(kFill)
+            ->PadY(Rems(cx, 0.5f))
+            ->PadX(Rems(cx, 0.75f))
+            ->Gap(Rems(cx, 0.25f))
+            ->Bg(th.tokens.popover)
+            ->BorderB(1, th.border)
+            ->Radius(th.radius * 0.5f)
+            ->OnKeyDown(ListenTo(ent, &SearchPanelState::OnKey));
 
     El* row = Div(a)->FlexRow()->W(kFill)->Gap(Rems(cx, 0.5f))->ItemsCenter();
     El* caseBtn = Button::New(cx, StrL("case-insensitive"))
@@ -2538,14 +2615,29 @@ El* SearchPanel::IntoEl(El* actionRoot) {
             ->Tooltip(Tr("Input.Whole Word"))
             ->OnClick(ListenTo(ent, &SearchPanelState::OnToggleWholeWord))
             ->IntoEl();
-    El* querySuffix = HFlex(a)->Gap(4)->Child(caseBtn)->Child(wordBtn);
+    El* regexBtn =
+        Button::New(cx, StrL("regex"))
+            ->Text()
+            ->Compact()
+            ->WithSize(UiSize::XSmall)
+            ->Icon(IconName::Regex)
+            ->Selected(ss->matcher.regex)
+            ->Toggled(ss->matcher.regex)
+            ->TooltipWithAction(Tr("Input.Regular Expression"),
+                                input::ToggleSearchRegex(), kSearchPanelContext)
+            ->OnClick(ListenTo(ent, &SearchPanelState::OnToggleRegex))
+            ->IntoEl();
+    El* querySuffix =
+        HFlex(a)->Gap(4)->Child(caseBtn)->Child(wordBtn)->Child(regexBtn);
     El* queryBox = Div(a)->FlexRow()->Flex1()->Gap(Rems(cx, 0.25f));
-    queryBox->Child(Input::New(cx, StrL("q"), &st->query)
-                        ->WithSize(UiSize::Small)
-                        ->FocusRing(false)
-                        ->Suffix(querySuffix)
-                        ->IntoEl()
-                        ->BoundsOut(&st->queryBounds));
+    El* queryField = Input::New(cx, StrL("q"), &st->query)
+                         ->WithSize(UiSize::Small)
+                         ->FocusRing(false)
+                         ->Suffix(querySuffix)
+                         ->IntoEl()
+                         ->BoundsOut(&st->queryBounds);
+    if (invalid) queryField->Border(1, th.danger);
+    queryBox->Child(queryField);
     row->Child(queryBox);
     if (allowReplace) {
         row->Child(
@@ -2571,7 +2663,7 @@ El* SearchPanel::IntoEl(El* actionRoot) {
                    ->Disabled(!hasMatches)
                    ->OnClick(ListenTo(ent, &SearchPanelState::OnNext))
                    ->IntoEl());
-    row->Child(TextEl(a, SearchMatcherLabel(a, &ss->matcher))
+    row->Child(TextEl(a, status)
                    ->Font(14)
                    ->MinW(Rems(cx, 4.f))
                    ->Fg(hasMatches ? th.foreground : th.mutedFg));
