@@ -17,6 +17,8 @@ static void AStepKeepsTheTextsPrecision() {
     utassert(base::StrEqI(Stepped("1", StepAction::Increment, 1), "2"));
     utassert(base::StrEqI(Stepped("1.50", StepAction::Increment, 1), "2.50"));
     utassert(base::StrEqI(Stepped("1.5", StepAction::Decrement, 1), "0.5"));
+    // Spaces around the typed value do not add fraction digits.
+    utassert(base::StrEqI(Stepped(" 1.5 ", StepAction::Increment, 1), "2.5"));
     // A fractional step widens an integer to the step's own precision.
     utassert(base::StrEqI(Stepped("1", StepAction::Increment, 0.01), "1.01"));
     utassert(base::StrEqI(Stepped("1234.56", StepAction::Decrement, 0.01),

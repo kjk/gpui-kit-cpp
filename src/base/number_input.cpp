@@ -26,17 +26,18 @@ double NumberStep::Value(double current, StepAction action, App* app) const {
     return fixed;
 }
 
-// The digits after the '.' in a number written out as text.
+// The digits after the decimal point in a number written out as text; the
+// spaces around a typed value are not digits.
 static int FractionDigits(Str s) {
-    if (!s.s) {
-        return 0;
+    int i = 0;
+    while (i < len(s) && s.s[i] != '.') {
+        i++;
     }
-    for (int i = 0; i < len(s); i++) {
-        if (s.s[i] == '.') {
-            return len(s) - i - 1;
-        }
+    int digits = 0;
+    for (i++; i < len(s) && s.s[i] >= '0' && s.s[i] <= '9'; i++) {
+        digits++;
     }
-    return 0;
+    return digits;
 }
 
 // Rust reads the fraction width off `step.to_string()` / `min.to_string()`,

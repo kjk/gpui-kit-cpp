@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bbc800ede6659130a68a04bba8866dfde362a85c`
-(2026-12-19, text: Break words at × and ÷ (#4899)).
-The Latin and Cyrillic blocks a word may be made of are now only their
-letters and combining marks, so the signs `×`, `÷` and `҂` break words.
-CharKindOf spells those three out: they are the only characters of the
-blocks that are neither alphanumeric nor nonspacing marks.
+Processed through `463b7eee27d0d8c731c06fdf7400b3aa41affa71`
+(2026-12-19, number_input: Count only fraction digits when stepping a
+padded value (#4901)).
+The precision a step keeps is read off the text, and the spaces after a
+typed value counted as digits, so " 1.5 " stepped to "2.50". Only the
+ASCII digits right after the decimal point count now.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
