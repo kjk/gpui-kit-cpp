@@ -516,7 +516,7 @@ static void PopupMenuHighlightChecked(PopupMenuState* s,
     }
 }
 
-// Scroll a scrollable menu once, as it opens, so its checked item is the
+// Scroll a menu that overflows once, as it opens, so its checked item is the
 // first one in view. The offset is the distance between the first item and
 // the checked one, measured in the same frame, so it does not depend on
 // where the menu was anchored. Items are measured while the frame paints,
@@ -634,6 +634,31 @@ static void PopupMenuScrollSelectionIntoView(PopupMenuState* s, Ctx* cx,
     s->scrollToIx = -1;
 }
 
+static const int kScrollableItemCount = 20;
+
+// Distance kept between a menu and the window edge, as its popup keeps it.
+static const float kMenuWindowMargin = kPopupWindowMargin;
+
+// Distance kept between a submenu and the window edge.
+static const float kSubmenuWindowMargin = 4;
+
+// popup_menu.rs height_limit: the tallest the menu may be. Popups are fitted
+// in the window here, so the room is the window's visible frame; Rust also has
+// a menu shown beyond the window, which learns its room as it is drawn.
+static float PopupMenuHeightLimit(Ctx* cx, const PopupMenu* menu,
+                                  bool isSubmenu) {
+    float preferred = menu->maxH;
+    if (!cx->win || cx->win->paint.viewH <= 0) {
+        return preferred > 0 ? preferred : Rems(cx, 28.125f);
+    }
+    float margin = isSubmenu ? kSubmenuWindowMargin : kMenuWindowMargin;
+    float room = std::max(WindowVisibleFrame(cx->win).h - margin * 2, 0.f);
+    if (preferred <= 0 && menu->scrollable) {
+        preferred = std::min(cx->win->paint.viewH * 0.5f, Rems(cx, 28.125f));
+    }
+    return preferred > 0 ? std::min(preferred, room) : room;
+}
+
 El* PopupMenu::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     PopupMenuState* s = state.Get(cx);
@@ -641,11 +666,10 @@ El* PopupMenu::IntoEl() {
     Str f = rootFilter ? PopupMenuFilter(s) : filter;
     bool filtering = len(f) > 0;
     int nItems = len(items);
-    // Menus assembled item by item never passed through a bulk builder, so
-    // they stayed non-scrollable however long they grew. More than twenty
-    // items scroll, whichever way the menu was filled. A shorter menu keeps
-    // an explicit Scrollable(true).
-    if (nItems > 20) {
+    // Menus with more items than this count as scrollable, whichever way they
+    // were filled: they stop at half the window's height. Shorter ones grow as
+    // tall as the window allows, unless the caller asked for Scrollable(true).
+    if (nItems > kScrollableItemCount) {
         scrollable = true;
     }
     bool* shown = (bool*)Alloc(a, nItems + 1);
@@ -844,35 +868,37 @@ El* PopupMenu::IntoEl() {
                    ->W(kFill)
                    ->Pad(Rems(cx, 0.25f))
                    ->Gap(Rems(cx, 0.125f));
-    if (scrollable) {
-        float heightCap = maxH > 0 ? maxH : Rems(cx, 28.125f);
-        if (maxH <= 0 && cx->win && cx->win->paint.viewH > 0) {
-            heightCap = std::min(heightCap, cx->win->paint.viewH * 0.5f);
+    float heightLimit =
+        PopupMenuHeightLimit(cx, this, s && s->parent.IsValid());
+    El* filterRow = nullptr;
+    if (rootFilter) {
+        filterRow = PopupMenuFilterRow(cx, a, f);
+        // The filter row sits above the list and takes its share of the room.
+        heightLimit = std::max(heightLimit - Rems(cx, 1.5f) - 1, 0.f);
+    }
+    // A menu that does not open on its checked item is left at the top.
+    if (!filtering && opensOnCheckedItem) {
+        PopupMenuScrollToChecked(s, cx, items);
+    }
+    PopupMenuScrollSelectionIntoView(s, cx, shown, items);
+    int nRendered = 0;
+    for (int k = 0; k < len(items); k++) {
+        if (!shown[k] ||
+            (items[k].kind == MenuItemKind::Separator && k + 1 == len(items))) {
+            continue;
         }
-        // A menu that does not open on its checked item is left at the top.
-        if (!filtering && opensOnCheckedItem) {
-            PopupMenuScrollToChecked(s, cx, items);
-        }
-        PopupMenuScrollSelectionIntoView(s, cx, shown, items);
-        int nRendered = 0;
-        for (int k = 0; k < len(items); k++) {
-            if (!shown[k] || (items[k].kind == MenuItemKind::Separator &&
-                              k + 1 == items.len)) {
-                continue;
-            }
-            nRendered++;
-        }
-        if (s && len(s->itemBounds) != nRendered) {
-            VecResize(s->itemBounds, nRendered);
-        }
-        rows->ClipY()
-            ->MaxH(heightCap)
-            ->ScrollY(s ? s->scrollY : 0)
-            ->ScrollFromPath()
-            ->OnScroll(ListenTo(state, &PopupMenuState::OnScroll));
-        if (s) {
-            rows->BoundsOut(&s->scrollBounds);
-        }
+        nRendered++;
+    }
+    if (s && len(s->itemBounds) != nRendered) {
+        VecResize(s->itemBounds, nRendered);
+    }
+    rows->ClipY()
+        ->MaxH(heightLimit)
+        ->ScrollY(s ? s->scrollY : 0)
+        ->ScrollFromPath()
+        ->OnScroll(ListenTo(state, &PopupMenuState::OnScroll));
+    if (s) {
+        rows->BoundsOut(&s->scrollBounds);
     }
     Listener click = ListenTo(state, &PopupMenuState::OnItemClick, 0);
     Listener linkClick = ListenTo(state, &OnPopupLinkClick, 0);
@@ -904,7 +930,7 @@ El* PopupMenu::IntoEl() {
                            ->MarginX(-Rems(cx, 0.25f))
                            ->BorderB(1, th.border)
                            ->OnHover(ListenerArg(clearHover, i));
-            if (scrollable && s && rendered < len(s->itemBounds)) {
+            if (s && rendered < len(s->itemBounds)) {
                 rule->BoundsOut(&s->itemBounds.els[rendered]);
             }
             rendered++;
@@ -917,6 +943,7 @@ El* PopupMenu::IntoEl() {
                       ->FlexRowDir(cx->app)
                       ->W(kFill)
                       ->MinH(itemH)
+                      ->Shrink0() // Overflowing rows scroll, not shrink.
                       ->PadX(Rems(cx, 0.5f))
                       ->Gap(gap) // gap_x_1
                       ->ItemsCenter()
@@ -1100,7 +1127,8 @@ El* PopupMenu::IntoEl() {
             Placement preferred =
                 LayoutIsRtl(cx->app) ? Placement::Left : Placement::Right;
             PositionerAttachSide(sub, preferred,
-                                 PopupMenuSubmenuOutsets(Rems(cx, 1.f)), 4.f);
+                                 PopupMenuSubmenuOutsets(Rems(cx, 1.f)),
+                                 kSubmenuWindowMargin);
             if (subState) {
                 auto* hook = ArenaNew<AnchoredPlacedHook>(a);
                 hook->fn = &PopupMenuSubmenuPlaced;
@@ -1110,7 +1138,7 @@ El* PopupMenu::IntoEl() {
             sub->Deferred(true);
             row->Child(sub);
         }
-        if (scrollable && s && rendered < len(s->itemBounds)) {
+        if (s && rendered < len(s->itemBounds)) {
             row->BoundsOut(&s->itemBounds.els[rendered]);
         }
         rendered++;
@@ -1118,7 +1146,7 @@ El* PopupMenu::IntoEl() {
     }
     if (rootFilter) {
         root->OnKeyDown(ListenTo(state, &PopupMenuState::OnFilterKey));
-        root->Child(PopupMenuFilterRow(cx, a, f));
+        root->Child(filterRow);
         if (!anyShown) {
             rows->Child(Div(a)
                             ->W(kFill)
@@ -1211,6 +1239,7 @@ El* DropdownMenu::IntoEl() {
             el->AnchorBelow(gap);
         }
         el->Deferred();
+        el->style.anchorMargin = kMenuWindowMargin;
         if (anchorRight != LayoutIsRtl(cx->app)) {
             el->Right(0);
         } else {
@@ -1440,6 +1469,34 @@ static void StopContextMenuBackdropScroll(ContextMenuState*, Ctx*,
     const_cast<ScrollWheelEvent*>(event)->propagate = false;
 }
 
+// The wheel over an open menu scrolls the menu, or nothing: at its edge the
+// page behind stays where it is. An element hears the wheel here before the
+// scroll box inside it does, so this lets through only what a menu can take.
+static void ContextMenuScroll(ContextMenuState* self, Ctx* cx,
+                              const ScrollWheelEvent* event) {
+    PopupMenuState* menu = self->menu.Get(cx);
+    while (menu) {
+        if (menu->scrollBounds.Contains({event->x, event->y})) {
+            for (const ScrollRect& scroll : cx->win->paint.scrolls) {
+                if (scroll.bounds.x != menu->scrollBounds.x ||
+                    scroll.bounds.y != menu->scrollBounds.y ||
+                    scroll.bounds.h != menu->scrollBounds.h) {
+                    continue;
+                }
+                float most = std::max(scroll.contentH - scroll.bounds.h, 0.f);
+                float next = scroll.scrollY - event->deltaY;
+                next = std::max(0.f, std::min(next, most));
+                if (next != scroll.scrollY) return;
+            }
+        }
+        int open = menu->openSubmenu;
+        menu = open >= 0 && open < len(menu->rows)
+                   ? menu->rows[open].submenuState.Get(cx)
+                   : nullptr;
+    }
+    const_cast<ScrollWheelEvent*>(event)->propagate = false;
+}
+
 El* ContextMenu::IntoEl() {
     El* box = child ? child : Div(a);
     PopupMenuState* st = menu ? menu->state.Get(cx) : nullptr;
@@ -1492,14 +1549,16 @@ El* ContextMenu::IntoEl() {
         // command in view.
         menu->SetOpensOnCheckedItem(false);
         El* popup = menu->IntoEl();
-        El* content = Div(a)->Child(popup)->OnScrollWheel(stopWheel);
+        El* content = Div(a)
+                          ->Child(popup)
+                          ->OnScrollWheel(ListenTo(state, &ContextMenuScroll));
         popup->OnMouseUpOut(ListenTo(state, &ContextMenuState::OnMouseUpOut));
         // Kept inside the visible frame: the shadow around it takes no
         // pointer input.
         El* positioned =
             Positioner::Corner(cx, LogicalAnchor(Anchor::TopLeft, cx->app),
                                context->windowPosition)
-                ->Margin(kPopupWindowMargin)
+                ->Margin(kMenuWindowMargin)
                 ->Child(content)
                 ->IntoEl();
         box->Child(positioned->Deferred(true));
@@ -1701,7 +1760,9 @@ El* AppMenuBar::IntoEl() {
             if (!menu->accessibilityLabel.s) {
                 popup->AriaLabel(items[i].title);
             }
-            wrap->Child(popup->AnchorBelow(2)->Left(0)->Deferred());
+            popup->AnchorBelow(2)->Left(0)->Deferred();
+            popup->style.anchorMargin = kMenuWindowMargin;
+            wrap->Child(popup);
         }
         bar->Child(wrap);
     }

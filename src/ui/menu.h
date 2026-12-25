@@ -95,13 +95,17 @@ struct PopupMenu {
     UiSize size = UiSize::Medium;
     // 0 is Rust's default, min_w(rems(8.)).
     float minW = 0;
-    // 0 is Rust's default cap: 28.125rem (450px at a 16px rem). A caller
-    // sets this in DIPs, the same way max_h takes pixels.
+    // 0 is Rust's default: the height of the window, and for a scrollable menu
+    // half of it, at most 28.125rem (450px at a 16px rem). A caller sets this
+    // in DIPs, the same way max_h takes pixels. A menu taller than this or
+    // than the window scrolls.
     float maxH = 0;
     // 0 is Rust's default, max_w(rems(31.25)).
     float maxW = 0;
+    // Whether the menu stops at half the window's height by default and
+    // scrolls from there. A menu with more than 20 items always does.
     bool scrollable = false;
-    // Whether a scrollable menu opens scrolled to its checked item, as a
+    // Whether a menu that overflows opens scrolled to its checked item, as a
     // picker opens on its current value. A context menu holds commands, where
     // a check shows a toggle's state, so it opens on its first item instead,
     // and so do its submenus.

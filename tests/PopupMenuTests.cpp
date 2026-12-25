@@ -2474,7 +2474,9 @@ static void ALongMenuBuiltItemByItemScrolls() {
     Window* win = TestWindowOpen(app, root, 640, 1000);
     TestDraw(win);
     PopupMenuState* shortMenu = root.Get(app)->menu.Get(app);
-    utassert(shortMenu && shortMenu->scrollBounds.h == 0);
+    // It does not count as scrollable, so it passes the half-height cap.
+    utassert(shortMenu && shortMenu->scrollBounds.h > 500);
+    utassert(shortMenu && MenuItemVisible(shortMenu, 19));
     TestAppFree(app);
 
     app = TestAppNew();
@@ -2672,6 +2674,174 @@ static void AScrollableContextSubmenuOpensOnItsFirstItem() {
         TestSimulateMouseMove(win, Middle(more->bounds));
         OpensOnItsFirstItem(win, root.Get(app)->commands.Get(app));
     }
+    TestAppFree(app);
+}
+
+// kit menu.rs ShortWindowMenus: a menu of 20 items, the most that does not
+// mark it scrollable, that opens as a dropdown, as a context menu and as a
+// submenu, with `checked` as the current option.
+struct ShortWindowMenus {
+    int checked = -1;
+    bool filterable = false;
+    Entity<PopupMenuState> dropdown = {};
+    Entity<PopupMenuState> parent = {};
+    Entity<PopupMenuState> submenu = {};
+    Entity<PopupMenuState> context = {};
+
+    static constexpr int kLast = 19;
+
+    PopupMenu* Items(Ctx* cx, Str id, Entity<PopupMenuState>* out) {
+        PopupMenu* menu = PopupMenu::New(cx, id);
+        for (int ix = 0; ix <= kLast; ix++) {
+            menu->MenuWithCheck(StrDup(cx->a, fmt("Item %d", ix)),
+                                ix == checked);
+        }
+        *out = menu->state;
+        return menu;
+    }
+    static El* Trigger(Ctx* cx, Str label) {
+        return component::Button::New(cx, label)->Label(label)->IntoEl();
+    }
+
+    static El* Render(ShortWindowMenus* self, Ctx* cx) {
+        PopupMenu* parent = PopupMenu::New(cx, StrL("parent-menu"));
+        parent->Submenu(StrL("More"),
+                        self->Items(cx, StrL("sub"), &self->submenu));
+        self->parent = parent->state;
+        PopupMenu* dropdown =
+            self->Items(cx, StrL("dropdown-menu"), &self->dropdown);
+        if (self->filterable) dropdown->Filterable();
+        return Div(cx->a)
+            ->SizeFull()
+            ->FlexCol()
+            ->Pad(8)
+            ->Child(DropdownMenu::New(cx, StrL("dropdown"))
+                        ->Trigger(Trigger(cx, StrL("Dropdown")))
+                        ->Menu(dropdown)
+                        ->IntoEl())
+            ->Child(DropdownMenu::New(cx, StrL("parent"))
+                        ->Trigger(Trigger(cx, StrL("Parent")))
+                        ->Menu(parent)
+                        ->IntoEl())
+            ->Child(ContextMenu::New(cx, StrL("context"))
+                        ->Child(Div(cx->a)->W(80)->H(80))
+                        ->Menu(self->Items(cx, StrL("context-menu"),
+                                           &self->context))
+                        ->IntoEl());
+    }
+};
+
+static Point ButtonMiddle(Window* win, Str label) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::Button &&
+            StrEq(node.info.label, label)) {
+            return Middle(node.bounds);
+        }
+    }
+    utassert(false);
+    return {};
+}
+
+static Window* OpenShortWindow(App* app, float height, int checked,
+                               ShortWindowMenus** out) {
+    component::Init(app);
+    auto root = EntityNew<ShortWindowMenus>(app);
+    root.Get(app)->checked = checked;
+    *out = root.Get(app);
+    Window* win = TestWindowOpen(app, root, 750, height, 1);
+    TestDraw(win);
+    return win;
+}
+
+// The menu keeps `margin` from the edges of a window it would be taller than,
+// and the wheel and the keyboard both bring its last item into view.
+static void ScrollsToItsLastItem(Window* win, PopupMenuState* menu,
+                                 float margin) {
+    const int kLast = ShortWindowMenus::kLast;
+    TestDraw(win);
+    TestDraw(win);
+    utassert(menu && menu->open && len(menu->itemBounds) == kLast + 1);
+    if (!menu || len(menu->itemBounds) != kLast + 1) return;
+    utassert(menu->bounds.y >= margin - 0.5f);
+    utassert(menu->bounds.Bottom() <= win->paint.viewH - margin + 0.5f);
+    utassert(!MenuItemVisible(menu, kLast));
+    auto lastInView = [&] {
+        return MenuItemVisible(menu, kLast) &&
+               menu->itemBounds.els[kLast]
+                       .Bottom() <= menu->scrollBounds.Bottom() + 0.5f;
+    };
+    TestSimulateKeystrokes(win, "end");
+    TestDraw(win);
+    TestDraw(win);
+    utassert(lastInView());
+    TestSimulateKeystrokes(win, "home");
+    TestDraw(win);
+    TestDraw(win);
+    utassert(!MenuItemVisible(menu, kLast));
+    TestSimulateScrollWheel(win, Middle(menu->scrollBounds), {0, -2000});
+    TestDraw(win);
+    utassert(lastInView());
+}
+
+// kit menu.rs a_menu_taller_than_the_window_scrolls, however it was opened.
+static void AMenuTallerThanTheWindowScrolls() {
+    // The last round is not in Rust: a filter row takes its share of the room.
+    for (int how = 0; how < 4; how++) {
+        App* app = TestAppNew();
+        ShortWindowMenus* view = nullptr;
+        Window* win = OpenShortWindow(app, 320, -1, &view);
+        view->filterable = how == 3;
+        if (how == 1) {
+            RightClickAt(win, {40, 100});
+            ScrollsToItsLastItem(win, view->context.Get(app), 8);
+        } else if (how == 2) {
+            TestSimulateClick(win, ButtonMiddle(win, StrL("Parent")));
+            TestDraw(win);
+            TestSimulateKeystrokes(win, "down right");
+            ScrollsToItsLastItem(win, view->submenu.Get(app), 4);
+        } else {
+            TestSimulateClick(win, ButtonMiddle(win, StrL("Dropdown")));
+            ScrollsToItsLastItem(win, view->dropdown.Get(app), 8);
+        }
+        TestAppFree(app);
+    }
+}
+
+// kit menu.rs a_menu_that_fits_the_window_keeps_its_height, even past the half
+// of the window a scrollable menu is capped at, and has nothing to scroll.
+static void AMenuThatFitsTheWindowKeepsItsHeight() {
+    float heights[2] = {};
+    for (int i = 0; i < 2; i++) {
+        App* app = TestAppNew();
+        ShortWindowMenus* view = nullptr;
+        Window* win = OpenShortWindow(app, i == 0 ? 700.f : 1400.f,
+                                      ShortWindowMenus::kLast, &view);
+        TestSimulateClick(win, ButtonMiddle(win, StrL("Dropdown")));
+        for (int k = 0; k < 4; k++) TestDraw(win);
+        PopupMenuState* menu = view->dropdown.Get(app);
+        utassert(len(menu->itemBounds) == 20 && MenuItemVisible(menu, 0));
+        float top = MenuItemTop(menu, 0);
+        TestSimulateScrollWheel(win, Middle(menu->scrollBounds), {0, -100});
+        TestDraw(win);
+        utassertnear(MenuItemTop(menu, 0), top);
+        heights[i] = menu->bounds.h;
+        TestAppFree(app);
+    }
+    utassertnear(heights[0], heights[1]);
+    utassert(heights[0] > 450);
+}
+
+// kit menu.rs a_menu_taller_than_the_window_opens_on_its_checked_item, as one
+// marked scrollable does.
+static void AMenuTallerThanTheWindowOpensOnItsCheckedItem() {
+    App* app = TestAppNew();
+    ShortWindowMenus* view = nullptr;
+    Window* win = OpenShortWindow(app, 320, ShortWindowMenus::kLast, &view);
+    TestSimulateClick(win, ButtonMiddle(win, StrL("Dropdown")));
+    // Measured on the first frame, scrolled on the next one.
+    TestDraw(win);
+    TestDraw(win);
+    utassert(MenuItemVisible(view->dropdown.Get(app), ShortWindowMenus::kLast));
     TestAppFree(app);
 }
 
@@ -3134,6 +3304,9 @@ void TestPopupMenu() {
     TheBindingsAreTheOnesRustBinds();
     AScrollableMenuOpensOnItsCheckedItem();
     AScrollableContextMenuOpensOnItsFirstItem();
+    AMenuTallerThanTheWindowScrolls();
+    AMenuThatFitsTheWindowKeepsItsHeight();
+    AMenuTallerThanTheWindowOpensOnItsCheckedItem();
     AScrollableContextSubmenuOpensOnItsFirstItem();
     ALongMenuBarMenuOpensOnItsFirstItem();
     RebuildingAMenuScrollsToItsCheckedItem();

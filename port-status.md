@@ -16,13 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2a547bd8a05624b8500fce486de314d6e4c7703d`
-(2026-12-25, editor: Let the provider choose the color of an inlay hint
-(#5131)).
-InlayHintProvider takes an optional inlayHintColor. It is asked about
-the hints in view as they are drawn, so a redraw is enough to change a
-color; False leaves the muted foreground. A disabled editor halves the
-opacity of either.
+Processed through `1d452177751a71222ee2f6fff15f3711ebd8d62b`
+(2026-12-25, menu: Scroll a short menu that is taller than the window
+(#5128)).
+Only a menu with more than 20 items had a height cap and a scroll
+container. A shorter one grew past a small window with its last items
+out of reach. Every menu now scrolls and stops at the window less the
+margin its popup keeps: 8px, or 4px for a submenu. A scrollable menu
+still stops at half the window by default. A menu that overflows only
+because the window is short opens on its checked item too.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -558,8 +560,9 @@ The current update target is
 - **Deferred popups stay in their window.** The C++ runtime follows default
   GPUI placement and draws deferred surfaces in the window scene. GPUI Fast
   can host them in detached surfaces on supported desktops. C++ shares the
-  area geometry and in-window fallback (`src/base/positioner.cpp`,
-  `src/gpui/gpui.cpp`).
+  area geometry and in-window fallback, and a menu's height limit is always
+  the window's (`src/base/positioner.cpp`, `src/gpui/gpui.cpp`,
+  `src/ui/menu.cpp`).
 - **Window opening is synchronous in C++.** `WindowOpenView` and the Shell
   host return the window directly. Rust 0.13 moves its opener to an owned
   asynchronous task. The C++ runtime has no result-bearing task
