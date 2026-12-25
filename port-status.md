@@ -16,13 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6aae66853a9f8ff169058706308c494211e7ab4d`
-(2026-12-22, input: Keep no per-line wrap items while soft wrap is off
-(#5012)).
-With soft wrap off every buffer line is one row, so the wrap map no
-longer keeps an item per line, which was most of a large file's memory.
-The row questions are answered from the text, and turning soft wrap on
-makes the items then, with estimated rows as before.
+Processed through `6ff6668be6021f64114bf11acb5b9715e29a9975`
+(2026-12-22, title_bar: Keep the click when a press on a Windows control
+drifts (#5015)).
+Rust's title bar read a press on a Windows control, plus a pixel of
+drift, as the start of a window move, which dropped the click. Here
+WM_NCHITTEST answers HTMINBUTTON, HTMAXBUTTON or HTCLOSE for the
+controls and WM_NCLBUTTONDOWN acts on the press at once. Only HTCAPTION,
+the bar itself, moves the window. Nothing to port.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

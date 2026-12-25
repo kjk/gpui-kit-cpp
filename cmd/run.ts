@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6aae66853a9f8ff169058706308c494211e7ab4d",
+  sha: "6ff6668be6021f64114bf11acb5b9715e29a9975",
   date: "2026-12-22",
-  subject: "input: Keep no per-line wrap items while soft wrap is off (#5012)",
+  subject: "title_bar: Keep the click when a press on a Windows control drifts (#5015)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
