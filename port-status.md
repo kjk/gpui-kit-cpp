@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `004bbaf9c98ee748ecddaf6b0bc96c98861c5efc`
-(2026-12-20, calendar: Put the year first in Korean (#4929)).
-Calendar.year_first gains ko: "true". The calendar reads the key
-already; this adds ko to the locale test.
+Processed through `356eb16d8aa1b57c3374e9156bbaa98f4184b530`
+(2026-12-20, docs: Sync the zh-CN pages with recent English changes
+(#4930)).
+Only the Chinese website pages changed.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
