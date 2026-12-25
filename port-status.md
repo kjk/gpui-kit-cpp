@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c5ac55a601d57a3d01a57b80937791c43530c454`
-(2026-12-25, input: Scroll an auto-grow Textarea limited by max_h
-(#5136)).
-An auto-grow field that max_h, or a small h, keeps from the height of
-its rows scrolls to the last one, whether or not it wraps. In Rust the
-text takes the height of the box instead of its own.
+Processed through `ec0b7bb152a041587849f9c1504892b7590dc2d8`
+(2026-12-25, plot: Keep x-axis labels above the line clear of it at any
+font size (#5135)).
+The top of a label above the x axis is its own font size and the gap
+from the line. It was the height of a label at the default size, so a
+larger one ran into the line.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

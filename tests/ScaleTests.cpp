@@ -753,6 +753,27 @@ static void PlotAxisBuilderOrderDoesNotMoveLabels() {
     ArenaDelete(arena);
 }
 
+// axis.rs x_labels_above_the_line_keep_their_gap_at_any_size: the top of a
+// label above the line is its own font size and the gap away from it.
+static void XLabelsAboveTheLineKeepTheirGapAtAnySize() {
+    Arena* arena = ArenaNew();
+    component::plot::AxisText labels[3];
+    const float sizes[] = {component::kPlotTextSize, 16, 7};
+    for (int i = 0; i < 3; i++) {
+        labels[i] = component::plot::AxisText::New(StrL("a"), 10, Rgba{});
+        labels[i].FontSize(sizes[i]);
+    }
+    component::plot::PlotAxis axis = component::plot::PlotAxis::New(arena);
+    axis.XLabel(labels, 3)->XLabelSide(component::plot::AxisLabelSide::Start);
+    ArenaVec<component::plot::Text> texts = axis.XTexts(arena, 50);
+    const float want[] = {36, 30, 39};
+    utassert(len(texts) == 3);
+    for (int i = 0; i < len(texts) && i < 3; i++) {
+        utassertnear(texts[i].origin.y, want[i]);
+    }
+    ArenaDelete(arena);
+}
+
 // axis.rs axis_gutter_fits_default_labels.
 static void PlotAxisGutterFitsDefaultLabels() {
     utassertnear(gpui::plot::AxisGutter(component::kPlotTextSize), 18.f);
@@ -1197,6 +1218,7 @@ void TestScale() {
     PlotHoverReaders();
     PlotStackSeries();
     PlotAxisBuilderOrderDoesNotMoveLabels();
+    XLabelsAboveTheLineKeepTheirGapAtAnySize();
     PlotAxisGutterFitsDefaultLabels();
     PlotBarAndAxisContracts();
     PlotGridDashSegments();

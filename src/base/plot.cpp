@@ -580,10 +580,11 @@ static Text AxisTextAt(const AxisText& label, Point origin) {
 
 ArenaVec<Text> PlotAxis::XTexts(Arena* arena, float at) const {
     ArenaVec<Text> out;
-    float labelY = xLabelSide == AxisLabelSide::End
-                       ? at + kPlotTextGap * 3.f
-                       : at - (kPlotTextGap + kPlotTextHeight);
     for (const AxisText& label : xLabels) {
+        // The gap above the line is the same at any font size.
+        float labelY = xLabelSide == AxisLabelSide::End
+                           ? at + kPlotTextGap * 3.f
+                           : at - label.fontSize - kPlotTextGap * 2.f;
         out.Append(arena, AxisTextAt(label, {label.tick, labelY}));
     }
     return out;
