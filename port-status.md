@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a8c5a46166338d88daebf29b728d82090e6cdc43`
-(2026-12-19, input: Block indent skips the line a selection ends at the
-start of (#4903)).
-A selection that ends at column 0 of a later line does not cover that
-line, so indenting or outdenting the block leaves it alone. The kit test
-drives it through the keymap.
+Processed through `6db26e7c6e648bfad1259bf11e8707997461593e`
+(2026-12-19, text: Let a range highlight recolor its text (#4391)).
+RangeHighlight::WithForeground draws the text of the range in a color of
+its own, for a background the text does not read on. RangePaint, the
+background and optional text color a leaf paints, is RangeBackground
+with a foreground here.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

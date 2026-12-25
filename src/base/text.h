@@ -876,6 +876,8 @@ void StreamFadeUnits(Str text, int start, int end, Vec<Span>* out);
 struct RangeHighlight {
     Span range = {};
     Rgba background = {0, 0, 0, 0};
+    Rgba foreground = {0, 0, 0, 0};
+    bool hasForeground = false;
 
     // A highlight over `range`, in byte offsets of a RenderedText.
     static RangeHighlight New(Span range, Rgba background) {
@@ -887,8 +889,23 @@ struct RangeHighlight {
     static RangeHighlight New(Span range, Hsla background) {
         return New(range, HslaToRgba(background));
     }
+    // Also draw the text of the range in `color`, for a background the
+    // text's own color doesn't read on (a find bar's current match drawn
+    // inverted, say). Its width doesn't change. Where text colors overlap,
+    // the later one wins.
+    RangeHighlight& WithForeground(Rgba color) {
+        foreground = color;
+        hasForeground = true;
+        return *this;
+    }
     Span Range() const { return range; }
     Rgba Background() const { return background; }
+    // The color the range's text is drawn in. False when the highlight sets
+    // none.
+    bool Foreground(Rgba* out) const {
+        if (hasForeground && out) *out = foreground;
+        return hasForeground;
+    }
 };
 
 // range_highlight.rs RangeHighlightError, with `None` standing for Rust's
@@ -997,11 +1014,20 @@ inline bool operator!=(const RenderedText& a, const RenderedText& b) {
     return !(a == b);
 }
 
-// One background of a leaf, in the leaf's rendered byte space.
+// range_highlight.rs RangePaint: what a range highlight paints over a range
+// of a leaf, in the leaf's rendered byte space: its background, and its text
+// color if it sets one.
 struct RangeBackground {
     Span range = {};
     Rgba color = {0, 0, 0, 0};
+    Rgba foreground = {0, 0, 0, 0};
+    bool hasForeground = false;
 };
+
+// inline.rs range_foreground_highlights: recolors `t`, whose text starts at
+// `lo` in its leaf and is drawn in `ink`, where `paints` set a text color.
+void RecolorRangeText(Arena* a, El* t, Rgba ink, const RangeBackground* paints,
+                      int count, int lo);
 
 // range_highlight.rs RangeHighlightFrame: the highlights each leaf paints,
 // resolved once when they change so rendering only looks up its leaf.

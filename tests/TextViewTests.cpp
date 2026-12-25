@@ -6387,6 +6387,74 @@ static void RangeHighlightRequiresABackground() {
              got.a == want.a);
 }
 
+static RangeBackground RangePaintNew(int start, int end, Rgba background) {
+    RangeBackground paint;
+    paint.range = {start, end};
+    paint.color = background;
+    return paint;
+}
+
+// range_highlight.rs: range_highlight_builder.
+static void RangeHighlightBuilder() {
+    Rgba white = RgbaHex(0xffffff);
+    Rgba red = RgbaHex(0xff0000);
+    RangeHighlight highlight = RangeHighlight::New(Span{1, 3}, white);
+    Rgba got = {};
+    utassert(highlight.Range().start == 1 && highlight.Range().end == 3);
+    utassert(RgbaEq(highlight.Background(), white));
+    utassert(!highlight.Foreground(&got));
+    highlight.WithForeground(red);
+    utassert(highlight.Foreground(&got) && RgbaEq(got, red));
+}
+
+// inline.rs: a_range_highlight_with_a_foreground_recolors_only_its_range and
+// a_background_only_range_highlight_leaves_the_text_alone.
+static void ARangeHighlightWithAForegroundRecolorsOnlyItsRange() {
+    Arena* a = ArenaNew();
+    Rgba black = RgbaHex(0x000000);
+    Rgba red = RgbaHex(0xff0000);
+    Rgba blue = RgbaHex(0x0000ff);
+    El* text = TextEl(a, StrL("find the run"));
+    RangeBackground paints[2] = {RangePaintNew(4, 8, RgbaHex(0xffffff)),
+                                 RangePaintNew(6, 12, RgbaHex(0xffffff))};
+    RecolorRangeText(a, text, black, paints, 1, 0);
+    utassert(text->nSpans == 0);
+
+    paints[0].foreground = red;
+    paints[0].hasForeground = true;
+    RecolorRangeText(a, text, black, paints, 1, 0);
+    utassert(text->nSpans == 1 && text->spans[0].lo == 4 &&
+             text->spans[0].hi == 8 && RgbaEq(text->spans[0].color, red));
+
+    // A later color wins, and a styled run keeps its other marks.
+    TextHighlight bold = {2, 10, {}};
+    bold.style.weight = FontWeight::Bold;
+    El* styled = TextEl(a, StrL("find the run"))->Highlights(&bold, 1);
+    paints[1].foreground = blue;
+    paints[1].hasForeground = true;
+    RecolorRangeText(a, styled, black, paints, 2, 0);
+    struct {
+        int lo, hi;
+        bool bold;
+        Rgba color;
+    } want[] = {{2, 4, true, {}},
+                {4, 6, true, red},
+                {6, 8, true, blue},
+                {8, 10, true, blue},
+                {10, 12, false, blue}};
+    utassert(styled->lifecycle->highlightCount == dimofi(want));
+    if (styled->lifecycle->highlightCount == dimofi(want)) {
+        for (int i = 0; i < dimofi(want); i++) {
+            const TextHighlight& run = styled->lifecycle->highlights[i];
+            utassert(run.lo == want[i].lo && run.hi == want[i].hi);
+            utassert((run.style.weight == FontWeight::Bold) == want[i].bold);
+            utassert(run.style.hasColor == (i > 0));
+            if (i > 0) utassert(RgbaEq(run.style.color, want[i].color));
+        }
+    }
+    ArenaDelete(a);
+}
+
 struct RhView {
     App app;
     Window* win = nullptr;
@@ -16247,6 +16315,8 @@ void TestTextView() {
     HighlightsFollowCenteredAndRightAlignedRows();
     SelectionPreservesSpacesAndSkipsEmptyRows();
     RangeHighlightRequiresABackground();
+    RangeHighlightBuilder();
+    ARangeHighlightWithAForegroundRecolorsOnlyItsRange();
     RenderedTextIsThePlainCopyText();
     AMatchAcrossMarksPaintsInItsParagraph();
     RepeatedTextMapsToTheOccurrenceAddressed();

@@ -6680,6 +6680,9 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             SrcMark(t, 0);
         }
         SrcMap(t, n->runFirst->segments, n->runFirst->segmentCount, 0);
+        int nRanges = 0;
+        const ForegroundRange* ranges = LeafRanges(this, n, &nRanges);
+        ApplyTextForeground(a, t, t->text, 0, ranges, nRanges);
         RangeWashes(t, n, 0, len(n->runFirst->text));
         int reveal = 0;
         if (RevealIn(n, &reveal)) {
@@ -6695,9 +6698,6 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         AlignBlockText(t, blockAlign);
         t->ReportLineSpan(FontLen(cx, font * LineMult()));
         EditorHostWatch(a, t, n);
-        int nRanges = 0;
-        const ForegroundRange* ranges = LeafRanges(this, n, &nRanges);
-        ApplyTextForeground(a, t, t->text, 0, ranges, nRanges);
         return t;
     }
     // Otherwise the flow is a column of wrapping rows — a hard break ends a
@@ -6900,6 +6900,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 noteLink(w, wordRun->href.s, wordLeaf, wordLeaf + wordLen);
             SrcMark(w, wordRun->marks, wordRun->href, script);
             SrcMap(w, wordRun->segments, wordRun->segmentCount, wordStart);
+            ApplyTextForeground(a, w, w->text, wordLeaf, ranges, nRanges);
             RangeWashes(w, n, runOffset + wordStart,
                         runOffset + wordStart + wordLen, markOver, code);
             // The word the reveal starts in, or, for a line break that lays
@@ -6911,7 +6912,6 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             lastWord = w;
             lastWordLo = runOffset + wordStart;
         }
-        ApplyTextForeground(a, w, w->text, wordLeaf, ranges, nRanges);
         if (fragmentText) {
             if (!w->lifecycle) w->lifecycle = ArenaNew<ElLifecycle>(a);
             auto* fragment = ArenaNew<InlineTextFragment>(a);
@@ -8819,15 +8819,15 @@ bool RenderedIndexRangeForSource(const RenderedIndex* index, Span source,
 // One resolved piece of a highlight: a leaf and the range of it painted.
 struct RangePiece {
     TextLeafKey key = {};
-    Span range = {};
-    Rgba color = {0, 0, 0, 0};
+    RangeBackground paint = {};
 };
 
 // RenderedIndex::resolve: the leaf ranges `range` paints over, which are
 // none when it covers no leaf text, or false when it is not a range of the
 // text.
 static bool RenderedIndexResolve(const RenderedIndex* index, Span range,
-                                 Rgba color, Vec<RangePiece>& pieces) {
+                                 RangeBackground paint,
+                                 Vec<RangePiece>& pieces) {
     Str text = RenderedIndexText(index);
     if (range.start < 0 || range.start > range.end || range.end > len(text) ||
         !Utf8IsCharBoundary(text, range.start) ||
@@ -8865,14 +8865,14 @@ static bool RenderedIndexResolve(const RenderedIndex* index, Span range,
                 continue;
             }
             if (object.start > cursor) {
-                VecAppend(
-                    pieces,
-                    RangePiece{leaf.key, Span{cursor, object.start}, color});
+                paint.range = Span{cursor, object.start};
+                VecAppend(pieces, RangePiece{leaf.key, paint});
             }
             cursor = object.end;
         }
         if (cursor < end) {
-            VecAppend(pieces, RangePiece{leaf.key, Span{cursor, end}, color});
+            paint.range = Span{cursor, end};
+            VecAppend(pieces, RangePiece{leaf.key, paint});
         }
     }
     return true;
@@ -8909,8 +8909,7 @@ static RangeHighlightFrame* FrameFromPieces(Vec<RangePiece>& pieces) {
             nLeaves++;
         }
         frame->leaves[nLeaves - 1].count++;
-        VecAppend(frame->backgrounds,
-                  RangeBackground{piece.range, piece.color});
+        VecAppend(frame->backgrounds, piece.paint);
     }
     return frame;
 }
@@ -8922,8 +8921,12 @@ RangeHighlightError RangeHighlightFrameNew(const RenderedIndex* index,
     *out = nullptr;
     Vec<RangePiece> pieces;
     for (int i = 0; i < count; i++) {
-        if (!RenderedIndexResolve(index, highlights[i].range,
-                                  highlights[i].background, pieces)) {
+        const RangeHighlight& highlight = highlights[i];
+        RangeBackground paint = {{},
+                                 highlight.background,
+                                 highlight.foreground,
+                                 highlight.hasForeground};
+        if (!RenderedIndexResolve(index, highlight.range, paint, pieces)) {
             return RangeHighlightError::InvalidRange(i);
         }
     }
@@ -9093,10 +9096,10 @@ RangeHighlightFrame* RangeHighlightFrameRemap(const RangeHighlightFrame* frame,
             continue;
         }
         for (int i = 0; i < leaf.count; i++) {
-            const RangeBackground& bg = frame->backgrounds[leaf.first + i];
+            RangeBackground bg = frame->backgrounds[leaf.first + i];
             if (bg.range.start < common) {
-                Span clipped = {bg.range.start, std::min(bg.range.end, common)};
-                VecAppend(pieces, RangePiece{newKey, clipped, bg.color});
+                bg.range.end = std::min(bg.range.end, common);
+                VecAppend(pieces, RangePiece{newKey, bg});
             }
         }
     }
@@ -9156,7 +9159,7 @@ static int RenderedIndexBlockAt(const RenderedIndex* index, int offset) {
 bool RenderedIndexLocate(const RenderedIndex* index, Span range,
                          TextViewReveal* out) {
     Vec<RangePiece> pieces;
-    if (!RenderedIndexResolve(index, range, Rgba{}, pieces) || !index) {
+    if (!RenderedIndexResolve(index, range, {}, pieces) || !index) {
         return false;
     }
     out->block = false;
@@ -9164,7 +9167,7 @@ bool RenderedIndexLocate(const RenderedIndex* index, Span range,
     if (out->blockIx < 0) return false;
     if (len(pieces) > 0) {
         out->key = pieces[0].key;
-        out->offset = pieces[0].range.start;
+        out->offset = pieces[0].paint.range.start;
         if (const auto* leaf = RenderedIndexFind(index, out->key))
             out->blockIx = RenderedIndexBlockAt(index, leaf->range.start);
         return true;
@@ -9952,6 +9955,83 @@ static Rgba FadeRgba(Rgba c, float fadeOut) {
     return c;
 }
 
+// Cuts `base`, sorted ranges that do not overlap, where the text colors of
+// `paints` start and end, and lets `recolor` set the color of each piece one
+// covers. The later paint wins.
+template <typename T, typename Recolor>
+static ArenaVec<T> LayerRangeForegrounds(Arena* a, const T* base, int count,
+                                         int textLen,
+                                         const RangeBackground* paints,
+                                         int paintCount, int lo,
+                                         Recolor recolor) {
+    ArenaVec<T> out;
+    int next = 0;
+    for (int at = 0; at < textLen;) {
+        while (next < count && base[next].hi <= at) next++;
+        bool covered = next < count && base[next].lo <= at;
+        int end =
+            covered ? base[next].hi : (next < count ? base[next].lo : textLen);
+        const RangeBackground* ink = nullptr;
+        for (int i = 0; i < paintCount; i++) {
+            if (!paints[i].hasForeground) continue;
+            int start = paints[i].range.start - lo;
+            int stop = paints[i].range.end - lo;
+            if (stop <= at) continue;
+            if (start > at) {
+                end = std::min(end, start);
+                continue;
+            }
+            end = std::min(end, stop);
+            ink = &paints[i];
+        }
+        end = std::min(end, textLen);
+        if (covered || ink) {
+            T piece = covered ? base[next] : T{};
+            piece.lo = at;
+            piece.hi = end;
+            if (ink) recolor(piece, ink->foreground);
+            out.Append(a, piece);
+        }
+        at = end;
+    }
+    return out;
+}
+
+// inline.rs range_foreground_highlights: the text colors that range
+// highlights set, layered over the highlights as an editor host's
+// foregrounds are.
+void RecolorRangeText(Arena* a, El* t, Rgba ink, const RangeBackground* paints,
+                      int count, int lo) {
+    bool any = false;
+    for (int i = 0; i < count; i++) {
+        any |= paints[i].hasForeground &&
+               paints[i].range.start < lo + len(t->text) &&
+               paints[i].range.end > lo;
+    }
+    if (!any) return;
+    int textLen = len(t->text);
+    if (t->lifecycle && t->lifecycle->highlightCount > 0) {
+        auto styles = LayerRangeForegrounds(
+            a, t->lifecycle->highlights, t->lifecycle->highlightCount, textLen,
+            paints, count, lo, [](TextHighlight& piece, Rgba color) {
+                piece.style.color = color;
+                piece.style.hasColor = true;
+            });
+        t->Highlights(styles.Flatten(a), len(styles));
+        return;
+    }
+    auto recolor = [](TextSpan& piece, Rgba color) { piece.color = color; };
+    auto spans = LayerRangeForegrounds(a, t->spans, t->nSpans, textLen, paints,
+                                       count, lo, recolor);
+    t->Spans(spans.Flatten(a), len(spans));
+    // A rule without a color of its own follows the text.
+    if (t->nUnderlines == 1 && RgbaEq(t->underlines[0].color, ink)) {
+        auto rules = LayerRangeForegrounds(a, t->underlines, 1, textLen, paints,
+                                           count, lo, recolor);
+        t->Underlines(rules.Flatten(a), len(rules));
+    }
+}
+
 El* TextView::RangeWashes(El* t, const MdNode* leaf, int lo, int hi,
                           bool markOver, bool fadeCodeBox) {
     // fade_highlights: the streamed fade of this leaf's bytes [lo, hi),
@@ -10015,6 +10095,9 @@ El* TextView::RangeWashes(El* t, const MdNode* leaf, int lo, int hi,
     if (n == 0) {
         return t;
     }
+    RecolorRangeText(
+        a, t, t->style.hasColor ? t->style.color : textViewStyle.foreground,
+        bgs, count, lo);
     TextSpan* washes = TextArenaArray<TextSpan>(a, n + (markOver ? 1 : 0));
     if (!washes) {
         return t;
