@@ -16,16 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `98f977dd4f7e128c4037fa71658a9a2816fd0e07`
-(2026-12-20, table: Paint a striped table's stripes from the list's
-bounds (#4918)).
-The stripes below a striped table's last row are no longer rows of the
-table: the fill comes from the viewport of the frame being built and
-reaches its bottom edge with a last stripe that is cut off there.
-TableStripeFill is stripe_fill.rs fill. The delegate's render_tr and
-render_last_empty_col are only called for real rows, as documented on
-TableDelegate now, and the last row's rule follows Rust's
-need_render_border: none under a last row that ends with the body.
+Processed through `4a383cb2bf2575b118a1969eaae2b952285e1d61`
+(2026-12-20, tab: Keep the corner radius a caller sets with `rounded` on
+a `Tab` (#4924)).
+A radius set with Tab::Refine reached the tab's own box here already.
+The Segmented inner box and the Pill and Segmented indicator took the
+variant's radius; they follow the caller's corners now.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

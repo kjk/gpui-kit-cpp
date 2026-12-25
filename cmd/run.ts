@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "98f977dd4f7e128c4037fa71658a9a2816fd0e07",
+  sha: "4a383cb2bf2575b118a1969eaae2b952285e1d61",
   date: "2026-12-20",
-  subject: "table: Paint a striped table's stripes from the list's bounds (#4918)",
+  subject: "tab: Keep the corner radius a caller sets with `rounded` on a `Tab` (#4924)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

@@ -84,6 +84,9 @@ float TabOverhang(TabVariant v, UiSize size, float radius, float radiusLg);
 // A source-shaped Tab value. It is arena-built like every other component,
 // then copied as POD into TabBar's list; its element children remain owned by
 // the frame arena.
+//
+// Its variant decides the corner radius; a radius set with Refine takes its
+// place, on the tab and on the highlight that marks it selected.
 struct Tab {
     Arena* a = nullptr;
     Ctx* cx = nullptr;

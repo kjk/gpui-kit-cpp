@@ -876,6 +876,63 @@ static void OverflowMenuPrefersTheBarCallback() {
     utassert(tabs == 0 && bars == 1 && ix == 0);
 }
 
+struct RoundedTab {
+    TabVariant variant = TabVariant::Tab;
+
+    static El* Render(RoundedTab* self, Ctx* cx) {
+        Style style = {};
+        style.radius = 12;
+        TabBar* bar = TabBar::New(cx, StrL("rounded-tabs"))
+                          ->W(240)
+                          ->Variant(self->variant)
+                          ->Selected(0);
+        bar->Child(component::Tab::New(cx, StrL("Video"))
+                       ->Refine(style, StyleFieldRadius));
+        return Div(cx->a)->SizeFull()->Child(bar->IntoEl());
+    }
+};
+
+// Counts the rounded boxes painted under `e`; each must have 12px corners.
+static int CountRoundedBoxes(const El* e) {
+    int n = 0;
+    const Style& style = e->style;
+    if ((style.hasBg || style.border > 0) && style.radius != 0) {
+        utassertnear(style.radius, 12.f);
+        n++;
+    }
+    for (const El* c = e->first; c; c = c->next) {
+        n += CountRoundedBoxes(c);
+    }
+    return n;
+}
+
+// tab.rs a_tab_keeps_the_radius_its_caller_sets. The first frame draws the
+// highlight in the tab, the settled one through the bar's indicator.
+static void ATabKeepsTheRadiusItsCallerSets() {
+    for (TabVariant variant :
+         {TabVariant::Tab, TabVariant::Outline, TabVariant::Pill,
+          TabVariant::Segmented, TabVariant::Underline, TabVariant::Folder}) {
+        App* app = TestAppNew();
+        Init(app);
+        Entity<RoundedTab> view = EntityNew<RoundedTab>(app);
+        view.Get(app)->variant = variant;
+        Window* win = TestWindowOpen(app, view, 400, 240);
+        for (int i = 0; i < 3; i++) {
+            El* strip = FindTabId(LaidOut(win), "tabs-inner");
+            utassert(strip);
+            int rounded = strip ? CountRoundedBoxes(strip) : 0;
+            // Underline marks the selection with a line and Folder with a
+            // path.
+            if (variant != TabVariant::Underline &&
+                variant != TabVariant::Folder) {
+                utassert(rounded > 0);
+            }
+            TestDraw(win);
+        }
+        TestAppFree(app);
+    }
+}
+
 struct OverflowHarness {
     int tabs = 2;
     bool suffix = false;
@@ -1511,6 +1568,7 @@ void TestTab() {
     ABarWithNoWidthAsksForNoFrames();
     OverflowMenuRunsTheTabCallbackWithoutABarCallback();
     OverflowMenuPrefersTheBarCallback();
+    ATabKeepsTheRadiusItsCallerSets();
     OverflowMenuShowsOnlyWhenTabsDoNotFit();
     ARightToLeftOverflowMenuKeepsTheTabsInPlace();
     TabEntersOnTheSelectedTabAndLeavesInOnePress();

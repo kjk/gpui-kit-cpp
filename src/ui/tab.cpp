@@ -1009,6 +1009,17 @@ static El* AttachTabContextMenu(TabBar* bar, El* tab, int index) {
     return trigger->IntoEl();
 }
 
+// No corner is negative, so this tells a radius the caller set from none.
+static const float kUnsetRadius = -1.f;
+
+// refine_style with only corner_radii set. A null source set none.
+static void CopyCorners(El* to, const El* from) {
+    if (!from) return;
+    to->style.radius = from->style.radius;
+    to->style.corners = from->style.corners;
+    to->style.hasCorners = from->style.hasCorners;
+}
+
 El* TabBar::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     // The metric helpers return the equivalent lengths at a 16 px rem.
@@ -1188,7 +1199,11 @@ El* TabBar::IntoEl() {
     // The indicator is drawn from the bounds the previous frame measured.
     // On the bar's first frame those are empty, so nothing is drawn and the
     // selected tab asks for the frame that places it.
-    bool showIndicator = !folder && selBox && selBox->w > 0 && stripBox;
+    // The other variants mark the selected tab itself.
+    bool hasIndicator = variant == TabVariant::Segmented ||
+                        variant == TabVariant::Pill ||
+                        variant == TabVariant::Underline;
+    bool showIndicator = hasIndicator && selBox && selBox->w > 0 && stripBox;
     if (showIndicator) {
         indX = SpringValue(cx, MotionId(StrL("tab-ind-x"), id), selBox->x,
                            indSpring);
@@ -1196,7 +1211,7 @@ El* TabBar::IntoEl() {
                            indSpring);
     }
     TabIndicatorWatch* indicator = nullptr;
-    if (!folder) {
+    if (hasIndicator) {
         indicator = ArenaNew<TabIndicatorWatch>(a);
         indicator->strip = strip;
         indicator->win = cx->win;
@@ -1246,6 +1261,8 @@ El* TabBar::IntoEl() {
         space->style.hasAlignSelf = true;
         strip->Child(space);
     }
+    // The corners the caller set on the selected tab, for the indicator.
+    const El* selectedCorners = nullptr;
     for (int order = 0; order < len(items); ++order) {
         int i = rtl ? len(items) - 1 - order : order;
         const component::Tab& item = items[i];
@@ -1280,12 +1297,21 @@ El* TabBar::IntoEl() {
                       ->Shrink0()
                       ->H(kFill)
                       ->Gap(Rems(cx, 0.25f)) // gap_1
-                      ->Radius(radius)
+                      ->Radius(kUnsetRadius)
                       ->Focus(keyboardFocus);
         // The instance refinement is applied before selected/disabled state,
         // the same order gpui-base::Tab resolves its StateStyle.
         StyleApplyFields(&tab->style, item.style, item.styleSet);
         item.refiner.Apply(tab);
+        // caller_corners: a radius the caller set takes the variant's place
+        // on the tab, and on the highlight that marks it selected.
+        const El* callerCorners = nullptr;
+        if (tab->style.radius == kUnsetRadius) {
+            tab->Radius(radius);
+        } else {
+            callerCorners = tab;
+            if (on) selectedCorners = tab;
+        }
         if (st.bg.a) {
             tab->Bg(st.bg);
         }
@@ -1328,6 +1354,11 @@ El* TabBar::IntoEl() {
                         ->JustifyCenter()
                         ->H(innerH)
                         ->Radius(innerRadius);
+        if (variant == TabVariant::Segmented) {
+            // Segmented marks the selected tab with its inner box, so a
+            // caller's radius rounds that box too.
+            CopyCorners(inner, callerCorners);
+        }
         if (st.innerBg.a) {
             inner->Bg(st.innerBg);
         }
@@ -1514,8 +1545,8 @@ El* TabBar::IntoEl() {
     }
     if (showIndicator) {
         // The indicator itself, which is whatever the selected tab would have
-        // painted: the raised inner box for a folder or a segmented strip, the
-        // filled pill, or the two-pixel rule under an underline tab.
+        // painted: the raised inner box for a segmented strip, the filled
+        // pill, or the two-pixel rule under an underline tab.
         float x = indX - stripBox->x;
         El* ind = Div(a)->Absolute()->Left(x)->W(indW);
         switch (variant) {
@@ -1524,19 +1555,15 @@ El* TabBar::IntoEl() {
                 break;
             case TabVariant::Pill:
                 ind->Top(0)->H(kFill)->Radius(99)->Bg(th.tokens.primary);
+                CopyCorners(ind, selectedCorners);
                 break;
             case TabVariant::Segmented:
                 ind->Top((h - innerH) * 0.5f)
                     ->H(innerH)
                     ->Radius(innerRadius)
                     ->Bg(th.tokens.background);
+                CopyCorners(ind, selectedCorners);
                 RaisedShadow(ind);
-                break;
-            case TabVariant::Tab:
-                ind->Top((h - innerH) * 0.5f)
-                    ->H(innerH)
-                    ->Radius(innerRadius)
-                    ->Bg(th.tokens.background);
                 break;
             default:
                 ind = nullptr;
