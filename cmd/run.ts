@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4291ccd01fdf5d91ed88852b3af81f462db4dc17",
+  sha: "4e8c17d76d7831bf053127d1dee1dbc22f902a60",
   date: "2026-12-23",
-  subject: "input: Wrap the lines above a reveal target before scrolling to it (#5057)",
+  subject: "locales: Update Arabic (ar) (#5058)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -16,13 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4291ccd01fdf5d91ed88852b3af81f462db4dc17`
-(2026-12-23, input: Wrap the lines above a reveal target before
-scrolling to it (#5057)).
-A reveal asked for while lines above its target still waited to be
-wrapped was measured from their old row counts and landed short once
-they were. Rust wraps the lines down to the target as the scroll is
-asked for.
+Processed through `4e8c17d76d7831bf053127d1dee1dbc22f902a60`
+(2026-12-23, locales: Update Arabic (ar) (#5058)).
+The missing Arabic component strings are filled in. The locale tables
+are generated again from upstream's ui.yml.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

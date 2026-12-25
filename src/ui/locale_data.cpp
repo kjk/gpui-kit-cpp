@@ -234,71 +234,71 @@ static const char* const kV_Input_Show_Password[] = {
 static const char* const kV_Input_Unfold[] = {
     "Unfold", "展開", "Expandir", "Развернуть", "展开", "展開", "展開", nullptr, "Déplier", "Expandir", "توسيع", "Розгорнути", "Fold ud", "펼치기"};
 static const char* const kV_Input_Whole_Word[] = {
-    "Whole Word", nullptr, "Palavra inteira", nullptr, "全字匹配", "全字匹配", "全字相符", nullptr, "Mot entier", nullptr, nullptr, nullptr, nullptr, "단어 단위로 일치"};
+    "Whole Word", nullptr, "Palavra inteira", nullptr, "全字匹配", "全字匹配", "全字相符", nullptr, "Mot entier", nullptr, "مطابقة الكلمة كاملة", nullptr, nullptr, "단어 단위로 일치"};
 static const char* const kV_Inspector__no_[] = {
-    "No", nullptr, "Não", nullptr, "否", "否", "否", nullptr, "Non", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No", nullptr, "Não", nullptr, "否", "否", "否", nullptr, "Non", nullptr, "لا", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector__yes_[] = {
-    "Yes", nullptr, "Sim", nullptr, "是", "是", "是", nullptr, "Oui", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Yes", nullptr, "Sim", nullptr, "是", "是", "是", nullptr, "Oui", nullptr, "نعم", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_accessibility[] = {
-    "Accessibility", nullptr, "Acessibilidade", nullptr, "无障碍", "無障礙", "無障礙", nullptr, "Accessibilité", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Accessibility", nullptr, "Acessibilidade", nullptr, "无障碍", "無障礙", "無障礙", nullptr, "Accessibilité", nullptr, "إمكانية الوصول", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_actions[] = {
-    "Actions", nullptr, nullptr, nullptr, "操作", "操作", "操作", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Actions", nullptr, nullptr, nullptr, "操作", "操作", "操作", nullptr, nullptr, nullptr, "الإجراءات", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_active[] = {
-    "Active", nullptr, nullptr, nullptr, "活动", "活動", "作用中", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Active", nullptr, nullptr, nullptr, "活动", "活動", "作用中", nullptr, nullptr, nullptr, "نشط", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_active_descendant[] = {
-    "Active descendant", nullptr, nullptr, nullptr, "活动后代", "活動後代", "作用中後代", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Active descendant", nullptr, nullptr, nullptr, "活动后代", "活動後代", "作用中後代", nullptr, nullptr, nullptr, "سليل نشط", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_description[] = {
-    "Description", nullptr, nullptr, nullptr, "描述", "描述", "描述", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Description", nullptr, nullptr, nullptr, "描述", "描述", "描述", nullptr, nullptr, nullptr, "الوصف", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_element_id[] = {
-    "Element ID", nullptr, nullptr, nullptr, "元素 ID", "元素 ID", "元素 ID", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Element ID", nullptr, nullptr, nullptr, "元素 ID", "元素 ID", "元素 ID", nullptr, nullptr, nullptr, "معرّف العنصر", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_empty_selection[] = {
-    "Pick an element or select a node below.", nullptr, nullptr, nullptr, "请选取一个元素或在下方选择一个节点。", "請選取一個元素或在下方選擇一個節點。", "請選取一個元素或在下方選擇一個節點。", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Pick an element or select a node below.", nullptr, nullptr, nullptr, "请选取一个元素或在下方选择一个节点。", "請選取一個元素或在下方選擇一個節點。", "請選取一個元素或在下方選擇一個節點。", nullptr, nullptr, nullptr, "انتقِ عنصرًا أو حدد عقدة أدناه.", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_expanded[] = {
-    "Expanded", nullptr, nullptr, nullptr, "已展开", "已展開", "已展開", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Expanded", nullptr, nullptr, nullptr, "已展开", "已展開", "已展開", nullptr, nullptr, nullptr, "موسّع", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_focus_order[] = {
-    "Focus order", nullptr, nullptr, nullptr, "焦点顺序", "焦點順序", "焦點順序", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Focus order", nullptr, nullptr, nullptr, "焦点顺序", "焦點順序", "焦點順序", nullptr, nullptr, nullptr, "ترتيب التركيز", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_focusable[] = {
-    "Focusable", nullptr, "Pode receber foco", nullptr, "可获取焦点", "可取得焦點", "可取得焦點", nullptr, "Peut recevoir le focus", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Focusable", nullptr, "Pode receber foco", nullptr, "可获取焦点", "可取得焦點", "可取得焦點", nullptr, "Peut recevoir le focus", nullptr, "قابل للتركيز", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_focused[] = {
-    "Focused", nullptr, "Com foco", nullptr, "已聚焦", "已聚焦", "已取得焦點", nullptr, "A le focus", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Focused", nullptr, "Com foco", nullptr, "已聚焦", "已聚焦", "已取得焦點", nullptr, "A le focus", nullptr, "مركّز عليه", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_inactive[] = {
-    "Connect assistive technology to inspect the accessibility tree.", nullptr, "Ative uma tecnologia assistiva para inspecionar a árvore de acessibilidade.", nullptr, "请连接辅助技术以检查无障碍树。", "請連接輔助技術以檢查無障礙樹。", "請連接輔助技術以檢視無障礙樹。", nullptr, "Activez une technologie d’assistance pour inspecter l’arbre d’accessibilité.", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Connect assistive technology to inspect the accessibility tree.", nullptr, "Ative uma tecnologia assistiva para inspecionar a árvore de acessibilidade.", nullptr, "请连接辅助技术以检查无障碍树。", "請連接輔助技術以檢查無障礙樹。", "請連接輔助技術以檢視無障礙樹。", nullptr, "Activez une technologie d’assistance pour inspecter l’arbre d’accessibilité.", nullptr, "وصّل تقنية مساعدة لفحص شجرة إمكانية الوصول.", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_name[] = {
-    "Name", nullptr, "Nome", nullptr, "名称", "名稱", "名稱", nullptr, "Nom", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Name", nullptr, "Nome", nullptr, "名称", "名稱", "名稱", nullptr, "Nom", nullptr, "الاسم", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_no_focusable_nodes[] = {
-    "No focusable nodes in this window.", nullptr, nullptr, nullptr, "此窗口中没有可获取焦点的节点。", "此視窗中沒有可取得焦點的節點。", "此視窗中沒有可取得焦點的節點。", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No focusable nodes in this window.", nullptr, nullptr, nullptr, "此窗口中没有可获取焦点的节点。", "此視窗中沒有可取得焦點的節點。", "此視窗中沒有可取得焦點的節點。", nullptr, nullptr, nullptr, "لا توجد عُقد قابلة للتركيز في هذه النافذة.", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_no_nodes[] = {
-    "No accessibility nodes in this window.", nullptr, nullptr, nullptr, "此窗口中没有无障碍节点。", "此視窗中沒有無障礙節點。", "此視窗中沒有無障礙節點。", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No accessibility nodes in this window.", nullptr, nullptr, nullptr, "此窗口中没有无障碍节点。", "此視窗中沒有無障礙節點。", "此視窗中沒有無障礙節點。", nullptr, nullptr, nullptr, "لا توجد عُقد في شجرة إمكانية الوصول لهذه النافذة.", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_nodes_summary[] = {
-    "%{count} nodes · %{focusable} focusable", nullptr, nullptr, nullptr, "%{count} 个节点 · %{focusable} 个可聚焦", "%{count} 個節點 · %{focusable} 個可聚焦", "%{count} 個節點 · %{focusable} 個可聚焦", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "%{count} nodes · %{focusable} focusable", nullptr, nullptr, nullptr, "%{count} 个节点 · %{focusable} 个可聚焦", "%{count} 個節點 · %{focusable} 個可聚焦", "%{count} 個節點 · %{focusable} 個可聚焦", nullptr, nullptr, nullptr, "العُقد: %{count} · القابلة للتركيز: %{focusable}", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_picked[] = {
-    "Picked", nullptr, nullptr, nullptr, "已选取", "已選取", "已選取", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Picked", nullptr, nullptr, nullptr, "已选取", "已選取", "已選取", nullptr, nullptr, nullptr, "منتقى", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_placeholder[] = {
-    "Placeholder", nullptr, nullptr, nullptr, "占位符", "佔位符", "預留位置", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Placeholder", nullptr, nullptr, nullptr, "占位符", "佔位符", "預留位置", nullptr, nullptr, nullptr, "النص الإرشادي", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_role[] = {
-    "Role", nullptr, "Função", nullptr, "角色", "角色", "角色", nullptr, "Rôle", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Role", nullptr, "Função", nullptr, "角色", "角色", "角色", nullptr, "Rôle", nullptr, "الدور", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_selected[] = {
-    "Selected", nullptr, nullptr, nullptr, "已选中", "已選取", "已選取", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Selected", nullptr, nullptr, nullptr, "已选中", "已選取", "已選取", nullptr, nullptr, nullptr, "محدد", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_shortcut[] = {
-    "Shortcut", nullptr, nullptr, nullptr, "快捷键", "快速鍵", "快速鍵", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Shortcut", nullptr, nullptr, nullptr, "快捷键", "快速鍵", "快速鍵", nullptr, nullptr, nullptr, "الاختصار", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_styles[] = {
-    "Styles", nullptr, "Estilos", nullptr, "样式", "樣式", "樣式", nullptr, "Styles", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Styles", nullptr, "Estilos", nullptr, "样式", "樣式", "樣式", nullptr, "Styles", nullptr, "الأنماط", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_toggled[] = {
-    "Toggled", nullptr, nullptr, nullptr, "切换状态", "切換狀態", "切換狀態", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Toggled", nullptr, nullptr, nullptr, "切换状态", "切換狀態", "切換狀態", nullptr, nullptr, nullptr, "حالة التبديل", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_tree[] = {
-    "Tree", nullptr, nullptr, nullptr, "节点树", "節點樹", "節點樹", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Tree", nullptr, nullptr, nullptr, "节点树", "節點樹", "節點樹", nullptr, nullptr, nullptr, "الشجرة", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_unlabeled[] = {
-    "No explicit label", nullptr, "Sem rótulo explícito", nullptr, "未设置标签", "未設定標籤", "未設定明確的標籤", nullptr, "Aucun libellé explicite", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No explicit label", nullptr, "Sem rótulo explícito", nullptr, "未设置标签", "未設定標籤", "未設定明確的標籤", nullptr, "Aucun libellé explicite", nullptr, "بلا تسمية صريحة", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_unlabeled_count[] = {
-    "%{count} unlabeled", nullptr, nullptr, nullptr, "%{count} 个未标注", "%{count} 個未標註", "%{count} 個未標註", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "%{count} unlabeled", nullptr, nullptr, nullptr, "%{count} 个未标注", "%{count} 個未標註", "%{count} 個未標註", nullptr, nullptr, nullptr, "بلا تسمية: %{count}", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_unmatched[] = {
-    "No accessibility node matches this element.", nullptr, "Nenhum nó da árvore de acessibilidade corresponde a este elemento.", nullptr, "无法找到与此元素匹配的无障碍节点。", "無法找到與此元素相符的無障礙節點。", "沒有與此元素相符的無障礙節點。", nullptr, "Aucun nœud de l’arbre d’accessibilité ne correspond à cet élément.", nullptr, nullptr, nullptr, nullptr, nullptr};
+    "No accessibility node matches this element.", nullptr, "Nenhum nó da árvore de acessibilidade corresponde a este elemento.", nullptr, "无法找到与此元素匹配的无障碍节点。", "無法找到與此元素相符的無障礙節點。", "沒有與此元素相符的無障礙節點。", nullptr, "Aucun nœud de l’arbre d’accessibilité ne correspond à cet élément.", nullptr, "لا توجد عقدة في شجرة إمكانية الوصول تطابق هذا العنصر.", nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_value[] = {
-    "Value", nullptr, nullptr, nullptr, "值", "值", "值", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Value", nullptr, nullptr, nullptr, "值", "值", "值", nullptr, nullptr, nullptr, "القيمة", nullptr, nullptr, nullptr};
 static const char* const kV_List_search_placeholder[] = {
     "Search...", "検索...", "Buscar…", "Поиск…", "搜索...", "搜索...", "搜尋...", "Ricerca...", "Rechercher…", "Buscar…", "بحث...", "Пошук…", "Søg …", "검색…"};
 static const char* const kV_Pagination_more_pages[] = {
-    "More pages", "その他のページ", "Mais páginas", "Больше страниц", "更多页码", "更多頁碼", "更多頁碼", nullptr, "Plus de pages", "Más páginas", nullptr, nullptr, nullptr, "페이지 더 보기"};
+    "More pages", "その他のページ", "Mais páginas", "Больше страниц", "更多页码", "更多頁碼", "更多頁碼", nullptr, "Plus de pages", "Más páginas", "مزيد من الصفحات", nullptr, nullptr, "페이지 더 보기"};
 static const char* const kV_Pagination_next[] = {
     "Next", "次へ", "Próxima", "Вперёд", "下一页", "下一頁", "下一頁", nullptr, "Suivant", "Siguiente", "التالي", "Наступна", "Næste", "다음"};
 static const char* const kV_Pagination_previous[] = {
@@ -330,9 +330,9 @@ static const char* const kV_Settings_no_results_description[] = {
 static const char* const kV_Settings_search_placeholder[] = {
     "Search...", "検索...", "Buscar…", "Поиск…", "搜索...", "搜索...", "搜尋...", "Ricerca...", "Rechercher…", "Buscar…", "بحث...", "Пошук…", "Søg …", "검색…"};
 static const char* const kV_SignatureHelp_Next[] = {
-    "Next signature", nullptr, nullptr, nullptr, "下一个签名", "下一個簽名", "下一個簽名", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Next signature", nullptr, nullptr, nullptr, "下一个签名", "下一個簽名", "下一個簽名", nullptr, nullptr, nullptr, "التوقيع التالي", nullptr, nullptr, nullptr};
 static const char* const kV_SignatureHelp_Previous[] = {
-    "Previous signature", nullptr, nullptr, nullptr, "上一个签名", "上一個簽名", "上一個簽名", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "Previous signature", nullptr, nullptr, nullptr, "上一个签名", "上一個簽名", "上一個簽名", nullptr, nullptr, nullptr, "التوقيع السابق", nullptr, nullptr, nullptr};
 static const char* const kV_Speech_Start[] = {
     "Dictate", "音声入力", "Ditar", "Диктовать", "语音输入", "語音輸入", "語音輸入", nullptr, "Dicter", "Dictar", "بدء الإملاء", "Диктувати", "Indtal", "받아쓰기"};
 static const char* const kV_Speech_Stop[] = {
