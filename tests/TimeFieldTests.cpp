@@ -382,6 +382,44 @@ static void PressingOutsideTheSegmentsFocusesTheFirstSegment() {
     TestAppFree(app);
 }
 
+// leaving_the_field_ends_a_half_typed_number: a digit waits for a second one
+// only while the field keeps the focus.
+struct TimeLeaveView {
+    Entity<TimeFieldState> state = {};
+    FocusHandle other = {};
+
+    static El* Render(TimeLeaveView* self, Ctx* cx) {
+        return Div(cx->a)
+            ->Child(TimeField::New(cx, StrL("time"), self->state)->IntoEl())
+            ->Child(Div(cx->a)->W(20)->H(20)->TrackFocus(self->other));
+    }
+};
+
+static void LeavingTheFieldEndsAHalfTypedNumber() {
+    App* app = TestAppNew();
+    Entity<TimeLeaveView> view = EntityNew<TimeLeaveView>(app);
+    TimeLeaveView* field = view.Get(app);
+    Ctx made = {app, nullptr, GetTempArena(), {}};
+    field->state = TimeFieldStateNew(&made);
+    field->other = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    TimeFieldState* state = field->state.Get(app);
+
+    TimeFieldStateFocus(state, win);
+    state->editor.SelectSegment(TimeSegment::Minute);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "1");
+    utassert(state->editor.time == Hms(0, 1, 0));
+
+    TestFocus(win, field->other);
+    TestDraw(win);
+    TimeFieldStateFocus(state, win);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "5");
+    utassert(state->editor.time == Hms(0, 5, 0));
+    TestAppFree(app);
+}
+
 void TestTimeField() {
     TestSuite("time_field");
     TypingFillsSegmentsAndAdvances();
@@ -399,4 +437,5 @@ void TestTimeField() {
     TheSeparatorIsAColonUnlessSet();
     TheFieldNamesItsSegments();
     PressingOutsideTheSegmentsFocusesTheFirstSegment();
+    LeavingTheFieldEndsAHalfTypedNumber();
 }

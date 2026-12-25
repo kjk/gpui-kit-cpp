@@ -16,11 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b3f0694192022582e14da8fce371b54d5ff2f2ce`
-(2026-12-23, text: Start an HTML ordered list at its start attribute
-(#5075)).
-The attribute was read here already. It now parses as Rust's does: the
-space around the number is ignored, and any 32-bit number counts.
+Processed through `e986a4a7c45a779c79f601367194e0a63b74a883`
+(2026-12-23, time_field: Forget a half-typed number when the focus
+leaves (#5078)).
+A first digit waited for its second one after the focus had left the
+field, so 1, Tab, Shift+Tab, 5 gave 15 minutes. Rust drops it from a
+blur subscription of the state; the element drops it here whenever it is
+built without the focus, as a state can be made before its window.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -541,6 +541,10 @@ El* TimeField::IntoEl() {
     }
     TimeFieldInitKeys();
     bool focused = FocusHandleIsFocused(cx->win, st->focus);
+    // A digit typed after coming back starts a number of its own.
+    if (!focused) {
+        st->editor.pendingDigit = -1;
+    }
     const SegmentEditor& editor = st->editor;
     Str format = TimePrecisionFormat(editor.precision, editor.hourCycle);
 

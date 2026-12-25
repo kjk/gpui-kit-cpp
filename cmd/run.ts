@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b3f0694192022582e14da8fce371b54d5ff2f2ce",
+  sha: "e986a4a7c45a779c79f601367194e0a63b74a883",
   date: "2026-12-23",
-  subject: "text: Start an HTML ordered list at its start attribute (#5075)",
+  subject: "time_field: Forget a half-typed number when the focus leaves (#5078)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
