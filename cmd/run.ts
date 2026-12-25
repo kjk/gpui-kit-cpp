@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "78d59119f1df02feb6eba60cab77450b0121f82e",
+  sha: "1a9b7c64c79f8dbedbfc0c7068fdcbb2a39ccd1b",
   date: "2026-12-20",
-  subject: "tab: Find the selection box in GPUI Fast clip groups in `a_tab_keeps_the_radius_its_caller_sets` (#4926)",
+  subject: "select: Pass over disabled options with clicks and arrow keys (#4927)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

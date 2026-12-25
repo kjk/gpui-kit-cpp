@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `78d59119f1df02feb6eba60cab77450b0121f82e`
-(2026-12-20, tab: Find the selection box in GPUI Fast clip groups in
-`a_tab_keeps_the_radius_its_caller_sets` (#4926)).
-The change makes a_tab_keeps_the_radius_its_caller_sets collect quads
-from the clip groups GPUI Fast compiles. There is no GPUI Fast scene
-here, and the C++ port of that test reads the laid-out tree.
+Processed through `1a9b7c64c79f8dbedbfc0c7068fdcbb2a39ccd1b`
+(2026-12-20, select: Pass over disabled options with clicks and arrow
+keys (#4927)).
+The list under a select, combobox or searchable list knew nothing of its
+delegate's disabled options, so the arrow keys highlighted a row that
+Enter then refused.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

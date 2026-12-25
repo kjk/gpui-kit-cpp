@@ -557,6 +557,15 @@ bool SearchableItemMatches(const SearchableItem* it, Str query) {
     return LabelQueryMatches(it->title, query);
 }
 
+// adapter.rs is_item_disabled. Mirrors the row's own disabled state, so the
+// arrow keys pass over a disabled option. The embedded list holds one section
+// of the matched rows, whatever groups they come from.
+static bool SearchableListRowDisabled(void* data, IndexPath ix) {
+    auto* s = (SearchableListState*)data;
+    return ix.row >= 0 && ix.row < len(s->matches) &&
+           !SearchableListIsEnabled(s, s->items, s->nItems, s->matches[ix.row]);
+}
+
 void SearchableListSearch(SearchableListState* s, const SearchableItem* items,
                           int nItems, Str query) {
     query = StrTrim(query);
@@ -571,7 +580,9 @@ void SearchableListSearch(SearchableListState* s, const SearchableItem* items,
             VecAppend(s->matches, i);
         }
     }
-    s->list.count = len(s->matches);
+    ListSetCount(&s->list, len(s->matches));
+    s->list.itemDisabled = &SearchableListRowDisabled;
+    s->list.itemDisabledData = s;
 }
 
 void SearchableListSelectOnly(SearchableListState* s, int index) {
@@ -716,13 +727,14 @@ void SearchableListState::OnRowClick(SearchableListState* self, Ctx* cx,
     if (m < 0 || m >= len(self->matches)) {
         return;
     }
-    self->list.selected = m;
     int index = self->matches[m];
     // adapter.rs confirm: a missing or disabled row is not a choice. The
-    // menu stays open and the shared callback does not run.
+    // menu stays open, the highlight stays where it was and the shared
+    // callback does not run.
     if (!SearchableListIsEnabled(self, self->items, self->nItems, index)) {
         return;
     }
+    self->list.selected = m;
     // The changes the mode came to are applied here, since the list is what
     // holds both the selection and the items. What the caller hears is what
     // was picked, once it has been.

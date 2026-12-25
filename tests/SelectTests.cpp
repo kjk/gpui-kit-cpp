@@ -1067,6 +1067,43 @@ static void DisabledItemsCannotBeConfirmed() {
     EntityDropAll(&app);
 }
 
+// select.rs the_list_passes_over_a_disabled_option. A click on it is ignored
+// and the arrow keys pass over it, so the highlight never lands on an option
+// that cannot be chosen.
+static void TheListPassesOverADisabledOption() {
+    using namespace gpui::component;
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Ctx cx = {&app, win, nullptr, {}};
+    Entity<SelectState> state = SelectState::New(&app);
+    SelectState* s = state.Get(&app);
+    SearchableItem items[] = {
+        {StrL("a"), StrL("a")}, {StrL("b"), StrL("b")}, {StrL("c"), StrL("c")}};
+    items[1].disabled = true;
+    s->SetItems(items, 3);
+    s->SetSelectedIndex(0, &cx);
+    s->SetOpen(true, &cx);
+    ListState& list = s->state.list;
+    for (int row = 0; row < 3; row++) {
+        utassert(list.itemDisabled(list.itemDisabledData, IndexPathNew(row)) ==
+                 (row == 1));
+    }
+
+    ActionEvent ev = {};
+    ev.action = action::SelectDown();
+    SearchableListState::OnAction(&s->state, &cx, &ev);
+    utassert(list.selected == 2);
+    SearchableListState::OnRowClick(&s->state, &cx, nullptr, 1);
+    utassert(list.selected == 2 && s->state.open);
+    ev.action = action::SelectUp();
+    SearchableListState::OnAction(&s->state, &cx, &ev);
+    utassert(list.selected == 0);
+
+    delete win;
+    EntityDropAll(&app);
+}
+
 struct SelectMenuSideView {
     Entity<component::SelectState> select;
     InputState query;
@@ -1644,6 +1681,7 @@ void TestSelect() {
     ConfirmIsConsumedWhenOpeningAndAccepting();
     ReplacingItemsReconcilesTheCursorAndSelection();
     DisabledItemsCannotBeConfirmed();
+    TheListPassesOverADisabledOption();
     TheListInsideASelectIsTheContentHandle();
     CaretKeepsTheSourceSizeScale();
     SelectStateOwnsCommittedSelectionAndEvents();
