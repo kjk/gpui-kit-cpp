@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4343e8d8a614809bc8d4dfd0b1688166035bc894",
+  sha: "4adbaac2ac29ea90e5de7eca2b282772e2d9f46b",
   date: "2026-12-22",
-  subject: "text_view: Support measure text views with the layout that renders them, so consumers can get measured sizes in advance (#4955)",
+  subject: "scrollbar: Reveal only for scrolls the user makes (#4957)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

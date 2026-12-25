@@ -684,6 +684,92 @@ static void max_height_scrollable_scrolls_to_its_last_row() {
     TestAppFree(app);
 }
 
+// scrollbar.rs ScrollingContent: content over a scrolling-mode scrollbar. With
+// movesOnWheel a wheel scroll moves it.
+static const float kScrolled = 300;
+
+struct ScrollingContentTest {
+    float scrollY = 0;
+    bool movesOnWheel = false;
+
+    static void OnScroll(ScrollingContentTest* self, Ctx* cx,
+                         const ScrollEvent*) {
+        if (self->movesOnWheel) {
+            self->scrollY = kScrolled;
+            Notify(cx);
+        }
+    }
+    static El* Render(ScrollingContentTest* self, Ctx* cx) {
+        Arena* a = cx->a;
+        return Div(a)
+            ->W(100)
+            ->H(100)
+            ->ScrollId(9101)
+            ->ScrollMode(ScrollbarMode::Scrolling)
+            ->ScrollY(self->scrollY)
+            ->OnScroll(Listen(cx, &ScrollingContentTest::OnScroll))
+            ->Child(Div(a)->W(100)->H(500)->Shrink0());
+    }
+};
+
+struct ScrollingContentFixture {
+    App* app = nullptr;
+    Window* win = nullptr;
+    Entity<ScrollingContentTest> view = {};
+
+    ScrollingContentFixture(float opensAt, bool movesOnWheel) {
+        app = TestAppNew();
+        component::Init(app);
+        view = EntityNew<ScrollingContentTest>(app);
+        view.Get(app)->scrollY = opensAt;
+        view.Get(app)->movesOnWheel = movesOnWheel;
+        win = TestWindowOpen(app, view, 200, 200, 1);
+        TestDraw(win);
+    }
+    ~ScrollingContentFixture() { TestAppFree(app); }
+    void Wheel() {
+        TestSimulateScrollWheel(win, Point{50, 50}, Point{0, -kScrolled});
+        TestDraw(win);
+    }
+    // The application scrolls the content itself and draws again.
+    void ApplicationScrolls() {
+        view.Get(app)->scrollY = kScrolled;
+        TestDraw(win);
+    }
+    // Whether the bar is up once its entrance has had time to run.
+    bool Revealed() {
+        TestAdvanceClock(app, 500);
+        TestDraw(win);
+        utassert(len(win->paint.scrolls) == 1);
+        return len(win->paint.scrolls) == 1 && win->paint.scrolls[0].barVisible;
+    }
+};
+
+static void ContentThatOpensScrolledKeepsItsScrollbarHidden() {
+    ScrollingContentFixture f(kScrolled, false);
+    utassert(!f.Revealed());
+}
+
+static void AScrollTheApplicationMakesKeepsTheScrollbarHidden() {
+    ScrollingContentFixture f(0, false);
+    f.ApplicationScrolls();
+    utassert(!f.Revealed());
+}
+
+static void AWheelScrollRevealsTheScrollbar() {
+    ScrollingContentFixture f(0, true);
+    f.Wheel();
+    utassert(f.Revealed());
+}
+
+static void AWheelScrollThatMovesNothingLeavesTheNextScrollToTheApplication() {
+    // At its end already, the content takes the wheel without moving.
+    ScrollingContentFixture f(0, false);
+    f.Wheel();
+    f.ApplicationScrolls();
+    utassert(!f.Revealed());
+}
+
 // scrollable.rs max_width_scrollable_scrolls_what_overflows_it.
 struct MaxWidthScrollableTest {
     float scrollX = 0;
@@ -1341,6 +1427,10 @@ void TestScrollbar() {
     AnOffsetTheBoxGrewPastIsDropped();
     BothAnonymousScrollBoxesReportTheirClamp();
     max_height_scrollable_scrolls_to_its_last_row();
+    ContentThatOpensScrolledKeepsItsScrollbarHidden();
+    AScrollTheApplicationMakesKeepsTheScrollbarHidden();
+    AWheelScrollRevealsTheScrollbar();
+    AWheelScrollThatMovesNothingLeavesTheNextScrollToTheApplication();
     max_width_scrollable_scrolls_what_overflows_it();
     overflow_scrollbar_scrolls_both_axes();
     scrollable_flex_item_scrolls_to_its_last_row();

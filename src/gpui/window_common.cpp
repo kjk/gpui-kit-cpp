@@ -2832,6 +2832,7 @@ static bool PageScrollBy(Window* win, int dir) {
         return false;
     }
     float next = found->scrollY + (float)dir * found->bounds.h;
+    WindowScrollNoteUser(win, found->id);
     ScrollbarEmit(win, found, found->scrollX, next);
     return true;
 }
@@ -2937,6 +2938,7 @@ static bool ScrollbarPress(Window* win, ScrollRect* s, float x, float y,
     if (kind == ScrollbarPressKind::Touch) return false;
 
     // A track press moves once; only pressing the thumb starts a drag.
+    WindowScrollNoteUser(win, s->id);
     float off;
     if (kind == ScrollbarPressKind::ShiftMouse) {
         off = geometry.DragOffset(at, geometry.length * .5f, current);
@@ -4170,6 +4172,14 @@ static Point ScrollMaskDelta(Window* win, const ScrollRect& s,
 
 static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
     ScrollWheelScope wheel(win, in);
+    // The offset has not moved yet, so mark the scroll for the next paint of
+    // every bar over the pointer.
+    for (int i = 0; i < len(win->paint.scrolls); i++) {
+        const ScrollRect& s = win->paint.scrolls[i];
+        if (s.bounds.Contains({in.x, in.y})) {
+            WindowScrollNoteUser(win, s.id);
+        }
+    }
     // div().on_scroll_wheel: the element chain under the pointer, innermost
     // first, before anything scrolls. GPUI offers the gesture to the
     // interactive elements it passes through and only then to whatever would

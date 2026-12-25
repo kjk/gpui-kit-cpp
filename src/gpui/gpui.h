@@ -1460,6 +1460,8 @@ float ScrollbarSlideOffset(float trackWidth, float position);
 // What a window's Scrolling bars remember, per scroll id. The sweep drops a
 // bar no frame has painted for a while; the free is the window's teardown.
 void WindowScrollFadeSweep(Window* win);
+// The user is scrolling this area: its next change of offset shows the bar.
+void WindowScrollNoteUser(Window* win, int id);
 void WindowScrollFadeFree(Window* win);
 // paint.inputs, which the mouse reads between frames: a field painted in a
 // window joins its list, and a freed field leaves every window's.

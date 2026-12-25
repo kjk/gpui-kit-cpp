@@ -1333,9 +1333,13 @@ struct ScrollFade {
     uint64_t frame = 0;
     float y = 0;
     float x = 0;
-    // last_scroll_time: TimeNow() when the offset last changed, or when the
-    // pointer last held the bar up. Unset until something scrolls, which is
-    // what keeps a page from flashing every bar on it as it opens.
+    // user_scrolled: a wheel or touch scroll, or a press on the track,
+    // reached the bar since the last paint, so the next change of the offset
+    // is the user's.
+    bool userScrolled = false;
+    // last_scroll_time: TimeNow() when the user last moved the offset, or
+    // when the pointer last held the bar up. Unset until something scrolls,
+    // which is what keeps a page from flashing every bar on it as it opens.
     double at = 0;
     bool hasLast = false;
     // VisibilityAnimation: what is drawn, and where it is drawn from.
@@ -1381,6 +1385,19 @@ static ScrollFade* ScrollFadeFor(Window* win, int id, float y, float x) {
     f.frame = win->frameSeq;
     VecAppend(fades, f);
     return &fades[len(fades) - 1];
+}
+
+void WindowScrollNoteUser(Window* win, int id) {
+    if (!win || !win->scrollFades || id == 0) {
+        return;
+    }
+    Vec<ScrollFade>& fades = *win->scrollFades;
+    for (int i = 0; i < len(fades); i++) {
+        if (fades[i].id == id) {
+            fades[i].userScrolled = true;
+            return;
+        }
+    }
 }
 
 void WindowScrollFadeSweep(Window* win) {
@@ -9510,10 +9527,19 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         ScrollFade* f =
             ScrollFadeFor(ctx->window, e->scrollId, logicalScrollY, e->scrollX);
         bool wasVisible = f->opacity.target > 0.f;
-        if (f->y != logicalScrollY || f->x != e->scrollX || dragging ||
+        // Only a scroll the user makes reveals the bar: a wheel or touch
+        // scroll, a drag, a press on the track. The first frame adopts the
+        // offset the content opens at, and the application's own scrolls (a
+        // list scrolled to an item, following a growing one, rows measured
+        // again) move the thumb without showing it, as AppKit's overlay
+        // scrollers do.
+        bool moved = f->y != logicalScrollY || f->x != e->scrollX;
+        bool byUser = f->userScrolled && moved;
+        f->y = logicalScrollY;
+        f->x = e->scrollX;
+        f->userScrolled = false;
+        if (byUser || dragging ||
             ScrollbarHoverKeepsVisible(barMode, onBand, wasVisible)) {
-            f->y = logicalScrollY;
-            f->x = e->scrollX;
             f->at = now;
             f->hasLast = true;
         }
