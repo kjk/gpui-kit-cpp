@@ -16,14 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c24081062e50c56e41a0e708745d3c0e11846c93`
-(2026-12-24, input: Measure monospace text by table on Linux (#5066)).
-A shaper that adds up advances in f32 gives a long line another width
-than the table of counts, so the check that a font is monospace turned
-most fonts down on Linux and every wrap point was shaped. When the table
-of shaped runs fails the strict check, one of multiples of a character's
-advance is tried with the rounding that many additions can add up to.
-Kerning and ligatures are still told apart.
+Processed through `6986c86eb70165c9c857ad374d98339d3b03457b`
+(2026-12-24, tab_bar: Show where a dragged tab will land (#5081)).
+The line that marks where a dragged tab drops takes the drag border
+color in place of the drop target fill, which was barely visible at two
+pixels. Rust's line also never painted and sat inside the tab's prefix
+and suffix. Here it was already drawn over the tab's own edge, which the
+test now pins for tabs with a prefix and a suffix.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -1505,8 +1505,10 @@ El* TabBar::IntoEl() {
                 }
             }
             if (showLine) {
+                // On an edge of the tab itself, outside of the prefix and the
+                // suffix.
                 El* line = Div(a)->Absolute()->Top(0)->Bottom(0)->W(2)->Bg(
-                    th.tokens.dropTarget);
+                    th.dragBorder);
                 if (after != rtl) {
                     line->Right(0);
                 } else {

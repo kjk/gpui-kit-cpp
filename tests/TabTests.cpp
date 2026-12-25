@@ -1450,6 +1450,8 @@ struct DragReorderTabs {
     int from[4] = {};
     int to[4] = {};
     int n = 0;
+    // Give every tab a prefix and a suffix.
+    bool slots = false;
 
     static void OnReorder(DragReorderTabs* self, Ctx*,
                           const TabReorderEvent* ev) {
@@ -1465,13 +1467,18 @@ struct DragReorderTabs {
         if (!self) {
             return nullptr;
         }
-        return TabBar::New(cx, StrL("drag-tabs"))
-            ->W(360)
-            ->OnReorder(Listen(cx, &DragReorderTabs::OnReorder))
-            ->Child(StrL("First"))
-            ->Child(StrL("Second"))
-            ->Child(StrL("Third"))
-            ->IntoEl();
+        TabBar* bar = TabBar::New(cx, StrL("drag-tabs"))
+                          ->W(360)
+                          ->OnReorder(Listen(cx, &DragReorderTabs::OnReorder));
+        for (Str label : {StrL("First"), StrL("Second"), StrL("Third")}) {
+            component::Tab* tab = component::Tab::New(cx)->Label(label);
+            if (self->slots) {
+                tab->Prefix(Div(cx->a)->W(16)->H(16))
+                    ->Suffix(Div(cx->a)->W(16)->H(16));
+            }
+            bar->Child(tab);
+        }
+        return bar->IntoEl();
     }
 };
 
@@ -1512,6 +1519,64 @@ static void ADropLandsOnTheHalfThePointerReleasedOver() {
     utassert(self->n == 2);
     utassert(self->from[0] == 0 && self->to[0] == 2);
     utassert(self->from[1] == 0 && self->to[1] == 1);
+    TestAppFree(app);
+}
+
+static void CollectDropLines(El* el, Rgba color, Vec<El*>* out) {
+    if (!el) {
+        return;
+    }
+    if (el->style.absolute && el->style.width == 2 &&
+        RgbaEq(el->style.bg.color, color)) {
+        VecAppend(*out, el);
+    }
+    for (El* child = el->first; child; child = child->next) {
+        CollectDropLines(child, color, out);
+    }
+}
+
+// a_drag_marks_the_side_a_drop_lands_on. The line that marks where a drop
+// lands follows the pointer from one side of a tab to the other, and goes
+// when the drag ends.
+static void ADragMarksTheSideADropLandsOn() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<DragReorderTabs>(app);
+    host.Get(app)->slots = true;
+    Window* win = TestWindowOpen(app, host, 480, 120);
+    TestDraw(win);
+    Bounds first = TabDragBounds(win, 0);
+    Bounds third = TabDragBounds(win, 2);
+    float y = third.y + third.h * 0.5f;
+    Rgba color = ThemeNow(app).dragBorder;
+    // The middle of each line that is drawn.
+    auto lines = [&](float* middle) {
+        El* root = EntityRender(app, win, win->frameArena, win->root);
+        const RuntimeStyle& th = RuntimeStyleNow(app);
+        LayoutEl(&win->paint, root, 0, 0, win->paint.viewW, win->paint.viewH,
+                 th.fontSize, th.foreground);
+        Vec<El*> found;
+        CollectDropLines(root, color, &found);
+        int n = len(found);
+        if (n > 0) {
+            *middle = found[0]->x + found[0]->w * 0.5f;
+        }
+        return n;
+    };
+    float middle = 0;
+    utassert(lines(&middle) == 0);
+
+    TestSimulateMouseDown(win, {first.x + first.w * 0.5f, y});
+    const float at[] = {third.Right() - 10, third.x + 10};
+    const float edge[] = {third.Right(), third.x};
+    for (int i = 0; i < 2; i++) {
+        TestSimulateMouseMove(win, {at[i], y}, true);
+        TestSimulateMouseMove(win, {at[i], y}, true);
+        utassert(lines(&middle) == 1);
+        utassert(fabsf(middle - edge[i]) < 3);
+    }
+    TestSimulateMouseUp(win, {third.x, y});
+    utassert(lines(&middle) == 0);
     TestAppFree(app);
 }
 
@@ -1617,6 +1682,7 @@ void TestTab() {
     TabsReportPositionsAndListSize();
     OnReorderRecordsTheDropIndex();
     ADropLandsOnTheHalfThePointerReleasedOver();
+    ADragMarksTheSideADropLandsOn();
     ATabDroppedOnAnotherBarReordersNothing();
     AnRtlBarMirrorsTheDropHalves();
     TheInnerBoxIsShorterThanTheTab();
