@@ -574,6 +574,18 @@ static void PlotArcContains() {
     utassert(!arc.Contains(right, {50.f, 80.f}, bounds));
 }
 
+// arc.rs a_slice_keeps_its_pad_angle_unless_it_is_the_whole_circle.
+static void PlotSliceKeepsItsPadAngleUnlessItIsTheWholeCircle() {
+    using component::plot::ArcSlicePadAngle;
+    // Half the circle or more is still a slice with neighbours to clear.
+    utassert(ArcSlicePadAngle(kPi, 0.04f) == 0.04f);
+    utassert(ArcSlicePadAngle(kPi * 1.5f, 0.04f) == 0.04f);
+    utassert(ArcSlicePadAngle(kPi * 0.5f, 0.04f) == 0.04f);
+    float sliver = component::plot::kFullCirclePadAngle;
+    utassert(ArcSlicePadAngle(kPi * 2, 0.04f) == sliver);
+    utassert(ArcSlicePadAngle(kPi * 2, 0) == sliver);
+}
+
 // arc.rs contains_follows_a_slice_whose_angles_leave_zero_to_tau.
 static void PlotArcContainsPastAFullTurn() {
     // A pie started at 9 o'clock: its first slice is the top half.
@@ -1149,6 +1161,7 @@ void TestScale() {
     PlotPieArcs();
     PlotArcContains();
     PlotArcContainsPastAFullTurn();
+    PlotSliceKeepsItsPadAngleUnlessItIsTheWholeCircle();
     PlotHoverReaders();
     PlotStackSeries();
     PlotAxisBuilderOrderDoesNotMoveLabels();

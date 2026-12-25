@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a10beb21ba59a7108077af72f04aaab5713df1a8`
-(2026-12-22, theme: Reject a color whose scale or opacity is not a
-number (#4970)).
-A typo such as red-5OO or red/abc turned into an opaque 500 shade. The
-scale and the opacity now have to parse, and the opacity has to be from
-0 to 100. ThemeParseColor also stops taking the spaces and hex strtod
-reads and Rust's f32 parser does not.
+Processed through `bbc66f7e63294fd9aa37294032ebed13617e23f1`
+(2026-12-22, plot: Keep the pad angle of a slice that spans half the
+circle or more (#4972)).
+Arc drew every slice of half the circle or more with the sliver of
+padding meant for a full circle, so it touched its neighbours. Only a
+slice that is the whole circle swaps its pad angle now.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a10beb21ba59a7108077af72f04aaab5713df1a8",
+  sha: "bbc66f7e63294fd9aa37294032ebed13617e23f1",
   date: "2026-12-22",
-  subject: "theme: Reject a color whose scale or opacity is not a number (#4970)",
+  subject: "plot: Keep the pad angle of a slice that spans half the circle or more (#4972)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

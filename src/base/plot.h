@@ -500,6 +500,14 @@ struct ArcData {
     }
 };
 
+// The pad angle a full circle is drawn with, whatever its own: a sliver, so
+// the path does not start and end on the same point.
+constexpr float kFullCirclePadAngle = 0.0001f;
+
+// slice_pad_angle: the pad angle to draw a slice spanning `span` radians
+// with, its own unless the slice is the whole circle.
+float ArcSlicePadAngle(float span, float padAngle);
+
 struct Arc {
     float innerRadius = 0;
     float outerRadius = 0;

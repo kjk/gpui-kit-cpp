@@ -1235,12 +1235,17 @@ Point Arc::Centroid(const ArcData& arc) const {
     return {radius * cosf(angle), radius * sinf(angle)};
 }
 
+float ArcSlicePadAngle(float span, float padAngle) {
+    return span >= 2.f * kPi - kFullCirclePadAngle ? kFullCirclePadAngle
+                                                   : padAngle;
+}
+
 Path* Arc::PathFor(PaintCtx* ctx, const ArcData& arc, Bounds bounds) const {
     const float epsilon = 1e-12f;
     float start = arc.startAngle - kPi * .5f;
     float end = arc.endAngle - kPi * .5f;
     float delta = end - start;
-    float pad = delta >= kPi ? .0001f : arc.padAngle;
+    float pad = ArcSlicePadAngle(delta, arc.padAngle);
     float r0 = innerRadius > 0 ? innerRadius : 0;
     float r1 = outerRadius > 0 ? outerRadius : 0;
     if (r1 < epsilon || fabsf(delta) < epsilon) {
