@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e9c81d8b6ab3c9a86bc27987547e4d31c7d7edd9`
-(2026-12-22, plot: Hit-test a slice whose angles lie outside 0 to TAU
-(#4971)).
-A pie can start anywhere, so a slice may begin before zero or end past a
-full turn. Arc::Contains compared the cursor's angle with the slice's
-own and missed the part outside [0, TAU); it now measures from the
-slice's start.
+Processed through `a10beb21ba59a7108077af72f04aaab5713df1a8`
+(2026-12-22, theme: Reject a color whose scale or opacity is not a
+number (#4970)).
+A typo such as red-5OO or red/abc turned into an opaque 500 shade. The
+scale and the opacity now have to parse, and the opacity has to be from
+0 to 100. ThemeParseColor also stops taking the spaces and hex strtod
+reads and Rust's f32 parser does not.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

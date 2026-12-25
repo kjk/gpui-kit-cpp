@@ -62,6 +62,20 @@ static void AColourIsAHexOrAName() {
     utassert(!ThemeParseColor(StrL("red-500/140"), &c));
 }
 
+// color.rs try_parse_color_rejects_a_scale_or_opacity_that_is_not_a_number.
+static void AScaleOrOpacityThatIsNotANumberIsAnError() {
+    // A typo must not turn into an opaque 500 shade.
+    const char* bad[] = {"red/abc", "red-500/5O", "red-5OO", "red-5OO/50",
+                         "red-",    "red/",       "red/-10", "red/101",
+                         "red/ 50", "red/0x10",   "red-+"};
+    Rgba c = {};
+    for (const char* text : bad) {
+        utassert(!ThemeParseColor(Str(text), &c));
+    }
+    utassert(RgbaEq(Parsed("red/0"), RgbaOpacity(Parsed("red-500"), 0)));
+    utassert(RgbaEq(Parsed("red/100"), Parsed("red-500")));
+}
+
 // The embedded default-theme.json is what the registry starts with, and its
 // two entries are the pair every other theme is resolved against.
 static void TheDefaultsAreInTheTable() {
@@ -869,6 +883,7 @@ void TestThemeRegistry() {
     ApplyConfigReadsTheListHighlightForegroundColor();
     TestSuite("theme_registry");
     AColourIsAHexOrAName();
+    AScaleOrOpacityThatIsNotANumberIsAnError();
     TheDefaultsAreInTheTable();
     EditorKeysMatchTheThemeFormat();
     TheDefaultThemeResolvesToTheDefaultPalette();

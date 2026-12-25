@@ -1541,20 +1541,26 @@ static bool ScaleOf(const ShadcnScale* hue, int scale, Rgba* out) {
     return true;
 }
 
-// The integer at [s, s+len), or -1 for anything that is not one. Rust uses
-// `parse::<usize>()`, which is equally all-or-nothing.
-static int ParseUint(const char* s, int len) {
-    if (len <= 0 || len > 9) {
-        return -1;
+// parse_scale: `parse::<usize>()`, an optional plus and digits that fit in 64
+// bits. A scale past an int is one no hue carries, so it reads as INT_MAX.
+static bool ParseScale(Str s, int* out) {
+    int i = len(s) > 1 && s.s[0] == '+' ? 1 : 0;
+    if (i >= len(s)) {
+        return false;
     }
-    int v = 0;
-    for (int i = 0; i < len; i++) {
-        if (s[i] < '0' || s[i] > '9') {
-            return -1;
+    uint64_t v = 0;
+    for (; i < len(s); i++) {
+        if (s.s[i] < '0' || s.s[i] > '9') {
+            return false;
         }
-        v = v * 10 + (s[i] - '0');
+        uint64_t digit = (uint64_t)(s.s[i] - '0');
+        if (v > (UINT64_MAX - digit) / 10) {
+            return false;
+        }
+        v = v * 10 + digit;
     }
-    return v;
+    *out = v > (uint64_t)INT32_MAX ? INT32_MAX : (int)v;
+    return true;
 }
 
 static float ParseFloatOr(const char* s, int len, float fallback) {
@@ -1568,6 +1574,30 @@ static float ParseFloatOr(const char* s, int len, float fallback) {
         return fallback;
     }
     return v;
+}
+
+// The opacity after the slash. strtod reads more than `parse::<f32>()` does
+// (leading spaces, hex), so the characters are checked first; an infinity or
+// a NaN, which Rust does parse, is out of range either way.
+static bool ParseOpacityPercent(Str s, float* out) {
+    if (len(s) <= 0) {
+        return false;
+    }
+    for (int i = 0; i < len(s); i++) {
+        char c = s.s[i];
+        if (!(c >= '0' && c <= '9') && c != '.' && c != '+' && c != '-' &&
+            c != 'e' && c != 'E') {
+            return false;
+        }
+    }
+    TempStr buf = StrDupTemp(s);
+    char* end = nullptr;
+    float v = (float)strtod(buf.s, &end);
+    if (end != buf.s + len(s) || !(v >= 0 && v <= 100)) {
+        return false;
+    }
+    *out = v;
+    return true;
 }
 
 bool ThemeParseColor(Str s, Rgba* out) {
@@ -1596,10 +1626,8 @@ bool ThemeParseColor(Str s, Rgba* out) {
     int scale = 500;
     if (dash >= 0) {
         int end = slash >= 0 ? slash : len(s);
-        scale = ParseUint(s.s + dash + 1, end - dash - 1);
-        if (scale < 0) {
-            // `parse::<usize>().ok()` leaving None is the same as no scale.
-            scale = 500;
+        if (!ParseScale(Str(s.s + dash + 1, end - dash - 1), &scale)) {
+            return false;
         }
     }
     Rgba c;
@@ -1620,13 +1648,12 @@ bool ThemeParseColor(Str s, Rgba* out) {
         }
     }
     if (slash >= 0) {
-        float pct = ParseFloatOr(s.s + slash + 1, len(s) - slash - 1, -1.f);
-        if (pct > 100.f) {
+        float pct = 0;
+        if (!ParseOpacityPercent(Str(s.s + slash + 1, len(s) - slash - 1),
+                                 &pct)) {
             return false;
         }
-        if (pct >= 0) {
-            c = RgbaOpacity(c, pct / 100.f);
-        }
+        c = RgbaOpacity(c, pct / 100.f);
     }
     *out = c;
     return true;
