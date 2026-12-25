@@ -154,8 +154,19 @@ struct DiffAnnotation {
     Str path = {};
     bool hasPosition = false;
     DiffLinePosition position = {};
+    bool fullWidth = false;
     static DiffAnnotation Line(Str id, DiffLinePosition position);
     static DiffAnnotation File(Str id, Str path);
+    // full_width: in split mode, spans both columns beneath the line's row
+    // instead of only the column of its side, as for content about the change
+    // as a whole rather than one side. Unified mode and file annotations
+    // always span the full width.
+    DiffAnnotation FullWidth() const {
+        DiffAnnotation next = *this;
+        next.fullWidth = true;
+        return next;
+    }
+    bool IsFullWidth() const { return fullWidth; }
     Str Id() const { return id; }
     Str Path() const { return path; }
     const DiffLinePosition* Position() const {

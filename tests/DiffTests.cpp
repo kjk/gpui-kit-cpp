@@ -3484,6 +3484,59 @@ static void NeighboringAnnotationCardsShareOneBorder() {
     }
 }
 
+// The width of the card content on `side`'s line 1 of a one-line change.
+static float AnnotationCardWidth(DiffMode mode, DiffSide side, bool fullWidth) {
+    App* app = TestAppNew();
+    Init(app);
+    auto view = AnnotateDiff(app, mode,
+                             StrL("--- a/file.rs\n+++ b/file.rs\n@@ -1 +1 @@\n"
+                                  "-let value = 1;\n+let value = 2;\n"));
+    AnnotatedDiff* self = view.Get(app);
+    self->annotations[0] = DiffAnnotation::Line(
+        StrL("note"), DiffLinePosition::New(StrL("file.rs"), side, 1));
+    if (fullWidth) self->annotations[0] = self->annotations[0].FullWidth();
+    utassert(self->annotations[0].IsFullWidth() == fullWidth);
+    Window* win = TestWindowOpen(app, view, 600, 400);
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    utassert(self->painted[0]);
+    float width = self->content[0].w;
+    TestAppFree(app);
+    return width;
+}
+
+// header_tests.rs a_full_width_annotation_spans_both_split_columns.
+static void AFullWidthAnnotationSpansBothSplitColumns() {
+    for (DiffSide side : {DiffSide::Original, DiffSide::Modified}) {
+        utassert(AnnotationCardWidth(DiffMode::Split, side, false) < 300.f);
+        utassert(AnnotationCardWidth(DiffMode::Split, side, true) > 500.f);
+    }
+    // Unified mode has one column: the same width either way.
+    utassertnear(
+        AnnotationCardWidth(DiffMode::Unified, DiffSide::Modified, false),
+        AnnotationCardWidth(DiffMode::Unified, DiffSide::Modified, true));
+}
+
+// header_tests.rs a_full_width_annotation_is_shown_once_in_split_mode.
+static void AFullWidthAnnotationIsShownOnceInSplitMode() {
+    App* app = TestAppNew();
+    Init(app);
+    // An unchanged line has a row on both sides; the card is not repeated.
+    auto view = AnnotateDiff(app, DiffMode::Split,
+                             StrL("--- a/file.rs\n+++ b/file.rs\n"
+                                  "@@ -1,2 +1,2 @@\n same\n-old\n+new\n"));
+    AnnotatedDiff* self = view.Get(app);
+    self->annotations[0] =
+        DiffAnnotation::Line(
+            StrL("note"),
+            DiffLinePosition::New(StrL("file.rs"), DiffSide::Modified, 1))
+            .FullWidth();
+    Window* win = TestWindowOpen(app, view, 600, 400);
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    utassert(self->painted[0]);
+    utassertnear(self->minX, self->maxX);
+    TestAppFree(app);
+}
+
 // DiffHunkSeparator::None: a hunk row takes no room, so the first code line
 // follows the file header.
 struct HunkSeparatorView {
@@ -3916,6 +3969,8 @@ void TestDiff() {
     ExplicitDiffJumpsAlignVisibleTargets();
     DiffMeasuresWrappedLinesAndChangingAnnotations();
     NeighboringAnnotationCardsShareOneBorder();
+    AFullWidthAnnotationSpansBothSplitColumns();
+    AFullWidthAnnotationIsShownOnceInSplitMode();
     AHunkSeparatorOfNoneTakesNoRoom();
     AnnotationButtonPassesTheSelectedRange();
     TouchHandlesExtendAndCopyTheDiffSourceRange();

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5c42428e1b1fe567955d05bbfe469275b3127653",
+  sha: "556ef7d99245dc91f9cfe263dd7fdfd717d0842d",
   date: "2026-12-23",
-  subject: "input: Do not report a change when there is nothing to delete (#5071)",
+  subject: "diff: Add `DiffAnnotation::full_width` for cards spanning both columns (#5059)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

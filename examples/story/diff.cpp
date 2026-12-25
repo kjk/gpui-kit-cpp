@@ -140,6 +140,7 @@ struct DiffStory {
     // diff_story.rs defaults: tint on, hover and wrap off, words, hunk
     // header, signs.
     bool background = true;
+    bool fullWidth = false;
     bool hover = false;
     bool wrap = false;
     int inlineIx = 0;
@@ -242,6 +243,10 @@ struct DiffStory {
     }
     static void OnTint(DiffStory* self, Ctx* cx, const ClickEvent*) {
         self->background = !self->background;
+        Notify(cx);
+    }
+    static void OnFullWidth(DiffStory* self, Ctx* cx, const ClickEvent*) {
+        self->fullWidth = !self->fullWidth;
         Notify(cx);
     }
     static void OnHover(DiffStory* self, Ctx* cx, const ClickEvent*) {
@@ -595,6 +600,8 @@ El* DiffStory::Render(DiffStory* self, Ctx* cx) {
     options->Separator();
     options->MenuWithCheck(StrL("Tint changed lines"), self->background)
         ->OnClick(Listen(cx, &DiffStory::OnTint));
+    options->MenuWithCheck(StrL("Comments span both columns"), self->fullWidth)
+        ->OnClick(Listen(cx, &DiffStory::OnFullWidth));
     options->MenuWithCheck(StrL("Highlight hovered line"), self->hover)
         ->OnClick(Listen(cx, &DiffStory::OnHover));
     options->MenuWithCheck(StrL("Wrap long lines"), self->wrap)
@@ -658,6 +665,8 @@ El* DiffStory::Render(DiffStory* self, Ctx* cx) {
             for (int i = 0; i < count; i++) {
                 new (&annotations[i])
                     DiffAnnotation(self->comments[i].annotation);
+                // In split mode, beneath both columns rather than one.
+                annotations[i].fullWidth = self->fullWidth;
             }
         }
         diff->Decorations(&self->diagnostic, 1)

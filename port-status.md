@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5c42428e1b1fe567955d05bbfe469275b3127653`
-(2026-12-23, input: Do not report a change when there is nothing to
-delete (#5071)).
-Delete at the end of the text, and a word or line deletion at either
-end, replaced the empty range with nothing and reported a change. They
-now only end the typing run, so a form stays clean and an editor keeps
-its diagnostics.
+Processed through `556ef7d99245dc91f9cfe263dd7fdfd717d0842d`
+(2026-12-23, diff: Add `DiffAnnotation::full_width` for cards spanning
+both columns (#5059)).
+DiffAnnotation::FullWidth lets an annotation on a line span the two
+columns of a split diff, beneath the row instead of within its side's
+column. Unified mode and file annotations already use the full width.
+The story has the option "Comments span both columns".
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

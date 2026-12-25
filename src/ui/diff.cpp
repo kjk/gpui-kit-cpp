@@ -5395,9 +5395,11 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
                 cx, diff, false, [&](const DiffAnnotation& ann) {
                     if (!ann.hasPosition || !StrEq(ann.path, file->path))
                         return false;
-                    return split ? ann.position.side == side &&
-                                       ann.position.line == number
-                                 : SourceRow(state, ann.position) == ix;
+                    // Two columns: full-width cards go beneath the row.
+                    return split
+                               ? !ann.fullWidth && ann.position.side == side &&
+                                     ann.position.line == number
+                               : SourceRow(state, ann.position) == ix;
                 });
         }
         if (!cards) return box;
@@ -5422,7 +5424,15 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
                         ->FlexNone()
                         ->MinW(0)
                         ->ClipX());
-        return both;
+        // Full-width cards of either side go beneath both cells.
+        El* cards = DiffAnnotationCards(
+            cx, diff, false, [&](const DiffAnnotation& ann) {
+                return ann.hasPosition && ann.fullWidth &&
+                       StrEq(ann.path, file->path) &&
+                       SourceRow(state, ann.position) == ix;
+            });
+        if (!cards) return both;
+        return Div(cx->a)->FlexCol()->W(kFill)->Child(both)->Child(cards);
     }
     DiffSide side = row.modified >= 0 ? DiffSide::Modified : DiffSide::Original;
     int line = row.modified >= 0 ? row.modified : row.original;
