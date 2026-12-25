@@ -12220,14 +12220,26 @@ void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out,
                              0, includePaths, nullptr, false);
 }
 
+static bool FocusIdCollected(const Window* win, int id) {
+    for (const FocusRect& stop : win->focusEls) {
+        if (stop.id == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {
     if (lost) *lost = {};
     int focused = win->focusId;
+    // Window::draw compares the focus path of the last frame with this one's,
+    // so a focus that was blurred since then is lost as well.
+    int before = focused ? focused : (lost ? win->collectedFocus : 0);
     int oldDispatch = -1;
     bool wasTracked = false;
-    if (focused) {
+    if (before) {
         for (const FocusRect& stop : win->focusEls) {
-            if (stop.id == focused) {
+            if (stop.id == before) {
                 wasTracked = true;
                 oldDispatch = stop.dispatchIx;
                 break;
@@ -12274,17 +12286,12 @@ void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {
     // the focus would drop the reveal cache so the list jumps back when
     // the row is drawn again (upstream 02f0ec75).
     if (wasTracked && win->focusId == focused) {
-        bool rendered = false;
-        for (const FocusRect& stop : win->focusEls) {
-            if (stop.id == focused) {
-                rendered = true;
-                break;
-            }
-        }
-        bool inputKept = win->input && win->input->focus.id == focused;
+        bool rendered = focused && FocusIdCollected(win, focused);
+        bool inputKept =
+            focused && win->input && win->input->focus.id == focused;
         if (!rendered && !inputKept) {
             if (lost) {
-                lost->lost = FocusHandle{focused};
+                lost->lost = FocusHandle{before};
                 int closest = -1;
                 for (const FocusRect& stop : win->focusEls) {
                     for (const FocusAncestor& ancestor : ancestors) {
@@ -12299,6 +12306,8 @@ void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {
             WindowSetFocusId(win, 0);
         }
     }
+    win->collectedFocus =
+        FocusIdCollected(win, win->focusId) ? win->focusId : 0;
     VecReset(ancestors);
 }
 
@@ -12432,6 +12441,9 @@ FocusHandle WindowFocused(const Window* win) {
 }
 bool FocusHandleRestore(Window* win, FocusHandle h) {
     return h.IsValid() && WindowRestoreFocus(win, h.id);
+}
+bool FocusHandleIsRendered(const Window* win, FocusHandle h) {
+    return win && h.IsValid() && FocusIdCollected(win, h.id);
 }
 
 int WindowFocusedId(const Window* win) {

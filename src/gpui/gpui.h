@@ -9121,6 +9121,9 @@ struct Window {
     InspectorState inspector = {};
     MenuState menu = {};
     Vec<FocusRect> focusEls;
+    // The element of focusEls that had the focus when they were collected,
+    // or 0: rendered_frame.focus_path(), for the focus-lost listener.
+    int collectedFocus = 0;
     // The focus trap a container asked to hold focus this frame, settled
     // after the focusables are collected. 0 when nothing asked.
     int pendingTrap = 0;
@@ -10193,8 +10196,10 @@ void WindowTrackPaintedNativeSurface(Window* win, Listener onOmitted,
 // by a click does not show the focus a Tab to it would.
 bool WindowLastInputWasKeyboard(const Window* win);
 
-// A frame removed the focused element. Its closest surviving ancestor that
-// tracks focus is available to the window's focus-lost listener, if any.
+// The element that had the focus in the last frame lost it and nothing took
+// it: a frame removed the element, or the window was blurred. Its closest
+// surviving ancestor that tracks focus is available to the window's
+// focus-lost listener, if any.
 struct FocusLostEvent {
     FocusHandle lost = {};
     FocusHandle restoreTarget = {};
@@ -10317,6 +10322,9 @@ FocusHandle WindowFocused(const Window* win);
 // The restore half of `previous_focus_handle.take()`: focus it again if the
 // frame still has somewhere to put it.
 bool FocusHandleRestore(Window* win, FocusHandle h);
+// FocusHandle::is_rendered: whether an element of the last collected frame
+// tracks the handle.
+bool FocusHandleIsRendered(const Window* win, FocusHandle h);
 // cx.on_blur(&handle, window, listener): `handler` runs when `h` was the
 // focused handle and the focus moves anywhere else, nowhere included. GPUI
 // tests the last entry of the previous and current focus paths, which is

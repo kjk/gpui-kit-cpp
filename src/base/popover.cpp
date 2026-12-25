@@ -79,7 +79,7 @@ void PopoverSetOpenFocused(PopoverState* s, Ctx* cx, bool open) {
     PopoverTransition(s, cx, open, true);
 }
 
-// Nonnegative values restore a former focus handle. Zero blurs the window.
+// Any other value is the focus to give back, or zero when nothing had it.
 static constexpr int kFocusOpeningPopover = -1;
 
 static void PopoverMoveFocus(PopoverState* state, Ctx* cx, const void*,
@@ -90,9 +90,17 @@ static void PopoverMoveFocus(PopoverState* state, Ctx* cx, const void*,
         FocusHandle target =
             state->trackedFocus.IsValid() ? state->trackedFocus : state->focus;
         FocusHandleFocus(cx->win, target);
-    } else if (destination != 0) {
-        FocusHandleRestore(cx->win, FocusHandle{(int)destination});
-    } else {
+        return;
+    }
+    if (FocusHandleRestore(cx->win, FocusHandle{(int)destination})) return;
+    // There is nothing to give focus back to: nothing had it when the popover
+    // opened, or that element has left the tree since. A controlled popover
+    // gets here after the frame that dropped its content, so a focus-lost
+    // listener may already have moved focus to a rendered element. Keep that.
+    FocusHandle focused = WindowFocused(cx->win);
+    if (FocusHandleContainsFocused(cx->win, state->focus) ||
+        FocusHandleContainsFocused(cx->win, state->trackedFocus) ||
+        (focused.IsValid() && !FocusHandleIsRendered(cx->win, focused))) {
         WindowSetFocusId(cx->win, 0);
     }
 }

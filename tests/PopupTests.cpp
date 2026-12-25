@@ -1556,8 +1556,120 @@ static void ControlledPopoverMovesFocusAfterDrawing() {
     TestAppFree(app);
 }
 
+struct FocusRestoreHarness {
+    Entity<PopoverState> state;
+    FocusHandle root;
+    FocusHandle opener;
+    FocusHandle inner;
+    bool showOpener = true;
+    // Whether `open` drives the popover, or its trigger does.
+    bool controlled = false;
+    bool open = false;
+
+    static void OnFocusLost(FocusRestoreHarness* self, Ctx* cx,
+                            const FocusLostEvent*) {
+        FocusHandleFocus(cx->win, self->root);
+    }
+
+    static El* Render(FocusRestoreHarness* self, Ctx* cx) {
+        if (self->controlled) {
+            PopoverSetOpen(cx, self->state, self->open);
+        }
+        // Only an open popover mounts its content, as Rust's does.
+        El* content = nullptr;
+        if (PopoverIsOpen(cx, self->state)) {
+            El* inner = Div(cx->a)->W(40)->H(40)->TrackFocus(self->inner);
+            content = Div(cx->a)->Child(inner);
+        }
+        El* popup =
+            gpui::Popover::New(cx, StrL("focus-restore-popover"), self->state)
+                ->TrackedFocus(self->inner)
+                ->Trigger(Div(cx->a)->Id(StrL("trigger"))->W(40)->H(20))
+                ->Content(content)
+                ->IntoEl();
+        El* root = Div(cx->a)->SizeFull()->TrackFocus(self->root)->Child(popup);
+        if (self->showOpener) {
+            root->Child(Div(cx->a)->W(20)->H(20)->TrackFocus(self->opener));
+        }
+        return root;
+    }
+};
+
+// Closes a popover whose opener left the tree while it was open, or that
+// opened with nothing focused. The root, which is what the focus-lost listener
+// focuses, has focus afterwards when `recover` installs that listener, and
+// nothing has it otherwise.
+static void CheckFocusAfterClose(bool controlled, bool openerFocused,
+                                 bool recover) {
+    App* app = TestAppNew();
+    BaseInit(app);
+    auto entity = EntityNew<FocusRestoreHarness>(app);
+    FocusRestoreHarness* view = entity.Get(app);
+    view->state = EntityNewState<PopoverState>(app);
+    view->root = FocusHandleNew(app);
+    view->opener = FocusHandleNew(app);
+    view->inner = FocusHandleNew(app);
+    view->controlled = controlled;
+    Window* win = TestWindowOpen(app, entity, 400, 300);
+    if (recover) {
+        win->onFocusLost = ListenTo(entity, &FocusRestoreHarness::OnFocusLost);
+    }
+    Ctx cx = {app, win, win->frameArena, entity.id};
+    auto update = [&]() {
+        Notify(&cx);
+        TestDraw(win);
+        TestRunUntilParked(app);
+        TestDraw(win);
+    };
+    update();
+    if (openerFocused) {
+        TestFocus(win, view->opener);
+        update();
+    }
+    if (controlled) {
+        view->open = true;
+    } else {
+        TestSimulateClick(win, {20, 10});
+    }
+    update();
+    utassert(FocusHandleIsFocused(win, view->inner));
+
+    if (openerFocused) {
+        view->showOpener = false;
+        update();
+    }
+    if (controlled) {
+        view->open = false;
+    } else {
+        TestSimulateKeystrokes(win, "escape");
+    }
+    update();
+    utassert(!view->state.Get(app)->open);
+    utassert(FocusHandleIsFocused(win, view->root) == recover);
+    utassert(WindowFocused(win).IsValid() == recover);
+    TestAppFree(app);
+}
+
+// A handle outside the tree drops every key event, so focus must not go back
+// to an opener that is gone, nor stay on the closed popover.
+static void ClosingDoesNotRestoreFocusToARemovedOpener() {
+    CheckFocusAfterClose(false, true, false);
+    CheckFocusAfterClose(true, true, false);
+}
+
+// A controlled popover moves focus after the frame that dropped its content,
+// when a focus-lost listener has already found focus a new place.
+static void ClosingKeepsTheFocusAFocusLostListenerRecovered() {
+    CheckFocusAfterClose(false, false, true);
+    CheckFocusAfterClose(false, true, true);
+    CheckFocusAfterClose(true, false, true);
+    CheckFocusAfterClose(true, true, true);
+}
+
 void TestPopup() {
     TestSuite("popup");
+    ClosingDoesNotRestoreFocusToARemovedOpener();
+    ClosingKeepsTheFocusAFocusLostListenerRecovered();
     ControlledPopoverMovesFocusAfterDrawing();
     APressDismissesTheTooltipUntilThePointerLeaves();
     EscapeDismissesTheTooltipUntilThePointerLeaves();

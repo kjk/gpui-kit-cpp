@@ -16,15 +16,17 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `141aa755a0fafcec191b854873de36ae6e4b425f`
-(2026-12-25, tab: Paint the selection indicator behind the tabs in
-right-to-left bars (#5169)).
-The sliding indicator of the Segmented, Pill and Underline variants is
-painted behind every tab. It is placed from the start edge of the first
-tab, so tabs added or removed at the end leave it on its tab, and a
-change of direction puts it on its tab at once.
+Processed through `7d1e1808241ff1e3f5d4cc93310e353efcd09d96`
+(2026-12-25, popover: Do not restore focus to a removed element
+(#5171)).
+Rust's popover gave focus back to the element that had it before opening
+even when that element had left the tree, where every key event is
+dropped. It now restores only a rendered element. With nothing to give
+focus back to it blurs, and only while focus is still in the popover or
+on an element that is gone, so the focus a focus-lost listener found a
+new place for stays.
 The current update target is
-`141aa755a0fafcec191b854873de36ae6e4b425f`.
+`53e3a0338824f96844d688a38946af66e4421883`.
 
 ## Known gaps vs Rust
 
