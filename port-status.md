@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b17eb40e5b888dfd56b3c14cd303965c6e0b7f84`
-(2026-12-23, setting: Write to the setting a field shows (#5080)).
-Rust's input and number fields subscribed once with the first setting's
-setter, so after a search or page change an edit wrote to the setting
-that used to be at that place. It now keeps the current setter in the
-field's state, and the number field its current minimum and maximum.
+Processed through `717d1b392d15c9e30c6a6c1ee005ba9ddf75f923`
+(2026-12-23, input: Find a long diagnostic around shorter ones (#5073)).
+Rust's tree of diagnostics summed up a node by the end of its last
+entry, so a search below it missed a longer one around the others.
+DiagnosticSet scans its list and did not, but its Summary had the same
+last end and now gives the furthest. Range also takes an entry that ends
+where the range starts, as Rust's does.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -20855,6 +20855,41 @@ static void FoldsFollowTheirCandidates() {
     InputViewFree(&view);
 }
 
+// diagnostics.rs test_diagnostic_around_others: a long diagnostic is found
+// below the short ones inside it.
+static void ADiagnosticIsFoundAroundOthers() {
+    Str text = RepeatedText(GetTempArena(), "abcdefgh\n", 200);
+    DiagnosticSet set(text);
+    auto push = [&](int start, int end, Str message) {
+        Diagnostic item;
+        item.range = {start, end};
+        item.message = message;
+        set.Push(item);
+    };
+    push(0, 150 * 9, StrL("outer"));
+    for (int line = 0; line < 40; line++) {
+        push(line * 9 + 2, line * 9 + 5, fmt("%d", line));
+    }
+    push(100 * 9 + 2, 100 * 9 + 5, StrL("100"));
+    utassert(set.Summary().end == 150 * 9);
+
+    auto messages = [&](Selection range, const char* first,
+                        const char* second) {
+        const DiagnosticEntry* found[4] = {};
+        int n = set.Range(range, found, 4);
+        utassert(n == (second ? 2 : 1));
+        utassert(found[0] && StrEq(found[0]->diagnostic.message, Str(first)));
+        utassert(!second || (found[1] &&
+                             StrEq(found[1]->diagnostic.message, Str(second))));
+    };
+    const DiagnosticEntry* at = set.ForOffset(90 * 9 + 3);
+    utassert(at && StrEq(at->diagnostic.message, StrL("outer")));
+    messages({90 * 9, 95 * 9}, "outer", nullptr);
+    messages({99 * 9, 101 * 9}, "outer", "100");
+    messages({0, 9}, "outer", "0");
+    utassert(!set.ForOffset(160 * 9));
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21107,4 +21142,5 @@ void TestInputState() {
     MaskedTouchSelectionPutsAHandleAtEachEnd();
     DeletingNothingIsNotAChange();
     FoldsFollowTheirCandidates();
+    ADiagnosticIsFoundAroundOthers();
 }

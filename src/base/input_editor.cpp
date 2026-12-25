@@ -2992,7 +2992,10 @@ DiagnosticSummary DiagnosticSet::Summary() const {
     result.count = len(diagnostics);
     if (len(diagnostics) > 0) {
         result.start = diagnostics[0].range.start;
-        result.end = diagnostics[len(diagnostics) - 1].range.end;
+        // An entry may end before an earlier one that it lies inside.
+        for (const DiagnosticEntry& entry : diagnostics) {
+            result.end = std::max(result.end, entry.range.end);
+        }
     }
     return result;
 }
@@ -3005,7 +3008,8 @@ int DiagnosticSet::Range(Selection range, const DiagnosticEntry** out,
         if (entry.range.start >= range.end) {
             break;
         }
-        if (entry.range.end > range.start) {
+        // Entries inside an earlier one may end before the range.
+        if (entry.range.end >= range.start) {
             if (out && total < cap) {
                 out[total] = &entry;
             }
