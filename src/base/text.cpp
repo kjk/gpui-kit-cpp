@@ -1790,6 +1790,23 @@ static bool ParseU32(Str s, int radix, uint32_t* out) {
     return true;
 }
 
+// markdown.rs decoded_number: a numeric character reference as the parser
+// renders it. A code point that cannot stand in text (NUL, other C0 and C1
+// controls, a surrogate, or one past U+10FFFF) becomes U+FFFD.
+static bool DecodedNumber(Arena* a, Str number, int radix, Str* decoded) {
+    uint32_t cp = 0;
+    if (!ParseU32(number, radix, &cp)) return false;
+    if (cp <= 0x08 || cp == 0x0B || (cp >= 0x0E && cp <= 0x1F) ||
+        (cp >= 0x7F && cp <= 0x9F)) {
+        cp = 0xFFFD;
+    }
+    char buf[4];
+    int n = EncodeUtf8(cp, buf);
+    if (n <= 0) n = EncodeUtf8(0xFFFD, buf);
+    *decoded = StrDup(a, Str(buf, n));
+    return true;
+}
+
 // markdown.rs decoded_entity: a character reference at the start of
 // `source`, as what it decodes to and how many source bytes it takes. Rust
 // looks a named one up in html5ever's table; the markdown crate's own
@@ -1811,23 +1828,13 @@ static bool DecodedEntity(Arena* a, Str source, Str* decoded, int* sourceLen) {
     Str name((char*)source.s + 1, end - 1);
     if (len(name) >= 2 && name.s[0] == '#' &&
         (name.s[1] == 'x' || name.s[1] == 'X')) {
-        uint32_t cp = 0;
-        char buf[4];
-        if (!ParseU32(Str((char*)name.s + 2, len(name) - 2), 16, &cp)) {
+        if (!DecodedNumber(a, Str((char*)name.s + 2, len(name) - 2), 16,
+                           decoded))
             return false;
-        }
-        int n = EncodeUtf8(cp, buf);
-        if (n <= 0) return false;
-        *decoded = StrDup(a, Str(buf, n));
     } else if (len(name) >= 1 && name.s[0] == '#') {
-        uint32_t cp = 0;
-        char buf[4];
-        if (!ParseU32(Str((char*)name.s + 1, len(name) - 1), 10, &cp)) {
+        if (!DecodedNumber(a, Str((char*)name.s + 1, len(name) - 1), 10,
+                           decoded))
             return false;
-        }
-        int n = EncodeUtf8(cp, buf);
-        if (n <= 0) return false;
-        *decoded = StrDup(a, Str(buf, n));
     } else {
         Str value = md::DecodeNamed(a, name);
         if (!value.s) return false;

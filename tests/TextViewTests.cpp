@@ -5382,6 +5382,14 @@ static void TestSourceRangeEntities() {
     utassert(RangeIs(refs, 21, 25, "34..38"));
     utassert(RangeIs(refs, 8, 22, "8..35"));
 
+    // selected_source_range_maps_numeric_entities_rendered_as_replacement
+    // _characters: each renders as U+FFFD, three bytes long.
+    const char* replaced = "a &#0; &#xD800; &#x110000; b";
+    utassert(RangeIs(replaced, 2, 5, "2..6"));
+    utassert(RangeIs(replaced, 6, 9, "7..15"));
+    utassert(RangeIs(replaced, 10, 13, "16..26"));
+    utassert(RangeIs(replaced, 14, 15, "27..28"));
+
     // Two paragraphs: the document's range is the merge of each one's.
     doc = MdParse(a, StrL("mapped\n\nA &amp; B"));
     const MdNode* mapped = Child(doc, 0);

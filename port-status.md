@@ -16,14 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `33e22164815bfea0a0b79fb4b511d6cfeb18fb67`
-(2026-12-19, dock: Show the tab menu button when tabs overflow (#4895)).
-TabBar::MenuWhenOverflowing shows the "more" button only while the tabs
-do not fit, read from the last layout. One more frame is drawn when that
-changes, and a right-to-left strip keeps its tabs where they were on
-screen. The decision is TabOverflowMenu in base/dock.h, since the dock
-draws its own strip here rather than a TabBar and shares it through
-DockGroupTabsOverflow.
+Processed through `3977e32c05dde452355fb227736591f315f95d79`
+(2026-12-19, text_view: Map numeric entities that render as U+FFFD back
+to their source (#4898)).
+decoded_number: a numeric character reference the parser renders as
+U+FFFD (NUL, the other C0 and C1 controls, a surrogate, or a code point
+past U+10FFFF) decodes to U+FFFD in the source map too, so a selection
+over it still maps back to the reference that wrote it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

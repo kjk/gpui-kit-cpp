@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "33e22164815bfea0a0b79fb4b511d6cfeb18fb67",
+  sha: "3977e32c05dde452355fb227736591f315f95d79",
   date: "2026-12-19",
-  subject: "dock: Show the tab menu button when tabs overflow (#4895)",
+  subject: "text_view: Map numeric entities that render as U+FFFD back to their source (#4898)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
