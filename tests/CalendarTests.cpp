@@ -292,6 +292,30 @@ static void CalendarKeyboardMovesPagesAndSelects() {
     TestAppFree(app);
 }
 
+// calendar.rs calendar_arrow_keys_follow_the_mirrored_week_in_rtl.
+static void CalendarArrowKeysFollowTheMirroredWeekInRtl() {
+    App* app = TestAppNew();
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    auto entity = EntityNew<CalendarTestView>(app);
+    Ctx cx = {app, nullptr, nullptr, entity.id};
+    auto calendar = CalendarStateNew(&cx, Date::Single(CalDate(2026, 1, 15)));
+    entity.Get(app)->calendar = calendar;
+    Window* win = TestWindowOpen(app, entity, 400, 320);
+    CalendarState* state = calendar.Get(app);
+    TestFocus(win, state->focus);
+    // The week runs right to left, so the next day is on the left.
+    TestSimulateKeystrokes(win, "left");
+    utassert(DatePickerDateKey(state->focusedDay) == 20260116);
+    TestSimulateKeystrokes(win, "right right");
+    utassert(DatePickerDateKey(state->focusedDay) == 20260114);
+    // Home and End still go to the week's first and last day.
+    TestSimulateKeystrokes(win, "home");
+    utassert(DatePickerDateKey(state->focusedDay) == 20260111);
+    TestSimulateKeystrokes(win, "end");
+    utassert(DatePickerDateKey(state->focusedDay) == 20260117);
+    TestAppFree(app);
+}
+
 static Str CaptureWeekday(void* user, Ctx*, CalendarItemKind kind, int value) {
     WeekdayLabels* labels = (WeekdayLabels*)user;
     if (kind == CalendarItemKind::Weekday && labels->count < 7) {
@@ -489,6 +513,7 @@ void TestCalendar() {
     TodayFollowsTheTimeZone();
     ANewTodayMovesOnlyACalendarWithNoDate();
     CalendarKeyboardMovesPagesAndSelects();
+    CalendarArrowKeysFollowTheMirroredWeekInRtl();
     DateAndMatcherRetainTheirPayloadSemantics();
     RetainedStateOwnsSelectionEventsAndRendering();
     ADisabledCalendarItemMarksItsNodeDisabled();

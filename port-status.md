@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c3830b36582bfa249bfaec179360ecbdba415f5d`
-(2026-12-21, input: Block indent leaves the empty lines of a selection
-empty (#4905)).
-Indenting a selection over several lines put trailing whitespace on its
-empty lines. ComputeBlockIndent skips them, LF or CRLF. A caret alone on
-an empty line still indents it.
+Processed through `c5cf6b1242090bd4a12fee1818946b09d089aede`
+(2026-12-21, calendar: Swap Left and Right in a right-to-left layout
+(#4933)).
+The week rows run right to left in RTL, so Left moves the day focus to
+the next day and Right to the previous one. DatePicker shares the
+calendar's key handler and follows along.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -389,12 +389,14 @@ static LocalDate CalendarShiftMonths(LocalDate date, int months) {
 }
 
 static LocalDate CalendarNavigationDay(LocalDate day, const KeyEvent* ev,
-                                       int firstDayOfWeek) {
+                                       int firstDayOfWeek, bool rtl) {
     switch (ev->vk) {
+        // The week rows run right to left in RTL, so the next day is on the
+        // left.
         case KeyLeft:
-            return CalendarShiftDays(day, -1);
+            return CalendarShiftDays(day, rtl ? 1 : -1);
         case KeyRight:
-            return CalendarShiftDays(day, 1);
+            return CalendarShiftDays(day, rtl ? -1 : 1);
         case KeyUp:
             return CalendarShiftDays(day, -7);
         case KeyDown:
@@ -431,7 +433,8 @@ static void OnCalendarKeyDown(CalendarState* state, Ctx* cx, const KeyEvent* ev,
         state->focusedDay = day;
         CalendarStateSelectDate(state, day, cx);
     } else {
-        LocalDate target = CalendarNavigationDay(day, ev, (int)firstDayOfWeek);
+        LocalDate target = CalendarNavigationDay(day, ev, (int)firstDayOfWeek,
+                                                 LayoutIsRtl(cx->app));
         if (!CalendarKeyboardDateValid(target)) {
             return;
         }

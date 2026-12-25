@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c3830b36582bfa249bfaec179360ecbdba415f5d",
+  sha: "c5cf6b1242090bd4a12fee1818946b09d089aede",
   date: "2026-12-21",
-  subject: "input: Block indent leaves the empty lines of a selection empty (#4905)",
+  subject: "calendar: Swap Left and Right in a right-to-left layout (#4933)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
