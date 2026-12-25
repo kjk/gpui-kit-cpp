@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8d13ca97012ea1fd5631cb3cb3a8d10f041adee1",
+  sha: "ca834edd1d46dfa19199efff03901f3b6110736d",
   date: "2026-12-20",
-  subject: "input: Wrap visible lines first after a wrap width change (#4920)",
+  subject: "input: add begin_undo_group and end_undo_group to EditorState (#4921)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

@@ -9801,6 +9801,20 @@ static int* CursorOrderByStart(Arena* a, const CursorSelection* all, int n) {
     return order;
 }
 
+void InputBeginUndoGroup(InputState* s) {
+    if (!s) return;
+    int n = 0;
+    CursorSelection* all = AllCursors(GetTempArena(), s, &n);
+    UndoBeginGroup(&s->undo, all, n);
+}
+
+void InputEndUndoGroup(InputState* s) {
+    if (!s) return;
+    int n = 0;
+    CursorSelection* all = AllCursors(GetTempArena(), s, &n);
+    UndoEndGroup(&s->undo, all, n);
+}
+
 Vec<InputSelection> InputSelections(const InputState* s) {
     Vec<InputSelection> selections;
     if (!s) return selections;
@@ -11164,8 +11178,11 @@ void InputUnmarkText(InputState* s, App* app, Window* win) {
     const EntityId owner = s->imeRenderOwner;
     s->imeMarking = false;
     s->imeMarked = {};
-    // Keep all the candidates in one undo transaction.
-    UndoCommitTransaction(&s->undo);
+    // Keep all the candidates in one undo transaction. Only a composition has
+    // one to close: committing without it would close a group the host opened.
+    if (hadMarked) {
+        UndoCommitTransaction(&s->undo);
+    }
     if (s->imeHaveOriginal) {
         if (StrEq(s->imeOriginal, InputValue(s))) {
             StrFree(s->imeOriginal);
@@ -16877,6 +16894,21 @@ void UndoRecordSelections(UndoManager* m, const CursorSelection* before,
         t->selsAfter = SelsDup(after, nAfter);
         t->nSelsAfter = nAfter;
     }
+}
+
+void UndoBeginGroup(UndoManager* m, const CursorSelection* sels, int n) {
+    bool outermost = m->transactionDepth == 0;
+    UndoBeginTransaction(m);
+    if (outermost) {
+        UndoRecordSelections(m, sels, n, nullptr, 0);
+    }
+}
+
+void UndoEndGroup(UndoManager* m, const CursorSelection* sels, int n) {
+    if (m->transactionDepth == 1) {
+        UndoRecordSelections(m, nullptr, 0, sels, n);
+    }
+    UndoCommitTransaction(m);
 }
 
 void UndoBreakCoalescing(UndoManager* m) {

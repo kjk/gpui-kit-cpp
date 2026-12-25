@@ -14382,6 +14382,137 @@ static void BlockIndentSkipsTheLineASelectionEndsAtTheStartOf() {
     InputViewFree(&view);
 }
 
+// Replaces "hello" with nothing and types "XY" in its place, the way a modal
+// editing layer does for a change command followed by an insert session.
+static void ChangeWordAndType(const InputView& view) {
+    ViewTypeText(view, "");
+    ViewTypeText(view, "X");
+    ViewTypeText(view, "Y");
+}
+
+static void SelectHello(const InputView& view) {
+    InputSetValue(view.input, StrL("hello world"));
+    SetSelectedRangeB(view, 0, 5);
+}
+
+// state.rs test_undo_without_a_group_keeps_a_replace_and_the_typing_apart.
+static void UndoWithoutAGroupKeepsAReplaceAndTheTypingApart() {
+    InputView view = InputViewBuild();
+    SelectHello(view);
+    ChangeWordAndType(view);
+    utassert(ViewValueIs(view, "XY world"));
+    UndoB(view);
+    utassert(ViewValueIs(view, " world"));
+    UndoB(view);
+    utassert(ViewValueIs(view, "hello world"));
+    InputViewFree(&view);
+}
+
+// state.rs test_undo_group_makes_a_replace_and_typing_one_step.
+static void UndoGroupMakesAReplaceAndTypingOneStep() {
+    InputView view = InputViewBuild();
+    SelectHello(view);
+    InputBeginUndoGroup(view.input);
+    ChangeWordAndType(view);
+    InputEndUndoGroup(view.input);
+    utassert(ViewValueIs(view, "XY world"));
+    UndoB(view);
+    utassert(ViewValueIs(view, "hello world"));
+    utassert(ViewRangeIs(view, 0, 5));
+    RedoB(view);
+    utassert(ViewValueIs(view, "XY world"));
+    utassert(ViewRangeIs(view, 2, 2));
+    InputViewFree(&view);
+}
+
+// state.rs test_undo_group_survives_cursor_moves.
+static void UndoGroupSurvivesCursorMoves() {
+    InputView view = InputViewBuild();
+    InputSetValue(view.input, StrL("ab"));
+    SetSelectedRangeB(view, 2, 2);
+    InputBeginUndoGroup(view.input);
+    ViewTypeText(view, "1");
+    ViewAct(view, InputAction::MoveLeft);
+    ViewTypeText(view, "2");
+    InputEndUndoGroup(view.input);
+    utassert(ViewValueIs(view, "ab21"));
+    UndoB(view);
+    utassert(ViewValueIs(view, "ab"));
+    InputViewFree(&view);
+}
+
+// state.rs test_undo_group_holds_ime_composition.
+static void UndoGroupHoldsImeComposition() {
+    InputView view = InputViewBuild();
+    InputBeginUndoGroup(view.input);
+    ViewTypeText(view, "a ");
+    MarkB(view, "n");
+    MarkB(view, "ni");
+    MarkB(view, "\xE4\xBD\xA0");
+    InputUnmarkText(view.input, view.app, view.win);
+    ViewTypeText(view, " b");
+    InputEndUndoGroup(view.input);
+    utassert(ViewValueIs(view, "a \xE4\xBD\xA0 b"));
+    UndoB(view);
+    utassert(ViewValueIs(view, ""));
+    InputViewFree(&view);
+}
+
+// state.rs test_undo_group_survives_an_unmark_without_a_composition.
+static void UndoGroupSurvivesAnUnmarkWithoutAComposition() {
+    InputView view = InputViewBuild();
+    InputBeginUndoGroup(view.input);
+    ViewTypeText(view, "a");
+    // Platforms send this on focus changes and input source switches.
+    InputUnmarkText(view.input, view.app, view.win);
+    ViewTypeText(view, "b");
+    InputEndUndoGroup(view.input);
+    utassert(ViewValueIs(view, "ab"));
+    UndoB(view);
+    utassert(ViewValueIs(view, ""));
+    InputViewFree(&view);
+}
+
+// state.rs test_undo_groups_nest_and_only_the_outermost_makes_the_step.
+static void UndoGroupsNestAndOnlyTheOutermostMakesTheStep() {
+    InputView view = InputViewBuild();
+    InputBeginUndoGroup(view.input);
+    InputBeginUndoGroup(view.input);
+    InputInsert(view.input, view.app, view.win, StrL("one"));
+    InputEndUndoGroup(view.input);
+    InputInsert(view.input, view.app, view.win, StrL(" two"));
+    InputEndUndoGroup(view.input);
+    utassert(ViewValueIs(view, "one two"));
+    UndoB(view);
+    utassert(ViewValueIs(view, ""));
+    InputViewFree(&view);
+}
+
+// state.rs test_undo_closes_an_open_group_and_a_late_end_does_nothing.
+static void UndoClosesAnOpenGroupAndALateEndDoesNothing() {
+    InputView view = InputViewBuild();
+    InputBeginUndoGroup(view.input);
+    InputInsert(view.input, view.app, view.win, StrL("a"));
+    UndoB(view);
+    utassert(ViewValueIs(view, ""));
+
+    InputEndUndoGroup(view.input);
+    InputInsert(view.input, view.app, view.win, StrL("b"));
+    UndoB(view);
+    utassert(ViewValueIs(view, ""));
+    utassert(view.input->undo.transactionDepth == 0);
+    InputViewFree(&view);
+}
+
+// state.rs test_an_empty_undo_group_leaves_no_step.
+static void AnEmptyUndoGroupLeavesNoStep() {
+    InputView view = InputViewBuild();
+    InputBeginUndoGroup(view.input);
+    InputEndUndoGroup(view.input);
+    utassert(len(view.input->undo.undos) == 0);
+    InputViewFree(&view);
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -14640,6 +14771,14 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    UndoWithoutAGroupKeepsAReplaceAndTheTypingApart();
+    UndoGroupMakesAReplaceAndTypingOneStep();
+    UndoGroupSurvivesCursorMoves();
+    UndoGroupHoldsImeComposition();
+    UndoGroupSurvivesAnUnmarkWithoutAComposition();
+    UndoGroupsNestAndOnlyTheOutermostMakesTheStep();
+    UndoClosesAnOpenGroupAndALateEndDoesNothing();
+    AnEmptyUndoGroupLeavesNoStep();
     BlockIndentSkipsTheLineASelectionEndsAtTheStartOf();
     InsertShortcutsCopyAndPaste();
     ShiftDeleteCutsSelection();

@@ -16,15 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8d13ca97012ea1fd5631cb3cb3a8d10f041adee1`
-(2026-12-20, input: Wrap visible lines first after a wrap width change
-(#4920)).
-Changing the wrap width of a long document re-wrapped every line in one
-frame. Rust now marks the lines whose breaks may change, wraps the ones
-on screen at once and gives the rest a 4 ms budget per frame, keeping
-the text at the top of the viewport in place while rows above it change.
-Turning wrapping on, or the first layout, estimates the rows from each
-line's length until it is wrapped.
+Processed through `ca834edd1d46dfa19199efff03901f3b6110736d`
+(2026-12-20, input: add begin_undo_group and end_undo_group to
+EditorState (#4921)).
+Rust added begin_undo_group and end_undo_group to EditorState: edits
+between them, typing and IME commits included, undo and redo as one
+step, for a modal editing layer. They are InputBeginUndoGroup and
+InputEndUndoGroup over UndoBeginGroup and UndoEndGroup. Unmarking text
+closes the undo transaction only when there was a composition, so it
+cannot close a group the host opened.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

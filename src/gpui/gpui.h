@@ -4902,6 +4902,14 @@ void UndoRecordSelections(UndoManager* m, const CursorSelection* before,
                           int nBefore, const CursorSelection* after,
                           int nAfter);
 void UndoCommitTransaction(UndoManager* m);
+// begin_group: open an undo group for a caller that spans several events. The
+// cursors are recorded here because edits made inside an open bracket don't
+// record their own, so undo can only restore the cursors from the moment the
+// group opened.
+void UndoBeginGroup(UndoManager* m, const CursorSelection* sels, int n);
+// end_group: close the innermost group. Without an open one this does nothing,
+// which is also the case after an undo or a redo closed it.
+void UndoEndGroup(UndoManager* m, const CursorSelection* sels, int n);
 // The maximum pause between compatible transactions. A negative interval
 // keeps the default unlimited grouping; zero keeps transactions separate.
 void UndoSetGroupInterval(UndoManager* m, double milliseconds);
@@ -6886,6 +6894,17 @@ struct InputSelection {
 // UTF-8 byte ranges with their direction, active selection first and the
 // rest in text order. A caret is never reversed.
 Vec<InputSelection> InputSelections(const InputState* s);
+// InputState::begin_undo_group: edits made until the matching
+// InputEndUndoGroup, typing and IME commits included, undo and redo as one
+// step.
+//
+// A group can stay open across key events and cursor moves, which is what a
+// modal editing layer needs for an insert session. Calls nest and only the
+// outermost pair makes the step. Undo restores the selections from when the
+// group opened and redo those from when it closed. Undo and redo close an open
+// group first, and a later InputEndUndoGroup with nothing open does nothing.
+void InputBeginUndoGroup(InputState* s);
+void InputEndUndoGroup(InputState* s);
 // Restore the full set in the same format. Overlaps merge and the active
 // selection keeps its direction. Single-line inputs use the first entry.
 // An empty list leaves the current selections untouched.
