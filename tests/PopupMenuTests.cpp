@@ -1761,6 +1761,65 @@ static void MenuSeparatorIsOneLineAtAnyRadius() {
     }
 }
 
+struct FruitMenu {
+    Entity<PopupMenuState> menu = {};
+
+    static El* Render(FruitMenu* self, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("fruit"), self->menu)
+                              ->MenuWithCheck(StrL("Apple"), false)
+                              ->MenuWithCheck(StrL("Banana"), false)
+                              ->MenuWithCheck(StrL("Blackberry"), false)
+                              ->Disabled(true)
+                              ->MenuWithCheck(StrL("Cherry"), true)
+                              ->MenuWithCheck(StrL("Blueberry"), false);
+        return Div(cx->a)->SizeFull()->Child(menu->IntoEl());
+    }
+};
+
+// popup_menu.rs typing_highlights_the_item_that_starts_with_the_letters.
+static void TypingHighlightsTheItemThatStartsWithTheLetters() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<FruitMenu>(app);
+    root.Get(app)->menu = EntityNewState<PopupMenuState>(app);
+    PopupMenuState* menu = root.Get(app)->menu.Get(app);
+    menu->open = true;
+    Window* win = TestWindowOpen(app, root, 320, 240);
+    TestDraw(win);
+    TestDraw(win);
+    auto type = [&](const char* keys, const char* label) {
+        TestSimulateKeystrokes(win, keys);
+        utassert(menu->selected >= 0 &&
+                 StrEq(menu->rows[menu->selected].label, Str(label)));
+        TestDraw(win);
+    };
+
+    // The menu skips the disabled Blackberry. The same letter again moves to
+    // the next item that starts with it. After the last item, the search
+    // continues from the first item.
+    type("b", "Banana");
+    type("b", "Blueberry");
+    type("b", "Banana");
+
+    // After a pause, the letters start a new prefix.
+    TestAdvanceClock(app, kTypeSelectTimeoutMs);
+    type("b l", "Blueberry");
+    TestAdvanceClock(app, kTypeSelectTimeoutMs);
+    type("a", "Apple");
+    TestAdvanceClock(app, kTypeSelectTimeoutMs);
+    type("shift-c", "Cherry");
+    TestAdvanceClock(app, kTypeSelectTimeoutMs);
+    type("a", "Apple");
+
+    // A key pressed with a modifier is a shortcut, even when it types a
+    // letter, as Option does on macOS.
+    TestAdvanceClock(app, kTypeSelectTimeoutMs);
+    WindowKeyDown(win, 'B', false, false, true, false, false);
+    WindowChar(win, 'b', false, true);
+    utassert(menu->selected == 0);
+    TestAppFree(app);
+}
+
 // menu.rs a_checked_menu_item_reports_its_check. The check mark is drawn
 // beside the row; the node has to say it is toggled or a screen reader
 // cannot tell which option is chosen. An option left unchecked says so,
@@ -2912,6 +2971,7 @@ void TestPopupMenu() {
     ALongMenuBuiltItemByItemScrolls();
     AShortScrollableMenuHasNoScrollRange();
     MenuSeparatorIsOneLineAtAnyRadius();
+    TypingHighlightsTheItemThatStartsWithTheLetters();
     ACheckedMenuItemReportsItsCheck();
     AnEmptyContextMenuLeavesFocusWhereItWas();
     ASubmenuWithRoomOpensOnTheRight();

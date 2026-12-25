@@ -51,11 +51,18 @@ int PopupMenuPrevIndex(const bool* clickable, int n, int selected);
 
 struct PopupMenuState;
 
+// The longest pause between two typed letters that keeps them in one prefix.
+// After a longer pause, the next letter starts a new prefix.
+constexpr int kTypeSelectTimeoutMs = 1000;
+
 // What one row looks like to the keyboard. Rust's PopupMenu owns its items,
 // so select_down and confirm read them off itself; the rows belong to the
 // caller here, so the element copies the part the actions need onto the state
 // as it builds.
 struct PopupMenuRow {
+    // What typing the start of a label finds the row by. Only an item with a
+    // label of its own or a submenu has one.
+    Str label = {};
     bool clickable = false;
     bool submenu = false;
     // A checkbox or radio row. Not in Rust: in a Filterable menu with no
@@ -149,6 +156,12 @@ struct PopupMenuState {
     // it is open, UTF-8. Opening and closing the menu clear it.
     char filter[64] = {};
     int filterLen = 0;
+    // Letters typed since the last pause, lowercase UTF-8. The menu
+    // highlights the first item that starts with them.
+    char typedPrefix[64] = {};
+    int typedPrefixLen = 0;
+    // Clears `typedPrefix` after a pause.
+    int typeSelectTimer = 0;
 
     // The six actions, all through one handler. Rust has a method per action
     // because it dispatches on the type; there is one id to switch on here,
@@ -171,6 +184,12 @@ struct PopupMenuState {
     // Characters typed into a filterable menu, and Backspace and Escape over
     // them. The arrows and Enter stay with the menu's actions.
     static void OnFilterKey(PopupMenuState* self, Ctx* cx, const KeyEvent* ev);
+    // popup_menu.rs on_key_down. Highlights the first enabled item whose label
+    // starts with the letters typed since the last pause. Typing the same
+    // letter again moves to the next item that starts with it.
+    static void OnTypeSelect(PopupMenuState* self, Ctx* cx, const KeyEvent* ev);
+    static void OnTypeSelectTimeout(PopupMenuState* self, Ctx* cx,
+                                    const TickEvent* ev);
     // A trigger that opens and closes the menu, and a right press that opens
     // it where the pointer is — the two ways Rust puts a PopupMenu on screen
     // (DropdownMenu and ContextMenu).

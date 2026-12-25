@@ -1,5 +1,6 @@
 #include "base/popup_menu.h"
 #include "base/actions.h"
+#include "base/text_boundary.h"
 #include "gpui/keymap.h"
 
 namespace gpui {
@@ -153,6 +154,7 @@ void PopupMenuOpen(PopupMenuState* s, Ctx* cx) {
     s->selected = -1;
     s->filterLen = 0;
     s->filter[0] = 0;
+    s->typedPrefixLen = 0;
     PopupMenuCloseSubmenu(s, cx);
     Notify(cx);
 }
@@ -169,6 +171,7 @@ void PopupMenuDismiss(PopupMenuState* s, Ctx* cx) {
     s->selected = -1;
     s->filterLen = 0;
     s->filter[0] = 0;
+    s->typedPrefixLen = 0;
     PopupMenuCloseSubmenu(s, cx);
     Notify(cx);
 }
@@ -230,32 +233,30 @@ void PopupMenuConfirm(PopupMenuState* s, Ctx* cx, int ix,
     PopupMenuDismissAll(s, cx);
 }
 
+// set_selected_index. The same row again is a wrap onto the only clickable
+// item. Leave the open submenu alone; Rust does not notify when the index did
+// not change.
+static void PopupMenuSelect(PopupMenuState* s, Ctx* cx, int ix) {
+    if (ix < 0 || ix == s->selected) {
+        return;
+    }
+    s->selected = ix;
+    s->scrollToIx = ix;
+    PopupMenuCloseSubmenu(s, cx);
+    Notify(cx);
+}
+
 void PopupMenuPerform(PopupMenuState* s, Ctx* cx, PopupMenuAction act,
                       const bool* clickable, const bool* hasSubmenu, int n) {
     switch (act) {
-        case PopupMenuAction::SelectPrev: {
-            int prev = PopupMenuPrevIndex(clickable, n, s->selected);
-            // The same row again is a wrap onto the only clickable item.
-            // Leave the open submenu alone; Rust's set_selected_index
-            // does not notify when the index did not change.
-            if (prev >= 0 && prev != s->selected) {
-                s->selected = prev;
-                s->scrollToIx = prev;
-                PopupMenuCloseSubmenu(s, cx);
-                Notify(cx);
-            }
+        case PopupMenuAction::SelectPrev:
+            PopupMenuSelect(s, cx,
+                            PopupMenuPrevIndex(clickable, n, s->selected));
             break;
-        }
-        case PopupMenuAction::SelectNext: {
-            int next = PopupMenuNextIndex(clickable, n, s->selected);
-            if (next >= 0 && next != s->selected) {
-                s->selected = next;
-                s->scrollToIx = next;
-                PopupMenuCloseSubmenu(s, cx);
-                Notify(cx);
-            }
+        case PopupMenuAction::SelectNext:
+            PopupMenuSelect(s, cx,
+                            PopupMenuNextIndex(clickable, n, s->selected));
             break;
-        }
         case PopupMenuAction::Confirm:
             // A separator, a label or a disabled row is not clickable.
             if (s->selected >= 0 && s->selected < n && clickable[s->selected]) {
@@ -668,6 +669,86 @@ void PopupMenuState::OnFilterKey(PopupMenuState* self, Ctx* cx,
     // A printable key: the keymap does not get it, the character does.
     e->propagate = false;
     e->keepChar = true;
+}
+
+// label.trim_start().to_lowercase().starts_with(prefix), with `prefix`
+// lowercase already.
+static bool LabelStartsWith(Str label, Str prefix) {
+    int at = 0;
+    while (at < len(label) && (label.s[at] == ' ' || label.s[at] == '\t')) {
+        at++;
+    }
+    int p = 0;
+    while (p < len(prefix)) {
+        uint32_t want = 0;
+        uint32_t have = 0;
+        int wantN = Utf8At(prefix, p, &want);
+        int haveN = at < len(label) ? Utf8At(label, at, &have) : 0;
+        if (wantN <= 0 || haveN <= 0 || CharLowerSimple(have) != want) {
+            return false;
+        }
+        p += wantN;
+        at += haveN;
+    }
+    return true;
+}
+
+void PopupMenuState::OnTypeSelectTimeout(PopupMenuState* self, Ctx*,
+                                         const TickEvent*) {
+    self->typeSelectTimer = 0;
+    self->typedPrefixLen = 0;
+}
+
+void PopupMenuState::OnTypeSelect(PopupMenuState* self, Ctx* cx,
+                                  const KeyEvent* ev) {
+    // Rust reads the character off the key down. Here it is an event of its
+    // own, which a chord does not send.
+    if (!self || !self->open || ev->ch < 32 || ev->ch == 127) {
+        return;
+    }
+    if (self->typedPrefixLen == 0 && ev->ch == ' ') {
+        return;
+    }
+    char buf[8];
+    int n = Utf8Encode(buf, CharLowerSimple(ev->ch));
+    if (n > 0 && self->typedPrefixLen + n <= (int)sizeof(self->typedPrefix)) {
+        memcpy(self->typedPrefix + self->typedPrefixLen, buf, n);
+        self->typedPrefixLen += n;
+    }
+    if (self->typeSelectTimer) {
+        WindowCancelTimer(cx->win, self->typeSelectTimer);
+    }
+    Entity<PopupMenuState> state = {cx->self};
+    self->typeSelectTimer =
+        WindowSetTimeout(cx->win, kTypeSelectTimeoutMs,
+                         ListenTo(state, &PopupMenuState::OnTypeSelectTimeout));
+
+    Str prefix(self->typedPrefix, self->typedPrefixLen);
+    uint32_t first = 0;
+    int firstN = Utf8At(prefix, 0, &first);
+    bool repeatsOneLetter = firstN > 0 && len(prefix) > firstN;
+    for (int at = firstN; repeatsOneLetter && at < len(prefix);) {
+        uint32_t c = 0;
+        int step = Utf8At(prefix, at, &c);
+        repeatsOneLetter = step > 0 && c == first;
+        at += step;
+    }
+    int start = 0;
+    if (repeatsOneLetter) {
+        prefix = Str(self->typedPrefix, firstN);
+        start = self->selected >= 0 ? self->selected + 1 : 0;
+    }
+    int count = len(self->rows);
+    for (int offset = 0; offset < count; offset++) {
+        int ix = (start + offset) % count;
+        const PopupMenuRow& row = self->rows[ix];
+        if (row.clickable && row.label.s &&
+            LabelStartsWith(row.label, prefix)) {
+            PopupMenuSelect(self, cx, ix);
+            const_cast<KeyEvent*>(ev)->propagate = false;
+            return;
+        }
+    }
 }
 
 void PopupMenuState::OnScroll(PopupMenuState* self, Ctx* cx,

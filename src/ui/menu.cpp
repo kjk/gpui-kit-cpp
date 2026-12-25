@@ -742,6 +742,10 @@ El* PopupMenu::IntoEl() {
     if (s && s->openSubmenu < 0 && (!s->parent.IsValid() || focusedHere)) {
         FocusTrapArm(cx->win, focus.id);
     }
+    if (rootFilter) typeSelects = false;
+    if (typeSelects) {
+        root->OnKeyDown(ListenTo(state, &PopupMenuState::OnTypeSelect));
+    }
     Listener onAction = ListenTo(state, &PopupMenuState::OnAction);
     root->OnAction(action::Confirm(), onAction)
         ->OnAction(action::Cancel(), onAction)
@@ -759,6 +763,9 @@ El* PopupMenu::IntoEl() {
     for (int ri = 0; ri < nItems; ri++) {
         const MenuItem& it = items[ri];
         PopupMenuRow row;
+        if ((it.kind == MenuItemKind::Item || it.submenu) && !it.element) {
+            row.label = it.label;
+        }
         row.clickable = MenuItemClickable(it) && shown[ri];
         if (row.clickable && firstShown < 0) {
             firstShown = ri;
@@ -1045,6 +1052,7 @@ El* PopupMenu::IntoEl() {
                 it.submenu->actionContext = actionContext;
             }
             it.submenu->filter = MenuSubmenuFilter(it, f);
+            if (!typeSelects) it.submenu->typeSelects = false;
             // A submenu of a menu that opens on its first item, such as a
             // context menu's, opens on its first item too.
             if (!opensOnCheckedItem) {

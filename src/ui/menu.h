@@ -119,6 +119,9 @@ struct PopupMenu {
     // open submenu.
     bool filterable = false;
     Str filter = {};
+    // Typed letters highlight the item that starts with them, unless they go
+    // to the filter of this menu or of the one it came out of.
+    bool typeSelects = true;
 
     // The state behind one menu id. Rust's `window.use_keyed_state(id)`, so a
     // page gets a menu's selection and submenu without declaring a field; a

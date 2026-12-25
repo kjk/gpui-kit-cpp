@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2f14feeb342e3a5478805f2a5d028579edee5d69`
-(2026-12-22, accordion: Name the header button for assistive technology
-(#4980)).
-An accordion title can be any element, so its header button had no name.
-AccordionItem takes AccessibilityLabel and AccessibilityId and puts them
-on the trigger. The story names its settings items, whose titles are an
-icon, text and a tag.
+Processed through `bec909c84127b903c190c34eb9f58fadbff7b67b`
+(2026-12-22, menu: Highlight an item by typing the start of its label
+(#4987)).
+Letters typed within a second of each other form a prefix, and the menu
+highlights the first enabled item whose label starts with it. The same
+letter again moves to the next such item. A key with a modifier is a
+shortcut and types nothing.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -601,7 +601,8 @@ The current update target is
   handler sets `KeyEvent::keepChar` to stop the keymap but still receive the
   character (`src/ui/menu.cpp`, `src/base/popup_menu.cpp`). With no filter
   text, Space on a `MenuWithCheck` row runs it and keeps the menu open, so
-  it toggles in place.
+  it toggles in place. Letters filter such a menu and its submenus instead of
+  highlighting the item that starts with them.
 - **`PopupMenu::Danger()` applies to the latest item or link.** The option
   hangs off the C++ menu builder so callers can use it with existing row
   callbacks (`src/ui/menu.cpp`).
