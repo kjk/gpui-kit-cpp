@@ -4178,6 +4178,70 @@ static void FittedListsKeepTheirBodyWidth() {
     PaintAppFree(app.paint);
 }
 
+// Lays `source` out in a box that shrinks to it within `limit`, then once
+// more in a box of the width it took. Whether both have the same lines, all
+// inside the box.
+static bool FlowKeepsItsLinesAtItsOwnWidth(Ctx* cx, const char* source,
+                                           float font, float limit) {
+    Size sizes[2] = {};
+    bool inside = true;
+    for (int pass = 0; pass < 2; pass++) {
+        Arena* a = cx->a;
+        El* view = TextView::New(cx, Str(source))->Font(font)->IntoEl();
+        El* bubble = Div(a)->FlexCol()->Child(view);
+        if (pass == 0)
+            bubble->MaxW(limit);
+        else
+            bubble->W(sizes[0].w);
+        El* row = Div(a)->FlexRow()->ItemsStart()->Child(bubble);
+        LayoutEl(&cx->win->paint, row, 0, 0, 1200, 2000, font, Rgba{});
+        sizes[pass] = {bubble->w, bubble->h};
+        inside = inside && view->y + view->h <= bubble->y + bubble->h + 0.5f;
+    }
+    return inside && sizes[0].h > 0 && TestNear(sizes[0].h, sizes[1].h);
+}
+
+struct FlowWidthFixture {
+    App app;
+    Window* win = new Window();
+    Ctx cx = {};
+
+    FlowWidthFixture() {
+        ThemeSet(&app, ThemeMode::Light);
+        app.paint = PaintAppNew();
+        win->app = &app;
+        win->paint.app = &app;
+        win->paint.window = win;
+        win->paint.pa = app.paint;
+        cx = {&app, win, ArenaNew(), {}};
+    }
+
+    ~FlowWidthFixture() {
+        WindowKeyedFree(win);
+        ArenaDelete(cx.a);
+        delete win;
+        EntityDropAll(&app);
+        AppGlobalClear(&app);
+        PaintAppFree(app.paint);
+    }
+};
+
+// inline_flow.rs a_flow_wraps_the_same_at_the_width_it_measured. The word
+// box carries its trailing space, so the width a line takes has room for it.
+static void AFlowWrapsTheSameAtTheWidthItMeasured() {
+    FlowWidthFixture f;
+    int differ = 0;
+    for (const char* text : {"aaaa bbbb cc", "**aaaa** bbbb cc",
+                             "**aaaa** bbbb  cc", "**aaaa** bbbb  \ncc"}) {
+        for (int width = 20; width <= 80; width++) {
+            f.cx.a->Reset();
+            if (!FlowKeepsItsLinesAtItsOwnWidth(&f.cx, text, 10, (float)width))
+                differ++;
+        }
+    }
+    utassert(differ == 0);
+}
+
 // text_view.rs inline_code_line_is_as_tall_as_a_plain_line and
 // inline_flow.rs inline_code_line_is_as_tall_as_a_plain_line_when_glyphs_
 // overflow_it (#3162). A line with a code span is a row of words here and a
@@ -16685,6 +16749,7 @@ void TestTextView() {
     HangingBreaksKeepMultibyteCharactersWhole();
     HangingPunctuationKeepsInlineCodeWhole();
     FittedListsKeepTheirBodyWidth();
+    AFlowWrapsTheSameAtTheWidthItMeasured();
     TestStatelessMarkdownSettles();
 #if GPUI_MARKDOWN_FULL
     RichTextTouchHandlesUseShapedCarets();

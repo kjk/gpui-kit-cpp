@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f058c30cdaf7faf9c381af0ec02058fc2e5a6369`
-(2026-12-23, text: Expect the blank line between blocks in the block
-surface copy test (#5056)).
-The quote copy from 88681c8b already keeps that line in a block surface;
-the C++ surface test now drags across its blocks as well.
+Processed through `74d0446ff881d8665ffe4acb5e70fd717a1d937d`
+(2026-12-23, text: Keep room for trailing spaces in the width an inline
+flow measures (#5055)).
+A word's box carries its trailing space here and hangs it only past a
+line that is full, so the measured width had room for it already. The
+test lays a flow out again at the width it took.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

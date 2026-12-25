@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f058c30cdaf7faf9c381af0ec02058fc2e5a6369",
+  sha: "74d0446ff881d8665ffe4acb5e70fd717a1d937d",
   date: "2026-12-23",
-  subject: "text: Expect the blank line between blocks in the block surface copy test (#5056)",
+  subject: "text: Keep room for trailing spaces in the width an inline flow measures (#5055)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
