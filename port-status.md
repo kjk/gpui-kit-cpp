@@ -16,11 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b6387f376ea193ce85a4c87c397f9dc20dd1697d`
-(2026-12-25, searchable_list: Remove a redundant `as_slice` (#5132)).
-Rust drops an as_slice call before get in the Vec searchable list
-delegate. SearchableListDelegate::Item reads the item array by index and
-has no such call.
+Processed through `9ddc317f70296a207d478b7f11df9cc213380304`
+(2026-12-25, editor: Add DocumentHighlightProvider to highlight the uses
+of the name at the caret (#5123)).
+Rust adds a DocumentHighlightProvider to the editor's Lsp. When the
+caret has rested for 100 ms beside a word, or a selection inside one
+has, the editor asks where the name is used, and fills those ranges
+below the decorations of the application while it has focus in the
+active window. A range where the name is written gets a stronger fill.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -915,7 +918,7 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   (`src/base/input.cpp`, `src/ui/highlighter.cpp`).
 - **No language server.** Every seam in `input/editor/lsp` is ported —
   completion, resolve, ghost text, hover, signature help, rename, code
-  actions, document colours, semantic tokens, go-to-definition — but there is
+  actions, document highlights, document colours, semantic tokens, go-to-definition — but there is
   no JSON-RPC, no child process and no `lsp_types` (hard rule 3). A provider
   is a function pointer an application fills. Signature help providers answer
   synchronously, and an edit or a caret move asks again on the next frame.

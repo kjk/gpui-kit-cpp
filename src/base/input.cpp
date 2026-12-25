@@ -6,6 +6,7 @@
    needs. */
 
 #include "base/input.h"
+#include "base/input_highlights.h"
 #include "base/input_rename.h"
 #include "base/input_snippet.h"
 #include "base/element_ext.h"
@@ -4816,6 +4817,9 @@ struct RangeDecorationPath {
 struct RangeDecorationPaint {
     const RangeDecoration** decorations = nullptr;
     int nDecorations = 0;
+    // The document highlights in the visible lines, in order.
+    const DocumentHighlightRange* highlights = nullptr;
+    int nHighlights = 0;
     RangeDecorationRow* rows = nullptr;
     int nRows = 0;
     Rgba foreground = {};
@@ -4831,76 +4835,83 @@ struct RangeDecorationPaint {
 // affinity and keep a range on a later row from painting an earlier row's
 // first glyph. A range that runs over a line's end gives the line's last
 // visual row a one-space newline cell; a wrap boundary gets none.
+static bool RangeDecorationRowCorners(PaintCtx* ctx,
+                                      const RangeDecorationPaint* p,
+                                      const RangeDecorationRow& row,
+                                      Selection range, RangeCorners* out) {
+    if (!row.text ||
+        (row.text->kind != ElKind::Text && row.pieceCount == 0 && !row.cells)) {
+        return false;
+    }
+    int rowEnd = row.start + row.len;
+    int lineEnd = row.lineStart + row.lineLen;
+    int startIx = std::max(range.start, row.start);
+    int endIx = std::min(range.end, rowEnd);
+    bool newline = row.last && range.start <= lineEnd && range.end > lineEnd;
+    bool hasText = startIx < endIx;
+    if (!hasText && !newline) {
+        return false;
+    }
+    float left = row.text->x;
+    float right = row.text->x;
+    Bounds rect = {};
+    if (hasText) {
+        if (row.cells) {
+            left += row.cells->X(startIx - row.start);
+            right += row.cells->X(endIx - row.start);
+        } else if (row.pieceCount > 0) {
+            hasText =
+                InputTokenRangeEdges(ctx, row, startIx, endIx, &left, &right);
+        } else if (ElTextRangeRects(
+                       ctx, row.text, row.DisplayOffset(startIx - row.start),
+                       row.DisplayOffset(endIx - row.start), &rect, 1) > 0) {
+            left = rect.x;
+            right = rect.Right();
+        } else {
+            hasText = false;
+        }
+    }
+    if (!hasText && !newline) {
+        // Nothing shaped there (a lone '\r'): only a newline cell, if
+        // the range has one, is left to draw.
+        return false;
+    }
+    if (!hasText && row.len > 0) {
+        // The newline cell alone, where the row's text ends.
+        Bounds whole = {};
+        if (row.cells) {
+            left = right = row.text->x + row.cells->Width();
+        } else if (row.pieceCount > 0) {
+            left = right = row.pieces[row.pieceCount - 1].el->Bounds().Right();
+        } else if (ElTextRangeRects(ctx, row.text, 0, len(row.text->text),
+                                    &whole, 1) > 0) {
+            left = right = whole.x + whole.w;
+        }
+    }
+    if (newline) {
+        right +=
+            row.cells ? row.cells->advance : ElTextSpaceWidth(ctx, row.text);
+    }
+    float top = row.text->y;
+    RangeCorners c;
+    c.topLeft = {left, top};
+    c.topRight = {right, top};
+    c.bottomLeft = {left, top + p->lineH};
+    c.bottomRight = {right, top + p->lineH};
+    *out = c;
+    return true;
+}
+
 static int RangeDecorationCorners(PaintCtx* ctx, const RangeDecorationPaint* p,
                                   Selection range, Vec<RangeCorners>* out) {
-    int before = len(out);
+    int before = len(*out);
     for (int r = 0; r < p->nRows; r++) {
-        const RangeDecorationRow& row = p->rows[r];
-        if (!row.text || (row.text->kind != ElKind::Text &&
-                          row.pieceCount == 0 && !row.cells)) {
-            continue;
+        RangeCorners corners;
+        if (RangeDecorationRowCorners(ctx, p, p->rows[r], range, &corners)) {
+            VecAppend(*out, corners);
         }
-        int rowEnd = row.start + row.len;
-        int lineEnd = row.lineStart + row.lineLen;
-        int startIx = std::max(range.start, row.start);
-        int endIx = std::min(range.end, rowEnd);
-        bool newline =
-            row.last && range.start <= lineEnd && range.end > lineEnd;
-        bool hasText = startIx < endIx;
-        if (!hasText && !newline) {
-            continue;
-        }
-        float left = row.text->x;
-        float right = row.text->x;
-        Bounds rect = {};
-        if (hasText) {
-            if (row.cells) {
-                left += row.cells->X(startIx - row.start);
-                right += row.cells->X(endIx - row.start);
-            } else if (row.pieceCount > 0) {
-                hasText = InputTokenRangeEdges(ctx, row, startIx, endIx, &left,
-                                               &right);
-            } else if (ElTextRangeRects(ctx, row.text,
-                                        row.DisplayOffset(startIx - row.start),
-                                        row.DisplayOffset(endIx - row.start),
-                                        &rect, 1) > 0) {
-                left = rect.x;
-                right = rect.Right();
-            } else {
-                hasText = false;
-            }
-        }
-        if (!hasText && !newline) {
-            // Nothing shaped there (a lone '\r'): only a newline cell, if
-            // the range has one, is left to draw.
-            continue;
-        }
-        if (!hasText && row.len > 0) {
-            // The newline cell alone, where the row's text ends.
-            Bounds whole = {};
-            if (row.cells) {
-                left = right = row.text->x + row.cells->Width();
-            } else if (row.pieceCount > 0) {
-                left = right =
-                    row.pieces[row.pieceCount - 1].el->Bounds().Right();
-            } else if (ElTextRangeRects(ctx, row.text, 0, len(row.text->text),
-                                        &whole, 1) > 0) {
-                left = right = whole.x + whole.w;
-            }
-        }
-        if (newline) {
-            right += row.cells ? row.cells->advance
-                               : ElTextSpaceWidth(ctx, row.text);
-        }
-        float top = row.text->y;
-        RangeCorners c;
-        c.topLeft = {left, top};
-        c.topRight = {right, top};
-        c.bottomLeft = {left, top + p->lineH};
-        c.bottomRight = {right, top + p->lineH};
-        VecAppend(*out, c);
     }
-    return len(out) - before;
+    return len(*out) - before;
 }
 
 // What InputLastRangeCorners and its siblings read: every visual row the
@@ -5098,14 +5109,125 @@ bool InputLastRangeDecorationPaths(const InputState* s, const Window* win,
     return pr != nullptr;
 }
 
-static void BuildRangeDecorationPaths(PaintCtx* ctx, RangeDecorationPaint* p,
+static void AddRangeDecorationPath(RangeDecorationPaint* p,
+                                   RangeDecorationPath path,
+                                   const Vec<Point>& points) {
+    path.n = len(points);
+    if (path.n == 0) return;
+    path.points = (Point*)Alloc(p->arena, (int)sizeof(Point) * path.n);
+    if (!path.points) return;
+    memcpy(path.points, points.els, sizeof(Point) * (size_t)path.n);
+    p->paths[p->nPaths++] = path;
+}
+
+// Whether the bytes of the row may not stand from left to right in their order.
+static bool RowMayBeBidi(const InputState* s, const RangeDecorationRow& row) {
+    Str text = Str(InputValue(s).s + row.start, row.len);
+    for (int at = 0; at < len(text);) {
+        uint32_t code = 0;
+        at += std::max(1, Utf8At(text, at, &code));
+        if (code >= 0x590 && (code < 0x900 || code == 0x200F ||
+                              (code >= 0x202A && code < 0x206A) ||
+                              (code >= 0xFB1D && code < 0xFF00) ||
+                              (code >= 0x10800 && code < 0x11000) ||
+                              (code >= 0x1E800 && code < 0x1F000))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// layout_document_highlights: the fills of the uses of the name at the caret,
+// in one walk over the rows. Only the ones in view are measured: a long line is
+// one visible line, but most of it can be out of view.
+static void BuildDocumentHighlightPaths(PaintCtx* ctx, const InputState* s,
+                                        RangeDecorationPaint* p, Bounds mask) {
+    const DocumentHighlightRange* all = p->highlights;
+    int count = p->nHighlights;
+    int next = 0;
+    Vec<RangeCorners> corners;
+    auto finish = [&](bool isWrite) {
+        if (len(corners) == 0) return;
+        RangeDecorationPath path;
+        // Without the hue of the selection, which the search matches share.
+        // Both are painted above these fills.
+        path.color = RgbaOpacity(p->foreground, isWrite ? 0.24f : 0.12f);
+        Vec<Point> points;
+        FrameOutlinePoints(corners.els, len(corners), &points);
+        AddRangeDecorationPath(p, path, points);
+        VecClear(corners);
+    };
+    for (int r = 0; r < p->nRows && next < count; r++) {
+        const RangeDecorationRow& row = p->rows[r];
+        int rowEnd = row.start + row.len;
+        // The highlights that end in this row.
+        int end = next;
+        for (int hi = count; end < hi;) {
+            int mid = end + (hi - end) / 2;
+            if (all[mid].range.end <= rowEnd) {
+                end = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        bool inView = row.text && row.text->y < mask.Bottom() &&
+                      row.text->y + p->lineH > mask.y;
+        auto cornersOf = [&](int i, RangeCorners* out) {
+            return RangeDecorationRowCorners(ctx, p, row, all[i].range, out);
+        };
+        RangeCorners one;
+        // The one that began in a row above.
+        if (len(corners) > 0 && next < end) {
+            if (inView && cornersOf(next, &one)) VecAppend(corners, one);
+            finish(all[next].isWrite);
+            next++;
+        }
+        if (inView && end - next > 1 && !RowMayBeBidi(s, row)) {
+            int hi = end;
+            while (next < hi) {
+                int mid = next + (hi - next) / 2;
+                if (cornersOf(mid, &one) && one.topRight.x > mask.x) {
+                    hi = mid;
+                } else {
+                    next = mid + 1;
+                }
+            }
+            for (; next < end && cornersOf(next, &one) &&
+                   one.topLeft.x < mask.Right();
+                 next++) {
+                VecAppend(corners, one);
+                finish(all[next].isWrite);
+            }
+            next = end;
+        }
+        for (; next < end; next++) {
+            if (inView && cornersOf(next, &one) && one.topRight.x > mask.x &&
+                one.topLeft.x < mask.Right()) {
+                VecAppend(corners, one);
+            }
+            finish(all[next].isWrite);
+        }
+        // The one that goes on in the row below.
+        if (inView && next < count && all[next].range.start <= rowEnd &&
+            cornersOf(next, &one)) {
+            VecAppend(corners, one);
+        }
+    }
+    if (next < count) finish(all[next].isWrite);
+}
+
+static void BuildRangeDecorationPaths(PaintCtx* ctx, const InputState* s,
+                                      RangeDecorationPaint* p,
                                       Bounds contentMask) {
     p->built = true;
     p->paths = (RangeDecorationPath*)Alloc(
-        p->arena, (int)sizeof(RangeDecorationPath) * p->nDecorations);
+        p->arena,
+        (int)sizeof(RangeDecorationPath) * (p->nDecorations + p->nHighlights));
     if (!p->paths) {
         return;
     }
+    // Below the fills of the application, which can stand for more than a name.
+    BuildDocumentHighlightPaths(ctx, s, p, contentMask);
     float scale = ctx->dpi > 0 ? ctx->dpi / 96.f : 1.f;
     // Fills first, then frames: Rust collects the two separately and paints
     // every fill before any frame.
@@ -5133,17 +5255,12 @@ static void BuildRangeDecorationPaths(PaintCtx* ctx, RangeDecorationPaint* p,
                 FrameOutlinePoints(corners.els, len(corners), &points);
                 path.stroke =
                     SnapFrameOutline(points.els, len(points), 1.f, scale);
-                ClampFrameToContentMask(points.els, len(points), path.stroke,
-                                        contentMask);
+                if (!ClampFrameToContentMask(points.els, len(points),
+                                             path.stroke, contentMask)) {
+                    continue;
+                }
             }
-            path.n = len(points);
-            path.points =
-                (Point*)Alloc(p->arena, (int)sizeof(Point) * (path.n + 1));
-            if (!path.points || path.n == 0) {
-                continue;
-            }
-            memcpy(path.points, points.els, sizeof(Point) * (size_t)path.n);
-            p->paths[p->nPaths++] = path;
+            AddRangeDecorationPath(p, path, points);
         }
     }
 }
@@ -5582,7 +5699,7 @@ static void PaintEditorUnderlay(PaintCtx* ctx, El* e, void* user) {
         return;
     }
     if (!p->built) {
-        BuildRangeDecorationPaths(ctx, p, u->textMask);
+        BuildRangeDecorationPaths(ctx, u->state, p, u->textMask);
     }
     for (int i = 0; i < p->nPaths; i++) {
         const RangeDecorationPath& path = p->paths[i];
@@ -6152,6 +6269,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         UpdateInlays(state, cx->win);
         RefreshSignatureHelp(state, cx->app, cx->win);
         InputRefreshRename(state, cx->win);
+        InputSyncDocumentHighlights(state, cx->win);
     }
     InputRenderBasics basics = InputRenderBegin(cx, state, projected, true);
     const InputEditorStyle& style = basics.style;
@@ -6861,7 +6979,8 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     // instead of scanning annotations in the hidden text between the first
     // and last visible offsets. Each visible line's span takes its newline.
     RangeDecorationPaint* rangePaint = nullptr;
-    if (state->rangeDecorations && firstRow < endRow) {
+    bool hasHighlights = len(state->documentHighlights.ranges) > 0;
+    if ((state->rangeDecorations || hasHighlights) && firstRow < endRow) {
         Vec<Selection> spans;
         for (int row = firstRow; row < endRow && row < len(lineStarts); row++) {
             if (folding && FoldMapLineHidden(&state->folds, row)) {
@@ -6878,12 +6997,23 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
             }
         }
         int n = InputRangeDecorations(state, spans.els, len(spans), nullptr, 0);
-        if (n > 0) {
+        Vec<DocumentHighlightRange> uses;
+        InputDocumentHighlightsIn(state, cx->win, spans.els, len(spans), &uses);
+        if (n > 0 || len(uses) > 0) {
             rangePaint = ArenaNew<RangeDecorationPaint>(a);
-            rangePaint->decorations = (const RangeDecoration**)Alloc(
-                a, (int)sizeof(const RangeDecoration*) * n);
-            rangePaint->nDecorations = InputRangeDecorations(
-                state, spans.els, len(spans), rangePaint->decorations, n);
+            if (n > 0) {
+                rangePaint->decorations = (const RangeDecoration**)Alloc(
+                    a, (int)sizeof(const RangeDecoration*) * n);
+                rangePaint->nDecorations = InputRangeDecorations(
+                    state, spans.els, len(spans), rangePaint->decorations, n);
+            }
+            int bytes = (int)sizeof(DocumentHighlightRange) * len(uses);
+            if (auto* copy = (DocumentHighlightRange*)(bytes ? Alloc(a, bytes)
+                                                             : nullptr)) {
+                memcpy(copy, uses.els, (size_t)bytes);
+                rangePaint->highlights = copy;
+                rangePaint->nHighlights = len(uses);
+            }
             rangePaint->foreground = style.foreground;
             rangePaint->lineH = lineH;
             rangePaint->arena = a;
@@ -11363,6 +11493,7 @@ static bool ReplaceTextInRange(InputState* s, App* app, Window* win,
     // again next frame — `Lsp::update`, which is the pair together.
     s->documentColorsDirty = true;
     s->semanticTokensDirty = true;
+    InputClearDocumentHighlights(s);
     // on_text_typed, which a silent replace skips: an edit the editor made
     // on the reader's behalf is not typing, so it asks for no suggestion.
     if (!s->silentReplace) {
@@ -11720,6 +11851,7 @@ void InputReplaceAndMarkText(InputState* s, App* app, Window* win,
         AutoClosedAdjust(s->autoClosed, r.start, r.end, len(text));
     }
     InputDecorationsAdjustForEdit(s, r, len(text));
+    InputClearDocumentHighlights(s);
     s->cursorLineEndAffinity = false;
     if (len(text) == 0) {
         // An empty insert is the composition being abandoned: the caret goes
@@ -13149,6 +13281,7 @@ void InputLspReset(InputState* s) {
     s->documentColorsDirty = true;
     VecClear(s->semanticTokens);
     s->semanticTokensDirty = true;
+    InputClearDocumentHighlights(s);
     ClearInlays(s, true);
     InputClearInlineCompletion(s);
     InputDismissLspOverlays(s);

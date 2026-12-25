@@ -560,8 +560,10 @@ void PadFrameCorners(RangeCorners* corners, int n, float horizontalPadding);
 // points moved so the stroke lands on them. Returns the stroke width.
 float SnapFrameOutline(Point* points, int n, float strokeWidth,
                        float scaleFactor);
-// clamp_frame_to_content_mask: keeps the vertical edges inside the mask.
-void ClampFrameToContentMask(Point* points, int n, float strokeWidth,
+// clamp_frame_to_content_mask: keeps the sides of a frame partly in view inside
+// the mask. False for a frame wholly beside it, which has no points: its two
+// sides would meet at the edge and paint a line there.
+bool ClampFrameToContentMask(Point* points, int n, float strokeWidth,
                              Bounds contentMask);
 
 struct DiagnosticEntry {

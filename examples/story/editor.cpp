@@ -335,6 +335,35 @@ static bool StoryRename(void*, Arena*, Str text, int offset, Str newName,
     return true;
 }
 
+// Finds every use of the word at the caret. The one after `let`, `mut` or
+// `fn` is where the name is written.
+static void StoryHighlights(void*, Str text, int offset,
+                            Vec<DocumentHighlight>* out) {
+    // It answers on the main thread, so it leaves long texts alone.
+    if (len(text) > 8 * 1024 || len(text) == 0) return;
+    RopeExt rope = RopeExt::Of(text);
+    // WordAt finds no word at the end of the text.
+    Str name = rope.WordAt(std::min(offset, len(text) - 1));
+    for (int at = 0; len(name) > 0 && at + len(name) <= len(text);) {
+        int found = StrFind(Str(text.s + at, len(text) - at), name);
+        if (found < 0) break;
+        int start = at + found;
+        at = start + len(name);
+        Selection word;
+        if (!rope.WordRange(start, &word)) continue;
+        // Read a longer word once: it can contain the name many times.
+        at = std::max(at, word.end);
+        if (word.Len() != len(name)) continue;
+        Str before = Str(text.s, word.start);
+        bool isWrite = StrEndsWith(before, StrL("let ")) ||
+                       StrEndsWith(before, StrL("mut ")) ||
+                       StrEndsWith(before, StrL("fn "));
+        VecAppend(*out, DocumentHighlight{
+                            word, isWrite ? DocumentHighlightKind::Write
+                                          : DocumentHighlightKind::Text});
+    }
+}
+
 static void EditorStoryInitKeys() {
     static uint32_t bound = 0;
     if (bound == KeymapGeneration()) return;
@@ -416,6 +445,8 @@ El* EditorStory::Render(EditorStory* self, Ctx* cx) {
         self->decorations.kind = InputKind::Editor;
         InputSetValue(&self->code, Str(kEditorCode));
         RenameProvider{nullptr, &StoryRename}.Install(&self->code);
+        DocumentHighlightProvider{nullptr, &StoryHighlights}
+            .Install(&self->code);
         InputSetValue(&self->decorations, Str(kDecorationText));
         self->lineDecorations = InputCreateLineDecorationsCollection(
             &self->decorations, {&StoryLineBackgrounds, nullptr, true});

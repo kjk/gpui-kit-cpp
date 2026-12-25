@@ -1,6 +1,7 @@
 /* crates/base/src/input/editor/lsp provider and overlay facades. */
 
 #include "base/input.h"
+#include "base/input_highlights.h"
 #include "base/text_boundary.h"
 
 namespace gpui {
@@ -39,6 +40,15 @@ void DocumentColorProvider::Install(InputState* state) const {
         state->documentColorProvider = documentColors;
         state->documentColorData = data;
         state->documentColorsDirty = true;
+    }
+}
+
+void DocumentHighlightProvider::Install(InputState* state) const {
+    if (state) {
+        state->documentHighlightProvider = documentHighlights;
+        state->documentHighlightData = data;
+        // The next frame asks the new provider.
+        InputClearDocumentHighlights(state);
     }
 }
 
@@ -157,6 +167,11 @@ Lsp& Lsp::DocumentColors(const DocumentColorProvider& provider) {
     return *this;
 }
 
+Lsp& Lsp::DocumentHighlights(const DocumentHighlightProvider& provider) {
+    documentHighlightProvider = provider;
+    return *this;
+}
+
 Lsp& Lsp::SemanticTokens(const DocumentRangeSemanticTokensProvider& provider) {
     semanticTokensProvider = provider;
     return *this;
@@ -220,6 +235,7 @@ void Lsp::Install(InputState* input) {
     hoverProvider.Install(state);
     definitionProvider.Install(state);
     documentColorProvider.Install(state);
+    documentHighlightProvider.Install(state);
     semanticTokensProvider.Install(state);
     inlayHintProvider.Install(state);
     signatureHelpProvider.Install(state);
@@ -232,6 +248,8 @@ void Lsp::Install(InputState* input) {
 
 void Lsp::Update() {
     InputLspUpdate(state);
+    // The next frame asks the provider again.
+    InputClearDocumentHighlights(state);
 }
 
 void Lsp::Reset() {

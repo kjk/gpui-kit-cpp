@@ -2898,14 +2898,22 @@ float SnapFrameOutline(Point* points, int n, float strokeWidth,
     return width;
 }
 
-void ClampFrameToContentMask(Point* points, int n, float strokeWidth,
+bool ClampFrameToContentMask(Point* points, int n, float strokeWidth,
                              Bounds contentMask) {
+    bool allLeft = true;
+    bool allRight = true;
+    for (int i = 0; points && i < n; i++) {
+        allLeft = allLeft && points[i].x <= contentMask.x;
+        allRight = allRight && points[i].x >= contentMask.Right();
+    }
+    if (allLeft || allRight) return false;
     float half = strokeWidth / 2.f;
     float minX = contentMask.x + half;
     float maxX = std::max(contentMask.x + contentMask.w - half, minX);
     for (int i = 0; points && i < n; i++) {
         points[i].x = std::min(std::max(points[i].x, minX), maxX);
     }
+    return true;
 }
 
 static DiagnosticRelatedInformation* CloneRelated(

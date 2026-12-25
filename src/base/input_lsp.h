@@ -57,6 +57,26 @@ struct DocumentColorProvider {
     void Install(InputState* state) const;
 };
 
+// A provider of document highlights: the places in the document that use the
+// name at the caret.
+//
+// This is the editor counterpart of the LSP `textDocument/documentHighlight`
+// request. The editor asks when the caret has rested for a moment on or beside
+// a word, or a selection inside one word has, and fills the background of the
+// ranges of the answer while it has focus in the active window. A range of kind
+// Write gets a stronger fill.
+//
+// Moving the caret to another highlighted range keeps them all. Moving it
+// elsewhere, or editing the text, removes them, and the editor asks again when
+// the caret is at a word.
+struct DocumentHighlightProvider {
+    void* data = nullptr;
+    DocumentHighlightsFn documentHighlights = nullptr;
+
+    bool IsValid() const { return documentHighlights != nullptr; }
+    void Install(InputState* state) const;
+};
+
 struct HoverProvider {
     void* data = nullptr;
     HoverFn hover = nullptr;
@@ -167,6 +187,7 @@ struct Lsp {
     HoverProvider hoverProvider = {};
     DefinitionProvider definitionProvider = {};
     DocumentColorProvider documentColorProvider = {};
+    DocumentHighlightProvider documentHighlightProvider = {};
     DocumentRangeSemanticTokensProvider semanticTokensProvider = {};
     InlayHintProvider inlayHintProvider = {};
     SignatureHelpProvider signatureHelpProvider = {};
@@ -188,6 +209,7 @@ struct Lsp {
     Lsp& Hover(const HoverProvider& provider);
     Lsp& Definition(const DefinitionProvider& provider);
     Lsp& DocumentColors(const DocumentColorProvider& provider);
+    Lsp& DocumentHighlights(const DocumentHighlightProvider& provider);
     Lsp& SemanticTokens(const DocumentRangeSemanticTokensProvider& provider);
     Lsp& InlayHints(const InlayHintProvider& provider);
     Lsp& SignatureHelp(const SignatureHelpProvider& provider);

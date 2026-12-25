@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b6387f376ea193ce85a4c87c397f9dc20dd1697d",
+  sha: "9ddc317f70296a207d478b7f11df9cc213380304",
   date: "2026-12-25",
-  subject: "searchable_list: Remove a redundant `as_slice` (#5132)",
+  subject: "editor: Add DocumentHighlightProvider to highlight the uses of the name at the caret (#5123)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

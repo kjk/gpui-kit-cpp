@@ -5884,6 +5884,49 @@ struct SignatureHelpSession {
     ~SignatureHelpSession();
 };
 
+// lsp_types::DocumentHighlightKind. Text is also Rust's None.
+enum class DocumentHighlightKind : uint8_t {
+    Text = 1,
+    Read = 2,
+    Write = 3,
+};
+
+// lsp_types::DocumentHighlight, over byte offsets.
+struct DocumentHighlight {
+    Selection range = {};
+    DocumentHighlightKind kind = DocumentHighlightKind::Text;
+};
+
+// DocumentHighlightProvider::document_highlights, without the task: the ranges
+// to highlight for the name at the byte `offset`, appended to `out`.
+//
+// The offset is the caret, or the start of a selection inside the name. A caret
+// can be right after the name, also at the end of `text`. The ranges should not
+// overlap: of two that do, the one that starts later loses the part they share.
+// An empty answer highlights nothing.
+using DocumentHighlightsFn = void (*)(void* data, Str text, int offset,
+                                      Vec<DocumentHighlight>* out);
+
+struct DocumentHighlightRange {
+    Selection range = {};
+    // Whether the name is written there.
+    bool isWrite = false;
+};
+
+// The ranges of the provider's last answer, and what it was asked about.
+struct InputDocumentHighlights {
+    // Sorted, without overlaps.
+    Vec<DocumentHighlightRange> ranges;
+    // The document revision and selection that `ranges`, or the request that
+    // waits, belong to, when `asked`.
+    bool asked = false;
+    uint64_t revision = 0;
+    Selection selection = {};
+    // The caret has to rest for a moment first: until `dueAt`.
+    bool pending = false;
+    double dueAt = 0;
+};
+
 // lsp_types::PrepareRenameResponse, over byte offsets.
 enum class PrepareRenameKind : uint8_t {
     Range,
@@ -6645,6 +6688,10 @@ struct InputState {
     SignatureHelpTriggerFn signatureHelpTrigger = nullptr;
     void* signatureHelpData = nullptr;
     SignatureHelpSession signatureHelp;
+    // Lsp::document_highlight_provider and its last answer.
+    DocumentHighlightsFn documentHighlightProvider = nullptr;
+    void* documentHighlightData = nullptr;
+    InputDocumentHighlights documentHighlights;
     // Lsp::rename_provider and the rename in progress.
     RenameFn renameProvider = nullptr;
     PrepareRenameFn prepareRename = nullptr;

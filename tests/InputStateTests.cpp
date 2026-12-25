@@ -3576,6 +3576,17 @@ static void FrameOutlineKeepsItsVerticalEdgesInsideTheContentMask() {
                      {10.5f, 10.5f},
                      {10.5f, 2.5f}};
     utassert(PointsAre(points, 5, want, 5));
+
+    // Wholly beside the mask, both edges would meet in one line inside it.
+    for (float offset : {-11.f, 11.f}) {
+        Point beside[5] = {{9.5f + offset, 2.5f},
+                           {20.5f + offset, 2.5f},
+                           {20.5f + offset, 10.5f},
+                           {9.5f + offset, 10.5f},
+                           {9.5f + offset, 2.5f}};
+        utassert(
+            !ClampFrameToContentMask(beside, 5, 1.f, Bounds{10, 0, 10, 20}));
+    }
 }
 
 static bool CollectionRangesAre(const RangeDecorationCollection& c,
