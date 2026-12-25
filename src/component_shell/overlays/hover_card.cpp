@@ -71,10 +71,11 @@ static El* Materialize(MaterializeRequest* request) {
     if (!payload)
         return request
             ->Fail(StrL("HoverCard received an incompatible payload"));
-    // trigger_argument: the first trigger_element.
+    // trigger_argument: the last trigger_element, since a later call on
+    // HoverCard::Trigger replaces an earlier one.
     const HoverCardOp* trigger = nullptr;
     EachMethod<HoverCardOp>(request, [&](const HoverCardOp& op) {
-        if (!trigger && op.kind == HoverCardOp::Trigger) trigger = &op;
+        if (op.kind == HoverCardOp::Trigger) trigger = &op;
     });
     if (!trigger)
         return request

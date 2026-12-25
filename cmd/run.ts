@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e5f2af259edd5004589d19e1db86dea10acd7104",
+  sha: "80459ed37ab3850d531a988ab79a9863b8e86dda",
   date: "2026-12-22",
-  subject: "tree: Move to the parent with the collapse arrow, as the docs say (#4991)",
+  subject: "shell: Let the last trigger_element call on a HoverCard win (#4992)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

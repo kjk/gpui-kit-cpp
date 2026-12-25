@@ -4654,6 +4654,26 @@ void OverlaysRefuseWhatRustRefuses() {
 // overlay_host.rs hover_card_materializes_real_trigger_content_style_and_
 // closed_methods. The port's DebugTree spells a style `.p(2)` where Rust's
 // prints `.p[Number(2.0)]`.
+// hover_card.rs the_last_trigger_element_call_wins.
+void TheLastTriggerElementCallWins() {
+    Host host(
+        StrL("import { View, div } from 'gpui-kit';\n"
+             "import { HoverCard } from 'gpui-component';\n"
+             "export default class TwoTriggers extends View {\n"
+             "  render() {\n"
+             "    return new HoverCard('profile')\n"
+             "      .trigger_element(div().child('First'))\n"
+             "      .open_delay(100)\n"
+             "      .trigger_element(div().child('Second'))\n"
+             "      .content(div().child('Content'));\n"
+             "  }\n"
+             "}\n"));
+    El* root = host.Render();
+    utassert(root && len(host.ViewError()) == 0);
+    utassert(FindText(root, StrL("Second")) != nullptr);
+    utassert(FindText(root, StrL("First")) == nullptr);
+}
+
 void HoverCardMaterializesRealTriggerContentStyleAndClosedMethods() {
     Host host(
         StrL("import { div, View } from 'gpui-kit';\n"
@@ -9218,6 +9238,7 @@ void TestComponentShell() {
     TestSuite("overlays");
     OverlayDescriptorsUseClosedSchemas();
     OverlaysRefuseWhatRustRefuses();
+    TheLastTriggerElementCallWins();
     HoverCardMaterializesRealTriggerContentStyleAndClosedMethods();
     PopoverContentIsLazyAndOpenChangesCrossTheRegisteredBoundary();
     HoverCardBuildsLazyContentOnlyAfterHoverAndReportsLifecycle();

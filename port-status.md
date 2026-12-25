@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e5f2af259edd5004589d19e1db86dea10acd7104`
-(2026-12-22, tree: Move to the parent with the collapse arrow, as the
-docs say (#4991)).
-Left on a leaf or a closed folder selects its closest ancestor that is
-not disabled, and scrolls it into view; Right does in RTL. With no such
-ancestor the selection stays. The keyboard selection steps shared with
-the up and down keys are in TreeSelectEntry.
+Processed through `80459ed37ab3850d531a988ab79a9863b8e86dda`
+(2026-12-22, shell: Let the last trigger_element call on a HoverCard win
+(#4992)).
+The catalog's HoverCard kept the first trigger_element call; like
+HoverCard::Trigger, a later call replaces an earlier one now.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
