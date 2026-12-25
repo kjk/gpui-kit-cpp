@@ -16,14 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c00a67822256efea2b4c8336d3d65a573e18b479`
-(2026-12-21, input: Shrink an auto-grow Textarea on the first frame
-after widening (#4940)).
-Rust took the minimum height of a wrapped auto-grow field from the rows
-of the previous width, so a field that got wider kept its old height for
-a frame. MeasureAutoGrowTextarea wraps at the width layout asks about
-and has no such minimum, so the C++ already shrinks at once. The Rust
-test is ported to keep it so.
+Processed through `37e1bfd31fa37dcf7c3d281e1d834f0a050981b4`
+(2026-12-21, chore: Update the Kit workspace lockfile for serde_json,
+heapless and url (#4869)).
+The lockfile moves serde_json, heapless and url. None of them is a
+ported crate.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
