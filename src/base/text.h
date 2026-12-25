@@ -1957,9 +1957,10 @@ struct TextView {
     // Hand `t` the Markdown around it — wrap_with_mark's affixes — and
     // whether it continues the run before it. Answers `t`.
     El* SrcMark(El* t, uint8_t marks, Str href = {},
-                TextScript script = TextScript::None);
+                TextScript script = TextScript::None, Str linkTitle = {});
     const SelSource* SrcMarkGroup(uint8_t marks, Str href,
-                                  TextScript script = TextScript::None);
+                                  TextScript script = TextScript::None,
+                                  Str linkTitle = {});
     // The next run starts a line of its own: a hard break, a new code line.
     void SrcBreak();
     // Hand an inline image element its `![alt](url)` — node.rs

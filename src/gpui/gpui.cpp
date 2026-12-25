@@ -10444,18 +10444,6 @@ bool TextHitsUseSourceAcrossStyles(const PaintCtx* ctx, int a, int b, int scope,
     return false;
 }
 
-// node.rs MarkdownSource::finish. Pieces carry one merged mark. The layer
-// that covers the most following pieces is written outside the rest, so a
-// parent mark is not repeated on every child and overlapping ranges are not
-// copied twice.
-struct MarkLayerPiece {
-    Str text = {};
-    uint8_t marks = 0;
-    // TextScript stored as 0 none, 1 super, 2 sub.
-    uint8_t script = 0;
-    Str href = {};
-};
-
 static bool MarkLayerOn(const MarkLayerPiece& p, int layer) {
     switch (layer) {
         case 0:
@@ -10484,7 +10472,8 @@ static bool MarkLayerSame(const MarkLayerPiece& first, const MarkLayerPiece& p,
     if (!MarkLayerOn(p, layer)) {
         return false;
     }
-    if (layer == 0 && !StrEq(first.href, p.href)) {
+    if (layer == 0 &&
+        (!StrEq(first.href, p.href) || !StrEq(first.linkTitle, p.linkTitle))) {
         return false;
     }
     if (layer == 3 && first.script != p.script) {
@@ -10546,7 +10535,7 @@ void AppendCodeSpan(StrBuilder* out, Str code) {
 }
 
 static void MarkLayerWrap(StrBuilder* out, Str inner, int layer, uint8_t script,
-                          Str href) {
+                          Str href, Str linkTitle) {
     if (len(inner) <= 0) {
         return;
     }
@@ -10589,6 +10578,11 @@ static void MarkLayerWrap(StrBuilder* out, Str inner, int layer, uint8_t script,
             out->Append(inner);
             out->Append(StrL("]("));
             out->Append(href);
+            if (len(linkTitle) > 0) {
+                out->Append(StrL(" \""));
+                out->Append(linkTitle);
+                out->AppendChar('"');
+            }
             out->AppendChar(')');
             break;
         default:
@@ -10624,21 +10618,22 @@ static void WriteMarkLayers(StrBuilder* out, MarkLayerPiece* pieces, int n) {
         }
         uint8_t script = pieces[offset].script;
         Str href = pieces[offset].href;
+        Str title = pieces[offset].linkTitle;
         for (int i = 0; i < bestCount; i++) {
             MarkLayerClear(&pieces[offset + i], best);
         }
         StrBuilder inner(out->a);
         WriteMarkLayers(&inner, pieces + offset, bestCount);
-        MarkLayerWrap(out, inner.TakeStr(), best, script, href);
+        MarkLayerWrap(out, inner.TakeStr(), best, script, href, title);
         offset += bestCount;
     }
 }
 
-static Str MarkLayersSource(MarkLayerPiece* pieces, int n) {
+Str MarkLayersSource(Arena* a, MarkLayerPiece* pieces, int n) {
     if (n <= 0) {
         return {};
     }
-    StrBuilder out(GetTempArena());
+    StrBuilder out(a);
     WriteMarkLayers(&out, pieces, n);
     return out.TakeStr();
 }
@@ -10811,7 +10806,8 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         if (len(markPieces) == 0) {
             return;
         }
-        Str built = MarkLayersSource(markPieces.els, len(markPieces));
+        Str built =
+            MarkLayersSource(GetTempArena(), markPieces.els, len(markPieces));
         bool after = sep;
         sep = markSep;
         SelSource shell = {};
@@ -10839,6 +10835,7 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
             lp.marks = s->marks;
             lp.script = s->script;
             lp.href = s->href;
+            lp.linkTitle = s->linkTitle;
             VecAppend(markPieces, lp);
             return;
         }

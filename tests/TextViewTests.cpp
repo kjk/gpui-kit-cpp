@@ -2186,6 +2186,17 @@ static void TestTableToMarkdown(Arena* a) {
     utassert(again && again->kind == MdKind::Table);
     utassert(Children(again) == Children(one));
 
+    // node.rs table_to_markdown_keeps_every_style_of_a_cell.
+    for (const char* cell :
+         {"[**bold link**](https://example.com)", "***bold italic***",
+          "~~**gone**~~", "see **bold with `code`** and *more*",
+          "[link](https://example.com \"Title\")", "a\\|b"}) {
+        Str source = StrDup(
+            a, fmt("| %s | b |\n| :--- | :--- |\n| c | d |\n", Str(cell)));
+        utassert(
+            StrEq(MdTableToMarkdown(a, Child(MdParse(a, source), 0)), source));
+    }
+
     // Alignment rides in the delimiter row, column by column.
     MdNode* aligned = Child(
         MdParse(a, StrL("| l | c | r |\n| :-- | :-: | --: |\n| 1 | 2 | 3 |\n")),

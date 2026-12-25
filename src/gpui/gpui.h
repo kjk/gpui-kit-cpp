@@ -2306,6 +2306,22 @@ struct SelBlock {
     const SelQuoteChild* quote = nullptr;
 };
 
+// One stretch of text with one set of marks.
+struct MarkLayerPiece {
+    Str text = {};
+    uint8_t marks = 0;
+    // TextScript: 0 none, 1 super, 2 sub.
+    uint8_t script = 0;
+    Str href = {};
+    Str linkTitle = {};
+};
+
+// node.rs MarkdownSource::finish: the Markdown of `pieces`, in `a`. The mark
+// that covers the most following pieces is written outside the rest, so a
+// parent mark is not repeated on every child and overlapping ranges are not
+// copied twice. Clears the marks it writes.
+Str MarkLayersSource(Arena* a, MarkLayerPiece* pieces, int count);
+
 // The length of the longest run of backticks in `code`.
 int LongestBacktickRun(Str code);
 // `code` between backticks: more of them than any run inside it, which would
@@ -2339,6 +2355,7 @@ struct SelSource {
     // TextScript: 0 none, 1 super, 2 sub. text.h's enum is not visible here.
     uint8_t script = 0;
     Str href = {};
+    Str linkTitle = {};
     bool layered = false;
 };
 

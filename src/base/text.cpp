@@ -4002,63 +4002,44 @@ static Str ScriptTag(TextScript script, bool close) {
     return {};
 }
 
-static void MdAppendRuns(Arena* a, const MdNode* n, StrBuilder& out) {
-    for (const MdRun* r = n->runFirst; r; r = r->next) {
-        if (len(r->imgSrc) > 0) {
-            out.Append(StrL("!["));
-            out.Append(r->text);
-            out.Append(StrL("]("));
-            out.Append(r->imgSrc);
-            if (len(r->imgTitle) > 0) {
-                out.Append(StrL(" \""));
-                out.Append(r->imgTitle);
-                out.AppendChar('"');
-            }
-            out.AppendChar(')');
-            continue;
-        }
-        if (r->hasCustom) {
-            out.Append(r->custom.ToMarkdown());
-            continue;
-        }
-        Str text = r->text;
-        auto wrap = [&](Str pre, Str post) {
-            StrBuilder wrapped(a);
-            wrapped.Append(pre);
-            wrapped.Append(text);
-            wrapped.Append(post);
-            text = wrapped.TakeStr();
-        };
-        if (r->marks & MdCode) {
-            StrBuilder span(a);
-            AppendCodeSpan(&span, text);
-            text = span.TakeStr();
-        }
-        if (r->marks & MdItalic) {
-            wrap(StrL("*"), StrL("*"));
-        }
-        if (r->marks & MdBold) {
-            wrap(StrL("**"), StrL("**"));
-        }
-        if (r->marks & MdDel) {
-            wrap(StrL("~~"), StrL("~~"));
-        }
-        if (r->script != TextScript::None && len(text)) {
-            if (r->marks & MdUnderline) wrap(StrL("<u>"), StrL("</u>"));
-            wrap(ScriptTag(r->script, false), ScriptTag(r->script, true));
-            if (r->marks & MdHighlight) wrap(StrL("=="), StrL("=="));
-        }
-        if ((r->marks & MdLink) && len(r->href) > 0) {
-            StrBuilder linked(a);
-            linked.AppendChar('[');
-            linked.Append(text);
-            linked.Append(StrL("]("));
-            linked.Append(r->href);
-            linked.AppendChar(')');
-            text = linked.TakeStr();
-        }
-        out.Append(text);
+// node.rs image_markdown: `![alt](url "title")`.
+static Str ImageMarkdown(Arena* a, const MdRun* r) {
+    StrBuilder out(a);
+    out.Append(StrL("!["));
+    out.Append(r->text);
+    out.Append(StrL("]("));
+    out.Append(r->imgSrc);
+    if (len(r->imgTitle) > 0) {
+        out.Append(StrL(" \""));
+        out.Append(r->imgTitle);
+        out.AppendChar('"');
     }
+    out.AppendChar(')');
+    return out.TakeStr();
+}
+
+// Paragraph::to_markdown, by the writer a selection is copied with.
+static void MdAppendRuns(Arena* a, const MdNode* n, StrBuilder& out) {
+    int count = 0;
+    for (const MdRun* r = n->runFirst; r; r = r->next) count++;
+    if (count == 0) return;
+    MarkLayerPiece* pieces = TextArenaArray<MarkLayerPiece>(a, count);
+    if (!pieces) return;
+    int at = 0;
+    for (const MdRun* r = n->runFirst; r; r = r->next) {
+        MarkLayerPiece& piece = pieces[at++];
+        if (len(r->imgSrc) > 0) {
+            piece.text = ImageMarkdown(a, r);
+            continue;
+        }
+        piece.text = r->hasCustom ? r->custom.ToMarkdown() : r->text;
+        piece.marks = r->marks;
+        piece.script = (uint8_t)r->script;
+        piece.href = r->href;
+        piece.linkTitle = r->linkTitle;
+        if (len(r->href) == 0) piece.marks &= (uint8_t)~MdLink;
+    }
+    out.Append(MarkLayersSource(a, pieces, count));
 }
 
 // `bareEmpty`: a block surface's blank line is `>`, a blockquote's is `> `.
@@ -4436,7 +4417,8 @@ static Str SrcMarkPre(Arena* a, uint8_t marks, TextScript script) {
     return out.TakeStr();
 }
 
-static Str SrcMarkPost(Arena* a, uint8_t marks, Str href, TextScript script) {
+static Str SrcMarkPost(Arena* a, uint8_t marks, Str href, Str title,
+                       TextScript script) {
     StrBuilder out(a);
     auto put = [&](const char* text) { out.Append(Str(text)); };
     if (marks & MdCode) {
@@ -4460,9 +4442,9 @@ static Str SrcMarkPost(Arena* a, uint8_t marks, Str href, TextScript script) {
     }
     Str tail = out.TakeStr();
     if (marks & MdLink) {
-        // Rust writes the title too when the link carries one; MdRun keeps
-        // only the url, which is what the parse fold kept.
-        return SrcCat(a, tail, StrL("]("), href, StrL(")"));
+        Str link = SrcCat(a, tail, StrL("]("), href);
+        return len(title) > 0 ? SrcCat(a, link, StrL(" \""), title, StrL("\")"))
+                              : SrcCat(a, link, StrL(")"));
     }
     return tail;
 }
@@ -4528,18 +4510,19 @@ void TextView::SrcCell(MdNode* row, MdNode* c, int nCols,
     SrcOpen(StrL("| "), post, !first);
 }
 
-El* TextView::SrcMark(El* t, uint8_t marks, Str href, TextScript script) {
+El* TextView::SrcMark(El* t, uint8_t marks, Str href, TextScript script,
+                      Str linkTitle) {
     if (!selectable || !t) {
         return t;
     }
     t->SelectionOwner(BaseTextViewStateCurrent(cx->app));
-    t->SelSrc(SrcMarkGroup(marks, href, script), !srcLineStart);
+    t->SelSrc(SrcMarkGroup(marks, href, script, linkTitle), !srcLineStart);
     srcLineStart = false;
     return t;
 }
 
 const SelSource* TextView::SrcMarkGroup(uint8_t marks, Str href,
-                                        TextScript script) {
+                                        TextScript script, Str linkTitle) {
     // One record per mark group: an adjacent run with the same marks and the
     // same href reuses it, and the copier closes a group only when the record
     // changes — so a bold phrase split into word elements copies as
@@ -4555,11 +4538,12 @@ const SelSource* TextView::SrcMarkGroup(uint8_t marks, Str href,
             return nullptr;
         }
         s->pre = SrcMarkPre(a, marks, script);
-        s->post = SrcMarkPost(a, marks, href, script);
+        s->post = SrcMarkPost(a, marks, href, linkTitle, script);
         s->block = srcBlock;
         s->marks = marks;
         s->script = (uint8_t)script;
         s->href = href;
+        s->linkTitle = linkTitle;
         s->layered = true;
         srcRunLast = s;
         srcRunMarks = marks;
@@ -4603,16 +4587,12 @@ El* TextView::SrcAtom(El* e, Span span, int renderedLength) {
     return SrcMap(e, whole, 1, 0, true);
 }
 
-// node.rs image_markdown: `![alt](url)`. Rust writes the title after the url
-// when the image carries one; MdRun keeps the url and the alt text, which is
-// what the parse fold kept.
 El* TextView::SrcImage(El* e, MdRun* r) {
     if (!e) return e;
     if (selectable) {
         SelSource* s = ArenaNew<SelSource>(a);
         if (!s) return e;
-        s->pre =
-            SrcCat(a, StrL("!["), r->text, StrL("]("), r->imgSrc, StrL(")"));
+        s->pre = ImageMarkdown(a, r);
         s->block = srcBlock;
         e->Selectable()
             ->SelectionOwner(BaseTextViewStateCurrent(cx->app))
@@ -6729,9 +6709,10 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             lastLink = href ? run->href : Str{};
             if (selectable || hitTestable) {
                 if (selectable && start < len(line)) {
-                    sourceStyles
-                        .Append(a, {start, len(line),
-                                    SrcMarkGroup(run->marks, run->href)});
+                    sourceStyles.Append(
+                        a, {start, len(line),
+                            SrcMarkGroup(run->marks, run->href,
+                                         TextScript::None, run->linkTitle)});
                 }
                 for (int i = 0; i < run->segmentCount; ++i) {
                     SourceSegment segment = run->segments[i];
@@ -7011,7 +6992,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         if (wordRun) {
             if (len(href))
                 noteLink(w, wordRun->href.s, wordLeaf, wordLeaf + wordLen);
-            SrcMark(w, wordRun->marks, wordRun->href, script);
+            SrcMark(w, wordRun->marks, wordRun->href, script,
+                    wordRun->linkTitle);
             SrcMap(w, wordRun->segments, wordRun->segmentCount, wordStart);
             ApplyTextForeground(a, w, w->text, wordLeaf, ranges, nRanges);
             RangeWashes(w, n, runOffset + wordStart,
@@ -7140,7 +7122,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 if (selectable && len(r->custom.text) > 0) {
                     object->BlockPluginSelection(r->custom.text);
                     object->selInlinePlugin = true;
-                    SrcMark(object, marks, href);
+                    SrcMark(object, marks, href, TextScript::None,
+                            r->linkTitle);
                     if (object->selSrc && r->custom.markdown.s) {
                         auto* selectionSource = ArenaNew<SelSource>(a);
                         *selectionSource = *object->selSrc;
@@ -7159,7 +7142,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 El* w = Word(r->custom.text, font, color, marks, weight, href,
                              highlight, hasHighlight, strong)
                             ->TextLeft();
-                SrcMark(w, r->marks, r->href);
+                SrcMark(w, r->marks, r->href, TextScript::None, r->linkTitle);
                 if (objFg) {
                     w->Fg(objColor);
                 }
@@ -7314,35 +7297,25 @@ static int RunsLen(MdNode* n) {
     return total;
 }
 
-// The text of one cell, its runs joined. A cell that holds a pipe or a
-// backslash has to escape it, or the row it is written into stops parsing
-// where the pipe is — which is what `Table::to_markdown` does upstream.
+// The text of one cell, its runs joined.
 static Str TableCellText(Arena* a, MdNode* c) {
-    int n = 0;
-    for (MdRun* r = c->runFirst; r; r = r->next) {
-        for (int i = 0; i < len(r->text); i++) {
-            char ch = r->text.s[i];
-            n += (ch == '|' || ch == '\\') ? 2 : 1;
-        }
+    StrBuilder out(a);
+    for (MdRun* r = c->runFirst; r; r = r->next) out.Append(r->text);
+    return StrTrim(out.TakeStr());
+}
+
+// One cell as Markdown. A pipe or a newline would end the cell or the row.
+static Str TableCellMarkdown(Arena* a, MdNode* c) {
+    StrBuilder raw(a);
+    MdAppendRuns(a, c, raw);
+    Str source = StrTrim(raw.TakeStr());
+    StrBuilder out(a);
+    for (int i = 0; i < len(source); i++) {
+        char ch = source.s[i];
+        if (ch == '|') out.AppendChar('\\');
+        out.AppendChar(ch == '\n' ? ' ' : ch);
     }
-    char* buf = (char*)Alloc(a, n + 1);
-    if (!buf) {
-        return {};
-    }
-    int at = 0;
-    for (MdRun* r = c->runFirst; r; r = r->next) {
-        for (int i = 0; i < len(r->text); i++) {
-            char ch = r->text.s[i];
-            if (ch == '|' || ch == '\\') {
-                buf[at++] = '\\';
-            }
-            // A newline inside a cell would end the row; GFM has no way to
-            // carry one, so it becomes a space the way a soft break does.
-            buf[at++] = (ch == '\n' || ch == '\r') ? ' ' : ch;
-        }
-    }
-    buf[at] = 0;
-    return Str(buf, at);
+    return out.TakeStr();
 }
 
 // `Table::to_markdown`: the table as GFM, outer pipes and all, with the
@@ -7350,15 +7323,19 @@ static Str TableCellText(Arena* a, MdNode* c) {
 // to join cells straight out of the paragraph writer — which trails a blank
 // line — and emit no outer pipes, so a single-column table did not round-trip;
 // this is the fixed shape.
-static Str TableToMarkdown(Arena* a, MdNode* n, const Str* cells, int cols,
-                           int rows, const uint8_t* align) {
-    (void)n;
-    StrBuilder out;
-    for (int r = 0; r < rows; r++) {
+static Str TableToMarkdown(Arena* a, MdNode* n, int cols,
+                           const uint8_t* align) {
+    StrBuilder out(a);
+    int r = 0;
+    for (MdNode* row = n->first; row; row = row->next, r++) {
         out.Append(StrL("|"));
+        MdNode* cell = row->first;
         for (int c = 0; c < cols; c++) {
             out.Append(StrL(" "));
-            out.Append(cells[r * cols + c]);
+            if (cell) {
+                out.Append(TableCellMarkdown(a, cell));
+                cell = cell->next;
+            }
             out.Append(StrL(" |"));
         }
         out.Append(StrL("\n"));
@@ -7385,7 +7362,7 @@ static Str TableToMarkdown(Arena* a, MdNode* n, const Str* cells, int cols,
         }
         out.Append(StrL("\n"));
     }
-    return StrDup(a, out.TakeStr());
+    return out.TakeStr();
 }
 
 static void TableDimensions(MdNode* table, int* rowsOut, int* colsOut) {
@@ -7423,13 +7400,11 @@ Str MdTableToMarkdown(Arena* a, MdNode* table) {
     int rows = 0;
     int cols = 0;
     TableDimensions(table, &rows, &cols);
-    int cellCount = TableCellCount(rows, cols);
-    if (cellCount <= 0) {
+    if (rows <= 0 || cols <= 0) {
         return {};
     }
     uint8_t* align = TextArenaArray<uint8_t>(a, cols);
-    Str* cells = TextArenaArray<Str>(a, cellCount);
-    if (!align || !cells) {
+    if (!align) {
         return {};
     }
     for (MdNode* r = table->first; r; r = r->next) {
@@ -7440,14 +7415,7 @@ Str MdTableToMarkdown(Arena* a, MdNode* table) {
             }
         }
     }
-    int ri = 0;
-    for (MdNode* r = table->first; r; r = r->next, ri++) {
-        int ix = 0;
-        for (MdNode* c = r->first; c && ix < cols; c = c->next, ix++) {
-            cells[ri * cols + ix] = TableCellText(a, c);
-        }
-    }
-    return TableToMarkdown(a, table, cells, cols, rows, align);
+    return TableToMarkdown(a, table, cols, align);
 }
 
 // The actions row a caller hangs under a table, from the table it is under.
@@ -7478,7 +7446,7 @@ El* TextView::TableActionsRow(MdNode* n, int nCols, const uint8_t* colAlign) {
     // Everything under the header row, which is what `rows` is upstream.
     data.rows = rows > 1 ? cells + nCols : nullptr;
     data.rowCount = rows > 1 ? rows - 1 : 0;
-    data.markdown = TableToMarkdown(a, n, cells, nCols, rows, colAlign);
+    data.markdown = TableToMarkdown(a, n, nCols, colAlign);
     return tableActions(cx, tableActionsData, &data);
 }
 

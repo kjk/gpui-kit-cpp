@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "82169fb974d2cc740d44ab280f1d4df55764af22",
+  sha: "84eab6618ae75c2c3db1cd606803049052798c53",
   date: "2026-12-25",
-  subject: "color_picker: Start the sliders of an empty picker at opaque black (#5142)",
+  subject: "text: Preserve nested formatting in table Markdown (#5143)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

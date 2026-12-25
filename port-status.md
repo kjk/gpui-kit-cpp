@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `82169fb974d2cc740d44ab280f1d4df55764af22`
-(2026-12-25, color_picker: Start the sliders of an empty picker at
-opaque black (#5142)).
-With no color, all four sliders stood at zero, so moving one gave a
-transparent color; after a clear they stayed at the cleared one. They
-now stand at opaque black in both cases.
+Processed through `84eab6618ae75c2c3db1cd606803049052798c53`
+(2026-12-25, text: Preserve nested formatting in table Markdown
+(#5143)).
+A paragraph is written by the writer that copies a selection
+(MarkLayersSource), so a style that covers several runs is written once
+around all of them, and code keeps its backticks inside emphasis. Links
+and copied images keep their titles.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
