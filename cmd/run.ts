@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "69fc1a8da8de5f0b0d8d5b3dc1d4ff67c8cd025a",
+  sha: "8cf8570af5ffdf115da427d14e13c6bc422d3374",
   date: "2026-12-23",
-  subject: "input: Keep the caret in view when the mask changes (#5096)",
+  subject: "menu: Keep a submenu of an application menu disabled (#5085)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

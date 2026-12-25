@@ -16,13 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `69fc1a8da8de5f0b0d8d5b3dc1d4ff67c8cd025a`
-(2026-12-23, input: Keep the caret in view when the mask changes
-(#5096)).
-The bullets and the text differ in width, but the scroll was kept when
-one replaced the other, so the caret could leave the field. A caret that
-was in view of the last layout is revealed in the next one; one already
-out of view, as after a new value, is left there.
+Processed through `8cf8570af5ffdf115da427d14e13c6bc422d3374`
+(2026-12-23, menu: Keep a submenu of an application menu disabled
+(#5085)).
+Rust's PopupMenu::with_menu_items dropped the disabled state of a
+submenu when it turned an application menu into a popup. There is no
+such function here. The programs that draw their MenuDef rows in the
+window (story, editor) build the popup themselves and pass
+MenuRow::disabled on for submenus as for actions, the owned copy of the
+menus keeps it, and so does the native menu's fallback.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
