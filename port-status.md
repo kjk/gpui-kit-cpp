@@ -16,14 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9ddc317f70296a207d478b7f11df9cc213380304`
-(2026-12-25, editor: Add DocumentHighlightProvider to highlight the uses
-of the name at the caret (#5123)).
-Rust adds a DocumentHighlightProvider to the editor's Lsp. When the
-caret has rested for 100 ms beside a word, or a selection inside one
-has, the editor asks where the name is used, and fills those ranges
-below the decorations of the application while it has focus in the
-active window. A range where the name is written gets a stronger fill.
+Processed through `9fe1e70e79862a2d2d4f33d892d2d7b81d9f6a55`
+(2026-12-25, input: End a long placeholder with an ellipsis (#5129)).
+A placeholder wider than its field ends in an ellipsis, and is whole
+again once there is room. Each line of a text area's has the width to
+itself. Typed text, a preedit and the pattern of a mask are never
+shortened.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

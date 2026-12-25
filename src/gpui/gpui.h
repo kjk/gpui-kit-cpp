@@ -8105,6 +8105,10 @@ void PaintEl(PaintCtx* ctx, El* e);
 Bounds ElTextContentBounds(const El* e);
 TextLayout* ElTextLayout(PaintCtx* ctx, const El* e);
 Bounds ElTextRangeBounds(PaintCtx* ctx, const El* e, int lo, int hi);
+// Shows `text` in a laid-out run that does not wrap, each line of it on its own
+// ending in an ellipsis when it is wider than `width`. The run takes the width
+// of its widest line; the caller places it.
+void ElShortenLines(PaintCtx* ctx, El* e, Str text, float width);
 Point ElTextCaretPoint(PaintCtx* ctx, const El* e, int offset,
                        bool lineEndAffinity);
 int ElTextRangeRects(PaintCtx* ctx, const El* e, int lo, int hi, Bounds* out,

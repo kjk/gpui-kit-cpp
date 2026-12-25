@@ -4198,9 +4198,24 @@ struct SingleLineCaret {
 static void InputSingleLinePrepaint(PaintCtx* ctx, El* row, void* data) {
     InputState* s = row->input;
     El* text = row->first;
-    if (!text || !s || row->w <= 0) return;
+    if (!text || !s) return;
     if (!data) {
-        // A placeholder that does not fit starts at the left of the row.
+        // A placeholder that does not fit ends in an ellipsis. A mask's is the
+        // pattern to fill in, so it is not shortened and starts at the left of
+        // the row.
+        Str mask = MaskPlaceholder(GetTempArena(), s->maskPattern);
+        if (len(mask) == 0 || !StrEq(mask, s->placeholder)) {
+            float before = text->w;
+            ElShortenLines(ctx, text, s->placeholder, row->w);
+            if (text->w != before) {
+                float room = std::max(0.f, row->w - text->w);
+                float share = row->style.justify == Justify::Center ? 0.5f
+                              : row->style.justify == Justify::End  ? 1.f
+                                                                    : 0.f;
+                text->x = row->x + room * share;
+            }
+        }
+        if (row->w <= 0) return;
         float left = std::max(text->x, row->x);
         text->PaintOffset(left - text->x, 0);
         // The caret of an empty left-to-right field stands at the left of its
@@ -4210,6 +4225,7 @@ static void InputSingleLinePrepaint(PaintCtx* ctx, El* row, void* data) {
                           : 0.f;
         s->emptyCaretX = left - row->x + first;
     }
+    if (row->w <= 0) return;
     auto* cursor = (SingleLineCaret*)data;
     float caretWidth = base::PlatCaretWidth();
     bool aligned = row->style.justify == Justify::Center ||
@@ -5277,7 +5293,8 @@ struct EditorLineIcon {
 struct EditorUnderlay {
     InputState* state = nullptr;
     RangeDecorationPaint* decorations = nullptr;
-    El* activeLine = nullptr; // the caret line's band, gutter and all
+    El* placeholder = nullptr; // the cue of an empty editor
+    El* activeLine = nullptr;  // the caret line's band, gutter and all
     Rgba activeColor = {};
     float activeBleedL = 0;
     Ctx cx = {};
@@ -5533,7 +5550,7 @@ static Size MeasureAutoGrowTextarea(PaintCtx* paint, const El* leaf, Size known,
 // element.rs prepaint: wrap and resolve the requested scroll using the
 // bounds this frame laid out. A height change also asks for another frame
 // so the containing auto-grow field can follow.
-static void LayoutEditorColumn(PaintCtx* ctx, El* e, void* user) {
+static void LayoutEditorRows(PaintCtx* ctx, El* e, void* user) {
     EditorUnderlay* u = (EditorUnderlay*)user;
     InputState* s = u ? u->state : nullptr;
     if (!s || e->w <= 0 || LayoutInScratchPass()) {
@@ -5590,6 +5607,18 @@ static void LayoutEditorColumn(PaintCtx* ctx, El* e, void* user) {
     if (!measured && e->h != was && ctx->window) {
         AppInvalidate(ctx->window);
     }
+}
+
+static void LayoutEditorColumn(PaintCtx* ctx, El* e, void* user) {
+    LayoutEditorRows(ctx, e, user);
+    // The rows can be new ones, and their underlay with them.
+    auto* u = (EditorUnderlay*)e->customUser;
+    El* cue = u ? u->placeholder : nullptr;
+    if (!cue) return;
+    const InputState* s = u->state;
+    float width = e->Bounds().Right() - cue->x;
+    if (s->gutterSide == Side::Right) width -= s->gutterLaneW;
+    ElShortenLines(ctx, cue, s->placeholder, std::max(0.f, width));
 }
 
 static void PaintEditorUnderlay(PaintCtx* ctx, El* e, void* user) {
@@ -6245,14 +6274,31 @@ static Selection EditorLinesOnScreen(const InputState* s, int lines,
     return {lineAt(s->scrollY), std::min(lines, end)};
 }
 
-// The caret of an empty text area stands at the edge its first paragraph
-// reads from.
-static void EmptyTextareaCaretLeft(PaintCtx*, El* column, void*) {
-    column->input->emptyCaretX = 0;
+// An empty text area reads from one edge, and so stands its caret. Each line of
+// the placeholder has the width to itself.
+static void EmptyTextareaLeft(PaintCtx* ctx, El* column, void*) {
+    InputState* s = column->input;
+    s->emptyCaretX = 0;
+    if (El* cue = column->first) {
+        ElShortenLines(ctx, cue, s->placeholder, column->w);
+    }
 }
 
-static void EmptyTextareaCaretRight(PaintCtx*, El* column, void*) {
-    column->input->emptyCaretX = column->w;
+static void EmptyTextareaRight(PaintCtx* ctx, El* column, void*) {
+    InputState* s = column->input;
+    s->emptyCaretX = column->w;
+    Str rest = s->placeholder;
+    for (El* row = column->first; row; row = row->next) {
+        El* cue = row->first;
+        int newline = StrFind(rest, StrL("\n"));
+        Str line = newline < 0 ? rest : Str(rest.s, newline);
+        if (cue && len(line) > 0) {
+            ElShortenLines(ctx, cue, line, column->w);
+            cue->x = column->x + std::max(0.f, column->w - cue->w);
+        }
+        if (newline < 0) return;
+        rest = Str(rest.s + newline + 1, len(rest) - newline - 1);
+    }
 }
 
 // The multi-line editor. Rust lays every visible row out through the display
@@ -6360,47 +6406,39 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         if (caret) {
             col->Caret(0, style.caret);
         }
-        auto addCue = [&](Str line, bool right) {
+        auto cueText = [&](Str line) {
             El* ph = TextEl(a, line)->Font(font)->LineHeight(lineMult)->Fg(
                 style.mutedForeground);
             InputFace(ph, style);
-            col->Child(right ? Div(a)->FlexRow()->W(kFill)->JustifyEnd()->Child(
-                                   ph->Shrink0())
-                             : ph);
+            return ph;
         };
-        // Each paragraph of the placeholder starts at the edge it reads from,
-        // and so does the caret at the first one.
-        const int whole = 0;
-        auto readsRight = [&](Str line) {
-            return InputRowAlignment(state, line, &whole, 1) ==
-                   TextAlign::Right;
-        };
-        auto lineEnd = [](Str rest) {
-            int newline = StrFind(rest, StrL("\n"));
-            return newline < 0 ? len(rest) : newline;
-        };
+        // The first letter with a direction decides for the whole placeholder.
         Str cue = state->placeholder;
-        bool anyRight = false;
-        for (int at = 0; at < len(cue) && !anyRight;) {
+        bool right = false;
+        for (int at = 0; at < len(cue);) {
             Str rest(cue.s + at, len(cue) - at);
-            int end = lineEnd(rest);
-            anyRight = readsRight(Str(rest.s, end));
-            at += end + 1;
+            int newline = StrFind(rest, StrL("\n"));
+            if (newline >= 0) rest.len = newline;
+            ParagraphBidi direction = FirstStrongBidi(rest);
+            if (direction != ParagraphBidi::Neutral) {
+                right = direction == ParagraphBidi::Right;
+                break;
+            }
+            at += len(rest) + 1;
         }
-        if (anyRight) {
+        if (right) {
             for (int at = 0; at <= len(cue);) {
-                Str rest(cue.s + at, len(cue) - at);
-                int end = lineEnd(rest);
-                Str line(rest.s, end);
-                addCue(end > 0 ? line : StrL(" "), readsRight(line));
-                at += end + 1;
+                Str line(cue.s + at, len(cue) - at);
+                int newline = StrFind(line, StrL("\n"));
+                if (newline >= 0) line.len = newline;
+                col->Child(Div(a)->FlexRow()->W(kFill)->JustifyEnd()->Child(
+                    cueText(len(line) > 0 ? line : StrL(" "))->Shrink0()));
+                at += len(line) + 1;
             }
         } else {
-            addCue(cue, false);
+            col->Child(cueText(cue));
         }
-        col->prePaint = readsRight(Str(cue.s, lineEnd(cue)))
-                            ? &EmptyTextareaCaretRight
-                            : &EmptyTextareaCaretLeft;
+        col->prePaint = right ? &EmptyTextareaRight : &EmptyTextareaLeft;
         return col;
     }
     // Code reads left to right in any layout.
@@ -7320,6 +7358,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                          ->Fg(placeholder ? style.mutedForeground
                                           : style.foreground);
                 InputFace(el, style);
+                if (placeholder && underlay) underlay->placeholder = el;
             }
             const InputTokenPiece* flatPieces = tokenPieces.Flatten(a);
             int pieceCount = flatPieces ? len(tokenPieces) : 0;

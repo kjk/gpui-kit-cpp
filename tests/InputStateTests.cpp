@@ -21124,6 +21124,7 @@ static void ProtectedAfterFocusKeepsHistory() {
 struct EmptyCaretView {
     InputState input;
     int align = 0;
+    float width = 240;
     El* field = nullptr;
 
     static El* Render(EmptyCaretView* self, Ctx* cx) {
@@ -21135,7 +21136,7 @@ struct EmptyCaretView {
             s->kind == InputKind::Input    ? gpui::Input::New(cx, s, style)
             : s->kind == InputKind::Editor ? gpui::Editor::New(cx, s, style)
                                            : gpui::Textarea::New(cx, s, style);
-        return Div(cx->a)->W(240)->H(60)->FlexRow()->Child(self->field);
+        return Div(cx->a)->W(self->width)->H(60)->FlexRow()->Child(self->field);
     }
 };
 
@@ -21551,6 +21552,149 @@ static void SearchPanelFindsASelectionOfSeveralLines() {
     TestAppFree(app);
 }
 
+// The lines of the field as they are drawn, and whether they all fit in it.
+struct DrawnField {
+    Vec<Str> rows;
+    bool fit = true;
+
+    DrawnField(EmptyCaretTest& t, float width) {
+        t.root->width = width;
+        AppInvalidate(t.win);
+        TestDraw(t.win);
+        TestDraw(t.win);
+        El* field = t.root->field;
+        utassertnear(field->w, width);
+        for (El* child = field->first; child; child = child->next) {
+            El* text = child->kind == ElKind::Text ? child : child->first;
+            if (!text) continue;
+            float x = text->x + text->paintDx;
+            fit = fit && x >= field->x - 0.01f &&
+                  x + text->w <= field->x + width + 1.f;
+            Str rest = text->text;
+            for (;;) {
+                int newline = StrFind(rest, StrL("\n"));
+                VecAppend(rows, newline < 0 ? rest : Str(rest.s, newline));
+                if (newline < 0) break;
+                rest = Str(rest.s + newline + 1, len(rest) - newline - 1);
+            }
+        }
+    }
+    bool Is(const char* want) const {
+        return len(rows) == 1 && StrEq(rows[0], Str(want));
+    }
+    // Whether the row is the start of `text` and an ellipsis.
+    bool IsCut(int row, Str text) const {
+        if (row >= len(rows)) return false;
+        int kept = len(rows[row]) - 3;
+        return kept > 0 && kept < len(text) &&
+               StrEndsWith(rows[row], StrL("…")) &&
+               StrEq(Str(rows[row].s, kept), Str(text.s, kept));
+    }
+};
+
+static const El* FindTextStarting(const El* root, Str start) {
+    if (!root) return nullptr;
+    if (root->kind == ElKind::Text && StrStartsWith(root->text, start)) {
+        return root;
+    }
+    for (const El* child = root->first; child; child = child->next) {
+        if (const El* hit = FindTextStarting(child, start)) return hit;
+    }
+    return nullptr;
+}
+
+// state.rs test_long_placeholder_ends_in_an_ellipsis.
+static void LongPlaceholderEndsInAnEllipsis() {
+    EmptyCaretTest t(InputKind::Input);
+    InputState* s = &t.root->input;
+    const char* arabic = "ابحث عن اسم أو رقم هاتف";
+    const struct {
+        const char* placeholder;
+        LayoutDirection direction;
+    } cases[] = {
+        {"Search by name or number", LayoutDirection::Ltr},
+        {arabic, LayoutDirection::Ltr},
+        {arabic, LayoutDirection::Rtl},
+    };
+    for (const auto& test : cases) {
+        LayoutDirectionSetGlobal(t.app, test.direction);
+        InputSetPlaceholder(s, Str(test.placeholder));
+        for (int align = 0; align < 3; align++) {
+            t.root->align = align;
+            DrawnField narrow(t, 100);
+            utassert(len(narrow.rows) == 1 && narrow.fit);
+            utassert(narrow.IsCut(0, Str(test.placeholder)));
+            // Without any room, and with room again.
+            utassert(DrawnField(t, 0).Is("…"));
+            DrawnField whole(t, 600);
+            utassert(whole.Is(test.placeholder) && whole.fit);
+        }
+    }
+    utassert(StrEq(s->placeholder, Str(arabic)));
+    LayoutDirectionSetGlobal(t.app, LayoutDirection::Ltr);
+    t.root->align = 0;
+
+    // The pattern of a mask stays whole.
+    InputSetMaskPattern(s, MaskPatternNew(StrL("(999) 999-9999")));
+    utassert(DrawnField(t, 50).Is("(___) ___-____"));
+
+    const char* typed = "Typed text wider than the field";
+    InputSetMaskPattern(s, {});
+    InputSetValue(s, Str(typed));
+    utassert(DrawnField(t, 100).Is(typed));
+
+    // IME preedit in an empty field is never shortened either, and cancelling
+    // it brings back the shortened placeholder.
+    InputSetValue(s, StrL(""));
+    InputSetPlaceholder(s, StrL("Search by name or number"));
+    const char* preedit = "Composed text wider than the field";
+    InputReplaceAndMarkText(s, t.app, t.win, nullptr, Str(preedit), nullptr);
+    utassert(DrawnField(t, 100).Is(preedit));
+    InputReplaceAndMarkText(s, t.app, t.win, nullptr, StrL(""), nullptr);
+    utassert(DrawnField(t, 100).IsCut(0, StrL("Search by name or number")));
+    TestAppFree(t.app);
+
+    // Each line of a text area's placeholder has the width to itself.
+    for (InputKind kind : {InputKind::Textarea, InputKind::Editor}) {
+        EmptyCaretTest area(kind);
+        InputSetPlaceholder(&area.root->input,
+                            StrL("Notes\n\nWrite them down here"));
+        if (kind == InputKind::Editor) {
+            area.root->width = 160;
+            TestDraw(area.win);
+            TestDraw(area.win);
+            const El* cue = FindTextStarting(area.root->field, StrL("Notes"));
+            utassert(cue && StrStartsWith(cue->text, StrL("Notes\n\nWr")));
+            utassert(cue && StrEndsWith(cue->text, StrL("…")));
+            utassert(cue && cue->x + cue->w <= area.root->field->x + 161.f);
+            TestAppFree(area.app);
+            continue;
+        }
+        DrawnField lines(area, 100);
+        utassert(len(lines.rows) == 3 && lines.fit);
+        if (len(lines.rows) == 3) {
+            utassert(StrEq(lines.rows[0], StrL("Notes")));
+            utassert(len(lines.rows[1]) == 0);
+            utassert(lines.IsCut(2, StrL("Write them down here")));
+        }
+        DrawnField whole(area, 600);
+        utassert(len(whole.rows) == 3 &&
+                 StrEq(whole.rows[2], StrL("Write them down here")));
+
+        // A text area keeps its placeholder's direction even if shortening
+        // drops the first strong letter.
+        Str digits = StrL("12345678901234567890 ابحث عن اسم");
+        InputSetPlaceholder(&area.root->input, digits);
+        DrawnField cut(area, 100);
+        utassert(cut.IsCut(0, digits) && cut.fit);
+        utassert(StrStartsWith(cut.rows[0], StrL("1234")));
+        El* field = area.root->field;
+        El* text = field->first->first;
+        utassert(text && fabsf(text->x + text->w - field->x - 100) < 1.f);
+        TestAppFree(area.app);
+    }
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21819,4 +21963,5 @@ void TestInputState() {
     SearchRegexKeyKeepsTheFieldFocusedWhileAPatternIsTyped();
     SearchRegexPanelKeepsAPatternOfSeveralLines();
     SearchPanelFindsASelectionOfSeveralLines();
+    LongPlaceholderEndsInAnEllipsis();
 }

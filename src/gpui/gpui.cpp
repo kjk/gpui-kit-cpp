@@ -5799,6 +5799,99 @@ static void ResolveRelLengths(El* e, const taffy::Layout& l) {
     s.relLengths &= (uint16_t)~bits;
 }
 
+// The left edge of every character boundary of `text`, in the font of `e`, and
+// the run's width at len(text). Bytes inside a character are -1.
+static float* TextRunEdges(PaintCtx* ctx, const El* e, Str text) {
+    TextLayout* whole =
+        TextMeasLayout(ctx, text, e->laidFont, 0, false, ElTextWeight(e),
+                       e->style.lineHeight, nullptr, nullptr, TextAlign::Left);
+    if (!whole) return nullptr;
+    int n = len(text);
+    float* edge =
+        (float*)Alloc(e->arena, (int)(sizeof(float) * (size_t)(n + 1)));
+    for (int i = 0; i <= n; i++) {
+        edge[i] = -1;
+    }
+    for (int i = 0; i < n;) {
+        int next = i + 1;
+        while (next < n && ((uint8_t)text.s[next] & 0xc0) == 0x80) {
+            next++;
+        }
+        // Text of both directions has more than one rectangle.
+        Bounds rects[16];
+        int count =
+            i > 0 ? TextLayoutRangeRects(whole, text, 0, i, rects, 16) : 0;
+        edge[i] = 0;
+        for (int r = 0; r < std::min(count, 16); r++) edge[i] += rects[r].w;
+        i = next;
+    }
+    edge[n] = TextLayoutSize(whole).w;
+    TextLayoutRelease(whole);
+    return edge;
+}
+
+static float TextRunWidth(PaintCtx* ctx, const El* e, Str text) {
+    if (len(text) == 0) return 0;
+    TextLayout* tl =
+        TextMeasLayout(ctx, text, e->laidFont, 0, false, ElTextWeight(e),
+                       e->style.lineHeight, nullptr, nullptr, TextAlign::Left);
+    if (!tl) return 0;
+    float width = TextLayoutSize(tl).w;
+    TextLayoutRelease(tl);
+    return width;
+}
+
+void ElShortenLines(PaintCtx* ctx, El* e, Str text, float width) {
+    if (e->kind != ElKind::Text || !e->arena) return;
+    Str ellipsis = StrL("\xe2\x80\xa6");
+    StrBuilder out;
+    float widest = 0;
+    bool shortened = false;
+    for (int at = 0; at <= len(text);) {
+        Str line = Str(text.s + at, len(text) - at);
+        int newline = StrFind(line, StrL("\n"));
+        if (newline >= 0) line.len = newline;
+        if (at > 0) out.AppendChar('\n');
+        at += len(line) + 1;
+        // Single characters can add up to more than the shaped line (joined
+        // Arabic letters), so only a line that is too wide is cut.
+        float lineWidth = TextRunWidth(ctx, e, line);
+        if (len(line) > 0 && floorf(lineWidth) > width) {
+            // should_truncate_line, TruncateFrom::End: what is kept ends before
+            // the last character that still left room for the ellipsis.
+            const float* edge = TextRunEdges(ctx, e, line);
+            float suffix = TextRunWidth(ctx, e, ellipsis);
+            int keep = 0;
+            for (int i = 0; edge && i < len(line); i++) {
+                if (edge[i] < 0) continue;
+                if (edge[i] + suffix < width) keep = i;
+            }
+            line.len = keep;
+            shortened = true;
+            out.Append(line);
+            out.Append(ellipsis);
+            Str kept = Str(out.els + len(out) - keep - len(ellipsis),
+                           keep + len(ellipsis));
+            lineWidth = TextRunWidth(ctx, e, kept);
+        } else {
+            out.Append(line);
+        }
+        widest = std::max(widest, lineWidth);
+    }
+    Str shown = shortened ? StrDup(e->arena, Str(out.els, len(out))) : text;
+    if (StrEq(shown, e->text)) return;
+    e->text = shown;
+    e->w = widest;
+    e->laidMaxW = 0;
+    bool cached = false;
+    TextLayout* tl =
+        TextMeasLayout(ctx, e->text, e->laidFont, 0, false, ElTextWeight(e),
+                       e->style.lineHeight, nullptr, &cached, ElTextAlign(e),
+                       ElTextFontRanges(e));
+    e->laidLayout = cached ? tl : nullptr;
+    if (tl) TextLayoutRelease(tl);
+}
+
 // LineWrapper::truncate_line for TruncateFrom::Start and ::Middle, which
 // the paint backend's own ellipsis cannot draw: once the box is known, a run
 // that does not fit it is replaced by the kept part and the ellipsis, the
@@ -5812,43 +5905,12 @@ static void TruncateTextStartOrMiddle(PaintCtx* ctx, El* e) {
         return;
     }
     Str text = e->text;
-    uint16_t weight = ElTextWeight(e);
-    TextLayout* whole =
-        TextMeasLayout(ctx, text, e->laidFont, 0, false, weight, s.lineHeight,
-                       nullptr, nullptr, TextAlign::Left);
-    if (!whole) {
-        return;
-    }
-    // The left edge of every character boundary, and the run's width.
+    const float* edge = TextRunEdges(ctx, e, text);
+    if (!edge) return;
     int n = len(text);
-    float* edge =
-        (float*)Alloc(e->arena, (int)(sizeof(float) * (size_t)(n + 1)));
-    for (int i = 0; i <= n; i++) {
-        edge[i] = -1;
-    }
-    float total = TextLayoutSize(whole).w;
-    for (int i = 0; i < n;) {
-        int next = i + 1;
-        while (next < n && ((uint8_t)text.s[next] & 0xc0) == 0x80) {
-            next++;
-        }
-        Bounds r = {};
-        edge[i] = TextLayoutRangeRects(whole, text, 0, i, &r, 1) == 1 && i > 0
-                      ? r.w
-                      : 0.f;
-        i = next;
-    }
-    edge[n] = total;
-    TextLayoutRelease(whole);
+    float total = edge[n];
     Str ellipsis = StrL("\xe2\x80\xa6");
-    Size ellipsisSize = {};
-    if (TextLayout* tl = TextMeasLayout(ctx, ellipsis, e->laidFont, 0, false,
-                                        weight, s.lineHeight, &ellipsisSize,
-                                        nullptr, TextAlign::Left)) {
-        ellipsisSize = TextLayoutSize(tl);
-        TextLayoutRelease(tl);
-    }
-    float suffixWidth = ellipsisSize.w;
+    float suffixWidth = TextRunWidth(ctx, e, ellipsis);
     float truncateWidth = e->w;
     auto charWidth = [&](int at) {
         int next = at + 1;
