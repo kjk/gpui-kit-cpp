@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3b9a649bf524885bda5560880867756b47d0ff6c",
+  sha: "78d59119f1df02feb6eba60cab77450b0121f82e",
   date: "2026-12-20",
-  subject: "menu: Draw a separator as a 1px line whatever the menu radius (#4925)",
+  subject: "tab: Find the selection box in GPUI Fast clip groups in `a_tab_keeps_the_radius_its_caller_sets` (#4926)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

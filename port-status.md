@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3b9a649bf524885bda5560880867756b47d0ff6c`
-(2026-12-20, menu: Draw a separator as a 1px line whatever the menu
-radius (#4925)).
-The separator took the rows' own radius and could shrink in a scrolling
-menu, so its one line bent at the ends or vanished. Rust draws it as a
-2px square row that does not shrink, with a 1px border along its bottom.
+Processed through `78d59119f1df02feb6eba60cab77450b0121f82e`
+(2026-12-20, tab: Find the selection box in GPUI Fast clip groups in
+`a_tab_keeps_the_radius_its_caller_sets` (#4926)).
+The change makes a_tab_keeps_the_radius_its_caller_sets collect quads
+from the clip groups GPUI Fast compiles. There is no GPUI Fast scene
+here, and the C++ port of that test reads the laid-out tree.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
