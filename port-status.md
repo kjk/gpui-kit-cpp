@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `22c9dc3311a04e397c7a65d1e1c2c5b1e3365f76`
-(2026-12-25, highlighter: Honor underline in syntax themes (#5147)).
-Rust turns `"font_style": "underline"` of a syntax style into an
-underline. The C++ highlighter colors tokens from its own scanner
-palette and reads only the editor colors of a theme's highlight object,
-which is a recorded exclusion.
+Processed through `87e483c8efc796edbd977ebd162e9d226852b24f`
+(2026-12-25, input: Place the caret of an empty field by its alignment
+(#5148)).
+Rust puts the caret of an empty single-line field where a row without
+text starts: at the left, in the middle or at the right, whatever the
+placeholder says and whichever way the layout reads. A placeholder that
+reads from the right in a text area has the caret at the edge.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

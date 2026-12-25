@@ -4238,6 +4238,12 @@ static void InputSingleLinePrepaint(PaintCtx* ctx, El* row, void* data) {
     El* text = row->first;
     if (!text || !s) return;
     if (!data) {
+        float share = row->style.justify == Justify::Center ? 0.5f
+                      : row->style.justify == Justify::End  ? 1.f
+                                                            : 0.f;
+        // The caret of an empty field stands where a row without text starts,
+        // whatever the placeholder says.
+        s->emptyCaretX = row->w * share;
         // A placeholder that does not fit ends in an ellipsis. A mask's is the
         // pattern to fill in, so it is not shortened and starts at the left of
         // the row.
@@ -4247,21 +4253,12 @@ static void InputSingleLinePrepaint(PaintCtx* ctx, El* row, void* data) {
             ElShortenLines(ctx, text, s->placeholder, row->w);
             if (text->w != before) {
                 float room = std::max(0.f, row->w - text->w);
-                float share = row->style.justify == Justify::Center ? 0.5f
-                              : row->style.justify == Justify::End  ? 1.f
-                                                                    : 0.f;
                 text->x = row->x + room * share;
             }
         }
         if (row->w <= 0) return;
         float left = std::max(text->x, row->x);
         text->PaintOffset(left - text->x, 0);
-        // The caret of an empty left-to-right field stands at the left of its
-        // placeholder, whichever way that reads.
-        float first = ctx->window && LayoutIsRtl(ctx->window->app)
-                          ? ElTextCaretPoint(ctx, text, 0, false).x - text->x
-                          : 0.f;
-        s->emptyCaretX = left - row->x + first;
     }
     if (row->w <= 0) return;
     auto* cursor = (SingleLineCaret*)data;

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "22c9dc3311a04e397c7a65d1e1c2c5b1e3365f76",
+  sha: "87e483c8efc796edbd977ebd162e9d226852b24f",
   date: "2026-12-25",
-  subject: "highlighter: Honor underline in syntax themes (#5147)",
+  subject: "input: Place the caret of an empty field by its alignment (#5148)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

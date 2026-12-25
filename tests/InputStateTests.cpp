@@ -21178,50 +21178,42 @@ struct EmptyCaretTest {
             left = s->contentBox.x + s->textOriginOffset;
         }
         float at = caret.x - left;
-        float inside = std::min(at, root->field->w);
-        utassert(fabsf(drawn - inside) <= base::PlatCaretWidth() + 0.01f);
+        float inside = std::min(at, root->field->w - base::PlatCaretWidth());
+        utassertnear(drawn, inside);
         utassert(s->scrollX == 0);
         return at;
     }
 };
 
-// state.rs test_empty_caret_ignores_placeholder_direction.
-static void EmptyCaretIgnoresPlaceholderDirection() {
+// state.rs test_empty_caret_ignores_the_placeholder.
+static void EmptyCaretIgnoresThePlaceholder() {
     Arena* a = ArenaNew();
+    LayoutDirection directions[] = {LayoutDirection::Ltr, LayoutDirection::Rtl};
     {
         EmptyCaretTest t(InputKind::Input);
         Str longCue = RepeatedText(a, "بحث ", 400);
-        for (Str cue : {StrL("Search"), StrL("بحث"), StrL("חיפוש"),
+        for (Str cue : {StrL(""), StrL("Search"), StrL("بحث"),
                         StrL("بحث Search"), StrL("Search بحث"), longCue}) {
             for (int align = 0; align < 3; align++) {
                 t.root->align = align;
-                float x = t.Caret(cue, LayoutDirection::Ltr);
-                El* text = t.root->field->first;
-                float left = text->x + text->paintDx - t.root->field->x;
-                utassert(fabsf(x - left) < 1.f);
-                if (align == 0) utassert(x == 0);
+                for (LayoutDirection direction : directions) {
+                    float x = t.Caret(cue, direction);
+                    utassertnear(x, t.root->field->w * (float)align / 2);
+                }
             }
-        }
-        // A right-to-left field starts at the right.
-        for (Str cue : {StrL("بحث"), StrL("חיפוש")}) {
-            float x = t.Caret(cue, LayoutDirection::Rtl);
-            El* text = t.root->field->first;
-            utassert(text->w > 1.f);
-            utassert(fabsf(x - (text->x + text->w - t.root->field->x)) < 1.f);
         }
         TestAppFree(t.app);
     }
     // Code reads left to right in any layout, and a text area starts at the
     // edge its paragraph reads from.
-    for (LayoutDirection direction :
-         {LayoutDirection::Ltr, LayoutDirection::Rtl}) {
+    for (LayoutDirection direction : directions) {
         EmptyCaretTest code(InputKind::Editor);
         utassert(code.Caret(StrL("بحث\nSearch"), direction) == 0);
         TestAppFree(code.app);
         EmptyCaretTest area(InputKind::Textarea);
         utassert(area.Caret(StrL("Search\nبحث"), direction) == 0);
-        float x = area.Caret(StrL("بحث\nSearch"), direction);
-        utassert(fabsf(x - area.root->field->w) < 1.f);
+        utassertnear(area.Caret(StrL("بحث\nSearch"), direction),
+                     area.root->field->w);
         TestAppFree(area.app);
     }
     ArenaDelete(a);
@@ -22419,7 +22411,7 @@ void TestInputState() {
     ToggleMaskedKeepsTheCaretInView();
     SetMaskedAndMoveInOneUpdateKeepsTheCaretInView();
     ProtectedAfterFocusKeepsHistory();
-    EmptyCaretIgnoresPlaceholderDirection();
+    EmptyCaretIgnoresThePlaceholder();
     AnEditDropsTheAnswerOfARemovedProvider();
     TheLinesOfAnInlineCompletionCoverTheViewWhenScrolled();
     RegexSearchReplacesEachMatchOnceWithLiteralText();
