@@ -268,6 +268,11 @@ struct ChartSeries : ChartAxisOptions {
 // the extent of the data with zero in it for a bar or a radar, and the
 // extent with a little air for a candle.
 void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax);
+// candlestick_chart.rs PriceLine::segments: the next run of at least two
+// finite prices from `*at` on, as its first and last index. Moves `*at` past
+// it, and answers false when there is none.
+bool ChartNextLineSegment(const float* values, int n, int* at, int* first,
+                          int* last);
 // radar_chart.rs scale: the radius scale's domain, ChartValueDomain with zero
 // chained in so non-negative data starts at the centre.
 void ChartRadarDomain(const ChartSeries& c, float* outMin, float* outMax);
@@ -289,6 +294,9 @@ struct ChartTooltipSeriesRow {
     double value = 0;
     // `value` is the caller's double, so it reads in f64's Display.
     bool f64 = false;
+    // The row the caller's closures are told, when a row left out before
+    // this one makes it other than its place in the list.
+    int row = -1;
 };
 
 // chart/mod.rs TooltipContent::apply: write `tooltip` for datum `d` — the
@@ -893,6 +901,8 @@ struct CandlestickChart : ChartBandBuilder<CandlestickChart> {
     float bodyWidthRatio = 0.8f;
     // max_band_width: 30 by default, as for BarChart.
     float maxBandWidth = kChartMaxBandWidth;
+    // The price lines, in the order they were added.
+    ArenaVec<ChartSeriesExtra> lines;
 
     static CandlestickChart* New(Ctx* cx, const float* opens,
                                  const float* highs, const float* lows,
@@ -904,6 +914,19 @@ struct CandlestickChart : ChartBandBuilder<CandlestickChart> {
     CandlestickChart* BodyWidthRatio(float v);
     // Keep every candle's band at most `width` wide. Default 30.
     CandlestickChart* MaxBandWidth(float width);
+    // Draw a line through the candle centers using prices supplied by the
+    // app: `values` holds one per candle and outlives the frame.
+    //
+    // Call once per line. Each finite price extends the shared scale as
+    // needed and appears under `name` in the tooltip. A NaN, Rust's None,
+    // stands for no price before a series starts or leaves a gap, and an
+    // infinite value leaves one too. An isolated price still affects the
+    // scale and tooltip, but has no adjacent price to draw a segment to.
+    //
+    // In TooltipValue and TooltipValueColor open, high, low and close are
+    // rows 0 to 3 and lines start at 4 in the order added. A missing line has
+    // no row and leaves later indices unchanged.
+    CandlestickChart* Line(Str name, Rgba color, const float* values);
     El* IntoEl();
 };
 

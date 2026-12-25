@@ -1403,6 +1403,190 @@ static void AnIncompleteQuoteIsSkipped() {
     TestAppFree(app);
 }
 
+// candlestick_chart.rs:
+// the_price_scale_includes_every_line_and_ignores_missing_samples.
+static void ThePriceScaleIncludesEveryLineAndIgnoresMissingSamples() {
+    TestSuite("candlestick line scale");
+    App* app = TestAppNew();
+    component::Init(app);
+    Arena* arena = ArenaNew();
+    Ctx cx = {};
+    cx.a = arena;
+    cx.app = app;
+    // The first quote is incomplete, and its line still counts.
+    const float opens[] = {NAN, 100, 100};
+    const float highs[] = {110, 110, 110};
+    const float lows[] = {90, 90, 90};
+    const float closes[] = {105, 105, 105};
+    const float upper[] = {130, NAN, INFINITY};
+    const float lower[] = {NAN, 70, 70};
+    El* chart = CandlestickChart::New(&cx, opens, highs, lows, closes, 3)
+                    ->Line(StrL("Upper"), Rgb(255, 0, 0), upper)
+                    ->Line(StrL("Lower"), Rgb(0, 0, 255), lower)
+                    ->IntoEl();
+    float lo = 0;
+    float hi = 0;
+    ChartValueDomain(*ChartOf(chart), &lo, &hi);
+    // 70 to 130, with the candle chart's tenth of air on both sides.
+    utassertnear(lo, 64.f);
+    utassertnear(hi, 136.f);
+
+    // An isolated price has no segment.
+    int at = 0;
+    int first = -1;
+    int last = -1;
+    utassert(!ChartNextLineSegment(upper, 3, &at, &first, &last));
+    at = 0;
+    utassert(ChartNextLineSegment(lower, 3, &at, &first, &last));
+    utassert(first == 1 && last == 2);
+    utassert(!ChartNextLineSegment(lower, 3, &at, &first, &last));
+    ArenaDelete(arena);
+    TestAppFree(app);
+}
+
+struct CandleLineTooltipView {
+    int rows[8] = {};
+    double values[8] = {};
+    int count = 0;
+    bool custom = false;
+
+    static Str Value(Arena* a, const void*, int row, double value, void* user) {
+        auto* self = (CandleLineTooltipView*)user;
+        if (self->count < 8) {
+            self->rows[self->count] = row;
+            self->values[self->count] = value;
+        }
+        self->count++;
+        return StrDup(a, fmt("%.0f", value));
+    }
+
+    static El* Custom(Ctx* cx, const void*, void*) { return Div(cx->a); }
+
+    static El* Render(CandleLineTooltipView* self, Ctx* cx) {
+        static const float opens[] = {0, 1, 2};
+        static const float highs[] = {2, 3, 4};
+        static const float lows[] = {-1, 0, 1};
+        static const float closes[] = {1, 2, 3};
+        static const float missing[] = {NAN, NAN, NAN};
+        static const float second[] = {42, NAN, NAN};
+        CandlestickChart* chart =
+            CandlestickChart::New(cx, opens, highs, lows, closes, 3)
+                ->Line(StrL("First"), Rgb(255, 0, 0), missing)
+                ->Line(StrL("Second"), Rgb(0, 0, 255), second)
+                ->TooltipValue(&CandleLineTooltipView::Value, self)
+                ->Id(StrL("line-tooltip"))
+                ->Appear(false);
+        if (self->custom) {
+            chart->TooltipContent(&CandleLineTooltipView::Custom);
+        }
+        return Div(cx->a)->SizeFull()->Child(chart->IntoEl());
+    }
+};
+
+// candlestick_chart.rs: a_missing_line_keeps_the_next_tooltip_index.
+static void AMissingLineKeepsTheNextTooltipIndex() {
+    TestSuite("candlestick line tooltip");
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CandleLineTooltipView>(app);
+    Window* win = TestWindowOpen(app, view, 300, 100);
+    CandleLineTooltipView* state = view.Get(app);
+    TestDraw(win);
+    TestSimulateMouseMove(win, {5, 20});
+    TestAdvanceClock(app, 500);
+    state->count = 0;
+    TestDraw(win);
+    const int rows[5] = {0, 1, 2, 3, 5};
+    const double values[5] = {0, 2, -1, 1, 42};
+    utassert(state->count == 5);
+    for (int i = 0; i < 5; i++) {
+        utassert(state->rows[i] == rows[i]);
+        utassertnear((float)state->values[i], (float)values[i]);
+    }
+
+    state->custom = true;
+    state->count = 0;
+    TestDraw(win);
+    utassert(state->count == 0);
+    TestAppFree(app);
+}
+
+struct CandleLineGapView {
+    static constexpr Rgba kBull{36, 123, 81, 255};
+    static constexpr Rgba kLine{0, 0, 255, 255};
+
+    static El* Render(CandleLineGapView*, Ctx* cx) {
+        static const float opens[] = {10, 10, 10, 10, 10, 10, 10};
+        static const float highs[] = {14, 14, 14, 14, 14, 14, 14};
+        static const float lows[] = {6, 6, 6, 6, 6, 6, 6};
+        static const float closes[] = {12, 12, 12, 12, 12, 12, 12};
+        static const float line[] = {NAN, 11, 11, NAN, 11, 11, INFINITY};
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(CandlestickChart::New(cx, opens, highs, lows, closes, 7)
+                        ->Colors(kBull, kBull)
+                        ->Line(StrL("Average"), kLine, line)
+                        ->Interactive(false)
+                        ->Appear(false)
+                        ->IntoEl());
+    }
+};
+
+static float CenterX(const Bounds& b) {
+    return b.x + b.w * 0.5f;
+}
+
+struct CandleLinePaint {
+    Bounds candles[14];
+    int nCandles = 0;
+    Bounds strokes[4];
+    int nStrokes = 0;
+
+    static void Visit(CandleLinePaint* self, const scene::PaintedShape& shape) {
+        if (ChartColorEq(shape.color, CandleLineGapView::kBull)) {
+            // Over the candles.
+            utassert(self->nStrokes == 0);
+            if (self->nCandles < 14) {
+                self->candles[self->nCandles] = shape.bounds;
+            }
+            self->nCandles++;
+        } else if (ChartColorEq(shape.color, CandleLineGapView::kLine)) {
+            if (self->nStrokes < 4) {
+                self->strokes[self->nStrokes] = shape.bounds;
+            }
+            self->nStrokes++;
+        }
+    }
+};
+
+// candlestick_chart.rs: a_line_starts_at_the_first_price_and_breaks_at_gaps.
+static void ALineStartsAtTheFirstPriceAndBreaksAtGaps() {
+    TestSuite("candlestick line gaps");
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win =
+        TestWindowOpen(app, EntityNew<CandleLineGapView>(app), 400, 200);
+    TestRunUntilParked(app);
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    CandleLinePaint painted;
+    scene::VisitPaintedShapes(
+        &win->paint, MkFunc1(&CandleLinePaint::Visit, &painted), false, true);
+    // A wick and a body each.
+    utassert(painted.nCandles == 14);
+    utassert(painted.nStrokes == 2);
+    const int starts[2] = {1, 4};
+    for (int i = 0; i < 2; i++) {
+        float left = CenterX(painted.candles[2 * starts[i]]);
+        float right = CenterX(painted.candles[2 * starts[i] + 2]);
+        // The bounds hold the 2px stroke on both sides.
+        utassert(fabsf(painted.strokes[i].x + 2.f - left) < 1.f);
+        utassert(fabsf(painted.strokes[i].Right() - 2.f - right) < 1.f);
+    }
+    TestAppFree(app);
+}
+
 // A chart of values with gaps, and what it painted in its stroke color.
 struct NonFiniteView {
     static constexpr Rgba kInk{12, 34, 56, 255};
@@ -1772,6 +1956,9 @@ void TestChart() {
     CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal();
     CandlestickHoverBandFollowsTheCurrentPlot();
     AnIncompleteQuoteIsSkipped();
+    ThePriceScaleIncludesEveryLineAndIgnoresMissingSamples();
+    AMissingLineKeepsTheNextTooltipIndex();
+    ALineStartsAtTheFirstPriceAndBreaksAtGaps();
     ValuesThatAreNotFiniteAreLeftOut();
     APieKeepsFiniteSlicesAndTheirIndices();
     RadarChartHoveredIndex();

@@ -70,11 +70,12 @@ plot::Tooltip* ChartTooltipApply(const ChartTooltipContent& content,
         tooltip->Title(text);
     }
     for (int i = 0; i < count; i++) {
+        int row = rows[i].row >= 0 ? rows[i].row : i;
         tooltip->Row(
             rows[i].swatch, rows[i].name,
-            content.ValueText(tooltip->a, d, i, rows[i].value, rows[i].f64));
+            content.ValueText(tooltip->a, d, row, rows[i].value, rows[i].f64));
         Rgba color = {};
-        if (content.ValueColor(d, i, rows[i].value, &color)) {
+        if (content.ValueColor(d, row, rows[i].value, &color)) {
             tooltip->ValueColor(color);
         }
     }
@@ -469,6 +470,15 @@ CandlestickChart* CandlestickChart::MaxBandWidth(float width) {
     maxBandWidth = width;
     return this;
 }
+CandlestickChart* CandlestickChart::Line(Str name, Rgba color,
+                                         const float* values) {
+    ChartSeriesExtra line = {};
+    line.ys = values;
+    line.stroke = color;
+    line.name = StrDup(a, name);
+    lines.Append(a, line);
+    return this;
+}
 El* CandlestickChart::IntoEl() {
     Rgba none = {0, 0, 0, 0};
     // The closes are the series; the other three ride along beside them.
@@ -486,6 +496,8 @@ El* CandlestickChart::IntoEl() {
     chart->bandPaddingOuter = padding * 0.5f;
     chart->maxBandWidth = maxBandWidth;
     chart->bodyWidthRatio = bodyWidthRatio;
+    chart->more = lines.Flatten(a);
+    chart->nMore = len(lines);
     // Every chart takes the pointer now that its id defaults (upstream
     // a2d15b56); only a hand-built ChartEl stays a still picture.
     ChartApplyIdentity(chart, *this, interactive);

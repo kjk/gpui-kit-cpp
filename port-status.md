@@ -16,15 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7d1e1808241ff1e3f5d4cc93310e353efcd09d96`
-(2026-12-25, popover: Do not restore focus to a removed element
-(#5171)).
-Rust's popover gave focus back to the element that had it before opening
-even when that element had left the tree, where every key event is
-dropped. It now restores only a rendered element. With nothing to give
-focus back to it blurs, and only while focus is still in the popover or
-on an element that is gone, so the focus a focus-lost listener found a
-new place for stays.
+Processed through `53e3a0338824f96844d688a38946af66e4421883`
+(2026-12-25, chart: Draw price lines over a candlestick chart (#5170)).
+CandlestickChart::Line(name, color, values) draws a line through the
+candle centers, over the candles and under their reveal mask. Every
+finite price extends the shared scale, also over an incomplete quote,
+and a run of at least two finite prices is one 2px stroke. The tooltip
+lists the lines that have a price after open, high, low and close, with
+rows numbered from 4 in the order added, so a missing line leaves the
+later indices alone.
 The current update target is
 `53e3a0338824f96844d688a38946af66e4421883`.
 

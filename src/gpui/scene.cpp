@@ -2184,7 +2184,7 @@ static bool EndOrderedFrame(PaintCtx* ctx, Bounds* damage) {
 // ─── replay ──────────────────────────────────────────────────────────────
 
 void VisitPaintedShapes(const PaintCtx* ctx, Func1<const PaintedShape&> visit,
-                        bool includeRoundStrokes) {
+                        bool includeRoundStrokes, bool includePathStrokes) {
     const State* state = ctx ? ctx->sceneState : nullptr;
     if (!state || state->recording) return;
     for (const Prim& p : state->cur) {
@@ -2192,7 +2192,8 @@ void VisitPaintedShapes(const PaintCtx* ctx, Func1<const PaintedShape&> visit,
         if (p.kind == kPRect || p.kind == kPRound ||
             (includeRoundStrokes && p.kind == kPStrokeRound)) {
             visit.Call(PaintedShape{{p.g0, p.g1, p.g2, p.g3}, p.bbox, p.color});
-        } else if (p.kind == kPLine) {
+        } else if (p.kind == kPLine ||
+                   (includePathStrokes && p.kind == kPPathStroke)) {
             visit.Call(PaintedShape{p.bbox, p.bbox, p.color});
         }
     }

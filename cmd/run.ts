@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7d1e1808241ff1e3f5d4cc93310e353efcd09d96",
+  sha: "53e3a0338824f96844d688a38946af66e4421883",
   date: "2026-12-25",
-  subject: "popover: Do not restore focus to a removed element (#5171)",
+  subject: "chart: Draw price lines over a candlestick chart (#5170)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

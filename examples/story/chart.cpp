@@ -68,6 +68,18 @@ static float SumF(const float* values, int n) {
     return s;
 }
 
+// The mean of the last `sessions` closes at each session, NaN until there
+// are that many.
+static void CloseAverage(float* out, int sessions) {
+    for (int i = 0; i < kStockPriceCount; i++) {
+        double sum = 0;
+        for (int k = i - sessions + 1; k >= 0 && k <= i; k++) {
+            sum += kStockClose[k];
+        }
+        out[i] = i + 1 < sessions ? NAN : (float)(sum / sessions);
+    }
+}
+
 static const char* Compact(Ctx* cx, float value) {
     float mag = value < 0 ? -value : value;
     if (mag >= 1000000.f) {
@@ -1223,9 +1235,38 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 33:
+        case 33: {
+            // Averages of the last 5 and 20 closes, with no price before the
+            // session that completes the first one.
+            float* sma5 =
+                (float*)Alloc(a, (int)sizeof(float) * kStockPriceCount);
+            float* sma20 =
+                (float*)Alloc(a, (int)sizeof(float) * kStockPriceCount);
+            CloseAverage(sma5, 5);
+            CloseAverage(sma20, 20);
+            const ChartLegend legend[] = {{th.chart2, "SMA 5"},
+                                          {th.chart4, "SMA 20"}};
+            return ChartCard(
+                cx, "ACME Daily", "Moving averages of closing prices",
+                component::CandlestickChart::New(cx, kStockOpen, kStockHigh,
+                                                 kStockLow, kStockClose,
+                                                 kStockPriceCount)
+                    ->Line(StrL("SMA 5"), th.chart2, sma5)
+                    ->Line(StrL("SMA 20"), th.chart4, sma20)
+                    ->TooltipValue(&PriceValue)
+                    ->Labels(kStockDate)
+                    ->TickMargin(5)
+                    ->Id(StrL("candlestick-chart-averages"))
+                    ->IntoEl()
+                    ->W(kFill)
+                    ->H(kFill),
+                false, StoryFmt(cx, "%d sessions", kStockPriceCount).s,
+                "The averages start on sessions 5 and 20", legend, 2);
+        }
+
         case 34:
-        case 35: {
+        case 35:
+        case 36: {
             // body_width_ratio: half a band, then the whole of it.
             struct CandleCard {
                 const char* title;
@@ -1237,7 +1278,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 {"Candlestick Chart - Wide", 1.0f, 5},
                 {"Candlestick Chart - Tick Margin", 0.8f, 10},
             };
-            const CandleCard& cc = kCandles[index - 33];
+            const CandleCard& cc = kCandles[index - 34];
             {
                 return ChartCard(cx, cc.title,
                                  component::CandlestickChart::New(
@@ -1256,8 +1297,8 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             }
         }
 
-        case 36:
-        case 37: {
+        case 37:
+        case 38: {
             // The two TSLA income statements, each a sankey of its own. A sqrt
             // value scale keeps the revenue flow from dwarfing the small profit
             // and expense ones, and the nodes carry the fixture's own colours.
@@ -1265,7 +1306,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                                                                kTsla1Nodes};
             const TslaLink* kTslaLinks[kTslaStatementCount] = {kTsla0Links,
                                                                kTsla1Links};
-            int st = index - 36;
+            int st = index - 37;
             {
                 component::SankeyChart* sk =
                     component::SankeyChart::New(cx)
@@ -1335,8 +1376,8 @@ El* ChartStory::Render(ChartStory* self, Ctx* cx) {
         int count;
     };
     // Eight fixed fixture sections; separators are rows in the same list.
-    const int sectionCounts[] = {1, 4, 4, 15, 4, 4, 4, kTslaStatementCount};
-    constexpr int kMaxRows = 36 + kTslaStatementCount + 6;
+    const int sectionCounts[] = {1, 4, 4, 15, 4, 4, 5, kTslaStatementCount};
+    constexpr int kMaxRows = 37 + kTslaStatementCount + 6;
     Row rows[kMaxRows];
     float sizes[kMaxRows];
     int count = 0;

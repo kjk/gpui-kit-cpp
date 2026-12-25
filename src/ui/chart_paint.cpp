@@ -63,6 +63,29 @@ static bool ChartHasQuote(const ChartSeries& c, int i) {
     return true;
 }
 
+bool ChartNextLineSegment(const float* values, int n, int* at, int* first,
+                          int* last) {
+    int i = *at;
+    while (values && i < n) {
+        if (!isfinite(values[i])) {
+            i++;
+            continue;
+        }
+        int start = i;
+        while (i < n && isfinite(values[i])) {
+            i++;
+        }
+        if (i - start > 1) {
+            *at = i;
+            *first = start;
+            *last = i - 1;
+            return true;
+        }
+    }
+    *at = n;
+    return false;
+}
+
 // The value domain a chart's y axis is scaled to: what the caller named, or
 // the extent of the data — which is what a ScaleLinear over it comes to.
 void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
@@ -76,13 +99,11 @@ void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
     // Bars always include zero, even when every sample is negative.
     bool seen = c.kind == ChartKind::Bar;
     for (int i = 0; i < c.n; i++) {
-        // price_scale: a quote is checked as a whole before it extends the
-        // domain.
-        if (c.kind == ChartKind::Candlestick && !ChartHasQuote(c, i)) {
-            continue;
-        }
+        // quote_bounds: a quote is checked as a whole before it extends the
+        // domain. The lines over it have prices of their own.
+        bool quoted = c.kind != ChartKind::Candlestick || ChartHasQuote(c, i);
         const float* series[4] = {c.ys, c.opens, c.highs, c.lows};
-        for (int k = 0; k < 4 + c.nMore; k++) {
+        for (int k = quoted ? 0 : 4; k < 4 + c.nMore; k++) {
             const float* ys = k < 4 ? series[k] : c.more[k - 4].ys;
             if (!ys) {
                 continue;
@@ -399,6 +420,15 @@ static int ChartSeriesTooltipRows(const ChartSeries& c, int index,
         addRow(color, Tr("Chart.high"), c.highs ? c.highs[index] : close);
         addRow(color, Tr("Chart.low"), c.lows ? c.lows[index] : close);
         addRow(color, Tr("Chart.close"), close);
+        // A line without a price here has no row, and the next one keeps its
+        // index.
+        for (int k = 0; k < c.nMore; k++) {
+            const ChartSeriesExtra& line = c.more[k];
+            if (line.ys && isfinite(line.ys[index])) {
+                addRow(line.stroke, line.name, line.ys[index]);
+                rows[nRows - 1].row = 4 + k;
+            }
+        }
     } else if (c.kind == ChartKind::Bar) {
         addRow(ChartBarTooltipColor(c, index), c.name, c.ys[index]);
         exactFirst();
@@ -873,6 +903,31 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             }
             FillRound(ctx, mid - bodyW * 0.5f, top, bodyW, bh, 1.f, color);
         }
+        // The price lines, over the candles and through their centers.
+        for (int k = 0; c.kind == ChartKind::Candlestick && k < c.nMore; k++) {
+            const float* vs = c.more[k].ys;
+            int at = 0;
+            int first = 0;
+            int last = 0;
+            while (ChartNextLineSegment(vs, n, &at, &first, &last)) {
+                Path* line = PathNew(ctx, false);
+                if (!line) {
+                    break;
+                }
+                for (int i = first; i <= last; i++) {
+                    float bx = 0;
+                    band.Tick(i, &bx);
+                    float px = x + bx + bw * 0.5f;
+                    if (i == first) {
+                        PathMoveTo(line, px, Yat(vs[i]));
+                    } else {
+                        PathLineTo(line, px, Yat(vs[i]));
+                    }
+                }
+                PathStroke(ctx, line, 2.f, c.more[k].stroke);
+                PathFree(line);
+            }
+        }
         if (revealCandles) {
             CanvasPopClip(ctx);
         }
@@ -1154,8 +1209,15 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                     }
                     overlay->Dots(dots, nDotAt);
                 }
-                ChartTooltipSeriesRow rows[5] = {};
-                int nRows = ChartSeriesTooltipRows(c, index, rows, 5);
+                // Open, high, low and close, or the first series, and one per
+                // further series.
+                int cap = 4 + c.nMore;
+                auto* rows = (ChartTooltipSeriesRow*)Alloc(
+                    scratch, (int)sizeof(ChartTooltipSeriesRow) * cap);
+                for (int k = 0; k < cap; k++) {
+                    rows[k] = {};
+                }
+                int nRows = ChartSeriesTooltipRows(c, index, rows, cap);
                 Str own = c.labels ? Str(c.labels[index])
                                    : StrDup(buildCx.a, Str(fmt("%d", index)));
                 ChartTooltipApply(c.tooltipContent, overlay,
