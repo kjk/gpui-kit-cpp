@@ -184,37 +184,29 @@ ScaleBand ScaleBand::MaxBandWidth(float width) const {
 }
 
 float ScaleBand::BandWidth() const {
-    float w = avgWidth * (1.f - paddingInner);
+    float slot = domainLen <= 1 ? avgWidth : Step();
+    float w = slot * (1.f - paddingInner);
     if (maxBandWidth >= 0 && w > maxBandWidth) {
         return maxBandWidth;
     }
     return w;
 }
 
-// The gap the inner padding opens between bands, spread over the ones that
-// are left.
-static float ScaleBandRatio(const ScaleBand& b) {
-    if (b.domainLen <= 1) {
-        return 1.f;
-    }
-    return 1.f + b.paddingInner / (float)(b.domainLen - 1);
-}
-
-// display_avg_width: what one band takes once the outer padding is off both
-// ends.
-static float ScaleBandDisplayAvgWidth(const ScaleBand& b) {
-    if (b.domainLen <= 0) {
-        return 0;
-    }
-    float outer = b.avgWidth * b.paddingOuter;
-    return (b.rangeDiff - outer * 2.f) / (float)b.domainLen;
-}
-
 float ScaleBand::Step() const {
     if (domainLen <= 1) {
         return rangeDiff;
     }
-    return ScaleBandDisplayAvgWidth(*this) * ScaleBandRatio(*this);
+    // As D3 does: the range holds every band and inner gap, with the outer
+    // padding (in steps) at each end.
+    float steps = (float)domainLen - paddingInner + paddingOuter * 2.f;
+    return rangeDiff / std::max(steps, 1.f);
+}
+
+// The space before the first band: what the bands and the gaps between them
+// leave of the range, split evenly between the two ends.
+static float ScaleBandLeadingSpace(const ScaleBand& b) {
+    float bands = (float)b.domainLen - b.paddingInner;
+    return (b.rangeDiff - b.Step() * bands) / 2.f;
 }
 
 bool ScaleBand::Tick(int index, float* out) const {
@@ -226,9 +218,7 @@ bool ScaleBand::Tick(int index, float* out) const {
         *out = rangeStart + (rangeDiff - BandWidth()) / 2.f;
         return true;
     }
-    float avg = ScaleBandDisplayAvgWidth(*this);
-    float outer = avgWidth * paddingOuter;
-    *out = rangeStart + (float)index * avg * ScaleBandRatio(*this) + outer;
+    *out = rangeStart + ScaleBandLeadingSpace(*this) + (float)index * Step();
     return true;
 }
 
@@ -236,16 +226,15 @@ int ScaleBand::NearestIndex(float tick) const {
     if (domainLen <= 1) {
         return 0;
     }
-    float avg = ScaleBandDisplayAvgWidth(*this);
-    float outer = avgWidth * paddingOuter;
-    float step = avg * ScaleBandRatio(*this);
+    float step = Step();
     if (step == 0) {
         return 0;
     }
     // Measured from the center of the first band, so a position on a band
     // resolves to that band rather than to the next one's start.
-    int index =
-        (int)lroundf((tick - rangeStart - outer - BandWidth() * 0.5f) / step);
+    float adjusted =
+        tick - rangeStart - ScaleBandLeadingSpace(*this) - BandWidth() * 0.5f;
+    int index = (int)lroundf(adjusted / step);
     index = ClampI(index, 0, domainLen - 1);
     return index;
 }

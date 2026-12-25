@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "64031392e858bd71cdb6bdda9ffd4fc3129fa1d4",
+  sha: "8984547d2c2debeb99138508a1a7d9155d0cd22f",
   date: "2026-12-22",
-  subject: "base: Read the Base theme by reference instead of cloning it (#4960)",
+  subject: "plot: Keep a band scale's outer padding the same at both ends (#4968)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

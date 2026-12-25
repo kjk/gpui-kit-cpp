@@ -134,8 +134,8 @@ struct ScaleBand {
     float maxBandWidth = -1;
 
     static ScaleBand New(int domainN, const float* range, int rangeN);
-    // band_width: the range divided among the bands, less the inner padding,
-    // and no wider than MaxBandWidth when it is set.
+    // band_width: the step less the inner padding, and no wider than
+    // MaxBandWidth when it is set.
     float BandWidth() const;
     // max_band_width: cap the band width at `width`, so a few bands in a wide
     // range stay narrow; a band still starts where it would uncapped. Unset by

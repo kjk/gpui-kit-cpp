@@ -295,13 +295,36 @@ static void ScaleBandPadding() {
     const float range[2] = {0.f, 100.f};
     ScaleBand b = ScaleBand::New(4, range, 2);
     b.paddingInner = 0.2f;
-    // A band gives a fifth of itself to the gap beside it.
-    utassertnear(b.BandWidth(), 20.f);
+    // A band gives a fifth of its step to the gap beside it, and the range
+    // holds four steps less the gap after the last band.
+    utassertnear(b.BandWidth(), 100.f / 3.8f * 0.8f);
     float t = 0;
     utassert(b.Tick(0, &t) && TestNear(t, 0.f));
-    // The rest are spread by the ratio the inner padding works out to: a
-    // quarter of the range each, stretched by 1 + 0.2/3.
-    utassert(b.Tick(3, &t) && TestNear(t, 80.f));
+    utassert(b.Tick(3, &t) && TestNear(t, 3.f * 100.f / 3.8f));
+    utassertnear(t + b.BandWidth(), 100.f);
+}
+
+// band.rs outer_padding_is_the_same_at_both_ends.
+static void ScaleBandOuterPaddingIsTheSameAtBothEnds() {
+    const float range[2] = {0.f, 90.f};
+    const float cases[][2] = {{0.f, 0.2f}, {0.4f, 0.2f}, {0.2f, 0.5f}};
+    for (const auto& c : cases) {
+        ScaleBand b = ScaleBand::New(3, range, 2);
+        b.paddingInner = c[0];
+        b.paddingOuter = c[1];
+        float first = 0, last = 0;
+        utassert(b.Tick(0, &first) && b.Tick(2, &last));
+        utassertnear(first, 90.f - (last + b.BandWidth()));
+        // Adjacent bands never overlap.
+        utassert(b.Step() >= b.BandWidth());
+    }
+
+    // D3's numbers for scaleBand([1, 2, 3], [0, 90]).paddingOuter(0.2).
+    ScaleBand b = ScaleBand::New(3, range, 2);
+    b.paddingOuter = 0.2f;
+    utassertnear(b.BandWidth(), 90.f / 3.4f);
+    float t = 0;
+    utassert(b.Tick(0, &t) && TestNear(t, 0.2f * 90.f / 3.4f));
 }
 
 static void ScaleBandSingle() {
@@ -1151,6 +1174,7 @@ void TestScale() {
     ScaleBandThirds();
     ScaleBandEmpty();
     ScaleBandPadding();
+    ScaleBandOuterPaddingIsTheSameAtBothEnds();
     ScaleBandSingle();
     ScaleBandMaxBandWidthCapsTheWidthButNotTheTicks();
     ScaleBandRangeStart();

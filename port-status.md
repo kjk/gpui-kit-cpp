@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `64031392e858bd71cdb6bdda9ffd4fc3129fa1d4`
-(2026-12-22, base: Read the Base theme by reference instead of cloning
-it (#4960)).
-Theme::Global returned a copy of every token and style to each element
-that read a color. It is now a reference to the installed theme, or to a
-constant default before one is installed, and the elements that kept a
-copy for one render keep the reference.
+Processed through `8984547d2c2debeb99138508a1a7d9155d0cd22f`
+(2026-12-22, plot: Keep a band scale's outer padding the same at both
+ends (#4968)).
+Rust lays a band scale out the way D3 does: the step is the range over n
+- inner + 2 * outer steps, a band is the step less the inner padding,
+and what the bands and gaps leave is split evenly between the two ends.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
