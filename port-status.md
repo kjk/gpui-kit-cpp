@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0ed6f59a9475fbef556df9f17a8e07b82062277e`
-(2026-12-23, shell: Leave a byte order mark out of a fetched text
-(#5089)).
-Response.text() and json() drop one leading UTF-8 byte order mark, as
-TextDecoder does, so JSON from a server that sends one parses. bytes()
-and arrayBuffer() still hold the body as it came.
+Processed through `a98769d4edc9d7224378aa078b544a42e7d66879`
+(2026-12-23, tab_bar: Ignore a tab dragged from another bar (#5082)).
+The index a tab drag carries counts in the bar it started from. A drop
+on another bar used to reorder that bar with it, and the drop line
+showed there too. The payload already names the bar's own state, so the
+drop and the line now check it. The test drags between two bars.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

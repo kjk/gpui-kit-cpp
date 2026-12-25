@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0ed6f59a9475fbef556df9f17a8e07b82062277e",
+  sha: "a98769d4edc9d7224378aa078b544a42e7d66879",
   date: "2026-12-23",
-  subject: "shell: Leave a byte order mark out of a fetched text (#5089)",
+  subject: "tab_bar: Ignore a tab dragged from another bar (#5082)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -952,6 +952,11 @@ struct TabReorderHost {
         if (!self || !self->onReorder.IsValid() || !ev) {
             return;
         }
+        // The index counts in the tabs of the bar the drag started from, so
+        // only that bar takes the drop.
+        if (ev->drag.data != self) {
+            return;
+        }
         TabReorderEvent order;
         order.from = ev->drag.ix;
         order.to = TabBarReorderTo(
@@ -1494,7 +1499,7 @@ El* TabBar::IntoEl() {
                 Point at = {cx->win->mouseX, cx->win->mouseY};
                 const DragPayload* drag = WindowActiveDrag(cx);
                 if (drag && StrEq(drag->kind, kTabBarDrag) &&
-                    box.Contains(at)) {
+                    drag->data == reorderHost && box.Contains(at)) {
                     showLine = true;
                     after = TabBarDropsAfter(at.x, box, rtl);
                 }

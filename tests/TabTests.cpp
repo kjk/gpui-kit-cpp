@@ -1515,6 +1515,78 @@ static void ADropLandsOnTheHalfThePointerReleasedOver() {
     TestAppFree(app);
 }
 
+struct TwoReorderBars {
+    // The bar and the indexes of every reorder, bar 0 above bar 1.
+    int calls[4][3] = {};
+    int n = 0;
+
+    static void OnReorder(TwoReorderBars* self, Ctx*, const TabReorderEvent* ev,
+                          int64_t bar) {
+        if (!ev || self->n >= 4) {
+            return;
+        }
+        int* call = self->calls[self->n++];
+        call[0] = (int)bar;
+        call[1] = ev->from;
+        call[2] = ev->to;
+    }
+
+    static El* Render(TwoReorderBars* self, Ctx* cx) {
+        if (!self) {
+            return nullptr;
+        }
+        El* root = Div(cx->a)->FlexCol();
+        const Str names[] = {StrL("Upper"), StrL("Lower")};
+        for (int bar = 0; bar < 2; bar++) {
+            root->Child(
+                TabBar::New(cx, names[bar])
+                    ->W(360)
+                    ->OnReorder(Listen(cx, &TwoReorderBars::OnReorder, bar))
+                    ->Child(StrL("First"))
+                    ->Child(StrL("Second"))
+                    ->IntoEl());
+        }
+        return root;
+    }
+};
+
+// a_tab_dropped_on_another_bar_reorders_nothing. The index a drag carries
+// counts in the bar it started from, so a tab let go over another bar moves
+// nothing in either.
+static void ATabDroppedOnAnotherBarReordersNothing() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<TwoReorderBars>(app);
+    Window* win = TestWindowOpen(app, host, 480, 160);
+    TestDraw(win);
+    TwoReorderBars* self = host.Get(app);
+    // The first and the second tab of each bar, a little past the middle.
+    Point tabs[2][2] = {};
+    int seen[2] = {};
+    for (int i = 0; i < len(win->paint.hits); i++) {
+        const HitRect& hit = win->paint.hits[i];
+        int ix = hit.drag.ix;
+        if (!hit.drag.IsValid() || ix < 0 || ix > 1 || seen[ix] > 1) {
+            continue;
+        }
+        tabs[seen[ix]++][ix] = {hit.bounds.x + hit.bounds.w * 0.5f + 5,
+                                hit.bounds.y + hit.bounds.h * 0.5f};
+    }
+    utassert(seen[0] == 2 && seen[1] == 2);
+    if (tabs[0][0].y > tabs[1][0].y) {
+        std::swap(tabs[0][0], tabs[1][0]);
+        std::swap(tabs[0][1], tabs[1][1]);
+    }
+    utassert(tabs[0][0].y < tabs[1][0].y);
+    DragTab(win, tabs[0][0], tabs[1][1]);
+    utassert(self->n == 0);
+    DragTab(win, tabs[0][0], tabs[0][1]);
+    utassert(self->n == 1);
+    utassert(self->calls[0][0] == 0 && self->calls[0][1] == 0 &&
+             self->calls[0][2] == 1);
+    TestAppFree(app);
+}
+
 static void AnRtlBarMirrorsTheDropHalves() {
     App* app = TestAppNew();
     component::Init(app);
@@ -1545,6 +1617,7 @@ void TestTab() {
     TabsReportPositionsAndListSize();
     OnReorderRecordsTheDropIndex();
     ADropLandsOnTheHalfThePointerReleasedOver();
+    ATabDroppedOnAnotherBarReordersNothing();
     AnRtlBarMirrorsTheDropHalves();
     TheInnerBoxIsShorterThanTheTab();
     UnderlinePadsFromTheBarInstead();
