@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5ca47fc49718e27b7d662cd58fa46e108916373f",
+  sha: "14fc0c53ed27f5a18a68e991d9d47d5fc8fbb261",
   date: "2026-12-23",
-  subject: "highlighter: Color the Ruby in ERB templates (#5046)",
+  subject: "notification: Let a custom icon replace the one of the type (#5045)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

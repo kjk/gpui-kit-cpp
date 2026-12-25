@@ -102,6 +102,27 @@ Notification& Notification::Refine(const Style& value, uint32_t fields) {
     return *this;
 }
 
+IconName Notification::ShownIcon(const Theme& theme, Rgba* color) const {
+    *color = theme.foreground;
+    if (hasIcon) return icon;
+    if (!hasType) return IconName::None;
+    switch (type) {
+        case NotificationType::Info:
+            *color = theme.info;
+            return IconName::Info;
+        case NotificationType::Success:
+            *color = theme.success;
+            return IconName::CircleCheck;
+        case NotificationType::Warning:
+            *color = theme.warning;
+            return IconName::TriangleAlert;
+        case NotificationType::Error:
+            *color = theme.danger;
+            return IconName::CircleX;
+    }
+    return IconName::None;
+}
+
 bool NotificationDeliveryIncludesInApp(NotificationDelivery d) {
     return d == NotificationDelivery::InApp ||
            d == NotificationDelivery::InAppAndSystem;
@@ -1021,28 +1042,8 @@ El* NotificationList::IntoEl() {
                            ->OnClick(click)
                            ->BoundsOut(&item.measured);
 
-            IconName iconName = item.hasIcon ? item.icon : IconName::None;
             Rgba iconFg = th.foreground;
-            if (item.hasType) {
-                switch (item.type) {
-                    case NotificationType::Info:
-                        iconName = IconName::Info;
-                        iconFg = th.info;
-                        break;
-                    case NotificationType::Success:
-                        iconName = IconName::CircleCheck;
-                        iconFg = th.success;
-                        break;
-                    case NotificationType::Warning:
-                        iconName = IconName::TriangleAlert;
-                        iconFg = th.warning;
-                        break;
-                    case NotificationType::Error:
-                        iconName = IconName::CircleX;
-                        iconFg = th.danger;
-                        break;
-                }
-            }
+            IconName iconName = item.ShownIcon(th, &iconFg);
             // The icon's box and the first line of text share a height.
             constexpr float firstLineRems = 1.25f;
             constexpr float textLineHeight = firstLineRems / 0.875f;

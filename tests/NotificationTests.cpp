@@ -730,6 +730,24 @@ static void NotificationCloseButtonReportsFocus() {
     TestAppFree(app);
 }
 
+// notification.rs an_icon_replaces_the_one_of_the_type.
+static void AnIconReplacesTheOneOfTheType() {
+    const Theme& th = ThemeNow(&gNotificationApp);
+    Rgba color = {};
+    Notification custom = Notification::Success(StrL("Saved"));
+    custom.Icon(IconName::Star);
+    utassert(custom.ShownIcon(th, &color) == IconName::Star);
+    utassert(RgbaEq(color, th.foreground));
+    Notification typed = Notification::New();
+    typed.Icon(IconName::Star).WithType(NotificationType::Error);
+    utassert(typed.ShownIcon(th, &color) == IconName::Star);
+
+    utassert(Notification::Success(StrL("Saved"))
+                 .ShownIcon(th, &color) == IconName::CircleCheck);
+    utassert(RgbaEq(color, th.success));
+    utassert(Notification::New().ShownIcon(th, &color) == IconName::None);
+}
+
 void TestNotification() {
     ANotificationStaysAboveTheModalBackdrop();
     NotificationCloseButtonReportsFocus();
@@ -738,6 +756,7 @@ void TestNotification() {
     gNotificationWinB.app = &gNotificationApp;
     NotificationInitSystem(&gNotificationApp);
     ADeliverySaysWhichHalvesRun();
+    AnIconReplacesTheOneOfTheType();
     ATagIsNamespacedAndCarriesTheId();
     TheRegistryKeepsOneEntryPerIdAndWindow();
     ADismissLeavesAnotherWindowsNotificationAlone();

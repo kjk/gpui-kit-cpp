@@ -89,6 +89,9 @@ struct Notification {
     Notification& OnClick(Listener value);
     Notification& OnClose(Listener value);
     Notification& Refine(const Style& value, uint32_t fields);
+    // shown_icon: the icon set on the notification, or else the one of its
+    // type. `color` is the type's color, or the foreground.
+    IconName ShownIcon(const Theme& theme, Rgba* color) const;
 
     template <typename T>
     Notification& Id() {

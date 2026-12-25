@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5ca47fc49718e27b7d662cd58fa46e108916373f`
-(2026-12-23, highlighter: Color the Ruby in ERB templates (#5046)).
-Rust gives ERB its own tree-sitter injection query, so the code between
-<% and %> is colored as Ruby rather than as JavaScript.
+Processed through `14fc0c53ed27f5a18a68e991d9d47d5fc8fbb261`
+(2026-12-23, notification: Let a custom icon replace the one of the type
+(#5045)).
+A notification with both a type and an icon drew the type's icon. The
+icon the caller set now wins and is drawn in the foreground color.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
