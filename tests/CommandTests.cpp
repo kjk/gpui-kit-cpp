@@ -629,6 +629,153 @@ static void CustomRowsOpenAtTheirSettledHeight() {
     TestAppFree(app);
 }
 
+static const int kScrollRows = 60;
+
+struct CommandScrollView {
+    Entity<CommandState> command;
+    CommandItem items[kScrollRows];
+    float maxH = 350;
+    float width = 400;
+    static float contentH;
+
+    static El* Row(Ctx* cx, const CommandItem*) {
+        return Div(cx->a)->H(contentH)->Child(TextEl(cx->a, StrL("Item")));
+    }
+
+    static El* Render(CommandScrollView* self, Ctx* cx) {
+        for (int i = 0; i < kScrollRows; i++) {
+            self->items[i].label = StrDup(cx->a, fmt("Item %d", i));
+            self->items[i].content = &Row;
+        }
+        return Div(cx->a)
+            ->W(self->width)
+            ->Child(Command::New(cx, StrL("commands"), self->command)
+                        ->Items(self->items, kScrollRows)
+                        ->MaxH(self->maxH)
+                        ->IntoEl());
+    }
+};
+float CommandScrollView::contentH = 20;
+
+// The rows drawn in the last frame, by index: their boxes, empty for one that
+// was not drawn. `list` is the box they scroll in.
+static void CommandRowBoxes(Window* win, Bounds* rows, Bounds* list) {
+    for (int i = 0; i < kScrollRows; i++) rows[i] = {};
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::ListBox) *list = node.bounds;
+        if (node.info.role != AccessibilityRole::ListBoxOption) continue;
+        if (!StrStartsWith(node.info.label, StrL("Item "))) continue;
+        int ix = atoi(node.info.label.s + 5);
+        if (ix >= 0 && ix < kScrollRows) rows[ix] = node.bounds;
+    }
+}
+
+static bool CommandRowVisible(const Bounds& row, const Bounds& list) {
+    return row.h > 31.9f && row.y >= list.y + 3.9f &&
+           row.Bottom() <= list.Bottom() - 3.9f;
+}
+
+// state.rs custom_rows_stay_put_after_a_keyboard_scroll. The template is
+// taller than these rows, and a host re-render measures custom rows again, so
+// any height that falls back to the template shows up as the selected row
+// moving after the key press.
+static void CustomRowsStayPutAfterAKeyboardScroll() {
+    CommandScrollView::contentH = 20;
+    for (float maxH : {200.f, 350.f, 382.f}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto view = EntityNew<CommandScrollView>(app);
+        auto* self = view.Get(app);
+        self->maxH = maxH;
+        self->command = EntityNewState<CommandState>(app);
+        CommandState* s = self->command.Get(app);
+        Window* win = TestWindowOpen(app, view, 500, 900, 1);
+        InputFocus(&s->query, app, win);
+        TestDraw(win);
+        int last = kScrollRows - 1;
+        int middle = last / 2;
+        // Through the whole list and back, then up from a row selected in the
+        // middle, above which nothing has been measured yet.
+        for (int pass = 0; pass < 2; pass++) {
+            int start = pass == 0 ? 0 : middle;
+            int steps = pass == 0 ? last * 2 : middle;
+            // A fresh model forgets the heights of the previous pass.
+            s->keepsRowSizes = false;
+            s->rowSizes.len = 0;
+            s->needsMeasure = true;
+            s->selected = start;
+            s->pendingScroll = start;
+            for (int i = 0; i < 3; i++) TestDraw(win);
+            Bounds before[kScrollRows], after[kScrollRows], list = {};
+            CommandRowBoxes(win, before, &list);
+            for (int step = 0; step < steps; step++) {
+                bool down = pass == 0 && step < last;
+                TestSimulateKeystrokes(win, down ? "down" : "up");
+                int ix = s->selected;
+                float top = 0;
+                for (int frame = 0; frame < 3; frame++) {
+                    TestDraw(win);
+                    CommandRowBoxes(win, after, &list);
+                    if (frame == 0) top = after[ix].y;
+                    utassertnear(after[ix].y, top);
+                }
+                utassert(CommandRowVisible(after[ix], list));
+                // A row that was already fully visible needs no scroll.
+                if (CommandRowVisible(before[ix], list)) {
+                    utassertnear(after[ix].y, before[ix].y);
+                }
+                memcpy(before, after, sizeof(before));
+            }
+        }
+        TestAppFree(app);
+    }
+}
+
+// state.rs scrolled_custom_rows_stay_put_when_measured_again. Rows measured
+// again at another width, or with other content, must not move from one frame
+// to the next.
+static void ScrolledCustomRowsStayPutWhenMeasuredAgain() {
+    const struct {
+        float contentH, width, nextContentH;
+    } cases[] = {{20, 401, 20}, {50, 400, 20}};
+    for (const auto& c : cases) {
+        CommandScrollView::contentH = c.contentH;
+        App* app = TestAppNew();
+        component::Init(app);
+        auto view = EntityNew<CommandScrollView>(app);
+        auto* self = view.Get(app);
+        self->command = EntityNewState<CommandState>(app);
+        CommandState* s = self->command.Get(app);
+        Window* win = TestWindowOpen(app, view, 500, 900, 1);
+        InputFocus(&s->query, app, win);
+        TestDraw(win);
+        for (int i = 0; i < 40; i++) TestSimulateKeystrokes(win, "down");
+        TestDraw(win);
+        TestDraw(win);
+        Bounds before[kScrollRows], first[kScrollRows], next[kScrollRows];
+        Bounds list = {};
+        CommandRowBoxes(win, before, &list);
+        self->width = c.width;
+        CommandScrollView::contentH = c.nextContentH;
+        for (int frame = 0; frame < 4; frame++) {
+            TestDraw(win);
+            CommandRowBoxes(win, frame == 0 ? first : next, &list);
+            utassert((frame == 0 ? first : next)[40].h > 0);
+            if (frame == 0) continue;
+            for (int i = 0; i < kScrollRows; i++) {
+                if (first[i].h > 0 && next[i].h > 0) {
+                    utassertnear(next[i].y, first[i].y);
+                }
+            }
+        }
+        if (c.contentH == c.nextContentH) {
+            utassertnear(first[40].y, before[40].y);
+        }
+        CommandScrollView::contentH = 20;
+        TestAppFree(app);
+    }
+}
+
 static El* FindRole(El* e, AccessibilityRole role) {
     if (!e) {
         return nullptr;
@@ -841,6 +988,8 @@ void TestCommand() {
     ARightToLeftCommandPutsItsShortcutOnTheLeft();
     CommandSearchNameIsIndependentOfItsPlaceholder();
     CustomRowsOpenAtTheirSettledHeight();
+    CustomRowsStayPutAfterAKeyboardScroll();
+    ScrolledCustomRowsStayPutWhenMeasuredAgain();
     LoadingEmptyListIsNotPadded();
     ACommandIsStyled();
     CommandSizeStylesItsSearchField();

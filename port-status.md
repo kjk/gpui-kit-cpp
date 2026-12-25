@@ -16,10 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dcc7f270c0e9b6308435920d83425c972582f084`
-(2026-12-23, shell: Scroll overflow_scrollbar vertically too (#5049)).
-Rust wraps the scrolled content in a row, which stretched it to the
-area's height and left nothing to scroll. It now start-aligns the row.
+Processed through `2ec5d1f62d1694a0332de24d79fa46e66c811a48`
+(2026-12-23, command: Keep custom rows in place when the arrow keys
+scroll the list (#5050)).
+A model with custom rows is measured again on every host render, and
+each time the rows out of view went back to the template height. The
+rows below them then moved under an unchanged scroll offset, so the list
+jumped a frame after an arrow key scrolled it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

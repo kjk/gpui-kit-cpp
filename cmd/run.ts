@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "dcc7f270c0e9b6308435920d83425c972582f084",
+  sha: "2ec5d1f62d1694a0332de24d79fa46e66c811a48",
   date: "2026-12-23",
-  subject: "shell: Scroll overflow_scrollbar vertically too (#5049)",
+  subject: "command: Keep custom rows in place when the arrow keys scroll the list (#5050)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

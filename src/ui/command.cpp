@@ -319,6 +319,25 @@ static void UpdateMatches(CommandState* s, Str query) {
     }
 }
 
+// What the rows are, whatever they look like: a heading's text and the path
+// of an item, in order.
+static uint64_t RowsKey(const CommandState* s) {
+    uint64_t h = kFnv1aBasis64;
+    for (int i = 0; i < len(s->rows); i++) {
+        const CommandRow& row = s->rows[i];
+        uint8_t kind = (uint8_t)row.kind;
+        LayoutHashBytes(&h, &kind, 1);
+        if (row.kind == CommandRowKind::Heading) {
+            LayoutHashStr(&h, row.heading);
+        } else if (row.kind == CommandRowKind::Item) {
+            IndexPath path = s->matched[row.match].path;
+            LayoutHashBytes(&h, &path.section, (int)sizeof(path.section));
+            LayoutHashBytes(&h, &path.row, (int)sizeof(path.row));
+        }
+    }
+    return h;
+}
+
 bool CommandSelectedIndex(const CommandState* s, IndexPath* out) {
     if (!s || s->selected < 0 || s->selected >= len(s->matched)) {
         return false;
@@ -490,6 +509,14 @@ static void RememberRow(CommandState* s, int rowIx, bool has,
     slot.stroke = stroke;
 }
 
+// window.pixel_snap: Rust's virtual list places rows by their heights in whole
+// device pixels. The heights are kept that way here, so a row above the
+// viewport that is measured again cannot move the ones below it by a pixel.
+static float SnapRowHeight(Ctx* cx, float h) {
+    float scale = cx && cx->win ? WindowScaleFactor(cx->win) : 0;
+    return scale > 0 ? roundf(h * scale) / scale : h;
+}
+
 // update_measured_row: lay one row out and keep the height when it differs
 // from the template. Answers whether `rowSizes` changed.
 static bool UpdateMeasuredRow(CommandState* s, Ctx* cx, int rowIx, bool mark) {
@@ -499,13 +526,12 @@ static bool UpdateMeasuredRow(CommandState* s, Ctx* cx, int rowIx, bool mark) {
     }
     Keystroke stroke = {};
     bool has = RowBinding(s, rowIx, &stroke);
-    float h = MeasureRowHeight(s, cx, rowIx);
+    float h = SnapRowHeight(cx, MeasureRowHeight(s, cx, rowIx));
     if (mark) {
         RememberRow(s, rowIx, has, stroke);
     }
     if (rowIx < len(s->rowSizes) && s->rowSizes[rowIx] != h) {
         s->rowSizes[rowIx] = h;
-        s->hasNonTemplateSizes = true;
         return true;
     }
     return false;
@@ -558,26 +584,8 @@ static float TemplateHeight(CommandState* s, Ctx* cx, bool heading) {
     return got;
 }
 
-// measure_rows: seed every row from the template heights, then lay out only
-// the rows estimated_visible_rows names. A custom row outside that range is
-// not built. A keymap change does not measure the list again; a visible row
-// whose hint changed is measured when it is drawn.
-static void MeasureRows(CommandState* s, Ctx* cx) {
-    float font = s->listFont > 0
-                     ? s->listFont
-                     : RuntimeStyleNow(cx ? cx->app : nullptr).fontSize;
-    float rem = Rems(cx, 1);
-    if (!s->needsMeasure && len(s->rowSizes) == len(s->rows) &&
-        s->measuredW == s->listW && s->measuredRem == rem &&
-        s->measuredFont == font) {
-        return;
-    }
-    s->needsMeasure = false;
-    s->measuredW = s->listW;
-    s->measuredRem = rem;
-    s->measuredFont = font;
-    s->measureCount++;
-
+// seed_row_sizes: every row at its template height, none of them measured.
+static void SeedRowSizes(CommandState* s, Ctx* cx) {
     bool needHeading = false;
     bool needItem = false;
     for (int i = 0; i < len(s->rows); i++) {
@@ -587,8 +595,10 @@ static void MeasureRows(CommandState* s, Ctx* cx) {
             needItem = true;
         }
     }
-    float headingH = needHeading ? TemplateHeight(s, cx, true) : 0;
-    float itemH = needItem ? TemplateHeight(s, cx, false) : 0;
+    float headingH =
+        needHeading ? SnapRowHeight(cx, TemplateHeight(s, cx, true)) : 0;
+    float itemH =
+        needItem ? SnapRowHeight(cx, TemplateHeight(s, cx, false)) : 0;
 
     s->rowSizes.len = 0;
     for (int i = 0; i < len(s->rows); i++) {
@@ -600,19 +610,14 @@ static void MeasureRows(CommandState* s, Ctx* cx) {
         }
         VecAppend(s->rowSizes, h);
     }
-    VecReset(s->measuredRows);
-    s->hasNonTemplateSizes = false;
-    for (int i = 0; i < len(s->rows); i++) {
-        CommandRowMeasure slot = {};
-        VecAppend(s->measuredRows, slot);
-    }
+}
 
-    int start = 0;
-    int end = 0;
-    VisibleRowRange(s, &start, &end);
+// measure_rows_in: lay out the rows of a range that are not measured yet.
+static void MeasureRowsIn(CommandState* s, Ctx* cx, int start, int end) {
     bool knownWidth = s->listW >= 0;
     for (int i = start; i < end; i++) {
-        if (s->rows[i].kind == CommandRowKind::Separator) {
+        if (s->rows[i].kind == CommandRowKind::Separator || s->measuredRows[i]
+                                                                .set) {
             continue;
         }
         // Before the list width is known, a standard item keeps its template
@@ -627,6 +632,86 @@ static void MeasureRows(CommandState* s, Ctx* cx) {
             UpdateMeasuredRow(s, cx, i, knownWidth);
         }
     }
+}
+
+// hold_scroll_position: keep the first visible row where it is when the rows
+// above it changed height since `previous`.
+static void HoldScrollPosition(CommandState* s, const float* previous) {
+    float top = s->scroll.offset;
+    float bottom = 0;
+    float shift = 0;
+    for (int i = 0; i < len(s->rowSizes); i++) {
+        bottom += previous[i];
+        if (bottom > top) {
+            break;
+        }
+        shift += s->rowSizes[i] - previous[i];
+    }
+    if (shift != 0) {
+        s->scroll.offset = top + shift;
+    }
+}
+
+// measure_rows: seed every row from the template heights, then lay out only
+// the rows estimated_visible_rows names. A custom row outside that range is
+// not built. A keymap change does not measure the list again; a visible row
+// whose hint changed is measured when it is drawn.
+//
+// When the rows did not change, off-screen rows keep the heights they already
+// have. Back at the template height they would move the rows below them under
+// an unchanged scroll offset.
+static void MeasureRows(CommandState* s, Ctx* cx) {
+    float font = s->listFont > 0
+                     ? s->listFont
+                     : RuntimeStyleNow(cx ? cx->app : nullptr).fontSize;
+    float rem = Rems(cx, 1);
+    int n = len(s->rows);
+    bool sameText = s->measuredRem == rem && s->measuredFont == font;
+    bool sameRows = len(s->rowSizes) == n;
+    if (!s->needsMeasure && sameRows && s->measuredW == s->listW && sameText) {
+        return;
+    }
+    bool keeps = sameRows && sameText && (!s->needsMeasure || s->keepsRowSizes);
+    s->needsMeasure = false;
+    s->keepsRowSizes = false;
+    s->measuredW = s->listW;
+    s->measuredRem = rem;
+    s->measuredFont = font;
+    s->measureCount++;
+
+    float* kept = nullptr;
+    if (keeps && n > 0) {
+        kept = (float*)Alloc(GetTempArena(), n * (int)sizeof(float));
+        memcpy(kept, s->rowSizes.els, n * sizeof(float));
+    } else {
+        SeedRowSizes(s, cx);
+    }
+    VecClear(s->measuredRows);
+    for (int i = 0; i < n; i++) {
+        CommandRowMeasure slot = {};
+        VecAppend(s->measuredRows, slot);
+    }
+
+    int start = 0;
+    int end = 0;
+    VisibleRowRange(s, &start, &end);
+    MeasureRowsIn(s, cx, start, end);
+    if (!kept) {
+        return;
+    }
+    // Rows that became shorter leave room for more of them.
+    for (;;) {
+        int nextStart = 0;
+        int nextEnd = 0;
+        VisibleRowRange(s, &nextStart, &nextEnd);
+        if (nextStart == start && nextEnd == end) {
+            break;
+        }
+        MeasureRowsIn(s, cx, nextStart, nextEnd);
+        start = nextStart;
+        end = nextEnd;
+    }
+    HoldScrollPosition(s, kept);
 }
 
 // render_visible_row's prepaint half: a row the list is about to draw that
@@ -672,11 +757,21 @@ void CommandInstall(CommandState* s, Ctx* cx, const CommandEntry* entries,
     // keeps what they point into this render's model; it is measuring them
     // that an equal model skips. A new query is new rows.
     uint64_t key = ModelLayoutKey(entries, nEntries, searchable, filterable);
-    if (key == 0 || key != s->layoutKey || queryChanged) {
+    bool sizesMatchRows = !s->needsMeasure || s->keepsRowSizes;
+    bool changed = key == 0 || key != s->layoutKey || queryChanged;
+    if (changed) {
         s->needsMeasure = true;
     }
     s->layoutKey = key;
     UpdateMatches(s, query);
+    if (changed) {
+        // Custom rows cannot be compared, so they are measured again on every
+        // host re-render, but the same rows keep their heights.
+        uint64_t rowsKey = RowsKey(s);
+        s->keepsRowSizes =
+            sizesMatchRows && !queryChanged && rowsKey == s->rowsKey;
+        s->rowsKey = rowsKey;
+    }
     MeasureRows(s, cx);
 
     if (queryChanged) {

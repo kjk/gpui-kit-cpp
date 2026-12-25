@@ -171,11 +171,16 @@ struct CommandState {
     // The row a scroll this frame is bringing into view, so a resize of a
     // row above it can ask for that scroll again.
     int scrolledRow = -1;
-    bool hasNonTemplateSizes = false;
     // measured_rows: whether each row has been laid out at the current width,
     // and the keystroke its hint showed then.
     Vec<CommandRowMeasure> measuredRows;
     bool needsMeasure = true;
+    // The rows are the ones `rowSizes` was built for, so the next measure can
+    // start from those heights rather than from the templates. `rowsKey` is
+    // what tells: the rows and the paths of their items, folded into one
+    // number, since the previous rows point into a model that may be gone.
+    bool keepsRowSizes = false;
+    uint64_t rowsKey = 0;
     // CommandEntry::same_layout over the whole model, as a fingerprint of
     // what filters and measures: the caller's array may be gone by the next
     // render, so the previous model is kept as its hash rather than itself.
