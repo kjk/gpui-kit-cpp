@@ -120,30 +120,33 @@ static El* Render(MaterializeRequest* request, const Payload* payload,
     if (!host->state.IsValid()) {
         host->app = cx->app;
         host->state = SelectState::New(cx->app);
-        host->rows.Set(next, rows->count);
         SubscribeTo(cx->app, host->state, handle, &Host::OnSelect);
     }
     SelectState* state = host->state.Get(cx);
     if (!state) return Div(cx->a);
     host->runtime = request->runtime;
     host->callback = onSelect;
-    // set_items then set_selected_value on every render: the selection is
-    // kept by value across a fresh snapshot.
-    // The selected value is read from the host's own copy of the rows: while
-    // the list is open the state's item pointer is the previous frame's copy
-    // of them, in the same order.
-    Str selected = {};
-    bool hasSelected = false;
-    if (len(state->state.selected) > 0) {
-        int ix = state->state.selected[0];
-        if (ix >= 0 && ix < len(host->rows.items)) {
-            selected = StrDup(cx->a, host->rows.items[ix].value);
-            hasSelected = true;
+    // set_items on every render: the selection and the row the keyboard is on
+    // are kept by value across a fresh snapshot. Rows that did not change
+    // leave both alone.
+    if (!host->rows.Same(next, rows->count)) {
+        // SetItems reads the old rows for their values, and Set frees them,
+        // so it is handed this frame's copy.
+        int oldCount = len(host->rows.items);
+        SearchableListItem* old = nullptr;
+        if (oldCount > 0)
+            old = (SearchableListItem*)Alloc(
+                cx->a, oldCount * (int)sizeof(SearchableListItem));
+        for (int i = 0; i < oldCount; i++) {
+            old[i] = host->rows.items[i];
+            old[i].value = StrDup(cx->a, old[i].value);
+            old[i].title = StrDup(cx->a, old[i].title);
         }
+        host->rows.Set(next, rows->count);
+        state->state.items = old;
+        state->state.nItems = oldCount;
+        state->SetItems(host->rows.items.els, len(host->rows.items));
     }
-    if (!host->rows.Same(next, rows->count)) host->rows.Set(next, rows->count);
-    state->SetItems(host->rows.items.els, len(host->rows.items));
-    if (hasSelected) state->SetSelectedValue(selected, nullptr);
 
     component::SearchableListDelegate delegate =
         component::SearchableListDelegate::Items(host->rows.items.els,

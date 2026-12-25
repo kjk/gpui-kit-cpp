@@ -16,14 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7f73c93f04f3a3755b88b1924083ed0d7b60aaef`
-(2026-12-23, combobox: Confirm when losing the focus closes the popup
-(#5083)).
-A combobox commits its selection when the popup closes, so closing emits
-Confirm. The C++ combobox did not watch the focus at all: moving it away
-left the popup open. ComboboxState now subscribes to the blur of its
-list, query and trigger, through the code SelectState used, which moves
-to SearchableListState.
+Processed through `60e16d6f89d202cc602eba6f85f2ad542906f91c`
+(2026-12-23, shell: Let the keyboard leave the selected row of a Select
+(#5088)).
+The delegate Select wrote its selected value back after every set_items,
+which also moved the keyboard's row back to it on each render. SetItems
+keeps both by value, so the write is gone.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

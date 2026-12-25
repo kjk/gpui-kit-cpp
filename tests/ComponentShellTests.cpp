@@ -3778,6 +3778,47 @@ export default class App extends View {
     }
 }
 
+// delegate_select_host.rs select_keyboard_moves_off_the_selected_row: the rows
+// are bound again on every render, which must leave the row the keyboard moved
+// to alone. A row put in front moves neither the choice nor the keyboard's row.
+static void SelectKeyboardMovesOffTheSelectedRow() {
+    WindowedScript script(StrL(R"JS(
+import { div, View } from 'gpui-kit';
+import { Select } from 'gpui-component';
+const rows = () => [...(globalThis.extra ? [{ id: 'first', label: 'First' }] : []),
+    { id: 'alpha', label: 'Alpha' }, { id: 'beta', label: 'Beta' }, { id: 'gamma', label: 'Gamma' }];
+export default class App extends View {
+    init() { globalThis.picked = 'none'; globalThis.extra = false; }
+    render() {
+        return div().size_full().child(new Select('people', rows,
+            row => div().child(row.label), value => { globalThis.picked = value; }));
+    }
+}
+)JS"));
+    if (!script.win) return;
+    auto key = [&](const char* keystroke) {
+        TestSimulateKeystrokes(script.win, keystroke);
+        script.Refresh();
+    };
+    script.Click(20, 20);
+    script.Click(20, 55);
+    utassert(script.Holds("picked", "alpha"));
+    script.Click(20, 20);
+    key("down");
+    key("down");
+    key("enter");
+    utassert(script.Holds("picked", "gamma"));
+
+    // Up from gamma is beta, with the rows changed in between.
+    script.Click(20, 20);
+    utassert(script.runtime->Eval(StrL("globalThis.extra = true"),
+                                  StrL("extra.js"), &script.error));
+    script.Refresh();
+    key("up");
+    key("enter");
+    utassert(script.Holds("picked", "beta"));
+}
+
 // disabled_host.rs a_disabled_questionnaire_choice_cannot_be_chosen. The
 // shortcut badges are read by their text.
 static void ADisabledQuestionnaireChoiceCannotBeChosen() {
@@ -9417,6 +9458,7 @@ void TestComponentShell() {
     ADisabledTreeItemIsNotSelectedByAClick();
     ADisabledInputTakesNoText();
     ADisabledPickerDoesNotOpen();
+    SelectKeyboardMovesOffTheSelectedRow();
     ADisabledQuestionnaireChoiceCannotBeChosen();
     TreeTypedBoundaryRejectsWrongChildrenStyleAndDuplicates();
 
