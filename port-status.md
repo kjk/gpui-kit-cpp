@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f880608945a4ad3e49ae20158e45a02feba407db`
-(2026-12-25, shell: Keep dots in an imported module name (#5146)).
-The C++ loader already appended .js before anything else, so
-`./chart.config` found chart.config.js. It never replaced an extension;
-now it does last, as Rust does, so `./view.ts` finds view.js.
+Processed through `22c9dc3311a04e397c7a65d1e1c2c5b1e3365f76`
+(2026-12-25, highlighter: Honor underline in syntax themes (#5147)).
+Rust turns `"font_style": "underline"` of a syntax style into an
+underline. The C++ highlighter colors tokens from its own scanner
+palette and reads only the editor colors of a theme's highlight object,
+which is a recorded exclusion.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

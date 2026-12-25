@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f880608945a4ad3e49ae20158e45a02feba407db",
+  sha: "22c9dc3311a04e397c7a65d1e1c2c5b1e3365f76",
   date: "2026-12-25",
-  subject: "shell: Keep dots in an imported module name (#5146)",
+  subject: "highlighter: Honor underline in syntax themes (#5147)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
