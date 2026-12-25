@@ -69,9 +69,11 @@ El* Badge::IntoEl() {
         box = 10;
     }
     // The default red badge keeps white content in every theme. A custom
-    // fill gets whichever of black and white reads better on it.
+    // fill gets whichever of black and white reads better on what shows: the
+    // fill over the theme's background.
     Rgba bg = hasColor ? color : th.red;
-    Rgba ink = hasColor ? ReadableColorOn(color) : Rgba{255, 255, 255, 255};
+    Rgba ink = hasColor ? ReadableColorOn(RgbaBlend(th.background, color))
+                        : Rgba{255, 255, 255, 255};
     El* mark = Div(a)
                    ->Absolute()
                    ->FlexRow()

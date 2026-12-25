@@ -337,6 +337,15 @@ static void EveryCustomBadgeColorKeepsItsContentReadable() {
         El* plain = component::Badge::New(&cx)->Count(1)->IntoEl();
         El* plainMark = plain ? plain->last : nullptr;
         utassert(plainMark && BadgeInkIsWhite(plainMark->style.color));
+        // translucent_badges_use_the_visible_fill: a tenth of white or black
+        // is still the theme's own background to read against.
+        for (Rgba fill : {Rgba8(0, 0, 0, 26), Rgba8(255, 255, 255, 26)}) {
+            El* root =
+                component::Badge::New(&cx)->Count(3)->Color(fill)->IntoEl();
+            El* mark = root ? root->last : nullptr;
+            utassert(mark && BadgeContrast(RgbaBlend(th.background, fill),
+                                           mark->style.color) >= 4.5f);
+        }
         Rgba fills[10] = {th.red,
                           th.blue,
                           th.yellow,

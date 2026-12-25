@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "10dface52177c0450d20a5999f8cb9cb2dd52934",
+  sha: "d1930a2e3e66e029a04f605bfc008172d4c7a90e",
   date: "2026-12-25",
-  subject: "badge: Clarify how count works with dots and icons (#5157)",
+  subject: "badge: Choose the text color against the visible badge fill (#5158)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `10dface52177c0450d20a5999f8cb9cb2dd52934`
-(2026-12-25, badge: Clarify how count works with dots and icons
-(#5157)).
-The behavior was already the same: a count leaves a dot or an icon
-visible, in either order. The comment says so, the Rust test is ported
-and the story's dots no longer set a count.
+Processed through `d1930a2e3e66e029a04f605bfc008172d4c7a90e`
+(2026-12-25, badge: Choose the text color against the visible badge fill
+(#5158)).
+A translucent badge fill picked black or white by the fill alone, which
+could be unreadable over the page. It now picks against the fill blended
+over the theme's background.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
