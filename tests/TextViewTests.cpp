@@ -4321,6 +4321,12 @@ static void RawHtmlOffKeepsHtmlAsText(Arena* a) {
 }
 #endif
 
+static bool ClaimsNamedNode(const markdown::Node*, const MarkdownParseContext*,
+                            void*, MarkdownNode* out) {
+    out->name = StrL("same-name");
+    return true;
+}
+
 static void TestMarkdownExtensionsParserConfiguration(Arena* a) {
     MarkdownExtensions first;
     first.BlockParser(a, &NeverClaims);
@@ -4343,6 +4349,28 @@ static void TestMarkdownExtensionsParserConfiguration(Arena* a) {
     MarkdownExtensions extra;
     extra.BlockParser(a, &NeverClaims);
     utassert(!first.HasSameParserConfiguration(extra));
+
+    // markdown_ext.rs plugin_types_are_part_of_the_parser_configuration and
+    // different_parser_registrations_need_distinct_parser_revisions.
+    for (bool block : {true, false}) {
+        MarkdownPlugin plugin;
+        plugin.isBlock = block;
+        plugin.name = StrL("same-name");
+        plugin.render = &RenderNothing;
+        plugin.parse = &NeverClaims;
+        MarkdownExtensions one;
+        one.Plugin(a, plugin);
+        plugin.parse = &ClaimsNamedNode;
+        MarkdownExtensions two;
+        two.Plugin(a, plugin);
+        utassert(!one.HasSameParserConfiguration(two));
+        utassert(one.ParserFingerprint() != two.ParserFingerprint());
+        utassert(one.HasSameParserConfiguration(one));
+        one.ParserRevision(7);
+        two.ParserRevision(7);
+        utassert(one.HasSameParserConfiguration(two));
+        utassert(one.ParserFingerprint() == two.ParserFingerprint());
+    }
 
     MarkdownExtensions mdx;
     mdx.BlockParser(a, &NeverClaims);
@@ -15758,6 +15786,80 @@ static void LinkStartingAWrappedRowIsATabStop() {
     TestAppFree(app);
 }
 
+struct TextMeasureView {
+    Entity<TextViewState> text;
+    Bounds rendered = {};
+    Bounds list = {};
+    Size narrow, wide, plain, padded, blocks;
+
+    static bool ParseEmpty(const markdown::Node* node,
+                           const MarkdownParseContext*, void*,
+                           MarkdownNode* out) {
+        if (node->kind != markdown::NodeKind::Code) return false;
+        out->name = StrL("empty");
+        return true;
+    }
+
+    static El* RenderEmpty(Ctx* cx, const MarkdownNode*, void*) {
+        return Div(cx->a);
+    }
+
+    static TextView* Blocks(Ctx* cx) {
+        // The code block becomes a custom block that draws nothing, so its
+        // gap goes once its height is known.
+        return TextView::New(cx, StrL("one\n\n```\nx\n```\n\n- two\n- three\n\n"
+                                      "| a | b |\n|---|---|\n| c | d |"))
+            ->MarkdownBlockParser(&ParseEmpty)
+            ->MarkdownBlockRenderer(StrL("empty"), &RenderEmpty);
+    }
+
+    static El* Render(TextMeasureView* self, Ctx* cx) {
+        Str source = StrL(
+            "A paragraph with enough words to wrap across several lines at a "
+            "narrow width.");
+        self->narrow = TextView::New(cx, source)->Measure(120);
+        self->wide = TextView::New(cx, source)->Measure(600);
+        self->plain = TextView::New(cx, StrL("hello"))->Measure(120);
+        gpui::Style frame;
+        frame.pad = {8, 8, 8, 8};
+        frame.border = 1;
+        self->padded = TextView::New(cx, StrL("hello"))
+                           ->Refine(frame, StyleFieldPad | StyleFieldBorder)
+                           ->Measure(120);
+        self->blocks = Blocks(cx)->Measure(120);
+        return Div(cx->a)
+            ->FlexCol()
+            ->W(120)
+            ->Child(TextView::New(cx, self->text)
+                        ->IntoEl()
+                        ->BoundsOut(&self->rendered))
+            ->Child(Blocks(cx)->IntoEl()->BoundsOut(&self->list));
+    }
+};
+
+// text/text_view.rs measure_matches_layout_and_includes_padding.
+static void MeasureMatchesLayoutAndIncludesPadding() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<TextMeasureView>(app);
+    TextMeasureView* view = entity.Get(app);
+    view->text = TextViewState::Markdown(
+        app, StrL("A paragraph with enough words to wrap across several lines "
+                  "at a narrow width."));
+    Window* win = TestWindowOpen(app, entity);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    TestDraw(win);
+    utassert(view->narrow.w == 120);
+    utassert(view->narrow.h > 0 && view->narrow.h == view->rendered.h);
+    utassert(view->narrow.h > view->wide.h);
+    utassert(view->plain.w == 120);
+    utassert(view->padded.h == view->plain.h + 18);
+    utassert(view->padded.w == 120);
+    utassert(view->blocks.h > 0 && view->blocks.h == view->list.h);
+    TestAppFree(app);
+}
+
 static const HitRect* FirstLinkHoverHit(Window* win) {
     for (const HitRect& hit : win->paint.hits) {
         if (hit.linkHoverId) return &hit;
@@ -16110,6 +16212,7 @@ void TestTextView() {
     LinkedImagesSharePrimaryAndAuxiliaryActivation();
     LinksAreTabStopsActivatedByEnter();
     LinkStartingAWrappedRowIsATabStop();
+    MeasureMatchesLayoutAndIncludesPadding();
     TestSuite("TextView");
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();

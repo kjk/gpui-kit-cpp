@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "001aecde627f1ba704dfe37dfc114b123bd6b49e",
+  sha: "4343e8d8a614809bc8d4dfd0b1688166035bc894",
   date: "2026-12-22",
-  subject: "shell: Limit a gpui-component OtpState to 64 cells (#4953)",
+  subject: "text_view: Support measure text views with the layout that renders them, so consumers can get measured sizes in advance (#4955)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

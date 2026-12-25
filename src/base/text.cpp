@@ -232,6 +232,15 @@ bool MarkdownExtensions::HasSameParserConfiguration(
         len(blockSurfaces) != len(other.blockSurfaces)) {
         return false;
     }
+    // A Rust parser's TypeId is its function here.
+    if (parserRevision == 0) {
+        for (int i = 0; i < len(blockParsers); i++) {
+            if (blockParsers[i].fn != other.blockParsers[i].fn) return false;
+        }
+        for (int i = 0; i < len(inlineParsers); i++) {
+            if (inlineParsers[i].fn != other.inlineParsers[i].fn) return false;
+        }
+    }
     // Rust compares the renderer map's keys; the order they were registered
     // in is not part of the parser's shape.
     for (int i = 0; i < len(blockRenderers); i++) {
@@ -264,6 +273,14 @@ uint64_t MarkdownExtensions::ParserFingerprint() const {
     h = h * 1099511628211ull + (uint64_t)len(inlineParsers);
     h = h * 1099511628211ull + (uint64_t)len(inlineRenderers);
     h = h * 1099511628211ull + (uint64_t)len(blockSurfaces);
+    if (parserRevision == 0) {
+        for (int i = 0; i < len(blockParsers); i++) {
+            h = h * 1099511628211ull + (uint64_t)(uintptr_t)blockParsers[i].fn;
+        }
+        for (int i = 0; i < len(inlineParsers); i++) {
+            h = h * 1099511628211ull + (uint64_t)(uintptr_t)inlineParsers[i].fn;
+        }
+    }
     // Name by name, and order-independent, so a renderer table rebuilt in a
     // different order is still the same parser configuration.
     uint64_t names = 0;
@@ -7587,7 +7604,8 @@ El* TextView::CodeBlock(MdNode* n) {
         box->Child(code);
     }
     El* actionsBox = nullptr;
-    if (codeActions) {
+    // Measuring leaves the corner reserved without running the callback.
+    if (codeActions && !measure) {
         // `div().id("actions").absolute().top_2().right_2().bg(muted)
         // .rounded(radius)`, over the block it belongs to.
         El* actions = codeActions(cx, codeActionsData, Str(buf, at), n->lang);
@@ -7634,7 +7652,9 @@ El* TextView::CodeBlock(MdNode* n) {
     if (cx->path) name = KeyedKey(name, cx->path);
     uint32_t key =
         KeyedKey(name, (uint32_t)HashClickId(StrL("codeblock-scroll")));
-    Entity<MdCodeScroll> ent = KeyedEntity<MdCodeScroll>(cx, key);
+    // scroll_handle_for: measuring keeps no window state for the block.
+    Entity<MdCodeScroll> ent;
+    if (!measure) ent = KeyedEntity<MdCodeScroll>(cx, key);
     MdCodeScroll* st = ent.Get(cx->app);
     float atX = st ? st->x : 0;
     float atY = st ? st->y : 0;
@@ -8269,7 +8289,8 @@ El* TextView::ScrollTable(MdNode* n) {
         (uint32_t)(cx->self.index + 1) * 1000003u + (uint32_t)tableIx;
     if (cx->path) name = KeyedKey(name, cx->path);
     uint32_t key = KeyedKey(name, (uint32_t)HashClickId(StrL("md-table")));
-    Entity<MdTableScroll> ent = KeyedEntity<MdTableScroll>(cx, key);
+    Entity<MdTableScroll> ent;
+    if (!measure) ent = KeyedEntity<MdTableScroll>(cx, key);
     MdTableScroll* st = ent.Get(cx->app);
     El* scroller = Div(a)
                        ->W(kFill)
@@ -10582,47 +10603,64 @@ El* TextView::PluginBlock(MdNode* n) {
 // The plugin element reports whether it laid out at zero height. The
 // wrapper reads that on the next frame and drops the paragraph gap.
 struct CustomEmptyWatch {
-    TextViewState* state = nullptr;
+    Vec<TextViewState::CustomBlockEmpty>* blocks = nullptr;
+    MeasurementSink* measure = nullptr;
     int key = 0;
     bool wasEmpty = false;
 };
 
+// Whether the custom blocks of one measurement drew nothing, which its second
+// pass lays the gaps out by.
+struct MeasurementSink {
+    Vec<TextViewState::CustomBlockEmpty> blocks;
+    bool changed = false;
+};
+
 static void NoteCustomBlockEmpty(PaintCtx* ctx, El* element, void* data) {
     CustomEmptyWatch* watch = (CustomEmptyWatch*)data;
-    if (!watch || !watch->state || !element) {
+    if (!watch || !watch->blocks || !element) {
         return;
     }
+    Vec<TextViewState::CustomBlockEmpty>& blocks = *watch->blocks;
     bool empty = element->h <= 0;
     if (empty == watch->wasEmpty) {
         return;
     }
     TextViewState::CustomBlockEmpty* slot = nullptr;
-    for (int i = 0; i < len(watch->state->customBlockEmpty); i++) {
-        if (watch->state->customBlockEmpty[i].key == watch->key) {
-            slot = &watch->state->customBlockEmpty[i];
+    for (int i = 0; i < len(blocks); i++) {
+        if (blocks[i].key == watch->key) {
+            slot = &blocks[i];
             break;
         }
     }
     if (!slot) {
         TextViewState::CustomBlockEmpty note;
         note.key = watch->key;
-        VecAppend(watch->state->customBlockEmpty, note);
-        slot = &watch->state
-                    ->customBlockEmpty[len(watch->state->customBlockEmpty) - 1];
+        VecAppend(blocks, note);
+        slot = &blocks[len(blocks) - 1];
     }
     slot->empty = empty;
-    if (ctx) {
+    if (watch->measure) {
+        watch->measure->changed = true;
+    } else if (ctx) {
         ctx->wantsAnimFrame = true;
     }
 }
 
-static bool CustomBlockWasEmpty(TextViewState* state, int key) {
-    if (!state) {
+static Vec<TextViewState::CustomBlockEmpty>* CustomBlocksEmpty(TextView* view) {
+    if (view->measure) return &view->measure->blocks;
+    TextViewState* state = view->state.Get(view->cx);
+    return state ? &state->customBlockEmpty : nullptr;
+}
+
+static bool CustomBlockWasEmpty(TextView* view, int key) {
+    auto* blocks = CustomBlocksEmpty(view);
+    if (!blocks) {
         return false;
     }
-    for (int i = 0; i < len(state->customBlockEmpty); i++) {
-        if (state->customBlockEmpty[i].key == key) {
-            return state->customBlockEmpty[i].empty;
+    for (const TextViewState::CustomBlockEmpty& block : *blocks) {
+        if (block.key == key) {
+            return block.empty;
         }
     }
     return false;
@@ -10633,15 +10671,16 @@ static void WatchCustomBlockEmpty(TextView* view, El* content, int key,
     if (!view || !content || !view->cx) {
         return;
     }
-    TextViewState* state = view->state.Get(view->cx);
-    if (!state) {
+    auto* blocks = CustomBlocksEmpty(view);
+    if (!blocks) {
         return;
     }
     CustomEmptyWatch* watch = ArenaNew<CustomEmptyWatch>(view->a);
     if (!watch) {
         return;
     }
-    watch->state = state;
+    watch->blocks = blocks;
+    watch->measure = view->measure;
     watch->key = key;
     watch->wasEmpty = wasEmpty;
     if (!content->lifecycle) {
@@ -10701,8 +10740,7 @@ El* TextView::Block(MdNode* n, int depth, bool inList, bool isLast) {
     if (n->kind == MdKind::Custom) {
         float pad = (inList || isLast) ? 0.f : gap;
         int emptyKey = n->custom.hasSpan ? n->custom.span.start : 0;
-        TextViewState* managed = state.Get(cx);
-        bool wasEmpty = CustomBlockWasEmpty(managed, emptyKey);
+        bool wasEmpty = CustomBlockWasEmpty(this, emptyKey);
         if (wasEmpty) {
             pad = 0;
         }
@@ -11085,6 +11123,11 @@ static void ApplyContentInset(const TextView* view, El* el) {
         el->MaxW(view->contentMaxW + pad.left + pad.right);
 }
 
+static void ApplyDocumentInset(const TextView* view, El* root) {
+    ApplyContentInset(view, root);
+    root->PadT(view->contentPad.top)->PadB(view->contentPad.bottom);
+}
+
 struct TextViewAccessibilitySource {
     TextViewState* state = nullptr;
     Window* window = nullptr;
@@ -11339,29 +11382,8 @@ El* TextView::VirtualBlocks(TextViewState* managed, MdNode* doc, uint32_t key,
     return list;
 }
 
-El* TextView::IntoEl() {
-    TextView* inheritedBuilder = nullptr;
-    if (!inheritedColorResolved && !textViewStyleSet &&
-        TextViewDefaults::Global(cx->app).inheritTextColor) {
-        inheritedBuilder = ArenaNew<TextView>(a);
-        *inheritedBuilder = *this;
-        // EntityRender's Ctx is a stack value; deferred construction runs
-        // after it returns, so keep a frame-owned copy beside the builder.
-        inheritedBuilder->cx = ArenaNew<Ctx>(a);
-        *inheritedBuilder->cx = *cx;
-        inheritedBuilder->inheritedColorResolved = true;
-    }
-
-    // inline.rs RetainedLayout and node.rs ParagraphRenderCache: Rust hands
-    // StyledText between frames through a table keyed by InlineState, and
-    // caches concatenated highlights on the paragraph, for the plain path
-    // (ParagraphRender) and for a paragraph with inline code, objects or
-    // images (FlowRender). This tree keeps the parsed MdRun list on MdNode
-    // (MdParseCached), each run already carrying its text and marks, and
-    // builds the frame's words and reshapes in paint from those runs; there
-    // is no StyledText object or merged highlight list to retain. The
-    // gpui::test that two copies of one document keep two layouts needs
-    // TestAppContext.
+// text_view.rs resolve_presentation, shared by rendering and measurement.
+void TextView::ResolvePresentation() {
     // The style this view renders with: its own, then the application's
     // TextViewDefaults, then the Base theme's palette. A Base application
     // that installs neither still gets a readable document.
@@ -11404,6 +11426,32 @@ El* TextView::IntoEl() {
             .WithBlockquoteStyle(merged, textViewStyle.blockquoteStyleFields |
                                              blockquoteStyleFields);
     }
+}
+
+El* TextView::IntoEl() {
+    TextView* inheritedBuilder = nullptr;
+    if (!inheritedColorResolved && !textViewStyleSet &&
+        TextViewDefaults::Global(cx->app).inheritTextColor) {
+        inheritedBuilder = ArenaNew<TextView>(a);
+        *inheritedBuilder = *this;
+        // EntityRender's Ctx is a stack value; deferred construction runs
+        // after it returns, so keep a frame-owned copy beside the builder.
+        inheritedBuilder->cx = ArenaNew<Ctx>(a);
+        *inheritedBuilder->cx = *cx;
+        inheritedBuilder->inheritedColorResolved = true;
+    }
+
+    // inline.rs RetainedLayout and node.rs ParagraphRenderCache: Rust hands
+    // StyledText between frames through a table keyed by InlineState, and
+    // caches concatenated highlights on the paragraph, for the plain path
+    // (ParagraphRender) and for a paragraph with inline code, objects or
+    // images (FlowRender). This tree keeps the parsed MdRun list on MdNode
+    // (MdParseCached), each run already carrying its text and marks, and
+    // builds the frame's words and reshapes in paint from those runs; there
+    // is no StyledText object or merged highlight list to retain. The
+    // gpui::test that two copies of one document keep two layouts needs
+    // TestAppContext.
+    ResolvePresentation();
     if (!state.IsValid()) {
         uint32_t kind = (uint32_t)HashClickId(
             html ? StrL("TextViewStateHtml") : StrL("TextViewStateMarkdown"));
@@ -11535,14 +11583,9 @@ El* TextView::IntoEl() {
     }
     // `.text_color(text_view_style.foreground())` on the root: every block
     // below names no colour of its own, so this is what they inherit.
-    El* root = Div(a)->FlexCol();
-    if (bodyLine > 0) root->LineHeight(bodyLine);
+    El* root = Root();
     tooltipRendering = root;
     if (inheritedBuilder) inheritedBuilder->tooltipRendering = root;
-    if (LayoutIsRtl(cx->app)) root->TextRight();
-    if (textViewStyle.foreground.a) {
-        root->Fg(textViewStyle.foreground);
-    }
     // Defer palette-dependent rendering until ancestors have supplied their
     // color. In particular, do not invoke the default highlighter on an
     // inverted surface before layout has resolved it.
@@ -11588,10 +11631,7 @@ El* TextView::IntoEl() {
     }
     El* element =
         inheritedBuilder || virtualList ? root : Blocks(root, doc, 0, false);
-    if (!virtualList) {
-        ApplyContentInset(this, root);
-        root->PadT(contentPad.top)->PadB(contentPad.bottom);
-    }
+    if (!virtualList) ApplyDocumentInset(this, root);
     BaseTextViewStatePop(cx->app);
 
     // max_lines is fit-content only: cap at body-text leading, keep the full
@@ -11694,6 +11734,61 @@ El* TextView::IntoEl() {
         element->lifecycle->accessibilityDocumentData = access;
     }
     return element;
+}
+
+// text_view.rs text_view_root: shared by rendering and measurement, so a style
+// that reaches one reaches the other.
+El* TextView::Root() const {
+    El* root = Div(a)->FlexCol();
+    if (bodyLine > 0) root->LineHeight(bodyLine);
+    if (LayoutIsRtl(cx->app)) root->TextRight();
+    if (textViewStyle.foreground.a) {
+        root->Fg(textViewStyle.foreground);
+    }
+    return root;
+}
+
+// measurement.rs measure_layout. Rust answers the parse error of a source that
+// cannot be parsed; the parse here always makes a document.
+Size TextView::Measure(float width) const {
+    TextView base = *this;
+    if (TextViewState* managed = state.Get(cx)) {
+        base.source = managed->text;
+        base.html = managed->format == TextViewFormat::Html;
+    }
+    // The document is laid out apart from the state a live view renders with.
+    base.state = {};
+    base.ResolvePresentation();
+    MdNode* doc = MdParseCached(cx, a, base.source, base.html,
+                                base.html ? nullptr : &base.markdownExtensions);
+    // Keep padding, borders and typography; replace the outer sizing with the
+    // measured box.
+    base.outerStyleFields &=
+        ~(uint32_t)(StyleFieldWidth | StyleFieldHeight | StyleFieldMinWidth |
+                    StyleFieldMinHeight | StyleFieldMaxWidth |
+                    StyleFieldMaxHeight);
+    width = std::max(width, 0.f);
+    MeasurementSink sink;
+    base.measure = &sink;
+    Size measured = {};
+    // Custom blocks learn whether they are empty during layout; lay out once
+    // more if a gap changed.
+    for (int pass = 0; pass < 2; pass++) {
+        sink.changed = false;
+        TextView* view = ArenaNew<TextView>(a);
+        *view = base;
+        El* root = view->Root();
+        if (doc) view->Blocks(root, doc, 0, false);
+        ApplyDocumentInset(view, root);
+        if (view->outerStyleFields)
+            root->Refine(view->outerStyle, view->outerStyleFields);
+        root->W(width);
+        measured =
+            MeasureElAtWidth(cx->win ? &cx->win->paint : nullptr, root, width);
+        if (!sink.changed) break;
+    }
+    VecReset(sink.blocks);
+    return measured;
 }
 
 // ─── builder ──────────────────────────────────────────────────────────────

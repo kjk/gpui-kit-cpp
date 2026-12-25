@@ -16,12 +16,16 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `001aecde627f1ba704dfe37dfc114b123bd6b49e`
-(2026-12-22, shell: Limit a gpui-component OtpState to 64 cells
-(#4953)).
-The input renders a cell for each character, so a typed-in length in the
-hundreds of thousands froze the window. OtpState(length) now takes 1 to
-64, the limit gpui-shell's own binding already had.
+Processed through `4343e8d8a614809bc8d4dfd0b1688166035bc894`
+(2026-12-22, text_view: Support measure text views with the layout that
+renders them, so consumers can get measured sizes in advance (#4955)).
+TextView::Measure lays a view's document out at a width with unbounded
+height, including the view's own padding and borders, so a caller can
+size rows ahead of drawing them. It shares ResolvePresentation, Root and
+the document insets with IntoEl. Scrolling code blocks and tables get no
+keyed scroll state while measuring, the code block actions corner stays
+reserved without running the callback, and custom blocks that turn out
+empty lay the document out once more without their gap.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

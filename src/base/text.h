@@ -299,6 +299,8 @@ struct MarkdownExtensions {
     // change the parsed tree. A render method commonly rebuilds equivalent
     // plugin closures every frame — their revisions all differ, but the
     // parser's shape does not, and reparsing on each would never settle.
+    // At the default ParserRevision the parser functions are compared too;
+    // the data they are called with never is.
     bool HasSameParserConfiguration(const MarkdownExtensions& other) const;
     // That shape as one number, which is what the parse cache is keyed on.
     uint64_t ParserFingerprint() const;
@@ -1588,6 +1590,8 @@ bool EditorHostActive();
 const LeafGeometry* EditorHostLeaf(uint64_t key);
 int EditorHostLeafCount();
 
+struct MeasurementSink;
+
 struct TextView {
     // Installed by New so plain Text can render without linking this renderer.
     El* (*renderIntoEl)(TextView*) = nullptr;
@@ -1744,6 +1748,8 @@ struct TextView {
     float* revealBounceOffset = nullptr;
     // text_view.rs reveal_handler.
     Listener onReveal;
+    // NodeContext::measure: set while Measure lays the document out.
+    MeasurementSink* measure = nullptr;
 
     // text_view.rs TextView::markdown / TextView::html.
     static TextView* New(Ctx* cx, Str source);
@@ -1861,6 +1867,15 @@ struct TextView {
     TextView* Plugin(const MarkdownPlugin& plugin);
     TextView* Plugin(const TextViewPlugin& plugin);
     El* IntoEl();
+    // Lays this view's document out at `width` with unbounded height,
+    // including the view's own padding and borders, the way the view renders
+    // it. Call it during a render. Render hooks (custom blocks and inlines,
+    // table actions, image sources, highlighters) run and must be pure: they
+    // may run more than once per layout. Code block actions are skipped but
+    // keep their corner reserved. Scrolling and MaxLines do not shorten the
+    // height. A text color the view would inherit is not known yet, which
+    // changes no size.
+    Size Measure(float width) const;
     // with_foreground_ranges for this render. The context's table is not
     // copied; it has to outlive the frame.
     TextView* HostForegrounds(const RenderContext& rcx);
@@ -1956,6 +1971,8 @@ struct TextView {
     int nextLinkedImage = 0;
     uint32_t LinkTargetKey() const;
     int nextShapedLink = 0;
+    void ResolvePresentation();
+    El* Root() const;
     // The text a plugin's parser sees, and the block a plugin claimed.
     Str BlockText(MdNode* n);
     El* PluginBlock(MdNode* n);
