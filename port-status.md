@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `28c9c14a173eccba4732ec9df5d47a00543dad87`
-(2026-12-23, menu, list, stepper, carousel: Report the correct position
-to assistive technology (#5043)).
-AccessKit counts positions from zero and its adapters add the one that
-screen readers want, so Rust announced the first of three items as the
-second. It now passes the index.
+Processed through `1254b8c4face95e44289719c1a824eefe0e4d9c5`
+(2026-12-23, theme: Keep the themes loaded from a string when the
+directory reloads (#5044)).
+A reload of the themes folder rebuilt the registry from the defaults and
+the files and dropped what an application had loaded from a string. Rust
+keeps those apart and puts back each one no file replaces.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

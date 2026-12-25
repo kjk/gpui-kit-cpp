@@ -855,6 +855,10 @@ struct ThemeRegistry {
     // A reload parses into a fresh arena, rebuilds the table from it and
     // then frees this one, so the documents a reload replaced go with it.
     Arena* arena = nullptr;
+    // string_themes: the themes loaded from a string, which a reload of the
+    // folders keeps, and the documents they point into.
+    Arena* strings = nullptr;
+    Vec<ThemeConfig> stringThemes;
     // What outlives a reload: every string a theme hands out -- its name,
     // author, url and font families, which `active`, installed palettes and
     // callers keep -- interned here once for the App's life, so a name read
@@ -893,7 +897,8 @@ void ThemeSyncBase(App* app);
 
 // load_themes_from_str: every theme in a ThemeSet document joins the table
 // under its own name. A name already taken is skipped, the way Rust's is.
-// Returns how many were added.
+// A theme added here stays across reloads, though a file with a theme of the
+// same name takes its place while it is there. Returns how many were added.
 int ThemeRegistryLoadStr(App* app, Str json);
 
 // Rust's `reload()` over its `themes_dir`: every `*.json` in `dir`, with an
@@ -912,10 +917,11 @@ int ThemeRegistryLoadDir(App* app, Str dir);
 bool ThemeRegistryWatchDir(App* app, Str dir, Func0 onLoad = Func0{});
 
 // reload_themes plus the observer Rust's `theme::init` puts on the
-// registry: the table is rebuilt from the embedded defaults and every folder
-// read so far — a theme whose file is gone drops out, a changed one is read
-// again — and each mode's installed theme is looked up again by name and
-// re-applied. What a change in a watched folder runs. Returns the new count.
+// registry: the table is rebuilt from the embedded defaults, every folder
+// read so far and the themes loaded from a string — a theme whose file is gone
+// drops out, a changed one is read again — and each mode's installed theme is
+// looked up again by name and re-applied. What a change in a watched folder
+// runs. Returns the new count.
 int ThemeRegistryReload(App* app);
 
 // `Theme::apply_semantic_config_str`: a theme written in the semantic

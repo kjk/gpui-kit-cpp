@@ -725,6 +725,56 @@ static void ReloadSaysWhichFileEachThemeCameFromAndWhichDidNotLoad() {
 #endif
 }
 
+// registry.rs reload_keeps_the_themes_loaded_from_a_string.
+static void ReloadKeepsTheThemesLoadedFromAString() {
+#if !GPUI_OS_WASM
+    App app;
+    Str dir = WatchTempDir("gpui-kit-string-themes");
+    gpui::shell::DependencyRemoveTree(dir);
+    bool created = gpui::shell::DependencyMakeDirectories(dir, nullptr);
+    utassert(created);
+    if (!created) {
+        StrFree(dir);
+        return;
+    }
+    utassert(
+        WriteTheme(dir, "ocean.json",
+                   "{\"name\": \"Set\", \"themes\": [{\"name\": \"Ocean\", "
+                   "\"mode\": \"dark\", \"colors\": {}}]}"));
+    utassert(ThemeRegistryLoadStr(
+                 &app, StrL("{\"name\": \"Set\", \"themes\": [{\"name\": "
+                            "\"Built In\", \"mode\": \"dark\", \"colors\": "
+                            "{\"background\": \"#123456\"}}]}")) == 1);
+    utassert(ThemeRegistryLoadStr(
+                 &app, StrL("{\"name\": \"Set\", \"themes\": [{\"name\": "
+                            "\"Ocean\", \"mode\": \"light\", \"colors\": "
+                            "{}}]}")) == 1);
+    ThemeRegistryLoadDir(&app, dir);
+    ThemeRegistryReload(&app);
+
+    const ThemeRegistry* registry = ThemeRegistry::Global(&app);
+    utassert(ThemeRegistryFind(&app, StrL("Built In")) != nullptr);
+    utassert(!registry->ThemePath(StrL("Built In")).s);
+    // The file wins over a string theme of the same name while it is there.
+    utassert(StrEq(registry->ThemePath(StrL("Ocean")),
+                   fmt("%s%cocean.json", dir, kWatchSep)));
+    const ThemeConfig* ocean = ThemeRegistryFind(&app, StrL("Ocean"));
+    utassert(ocean && ocean->mode == ThemeMode::Dark);
+
+    RemoveTheme(dir, "ocean.json");
+    ThemeRegistryReload(&app);
+    const ThemeConfig* builtIn = ThemeRegistryFind(&app, StrL("Built In"));
+    // Its colors still point into the document it came with.
+    utassert(
+        builtIn && builtIn->colors &&
+        StrEq(JsonString(JsonGet(builtIn->colors, "background")), "#123456"));
+    ocean = ThemeRegistryFind(&app, StrL("Ocean"));
+    utassert(ocean && ocean->mode == ThemeMode::Light);
+    WatchTempDirDrop(dir);
+    AppGlobalClear(&app);
+#endif
+}
+
 // reload_themes and the registry observer, driven directly: a file edited in
 // the folder is read again and the installed theme is re-applied by name in
 // both modes; a file that is gone drops out of the table and leaves the
@@ -898,6 +948,7 @@ void TestThemeRegistry() {
     ApplyConfigReadsTheChartColors();
     ABurstOfChangesIsOneReload();
     ReloadSaysWhichFileEachThemeCameFromAndWhichDidNotLoad();
+    ReloadKeepsTheThemesLoadedFromAString();
     AReloadReappliesTheInstalledThemes();
     AFileWrittenIntoTheFolderReloadsIt();
 }

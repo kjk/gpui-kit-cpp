@@ -2475,6 +2475,8 @@ ThemeRegistry::~ThemeRegistry() {
     DirWatchStop(watch);
     watch = 0;
     VecReset(themes);
+    VecReset(stringThemes);
+    if (strings) ArenaDelete(strings);
     VecReset(loadedDirs);
     VecReset(interned);
     VecReset(failedFiles);
@@ -2637,22 +2639,27 @@ static bool ThemeFileSetIsValid(const JsonValue* doc,
 }
 
 // Returns -1 for an invalid document, otherwise the number of accepted themes.
+// `keep` is for a document handed over as a string, whose themes outlive a
+// reload.
 static int ThemeRegistryLoadDocument(ThemeRegistry* state, Str json,
-                                     Str sourcePath) {
+                                     Str sourcePath, bool keep = false) {
     if (!state || !state->arena || !json.s || len(json) <= 0) {
         return -1;
     }
+    if (keep && !state->strings) state->strings = ArenaNew();
+    Arena* into = keep ? state->strings : state->arena;
+    if (!into) return -1;
     // An accepted theme's colors and highlight objects point into the
-    // document, so it pins the parse until the next reload replaces it; its
-    // strings are interned and pin nothing. A document that adds nothing
-    // pins nothing, and the arena goes back to where it was.
-    uint64_t mark = ArenaUsed(state->arena);
-    const JsonValue* doc =
-        JsonParse(state->arena, json, sourcePath.s != nullptr);
+    // document, so it pins the parse until the next reload replaces it, or
+    // for good when it came from a string; its strings are interned and pin
+    // nothing. A document that adds nothing pins nothing, and the arena goes
+    // back to where it was.
+    uint64_t mark = ArenaUsed(into);
+    const JsonValue* doc = JsonParse(into, json, sourcePath.s != nullptr);
     ThemeSetConfig set;
     if (!ThemeSetConfigParse(doc, &set) ||
         (sourcePath.s && !ThemeFileSetIsValid(doc, set))) {
-        state->arena->PopTo(mark);
+        into->PopTo(mark);
         return -1;
     }
     int added = 0;
@@ -2666,7 +2673,7 @@ static int ThemeRegistryLoadDocument(ThemeRegistry* state, Str json,
         if (len(cfg.name) <= 0 || FindRegistryTheme(state, cfg.name)) {
             continue;
         }
-        if (sourcePath.s && !path.s) path = StrDup(state->arena, sourcePath);
+        if (sourcePath.s && !path.s) path = StrDup(into, sourcePath);
         cfg.sourcePath = path;
         // What a theme hands out outlives the document it came from.
         cfg.name = ThemeIntern(state, cfg.name);
@@ -2691,16 +2698,18 @@ static int ThemeRegistryLoadDocument(ThemeRegistry* state, Str json,
         }
         cfg.highlight = JsonGet(t, "highlight");
         InsertSorted(state, cfg);
+        if (keep) VecAppend(state->stringThemes, cfg);
         added++;
     }
     if (added == 0) {
-        state->arena->PopTo(mark);
+        into->PopTo(mark);
     }
     return added;
 }
 
 int ThemeRegistryLoadStr(App* app, Str json) {
-    return std::max(0, ThemeRegistryLoadDocument(RegistryOf(app), json, {}));
+    return std::max(0,
+                    ThemeRegistryLoadDocument(RegistryOf(app), json, {}, true));
 }
 
 static ThemeRegistry* RegistryOf(const App* app) {
@@ -3282,6 +3291,10 @@ int ThemeRegistryReload(App* app) {
             state->themes = std::move(previous);
             return len(state->themes);
         }
+    }
+    // A file with a theme of the same name takes its place.
+    for (const ThemeConfig& theme : state->stringThemes) {
+        if (!FindRegistryTheme(state, theme.name)) InsertSorted(state, theme);
     }
     ThemeRegistryReapply(app);
     ArenaDelete(replaced);
