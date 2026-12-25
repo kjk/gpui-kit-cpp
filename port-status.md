@@ -16,14 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `aafb4e49fc823eb4b12508e940b8038cce16044c`
-(2026-12-22, inspector: Show the accessibility tree and focus order in
-the Accessibility tab (#4963)).
-The inspector's Accessibility tab lists the window's whole accessibility
-tree, or its focusable nodes in focus order, with the details of the
-selected, picked or focused node above it, and counts the controls that
-have no name. The tabs move out of DivInspector to the panel, so the tab
-works without a pick.
+Processed through `1db34f0c48ae260537565992b6acdf60495396aa`
+(2026-12-22, input: Paint diagnostics, semantic tokens and hover
+underlines without a highlighter (#4965)).
+Rust returned early when an editor had no syntax highlighter, so its
+diagnostics, semantic tokens and hover-definition underline were not
+painted. Here each is laid over a row on its own and never depended on
+the highlighter. The Rust tests are ported to keep it so.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

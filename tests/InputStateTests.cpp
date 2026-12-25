@@ -3973,6 +3973,155 @@ static void OverlappingDiagnosticTagsFadeOnceAndKeepOtherUnderlines() {
     TestAppFree(app);
 }
 
+static void MakeCodeEditor(InputState* s);
+
+// The editor's own row, with no highlighter for its text: the overlays bring
+// all the styles.
+struct NoHighlighterView {
+    InputState input;
+    // The error the host publishes with the rows.
+    Diagnostic error;
+    El* line = nullptr;
+
+    static El* Render(NoHighlighterView* self, Ctx* cx) {
+        El* editor =
+            component::Editor::New(cx, StrL("editor"), &self->input)
+                ->Diagnostics(&self->error, self->error.range.IsEmpty() ? 0 : 1)
+                ->IntoEl();
+        self->line =
+            DiagnosticTagsView::FindLine(editor, InputValue(&self->input));
+        return Div(cx->a)->SizeFull()->Child(editor);
+    }
+};
+
+static NoHighlighterView* NoHighlighterOpen(App* app, Str text, Window** win) {
+    component::Init(app);
+    auto entity = EntityNew<NoHighlighterView>(app);
+    NoHighlighterView* view = entity.Get(app);
+    MakeCodeEditor(&view->input);
+    view->input.softWrap = false;
+    InputSetValue(&view->input, text);
+    *win = TestWindowOpen(app, entity, 320, 180);
+    TestDraw(*win);
+    utassert(!view->input.highlighter.styles);
+    utassert(view->line);
+    return view;
+}
+
+// input/base/diagnostic_tests.rs diagnostics_without_highlighter_are_painted.
+static void DiagnosticsWithoutHighlighterArePainted() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<DiagnosticTagsView>(app);
+    auto* view = entity.Get(app);
+    Str text = StrL("let 旧unused = 1; let dep = 2;");
+    view->SetText(text);
+    view->input.highlighter.styles = nullptr;
+    const DiagnosticTag tags[] = {DiagnosticTag::Unnecessary,
+                                  DiagnosticTag::Deprecated};
+    Diagnostic error;
+    error.range = {4, 13};
+    error.severity = DiagnosticSeverity::Error;
+    VecAppend(view->input.diagnostics, error);
+    Diagnostic unnecessary;
+    unnecessary.range = {16, 17};
+    unnecessary.severity = DiagnosticSeverity::Hint;
+    unnecessary.tags = tags;
+    unnecessary.nTags = 1;
+    VecAppend(view->input.diagnostics, unnecessary);
+    Diagnostic deprecated;
+    deprecated.range = {23, 26};
+    deprecated.severity = DiagnosticSeverity::Warning;
+    deprecated.tags = tags + 1;
+    deprecated.nTags = 1;
+    VecAppend(view->input.diagnostics, deprecated);
+    Window* win = TestWindowOpen(app, entity, 320, 180);
+    TestDraw(win);
+    // The text between them stays in the default style, which has no run.
+    if (const TextHighlight* runs = view->Highlights(3)) {
+        utassert(runs[0].lo == 4 && runs[0].hi == 13);
+        utassert(runs[0].style.underline.thickness == 1.f && runs[0]
+                                                                 .style.wavy);
+        utassert(RgbaEq(runs[0].style.underline.color,
+                        DiagnosticTagsView::kColors.error));
+        utassert(runs[1].lo == 16 && runs[1].hi == 17);
+        utassert(runs[1].style.underline.thickness == 0.f);
+        utassert(RgbaEq(runs[1].style.color,
+                        TextFadeColor(DiagnosticTagsView::kForeground, .5f)));
+        utassert(runs[2].lo == 23 && runs[2].hi == 26);
+        utassert(RgbaEq(runs[2].style.underline.color,
+                        DiagnosticTagsView::kColors.warning));
+        utassert(runs[2].style.strike.thickness == 1.f);
+    }
+    TestAppFree(app);
+}
+
+// input/base/diagnostic_tests.rs
+// semantic_tokens_without_highlighter_are_styled.
+static void SemanticTokensWithoutHighlighterAreStyled() {
+    App* app = TestAppNew();
+    Window* win = nullptr;
+    NoHighlighterView* view =
+        NoHighlighterOpen(app, StrL("let value = 1;"), &win);
+    VecAppend(view->input.semanticTokens,
+              SemanticSpan{0, 0, 3, StrL("keyword")});
+    VecAppend(view->input.semanticTokens,
+              SemanticSpan{0, 4, 5, StrL("string")});
+    view->error.range = {4, 9};
+    view->error.severity = DiagnosticSeverity::Error;
+    AppInvalidate(win);
+    TestDraw(win);
+    const ElLifecycle* lc = view->line ? view->line->lifecycle : nullptr;
+    utassert(lc && lc->highlightCount == 2);
+    if (lc && lc->highlightCount == 2) {
+        const TextHighlight* runs = lc->highlights;
+        Rgba foreground = ThemeNow(app).foreground;
+        utassert(runs[0].lo == 0 && runs[0].hi == 3);
+        utassert(runs[0].style.hasColor &&
+                 !RgbaEq(runs[0].style.color, foreground));
+        utassert(runs[0].style.underline.thickness == 0.f);
+        // The diagnostic keeps the token's colour under its underline.
+        utassert(runs[1].lo == 4 && runs[1].hi == 9);
+        utassert(runs[1].style.hasColor &&
+                 !RgbaEq(runs[1].style.color, foreground) &&
+                 !RgbaEq(runs[1].style.color, runs[0].style.color));
+        utassert(runs[1].style.underline.thickness == 1.f && runs[1]
+                                                                 .style.wavy);
+    }
+    TestAppFree(app);
+}
+
+// input/base/diagnostic_tests.rs
+// hover_definition_underline_without_highlighter_is_painted, and the text with
+// nothing over it, which has no runs at all
+// (editor_without_highlighter_or_overlays_uses_none_fast_path).
+static void HoverDefinitionUnderlineWithoutHighlighterIsPainted() {
+    App* app = TestAppNew();
+    Window* win = nullptr;
+    NoHighlighterView* view =
+        NoHighlighterOpen(app, StrL("call target();"), &win);
+    utassert(view->line->nUnderlines == 0);
+    utassert(!view->line->lifecycle || view->line->lifecycle
+                                               ->highlightCount == 0);
+    HoverDefinition& def = view->input.hoverDef;
+    def.symbolRange = {5, 11};
+    DefinitionLink link;
+    link.uri = StrL("file:///tmp/target.txt");
+    VecAppend(def.locations, link);
+    AppInvalidate(win);
+    TestDraw(win);
+    utassert(view->line->nUnderlines == 1);
+    if (view->line->nUnderlines == 1) {
+        const TextSpan& run = view->line->underlines[0];
+        utassert(run.lo == 5 && run.hi == 11 && run.underline && !run.wavy);
+        utassert(RgbaEq(run.color, ThemeNow(app).blue));
+    }
+    // Rust paints it as a highlight; here the painted range is also the hand
+    // cursor's.
+    utassert(def.bounds.w > 0);
+    TestAppFree(app);
+}
+
 static int LspFacadeCompletions(void*, Str, int, Str, const CompletionContext*,
                                 CompletionItem* out, int cap) {
     if (out && cap > 0) {
@@ -19705,6 +19854,9 @@ void TestInputState() {
     HighlighterContractsAreDependencyFreeAndFunctional();
     DiagnosticTagsPreserveSyntaxAndSeverity();
     OverlappingDiagnosticTagsFadeOnceAndKeepOtherUnderlines();
+    DiagnosticsWithoutHighlighterArePainted();
+    SemanticTokensWithoutHighlighterAreStyled();
+    HoverDefinitionUnderlineWithoutHighlighterIsPainted();
     LspFacadesInstallCapabilitiesAndExposeOverlayState();
     SoftWrapBoundariesKeepTheVisualRowAffinity();
     ALongDocumentBuildsOnlyTheVisibleBand();
