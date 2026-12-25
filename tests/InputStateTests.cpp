@@ -21948,6 +21948,30 @@ static void AutoGrowTextareaScrollsInALimitedHeight() {
     }
 }
 
+// state.rs test_auto_grow_accepts_a_maximum_below_the_minimum.
+static void AutoGrowAcceptsAMaximumBelowTheMinimum() {
+    InputView view = InputViewBuildTextarea(
+        [](InputState* s, App*) { TextareaSetAutoGrow(s, 3, 2); });
+    auto rowsAfterTyping = [&] {
+        InputReplaceTextInRange(view.input, view.app, view.win, nullptr,
+                                StrL("a"));
+        return view.input->mode.rows;
+    };
+    utassert(rowsAfterTyping() == 3);
+    TextareaSetAutoGrow(view.input, 3, 6);
+    TextareaSetRows(view.input, 2);
+    utassert(rowsAfterTyping() == 2);
+    utassert(view.input->mode.minRows == 2 && view.input->mode.maxRows == 2);
+    InputViewFree(&view);
+
+    view = InputViewBuildTextarea([](InputState* s, App*) {
+        TextareaSetAutoGrow(s, 3, 6);
+        TextareaSetRows(s, 2);
+    });
+    utassert(rowsAfterTyping() == 2);
+    InputViewFree(&view);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -22220,4 +22244,5 @@ void TestInputState() {
     InlayHintsTakeTheColorOfTheirProvider();
     AProviderColorsOnlyTheHintsOfItsOwnLastAnswer();
     AutoGrowTextareaScrollsInALimitedHeight();
+    AutoGrowAcceptsAMaximumBelowTheMinimum();
 }

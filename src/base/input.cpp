@@ -8446,7 +8446,10 @@ void TextareaSetAutoGrow(InputState* s, int minRows, int maxRows) {
 
 void TextareaSetRows(InputState* s, int rows) {
     s->mode.rows = rows;
-    if (s->mode.kind == LayoutModeKind::AutoGrow) s->mode.maxRows = rows;
+    if (s->mode.kind == LayoutModeKind::AutoGrow) {
+        s->mode.minRows = std::min(rows, s->mode.minRows);
+        s->mode.maxRows = rows;
+    }
 }
 
 int LayoutModeRows(const LayoutMode& m) {

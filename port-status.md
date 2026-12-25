@@ -16,13 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2c64ce1fb6fd81345fe9fdf5f47ecb383aa3723c`
-(2026-12-25, text_selection: Keep the selection when its rows scroll out
-of a virtual list (#5120)).
-A virtual list drops a row that scrolls out of view the same way as one
-that was removed, and the selection went with it. Rust tells the two
-apart by how far the rows still drawn moved, and keeps the selection and
-its copy for a row that a scroll took past the edge.
+Processed through `240d6e5e3fc1aad606b8d845a608ab135b029cac`
+(2026-12-25, textarea: Keep auto-grow row limits in order (#5138)).
+Rust raises a maximum below the minimum in the constructor too, and
+lowers the minimum when a fixed row count is set below it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

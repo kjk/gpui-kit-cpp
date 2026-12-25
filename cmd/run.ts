@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2c64ce1fb6fd81345fe9fdf5f47ecb383aa3723c",
+  sha: "240d6e5e3fc1aad606b8d845a608ab135b029cac",
   date: "2026-12-25",
-  subject: "text_selection: Keep the selection when its rows scroll out of a virtual list (#5120)",
+  subject: "textarea: Keep auto-grow row limits in order (#5138)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
