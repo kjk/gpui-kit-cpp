@@ -13950,6 +13950,11 @@ enum class IndentDirection {
 };
 
 // Whether the line starting at `lineStart` begins with the tab.
+static bool IsEmptyRow(Str t, int row) {
+    int start = RopeLineStartOffset(t, row);
+    return start >= len(t) || t.s[start] == '\n' || t.s[start] == '\r';
+}
+
 // How many bytes the removed ranges take before `offset`.
 static int RemovedBefore(const Selection* edits, int n, int offset) {
     int removed = 0;
@@ -13995,6 +14000,12 @@ static void ComputeBlockIndent(Arena* a, const InputState* s,
         // line.
         int r1 = end.column == 0 && end.row > r0 ? end.row - 1 : end.row;
         for (int r = r0; r <= r1; r++) {
+            // Indenting the empty lines inside a selection would only leave
+            // trailing whitespace on them.
+            if (dir == IndentDirection::Indent && r0 != r1 &&
+                IsEmptyRow(t, r)) {
+                continue;
+            }
             // Sorted and unique as it fills, the set Rust sorts afterwards.
             int j = nRows;
             while (j > 0 && rows[j - 1] > r) {

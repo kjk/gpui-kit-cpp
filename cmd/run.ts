@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "46443fb2c6cfe8c7d72a1f93363e077753980047",
-  date: "2026-12-20",
-  subject: "input: Outdent removes a partial indent or a leading tab (#4904)",
+  sha: "c3830b36582bfa249bfaec179360ecbdba415f5d",
+  date: "2026-12-21",
+  subject: "input: Block indent leaves the empty lines of a selection empty (#4905)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

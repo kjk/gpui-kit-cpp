@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `46443fb2c6cfe8c7d72a1f93363e077753980047`
-(2026-12-20, input: Outdent removes a partial indent or a leading tab
-(#4904)).
-Outdenting took only a whole indent unit, so a line indented by fewer
-spaces than the tab size, or by a tab in a space-indented document, did
-not move. TabSize::OutdentLen is outdent_len: one tab, or up to tab-size
-spaces. The cursors move back by what each line really lost.
+Processed through `c3830b36582bfa249bfaec179360ecbdba415f5d`
+(2026-12-21, input: Block indent leaves the empty lines of a selection
+empty (#4905)).
+Indenting a selection over several lines put trailing whitespace on its
+empty lines. ComputeBlockIndent skips them, LF or CRLF. A caret alone on
+an empty line still indents it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

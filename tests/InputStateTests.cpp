@@ -14529,6 +14529,25 @@ static void OutdentRemovesAPartialIndentOrATab() {
     InputViewFree(&view);
 }
 
+// kit input/editor.rs block_indent_leaves_the_empty_lines_of_a_selection_empty.
+static void BlockIndentLeavesTheEmptyLinesOfASelectionEmpty() {
+    InputView view = InputViewNew();
+    InputSetValue(view.input, StrL("one\n\ntwo\n\r\nthree"));
+    InputFocus(view.input, view.app, view.win);
+    ViewAct(view, InputAction::MoveToEnd);
+    ViewAct(view, InputAction::SelectToStart);
+    TestSimulateKeystrokes(view.win, "secondary-]");
+    utassert(ViewValueIs(view, "  one\n\n  two\n\r\n  three"));
+    utassert(ViewRangeIs(view, 2, 22));
+    TestSimulateKeystrokes(view.win, "secondary-[");
+    utassert(ViewValueIs(view, "one\n\ntwo\n\r\nthree"));
+    // A caret on an empty line still indents it.
+    ViewAct(view, InputAction::MoveToStart);
+    TestSimulateKeystrokes(view.win, "down secondary-]");
+    utassert(ViewValueIs(view, "one\n  \ntwo\n\r\nthree"));
+    InputViewFree(&view);
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -14787,6 +14806,7 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    BlockIndentLeavesTheEmptyLinesOfASelectionEmpty();
     OutdentRemovesAPartialIndentOrATab();
     UndoWithoutAGroupKeepsAReplaceAndTheTypingApart();
     UndoGroupMakesAReplaceAndTypingOneStep();
