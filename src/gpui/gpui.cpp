@@ -9574,6 +9574,14 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         if (vis.running) {
             ctx->wantsAnimFrame = true;
         }
+        // Come back when the idle hold ends, so the bar leaves without
+        // another event. Only a scrollbar that hides has to draw again then.
+        if (ctx->window && barMode != ScrollbarMode::Always && want &&
+            !onBand && !dragging && f->hasLast) {
+            // A moment past the end, so that frame finds the hold over.
+            WindowRequestAnimationFrameAt(
+                ctx->window, f->at + (double)barMotion.idle + 0.001);
+        }
     }
     // A bar nobody can see is a bar nobody can grab: the ScrollRect this frame
     // recorded says so, and ScrollbarAt skips it.

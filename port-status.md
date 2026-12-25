@@ -16,14 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `806fc77c75584eb1ec16ba63937b11af24d6e513`
-(2026-12-23, input: Keep long right-aligned and centered text under the
-caret (#5061)).
-Rust painted aligned text that does not fit at an offset of its own on
-top of the scroll that prepaint had applied, away from its caret, its
-selection and the presses on it. A single-line field here draws long
-text from the leading edge at the scrolled origin and measures all three
-from the box it drew, so only the test is ported.
+Processed through `37946968d359ff9909c0340c250ff882f97efab3`
+(2026-12-23, scrollbar: Skip the idle redraw for an always-visible
+scrollbar (#5062)).
+Rust stopped scheduling a redraw at the end of the idle hold for a
+scrollbar that is always visible. The port scheduled none at all, so a
+bar that hides stayed up until something else drew the window. The paint
+now asks for a frame when the hold of a visible, untouched bar ends, and
+only in the modes that hide it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

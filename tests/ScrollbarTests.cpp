@@ -770,6 +770,84 @@ static void AWheelScrollThatMovesNothingLeavesTheNextScrollToTheApplication() {
     utassert(!f.Revealed());
 }
 
+// scrollbar.rs
+// only_a_scrollbar_that_hides_asks_for_a_redraw_after_the_idle_hold, on both
+// axes of one area.
+struct IdleHoldView {
+    Point offset = {};
+    ScrollbarMode mode = ScrollbarMode::Always;
+
+    static void OnScroll(IdleHoldView* self, Ctx* cx, const ScrollEvent* ev) {
+        self->offset = {ev->offsetX, ev->offsetY};
+        Notify(cx);
+    }
+    static El* Render(IdleHoldView* self, Ctx* cx) {
+        return Scrollbar::New(cx, StrL("idle"), self->offset.y, self->offset.x,
+                              Listen(cx, &IdleHoldView::OnScroll),
+                              ScrollAxis::Both, self->mode)
+            ->W(100)
+            ->H(100)
+            ->Child(Div(cx->a)->W(500)->H(500)->Shrink0());
+    }
+};
+
+static void OnlyAScrollbarThatHidesAsksForARedrawAfterTheIdleHold() {
+    enum class Activity {
+        Scroll,
+        Hover,
+        Drag
+    };
+    for (ScrollbarMode mode : {ScrollbarMode::Always, ScrollbarMode::Hover,
+                               ScrollbarMode::Scrolling}) {
+        for (bool vertical : {true, false}) {
+            for (Activity activity :
+                 {Activity::Scroll, Activity::Hover, Activity::Drag}) {
+                // A hidden Scrolling bar ignores hover on purpose.
+                if (mode == ScrollbarMode::Scrolling &&
+                    activity == Activity::Hover) {
+                    continue;
+                }
+                App* app = TestAppNew();
+                component::Init(app);
+                auto entity = EntityNew<IdleHoldView>(app);
+                auto* view = entity.Get(app);
+                view->mode = mode;
+                Window* win = TestWindowOpen(app, entity, 200, 200, 1);
+                TestDraw(win);
+                Point middle = {50, 50};
+                Point thumb = vertical ? Point{92, 20} : Point{20, 92};
+                if (activity != Activity::Hover) {
+                    Point delta = vertical ? Point{0, -40} : Point{-40, 0};
+                    TestSimulateScrollWheel(win, middle, delta);
+                    TestDraw(win);
+                }
+                if (activity != Activity::Scroll) {
+                    TestSimulateMouseMove(win, thumb);
+                    TestDraw(win);
+                    if (activity == Activity::Drag) {
+                        TestAdvanceClock(app, 200);
+                        TestSimulateMouseDown(win, thumb);
+                        utassert(win->scrollDragId != 0);
+                        TestSimulateMouseUp(win, thumb);
+                    }
+                    TestSimulateMouseMove(win, middle);
+                    TestDraw(win);
+                }
+                // The entrance and the thumb's width settle first.
+                TestAdvanceClock(app, 500);
+                bool always = mode == ScrollbarMode::Always;
+                utassert(len(win->paint.scrolls) == 1 && win->paint.scrolls[0]
+                                                             .barVisible);
+                uint64_t before = win->frameSeq;
+                TestAdvanceClock(app, 2100);
+                utassert((win->frameSeq == before) == always);
+                utassert(win->paint.scrolls[0].barVisible == always);
+                TestAppFree(app);
+            }
+        }
+    }
+}
+
 // scrollable.rs max_width_scrollable_scrolls_what_overflows_it.
 struct MaxWidthScrollableTest {
     float scrollX = 0;
@@ -1431,6 +1509,7 @@ void TestScrollbar() {
     AScrollTheApplicationMakesKeepsTheScrollbarHidden();
     AWheelScrollRevealsTheScrollbar();
     AWheelScrollThatMovesNothingLeavesTheNextScrollToTheApplication();
+    OnlyAScrollbarThatHidesAsksForARedrawAfterTheIdleHold();
     max_width_scrollable_scrolls_what_overflows_it();
     overflow_scrollbar_scrolls_both_axes();
     scrollable_flex_item_scrolls_to_its_last_row();
