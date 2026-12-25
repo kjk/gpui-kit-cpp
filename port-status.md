@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7c17940217818556176c05cfab1e566d03a9245b`
-(2026-12-22, setting: Ignore spaces around the search query (#4974)).
-A space typed after the word no longer hides the settings the word
-finds, and spaces alone show every setting.
+Processed through `827d8e9a34abae0898b5fd71aeaf2372c67e9a72`
+(2026-12-22, chart: Label a tick at zero 0 instead of -0 (#4975)).
+The tick at zero can come out a float step below it, which printed as -0
+or -0.0. ChartFormatTick drops the sign when only zeros follow it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

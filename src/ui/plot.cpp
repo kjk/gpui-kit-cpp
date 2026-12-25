@@ -484,10 +484,20 @@ ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
 Str ChartFormatTick(Arena* a, double value) {
     double rounded = (double)llround(value);
     double d = value - rounded;
-    if ((d < 0 ? -d : d) < 0.001) {
-        return StrDup(a, fmt("%.0f", value));
+    TempStr text =
+        (d < 0 ? -d : d) < 0.001 ? fmt("%.0f", value) : fmt("%.1f", value);
+    // A tick computed a float step below zero, or a negative zero, would
+    // otherwise read "-0" or "-0.0".
+    if (len(text) > 1 && text.s[0] == '-') {
+        bool zero = true;
+        for (int i = 1; i < len(text); i++) {
+            zero = zero && (text.s[i] == '0' || text.s[i] == '.');
+        }
+        if (zero) {
+            return StrDup(a, Str(text.s + 1, len(text) - 1));
+        }
     }
-    return StrDup(a, fmt("%.1f", value));
+    return StrDup(a, text);
 }
 
 Str ChartTickLabel(Arena* a, const ChartSeries& chart, double value) {

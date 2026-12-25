@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7c17940217818556176c05cfab1e566d03a9245b",
+  sha: "827d8e9a34abae0898b5fd71aeaf2372c67e9a72",
   date: "2026-12-22",
-  subject: "setting: Ignore spaces around the search query (#4974)",
+  subject: "chart: Label a tick at zero 0 instead of -0 (#4975)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

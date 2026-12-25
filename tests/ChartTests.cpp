@@ -1553,8 +1553,23 @@ static void BaselineSpanFollowsTheDrawnPoints() {
     utassert(!gpui::plot::AreaDrawnSpan(area, &first, &last));
 }
 
+// chart/mod.rs a_tick_at_zero_never_reads_minus_zero.
+static void ATickAtZeroNeverReadsMinusZero() {
+    Arena* a = ArenaNew();
+    const struct {
+        double value;
+        const char* text;
+    } cases[] = {{-1e-7, "0"}, {-0.04, "0.0"}, {-0.0, "0"},
+                 {0, "0"},     {-2, "-2"},     {-0.5, "-0.5"}};
+    for (const auto& c : cases) {
+        utassert(StrEq(ChartFormatTick(a, c.value), Str(c.text)));
+    }
+    ArenaDelete(a);
+}
+
 void TestChart() {
     TestSuite("chart labels");
+    ATickAtZeroNeverReadsMinusZero();
     BaselineSpanFollowsTheDrawnPoints();
     StepAfterVerticesReachTheLastPoint();
     RadarLabelsRetainTextAndElements();
