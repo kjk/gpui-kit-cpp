@@ -5884,6 +5884,87 @@ struct SignatureHelpSession {
     ~SignatureHelpSession();
 };
 
+// lsp_types::PrepareRenameResponse, over byte offsets.
+enum class PrepareRenameKind : uint8_t {
+    Range,
+    RangeWithPlaceholder,
+    // The word at the caret, if `defaultBehavior` is set.
+    DefaultBehavior,
+};
+
+struct PrepareRenameResponse {
+    PrepareRenameKind kind = PrepareRenameKind::DefaultBehavior;
+    Selection range = {};
+    Str placeholder = {};
+    bool defaultBehavior = true;
+};
+
+// RenameProvider::rename, without the task: the edits of `text` that give the
+// symbol starting at the byte `offset` the name `newName`, as it was typed.
+// Append them to `edits` in any order; their ranges are all of `text`. False
+// is Rust's Err, with `error` the message shown under the field, which stays
+// open to correct the name. Strings are allocated out of `a`, which lives until
+// the edits are applied.
+//
+// A language server answers with a WorkspaceEdit. Check its URI, its version
+// and the confirmations it asks for, and append the edits of this document. If
+// the rename changes other files, apply those edits as the last step here, or
+// answer with an error if you do not support them. The two parts are not
+// atomic, and undo in this editor restores only this document.
+//
+// The caret ends after the new name, or after the whole replacement when an
+// edit rewrites more than the name. Edits that overlap, or none of which
+// touches the symbol, are refused as a whole.
+using RenameFn = bool (*)(void* data, Arena* a, Str text, int offset,
+                          Str newName, Vec<TextEditItem>* edits, Str* error);
+// RenameProvider::prepare_rename: the symbol to rename at the byte `offset`,
+// before the field opens. False is Rust's None, or its Err when `error` is set.
+// The editor says so instead of opening the field, also for a range that is
+// empty or does not touch `offset`. Null is Rust's default, the word there.
+using PrepareRenameFn = bool (*)(void* data, Arena* a, Str text, int offset,
+                                 PrepareRenameResponse* out, Str* error);
+
+// Why nothing was renamed, for the application to word.
+enum class RenameError : uint8_t {
+    None,
+    // There is no symbol to rename at the caret.
+    Refused,
+    // The edits overlap, or none of them touches the symbol.
+    Unchanged,
+    // The message of the provider.
+    Provider,
+};
+
+// A rename in progress, from the provider's answer about the symbol until the
+// new name is applied or given up. Rust's is an Option; `open` is its Some.
+struct RenameSession {
+    bool open = false;
+    // The provider that found the symbol, the only one to ask about it.
+    RenameFn provider = nullptr;
+    void* data = nullptr;
+    // The bytes of the symbol, or an empty range at the caret when it was
+    // refused.
+    Selection symbolRange = {};
+    // The name the field opened with.
+    Str name = {};
+    // The field with the new name, which the application's input element
+    // draws; null when the symbol was refused.
+    InputState* input = nullptr;
+    RenameError error = RenameError::None;
+    Str message = {};
+    uint64_t documentRevision = 0;
+    // The window with the field.
+    Window* window = nullptr;
+    // Drawn once, so the caret it is placed at has been scrolled to.
+    bool placed = false;
+    // The layout found the caret out of view: the next frame closes it.
+    bool closing = false;
+    // The fields of closed renames, until no frame or event names them.
+    Vec<InputState*> retired;
+
+    ~RenameSession();
+};
+
 // CompletionProvider::is_completion_trigger: whether what was just typed at
 // that offset should open, keep or close the menu. Rust asks the provider on
 // every keystroke; a provider that names none of this gets the rule below,
@@ -6564,6 +6645,16 @@ struct InputState {
     SignatureHelpTriggerFn signatureHelpTrigger = nullptr;
     void* signatureHelpData = nullptr;
     SignatureHelpSession signatureHelp;
+    // Lsp::rename_provider and the rename in progress.
+    RenameFn renameProvider = nullptr;
+    PrepareRenameFn prepareRename = nullptr;
+    void* renameData = nullptr;
+    RenameSession rename;
+    // The editor this field renames a symbol of.
+    InputState* renameEditor = nullptr;
+    // has_overlay_action_handler: the element that draws this editor draws its
+    // overlays too. The unstyled one by itself does not.
+    bool drawsOverlays = false;
     // The colours a provider found in the document, and who is asked. Rust
     // asks on a timer after every edit and diffs the answer; this asks the
     // frame after the edit, which is the same answer a frame sooner.
@@ -6744,6 +6835,8 @@ struct InputState {
     float longestLineW = 0;
     struct InputLongLineCache* longLines = nullptr;
     bool revealCellCaret = false;
+    // The same for the caret of any line, measured if no cell index has it.
+    bool revealCaretX = false;
     // scroll_bounce: precise scrolling stretches a multi-line field past its
     // ends. A line wheel only scrolls. The default follows the platform.
     bool scrollBounce = base::PlatScrollBounce();
@@ -7254,7 +7347,9 @@ enum class InputAction : uint8_t {
     // Editor-only caret hover, bound by the host.
     ShowHover,
     // Editor-only signature help at the caret, bound by the host.
-    ShowSignatureHelp
+    ShowSignatureHelp,
+    // Editor-only rename of the symbol at the caret, bound by the host.
+    Rename
 };
 
 // `platform` is Command on macOS and the Windows key elsewhere;
@@ -7338,6 +7433,24 @@ void InputShowSignatureHelp(InputState* s, App* app, Window* win);
 const SignatureHelp* InputSignatureHelp(const InputState* s);
 // dismiss_signature_help: close it and cancel its requests.
 void InputDismissSignatureHelp(InputState* s);
+// rename: ask the provider about the symbol at the caret and open a field
+// there to type its new name. Focuses the editor.
+//
+// There is no default keybinding; applications can dispatch input::Rename in
+// the `Input && mode == editor` context or call this from a command.
+//
+// Enter applies the provider's edits in one undo step, and an empty or
+// unchanged name only closes the field, as Escape, moving the focus away and
+// scrolling or folding the caret out of view do. Disabled and readonly editors,
+// editors without a provider or whose overlays nobody draws, and IME preedit
+// issue no request.
+void InputRename(InputState* s, App* app, Window* win);
+// rename_session: the rename in progress, for the application to draw, or
+// null.
+const RenameSession* InputRenameSession(const InputState* s);
+// close_rename: give up the rename in progress. If its field had the focus,
+// the editor gets it, or nothing does when the editor is disabled.
+void InputCloseRename(InputState* s);
 void InputPresentDiagnostic(InputState* s, int index);
 void InputClearDiagnosticPopover(InputState* s);
 // route_overlay_action: whichever menu is open takes the action. True when

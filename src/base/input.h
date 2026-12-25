@@ -322,6 +322,13 @@ bool InputLastRangeDecorationPaths(const InputState* s, const Window* win,
 // nothing has been painted yet.
 bool InputLastCaretPoint(const InputState* s, Window* win, int offset,
                          Point* out);
+// prepaint_caret_geometry: the same for the frame being laid out, once the
+// editor's own box has been. False when that frame built no row for `offset`.
+bool InputPrepaintCaretPoint(const InputState* s, Window* win, int offset,
+                             Point* out);
+// is_text_visible: whether the text at `position` in that frame is in the
+// editor and not behind its gutter.
+bool InputPrepaintTextVisible(const InputState* s, Point position);
 // range_to_bounds: the box `range` takes from the caret before its start to
 // the caret before its end, one line tall, as the last finished frame laid
 // it out. An inline token's range is its chip. False when either end was not

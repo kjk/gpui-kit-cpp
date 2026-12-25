@@ -95,6 +95,7 @@ int GpuiMain(int argc, char** argv) {
     TestScrollbar();
     TestInputCompletion();
     TestInputSnippet();
+    TestInputRename();
     TestScrollBounce();
     TestScrollBounceLifecycle();
     TestDriver();

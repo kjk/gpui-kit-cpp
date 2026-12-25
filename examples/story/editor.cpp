@@ -305,6 +305,44 @@ static bool StorySignatureTrigger(void*, int, Str newText) {
     return StrEq(newText, StrL("(")) || StrEq(newText, StrL(","));
 }
 
+// Renames every word of the text that is the same as the one at the caret.
+static bool StoryRename(void*, Arena*, Str text, int offset, Str newName,
+                        Vec<TextEditItem>* edits, Str* error) {
+    // It looks for the name on the UI thread, unlike a language server.
+    if (len(text) > 10000) {
+        *error = StrL("This text is too long to search.");
+        return false;
+    }
+    Selection whole;
+    if (!RopeExt::Of(newName).WordRange(0, &whole) || whole.start != 0 ||
+        whole.end != len(newName)) {
+        *error = StrL("A name has no spaces or symbols.");
+        return false;
+    }
+    RopeExt rope = RopeExt::Of(text);
+    Str name = rope.WordAt(offset);
+    for (int at = 0; len(name) > 0 && at + len(name) <= len(text);) {
+        int found = StrFind(Str(text.s + at, len(text) - at), name);
+        if (found < 0) break;
+        Selection word = {at + found, at + found + len(name)};
+        Selection around;
+        if (rope.WordRange(word.start, &around) && around.start == word.start &&
+            around.end == word.end) {
+            VecAppend(*edits, TextEditItem{word, newName});
+        }
+        at = word.end;
+    }
+    return true;
+}
+
+static void EditorStoryInitKeys() {
+    static uint32_t bound = 0;
+    if (bound == KeymapGeneration()) return;
+    bound = KeymapGeneration();
+    KeyBinding binding = {"f2", input::Rename(), "Input && mode == editor"};
+    KeymapBind(&binding, 1);
+}
+
 struct EditorStory {
     int tab = 0;
     bool readOnly = false;
@@ -371,11 +409,13 @@ static void EditorAct(EditorStory* self, Ctx* cx, const ClickEvent*,
 El* EditorStory::Render(EditorStory* self, Ctx* cx) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
+    EditorStoryInitKeys();
     if (!self->seeded) {
         self->seeded = true;
         self->code.kind = InputKind::Editor;
         self->decorations.kind = InputKind::Editor;
         InputSetValue(&self->code, Str(kEditorCode));
+        RenameProvider{nullptr, &StoryRename}.Install(&self->code);
         InputSetValue(&self->decorations, Str(kDecorationText));
         self->lineDecorations = InputCreateLineDecorationsCollection(
             &self->decorations, {&StoryLineBackgrounds, nullptr, true});

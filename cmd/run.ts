@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c645ae303f248bbb06711c4c90884a4d16ccaf49",
-  date: "2026-12-24",
-  subject: "dialog: Document how the content of a dialog scrolls (#5127)",
+  sha: "e24285840ae1252d6eacb3c5077491838ad75a07",
+  date: "2026-12-25",
+  subject: "editor: Add RenameProvider to rename the symbol at the caret from the text (#5118)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

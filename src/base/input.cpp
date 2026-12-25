@@ -6,6 +6,7 @@
    needs. */
 
 #include "base/input.h"
+#include "base/input_rename.h"
 #include "base/input_snippet.h"
 #include "base/element_ext.h"
 #include "base/global_state.h"
@@ -6077,6 +6078,10 @@ static void DispatchEditorSignatureHelpNext(void*, Ctx* cx, const void* event) {
     PerformEditorAction(cx, event, InputAction::SignatureHelpNext);
 }
 
+static void DispatchEditorRename(void*, Ctx* cx, const void* event) {
+    PerformEditorAction(cx, event, InputAction::Rename);
+}
+
 // state.rs on_modifiers_changed: a stationary pointer can arm the same
 // definition link as a mouse move. The focused input is resolved at dispatch.
 static void DispatchInputModifiersChanged(void*, Ctx* cx, const void* event) {
@@ -6099,6 +6104,9 @@ static void DispatchInputModifiersChanged(void*, Ctx* cx, const void* event) {
 }
 
 static void RefreshSignatureHelp(InputState* s, App* app, Window* win);
+// The x of the byte `local` of a line laid out as one row.
+static float MeasuredLineX(PaintCtx* ctx, const InputState* s, Str line,
+                           int lineStart, int local);
 
 // Two rows of slack at each end, so a scroll of a few pixels does not uncover
 // an empty band before the next frame fills it.
@@ -6143,6 +6151,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         InputBindDecorationOwner(state, cx);
         UpdateInlays(state, cx->win);
         RefreshSignatureHelp(state, cx->app, cx->win);
+        InputRefreshRename(state, cx->win);
     }
     InputRenderBasics basics = InputRenderBegin(cx, state, projected, true);
     const InputEditorStyle& style = basics.style;
@@ -6179,6 +6188,10 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         nextSignature.view = cx->self;
         nextSignature.SetFn(&DispatchEditorSignatureHelpNext);
         col->OnAction(input::SignatureHelpNext(), nextSignature);
+        Listener rename;
+        rename.view = cx->self;
+        rename.SetFn(&DispatchEditorRename);
+        col->OnAction(input::Rename(), rename);
     }
     BindSpellingActions(cx, col, state);
     col->BoundsOut(&state->contentBox);
@@ -6892,16 +6905,26 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     float viewportW = state->viewW;
     if (viewportW <= 0 && inputPaint) viewportW = inputPaint->viewW;
     float cellViewportW = std::max(0.f, viewportW - textReservation);
-    if (state->revealCellCaret && !LayoutInScratchPass()) {
+    if ((state->revealCellCaret || state->revealCaretX) &&
+        !LayoutInScratchPass()) {
+        bool measure = state->revealCaretX;
         state->revealCellCaret = false;
-        if (cellCache && !state->hasDeferredScroll && cellViewportW > 0) {
+        state->revealCaretX = false;
+        if ((cellCache || measure) && !state->hasDeferredScroll &&
+            cellViewportW > 0) {
             int row = InputOffsetToPoint(state, cursor).row;
             Str line = InputSliceLine(state, row);
             int start = lineStarts[row];
-            if (!InlaysIn(state, start, start + len(line), true).count) {
-                if (auto* cells = InputCellIndex(cellCache, inputPaint, row,
-                                                 state->docVersion, line)) {
-                    float x = cells->X(cursor - start);
+            if (measure || !InlaysIn(state, start, start + len(line), true)
+                                .count) {
+                auto* cells = cellCache
+                                  ? InputCellIndex(cellCache, inputPaint, row,
+                                                   state->docVersion, line)
+                                  : nullptr;
+                if (cells || measure) {
+                    float x = cells ? cells->X(cursor - start)
+                                    : MeasuredLineX(inputPaint, state, line,
+                                                    start, cursor - start);
                     float offset = state->scrollX;
                     if (x < offset)
                         offset = x - kEditorRightMargin;
@@ -8036,6 +8059,7 @@ static void TextSplice(InputState* s, int a, int b, Str ins) {
     if (a == 0 && b == n) DropProspectiveWrap(s);
     WrapMapNoteEdit(&s->wrap, a, b, insLen);
     s->hasPendingEdit = true;
+    InputDismissRename(s);
 }
 
 static void TextSet(InputState* s, Str v) {
@@ -8060,6 +8084,7 @@ static void TextSet(InputState* s, Str v) {
     ScheduleInlays(s->inlayHints);
     HighlightLogWhole(s);
     s->hasPendingEdit = true;
+    InputDismissRename(s);
 }
 
 // ─── mode ─────────────────────────────────────────────────────────────────
@@ -8729,8 +8754,9 @@ void InputSetEditability(InputState* s, bool disabled, bool readonly) {
     s->disabled = disabled;
     s->readonly = readonly;
     UndoSetEnabled(&s->undo, InputIsEditable(s));
-    // A locked editor keeps no tab stops to go back to.
+    // A locked editor keeps no tab stops to go back to, and renames nothing.
     InputFollowSnippets(s);
+    if (!InputIsEditable(s)) InputCloseRename(s);
 }
 
 // ─── cursor and selection ─────────────────────────────────────────────────
@@ -8969,6 +8995,7 @@ static void Notify(App* app, Window* win) {
 
 static void Emit(InputState* s, App* app, Window* win, InputEvent ev) {
     if (!s->emitEvents) return;
+    if (s->renameEditor) InputRenameFieldEvent(s->renameEditor, s, ev);
     if (s->onSuggestionEvent.IsValid()) {
         ListenerCall(app, win, s->onSuggestionEvent, &ev);
     }
@@ -9840,6 +9867,7 @@ void InputMoveToWithAffinity(InputState* s, App* app, Window* win, int offset,
     InputDismissHover(s);
     InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
+    InputDismissRename(s);
     InputClearInlineCompletion(s);
     Notify(app, win);
 }
@@ -9888,6 +9916,7 @@ void InputSelectToWithAffinity(InputState* s, App* app, Window* win, int offset,
     InputDismissHover(s);
     InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
+    InputDismissRename(s);
     InputClearInlineCompletion(s);
     offset = InputCursorBoundary(s, offset, Bias::Left);
     offset = InputSnapToSelectedUnit(s, offset);
@@ -9933,6 +9962,7 @@ void InputSelectAll(InputState* s, App* app, Window* win) {
     InputDismissHover(s);
     InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
+    InputDismissRename(s);
     UndoBreakCoalescing(&s->undo);
     InputRemoveExtraCursors(s);
     s->cursorLineEndAffinity = false;
@@ -9948,6 +9978,7 @@ void InputUnselect(InputState* s, App* app, Window* win) {
     InputDismissHover(s);
     InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
+    InputDismissRename(s);
     UndoBreakCoalescing(&s->undo);
     int offset = InputCursor(s);
     s->cursorLineEndAffinity = false;
@@ -10074,6 +10105,7 @@ void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
     InputDismissHover(s);
     InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
+    InputDismissRename(s);
     int a = 0;
     int b = 0;
     // A masked value renders as one unbroken run of mask characters, so it
@@ -10099,6 +10131,7 @@ void InputSelectLine(InputState* s, App* app, Window* win, int offset) {
     InputDismissHover(s);
     InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
+    InputDismissRename(s);
     UndoBreakCoalescing(&s->undo);
     InputRemoveExtraCursors(s);
     s->cursorLineEndAffinity = false;
@@ -10368,6 +10401,7 @@ void InputAddSelection(InputState* s, App* app, Window* win, int a, int b) {
     InputDismissHover(s);
     InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
+    InputDismissRename(s);
     InputClearInlineCompletion(s);
     CursorSelection added;
     added.range = range;
@@ -12770,8 +12804,10 @@ bool InputRouteOverlayAction(InputState* s, App* app, Window* win,
         action == InputAction::SignatureHelpNext) {
         return CycleSignatureHelp(s, app, win, true);
     }
-    // With no menu or overloads to take it, Escape closes signature help.
-    return action == InputAction::Escape && EscapeSignatureHelp(s, win);
+    // With no menu or overloads to take it, Escape closes signature help, or
+    // the message of a refused rename.
+    return action == InputAction::Escape &&
+           (EscapeSignatureHelp(s, win) || InputEscapeRename(s));
 }
 
 void InputDismissLspOverlays(InputState* s) {
@@ -12783,6 +12819,7 @@ void InputDismissLspOverlays(InputState* s) {
     InputClearHoverDefinition(s);
     InputDismissHover(s);
     InputDismissSignatureHelp(s);
+    InputCloseRename(s);
     s->hoverDiagnostic = -1;
 }
 
@@ -13955,6 +13992,14 @@ static float WrapRowX(PaintCtx* ctx, const InputState* s, Str line,
         }
     }
     return x;
+}
+
+static float MeasuredLineX(PaintCtx* ctx, const InputState* s, Str line,
+                           int lineStart, int local) {
+    WrapRowSpan whole;
+    whole.hi = len(line);
+    whole.lineStart = lineStart;
+    return WrapRowX(ctx, s, line, whole, local);
 }
 
 static float InputTextColumnX(const InputState* state) {
@@ -15746,6 +15791,12 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             }
             InputShowSignatureHelp(s, app, win);
             return true;
+        case InputAction::Rename:
+            if (s->kind != InputKind::Editor) {
+                return false;
+            }
+            InputRename(s, app, win);
+            return true;
         case InputAction::SignatureHelpPrevious:
         case InputAction::SignatureHelpNext:
             // InputRouteOverlayAction took it if there was one to switch to.
@@ -16146,6 +16197,7 @@ void InputBlur(InputState* s, App* app, Window* win) {
     InputDismissHover(s);
     InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
+    InputDismissRename(s);
     if (!InputIsContextMenuOpen(s)) {
         InputClearHoverDefinition(s);
         s->hoverDiagnostic = -1;
@@ -17995,6 +18047,10 @@ const UndoTransaction* UndoPopRedo(UndoManager* m) {
 
 // ─── touch selection (input/base/touch.rs) ────────────────────────────────
 
+static bool PaintedRowsCaretPoint(const InputState* s, Window* win,
+                                  const InputPaintedRows* pr, int offset,
+                                  Point* out);
+
 bool InputLastCaretPoint(const InputState* s, Window* win, int offset,
                          Point* out) {
     if (!s || !win || !out) {
@@ -18054,12 +18110,21 @@ bool InputLastCaretPoint(const InputState* s, Window* win, int offset,
         *out = {InputTextColumnX(s) + s->emptyCaretX, s->contentBox.y};
         return true;
     }
-    // A multi-line field: the row the offset is on, if the last frame built
-    // it, measured from where its run landed.
-    const InputPaintedRows* pr = LastPaintedRows(s, win);
+    return PaintedRowsCaretPoint(s, win, LastPaintedRows(s, win), offset, out);
+}
+
+// A multi-line field: the row the offset is on, if the frame of `pr` built it,
+// measured from where its run landed.
+static bool PaintedRowsCaretPoint(const InputState* s, Window* win,
+                                  const InputPaintedRows* pr, int offset,
+                                  Point* out) {
     if (!pr || pr->docVersion != s->docVersion) {
         return false;
     }
+    PaintCtx* ctx = &win->paint;
+    float font = s->lastFont > 0 ? s->lastFont : 14.f;
+    float lineH = s->lastLineH;
+    Str text = InputValue(s);
     for (int i = 0; i < pr->geometry.nRows; i++) {
         const RangeDecorationRow& row = pr->geometry.rows[i];
         if (offset < row.start || offset > row.start + row.len || !row.text) {
@@ -18103,6 +18168,25 @@ bool InputLastCaretPoint(const InputState* s, Window* win, int offset,
         return true;
     }
     return false;
+}
+
+bool InputPrepaintCaretPoint(const InputState* s, Window* win, int offset,
+                             Point* out) {
+    if (!s || !win || !out || s->lastLineH <= 0 || !s->paintedRows ||
+        s->paintedRowsFrame != win->frameSeq) {
+        return false;
+    }
+    return PaintedRowsCaretPoint(s, win, s->paintedRows, offset, out);
+}
+
+bool InputPrepaintTextVisible(const InputState* s, Point position) {
+    if (!s->inputBounds.Contains(position)) return false;
+    // The gutter stays put while the text scrolls under it.
+    float left = s->contentBox.x + s->scrollX;
+    if (s->gutterSide == Side::Right) {
+        return position.x < s->inputBounds.Right() - s->gutterLaneW;
+    }
+    return position.x >= left + s->textOriginOffset;
 }
 
 bool InputRangeToBounds(const InputState* s, Window* win, Selection range,

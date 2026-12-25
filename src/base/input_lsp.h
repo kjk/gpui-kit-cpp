@@ -80,6 +80,17 @@ struct SignatureHelpProvider {
     void Install(InputState* state) const;
 };
 
+// Finds the symbol at the caret and the edits that give it a new name, for
+// input::Rename. Null `prepareRename` renames the word at the caret.
+struct RenameProvider {
+    void* data = nullptr;
+    RenameFn rename = nullptr;
+    PrepareRenameFn prepareRename = nullptr;
+
+    bool IsValid() const { return rename != nullptr; }
+    void Install(InputState* state) const;
+};
+
 struct DocumentRangeSemanticTokensProvider {
     void* data = nullptr;
     const Str* legend = nullptr;
@@ -159,6 +170,9 @@ struct Lsp {
     DocumentRangeSemanticTokensProvider semanticTokensProvider = {};
     InlayHintProvider inlayHintProvider = {};
     SignatureHelpProvider signatureHelpProvider = {};
+    // Renames the symbol at the caret for input::Rename, which does nothing
+    // without one.
+    RenameProvider renameProvider = {};
     ShowDocumentHandler showDocument = {};
     CompletionMenuOptions completionMenu = {};
     // completion_highlighter. Private in Rust; the three methods below are
@@ -177,6 +191,7 @@ struct Lsp {
     Lsp& SemanticTokens(const DocumentRangeSemanticTokensProvider& provider);
     Lsp& InlayHints(const InlayHintProvider& provider);
     Lsp& SignatureHelp(const SignatureHelpProvider& provider);
+    Lsp& Rename(const RenameProvider& provider);
     Lsp& ShowDocuments(const ShowDocumentHandler& handler);
     Lsp& CompletionMenu(const CompletionMenuOptions& options);
     // with_completion_highlighter / set_completion_highlighter /

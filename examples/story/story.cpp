@@ -113,7 +113,7 @@ static const StoryInfo kMeta[StoryCount] = {
      "Compare two source versions with ordinary or center-facing gutters."},
     {"editor", "Editor",
      "Code editor with theme-aware syntax highlighting and "
-     "folding."},
+     "folding. Press F2 to rename a word."},
     {"empty", "Empty",
      "Compose empty states with icons, avatars, actions, and custom content."},
     {"form", "Form", "Form to collect multiple inputs."},

@@ -962,6 +962,10 @@ Input* Input::TextColor(Rgba c) {
     hasTextColor = true;
     return this;
 }
+Input* Input::FontFamily(Str family) {
+    fontFamily = family;
+    return this;
+}
 Input* Input::OnClear(Listener fn) {
     onClear = fn;
     return this;
@@ -1478,6 +1482,7 @@ El* Input::IntoEl() {
     editor.caret = th.caret;
     editor.selection = RgbaOpacity(th.selection, 0.4f);
     editor.fontSize = font;
+    if (len(fontFamily) > 0) editor.fontFamily = FontFamilyIntern(fontFamily);
     editor.mask = masked;
     bool alignRight = align == InputAlign::Right ||
                       (align == InputAlign::Start && LayoutIsRtl(cx->app));

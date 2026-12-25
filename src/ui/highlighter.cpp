@@ -3,12 +3,14 @@
 #include "ui/i18n.h"
 #include "base/input.h"
 #include "base/input_keys.h"
+#include "base/input_rename.h"
 #include "base/json.h"
 #include "base/list.h"
 #include "gpui/paint.h"
 #include "gpui/platform.h"
 #include "ui/button.h"
 #include "ui/input.h"
+#include "ui/live_region.h"
 #include "ui/theme.h"
 #include "ui/popover.h"
 #include "ui/styled.h"
@@ -51,6 +53,17 @@ struct InputMenuViewState {
             self->popoverScroll - WheelPixels(*event, area->w, area->h).y, 0.f,
             end);
         Notify(cx);
+    }
+
+    static void RenameKey(InputMenuViewState* self, Ctx*,
+                          const KeyEvent* event) {
+        if (!event->down) return;
+        if (event->vk == KeyEscape) {
+            InputCloseRename(self->input);
+        } else if (event->vk != KeyReturn) {
+            return;
+        }
+        const_cast<KeyEvent*>(event)->propagate = false;
     }
 
     // The popover's buttons act on the editor without taking focus from the
@@ -1079,6 +1092,113 @@ El* SignatureHelpPopover::IntoEl() {
                    ->Child(surface);
     root->customUser = editor;
     root->prePaint = &PlaceSignatureHelp;
+    return root;
+}
+
+RenamePopover* RenamePopover::New(Ctx* cx, InputState* editor) {
+    RenamePopover* popover = ArenaNew<RenamePopover>(cx->a);
+    popover->a = cx->a;
+    popover->cx = cx;
+    popover->editor = editor;
+    return popover;
+}
+
+// The caret's row and whether it is in view are only known once this frame has
+// laid the editor out. A caret out of view closes the field on the next one.
+static void PlaceRename(PaintCtx* ctx, El* e, void* user) {
+    auto* state = (InputState*)user;
+    if (!ctx || !e || !state || !ctx->window || !state->rename.open) return;
+    Window* win = ctx->window;
+    RenameSession& session = state->rename;
+    float lineH = CaretPopupLineHeight(state);
+    float x = CaretPopupX(state);
+    Point caret;
+    bool laidOut =
+        InputPrepaintCaretPoint(state, win, InputCursor(state), &caret);
+    float middle = caret.y + lineH / 2;
+    if (!laidOut ||
+        !InputPrepaintTextVisible(
+            state, {caret.x + base::PlatCaretWidth() / 2, middle})) {
+        // The frame that opens the field may be the one that finds out how far
+        // the text scrolls to the caret.
+        if (session.placed) session.closing = true;
+        AppInvalidate(win);
+    }
+    session.placed = true;
+    // align_to: the start of the symbol, when it is visible on the caret's row.
+    // A long symbol may start on a wrapped row above that, or be scrolled
+    // under what is beside the editor.
+    Point start;
+    if (laidOut &&
+        InputPrepaintCaretPoint(state, win, session.symbolRange.start,
+                                &start) &&
+        start.y <= middle && middle < start.y + lineH &&
+        InputPrepaintTextVisible(state, {start.x + kCaretMenuGap, middle})) {
+        x = start.x - kCaretMenuGap;
+    }
+    Ctx frame = {};
+    frame.win = win;
+    Bounds room = PopupRoom(&frame, ctx);
+    ShiftMenu(e, FitCaretPopupX(x, e->w, room) - e->x,
+              FitCaretPopupY(state, CaretPopupY(state), e->h, room) - e->y);
+}
+
+El* RenamePopover::IntoEl() {
+    const RenameSession* session = InputRenameSession(editor);
+    if (!session || (session->window && session->window != cx->win)) {
+        return nullptr;
+    }
+    Entity<InputMenuViewState> view =
+        InputMenuView(cx, editor, "rename-popover");
+    if (!view.Get(cx)) return nullptr;
+    const Theme& theme = ThemeNow(cx->app);
+    El* column = Div(a)->FlexCol()->Gap(Rems(cx, 0.25f));
+    if (session->input) {
+        // The field reports both keys and then lets them through, to a dialog
+        // around the editor for one.
+        column->W(Rems(cx, 16))
+            ->OnKeyDown(ListenTo(view, &InputMenuViewState::RenameKey))
+            ->Child(Input::New(cx, StrL("rename-input"), session->input)
+                        ->WithSize(UiSize::Small)
+                        ->FontFamily(theme.monoFontFamily)
+                        ->AriaLabel(Tr("Rename.New name"))
+                        ->IntoEl());
+    }
+    Str error = {};
+    switch (session->error) {
+        case RenameError::None:
+            break;
+        case RenameError::Refused:
+            error = Tr("Rename.Refused");
+            break;
+        case RenameError::Unchanged:
+            error = Tr("Rename.Unchanged");
+            break;
+        case RenameError::Provider:
+            error = session->message;
+            break;
+    }
+    if (session->error != RenameError::None) {
+        El* message = Div(a)->MaxW(Rems(cx, 16))->PadX(Rems(cx, 0.25f));
+        if (session->input) message->Fg(theme.danger);
+        column->Child(
+            message->Child(LiveRegion::New(cx, StrL("rename-error"), error)
+                               ->Assertive()
+                               ->IntoEl()));
+    }
+    // editor_popover: p_1 and text_xs.
+    El* surface =
+        PopoverSurface(
+            cx, Div(a)->FlexCol()->Pad(Rems(cx, 0.25f))->Font(Rems(cx, 0.75f)))
+            ->Child(column);
+    El* root = Div(a)
+                   ->Fixed()
+                   ->Left(CaretPopupX(editor))
+                   ->Top(CaretPopupY(editor))
+                   ->PathClick(StrL("rename-popover"))
+                   ->Child(surface);
+    root->customUser = editor;
+    root->prePaint = &PlaceRename;
     return root;
 }
 
@@ -2440,6 +2560,7 @@ El* Highlighter::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     if (state) {
         state->searchable = searchable;
+        state->drawsOverlays = true;
     }
     InputEditorStyle style;
     style.foreground = th.foreground;
@@ -2665,16 +2786,18 @@ El* Highlighter::IntoEl() {
                               ->IntoEl();
         }
     }
-    // Hover, diagnostic, completion and code-action popovers place
+    El* renamePopover = RenamePopover::New(cx, state)->IntoEl();
+    // Hover, diagnostic, completion, code-action and rename popovers place
     // themselves from window geometry. A zero-size absolute box keeps
     // them out of flex flow, so a row gap cannot narrow the text while
     // one is open.
     El* floating = nullptr;
-    if (signatureHelp || completionMenu || diagPopover) {
+    if (signatureHelp || completionMenu || diagPopover || renamePopover) {
         floating = Div(a)->Absolute()->Top(0)->Left(0)->W(0)->H(0);
         if (signatureHelp) floating->Child(signatureHelp);
         if (completionMenu) floating->Child(completionMenu);
         if (diagPopover) floating->Child(diagPopover);
+        if (renamePopover) floating->Child(renamePopover);
     }
     if (completionMenu) {
         El* box = Div(a)->FlexCol()->W(kFill)->Child(scroller);

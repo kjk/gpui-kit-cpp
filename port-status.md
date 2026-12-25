@@ -16,12 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c645ae303f248bbb06711c4c90884a4d16ccaf49`
-(2026-12-24, dialog: Document how the content of a dialog scrolls
-(#5127)).
-Rust documents that what Dialog::content adds does not scroll in a
-window shorter than the dialog. The same holds for Dialog::Surface: the
-panel is capped to the window and clips, so the comment goes there.
+Processed through `e24285840ae1252d6eacb3c5077491838ad75a07`
+(2026-12-25, editor: Add RenameProvider to rename the symbol at the
+caret from the text (#5118)).
+Rust adds RenameProvider, the Rename action and a field under the symbol
+at the caret that takes its new name. Enter applies the provider's edits
+in one undo step that leaves a single caret after the new name; a
+refused symbol, refused edits and the provider's own errors are shown
+under the field.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -915,11 +917,13 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   reconstructed per-edit text falls back to a whole-document update
   (`src/base/input.cpp`, `src/ui/highlighter.cpp`).
 - **No language server.** Every seam in `input/editor/lsp` is ported —
-  completion, resolve, ghost text, hover, signature help, code actions,
-  document colours, semantic tokens, go-to-definition — but there is no
-  JSON-RPC, no child process and no `lsp_types` (hard rule 3). A provider is
-  a function pointer an application fills. Signature help providers answer
+  completion, resolve, ghost text, hover, signature help, rename, code
+  actions, document colours, semantic tokens, go-to-definition — but there is
+  no JSON-RPC, no child process and no `lsp_types` (hard rule 3). A provider
+  is a function pointer an application fills. Signature help providers answer
   synchronously, and an edit or a caret move asks again on the next frame.
+  Rename providers do too, so the field never shows that it is loading
+  (`src/base/input_rename.cpp`).
 - **Editor hover uses a synchronous provider and a caret word range.**
   `HoverProvider` returns Markdown immediately. The editor anchors it to
   the word at the caret and invalidates a response if the provider moved

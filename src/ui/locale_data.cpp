@@ -323,6 +323,12 @@ static const char* const kV_Questionnaire_submit[] = {
     "Submit", "送信", "Enviar", "Отправить", "提交", "提交", "提交", nullptr, "Envoyer", "Enviar", "إرسال", "Надіслати", "Send", "제출"};
 static const char* const kV_Rating_Star[] = {
     "Rate %{value} out of %{max}", "%{max} 段階中 %{value} を評価", "Avaliar %{value} de %{max}", "Оценить %{value} из %{max}", "评分 %{value}（满分 %{max}）", "評分 %{value}（滿分 %{max}）", "評分 %{value}（滿分 %{max}）", nullptr, "Noter %{value} sur %{max}", "Calificar %{value} de %{max}", "تقييم %{value} من %{max}", "Оцінити на %{value} з %{max}", "Giv %{value} ud af %{max}", "%{max}점 중 %{value}점으로 평가"};
+static const char* const kV_Rename_New_name[] = {
+    "New name", nullptr, nullptr, nullptr, "新名称", "新名稱", "新名稱", nullptr, nullptr, nullptr, "الاسم الجديد", "Нова назва", nullptr, nullptr};
+static const char* const kV_Rename_Refused[] = {
+    "This can’t be renamed.", nullptr, nullptr, nullptr, "此处无法重命名。", "此處無法重新命名。", "此處無法重新命名。", nullptr, nullptr, nullptr, "لا يمكن إعادة تسمية هذا.", "Це не можна перейменувати.", nullptr, nullptr};
+static const char* const kV_Rename_Unchanged[] = {
+    "Nothing was renamed here.", nullptr, nullptr, nullptr, "此处未重命名任何内容。", "此處未重新命名任何內容。", "此處未重新命名任何內容。", nullptr, nullptr, nullptr, "لم تتم إعادة تسمية أي شيء هنا.", "Тут нічого не перейменовано.", nullptr, nullptr};
 static const char* const kV_Select_placeholder[] = {
     "Please select", "選択してください", "Escolha", "Выберите", "请选择", "請選擇", "請選擇", "Seleziona", "Sélectionner", "Selecciona una opción", "حدد خيارًا", "Виберіть", "Vælg", "선택하세요"};
 static const char* const kV_Settings_Reset_All[] = {
@@ -517,6 +523,9 @@ extern const LocaleRow kLocaleRows[] = {
     {"Questionnaire.skip", kV_Questionnaire_skip},
     {"Questionnaire.submit", kV_Questionnaire_submit},
     {"Rating.Star", kV_Rating_Star},
+    {"Rename.New name", kV_Rename_New_name},
+    {"Rename.Refused", kV_Rename_Refused},
+    {"Rename.Unchanged", kV_Rename_Unchanged},
     {"Select.placeholder", kV_Select_placeholder},
     {"Settings.Reset All", kV_Settings_Reset_All},
     {"Settings.no_results", kV_Settings_no_results},

@@ -71,6 +71,14 @@ void SignatureHelpProvider::Install(InputState* state) const {
     }
 }
 
+void RenameProvider::Install(InputState* state) const {
+    if (state) {
+        state->renameProvider = rename;
+        state->prepareRename = prepareRename;
+        state->renameData = data;
+    }
+}
+
 bool ShowDocumentHandler::Show(Str uri, bool external,
                                Selection selection) const {
     return show && show(data, uri, external, selection);
@@ -164,6 +172,11 @@ Lsp& Lsp::SignatureHelp(const SignatureHelpProvider& provider) {
     return *this;
 }
 
+Lsp& Lsp::Rename(const RenameProvider& provider) {
+    renameProvider = provider;
+    return *this;
+}
+
 Lsp& Lsp::ShowDocuments(const ShowDocumentHandler& handler) {
     showDocument = handler;
     return *this;
@@ -210,6 +223,7 @@ void Lsp::Install(InputState* input) {
     semanticTokensProvider.Install(state);
     inlayHintProvider.Install(state);
     signatureHelpProvider.Install(state);
+    renameProvider.Install(state);
     showDocument.Install(state);
     for (int i = 0; i < len(codeActionProviders); i++) {
         codeActionProviders[i].Install(state);

@@ -246,6 +246,8 @@ struct Input : InputFieldHooks<Input> {
     Str ariaLabel = {};
     Rgba textColor = {};
     bool hasTextColor = false;
+    // Styled::font_family, for the text of the field.
+    Str fontFamily = {};
     Listener onChange;
     Listener onFocus;
     component::List* suggestionList = nullptr;
@@ -275,6 +277,7 @@ struct Input : InputFieldHooks<Input> {
     // FocusableExt::focus_ring: no focus appearance on this control.
     Input* FocusRing(bool v);
     Input* TextColor(Rgba c);
+    Input* FontFamily(Str family);
     Input* OnClear(Listener fn);
     Input* OnToggleMask(Listener fn);
     // Rust's Input::prefix / Input::suffix: content inside the border box, on
@@ -487,6 +490,17 @@ struct SignatureHelpPopover {
     InputState* editor = nullptr;
 
     static SignatureHelpPopover* New(Ctx* cx, InputState* editor);
+    El* IntoEl();
+};
+
+// The field with the new name of a symbol, under the symbol, or why the symbol
+// cannot be renamed.
+struct RenamePopover {
+    Arena* a = nullptr;
+    Ctx* cx = nullptr;
+    InputState* editor = nullptr;
+
+    static RenamePopover* New(Ctx* cx, InputState* editor);
     El* IntoEl();
 };
 
