@@ -8328,6 +8328,9 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
     th.owner = e->selectionOwner;
     th.pathId = e->pathId;
     th.clickId = e->clickId;
+    th.idNode = ctx->textIdNode;
+    th.box = ctx->selectionParagraph ? ctx->selectionParagraph->Bounds()
+                                     : e->Bounds();
     th.paragraph = ctx->selectionParagraph;
     th.hardLine = ctx->selectionHardLine;
     th.src = e->selSrc;
@@ -8364,6 +8367,15 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
                       ctx->selectionHardLine, ctx->textContainment,
                       ctx->textContainmentDepth});
         return;
+    }
+    int outerIdNode = ctx->textIdNode;
+    if (e->pathId &&
+        (outerIdNode < 0 || ctx->textIds[outerIdNode].path != e->pathId)) {
+        TextIdNode node{
+            e->pathId, outerIdNode,
+            outerIdNode < 0 ? 1 : ctx->textIds[outerIdNode].depth + 1};
+        if (VecAppend(ctx->textIds, node))
+            ctx->textIdNode = len(ctx->textIds) - 1;
     }
     const El* outerParagraph = ctx->selectionParagraph;
     const El* outerHardLine = ctx->selectionHardLine;
@@ -8526,6 +8538,7 @@ static void PaintElNode(PaintCtx* ctx, El* e, bool skipOverlay,
         block.endHit = len(ctx->texts);
         block.end = ctx->textDocLen;
     }
+    ctx->textIdNode = outerIdNode;
     ctx->selA = previousSelectionStart;
     ctx->selB = previousSelectionEnd;
     ctx->selScope = previousSelectionScope;
@@ -9147,9 +9160,10 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
                     a = b;
                     b = t;
                 }
-                int tlo = a > docOff ? a : docOff;
-                int thi = b < docOff + len(e->text) ? b : docOff + len(e->text);
-                if (tlo < thi) {
+                int tlo = 0;
+                int thi = 0;
+                if (TextHitSelected(ctx, a, b, docOff, len(e->text), &tlo,
+                                    &thi)) {
                     lo = tlo - docOff;
                     hi = thi - docOff;
                 }
@@ -9954,7 +9968,8 @@ static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
                                   Point* outRel, int scope = -1,
                                   int minLayer = 0,
                                   const Bounds* cell = nullptr,
-                                  int containment = -1) {
+                                  int containment = -1,
+                                  const SelRange* within = nullptr) {
     if (!ctx) {
         return nullptr;
     }
@@ -9970,6 +9985,9 @@ static const TextHit* TextHitFind(PaintCtx* ctx, float x, float y, bool nearest,
             continue;
         }
         if (!TextHitInCell(h, cell)) {
+            continue;
+        }
+        if (within && (h.docOff < within->lo || h.docOff > within->hi)) {
             continue;
         }
         // A run scrolled out of its clip is not under the pointer.
@@ -10121,6 +10139,13 @@ int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
     }
     if (outContainment) *outContainment = h->containment;
     return h->docOff + TextHitLocal(ctx, h, rel);
+}
+
+int TextHitOffsetWithin(PaintCtx* ctx, Point at, SelRange within) {
+    Point rel = {};
+    const TextHit* h =
+        TextHitFind(ctx, at.x, at.y, true, &rel, -1, 0, nullptr, -1, &within);
+    return h ? h->docOff + TextHitLocal(ctx, h, rel) : -1;
 }
 
 // A double or triple click beside a line, or just above or below it, still
@@ -10398,6 +10423,11 @@ static bool BlockPluginHitSelected(const PaintCtx* ctx, const TextHit& t, int a,
                                    int b) {
     if (!t.blockPlugin || a == b) {
         return false;
+    }
+    if (ctx && ctx->selRanges) {
+        int lo = 0;
+        int hi = 0;
+        return TextHitSelected(ctx, a, b, t.docOff, 1, &lo, &hi);
     }
     if (ctx && ctx->selPoints) {
         return CustomBlockIsSelected(t.bounds, {ctx->selX0, ctx->selY0},
@@ -10685,6 +10715,34 @@ Str MarkLayersSource(Arena* a, MarkLayerPiece* pieces, int n) {
     return out.TakeStr();
 }
 
+bool TextHitSelected(const PaintCtx* ctx, int a, int b, int docOff, int size,
+                     int* lo, int* hi) {
+    *lo = std::max(a, docOff);
+    *hi = std::min(b, docOff + size);
+    const Vec<SelRange>* ranges = ctx->selRanges;
+    if (!ranges) return *lo < *hi;
+    // An end of the selection may be anywhere in the text it is in, and the
+    // ranges say which side of it is selected.
+    if (a <= std::min(ctx->selA, ctx->selB)) *lo = docOff;
+    if (b >= std::max(ctx->selA, ctx->selB)) *hi = docOff + size;
+    int first = 0;
+    int last = len(*ranges);
+    while (first < last) {
+        int mid = first + (last - first) / 2;
+        if ((*ranges)[mid].hi <= *lo)
+            first = mid + 1;
+        else
+            last = mid;
+    }
+    if (first == len(*ranges)) {
+        *hi = *lo;
+        return false;
+    }
+    *lo = std::max(*lo, (*ranges)[first].lo);
+    *hi = std::min(*hi, (*ranges)[first].hi);
+    return *lo < *hi;
+}
+
 static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
                                 EntityId owner, char* out, int cap,
                                 SelectionFormat fmt, const Bounds* cell,
@@ -10910,6 +10968,14 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
             const auto& block = ctx->selectionSourceBlocks[blockIx];
             if (block.firstHit > i) break;
             blockIx++;
+            int blockLo = 0;
+            int blockHi = 0;
+            if (ctx->selRanges &&
+                (!TextHitSelected(ctx, a, b, block.start,
+                                  block.end - block.start, &blockLo,
+                                  &blockHi) ||
+                 blockLo > block.start || blockHi < block.end - 1))
+                continue;
             if (!block.source.s || block.firstHit != i || block.start <= a ||
                 block.end >= b || (scope >= 0 && block.scope != scope) ||
                 (containment >= 0 && block.containment != containment) ||
@@ -10948,14 +11014,18 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         }
         int pos = t.docOff;
         int plen = len(t.text);
-        int lo = a > pos ? a : pos;
-        int hi = b < pos + plen ? b : pos + plen;
+        int lo = 0;
+        int hi = 0;
+        bool selected = TextHitSelected(ctx, a, b, pos, plen, &lo, &hi);
         int gap = pos + plen;
         // A blank press below a run anchors at its last caret. The first
         // copied character then belongs to the next intersected run.
-        bool followsText = ctx->selAnchorFollowsText && ctx->selA == a;
+        bool followsText =
+            ctx->selAnchorFollowsText && std::min(ctx->selA, ctx->selB) == a;
         bool spansGap = i + 1 < len(ctx->texts) && b > gap &&
                         (a < gap || (a == gap && !followsText));
+        // Each text beside the drag stands on lines of its own.
+        if (ctx->selRanges) spansGap = any || selected;
         // An inline image: no text to slice, so what says the selection has
         // reached it is the runs either side of it (AtomReached above). It
         // carries its whole `![alt](url)` in the group's `pre`, which the
@@ -10963,6 +11033,8 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
         // skips it: `Paragraph::text` lays the children's text end to end and
         // an image child has none.
         bool atom = t.atom && src && t.src && AtomReached(ctx, i, a, b, owner);
+        if (atom && ctx->selRanges)
+            atom = TextHitSelected(ctx, a, b, pos, 1, &lo, &hi);
         if ((lo >= hi || !t.text.s) && !atom) {
             sep = sep || spansGap;
             continue;
@@ -11003,7 +11075,7 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
     }
     // A selection that ran past the last run it took text from ends at the
     // line break it reached into.
-    if (any && sep) {
+    if (any && sep && !ctx->selRanges) {
         CopyPut(&o, Str("\n", 1));
     }
     if (cell && fmt == SelectionFormat::Source && any && o.n > 0 &&

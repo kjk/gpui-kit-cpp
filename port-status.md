@@ -819,14 +819,20 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
 - **Selected rows that scroll out of a virtual list keep copied text.** Rust
   projects the selection onto the row's document. The painted runs end with
   their frame here, so the row's text is copied before the frame that may
-  drop it (`src/base/text_selection_scrolled_out.cpp`). An end in blank space
-  sticks to the nearest text rather than staying in the blank, which may be
-  text beside the list. The selection is a range of the document, so a row
-  with several columns copies all the text between the ends. Lists are told
-  apart by their clip, not by their ancestors, and rows without a unique
-  element id are not followed. A double-clicked word stays selected out of
-  view, and a selection within one managed TextView survives a jump; Rust
-  clears both.
+  drop it, whole and on either side of each end that is level with it
+  (`src/base/text_selection_scrolled_out.cpp`). While a drag goes on, a
+  pointer level with a row that left by the side of a horizontal list takes
+  all of that row or none, where Rust would cut it at the pointer.
+  A double-clicked word of a TextView stays selected out of view, and a
+  selection within one managed TextView survives a jump; Rust clears both.
+  Rows without a unique element id are not followed: nothing else tells them
+  apart from one frame to the next, and Rust asks for an id where it is
+  optional here.
+- **A selection within one text is a range of its document.** Between texts it
+  is what the two window points cover, as in Rust
+  (`TextSelectionRangesUpdate`). Within one, an end in a margin keeps the
+  nearest offset, so a TextView's own side-by-side blocks, such as table
+  cells, copy in document order (`src/base/text_selection.cpp`).
 - **Markdown inline HTML uses the existing run marks.** The full parser's
   inline projection stores link attributes with the run. The mini parser
   displays the tags as literal text (`src/base/text.cpp`).

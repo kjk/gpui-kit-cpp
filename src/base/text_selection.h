@@ -405,8 +405,16 @@ struct TextSelectionKeptRow {
     int scope = 0;
     int containment = 0;
     Bounds bounds;
+    // The box of its elements, as wide as their lines.
+    Bounds box;
     // What clips it: the viewport of its list.
     Bounds viewport;
+    // The elements with ids around it, the innermost ones, and how many there
+    // are in all. For a row out of view `listDepth` is how many it shares with
+    // the rows of its list.
+    uint32_t ids[16] = {};
+    int idDepth = 0;
+    int listDepth = 0;
     // Offsets into the painted runs. For a row out of view `start` is where
     // the rows still drawn of its list begin or end.
     int start = 0;
@@ -423,6 +431,8 @@ struct TextSelectionKeptRow {
     // The ends of the selection in it, the anchor first.
     bool holds[2] = {};
     int local[2] = {};
+    // The ends level with its text, which cut it, wherever they are.
+    bool cut[2] = {};
     SelectionFormat format = SelectionFormat::Plain;
     TextSelectionRowText whole;
     TextSelectionRowText between;
@@ -430,11 +440,25 @@ struct TextSelectionKeptRow {
     TextSelectionRowText after[2];
 };
 
+// Where an end of the selection is, for the rows out of view.
+struct TextSelectionRowsEnd {
+    Point point;
+    // Where the text it is in shows, or left the view, and what clips that.
+    Bounds place;
+    Bounds viewport;
+    // It is in no text, and only counted to the one before it.
+    bool blank = false;
+};
+
 struct TextSelectionRows {
     // The rows out of view.
     Vec<TextSelectionKeptRow> kept;
     // Those drawn in the last frame, while the next is made.
     Vec<TextSelectionKeptRow> before;
+    TextSelectionRowsEnd ends[2];
+    // From the start of the first text the selection reaches to the end of
+    // the last, of those drawn.
+    SelRange covered;
     int64_t leadOrder = 0;
     int64_t trailOrder = 0;
     double scrolledAt = 0;
@@ -469,7 +493,14 @@ struct WindowSelection {
     TextSelectionScopeId activeScope = {};
     Point anchorPoint = {};
     Point cursorPoint = {};
+    // Whether the box of the text an end is in contains it (Rust's
+    // SelectionEndpoint::inside), the anchor first.
+    bool endInside[2] = {true, true};
     bool hasWindowPoints = false;
+    // What the points take of the painted text where that is not all of it
+    // between the offsets.
+    Vec<SelRange> ranges;
+    bool hasRanges = false;
     // What Rust's anchor SelectionEndpoint remembers beside its offset:
     // whether it landed on text, which a shift-click's did_hit_text starts
     // from, and the participant it resolved to, so an extension from an
@@ -601,6 +632,16 @@ void TextSelectionRowsNoteScroll(Window* win);
 void TextSelectionRowsCapture(Window* win);
 bool TextSelectionRowsFollow(Window* win, const TextSelectionReflow& reflow);
 void TextSelectionRowsClear(TextSelectionRows* rows);
+// WindowSelectionState::endpoint: the offset a point selects from. In no text
+// it is that of the nearest text that starts above it, else of the first.
+// `inside` says whether the box of that text contains the point. -1 is none.
+int TextSelectionEndpointAt(Window* win, Point at, int scope, int containment,
+                            const Bounds* cell, bool* inside);
+// selection_range_for_run over the painted text: what the two points take of
+// it, when they are in different texts.
+void TextSelectionRangesUpdate(Window* win);
+// Names what the selection covers, to tell whether a frame painted it.
+uint64_t TextSelectionRangesKey(const Window* win);
 // The cursor moved to text in view; the drag ended; anchor and cursor swap.
 void TextSelectionRowsCursorMoved(WindowSelection* s);
 void TextSelectionRowsRelease(WindowSelection* s);

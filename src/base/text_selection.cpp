@@ -1030,6 +1030,7 @@ void WindowSelectionFree(Window* win) {
     if (win && win->sel) {
         WindowSelectionClear(win);
         VecReset(win->sel->participants);
+        VecReset(win->sel->ranges);
         delete win->sel;
         win->sel = nullptr;
     }
@@ -1088,7 +1089,10 @@ void WindowSelectionClear(Window* win) {
     s->scope = 0;
     s->containment = 0;
     s->anchorFollowsText = false;
+    s->endInside[0] = s->endInside[1] = true;
     s->hasWindowPoints = false;
+    s->hasRanges = false;
+    win->paint.selRanges = nullptr;
     s->hasAnchorCell = false;
     s->touchActive = false;
     s->touchGeometryStart = -1;
@@ -1196,6 +1200,7 @@ static void SelectionUnitExtend(Window* win, float x, float y) {
     int off = TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0, cell,
                               s->containment);
     s->cursorPoint = {qx, qy};
+    s->endInside[1] = true;
     s->hasWindowPoints = true;
     if (off < 0) {
         return;
@@ -1313,6 +1318,13 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         pressAnchor = TextHitOffsetIn(ctx, x, y, true, activeScope, &pressScope,
                                       0, nullptr, containment);
     }
+    bool pressInside = true;
+    if (pressAnchor >= 0) {
+        int counted = TextSelectionEndpointAt(
+            win, {x, y}, pressScope, containment, nullptr, &pressInside);
+        if (counted >= 0) pressAnchor = counted;
+        if (!pressInside) pressPoint = {x, y};
+    }
     // The rows between an anchor out of view and the click may never have been
     // drawn, so there is no text of theirs to copy.
     if (extend &&
@@ -1330,6 +1342,7 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         Point anchorPoint = s->anchorPoint;
         bool anchorInsideText = s->anchorInsideText;
         bool anchorFollowsText = s->anchorFollowsText;
+        bool anchorInside = s->endInside[0];
         EntityId anchorParticipant = s->anchorParticipant;
         bool hasAnchorCell = s->hasAnchorCell;
         Bounds anchorCell = s->anchorCell;
@@ -1350,6 +1363,7 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
             s->hasWindowPoints = true;
             s->anchorInsideText = anchorInsideText;
             s->anchorFollowsText = anchorFollowsText;
+            s->endInside[0] = anchorInside;
             s->anchorParticipant = anchorParticipant;
             s->hasAnchorCell = hasAnchorCell;
             s->anchorCell = anchorCell;
@@ -1370,10 +1384,12 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         float qx = pressPoint.x;
         float qy = pressPoint.y;
         ClampDragToAnchorCell(s, &qx, &qy);
-        int off = TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0,
-                                  AnchorCellOf(s), s->containment);
+        bool within = true;
+        int off = TextSelectionEndpointAt(
+            win, {qx, qy}, s->scope, s->containment, AnchorCellOf(s), &within);
         if (off >= 0) {
             s->cursor = off;
+            s->endInside[1] = within;
             s->cursorPoint = {qx, qy};
             s->hasWindowPoints = true;
             bool inside = TextHitOffsetIn(ctx, x, y, false, s->scope, nullptr,
@@ -1436,6 +1452,7 @@ void WindowSelectionPress(Window* win, float x, float y, int clickCount,
         s->cursor = pressAnchor;
         s->anchorPoint = pressPoint;
         s->cursorPoint = pressPoint;
+        s->endInside[0] = s->endInside[1] = pressInside;
         s->anchorFollowsText = pressFollowsText;
         s->hasWindowPoints = true;
         s->anchorInsideText =
@@ -1668,6 +1685,7 @@ void WindowSelectionBeginTouchEdgeDrag(Window* win, SelectionEdge edge,
         }
         std::swap(s->anchor, s->cursor);
         std::swap(s->anchorPoint, s->cursorPoint);
+        std::swap(s->endInside[0], s->endInside[1]);
         TextSelectionRowsSwapEnds(s);
     }
     s->anchorParticipant = {};
@@ -1757,10 +1775,12 @@ static void WindowSelectionDragAt(Window* win, float x, float y) {
         TextSelectionExtend(
             &s->gesture, TextHitOffsetIn(ctx, qx, qy, false, s->scope, nullptr,
                                          0, cell, s->containment) >= 0);
-        int off = TextHitOffsetIn(ctx, qx, qy, true, s->scope, nullptr, 0, cell,
-                                  s->containment);
+        bool within = true;
+        int off = TextSelectionEndpointAt(win, {qx, qy}, s->scope,
+                                          s->containment, cell, &within);
         if (off >= 0 && (!s->hasTouchEdgeDrag || off != s->anchor)) {
             s->cursor = off;
+            s->endInside[1] = within;
             s->cursorPoint = {qx, qy};
             s->hasWindowPoints = true;
             if (s->hasTouchEdgeDrag) {
@@ -2511,6 +2531,12 @@ void WindowSelectionRestoreReflow(Window* win, const TextSelectionReflow& old) {
         for (int i = 0; i < 2; i++) {
             const Bounds& now = endpoints[i]->bounds;
             const Bounds& was = old.bounds[i];
+            // An end in no text is where it is beside the text it counts to.
+            if (!s->endInside[i]) {
+                points[i]->x += now.x - was.x;
+                points[i]->y += now.y - was.y;
+                continue;
+            }
             if (remapped || wasPending || now.x != was.x || now.y != was.y ||
                 now.w != was.w || now.h != was.h) {
                 *points[i] =
@@ -2602,8 +2628,10 @@ bool WindowSelectionHasEntity(const Window* win, EntityId owner) {
         if (hit.owner != owner || hit.scope != selection->scope ||
             hit.containment != selection->containment)
             continue;
-        int n = hit.atom ? 1 : len(hit.text);
-        if (a < hit.docOff + n && b > hit.docOff) return true;
+        int n = hit.atom || hit.blockPlugin ? 1 : len(hit.text);
+        int lo = 0;
+        int hi = 0;
+        if (TextHitSelected(paint, a, b, hit.docOff, n, &lo, &hi)) return true;
     }
     return false;
 }
@@ -3022,6 +3050,7 @@ void WindowSelectionApply(Window* win) {
         win->paint.selX1 = s->cursorPoint.x;
         win->paint.selY1 = s->cursorPoint.y;
     }
+    TextSelectionRangesUpdate(win);
 }
 
 // Rust keeps a participant that missed the generation while its element's

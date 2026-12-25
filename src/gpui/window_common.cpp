@@ -762,6 +762,8 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->paint.tableCellDepth = 0;
     VecClear(win->paint.inputs);
     win->paint.textDocLen = 0;
+    VecClear(win->paint.textIds);
+    win->paint.textIdNode = -1;
     win->paint.selA = -1;
     win->paint.selB = -1;
     win->paint.hoverId = win->hoverId;
@@ -860,6 +862,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     // only says Selectable() on its text, the way Rust has the window drive
     // every registered run.
     WindowSelectionApply(win);
+    uint64_t paintedSelection = TextSelectionRangesKey(win);
     win->paint.selectionReflow = &selection;
     win->paint.paintVirtualSelection = false;
 
@@ -947,6 +950,10 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     win->paint.paintVirtualSelection = false;
     if (!TextSelectionRowsFollow(win, selection))
         WindowSelectionRestoreReflow(win, selection);
+    // The text may have moved under the ends of the selection.
+    WindowSelectionApply(win);
+    if (TextSelectionRangesKey(win) != paintedSelection)
+        WindowRequestAnimationFrame(win);
     if (root) gFramePaintSecs = TimeNow() - tPaint0;
     // A scroll offset layout clamped (the box grew past its content) is
     // reported once the frame is painted: the listener sets its own state and

@@ -2676,6 +2676,8 @@ struct ContainedTextView {
     }
 };
 
+static Point ContainedTextCaret(Window* win, Str text, int offset);
+
 // text_selection.rs a_drag_stays_in_the_element_containing_its_start.
 static void DragStaysInTheElementContainingItsStart() {
     App* app = TestAppNew();
@@ -2693,10 +2695,11 @@ static void DragStaysInTheElementContainingItsStart() {
     utassert(win->sel && win->sel->containment == 0);
     utassert(!WindowSelectionHas(win));
 
-    TestSimulateMouseDown(win, {0, 49});
-    TestSimulateMouseMove(win, {70, 9}, true);
-    TestSimulateMouseUp(win, {70, 9});
-    utassert(WindowSelectedIs(win, app, "gamma"));
+    Point gamma = ContainedTextCaret(win, StrL("gamma"), 3);
+    TestSimulateMouseDown(win, gamma);
+    TestSimulateMouseMove(win, {0, 9}, true);
+    TestSimulateMouseUp(win, {0, 9});
+    utassert(WindowSelectedIs(win, app, "gam"));
     TestAppFree(app);
 }
 

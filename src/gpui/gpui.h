@@ -4213,6 +4213,20 @@ struct ScrollEvent {
     float offsetX = 0;
 };
 
+// Part of the painted text, in document offsets.
+struct SelRange {
+    int lo = 0;
+    int hi = 0;
+};
+
+// An element id on the way from the root to a run. `path` folds those around
+// it, so two nodes with the same one share all of their ancestors.
+struct TextIdNode {
+    uint32_t path = 0;
+    int parent = -1;
+    int depth = 0;
+};
+
 struct TextHit {
     Bounds bounds = {};
     // A one-line inline fragment can hit above or below its glyph box.
@@ -4245,6 +4259,11 @@ struct TextHit {
     // to the next.
     uint32_t pathId = 0;
     int clickId = 0;
+    // The innermost element with an id around the run, in PaintCtx::textIds.
+    int idNode = -1;
+    // The box of the text it is laid out in, as wide as its line even where
+    // the text is shorter.
+    Bounds box = {};
     // Whether this run continues the one before it on the same line. A
     // paragraph is one `InlineState.text` in Rust; here it is a row of word
     // elements, and this is what keeps a copy of it on one line — in both
@@ -4654,8 +4673,14 @@ struct PaintCtx {
     // instead of them.
     Vec<InputState*> inputs;
     int textDocLen = 0;
+    // The elements with ids painted this frame, each with the one around it.
+    Vec<TextIdNode> textIds;
+    int textIdNode = -1;
     int selA = -1;
     int selB = -1;
+    // What of the text between selA and selB is selected, in order, where
+    // that is not all of it: a drag passes beside text. Null otherwise.
+    const Vec<SelRange>* selRanges = nullptr;
     // A frame-owned projection prepared from the previously painted range.
     const TextSelectionReflow* selectionReflow = nullptr;
     bool paintVirtualSelection = false;
@@ -8239,6 +8264,8 @@ int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
                     int* outScope, int minLayer = 0,
                     const Bounds* cell = nullptr, int containment = -1,
                     int* outContainment = nullptr);
+// The offset nearest to `at` in the runs that start within a range.
+int TextHitOffsetWithin(PaintCtx* ctx, Point at, SelRange within);
 int TextHitLocal(PaintCtx* ctx, const TextHit* hit, Point relative);
 Bounds TextHitCaretBounds(PaintCtx* ctx, const TextHit& hit, int offset,
                           bool trailing);
@@ -8246,6 +8273,10 @@ Point TextHitCaretPoint(PaintCtx* ctx, const TextHit& hit, int offset,
                         bool trailing);
 // The table cell painted around `x, y`, if the point is inside one.
 bool TextTableCellAt(const PaintCtx* ctx, float x, float y, Bounds* out);
+// What the selection between `a` and `b` takes of the `size` bytes at
+// `docOff`, by PaintCtx::selRanges when there are any.
+bool TextHitSelected(const PaintCtx* ctx, int a, int b, int docOff, int size,
+                     int* lo, int* hi);
 int CopyTextHits(PaintCtx* ctx, int selA, int selB, char* out, int cap);
 // node.rs custom_block_is_selected: a drag selects the whole block when it
 // starts or ends inside the box, or the box sits inside the drag. A click
