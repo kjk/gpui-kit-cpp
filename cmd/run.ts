@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "10280137d3b0dd349d45025a13b64e88967eb1b8",
+  sha: "17b1d0e8d4864a8d3bf9afc12f5f84d586485674",
   date: "2026-12-23",
-  subject: "list: Highlight the first enabled match of a search (#5042)",
+  subject: "shell: Disable the form controls, pickers and menus a script disables (#5048)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

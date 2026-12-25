@@ -3672,6 +3672,140 @@ export default class Code extends View {
     }
 }
 
+// disabled_host.rs `mount`: a script view in a window that takes simulated
+// input. What the script holds comes back through globalThis.
+struct WindowedScript {
+    App* app = TestAppNew();
+    ShellError error = {};
+    ShellRuntime* runtime = nullptr;
+    Window* win = nullptr;
+    Entity<ScriptView> view = {};
+
+    explicit WindowedScript(Str source) {
+        component_shell::Init(app);
+        runtime = ShellRuntime::New(app, &error, component_shell::Components());
+        ViewType* type =
+            runtime ? runtime->LoadSource(StrL("main.js"), source, &error)
+                    : nullptr;
+        utassert(type != nullptr);
+        if (type) {
+            view = ScriptView::New(app, runtime, type);
+            win = TestWindowOpen(app, view, 500, 400);
+            TestDraw(win);
+        }
+        ViewTypeRelease(type);
+    }
+    // Whether `globalThis.<name>` is the string `want`.
+    bool Holds(const char* name, const char* want) {
+        Str check =
+            fmt("if (globalThis.%s !== '%s') throw new Error('%s is ' "
+                "+ globalThis.%s)",
+                Str(name), Str(want), Str(name), Str(name));
+        bool ok = runtime && runtime->Eval(check, StrL("check.js"), &error);
+        if (!ok) fprintf(stderr, "%.*s\n", len(error.message), error.message.s);
+        ShellErrorClear(&error);
+        return ok;
+    }
+    // Draws a frame of what the script renders now: view.refresh(cx).
+    void Refresh() {
+        ScriptView* live = view.Get(app);
+        if (!live || !win) return;
+        Ctx cx = {app, win, win->frameArena, view.id};
+        ScriptView::Refresh(live, &cx);
+        TestRunUntilParked(app);
+        TestDraw(win);
+    }
+    void Click(float x, float y) {
+        if (!win) return;
+        TestSimulateClick(win, {x, y});
+        TestRunUntilParked(app);
+        TestDraw(win);
+        TestDraw(win);
+    }
+    ~WindowedScript() {
+        if (runtime) runtime->Release();
+        ShellErrorClear(&error);
+        TestAppFree(app);
+    }
+};
+
+// disabled_host.rs a_disabled_input_takes_no_text.
+static void ADisabledInputTakesNoText() {
+    for (bool disabled : {false, true}) {
+        WindowedScript script(fmt(R"JS(
+import { div, View } from 'gpui-kit';
+import { Input, InputState } from 'gpui-component';
+export default class App extends View {
+    init() { this.input = InputState(); }
+    render() {
+        globalThis.text = this.input.value();
+        return div().size_full()
+            .child(new Input(this.input).disabled(%s).absolute().left(0).top(0).w(200).h(32));
+    }
+}
+)JS",
+                                  disabled ? StrL("true") : StrL("false")));
+        script.Click(40, 16);
+        if (script.win) TestSimulateInput(script.win, StrL("typed"));
+        script.Refresh();
+        utassert(script.Holds("text", disabled ? "" : "typed"));
+    }
+}
+
+// disabled_host.rs a_disabled_picker_does_not_open.
+static void ADisabledPickerDoesNotOpen() {
+    const char* pickers[] = {
+        "new Select('people', rows, row => div().child(row.label), pick)",
+        "new Combobox('people', rows, pick, () => {}).searchable(false)"};
+    for (const char* picker : pickers) {
+        for (bool disabled : {false, true}) {
+            WindowedScript script(fmt(R"JS(
+import { div, View } from 'gpui-kit';
+import { Combobox, Select } from 'gpui-component';
+const rows = () => [{ id: 'alpha', label: 'Alpha' }, { id: 'beta', label: 'Beta' }];
+const pick = (value, cx) => { globalThis.picked = value; cx.notify(); };
+export default class App extends View {
+    init() { globalThis.picked = 'none'; }
+    render() { return div().size_full().child(%s.disabled(%s)); }
+}
+)JS",
+                                      Str(picker),
+                                      disabled ? StrL("true") : StrL("false")));
+            script.Click(20, 20);
+            script.Click(20, 55);
+            utassert(script.Holds("picked", disabled ? "none" : "alpha"));
+        }
+    }
+}
+
+// disabled_host.rs a_disabled_questionnaire_choice_cannot_be_chosen. The
+// shortcut badges are read by their text.
+static void ADisabledQuestionnaireChoiceCannotBeChosen() {
+    Host host(StrL(R"JS(
+import { div, View } from 'gpui-kit';
+import { Questionnaire, QuestionnaireChoice, QuestionnaireItem } from 'gpui-component';
+export default class App extends View {
+    render() {
+        return div().w(500).h(400)
+            .child(new Questionnaire('questions').shortcuts('letters')
+                .child(new QuestionnaireItem('skipped', 'Not asked').disabled(true)
+                    .child(new QuestionnaireChoice('one', 'One')))
+                .child(new QuestionnaireItem('tools', 'Which tools?')
+                    .child(new QuestionnaireChoice('editor', 'Editor'))
+                    .child(new QuestionnaireChoice('terminal', 'Terminal').disabled(true))
+                    .child(new QuestionnaireChoice('browser', 'Browser'))));
+    }
+}
+)JS"));
+    El* root = host.Render();
+    utassert(root && !host.error.IsSet() && len(host.ViewError()) == 0);
+    // Each choice that can be chosen has a letter: two of the three in the
+    // second question, which is the first one asked.
+    utassert(FindText(root, StrL("Which tools?")) != nullptr);
+    utassert(FindText(root, StrL("B")) != nullptr);
+    utassert(FindText(root, StrL("C")) == nullptr);
+}
+
 static void EditorStateRefusesTabSizeOutsideWholeColumns() {
     Str bad[] = {StrL("0"), StrL("17"), StrL("2.5"), StrL("'4'")};
     for (Str value : bad) {
@@ -4135,7 +4269,8 @@ void MenuBarInstallsNativeAndComponentMenuModelsAfterRender() {
                        "        .child(new MenuSeparator())\n"
                        "        .child(new MenuItem('Quit', "
                        "'app.quit').disabled(true))\n"
-                       "    );\n"
+                       "    ).child(new Menu('Edit').disabled(true)"
+                       ".child(new MenuItem('Undo', 'edit.undo')));\n"
                        "  }\n"
                        "}\n"),
                   &catalog.frozen);
@@ -4148,8 +4283,12 @@ void MenuBarInstallsNativeAndComponentMenuModelsAfterRender() {
         utassert(count == 0);
         ExecDrain();
         const MenuDef* menus = BaseAppMenus(&host.app, &count);
-        utassert(count == 1);
-        if (count == 1) {
+        utassert(count == 2);
+        if (count == 2) {
+            // disabled_host.rs a_disabled_menu_and_menu_item_are_disabled_in_
+            // the_application_menus.
+            utassert(!menus[0].disabled && menus[1].disabled);
+            utassert(!menus[0].items[0].disabled && menus[0].items[2].disabled);
             utassert(StrEq(menus[0].name, "File"));
             utassert(menus[0].n == 3);
             utassert(menus[0].items[0].action ==
@@ -4164,7 +4303,7 @@ void MenuBarInstallsNativeAndComponentMenuModelsAfterRender() {
         utassert(FindText(root, StrL("File")) != nullptr);
         ExecDrain();
         BaseAppMenus(&host.app, &count);
-        utassert(count == 1);
+        utassert(count == 2);
         // observe_release: dropping the root view runs the cleanup.
         EntityDrop(&host.app, host.view.id);
         host.view = {};
@@ -6078,6 +6217,32 @@ void TreeNativeInteractionAndDataSyncSurvivePublicJsRefresh() {
         const char* expanded[] = {"src|Sources renamed|1", "main|main.rs|0",
                                   "lib|lib.rs|0", "readme|README|0"};
         utassert(TreeRowsAre(expanded, 4));
+    }
+    component_shell::SetTreeRowProbe(nullptr);
+}
+
+// collections_host.rs a_disabled_tree_item_is_not_selected_by_a_click.
+void ADisabledTreeItemIsNotSelectedByAClick() {
+    FamilyCatalog catalog(&component_shell::RegisterCollections);
+    component_shell::SetTreeRowProbe(&RecordTreeRow);
+    for (bool disabled : {false, true}) {
+        Host host(fmt("import { View } from 'gpui-kit';\n"
+                      "import { Tree, TreeItem } from 'gpui-component';\n"
+                      "export default class App extends View { render() {\n"
+                      "  return new Tree('files').p(2).child(new "
+                      "TreeItem('readme', 'README').disabled(%s));\n"
+                      "} }\n",
+                      disabled ? StrL("true") : StrL("false")),
+                  &catalog.frozen);
+        El* root = host.Render();
+        El* row = ListenerAbove(root, StrL("README"));
+        utassert(row != nullptr || disabled);
+        if (row) Click(host, row);
+        gTreeRowCount = 0;
+        host.Render();
+        const char* expected[] = {disabled ? "readme|README|0"
+                                           : "readme|README|1"};
+        utassert(TreeRowsAre(expected, 1));
     }
     component_shell::SetTreeRowProbe(nullptr);
 }
@@ -9249,6 +9414,10 @@ void TestComponentShell() {
     TestSuite("collections");
     CollectionCatalogIsOnlyTheHonestTreeSurface();
     TreeNativeInteractionAndDataSyncSurvivePublicJsRefresh();
+    ADisabledTreeItemIsNotSelectedByAClick();
+    ADisabledInputTakesNoText();
+    ADisabledPickerDoesNotOpen();
+    ADisabledQuestionnaireChoiceCannotBeChosen();
     TreeTypedBoundaryRejectsWrongChildrenStyleAndDuplicates();
 
     TestSuite("command");

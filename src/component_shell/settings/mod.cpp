@@ -45,14 +45,12 @@ struct ItemOp {
         Description,
         Layout,
         Keywords,
-        Disabled,
     } kind = Description;
     Str text;
     gpui::Axis axis = gpui::Axis::Horizontal;
     // The keywords: the recorded array's string elements.
     const ComponentArgument* keywords = nullptr;
     int keywordCount = 0;
-    bool flag = false;
 };
 
 struct SettingsOp {
@@ -101,6 +99,7 @@ static El* MaterializeItem(MaterializeRequest* request) {
     Ctx* cx = request->cx;
     SettingItem* item = ArenaNew<SettingItem>(cx->a);
     item->title = title->value;
+    item->disabled = request->disabled;
     item->field = component::SettingFieldKind::Element;
     item->fieldElement.user =
         NewDeferredSlot(request, field, "Failed to render setting field");
@@ -121,9 +120,6 @@ static El* MaterializeItem(MaterializeRequest* request) {
                 item->keywords.Truncate(0);
                 for (int i = 0; i < op.keywordCount; i++)
                     item->keywords.Append(cx->a, op.keywords[i].string);
-                break;
-            case ItemOp::Disabled:
-                item->disabled = op.flag;
                 break;
         }
     });
@@ -309,16 +305,6 @@ static bool RecordItemKeywords(PayloadBuild* build,
     return true;
 }
 
-static bool RecordItemDisabled(PayloadBuild* build,
-                               const ComponentArgument* args, int count) {
-    if (count != 1 || args[0].kind != shell::ComponentArgumentKind::Boolean)
-        return build->Fail(StrL("disabled expects boolean"));
-    ItemOp* op = build->New<ItemOp>();
-    op->kind = ItemOp::Disabled;
-    op->flag = args[0].boolean;
-    return true;
-}
-
 // text_method(name, ..).
 template <TextOp::Kind K>
 static bool RecordText(PayloadBuild* build, const ComponentArgument* args,
@@ -449,7 +435,7 @@ static constexpr MethodDescriptor kItemMethods[] = {
     {"keywords", kKeywordsArgs, "Adds search keywords that match this item.",
      &RecordItemKeywords},
     {"disabled", kDisabledArguments, "Disables the item's field.",
-     &RecordItemDisabled},
+     &RecordCommonBehavior},
 };
 static constexpr ComponentDescriptor kItem = {
     "SettingItem", kItemConstructors, kItemMethods,

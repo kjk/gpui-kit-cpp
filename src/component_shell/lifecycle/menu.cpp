@@ -43,19 +43,10 @@ struct Label {
     Str value;
 };
 
-struct BoolOp {
-    enum Kind : uint8_t {
-        Disabled,
-        Checked,
-    } kind = Disabled;
+struct Checked {
     bool value = false;
 };
 
-// Rust folds BoolOp::Disabled here, but `disabled` is a registered common
-// behavior: both runtimes validate the call against this descriptor and then
-// record it as the common behavior, dropping the payload. So a MenuItem's (or
-// a Menu's) `disabled(true)` never reaches this fold, in Rust or here; the
-// fold is kept as Rust writes it.
 static El* MaterializeItem(MaterializeRequest* request) {
     const ItemSpec* payload = request->PayloadAs<ItemSpec>();
     if (!payload) return request->Fail(StrL("MenuItem incompatible payload"));
@@ -63,12 +54,9 @@ static El* MaterializeItem(MaterializeRequest* request) {
     Entry* entry = ArenaNew<Entry>(cx->a);
     entry->kind = Entry::Item;
     entry->item = *payload;
-    EachMethod<BoolOp>(request, [&](const BoolOp& op) {
-        if (op.kind == BoolOp::Disabled)
-            entry->item.disabled = op.value;
-        else
-            entry->item.checked = op.value;
-    });
+    entry->item.disabled = request->disabled;
+    EachMethod<Checked>(
+        request, [&](const Checked& op) { entry->item.checked = op.value; });
     if (!RejectStyle(request, "MenuItem")) return nullptr;
     return CarrierOf(cx, entry);
 }
@@ -86,9 +74,7 @@ static El* MaterializeMenu(MaterializeRequest* request) {
     Ctx* cx = request->cx;
     MenuSpec* spec = ArenaNew<MenuSpec>(cx->a);
     spec->label = label->value;
-    EachMethod<BoolOp>(request, [&](const BoolOp& op) {
-        if (op.kind == BoolOp::Disabled) spec->disabled = op.value;
-    });
+    spec->disabled = request->disabled;
     if (!RejectStyle(request, "Menu")) return nullptr;
     shell::ComponentChild* children = nullptr;
     int count = 0;
@@ -356,17 +342,12 @@ static bool ConstructLabel(PayloadBuild* build, const ComponentArgument* args,
     return true;
 }
 
-// bool_method("Menu", name, ..): MenuItem's methods name "Menu" too.
-template <BoolOp::Kind Kind>
-static bool RecordBool(PayloadBuild* build, const ComponentArgument* args,
-                       int count) {
+// bool_method("Menu", "checked", ..): MenuItem's method names "Menu" too.
+static bool RecordChecked(PayloadBuild* build, const ComponentArgument* args,
+                          int count) {
     if (count != 1 || args[0].kind != shell::ComponentArgumentKind::Boolean)
-        return build->Fail(Kind == BoolOp::Disabled
-                               ? StrL("Menu.disabled expects one boolean")
-                               : StrL("Menu.checked expects one boolean"));
-    BoolOp* op = build->New<BoolOp>();
-    op->kind = Kind;
-    op->value = args[0].boolean;
+        return build->Fail(StrL("Menu.checked expects one boolean"));
+    build->New<Checked>()->value = args[0].boolean;
     return true;
 }
 
@@ -380,9 +361,8 @@ static constexpr ConstructorDescriptor kItemConstructors[] = {
     {"MenuItem", kItemArgs, &ConstructItem}};
 static constexpr MethodDescriptor kItemMethods[] = {
     {"disabled", kDisabledArguments, "Sets native menu item state.",
-     &RecordBool<BoolOp::Disabled>},
-    {"checked", kCheckedArgs, "Sets native menu item state.",
-     &RecordBool<BoolOp::Checked>},
+     &RecordCommonBehavior},
+    {"checked", kCheckedArgs, "Sets native menu item state.", &RecordChecked},
 };
 static constexpr ComponentDescriptor kMenuItem = {
     "MenuItem", kItemConstructors, kItemMethods,
@@ -401,7 +381,7 @@ static constexpr ConstructorDescriptor kMenuConstructors[] = {
     {"Menu", kLabelArgs, &ConstructLabel<0>}};
 static constexpr MethodDescriptor kMenuMethods[] = {
     {"disabled", kDisabledArguments, "Disables the whole menu.",
-     &RecordBool<BoolOp::Disabled>},
+     &RecordCommonBehavior},
 };
 static constexpr ComponentDescriptor kMenu = {
     "Menu", kMenuConstructors, kMenuMethods,

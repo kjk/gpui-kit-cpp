@@ -24,7 +24,6 @@ struct ChoicePayload {
 struct ChoiceOp {
     enum Kind : uint8_t {
         Description,
-        Disabled,
         DefaultSelected,
     } kind = Description;
     Str text = {};
@@ -41,7 +40,6 @@ struct ItemOp {
         Description,
         Required,
         Multiple,
-        Disabled,
     } kind = Description;
     Str text = {};
     bool flag = false;
@@ -50,11 +48,6 @@ struct ItemOp {
 struct InputPayload {
     ComponentArgument state = {};
     Str label = {};
-};
-
-// QuestionnaireInput's one method records a bare bool, as Rust's does.
-struct InputDisabled {
-    bool value = false;
 };
 
 struct RootPayload {
@@ -117,14 +110,12 @@ static El* MaterializeChoice(MaterializeRequest* request) {
         return request->Fail(
             StrL("QuestionnaireChoice received an incompatible payload"));
     QuestionnaireChoiceDefinition choice =
-        QuestionnaireChoiceDefinition::New(payload->value, payload->label);
+        QuestionnaireChoiceDefinition::New(payload->value, payload->label)
+            .WithDisabled(request->disabled);
     EachMethod<ChoiceOp>(request, [&](const ChoiceOp& op) {
         switch (op.kind) {
             case ChoiceOp::Description:
                 choice = choice.WithDescription(op.text);
-                break;
-            case ChoiceOp::Disabled:
-                choice = choice.WithDisabled(op.flag);
                 break;
             case ChoiceOp::DefaultSelected:
                 choice = choice.WithDefaultSelected(op.flag);
@@ -146,10 +137,8 @@ static El* MaterializeInput(MaterializeRequest* request) {
         request->StateAs<shell::TextStateEntity>(payload->state, "InputState");
     if (!state) return nullptr;
     QuestionnaireInputDefinition input =
-        QuestionnaireInputDefinition::New(&state->input, payload->label);
-    EachMethod<InputDisabled>(request, [&](const InputDisabled& op) {
-        input = input.WithDisabled(op.value);
-    });
+        QuestionnaireInputDefinition::New(&state->input, payload->label)
+            .WithDisabled(request->disabled);
     if (!RejectStyle(request, "QuestionnaireInput")) return nullptr;
     CarriedInput* carried = ArenaNew<CarriedInput>(request->cx->a);
     carried->definition = input;
@@ -165,6 +154,7 @@ static El* MaterializeItem(MaterializeRequest* request) {
     CarriedItem* item = ArenaNew<CarriedItem>(a);
     item->name = payload->name;
     item->label = payload->label;
+    item->disabled = request->disabled;
     EachMethod<ItemOp>(request, [&](const ItemOp& op) {
         switch (op.kind) {
             case ItemOp::Description:
@@ -175,9 +165,6 @@ static El* MaterializeItem(MaterializeRequest* request) {
                 break;
             case ItemOp::Multiple:
                 item->multiple = op.flag;
-                break;
-            case ItemOp::Disabled:
-                item->disabled = op.flag;
                 break;
         }
     });
@@ -457,17 +444,14 @@ static bool RecordDescription(PayloadBuild* build,
     return true;
 }
 
-// bool_method("QuestionnaireChoice", name, ..).
-template <ChoiceOp::Kind K>
-static bool RecordChoiceBool(PayloadBuild* build, const ComponentArgument* args,
-                             int count) {
+// bool_method("QuestionnaireChoice", "default_selected", ..).
+static bool RecordDefaultSelected(PayloadBuild* build,
+                                  const ComponentArgument* args, int count) {
     if (count != 1 || args[0].kind != shell::ComponentArgumentKind::Boolean)
-        return build->Fail(fmt("QuestionnaireChoice.%s expects one boolean",
-                               K == ChoiceOp::Disabled ? StrL("disabled")
-                                                       : StrL("default_"
-                                                              "selected")));
+        return build->Fail(
+            StrL("QuestionnaireChoice.default_selected expects one boolean"));
     ChoiceOp* op = build->New<ChoiceOp>();
-    op->kind = K;
+    op->kind = ChoiceOp::DefaultSelected;
     op->flag = args[0].boolean;
     return true;
 }
@@ -477,25 +461,13 @@ template <ItemOp::Kind K>
 static bool RecordItemBool(PayloadBuild* build, const ComponentArgument* args,
                            int count) {
     if (count != 1 || args[0].kind != shell::ComponentArgumentKind::Boolean) {
-        Str name = K == ItemOp::Required   ? StrL("required")
-                   : K == ItemOp::Multiple ? StrL("multiple")
-                                           : StrL("disabled");
+        Str name = K == ItemOp::Required ? StrL("required") : StrL("multiple");
         return build
             ->Fail(fmt("QuestionnaireItem.%s expects one boolean", name));
     }
     ItemOp* op = build->New<ItemOp>();
     op->kind = K;
     op->flag = args[0].boolean;
-    return true;
-}
-
-// bool_method("QuestionnaireInput", "disabled", .., |value| value).
-static bool RecordInputDisabled(PayloadBuild* build,
-                                const ComponentArgument* args, int count) {
-    if (count != 1 || args[0].kind != shell::ComponentArgumentKind::Boolean)
-        return build
-            ->Fail(StrL("QuestionnaireInput.disabled expects one boolean"));
-    build->New<InputDisabled>()->value = args[0].boolean;
     return true;
 }
 
@@ -542,11 +514,10 @@ static constexpr MethodDescriptor kChoiceMethods[] = {
     {"description", kDescriptionArgs,
      "Adds secondary text under the choice label.", &RecordDescription<false>},
     {"disabled", kDisabledArguments,
-     "Keeps the choice visible but unselectable.",
-     &RecordChoiceBool<ChoiceOp::Disabled>},
+     "Keeps the choice visible but unselectable.", &RecordCommonBehavior},
     {"default_selected", kDefaultSelectedArgs,
      "Selects the choice in the questionnaire's initial snapshot.",
-     &RecordChoiceBool<ChoiceOp::DefaultSelected>},
+     &RecordDefaultSelected},
 };
 static constexpr MethodDescriptor kItemMethods[] = {
     {"description", kDescriptionArgs,
@@ -560,12 +531,12 @@ static constexpr MethodDescriptor kItemMethods[] = {
      &RecordItemBool<ItemOp::Multiple>},
     {"disabled", kDisabledArguments,
      "Removes the question from progress, navigation and submission.",
-     &RecordItemBool<ItemOp::Disabled>},
+     &RecordCommonBehavior},
 };
 static constexpr MethodDescriptor kInputMethods[] = {
     {"disabled", kDisabledArguments,
      "Keeps the freeform answer visible but not editable.",
-     &RecordInputDisabled},
+     &RecordCommonBehavior},
 };
 static constexpr MethodDescriptor kRootMethods[] = {
     {"shortcuts", kShortcutsArgs,

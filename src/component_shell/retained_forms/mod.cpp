@@ -22,7 +22,6 @@ namespace gpui::component_shell::retained_forms {
 // FormOp.
 struct FormOp {
     enum Kind : uint8_t {
-        Disabled,
         Placeholder,
         AriaLabel,
         Groups,
@@ -31,8 +30,7 @@ struct FormOp {
         Label,
         AccessibilityLabel,
         Months,
-    } kind = Disabled;
-    bool flag = false;
+    } kind = Placeholder;
     Str text;
     uint64_t count = 0;
 };
@@ -68,16 +66,6 @@ static int SaturatedCount(uint64_t value) {
 
 // ─── Recorders ─────────────────────────────────────────────────────────────
 
-static bool BoolOp(PayloadBuild* build, const ComponentArgument* args,
-                   int count, Str callable, FormOp::Kind kind) {
-    if (count != 1 || args[0].kind != shell::ComponentArgumentKind::Boolean)
-        return build->Fail(fmt("%s expects one boolean", callable));
-    FormOp* op = build->New<FormOp>();
-    op->kind = kind;
-    op->flag = args[0].boolean;
-    return true;
-}
-
 static bool StringOp(PayloadBuild* build, const ComponentArgument* args,
                      int count, Str callable, FormOp::Kind kind) {
     if (count != 1 || args[0].kind != shell::ComponentArgumentKind::String)
@@ -86,17 +74,6 @@ static bool StringOp(PayloadBuild* build, const ComponentArgument* args,
     op->kind = kind;
     op->text = args[0].string;
     return true;
-}
-
-// disabled_method(owner): recorded as FormOp::Disabled. `disabled` is one of
-// the registered common behaviors, which the engine routes into the request
-// rather than recording, in Rust as here; the materializers still fold the
-// op the way Rust's do.
-template <const char* Owner>
-static bool RecordDisabled(PayloadBuild* build, const ComponentArgument* args,
-                           int count) {
-    return BoolOp(build, args, count, fmt("%s.disabled", Str(Owner)),
-                  FormOp::Disabled);
 }
 
 template <const char* Owner>
@@ -352,8 +329,8 @@ static El* MaterializeInput(MaterializeRequest* request) {
     component::Input* input = component::Input::New(
         cx, StateElementId(cx, "input", handle), &state->input);
     input_tokens::ApplyInput(binding, input);
+    input->Disabled(request->disabled);
     EachMethod<FormOp>(request, [&](const FormOp& op) {
-        if (op.kind == FormOp::Disabled) input->Disabled(op.flag);
         if (op.kind == FormOp::AriaLabel) input->AriaLabel(op.text);
     });
     El* element = FinishLeaf(request, input->IntoEl(),
@@ -370,8 +347,8 @@ static El* MaterializeNumberInput(MaterializeRequest* request) {
     Ctx* cx = request->cx;
     component::NumberInput* input = component::NumberInput::New(
         cx, StateElementId(cx, "number-input", handle), &state->input);
+    input->Disabled(request->disabled);
     EachMethod<FormOp>(request, [&](const FormOp& op) {
-        if (op.kind == FormOp::Disabled) input->Disabled(op.flag);
         if (op.kind == FormOp::AccessibilityLabel)
             input->AccessibilityLabel(op.text);
         // NumberInput::placeholder is kept by Rust's builder and never
@@ -389,8 +366,8 @@ static El* MaterializeOtpInput(MaterializeRequest* request) {
     Ctx* cx = request->cx;
     component::OtpInput* input = component::OtpInput::New(
         cx, StateElementId(cx, "otp-input", handle), state->entity);
+    input->Disabled(request->disabled);
     EachMethod<FormOp>(request, [&](const FormOp& op) {
-        if (op.kind == FormOp::Disabled) input->Disabled(op.flag);
         if (op.kind == FormOp::Groups) input->Groups(SaturatedCount(op.count));
     });
     return FinishUnstyledLeaf(request, input->IntoEl());
@@ -404,8 +381,8 @@ static El* MaterializeSlider(MaterializeRequest* request) {
     Ctx* cx = request->cx;
     component::Slider* slider =
         component::Slider::New(cx, StateElementId(cx, "slider", handle), state);
+    slider->Disabled(request->disabled);
     EachMethod<FormOp>(request, [&](const FormOp& op) {
-        if (op.kind == FormOp::Disabled) slider->Disabled(op.flag);
         if (op.kind == FormOp::Vertical) slider->Vertical();
         if (op.kind == FormOp::Reverse) slider->Reverse();
         if (op.kind == FormOp::AccessibilityLabel)
@@ -437,8 +414,8 @@ static El* MaterializeDatePicker(MaterializeRequest* request) {
     if (!state) return nullptr;
     component::DatePicker* picker =
         component::DatePicker::New(request->cx, state->entity);
+    picker->Disabled(request->disabled);
     EachMethod<FormOp>(request, [&](const FormOp& op) {
-        if (op.kind == FormOp::Disabled) picker->Disabled(op.flag);
         if (op.kind == FormOp::Placeholder) picker->Placeholder(op.text);
     });
     return FinishLeaf(request, picker->IntoEl(),
@@ -451,9 +428,7 @@ static El* MaterializeTimeField(MaterializeRequest* request) {
     if (!state) return nullptr;
     component::TimeField* field =
         component::TimeField::New(request->cx, state->entity);
-    EachMethod<FormOp>(request, [&](const FormOp& op) {
-        if (op.kind == FormOp::Disabled) field->Disabled(op.flag);
-    });
+    field->Disabled(request->disabled);
     return FinishLeaf(request, field->IntoEl(),
                       "gpui_component::time::time_field::TimeField");
 }
@@ -476,11 +451,9 @@ static El* MaterializeCalendar(MaterializeRequest* request) {
 
 static constexpr char kInput[] = "Input";
 static constexpr char kNumberInput[] = "NumberInput";
-static constexpr char kOtpInput[] = "OtpInput";
 static constexpr char kSlider[] = "Slider";
 static constexpr char kColorPicker[] = "ColorPicker";
 static constexpr char kDatePicker[] = "DatePicker";
-static constexpr char kTimeField[] = "TimeField";
 
 static constexpr ArgumentSchema kOptionalString = SchemaString();
 static constexpr ArgumentSchema kOptionalNumber = SchemaNumber();
@@ -587,7 +560,7 @@ static constexpr MethodDescriptor kInputMethods[] = {
     {"aria_label", kAriaLabelArgs,
      "Sets the name announced by accessibility clients.",
      &RecordAriaLabel<kInput>},
-    {"disabled", kDisabledArguments, kDisabledDoc, &RecordDisabled<kInput>},
+    {"disabled", kDisabledArguments, kDisabledDoc, &RecordCommonBehavior},
     input_tokens::kTokenMethod,
     input_tokens::kTokenClickMethod,
     input_tokens::kTokenHoverMethod,
@@ -599,15 +572,14 @@ static constexpr MethodDescriptor kNumberInputMethods[] = {
     {"accessibility_label", kLabelArgs,
      "Sets the name announced by accessibility clients.",
      &RecordAccessibilityLabel<kNumberInput>},
-    {"disabled", kDisabledArguments, kDisabledDoc,
-     &RecordDisabled<kNumberInput>},
+    {"disabled", kDisabledArguments, kDisabledDoc, &RecordCommonBehavior},
 };
 static constexpr MethodDescriptor kOtpInputMethods[] = {
     {"groups", kGroupsArgs,
      "Splits the fixed-length code into the requested number of visual "
      "groups.",
      &RecordGroups},
-    {"disabled", kDisabledArguments, kDisabledDoc, &RecordDisabled<kOtpInput>},
+    {"disabled", kDisabledArguments, kDisabledDoc, &RecordCommonBehavior},
 };
 static constexpr MethodDescriptor kSliderMethods[] = {
     {"vertical",
@@ -621,7 +593,7 @@ static constexpr MethodDescriptor kSliderMethods[] = {
     {"accessibility_label", kLabelArgs,
      "Sets the name announced by accessibility clients.",
      &RecordAccessibilityLabel<kSlider>},
-    {"disabled", kDisabledArguments, kDisabledDoc, &RecordDisabled<kSlider>},
+    {"disabled", kDisabledArguments, kDisabledDoc, &RecordCommonBehavior},
 };
 static constexpr MethodDescriptor kColorPickerMethods[] = {
     {"label", kLabelArgs, "Sets the visible label above the picker.",
@@ -637,11 +609,10 @@ static constexpr MethodDescriptor kCalendarMethods[] = {
 static constexpr MethodDescriptor kDatePickerMethods[] = {
     {"placeholder", kPlaceholderArgs, kPlaceholderDoc,
      &RecordPlaceholder<kDatePicker>},
-    {"disabled", kDisabledArguments, kDisabledDoc,
-     &RecordDisabled<kDatePicker>},
+    {"disabled", kDisabledArguments, kDisabledDoc, &RecordCommonBehavior},
 };
 static constexpr MethodDescriptor kTimeFieldMethods[] = {
-    {"disabled", kDisabledArguments, kDisabledDoc, &RecordDisabled<kTimeField>},
+    {"disabled", kDisabledArguments, kDisabledDoc, &RecordCommonBehavior},
 };
 
 static constexpr ComponentDescriptor kComponents[] = {

@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `10280137d3b0dd349d45025a13b64e88967eb1b8`
-(2026-12-23, list: Highlight the first enabled match of a search
-(#5042)).
-A search highlighted the first row of its results even when that row is
-disabled, so Enter did nothing. ListFirstEnabled now picks the first row
-the arrow keys would stop at, or none when every match is disabled, both
-in the search itself and in the render that reads the new counts later.
+Processed through `17b1d0e8d4864a8d3bf9afc12f5f84d586485674`
+(2026-12-23, shell: Disable the form controls, pickers and menus a
+script disables (#5048)).
+disabled() on a registered component is a common behavior the request
+carries, so a materializer that waited for a recorded op never saw it.
+Rust now reads request.disabled() in the form controls, the pickers,
+Menu and MenuItem, the questionnaire, SettingItem and TreeItem.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -892,9 +892,6 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   MessageScrollerState length past INT_MAX is refused, since this tree's
   int-indexed Vec cannot hold it; Rust would abort allocating
   it (`src/component_shell/compound/common.cpp`).
-- **Component-shell gaps against the Rust components.** MenuItem/Menu
-  `disabled` and the retained forms' `disabled()` are inert (upstream
-  records them as common behaviors and drops the op — ported as-is).
 - **A start or middle ellipsis measures off the shaped run.** It measures
   characters off the shaped run where Rust sums each one's advance, which
   differs only by kerning (`src/shell/style.cpp`,
