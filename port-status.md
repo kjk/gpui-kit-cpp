@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f401263691c18c2456294c76b9882b9429fecbe8`
-(2026-12-22, input: Keep the indentation when Enter splits it (#4999)).
-Enter with the caret inside a line's leading whitespace copied the whole
-indent onto a line that already kept the rest of it. The new line now
-gets only the whitespace before the caret.
+Processed through `9a533efc0827e1ecb878e3bfe9289b5a57d62f85`
+(2026-12-22, input: Move Up from the start of a selection (#5000)).
+Rust collapsed a selection to one character before its start before
+moving up, which skipped a row when the selection began a line.
+MoveVertical already collapses to the start itself, so only the test is
+ported.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

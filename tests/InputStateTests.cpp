@@ -6557,6 +6557,27 @@ static void UpAndDownPastTheFirstAndLastRow() {
     InputViewFree(&view);
 }
 
+// state.rs test_up_and_down_leave_a_selection_from_its_start_and_end: Up from
+// a selection moves from its start, and Down from its end, to the same column
+// of the row above or below, as text views do.
+static void UpAndDownLeaveASelectionFromItsStartAndEnd() {
+    InputView view = InputViewNew();
+    InputSetValue(view.input, StrL("abcd\nabcd\nabcd"));
+    InputFocus(view.input, view.app, view.win);
+    TestDraw(view.win);
+    auto press = [&](int start, int end, const char* key) {
+        InputSetSelectedRange(view.input, view.app, view.win, start, end);
+        TestSimulateKeystrokes(view.win, key);
+        utassert(view.input->selectedRange.IsEmpty());
+        return InputCursor(view.input);
+    };
+    // The selection starts at the start of the last line.
+    utassert(press(10, 12, "up") == 5);
+    utassert(press(12, 14, "up") == 7);
+    utassert(press(1, 3, "down") == 8);
+    InputViewFree(&view);
+}
+
 // state.rs test_up_and_down_past_the_first_and_last_wrapped_row.
 static void UpAndDownPastTheFirstAndLastWrappedRow() {
     InputView view = InputViewBuildWith(
@@ -19893,6 +19914,7 @@ void TestInputState() {
     RtlLayoutKeepsArrowsLogicalInLtrRuns();
     RtlCaretUsesVisualEdges();
     UpAndDownPastTheFirstAndLastRow();
+    UpAndDownLeaveASelectionFromItsStartAndEnd();
     UpAndDownPastTheFirstAndLastWrappedRow();
     TheOffsetStaysInsideTheContent();
     EmptyBottomHeightMatchesRust();

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f401263691c18c2456294c76b9882b9429fecbe8",
+  sha: "9a533efc0827e1ecb878e3bfe9289b5a57d62f85",
   date: "2026-12-22",
-  subject: "input: Keep the indentation when Enter splits it (#4999)",
+  subject: "input: Move Up from the start of a selection (#5000)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
