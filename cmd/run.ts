@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1db34f0c48ae260537565992b6acdf60495396aa",
+  sha: "2f6cacbe329805fcf4681e5f7ede0bd9e8439799",
   date: "2026-12-22",
-  subject: "input: Paint diagnostics, semantic tokens and hover underlines without a highlighter (#4965)",
+  subject: "pagination: Show as many pages near the first or last page as in the middle (#4966)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

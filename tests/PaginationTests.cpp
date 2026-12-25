@@ -48,6 +48,44 @@ static void CreatesPagesAndNavigableEllipsisRanges() {
     utassert(items[8].page == 10);
 }
 
+// pagination.rs shows_as_many_pages_near_either_end_as_in_the_middle. A run is
+// written as its pages, with 0 for the ellipsis.
+static void ShowsAsManyPagesNearEitherEndAsInTheMiddle() {
+    auto check = [](int64_t current, int visible, const int64_t* want,
+                    int count, int64_t from, int64_t to) {
+        PaginationState s = PaginationStateNew(current, 10);
+        if (visible > 0) s.visiblePages = visible;
+        PaginationItem items[16];
+        int n = PaginationItems(&s, items, 16);
+        utassert(n == count);
+        for (int i = 0; i < n && i < count; i++) {
+            utassert(items[i].page == want[i]);
+            // Inclusive, where Rust's range is half open.
+            if (want[i] == 0) {
+                utassert(items[i].from == from && items[i].to == to);
+            }
+        }
+    };
+    for (int current = 1; current <= 10; current++) {
+        PaginationState s = PaginationStateNew(current, 10);
+        s.visiblePages = 7;
+        PaginationItem items[16];
+        int n = PaginationItems(&s, items, 16);
+        int pages = 0;
+        for (int i = 0; i < n; i++) {
+            pages += items[i].page != 0;
+        }
+        utassert(pages == 7);
+    }
+    const int64_t third[] = {1, 2, 3, 4, 5, 6, 0, 10};
+    check(3, 7, third, 8, 7, 9);
+    const int64_t eighth[] = {1, 0, 5, 6, 7, 8, 9, 10};
+    check(8, 7, eighth, 8, 2, 4);
+    // The default five pages: the first page still shows two after it.
+    const int64_t first[] = {1, 2, 3, 4, 0, 10};
+    check(1, 0, first, 6, 5, 9);
+}
+
 static void ASinglePageHasNothingToNavigate() {
     PaginationState s = PaginationStateNew(1, 1);
     PaginationItem items[16];
@@ -398,6 +436,7 @@ void TestPagination() {
     TestSuite("pagination");
     ClampsControlledValuesAndNavigationBoundaries();
     CreatesPagesAndNavigableEllipsisRanges();
+    ShowsAsManyPagesNearEitherEndAsInTheMiddle();
     ASinglePageHasNothingToNavigate();
     EveryPageChangeRequestIsValidated();
     AScopeIsWhatMakesALocalNameItsOwn();

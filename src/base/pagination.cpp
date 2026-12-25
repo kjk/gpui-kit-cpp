@@ -50,9 +50,13 @@ int PaginationItems(const PaginationState* s, PaginationItem* out, int cap) {
     out[n].page = 1;
     n++;
     int64_t side = (maxVisible - 3) / 2;
-    int64_t start = current <= side + 1          ? 2
-                    : current > total - side - 1 ? total - side - 1
-                                                 : current - side;
+    // Near either end the run of pages stays as long as in the middle: the
+    // pages the other side would show move to this side instead of being
+    // dropped.
+    int64_t run = side * 2;
+    int64_t start = current <= side + 1       ? 2
+                    : current >= total - side ? total - 1 - run
+                                              : current - side;
     if (start > 2 && n < cap) {
         out[n].page = 0;
         out[n].from = 2;
@@ -60,7 +64,7 @@ int PaginationItems(const PaginationState* s, PaginationItem* out, int cap) {
         n++;
     }
     int64_t end = current >= total - side ? total - 1
-                  : current <= side + 1   ? side + 2
+                  : current <= side + 1   ? 2 + run
                                           : current + side;
     for (int64_t i = start; i <= end && n < cap; i++) {
         out[n].page = i;

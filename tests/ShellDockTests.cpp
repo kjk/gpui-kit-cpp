@@ -146,7 +146,7 @@ static void PaginationItemsRefuseCountsBeyondTheirBounds() {
     utassert(StrContains(
         spec, StrL("total=pagination_items(current_page, total_pages, "
                    "visible_pages?) expects")));
-    utassert(StrContains(spec, StrL("largest=6 items")));
+    utassert(StrContains(spec, StrL("largest=8 items")));
 }
 
 // An avatar renders its image slot, or its fallback when there is none, and

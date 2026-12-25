@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1db34f0c48ae260537565992b6acdf60495396aa`
-(2026-12-22, input: Paint diagnostics, semantic tokens and hover
-underlines without a highlighter (#4965)).
-Rust returned early when an editor had no syntax highlighter, so its
-diagnostics, semantic tokens and hover-definition underline were not
-painted. Here each is laid over a row on its own and never depended on
-the highlighter. The Rust tests are ported to keep it so.
+Processed through `2f6cacbe329805fcf4681e5f7ede0bd9e8439799`
+(2026-12-22, pagination: Show as many pages near the first or last page
+as in the middle (#4966)).
+Near the first or last page the run of pages was half as long as in the
+middle: the pages the far side would have shown were dropped. They move
+to the near side instead, so page 1 of 10 lists 1 to 4 and page 8 with
+seven visible lists 5 to 10.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
