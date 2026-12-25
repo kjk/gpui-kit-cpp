@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e52c9724565c23860d905de75c922de47e81c051",
+  sha: "d3147dbc67e3e910a6e5fff12b1ced7a7b2cd604",
   date: "2026-12-22",
-  subject: "highlighter: Color TSX component tags as types (#5011)",
+  subject: "accordion: Find the named header by id in the accessibility label test (#5008)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

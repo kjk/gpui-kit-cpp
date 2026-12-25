@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e52c9724565c23860d905de75c922de47e81c051`
-(2026-12-22, highlighter: Color TSX component tags as types (#5011)).
-Rust reorders its TSX tree-sitter query so <Banner> and <Menu.Item> take
-the type capture before TypeScript's variable rule reaches them.
+Processed through `d3147dbc67e3e910a6e5fff12b1ced7a7b2cd604`
+(2026-12-22, accordion: Find the named header by id in the accessibility
+label test (#5008)).
+A fix to Rust's own test only, which picked the header buttons from a
+HashMap in no particular order. The accessibility nodes here are in tree
+order, and the test already checks both headers.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
