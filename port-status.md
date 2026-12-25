@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4a383cb2bf2575b118a1969eaae2b952285e1d61`
-(2026-12-20, tab: Keep the corner radius a caller sets with `rounded` on
-a `Tab` (#4924)).
-A radius set with Tab::Refine reached the tab's own box here already.
-The Segmented inner box and the Pill and Segmented indicator took the
-variant's radius; they follow the caller's corners now.
+Processed through `3b9a649bf524885bda5560880867756b47d0ff6c`
+(2026-12-20, menu: Draw a separator as a 1px line whatever the menu
+radius (#4925)).
+The separator took the rows' own radius and could shrink in a scrolling
+menu, so its one line bent at the ends or vanished. Rust draws it as a
+2px square row that does not shrink, with a 1px border along its bottom.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

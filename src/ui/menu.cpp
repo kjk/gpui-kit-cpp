@@ -854,12 +854,17 @@ El* PopupMenu::IntoEl() {
             if (i + 1 == len(items)) {
                 continue;
             }
-            // my_0p5 border_b(1): a rule with a little air around it.
+            // A 2px row drawing a 1px line along its bottom. Square, so the
+            // line does not depend on the menu radius. A scroll container
+            // shrinks rows that allow it. my_0p5 and mx_neg_1 put air around
+            // it and take it across the list's own padding.
             El* rule = Div(a)
-                           ->W(kFill)
-                           ->PadY(Rems(cx, 0.125f))
-                           ->OnHover(ListenerArg(clearHover, i))
-                           ->Child(Div(a)->W(kFill)->H(1)->Bg(th.border));
+                           ->H(2)
+                           ->Shrink0()
+                           ->MarginY(Rems(cx, 0.125f))
+                           ->MarginX(-Rems(cx, 0.25f))
+                           ->BorderB(1, th.border)
+                           ->OnHover(ListenerArg(clearHover, i));
             if (scrollable && s && rendered < len(s->itemBounds)) {
                 rule->BoundsOut(&s->itemBounds.els[rendered]);
             }

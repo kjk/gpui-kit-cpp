@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4a383cb2bf2575b118a1969eaae2b952285e1d61",
+  sha: "3b9a649bf524885bda5560880867756b47d0ff6c",
   date: "2026-12-20",
-  subject: "tab: Keep the corner radius a caller sets with `rounded` on a `Tab` (#4924)",
+  subject: "menu: Draw a separator as a 1px line whatever the menu radius (#4925)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

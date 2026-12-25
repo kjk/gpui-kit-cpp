@@ -1712,6 +1712,55 @@ static void MenuRowsAreConcentricWithThePopup() {
     TestAppFree(app);
 }
 
+// kit rendering.rs menu_separator_is_one_line_at_any_radius. Rust reads the
+// pixels; this reads the 2px box and the 1px border along its bottom, at any
+// theme radius and in a scrolling menu.
+struct SeparatorMenu {
+    bool scrollable = false;
+    Bounds* rule = nullptr;
+
+    static El* Rule(El* e) {
+        for (El* c = e ? e->first : nullptr; c; c = c->next) {
+            if (c->style.borderB > 0) return c;
+            if (El* found = Rule(c)) return found;
+        }
+        return nullptr;
+    }
+
+    static El* Render(SeparatorMenu* self, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("separator-menu"))
+                              ->Menu(StrL("Alpha"))
+                              ->Separator()
+                              ->Menu(StrL("Beta"));
+        if (self->scrollable) menu->MaxH(120)->Scrollable(true);
+        El* root = menu->IntoEl();
+        El* rule = Rule(root);
+        utassert(rule && rule->style.borderB == 1 && rule->style.radius == 0);
+        if (rule) rule->BoundsOut(self->rule);
+        return Div(cx->a)->SizeFull()->Child(root);
+    }
+};
+
+static void MenuSeparatorIsOneLineAtAnyRadius() {
+    for (float radius : {0.f, 4.f, 6.f}) {
+        for (float scale : {1.f, 2.f}) {
+            for (bool scrollable : {false, true}) {
+                App* app = TestAppNew();
+                component::Init(app);
+                ThemeUpdate(app, [&](Theme* t) { t->radius = radius; });
+                auto root = EntityNew<SeparatorMenu>(app);
+                Bounds rule = {};
+                root.Get(app)->scrollable = scrollable;
+                root.Get(app)->rule = &rule;
+                Window* win = TestWindowOpen(app, root, 320, 240, scale);
+                TestDraw(win);
+                utassertnear(rule.h, 2.f);
+                TestAppFree(app);
+            }
+        }
+    }
+}
+
 // menu.rs a_checked_menu_item_reports_its_check. The check mark is drawn
 // beside the row; the node has to say it is toggled or a screen reader
 // cannot tell which option is chosen. An option left unchecked says so,
@@ -2862,6 +2911,7 @@ void TestPopupMenu() {
     AScrollableMenuFitsHalfTheWindowByDefault();
     ALongMenuBuiltItemByItemScrolls();
     AShortScrollableMenuHasNoScrollRange();
+    MenuSeparatorIsOneLineAtAnyRadius();
     ACheckedMenuItemReportsItsCheck();
     AnEmptyContextMenuLeavesFocusWhereItWas();
     ASubmenuWithRoomOpensOnTheRight();
