@@ -1185,6 +1185,82 @@ static void WrapWidthSumsTextSymbolsWithoutDefaultEmoji() {
         utassert(!InputWrapAdditiveCharacter(c));
 }
 
+// monospace/tests.rs f32_summed_starts: a line width summed in f32, as
+// cosmic-text does: each word adds up its letters, then the words. The
+// pattern takes a twentieth of a pixel where it is found.
+struct F32SummedShaper {
+    float advance = 0;
+    Str pattern = {};
+
+    static float Measure(void* user, Str text) {
+        auto* self = (F32SummedShaper*)user;
+        float width = 0, word = 0;
+        for (int i = 0; i < len(text); i++) {
+            word += self->advance;
+            if (text.s[i] == ' ') {
+                width += word;
+                word = 0;
+            }
+        }
+        width += word;
+        int step = len(self->pattern);
+        for (int i = 0; step > 0 && i + step <= len(text); i++) {
+            if (StrEq(Str(text.s + i, step), self->pattern)) {
+                width -= 0.05f;
+                i += step - 1;
+            }
+        }
+        return width;
+    }
+};
+
+// monospace/tests.rs a_shaper_whose_rounding_grows_with_the_line_is_accepted.
+static void AShaperWhoseRoundingGrowsWithTheLineIsAccepted() {
+    // JetBrains Mono at 14px and Liberation Mono at 13px, on Linux.
+    for (float advance : {8.4f, 7.8012695f}) {
+        F32SummedShaper shaper = {advance};
+        auto exact = [&](int chars) {
+            return (float)((double)chars * (double)advance);
+        };
+        StrBuilder zeros;
+        for (int i = 0; i < 4096; i++) zeros.AppendChar('0');
+        float drift = fabsf(
+            F32SummedShaper::Measure(&shaper, Str(zeros.els, len(zeros))) -
+            exact(4096));
+        utassert(drift > 0.5f);
+
+        // The table takes the true widths, not those of the drifting run.
+        const int counts[] = {0, 1, 80, 200, 1000, 4096};
+        float widths[dimofi(counts)] = {};
+        utassert(InputDetectMonospace(&F32SummedShaper::Measure, &shaper,
+                                      counts, widths, dimofi(counts)));
+        for (int i = 0; i < dimofi(counts); i++) {
+            utassert(widths[i] == exact(counts[i]));
+        }
+        // Rows of prose stay within a hundredth of a pixel of their shaped
+        // width.
+        StrBuilder prose;
+        for (int i = 0; i < 16; i++) {
+            prose.Append(StrL("the quiet river carried lanterns "));
+        }
+        for (int chars = 0; chars < len(prose); chars++) {
+            float shaped =
+                F32SummedShaper::Measure(&shaper, Str(prose.els, chars));
+            utassert(fabsf(exact(chars) - shaped) < 0.01f);
+        }
+    }
+}
+
+// monospace/tests.rs growing_rounding_does_not_hide_kerning_or_ligatures.
+static void GrowingRoundingDoesNotHideKerningOrLigatures() {
+    // A twentieth of a pixel, about four units of a 1000 unit em at 14px.
+    for (Str pattern : {StrL("AV"), StrL("==="), StrL("fi")}) {
+        F32SummedShaper shaper = {8.4f, pattern};
+        utassert(!InputDetectMonospace(&F32SummedShaper::Measure, &shaper,
+                                       nullptr, nullptr, 0));
+    }
+}
+
 void TestTextWrapper() {
     WrapWidthSumsTextSymbolsWithoutDefaultEmoji();
     MonospaceWrapWidthsAcceptFloatRounding();
@@ -1214,4 +1290,6 @@ void TestTextWrapper() {
     TurningWrappingOnLeavesEveryLineToWrap();
     PositionsInLinesNotWrappedYetAreCharacters();
     LinesWithInlineElementsStopWaitingOnceWrapped();
+    AShaperWhoseRoundingGrowsWithTheLineIsAccepted();
+    GrowingRoundingDoesNotHideKerningOrLigatures();
 }

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "61a847f6b64ecdd48cb73eb3ef40b57e64980973",
+  sha: "c24081062e50c56e41a0e708745d3c0e11846c93",
   date: "2026-12-24",
-  subject: "input: Keep undo and redo while an input is disabled or read-only (#5063)",
+  subject: "input: Measure monospace text by table on Linux (#5066)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

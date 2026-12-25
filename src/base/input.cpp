@@ -1226,7 +1226,17 @@ struct WrapMonoFont {
     float dpi = 0;
     uint16_t word = 0;
     bool usable = false;
+    // Set when the widths are multiples of one character's advance instead of
+    // what a run of zeros shaped to.
+    double advance = 0;
     float widths[kWrapMonoMax + 1] = {};
+};
+
+// The width a run shaped on its own reports, or a negative one when it could
+// not be shaped.
+struct WrapMonoMeasure {
+    float (*fn)(void* user, Str text) = nullptr;
+    void* user = nullptr;
 };
 
 struct WrapMonoCache {
@@ -1236,35 +1246,66 @@ struct WrapMonoCache {
     }
 };
 
-static float WrapMonoCount(WrapMeasure* wm, WrapMonoFont* font, int count) {
+static float WrapMonoCount(const WrapMonoMeasure& measure, WrapMonoFont* font,
+                           int count) {
     if (count == 0) return 0;
+    if (font->advance > 0) return (float)((double)count * font->advance);
     float& entry = font->widths[count];
     if (entry == 0) {
         char zeros[kWrapMonoMax];
         memset(zeros, '0', count);
-        float width;
-        entry = WrapAdvance(wm, Str(zeros, count), &width) && width > 0 ? width
-                                                                        : -1;
+        float width = measure.fn(measure.user, Str(zeros, count));
+        entry = width > 0 ? width : -1;
     }
     return entry;
 }
 
-bool InputWrapMonospaceWidthsAgree(float table, float shaped) {
-    // Positions in a long run and widths of standalone runs accumulate
-    // rounding differently, even when both use the same cell advance.
-    constexpr float steps = 16.f;
+static float WrapMonoAdvance(void* user, Str text) {
+    float width;
+    return WrapAdvance((const WrapMeasure*)user, text, &width) ? width : -1;
+}
+
+static float WrapMonoCount(WrapMeasure* wm, WrapMonoFont* font, int count) {
+    return WrapMonoCount(WrapMonoMeasure{&WrapMonoAdvance, wm}, font, count);
+}
+
+// Positions in a long run and widths of standalone runs accumulate rounding
+// differently, even when both use the same cell advance.
+static constexpr float kF32Steps = 16.f;
+
+// Rounding allowed for a width that a shaper summed in f32 over `chars`
+// advances.
+//
+// Each addition rounds by up to half a step. A shaper that adds up the
+// letters of a word and then the words gives two lines of the same length
+// different widths: 0.07px at 1000 characters of JetBrains Mono and 2px at
+// 4096 of Liberation Mono, both at 14px. Up to 32 characters this is the
+// strict allowance. The kerning and ligature samples are at most 190
+// characters long, where it is about 0.02px, still much less than one kerned
+// pair.
+static float AccumulatedSteps(int chars) {
+    return std::max(kF32Steps, (float)chars / 2.f);
+}
+
+static bool WrapMonoWithin(float table, float shaped, float steps) {
     return fabsf(table - shaped) <=
            std::max(1.f, fabsf(table)) * steps * FLT_EPSILON;
 }
 
-static bool WrapMonoSample(WrapMeasure* wm, WrapMonoFont* font, Str text) {
-    float width;
-    return WrapAdvance(wm, text, &width) && width > 0 &&
-           InputWrapMonospaceWidthsAgree(WrapMonoCount(wm, font, len(text)),
-                                         width);
+bool InputWrapMonospaceWidthsAgree(float table, float shaped) {
+    return WrapMonoWithin(table, shaped, kF32Steps);
 }
 
-static bool DetectWrapMonospace(WrapMeasure* wm, WrapMonoFont* font) {
+static bool WrapMonoSample(const WrapMonoMeasure& wm, WrapMonoFont* font,
+                           Str text) {
+    float width = wm.fn(wm.user, text);
+    return width > 0 &&
+           WrapMonoWithin(
+               WrapMonoCount(wm, font, len(text)), width,
+               font->advance > 0 ? AccumulatedSteps(len(text)) : kF32Steps);
+}
+
+static bool WrapMonoMatches(const WrapMonoMeasure& wm, WrapMonoFont* font) {
     if (!WrapMonoSample(wm, font, StrL(" W"))) return false;
     constexpr int count = '~' - ' ' + 1;
     char sample[kWrapMonoMax];
@@ -1292,6 +1333,29 @@ static bool DetectWrapMonospace(WrapMeasure* wm, WrapMonoFont* font) {
                     "?? ?. .= := =: =~ !~ ~> <~ ~~ ## ### __ <<= >>="));
 }
 
+static bool DetectWrapMonospace(const WrapMonoMeasure& measure,
+                                WrapMonoFont* font) {
+    if (WrapMonoMatches(measure, font)) return true;
+    // A shaper that adds the advances of a run in f32 drifts from the true
+    // width as the run grows, and by another amount for other text of the
+    // same length. Multiples of the advance do not drift, so they stay the
+    // closest to all of them.
+    font->advance = measure.fn(measure.user, StrL("0"));
+    return font->advance > 0 && WrapMonoMatches(measure, font);
+}
+
+bool InputDetectMonospace(float (*measure)(void* user, Str text), void* user,
+                          const int* counts, float* widths, int n) {
+    WrapMonoMeasure m = {measure, user};
+    auto* font = new WrapMonoFont;
+    bool usable = DetectWrapMonospace(m, font);
+    for (int i = 0; usable && i < n; i++) {
+        widths[i] = WrapMonoCount(m, font, counts[i]);
+    }
+    delete font;
+    return usable;
+}
+
 static WrapMonoFont* WrapMonospaceFont(WrapMeasure* wm) {
     if (wm->checkedMono) return wm->mono;
     wm->checkedMono = true;
@@ -1310,7 +1374,8 @@ static WrapMonoFont* WrapMonospaceFont(WrapMeasure* wm) {
     font->size = size;
     font->dpi = dpi;
     font->word = word;
-    font->usable = DetectWrapMonospace(wm, font);
+    font->usable =
+        DetectWrapMonospace(WrapMonoMeasure{&WrapMonoAdvance, wm}, font);
     if (len(cache->fonts) >= 16) {
         delete cache->fonts[0];
         VecRemoveAt(cache->fonts, 0);

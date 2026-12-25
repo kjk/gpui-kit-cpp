@@ -16,15 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `61a847f6b64ecdd48cb73eb3ef40b57e64980973`
-(2026-12-24, input: Keep undo and redo while an input is disabled or
-read-only (#5063)).
-Disabling an input or making it read-only cleared its history even when
-the text stayed the same. The history is now suspended: undo and redo do
-nothing while the field is locked and are there again when it is not. An
-edit made from code while it is locked is not recorded and, if it
-changes the text, clears both stacks. Locking closes an open undo group
-and typing after it starts a new step.
+Processed through `c24081062e50c56e41a0e708745d3c0e11846c93`
+(2026-12-24, input: Measure monospace text by table on Linux (#5066)).
+A shaper that adds up advances in f32 gives a long line another width
+than the table of counts, so the check that a font is monospace turned
+most fonts down on Linux and every wrap point was shaped. When the table
+of shaped runs fails the strict check, one of multiples of a character's
+advance is tried with the rounding that many additions can add up to.
+Kerning and ligatures are still told apart.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
