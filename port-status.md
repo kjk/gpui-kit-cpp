@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0f67d922ce22e1ac17461d23c2ea893a9483999d`
-(2026-12-22, description_list: Give a zero-span item one column
-(#4973)).
-A zero span never filled a row, so every such item landed on the first
-one with no width. The span is clamped to one column when the items are
-grouped and when a cell is sized.
+Processed through `7c17940217818556176c05cfab1e566d03a9245b`
+(2026-12-22, setting: Ignore spaces around the search query (#4974)).
+A space typed after the word no longer hides the settings the word
+finds, and spaces alone show every setting.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

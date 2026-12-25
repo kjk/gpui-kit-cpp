@@ -555,6 +555,21 @@ static void SearchRenderKeepsOriginalItemIndexes() {
     utassert(settings->page == 1);
     utassert(!FindSettingElement(root, "settings-no-results"));
 
+    // search_ignores_spaces_around_the_query.
+    InputSetValue(&settings->search, StrL("font "));
+    root = SearchTestSettings(&cx, state)->IntoEl();
+    utassert(FindSettingElement(root, "1-2-1"));
+    utassert(!FindSettingElement(root, "settings-no-results"));
+    InputSetValue(&settings->search, StrL("  theme"));
+    root = SearchTestSettings(&cx, state)->IntoEl();
+    utassert(FindSettingElement(root, "1-1-0"));
+    utassert(FindSettingElement(root, "1-2-1"));
+    // Spaces alone are no query: every setting shows.
+    InputSetValue(&settings->search, StrL("   "));
+    root = SearchTestSettings(&cx, state)->IntoEl();
+    utassert(FindSettingElement(root, "1-0-0"));
+    utassert(!FindSettingElement(root, "settings-no-results"));
+
     WindowKeyedFree(win);
     EntityDropAll(&app);
     AppGlobalClear(&app);

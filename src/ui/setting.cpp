@@ -68,6 +68,9 @@ RenderOptions RenderOptions::WithDisabled(bool value) const {
 }
 
 bool SettingItemMatches(const SettingItem* it, Str query) {
+    // Spaces around the query are not part of what is searched for, as in the
+    // list and command searches.
+    query = StrTrim(query);
     if (len(query) <= 0) {
         return true;
     }

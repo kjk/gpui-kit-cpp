@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0f67d922ce22e1ac17461d23c2ea893a9483999d",
+  sha: "7c17940217818556176c05cfab1e566d03a9245b",
   date: "2026-12-22",
-  subject: "description_list: Give a zero-span item one column (#4973)",
+  subject: "setting: Ignore spaces around the search query (#4974)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
