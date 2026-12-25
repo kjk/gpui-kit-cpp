@@ -6394,6 +6394,60 @@ static RangeBackground RangePaintNew(int start, int end, Rgba background) {
     return paint;
 }
 
+static El* FindTextEl(El* e, const char* text);
+
+// node.rs strong_highlight_follows_the_style.
+static void StrongHighlightFollowsTheStyle() {
+    App app;
+    ThemeSet(&app, ThemeMode::Light);
+    Window* win = new Window();
+    win->app = &app;
+    win->paint.app = &app;
+    win->paint.window = win;
+    Arena* a = ArenaNew();
+    Ctx cx = {&app, win, a, {}};
+    Rgba red = RgbaHex(0xff0000);
+    HighlightStyle strong;
+    strong.color = red;
+    strong.hasColor = true;
+    TextViewStyle style = TextViewStyle::Default();
+    style.WithStrong(strong);
+    utassert(!style.Equals(TextViewStyle::Default()));
+
+    for (bool styled : {true, false}) {
+        TextViewStyle use = styled ? style : TextViewStyle::Default();
+        El* root =
+            TextView::New(&cx, StrL("**a** x [**b**](https://example.com)"))
+                ->Style(use)
+                ->IntoEl();
+        El* text = FindTextEl(root, "a x b");
+        utassert(text && text->lifecycle &&
+                 text->lifecycle->highlightCount == 2);
+        if (text && text->lifecycle && text->lifecycle->highlightCount == 2) {
+            const TextHighlight* runs = text->lifecycle->highlights;
+            utassert(runs[0].style.weight == FontWeight::Bold);
+            utassert(runs[0].style.hasColor == styled);
+            if (styled) utassert(RgbaEq(runs[0].style.color, red));
+            // Bold link keeps the link color.
+            utassert(RgbaEq(runs[1].style.color, use.link));
+        }
+    }
+    // The word flow a run of inline code lays out as takes the same style.
+    El* root =
+        TextView::New(&cx, StrL("`x` **strong** [**link**](https://a.example)"))
+            ->Style(style)
+            ->IntoEl();
+    El* word = FindWord(root, "strong");
+    utassert(word && RgbaEq(word->style.color, red));
+    El* link = FindWord(root, "link");
+    utassert(link && RgbaEq(link->style.color, style.link));
+    ArenaDelete(a);
+    WindowKeyedFree(win);
+    delete win;
+    EntityDropAll(&app);
+    AppGlobalClear(&app);
+}
+
 // range_highlight.rs: range_highlight_builder.
 static void RangeHighlightBuilder() {
     Rgba white = RgbaHex(0xffffff);
@@ -16239,6 +16293,9 @@ void TestTextView() {
     if (TestMarkdownIsFull()) InlineHtmlCodeLinkAndUnderlineTagsAreMarked();
     if (TestMarkdownIsFull()) InlineHtmlMarkAppliesHighlightColors();
     MarkSetsAReadableTextColorWithItsBackground();
+#if !GPUI_MARKDOWN_MINI
+    StrongHighlightFollowsTheStyle();
+#endif
     MarkedInlineCodeRetainsItsBoxAndFont();
     HeadingRefinementChangesRenderedHeadingGeometry();
     if (TestMarkdownIsFull()) FlowPositionSkipsBlocksThatRenderNothing();

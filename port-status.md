@@ -16,14 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8ce135e402defb17d1303e1527eaa28a81088370`
-(2026-12-19, menu: Open a scrollable context menu on its first item
-(#4908)).
-A scrollable menu opens scrolled to its checked item, as a picker opens
-on its current value. A context menu and a menu bar menu hold commands,
-where a check shows a toggle's state, so upstream gives PopupMenu an
-opens_on_checked_item flag, on by default, that both turn off and that a
-submenu takes from its parent when the parent is drawn.
+Processed through `a0f7dc3fc494e6c87788c499e0e663a0d2139a21`
+(2026-12-19, text: Add strong text color to TextViewStyle (#4464)).
+TextViewStyle::WithStrong layers a highlight over the bold weight of
+`**strong**` runs, a brighter color over a muted body for one. Italic,
+strikethrough, underline, inline code, highlight marks and links apply
+after it, so a bold link keeps the link color.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

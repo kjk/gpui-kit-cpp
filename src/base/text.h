@@ -645,6 +645,8 @@ struct TextViewStyle {
     Rgba tableRowHover = {};
     bool hasTableRowHover = false;
     bool isDark = false;
+    // The highlight of strong (`**bold**`) runs, layered over bold weight.
+    HighlightStyle strong = {};
 
     // `TextViewStyle::default()` is a complete, readable style rather than an
     // empty customization bag: the light ColorTokens palette.
@@ -695,6 +697,12 @@ struct TextViewStyle {
     TextViewStyle& WithBlockStyle(Str name, const gpui::Style& style,
                                   uint32_t fields);
     bool BlockStyle(Str name, gpui::Style* out, uint32_t* fields) const;
+    // The highlight style for strong (`**bold**`) runs, applied over the
+    // bold weight, e.g. a brighter color over a muted body. Inline code,
+    // highlight marks and links are applied after it, so `**[link](..)**`
+    // keeps the link color.
+    TextViewStyle& WithStrong(const HighlightStyle& style);
+    const HighlightStyle& StrongHighlight() const { return strong; }
     TextViewStyle& WithDark(bool value);
     // The background of a table body row while the pointer is over it. The
     // header row does not highlight. Without this, table rows have no hover
@@ -2001,7 +2009,8 @@ struct TextView {
     // One styled word of a flow, with its marks applied and — for a link —
     // the click that opens it.
     El* Word(Str w, float font, Rgba color, uint8_t marks, int weight, Str href,
-             Rgba highlight = {}, bool hasHighlight = false);
+             Rgba highlight = {}, bool hasHighlight = false,
+             const HighlightStyle* strong = nullptr);
     // The inline flow of a block, as a column of wrapping rows — a hard break
     // starts a new row. `weight` is 0 normal, 1 medium, 2 semibold, 3 bold.
     El* Inline(MdNode* n, float font, Rgba color, int weight,

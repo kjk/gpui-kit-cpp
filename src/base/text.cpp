@@ -624,6 +624,35 @@ TextViewStyle& TextViewStyle::WithDark(bool value) {
     return *this;
 }
 
+TextViewStyle& TextViewStyle::WithStrong(const HighlightStyle& value) {
+    strong = value;
+    return *this;
+}
+
+static bool HighlightStrokeEq(const HighlightStroke& a,
+                              const HighlightStroke& b) {
+    return a.thickness == b.thickness && a.hasColor == b.hasColor &&
+           (!a.hasColor || RgbaEq(a.color, b.color));
+}
+
+static bool HighlightStyleEq(const HighlightStyle& a, const HighlightStyle& b) {
+    return a.hasColor == b.hasColor &&
+           (!a.hasColor || RgbaEq(a.color, b.color)) &&
+           RgbaEq(a.background, b.background) &&
+           HighlightStrokeEq(a.underline, b.underline) &&
+           HighlightStrokeEq(a.strike, b.strike) && a.weight == b.weight &&
+           a.fontStyle == b.fontStyle && a.fade == b.fade && a.wavy == b.wavy;
+}
+
+// HighlightStyle::highlight, over a run that has only its weight: `strong`
+// layered over bold.
+static HighlightStyle StrongRunStyle(const HighlightStyle& strong,
+                                     FontWeight weight) {
+    HighlightStyle style = strong;
+    if (style.weight == FontWeight{}) style.weight = weight;
+    return style;
+}
+
 TextViewStyle& TextViewStyle::WithTableRowHover(Rgba color) {
     tableRowHover = color;
     hasTableRowHover = true;
@@ -779,7 +808,7 @@ bool TextViewStyle::Equals(const TextViewStyle& other) const {
         inlineCodeStyleFields != other.inlineCodeStyleFields ||
         listStyleFields != other.listStyleFields ||
         blockquoteStyleFields != other.blockquoteStyleFields ||
-        isDark != other.isDark ||
+        isDark != other.isDark || !HighlightStyleEq(strong, other.strong) ||
         hasTableBackground != other.hasTableBackground ||
         (hasTableBackground &&
          !TextRgbaEq(tableBackground, other.tableBackground)) ||
@@ -4752,10 +4781,14 @@ static void ApplyInlineCodeStyle(Ctx* cx, El* text, const TextViewStyle& style,
 // One styled word. Everything a TextMark can say about a run, applied to the
 // element that carries it — node.rs builds the same HighlightStyle.
 El* TextView::Word(Str w, float font, Rgba color, uint8_t marks, int weight,
-                   Str href, Rgba highlight, bool hasHighlight) {
+                   Str href, Rgba highlight, bool hasHighlight,
+                   const HighlightStyle* strong) {
+    if (strong && strong->hasColor) color = strong->color;
     // node.rs sets the link color after the mark's ink, so a link drawn on
     // a highlight stays the link color. MarkedRunColor does that.
     Rgba c = MarkedRunColor(this, color, marks, highlight, hasHighlight);
+    if (strong && strong->fade > 0)
+        c = TextFadeColor(c.a ? c : textViewStyle.foreground, strong->fade);
     Rgba markBg = hasHighlight ? highlight : kMarkBg;
     bool code = (marks & MdCode) != 0;
     bool marked = (marks & MdHighlight) != 0;
@@ -4769,6 +4802,15 @@ El* TextView::Word(Str w, float font, Rgba color, uint8_t marks, int weight,
     }
     if (marks & MdDel) {
         t->Strikethrough();
+    }
+    if (strong && (marks & MdBold) && strong->weight != FontWeight{})
+        t->style.fontWeight = (uint16_t)strong->weight;
+    if (strong) {
+        if (strong->fontStyle == HighlightFontStyle::Italic ||
+            strong->fontStyle == HighlightFontStyle::Oblique)
+            t->Italic();
+        if (strong->strike.thickness > 0) t->Strikethrough();
+        if (strong->background.a) t->Bg(strong->background);
     }
     if (code) {
         ApplyInlineCodeStyle(cx, t, textViewStyle, font);
@@ -4789,7 +4831,9 @@ El* TextView::Word(Str w, float font, Rgba color, uint8_t marks, int weight,
         code && ((textViewStyle.inlineCodeFields | textViewStyle
                                                        .inlineCodeStyleFields) &
                  StyleFieldUnderline);
-    if ((marks & MdLink) || (!explicitCodeUnderline && (marks & MdUnderline))) {
+    bool strongUnderline = strong && strong->underline.thickness > 0;
+    if ((marks & MdLink) || (!explicitCodeUnderline &&
+                             ((marks & MdUnderline) || strongUnderline))) {
         // Rust hands the run an `UnderlineStyle { thickness: px(1.) }`, which
         // GPUI draws as a quad under the whole run — the spaces inside it as
         // well. A shaper's own underline stops at the last glyph, so a word
@@ -4809,6 +4853,9 @@ El* TextView::Word(Str w, float font, Rgba color, uint8_t marks, int weight,
         if (marks & MdLink) {
             sp->color.a = (uint8_t)((float)sp->color.a * 0.4f + 0.5f);
             t->style.underline = false;
+        } else if (!(marks & MdUnderline) && strongUnderline &&
+                   strong->underline.hasColor) {
+            sp->color = strong->underline.color;
         }
         sp->underline = true;
         t->Underlines(sp, 1);
@@ -5893,7 +5940,8 @@ static bool CanShareObjectProse(const MdRun* run) {
 
 static InlineTextAdvances* ObjectProseAdvances(Arena* arena, const MdRun* run,
                                                int runStart, Str flow,
-                                               int start, int weight) {
+                                               int start, int weight,
+                                               const HighlightStyle& strong) {
     ArenaVec<TextFontRange> fonts;
     int end = 0;
     for (auto* next = run; next && CanShareObjectProse(next);
@@ -5908,6 +5956,12 @@ static InlineTextAdvances* ObjectProseAdvances(Arena* arena, const MdRun* run,
             (weight < 3 && (next->marks & MdBold)) ? kFontWeightBold : 0;
         auto italic = next->marks & MdItalic ? HighlightFontStyle::Italic
                                              : HighlightFontStyle::Inherit;
+        if (next->marks & MdBold) {
+            if (strong.weight != FontWeight{})
+                face = FontWeightBits(strong.weight, kFontWeightBold);
+            if (italic == HighlightFontStyle::Inherit)
+                italic = strong.fontStyle;
+        }
         if (at < end && (face || italic != HighlightFontStyle::Inherit))
             fonts.Append(arena, {at, end, face, italic});
         if (hardBreak) break;
@@ -6582,15 +6636,16 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             }
             if (marks && start < len(line)) {
                 HighlightStyle style;
-                if ((marks & MdBold) && weight < 3) {
-                    style.weight = FontWeight::Bold;
+                if (marks & MdBold) {
+                    style = StrongRunStyle(
+                        textViewStyle.strong,
+                        weight < 3 ? FontWeight::Bold : FontWeight{});
                 }
                 if (marks & MdItalic) {
                     style.fontStyle = HighlightFontStyle::Italic;
                 }
-                if (marks & (MdUnderline | MdLink))
-                    style.underline.thickness = 1;
-                if (marks & MdDel) style.strike.thickness = 1;
+                if (marks & (MdUnderline | MdLink)) style.underline = {1};
+                if (marks & MdDel) style.strike = {1};
                 if (marks & MdLink) {
                     style.hasColor = true;
                     style.color = textViewStyle.link;
@@ -6862,8 +6917,10 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         uint8_t wordMarks =
             fragmentText ? (uint8_t)(marks & ~(MdBold | MdItalic | MdDel))
                          : marks;
+        const HighlightStyle* strong =
+            (marks & MdBold) ? &textViewStyle.strong : nullptr;
         El* w = Word(StrDup(a, Str(word, wordLen)), font, color, wordMarks,
-                     weight, href, highlight, hasHighlight)
+                     weight, href, highlight, hasHighlight, strong)
                     ->TextLeft();
         if (shapeLine || (marks & MdCode)) {
             // The text shaper wraps the span inside a single inset budget.
@@ -6916,8 +6973,9 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             if (!w->lifecycle) w->lifecycle = ArenaNew<ElLifecycle>(a);
             auto* fragment = ArenaNew<InlineTextFragment>(a);
             int start = wordLeaf - advanceStart;
-            *fragment = {advances, start, start + wordLen, href,
-                         (marks & MdDel) != 0};
+            *fragment = {
+                advances, start, start + wordLen, href,
+                (marks & MdDel) || (strong && strong->strike.thickness > 0)};
             w->lifecycle->inlineTextFragment = fragment;
             w->lifecycle->fontRanges =
                 SliceInlineFonts(a, advances->fonts, start, start + wordLen);
@@ -6981,8 +7039,11 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             context.remSize = 16;
             context.textStyle.fontSize = font;
             context.textStyle.lineHeight = LineMult();
+            const HighlightStyle& strongStyle = textViewStyle.strong;
+            bool strongInk = (marks & MdBold) && strongStyle.hasColor;
             context.textStyle.color =
-                MarkedRunColor(this, color, marks, highlight, hasHighlight);
+                MarkedRunColor(this, strongInk ? strongStyle.color : color,
+                               marks, highlight, hasHighlight);
             Rgba objColor = {};
             bool objFg = ObjectForeground(ranges, nRanges, leafAt, &objColor);
             if (objFg) {
@@ -7037,8 +7098,10 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 if (!object->style.textAlign) object->TextLeft();
                 row->Child(object);
             } else if (len(r->custom.text) > 0) {
+                const HighlightStyle* strong =
+                    (marks & MdBold) ? &textViewStyle.strong : nullptr;
                 El* w = Word(r->custom.text, font, color, marks, weight, href,
-                             highlight, hasHighlight)
+                             highlight, hasHighlight, strong)
                             ->TextLeft();
                 SrcMark(w, r->marks, r->href);
                 if (objFg) {
@@ -7135,8 +7198,9 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 startsAtBreak = atBreak(wordLeaf);
                 if (shapeAroundObjects && !advances && CanShareObjectProse(r)) {
                     advanceStart = wordLeaf;
-                    advances = ObjectProseAdvances(a, r, i, flowSource,
-                                                   advanceStart, weight);
+                    advances =
+                        ObjectProseAdvances(a, r, i, flowSource, advanceStart,
+                                            weight, textViewStyle.strong);
                 }
                 if (marks == 0 && r->script == TextScript::None && !pending &&
                     !row->first) {

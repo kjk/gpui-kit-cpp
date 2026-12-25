@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8ce135e402defb17d1303e1527eaa28a81088370",
+  sha: "a0f7dc3fc494e6c87788c499e0e663a0d2139a21",
   date: "2026-12-19",
-  subject: "menu: Open a scrollable context menu on its first item (#4908)",
+  subject: "text: Add strong text color to TextViewStyle (#4464)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",
