@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "dfa02df4498e2b28e775bbc4b5ed8faae02014b2",
+  sha: "a6233c875eb2b6df0c4dd0b187a30694df682a45",
   date: "2026-12-22",
-  subject: "text: Keep the footer rows of an HTML table (#4989)",
+  subject: "text: Keep an empty HTML table cell in its column (#4990)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -1137,6 +1137,20 @@ static Str HtmlTableCells(Arena* a, const char* html) {
     return out.TakeStr();
 }
 
+// html.rs test_empty_table_cells_keep_their_column.
+static void TestHtmlEmptyTableCellsKeepTheirColumn(Arena* a) {
+    utassert(
+        StrEq(HtmlTableCells(
+                  a, "<table><tr><td>1</td><td></td><td>3</td></tr></table>"),
+              StrL("1||3|;")));
+    utassert(
+        StrEq(HtmlTableCells(a,
+                             "<table><tr><th>A</th><th> </th><th>C</th></tr>"
+                             "<tr><td></td><td></td><td></td></tr>"
+                             "<tr><td>x</td></tr></table>"),
+              StrL("A||C|;|||;x|;")));
+}
+
 // html.rs test_table_footer_rows_are_kept.
 static void TestHtmlTableFooterRowsAreKept(Arena* a) {
     utassert(
@@ -16370,6 +16384,7 @@ void TestTextView() {
     TestHtmlBreak(a);
     TestHtmlBreakEndsInlineMarkup(a);
     TestHtmlTableFooterRowsAreKept(a);
+    TestHtmlEmptyTableCellsKeepTheirColumn(a);
     TestHtmlLiteralTrailingLineFeeds(a);
     TestHtmlTrailingBreaksAtTextBlocks(a);
     TestMarkdownHardBreak(a);

@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `dfa02df4498e2b28e775bbc4b5ed8faae02014b2`
-(2026-12-22, text: Keep the footer rows of an HTML table (#4989)).
-The footer rows were already kept here, in the order of the source. They
-now come after the body wherever `<tfoot>` sits, as a browser lays them
-out.
+Processed through `a6233c875eb2b6df0c4dd0b187a30694df682a45`
+(2026-12-22, text: Keep an empty HTML table cell in its column (#4990)).
+The projection here never dropped an empty `<td>`, so only the test is
+new.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
