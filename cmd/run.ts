@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5e887082c7790b20b07f44fa478eaaf30cd8e3c0",
+  sha: "5248aaf2a198cb66c083a26ad059f66fc550c7b8",
   date: "2026-12-25",
-  subject: "input: Cut a placeholder of punctuation instead of showing only an ellipsis (#5149)",
+  subject: "theme: Stop lightening at white (#5154)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

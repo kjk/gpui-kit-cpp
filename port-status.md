@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5e887082c7790b20b07f44fa478eaaf30cd8e3c0`
-(2026-12-25, input: Cut a placeholder of punctuation instead of showing
-only an ellipsis (#5149)).
-A placeholder such as `(___) ___-____`, or text in a field too narrow
-for one letter, was shortened to the ellipsis alone. Rust now keeps such
-a line whole and the edge of the field cuts it.
+Processed through `5248aaf2a198cb66c083a26ad059f66fc550c7b8`
+(2026-12-25, theme: Stop lightening at white (#5154)).
+ScaleLightness clamps the lightness to one before it converts back, so
+`RgbaLighten` never went past white. The Rust test is ported.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

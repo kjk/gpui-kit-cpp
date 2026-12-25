@@ -184,6 +184,12 @@ static void LightenAndDarkenKeepTheHue() {
     utassertnear(dark.h, 0.f);
     utassertnear(dark.s, 1.f);
     utassert(NearByte(dark.l, 0.25f));
+    // color.rs lightening_a_pale_color_stops_at_white, alpha kept.
+    Rgba pale = HslaToRgba(HslaNew(210.f / 360.f, 0.5f, 0.8f, 0.4f));
+    Rgba white = RgbaLighten(pale, 0.5f);
+    utassert(white.r == 255 && white.g == 255 && white.b == 255);
+    utassert(white.a == pale.a);
+    utassert(NearByte(HslaFromRgba(RgbaDarken(white, 0.5f)).l, 0.5f));
     Hsla light = HslaFromRgba(RgbaLighten(Rgb(0, 0x80, 0), 0.5f));
     utassertnear(light.h, 1.f / 3.f);
     utassertnear(light.s, 1.f);
