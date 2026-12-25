@@ -644,8 +644,14 @@ static TabStyle TabDisabled(TabVariant v, bool selected, const Theme& th) {
 // Control-point distance that makes a cubic Bezier a quarter circle.
 static constexpr float kQuarterCircle = 0.5522848f;
 
+// Tab::folder_fill: what marks a folder tab as selected or hovered. The bar
+// paints it behind the tab, since a tab paints its children over its focus
+// ring. It reads the box of the tab, which its item can be larger than.
 struct FolderShapePaint {
+    const El* tab = nullptr;
     float curve = 0;
+    float topPadding = 0;
+    bool selected = false;
     Rgba bg = {};
 };
 
@@ -677,22 +683,31 @@ static void QuarterCircleTo(Path* path, float x0, float y0, float cx, float cy,
 }
 
 // The selected folder tab: rounded on top and curving out at the bottom,
-// traced after Chrome's tab path. The element is already wider than the tab
-// by the curve on each side.
-static void PaintFolderTab(PaintCtx* ctx, El* e, void* user) {
+// traced after Chrome's tab path. It is wider than the tab by the curve on
+// each side.
+static void PaintFolderTab(PaintCtx* ctx, El*, void* user) {
     FolderShapePaint* shape = (FolderShapePaint*)user;
-    if (!ctx || !e || !shape || shape->curve <= 0) {
+    if (!ctx || !shape || !shape->tab) {
+        return;
+    }
+    const El* e = shape->tab;
+    if (!shape->selected) {
+        FillRound(ctx, e->x, e->y, e->w, e->h - shape->topPadding, shape->curve,
+                  shape->bg);
         return;
     }
     float curve = shape->curve;
-    float left = e->x;
+    if (curve <= 0) {
+        return;
+    }
+    float tabLeft = e->x;
+    float tabRight = e->x + e->w;
     float top = e->y;
-    float right = e->x + e->w;
     float bottom = e->y + e->h;
-    float tabLeft = left + curve;
-    float tabRight = right - curve;
+    float left = tabLeft - curve;
+    float right = tabRight + curve;
     // Like Chrome, keep at least a third of the top flat on narrow tabs.
-    float radius = (e->w - curve * 2.f) / 3.f;
+    float radius = e->w / 3.f;
     if (radius < 0) {
         radius = 0;
     }
@@ -1320,6 +1335,10 @@ El* TabBar::IntoEl() {
         const El* callerCorners = nullptr;
         if (tab->style.radius == kUnsetRadius) {
             tab->Radius(radius);
+            if (folder) {
+                // The focus ring follows the top of the folder shape.
+                tab->Corners(folderM.radius, folderM.radius, 0, 0);
+            }
         } else {
             callerCorners = tab;
             if (on) selectedCorners = tab;
@@ -1424,29 +1443,24 @@ El* TabBar::IntoEl() {
         }
         bool thisShaped = folder && (on || folderHovered == i);
         bool nextShaped = folder && (nextOn || folderHovered == i + 1);
-        if (folder && on) {
+        El* folderFill = nullptr;
+        if (folder && (on || (folderHovered == i && !item.disabled))) {
             FolderShapePaint* paint = ArenaNew<FolderShapePaint>(a);
+            paint->tab = tab;
             paint->curve = folderM.radius;
-            paint->bg = th.tabActiveBg;
-            El* shape = Div(a)
-                            ->Absolute()
-                            ->Top(0)
-                            ->Bottom(0)
-                            ->Left(-folderM.radius)
-                            ->Right(-folderM.radius);
-            shape->customPaint = &PaintFolderTab;
-            shape->customUser = paint;
-            tab->Child(shape);
-        }
-        if (folder && folderHovered == i && !on && !item.disabled) {
-            tab->Child(Div(a)
-                           ->Absolute()
-                           ->Top(0)
-                           ->Left(0)
-                           ->Right(0)
-                           ->Bottom(folderM.topPadding)
-                           ->Radius(folderM.radius)
-                           ->Bg(th.secondary));
+            paint->topPadding = folderM.topPadding;
+            paint->selected = on;
+            paint->bg = on ? th.tabActiveBg : th.secondary;
+            folderFill = Div(a)
+                             ->Absolute()
+                             ->Top(0)
+                             ->Bottom(0)
+                             ->Left(-folderM.radius)
+                             ->Right(-folderM.radius);
+            folderFill->customPaint = &PaintFolderTab;
+            folderFill->customUser = paint;
+            folderFill->style.opacity = tab->style.opacity;
+            folderFill->style.invisible = tab->style.invisible;
         }
         if (folder && i + 1 < len(items) && !thisShaped && !nextShaped) {
             float sepTop =
@@ -1517,6 +1531,7 @@ El* TabBar::IntoEl() {
                 tab->Child(line);
             }
         }
+        El* hoverTab = tab;
         if (contextMenu) {
             tab = AttachTabContextMenu(this, tab, i);
         }
@@ -1528,8 +1543,14 @@ El* TabBar::IntoEl() {
                 host->Flex1();
             }
             if (!item.disabled && folderHover.IsValid()) {
-                host->OnHover(ListenTo(folderHover, &FolderHover::OnHover, i));
+                Listener onHover =
+                    ListenTo(folderHover, &FolderHover::OnHover, i);
+                host->OnHover(onHover);
+                // The tab takes the press, so its hitbox covers the wrapper.
+                if (!hoverTab->onHover.IsValid()) hoverTab->OnHover(onHover);
             }
+            // Behind the tab, so that its focus ring shows on top.
+            if (folderFill) host->Child(folderFill);
             host->Child(tab);
             if (scrollState && i < len(scrollState->tabs)) {
                 host->customPaint = &RecordTabBound;

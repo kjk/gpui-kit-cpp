@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "cbd301e6e8d2c9a9334b5def7af5cc5a188f5ab5",
+  sha: "7cbc5fc7c4b8601af7edd0011826e01c0264392b",
   date: "2026-12-25",
-  subject: "theme: Reject repeated leading hashes in hex colors (#5163)",
+  subject: "tab: Show the whole focus ring on a selected Folder tab (#5165)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

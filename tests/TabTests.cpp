@@ -448,6 +448,23 @@ static bool HasCustomPaint(El* root) {
     return false;
 }
 
+static El* FindParent(El* root, const El* child) {
+    if (!root || !child) {
+        return nullptr;
+    }
+    for (El* c = root->first; c; c = c->next) {
+        if (c == child) {
+            return root;
+        }
+        if (El* hit = FindParent(c, child)) {
+            return hit;
+        }
+    }
+    return nullptr;
+}
+
+static El* LaidOut(Window* win);
+
 static El* FindWidth(El* root, float w) {
     if (!root) {
         return nullptr;
@@ -488,8 +505,12 @@ static void FolderTabPaintsItsShapeAndTheNextSeparator() {
     utassertnear(strip ? strip->style.gapX : 0, 4.f);
     El* selected = FindNamedTab(root, "0");
     El* next = FindNamedTab(root, "1");
-    utassert(HasCustomPaint(selected));
-    utassert(!HasCustomPaint(next));
+    // The bar paints the shape, behind the tab.
+    utassert(!HasCustomPaint(selected));
+    El* selectedItem = FindParent(root, selected);
+    El* nextItem = FindParent(root, next);
+    utassert(HasCustomPaint(selectedItem ? selectedItem->first : nullptr));
+    utassert(!HasCustomPaint(nextItem ? nextItem->first : nullptr));
     utassertnear(selected ? selected->style.pad.left : 0, 12.f);
     utassertnear(selected ? selected->style.pad.bottom : 0, 4.f);
     utassert(!FindWidth(selected, 1.f));
@@ -502,6 +523,102 @@ static void FolderTabPaintsItsShapeAndTheNextSeparator() {
     delete win;
     EntityDropAll(&app);
     AppGlobalClear(&app);
+}
+
+// tab_bar.rs CappedFolderHarness.
+struct CappedFolder {
+    int selected = -1;
+
+    static El* Render(CappedFolder* self, Ctx* cx) {
+        TabBar* bar = TabBar::New(cx, StrL("capped-tabs"))
+                          ->Folder()
+                          ->MaxWidth(120)
+                          ->Selected(self->selected);
+        bar->Child(component::Tab::New(cx, StrL("A"))->Flex1());
+        bar->Child(component::Tab::New(cx, StrL("B")));
+        return Div(cx->a)->W(600)->Child(bar->IntoEl());
+    }
+};
+
+struct PaintedOf {
+    Rgba color;
+    Bounds tab;
+    int seen = 0;
+    int matches = 0;
+};
+
+static void CountPainted(PaintedOf* want, const scene::PaintedShape& shape) {
+    if (!RgbaEq(shape.color, want->color)) return;
+    want->seen++;
+    if (shape.bounds.x == want->tab.x &&
+        shape.bounds.Right() == want->tab.Right() &&
+        shape.bounds.y == want->tab.y) {
+        want->matches++;
+    }
+}
+
+static void DrawRecorded(Window* win) {
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+}
+
+static Bounds CappedTabBounds(Window* win) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::Tab &&
+            node.info.positionInSet == 1) {
+            return node.bounds;
+        }
+    }
+    return {};
+}
+
+// tab_bar.rs a_folder_fill_is_as_wide_as_its_tab. The bar paints a folder
+// tab's fill, in the item it lays the tab out in. That item can be larger
+// than the tab, and the fill is still the tab's.
+static void AFolderFillIsAsWideAsItsTab() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CappedFolder>(app);
+    Window* win = TestWindowOpen(app, view, 600, 80, 1);
+    TestDraw(win);
+    Bounds tab = CappedTabBounds(win);
+    utassertnear(tab.w, 120.f);
+    TestSimulateMouseMove(win, {tab.x + tab.w * 0.5f, tab.y + tab.h * 0.5f});
+    TestDraw(win);
+    DrawRecorded(win);
+    PaintedOf fill = {ThemeNow(app).secondary, tab};
+    scene::VisitPaintedShapes(&win->paint, MkFunc1(CountPainted, &fill));
+    utassert(fill.matches == 1);
+    TestAppFree(app);
+}
+
+// tab.rs a_selected_folder_tab_shows_its_whole_focus_ring. The shape is as
+// large as the tab itself, so painted after the focus ring it would hide it.
+static void ASelectedFolderTabShowsItsWholeFocusRing() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CappedFolder>(app);
+    view.Get(app)->selected = 0;
+    Window* win = TestWindowOpen(app, view, 600, 80, 1);
+    DrawRecorded(win);
+    PaintedOf ring = {ThemeNow(app).ring, {}};
+    auto count = MkFunc1(CountPainted, &ring);
+    int before = scene::Stats(&win->paint).prims;
+    scene::VisitPaintedShapes(&win->paint, count, true);
+    utassert(ring.seen == 0);
+    TestSimulateKeystrokes(win, "tab");
+    DrawRecorded(win);
+    // One more primitive, the ring, and the shape under it.
+    utassert(scene::Stats(&win->paint).prims == before + 1);
+    El* root = LaidOut(win);
+    El* tab = FindNamedTab(root, "0");
+    El* item = FindParent(root, tab);
+    utassert(item && item->first != tab && HasCustomPaint(item->first));
+    utassert(tab && !HasCustomPaint(tab));
+    utassert(tab && tab->style.hasCorners && tab->style.corners.tl == 8.f &&
+             tab->style.corners.bl == 0.f);
+    TestAppFree(app);
 }
 
 static void TabSpacingFollowsTheWindowRemSize() {
@@ -1697,6 +1814,8 @@ void TestTab() {
     FlexTabsGrowForEveryVariant();
     IconOnlyTabsKeepTheirWidth();
     FolderTabPaintsItsShapeAndTheNextSeparator();
+    AFolderFillIsAsWideAsItsTab();
+    ASelectedFolderTabShowsItsWholeFocusRing();
     TabSpacingFollowsTheWindowRemSize();
     ClickingAClippedTabRevealsItAndPartOfTheNext();
     ARightToLeftRevealShowsAWideTabsStartEdge();

@@ -16,11 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `cbd301e6e8d2c9a9334b5def7af5cc5a188f5ab5`
-(2026-12-25, theme: Reject repeated leading hashes in hex colors
-(#5163)).
-Every C++ parser of a hex color takes off at most one hash and the digit
-parser refuses another. The Rust test is ported.
+Processed through `7cbc5fc7c4b8601af7edd0011826e01c0264392b`
+(2026-12-25, tab: Show the whole focus ring on a selected Folder tab
+(#5165)).
+A tab paints its children over its focus ring, and the selected Folder
+tab's shape is as large as the tab. The bar paints the shape, and the
+hover fill, behind the tab now. They are still the tab's size where its
+item is larger, and the ring follows the top of the shape.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -298,6 +300,8 @@ The current update target is
   (`ReorderInlineFlowLine` in `src/base/text.cpp`). One with an inline
   image or other object still shares one shaped run, which the text
   engine orders.
+- **An inset box shadow draws its spread only.** The offset and the blur are
+  left out (`PaintInsetShadow`, `src/gpui/gpui.cpp`).
 - **Selectable text highlight font ranges cross the mobile paint adapter.**
   iOS and Android hosts can read `PaintCtx::textFontRanges` when shaping
   `TextLayoutNew`. On wasm a styled bidi line gets its visual run order

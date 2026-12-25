@@ -7052,8 +7052,7 @@ void PaintChildFocusRingsAbove(El* group) {
 static void PaintBoxShadow(PaintCtx* ctx, const El* e,
                            const BoxShadow& shadow) {
     if (shadow.inset || shadow.color.a == 0) {
-        // No component currently requests an inset shadow. Retain the field
-        // in the value contract, but do not turn it into an outward shadow.
+        // PaintInsetShadow draws these, over the background.
         return;
     }
     float x = e->x + shadow.x - shadow.spread;
@@ -7091,6 +7090,29 @@ static void PaintBoxShadow(PaintCtx* ctx, const El* e,
         FillRound(ctx, x - distance, y - distance, w + distance * 2.f,
                   h + distance * 2.f, radius + distance, color);
     }
+}
+
+// An inset shadow goes over the background and under the children. This is
+// its spread, a band inside the edge that follows the corners, which is what
+// a ring such as the tab's asks for. The offset and the blur are not drawn.
+static void PaintInsetShadow(PaintCtx* ctx, const El* e,
+                             const BoxShadow& shadow) {
+    if (!shadow.inset || shadow.color.a == 0 || shadow.spread <= 0) {
+        return;
+    }
+    float half = shadow.spread * 0.5f;
+    Bounds band = e->Bounds().Inset(half);
+    auto shrink = [&](float r) { return std::max(r - half, 0.f); };
+    Corners c = {};
+    if (e->style.hasCorners) {
+        c = e->style.corners;
+    } else {
+        float r = ClampRadius(e->style.radius, e->w, e->h);
+        c = {r, r, r, r};
+    }
+    c = {shrink(c.tl), shrink(c.tr), shrink(c.br), shrink(c.bl)};
+    StrokeCorners(ctx, band.x, band.y, band.w, band.h, c, shadow.spread,
+                  shadow.color);
 }
 
 // Layout lands on fractions of a pixel, which spreads a hairline over two
@@ -8900,6 +8922,9 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
                            e->style.hasCorners ? &e->style.corners : nullptr,
                            b);
         }
+    }
+    for (int i = 0; i < e->style.shadowCount; i++) {
+        PaintInsetShadow(ctx, e, e->style.shadows[i]);
     }
     // Style::overflow_mask: what the children paint under is the box less its
     // border widths, when the border has a colour — the border is painted
