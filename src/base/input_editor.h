@@ -19,6 +19,9 @@ struct TabSize {
 
     Str ToString(Arena* a) const;
     int IndentCount(Str line) const;
+    // The leading characters that one outdent of `line` removes: a single tab,
+    // or up to `tabSize` spaces.
+    int OutdentLen(Str line) const;
 };
 
 // tab_stops.rs. `measure` is the shaper width of a slice. A tab is measured

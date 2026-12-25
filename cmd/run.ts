@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "aa7cb0e0f80ea19083e7e797f5f0a7cdc46de61c",
+  sha: "46443fb2c6cfe8c7d72a1f93363e077753980047",
   date: "2026-12-20",
-  subject: "locales: Fill gaps in Traditional Chinese (zh-TW) translations (#4932)",
+  subject: "input: Outdent removes a partial indent or a leading tab (#4904)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

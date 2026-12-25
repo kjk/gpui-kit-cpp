@@ -16,11 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `aa7cb0e0f80ea19083e7e797f5f0a7cdc46de61c`
-(2026-12-20, locales: Fill gaps in Traditional Chinese (zh-TW)
-translations (#4932)).
-The missing zh-TW component strings are filled in. The locale tables are
-generated again from upstream's ui.yml.
+Processed through `46443fb2c6cfe8c7d72a1f93363e077753980047`
+(2026-12-20, input: Outdent removes a partial indent or a leading tab
+(#4904)).
+Outdenting took only a whole indent unit, so a line indented by fewer
+spaces than the tab size, or by a tab in a space-indented document, did
+not move. TabSize::OutdentLen is outdent_len: one tab, or up to tab-size
+spaces. The cursors move back by what each line really lost.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -215,6 +215,22 @@ static void TabSizeCountsAndBuildsIndent() {
     ArenaDelete(arena);
 }
 
+// indent.rs outdent_len_takes_a_tab_or_up_to_tab_size_spaces.
+static void OutdentLenTakesATabOrUpToTabSizeSpaces() {
+    TabSize tab;
+    tab.tabSize = 4;
+    const struct {
+        const char* line;
+        int want;
+    } cases[] = {
+        {"    x", 4}, {"      x", 4}, {"  x", 2}, {" ", 1},
+        {"\t  x", 1}, {"  \tx", 2},   {"x", 0},   {"", 0},
+    };
+    for (const auto& test : cases) {
+        utassert(tab.OutdentLen(Str(test.line)) == test.want);
+    }
+}
+
 static void GraphemeBoundariesAcrossLongText() {
     const Str clusters[] = {
         StrL("\U0001f469\U0001f3fd\u200d\U0001f4bb"),
@@ -276,4 +292,5 @@ void TestRope() {
     SourceRopeFacadesIterateAndDescribeEdits();
     WordsKeepCombiningMarks();
     TabSizeCountsAndBuildsIndent();
+    OutdentLenTakesATabOrUpToTabSizeSpaces();
 }

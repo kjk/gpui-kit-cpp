@@ -13950,9 +13950,14 @@ enum class IndentDirection {
 };
 
 // Whether the line starting at `lineStart` begins with the tab.
-static bool LineHasTab(Str t, int lineStart, Str tab) {
-    return len(t) - lineStart >= len(tab) &&
-           StrEq(Str(t.s + lineStart, len(tab)), tab);
+// How many bytes the removed ranges take before `offset`.
+static int RemovedBefore(const Selection* edits, int n, int offset) {
+    int removed = 0;
+    for (int i = 0; i < n; i++) {
+        removed +=
+            std::min(edits[i].end, offset) - std::min(edits[i].start, offset);
+    }
+    return removed;
 }
 
 static int CountEditsWithStartAtOrBefore(const Selection* edits, int n,
@@ -14009,8 +14014,13 @@ static void ComputeBlockIndent(Arena* a, const InputState* s,
         int lineStart = RopeLineStartOffset(t, rows[k]);
         if (dir == IndentDirection::Indent) {
             edits[m++] = Selection{lineStart, lineStart};
-        } else if (LineHasTab(t, lineStart, tab)) {
-            edits[m++] = Selection{lineStart, lineStart + len(tab)};
+        } else {
+            int size =
+                InputIndentTabSize(s)
+                    .OutdentLen(Str(t.s + lineStart, len(t) - lineStart));
+            if (size > 0) {
+                edits[m++] = Selection{lineStart, lineStart + size};
+            }
         }
     }
     auto mapOffset = [&](int offset) {
@@ -14018,15 +14028,7 @@ static void ComputeBlockIndent(Arena* a, const InputState* s,
             return offset +
                    CountEditsWithStartAtOrBefore(edits, m, offset) * len(tab);
         }
-        int preceding = 0;
-        while (preceding < m && edits[preceding].end <= offset) {
-            preceding++;
-        }
-        int partial = 0;
-        if (preceding < m && offset > edits[preceding].start) {
-            partial = offset - edits[preceding].start;
-        }
-        return offset - preceding * len(tab) - partial;
+        return offset - RemovedBefore(edits, m, offset);
     };
     auto* out = (CursorSelection*)Alloc(a, n * (int)sizeof(CursorSelection));
     for (int i = 0; i < n; i++) {
@@ -14061,10 +14063,12 @@ static void ComputeInlineIndent(Arena* a, const InputState* s,
         } else {
             int start =
                 RopeLineStartOffset(t, RopeOffsetToPoint(t, cursor).row);
-            if (!LineHasTab(t, start, tab)) {
+            int size = InputIndentTabSize(s)
+                           .OutdentLen(Str(t.s + start, len(t) - start));
+            if (size == 0) {
                 continue;
             }
-            r = Selection{start, start + len(tab)};
+            r = Selection{start, start + size};
         }
         int j = nRanges;
         while (j > 0 && ranges[j - 1].start > r.start) {
@@ -14091,13 +14095,7 @@ static void ComputeInlineIndent(Arena* a, const InputState* s,
         if (dir == IndentDirection::Indent) {
             at += CountEditsWithStartAtOrBefore(edits, m, cursor) * len(tab);
         } else {
-            int removed = 0;
-            for (int k = 0; k < m; k++) {
-                int e = edits[k].end < cursor ? edits[k].end : cursor;
-                int b = edits[k].start < cursor ? edits[k].start : cursor;
-                removed += e - b;
-            }
-            at -= removed;
+            at -= RemovedBefore(edits, m, cursor);
         }
         out[i] = CursorSelection{};
         out[i].range = SelectionAt(at);

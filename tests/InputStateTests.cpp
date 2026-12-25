@@ -14513,6 +14513,22 @@ static void AnEmptyUndoGroupLeavesNoStep() {
     InputViewFree(&view);
 }
 
+// kit input/editor.rs outdent_removes_a_partial_indent_or_a_tab.
+static void OutdentRemovesAPartialIndentOrATab() {
+    InputView view = InputViewNew();
+    InputSetValue(view.input, StrL("one\n two\n\tthree\n   four"));
+    InputFocus(view.input, view.app, view.win);
+    ViewAct(view, InputAction::MoveToEnd);
+    ViewAct(view, InputAction::SelectToStart);
+    TestSimulateKeystrokes(view.win, "secondary-[");
+    utassert(ViewValueIs(view, "one\ntwo\nthree\n four"));
+    utassert(ViewRangeIs(view, 0, 19));
+    TestSimulateKeystrokes(view.win, "right shift-tab");
+    utassert(ViewValueIs(view, "one\ntwo\nthree\nfour"));
+    utassert(ViewCursor(view) == 18);
+    InputViewFree(&view);
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -14771,6 +14787,7 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    OutdentRemovesAPartialIndentOrATab();
     UndoWithoutAGroupKeepsAReplaceAndTheTypingApart();
     UndoGroupMakesAReplaceAndTypingOneStep();
     UndoGroupSurvivesCursorMoves();

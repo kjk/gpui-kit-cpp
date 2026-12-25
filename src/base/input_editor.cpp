@@ -434,6 +434,17 @@ Str TabSize::ToString(Arena* a) const {
     return Str(s, n);
 }
 
+int TabSize::OutdentLen(Str line) const {
+    if (len(line) > 0 && line.s[0] == '\t') {
+        return 1;
+    }
+    int n = 0;
+    while (n < tabSize && n < len(line) && line.s[n] == ' ') {
+        n++;
+    }
+    return n;
+}
+
 int TabSize::IndentCount(Str line) const {
     int tab = tabSize;
     int count = 0;
