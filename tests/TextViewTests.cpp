@@ -4316,6 +4316,32 @@ static void AFlowWrapsTheSameAtTheWidthItMeasured() {
     utassert(differ == 0);
 }
 
+// inline_flow.rs inline_code_flow_measurement_is_idempotent_across_widths_and_
+// kerning, and bubble.rs bubble_shrink_to_fit_never_clips_inline_flow_text.
+static void AShrinkToFitFlowNeverWrapsAgain() {
+    FlowWidthFixture f;
+    int differ = 0;
+    for (const char* text :
+         {"prefix `a` word word word word word word word word word word word "
+          "word word word word word word word word word word word word word",
+          "Run `/ship <additional instructions>` to commit these changes, push "
+          "the branch to the intended remote, and monitor the PR until "
+          "merged.\n\nFollow up with `cargo test` if CI reports a failure in "
+          "an unrelated crate.",
+          "prefix `a` supercalifragilisticexpialidocious end",
+          "plain words only, in a paragraph that is shaped as one run"}) {
+        for (float font : {10.f, 14.f, 13.3f}) {
+            for (int width = 80; width <= 420; width += 17) {
+                f.cx.a->Reset();
+                float limit = (float)width + (width % 2 ? 0.3f : 0.f);
+                if (!FlowKeepsItsLinesAtItsOwnWidth(&f.cx, text, font, limit))
+                    differ++;
+            }
+        }
+    }
+    utassert(differ == 0);
+}
+
 // text_view.rs inline_code_line_is_as_tall_as_a_plain_line and
 // inline_flow.rs inline_code_line_is_as_tall_as_a_plain_line_when_glyphs_
 // overflow_it (#3162). A line with a code span is a row of words here and a
@@ -16810,6 +16836,7 @@ void TestTextView() {
     HangingPunctuationKeepsInlineCodeWhole();
     FittedListsKeepTheirBodyWidth();
     AFlowWrapsTheSameAtTheWidthItMeasured();
+    AShrinkToFitFlowNeverWrapsAgain();
     TestStatelessMarkdownSettles();
 #if GPUI_MARKDOWN_FULL
     RichTextTouchHandlesUseShapedCarets();

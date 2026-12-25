@@ -16,15 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `434f66a068da9766a0169056921b8e8710f3e1c5`
-(2026-12-23, window_border: Let clicks on the shadow reach the window
-below (#5068)).
-The shadow of a client-decorated window is part of the window, so a
-click on it focused this window instead of reaching the one below.
-WindowBorder now gives the platform an input region: the visible frame,
-plus the resize band where a side has a shadow. On X11 this is an input
-shape, applied when it changes. Rust defers it until the frame is
-presented because Wayland commits the surface with it; X11 does not.
+Processed through `74461e02f001f41f5899a2ce231d9c3b4376ac6c`
+(2026-12-23, text: Keep inline flow from rewrapping at its measured
+width (#5069)).
+Rust's flow reported a width narrower than the one it fitted its lines
+to. Here the row's own line breaking measures it, with the same rule
+both times, and taffy lays the box out last at its final size, so there
+is no probe layout to recover from; only the test is new.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
