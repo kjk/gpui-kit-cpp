@@ -695,6 +695,19 @@ El* Attachment::IntoEl() {
     float radius = CardRadius(size, th);
     bool flush = axis == Axis::Vertical && !hasContent;
 
+    // A clickable card is a tab stop, so Enter and Space open it too.
+    FocusHandle clickFocus = {};
+    if (clickable && cx->win) {
+        uint32_t key = KeyedKey(KeyedName(cx, id),
+                                (uint32_t)HashClickId(StrL("click-focus")));
+        FocusHandle* focus = KeyedState<FocusHandle>(cx, key);
+        if (!focus->IsValid()) *focus = FocusHandleNew(cx->app);
+        clickFocus = *focus;
+    }
+    bool focusVisible = clickFocus.IsValid() &&
+                        FocusHandleIsFocused(cx->win, clickFocus) &&
+                        WindowLastInputWasKeyboard(cx->win);
+
     LayoutSlots();
 
     El* card = Div(a)
@@ -754,14 +767,22 @@ El* Attachment::IntoEl() {
     if (clickable) {
         // The click layer is added before the actions slot, so the actions'
         // hitboxes stay on top and their buttons keep working.
-        card->Child(
-            Div(a)->PathClick(id)->Absolute()->Inset0()->OnClick(onClick));
+        El* layer =
+            Div(a)->PathClick(id)->Absolute()->Inset0()->OnClick(onClick);
+        if (clickFocus.IsValid()) {
+            layer->TrackFocus(clickFocus)->TabStop(true);
+        }
+        card->Child(layer);
     }
     if (actions) {
         card->Child(actions->IntoEl());
     }
     if (styleSet) {
         card->Refine(style, styleSet);
+    }
+    if (focusVisible) {
+        // After the caller's style, which may set its own border color.
+        card->style.borderColor = th.ring;
     }
     if (hasId && hasTooltip) {
         // `.id((id, "card")).tooltip(..)`: the hover needs the card to be an

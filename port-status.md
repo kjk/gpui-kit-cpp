@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `88681c8b77e4a2205f339632147c7384fc0b67a2`
-(2026-12-22, text: Keep paragraphs apart when copying a quote as
-Markdown (#5029)).
-Copying a selection as source from a quote or a block surface keeps the
-quoted blank line between its blocks. The copier here sees only the
-painted runs, so each block record names the quote child it sits in and
-the copier writes the blank line where the child changes.
+Processed through `8e64e61542cf9fa2deb65a6f9c95eddf8fdbc23c`
+(2026-12-22, attachment: Reach and open a clickable card from the
+keyboard (#5030)).
+A clickable attachment's click layer keeps a focus handle keyed by the
+card's id and is a tab stop, so Enter and Space open the card. While the
+focus is visible the card's border takes the ring color, after the
+caller's own style.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

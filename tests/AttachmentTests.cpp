@@ -564,6 +564,47 @@ static void TheSizeScaleAndTheTwoAxes() {
     ArenaDelete(a);
 }
 
+struct AttachmentCards {
+    int clicks = 0;
+    El* card = nullptr;
+
+    static void OnCard(AttachmentCards* self, Ctx*, const ClickEvent*) {
+        self->clicks++;
+    }
+    static El* Render(AttachmentCards* self, Ctx* cx) {
+        self->card = Attachment::New(cx)
+                         ->Id(StrL("report"))
+                         ->OnClick(Listen(cx, &AttachmentCards::OnCard))
+                         ->IntoEl();
+        return Div(cx->a)
+            ->Child(Attachment::New(cx)->Id(StrL("plain"))->IntoEl())
+            ->Child(self->card);
+    }
+};
+
+// attachment.rs a_clickable_card_opens_from_the_keyboard.
+static void AClickableCardOpensFromTheKeyboard() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<AttachmentCards>(app);
+    AttachmentCards* self = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 400, 300);
+    TestDraw(win);
+    const Theme& th = ThemeNow(app);
+    utassert(RgbaEq(self->card->style.borderColor, th.border));
+    TestSimulateKeystrokes(win, "tab");
+    TestDraw(win);
+    utassert(RgbaEq(self->card->style.borderColor, th.ring));
+    // The press arms the click and the release makes it.
+    TestSimulateKeystrokes(win, "enter");
+    WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+    utassert(self->clicks == 1);
+    TestSimulateKeystrokes(win, "space");
+    WindowKeyUp(win, KeySpace, false, false, false, false, false);
+    utassert(self->clicks == 2);
+    TestAppFree(app);
+}
+
 void TestAttachment() {
     TestSuite("attachment");
     TheBuilderCarriesStatusAxisSizeAndSlots();
@@ -580,4 +621,5 @@ void TestAttachment() {
     TheUploadBarHugsTheCorners();
     FailedMediaWithoutSourceOffersTheRetryButton();
     TheSizeScaleAndTheTwoAxes();
+    AClickableCardOpensFromTheKeyboard();
 }
