@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "74461e02f001f41f5899a2ce231d9c3b4376ac6c",
+  sha: "fe30fa11a08fa4d5bf530b8032e5aa91d46fb5ec",
   date: "2026-12-23",
-  subject: "text: Keep inline flow from rewrapping at its measured width (#5069)",
+  subject: "scrollbar: End a thumb drag whose release never arrives (#5064)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

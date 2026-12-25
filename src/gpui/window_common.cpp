@@ -599,6 +599,8 @@ static uint32_t HoveredTextLink(Window* win) {
     return hit ? hit->linkHoverId : 0;
 }
 
+static void ScrollbarEndLostDrag(Window* win);
+
 static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
                       float dipH, bool headless) {
     if (!win) {
@@ -964,6 +966,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
         VecRemoveAtFast(win->paintedNativeSurfaces, i);
         ListenerCall(win->app, win, surface.onOmitted, nullptr);
     }
+    ScrollbarEndLostDrag(win);
     // A Scrolling scrollbar part-way through its fade wants the next frame.
     // One ask for the whole tree, after it has painted, the way Rust's
     // scrollbar schedules its own idle timer.
@@ -2998,6 +3001,21 @@ static ScrollRect* ScrollRectForDrag(Window* win) {
         }
     }
     return nullptr;
+}
+
+// An axis that stops overflowing loses its track, and with it the thumb a
+// drag holds. A thumb that comes back later is not the one that was grabbed.
+static void ScrollbarEndLostDrag(Window* win) {
+    if (!win->scrollDragId && !win->scrollDragInput) {
+        return;
+    }
+    const ScrollRect* s = ScrollRectForDrag(win);
+    if (!s || (win->scrollDragHorizontal ? ScrollsX(*s) : ScrollsY(*s))) {
+        return;
+    }
+    win->scrollDragId = 0;
+    win->scrollDragGrab = 0;
+    win->scrollDragInput = nullptr;
 }
 
 static bool ScrollbarDrag(Window* win, float x, float y,

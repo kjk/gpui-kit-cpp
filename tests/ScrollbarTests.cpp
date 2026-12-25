@@ -848,6 +848,95 @@ static void OnlyAScrollbarThatHidesAsksForARedrawAfterTheIdleHold() {
     }
 }
 
+// scrollbar.rs a_thumb_drag_ends_when_its_axis_stops_overflowing and
+// the_other_scrollbar_hides_after_an_axis_loses_its_overflow.
+struct HeldThumbView {
+    Point offset = {};
+    Size content = {500, 500};
+    ScrollbarMode mode = ScrollbarMode::Always;
+
+    static void OnScroll(HeldThumbView* self, Ctx* cx, const ScrollEvent* ev) {
+        self->offset = {ev->offsetX, ev->offsetY};
+        Notify(cx);
+    }
+    static El* Render(HeldThumbView* self, Ctx* cx) {
+        return Scrollbar::New(cx, StrL("held"), self->offset.y, self->offset.x,
+                              Listen(cx, &HeldThumbView::OnScroll),
+                              ScrollAxis::Both, self->mode)
+            ->W(100)
+            ->H(100)
+            ->Child(
+                Div(cx->a)->W(self->content.w)->H(self->content.h)->Shrink0());
+    }
+};
+
+static void AThumbDragEndsWhenItsAxisStopsOverflowing() {
+    for (ScrollbarMode mode : {ScrollbarMode::Always, ScrollbarMode::Hover,
+                               ScrollbarMode::Scrolling}) {
+        for (bool vertical : {true, false}) {
+            App* app = TestAppNew();
+            component::Init(app);
+            auto entity = EntityNew<HeldThumbView>(app);
+            auto* view = entity.Get(app);
+            view->mode = mode;
+            Window* win = TestWindowOpen(app, entity, 200, 200, 1);
+            auto at = [&](float along) {
+                return vertical ? Point{92, along} : Point{along, 92};
+            };
+            // Scroll and hover so the thumb is visible in every mode.
+            TestSimulateScrollWheel(win, {50, 50},
+                                    vertical ? Point{0, -40} : Point{-40, 0});
+            TestSimulateMouseMove(win, at(20));
+            TestAdvanceClock(app, 200);
+            TestSimulateMouseDown(win, at(20));
+            utassert(win->scrollDragId != 0);
+
+            view->content = vertical ? Size{500, 100} : Size{100, 500};
+            TestDraw(win);
+            utassert(win->scrollDragId == 0);
+
+            // The thumb that comes back is not held.
+            view->content = {500, 500};
+            TestDraw(win);
+            Point offset = view->offset;
+            TestSimulateMouseMove(win, at(40), true);
+            utassert(view->offset.x == offset.x && view->offset.y == offset.y);
+            TestSimulateMouseUp(win, at(40));
+            utassert(view->offset.x == offset.x && view->offset.y == offset.y);
+
+            if (mode == ScrollbarMode::Scrolling) {
+                view->content = vertical ? Size{500, 100} : Size{100, 500};
+                TestSimulateMouseMove(win, {50, 50});
+                TestDraw(win);
+                TestAdvanceClock(app, 3000);
+                utassert(!win->paint.scrolls[0].barVisible);
+            }
+            TestAppFree(app);
+        }
+    }
+}
+
+// scrollbar.rs a_thumb_drag_whose_release_was_missed_ends_at_the_next_move.
+static void AThumbDragWhoseReleaseWasMissedEndsAtTheNextMove() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<HeldThumbView>(app);
+    auto* view = entity.Get(app);
+    Window* win = TestWindowOpen(app, entity, 200, 200, 1);
+    TestSimulateMouseDown(win, {92, 20});
+    TestSimulateMouseMove(win, {92, 35}, true);
+    TestAdvanceClock(app, 100);
+    float dragged = view->offset.y;
+    utassert(dragged > 0);
+    // Another window took the release, so this one hears a plain move.
+    TestSimulateMouseMove(win, {92, 38}, false);
+    utassert(win->scrollDragId == 0);
+    TestSimulateMouseMove(win, {92, 45}, true);
+    TestSimulateMouseUp(win, {92, 45});
+    utassert(view->offset.y == dragged);
+    TestAppFree(app);
+}
+
 // scrollable.rs max_width_scrollable_scrolls_what_overflows_it.
 struct MaxWidthScrollableTest {
     float scrollX = 0;
@@ -1510,6 +1599,8 @@ void TestScrollbar() {
     AWheelScrollRevealsTheScrollbar();
     AWheelScrollThatMovesNothingLeavesTheNextScrollToTheApplication();
     OnlyAScrollbarThatHidesAsksForARedrawAfterTheIdleHold();
+    AThumbDragEndsWhenItsAxisStopsOverflowing();
+    AThumbDragWhoseReleaseWasMissedEndsAtTheNextMove();
     max_width_scrollable_scrolls_what_overflows_it();
     overflow_scrollbar_scrolls_both_axes();
     scrollable_flex_item_scrolls_to_its_last_row();

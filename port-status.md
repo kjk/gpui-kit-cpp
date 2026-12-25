@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `74461e02f001f41f5899a2ce231d9c3b4376ac6c`
-(2026-12-23, text: Keep inline flow from rewrapping at its measured
-width (#5069)).
-Rust's flow reported a width narrower than the one it fitted its lines
-to. Here the row's own line breaking measures it, with the same rule
-both times, and taffy lays the box out last at its final size, so there
-is no probe layout to recover from; only the test is new.
+Processed through `fe30fa11a08fa4d5bf530b8032e5aa91d46fb5ec`
+(2026-12-23, scrollbar: End a thumb drag whose release never arrives
+(#5064)).
+A thumb drag ends when its axis stops overflowing: the thumb is gone,
+and one that comes back later was not the one grabbed. The other half of
+the Rust change was here already: a mouse move without the button
+cancels the whole pointer gesture, a touch drag aside. Both are tested.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
