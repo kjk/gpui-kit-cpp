@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f8b57822db2919b31bcffbd70e5634056c3a6225`
-(2026-12-22, switch: Size the track and thumb in rems (#5013)).
-The track, thumb, inset and travel are rems, so a switch grows with the
-window's rem size like its label. At the 16 px default nothing moves.
-The spring travels in rems and its tolerance is converted from pixels.
+Processed through `72fa6b815279c551aa5dc5689bda25b4ef37d9a4`
+(2026-12-22, command: Open custom rows at their own height (#5024)).
+Before a command list has been drawn its width is not known, and every
+row took the template height then. A list of custom rows opened at one
+height and changed to another on the next frame.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

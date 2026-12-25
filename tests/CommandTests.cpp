@@ -329,11 +329,11 @@ static void ReinstallingAnUnchangedModelKeepsTheMeasuredRows() {
     utassert(len(s.rowSizes) == len(s.rows));
 }
 
-// state.rs custom rows: before the list width is known they keep the
-// template height. Once it is known, each one is laid out on its own and
-// the list is handed that height, the standard rows beside them keeping
-// theirs. A model with a custom row is measured on every install, since
-// the row can read state outside the item.
+// state.rs custom rows: each one is laid out on its own and the list is
+// handed that height, the standard rows beside them keeping theirs. That
+// holds before the list width is known too, or the list would open at one
+// height and settle at another. A model with a custom row is measured on every
+// install, since the row can read state outside the item.
 static void ACustomRowIsMeasured() {
     App app = {};
     component::Init(&app);
@@ -353,14 +353,14 @@ static void ACustomRowIsMeasured() {
     CommandInstall(&s, &cx, entries, 4, true);
     utassert(len(s.rows) == 4 && len(s.rowSizes) == 4);
     float itemH = 14.f * kLineHeight + 12.f;
-    utassertnear(s.rowSizes[0], itemH);
+    utassertnear(s.rowSizes[0], 84.f);
     utassertnear(s.rowSizes[1], 9.f);
     utassertnear(s.rowSizes[2], itemH);
-    utassertnear(s.rowSizes[3], itemH);
+    utassertnear(s.rowSizes[3], 44.f);
     int measured = s.measureCount;
     CommandInstall(&s, &cx, entries, 4, true);
     utassert(s.measureCount == measured + 1);
-    utassertnear(s.rowSizes[0], itemH);
+    utassertnear(s.rowSizes[0], 84.f);
 
     s.listW = 240;
     CommandInstall(&s, &cx, entries, 4, true);
@@ -568,6 +568,63 @@ static void CommandSearchNameIsIndependentOfItsPlaceholder() {
     for (const auto& node : win->accessibility) {
         utassert(node.info.role != AccessibilityRole::TextInput);
         utassert(!StrEq(node.info.label, label));
+    }
+    TestAppFree(app);
+}
+
+struct CommandOpeningView {
+    Entity<CommandState> command;
+    bool open = false;
+    Bounds bounds = {};
+
+    static El* Row(Ctx* cx, const CommandItem*) {
+        return Div(cx->a)->H(16)->Child(TextEl(cx->a, StrL("Item")));
+    }
+
+    static El* Render(CommandOpeningView* self, Ctx* cx) {
+        static CommandItem items[] = {{StrL("Item 0")},
+                                      {StrL("Item 1")},
+                                      {StrL("Item 2")},
+                                      {StrL("Item 3")}};
+        El* root = Div(cx->a)->SizeFull()->FlexCol();
+        if (!self->open) {
+            return root;
+        }
+        for (CommandItem& item : items) item.content = &Row;
+        return root->Child(
+            Div(cx->a)
+                ->W(300)
+                ->BoundsOut(&self->bounds)
+                ->Child(Command::New(cx, StrL("commands"), self->command)
+                            ->Items(items, dimofi(items))
+                            ->MaxH(200)
+                            ->IntoEl()));
+    }
+};
+
+// state.rs custom_rows_open_at_their_settled_height. A popup sized by its
+// command must not change height right after it opens, so custom rows need
+// their own height from the first frame.
+static void CustomRowsOpenAtTheirSettledHeight() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CommandOpeningView>(app);
+    auto* self = view.Get(app);
+    self->command = EntityNewState<CommandState>(app);
+    Window* win = TestWindowOpen(app, view, 640, 480, 1);
+    TestDraw(win);
+    for (int openIx = 0; openIx < 2; openIx++) {
+        self->open = true;
+        float heights[3] = {};
+        for (float& height : heights) {
+            TestDraw(win);
+            height = self->bounds.h;
+        }
+        utassert(heights[2] > 4 * 16.f);
+        utassertnear(heights[0], heights[2]);
+        utassertnear(heights[1], heights[2]);
+        self->open = false;
+        TestDraw(win);
     }
     TestAppFree(app);
 }
@@ -783,6 +840,7 @@ void TestCommand() {
     CommandRowsAreNamedAfterTheirItems();
     ARightToLeftCommandPutsItsShortcutOnTheLeft();
     CommandSearchNameIsIndependentOfItsPlaceholder();
+    CustomRowsOpenAtTheirSettledHeight();
     LoadingEmptyListIsNotPadded();
     ACommandIsStyled();
     CommandSizeStylesItsSearchField();

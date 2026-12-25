@@ -19,7 +19,7 @@ namespace component {
 
 // The rows a palette is made of. Standard rows take a template height;
 // MeasureRows lays out only the visible ones once the list width is
-// known. Before that, every row keeps its template height. A custom row
+// known. Before that, only a visible custom row has its own height. One
 // outside the visible range is not built. These are the heights a row takes
 // when it cannot be laid out — a model installed without a Ctx, as the tests do
 // — and SEPARATOR_ROW_HEIGHT, which Rust does not measure either: a one-pixel
@@ -615,11 +615,16 @@ static void MeasureRows(CommandState* s, Ctx* cx) {
         if (s->rows[i].kind == CommandRowKind::Separator) {
             continue;
         }
-        // Before the list width is known, every row keeps its template
-        // height. Prepaint measures the visible ones at the real width,
-        // so measuring a custom row here would build its content twice.
-        if (knownWidth) {
-            UpdateMeasuredRow(s, cx, i, true);
+        // Before the list width is known, a standard item keeps its template
+        // height, but a custom one has a height of its own: without it the
+        // list opens at the wrong height and visibly resizes on the next
+        // frame. Prepaint measures the row again at the real width, so it
+        // stays unmeasured here.
+        const CommandItem* item = ItemOfMatch(s, s->rows[i].match);
+        bool custom =
+            s->rows[i].kind == CommandRowKind::Item && item && item->content;
+        if (knownWidth || custom) {
+            UpdateMeasuredRow(s, cx, i, knownWidth);
         }
     }
 }
