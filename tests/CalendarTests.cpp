@@ -467,8 +467,8 @@ static void YearFirstPutsTheYearToggleBeforeTheMonthToggle() {
 
 // component calendar.rs year_first_follows_the_locale.
 static void YearFirstFollowsTheLocale() {
-    const char* first[] = {"ja", "zh-CN", "zh-HK", "zh-TW"};
-    for (int i = 0; i < 4; i++) {
+    const char* first[] = {"ja", "ko", "zh-CN", "zh-HK", "zh-TW"};
+    for (int i = 0; i < 5; i++) {
         utassert(component::LocaleSet(Str(first[i])));
         utassert(StrEq(component::Tr("Calendar.year_first"), StrL("true")));
     }

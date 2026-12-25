@@ -58,7 +58,7 @@ static const char* const kV_Calendar_week_5[] = {
 static const char* const kV_Calendar_week_6[] = {
     "Sa", "土", "Sá", "Сб", "六", "六", "六", "Sa", "Sa", "Sá", "س", "Сб", "Lø", "토"};
 static const char* const kV_Calendar_year_first[] = {
-    "false", "true", nullptr, nullptr, "true", "true", "true", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    "false", "true", nullptr, nullptr, "true", "true", "true", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "true"};
 static const char* const kV_Carousel_go_to_slide[] = {
     "Go to slide %{current}", "スライド %{current} へ移動", "Ir para o slide %{current}", "Перейти к слайду %{current}", "前往第 %{current} 张", "前往第 %{current} 張", "前往第 %{current} 張", nullptr, "Aller à la diapositive %{current}", "Ir a la diapositiva %{current}", "الانتقال إلى الشريحة %{current}", "Перейти до слайда %{current}", "Gå til billede %{current}", "%{current}번째 슬라이드로 이동"};
 static const char* const kV_Carousel_label[] = {

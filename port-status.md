@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `55608deeb75a46c4a887df0df25ea75c78d47335`
-(2026-12-20, locales: Fill gaps in French and Brazilian Portuguese
-translations (#4928)).
-The missing French and Brazilian Portuguese component strings are filled
-in. The locale tables are generated again from upstream's ui.yml.
+Processed through `004bbaf9c98ee748ecddaf6b0bc96c98861c5efc`
+(2026-12-20, calendar: Put the year first in Korean (#4929)).
+Calendar.year_first gains ko: "true". The calendar reads the key
+already; this adds ko to the locale test.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
