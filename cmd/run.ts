@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b8d75aa0e9be253bb6c1b130f37652bf7f363b9d",
+  sha: "d6d8be239727671d40eefb6d64265a6d921ceb29",
   date: "2026-12-25",
-  subject: "editor: Outline the bracket at the caret and its partner (#5116)",
+  subject: "editor: Select the next or all occurrences of the selected text (#5102)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

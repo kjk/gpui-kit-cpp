@@ -82,6 +82,10 @@ uint32_t MoveLineDown();
 uint32_t CopyLineUp();
 uint32_t CopyLineDown();
 uint32_t DeleteLine();
+// Selects the word at the caret of an editor, and then the next match of the
+// selected text, or every match at once.
+uint32_t SelectNextOccurrence();
+uint32_t SelectAllOccurrences();
 
 } // namespace input
 

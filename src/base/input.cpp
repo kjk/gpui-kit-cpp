@@ -6501,6 +6501,10 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                                                      input::CopyLineDown());
         BindEditorCommand<InputAction::DeleteLine>(cx, col,
                                                    input::DeleteLine());
+        BindEditorCommand<InputAction::SelectNextOccurrence>(
+            cx, col, input::SelectNextOccurrence());
+        BindEditorCommand<InputAction::SelectAllOccurrences>(
+            cx, col, input::SelectAllOccurrences());
     }
     BindSpellingActions(cx, col, state);
     col->BoundsOut(&state->contentBox);
@@ -10219,6 +10223,9 @@ void InputMoveToWithAffinity(InputState* s, App* app, Window* win, int offset,
     InputRemoveExtraCursors(s);
     s->selectedRange = SelectionAt(offset);
     s->hasSelectedWordRange = false;
+    // What is selected from here is not the word that a search for its matches
+    // selected.
+    VecClear(s->selectedWords);
     PauseBlink(s, app, win);
     UpdatePreferredColumn(s);
     // scroll_to: the caret takes the view with it.
@@ -10675,8 +10682,10 @@ void InputMergeOverlappingCursors(InputState* s) {
     for (int k = 0; k < n; k++) {
         const CursorSelection& c = all[order[k]];
         bool isActive = order[k] == 0;
-        if (m > 0 && c.range.start <= merged[m - 1].range.end) {
-            // Overlapping or adjacent: extend the last one.
+        const Selection* before = m > 0 ? &merged[m - 1].range : nullptr;
+        bool isTouchingCaret = before && c.range.start == before->end &&
+                               (c.IsEmpty() || before->IsEmpty());
+        if (before && (c.range.start < before->end || isTouchingCaret)) {
             CursorSelection& last = merged[m - 1];
             bool didMerge = c.range.start != last.range.start ||
                             c.range.end != last.range.end;
@@ -15303,6 +15312,23 @@ static void ComputeInlineIndent(Arena* a, const InputState* s,
 // anywhere, or the block pair, moves whole lines; collapsed carets with the
 // inline pair get the tab where they stand. A field with nothing to indent
 // returns false, which is cx.propagate().
+void InputReplaceCursors(InputState* s, const CursorSelection* all, int n) {
+    SetAllCursors(s, all, n);
+}
+
+void InputBeginOccurrenceSelection(InputState* s, App* app, Window* win) {
+    UndoBreakCoalescing(&s->undo);
+    s->hasSelectedWordRange = false;
+    PauseBlink(s, app, win);
+    InputHideContextMenu(s);
+    InputDismissHover(s);
+    InputFollowSnippets(s);
+    ScheduleSignatureHelpRefresh(s);
+    InputDismissRename(s);
+    InputClearInlineCompletion(s);
+    Notify(app, win);
+}
+
 void InputBeginCommand(InputState* s) {
     UndoBeginTransaction(&s->undo);
     s->undo.hasPendingIntent = true;
@@ -16217,6 +16243,15 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
                                   action == InputAction::CopyLineDown);
         case InputAction::DeleteLine:
             return InputDeleteLine(s, app, win);
+        case InputAction::SelectNextOccurrence:
+        case InputAction::SelectAllOccurrences:
+            if (s->kind != InputKind::Editor) return false;
+            if (action == InputAction::SelectNextOccurrence) {
+                InputSelectNextOccurrence(s, app, win);
+            } else {
+                InputSelectAllOccurrences(s, app, win);
+            }
+            return true;
         case InputAction::SignatureHelpPrevious:
         case InputAction::SignatureHelpNext:
             // InputRouteOverlayAction took it if there was one to switch to.
@@ -17034,6 +17069,10 @@ static bool SearchNeighbourIsWord(Str text, int at, bool before) {
 static bool SearchHasWholeWordBoundaries(Str text, int start, int end) {
     return !SearchNeighbourIsWord(text, start, true) &&
            !SearchNeighbourIsWord(text, end, false);
+}
+
+bool InputHasWholeWordBoundaries(Str text, Selection range) {
+    return SearchHasWholeWordBoundaries(text, range.start, range.end);
 }
 
 // compile_pattern: null when the query is not a valid one.

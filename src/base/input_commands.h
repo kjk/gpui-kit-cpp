@@ -2,7 +2,8 @@
 #define GPUI_BASE_INPUT_COMMANDS_H_
 
 /* What the editor commands that change whole lines share. Each command is a
-   module of crates/base/src/input/editor: comment.rs and line_commands.rs. */
+   module of crates/base/src/input/editor: comment.rs, line_commands.rs and
+   occurrences.rs. */
 
 #include "gpui/gpui.h"
 
@@ -47,6 +48,19 @@ void InputToggleComment(Arena* a, const InputState* s, Selection rows,
 bool InputMoveLines(InputState* s, App* app, Window* win, bool down);
 bool InputCopyLines(InputState* s, App* app, Window* win, bool down);
 bool InputDeleteLine(InputState* s, App* app, Window* win);
+
+// occurrences.rs: selects the word at each caret, or else adds the next match
+// of the selected text, starting over at the top of the text; and selects every
+// match of the selected text, or of the word at the caret.
+void InputSelectNextOccurrence(InputState* s, App* app, Window* win);
+void InputSelectAllOccurrences(InputState* s, App* app, Window* win);
+// has_whole_word_boundaries.
+bool InputHasWholeWordBoundaries(Str text, Selection range);
+// Replaces the cursors, the active one first.
+void InputReplaceCursors(InputState* s, const CursorSelection* all, int n);
+// The caret changed without InputMoveTo: ends the gesture and what was shown
+// for the old one.
+void InputBeginOccurrenceSelection(InputState* s, App* app, Window* win);
 
 } // namespace gpui
 #endif // GPUI_BASE_INPUT_COMMANDS_H_

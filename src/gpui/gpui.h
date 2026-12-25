@@ -6751,6 +6751,9 @@ struct InputState {
     void* documentHighlightData = nullptr;
     InputDocumentHighlights documentHighlights;
     InputBracketMatches bracketMatches;
+    // The words that SelectNextOccurrence selected at the carets and their
+    // matches. While these are the selections, it matches whole words.
+    Vec<Selection> selectedWords;
     // Lsp::rename_provider and the rename in progress.
     RenameFn renameProvider = nullptr;
     PrepareRenameFn prepareRename = nullptr;
@@ -7329,6 +7332,7 @@ int InputCursorCount(const InputState* s);
 void InputRemoveExtraCursors(InputState* s);
 // merge_overlapping: cursors that overlap or touch become one, keeping the
 // active one active.
+// Two selections that only touch stay apart: typing replaces each of them.
 void InputMergeOverlappingCursors(InputState* s);
 // add_cursor_at: an alt-click. Refused inside an existing selection or on
 // top of an existing caret, and in a single-line field.
@@ -7465,7 +7469,10 @@ enum class InputAction : uint8_t {
     MoveLineDown,
     CopyLineUp,
     CopyLineDown,
-    DeleteLine
+    DeleteLine,
+    // Editor-only: the word at the caret, then its other places in the text.
+    SelectNextOccurrence,
+    SelectAllOccurrences
 };
 
 // `platform` is Command on macOS and the Windows key elsewhere;

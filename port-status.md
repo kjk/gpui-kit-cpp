@@ -16,16 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b8d75aa0e9be253bb6c1b130f37652bf7f363b9d`
-(2026-12-25, editor: Outline the bracket at the caret and its partner
-(#5116)).
-An editor draws a one-pixel outline around the bracket at each caret and
-the one that pairs with it, once the text and the carets rest for 50 ms.
-Until then the outlines move with the edits. The pairs are the brackets
-of the language's LanguageConfig, and words match as whole words in any
-ASCII letter case. Brackets in strings and comments don't count. The
-search reads up to 100,000 bytes, which several carets divide, and stops
-after 4 ms with no outline. InputSetMatchBrackets turns it off.
+Processed through `d6d8be239727671d40eefb6d64265a6d921ceb29`
+(2026-12-25, editor: Select the next or all occurrences of the selected
+text (#5102)).
+Rust adds SelectNextOccurrence and SelectAllOccurrences to the editor.
+The first press selects the word at each caret, a later one adds the
+next match of the selected text and wraps to the top; the other selects
+every match. Words selected at the carets match whole words only.
+Selections that only touch now stay apart, so typing replaces each one.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -1457,6 +1457,10 @@ static void StoryInitKeys() {
         {"secondary-shift-k", input::DeleteLine(), "Input && mode == editor"},
         {"ctrl-shift-p", ActOpenCommandPalette(), nullptr},
         {"secondary-k", ActOpenThemePalette(), nullptr},
+        {"secondary-d", input::SelectNextOccurrence(),
+         "Input && mode == editor"},
+        {"secondary-shift-l", input::SelectAllOccurrences(),
+         "Input && mode == editor"},
 #if GPUI_OS_MAC
         {"cmd-q", ActQuit(), nullptr},
         // Not upstream's, because upstream has no such rows: on a Mac these

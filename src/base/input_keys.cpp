@@ -91,6 +91,8 @@ GPUI_INPUT_ACTION(MoveLineDown, "input::MoveLineDown")
 GPUI_INPUT_ACTION(CopyLineUp, "input::CopyLineUp")
 GPUI_INPUT_ACTION(CopyLineDown, "input::CopyLineDown")
 GPUI_INPUT_ACTION(DeleteLine, "input::DeleteLine")
+GPUI_INPUT_ACTION(SelectNextOccurrence, "input::SelectNextOccurrence")
+GPUI_INPUT_ACTION(SelectAllOccurrences, "input::SelectAllOccurrences")
 // Not in Rust: the Windows editor chords InputBindKeysNonMac adds.
 GPUI_INPUT_ACTION(CutOrDelete, "input::CutOrDelete")
 GPUI_INPUT_ACTION(ScrollLineDown, "input::ScrollLineDown")
@@ -339,6 +341,12 @@ InputAction InputActionOf(uint32_t id, int64_t arg) {
     }
     if (id == input::DeleteLine()) {
         return InputAction::DeleteLine;
+    }
+    if (id == input::SelectNextOccurrence()) {
+        return InputAction::SelectNextOccurrence;
+    }
+    if (id == input::SelectAllOccurrences()) {
+        return InputAction::SelectAllOccurrences;
     }
     if (id == input::ActivateToken()) {
         return InputAction::ActivateToken;

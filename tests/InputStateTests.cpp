@@ -14407,7 +14407,7 @@ static void AddSelectionMergesOverlapsBeforeCopyAndCut() {
     int ranges[3][4] = {
         {2, 5, 0, 0},
         {0, 5, 0, 0},
-        {4, 5, 2, 4},
+        {3, 5, 2, 4},
     };
     int counts[3] = {1, 1, 2};
     for (int s = 0; s < 3; s++) {

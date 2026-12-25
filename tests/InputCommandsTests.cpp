@@ -1,6 +1,7 @@
-/* Port of the tests of crates/base/src/input/editor/comment.rs and
-   line_commands.rs, and of theirs in crates/kit/tests/integration/input/
-   editor.rs. The commands of an editor that change whole lines. */
+/* Port of the tests of crates/base/src/input/editor/comment.rs,
+   line_commands.rs and occurrences.rs, and of theirs in
+   crates/kit/tests/integration/input/ editor.rs. The commands of an editor that
+   change whole lines. */
 
 #include "Test.h"
 
@@ -11,6 +12,8 @@ constexpr InputAction MoveDown = InputAction::MoveLineDown;
 constexpr InputAction CopyUp = InputAction::CopyLineUp;
 constexpr InputAction CopyDown = InputAction::CopyLineDown;
 constexpr InputAction Delete = InputAction::DeleteLine;
+constexpr InputAction Next = InputAction::SelectNextOccurrence;
+constexpr InputAction All = InputAction::SelectAllOccurrences;
 
 Str CommandLanguage(void* data) {
     return *(Str*)data;
@@ -137,6 +140,19 @@ struct CommandEditor {
     }
     void Line(InputAction action, const char* before, const char* after) {
         Check(action, Str(before), Str(after));
+    }
+    // Sets the first of `steps`, and runs the action for each one after it. The
+    // active selection stays the active one.
+    void Steps(InputAction action, std::initializer_list<const char*> steps) {
+        Str first = Str(*steps.begin());
+        Set(first);
+        int active = InputCursor(s);
+        for (const char* const* step = steps.begin() + 1; step != steps.end();
+             step++) {
+            utassert(Perform(action));
+            Expect(Str(*step), first, "ran");
+        }
+        utassert(s->selectedRange.Contains(active) || InputCursor(s) == active);
     }
     // The ranges to fold: four lines from each brace.
     int FoldsOf(Str text, FoldRange* out) {
@@ -524,6 +540,243 @@ void LineCommandsRunFromTheKeyboardAtEveryCursor() {
     utassert(StrEq(InputValue(e.s), StrL("a\na?\nb\nb?\nc\nd")));
 }
 
+void NextGoesFromTheWordAtTheCaretToItsMatches() {
+    CommandEditor e("text");
+    auto check = [&](std::initializer_list<const char*> steps) {
+        e.Steps(InputAction::SelectNextOccurrence, steps);
+    };
+    // Only whole words, down to the end and then from the top.
+    check({"id ids\ni|d (id) grid Id", "id ids\n«id» (id) grid Id",
+           "id ids\n«id» («id») grid Id", "«id» ids\n«id» («id») grid Id",
+           "«id» ids\n«id» («id») grid Id"});
+    // A selection matches anywhere, in the same case.
+    check({"«id» ids Id grid", "«id» «id»s Id grid", "«id» «id»s Id gr«id»",
+           "«id» «id»s Id gr«id»"});
+    check({"«ab»abab", "«ab»«ab»ab", "«ab»«ab»«ab»"});
+    check({"a«a\nb»\na\nb", "a«a\nb»\n«a\nb»"});
+    // The search goes on from the end of the selection.
+    check({"aaa«aa»aa", "aaa«aa»«aa»", "«aa»a«aa»«aa»", "«aa»a«aa»«aa»"});
+    check({"é_1| é_1 é", "«é_1» é_1 é", "«é_1» «é_1» é"});
+    // The caret can be at either end of the word.
+    check({"a |b", "a «b»"});
+    check({"a b|", "a «b»"});
+    check({"a| ", "«a» "});
+    // Nothing to select.
+    check({"a | b", "a | b"});
+    check({"|", "|"});
+}
+
+void NextWorksOnAllSelections() {
+    CommandEditor e("text");
+    auto check = [&](std::initializer_list<const char*> steps) {
+        e.Steps(InputAction::SelectNextOccurrence, steps);
+    };
+    check({"a| b| a", "«a» «b» a", "«a» «b» a"});
+    check({"a| a| a", "«a» «a» a", "«a» «a» «a»"});
+    check({"«a» |a a", "«a» «a» a", "«a» «a» «a»"});
+    check({"w|or|d word", "«word» word", "«word» «word»"});
+}
+
+void AllSelectsEveryMatch() {
+    CommandEditor e("text");
+    auto check = [&](std::initializer_list<const char*> steps) {
+        e.Steps(InputAction::SelectAllOccurrences, steps);
+    };
+    check({"id ids\ni|d (id)", "«id» ids\n«id» («id»)"});
+    check({"«id» ids grid", "«id» «id»s gr«id»"});
+    check({"«a» «b» a", "«a» «b» a"});
+    // Matches never overlap a selection.
+    check({"a«aa»aa", "a«aa»«aa»"});
+    check({"a«aa»a", "a«aa»a"});
+    check({"| a", "| a"});
+}
+
+// Shift-click moves the end of one selection and leaves the others, which it
+// can come to lie over.
+void SelectionsThatOverlapAreMergedBeforeTheSearch() {
+    CommandEditor e("text");
+    struct {
+        int shiftClick;
+        const char* after;
+    } cases[] = {
+        // On the match before it, which is there twice then.
+        {2, "«ab»«ab»«ab»«ab»"},
+        // The selections are over each other, or hold other texts.
+        {0, "«abab»ab«ab»"},
+        {8, "«ab»«ab»«abab»"},
+        {5, "«ab»«ab»«a»b«ab»"},
+    };
+    for (InputAction command : {Next, All}) {
+        for (const auto& test : cases) {
+            InputSetValue(e.s, StrL("abababab"));
+            InputSetSelectedRange(e.s, e.app, e.win, 4, 6);
+            utassert(e.Perform(All));
+            e.Expect(StrL("«ab»«ab»«ab»«ab»"), StrL("abababab"), "all");
+            InputSelectTo(e.s, e.app, e.win, test.shiftClick);
+            utassert(e.Perform(command));
+            e.Expect(Str(test.after), StrL("abababab"), "shift-click");
+        }
+    }
+}
+
+void WholeWordsOnlyWhileTheSelectionsAreTheWords() {
+    CommandEditor e("text");
+    Str text = StrL("id id ids");
+    InputSetValue(e.s, text);
+    InputSetSelectedRange(e.s, e.app, e.win, 0, 0);
+    e.Perform(Next);
+    e.Expect(StrL("«id» id ids"), text, "next");
+    // The same text, selected by hand after something else.
+    InputSetSelectedRange(e.s, e.app, e.win, 3, 5);
+    e.Perform(All);
+    e.Expect(StrL("«id» «id» «id»s"), text, "all");
+
+    // Also when it is the word that was selected last.
+    InputSetSelectedRange(e.s, e.app, e.win, 1, 1);
+    e.Perform(Next);
+    e.Expect(StrL("«id» id ids"), text, "next");
+    InputSetSelectedRange(e.s, e.app, e.win, 0, 2);
+    e.Perform(All);
+    e.Expect(StrL("«id» «id» «id»s"), text, "all");
+}
+
+void AnEditReachesEachOfTheMatchesThatTouch() {
+    CommandEditor e("text");
+    const char* afters[] = {"x|x|x|", "|", "1|2|3|"};
+    for (int i = 0; i < 3; i++) {
+        Str text = StrL("ababab");
+        InputSetValue(e.s, text);
+        InputSetSelectedRange(e.s, e.app, e.win, 0, 2);
+        e.Perform(All);
+        e.Expect(StrL("«ab»«ab»«ab»"), text, "all");
+        if (i == 0) {
+            InputReplaceTextInRange(e.s, e.app, e.win, nullptr, StrL("x"));
+        } else if (i == 1) {
+            e.Perform(InputAction::Backspace);
+        } else {
+            TestWriteToClipboard(StrL("1\n2\n3"));
+            e.Perform(InputAction::Paste);
+        }
+        e.Expect(Str(afters[i]), text, "edited");
+        e.Perform(InputAction::Undo);
+        e.Expect(StrL("«ab»«ab»«ab»"), text, "undone");
+        e.Perform(InputAction::Redo);
+        e.Expect(Str(afters[i]), text, "redone");
+    }
+}
+
+void AddedSelectionsFaceTheSameWay() {
+    CommandEditor e("text");
+    InputSetValue(e.s, StrL("ab ab"));
+    InputSetSelectedRangeWithDirection(e.s, e.app, e.win, 0, 2, true);
+    e.Perform(Next);
+    utassert(InputCursor(e.s) == 0 && len(e.s->extraCursors) == 1);
+    utassert(e.s->extraCursors[0].Cursor() == 3);
+}
+
+void AMatchInAFoldOpensIt() {
+    CommandEditor e("text");
+    Str text = StrL("x\n{\nx\n}\n{\ny\n}");
+    InputSetValue(e.s, text);
+    InputSetSelectedRange(e.s, e.app, e.win, 0, 0);
+    const FoldRange folds[] = {{1, 3}, {4, 6}};
+    InputSetFoldCandidates(e.s, folds, 2);
+    FoldMapSetFolded(&e.s->folds, 1, true);
+    FoldMapSetFolded(&e.s->folds, 4, true);
+    e.Perform(All);
+    e.Expect(StrL("«x»\n{\n«x»\n}\n{\ny\n}"), text, "all");
+    utassert(!FoldMapIsFolded(&e.s->folds, 1));
+    utassert(FoldMapIsFolded(&e.s->folds, 4));
+}
+
+void AllMatchesLeaveTheViewWhereItIs() {
+    CommandEditor e("text", true);
+    StrBuilder text;
+    text.Append(StrL("ab"));
+    for (int i = 0; i < 500; i++) text.AppendChar('\n');
+    text.Append(StrL("ab"));
+    InputSetValue(e.s, Str(text.els, len(text)));
+    for (InputAction command : {All, Next}) {
+        InputSetSelectedRange(e.s, e.app, e.win, 0, 2);
+        AppInvalidate(e.win);
+        TestDraw(e.win);
+        e.Perform(command);
+        utassert(len(e.s->extraCursors) == 1);
+        TestDraw(e.win);
+        TestDraw(e.win);
+        utassert((e.s->scrollY > 0) == (command == Next));
+    }
+}
+
+// cursor.rs selections_that_touch_stay_apart.
+void SelectionsThatTouchStayApart() {
+    CommandEditor e("text");
+    InputSetValue(e.s, StrL("abcdef"));
+    struct {
+        Selection ranges[3];
+        int n;
+        Selection want[3];
+        int nWant;
+    } cases[] = {
+        {{{0, 2}, {2, 4}, {4, 6}}, 3, {{0, 2}, {2, 4}, {4, 6}}, 3},
+        {{{0, 2}, {0, 2}}, 2, {{0, 2}}, 1},
+        // A caret at the edge of a selection is in the same place.
+        {{{0, 2}, {2, 2}}, 2, {{0, 2}}, 1},
+        {{{2, 2}, {2, 4}}, 2, {{2, 4}}, 1},
+        {{{2, 4}, {2, 2}, {0, 2}}, 3, {{0, 2}, {2, 4}}, 2},
+        {{{2, 2}, {2, 2}}, 2, {{2, 2}}, 1},
+    };
+    for (const auto& test : cases) {
+        CursorSelection all[3];
+        for (int i = 0; i < test.n; i++) all[i].range = test.ranges[i];
+        InputReplaceCursors(e.s, all, test.n);
+        InputMergeOverlappingCursors(e.s);
+        utassert(1 + len(e.s->extraCursors) == test.nWant);
+        for (int i = 0; i < test.nWant; i++) {
+            Selection want = test.want[i];
+            bool found = e.s->selectedRange.start == want.start &&
+                         e.s->selectedRange.end == want.end;
+            for (const CursorSelection& one : e.s->extraCursors) {
+                found = found || (one.range.start == want.start &&
+                                  one.range.end == want.end);
+            }
+            utassert(found);
+        }
+    }
+}
+
+// kit typing_replaces_the_selected_occurrences.
+void TypingReplacesTheSelectedOccurrences() {
+    CommandEditor e("plaintext", true);
+    const char* context = "Input && mode == editor";
+    KeyBinding keys[] = {{"f5", input::SelectNextOccurrence(), context},
+                         {"f6", input::SelectAllOccurrences(), context}};
+    KeymapBind(keys, 2);
+    Str value = StrL("id ids\nid id");
+    e.Set(StrL("|id ids\nid id"));
+    AppInvalidate(e.win);
+    TestDraw(e.win);
+    auto is = [&](const char* want) {
+        utassert(StrEq(InputValue(e.s), Str(want)));
+    };
+    TestSimulateKeystrokes(e.win, "f5 f5");
+    TestSimulateInput(e.win, StrL("x"));
+    is("x ids\nx id");
+    TestSimulateKeystrokes(e.win, "secondary-z");
+    utassert(StrEq(InputValue(e.s), value));
+
+    // The selections are the two again, and the next one follows them.
+    TestSimulateKeystrokes(e.win, "f5");
+    TestSimulateInput(e.win, StrL("x"));
+    is("x ids\nx x");
+    TestSimulateKeystrokes(e.win, "secondary-z escape");
+    utassert(len(e.s->extraCursors) == 0);
+    InputSetSelectedRange(e.s, e.app, e.win, 0, 0);
+    TestSimulateKeystrokes(e.win, "f6");
+    TestSimulateInput(e.win, StrL("a"));
+    is("a ids\na a");
+}
+
 } // namespace
 
 void TestInputCommands() {
@@ -544,4 +797,15 @@ void TestInputCommands() {
     ManyCursorsArePlacedInOrder();
     AReadonlyEditorKeepsItsLines();
     LineCommandsRunFromTheKeyboardAtEveryCursor();
+    NextGoesFromTheWordAtTheCaretToItsMatches();
+    NextWorksOnAllSelections();
+    AllSelectsEveryMatch();
+    SelectionsThatOverlapAreMergedBeforeTheSearch();
+    WholeWordsOnlyWhileTheSelectionsAreTheWords();
+    AnEditReachesEachOfTheMatchesThatTouch();
+    AddedSelectionsFaceTheSameWay();
+    AMatchInAFoldOpensIt();
+    AllMatchesLeaveTheViewWhereItIs();
+    SelectionsThatTouchStayApart();
+    TypingReplacesTheSelectedOccurrences();
 }
