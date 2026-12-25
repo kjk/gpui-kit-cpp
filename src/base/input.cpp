@@ -343,7 +343,7 @@ El* InputBase::New(Ctx* cx, Str id, bool interactive, AccessibilityRole role) {
 El* InputBase::New(Ctx* cx, Str id, const InputPresentation& presentation,
                    const InputStyles& styles) {
     El* element = New(cx, id, presentation.IsEditable());
-    element->TrackFocus(presentation.focus);
+    element->TrackFocus(presentation.focus)->TabStop(!presentation.disabled);
     styles.Apply(&element->style,
                  FocusHandleIsFocused(cx->win, presentation.focus),
                  presentation.disabled);

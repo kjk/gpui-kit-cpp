@@ -2246,6 +2246,11 @@ El* El::BindInput(InputState* s) {
         if (style.focusId == 0) {
             TrackFocus(s->focus);
         }
+        // A disabled field shows no caret, so Tab goes past it. A read-only
+        // one keeps its place: its text can be selected and copied.
+        if (s->disabled) {
+            TabStop(false);
+        }
         FocusOnPress();
     }
     return this;

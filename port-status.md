@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `240d6e5e3fc1aad606b8d845a608ab135b029cac`
-(2026-12-25, textarea: Keep auto-grow row limits in order (#5138)).
-Rust raises a maximum below the minimum in the constructor too, and
-lowers the minimum when a fixed row count is set below it.
+Processed through `ebf74ae8005e8b82ed2850964be3da7e37a850ee`
+(2026-12-25, input: Skip a disabled input with Tab (#5139)).
+Rust registers the field's focus handle as a tab stop only while the
+field is enabled. A read-only field stays in the order, since its text
+can be selected and copied.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

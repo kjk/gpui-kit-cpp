@@ -21972,6 +21972,70 @@ static void AutoGrowAcceptsAMaximumBelowTheMinimum() {
     InputViewFree(&view);
 }
 
+struct TabFieldsView {
+    InputState fields[3];
+    bool themed = false;
+
+    static El* Render(TabFieldsView* self, Ctx* cx) {
+        El* root = Div(cx->a)->FlexCol()->SizeFull();
+        for (int i = 0; i < 3; i++) {
+            InputState* s = &self->fields[i];
+            if (!self->themed) {
+                root->Child(s->kind == InputKind::Input
+                                ? gpui::Input::New(cx, s)
+                                : gpui::Textarea::New(cx, s));
+            } else if (s->kind == InputKind::Input) {
+                root->Child(component::Input::New(cx, IdxId(cx, i), s)
+                                ->IntoEl());
+            } else {
+                root->Child(component::Textarea::New(cx, IdxId(cx, i), s)
+                                ->IntoEl());
+            }
+        }
+        return root;
+    }
+
+    static Str IdxId(Ctx* cx, int i) {
+        return StrDup(cx->a, fmt("field-%d", i));
+    }
+};
+
+// state.rs test_tab_skips_a_disabled_input, over the unstyled and the themed
+// field, and over a textarea too.
+static void TabSkipsADisabledInput() {
+    for (int k = 0; k < 4; k++) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<TabFieldsView>(app);
+        TabFieldsView* view = entity.Get(app);
+        view->themed = k >= 2;
+        for (InputState& s : view->fields) {
+            s.kind = k % 2 ? InputKind::Textarea : InputKind::Input;
+        }
+        Window* win = TestWindowOpen(app, entity, 400, 300, 1);
+        auto nextToFirst = [&] {
+            AppInvalidate(win);
+            TestDraw(win);
+            InputFocus(&view->fields[0], app, win);
+            FocusNext(win, 0, false);
+            for (int i = 1; i < 3; i++) {
+                if (FocusHandleIsFocused(win, view->fields[i].focus)) return i;
+            }
+            return 0;
+        };
+        InputState* middle = &view->fields[1];
+        utassert(nextToFirst() == 1);
+        // Read-only text can be copied.
+        InputSetEditability(middle, false, true);
+        utassert(nextToFirst() == 1);
+        InputSetEditability(middle, true, false);
+        utassert(nextToFirst() == 2);
+        InputSetEditability(middle, false, false);
+        utassert(nextToFirst() == 1);
+        TestAppFree(app);
+    }
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -22245,4 +22309,5 @@ void TestInputState() {
     AProviderColorsOnlyTheHintsOfItsOwnLastAnswer();
     AutoGrowTextareaScrollsInALimitedHeight();
     AutoGrowAcceptsAMaximumBelowTheMinimum();
+    TabSkipsADisabledInput();
 }
