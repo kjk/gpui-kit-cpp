@@ -5690,7 +5690,126 @@ struct ShapedTextLink {
     int start;
     int end;
     int index;
+    // The keyboard's stand-in for the link (NewTextLinkTarget), and the key
+    // of the document it is in.
+    El* stop;
+    uint32_t key;
 };
+
+static void PaintTextLinkTarget(PaintCtx* ctx, El* e, void*) {
+    if (!e->style.focusId || e->style.focusId != ctx->focusId ||
+        !WindowLastInputWasKeyboard(ctx->window))
+        return;
+    Bounds b = e->Bounds();
+    DrawRoundStroke(ctx, b.x + 0.5f, b.y + 0.5f, b.w - 1.f, b.h - 1.f, 1.5f,
+                    1.f, RuntimeStyleNow(ctx->app).ring);
+}
+
+// inline.rs prepaint_link_targets: a focusable stand-in over a link, so the
+// keyboard reaches links in reading order as it reaches a Link: a tab stop
+// with the link role and its text as name, which Enter activates. The pointer
+// opens links from the text itself and a press keeps focus on the text, so
+// the target takes no pointer hit.
+static El* NewTextLinkTarget(Arena* a, const El* link, Str name) {
+    El* e = Div(a)->Absolute()->Role(AccessibilityRole::Link)->AriaLabel(name);
+    e->onClick = link->onClick;
+    e->listener = link->listener;
+    e->lifecycle = ArenaNew<ElLifecycle>(a);
+    e->lifecycle->wheelHitOnly = true;
+    e->customPaint = &PaintTextLinkTarget;
+    return e;
+}
+
+// AnyElement::prepaint_as_root: the target is placed once the text has its
+// box, and joins the tree there for the focus order, accessibility and paint.
+static void PlaceTextLinkTarget(El* owner, El* target, Bounds bounds,
+                                uint32_t key, int index) {
+    if (bounds.w <= 0 || bounds.h <= 0) return;
+    target->x = bounds.x;
+    target->y = bounds.y;
+    target->w = bounds.w;
+    target->h = bounds.h;
+    if (target->style.focusId) return;
+    uint32_t path =
+        IdFoldName(owner->pathId, fmt("text-link-%u-%d", key, index));
+    int focus = (int)(path & 0x3fffffff);
+    target->FocusId(focus ? focus : 1);
+    owner->Child(target);
+}
+
+// inline.rs first_line_bounds: the first line a link is drawn on, where its
+// focus ring shows and where a menu opened from the keyboard is placed.
+static Bounds LinkFirstLineBounds(PaintCtx* ctx, const El* text, int start,
+                                  int end) {
+    Bounds rects[8];
+    int count = ElTextRangeRects(ctx, text, start, end, rects, dimofi(rects));
+    Bounds line = {};
+    for (int i = 0; i < count; i++) {
+        if (rects[i].w <= 0) continue;
+        if (line.w <= 0) {
+            line = rects[i];
+        } else if (std::abs(rects[i].y - line.y) < 0.5f) {
+            float right = std::max(line.Right(), rects[i].Right());
+            line.x = std::min(line.x, rects[i].x);
+            line.w = right - line.x;
+        }
+    }
+    return line;
+}
+
+static void PlaceShapedTextLinks(PaintCtx* ctx, El* text, void* data) {
+    if (LayoutInScratchPass()) return;
+    auto* links = static_cast<const ArenaVec<ShapedTextLink>*>(data);
+    for (const ShapedTextLink& link : *links) {
+        PlaceTextLinkTarget(
+            text, link.stop,
+            LinkFirstLineBounds(ctx, text, link.start, link.end), link.key,
+            link.index);
+    }
+}
+
+// A link of a word flow: the words it was laid out as.
+struct FlowTextLink {
+    El* stop;
+    const char* href;
+    int start;
+    int end;
+    int index;
+    ArenaVec<El*> words;
+};
+
+struct FlowTextLinks {
+    ArenaVec<FlowTextLink> links;
+    uint32_t key = 0;
+    float lineHeight = 0;
+};
+
+static void PlaceFlowTextLinks(PaintCtx* ctx, El* flow, void* data) {
+    if (LayoutInScratchPass()) return;
+    auto* links = static_cast<FlowTextLinks*>(data);
+    for (const FlowTextLink& link : links->links) {
+        Bounds line = {};
+        for (const El* word : link.words) {
+            Bounds b = word->Bounds();
+            const InlineTextFragment* part =
+                word->lifecycle ? word->lifecycle->inlineTextFragment : nullptr;
+            // The first word of a shared run (ShapeInlineObjectRows) covers
+            // the words shaped with it.
+            if (part && len(word->text) > part->end - part->start)
+                b = LinkFirstLineBounds(ctx, word, 0, part->end - part->start);
+            if (b.w <= 0) continue;
+            b.h = std::min(b.h, links->lineHeight);
+            if (line.w <= 0) {
+                line = b;
+            } else if (std::abs(b.y - line.y) < 0.5f) {
+                float right = std::max(line.Right(), b.Right());
+                line.x = std::min(line.x, b.x);
+                line.w = right - line.x;
+            }
+        }
+        PlaceTextLinkTarget(flow, link.stop, line, links->key, link.index);
+    }
+}
 
 static uint32_t ShapedTextLinkPath(const El* element,
                                    const ShapedTextLink& link) {
@@ -6033,7 +6152,8 @@ static void ShapeInlineObjectRows(PaintCtx*, El* row, void*) {
                         target->lifecycle->linkHoverId = part->lifecycle
                                                              ->linkHoverId;
                     }
-                    link = {target, offset, offset, len(sharedPaint->links)};
+                    link = {target,  offset, offset, len(sharedPaint->links),
+                            nullptr, 0};
                 }
                 link.end = offset + partLen;
                 if (part == first) {
@@ -6483,8 +6603,9 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 } else {
                     El* target = Div(a);
                     BindViewLink(target, href, true);
-                    links->Append(a,
-                                  {target, start, len(line), nextShapedLink++});
+                    links
+                        ->Append(a, {target, start, len(line), nextShapedLink++,
+                                     nullptr, LinkTargetKey()});
                 }
             }
             lastLink = href ? run->href : Str{};
@@ -6508,7 +6629,12 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         t->Highlights(styles.Flatten(a), len(styles));
         SetBlockTextDirection(t, bidi);
         if (links) {
+            for (ShapedTextLink& link : *links) {
+                Str name(t->text.s + link.start, link.end - link.start);
+                link.stop = NewTextLinkTarget(a, link.target, name);
+            }
             if (!t->lifecycle) t->lifecycle = ArenaNew<ElLifecycle>(a);
+            t->lifecycle->afterLayout = &PlaceShapedTextLinks;
             t->lifecycle->afterPaint = &PaintShapedTextLinks;
             t->lifecycle->hoveredLinkSpan = &ShapedTextLinkHover;
             t->lifecycle->user = links;
@@ -6677,6 +6803,30 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     El* pending = nullptr;
     El* pendingGroup = nullptr;
     Str flowSource = flowText.TakeStr();
+    FlowTextLinks* flowLinks = nullptr;
+    auto noteLink = [&](El* w, const char* source, int start, int end) {
+        if (!flowLinks) {
+            flowLinks = ArenaNew<FlowTextLinks>(a);
+            flowLinks->key = LinkTargetKey();
+            flowLinks->lineHeight = FontLen(cx, font * LineMult());
+        }
+        auto& links = flowLinks->links;
+        int last = len(links) - 1;
+        if (last < 0 || links[last].href != source ||
+            links[last].end != start) {
+            FlowTextLink link = {};
+            link.stop = NewTextLinkTarget(a, w, {});
+            link.href = source;
+            link.start = start;
+            link.index = nextShapedLink++;
+            links.Append(a, link);
+            last++;
+        }
+        FlowTextLink& link = links[last];
+        link.end = end;
+        link.words.Append(a, w);
+        link.stop->AriaLabel(Str(flowSource.s + link.start, end - link.start));
+    };
     auto reportEmptyLine = [&](int at) {
         if (row->first || !len(flowSource)) return;
         // A hard line without glyphs still owns a caret at its byte start.
@@ -6739,6 +6889,8 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
             w->lifecycle->layoutTextBaseline = true;
         }
         if (wordRun) {
+            if (len(href))
+                noteLink(w, wordRun->href.s, wordLeaf, wordLeaf + wordLen);
             SrcMark(w, wordRun->marks, wordRun->href, script);
             SrcMap(w, wordRun->segments, wordRun->segmentCount, wordStart);
             RangeWashes(w, n, runOffset + wordStart,
@@ -7019,6 +7171,11 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
     }
     reportEmptyLine(leafAt);
     col->Child(row);
+    if (flowLinks) {
+        if (!col->lifecycle) col->lifecycle = ArenaNew<ElLifecycle>(a);
+        col->lifecycle->afterLayout = &PlaceFlowTextLinks;
+        col->lifecycle->user = flowLinks;
+    }
     return col->ReportLineSpan(FontLen(cx, font * LineMult()));
 }
 
@@ -11345,6 +11502,8 @@ El* TextView::IntoEl() {
         Listener onAction = ListenTo(state, &TextViewState::OnAction);
         element->KeyContext(StrL("TextView"))
             ->FocusId(focus)
+            // A focus handle is not a tab stop of its own.
+            ->TabStop(false)
             ->FocusOnPress()
             ->OnAction(input::Copy(), onAction)
             ->OnAction(input::SelectAll(), onAction);
@@ -11369,6 +11528,8 @@ El* TextView::IntoEl() {
     element->Role(AccessibilityRole::Document);
     if (managed) {
         if (!element->lifecycle) element->lifecycle = ArenaNew<ElLifecycle>(a);
+        // A press on a link keeps focus on the text, for selection and copy.
+        element->lifecycle->pressFocusInside = selectable;
         if (hitTestable) {
             element->SelectionOwner(state.id);
             element->lifecycle->textSourceRevision = managed->renderedRevision;
@@ -11489,6 +11650,14 @@ static void RevealFootnote(TextViewState* state, Ctx* cx, const ClickEvent*,
                       .RangeForSource(target->source, &range)) {
         state->RevealRange({range.start, range.start}, cx->app, cx->win);
     }
+}
+
+// Keeps the link targets of two documents under one element id apart.
+uint32_t TextView::LinkTargetKey() const {
+    if (state.IsValid()) {
+        return IdFoldName(state.id.gen, fmt("%d", state.id.index));
+    }
+    return IdFoldName(0, source);
 }
 
 void TextView::BindViewLink(El* element, Str href, bool textLink) {

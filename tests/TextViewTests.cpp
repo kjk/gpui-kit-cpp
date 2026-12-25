@@ -15509,6 +15509,125 @@ struct LinkHoverTestView {
     }
 };
 
+struct LinkStopView {
+    Entity<TextViewState> text;
+    float width = 400;
+    bool activated = false;
+    bool keyboard = false;
+    int clicks = 0;
+    char url[64] = {};
+
+    static void Activate(LinkStopView* self, Ctx*, const ClickEvent* event,
+                         int64_t href) {
+        self->clicks++;
+        self->keyboard = event->keyboard;
+        snprintf(self->url, sizeof(self->url), "%s", (const char*)href);
+    }
+
+    static El* Render(LinkStopView* self, Ctx* cx) {
+        return Div(cx->a)
+            ->W(self->width)
+            ->Child(TextView::New(cx, self->text)
+                        ->Selectable()
+                        ->OnLink(Listen(cx, &Activate, 0))
+                        ->IntoEl());
+    }
+};
+
+static void PressEnter(Window* win) {
+    WindowKeyDown(win, KeyReturn, false, false, false);
+    WindowKeyUp(win, KeyReturn, false, false, false);
+    TestRunUntilParked(win->app);
+}
+
+// text/text_view.rs links_are_tab_stops_activated_by_enter.
+static void LinksAreTabStopsActivatedByEnter() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<LinkStopView>(app);
+    entity.Get(app)->text = TextViewState::Markdown(
+        app, StrL("See [first](https://a.example) and "
+                  "[second](https://b.example).\n\nThen "
+                  "[third](https://c.example)."));
+    Window* win = TestWindowOpen(app, entity);
+    TestRunUntilParked(app);
+    LinkStopView* view = entity.Get(app);
+
+    const char* expected[] = {"https://a.example", "https://b.example",
+                              "https://c.example"};
+    for (const char* url : expected) {
+        FocusNext(win, 0, false);
+        TestRunUntilParked(app);
+        PressEnter(win);
+        utassert(view->clicks == 1 && view->keyboard);
+        utassert(StrEq(Str(view->url), Str(url)));
+        view->clicks = 0;
+    }
+    // The links are in the accessibility tree under their own text.
+    int named = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::Link) continue;
+        utassert(StrEq(node.info.label, named == 0   ? StrL("first")
+                                        : named == 1 ? StrL("second")
+                                                     : StrL("third")));
+        utassert(node.bounds.w > 0 && node.bounds.h > 0);
+        named++;
+    }
+    utassert(named == 3);
+
+    // Shift-Tab walks back in reading order.
+    FocusNext(win, 0, true);
+    TestRunUntilParked(app);
+    PressEnter(win);
+    utassert(view->clicks == 1 && view->keyboard);
+    utassert(StrEq(Str(view->url), StrL("https://b.example")));
+    // A mouse click on a link still opens it once.
+    view->clicks = 0;
+    TestSimulateClick(win, {40, 10});
+    utassert(view->clicks == 1 && !view->keyboard);
+    utassert(StrEq(Str(view->url), StrL("https://a.example")));
+    // The press keeps focus on the text, for selection and copy.
+    EntityId text = view->text.id;
+    utassert(win->focusId ==
+             HashClickId(fmt("text-view-%d-%u", text.index, text.gen)));
+    TestAppFree(app);
+}
+
+// text/text_view.rs link_starting_a_wrapped_row_is_a_tab_stop.
+static void LinkStartingAWrappedRowIsATabStop() {
+    App* app = TestAppNew();
+    component::Init(app);
+    // The second source has inline code, which lays out as a word flow.
+    Str sources[] = {
+        StrL("aa bbb [one](https://a.example) cc [two](https://b.example) d "
+             "[three](https://c.example)"),
+        StrL("aa `bbb` [one](https://a.example) cc [two](https://b.example) d "
+             "[three](https://c.example)"),
+    };
+    for (Str source : sources) {
+        auto entity = EntityNew<LinkStopView>(app);
+        entity.Get(app)->text = TextViewState::Markdown(app, source);
+        entity.Get(app)->width = 30;
+        Window* win = TestWindowOpen(app, entity);
+        // One of these widths wraps the text right before a link.
+        for (int width = 30; width < 160; width += 3) {
+            entity.Get(app)->width = (float)width;
+            TestDraw(win);
+            TestRunUntilParked(app);
+            WindowSetFocusId(win, 0);
+            int focused[3] = {};
+            for (int& id : focused) {
+                FocusNext(win, 0, false);
+                id = win->focusId;
+            }
+            utassert(focused[0] && focused[1] && focused[2]);
+            utassert(focused[0] != focused[1] && focused[1] != focused[2] &&
+                     focused[0] != focused[2]);
+        }
+    }
+    TestAppFree(app);
+}
+
 static const HitRect* FirstLinkHoverHit(Window* win) {
     for (const HitRect& hit : win->paint.hits) {
         if (hit.linkHoverId) return &hit;
@@ -15859,6 +15978,8 @@ void TestTextView() {
     HoveringALinkTakesTheLinkHoverColor(ThemeMode::Light);
     HoveringALinkTakesTheLinkHoverColor(ThemeMode::Dark);
     LinkedImagesSharePrimaryAndAuxiliaryActivation();
+    LinksAreTabStopsActivatedByEnter();
+    LinkStartingAWrappedRowIsATabStop();
     TestSuite("TextView");
     AClickLandsOnTheGlyphsOfTheRunsFontFamily();
     Arena* a = ArenaNew();

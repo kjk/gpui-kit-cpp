@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d1ea8bb3a3138cd810377c3f5f8fc49337cdab98",
+  sha: "fee61de129301ae2367f6984b9a757ac9f890a6c",
   date: "2026-12-19",
-  subject: "input: Bind Shift+Delete to Cut outside macOS (#4896)",
+  subject: "text_view: Make links keyboard reachable (#4888)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

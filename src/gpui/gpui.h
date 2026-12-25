@@ -2846,6 +2846,9 @@ struct ElLifecycle {
     bool deferOutsideParent = false;
     Str selectionContainmentName;
     bool wheelHitOnly = false;
+    // A press on a hit box inside this element focuses it (FocusOnPress),
+    // and the element itself is no hit target.
+    bool pressFocusInside = false;
     bool skipTabsInTabOrder = false;
 };
 

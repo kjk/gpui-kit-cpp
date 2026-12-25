@@ -8556,7 +8556,9 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         e->cursor != CursorKind::Arrow || e->slider || e->stopMouseDown ||
         e->suppressTextSelection || e->keepTextSelection ||
         e->textHoverCursor || e->scrollMaskAxes;
-    if (hasHitbox) {
+    bool pressFocusInside = !hasHitbox && e->lifecycle &&
+                            e->lifecycle->pressFocusInside && e->style.focusId;
+    if (hasHitbox || pressFocusInside) {
         HitRect hr;
         hr.popupDismissScope = ctx->popupDismissScope;
         hr.id = e->clickId;
@@ -8624,7 +8626,8 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         hr.stopMouseDown = e->stopMouseDown;
         hr.focusOnMouseDownBubble = e->focusOnMouseDownBubble;
         hr.suppressTextSelection = e->suppressTextSelection;
-        hr.wheelHitOnly = e->lifecycle && e->lifecycle->wheelHitOnly;
+        hr.wheelHitOnly =
+            pressFocusInside || (e->lifecycle && e->lifecycle->wheelHitOnly);
         hr.keepTextSelection = e->keepTextSelection;
         hr.textHoverCursor = e->textHoverCursor;
         hr.paintLayer = ctx->paintLayer;

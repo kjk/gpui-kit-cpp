@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d1ea8bb3a3138cd810377c3f5f8fc49337cdab98`
-(2026-12-19, input: Bind Shift+Delete to Cut outside macOS (#4896)).
-Rust changes shift-delete from Delete to Cut on Windows and Linux. Here
-the chord already ran CutOrDelete, which cuts a selection to the
-clipboard and, like the Win32 edit control, still deletes forward from a
-bare caret where Rust's Cut does nothing. That difference is kept and
-now documented at the binding. The keymap test is ported.
+Processed through `fee61de129301ae2367f6984b9a757ac9f890a6c`
+(2026-12-19, text_view: Make links keyboard reachable (#4888)).
+Rust lays a focusable stand-in over each link of an Inline: a tab stop
+with the link role and the link's text as name, which Enter activates
+through on_link_click. The focus ring sits on the first line the link is
+drawn on, and a press still focuses the text rather than the link.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
