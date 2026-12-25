@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b48a0c33513c3a3393b3e2b3c9da2e99f635e1c4",
+  sha: "98f977dd4f7e128c4037fa71658a9a2816fd0e07",
   date: "2026-12-20",
-  subject: "kit: Resolve prelude derive macros through the Kit (#4913)",
+  subject: "table: Paint a striped table's stripes from the list's bounds (#4918)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

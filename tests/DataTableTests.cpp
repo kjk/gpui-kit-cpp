@@ -1281,15 +1281,60 @@ static void ShortStripedTableSettlesWithFillerRows() {
     TestAppFree(app);
 }
 
-// calculate_extra_rows_needed: the whole rows that fit under the data, and
-// none once the data overflows the body.
-static void AStripedTableFillsTheBodyWithEmptyRows() {
-    utassert(TableExtraRowsNeeded(100, 40, 20) == 3);
-    utassert(TableExtraRowsNeeded(100, 45, 20) == 2);
-    utassert(TableExtraRowsNeeded(100, 100, 20) == 0);
-    utassert(TableExtraRowsNeeded(100, 140, 20) == 0);
-    utassert(TableExtraRowsNeeded(0, 40, 20) == 0);
+static void ExpectFill(int items, float itemH, float bottom, int rows,
+                       bool rule) {
+    TableFill fill = TableStripeFill(items, itemH, bottom);
+    utassert(fill.rows == rows && fill.ruleUnderLast == rule);
+}
 
+// table/stripe_fill.rs tests.
+static void AStripeFillReachesTheBottomOfTheViewport() {
+    // a_short_list_is_filled_down_to_the_viewport_with_a_last_clipped_row:
+    // 3 rows of 24 end at 72; a 300 viewport leaves 228, which is 9.5 rows.
+    ExpectFill(3, 24, 300, 10, true);
+    // a_list_that_fits_exactly_has_no_fill_and_no_extra_rule
+    ExpectFill(10, 24, 240, 0, false);
+    // a_gap_of_one_pixel_is_a_row_and_a_rule
+    ExpectFill(10, 24, 241, 1, true);
+    // more_rows_than_fit_have_no_fill_even_when_scrolled. Scrolled to the
+    // end the viewport's bottom is the end of the rows.
+    ExpectFill(100, 24, 300, 0, false);
+    ExpectFill(100, 24, 100.f * 24.f, 0, false);
+    ExpectFill(100, 24, 1500, 0, false);
+    // rounding_noise_is_not_a_row
+    ExpectFill(10, 24, 240.004f, 0, false);
+    ExpectFill(10, 24, 239.996f, 0, false);
+    // nothing_degenerate_draws_anything
+    float nan = nanf("");
+    ExpectFill(0, 24, 300, 0, false);
+    ExpectFill(3, 0, 300, 0, false);
+    ExpectFill(3, -24, 300, 0, false);
+    ExpectFill(3, nan, 300, 0, false);
+    ExpectFill(3, 24, nan, 0, false);
+}
+
+static int gStripeTrMaxRow = -1;
+static int gStripeLastEmptyCols = 0;
+
+static El* StripeRenderTr(Ctx* cx, void*, int row) {
+    gStripeTrMaxRow = std::max(gStripeTrMaxRow, row);
+    return Div(cx->a);
+}
+
+static El* StripeLastEmptyCol(Ctx* cx, void*) {
+    gStripeLastEmptyCols++;
+    return Div(cx->a);
+}
+
+static int TwoRowsCount(Ctx*, void*) {
+    return 2;
+}
+
+static component::TableColumn StripeColumn(Ctx*, void*, int col) {
+    return kDumpColumns[col];
+}
+
+static void AStripedTableFillsTheBodyBelowItsRows() {
     App app;
     Window* win = new Window();
     win->app = &app;
@@ -1300,26 +1345,56 @@ static void AStripedTableFillsTheBodyWithEmptyRows() {
     cx.a = a;
     const Theme& th = ThemeNow(&app);
     Entity<TableState> state = EntityNewState<TableState>(&app);
-    auto build = [&](bool stripe) {
+    component::TableDelegate delegate = {};
+    delegate.columnsCount = &TwoRowsCount;
+    delegate.rowsCount = &TwoRowsCount;
+    delegate.column = &StripeColumn;
+    delegate.cellText = &DumpCellText;
+    delegate.renderTr = &StripeRenderTr;
+    delegate.renderLastEmptyCol = &StripeLastEmptyCol;
+    auto build = [&](bool stripe, float h) {
         return component::DataTable::New(&cx, StrL("t"), state)
-            ->Columns(kDumpColumns, 2)
-            ->Rows(2, nullptr, nullptr)
-            ->CellText(DumpCellText)
+            ->Delegate(delegate)
             ->RowHeight(20)
-            ->H(100)
+            ->H(h)
             ->Stripe(stripe)
             ->IntoEl();
     };
-    // Two rows of 20 in a body of 100 leave room for three more, striped by
-    // their own index: row 3 is an odd one.
-    El* striped = build(true);
-    utassert(FindNamed(striped, "row-2") && FindNamed(striped, "row-4"));
-    utassert(!FindNamed(striped, "row-5"));
-    utassert(RgbaEq(FindNamed(striped, "row-3")->style.bg.color,
+    // Two rows of 20 in a body of 110 leave three and a half more, striped
+    // by their own index: row 3 is an odd one. The last is cut off.
+    El* striped = build(true, 110);
+    utassert(FindNamed(striped, "table-filler-2") &&
+             FindNamed(striped, "table-filler-5"));
+    utassert(!FindNamed(striped, "table-filler-6"));
+    utassert(RgbaEq(FindNamed(striped, "table-filler-3")->style.bg.color,
                     th.tokens.tableEven.color));
+    utassert(!FindNamed(striped, "table-filler-2")->style.hasBg);
+    utassertnear(FindNamed(striped, "table-filler-4")->style.height, 20.f);
+    utassertnear(FindNamed(striped, "table-filler-5")->style.height, 10.f);
+    // The fill is no row of the table: the delegate is not asked for it, and
+    // the header is the only other place with a last empty column.
+    utassert(!FindNamed(striped, "row-2"));
+    utassert(gStripeTrMaxRow == 1);
+    int perBuild = gStripeLastEmptyCols;
     // Without stripes the space stays empty, as upstream.
-    El* plain = build(false);
-    utassert(FindNamed(plain, "row-1") && !FindNamed(plain, "row-2"));
+    El* plain = build(false, 110);
+    utassert(FindNamed(plain, "row-1") && !FindNamed(plain, "table-filler-2"));
+    utassert(gStripeLastEmptyCols == 2 * perBuild);
+
+    // Growing the table fills the new height in the same frame.
+    El* grown = build(true, 210);
+    utassert(FindNamed(grown, "table-filler-10") &&
+             !FindNamed(grown, "table-filler-11"));
+
+    // the_stripes_below_the_rows_count_the_frozen_rows: with one row above
+    // the list, the first filler is still table row 2.
+    state.Get(&app)->FrozenRows(1);
+    // Layout measures this; there is none here.
+    state.Get(&app)->frozenBodyHeight = 210;
+    El* frozen = build(true, 210);
+    utassert(!FindNamed(frozen, "table-filler-1")->style.hasBg);
+    utassert(RgbaEq(FindNamed(frozen, "table-filler-2")->style.bg.color,
+                    th.tokens.tableEven.color));
 
     ArenaDelete(a);
     delete win;
@@ -3609,7 +3684,8 @@ void TestDataTable() {
     AFittedColumnHoldsItsContentOnWholeDevicePixels();
     AFitStaysWithinTheColumnAndEmitsOnlyOnAChange();
     AResizeDragAfterAFitWaitsForTheNextPress();
-    AStripedTableFillsTheBodyWithEmptyRows();
+    AStripeFillReachesTheBottomOfTheViewport();
+    AStripedTableFillsTheBodyBelowItsRows();
     ShortStripedTableSettlesWithFillerRows();
     FixedColsBorderFollowsTheFixedColumns();
     SortIconIsALabelledButtonThatCyclesTheSort();

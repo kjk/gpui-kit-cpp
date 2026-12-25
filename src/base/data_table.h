@@ -444,10 +444,20 @@ void TableVisibleCols(const TableState* s, int* first, int* end,
 // Display-order origin of a column or the end of the last column.
 float TableColOrigin(const TableState* s, int display);
 
-// calculate_extra_rows_needed: how many empty rows a striped table adds under
-// its last one so the stripes run to the bottom of the body — the whole rows
-// that fit in what the data rows leave over, and none when they overflow it.
-int TableExtraRowsNeeded(float totalH, float actualH, float rowH);
+// stripe_fill.rs Fill: what fills the body below a striped table's last row.
+struct TableFill {
+    // Filler rows after the last row; the last of them may be cut off by the
+    // viewport.
+    int rows = 0;
+    // The rows end above the viewport's bottom, so the last row needs a rule
+    // under it.
+    bool ruleUnderLast = false;
+};
+
+// stripe_fill.rs fill: the fill below `itemCount` rows when the viewport's
+// bottom is `viewportBottom` under the first row's top.
+TableFill TableStripeFill(int itemCount, float itemHeight,
+                          float viewportBottom);
 
 // load_more_if_need: the last row built is within the threshold of the end,
 // and the delegate says there is more.

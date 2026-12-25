@@ -107,6 +107,8 @@ struct TableDelegate {
                          float width) = nullptr;
     // The header's content. Use thBg to fill the whole header cell.
     El* (*renderTh)(Ctx* cx, void* data, int col) = nullptr;
+    // Only called for rows below rowsCount: a striped table paints the
+    // stripes below the last row itself and never asks for them.
     El* (*renderTr)(Ctx* cx, void* data, int row) = nullptr;
     El* (*renderTd)(Ctx* cx, void* data, int row, int col) = nullptr;
     void (*groupHeaders)(Ctx* cx, void* data, DataTable* table) = nullptr;
@@ -131,6 +133,7 @@ struct TableDelegate {
     bool (*hasMore)(Ctx* cx, void* data) = nullptr;
     int (*loadMoreThreshold)(void* data) = nullptr;
     void (*loadMore)(Ctx* cx, void* data) = nullptr;
+    // Only a row of rowsCount gets one, never a stripe below them.
     El* (*renderLastEmptyCol)(Ctx* cx, void* data) = nullptr;
     // The range uses table row indices and excludes the frozen prefix. A
     // table whose rows drop to none reports 0..0.

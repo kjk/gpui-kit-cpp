@@ -1979,24 +1979,35 @@ El* DataTable::BuildEl() {
                                        {scrollEnd, nColumns}};
     const float skippedWidths[] = {0, leadingWidth, trailingWidth};
     bool a11yActive = WindowAccessibilityActive(cx->win);
+    TableFill stripeFill;
+    if (stripe && s && scrollViewH > 0) {
+        stripeFill = TableStripeFill(scrollableRows, s->rowH, scrollViewH);
+    }
+    bool isFilled =
+        scrollViewH > 0 && scrollViewH <= (float)scrollableRows * rowHeight;
     // Both bands use the same column window, row geometry, and data indices.
     int rowsToBuild = frozen + (range.end - range.first);
     for (int i = 0; i < rowsToBuild; i++) {
         bool pinned = i < frozen;
         int r = pinned ? i : range.first + (i - frozen);
         bool rowSelected = s && TableIsRowSelected(s, r);
+        // A striped table's fill draws the rule under an unfilled last row.
+        bool rowBorder =
+            rowSelected || r + 1 < nRows ||
+            (stripe ? stripeFill.ruleUnderLast || scrollViewH <= 0 : !isFilled);
+        float rule = rowBorder ? 1.f : 0.f;
         El* rowFixed =
             gpui::TableRow::New(cx, StrDup(a, fmt("row-fixed-%d", r)), r + 1)
                 ->FlexRow()
                 ->Shrink0()
-                ->BorderB(1, th.tableRowBorder);
+                ->BorderB(rule, th.tableRowBorder);
         El* rowRight = nullptr;
         if (nRight > 0) {
             rowRight = gpui::TableRow::New(
                            cx, StrDup(a, fmt("row-right-%d", r)), r + 1)
                            ->FlexRow()
                            ->Shrink0()
-                           ->BorderB(1, th.tableRowBorder);
+                           ->BorderB(rule, th.tableRowBorder);
         }
         El* rowScroll = hasDelegate && delegate.renderTr
                             ? delegate.renderTr(cx, data, r)
@@ -2015,7 +2026,7 @@ El* DataTable::BuildEl() {
             ->AriaSelected(rowSelected)
             ->FlexRow()
             ->Shrink0()
-            ->BorderB(1, th.tableRowBorder);
+            ->BorderB(rule, th.tableRowBorder);
         // A name from row_label replaces an aria label set in render_tr.
         // The default joins cell_label in column order, not visual order.
         if (a11yActive) {
@@ -2197,67 +2208,41 @@ El* DataTable::BuildEl() {
         bodyRight->Child(Div(a)->H(pad));
         bodyScroll->Child(Div(a)->W(kFill)->H(pad));
     }
-    // calculate_extra_rows_needed: a striped table whose rows do not fill the
-    // body runs the stripes on to the bottom with empty rows — the whole rows
-    // that fit under the last one, each bordered and striped by its index the
-    // way a data row is. They only exist when every data row fits, so the
-    // range above is all of them and nothing is virtualized away. Rust's fake
-    // row is the delegate's `render_tr(ix)` past the end, a spacer as wide as
-    // the columns and the last empty column; here it is a bare row, since a
-    // delegate here indexes its data by the row it is handed.
-    int extraRows =
-        stripe && s && scrollViewH > 0
-            ? TableExtraRowsNeeded(scrollViewH, s->contentH, s->rowH)
-            : 0;
-    float colsW = 0;
-    if (extraRows > 0) {
-        colsW = TableColOrigin(s, scrollEnd) - TableColOrigin(s, nFixed);
-    }
-    for (int r = nRows; r < nRows + extraRows; r++) {
-        El* fillFixed = Div(a)
-                            ->Id(StrDup(a, fmt("row-fixed-%d", r)))
-                            ->FlexRow()
-                            ->W(kFill)
-                            ->Shrink0()
-                            ->H(s->rowH)
-                            ->BorderB(1, th.tableRowBorder);
-        El* fillScroll = Div(a)
-                             ->Id(ElementIdNamed(a, StrL("row"), (uint64_t)r))
-                             ->FlexRow()
-                             ->Shrink0()
-                             ->H(s->rowH)
-                             ->BorderB(1, th.tableRowBorder)
-                             ->Child(Div(a)->Shrink0()->H(kFill)->W(colsW))
-                             ->Child(LastEmptyColEl(cx, lastEmptyCol, data));
-        if (r % 2 == 1) {
-            fillFixed->Bg(th.tokens.tableEven);
-            fillScroll->Bg(th.tokens.tableEven);
-        }
-        // Extra rows go through render_table_row upstream, so they carry
-        // the same fixed-column line.
-        El* fillRight = nullptr;
-        if (nRight > 0) {
-            fillRight = Div(a)
-                            ->Id(StrDup(a, fmt("row-right-%d", r)))
-                            ->FlexRow()
-                            ->W(kFill)
-                            ->Shrink0()
-                            ->H(s->rowH)
-                            ->BorderB(1, th.tableRowBorder);
-            if (r % 2 == 1) {
-                fillRight->Bg(th.tokens.tableEven);
+    // stripe_fill.rs: the stripes and rules below a striped table's last row,
+    // down to the bottom of the body with a last one that is cut off there.
+    // They only exist when every data row fits, so the range above is all of
+    // them and nothing is virtualized away. Rust paints them as a decoration
+    // over the whole list; each pane here draws its own part. They take no
+    // mouse input and never ask the delegate for a row.
+    for (int i = 0; i < stripeFill.rows; i++) {
+        int r = nRows + i;
+        float top = (float)(scrollableRows + i) * s->rowH;
+        // A cut-off row ends with the body, so it adds nothing to scroll to.
+        float rowH = std::min(s->rowH, scrollViewH - top);
+        auto filler = [&](Str name, float minW) {
+            El* row =
+                Div(a)
+                    ->Id(StrDup(a, fmt("%s-%d", name, scrollableRows + i)))
+                    ->W(kFill)
+                    ->MinW(minW)
+                    ->Shrink0()
+                    ->H(rowH);
+            if (rowH >= s->rowH) {
+                row->BorderB(1, th.tableRowBorder);
             }
-        }
-        if (drawFixedBorder) {
-            fillFixed->Child(RenderFixedColsBorder(cx, 0, false));
-        }
-        if (drawRightBorder && fillRight) {
-            fillRight->Child(RenderFixedColsBorder(cx, 0, true));
-        }
-        bodyFixed->Child(fillFixed);
-        bodyScroll->Child(fillScroll);
-        if (fillRight) {
-            bodyRight->Child(fillRight);
+            if (r % 2 == 1) {
+                row->Bg(th.tokens.tableEven);
+            }
+            return row;
+        };
+        // Past the columns the scrolling pane goes on to the end of its
+        // sideways extent.
+        float colsW = TableColOrigin(s, scrollEnd) - TableColOrigin(s, nFixed) +
+                      s->scrollTrailingWidth;
+        bodyFixed->Child(filler(StrL("table-filler-fixed"), 0));
+        bodyScroll->Child(filler(StrL("table-filler"), colsW));
+        if (nRight > 0) {
+            bodyRight->Child(filler(StrL("table-filler-right"), 0));
         }
     }
     // The scroll boxes stay put, so their scrollbars do too. The rows move.

@@ -1371,12 +1371,20 @@ void TableVisibleCols(const TableState* s, int* first, int* end,
     *end = past + std::min(limit - past, 2) - begin;
 }
 
-int TableExtraRowsNeeded(float totalH, float actualH, float rowH) {
-    float remaining = totalH - actualH;
-    if (remaining <= 0 || rowH <= 0) {
-        return 0;
+// A gap this small is layout rounding, not a row.
+static const float kFillGapEpsilon = 0.01f;
+
+TableFill TableStripeFill(int itemCount, float itemHeight,
+                          float viewportBottom) {
+    float gap = viewportBottom - itemHeight * (float)itemCount;
+    TableFill fill;
+    // A NaN measurement is no gap either.
+    if (itemCount <= 0 || !(itemHeight > 0) || !(gap > kFillGapEpsilon)) {
+        return fill;
     }
-    return (int)floorf(remaining / rowH);
+    fill.rows = (int)ceilf(gap / itemHeight);
+    fill.ruleUnderLast = true;
+    return fill;
 }
 
 bool TableShouldLoadMore(const TableState* s, int visibleEnd) {

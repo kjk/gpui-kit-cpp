@@ -16,11 +16,16 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b48a0c33513c3a3393b3e2b3c9da2e99f635e1c4`
-(2026-12-20, kit: Resolve prelude derive macros through the Kit
-(#4913)).
-The Kit's prelude resolves GPUI's derive macros through the Kit. Render
-and IntoElement are plain functions here, so no macro path can be wrong.
+Processed through `98f977dd4f7e128c4037fa71658a9a2816fd0e07`
+(2026-12-20, table: Paint a striped table's stripes from the list's
+bounds (#4918)).
+The stripes below a striped table's last row are no longer rows of the
+table: the fill comes from the viewport of the frame being built and
+reaches its bottom edge with a last stripe that is cut off there.
+TableStripeFill is stripe_fill.rs fill. The delegate's render_tr and
+render_last_empty_col are only called for real rows, as documented on
+TableDelegate now, and the last row's rule follows Rust's
+need_render_border: none under a last row that ends with the body.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
