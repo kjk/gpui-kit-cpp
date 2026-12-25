@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8af5d4314575c627dc26c1d984dd62f81b71db35`
-(2026-12-24, date_picker: Let applications format the selected date or
-range (#5108)).
-DatePickerStateSetDateFormatter takes a function that writes the field
-text and the accessibility value from a complete date or range, times
-included. An empty or incomplete selection shows the placeholder and
-never reaches it. Of a formatter and a pattern, the last one set wins.
+Processed through `c2366fde56899267b4699cb2e600fde445071dd6`
+(2026-12-24, diff: Draw one border between a collapsed file and the next
+header (#5112)).
+Rust drops the top border of a file header that follows a collapsed
+file, which doubled the border above it. The C++ header is a tinted
+strip without borders, so consecutive collapsed files show no double
+line.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
