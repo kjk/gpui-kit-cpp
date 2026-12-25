@@ -872,6 +872,30 @@ struct ComboboxNotifyProbe {
     }
 };
 
+// select.rs test_select_clearing_the_selection_notifies. The trigger shows the
+// selection, so clearing it from code repaints the select.
+static void ClearingTheSelectionNotifiesTheSelect() {
+    using namespace gpui::component;
+    App app;
+    auto state = SelectState::New(&app);
+    Ctx cx = {&app, nullptr, nullptr, state.id};
+    SelectState* s = state.Get(&app);
+    const SearchableItem items[] = {{StrL("Rust"), StrL("Rust")},
+                                    {StrL("Go"), StrL("Go")}};
+    s->SetItems(items, dimofi(items));
+    IndexPath go = IndexPathNew(1);
+    s->SetSelectedIndex(&go, &cx);
+    auto probe = EntityNewState<ComboboxNotifyProbe>(&app);
+    ObserveTo(&app, state, probe, &ComboboxNotifyProbe::OnNotify);
+    int* calls = &probe.Get(&app)->calls;
+    s->SetSelectedIndex(nullptr, &cx);
+    utassert(*calls == 1 && len(s->SelectedValue()) == 0);
+    s->SetSelectedIndex(&go, &cx);
+    s->SetSelectedValue(StrL("Zig"), &cx);
+    utassert(*calls == 3 && len(s->SelectedValue()) == 0);
+    EntityDropAll(&app);
+}
+
 // combobox.rs: test_remove_selected_index_notifies.
 static void RemovingASelectedIndexNotifiesTheCombobox() {
     using namespace gpui::component;
@@ -1915,6 +1939,7 @@ void TestSelect() {
     SelectEmitsOneDismissEventForEachOpenToClosedTransition();
     SourceSelectBuilderWritesItsOwnState();
     ComboboxOwnsStateEventsAndTriggerContext();
+    ClearingTheSelectionNotifiesTheSelect();
     RemovingASelectedIndexNotifiesTheCombobox();
     AComboboxConfirmsWhenItClosesOnBlur();
     ReplacingItemsReconcilesTheSelectionAndSnapshot();

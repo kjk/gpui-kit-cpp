@@ -16,12 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `60e16d6f89d202cc602eba6f85f2ad542906f91c`
-(2026-12-23, shell: Let the keyboard leave the selected row of a Select
-(#5088)).
-The delegate Select wrote its selected value back after every set_items,
-which also moved the keyboard's row back to it on each render. SetItems
-keeps both by value, so the write is gone.
+Processed through `22e101699a184a3c18eb6a8e6c0fbd3d75d1f482`
+(2026-12-23, select: Repaint after the selection is cleared from code
+(#5084)).
+Rust's SelectState::set_selected_index forgot cx.notify(), so a select
+cleared from code kept showing the old value until something else
+repainted it. The C++ SetSelectedIndex notifies for every index, none
+included, and SetSelectedValue goes through it. The upstream test is
+ported.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

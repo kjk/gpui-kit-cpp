@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "60e16d6f89d202cc602eba6f85f2ad542906f91c",
+  sha: "22e101699a184a3c18eb6a8e6c0fbd3d75d1f482",
   date: "2026-12-23",
-  subject: "shell: Let the keyboard leave the selected row of a Select (#5088)",
+  subject: "select: Repaint after the selection is cleared from code (#5084)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
