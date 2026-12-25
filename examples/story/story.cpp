@@ -1448,6 +1448,13 @@ static void StoryInitKeys() {
         // cmd-o on macOS, ctrl-o elsewhere, which is what `secondary-` is.
         {"secondary-/", input::ToggleComments(), "Input && mode == editor"},
         {"secondary-o", ActOpen(), nullptr},
+        {"alt-up", input::MoveLineUp(), "Input && mode == editor"},
+        {"alt-down", input::MoveLineDown(), "Input && mode == editor"},
+        {"secondary-shift-alt-up", input::CopyLineUp(),
+         "Input && mode == editor"},
+        {"secondary-shift-alt-down", input::CopyLineDown(),
+         "Input && mode == editor"},
+        {"secondary-shift-k", input::DeleteLine(), "Input && mode == editor"},
         {"ctrl-shift-p", ActOpenCommandPalette(), nullptr},
         {"secondary-k", ActOpenThemePalette(), nullptr},
 #if GPUI_OS_MAC

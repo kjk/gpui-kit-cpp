@@ -6403,6 +6403,16 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         BindEditorCommand<InputAction::Rename>(cx, col, input::Rename());
         BindEditorCommand<InputAction::ToggleComments>(cx, col,
                                                        input::ToggleComments());
+        BindEditorCommand<InputAction::MoveLineUp>(cx, col,
+                                                   input::MoveLineUp());
+        BindEditorCommand<InputAction::MoveLineDown>(cx, col,
+                                                     input::MoveLineDown());
+        BindEditorCommand<InputAction::CopyLineUp>(cx, col,
+                                                   input::CopyLineUp());
+        BindEditorCommand<InputAction::CopyLineDown>(cx, col,
+                                                     input::CopyLineDown());
+        BindEditorCommand<InputAction::DeleteLine>(cx, col,
+                                                   input::DeleteLine());
     }
     BindSpellingActions(cx, col, state);
     col->BoundsOut(&state->contentBox);
@@ -8706,6 +8716,33 @@ void FoldMapSetFoldedLines(FoldMap* m, const int* starts, int count) {
         m->needsRebuild = true;
         m->version++;
     }
+}
+
+void FoldMapInsertFolds(FoldMap* m, const FoldRange* ranges, int n) {
+    if (!m || n <= 0) return;
+    Vec<FoldRange> inserted;
+    for (int i = 0; i < n; i++) VecAppend(inserted, ranges[i]);
+    FoldSort(&inserted);
+    FoldDedup(&inserted);
+    for (Vec<FoldRange>* list : {&m->candidates, &m->folded}) {
+        // Both are in order. An inserted range leads its start line.
+        Vec<FoldRange> merged;
+        int at = 0;
+        for (const FoldRange& range : inserted) {
+            while (at < len(*list) && (*list)[at].startLine < range.startLine) {
+                VecAppend(merged, (*list)[at++]);
+            }
+            VecAppend(merged, range);
+            while (at < len(*list) && (*list)[at].startLine == range
+                                                                   .startLine) {
+                at++;
+            }
+        }
+        while (at < len(*list)) VecAppend(merged, (*list)[at++]);
+        *list = std::move(merged);
+    }
+    m->needsRebuild = true;
+    m->version++;
 }
 
 void FoldMapToggle(FoldMap* m, int startLine) {
@@ -16064,6 +16101,16 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             return true;
         case InputAction::ToggleComments:
             return InputToggleComments(s, app, win);
+        case InputAction::MoveLineUp:
+        case InputAction::MoveLineDown:
+            return InputMoveLines(s, app, win,
+                                  action == InputAction::MoveLineDown);
+        case InputAction::CopyLineUp:
+        case InputAction::CopyLineDown:
+            return InputCopyLines(s, app, win,
+                                  action == InputAction::CopyLineDown);
+        case InputAction::DeleteLine:
+            return InputDeleteLine(s, app, win);
         case InputAction::SignatureHelpPrevious:
         case InputAction::SignatureHelpNext:
             // InputRouteOverlayAction took it if there was one to switch to.

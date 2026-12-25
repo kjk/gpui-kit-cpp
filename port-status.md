@@ -16,11 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `440f44b2a498520f66514bf18d5eb3e660884828`
-(2026-12-25, plot: Center y-axis labels on their ticks at any font size
-(#5133)).
-A y label's top is half its own font size above the tick, not half the
-default size.
+Processed through `3b9afc5e60e5e0febc3444c5148cc46d2be8db27`
+(2026-12-25, editor: Move, copy and delete whole lines (#5101)).
+MoveLineUp, MoveLineDown, CopyLineUp, CopyLineDown and DeleteLine work
+on the lines that the selections of an editor cover, each line once and
+lines next to each other together. A folded range goes as one, and stays
+closed for the next command (FoldMapInsertFolds). One undo restores the
+text and the selections. An editor that cannot be edited leaves them to
+the views around it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

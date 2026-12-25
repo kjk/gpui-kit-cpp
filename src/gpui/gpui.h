@@ -5470,6 +5470,10 @@ void FoldMapSetCandidates(FoldMap* m, const FoldRange* ranges, int n);
 void FoldMapSetFolded(FoldMap* m, int startLine, bool folded);
 // Replaces the folded set with the candidates at these start lines.
 void FoldMapSetFoldedLines(FoldMap* m, const int* starts, int count);
+// insert_folds: folds `ranges` whether or not they are candidates, which they
+// are from here until the next ones come in. For the ones that an edit moved,
+// before the highlighter reports them in their new place.
+void FoldMapInsertFolds(FoldMap* m, const FoldRange* ranges, int n);
 void FoldMapToggle(FoldMap* m, int startLine);
 bool FoldMapIsFolded(const FoldMap* m, int startLine);
 bool FoldMapIsCandidate(const FoldMap* m, int startLine);
@@ -7416,8 +7420,13 @@ enum class InputAction : uint8_t {
     ShowSignatureHelp,
     // Editor-only rename of the symbol at the caret, bound by the host.
     Rename,
-    // Editor-only: comments the selected lines out or in, bound by the host.
-    ToggleComments
+    // Editor-only commands on the selected lines, bound by the host.
+    ToggleComments,
+    MoveLineUp,
+    MoveLineDown,
+    CopyLineUp,
+    CopyLineDown,
+    DeleteLine
 };
 
 // `platform` is Command on macOS and the Windows key elsewhere;

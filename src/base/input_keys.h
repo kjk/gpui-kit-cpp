@@ -76,6 +76,12 @@ uint32_t SignatureHelpNext();
 uint32_t Rename();
 // Comments the selected lines of an editor out, or back in.
 uint32_t ToggleComments();
+// Move, repeat and delete the lines that the selections of an editor cover.
+uint32_t MoveLineUp();
+uint32_t MoveLineDown();
+uint32_t CopyLineUp();
+uint32_t CopyLineDown();
+uint32_t DeleteLine();
 
 } // namespace input
 

@@ -86,6 +86,11 @@ GPUI_INPUT_ACTION(SignatureHelpPrevious, "input::SignatureHelpPrevious")
 GPUI_INPUT_ACTION(SignatureHelpNext, "input::SignatureHelpNext")
 GPUI_INPUT_ACTION(Rename, "input::Rename")
 GPUI_INPUT_ACTION(ToggleComments, "input::ToggleComments")
+GPUI_INPUT_ACTION(MoveLineUp, "input::MoveLineUp")
+GPUI_INPUT_ACTION(MoveLineDown, "input::MoveLineDown")
+GPUI_INPUT_ACTION(CopyLineUp, "input::CopyLineUp")
+GPUI_INPUT_ACTION(CopyLineDown, "input::CopyLineDown")
+GPUI_INPUT_ACTION(DeleteLine, "input::DeleteLine")
 // Not in Rust: the Windows editor chords InputBindKeysNonMac adds.
 GPUI_INPUT_ACTION(CutOrDelete, "input::CutOrDelete")
 GPUI_INPUT_ACTION(ScrollLineDown, "input::ScrollLineDown")
@@ -319,6 +324,21 @@ InputAction InputActionOf(uint32_t id, int64_t arg) {
     }
     if (id == input::ToggleComments()) {
         return InputAction::ToggleComments;
+    }
+    if (id == input::MoveLineUp()) {
+        return InputAction::MoveLineUp;
+    }
+    if (id == input::MoveLineDown()) {
+        return InputAction::MoveLineDown;
+    }
+    if (id == input::CopyLineUp()) {
+        return InputAction::CopyLineUp;
+    }
+    if (id == input::CopyLineDown()) {
+        return InputAction::CopyLineDown;
+    }
+    if (id == input::DeleteLine()) {
+        return InputAction::DeleteLine;
     }
     if (id == input::ActivateToken()) {
         return InputAction::ActivateToken;

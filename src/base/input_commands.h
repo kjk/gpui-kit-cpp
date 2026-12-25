@@ -2,7 +2,7 @@
 #define GPUI_BASE_INPUT_COMMANDS_H_
 
 /* What the editor commands that change whole lines share. Each command is a
-   module of crates/base/src/input/editor: comment.rs. */
+   module of crates/base/src/input/editor: comment.rs and line_commands.rs. */
 
 #include "gpui/gpui.h"
 
@@ -40,6 +40,13 @@ struct CommentEdit {
 // are comments. They are disjoint and in order.
 void InputToggleComment(Arena* a, const InputState* s, Selection rows,
                         const CommentSyntax& syntax, Vec<CommentEdit>* out);
+
+// line_commands.rs: moves the selected lines past the line above or below them,
+// repeats them and selects the copy on the side named, and deletes them. A
+// folded range counts as one line. False in a field that cannot be edited.
+bool InputMoveLines(InputState* s, App* app, Window* win, bool down);
+bool InputCopyLines(InputState* s, App* app, Window* win, bool down);
+bool InputDeleteLine(InputState* s, App* app, Window* win);
 
 } // namespace gpui
 #endif // GPUI_BASE_INPUT_COMMANDS_H_
