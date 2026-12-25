@@ -2014,6 +2014,9 @@ void WindowKeyUp(Window* win, int key, bool shift, bool ctrl, bool alt,
     if (!win) {
         return;
     }
+    // Each event starts with its default allowed; the press may have claimed
+    // its own.
+    win->defaultPrevented = false;
     WindowTrackModifiers(win, key, false, shift, ctrl, alt, platform, function);
     // div().on_key_up: the focused element's own listener and the ones above
     // it, before the release is read as a keyboard activation. It never eats

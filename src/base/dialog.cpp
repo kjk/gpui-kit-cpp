@@ -182,19 +182,76 @@ bool DialogBackdropCloses(bool overlayClosable, bool topmost,
 struct DialogTriggerState {
     DialogHandle handle = {};
     Listener onOpen = {};
+    // The key that went down on the trigger, Enter or Space, until it comes
+    // up. The trigger can redraw between the two.
+    int pendingKey = 0;
+    Subscription blur = {};
+
+    void Open(Ctx* cx, const MouseDownEvent* ev) {
+        if (handle.IsValid()) {
+            handle.SetOpen(cx, true, DialogChangeReason::TriggerPress);
+        }
+        if (onOpen.IsValid()) {
+            ListenerCall(cx->app, cx->win, onOpen, ev);
+        }
+    }
+
+    int TakePending(Window* win) {
+        int key = pendingKey;
+        pendingKey = 0;
+        WindowUnsubscribeBlur(win, blur);
+        blur = {};
+        return key;
+    }
 
     static void OnMouseDown(DialogTriggerState* self, Ctx* cx,
                             const MouseDownEvent* ev) {
         if (!ev || ev->button != MouseButton::Left) {
             return;
         }
-        if (self->handle.IsValid()) {
-            self->handle.SetOpen(cx, true, DialogChangeReason::TriggerPress);
-        }
-        if (self->onOpen.IsValid()) {
-            ListenerCall(cx->app, cx->win, self->onOpen, ev);
-        }
+        self->Open(cx, ev);
         WindowStopPropagation(cx);
+    }
+
+    // Cancel the press if focus leaves the control, even if it later returns.
+    static void OnBlur(DialogTriggerState* self, Ctx*, const FocusHandle*) {
+        self->pendingKey = 0;
+    }
+
+    // Open on key-up, as a button does. Opening on key-down sends a held
+    // Enter's repeats to the new dialog, where Enter confirms it.
+    static void OnKeyDown(DialogTriggerState* self, Ctx* cx,
+                          const KeyEvent* ev) {
+        if (ev->held) {
+            return;
+        }
+        self->TakePending(cx->win);
+        if (KeyModified(ev) || ev->preferCharacterInput ||
+            (ev->vk != KeyReturn && ev->vk != KeySpace)) {
+            return;
+        }
+        FocusHandle focus = WindowFocused(cx->win);
+        if (focus.IsValid()) {
+            self->pendingKey = ev->vk;
+            self->blur = WindowOnBlur(cx->win, focus,
+                                      Listen(cx, &DialogTriggerState::OnBlur));
+        }
+    }
+
+    static void OnKeyUp(DialogTriggerState* self, Ctx* cx, const KeyEvent* ev) {
+        int key = self->TakePending(cx->win);
+        if (!key || key != ev->vk || KeyModified(ev) ||
+            WindowDefaultPrevented(cx->win)) {
+            return;
+        }
+        // The open listener hears the press it would get from the pointer.
+        MouseDownEvent press = {};
+        self->Open(cx, &press);
+        const_cast<KeyEvent*>(ev)->propagate = false;
+    }
+
+    static bool KeyModified(const KeyEvent* ev) {
+        return ev->shift || ev->ctrl || ev->alt || ev->platform || ev->function;
     }
 };
 
@@ -207,7 +264,9 @@ El* DialogTrigger::New(Ctx* cx, Listener onOpen, DialogHandle handle, Str id) {
         state->handle = handle;
         state->onOpen = onOpen;
     }
-    e->OnMouseDown(ListenTo(trigger, &DialogTriggerState::OnMouseDown));
+    e->OnMouseDown(ListenTo(trigger, &DialogTriggerState::OnMouseDown))
+        ->OnKeyDown(ListenTo(trigger, &DialogTriggerState::OnKeyDown))
+        ->OnKeyUp(ListenTo(trigger, &DialogTriggerState::OnKeyUp));
     return e;
 }
 

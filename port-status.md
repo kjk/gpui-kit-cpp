@@ -16,12 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b0afb4a3a6903418432443e643358baf508f8422`
-(2026-12-25, editor: Keep folds and the cursor on Replace All (#5140)).
-Rust replaces the match ranges of a multi-line field one by one in one
-undo step instead of rewriting the document. Folds between matches stay
-closed and the caret follows its place in the text. A single-line field
-still checks the whole result against its mask or pattern.
+Processed through `2c4247aea88303958c07d26480e414e1c9b56823`
+(2026-12-25, dialog: Open a dialog from its trigger with the keyboard
+(#5141)).
+DialogTrigger and AlertDialogTrigger answered only the pointer. Enter
+and Space on a control inside one now open the dialog too, when the key
+comes up, as a button does: opening on the press would send a held
+Enter's repeats to the new dialog, where Enter confirms. A modified key,
+a held repeat, another key, or focus leaving the control in between
+opens nothing.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

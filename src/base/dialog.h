@@ -122,8 +122,9 @@ struct DialogClose {
 // The accessible name "Close" and cancel activation a close trigger carries.
 El* DialogCloseActivation(El* button);
 
-// The trigger takes the press, not the click, and stops it there — Rust's
-// DialogTrigger is an on_mouse_down with cx.stop_propagation().
+// Unstyled trigger that opens a dialog on a pointer press or keyboard
+// activation. It takes the press, not the click, and stops it there; a key
+// opens on its release.
 struct DialogTrigger {
     static El* New(Ctx* cx, Listener onOpen = {}, DialogHandle handle = {},
                    Str id = StrL("dialog-trigger"));

@@ -2325,6 +2325,147 @@ static void PartsReachTheAlertDialogWhenFocusIsOutside() {
     TestAppFree(app);
 }
 
+// crates/base/src/dialog.rs a_trigger_opens_from_the_keyboard.
+struct TriggerHarness {
+    FocusHandle focus = {};
+    DialogHandle handle = {};
+    bool alertTrigger = false;
+    int clicks = 0;
+    int opens = 0;
+
+    static void OnClick(TriggerHarness* self, Ctx*, const ClickEvent*) {
+        self->clicks++;
+    }
+    static void OnOpen(TriggerHarness* self, Ctx*, const MouseDownEvent*) {
+        self->opens++;
+    }
+    static El* Render(TriggerHarness* self, Ctx* cx) {
+        El* button = component::Button::New(cx, StrL("trigger"))
+                         ->Label(StrL("Open"))
+                         ->TrackFocus(self->focus)
+                         ->OnClick(Listen(cx, &OnClick))
+                         ->IntoEl();
+        Listener open = Listen(cx, &OnOpen);
+        El* trigger = self->alertTrigger
+                          ? AlertDialogTrigger::New(cx, open, self->handle)
+                          : DialogTrigger::New(cx, open, self->handle);
+        return trigger->Child(button);
+    }
+};
+
+static void PressKeyFor(Window* win, int key, bool held, bool ctrl = false) {
+    KeyDownFlags flags;
+    flags.held = held;
+    WindowKeyDown(win, key, false, ctrl, false, false, false, flags);
+}
+
+static void ATriggerOpensFromTheKeyboard() {
+    for (bool alertTrigger : {false, true}) {
+        for (int key : {KeyReturn, KeySpace}) {
+            App* app = TestAppNew();
+            component::Init(app);
+            auto entity = EntityNew<TriggerHarness>(app);
+            auto* view = entity.Get(app);
+            Ctx make = {app, nullptr};
+            view->focus = FocusHandleNew(app);
+            view->handle = DialogHandle::New(&make);
+            view->alertTrigger = alertTrigger;
+            Window* win = TestWindowOpen(app, entity, 400, 300);
+            FocusHandleFocus(win, view->focus);
+            TestDraw(win);
+            auto isOpen = [&] { return view->handle.IsOpen(app); };
+            TestSimulateKeystrokes(win, "a");
+            utassert(!isOpen());
+            // A release without a press.
+            WindowKeyUp(win, key, false, false, false);
+            utassert(!isOpen());
+            // Leave shortcuts to the application.
+            PressKeyFor(win, key, false, true);
+            WindowKeyUp(win, key, false, true, false);
+            utassert(!isOpen());
+            // A blur cancels the press.
+            PressKeyFor(win, key, false);
+            WindowSetFocusId(win, 0);
+            TestDraw(win);
+            FocusHandleFocus(win, view->focus);
+            TestDraw(win);
+            WindowKeyUp(win, key, false, false, false);
+            utassert(!isOpen());
+            // Wait for the release.
+            PressKeyFor(win, key, false);
+            utassert(!isOpen());
+            TestDraw(win);
+            WindowKeyUp(win, key, false, false, false);
+            utassert(isOpen());
+            // The button also receives the click.
+            utassert(view->clicks == 1 && view->opens == 1);
+            TestAppFree(app);
+        }
+    }
+}
+
+// crates/base/src/dialog.rs
+// holding_enter_on_a_trigger_does_not_confirm_the_alert.
+struct TriggeredAlert {
+    FocusHandle trigger = {};
+    DialogHandle handle = {};
+    int confirmed = 0;
+
+    static void OnOk(TriggeredAlert* self, Ctx*, const ClickEvent*) {
+        self->confirmed++;
+    }
+    static El* Render(TriggeredAlert* self, Ctx* cx) {
+        El* button = component::Button::New(cx, StrL("delete"))
+                         ->Label(StrL("Delete"))
+                         ->TrackFocus(self->trigger)
+                         ->IntoEl();
+        El* page = Div(cx->a)->SizeFull()->Child(
+            AlertDialogTrigger::New(cx, {}, self->handle)->Child(button));
+        if (self->handle.IsOpen(cx->app)) {
+            El* popup = Div(cx->a)->W(200)->H(100);
+            DialogBindKeys(cx, popup, StrL("triggered-alert"), {},
+                           Listen(cx, &OnOk), {});
+            page->Child(AlertDialog::New(cx)
+                            ->Handle(self->handle)
+                            ->Popup(popup)
+                            ->IntoEl());
+        }
+        return page;
+    }
+};
+
+static void HoldingEnterOnATriggerDoesNotConfirmTheAlert() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<TriggeredAlert>(app);
+    auto* view = entity.Get(app);
+    Ctx make = {app, nullptr};
+    view->trigger = FocusHandleNew(app);
+    view->handle = DialogHandle::New(&make);
+    Window* win = TestWindowOpen(app, entity, 400, 300);
+    auto focusVisible = [&] {
+        TestDraw(win);
+        WindowSetFocusId(win, view->handle.IsOpen(app)
+                                  ? HashClickId(StrL("triggered-alert"))
+                                  : view->trigger.id);
+        TestDraw(win);
+    };
+    focusVisible();
+    PressKeyFor(win, KeyReturn, false);
+    for (int i = 0; i < 3; i++) {
+        focusVisible();
+        PressKeyFor(win, KeyReturn, true);
+    }
+    utassert(view->confirmed == 0 && !view->handle.IsOpen(app));
+    WindowKeyUp(win, KeyReturn, false, false, false);
+    utassert(view->handle.IsOpen(app) && view->confirmed == 0);
+    focusVisible();
+    // A fresh Enter confirms the alert.
+    PressKeyFor(win, KeyReturn, false);
+    utassert(view->confirmed == 1);
+    TestAppFree(app);
+}
+
 static const El* FindDialogSurface(const El* e) {
     if (!e) {
         return nullptr;
@@ -2535,4 +2676,6 @@ void TestDialog() {
     ClosingFadesTheDialogSurface();
     TheBackdropFadesInWithTheSurface();
     PartsReachTheAlertDialogWhenFocusIsOutside();
+    ATriggerOpensFromTheKeyboard();
+    HoldingEnterOnATriggerDoesNotConfirmTheAlert();
 }
