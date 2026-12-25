@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `268d9fb1455f91a55c7beafa437671e12b6376b7`
-(2026-12-23, input: Put the caret at the end after Select All (#5070)).
-Select All kept the direction of the selection it replaced and the
-column Up and Down aim for. InputSelectAll already reset the direction;
-it now takes the column from the end of the text too.
+Processed through `0ed6f59a9475fbef556df9f17a8e07b82062277e`
+(2026-12-23, shell: Leave a byte order mark out of a fetched text
+(#5089)).
+Response.text() and json() drop one leading UTF-8 byte order mark, as
+TextDecoder does, so JSON from a server that sends one parses. bytes()
+and arrayBuffer() still hold the body as it came.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

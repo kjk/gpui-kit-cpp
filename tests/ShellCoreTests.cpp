@@ -4786,6 +4786,12 @@ static bool ShellFetchFixture(const HttpReq& req, HttpRsp* out) {
         out->redirectUrl = StrDup(StrL("https://api.example.test/result"));
         return true;
     }
+    if (StrEq(url, StrL("https://api.example.test/marked"))) {
+        out->status = 200;
+        const char* body = "\xEF\xBB\xBF{\"answer\":42}";
+        memcpy(VecAppendBlanks(out->body, 16), body, 16);
+        return true;
+    }
     if (StrEq(url, StrL("https://api.example.test/result"))) {
         out->status = 200;
         const char* body = "after";
@@ -5203,7 +5209,12 @@ static void ShellFetchChecksEveryGetTargetBeforeContact() {
         "    const text = response.text(), json = response.json();\n"
         "    fetchResult = "
         "`${posted.status}|${response.status}|${response.ok}|${response.url}|${"
-        "text instanceof Promise}|${await text}|${(await json).answer}`; "
+        "text instanceof Promise}|${await text}|${(await json).answer}`;\n"
+        // http_request.rs fetch_text_and_json_leave_a_byte_order_mark_out:
+        // the bytes themselves are the body as it came.
+        "    const marked = await fetch('https://api.example.test/marked');\n"
+        "    globalThis.markedResult = `${(await marked.text()).length}|${"
+        "(await marked.json()).answer}|${(await marked.bytes()).length}`; "
         "cx.notify();\n"
         "  }); }\n"
         "  render(cx) { return div().child(fetchResult); }\n"
@@ -5227,9 +5238,13 @@ static void ShellFetchChecksEveryGetTargetBeforeContact() {
                  "'200|200|true|https://api.example.test/"
                  "data|true|{\"answer\":42}|42') throw new Error(fetchResult)"),
             StrL("fetch-result.js"), &error));
+    utassert(runtime &&
+             runtime->Eval(StrL("if (markedResult !== '13|42|16') throw new "
+                                "Error(markedResult)"),
+                           StrL("fetch-marked.js"), &error));
     // The lowercase `post` reached the policy and the wire upper-cased.
     utassert(StrEq(gShellFetchMethod, StrL("GET")));
-    utassert(gShellFetchCalls == 2);
+    utassert(gShellFetchCalls == 3);
     EntityDrop(&app, view.id);
     app.windows.len = 0;
     ArenaDelete(frame);

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "268d9fb1455f91a55c7beafa437671e12b6376b7",
+  sha: "0ed6f59a9475fbef556df9f17a8e07b82062277e",
   date: "2026-12-23",
-  subject: "input: Put the caret at the end after Select All (#5070)",
+  subject: "shell: Leave a byte order mark out of a fetched text (#5089)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

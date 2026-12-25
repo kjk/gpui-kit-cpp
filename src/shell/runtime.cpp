@@ -1253,12 +1253,18 @@ static Task ShellFsTask(TaskGuard guard, FsJob* job) {
 static JSValue FetchJobValue(JSContext* context, ShellFetchJob* job) {
     JSValue global = JS_GetGlobalObject(context);
     JSValue make = JS_GetPropertyStr(context, global, "__shell_fetch_response");
+    // Response.text() and json() decode as UTF-8 and drop one leading byte
+    // order mark, as the web's do. The bytes keep it.
+    Str text = job->result.body;
+    if (len(text) >= 3 && (uint8_t)text.s[0] == 0xEF &&
+        (uint8_t)text.s[1] == 0xBB && (uint8_t)text.s[2] == 0xBF) {
+        text = Str(text.s + 3, len(text) - 3);
+    }
     JSValue args[4] = {
         JS_NewInt32(context, job->result.status),
         JS_NewStringLen(context, job->result.url.s ? job->result.url.s : "",
                         (size_t)len(job->result.url)),
-        JS_NewStringLen(context, job->result.body.s ? job->result.body.s : "",
-                        (size_t)len(job->result.body)),
+        JS_NewStringLen(context, text.s ? text.s : "", (size_t)len(text)),
         JS_NewUint8ArrayCopy(
             context,
             (const uint8_t*)(job->result.body.s ? job->result.body.s : ""),
