@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6c2806b483290927678b60d3797ac78db7855b3b`
-(2026-12-21, number_input: Report the number behind a separator mask to
-accessibility (#4949)).
-NumberInput parsed its masked text, so "1,234.56" gave screen readers no
-numeric value. It parses the unmasked value, as stepping does.
+Processed through `89f2c9066ae870860439b90fb63ede3de59d7bdf`
+(2026-12-22, theme: Parse slate, zinc and stone color names (#4947)).
+try_parse_color went through ColorName, whose frozen variants have no
+slate, zinc or stone, and now looks their scales up by name, falling
+back to 500 for a scale they do not carry.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -34,6 +34,12 @@ static void AColourIsAHexOrAName() {
     utassert(Is(Parsed("neutral-200"), 0xe5e5e5));
     // And a scale no hue carries falls back to 500 rather than failing.
     utassert(Is(Parsed("neutral-123"), 0x737373));
+    // Slate, zinc and stone have scales but no ColorName.
+    utassert(RgbaEq(Parsed("zinc-800"), Parsed("#27272a")));
+    utassert(RgbaEq(Parsed("slate"), Parsed("slate-500")));
+    utassert(RgbaEq(Parsed("slate-500"), Parsed("#64748b")));
+    utassert(
+        RgbaEq(Parsed("stone-300/50"), RgbaOpacity(Parsed("stone-300"), 0.5f)));
     // `/percent` is the alpha, out of a hundred. 50% is 127 rather than 128:
     // Rust holds the alpha as 0.5 and truncates when it makes a byte of it,
     // and so does this.

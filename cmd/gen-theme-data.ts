@@ -18,9 +18,9 @@ import { readFileSync, writeFileSync } from "fs";
 const root = join(import.meta.dir, "..");
 const themeDir = join(root, ".work", "gpui-component", "crates", "component", "src", "theme");
 
-// The 19 hues `ColorName::try_from` accepts, in its own order. `default-colors.json`
-// also carries slate, zinc and stone, but no `ColorName` names them, so
-// `ColorName::scale` could never reach them and neither can we.
+// The 19 hues `ColorName::try_from` accepts, in its own order, and then slate,
+// zinc and stone: no `ColorName` names those three, but `try_parse_color` looks
+// their scales up, so a theme file may.
 const HUES = [
   "neutral",
   "gray",
@@ -41,6 +41,9 @@ const HUES = [
   "fuchsia",
   "pink",
   "rose",
+  "slate",
+  "zinc",
+  "stone",
 ];
 
 // The scales every hue carries, in ascending order. 500 is what an unknown
@@ -100,7 +103,7 @@ function main() {
   out.push("");
   out.push("namespace gpui {");
   out.push("");
-  out.push("// ColorName, and the eleven scales each hue carries.");
+  out.push("// ColorName's hues, slate, zinc and stone, and the eleven scales of each.");
   out.push("const ShadcnScale kShadcnScales[] = {");
   for (const hue of HUES) {
     const entries = colors[hue];
@@ -122,9 +125,9 @@ function main() {
   out.push("// The scale numbers the eleven columns above stand for.");
   out.push(`const int kShadcnScaleNums[kNumShadcnColumns] = {${SCALES.join(", ")}};`);
   out.push("");
-  out.push("// `stone`, which no ColorName can reach — a theme file may not name it —");
-  out.push("// but the colour picker's palette grid is nine hues and stone is the first");
-  out.push("// of them (color_picker.rs, color_palettes()).");
+  out.push("// `stone` again, which no ColorName can reach: the colour picker's palette");
+  out.push("// grid is nine hues and stone is the first of them (color_picker.rs,");
+  out.push("// color_palettes()).");
   out.push("const uint32_t kShadcnStone[kNumShadcnColumns] = {");
   {
     const entries = colors.stone;
