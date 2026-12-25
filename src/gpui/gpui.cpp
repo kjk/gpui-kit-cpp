@@ -10152,6 +10152,18 @@ static void CopyPut(CopyOut* o, Str s) {
     o->n += take;
 }
 
+// The block of `to`'s innermost quote that `from` is in as well, when the two
+// are in different blocks of it.
+static const SelQuoteChild* SelQuoteBreak(const SelBlock* from,
+                                          const SelBlock* to) {
+    for (const SelQuoteChild* q = to->quote; q; q = q->outer) {
+        for (const SelQuoteChild* p = from->quote; p; p = p->outer) {
+            if (p->quote == q->quote) return p == q ? nullptr : q;
+        }
+    }
+    return nullptr;
+}
+
 // The same, with every newline inside `s` followed by `linePre` — the `> ` a
 // blockquote puts on each of its lines, applied to a run that carries its own
 // line breaks (an unhighlighted code block is one such run).
@@ -10640,11 +10652,18 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
             }
             if (want != blk) {
                 if (src && blk) CopyPut(&o, blk->post);
+                bool blockBreak = sep;
                 if (sep) {
                     bool cont = want && want->join;
                     CopyPut(&o,
                             cont ? (src ? Str{} : Str(" ", 1)) : Str("\n", 1));
                     sep = false;
+                }
+                if (src && want && blk && blockBreak) {
+                    if (const SelQuoteChild* q = SelQuoteBreak(blk, want)) {
+                        CopyPut(&o, q->blank);
+                        CopyPut(&o, Str("\n", 1));
+                    }
                 }
                 if (src && want) {
                     Str prevSurface = blk ? blk->surfacePre : Str{};

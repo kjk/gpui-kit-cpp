@@ -16,16 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4384cfbe32d06339bd7a06734100790d8e9d0fd8`
-(2026-12-22, editor: Switch between overloaded signatures in signature
-help (#5026)).
-An answer with several signatures gains a row with its position, 1/2,
-between buttons for the previous and the next one. Up and Down switch
-while the help is open, and Alt+Up and Alt+Down, bound to the new
-SignatureHelpPrevious and SignatureHelpNext actions, do too. Switching
-wraps at both ends and is local: the provider is not asked again. The
-buttons dispatch the same actions on the editor and leave its focus
-alone. An answer with one signature leaves Up and Down to the caret.
+Processed through `88681c8b77e4a2205f339632147c7384fc0b67a2`
+(2026-12-22, text: Keep paragraphs apart when copying a quote as
+Markdown (#5029)).
+Copying a selection as source from a quote or a block surface keeps the
+quoted blank line between its blocks. The copier here sees only the
+painted runs, so each block record names the quote child it sits in and
+the copier writes the blank line where the child changes.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

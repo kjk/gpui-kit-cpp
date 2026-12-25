@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4384cfbe32d06339bd7a06734100790d8e9d0fd8",
+  sha: "88681c8b77e4a2205f339632147c7384fc0b67a2",
   date: "2026-12-22",
-  subject: "editor: Switch between overloaded signatures in signature help (#5026)",
+  subject: "text: Keep paragraphs apart when copying a quote as Markdown (#5029)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -4451,6 +4451,7 @@ const SelBlock* TextView::SrcOpen(Str marker, Str post, bool join) {
     b->linePre = srcLinePre;
     b->join = join;
     b->surfacePre = srcSurfacePre;
+    b->quote = srcQuote;
     srcBlock = b;
     srcLineStart = true;
     srcRunLast = nullptr;
@@ -10461,6 +10462,12 @@ static bool MdDrawsNothing(const MdNode* n) {
     }
 }
 
+static Str StrTrimEndSpaces(Str s) {
+    int end = len(s);
+    while (end > 0 && s.s[end - 1] == ' ') end--;
+    return Str(s.s, end);
+}
+
 El* TextView::Blocks(El* into, MdNode* n, int depth, bool inList,
                      El* continuation) {
     bool outer = blockDepth++ == 0;
@@ -10487,7 +10494,17 @@ El* TextView::Blocks(El* into, MdNode* n, int depth, bool inList,
                 }
             }
         }
+        const SelQuoteChild* savedQuote = srcQuote;
+        if (selectable &&
+            (n->kind == MdKind::Quote || n->kind == MdKind::Surface)) {
+            SelQuoteChild* child = ArenaNew<SelQuoteChild>(a);
+            child->outer = savedQuote;
+            child->quote = n;
+            child->blank = StrTrimEndSpaces(srcLinePre);
+            srcQuote = child;
+        }
         El* e = Block(c, depth, inList, last);
+        srcQuote = savedQuote;
         Str blockSource;
         if (documentSource.s && c->blockStart >= 0 &&
             c->blockEnd > c->blockStart && c->blockEnd <= len(documentSource)) {

@@ -2274,6 +2274,17 @@ enum class SelectionFormat : uint8_t {
 // list of painted runs, so the tree's shape rides along on them. One record
 // is shared by every run of a block, and `!=` is what says the selection has
 // crossed into another one.
+// One block directly inside a quote or a block surface. A source copy keeps
+// the quoted blank line between two of them, without which Markdown joins two
+// paragraphs.
+struct SelQuoteChild {
+    // The quote the quote itself sits in, by the same record.
+    const SelQuoteChild* outer = nullptr;
+    const void* quote = nullptr;
+    // The quote's line prefix without its last space: `>`.
+    Str blank;
+};
+
 struct SelBlock {
     // Emitted when the selection first enters the block and when it leaves —
     // a code fence, a heading's `## `, a table row's leading `| `. `pre`
@@ -2291,6 +2302,7 @@ struct SelBlock {
     // Emitted once, when the selection enters the surface, so a copy that
     // starts on a later block still round-trips as the same surface.
     Str surfacePre;
+    const SelQuoteChild* quote = nullptr;
 };
 
 // What SelectionFormat::Source needs from one selectable run: the marks

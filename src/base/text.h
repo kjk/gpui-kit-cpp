@@ -1913,6 +1913,8 @@ struct TextView {
     // The `> [!name]\n` of the block surface being built. Every block inside
     // it shares this string, and the copier emits it once on entry.
     Str srcSurfacePre = {};
+    // The block of the enclosing quote or surface being built.
+    const SelQuoteChild* srcQuote = nullptr;
     // The Markdown marker the list being built hands its next item, which is
     // not the bullet glyph the item is drawn with.
     Str srcItemMarker = {};

@@ -1802,6 +1802,35 @@ static void OverlappingMarksCopyOnce() {
     TestAppFree(app);
 }
 
+// node.rs blockquote_selected_source_keeps_paragraphs_apart: the quoted blank
+// line stays between the blocks of a quote or a surface, and not between the
+// blocks of a list in one.
+static void QuoteSourceKeepsParagraphsApart() {
+    App* app = TestAppNew();
+    auto entity = EntityNew<ScriptTextView>(app);
+    ScriptTextView* view = entity.Get(app);
+    view->markdown = true;
+    Window* win = TestWindowOpen(app, entity, 480, 400);
+    for (const char* source :
+         {"> first paragraph\n>\n> second paragraph",
+          "> outer\n>\n> > first\n> >\n> > second\n>\n> last",
+          "> intro\n>\n> - one\n> - two\n>\n> outro"}) {
+        view->source = Str(source);
+        TestDraw(win);
+        TestDraw(win);
+        int count = len(win->paint.texts);
+        utassert(count > 1);
+        if (count < 2) continue;
+        const TextHit& last = win->paint.texts[count - 1];
+        char buf[256];
+        int n = CopyTextHitsIn(&win->paint, win->paint.texts[0].docOff,
+                               last.docOff + len(last.text), -1, buf,
+                               (int)sizeof(buf), SelectionFormat::Source);
+        utassert(StrEq(Str(buf, n), Str(source)));
+    }
+    TestAppFree(app);
+}
+
 // reconstruct_markdown: a partial selection inside a marked run still wraps
 // the slice.
 static void TestSourcePartialMark() {
@@ -16401,6 +16430,7 @@ void TestTextView() {
     TestSourceMarks();
     // ~~ and raw <u> are both outside the mini markdown contract.
     if (TestMarkdownIsFull()) OverlappingMarksCopyOnce();
+    QuoteSourceKeepsParagraphsApart();
     TestSourceAcrossStyles();
     TestSourcePartialMark();
     TestSourceCodeAndLink();
