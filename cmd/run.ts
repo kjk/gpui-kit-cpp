@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "92665235c20e89d599a1cb876ab1c2145b3a0967",
+  sha: "833f491f53e1d80c3ddc59041f289ebfcbd69dce",
   date: "2026-12-22",
-  subject: "shell: Multiply chained Background opacity calls, as GPUI does (#4993)",
+  subject: "attachment: Treat a NaN progress as 0, as Progress does (#4994)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -387,6 +387,7 @@ static void TheCornerControlsProgressAndTooltip() {
     utassert(!Attachment::New(&cx)->hasTooltip);
     utassertnear(Attachment::New(&cx)->Progress(130)->progress, 100.f);
     utassertnear(Attachment::New(&cx)->Progress(-5)->progress, 0.f);
+    utassertnear(Attachment::New(&cx)->Progress(NAN)->progress, 0.f);
     Attachment* tip = Attachment::New(&cx)->Tooltip(StrL("Network error"));
     utassert(tip->hasTooltip && StrEq(tip->tooltip, StrL("Network error")));
     // Progress reaches the slots only while uploading.

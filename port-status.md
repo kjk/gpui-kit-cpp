@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `92665235c20e89d599a1cb876ab1c2145b3a0967`
-(2026-12-22, shell: Multiply chained Background opacity calls, as GPUI
-does (#4993)).
-A second opacity() call on a script's Background replaced the first.
-Each call scales the alpha by its factor, clamped to 0..1, as GPUI's
-Background::opacity does.
+Processed through `833f491f53e1d80c3ddc59041f289ebfcbd69dce`
+(2026-12-22, attachment: Treat a NaN progress as 0, as Progress does
+(#4994)).
+A NaN, such as a zero-byte file's sent / total, reads as no progress, as
+Progress already treats it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

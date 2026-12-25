@@ -508,7 +508,9 @@ Attachment* Attachment::OnRetry(Listener handler) {
 }
 
 Attachment* Attachment::Progress(float percent) {
-    progress = std::min(std::max(percent, 0.f), 100.f);
+    // A NaN, say from a zero-byte file's sent / total, reads as no progress,
+    // as in Progress::Value.
+    progress = isnan(percent) ? 0.f : std::min(std::max(percent, 0.f), 100.f);
     return this;
 }
 
