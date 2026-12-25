@@ -754,7 +754,8 @@ bool ScrollBounceOwnedWheel(ScrollOverscroll* over, OngoingScroll* lock,
         over->TouchPhase(ev->phase, now);
         return false;
     }
-    Point delta = {ev->deltaX, ev->deltaY};
+    Bounds view = handle.ViewportBounds();
+    Point delta = WheelPixels(*ev, view.w, view.h);
     bool start = (delta.x != 0 || delta.y != 0) &&
                  ScrollWheelTakeStart(cx->win, ev->phase);
     if (start && lock && ev->precise) lock->Filter(&delta, TouchPhase::Started);

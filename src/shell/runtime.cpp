@@ -14140,11 +14140,16 @@ void ShellRuntime::DispatchScrollWheel(shell::CallbackId callback,
                                        bool* propagate, Window* window,
                                        App* app) {
     JSValue payload = JS_NewObject(impl->context);
+    // Scripts receive pixels. A page step uses the element's viewport, or the
+    // window's before the element has been painted.
+    WinSize view = window ? WindowSize(window) : WinSize{};
+    Point pixels = WheelPixels(event, hasBounds ? bounds.w : view.dipW,
+                               hasBounds ? bounds.h : view.dipH);
     JS_SetPropertyStr(impl->context, payload, "delta",
-                      JsPoint(impl->context, event.deltaX, event.deltaY));
+                      JsPoint(impl->context, pixels.x, pixels.y));
     // A wheel's delta is already in pixels here, and a device that measures
     // the gesture itself reports no line count — which is what `precise` says.
-    if (!event.precise) {
+    if (!event.precise && !event.pages) {
         JS_SetPropertyStr(
             impl->context, payload, "delta_lines",
             JsPoint(impl->context, event.deltaX / kShellWheelNotch,

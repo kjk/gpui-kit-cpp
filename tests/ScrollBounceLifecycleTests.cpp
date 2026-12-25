@@ -152,6 +152,29 @@ static void FreshEdgeGesturesChooseTheSameOwnerAcrossPaints() {
     }
 }
 
+// page_wheel_uses_the_viewport_of_each_nested_scroll_owner.
+static void PageWheelUsesTheViewportOfEachNestedScrollOwner() {
+    LifecycleTest test;
+    auto& outer = test.view->outer;
+    auto& inner = test.view->inner;
+    float innerOrigin = inner.Origin() - outer.Origin();
+    auto pageDown = [&]() {
+        PlatformInput packet =
+            InputScrollWheelPages(test.app, 100, 150, 0, -1, {});
+        WindowDispatchInput(test.win, &packet);
+        TestDraw(test.win);
+    };
+    for (float offset : {100.f, 200.f, 300.f}) {
+        pageDown();
+        utassertnear(inner.offset, offset);
+        utassertnear(outer.offset, 0);
+        utassertnear(inner.Origin() - outer.Origin(), innerOrigin);
+    }
+    pageDown();
+    utassertnear(inner.offset, 300);
+    utassertnear(outer.offset, 300);
+}
+
 static void AnUnmovedTouchOutlivesTheMomentumGap() {
     LifecycleTest test;
     test.Swipe(0, TouchPhase::Started);
@@ -669,6 +692,7 @@ void TestScrollBounceLifecycle() {
     TestSuite("scroll bounce wheel lifecycle");
     FreshEdgeGesturesChooseTheSameOwnerAcrossPaints();
     AnUnmovedTouchOutlivesTheMomentumGap();
+    PageWheelUsesTheViewportOfEachNestedScrollOwner();
     TerminalPacketsReleaseTheAcquiredViewport();
     AnAcquiredOuterGestureKeepsItsInwardReversal();
     ANewChildGestureReleasesThePreviousOuterEdge();

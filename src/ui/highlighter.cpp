@@ -41,8 +41,9 @@ struct InputMenuViewState {
         El* area = self->popoverScrollArea;
         if (!area) return;
         float end = std::max(0.f, area->contentH - area->h);
-        self->popoverScroll =
-            ClampF(self->popoverScroll - event->deltaY, 0.f, end);
+        self->popoverScroll = ClampF(
+            self->popoverScroll - WheelPixels(*event, area->w, area->h).y, 0.f,
+            end);
         Notify(cx);
     }
 

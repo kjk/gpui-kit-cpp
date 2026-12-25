@@ -788,6 +788,12 @@ struct ScrollWheelEvent {
     // ScrollDelta::Pixels rather than ::Lines — a trackpad or another device
     // that measures the gesture itself, not a wheel with detents.
     bool precise = false;
+    // ScrollDelta::Pages: the wheel is set to scroll one screen at a time.
+    // The count is here, and deltaX / deltaY then hold the same steps at line
+    // height, as pixel_delta answers. Whatever scrolls moves by WheelPixels.
+    bool pages = false;
+    float pagesX = 0;
+    float pagesY = 0;
     Modifiers modifiers = {};
     TouchPhase phase = TouchPhase::Moved;
     // cx.propagate(): an `El::OnScrollWheel` handler that leaves this true
@@ -798,6 +804,16 @@ struct ScrollWheelEvent {
     EntityId bounceOwner = {};
     bool bounceHeld = false;
 };
+
+// base/src/event.rs wheel_pixels: how far the event moves a scroller whose
+// viewport is this large. Only a page step reads the viewport.
+inline Point WheelPixels(const ScrollWheelEvent& event, float viewportW,
+                         float viewportH) {
+    if (event.pages) {
+        return {event.pagesX * viewportW, event.pagesY * viewportH};
+    }
+    return {event.deltaX, event.deltaY};
+}
 
 struct TouchDragEvent {
     TouchPhase phase = TouchPhase::Moved;

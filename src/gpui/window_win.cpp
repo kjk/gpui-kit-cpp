@@ -2673,12 +2673,21 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
             ScreenToClient(hwnd, &pt);
             float x = PxToDip(&win->paint, pt.x);
             float y = PxToDip(&win->paint, pt.y);
-            float delta = (float)GET_WHEEL_DELTA_WPARAM(wParam) /
-                          (float)WHEEL_DELTA * WheelNotchPixels(win->app);
+            float notches =
+                (float)GET_WHEEL_DELTA_WPARAM(wParam) / (float)WHEEL_DELTA;
+            float delta = notches * WheelNotchPixels(win->app);
             bool horizontal = msg == WM_MOUSEHWHEEL;
             PlatformInput in = InputScrollWheel(x, y, horizontal ? -delta : 0.f,
                                                 horizontal ? 0.f : delta, false,
                                                 ModsNow(), TouchPhase::Moved);
+            // "One screen at a time" in the mouse settings.
+            UINT lines = 0;
+            if (!horizontal &&
+                SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0) &&
+                lines == WHEEL_PAGESCROLL) {
+                in = InputScrollWheelPages(win->app, x, y, 0.f, notches,
+                                           ModsNow());
+            }
             WindowDispatchInput(win, &in);
             return 0;
         }
@@ -4286,7 +4295,8 @@ bool PlatClipboardSetPaths(Window* win, Str paths, bool cut) {
 
 bool PlatClipboardHasImage(Window* win) {
     (void)win;
-    return IsClipboardFormatAvailable(CF_DIBV5) || IsClipboardFormatAvailable(CF_DIB);
+    return IsClipboardFormatAvailable(CF_DIBV5) ||
+           IsClipboardFormatAvailable(CF_DIB);
 }
 
 bool PlatClipboardHasPaths(Window* win) {

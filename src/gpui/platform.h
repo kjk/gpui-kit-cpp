@@ -242,6 +242,10 @@ PlatformInput InputMouseMove(float x, float y, bool pressed,
                              MouseButton pressedButton, Modifiers modifiers);
 PlatformInput InputMouseExited(float x, float y, bool pressed,
                                MouseButton pressedButton, Modifiers modifiers);
+// The wheel set to one screen a notch: `pagesX` / `pagesY` count the steps,
+// with InputScrollWheel's signs.
+PlatformInput InputScrollWheelPages(App* app, float x, float y, float pagesX,
+                                    float pagesY, Modifiers modifiers);
 PlatformInput InputScrollWheel(float x, float y, float deltaX, float deltaY,
                                bool precise, Modifiers modifiers,
                                TouchPhase phase);

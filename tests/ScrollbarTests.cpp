@@ -334,6 +334,39 @@ static void ScrollableMasksChainAndTrapLikeTheSource() {
     EntityDropAll(&app);
 }
 
+// scrollable_mask.rs
+// page_wheel_uses_the_strip_width_before_chaining_to_the_parent.
+static void page_wheel_uses_the_strip_width_before_chaining_to_the_parent() {
+    App app = {};
+    Window* win = new Window();
+    win->app = &app;
+    Entity<ScrollRecorder> entity = EntityNewState<ScrollRecorder>(&app);
+    ScrollRecorder* state = entity.Get(&app);
+    VecAppend(win->paint.scrolls,
+              TestScrollRect(1, {0, 0, 100, 60}, 100, 260, 0, -1,
+                             ListenTo(entity, &ScrollRecorder::Outer)));
+    VecAppend(win->paint.scrolls,
+              TestScrollRect(2, {0, 0, 100, 40}, 300, 40, 4, -1,
+                             ListenTo(entity, &ScrollRecorder::Inner)));
+    auto wheel = [&]() {
+        PlatformInput input = InputScrollWheelPages(&app, 10, 10, 0, -1, {});
+        WindowDispatchInput(win, &input);
+    };
+    wheel();
+    utassertnear(state->innerX, 100);
+    utassertnear(state->outerY, 0);
+    wheel();
+    utassertnear(state->innerX, 200);
+    utassertnear(state->outerY, 0);
+    wheel();
+    utassertnear(state->innerX, 200);
+    utassertnear(state->outerY, 60);
+
+    VecReset(win->paint.scrolls);
+    delete win;
+    EntityDropAll(&app);
+}
+
 // scrollable_mask.rs vertical_wheel_scrolls_the_strip_and_then_the_parent
 // and vertical_wheel_leaves_trackpads_and_horizontal_wheels_to_the_scroller.
 // A 100px strip of 300px content inside a vertical page. Deltas are already
@@ -1322,6 +1355,7 @@ void TestScrollbar() {
     corner_notch_paths_stay_inside_their_corner_squares();
     ScrollableMasksChainAndTrapLikeTheSource();
     vertical_wheel_scrolls_the_strip_and_then_the_parent();
+    page_wheel_uses_the_strip_width_before_chaining_to_the_parent();
     vertical_wheel_leaves_trackpads_and_horizontal_wheels_to_the_scroller();
     horizontal_scroll_area_claims_only_steps_that_move();
     horizontal_scroll_area_that_fits_bubbles_horizontal_dominant_wheel();

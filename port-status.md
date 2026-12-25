@@ -16,12 +16,16 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6db26e7c6e648bfad1259bf11e8707997461593e`
-(2026-12-19, text: Let a range highlight recolor its text (#4391)).
-RangeHighlight::WithForeground draws the text of the range in a color of
-its own, for a background the text does not read on. RangePaint, the
-background and optional text color a leaf paints, is RangeBackground
-with a foreground here.
+Processed through `c236f99dc0ff72dfb92571cf9129966eaded4484`
+(2026-12-19, scroll: Resolve page wheel steps against the target
+viewport (#4909)).
+Windows can set the wheel to scroll one screen at a time. The event now
+carries that as a page count, ScrollDelta::Pages, and every scroll owner
+turns it into pixels against its own viewport through WheelPixels: the
+bounce, the masks, the text field, plain scroll boxes, the hover popover
+and the shell's wheel callback, which reports delta_lines only for a
+line delta. A strip that a vertical wheel moves sideways takes a page as
+its width.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -943,6 +943,8 @@ void CarouselState::OnPointerUp(CarouselState* state, Ctx* cx,
 void CarouselState::OnWheel(CarouselState* state, Ctx* cx,
                             const ScrollWheelEvent* event) {
     if (!event) return;
+    // A page step moves one item, as any other discrete step does, so its
+    // sign is all that is read and the viewport does not matter.
     Point delta = {event->deltaX, event->deltaY};
     if (event->precise) {
         state->wheelLock.Filter(&delta, event->phase);

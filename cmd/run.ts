@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6db26e7c6e648bfad1259bf11e8707997461593e",
+  sha: "c236f99dc0ff72dfb92571cf9129966eaded4484",
   date: "2026-12-19",
-  subject: "text: Let a range highlight recolor its text (#4391)",
+  subject: "scroll: Resolve page wheel steps against the target viewport (#4909)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

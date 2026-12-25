@@ -4152,7 +4152,7 @@ static OngoingScroll* ScrollLockFor(Window* win, int id, Axis maskAxis) {
 // independently; precise deltas keep the OngoingScroll lock for the gesture.
 static Point ScrollMaskDelta(Window* win, const ScrollRect& s,
                              const ScrollWheelEvent& in, Axis maskAxis) {
-    Point delta = {in.deltaX, in.deltaY};
+    Point delta = WheelPixels(in, ScrollViewportW(s), ScrollViewportH(s));
     if (base::PlatScrollGestureLocks() && in.precise) {
         ScrollLockFor(win, s.id, maskAxis)->Filter(&delta, in.phase);
     }
@@ -4209,8 +4209,10 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
     // A single-line field passes a mostly vertical wheel through.
     InputState* field = InputAtPosition(&win->paint, in.x, in.y);
     if (field) {
-        float dx = in.deltaX;
-        float dy = in.deltaY;
+        Point delta =
+            WheelPixels(in, field->inputBounds.w, field->inputBounds.h);
+        float dx = delta.x;
+        float dy = delta.y;
         if (InputIsMultiLine(field)) {
             bool canY = field->contentH > field->viewH;
             // A field that does not wrap scrolls sideways too, and a wheel
@@ -4261,7 +4263,9 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
             }
         }
         if ((s.maskAxes & 4) && in.deltaX == 0) {
-            float dy = in.deltaY;
+            // A page moves the strip by its width, once the axis is remapped.
+            // Once it is at its edge the parent scrolls instead.
+            float dy = in.pages ? in.pagesY * s.bounds.w : in.deltaY;
             bool finite = dy == dy && (dy - dy) == 0.f;
             if (!in.precise && dy != 0 && finite) {
                 float axisMax = s.contentW - s.bounds.w;
@@ -4379,14 +4383,15 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         if (!canY && !canX) {
             continue;
         }
-        float dx = in.deltaX;
-        float dy = in.deltaY;
+        Point delta = WheelPixels(in, ScrollViewportW(s), ScrollViewportH(s));
+        float dx = delta.x;
+        float dy = delta.y;
         // A vertical_wheel scroller keeps its axis lock: a vertical pixel
         // gesture was already handed to the parent above. Every other
         // horizontal-only box still reads a wheel with no sideways delta as
         // sideways, which is what a mouse without a tilt wheel needs.
         if (canX && !canY && dx == 0 && (s.maskAxes & 4) == 0) {
-            dx = dy;
+            dx = in.pages ? in.pagesY * ScrollViewportW(s) : dy;
             dy = 0;
         }
         float offX = 0, offY = 0;
@@ -4999,6 +5004,8 @@ PlatformInput InputScrollWheel(float x, float y, float deltaX, float deltaY,
                                TouchPhase phase) {
     PlatformInput in = {};
     in.kind = PlatformInputKind::ScrollWheel;
+    // The union starts as a MouseDownEvent, which is smaller than this one.
+    in.scrollWheel = {};
     in.scrollWheel.x = x;
     in.scrollWheel.y = y;
     in.scrollWheel.deltaX = deltaX;
@@ -5006,6 +5013,23 @@ PlatformInput InputScrollWheel(float x, float y, float deltaX, float deltaY,
     in.scrollWheel.precise = precise;
     in.scrollWheel.modifiers = modifiers;
     in.scrollWheel.phase = phase;
+    return in;
+}
+
+// SPI_GETWHEELSCROLLLINES is three on a default Windows install and the other
+// two platforms scroll by the same three lines. Windows reads the setting
+// only for one screen at a time, so the constant is named rather than spelled
+// out four times.
+static const float kWheelScrollLines = 3.f;
+
+PlatformInput InputScrollWheelPages(App* app, float x, float y, float pagesX,
+                                    float pagesY, Modifiers modifiers) {
+    float line = WheelNotchPixels(app) / kWheelScrollLines;
+    PlatformInput in = InputScrollWheel(x, y, pagesX * line, pagesY * line,
+                                        false, modifiers, TouchPhase::Moved);
+    in.scrollWheel.pages = true;
+    in.scrollWheel.pagesX = pagesX;
+    in.scrollWheel.pagesY = pagesY;
     return in;
 }
 
@@ -7017,11 +7041,6 @@ void AppMenuChosen(int id) {
     // the handler changed.
     AppInvalidate(win);
 }
-
-// SPI_GETWHEELSCROLLLINES is three on a default Windows install and the other
-// two platforms scroll by the same three lines; nothing here reads the
-// setting, so the constant is named rather than spelled out four times.
-static const float kWheelScrollLines = 3.f;
 
 float WheelNotchPixels(const App* app) {
     return kWheelScrollLines * RuntimeStyleNow(app).fontSize * kLineHeight;
