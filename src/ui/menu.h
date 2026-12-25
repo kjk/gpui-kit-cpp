@@ -100,6 +100,11 @@ struct PopupMenu {
     // 0 is Rust's default, max_w(rems(31.25)).
     float maxW = 0;
     bool scrollable = false;
+    // Whether a scrollable menu opens scrolled to its checked item, as a
+    // picker opens on its current value. A context menu holds commands, where
+    // a check shows a toggle's state, so it opens on its first item instead,
+    // and so do its submenus.
+    bool opensOnCheckedItem = true;
     bool externalLinkIcon = true;
     // check_side: which edge a checked row's tick sits on.
     Side checkSide = Side::Left;
@@ -155,6 +160,11 @@ struct PopupMenu {
     PopupMenu* MaxH(float v);
     PopupMenu* MaxW(float v);
     PopupMenu* Scrollable(bool v = true);
+    // Set whether a scrollable menu opens on its checked item (the default)
+    // or on its first item. Menus of commands, such as a context menu, pass
+    // false: their checks show toggles rather than a current value. Their
+    // submenus follow when the menu is drawn. Crate-private in Rust.
+    PopupMenu* SetOpensOnCheckedItem(bool v);
     PopupMenu* CheckSide(Side s);
     PopupMenu* ActionContext(const char* ctx);
     PopupMenu* ExternalLinkIcon(bool v);

@@ -16,16 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c236f99dc0ff72dfb92571cf9129966eaded4484`
-(2026-12-19, scroll: Resolve page wheel steps against the target
-viewport (#4909)).
-Windows can set the wheel to scroll one screen at a time. The event now
-carries that as a page count, ScrollDelta::Pages, and every scroll owner
-turns it into pixels against its own viewport through WheelPixels: the
-bounce, the masks, the text field, plain scroll boxes, the hover popover
-and the shell's wheel callback, which reports delta_lines only for a
-line delta. A strip that a vertical wheel moves sideways takes a page as
-its width.
+Processed through `8ce135e402defb17d1303e1527eaa28a81088370`
+(2026-12-19, menu: Open a scrollable context menu on its first item
+(#4908)).
+A scrollable menu opens scrolled to its checked item, as a picker opens
+on its current value. A context menu and a menu bar menu hold commands,
+where a check shows a toggle's state, so upstream gives PopupMenu an
+opens_on_checked_item flag, on by default, that both turn off and that a
+submenu takes from its parent when the parent is drawn.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -260,6 +260,10 @@ PopupMenu* PopupMenu::Scrollable(bool v) {
     scrollable = v;
     return this;
 }
+PopupMenu* PopupMenu::SetOpensOnCheckedItem(bool v) {
+    opensOnCheckedItem = v;
+    return this;
+}
 PopupMenu* PopupMenu::CheckSide(Side s) {
     checkSide = s;
     return this;
@@ -806,7 +810,8 @@ El* PopupMenu::IntoEl() {
             heightCap = std::min(heightCap, cx->win->paint.viewH * 0.5f);
         }
         PopupMenuNoteRebuiltItems(s, items);
-        if (!filtering) {
+        // A menu that does not open on its checked item is left at the top.
+        if (!filtering && opensOnCheckedItem) {
             PopupMenuScrollToChecked(s, cx, items);
         }
         PopupMenuScrollSelectionIntoView(s, cx, shown, items);
@@ -1029,6 +1034,11 @@ El* PopupMenu::IntoEl() {
                 it.submenu->actionContext = actionContext;
             }
             it.submenu->filter = MenuSubmenuFilter(it, f);
+            // A submenu of a menu that opens on its first item, such as a
+            // context menu's, opens on its first item too.
+            if (!opensOnCheckedItem) {
+                it.submenu->opensOnCheckedItem = false;
+            }
             PopupMenuState* subState = it.submenu->state.Get(cx);
             if (subState && s) {
                 subState->parent = state;
@@ -1417,6 +1427,9 @@ El* ContextMenu::IntoEl() {
             backdrop->lifecycle->preventDefaultOnMouseDown = true;
         }
         box->Child(backdrop);
+        // Its checks are toggles, not a value to open on: keep the first
+        // command in view.
+        menu->SetOpensOnCheckedItem(false);
         El* popup = menu->IntoEl();
         El* content = Div(a)->Child(popup)->OnScrollWheel(stopWheel);
         if (LayoutIsRtl(cx->app)) {
@@ -1636,6 +1649,9 @@ El* AppMenuBar::IntoEl() {
             // The menu of the open title hangs under it, over everything the
             // frame drew after it.
             PopupMenu* menu = items[i].menu;
+            // Like a context menu, a menu bar menu holds commands, and its
+            // checks are toggles: keep the first command in view.
+            menu->SetOpensOnCheckedItem(false);
             El* popup = menu->IntoEl();
             if (!menu->accessibilityLabel.s) {
                 popup->AriaLabel(items[i].title);

@@ -2302,6 +2302,137 @@ static void AScrollableMenuOpensOnItsCheckedItem() {
     TestAppFree(app);
 }
 
+static Point Middle(Bounds b) {
+    return {b.CenterX(), b.CenterY()};
+}
+
+static const AccessibilityNode* MenuItemNode(Window* win, Str label) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::MenuItem &&
+            StrEq(node.info.label, label)) {
+            return &node;
+        }
+    }
+    return nullptr;
+}
+
+static PopupMenu* FortyEightCommands(Ctx* cx, Str id, int checked) {
+    PopupMenu* menu = PopupMenu::New(cx, id)->Scrollable(true)->MaxH(160);
+    for (int ix = 0; ix < 48; ix++) {
+        menu->MenuWithCheck(StrDup(cx->a, fmt("Command %d", ix)),
+                            ix == checked);
+    }
+    return menu;
+}
+
+// kit menu.rs CheckedCommands and CheckedSubmenuCommands: 48 commands behind
+// a context menu, or behind its first row, that shows about five at a time,
+// with one a toggle that is on.
+struct CheckedCommands {
+    bool inSubmenu = false;
+    Entity<PopupMenuState> commands = {};
+
+    static El* Render(CheckedCommands* self, Ctx* cx) {
+        PopupMenu* commands = FortyEightCommands(cx, StrL("commands"), 46);
+        self->commands = commands->state;
+        PopupMenu* menu = commands;
+        if (self->inSubmenu) {
+            menu = PopupMenu::New(cx, StrL("outer"))
+                       ->Submenu(StrL("More"), commands);
+        }
+        return ContextMenu::New(cx, StrL("commands-trigger"))
+            ->Child(Div(cx->a)->SizeFull())
+            ->Menu(menu)
+            ->IntoEl();
+    }
+};
+
+static void OpensOnItsFirstItem(Window* win, PopupMenuState* menu) {
+    // A picker scrolls to its checked item by now.
+    TestDraw(win);
+    TestDraw(win);
+    TestDraw(win);
+    utassert(menu && menu->open && len(menu->itemBounds) == 48);
+    if (menu && len(menu->itemBounds) == 48) {
+        utassert(MenuItemVisible(menu, 0));
+        utassert(!MenuItemVisible(menu, 46));
+        utassert(menu->scrollY == 0);
+    }
+}
+
+// kit menu.rs a_scrollable_context_menu_opens_on_its_first_item. A context
+// menu holds commands, and its checks show toggles rather than a current
+// value, so it opens on its first command however far down a checked one is.
+static void AScrollableContextMenuOpensOnItsFirstItem() {
+    App* app = TestAppNew();
+    auto root = EntityNew<CheckedCommands>(app);
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    RightClickAt(win, {100, 100});
+    PopupMenuState* menu = root.Get(app)->commands.Get(app);
+    OpensOnItsFirstItem(win, menu);
+    // Not in Rust, whose menu is built again for each show: the state is
+    // kept here, and a menu left scrolled still opens at its top.
+    menu->scrollY = 400;
+    TestSimulateKeystrokes(win, "escape");
+    utassert(!menu->open);
+    RightClickAt(win, {100, 100});
+    OpensOnItsFirstItem(win, menu);
+    TestAppFree(app);
+}
+
+// kit menu.rs a_scrollable_context_submenu_opens_on_its_first_item.
+static void AScrollableContextSubmenuOpensOnItsFirstItem() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<CheckedCommands>(app);
+    root.Get(app)->inSubmenu = true;
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    RightClickAt(win, {100, 100});
+    const AccessibilityNode* more = MenuItemNode(win, StrL("More"));
+    utassert(more);
+    if (more) {
+        TestSimulateMouseMove(win, Middle(more->bounds));
+        OpensOnItsFirstItem(win, root.Get(app)->commands.Get(app));
+    }
+    TestAppFree(app);
+}
+
+// kit menu.rs CheckedMenuBar: a menu bar whose only menu has 48 commands.
+struct CheckedMenuBar {
+    Entity<AppMenuBarState> bar = {};
+    Entity<PopupMenuState> menu = {};
+
+    static El* Render(CheckedMenuBar* self, Ctx* cx) {
+        // The menu grows past the item count that makes a menu scroll.
+        PopupMenu* menu = FortyEightCommands(cx, StrL("view"), 46)
+                              ->Scrollable(false)
+                              ->MaxH(0);
+        self->menu = menu->state;
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(AppMenuBar::New(cx, StrL("menu-bar"), self->bar)
+                        ->Menu(StrL("View"), menu)
+                        ->IntoEl());
+    }
+};
+
+// kit menu.rs a_long_menu_bar_menu_opens_on_its_first_item, as native menu
+// bar menus do.
+static void ALongMenuBarMenuOpensOnItsFirstItem() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<CheckedMenuBar>(app);
+    root.Get(app)->bar = EntityNewState<AppMenuBarState>(app);
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    const AccessibilityNode* view = MenuItemNode(win, StrL("View"));
+    utassert(view);
+    if (view) {
+        TestSimulateClick(win, Middle(view->bounds));
+        OpensOnItsFirstItem(win, root.Get(app)->menu.Get(app));
+    }
+    TestAppFree(app);
+}
+
 // menu/popup_menu.rs rebuilding_a_menu_scrolls_to_its_checked_item.
 struct RebuiltCheckedMenu {
     bool loaded = false;
@@ -2724,6 +2855,9 @@ void TestPopupMenu() {
     MenuRowsAreConcentricWithThePopup();
     TheBindingsAreTheOnesRustBinds();
     AScrollableMenuOpensOnItsCheckedItem();
+    AScrollableContextMenuOpensOnItsFirstItem();
+    AScrollableContextSubmenuOpensOnItsFirstItem();
+    ALongMenuBarMenuOpensOnItsFirstItem();
     RebuildingAMenuScrollsToItsCheckedItem();
     AScrollableMenuFitsHalfTheWindowByDefault();
     ALongMenuBuiltItemByItemScrolls();

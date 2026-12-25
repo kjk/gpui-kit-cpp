@@ -120,18 +120,34 @@ void PopupMenuCloseSubmenu(PopupMenuState* s, Ctx* cx) {
     }
 }
 
+// Rust builds a fresh PopupMenu, and its submenus, for every show, so a
+// scrollable menu starts at the top and scrolls to its checked item each time
+// it opens, not only the first. Last open's item boxes say nothing about this
+// one.
+static void PopupMenuResetScroll(PopupMenuState* s, Ctx* cx, int depth) {
+    s->scrollY = 0;
+    s->scrollToIx = -1;
+    s->scrollToCheckedFrames = 4;
+    VecClear(s->itemBounds);
+    s->scrollBounds = {};
+    if (!cx || depth >= 16) {
+        return;
+    }
+    for (int i = 0; i < len(s->rows); i++) {
+        PopupMenuState* child = s->rows[i].submenuState.Get(cx);
+        if (child && child != s) {
+            PopupMenuResetScroll(child, cx, depth + 1);
+        }
+    }
+}
+
 void PopupMenuOpen(PopupMenuState* s, Ctx* cx) {
     if (!s->open) {
         // previous_focus_handle: where focus was, so dismissing can put it
         // back. A submenu opening does not park anything — the menu it came
         // out of already has focus, and it is what focus goes back to.
         s->previousFocus = WindowFocused(cx->win);
-        // Rust builds a fresh PopupMenu for every show, so a scrollable menu
-        // scrolls to its checked item each time it opens, not only the
-        // first. Last open's item boxes say nothing about this one.
-        s->scrollToCheckedFrames = 4;
-        VecClear(s->itemBounds);
-        s->scrollBounds = {};
+        PopupMenuResetScroll(s, cx, 0);
     }
     s->open = true;
     s->selected = -1;
