@@ -16,16 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `51a38399b0aa5a87d50aefb7ddb1a5f6156df62a`
-(2026-12-24, select, combobox: Let Tab leave an open list for the next
-control (#5107)).
-Tab and Shift-Tab in an open Select or Combobox now close the list and
-move on from the trigger. searchable_list/keyboard.rs binds LeaveMenu
-and LeaveMenuPrev in the picker's key context; the action closes the
-list, puts the focus on the last popup stop on the way out, and
-propagates, so whatever moves the focus for the key takes one step past
-the popup. When an application takes the key itself the focus returns to
-the trigger.
+Processed through `a8b719fc61a94cd4b21472fc164bd0532f921932`
+(2026-12-24, editor: Drop the pending answer of a removed provider on
+the next edit (#5111)).
+Rust kept the pending request of a document color, semantic token or
+inlay hint provider that was removed, and used its answer with text
+edited since. There is no request in flight here: a provider is asked at
+the frame, with the text of that frame, and removing it clears what it
+had answered. Only the test is ported.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

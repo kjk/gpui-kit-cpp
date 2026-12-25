@@ -21205,6 +21205,33 @@ static void EmptyCaretIgnoresPlaceholderDirection() {
     ArenaDelete(a);
 }
 
+// kit integration inlay_hints.rs
+// an_edit_drops_the_answer_of_a_removed_provider.
+static void AnEditDropsTheAnswerOfARemovedProvider() {
+    InlayHint hint = TestHint(3, StrL(": x"));
+    TestInlayAnswer answer = {&hint, 1};
+    InputView view = InlayView(StrL("abcd"), &answer);
+    InputSetSelectedRange(view.input, view.app, view.win, 4, 4);
+    TestSimulateInput(view.win, StrL("e"));
+    // The provider goes away before it is asked, and the next edit has nobody
+    // to ask.
+    int requests = answer.requests;
+    Lsp().InlayHints({}).Install(view.input);
+    ViewAct(view, InputAction::SelectAll);
+    TestSimulateInput(view.win, StrL("ééé"));
+    // Its answer would now be in the middle of a character.
+    TestAdvanceClock(view.app, 100);
+    TestDraw(view.win);
+    utassert(answer.requests == requests);
+    utassert(ViewValueIs(view, "ééé"));
+    float end = InlayCaret(view, 6).x;
+    TestAppFree(view.app);
+
+    InputView plain = InlayView(StrL("ééé"));
+    utassertnear(end, InlayCaret(plain, 6).x);
+    TestAppFree(plain.app);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21465,4 +21492,5 @@ void TestInputState() {
     SetMaskedAndMoveInOneUpdateKeepsTheCaretInView();
     ProtectedAfterFocusKeepsHistory();
     EmptyCaretIgnoresPlaceholderDirection();
+    AnEditDropsTheAnswerOfARemovedProvider();
 }
