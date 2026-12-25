@@ -16,16 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3b587162c5d64a16dceaa484e556bd711893fbbb`
-(2026-12-25, editor: Toggle comments with the language's comment syntax
-(#5100)).
-input::ToggleComments comments the lines of each selection out with the
-syntax of the editor's language, or back in when they all are comments.
-A language without line comments wraps them in one block comment. The
-comments line up at the shared indentation, blank lines stay blank, and
-one undo restores the text and the selections. An editor that cannot be
-edited, or whose language has no comments, leaves the action to whoever
-is outside it.
+Processed through `c5ac55a601d57a3d01a57b80937791c43530c454`
+(2026-12-25, input: Scroll an auto-grow Textarea limited by max_h
+(#5136)).
+An auto-grow field that max_h, or a small h, keeps from the height of
+its rows scrolls to the last one, whether or not it wraps. In Rust the
+text takes the height of the box instead of its own.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

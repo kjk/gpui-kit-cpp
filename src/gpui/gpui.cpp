@@ -6016,6 +6016,15 @@ static void WriteBackEl(LayoutCache* lc, PaintCtx* ctx, El* e, float originX,
     }
     ResolveRelLengths(e, l);
 
+    // The rows of an auto-grow field are laid out next, and scroll within
+    // what the box leaves them. The builder knows only the height it asked for.
+    if (e->input && e->input->mode.kind == LayoutModeKind::AutoGrow &&
+        e->style.overflowY == Overflow::Scroll && !LayoutInScratchPass()) {
+        bool asBuilt = e->style.height > 0 && e->h >= e->style.height - 0.01f;
+        e->input->limitedViewH =
+            asBuilt ? 0 : e->h - e->style.pad.VerticalAxisSum();
+    }
+
     // The virtualized column chooses its rows in prepaint. Give an explicit
     // scroll request the final viewport, including for a relative height.
     bool inputScrollRequested = e->input && e->input->hasDeferredScroll &&

@@ -5597,8 +5597,10 @@ static void LayoutEditorRows(PaintCtx* ctx, El* e, void* user) {
                     e->first->lifecycle
                             ->layoutMeasureSize == &MeasureAutoGrowTextarea;
     if (measured) {
-        InputRevealCaretOnResize(s, e->w, e->h, s->lastLineH);
-        s->viewH = e->h;
+        float viewH =
+            s->limitedViewH > 0 ? std::min(e->h, s->limitedViewH) : e->h;
+        InputRevealCaretOnResize(s, e->w, viewH, s->lastLineH);
+        s->viewH = viewH;
     }
     Selection finalBand =
         u->cellAdvance > 0

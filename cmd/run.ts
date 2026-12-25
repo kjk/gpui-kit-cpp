@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3b587162c5d64a16dceaa484e556bd711893fbbb",
+  sha: "c5ac55a601d57a3d01a57b80937791c43530c454",
   date: "2026-12-25",
-  subject: "editor: Toggle comments with the language's comment syntax (#5100)",
+  subject: "input: Scroll an auto-grow Textarea limited by max_h (#5136)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

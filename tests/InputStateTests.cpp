@@ -21866,6 +21866,88 @@ static void AProviderColorsOnlyTheHintsOfItsOwnLastAnswer() {
     utassert(first.TakeAsked() == 0 && second.TakeAsked() == 0);
 }
 
+// textarea.rs auto_grow_textarea_scrolls_in_a_limited_height: a field limited
+// to fewer rows than its text scrolls to the last row.
+static void AutoGrowTextareaScrollsInALimitedHeight() {
+    struct Host {
+        InputState input;
+        bool softWrap = true;
+        float height = 0;
+        float minHeight = 0;
+        float maxHeight = 0;
+        Bounds box = {};
+        El* text = nullptr;
+
+        static El* Render(Host* self, Ctx* cx) {
+            auto* area =
+                component::Textarea::New(cx, StrL("limited"), &self->input)
+                    ->SoftWrap(self->softWrap);
+            if (self->height > 0) area->H(self->height);
+            El* box = area->IntoEl()->BoundsOut(&self->box);
+            if (self->minHeight > 0) box->MinH(self->minHeight);
+            if (self->maxHeight > 0) box->MaxH(self->maxHeight);
+            self->text = box->first;
+            return Div(cx->a)->W(240)->FlexCol()->Child(box);
+        }
+    };
+
+    for (bool softWrap : {true, false}) {
+        // Limited by `max_h`, and by `h`.
+        for (bool fixed : {false, true}) {
+            App* app = TestAppNew();
+            component::Init(app);
+            auto entity = EntityNew<Host>(app);
+            Host* host = entity.Get(app);
+            host->softWrap = softWrap;
+            (fixed ? host->height : host->maxHeight) = 80;
+            InputState* s = &host->input;
+            s->kind = InputKind::Textarea;
+            TextareaSetAutoGrow(s, 1, 10);
+            InputDefaultValue(s, StrL("1\n2\n3\n4\n5\n6\n7\n8"));
+            Window* win = TestWindowOpen(app, entity, 400, 300, 1);
+            TestDraw(win);
+            TestDraw(win);
+            float line = s->lastLineH;
+            utassertnear(host->box.h, 80);
+            utassert(s->viewH > line && s->viewH < 80);
+            utassertnear((float)s->contentH, 8 * line);
+
+            TestSimulateScrollWheel(win, {host->box.x + 20, host->box.y + 40},
+                                    {0, -1000});
+            TestDraw(win);
+            TestDraw(win);
+            // The last row is in view, at the bottom of the text area.
+            utassertnear((float)s->scrollY + s->viewH, 8 * line);
+            Point last = {};
+            utassert(InputLastCaretPoint(s, win, 14, &last));
+            utassert(last.y + line <= host->box.Bottom() && last.y > host->box
+                                                                         .y);
+            TestAppFree(app);
+        }
+        // Short text starts at the top of a taller field.
+        App* app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<Host>(app);
+        Host* host = entity.Get(app);
+        host->softWrap = softWrap;
+        host->minHeight = 100;
+        InputState* s = &host->input;
+        s->kind = InputKind::Textarea;
+        TextareaSetAutoGrow(s, 1, 10);
+        for (const char* value : {"1", "1\n2\n3\n4\n5\n6"}) {
+            InputSetValue(s, Str(value));
+            Window* win = TestWindowOpen(app, entity, 400, 300, 1);
+            TestDraw(win);
+            TestDraw(win);
+            Point first = {};
+            utassert(InputLastCaretPoint(s, win, 0, &first));
+            utassert(first.y - host->box.y < s->lastLineH);
+            if (len(InputValue(s)) == 1) utassertnear(host->box.h, 100);
+        }
+        TestAppFree(app);
+    }
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -22137,4 +22219,5 @@ void TestInputState() {
     LongPlaceholderEndsInAnEllipsis();
     InlayHintsTakeTheColorOfTheirProvider();
     AProviderColorsOnlyTheHintsOfItsOwnLastAnswer();
+    AutoGrowTextareaScrollsInALimitedHeight();
 }

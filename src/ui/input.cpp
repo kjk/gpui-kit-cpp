@@ -1783,6 +1783,7 @@ El* Textarea::IntoEl() {
         // The rows read scrollY while they are built. Reveal before that,
         // so a resize this frame moves the caret's row with the first paint.
         float vh = h - 2 * padY;
+        if (state->limitedViewH > 0) vh = std::min(vh, state->limitedViewH);
         InputRevealCaretOnResize(state, state->viewW, vh, state->lastLineH);
         state->viewH = vh;
     }

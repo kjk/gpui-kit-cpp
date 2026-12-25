@@ -6829,6 +6829,9 @@ struct InputState {
     // text runs and chips rather than one shaped run.
     bool chipLine = false;
     bool revealSingleLineCaret = false;
+    // The height inside the box of an auto-grow field that something, such as
+    // max_h, keeps from the height of its rows. 0 while it has room for them.
+    float limitedViewH = 0;
     // Where the caret of an empty field stands, from the left of the element
     // that draws it: the placeholder has no say in that beyond its edge.
     float emptyCaretX = 0;
