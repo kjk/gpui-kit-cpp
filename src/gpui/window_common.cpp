@@ -531,7 +531,9 @@ static void AccessibilityProject(Window* win, El* root, bool headless) {
     }
     if (headless || win->driverObserved || PlatAccessibilityWanted(win) ||
         win->onAccessibilityAnnouncement.IsValid()) {
-        AccessibilityCollect(root, &win->accessibility, win->driverObserved);
+        // The inspector's accessibility tab shows each node's element id.
+        AccessibilityCollect(root, &win->accessibility,
+                             win->driverObserved || win->inspector.on);
         if (!headless) PlatAccessibilityAddWindowRoot(win);
         AccessibilityRetainIds(win);
         uint64_t hash = AccessibilityTreeHash(win->accessibility);

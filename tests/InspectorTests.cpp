@@ -228,11 +228,15 @@ static void AccessibilityMatchesThePickedPathAndTracksFocus() {
         TestSimulateMouseUp(win, {x, y});
         utassert(win->inspector.hasPick && !win->inspector.picking);
     };
+    Arena* a = ArenaNew();
     InspectorAccessibilityNode node;
     auto read = [&]() {
-        node = {};
-        return InspectorAccessibilityNode::Read(win, win->inspector.pick,
-                                                &node);
+        AccessibilitySnapshot snapshot =
+            AccessibilitySnapshot::Read(a, win->accessibility, win->focusId,
+                                        win->inspector.pick.accessibilityPath);
+        const InspectorAccessibilityNode* picked = snapshot.PickedNode();
+        node = picked ? *picked : InspectorAccessibilityNode{};
+        return picked != nullptr;
     };
     pick(40, 40);
     utassert(read());
@@ -250,7 +254,252 @@ static void AccessibilityMatchesThePickedPathAndTracksFocus() {
     pick(120, 40);
     utassertnear(win->inspector.pick.bounds.x, 80.f);
     utassert(!read());
+    ArenaDelete(a);
     TestAppFree(app);
+}
+
+static AccessibilityNode* AddNode(Vec<AccessibilityNode>& nodes, uint32_t id,
+                                  int parent, AccessibilityRole role,
+                                  const char* label = nullptr) {
+    AccessibilityNode node;
+    node.id = id;
+    node.parent = parent;
+    node.info.role = role;
+    if (label) node.info.label = Str(label);
+    VecAppend(nodes, node);
+    return &nodes[len(nodes) - 1];
+}
+
+static bool HasDetail(const InspectorAccessibilityNode* node,
+                      AccessibilityDetailKind kind, const char* text) {
+    for (const AccessibilityDetail& detail : node->details) {
+        if (detail.kind == kind && StrEq(detail.text, Str(text))) return true;
+    }
+    return false;
+}
+
+static bool HasDetail(const InspectorAccessibilityNode* node,
+                      AccessibilityDetailKind kind, bool on) {
+    for (const AccessibilityDetail& detail : node->details) {
+        if (detail.kind == kind && detail.on == on) return true;
+    }
+    return false;
+}
+
+// inspector.rs
+// accessibility_snapshot_parses_tree_focus_order_unlabeled_and_details, over
+// the window's nodes rather than their JSON. They have no keyboard shortcut.
+static void AccessibilitySnapshotReadsTreeFocusOrderUnlabeledAndDetails() {
+    using Role = AccessibilityRole;
+    using Kind = AccessibilityDetailKind;
+    const int kFocus = 40;
+    Vec<AccessibilityNode> nodes;
+    AddNode(nodes, 1, -1, Role::Window, "Demo");
+    AddNode(nodes, 2, 0, Role::Toolbar);
+    AccessibilityNode* node = AddNode(nodes, 3, 1, Role::Button, "Save");
+    node->elementName = StrL("save-btn");
+    node->info.description = StrL("Save document");
+    node->actions = AccessibilityActionDefault | AccessibilityActionFocus;
+    node = AddNode(nodes, 4, 1, Role::Button);
+    node->actions = AccessibilityActionDefault | AccessibilityActionFocus;
+    node = AddNode(nodes, 5, 0, Role::ListBox, "Results");
+    node->info.hasExpanded = node->info.expanded = true;
+    node->actions = AccessibilityActionFocus;
+    node->focusId = kFocus;
+    node = AddNode(nodes, 6, 4, Role::ListBoxOption, "First item");
+    node->info.hasSelected = node->info.selected = true;
+    node->info.activeDescendant = true;
+    node = AddNode(nodes, 7, 0, Role::Slider, "Volume");
+    node->info.hasNumericValue = true;
+    node->info.hasMinNumericValue = node->info.hasMaxNumericValue = true;
+    node->info.numericValue = 50;
+    node->info.maxNumericValue = 100;
+    // Not under the focused node, so its claim to be active does not count.
+    node->info.activeDescendant = true;
+    node = AddNode(nodes, 9, 0, Role::Button);
+    node->actions = AccessibilityActionFocus;
+    node->inspectorChrome = true;
+    AddNode(nodes, 10, 7, Role::Label, "Inspector")->inspectorChrome = true;
+
+    Arena* a = ArenaNew();
+    AccessibilitySnapshot snapshot =
+        AccessibilitySnapshot::Read(a, nodes, kFocus, 0);
+    const struct {
+        Role role;
+        int depth;
+    } expected[] = {{Role::Window, 0},  {Role::Toolbar, 1},
+                    {Role::Button, 2},  {Role::Button, 2},
+                    {Role::ListBox, 1}, {Role::ListBoxOption, 2},
+                    {Role::Slider, 1}};
+    utassert(len(snapshot.nodes) == 7);
+    for (int i = 0; i < 7 && i < len(snapshot.nodes); i++) {
+        utassert(snapshot.nodes[i].role == expected[i].role);
+        utassert(snapshot.nodes[i].depth == expected[i].depth);
+    }
+    utassert(snapshot.focusableCount == 3);
+    utassert(snapshot.unlabeledCount == 1);
+
+    const InspectorAccessibilityNode* save = snapshot.NodeByAccesskitId(3);
+    utassert(save && save->focusOrder == 1 && !save->IsUnlabeledControl());
+    utassert(StrEq(save->elementId, StrL("save-btn")));
+    utassert(HasDetail(save, Kind::Description, "Save document"));
+    utassert(HasDetail(save, Kind::Actions, "Click, Focus"));
+
+    const InspectorAccessibilityNode* unlabeled = snapshot.NodeByAccesskitId(4);
+    utassert(unlabeled && unlabeled->focusOrder == 2);
+    utassert(unlabeled->IsUnlabeledControl());
+    utassert(!snapshot.NodeByAccesskitId(2)->IsUnlabeledControl());
+
+    const InspectorAccessibilityNode* list = snapshot.NodeByAccesskitId(5);
+    utassert(list && list->focused && !list->activeDescendant);
+    utassert(list->focusOrder == 3 && HasDetail(list, Kind::Expanded, true));
+
+    const InspectorAccessibilityNode* option = snapshot.NodeByAccesskitId(6);
+    utassert(option && !option->focused && option->activeDescendant);
+    utassert(HasDetail(option, Kind::Selected, true));
+    utassert(snapshot.FocusedNode() == option);
+
+    const InspectorAccessibilityNode* slider = snapshot.NodeByAccesskitId(7);
+    utassert(slider && !slider->activeDescendant);
+    utassert(HasDetail(slider, Kind::Value, "50 (0–100)"));
+
+    // What decides whether the panel draws again.
+    utassert(snapshot.Equals(AccessibilitySnapshot::Read(a, nodes, kFocus, 0)));
+    utassert(!snapshot.Equals(AccessibilitySnapshot::Read(a, nodes, 0, 0)));
+    ArenaDelete(a);
+}
+
+// inspector.rs
+// accessibility_inspector_selection_tracks_clicked_and_focused_nodes.
+static void AccessibilityInspectorSelectionTracksClickedAndFocusedNodes() {
+    Vec<AccessibilityNode> nodes;
+    AddNode(nodes, 1, -1, AccessibilityRole::Window);
+    AddNode(nodes, 2, 0, AccessibilityRole::Button, "First")->focusId = 7;
+    AddNode(nodes, 3, 0, AccessibilityRole::Button, "Second")->focusId = 8;
+    Arena* a = ArenaNew();
+    AccessibilitySnapshot snapshot =
+        AccessibilitySnapshot::Read(a, nodes, 7, 0);
+    AccessibilityInspector inspector;
+    // The focused node when nothing is picked or selected.
+    const InspectorAccessibilityNode* node = inspector.InspectedNode(snapshot);
+    utassert(node && node->accesskitId == 2);
+    // Selecting a row in the tree inspects that row.
+    inspector.selectedAccesskitId = 3;
+    node = inspector.InspectedNode(snapshot);
+    utassert(node && node->accesskitId == 3);
+    // A picked element without a node leaves nothing to show.
+    inspector.selectedAccesskitId = 0;
+    inspector.hasPick = true;
+    utassert(!inspector.InspectedNode(snapshot));
+    ArenaDelete(a);
+}
+
+// inspector.rs
+// accessibility_snapshot_tracks_window_tree_focus_and_excludes_inspector_chrome.
+static void AccessibilitySnapshotTracksWindowFocusAndExcludesInspector() {
+    struct Screen {
+        FocusHandle first = {};
+        FocusHandle second = {};
+
+        static El* Render(Screen* self, Ctx* cx) {
+            Arena* a = cx->a;
+            El* toolbar = Div(a)
+                              ->Id(StrL("toolbar"))
+                              ->Role(AccessibilityRole::Toolbar)
+                              ->FlexRow();
+            toolbar->Child(Div(a)
+                               ->Id(StrL("save"))
+                               ->Role(AccessibilityRole::Button)
+                               ->AriaLabel(StrL("Save"))
+                               ->TrackFocus(self->first)
+                               ->TabStop(true)
+                               ->W(80)
+                               ->H(80));
+            toolbar->Child(Div(a)
+                               ->Id(StrL("icon-only"))
+                               ->Role(AccessibilityRole::Button)
+                               ->TrackFocus(self->second)
+                               ->TabStop(true)
+                               ->W(40)
+                               ->H(40));
+            return Div(a)->FlexRow()->H(900)->Child(toolbar)->Child(
+                Inspector::New(cx)->IntoEl());
+        }
+    };
+    Str language = LocaleNow();
+    App* app = TestAppNew();
+    component::Init(app);
+    LocaleSet(StrL("en"));
+    Entity<Screen> entity = EntityNew<Screen>(app);
+    entity.Get(app)->first = FocusHandleNew(app);
+    entity.Get(app)->second = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, entity, 1000, 900);
+    WindowToggleInspector(win);
+    TestDraw(win);
+
+    Arena* a = ArenaNew();
+    auto read = [&]() {
+        return AccessibilitySnapshot::Read(a, win->accessibility, win->focusId,
+                                           0);
+    };
+    AccessibilitySnapshot snapshot = read();
+    utassert(len(win->accessibility) > len(snapshot.nodes));
+    utassert(len(snapshot.nodes) == 3);
+    utassert(snapshot.nodes[0].role == AccessibilityRole::Toolbar);
+    utassert(StrEq(snapshot.nodes[1].label, StrL("Save")));
+    utassert(StrEq(snapshot.nodes[1].elementId, StrL("save")));
+    utassert(snapshot.nodes[1].focusOrder == 1);
+    utassert(!snapshot.nodes[2].label.s && snapshot.nodes[2].focusOrder == 2);
+    utassert(snapshot.focusableCount == 2 && snapshot.unlabeledCount == 1);
+    utassert(!snapshot.FocusedNode());
+
+    TestFocus(win, entity.Get(app)->first);
+    snapshot = read();
+    const InspectorAccessibilityNode* focused = snapshot.FocusedNode();
+    utassert(focused && focused->focusOrder == 1);
+    TestFocus(win, entity.Get(app)->second);
+    snapshot = read();
+    focused = snapshot.FocusedNode();
+    utassert(focused && focused->IsUnlabeledControl());
+    utassert(focused && focused->focusOrder == 2);
+
+    // The tab itself: a row per node, which a click selects, and the focus
+    // order without the toolbar.
+    WindowInspectorPick(win, false);
+    TestDraw(win);
+    auto clickNode = [&](AccessibilityRole role, const char* label) {
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.inspectorChrome && node.info.role == role &&
+                StrEq(node.info.label, Str(label))) {
+                TestSimulateClick(win, {node.bounds.x + node.bounds.w / 2,
+                                        node.bounds.y + node.bounds.h / 2});
+                TestRunUntilParked(app);
+                // One frame to publish the tree and one to list it.
+                TestDraw(win);
+                TestAdvanceClock(app, 20);
+                TestDraw(win);
+                return true;
+            }
+        }
+        return false;
+    };
+    utassert(clickNode(AccessibilityRole::Tab, "Accessibility"));
+    auto drawn = [&](const InspectorAccessibilityNode& node) {
+        for (const HitRect& hit : win->paint.hits) {
+            // A row spans the panel, unlike a tab with the same argument.
+            if (hit.bounds.w > 200 && hit.listener.arg == (int64_t)node
+                                                              .accesskitId) {
+                return true;
+            }
+        }
+        return false;
+    };
+    utassert(drawn(snapshot.nodes[0]) && drawn(snapshot.nodes[1]));
+    utassert(clickNode(AccessibilityRole::Tab, "Focus order"));
+    utassert(!drawn(snapshot.nodes[0]) && drawn(snapshot.nodes[1]));
+    ArenaDelete(a);
+    TestAppFree(app);
+    LocaleSet(language);
 }
 
 void TestInspector() {
@@ -261,4 +510,7 @@ void TestInspector() {
     AnOverridePatchesOnlyWhatItNamed();
     DivInspectorOwnsUpdateEditAndReset();
     AccessibilityMatchesThePickedPathAndTracksFocus();
+    AccessibilitySnapshotReadsTreeFocusOrderUnlabeledAndDetails();
+    AccessibilityInspectorSelectionTracksClickedAndFocusedNodes();
+    AccessibilitySnapshotTracksWindowFocusAndExcludesInspector();
 }

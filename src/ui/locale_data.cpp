@@ -241,6 +241,22 @@ static const char* const kV_Inspector__yes_[] = {
     "Yes", nullptr, "Sim", nullptr, "是", "是", "是", nullptr, "Oui", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_accessibility[] = {
     "Accessibility", nullptr, "Acessibilidade", nullptr, "无障碍", "無障礙", "無障礙", nullptr, "Accessibilité", nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_actions[] = {
+    "Actions", nullptr, nullptr, nullptr, "操作", "操作", "操作", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_active[] = {
+    "Active", nullptr, nullptr, nullptr, "活动", "活動", "作用中", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_active_descendant[] = {
+    "Active descendant", nullptr, nullptr, nullptr, "活动后代", "活動後代", "作用中後代", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_description[] = {
+    "Description", nullptr, nullptr, nullptr, "描述", "描述", "描述", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_element_id[] = {
+    "Element ID", nullptr, nullptr, nullptr, "元素 ID", "元素 ID", "元素 ID", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_empty_selection[] = {
+    "Pick an element or select a node below.", nullptr, nullptr, nullptr, "请选取一个元素或在下方选择一个节点。", "請選取一個元素或在下方選擇一個節點。", "請選取一個元素或在下方選擇一個節點。", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_expanded[] = {
+    "Expanded", nullptr, nullptr, nullptr, "已展开", "已展開", "已展開", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_focus_order[] = {
+    "Focus order", nullptr, nullptr, nullptr, "焦点顺序", "焦點順序", "焦點順序", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_focusable[] = {
     "Focusable", nullptr, "Pode receber foco", nullptr, "可获取焦点", "可取得焦點", "可取得焦點", nullptr, "Peut recevoir le focus", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_focused[] = {
@@ -249,14 +265,36 @@ static const char* const kV_Inspector_inactive[] = {
     "Connect assistive technology to inspect the accessibility tree.", nullptr, "Ative uma tecnologia assistiva para inspecionar a árvore de acessibilidade.", nullptr, "请连接辅助技术以检查无障碍树。", "請連接輔助技術以檢查無障礙樹。", "請連接輔助技術以檢視無障礙樹。", nullptr, "Activez une technologie d’assistance pour inspecter l’arbre d’accessibilité.", nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_name[] = {
     "Name", nullptr, "Nome", nullptr, "名称", "名稱", "名稱", nullptr, "Nom", nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_no_focusable_nodes[] = {
+    "No focusable nodes in this window.", nullptr, nullptr, nullptr, "此窗口中没有可获取焦点的节点。", "此視窗中沒有可取得焦點的節點。", "此視窗中沒有可取得焦點的節點。", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_no_nodes[] = {
+    "No accessibility nodes in this window.", nullptr, nullptr, nullptr, "此窗口中没有无障碍节点。", "此視窗中沒有無障礙節點。", "此視窗中沒有無障礙節點。", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_nodes_summary[] = {
+    "%{count} nodes · %{focusable} focusable", nullptr, nullptr, nullptr, "%{count} 个节点 · %{focusable} 个可聚焦", "%{count} 個節點 · %{focusable} 個可聚焦", "%{count} 個節點 · %{focusable} 個可聚焦", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_picked[] = {
+    "Picked", nullptr, nullptr, nullptr, "已选取", "已選取", "已選取", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_placeholder[] = {
+    "Placeholder", nullptr, nullptr, nullptr, "占位符", "佔位符", "預留位置", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_role[] = {
     "Role", nullptr, "Função", nullptr, "角色", "角色", "角色", nullptr, "Rôle", nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_selected[] = {
+    "Selected", nullptr, nullptr, nullptr, "已选中", "已選取", "已選取", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_shortcut[] = {
+    "Shortcut", nullptr, nullptr, nullptr, "快捷键", "快速鍵", "快速鍵", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_styles[] = {
     "Styles", nullptr, "Estilos", nullptr, "样式", "樣式", "樣式", nullptr, "Styles", nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_toggled[] = {
+    "Toggled", nullptr, nullptr, nullptr, "切换状态", "切換狀態", "切換狀態", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_tree[] = {
+    "Tree", nullptr, nullptr, nullptr, "节点树", "節點樹", "節點樹", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_unlabeled[] = {
     "No explicit label", nullptr, "Sem rótulo explícito", nullptr, "未设置标签", "未設定標籤", "未設定明確的標籤", nullptr, "Aucun libellé explicite", nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_unlabeled_count[] = {
+    "%{count} unlabeled", nullptr, nullptr, nullptr, "%{count} 个未标注", "%{count} 個未標註", "%{count} 個未標註", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Inspector_unmatched[] = {
     "No accessibility node matches this element.", nullptr, "Nenhum nó da árvore de acessibilidade corresponde a este elemento.", nullptr, "无法找到与此元素匹配的无障碍节点。", "無法找到與此元素相符的無障礙節點。", "沒有與此元素相符的無障礙節點。", nullptr, "Aucun nœud de l’arbre d’accessibilité ne correspond à cet élément.", nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_Inspector_value[] = {
+    "Value", nullptr, nullptr, nullptr, "值", "值", "值", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_List_search_placeholder[] = {
     "Search...", "検索...", "Buscar…", "Поиск…", "搜索...", "搜索...", "搜尋...", "Ricerca...", "Rechercher…", "Buscar…", "بحث...", "Пошук…", "Søg …", "검색…"};
 static const char* const kV_Pagination_more_pages[] = {
@@ -424,14 +462,33 @@ extern const LocaleRow kLocaleRows[] = {
     {"Inspector.\"no\"", kV_Inspector__no_},
     {"Inspector.\"yes\"", kV_Inspector__yes_},
     {"Inspector.accessibility", kV_Inspector_accessibility},
+    {"Inspector.actions", kV_Inspector_actions},
+    {"Inspector.active", kV_Inspector_active},
+    {"Inspector.active_descendant", kV_Inspector_active_descendant},
+    {"Inspector.description", kV_Inspector_description},
+    {"Inspector.element_id", kV_Inspector_element_id},
+    {"Inspector.empty_selection", kV_Inspector_empty_selection},
+    {"Inspector.expanded", kV_Inspector_expanded},
+    {"Inspector.focus_order", kV_Inspector_focus_order},
     {"Inspector.focusable", kV_Inspector_focusable},
     {"Inspector.focused", kV_Inspector_focused},
     {"Inspector.inactive", kV_Inspector_inactive},
     {"Inspector.name", kV_Inspector_name},
+    {"Inspector.no_focusable_nodes", kV_Inspector_no_focusable_nodes},
+    {"Inspector.no_nodes", kV_Inspector_no_nodes},
+    {"Inspector.nodes_summary", kV_Inspector_nodes_summary},
+    {"Inspector.picked", kV_Inspector_picked},
+    {"Inspector.placeholder", kV_Inspector_placeholder},
     {"Inspector.role", kV_Inspector_role},
+    {"Inspector.selected", kV_Inspector_selected},
+    {"Inspector.shortcut", kV_Inspector_shortcut},
     {"Inspector.styles", kV_Inspector_styles},
+    {"Inspector.toggled", kV_Inspector_toggled},
+    {"Inspector.tree", kV_Inspector_tree},
     {"Inspector.unlabeled", kV_Inspector_unlabeled},
+    {"Inspector.unlabeled_count", kV_Inspector_unlabeled_count},
     {"Inspector.unmatched", kV_Inspector_unmatched},
+    {"Inspector.value", kV_Inspector_value},
     {"List.search_placeholder", kV_List_search_placeholder},
     {"Pagination.more_pages", kV_Pagination_more_pages},
     {"Pagination.next", kV_Pagination_next},

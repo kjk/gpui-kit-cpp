@@ -16,14 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7e385938ffb85b5b2287907eff99bc9471f2c75e`
-(2026-12-22, theme: Show scrollbars always when macOS shows them always
-(#4961)).
-ScrollbarModeForSystem takes the platform's convention instead of a
-Windows flag: macOS with "Show scroll bars: Always", or a mouse
-attached, shows legacy scrollers all the time, so the setting maps to
-Always there and no longer to Hover. Windows and the other platforms
-keep their rules. PlatFacts gains isMac.
+Processed through `aafb4e49fc823eb4b12508e940b8038cce16044c`
+(2026-12-22, inspector: Show the accessibility tree and focus order in
+the Accessibility tab (#4963)).
+The inspector's Accessibility tab lists the window's whole accessibility
+tree, or its focusable nodes in focus order, with the details of the
+selected, picked or focused node above it, and counts the controls that
+have no name. The tabs move out of DivInspector to the panel, so the tab
+works without a pick.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

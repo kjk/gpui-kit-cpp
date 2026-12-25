@@ -11799,11 +11799,12 @@ static constexpr uint64_t kAccessibilityIdentitySeed = 0xcbf29ce484222325ull;
 static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
                                      int semanticParent, uint32_t* nextId,
                                      uint64_t parentKey, int position,
-                                     bool includePaths,
-                                     const PaintIdLink* path) {
+                                     bool includePaths, const PaintIdLink* path,
+                                     bool inspectorChrome) {
     if (!e || !out || !nextId || e->style.revealCollapsed) {
         return;
     }
+    inspectorChrome |= e->lifecycle && e->lifecycle->inspectorChrome;
     // A named element anchors its subtree to the same path when siblings
     // are moved. Unnamed siblings inherit the anchor and use their order
     // among other unnamed siblings.
@@ -11830,6 +11831,7 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
         node.elementName = includePaths ? e->id : Str{};
         node.driverPath = path;
         node.elementPath = e->pathId;
+        node.inspectorChrome = inspectorChrome;
         node.input = e->input;
         if (!node.input && node.info.role != AccessibilityRole::Document) {
             node.input = AccessibilityInput(e);
@@ -11937,6 +11939,7 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
                 run.id = (*nextId)++;
                 run.parent = childParent;
                 run.info.role = AccessibilityRole::TextRun;
+                run.inspectorChrome = inspectorChrome;
                 run.identity = Fnv1a64(node.identity ^ 3, &i, sizeof(i));
                 run.info.value = Str(
                     node.info.value.s + (line.s - document.text.s), len(line));
@@ -11949,7 +11952,7 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
     for (El* child = e->first; child; child = child->next) {
         int at = len(child->id) && child->pathId ? 0 : unnamed++;
         AccessibilityCollectNode(child, out, childParent, nextId, key, at,
-                                 includePaths, path);
+                                 includePaths, path, inspectorChrome);
     }
 }
 
@@ -11961,7 +11964,7 @@ void AccessibilityCollect(El* root, Vec<AccessibilityNode>* out,
     VecClear(*out);
     uint32_t nextId = 1;
     AccessibilityCollectNode(root, out, -1, &nextId, kAccessibilityIdentitySeed,
-                             0, includePaths, nullptr);
+                             0, includePaths, nullptr, false);
 }
 
 void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {

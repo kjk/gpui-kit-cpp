@@ -2881,6 +2881,9 @@ struct ElLifecycle {
     // and the element itself is no hit target.
     bool pressFocusInside = false;
     bool skipTabsInTabOrder = false;
+    // The root of the inspector's own panel, whose accessibility nodes its
+    // tree leaves out.
+    bool inspectorChrome = false;
 };
 
 using LinkTooltipFn = El* (*)(Ctx * cx, Str url, void* data);
@@ -4037,6 +4040,8 @@ struct AccessibilityNode {
     AccessibilityDocumentSource document = {};
     bool documentTextChanged = false;
     bool documentSelectionChanged = false;
+    // Inside the inspector's own panel (ElLifecycle::inspectorChrome).
+    bool inspectorChrome = false;
     Str textExcerpt = {};
     int textExcerptStart = 0;
 };

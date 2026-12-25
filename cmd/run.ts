@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7e385938ffb85b5b2287907eff99bc9471f2c75e",
+  sha: "aafb4e49fc823eb4b12508e940b8038cce16044c",
   date: "2026-12-22",
-  subject: "theme: Show scrollbars always when macOS shows them always (#4961)",
+  subject: "inspector: Show the accessibility tree and focus order in the Accessibility tab (#4963)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

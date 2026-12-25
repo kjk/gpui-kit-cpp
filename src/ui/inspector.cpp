@@ -6,7 +6,9 @@
 #include "ui/description_list.h"
 #include "ui/i18n.h"
 #include "ui/input.h"
+#include "ui/scroll.h"
 #include "ui/tab.h"
+#include "ui/tag.h"
 #include "ui/title_bar.h"
 
 namespace gpui {
@@ -212,7 +214,6 @@ bool StyleFromJson(Arena* a, Str text, Style* style, uint32_t* fields,
 DivInspector::~DivInspector() {
     StrFree(applied);
     StrFree(error);
-    StrFree(accessibility.label);
 }
 
 static void EditorLoad(DivInspector* e, Ctx* cx, const Style& style) {
@@ -268,117 +269,599 @@ void DivInspector::OnFocus(DivInspector* self, Ctx* cx, const ClickEvent*) {
     Notify(cx);
 }
 
-bool InspectorAccessibilityNode::Read(const Window* win,
-                                      const InspectorPick& pick,
-                                      InspectorAccessibilityNode* out) {
-    if (!win || !pick.accessibilityPath) {
-        return false;
-    }
-    // The nodes are in preorder, so a named element comes before the
-    // anonymous children that share its path.
-    for (const AccessibilityNode& node : win->accessibility) {
-        if (node.elementPath != pick.accessibilityPath) {
+static Str InspectorNonEmpty(Arena* a, Str text) {
+    return len(StrTrim(text)) ? StrDup(a, text) : Str{};
+}
+
+static Str InspectorActionNames(Arena* a, uint8_t actions) {
+    static const struct {
+        uint8_t action;
+        const char* name;
+    } kNames[] = {{AccessibilityActionDefault, "Click"},
+                  {AccessibilityActionFocus, "Focus"},
+                  {AccessibilityActionIncrement, "Increment"},
+                  {AccessibilityActionDecrement, "Decrement"},
+                  {AccessibilityActionSetValue, "SetValue"},
+                  {AccessibilityActionExpand, "Expand"},
+                  {AccessibilityActionCollapse, "Collapse"}};
+    StrBuilder sb(a);
+    for (const auto& it : kNames) {
+        if (!(actions & it.action)) {
             continue;
         }
-        out->role = node.info.role;
-        out->label = len(StrTrim(node.info.label)) ? node.info.label : Str{};
-        out->focusable = (node.actions & AccessibilityActionFocus) != 0;
-        out->focused = node.focusId && node.focusId == win->focusId;
+        if (len(sb)) {
+            sb.Append(StrL(", "));
+        }
+        sb.Append(Str(it.name));
+    }
+    return len(sb) ? sb.TakeStr() : Str{};
+}
+
+static void InspectorNodeDetails(Arena* a, const AccessibilityNode& node,
+                                 ArenaVec<AccessibilityDetail>* out) {
+    const AccessibilityInfo& info = node.info;
+    auto text = [&](AccessibilityDetailKind kind, Str value) {
+        if (len(value)) {
+            out->Append(a, AccessibilityDetail{kind, false, value});
+        }
+    };
+    text(AccessibilityDetailKind::Description,
+         InspectorNonEmpty(a, info.description));
+    Str value = InspectorNonEmpty(a, info.value);
+    if (!len(value) && info.hasNumericValue) {
+        if (info.hasMinNumericValue && info.hasMaxNumericValue) {
+            value = StrDup(a, fmt("%g (%g–%g)", (double)info.numericValue,
+                                  (double)info.minNumericValue,
+                                  (double)info.maxNumericValue));
+        } else {
+            value = StrDup(a, fmt("%g", (double)info.numericValue));
+        }
+    }
+    text(AccessibilityDetailKind::Value, value);
+    text(AccessibilityDetailKind::Placeholder,
+         InspectorNonEmpty(a, info.placeholder));
+    if (info.hasExpanded) {
+        out->Append(a, AccessibilityDetail{AccessibilityDetailKind::Expanded,
+                                           (bool)info.expanded, Str{}});
+    }
+    if (info.hasSelected) {
+        out->Append(a, AccessibilityDetail{AccessibilityDetailKind::Selected,
+                                           (bool)info.selected, Str{}});
+    }
+    if (info.toggled != AccessibilityToggled::Unset) {
+        text(AccessibilityDetailKind::Toggled,
+             info.toggled == AccessibilityToggled::True    ? StrL("True")
+             : info.toggled == AccessibilityToggled::False ? StrL("False")
+                                                           : StrL("Mixed"));
+    }
+    text(AccessibilityDetailKind::Actions,
+         InspectorActionNames(a, node.actions));
+}
+
+bool InspectorAccessibilityNode::IsUnlabeledControl() const {
+    if (label.s) {
+        return false;
+    }
+    if (focusable && role != AccessibilityRole::Window) {
         return true;
     }
-    return false;
-}
-
-void DivInspector::SetAccessibility(const InspectorAccessibilityNode* node) {
-    StrFree(accessibility.label);
-    accessibility = {};
-    hasAccessibility = node != nullptr;
-    if (node) {
-        accessibility = *node;
-        accessibility.label = StrDup(node->label);
+    switch (role) {
+        case AccessibilityRole::Button:
+        case AccessibilityRole::CheckBox:
+        case AccessibilityRole::Switch:
+        case AccessibilityRole::RadioButton:
+        case AccessibilityRole::Tab:
+        case AccessibilityRole::Link:
+        case AccessibilityRole::MenuItem:
+        case AccessibilityRole::MenuItemCheckBox:
+        case AccessibilityRole::MenuItemRadio:
+        case AccessibilityRole::TextInput:
+        case AccessibilityRole::MultilineTextInput:
+        case AccessibilityRole::SearchInput:
+        case AccessibilityRole::PasswordInput:
+        case AccessibilityRole::ComboBox:
+        case AccessibilityRole::Slider:
+        case AccessibilityRole::SpinButton:
+            return true;
+        default:
+            return false;
     }
 }
 
-void DivInspector::OnTab(DivInspector* self, Ctx* cx, const ClickEvent*,
-                         int64_t ix) {
-    self->showAccessibility = ix == 1;
-    self->SetAccessibility(nullptr);
-    Notify(cx);
+AccessibilitySnapshot AccessibilitySnapshot::Read(
+    Arena* a, const Vec<AccessibilityNode>& nodes, int focusId,
+    uint32_t pickedPath) {
+    AccessibilitySnapshot out;
+    // The first node of the focused handle, as WindowAccessibilityFocusIndex
+    // reads it; only a node below it can be the active descendant, and the
+    // last one that says so is.
+    int focused = -1;
+    int active = -1;
+    for (int i = 0; focusId && i < len(nodes); i++) {
+        if (focused < 0 && nodes[i].focusId == focusId) {
+            focused = i;
+            continue;
+        }
+        if (focused < 0 || !nodes[i].info.activeDescendant) {
+            continue;
+        }
+        int above = nodes[i].parent;
+        for (int step = 0; above >= 0 && above != focused && step < len(nodes);
+             step++) {
+            above = nodes[above].parent;
+        }
+        if (above == focused) {
+            active = i;
+        }
+    }
+    for (int i = 0; i < len(nodes); i++) {
+        const AccessibilityNode& node = nodes[i];
+        if (node.inspectorChrome) {
+            continue;
+        }
+        InspectorAccessibilityNode item;
+        item.accesskitId = node.id;
+        for (int above = node.parent; above >= 0 && item.depth < len(nodes);
+             above = nodes[above].parent) {
+            item.depth++;
+        }
+        item.role = node.info.role;
+        item.label = InspectorNonEmpty(a, node.info.label);
+        item.focusable = (node.actions & AccessibilityActionFocus) != 0;
+        item.focused = i == focused;
+        item.activeDescendant = i == active;
+        if (item.focusable) {
+            item.focusOrder = ++out.focusableCount;
+        }
+        // The nodes are in preorder, so a named element comes before the
+        // anonymous children that share its path.
+        item.picked = pickedPath && node.elementPath == pickedPath &&
+                      !out.pickedAccesskitId;
+        InspectorNodeDetails(a, node, &item.details);
+        item.elementId = InspectorNonEmpty(a, node.elementName);
+        if (item.IsUnlabeledControl()) {
+            out.unlabeledCount++;
+        }
+        if (item.picked) {
+            out.pickedAccesskitId = item.accesskitId;
+        }
+        if (item.activeDescendant || (item.focused && active < 0)) {
+            out.focusedAccesskitId = item.accesskitId;
+        }
+        out.nodes.Append(a, item);
+    }
+    return out;
 }
 
-void DivInspector::OnNextFrame(DivInspector* self, Ctx* cx, const void*) {
-    if (!self->showAccessibility || !WindowAccessibilityActive(cx->win)) {
-        return;
+bool AccessibilitySnapshot::Equals(const AccessibilitySnapshot& other) const {
+    if (pickedAccesskitId != other.pickedAccesskitId ||
+        focusedAccesskitId != other.focusedAccesskitId ||
+        focusableCount != other.focusableCount ||
+        unlabeledCount != other.unlabeledCount ||
+        len(nodes) != len(other.nodes)) {
+        return false;
     }
-    const InspectorState* st = WindowInspector(cx);
-    InspectorAccessibilityNode node;
-    bool found = st && st->hasPick &&
-                 InspectorAccessibilityNode::Read(cx->win, st->pick, &node);
-    const InspectorAccessibilityNode& shown = self->accessibility;
-    if (found == self->hasAccessibility &&
-        (!found ||
-         (node.role == shown.role && node.focusable == shown.focusable &&
-          node.focused == shown.focused && StrEq(node.label, shown.label)))) {
-        return;
+    for (int i = 0; i < len(nodes); i++) {
+        const InspectorAccessibilityNode& x = nodes[i];
+        const InspectorAccessibilityNode& y = other.nodes[i];
+        if (x.accesskitId != y.accesskitId || x.depth != y.depth ||
+            x.role != y.role || !StrEq(x.label, y.label) ||
+            x.focusable != y.focusable || x.focused != y.focused ||
+            x.activeDescendant != y.activeDescendant || x.picked != y.picked ||
+            x.focusOrder != y.focusOrder || !StrEq(x.elementId, y.elementId) ||
+            len(x.details) != len(y.details)) {
+            return false;
+        }
+        for (int k = 0; k < len(x.details); k++) {
+            const AccessibilityDetail& p = x.details[k];
+            const AccessibilityDetail& q = y.details[k];
+            if (p.kind != q.kind || p.on != q.on || !StrEq(p.text, q.text)) {
+                return false;
+            }
+        }
     }
-    self->SetAccessibility(found ? &node : nullptr);
-    Notify(cx);
+    return true;
+}
+
+const InspectorAccessibilityNode* AccessibilitySnapshot::NodeByAccesskitId(
+    uint32_t id) const {
+    for (int i = 0; id && i < len(nodes); i++) {
+        if (nodes[i].accesskitId == id) {
+            return &nodes[i];
+        }
+    }
+    return nullptr;
+}
+
+const InspectorAccessibilityNode* AccessibilitySnapshot::PickedNode() const {
+    return NodeByAccesskitId(pickedAccesskitId);
+}
+
+const InspectorAccessibilityNode* AccessibilitySnapshot::FocusedNode() const {
+    return NodeByAccesskitId(focusedAccesskitId);
 }
 
 static Str InspectorYesNo(bool value) {
     return Tr(value ? "Inspector.yes" : "Inspector.no");
 }
 
-El* DivInspector::RenderAccessibility(Ctx* cx) {
+El* InspectorAccessibilityNode::DetailsList(Ctx* cx) const {
     Arena* a = cx->a;
-    if (!WindowAccessibilityActive(cx->win)) {
-        return TextEl(a, Tr("Inspector.inactive"))->Font(14)->Wrap();
+    const Theme& th = ThemeNow(cx->app);
+    DescriptionList* list = DescriptionList::New(cx)
+                                ->Columns(1)
+                                ->Bordered(false)
+                                ->WithSize(UiSize::Small);
+    list->Item(Tr("Inspector.role"), AccessibilityRoleVariantName(role));
+    if (label.s) {
+        list->Item(Tr("Inspector.name"), StrDup(a, label));
+    } else {
+        list->ItemEl(Tr("Inspector.name"),
+                     TextEl(a, Tr("Inspector.unlabeled"))
+                         ->Fg(IsUnlabeledControl() ? th.warning : th.mutedFg));
     }
-    // The inspector renders before the frame's accessibility tree is
-    // collected. Refresh only when the selected node changes, including its
-    // focus.
-    WindowOnNextFrame(cx->win, Listen(cx, &DivInspector::OnNextFrame));
-    if (!hasAccessibility) {
-        return TextEl(a, Tr("Inspector.unmatched"))->Font(14)->Wrap();
+    list->Item(Tr("Inspector.focusable"),
+               focusOrder
+                   ? StrDup(a, fmt("%s (#%d)", Tr("Inspector.yes"), focusOrder))
+                   : InspectorYesNo(focusable));
+    list->Item(Tr("Inspector.focused"), !focused && activeDescendant
+                                            ? Tr("Inspector.active_descendant")
+                                            : InspectorYesNo(focused));
+    if (elementId.s) {
+        list->ItemEl(Tr("Inspector.element_id"),
+                     TextEl(a, StrDup(a, elementId))
+                         ->FontFamily(th.monoFontFamily)
+                         ->Font(Rems(cx, 0.75f)));
     }
-    return DescriptionList::New(cx)
-        ->Columns(1)
-        ->Bordered(false)
-        ->Item(Tr("Inspector.role"),
-               AccessibilityRoleVariantName(accessibility.role))
-        ->Item(Tr("Inspector.name"), len(accessibility.label)
-                                         ? StrDup(a, accessibility.label)
-                                         : Tr("Inspector.unlabeled"))
-        ->Item(Tr("Inspector.focusable"),
-               InspectorYesNo(accessibility.focusable))
-        ->Item(Tr("Inspector.focused"), InspectorYesNo(accessibility.focused))
-        ->IntoEl();
+    for (const AccessibilityDetail& detail : details) {
+        const char* key = "";
+        Str value = StrDup(a, detail.text);
+        switch (detail.kind) {
+            case AccessibilityDetailKind::Description:
+                key = "Inspector.description";
+                break;
+            case AccessibilityDetailKind::Value:
+                key = "Inspector.value";
+                break;
+            case AccessibilityDetailKind::Placeholder:
+                key = "Inspector.placeholder";
+                break;
+            case AccessibilityDetailKind::Expanded:
+                key = "Inspector.expanded";
+                value = InspectorYesNo(detail.on);
+                break;
+            case AccessibilityDetailKind::Selected:
+                key = "Inspector.selected";
+                value = InspectorYesNo(detail.on);
+                break;
+            case AccessibilityDetailKind::Toggled:
+                key = "Inspector.toggled";
+                break;
+            case AccessibilityDetailKind::Actions:
+                key = "Inspector.actions";
+                break;
+        }
+        list->Item(Tr(key), value);
+    }
+    return list->IntoEl();
 }
 
-El* DivInspector::Render(const InspectorPick& p, Ctx* cx) {
-    Arena* a = cx->a;
-    if (accessibilityPath != p.accessibilityPath) {
-        accessibilityPath = p.accessibilityPath;
-        SetAccessibility(nullptr);
+AccessibilityInspector::~AccessibilityInspector() {
+    for (Arena* arena : arenas) {
+        if (arena) {
+            ArenaDelete(arena);
+        }
     }
-    // v_flex().size_full().gap_y_4()
-    El* panel = Div(a)
+}
+
+static bool InspectorSameBounds(const Bounds& x, const Bounds& y) {
+    return x.x == y.x && x.y == y.y && x.w == y.w && x.h == y.h;
+}
+
+void AccessibilityInspector::SyncPicked(const InspectorState* st) {
+    bool has = st && st->hasPick;
+    InspectorPick none;
+    const InspectorPick& pick = has ? st->pick : none;
+    if (has == hasPick && pick.id == pickId &&
+        pick.accessibilityPath == pickPath &&
+        InspectorSameBounds(pick.bounds, pickBounds)) {
+        return;
+    }
+    hasPick = has;
+    pickId = pick.id;
+    pickPath = pick.accessibilityPath;
+    pickBounds = pick.bounds;
+    selectedAccesskitId = 0;
+    hasSnapshot = false;
+}
+
+bool AccessibilityInspector::ReadSnapshot(const Window* win) {
+    if (!arenas[1]) {
+        arenas[1] = ArenaNew();
+    }
+    arenas[1]->Reset();
+    AccessibilitySnapshot next = AccessibilitySnapshot::Read(
+        arenas[1], win->accessibility, win->focusId, pickPath);
+    if (hasSnapshot && snapshot.Equals(next)) {
+        return false;
+    }
+    Arena* spare = arenas[0];
+    arenas[0] = arenas[1];
+    arenas[1] = spare;
+    snapshot = next;
+    hasSnapshot = true;
+    return true;
+}
+
+const InspectorAccessibilityNode* AccessibilityInspector::InspectedNode(
+    const AccessibilitySnapshot& from) const {
+    if (const InspectorAccessibilityNode* node =
+            from.NodeByAccesskitId(selectedAccesskitId)) {
+        return node;
+    }
+    if (const InspectorAccessibilityNode* picked = from.PickedNode()) {
+        return picked;
+    }
+    return hasPick ? nullptr : from.FocusedNode();
+}
+
+void AccessibilityInspector::OnTab(AccessibilityInspector* self, Ctx* cx,
+                                   const ClickEvent*, int64_t ix) {
+    self->showAccessibility = ix == 1;
+    self->hasSnapshot = false;
+    Notify(cx);
+}
+
+void AccessibilityInspector::OnMode(AccessibilityInspector* self, Ctx* cx,
+                                    const ClickEvent*, int64_t ix) {
+    self->showFocusableOnly = ix == 1;
+    Notify(cx);
+}
+
+void AccessibilityInspector::OnNode(AccessibilityInspector* self, Ctx* cx,
+                                    const ClickEvent*, int64_t id) {
+    self->selectedAccesskitId = (uint32_t)id;
+    Notify(cx);
+}
+
+void AccessibilityInspector::OnDetailsScroll(AccessibilityInspector* self,
+                                             Ctx* cx, const ScrollEvent* ev) {
+    self->detailsScrollY = ev->offsetY;
+    Notify(cx);
+}
+
+void AccessibilityInspector::OnTreeScroll(AccessibilityInspector* self, Ctx* cx,
+                                          const ScrollEvent* ev) {
+    self->treeScrollY = ev->offsetY;
+    Notify(cx);
+}
+
+void AccessibilityInspector::OnNextFrame(AccessibilityInspector* self, Ctx* cx,
+                                         const void*) {
+    if (!self->showAccessibility || !WindowAccessibilityActive(cx->win)) {
+        return;
+    }
+    if (self->ReadSnapshot(cx->win)) {
+        Notify(cx);
+    }
+}
+
+El* AccessibilityInspector::RenderNodeRow(
+    const InspectorAccessibilityNode& node, bool isSelected, Ctx* cx) {
+    Arena* a = cx->a;
+    const Theme& th = ThemeNow(cx->app);
+    bool isFocused = node.IsFocusedOrActive();
+    float textXs = Rems(cx, 0.75f);
+    El* row = Div(a)
+                  ->Id(StrDup(a, fmt("inspector-a11y-node-%u",
+                                     (unsigned)node.accesskitId)))
+                  ->FlexRow()
+                  ->W(kFill)
+                  ->ItemsCenter()
+                  ->Gap(Rems(cx, 0.5f))
+                  ->PadX(Rems(cx, 0.5f))
+                  ->PadY(Rems(cx, 0.25f))
+                  ->Radius(th.radius);
+    if (!showFocusableOnly && node.depth > 0) {
+        int indent = node.depth < 12 ? node.depth : 12;
+        row->PadL(Rems(cx, 0.5f + (float)indent * 0.75f));
+    }
+    if (isSelected) {
+        row->Bg(th.tokens.listActive);
+    } else if (isFocused) {
+        row->Bg(RgbaOpacity(th.primary, 0.08f));
+    }
+    row->HoverBg(th.tokens.listHover)
+        ->OnClick(Listen(cx, &AccessibilityInspector::OnNode,
+                         (intptr_t)node.accesskitId));
+    auto mono = [&](Str text, Rgba color) {
+        return TextEl(a, text)
+            ->FontFamily(th.monoFontFamily)
+            ->Font(textXs)
+            ->Fg(color);
+    };
+    if (showFocusableOnly && node.focusOrder) {
+        row->Child(Div(a)
+                       ->W(Rems(cx, 1.5f))
+                       ->Shrink0()
+                       ->FlexRow()
+                       ->JustifyEnd()
+                       ->Child(mono(StrDup(a, fmt("%d", node.focusOrder)),
+                                    th.mutedFg)));
+    }
+    row->Child(mono(AccessibilityRoleVariantName(node.role),
+                    isSelected || isFocused ? th.foreground : th.mutedFg)
+                   ->Shrink0());
+    El* name = Div(a)->Flex1()->MinW(0);
+    if (node.label.s) {
+        name->Child(TextEl(a, StrDup(a, node.label))
+                        ->Font(textXs)
+                        ->Fg(th.foreground)
+                        ->Truncate());
+    } else if (node.IsUnlabeledControl()) {
+        name->Child(TextEl(a, Tr("Inspector.unlabeled"))
+                        ->Font(textXs)
+                        ->Fg(th.warning)
+                        ->Truncate());
+    }
+    row->Child(name);
+    if (!showFocusableOnly && node.focusOrder && !isFocused) {
+        row->Child(mono(StrDup(a, fmt("#%d", node.focusOrder)), th.mutedFg)
+                       ->Shrink0());
+    }
+    if (node.picked) {
+        row->Child(Tag::New(cx, Tr("Inspector.picked"))
+                       ->Secondary()
+                       ->WithSize(UiSize::XSmall)
+                       ->IntoEl());
+    }
+    if (node.focused) {
+        row->Child(Tag::New(cx, Tr("Inspector.focused"))
+                       ->Primary()
+                       ->WithSize(UiSize::XSmall)
+                       ->IntoEl());
+    } else if (node.activeDescendant) {
+        row->Child(Tag::New(cx, Tr("Inspector.active"))
+                       ->Primary()
+                       ->Outline()
+                       ->WithSize(UiSize::XSmall)
+                       ->IntoEl());
+    }
+    return row;
+}
+
+El* AccessibilityInspector::RenderAccessibility(Ctx* cx) {
+    Arena* a = cx->a;
+    const Theme& th = ThemeNow(cx->app);
+    auto message = [&](const char* key) {
+        return TextEl(a, Tr(key))
+            ->Font(Rems(cx, 0.875f))
+            ->Fg(th.mutedFg)
+            ->Wrap();
+    };
+    if (!WindowAccessibilityActive(cx->win)) {
+        return Div(a)->FlexCol()->Flex1()->MinH(0)->Child(
+            message("Inspector.inactive"));
+    }
+    // The inspector renders before the frame's accessibility tree is
+    // collected. Refresh only when the snapshot changes, including focus.
+    // The last frame's tree is gone by now, so unlike Rust the first frame
+    // of the tab, and of a new pick, has nothing to list yet.
+    WindowOnNextFrame(cx->win,
+                      Listen(cx, &AccessibilityInspector::OnNextFrame));
+    if (!hasSnapshot) {
+        return Div(a)->FlexCol()->Flex1()->MinH(0)->Child(
+            message("Inspector.empty_selection"));
+    }
+
+    const InspectorAccessibilityNode* inspected = InspectedNode(snapshot);
+    El* details = nullptr;
+    if (inspected) {
+        details =
+            Scrollable::New(cx,
+                            Div(a)
+                                ->Shrink0()
+                                ->W(kFill)
+                                ->MaxH(Rems(cx, 14))
+                                ->Child(inspected->DetailsList(cx)),
+                            ScrollAxis::Vertical)
+                ->Id(StrL("inspector-a11y-details"))
+                ->ScrollY(detailsScrollY)
+                ->OnScroll(Listen(cx, &AccessibilityInspector::OnDetailsScroll))
+                ->IntoEl();
+    } else {
+        details = Div(a)->Shrink0()->Child(message(
+            hasPick ? "Inspector.unmatched" : "Inspector.empty_selection"));
+    }
+
+    El* rows = Div(a)->FlexCol()->W(kFill)->Gap(Rems(cx, 0.125f));
+    int shown = 0;
+    for (const InspectorAccessibilityNode& node : snapshot.nodes) {
+        if (showFocusableOnly && !node.focusable) {
+            continue;
+        }
+        rows->Child(RenderNodeRow(
+            node, inspected && inspected->accesskitId == node.accesskitId, cx));
+        shown++;
+    }
+    if (!shown) {
+        rows = Div(a)
+                   ->PadY(Rems(cx, 0.5f))
+                   ->Child(TextEl(a, Tr(showFocusableOnly
+                                            ? "Inspector.no_focusable_nodes"
+                                            : "Inspector.no_nodes"))
+                               ->Font(Rems(cx, 0.75f))
+                               ->Fg(th.mutedFg));
+    }
+
+    Str count = StrDup(a, fmt("%d", len(snapshot.nodes)));
+    Str focusable = StrDup(a, fmt("%d", snapshot.focusableCount));
+    TrArg summaryArgs[] = {{"count", count}, {"focusable", focusable}};
+    El* counts =
+        Div(a)
+            ->FlexRow()
+            ->ItemsCenter()
+            ->Gap(Rems(cx, 0.5f))
+            ->Child(TextEl(a, StrDup(a, TrFmtTemp("Inspector.nodes_summary",
+                                                  summaryArgs, 2)))
+                        ->Font(Rems(cx, 0.75f))
+                        ->Fg(th.mutedFg));
+    if (snapshot.unlabeledCount > 0) {
+        TrArg args[] = {
+            {"count", StrDup(a, fmt("%d", snapshot.unlabeledCount))}};
+        counts->Child(TextEl(a, StrDup(a, TrFmtTemp("Inspector.unlabeled_count",
+                                                    args, 1)))
+                          ->Font(Rems(cx, 0.75f))
+                          ->Fg(th.warning));
+    }
+    El* header =
+        Div(a)
+            ->FlexRow()
+            ->FlexWrap()
+            ->W(kFill)
+            ->JustifyBetween()
+            ->ItemsCenter()
+            ->Gap(Rems(cx, 0.5f))
+            // Rust's bar is as wide as its two tabs. A bar without a width
+            // measures as empty here, so it takes the line; the counts wrap
+            // below it, as they do there in a panel this narrow.
+            ->Child(TabBar::New(cx, StrL("inspector-a11y-mode"))
+                        ->WFill()
+                        ->Segmented()
+                        ->WithSize(UiSize::XSmall)
+                        ->Selected(showFocusableOnly ? 1 : 0)
+                        ->OnClick(Listen(cx, &AccessibilityInspector::OnMode))
+                        ->Child(Tr("Inspector.tree"))
+                        ->Child(Tr("Inspector.focus_order"))
+                        ->IntoEl())
+            ->Child(counts);
+    El* tree =
+        Scrollable::New(cx, Div(a)->Flex1()->MinH(0)->W(kFill)->Child(rows),
+                        ScrollAxis::Vertical)
+            ->Id(StrL("inspector-a11y-tree"))
+            ->ScrollY(treeScrollY)
+            ->OnScroll(Listen(cx, &AccessibilityInspector::OnTreeScroll))
+            ->IntoEl();
+    return Div(a)
+        ->FlexCol()
+        ->W(kFill)
+        ->Flex1()
+        ->MinH(0)
+        ->GapY(Rems(cx, 0.75f))
+        ->Child(details)
+        ->Child(Div(a)
                     ->FlexCol()
                     ->W(kFill)
                     ->Flex1()
-                    ->GapY(Rems(cx, 1))
-                    ->Child(TabBar::New(cx, StrL("inspector-tabs"))
-                                ->Underline()
-                                ->Selected(showAccessibility ? 1 : 0)
-                                ->OnClick(Listen(cx, &DivInspector::OnTab))
-                                ->Child(Tr("Inspector.styles"))
-                                ->Child(Tr("Inspector.accessibility"))
-                                ->IntoEl());
-    return panel->Child(showAccessibility ? RenderAccessibility(cx)
-                                          : RenderStyles(p, cx));
+                    ->MinH(0)
+                    ->GapY(Rems(cx, 0.5f))
+                    ->PadT(Rems(cx, 0.75f))
+                    ->BorderT(1, th.border)
+                    ->Child(header)
+                    ->Child(tree));
 }
 
-El* DivInspector::RenderStyles(const InspectorPick& p, Ctx* cx) {
+El* DivInspector::Render(const InspectorPick& p, Ctx* cx) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
     // An element with no click id cannot be found again next frame, so there
@@ -453,6 +936,10 @@ El* Inspector::IntoEl() {
                     ->H(kFill)
                     ->Bg(th.tokens.background)
                     ->BorderL(1, th.border);
+    if (!panel->lifecycle) {
+        panel->lifecycle = ArenaNew<ElLifecycle>(a);
+    }
+    panel->lifecycle->inspectorChrome = true;
 
     // The title bar: the magnifier that starts picking, the name, and the
     // close button — the three things Rust puts there.
@@ -482,13 +969,40 @@ El* Inspector::IntoEl() {
                    ->IntoEl());
     panel->Child(bar);
 
+    Entity<AccessibilityInspector> entity = KeyedEntity<AccessibilityInspector>(
+        cx, KeyedKey((uint32_t)HashClickId(StrL("inspector")),
+                     (uint32_t)HashClickId(StrL("accessibility"))));
+    AccessibilityInspector* accessibility = entity.Get(cx);
+    if (accessibility) {
+        accessibility->SyncPicked(st);
+        Style pad = {};
+        pad.pad.left = pad.pad.right = Rems(cx, 0.75f); // px_3
+        panel->Child(
+            TabBar::New(cx, StrL("inspector-tabs"))
+                ->Underline()
+                ->Refine(pad, StyleFieldPad)
+                ->Selected(accessibility->showAccessibility ? 1 : 0)
+                ->OnClick(ListenTo(entity, &AccessibilityInspector::OnTab))
+                ->Child(Tr("Inspector.styles"))
+                ->Child(Tr("Inspector.accessibility"))
+                ->IntoEl());
+    }
+
     // p_3().gap_y_3()
     El* body = Div(a)
                    ->FlexCol()
                    ->Flex1()
+                   ->MinH(0)
                    ->W(kFill)
                    ->Pad(Rems(cx, 0.75f))
                    ->Gap(Rems(cx, 0.75f));
+    if (accessibility && accessibility->showAccessibility) {
+        Ctx accessibilityCx = *cx;
+        accessibilityCx.self = entity.id;
+        body->Child(accessibility->RenderAccessibility(&accessibilityCx));
+        panel->Child(body);
+        return panel;
+    }
     if (!st->hasPick) {
         body->Child(TextEl(a, StrL("Pick an element to inspect it."))
                         ->Font(14)
