@@ -16,6 +16,7 @@
 #include "gpui/svg.h"
 #include "taffy/compute.h"
 
+#include <ctype.h>
 #include <math.h>
 
 // ─── color / theme ────────────────────────────────────────────────────────
