@@ -16,14 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `638956c74a9d2bb2c1a65542a58cf256be295728` (2026-12-19,
-text_view: Select the line between hard breaks on a triple click (#4882)).
-A triple click in a text view selects the line between hard breaks,
-including every row that line wraps onto. A paragraph with no hard
-break is still selected whole. A drag after the click extends by
-those lines.
+Processed through `a7ff4bd7448851479d13a1a9d6f1b0735239a1b9`
+(2026-12-19, kit: Gate the assets integration tests on the `assets`
+feature (#4886)).
+Rust compiles its assets integration tests only with the `assets`
+feature. There are no Cargo features here and the assets are always
+present, so nothing moves.
 The current update target is
-`638956c74a9d2bb2c1a65542a58cf256be295728`.
+`141aa755a0fafcec191b854873de36ae6e4b425f`.
 
 ## Known gaps vs Rust
 
