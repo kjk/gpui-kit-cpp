@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c274cb6927c17bf81ec9779e32e23ee24dd10e7b",
+  sha: "770e18bcd04e47ea9ecf90df1d270a390298602d",
   date: "2026-12-22",
-  subject: "docs: Fix the set_year_range call in the DatePicker guide (#4969)",
+  subject: "input: Update the Tab completion test to the accepting behaviour (#4983)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

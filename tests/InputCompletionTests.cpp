@@ -206,6 +206,25 @@ static void TabIndentsWithTheCodeActionMenuOpen() {
     TestAppFree(app);
 }
 
+// kit input/completions.rs: tab_accepts_the_visible_completion.
+static void TabAcceptsTheVisibleCompletion() {
+    Window* win = nullptr;
+    InputState* editor = nullptr;
+    App* app = EditorMenuFixture(&win, &editor);
+    InputSetValue(editor, StrL("p"));
+    InputSetSelectedRange(editor, app, win, 1, 1);
+    CompletionItem item;
+    item.label = StrL("print");
+    InputPresentCompletionItems(editor, 0, StrL("p"), &item, 1);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "tab");
+    utassert(StrEq(InputValue(editor), StrL("print")));
+    // The menu is closed, so Enter goes to the text.
+    TestSimulateKeystrokes(win, "enter");
+    utassert(StrEq(InputValue(editor), StrL("print\n")));
+    TestAppFree(app);
+}
+
 // kit input/completions.rs DisabledActions: offers the titled actions; a
 // title with a reason is disabled, as a server marks an action that cannot be
 // applied now.
@@ -343,6 +362,7 @@ void TestInputCompletion() {
     OneDownDoesNotPropagateFromTheCodeActionMenu();
     TabAcceptsTheSelectedCompletion();
     TabIndentsWithTheCodeActionMenuOpen();
+    TabAcceptsTheVisibleCompletion();
     DisabledCodeActionsArePassedOverAndNeverPerformed();
     EnterPerformsNothingWhenEveryCodeActionIsDisabled();
     AReopenedCompletionInsertsOverTheNewTrigger();

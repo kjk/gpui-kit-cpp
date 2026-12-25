@@ -16,10 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c274cb6927c17bf81ec9779e32e23ee24dd10e7b`
-(2026-12-22, docs: Fix the set_year_range call in the DatePicker guide
-(#4969)).
-Only the DatePicker page of the website changed.
+Processed through `770e18bcd04e47ea9ecf90df1d270a390298602d`
+(2026-12-22, input: Update the Tab completion test to the accepting
+behaviour (#4983)).
+Tests only. The kit test that expected Tab to indent over a visible
+completion menu now expects it to accept the item and close the menu, so
+the Enter after it inserts a newline. It had no C++ twin, so it is
+added.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
