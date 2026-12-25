@@ -16,10 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c4d7b6bcb391435e50d2765279f30696958f8d54`
-(2026-12-23, text: Show the marker of an empty list item (#5036)).
-The marker here hangs beside the item rather than on its first block, so
-an empty item already drew it; only the test is new.
+Processed through `201070bc4cc0fb402ed0a83f5c72b2e2445c6d5a`
+(2026-12-23, text: Keep the space at the edge of an inline HTML tag
+(#5037)).
+Of the spaces that meet across inline tags one is kept, the later one,
+and none is left at the end of a line. Rust does it in its minifier; the
+projection here reads the unminified tree, so it tracks the space the
+open text ends with.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

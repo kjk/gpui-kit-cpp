@@ -1137,6 +1137,42 @@ static Str HtmlTableCells(Arena* a, const char* html) {
     return out.TakeStr();
 }
 
+// The text of the first paragraph `html` parses to.
+static Str HtmlFirstText(Arena* a, const char* html) {
+    MdNode* paragraph = Child(HtmlParse(a, Str(html)), 0);
+    StrBuilder out(a);
+    for (MdRun* run = paragraph ? paragraph->runFirst : nullptr; run;
+         run = run->next) {
+        out.Append(run->text);
+    }
+    return out.TakeStr();
+}
+
+// html.rs test_spaces_at_the_edges_of_inline_elements.
+static void TestHtmlSpacesAtTheEdgesOfInlineElements(Arena* a) {
+    struct {
+        const char* html;
+        const char* text;
+    } const cases[] = {
+        // The space may stand on either side of the tag.
+        {"<p><b>Note: </b>read this</p>", "Note: read this"},
+        {"<p>Hello<i> world</i></p>", "Hello world"},
+        {"<p>Hello<b><i> big </i></b>world</p>", "Hello big world"},
+        {"<b>one </b><i>two</i>", "one two"},
+        {"<p>one <!-- c --> two</p>", "one two"},
+        // Spaces that meet are one.
+        {"<p><b>one </b> two</p>", "one two"},
+        {"<p>one <b> two </b> <i> three</i></p>", "one two three"},
+        // None is left at the edges of a line.
+        {"<p> <b> one </b> </p>", "one"},
+        {"<p><b>one </b><br><i> two</i></p>", "one\ntwo"},
+        {"<b>one </b><div>two</div>", "one"},
+    };
+    for (auto& test : cases) {
+        utassert(StrEq(HtmlFirstText(a, test.html), Str(test.text)));
+    }
+}
+
 // html.rs test_empty_table_cells_keep_their_column.
 static void TestHtmlEmptyTableCellsKeepTheirColumn(Arena* a) {
     utassert(
@@ -16490,6 +16526,7 @@ void TestTextView() {
     TestHtmlBreakEndsInlineMarkup(a);
     TestHtmlTableFooterRowsAreKept(a);
     TestHtmlEmptyTableCellsKeepTheirColumn(a);
+    TestHtmlSpacesAtTheEdgesOfInlineElements(a);
     TestHtmlLiteralTrailingLineFeeds(a);
     TestHtmlTrailingBreaksAtTextBlocks(a);
     TestMarkdownHardBreak(a);

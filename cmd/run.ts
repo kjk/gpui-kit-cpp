@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c4d7b6bcb391435e50d2765279f30696958f8d54",
+  sha: "201070bc4cc0fb402ed0a83f5c72b2e2445c6d5a",
   date: "2026-12-23",
-  subject: "text: Show the marker of an empty list item (#5036)",
+  subject: "text: Keep the space at the edge of an inline HTML tag (#5037)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

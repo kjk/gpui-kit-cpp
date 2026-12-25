@@ -597,6 +597,10 @@ struct Project {
     // The open text block's last addition was an HTML <br>. take() drops
     // that one break; a literal line feed does not set this.
     bool endsWithBreak = false;
+    // The open text block ends with a collapsible space. The space separates
+    // the text from what follows in the same line, across inline tags, and
+    // is dropped at the end of the line and before another space.
+    bool endsWithSpace = false;
 };
 
 static MdNode* NewMd(Project* p, MdKind kind) {
@@ -664,16 +668,11 @@ static void TrimTrailingBreak(MdNode* node) {
         ShortenRun(last);
 }
 
-static void FlushBreak(Project* p) {
-    if (!p->endsWithBreak) return;
-    TrimTrailingBreak(OpenText(p));
-    p->endsWithBreak = false;
-}
-
 // The minifier treats <br> as a block, so the spaces on either side are
 // not content. This pass does not minify first; it drops that one space.
-static void StripSpaceBeforeBreak(Project* p) {
-    if (p->raw) return;
+static void StripTrailingSpace(Project* p) {
+    if (!p->endsWithSpace) return;
+    p->endsWithSpace = false;
     MdNode* node = OpenText(p);
     if (!node || !node->runLast) return;
     MdRun* last = node->runLast;
@@ -683,6 +682,14 @@ static void StripSpaceBeforeBreak(Project* p) {
         DropLastRun(node);
     else
         ShortenRun(last);
+}
+
+// The end of the open line of text.
+static void FlushLine(Project* p) {
+    StripTrailingSpace(p);
+    if (!p->endsWithBreak) return;
+    TrimTrailingBreak(OpenText(p));
+    p->endsWithBreak = false;
 }
 
 static bool TargetEmpty(Project* p) {
@@ -710,6 +717,7 @@ static MdRun* NewRun(Project* p) {
     else
         target->runFirst = run;
     target->runLast = run;
+    p->endsWithSpace = false;
     return run;
 }
 
@@ -737,6 +745,8 @@ static void AddText(Project* p, Str text) {
     for (int i = 0; i < len(text); i++) {
         space = CollapseSpace(out, &n, text.s[i], true, space);
     }
+    // Of two spaces in a row, the later one stays.
+    if (n > 0 && out[0] == ' ') StripTrailingSpace(p);
     bool empty = TargetEmpty(p);
     int start = empty && n > 0 && out[0] == ' ' ? 1 : 0;
     // A space after <br> is the gap the minifier trims, not a word.
@@ -747,6 +757,7 @@ static void AddText(Project* p, Str text) {
     if (n - start <= 0) return;
     out[n] = 0;
     AddRun(p, Str(out + start, n - start));
+    p->endsWithSpace = out[n - 1] == ' ';
 }
 
 static void AddImage(Project* p, const html5ever::Node* node) {
@@ -887,7 +898,7 @@ static void ProjectPre(Project* p, const html5ever::Node* node) {
     // Code fences add their own closing newline. Keep all earlier whitespace.
     if (code.LastChar() == '\n') code.RemoveLast();
     if (!len(code)) return;
-    FlushBreak(p);
+    FlushLine(p);
     p->para = nullptr;
     MdNode* block = NewMd(p, MdKind::Code);
     block->lang = PreLanguage(p->a, node);
@@ -915,7 +926,7 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
         return;
     }
     if (StrEqI(name, "br")) {
-        StripSpaceBeforeBreak(p);
+        StripTrailingSpace(p);
         AddRun(p, StrL("\n"));
         p->endsWithBreak = true;
         return;
@@ -933,7 +944,7 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
         return;
     }
     if (StrEqI(name, "hr")) {
-        FlushBreak(p);
+        FlushLine(p);
         p->para = nullptr;
         NewMd(p, MdKind::Rule);
         return;
@@ -962,7 +973,7 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
     MdKind kind = MdKind::Group;
     uint8_t level = 0;
     if (BlockKind(p->a, source, &kind, &level)) {
-        FlushBreak(p);
+        FlushLine(p);
         p->para = nullptr;
         MdNode* parent = p->cur;
         MdNode* node = NewMd(p, kind);
@@ -994,7 +1005,7 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
             ProjectTable(p, source);
         else
             ProjectChildren(p, source);
-        FlushBreak(p);
+        FlushLine(p);
         node->indent = node->first && StrEqI(name, "dd");
         p->cur = parent;
         p->para = nullptr;
@@ -1057,7 +1068,7 @@ void HtmlParseInto(Arena* a, MdNode* parent, Str source) {
     project.a = a;
     project.cur = parent;
     ProjectNode(&project, dom);
-    FlushBreak(&project);
+    FlushLine(&project);
 }
 
 MdNode* HtmlParse(Arena* a, Str source) {
@@ -1071,7 +1082,7 @@ MdNode* HtmlParse(Arena* a, Str source) {
     project.a = a;
     project.cur = doc;
     ProjectNode(&project, dom);
-    FlushBreak(&project);
+    FlushLine(&project);
     return doc;
 }
 
