@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `356eb16d8aa1b57c3374e9156bbaa98f4184b530`
-(2026-12-20, docs: Sync the zh-CN pages with recent English changes
-(#4930)).
-Only the Chinese website pages changed.
+Processed through `c7816899fb72b01fed84fe88884719161eb566e0`
+(2026-12-20, base: Share ashpd 0.14 with GPUI Fast on Linux (#4931)).
+Rust moves its XDG portal client to ashpd 0.14 so that both engines
+share one copy. There is no ashpd here.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
