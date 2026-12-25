@@ -76,6 +76,8 @@ static component::AccordionItem* SettingsItem(Ctx* cx, IconName icon,
 
     return component::AccordionItem::New(cx)
         ->Title(head)
+        // The title is an icon, text and a tag, so name the header button.
+        ->AccessibilityLabel(StoryDup(cx, title))
         ->TitleStyle(titleStyle)
         ->ContentStyle(contentStyle)
         ->Child(StoryDup(cx, body))

@@ -25,6 +25,8 @@ struct AccordionStyle {
 struct AccordionItem {
     Ctx* cx = nullptr;
     El* title = nullptr;
+    Str accessibilityLabel = {};
+    Str accessibilityId = {};
     // ParentElement: the panel's content, in order.
     ArenaVec<El*> children;
     bool open = false;
@@ -46,6 +48,13 @@ struct AccordionItem {
     static AccordionItem* New(Ctx* cx);
     AccordionItem* Title(El* t);
     AccordionItem* Title(Str s);
+    // The name accessibility clients announce for the item's header button.
+    // The title can be any element, so the header takes no name from it; set
+    // this to the title's text, or a fuller name, on every item.
+    AccordionItem* AccessibilityLabel(Str label);
+    // The author-provided identifier exposed to accessibility clients
+    // (AXIdentifier on macOS, AutomationId on Windows, AT-SPI id on Linux).
+    AccordionItem* AccessibilityId(Str id);
     AccordionItem* Icon(IconName i);
     AccordionItem* Open(bool v);
     AccordionItem* Disabled(bool v);

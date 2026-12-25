@@ -123,6 +123,14 @@ AccordionItem* AccordionItem::Title(Str s) {
     return this;
 }
 
+AccordionItem* AccordionItem::AccessibilityLabel(Str label) {
+    accessibilityLabel = label;
+    return this;
+}
+AccordionItem* AccordionItem::AccessibilityId(Str id) {
+    accessibilityId = id;
+    return this;
+}
 AccordionItem* AccordionItem::Icon(IconName i) {
     icon = i;
     return this;
@@ -212,6 +220,8 @@ El* AccordionItem::IntoEl() {
     AccordionPad(cx, size, &padY, &padX);
     Str triggerId = ElementIdNamed(a, StrL("trigger"), (uint64_t)index);
     El* trig = AccordionTrigger::New(cx, triggerId, open, disabled, onToggle);
+    if (accessibilityLabel.s) trig->AriaLabel(accessibilityLabel);
+    if (accessibilityId.s) trig->AccessibilityId(accessibilityId);
     FocusHandle* focus = KeyedState<FocusHandle>(cx, KeyedName(cx, triggerId));
     bool keyboardFocused = false;
     if (focus) {

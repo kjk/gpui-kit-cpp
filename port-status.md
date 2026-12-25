@@ -16,10 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `27f3326d1296b4a6b9809109307d4f91b99ca9da`
-(2026-12-22, diff: Decorate a same-side range given end first (#4976)).
-DiffDecoration only covered a same-side range whose start came before
-its end. It covers the lines between the two in either order.
+Processed through `2f14feeb342e3a5478805f2a5d028579edee5d69`
+(2026-12-22, accordion: Name the header button for assistive technology
+(#4980)).
+An accordion title can be any element, so its header button had no name.
+AccordionItem takes AccessibilityLabel and AccessibilityId and puts them
+on the trigger. The story names its settings items, whose titles are an
+icon, text and a tag.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

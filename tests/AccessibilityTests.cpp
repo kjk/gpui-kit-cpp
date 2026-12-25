@@ -1699,6 +1699,36 @@ static void AccordionPreservesDisabledItemsWhenTheGroupIsEnabled() {
     }
 }
 
+// accordion.rs accessibility_label_names_the_header_button.
+struct NamedAccordion {
+    static El* Render(NamedAccordion*, Ctx* cx) {
+        return component::Accordion::New(cx, StrL("accordion-named"))
+            ->Item(
+                component::AccordionItem::New(cx)
+                    ->Title(Div(cx->a)->Child(TextEl(cx->a, StrL("Security"))))
+                    ->AccessibilityLabel(StrL("Security"))
+                    ->AccessibilityId(StrL("settings.security")))
+            ->Item(component::AccordionItem::New(cx)->Title(
+                Div(cx->a)->Child(TextEl(cx->a, StrL("SSH tunnel")))))
+            ->IntoEl();
+    }
+};
+
+static void AccessibilityLabelNamesTheHeaderButton() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<NamedAccordion>(app);
+    Window* win = TestWindowOpen(app, view, 300, 240);
+    TestDraw(win);
+    const AccessibilityNode* first =
+        RoleNode(win->accessibility, AccessibilityRole::Button, 0);
+    utassert(first && StrEq(first->info.label, StrL("Security")));
+    utassert(first && StrEq(first->info.authorId, StrL("settings.security")));
+    utassert(RoleNode(win->accessibility, AccessibilityRole::Button, 1));
+    utassert(!RoleNode(win->accessibility, AccessibilityRole::Button, 2));
+    TestAppFree(app);
+}
+
 static bool TreeHolds(const El* root, const El* want) {
     for (const El* c = root ? root->first : nullptr; c; c = c->next) {
         if (c == want || TreeHolds(c, want)) {
@@ -2851,6 +2881,7 @@ void TestAccessibility() {
     ADisabledAccordionTriggerMarksItsNodeDisabled();
     AccordionPreservesDisabledItemsWhenTheGroupIsEnabled();
     AccordionHeadersUseKeyboardFocusStops();
+    AccessibilityLabelNamesTheHeaderButton();
     AKeyboardFocusedHeaderPaintsItsWholeFocusRing();
     ASettledClosedPanelUnmountsItsContent();
     AClosedPanelWithReducedMotionIsNotInTabOrder();
