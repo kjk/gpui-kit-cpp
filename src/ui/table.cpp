@@ -1291,7 +1291,7 @@ El* DataTable::BuildEl() {
             s->rowKey = delegate.rowKey;
             s->rowKeyData = data;
         }
-        if (s->multiple && previousRows != nRows) {
+        if (previousRows != nRows) {
             TableRowsChanged(s, cx);
         }
         s->rowH = rowHeight;

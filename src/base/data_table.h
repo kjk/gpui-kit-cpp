@@ -136,6 +136,10 @@ struct TableState {
     int colCount = 0;
     TableSelectionMode mode = TableSelectionMode::None;
     int selectedRow = -1;
+    // The key of `selectedRow` in single selection, to find the row again
+    // after the rows change. Owned while hasSelectedRowKey.
+    SelectionKey selectedRowKey = {};
+    bool hasSelectedRowKey = false;
     int selectedCol = -1;
     int selectedCellRow = -1;
     int selectedCellCol = -1;
@@ -299,7 +303,9 @@ struct TableState {
     Listener onSelectionChange = {};
     SelectionModel selection;
     int selectionRowCount = -1;
-    // TableDelegate::row_key. Null identifies a row by its index.
+    // TableDelegate::row_key. Null identifies a row by its index. A single
+    // selection reads the key of its row once, when it selects it, and scans
+    // the rows for that key after TableRowsChanged.
     bool (*rowKey)(void* data, int row, SelectionKey* out) = nullptr;
     void* rowKeyData = nullptr;
     // cx.emit needs to know who is emitting, and Rust's Context<Self> does.
@@ -324,6 +330,7 @@ struct TableState {
         VecReset(colBounds);
         VecReset(groupClipBounds);
         VecReset(colFit);
+        SelectionKeyFree(&selectedRowKey);
         delete overscroll;
     }
     Listener onLoadMore = {};
@@ -566,7 +573,9 @@ void TableSetSelectedRows(TableState* s, Ctx* cx, const int* rows, int n);
 // A click on a row. With `multiple` off this is select-on-click; with it on,
 // secondary toggles and shift extends.
 void TableClickRow(TableState* s, Ctx* cx, int row, bool secondary, bool shift);
-// The rows were sorted, filtered, added or removed.
+// The rows were sorted, filtered, added or removed. With row keys the
+// selection follows its rows; a selected row that is gone comes back with its
+// key, and a single selection does so without an event.
 void TableRowsChanged(TableState* s, Ctx* cx);
 int TableSelectedCol(const TableState* s);
 bool TableSelectedCell(const TableState* s, int* row, int* col);

@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b035a45883fa06bfcc42dbcbda5d42257cc13618`
-(2026-12-21, rating: Keep a value set before max (#4936)).
-Rating::value and Rating::max each clamped to the max of the moment, so
-value(7).max(10) showed 5 stars of 10. The builders now only store the
-two numbers and the render clamps once, in either order.
+Processed through `75cdb35801b59afca7f9bb9f17ab8a060644323c`
+(2026-12-21, table: Follow the selected row by row_key in single
+selection (#4919)).
+A single selection keeps the row_key of its row and finds the row again
+in TableRowsChanged, silently: the selection did not change. A row that
+is gone hides the selection until its key returns.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

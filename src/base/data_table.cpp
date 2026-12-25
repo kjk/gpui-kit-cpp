@@ -390,6 +390,40 @@ static bool TableRowKeyOf(void* data, int row, SelectionKey* out) {
     return s->rowKey(s->rowKeyData, row, out);
 }
 
+static void TableForgetRowKey(TableState* s) {
+    SelectionKeyFree(&s->selectedRowKey);
+    s->selectedRowKey = {};
+    s->hasSelectedRowKey = false;
+}
+
+// follow_selected_row_key. Silent on purpose: the user's selection did not
+// change; a row that is gone stays hidden until its key returns.
+static void TableFollowRowKey(TableState* s) {
+    if (!s->hasSelectedRowKey || s->mode != TableSelectionMode::Row) {
+        return;
+    }
+    auto at = [s](int row) {
+        SelectionKey key;
+        if (!TableRowKeyOf(s, row, &key)) {
+            return false;
+        }
+        bool same = SelectionKeyEq(key, s->selectedRowKey);
+        SelectionKeyFree(&key);
+        return same;
+    };
+    if (s->selectedRow >= 0 && s->selectedRow < s->rowCount &&
+        at(s->selectedRow)) {
+        return;
+    }
+    s->selectedRow = -1;
+    for (int row = 0; row < s->rowCount; row++) {
+        if (at(row)) {
+            s->selectedRow = row;
+            break;
+        }
+    }
+}
+
 static SelectionRows TableRowsOf(const TableState* s) {
     SelectionRows rows;
     rows.count = TableRowCountOf;
@@ -508,6 +542,8 @@ static void TableSelectRow(TableState* s, Ctx* cx, int row, bool reveal) {
     s->rightClickedCellRow = -1;
     s->rightClickedCellCol = -1;
     s->selectedRow = row;
+    TableForgetRowKey(s);
+    s->hasSelectedRowKey = TableRowKeyOf(s, row, &s->selectedRowKey);
     s->selectedCellRow = -1;
     s->selectedCellCol = -1;
     if (reveal) {
@@ -678,7 +714,11 @@ void TableClickRow(TableState* s, Ctx* cx, int row, bool secondary,
 }
 
 void TableRowsChanged(TableState* s, Ctx* cx) {
-    if (!s || !s->multiple) {
+    if (!s) {
+        return;
+    }
+    if (!s->multiple) {
+        TableFollowRowKey(s);
         return;
     }
     bool changed = s->selection.InvalidateRows(s->rowCount);
@@ -781,6 +821,7 @@ void TableClearSelection(TableState* s, Ctx* cx) {
     }
     s->mode = TableSelectionMode::None;
     s->selectedRow = -1;
+    TableForgetRowKey(s);
     s->selectedCol = -1;
     s->selectedCellRow = -1;
     s->selectedCellCol = -1;

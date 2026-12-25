@@ -3669,6 +3669,72 @@ static void KeyedRowsKeepTheirSelectionThroughAReorder() {
     utassert(TableSelectedRowCount(&s) == 2);
 }
 
+struct CountedKeys {
+    uint64_t id[10];
+    int calls = 0;
+    static bool Key(void* data, int row, SelectionKey* out) {
+        CountedKeys* keys = (CountedKeys*)data;
+        keys->calls++;
+        *out = SelectionKey::Id(keys->id[row]);
+        return true;
+    }
+};
+
+struct TableEventCount {
+    int events = 0;
+    static void On(TableEventCount* self, Ctx*, const TableEvent*) {
+        self->events++;
+    }
+};
+
+// state.rs single_selection_follows_its_row_by_key_without_events and
+// single_selection_reads_a_key_only_when_selecting_and_emits_no_selection_events.
+static void SingleSelectionFollowsItsRowByKeyWithoutEvents() {
+    App app;
+    Window win;
+    CountedKeys keys = {};
+    TableState s;
+    Entity<TableEventCount> count = EntityNewState<TableEventCount>(&app);
+    s.onEvent = ListenTo(count, &TableEventCount::On);
+    s.rowCount = 10;
+    s.colCount = 1;
+    s.rowKey = CountedKeys::Key;
+    s.rowKeyData = &keys;
+    for (int i = 0; i < 10; i++) {
+        keys.id[i] = (uint64_t)i;
+    }
+    Ctx cx = {&app, &win, nullptr, count.id};
+    TableSetSelectedRow(&s, &cx, 3);
+    utassert(keys.calls == 1);
+    int events = count.Get(&app)->events;
+    utassert(events > 0);
+
+    for (int i = 0; i < 10; i++) {
+        keys.id[i] = (uint64_t)(9 - i);
+    }
+    TableRowsChanged(&s, &cx);
+    utassert(TableSelectedRow(&s) == 6);
+
+    // The row is gone, and comes back with its key.
+    const uint64_t without[] = {0, 1, 2, 4};
+    memcpy(keys.id, without, sizeof(without));
+    s.rowCount = 4;
+    TableRowsChanged(&s, &cx);
+    utassert(TableSelectedRow(&s) == -1);
+    const uint64_t with[] = {4, 3, 2};
+    memcpy(keys.id, with, sizeof(with));
+    s.rowCount = 3;
+    TableRowsChanged(&s, &cx);
+    utassert(TableSelectedRow(&s) == 1);
+    utassert(count.Get(&app)->events == events);
+
+    // Clearing the selection forgets the key.
+    TableClearSelection(&s, &cx);
+    TableRowsChanged(&s, &cx);
+    utassert(TableSelectedRow(&s) == -1);
+    EntityDropAll(&app);
+}
+
 void TestDataTable() {
     FirstFrameBuildsOnlyVisibleHeaderColumns();
     PageNavigationKeepsAnEmptyTableUnselected();
@@ -3713,6 +3779,7 @@ void TestDataTable() {
     ASecondClickOnACellTakesTheRowWhenThereIsNoRowHeader();
     MultipleSelectionFollowsDesktopGestures();
     KeyedRowsKeepTheirSelectionThroughAReorder();
+    SingleSelectionFollowsItsRowByKeyWithoutEvents();
     KeyboardLeavesRowsAloneWhenTheyAreNotSelectable();
     TableSelectionGettersFollowTheActiveMode();
     TableRetainsNavigationPositionsWhenSelectionModeChanges();
