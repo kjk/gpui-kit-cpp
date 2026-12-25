@@ -71,6 +71,9 @@ void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
                 continue;
             }
             float v = ys[i];
+            if (!isfinite(v)) {
+                continue;
+            }
             if (!seen || v < lo) {
                 lo = v;
             }

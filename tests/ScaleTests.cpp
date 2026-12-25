@@ -52,6 +52,18 @@ static void ScaleLinearF32() {
     utassert(s.Tick(4, &t) && TestNear(t, 100.f));
 }
 
+// test_scale_linear_skips_non_finite_values.
+static void ScaleLinearSkipsNonFiniteValues() {
+    const float domains[3][4] = {
+        {NAN, 0, 10, 10}, {0, 10, 10, NAN}, {0, INFINITY, 10, -INFINITY}};
+    const float range[] = {0, 100};
+    for (const float* domain : domains) {
+        ScaleLinear s = ScaleLinear::New(domain, 4, range, 2);
+        float t = 0;
+        utassert(s.Tick(5, &t) && TestNear(t, 50.f));
+    }
+}
+
 static void ScaleLinearEmpty() {
     float t = 0;
 
@@ -1074,6 +1086,7 @@ void TestScale() {
     ScaleLinearBasics();
     ScaleLinearUnorderedDomain();
     ScaleLinearF32();
+    ScaleLinearSkipsNonFiniteValues();
     ScaleLinearEmpty();
 
     TestSuite("scale/point");

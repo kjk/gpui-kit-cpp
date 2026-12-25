@@ -39,21 +39,23 @@ ShapeKey& ShapeKey::Float(float v) {
     return U64(bits);
 }
 
+// The extent of the finite values, 0..0 when there are none: a NaN or an
+// infinity has no place on an axis.
 static void MinMax(const float* v, int n, float* outMin, float* outMax) {
-    if (n <= 0) {
-        *outMin = 0;
-        *outMax = 0;
-        return;
-    }
-    float lo = v[0];
-    float hi = v[0];
-    for (int i = 1; i < n; i++) {
-        if (v[i] < lo) {
+    float lo = 0;
+    float hi = 0;
+    bool any = false;
+    for (int i = 0; i < n; i++) {
+        if (!isfinite(v[i])) {
+            continue;
+        }
+        if (!any || v[i] < lo) {
             lo = v[i];
         }
-        if (v[i] > hi) {
+        if (!any || v[i] > hi) {
             hi = v[i];
         }
+        any = true;
     }
     *outMin = lo;
     *outMax = hi;

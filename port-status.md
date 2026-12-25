@@ -16,11 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1ffd8a82395221db457f61362f098c76c5da346b`
-(2026-12-21, chart: Draw bars when every value is zero (#4945)).
-nice_extent returned the empty (0, 0) domain for all-zero data, which
-places no bar, so a chart with a min_length drew no stubs. It now gives
-each tick a step of one.
+Processed through `21c8105847628e24652b25329825587f406fb390`
+(2026-12-21, plot: Leave NaN and infinite values out of a linear scale's
+extent (#4946)).
+ScaleLinear::new filters NaN and infinite domain values, which otherwise
+became an end of the scale. MinMax does the same here, and so does
+ChartValueDomain, which finds the extent of a bar, candlestick or radar
+chart without going through ScaleLinear.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

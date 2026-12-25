@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1ffd8a82395221db457f61362f098c76c5da346b",
+  sha: "21c8105847628e24652b25329825587f406fb390",
   date: "2026-12-21",
-  subject: "chart: Draw bars when every value is zero (#4945)",
+  subject: "plot: Leave NaN and infinite values out of a linear scale's extent (#4946)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
