@@ -3781,6 +3781,27 @@ struct InputRenderBasics {
     bool showSel = false;
 };
 
+// change_masked: the mask and the text differ in width, so the caret moves
+// when one is drawn for the other. If it is in view of the last layout, the
+// one being built reveals it again; otherwise the scroll is kept. Rust asks
+// as the mask changes. An element may bring the mask here, so it is asked for
+// when the field is drawn with the other one.
+static bool SingleLineCaretInView(Ctx* cx, const InputState* s) {
+    Point caret = {};
+    if (!InputIsSingleLine(s) || len(InputValue(s)) == 0 ||
+        !InputLastCaretPoint(s, cx->win, InputCursor(s), &caret)) {
+        return false;
+    }
+    float view = s->inputBounds.w;
+    if (s->lastBounds.w <= view) {
+        return true;
+    }
+    // From where the text starts, since the scroll may have changed since it
+    // was drawn.
+    float x = caret.x - s->lastBounds.x - s->scrollX;
+    return x >= -0.01f && x <= view + 0.01f;
+}
+
 // `editorLeading` is the multi-line build's: EDITOR_LINE_HEIGHT, a code
 // editor takes its rows from its own font, so a smaller or larger one keeps
 // its leading in proportion. Every other field keeps Input::LINE_HEIGHT —
@@ -3796,7 +3817,11 @@ static InputRenderBasics InputRenderBegin(Ctx* cx, InputState* state,
     b.style = InputBeginRender(cx, state, projected);
     if (!LayoutInScratchPass()) {
         state->spellingMask = b.style.mask;
-        state->maskDrawn = state->masked || b.style.mask;
+        bool mask = state->masked || b.style.mask;
+        if (mask != state->maskDrawn && SingleLineCaretInView(cx, state)) {
+            state->revealSingleLineCaret = true;
+        }
+        state->maskDrawn = mask;
         UndoSetEnabled(&state->undo, InputIsEditable(state));
     }
     b.font = b.style.fontSize > 0 ? b.style.fontSize : 12.f;
@@ -9729,6 +9754,13 @@ void InputSelectToWithAffinity(InputState* s, App* app, Window* win, int offset,
     }
     if (s->selectedRange.IsEmpty()) {
         UpdatePreferredColumn(s);
+    }
+    // layout_cursor follows the end that moved, except where everything is
+    // selected; a new mask asks for it whatever is selected.
+    if (InputIsSingleLine(s) &&
+        (s->selectedRange.end - s->selectedRange.start < len(InputValue(s)) ||
+         s->masked != s->maskDrawn)) {
+        s->revealSingleLineCaret = true;
     }
     Notify(app, win);
 }

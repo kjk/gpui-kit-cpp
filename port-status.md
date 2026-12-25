@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4cc81eb0c7aaa4e2109db27207968472aee9f0d5`
-(2026-12-23, resizable: Survive panels that go away during a drag
-(#5086)).
-A resizable group that lost the panel whose divider was being dragged
-kept the index of that divider. The drag moves already checked it, so
-nothing crashed here, but the group went on reporting that it was
-resizing. The index is now cleared when it is past the new panel count.
+Processed through `69fc1a8da8de5f0b0d8d5b3dc1d4ff67c8cd025a`
+(2026-12-23, input: Keep the caret in view when the mask changes
+(#5096)).
+The bullets and the text differ in width, but the scroll was kept when
+one replaced the other, so the caret could leave the field. A caret that
+was in view of the last layout is revealed in the next one; one already
+out of view, as after a new value, is left there.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

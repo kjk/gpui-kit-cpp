@@ -20910,6 +20910,106 @@ static void SelectAllAfterAReversedSelection() {
     InputViewFree(&view);
 }
 
+static void CheckCaretInView(const InputView& v) {
+    TestDraw(v.win);
+    Point caret = {};
+    utassert(InputLastCaretPoint(v.input, v.win, InputCursor(v.input), &caret));
+    utassert(caret.x >= v.input->inputBounds.x - 0.01f);
+    utassert(caret.x + base::PlatCaretWidth() <=
+             v.input->inputBounds.Right() + 0.01f);
+}
+
+// state.rs test_toggle_masked_keeps_the_caret_in_view: showing or hiding the
+// value changes its width. A caret in view stays in view, at the end without
+// a gap after it; a field at its start stays there.
+static void ToggleMaskedKeepsTheCaretInView() {
+    // Each crab is wider than a bullet.
+    Arena* arena = ArenaNew();
+    Str text = RepeatedText(arena, "🦀", 50);
+    InputView view = InputViewBuildWith(InputKind::Input, nullptr, 240, 60);
+    InputState* s = view.input;
+    s->masked = true;
+    InputSetValue(s, text);
+    TestDraw(view.win);
+    auto toggle = [&]() { s->masked = !s->masked; };
+    auto atEnd = [&]() {
+        CheckCaretInView(view);
+        utassert(fabsf(s->lastBounds.Right() + base::PlatCaretWidth() -
+                       s->inputBounds.Right()) < 0.1f);
+    };
+    ViewAct(view, InputAction::MoveEnd);
+    atEnd();
+    toggle();
+    atEnd();
+    toggle();
+    atEnd();
+
+    InputMoveTo(s, view.app, view.win, len(text) / 2);
+    CheckCaretInView(view);
+    for (int i = 0; i < 2; i++) {
+        toggle();
+        CheckCaretInView(view);
+    }
+
+    // A new value shows its start, with the caret out of view at the end.
+    InputSetValue(s, text);
+    TestDraw(view.win);
+    for (int i = 0; i < 2; i++) {
+        toggle();
+        TestDraw(view.win);
+        utassert(InputCursor(s) == len(text));
+        utassert(s->scrollX == 0);
+    }
+    InputViewFree(&view);
+    ArenaDelete(arena);
+}
+
+// state.rs
+// test_set_masked_and_move_in_same_update_keeps_caret_in_view: changing the
+// mask and moving the caret in the same update reveals the caret on the next
+// draw.
+static void SetMaskedAndMoveInOneUpdateKeepsTheCaretInView() {
+    Arena* arena = ArenaNew();
+    Str text = RepeatedText(arena, "0123456789", 5);
+    InputView view = InputViewBuildWith(InputKind::Input, nullptr, 120, 60);
+    InputState* s = view.input;
+    InputSetValue(s, text);
+    TestDraw(view.win);
+    s->masked = true;
+    ViewAct(view, InputAction::MoveEnd);
+    CheckCaretInView(view);
+
+    ViewAct(view, InputAction::MoveHome);
+    TestDraw(view.win);
+    s->masked = false;
+    ViewAct(view, InputAction::MoveEnd);
+    CheckCaretInView(view);
+
+    // After a new value the caret is already at the end and out of view.
+    InputSetValue(s, text);
+    TestDraw(view.win);
+    s->masked = true;
+    ViewAct(view, InputAction::MoveEnd);
+    CheckCaretInView(view);
+
+    // Selecting the whole value brings the end that moved into view.
+    s->masked = false;
+    ViewAct(view, InputAction::SelectToStart);
+    CheckCaretInView(view);
+    s->masked = true;
+    InputSetSelectedRange(s, view.app, view.win, 0, len(text));
+    CheckCaretInView(view);
+
+    // A new value and a new mask without moving keep the start.
+    InputSetValue(s, text);
+    s->masked = false;
+    TestDraw(view.win);
+    utassert(InputCursor(s) == len(text));
+    utassert(s->scrollX == 0);
+    InputViewFree(&view);
+    ArenaDelete(arena);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21164,4 +21264,6 @@ void TestInputState() {
     FoldsFollowTheirCandidates();
     ADiagnosticIsFoundAroundOthers();
     SelectAllAfterAReversedSelection();
+    ToggleMaskedKeepsTheCaretInView();
+    SetMaskedAndMoveInOneUpdateKeepsTheCaretInView();
 }
