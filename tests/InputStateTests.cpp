@@ -21100,6 +21100,111 @@ static void ProtectedAfterFocusKeepsHistory() {
     }
 }
 
+struct EmptyCaretView {
+    InputState input;
+    int align = 0;
+    El* field = nullptr;
+
+    static El* Render(EmptyCaretView* self, Ctx* cx) {
+        InputEditorStyle style;
+        style.fontSize = 14;
+        style.align = self->align;
+        InputState* s = &self->input;
+        self->field =
+            s->kind == InputKind::Input    ? gpui::Input::New(cx, s, style)
+            : s->kind == InputKind::Editor ? gpui::Editor::New(cx, s, style)
+                                           : gpui::Textarea::New(cx, s, style);
+        return Div(cx->a)->W(240)->H(60)->FlexRow()->Child(self->field);
+    }
+};
+
+struct EmptyCaretTest {
+    App* app = nullptr;
+    Window* win = nullptr;
+    EmptyCaretView* root = nullptr;
+
+    explicit EmptyCaretTest(InputKind kind) {
+        app = TestAppNew();
+        auto view = EntityNew<EmptyCaretView>(app);
+        root = view.Get(app);
+        root->input.kind = kind;
+        if (kind == InputKind::Editor) MakeCodeEditor(&root->input);
+        win = TestWindowOpen(app, view, 240, 60);
+    }
+
+    // How far the caret is from the left of the field.
+    float Caret(Str placeholder, LayoutDirection direction) {
+        InputState* s = &root->input;
+        LayoutDirectionSetGlobal(app, direction);
+        InputSetPlaceholder(s, placeholder);
+        TestDraw(win);
+        TestSimulateClick(win, {root->field->x + root->field->w / 2,
+                                root->field->y + s->lastLineH / 2});
+        TestDraw(win);
+        utassert(s->focused && s->selectedRange.end == 0);
+        Point caret = {};
+        Bounds range = {}, ime = {};
+        utassert(InputLastCaretPoint(s, win, 0, &caret));
+        utassert(InputRangeToBounds(s, win, {0, 0}, &range));
+        utassert(InputImeCandidateBounds(s, win, {0, 0}, &ime));
+        utassertnear(range.x, caret.x);
+        utassertnear(ime.x, caret.x);
+        // A caret at the far right is drawn inside the field.
+        float drawn = s->caretX;
+        float left = root->field->x;
+        if (s->kind == InputKind::Editor) {
+            left = s->contentBox.x + s->textOriginOffset;
+        }
+        float at = caret.x - left;
+        float inside = std::min(at, root->field->w);
+        utassert(fabsf(drawn - inside) <= base::PlatCaretWidth() + 0.01f);
+        utassert(s->scrollX == 0);
+        return at;
+    }
+};
+
+// state.rs test_empty_caret_ignores_placeholder_direction.
+static void EmptyCaretIgnoresPlaceholderDirection() {
+    Arena* a = ArenaNew();
+    {
+        EmptyCaretTest t(InputKind::Input);
+        Str longCue = RepeatedText(a, "بحث ", 400);
+        for (Str cue : {StrL("Search"), StrL("بحث"), StrL("חיפוש"),
+                        StrL("بحث Search"), StrL("Search بحث"), longCue}) {
+            for (int align = 0; align < 3; align++) {
+                t.root->align = align;
+                float x = t.Caret(cue, LayoutDirection::Ltr);
+                El* text = t.root->field->first;
+                float left = text->x + text->paintDx - t.root->field->x;
+                utassert(fabsf(x - left) < 1.f);
+                if (align == 0) utassert(x == 0);
+            }
+        }
+        // A right-to-left field starts at the right.
+        for (Str cue : {StrL("بحث"), StrL("חיפוש")}) {
+            float x = t.Caret(cue, LayoutDirection::Rtl);
+            El* text = t.root->field->first;
+            utassert(text->w > 1.f);
+            utassert(fabsf(x - (text->x + text->w - t.root->field->x)) < 1.f);
+        }
+        TestAppFree(t.app);
+    }
+    // Code reads left to right in any layout, and a text area starts at the
+    // edge its paragraph reads from.
+    for (LayoutDirection direction :
+         {LayoutDirection::Ltr, LayoutDirection::Rtl}) {
+        EmptyCaretTest code(InputKind::Editor);
+        utassert(code.Caret(StrL("بحث\nSearch"), direction) == 0);
+        TestAppFree(code.app);
+        EmptyCaretTest area(InputKind::Textarea);
+        utassert(area.Caret(StrL("Search\nبحث"), direction) == 0);
+        float x = area.Caret(StrL("بحث\nSearch"), direction);
+        utassert(fabsf(x - area.root->field->w) < 1.f);
+        TestAppFree(area.app);
+    }
+    ArenaDelete(a);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21359,4 +21464,5 @@ void TestInputState() {
     ToggleMaskedKeepsTheCaretInView();
     SetMaskedAndMoveInOneUpdateKeepsTheCaretInView();
     ProtectedAfterFocusKeepsHistory();
+    EmptyCaretIgnoresPlaceholderDirection();
 }

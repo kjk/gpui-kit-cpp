@@ -7782,6 +7782,12 @@ static CaretPlace MeasureCaretPlace(PaintCtx* ctx, const El* e, float font,
     place.x = e->x;
     place.y = e->y;
     place.h = e->h;
+    if (e->input && len(InputValue(e->input)) == 0) {
+        // A caret at the far right is drawn inside the field.
+        place.x +=
+            std::max(0.f, std::min(e->input->emptyCaretX, e->w - e->caretW));
+        return place;
+    }
     if (!e->text.s || len(e->text) <= 0) {
         return place;
     }

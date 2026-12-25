@@ -16,10 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0bcd7f8805014465475bc85b0a0a2dc84be8109f`
-(2026-12-24, deps: Clear 18 dependency advisories (#5106)).
-Rust updates JavaScript packages of its wasm examples and website and a
-few Cargo.lock entries. None of them is a ported crate.
+Processed through `aadc381b9ea24cc870e248e0d4e5b39be04796d7`
+(2026-12-24, input: Keep the caret at the start of an empty
+left-to-right field (#5109)).
+An empty left-to-right field stands its caret at the left of the
+placeholder whichever way that reads, also when it is centered or right
+aligned; a right-to-left one keeps the first caret of the placeholder. A
+code editor's is always at the left. The caret of an empty field was at
+the left of the row for every alignment here.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

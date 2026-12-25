@@ -6629,6 +6629,9 @@ struct InputState {
     // text runs and chips rather than one shaped run.
     bool chipLine = false;
     bool revealSingleLineCaret = false;
+    // Where the caret of an empty field stands, from the left of the element
+    // that draws it: the placeholder has no say in that beyond its edge.
+    float emptyCaretX = 0;
     // A reveal asked for while lines above its target still waited to be
     // wrapped: the target, or -1, which the next frame reveals again once it
     // has wrapped them. The surrounding-lines edge goes with it.

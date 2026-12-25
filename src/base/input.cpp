@@ -4195,6 +4195,17 @@ static void InputSingleLinePrepaint(PaintCtx* ctx, El* row, void* data) {
     InputState* s = row->input;
     El* text = row->first;
     if (!text || !s || row->w <= 0) return;
+    if (!data) {
+        // A placeholder that does not fit starts at the left of the row.
+        float left = std::max(text->x, row->x);
+        text->PaintOffset(left - text->x, 0);
+        // The caret of an empty left-to-right field stands at the left of its
+        // placeholder, whichever way that reads.
+        float first = ctx->window && LayoutIsRtl(ctx->window->app)
+                          ? ElTextCaretPoint(ctx, text, 0, false).x - text->x
+                          : 0.f;
+        s->emptyCaretX = left - row->x + first;
+    }
     auto* cursor = (SingleLineCaret*)data;
     float caretWidth = base::PlatCaretWidth();
     bool aligned = row->style.justify == Justify::Center ||
@@ -4282,8 +4293,8 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
     ApplyEditorAccessibility(row, state, masked, text);
 
     if (len(text) == 0) {
-        // The cue takes the muted color and the caret sits at the left edge of
-        // the row, so the placeholder is not pushed aside by it.
+        // The cue takes the muted color and the caret is drawn over the row
+        // (emptyCaretX), so the placeholder is not pushed aside by it.
         if (caret) {
             row->Caret(0, style.caret);
         }
@@ -6085,6 +6096,16 @@ static Selection EditorLinesOnScreen(const InputState* s, int lines,
     return {lineAt(s->scrollY), std::min(lines, end)};
 }
 
+// The caret of an empty text area stands at the edge its first paragraph
+// reads from.
+static void EmptyTextareaCaretLeft(PaintCtx*, El* column, void*) {
+    column->input->emptyCaretX = 0;
+}
+
+static void EmptyTextareaCaretRight(PaintCtx*, El* column, void*) {
+    column->input->emptyCaretX = column->w;
+}
+
 // The multi-line editor. Rust lays every visible row out through the display
 // map; without one, each logical line is its own run and the selection is
 // clipped to it — which is the same picture as long as nothing soft-wraps.
@@ -6184,13 +6205,51 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         if (caret) {
             col->Caret(0, style.caret);
         }
-        El* ph = TextEl(a, state->placeholder)
-                     ->Font(font)
-                     ->LineHeight(lineMult)
-                     ->Fg(style.mutedForeground);
-        InputFace(ph, style);
-        return col->Child(ph);
+        auto addCue = [&](Str line, bool right) {
+            El* ph = TextEl(a, line)->Font(font)->LineHeight(lineMult)->Fg(
+                style.mutedForeground);
+            InputFace(ph, style);
+            col->Child(right ? Div(a)->FlexRow()->W(kFill)->JustifyEnd()->Child(
+                                   ph->Shrink0())
+                             : ph);
+        };
+        // Each paragraph of the placeholder starts at the edge it reads from,
+        // and so does the caret at the first one.
+        const int whole = 0;
+        auto readsRight = [&](Str line) {
+            return InputRowAlignment(state, line, &whole, 1) ==
+                   TextAlign::Right;
+        };
+        auto lineEnd = [](Str rest) {
+            int newline = StrFind(rest, StrL("\n"));
+            return newline < 0 ? len(rest) : newline;
+        };
+        Str cue = state->placeholder;
+        bool anyRight = false;
+        for (int at = 0; at < len(cue) && !anyRight;) {
+            Str rest(cue.s + at, len(cue) - at);
+            int end = lineEnd(rest);
+            anyRight = readsRight(Str(rest.s, end));
+            at += end + 1;
+        }
+        if (anyRight) {
+            for (int at = 0; at <= len(cue);) {
+                Str rest(cue.s + at, len(cue) - at);
+                int end = lineEnd(rest);
+                Str line(rest.s, end);
+                addCue(end > 0 ? line : StrL(" "), readsRight(line));
+                at += end + 1;
+            }
+        } else {
+            addCue(cue, false);
+        }
+        col->prePaint = readsRight(Str(cue.s, lineEnd(cue)))
+                            ? &EmptyTextareaCaretRight
+                            : &EmptyTextareaCaretLeft;
+        return col;
     }
+    // Code reads left to right in any layout.
+    state->emptyCaretX = 0;
 
     int rows = InputLinesLen(state);
     if (len(text) == 0) text = StrL("");
@@ -17720,12 +17779,12 @@ bool InputLastCaretPoint(const InputState* s, Window* win, int offset,
     if (InputIsSingleLine(s)) {
         const Bounds& b = s->lastBounds;
         if (len(text) == 0) {
-            // An empty field draws no run: the caret stands at the row's
-            // left edge, centred in the field the way the line would be.
+            // An empty field draws no run: the caret is centred in the field
+            // the way the line would be.
             if (s->inputBounds.w <= 0 && s->inputBounds.h <= 0) {
                 return false;
             }
-            *out = {s->inputBounds.x,
+            *out = {s->inputBounds.x + s->emptyCaretX,
                     s->inputBounds.y + (s->inputBounds.h - lineH) * 0.5f};
             return true;
         }
@@ -17755,6 +17814,12 @@ bool InputLastCaretPoint(const InputState* s, Window* win, int offset,
             return false;
         }
         *out = {b.x + x, b.y + y};
+        return true;
+    }
+    if (len(text) == 0 && s->mode.kind != LayoutModeKind::CodeEditor) {
+        // Nor does an empty text area, whose caret is on its first line.
+        if (s->contentBox.w <= 0) return false;
+        *out = {InputTextColumnX(s) + s->emptyCaretX, s->contentBox.y};
         return true;
     }
     // A multi-line field: the row the offset is on, if the last frame built
