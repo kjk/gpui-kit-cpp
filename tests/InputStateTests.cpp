@@ -14755,6 +14755,49 @@ static void BlockIndentLeavesTheEmptyLinesOfASelectionEmpty() {
     InputViewFree(&view);
 }
 
+// selection.rs test_line_range_leaves_the_crlf_out.
+static void LineRangeLeavesTheCrlfOut() {
+    const struct {
+        Str text;
+        int offset;
+        Selection want;
+    } cases[] = {
+        {StrL("first\r\nsecond\r\nthird"), 2, {0, 5}},
+        {StrL("first\r\nsecond\r\nthird"), 9, {7, 13}},
+        {StrL("first\r\nsecond\r\nthird"), 16, {15, 20}},
+        // A lone `\r` is not a line break, so it stays in the line.
+        {StrL("a\rb\nc\r"), 0, {0, 3}},
+        {StrL("a\rb\nc\r"), 5, {4, 6}},
+    };
+    InputState s;
+    s.kind = InputKind::Textarea;
+    for (const auto& test : cases) {
+        InputSetValue(&s, test.text);
+        InputSelectLine(&s, nullptr, nullptr, test.offset);
+        utassert(s.selectedRange.start == test.want.start &&
+                 s.selectedRange.end == test.want.end);
+    }
+}
+
+// state.rs test_triple_click_on_a_crlf_line_keeps_its_newline.
+static void TripleClickOnACrlfLineKeepsItsNewline() {
+    InputView view = InputViewBuildTextarea();
+    InputSetValue(view.input, StrL("first\r\nsecond"));
+    InputSelectLine(view.input, view.app, view.win, 2);
+    utassert(ViewRangeIs(view, 0, 5));
+
+    // Typing over the line leaves its CRLF whole.
+    ViewTypeText(view, "one");
+    utassert(ViewValueIs(view, "one\r\nsecond"));
+
+    // Dragging up from the last line still stops before the CRLF above.
+    InputSelectLine(view.input, view.app, view.win, 7);
+    utassert(ViewRangeIs(view, 5, 11));
+    InputSelectTo(view.input, view.app, view.win, 1);
+    utassert(ViewRangeIs(view, 0, 11));
+    InputViewFree(&view);
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -15013,6 +15056,8 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    LineRangeLeavesTheCrlfOut();
+    TripleClickOnACrlfLineKeepsItsNewline();
     BlockIndentLeavesTheEmptyLinesOfASelectionEmpty();
     OutdentRemovesAPartialIndentOrATab();
     UndoWithoutAGroupKeepsAReplaceAndTheTypingApart();

@@ -9512,6 +9512,20 @@ void InputMoveTo(InputState* s, App* app, Window* win, int offset) {
     InputMoveToWithAffinity(s, app, win, offset, false);
 }
 
+// TextSelector::line_range. A CRLF line ends before its `\r`, so the selection
+// never splits the newline.
+static Selection InputLineRangeAt(Str text, int offset) {
+    int start = 0;
+    int end = 0;
+    TextLineRangeAt(text, offset, &start, &end);
+    // TextLineRangeAt also leaves out a lone `\r` that ends the text, which is
+    // not a line break here.
+    if (end < len(text) && text.s[end] == '\r' && end + 1 == len(text)) {
+        end++;
+    }
+    return {start, end};
+}
+
 static int InputSnapToSelectedUnit(const InputState* s, int offset) {
     if (!s->hasSelectedWordRange) return offset;
     Selection unit = s->selectedWordRange;
@@ -9521,7 +9535,9 @@ static int InputSnapToSelectedUnit(const InputState* s, int offset) {
     int start = 0;
     int end = 0;
     if (s->selectedRangeIsLine) {
-        TextLineRangeAt(text, offset, &start, &end);
+        Selection line = InputLineRangeAt(text, offset);
+        start = line.start;
+        end = line.end;
     } else {
         // Moving forward has already passed the character before the caret.
         int at = forward ? Utf8Prev(text, offset) : offset;
@@ -9728,13 +9744,10 @@ void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
 
 void InputSelectLine(InputState* s, App* app, Window* win, int offset) {
     InputDismissHover(s);
-    int a = 0;
-    int b = 0;
-    TextLineRangeAt(InputValue(s), offset, &a, &b);
     UndoBreakCoalescing(&s->undo);
     InputRemoveExtraCursors(s);
     s->cursorLineEndAffinity = false;
-    s->selectedRange = Selection{a, b};
+    s->selectedRange = InputLineRangeAt(InputValue(s), offset);
     s->selectionReversed = false;
     s->selectedWordRange = s->selectedRange;
     s->hasSelectedWordRange = true;

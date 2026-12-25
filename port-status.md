@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1e869621b0b6e547dfb261a8a4dc824e1e01994b`
-(2026-12-22, calendar: Start the keyboard from the selected day once the
-view moves (#4996)).
-The day the arrow keys start from is the first of the keyboard's own
-day, the selected day and today that is on the visible page. Only the
-first one set was looked at before, so a selection made by the
-application in another month started the keyboard from the 1st.
+Processed through `d2282687943f39998db66a104cc8388e672f0bb6`
+(2026-12-22, input: Leave the CRLF out of a triple-clicked line
+(#4997)).
+A triple click on a CRLF line took the \r with it, so typing over the
+line left a lone \n. InputLineRangeAt is TextSelector::line_range and
+stops before the \r. TextLineRangeAt, which static text also uses, is
+text_boundary.rs's and stays as it is, as in Rust.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
