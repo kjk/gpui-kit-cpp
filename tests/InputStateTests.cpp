@@ -14290,6 +14290,26 @@ static void MultiCursorEditPreservesTheActiveCursor() {
     InputViewFree(&view);
 }
 
+// state.rs test_insert_shortcuts_copy_and_paste.
+static void InsertShortcutsCopyAndPaste() {
+#if !GPUI_OS_MAC
+    InputView view = InputViewBuild();
+    SetupCursorsD(view, "a|bc");
+    InputFocus(view.input, view.app, view.win);
+
+    // Shift+Insert pastes the clipboard content at the cursor.
+    TestWriteToClipboard(StrL("P"));
+    TestSimulateKeystrokes(view.win, "shift-insert");
+    utassert(ViewValueIs(view, "aPbc"));
+
+    // Ctrl+Insert copies the active selection to the clipboard.
+    InputSetSelectedRange(view.input, view.app, view.win, 1, 3);
+    TestSimulateKeystrokes(view.win, "ctrl-insert");
+    utassert(base::StrEq(TestReadFromClipboard(GetTempArena()), StrL("Pb")));
+    InputViewFree(&view);
+#endif
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -14548,6 +14568,7 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    InsertShortcutsCopyAndPaste();
     MultiCursorWordMovement();
     MultiCursorSelectionCommands();
     MultiCursorReplaceSelection();

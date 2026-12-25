@@ -98,14 +98,15 @@ void InputBindKeysNonMac(const char* ctx, const KeyBinding* extra, int nExtra) {
         KeymapBind(extra, nExtra);
     }
     KeyBinding bindings[] = {
-        // The rest of the common Windows editor keyboard, which state.rs
-        // does not bind: the CUA clipboard chords (ctrl-insert, shift-insert,
-        // shift-delete), scrolling by a line without moving the caret, the
-        // line-boundary deletes, and the keyboard's context menu keys. They
-        // come first so that ctrl-c and ctrl-v, bound later, stay the chords
-        // a menu shows for Copy and Paste: the last binding wins.
+        // Windows/Linux convention: Ctrl+Insert copies, Shift+Insert pastes.
+        // They come first so that ctrl-c and ctrl-v, bound later, stay the
+        // chords a menu shows for Copy and Paste: the last binding wins.
         {"ctrl-insert", input::Copy(), ctx},
         {"shift-insert", input::Paste(), ctx},
+        // The rest of the common Windows editor keyboard, which state.rs
+        // does not bind: shift-delete as the cut chord, scrolling by a line
+        // without moving the caret, the line-boundary deletes, and the
+        // keyboard's context menu keys.
         {"shift-delete", input::CutOrDelete(), ctx},
         {"ctrl-up", input::ScrollLineUp(), ctx},
         {"ctrl-down", input::ScrollLineDown(), ctx},

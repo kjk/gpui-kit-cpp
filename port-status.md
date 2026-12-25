@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6e15e0bd563ed8205d999505d8e6d5345b639a3d`
-(2026-12-19, inspector: Show accessibility details for the picked
-element (#4890)).
-Rust adds a Styles / Accessibility tab bar to the div inspector. The
-Accessibility tab reads role, explicit label, focusable and focused for
-the picked element out of the debug accessibility tree, matched by
-source location and element path.
+Processed through `ce300502417618288115d3036ef94794bd9389f4`
+(2026-12-19, input: Add Ctrl+Insert and Shift+Insert copy and paste
+shortcuts (#4889)).
+Rust binds ctrl-insert to Copy and shift-insert to Paste outside macOS.
+Both chords were already bound here among the Windows editor keys this
+tree adds; the comment now says upstream binds them too, and the test
+that drives them through the keymap is ported.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
