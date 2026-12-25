@@ -85,6 +85,19 @@ static void TestSyntaxCpp() {
     utassert(TokAt(cpp, "Widget w;", "Widget") == SyntaxTok::Text);
 }
 
+// highlighter/highlighter.rs test_tsx_component_tags_are_types. The scanner
+// colors no JSX tag, so a lowercase one stays plain text.
+static void TsxComponentTagsAreTypes() {
+    SyntaxLang tsx = SyntaxLangFor(StrL("tsx"));
+    const char* src =
+        "const a = <div><Banner x={1} /><Menu.Item>t</Menu.Item></div>;\n";
+    utassert(Partitions(tsx, src));
+    utassert(TokAt(tsx, src, "Banner") == SyntaxTok::Type);
+    utassert(TokAt(tsx, src, "Menu") == SyntaxTok::Type);
+    utassert(TokAt(tsx, src, "Item") == SyntaxTok::Type);
+    utassert(TokAt(tsx, src, "div") == SyntaxTok::Text);
+}
+
 // highlighter/highlighter.rs
 // test_shipped_queries_highlight_swift_csharp_proto_and_cmake.
 static void ShippedLanguagesHighlightCommentsAndStrings() {
@@ -884,6 +897,7 @@ void TestSyntax() {
     TestSuite("Syntax");
     TestSyntaxLangFor();
     TestSyntaxCpp();
+    TsxComponentTagsAreTypes();
     ShippedLanguagesHighlightCommentsAndStrings();
     TestSyntaxRust();
     TestRustLiteralAndCommentBoundaries();

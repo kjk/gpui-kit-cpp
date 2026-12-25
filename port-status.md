@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ddd11811f014db462f9706c97f51de20a79613be`
-(2026-12-22, website: Split llms-full.txt by language and layer, fold
-showcase snippets, and clean HTML in LLM exports (#5009)).
-Only the website and its LLM text exports changed.
+Processed through `e52c9724565c23860d905de75c922de47e81c051`
+(2026-12-22, highlighter: Color TSX component tags as types (#5011)).
+Rust reorders its TSX tree-sitter query so <Banner> and <Menu.Item> take
+the type capture before TypeScript's variable rule reaches them.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

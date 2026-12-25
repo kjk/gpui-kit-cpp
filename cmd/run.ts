@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ddd11811f014db462f9706c97f51de20a79613be",
+  sha: "e52c9724565c23860d905de75c922de47e81c051",
   date: "2026-12-22",
-  subject: "website: Split llms-full.txt by language and layer, fold showcase snippets, and clean HTML in LLM exports (#5009)",
+  subject: "highlighter: Color TSX component tags as types (#5011)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
