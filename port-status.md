@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1e1925b56091b1febddb73218e01db7d3695a6c2`
-(2026-12-25, theme: Reject non-finite gradient angles and stops
-(#5155)).
-A NaN and a negative infinity parsed as an angle or a stop position and
-put a NaN in the gradient. They are refused, as the positive infinity
-already was, and the token keeps its fallback.
+Processed through `400565422896f5f651869781170e6cb9cc047324`
+(2026-12-25, kbd: Distinguish forward delete from backspace on Apple
+keyboards (#5156)).
+Kbd showed the same glyph for delete and backspace on macOS and iOS.
+Forward delete now has its own, U+2326.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

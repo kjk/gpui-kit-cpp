@@ -59,6 +59,19 @@ static void FormatFollowsTheOperatingSystemItIsGiven() {
                                                              : StrL("Ctrl+P")));
 }
 
+// kbd.rs forward_delete_has_its_own_keycap.
+static void ForwardDeleteHasItsOwnKeycap() {
+    Keystroke k;
+    k.key = StrL("delete");
+    utassert(base::StrEq(KbdFmtForTemp(k, true), StrL("\u2326")));
+    utassert(base::StrEq(KbdFmtForTemp(k, false), StrL("Delete")));
+    k.shift = true;
+    utassert(base::StrEq(KbdFmtForTemp(k, true), StrL("\u21e7\u2326")));
+    k.shift = false;
+    k.key = StrL("backspace");
+    utassert(base::StrEq(KbdFmtForTemp(k, true), StrL("\u232b")));
+}
+
 static void TheModifiersComeFirstInPlatformOrder() {
     Keystroke k;
     k.key = StrL("p");
@@ -283,6 +296,7 @@ void TestKbd() {
     AnUnfocusedTriggerResolvesItsContextBinding();
     FormatFollowsTheOperatingSystemItIsGiven();
     TheModifiersComeFirstInPlatformOrder();
+    ForwardDeleteHasItsOwnKeycap();
     FnLeadsTheOtherModifiers();
     ANamedKeyKeepsItsName();
     AnythingElseIsCapitalised();

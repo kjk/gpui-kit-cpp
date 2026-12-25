@@ -40,7 +40,7 @@ static const char* KbdKeyName(Str key, bool apple) {
         {"cmd", "\u2318", "Win"},
         {"space", "Space", nullptr},
         {"backspace", "\u232b", "Backspace"},
-        {"delete", "\u232b", "Delete"},
+        {"delete", "\u2326", "Delete"},
         {"escape", "\u238b", "Esc"},
         {"enter", "\u23ce", "Enter"},
         {"pagedown", "Page Down", "Page Down"},

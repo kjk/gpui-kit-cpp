@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1e1925b56091b1febddb73218e01db7d3695a6c2",
+  sha: "400565422896f5f651869781170e6cb9cc047324",
   date: "2026-12-25",
-  subject: "theme: Reject non-finite gradient angles and stops (#5155)",
+  subject: "kbd: Distinguish forward delete from backspace on Apple keyboards (#5156)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
