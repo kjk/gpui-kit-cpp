@@ -1347,6 +1347,39 @@ static void ADelegateSelectKeepsItsItemsAcrossFrames() {
     TestAppFree(app);
 }
 
+// The list an open select shows takes Home and End, as Rust's own ListState
+// does under the select's key context.
+static void HomeAndEndMoveTheHighlightOfAnOpenSelect() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<DelegateSelectView>(app);
+    auto* view = host.Get(app);
+    view->select = component::SelectState::New(app);
+    view->starred = true;
+    const Str titles[] = {StrL("Alpha"), StrL("Beta"), StrL("Gamma")};
+    for (int i = 0; i < dimofi(titles); i++) {
+        view->items[i].title = titles[i];
+        view->items[i].value = titles[i];
+    }
+    Window* win = TestWindowOpen(app, host, 400, 300, 1);
+    auto* state = view->select.Get(app);
+    state->Focus(win);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "down");
+    TestDraw(win);
+    utassert(state->state.open);
+    TestSimulateKeystrokes(win, "end");
+    utassert(state->state.list.selected == 2);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "home");
+    utassert(state->state.list.selected == 0);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "down enter");
+    utassert(!state->state.open);
+    utassert(StrEq(state->SelectedValue(), StrL("Beta")));
+    TestAppFree(app);
+}
+
 // select.rs: the_popup_rows_are_named_after_their_titles. Searchable rows
 // carry the platform's listbox option role in the C++ port.
 static void ThePopupRowsAreNamedAfterTheirTitles() {
@@ -1660,6 +1693,7 @@ void TestSelect() {
     AListKeptInItsWindowIsShortenedToTheWindow();
     AListWithoutRoomOnEitherSideIsShortenedBesideTheField();
     ADelegateSelectKeepsItsItemsAcrossFrames();
+    HomeAndEndMoveTheHighlightOfAnOpenSelect();
     ThePopupRowsAreNamedAfterTheirTitles();
     TestSuite("select");
     ThePopupClipsItsRows();

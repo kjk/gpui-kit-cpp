@@ -25,6 +25,8 @@ void ListInitKeys() {
         {"secondary-enter", action::Confirm(), ctx, action::kConfirmSecondary},
         {"up", action::SelectUp(), ctx},
         {"down", action::SelectDown(), ctx},
+        {"home", action::SelectFirst(), ctx},
+        {"end", action::SelectLast(), ctx},
         {"shift-up", action::ExtendSelectionUp(), ctx},
         {"shift-down", action::ExtendSelectionDown(), ctx},
         {"secondary-a", input::SelectAll(), ctx},
@@ -38,6 +40,10 @@ ListKeyAction ListActionOf(uint32_t id, int64_t arg) {
         out.action = ListAction::SelectPrev;
     } else if (id == action::SelectDown()) {
         out.action = ListAction::SelectNext;
+    } else if (id == action::SelectFirst()) {
+        out.action = ListAction::SelectFirst;
+    } else if (id == action::SelectLast()) {
+        out.action = ListAction::SelectLast;
     } else if (id == action::Confirm()) {
         out.action = ListAction::Confirm;
         out.secondary = arg == action::kConfirmSecondary;
@@ -639,6 +645,18 @@ static int ListAdjacentEnabled(const ListState* s, bool forward) {
     return -1;
 }
 
+// end_enabled_item: the first item that is not disabled, or the last one when
+// `last`, or -1 when every item is disabled.
+static int ListEndEnabled(const ListState* s, bool last) {
+    for (int n = 0; n < s->count; n++) {
+        int ix = last ? s->count - 1 - n : n;
+        if (!ListEntryDisabled(s, ix)) {
+            return ix;
+        }
+    }
+    return -1;
+}
+
 static int ListExtendEnabled(const ListState* s, bool forward) {
     int start = s->selected;
     if (start < 0 || start >= s->count) {
@@ -710,6 +728,15 @@ void ListPerform(ListState* s, Ctx* cx, ListAction act, bool secondary) {
                 }
             }
             break;
+        case ListAction::SelectFirst:
+        case ListAction::SelectLast: {
+            int ix = ListEndEnabled(s, act == ListAction::SelectLast);
+            if (ix >= 0) {
+                ListSelect(s, cx, ix);
+                ListScrollToItem(s, s->selected, ScrollStrategy::Top);
+            }
+            break;
+        }
         case ListAction::ExtendUp:
         case ListAction::ExtendDown:
             if (s->multiple && s->count > 0) {
@@ -873,6 +900,8 @@ void ListBindKeys(Ctx* cx, El* root, Entity<ListState> state) {
         ->OnAction(action::Confirm(), onAction)
         ->OnAction(action::SelectUp(), onAction)
         ->OnAction(action::SelectDown(), onAction)
+        ->OnAction(action::SelectFirst(), onAction)
+        ->OnAction(action::SelectLast(), onAction)
         ->OnAction(action::ExtendSelectionUp(), onAction)
         ->OnAction(action::ExtendSelectionDown(), onAction)
         ->OnAction(input::SelectAll(), onAction);

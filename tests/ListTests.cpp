@@ -1026,6 +1026,35 @@ struct ListConfirmNote {
     }
 };
 
+// list.rs home_and_end_select_the_first_and_last_enabled_items. Home and End
+// go to the first and last items that can be selected, across sections, as in
+// a list box.
+static void HomeAndEndSelectTheFirstAndLastEnabledItems() {
+    App* app = TestAppNew();
+    auto held = EntityNewState<ListState>(app);
+    ListState* s = held.Get(app);
+    // Entries 0 and 1 are in the first section, 2 to 4 in the last.
+    const int counts[] = {2, 0, 3};
+    ListSetSections(s, counts, 3, false, false);
+    s->itemDisabled = [](void*, IndexPath ix) {
+        return (ix.section == 0 && ix.row == 0) ||
+               (ix.section == 2 && ix.row == 2);
+    };
+    Ctx cx = {app};
+    ListPerform(s, &cx, ForChord("end").action, false);
+    utassert(ListIndexPathOf(s, s->selected) == IndexPathNew(1).Section(2));
+    ListPerform(s, &cx, ForChord("home").action, false);
+    utassert(ListIndexPathOf(s, s->selected) == IndexPathNew(1).Section(0));
+    ListPerform(s, &cx, ForChord("down").action, false);
+    ListPerform(s, &cx, ForChord("end").action, false);
+    utassert(ListIndexPathOf(s, s->selected) == IndexPathNew(1).Section(2));
+    s->itemDisabled = [](void*, IndexPath) { return true; };
+    s->selected = -1;
+    ListPerform(s, &cx, ListAction::SelectFirst, false);
+    utassert(s->selected == -1);
+    TestAppFree(app);
+}
+
 static void MultipleListSelectsOnClickAndConfirmsOnDoubleClick() {
     App* app = TestAppNew();
     auto note = EntityNewState<ListConfirmNote>(app);
@@ -1060,6 +1089,7 @@ void TestList() {
     TheInputOffersAListAndStillAcceptsFreeText();
     TheInputIsAnEditableComboBoxThatReportsTheOpenPopup();
     TheKeyTable();
+    HomeAndEndSelectTheFirstAndLastEnabledItems();
     NextAndPrevWrap();
     AnEmptyListHasNowhereToGo();
     NextFromNothingSkipsEmptyLeadingSections();

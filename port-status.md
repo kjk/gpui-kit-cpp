@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `39bdcd41467e1af84bb7f0a9ca81941027f4d2d6`
-(2026-12-22, menu: Select the first and last items with Home and End
-(#5004)).
-Home and End go to the first and last items of a menu that can be
-chosen, as in native menus. Both are bound in the PopupMenu context, and
-PopupMenuPerform answers them by starting the arrow walk from no
-selection.
+Processed through `ba78a3f3a56140ec2636e945ac79af05352b861e`
+(2026-12-22, list: Select the first and last items with Home and End
+(#5005)).
+Home and End go to the first and last items of a list that are not
+disabled, across sections. ListInitKeys binds both and ListPerform
+selects and scrolls as the arrows do.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

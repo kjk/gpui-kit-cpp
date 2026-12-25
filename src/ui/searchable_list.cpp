@@ -1069,9 +1069,9 @@ El* SearchableList::IntoEl() {
     // The list's own key context, for one that is not inside a select. The
     // rows are focusable, and so is the box, so a chord finds it whether a
     // row was clicked or the list was tabbed to.
+    ListInitKeys();
+    Listener onAction = ListenTo(state, &SearchableListState::OnListAction);
     if (!inSelect) {
-        ListInitKeys();
-        Listener onAction = ListenTo(state, &SearchableListState::OnListAction);
         box->FocusId(HashClickId(id))
             ->FocusRing(false)
             ->FocusOnPress()
@@ -1079,7 +1079,9 @@ El* SearchableList::IntoEl() {
             ->OnAction(action::Cancel(), onAction)
             ->OnAction(action::Confirm(), onAction)
             ->OnAction(action::SelectUp(), onAction)
-            ->OnAction(action::SelectDown(), onAction);
+            ->OnAction(action::SelectDown(), onAction)
+            ->OnAction(action::SelectFirst(), onAction)
+            ->OnAction(action::SelectLast(), onAction);
     } else if (s && s->contentFocus.IsValid()) {
         // `content_focus_handle` is the *list's* handle upstream —
         // `state.list.focus_handle(cx)` — tracked on the list's own element,
@@ -1096,6 +1098,11 @@ El* SearchableList::IntoEl() {
         // and nowhere else — so Tab still walks past an open dropdown rather
         // than into it.
         box->TrackFocus(s->contentFocus)->TabStop(false)->FocusRing(false);
+        // Rust's list declares its context here too. The select binds the
+        // other keys itself, so only the two it has no action for are taken.
+        box->KeyContext(ListContext())
+            ->OnAction(action::SelectFirst(), onAction)
+            ->OnAction(action::SelectLast(), onAction);
     }
     return box;
 }

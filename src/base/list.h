@@ -51,9 +51,9 @@ struct ListConfirmRequest {
     bool secondary = false;
 };
 
-// What a keystroke asks a list to do. Rust binds up, down, enter, escape and
-// secondary-enter in the "List" key context; this is that table, read as an
-// answer rather than routed as an action.
+// What a keystroke asks a list to do. Rust binds up, down, home, end, enter,
+// escape and secondary-enter in the "List" key context; this is that table,
+// read as an answer rather than routed as an action.
 enum class ListAction : uint8_t {
     None,
     SelectPrev,
@@ -62,7 +62,9 @@ enum class ListAction : uint8_t {
     Cancel,
     ExtendUp,
     ExtendDown,
-    SelectAll
+    SelectAll,
+    SelectFirst,
+    SelectLast
 };
 
 // Rust's Confirm carries a field — `Confirm { secondary }`, bound twice, once
@@ -73,8 +75,8 @@ struct ListKeyAction {
     bool secondary = false;
 };
 
-// list.rs::init: escape, enter, secondary-enter, up and down in the "List"
-// key context.
+// list.rs::init: escape, enter, secondary-enter, up, down, home and end in the
+// "List" key context.
 void ListInitKeys();
 Str ListContext();
 
@@ -297,7 +299,7 @@ int ListPrevIndex(const ListState* s);
 // The action, applied to the state and reported through `onEvent`.
 void ListPerform(ListState* s, Ctx* cx, ListAction act, bool secondary);
 
-// The five bindings, arriving as actions on the element that declares the
+// The bindings, arriving as actions on the element that declares the
 // context. Rust hangs one on_action per action off the list; there is one id
 // to switch on here.
 void ListOnAction(ListState* self, Ctx* cx, const ActionEvent* ev);
