@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ff38c8ae22054c59410d3f7f144c65acfded777c",
+  sha: "ddd11811f014db462f9706c97f51de20a79613be",
   date: "2026-12-22",
-  subject: "chore: Fix test OtpState error text, accordion test order, and Tab after the focused control goes away (#5007)",
+  subject: "website: Split llms-full.txt by language and layer, fold showcase snippets, and clean HTML in LLM exports (#5009)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
