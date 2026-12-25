@@ -574,6 +574,28 @@ static void PlotArcContains() {
     utassert(!arc.Contains(right, {50.f, 80.f}, bounds));
 }
 
+// arc.rs contains_follows_a_slice_whose_angles_leave_zero_to_tau.
+static void PlotArcContainsPastAFullTurn() {
+    // A pie started at 9 o'clock: its first slice is the top half.
+    component::plot::Arc arc = component::plot::Arc::New();
+    arc.InnerRadius(10.f)->OuterRadius(40.f);
+    component::plot::ArcData top = {};
+    top.value = 1.f;
+    top.startAngle = -kPi / 2;
+    top.endAngle = kPi / 2;
+    Bounds bounds = {0, 0, 100, 100};
+    utassert(arc.Contains(top, {30.f, 30.f}, bounds));
+    utassert(arc.Contains(top, {70.f, 30.f}, bounds));
+    utassert(!arc.Contains(top, {30.f, 70.f}, bounds));
+    utassert(!arc.Contains(top, {70.f, 70.f}, bounds));
+    // A slice that ends past a full turn wraps the same way.
+    top.startAngle = kPi * 1.5f;
+    top.endAngle = kPi * 2.5f;
+    utassert(arc.Contains(top, {30.f, 30.f}, bounds));
+    utassert(arc.Contains(top, {70.f, 30.f}, bounds));
+    utassert(!arc.Contains(top, {70.f, 70.f}, bounds));
+}
+
 static void PlotHoverReaders() {
     component::plot::TooltipState state =
         component::plot::TooltipState::New(2, {10.f, 20.f}, nullptr, 0);
@@ -1126,6 +1148,7 @@ void TestScale() {
     PlotShapeGeometry();
     PlotPieArcs();
     PlotArcContains();
+    PlotArcContainsPastAFullTurn();
     PlotHoverReaders();
     PlotStackSeries();
     PlotAxisBuilderOrderDoesNotMoveLabels();

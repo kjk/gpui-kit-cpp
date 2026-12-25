@@ -16,11 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `81a11436a47481e2387857d235033226b5c480d8`
-(2026-12-22, shell: Let the last dash_array call on a path win (#4967)).
-NativePath took the first dash_array call on a path; GPUI's PathBuilder
-replaces the array on each call, so the last one now wins and an empty
-one makes the stroke solid again.
+Processed through `e9c81d8b6ab3c9a86bc27987547e4d31c7d7edd9`
+(2026-12-22, plot: Hit-test a slice whose angles lie outside 0 to TAU
+(#4971)).
+A pie can start anywhere, so a slice may begin before zero or end past a
+full turn. Arc::Contains compared the cursor's angle with the slice's
+own and missed the part outside [0, TAU); it now measures from the
+slice's start.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -1310,7 +1310,11 @@ bool Arc::Contains(const ArcData& arc, Point position, Bounds bounds) const {
     }
     // Screen angle -> pie angle (0 at 12 o'clock, clockwise), in [0, TAU).
     float angle = RemEuclid(atan2f(dy, dx) + kPi * .5f, 2.f * kPi);
-    return angle >= arc.startAngle && angle < arc.endAngle;
+    // A pie can start anywhere, so the slice's angles may lie outside
+    // [0, TAU): measure the cursor from the slice's start instead.
+    float span = arc.endAngle - arc.startAngle;
+    return span >= 2.f * kPi ||
+           RemEuclid(angle - arc.startAngle, 2.f * kPi) < span;
 }
 
 void Arc::PaintCached(PaintCtx* ctx, const ArcData& arc, Background fill,

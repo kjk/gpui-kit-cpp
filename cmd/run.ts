@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "81a11436a47481e2387857d235033226b5c480d8",
+  sha: "e9c81d8b6ab3c9a86bc27987547e4d31c7d7edd9",
   date: "2026-12-22",
-  subject: "shell: Let the last dash_array call on a path win (#4967)",
+  subject: "plot: Hit-test a slice whose angles lie outside 0 to TAU (#4971)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
