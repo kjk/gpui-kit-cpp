@@ -16,14 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e24285840ae1252d6eacb3c5077491838ad75a07`
-(2026-12-25, editor: Add RenameProvider to rename the symbol at the
-caret from the text (#5118)).
-Rust adds RenameProvider, the Rename action and a field under the symbol
-at the caret that takes its new name. Enter applies the provider's edits
-in one undo step that leaves a single caret after the new name; a
-refused symbol, refused edits and the provider's own errors are shown
-under the field.
+Processed through `b6387f376ea193ce85a4c87c397f9dc20dd1697d`
+(2026-12-25, searchable_list: Remove a redundant `as_slice` (#5132)).
+Rust drops an as_slice call before get in the Vec searchable list
+delegate. SearchableListDelegate::Item reads the item array by index and
+has no such call.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
