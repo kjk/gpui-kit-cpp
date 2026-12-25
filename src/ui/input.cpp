@@ -1874,6 +1874,10 @@ NumberInput* NumberInput::AccessibilityId(Str value) {
     accessibilityId = value;
     return this;
 }
+NumberInput* NumberInput::Placeholder(Str text) {
+    placeholder = StrDup(a, text);
+    return this;
+}
 NumberInput* NumberInput::Stepper(bool v) {
     showStepper = v;
     return this;
@@ -1938,6 +1942,10 @@ NumberInput* NumberInput::OnDec(Listener fn) {
 }
 El* NumberInput::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
+    if (state && len(placeholder) > 0 &&
+        !StrEq(state->placeholder, placeholder)) {
+        InputSetPlaceholder(state, placeholder);
+    }
     // input_h for the frame, min_w_8 / min_w_6 for the step buttons: rems.
     float h = Rems(cx, 2.f), btn = Rems(cx, 2.f), font = 14;
     if (size == UiSize::Large) {

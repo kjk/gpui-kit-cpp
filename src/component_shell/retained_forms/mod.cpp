@@ -351,8 +351,7 @@ static El* MaterializeNumberInput(MaterializeRequest* request) {
     EachMethod<FormOp>(request, [&](const FormOp& op) {
         if (op.kind == FormOp::AccessibilityLabel)
             input->AccessibilityLabel(op.text);
-        // NumberInput::placeholder is kept by Rust's builder and never
-        // rendered; the C++ component has no such field to keep it in.
+        if (op.kind == FormOp::Placeholder) input->Placeholder(op.text);
     });
     return FinishLeaf(request, input->IntoEl(),
                       "gpui_component::input::number_input::NumberInput");

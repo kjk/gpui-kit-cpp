@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `23cff5d1057d9330b038d7813d931e478035364c`
-(2026-12-23, text: Decode the character references in an inline HTML
-link (#5074)).
-The `href` and `title` of an inline `<a>` in Markdown go through the
-entity decoder the source segments use, as those of a Markdown link and
-of block HTML already did.
+Processed through `1068800799e565bd7e2dd18b28f5bbcf1f76928e`
+(2026-12-23, number_input: Show the placeholder set on the element
+(#5079)).
+Rust's NumberInput kept its placeholder and never used it, so this port
+had none. NumberInput::Placeholder now hands it to the state when the
+element is built, as the shell's component of that name does.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

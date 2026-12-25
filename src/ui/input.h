@@ -702,6 +702,7 @@ struct NumberInput : NumberRange {
     // of its own, so the name is set by the caller.
     Str accessibilityLabel = {};
     Str accessibilityId = {};
+    Str placeholder = {};
     El* suffix = nullptr;
     Background bg = {};
     bool hasBg = false;
@@ -727,6 +728,9 @@ struct NumberInput : NumberRange {
     NumberInput* AccessibilityLabel(Str label);
     // The author id platform accessibility clients read.
     NumberInput* AccessibilityId(Str value);
+    // The placeholder text of the number input. Without one the field shows
+    // the placeholder of its state.
+    NumberInput* Placeholder(Str text);
     // Show the step buttons. Up and Down keep stepping when they are hidden.
     NumberInput* Stepper(bool v);
     NumberInput* Suffix(El* el);

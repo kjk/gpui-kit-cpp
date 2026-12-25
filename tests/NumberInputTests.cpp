@@ -639,6 +639,37 @@ static void ProjectsTheValueRangeAndStepToAccessibility() {
     EntityDropAll(&app);
 }
 
+// number_input.rs the_placeholder_reaches_the_input: the placeholder of the
+// element is the one the input shows, and leaving it out keeps the one of
+// the state.
+static void ThePlaceholderReachesTheInput() {
+    struct Placeholders {
+        InputState named;
+        InputState plain;
+
+        static El* Render(Placeholders* self, Ctx* cx) {
+            return Div(cx->a)
+                ->Child(
+                    component::NumberInput::New(cx, StrL("named"), &self->named)
+                        ->Placeholder(StrL("Enter a number"))
+                        ->IntoEl())
+                ->Child(
+                    component::NumberInput::New(cx, StrL("plain"), &self->plain)
+                        ->IntoEl());
+        }
+    };
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<Placeholders>(app);
+    Placeholders* fields = view.Get(app);
+    InputSetPlaceholder(&fields->plain, StrL("From the state"));
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    TestDraw(win);
+    utassert(StrEq(fields->named.placeholder, StrL("Enter a number")));
+    utassert(StrEq(fields->plain.placeholder, StrL("From the state")));
+    TestAppFree(app);
+}
+
 void TestNumberInput() {
     TestSuite("number_input");
     TwoSpinbuttonsHaveTwoIncrements();
@@ -655,4 +686,5 @@ void TestNumberInput() {
     StepButtonKeepsTheEditorFocused();
     StepButtonsDisableAtBounds();
     EmptyValueWithMinCannotBeDecremented();
+    ThePlaceholderReachesTheInput();
 }
