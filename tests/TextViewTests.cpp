@@ -1119,6 +1119,42 @@ static void InlineCodeParagraphFollowsAlignOfOpenDiv() {
     }
 }
 
+// The text of every cell of the table `html` parses to: cells end in `|`,
+// rows in `;`.
+static Str HtmlTableCells(Arena* a, const char* html) {
+    StrBuilder out(a);
+    MdNode* table = Child(HtmlParse(a, Str(html)), 0);
+    utassert(table && table->kind == MdKind::Table);
+    for (MdNode* row = table ? table->first : nullptr; row; row = row->next) {
+        for (MdNode* cell = row->first; cell; cell = cell->next) {
+            for (MdRun* run = cell->runFirst; run; run = run->next) {
+                out.Append(run->text);
+            }
+            out.AppendChar('|');
+        }
+        out.AppendChar(';');
+    }
+    return out.TakeStr();
+}
+
+// html.rs test_table_footer_rows_are_kept.
+static void TestHtmlTableFooterRowsAreKept(Arena* a) {
+    utassert(
+        StrEq(HtmlTableCells(a,
+                             "<table><thead><tr><th>Item</th></tr></thead>"
+                             "<tbody><tr><td>Tea</td></tr></tbody>"
+                             "<tfoot><tr><td>Total</td></tr></tfoot></table>"),
+              StrL("Item|;Tea|;Total|;")));
+    // HTML 4 put the footer before the body; it is still drawn last.
+    utassert(
+        StrEq(HtmlTableCells(a,
+                             "<table><thead><tr><th>Item</th></tr></thead>"
+                             "<tfoot><tr><td>Total</td></tr></tfoot><tbody>"
+                             "<tr><td>Tea</td></tr><tr><td>Milk</td></tr>"
+                             "</tbody></table>"),
+              StrL("Item|;Tea|;Milk|;Total|;")));
+}
+
 // html.rs test_br_that_ends_inline_markup. The break joins the text before
 // it, and at the end of the block it still adds no line. The mark covers
 // the text that stayed.
@@ -16333,6 +16369,7 @@ void TestTextView() {
     TestHtmlComments(a);
     TestHtmlBreak(a);
     TestHtmlBreakEndsInlineMarkup(a);
+    TestHtmlTableFooterRowsAreKept(a);
     TestHtmlLiteralTrailingLineFeeds(a);
     TestHtmlTrailingBreaksAtTextBlocks(a);
     TestMarkdownHardBreak(a);

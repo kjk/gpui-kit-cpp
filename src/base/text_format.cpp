@@ -808,6 +808,19 @@ static void ProjectChildren(Project* p, const html5ever::Node* source) {
     }
 }
 
+// A footer is drawn after the body wherever it sits in the source, as a
+// browser lays out `table-footer-group` rows.
+static void ProjectTable(Project* p, const html5ever::Node* source) {
+    for (bool footers : {false, true}) {
+        for (const html5ever::Node* child = html5ever::NodeFirst(p->a, source);
+             child; child = html5ever::NodeNext(p->a, child)) {
+            bool footer = child->kind == html5ever::NodeKind::Element &&
+                          StrEqI(html5ever::NodeName(p->a, child), "tfoot");
+            if (footer == footers) ProjectNode(p, child);
+        }
+    }
+}
+
 static Str CodeClassLanguage(Arena* a, const html5ever::Node* node) {
     Str classes = StrTrim(html5ever::AttrValue(a, node, StrL("class")));
     while (len(classes) > 0) {
@@ -977,7 +990,10 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
         p->raw = false;
         p->rawDropLf = false;
         p->cur = node;
-        ProjectChildren(p, source);
+        if (kind == MdKind::Table)
+            ProjectTable(p, source);
+        else
+            ProjectChildren(p, source);
         FlushBreak(p);
         node->indent = node->first && StrEqI(name, "dd");
         p->cur = parent;

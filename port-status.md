@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bec909c84127b903c190c34eb9f58fadbff7b67b`
-(2026-12-22, menu: Highlight an item by typing the start of its label
-(#4987)).
-Letters typed within a second of each other form a prefix, and the menu
-highlights the first enabled item whose label starts with it. The same
-letter again moves to the next such item. A key with a modifier is a
-shortcut and types nothing.
+Processed through `dfa02df4498e2b28e775bbc4b5ed8faae02014b2`
+(2026-12-22, text: Keep the footer rows of an HTML table (#4989)).
+The footer rows were already kept here, in the order of the source. They
+now come after the body wherever `<tfoot>` sits, as a browser lays them
+out.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
