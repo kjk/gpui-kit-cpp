@@ -255,6 +255,34 @@ Str KbdFormatStr(Ctx* cx, Keystroke stroke) {
     return StrDup(cx->a, Str(buf.s, n));
 }
 
+Str KbdFormatStrFor(Arena* a, const BoundKeystrokes& keys, bool apple) {
+    char buf[kMaxStrokes * 64];
+    int at = 0;
+    for (int i = 0; i < keys.n; i++) {
+        if (i > 0) buf[at++] = ' ';
+        at += KbdFormatFor(keys.strokes[i], apple, buf + at, 63);
+    }
+    return StrDup(a, Str(buf, at));
+}
+
+Str KbdFormatStr(Ctx* cx, const BoundKeystrokes& keys) {
+    return KbdFormatStrFor(cx->a, keys, base::PlatKbdApple());
+}
+
+bool operator==(const Keystroke& a, const Keystroke& b) {
+    return a.ctrl == b.ctrl && a.alt == b.alt && a.shift == b.shift &&
+           a.platform == b.platform && a.function == b.function &&
+           StrEq(a.key, b.key);
+}
+
+bool operator==(const BoundKeystrokes& a, const BoundKeystrokes& b) {
+    if (a.n != b.n) return false;
+    for (int i = 0; i < a.n; i++) {
+        if (a.strokes[i] != b.strokes[i]) return false;
+    }
+    return true;
+}
+
 Kbd* Kbd::New(Ctx* cx, Str stroke) {
     Arena* a = cx->a;
     Kbd* k = ArenaNew<Kbd>(a);
@@ -320,37 +348,50 @@ static bool KeystrokeFromChord(const KeyChord& c, Keystroke* out) {
     return true;
 }
 
-bool KeystrokeForAction(uint32_t action, const char* context, Keystroke* out) {
-    KeyChord c = {};
-    uint32_t ctx = context ? KeyContextOf(Str(context)) : 0;
-    if (!KeymapBindingForAction(action, context ? &ctx : nullptr,
-                                context ? 1 : 0, &c)) {
-        return false;
+static bool KeystrokesFromChords(const KeyChord* chords, int n,
+                                 BoundKeystrokes* out) {
+    if (!out || n <= 0) return false;
+    BoundKeystrokes keys;
+    for (int i = 0; i < n; i++) {
+        if (!KeystrokeFromChord(chords[i], &keys.strokes[i])) return false;
     }
-    return KeystrokeFromChord(c, out);
+    keys.n = n;
+    *out = keys;
+    return true;
 }
 
-bool KeystrokeForActionAtFocus(Ctx* cx, uint32_t action, FocusHandle focus,
-                               Keystroke* out) {
-    KeyChord c = {};
-    return cx && WindowBindingForActionAtFocus(cx->win, action, focus, &c) &&
-           KeystrokeFromChord(c, out);
+bool KeystrokesForAction(uint32_t action, const char* context,
+                         BoundKeystrokes* out) {
+    KeyChord c[kMaxStrokes] = {};
+    uint32_t ctx = context ? KeyContextOf(Str(context)) : 0;
+    int n = KeymapBindingForAction(action, context ? &ctx : nullptr,
+                                   context ? 1 : 0, c, kMaxStrokes);
+    return KeystrokesFromChords(c, n, out);
+}
+
+bool KeystrokesForActionAtFocus(Ctx* cx, uint32_t action, FocusHandle focus,
+                                BoundKeystrokes* out) {
+    if (!cx) return false;
+    KeyChord c[kMaxStrokes] = {};
+    int n =
+        WindowBindingForActionAtFocus(cx->win, action, focus, c, kMaxStrokes);
+    return KeystrokesFromChords(c, n, out);
 }
 
 Kbd* Kbd::ForAction(Ctx* cx, uint32_t action, const char* context) {
-    Keystroke k;
-    if (!KeystrokeForAction(action, context, &k)) {
+    BoundKeystrokes keys;
+    if (!KeystrokesForAction(action, context, &keys)) {
         return nullptr;
     }
-    return Kbd::New(cx, k);
+    return Kbd::New(cx, KbdFormatStr(cx, keys));
 }
 
 Kbd* Kbd::ForActionAtFocus(Ctx* cx, uint32_t action, FocusHandle focus) {
-    Keystroke k;
-    if (!KeystrokeForActionAtFocus(cx, action, focus, &k)) {
+    BoundKeystrokes keys;
+    if (!KeystrokesForActionAtFocus(cx, action, focus, &keys)) {
         return nullptr;
     }
-    return Kbd::New(cx, k);
+    return Kbd::New(cx, KbdFormatStr(cx, keys));
 }
 
 } // namespace component

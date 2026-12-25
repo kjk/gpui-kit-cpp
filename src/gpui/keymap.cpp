@@ -706,9 +706,9 @@ Str KeyName(int vk) {
         }
     }
     // f1..f35, the other half of the parse above: a binding may be written on
-    // one, so a menu row or a tooltip has to be able to say which. The buffer
-    // is static for the same reason the one below is — the name outlives the
-    // call, and only one is ever being looked at.
+    // one, so a menu row or a tooltip has to be able to say which. Each key
+    // has a buffer of its own, as below: the names of a sequence's strokes
+    // are held side by side.
     int n = 0;
     if (vk >= KeyF1 && vk <= KeyF24) {
         n = vk - KeyF1 + 1;
@@ -716,7 +716,8 @@ Str KeyName(int vk) {
         n = vk - KeyF25 + 25;
     }
     if (n) {
-        static char fkey[4] = {};
+        static char fkeys[36][4] = {};
+        char* fkey = fkeys[n];
         fkey[0] = 'f';
         if (n < 10) {
             fkey[1] = (char)('0' + n);
@@ -727,16 +728,15 @@ Str KeyName(int vk) {
         return Str(fkey, 3);
     }
     // A letter or a digit is its own lowercase name, which is how a binding
-    // spells it. The buffer is static because a name outlives the call and
-    // there is only ever one being looked at.
-    static char one[2] = {};
-    if ((vk >= 'A' && vk <= 'Z')) {
-        one[0] = (char)(vk - 'A' + 'a');
-        return Str(one, 1);
+    // spells it.
+    static char names['Z' + 1][2] = {};
+    if (vk >= 'A' && vk <= 'Z') {
+        names[vk][0] = (char)(vk - 'A' + 'a');
+        return Str(names[vk], 1);
     }
     if (vk >= '0' && vk <= '9') {
-        one[0] = (char)vk;
-        return Str(one, 1);
+        names[vk][0] = (char)vk;
+        return Str(names[vk], 1);
     }
     return {};
 }
@@ -857,22 +857,24 @@ static void MatchRecord(KeyMatchList* list, const CtxLevel* levels, int n,
 }
 
 // Whether `b` is in play at this level and names `action`, and if so what its
-// first chord is.
-static bool BindingNames(const BoundKey& b, uint32_t action,
-                         const CtxLevel* levels, int n, const CtxLevel* all,
-                         int nAll, KeyChord* out) {
+// chords are and how many.
+static int BindingNames(const BoundKey& b, uint32_t action,
+                        const CtxLevel* levels, int n, const CtxLevel* all,
+                        int nAll, KeyChord* out, int cap) {
     if (b.action != action || b.nStrokes <= 0 ||
         !BindingApplies(b, levels, n, all, nAll)) {
-        return false;
+        return 0;
     }
-    *out = b.strokes[0];
-    return true;
+    for (int i = 0; i < b.nStrokes && i < cap; i++) {
+        out[i] = b.strokes[i];
+    }
+    return b.nStrokes;
 }
 
-bool KeymapBindingForAction(uint32_t action, const uint32_t* contexts,
-                            int nContexts, KeyChord* out) {
+int KeymapBindingForAction(uint32_t action, const uint32_t* contexts,
+                           int nContexts, KeyChord* out, int cap) {
     if (!action || !out) {
-        return false;
+        return 0;
     }
     if (nContexts > kMaxContextDepth) {
         nContexts = kMaxContextDepth;
@@ -889,19 +891,21 @@ bool KeymapBindingForAction(uint32_t action, const uint32_t* contexts,
     // the binding that chord would actually have fired.
     for (int lvl = 0; lvl < nContexts; lvl++) {
         for (int i = len(gBindings) - 1; i >= 0; i--) {
-            if (BindingNames(gBindings[i], action, levels + lvl,
-                             nContexts - lvl, levels, nContexts, out)) {
-                return true;
+            int n = BindingNames(gBindings[i], action, levels + lvl,
+                                 nContexts - lvl, levels, nContexts, out, cap);
+            if (n) {
+                return n;
             }
         }
     }
     for (int i = len(gBindings) - 1; i >= 0; i--) {
-        if (BindingNames(gBindings[i], action, nullptr, 0, levels, nContexts,
-                         out)) {
-            return true;
+        int n = BindingNames(gBindings[i], action, nullptr, 0, levels,
+                             nContexts, out, cap);
+        if (n) {
+            return n;
         }
     }
-    return false;
+    return 0;
 }
 
 bool KeymapAnyBindingForAction(uint32_t action, KeyChord* out) {

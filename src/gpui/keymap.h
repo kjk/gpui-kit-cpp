@@ -175,13 +175,13 @@ KeyMatchList KeymapMatchAll(const KeyChord& chord, const uint32_t* contexts,
 //
 // The search is the matcher's, run backwards: the last binding for an action
 // wins, a scoped binding beats an unscoped one, and an inner context beats an
-// outer. A binding written as a sequence answers with its first chord, the
-// way Rust's `keystrokes().first()` does. False when nothing is bound.
+// outer. Answers how many chords the binding is written as, or 0 when nothing
+// is bound, and writes the first `cap` of them. kMaxStrokes is room for all.
 //
 // `contexts` may be null, which asks only about the bindings that named no
 // context — Rust's `binding_for_action` with `None`.
-bool KeymapBindingForAction(uint32_t action, const uint32_t* contexts,
-                            int nContexts, KeyChord* out);
+int KeymapBindingForAction(uint32_t action, const uint32_t* contexts,
+                           int nContexts, KeyChord* out, int cap = 1);
 
 // The same, with the contexts a binding was scoped to ignored — Rust's
 // `Keymap::bindings_for_action`, which is what a menu row's shortcut is

@@ -137,8 +137,7 @@ void CommandInitKeys();
 // current list width; `stroke` is the hint it showed then.
 struct CommandRowMeasure {
     bool set = false;
-    bool hasStroke = false;
-    Keystroke stroke = {};
+    BoundKeystrokes keys = {};
 };
 
 struct CommandState {

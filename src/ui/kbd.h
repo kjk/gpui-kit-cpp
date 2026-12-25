@@ -2,6 +2,7 @@
 #define GPUI_UI_KBD_H_
 /* Themed kbd — crates/ui/src/kbd.rs */
 
+#include "gpui/keymap.h"
 #include "ui/sizing.h"
 
 namespace gpui {
@@ -21,6 +22,18 @@ struct Keystroke {
     bool function = false;
     Str key = {};
 };
+bool operator==(const Keystroke& a, const Keystroke& b);
+inline bool operator!=(const Keystroke& a, const Keystroke& b) {
+    return !(a == b);
+}
+
+// The keystrokes of one binding: more than one for a sequence, such as
+// "ctrl-k v", and none for an action with no binding.
+struct BoundKeystrokes {
+    Keystroke strokes[kMaxStrokes] = {};
+    int n = 0;
+};
+bool operator==(const BoundKeystrokes& a, const BoundKeystrokes& b);
 
 // Kbd::format: how the platform spells a keystroke. macOS runs the modifiers
 // together in ⌃⌥⇧⌘ order and uses its glyphs for the named keys; everything
@@ -35,6 +48,10 @@ int KbdFormat(Keystroke stroke, char* out, int cap);
 int KbdFormatFor(Keystroke stroke, bool apple, char* out, int cap);
 // The same, into the frame arena.
 Str KbdFormatStr(Ctx* cx, Keystroke stroke);
+// Every keystroke of a binding, separated by a space: the first one of a
+// sequence alone only starts it, so it would name the wrong shortcut.
+Str KbdFormatStr(Ctx* cx, const BoundKeystrokes& keys);
+Str KbdFormatStrFor(Arena* a, const BoundKeystrokes& keys, bool apple);
 
 // gpui `Keystroke::parse`: `[secondary-][ctrl-][alt-][shift-][cmd-][fn-]key`,
 // modifiers in any case and any order, the key lowercased (a lone capital
@@ -45,18 +62,19 @@ Str KbdFormatStr(Ctx* cx, Keystroke stroke);
 bool KeystrokeParse(Arena* a, Str source, Keystroke* out);
 TempStr KeystrokeParseErrorTemp(Str source);
 
-// Kbd::binding_for_action / binding_for_action_in. The chord bound to
-// `action`, as a Keystroke this platform can spell — so a menu row and a
+// Kbd::binding_for_action / binding_for_action_in. What is bound to
+// `action`, as keystrokes this platform can spell — so a menu row and a
 // tooltip show what is actually bound rather than what a caller remembered to
 // type. False when nothing is bound to it.
 //
 // `context` is a key context spelling — "Input", "PopupMenu" — or null to ask
 // only about the bindings that named no context.
-bool KeystrokeForAction(uint32_t action, const char* context, Keystroke* out);
+bool KeystrokesForAction(uint32_t action, const char* context,
+                         BoundKeystrokes* out);
 // The same lookup against the key-context path registered for an arbitrary
 // focus handle in the previous frame. The handle need not itself be focused.
-bool KeystrokeForActionAtFocus(Ctx* cx, uint32_t action, FocusHandle focus,
-                               Keystroke* out);
+bool KeystrokesForActionAtFocus(Ctx* cx, uint32_t action, FocusHandle focus,
+                                BoundKeystrokes* out);
 
 struct Kbd {
     Arena* a = nullptr;
@@ -70,8 +88,8 @@ struct Kbd {
     static Kbd* New(Ctx* cx, Keystroke stroke);
     // A literal key hint, such as a range or a choice of keys.
     static Kbd* Label(Ctx* cx, Str label);
-    // The chord bound to `action`, or null when nothing is — which is what a
-    // menu row with no shortcut shows.
+    // The keystrokes bound to `action`, or null when nothing is — which is what
+    // a menu row with no shortcut shows.
     static Kbd* ForAction(Ctx* cx, uint32_t action,
                           const char* context = nullptr);
     static Kbd* ForActionAtFocus(Ctx* cx, uint32_t action, FocusHandle focus);

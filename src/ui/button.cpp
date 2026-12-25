@@ -914,9 +914,10 @@ El* Button::IntoEl() {
     }
     if (tooltip.s) {
         Str shortcut;
-        Keystroke binding;
+        BoundKeystrokes binding;
         if (tooltipAction &&
-            KeystrokeForAction(tooltipAction, tooltipActionContext, &binding)) {
+            KeystrokesForAction(tooltipAction, tooltipActionContext,
+                                &binding)) {
             shortcut = KbdFormatStr(cx, binding);
         }
         e->Tip(tooltip, shortcut);

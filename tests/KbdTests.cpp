@@ -154,11 +154,13 @@ static void ABufferTooSmallStillEndsTheString() {
 // actually bound. The input's chords are the ones a menu shows most.
 static void AShortcutComesFromTheBinding() {
     InputInitKeys();
-    Keystroke k;
+    BoundKeystrokes keys;
     // The field's actions live in its own key context, and asking without one
     // finds nothing — which is the same rule the matcher applies.
-    utassert(!KeystrokeForAction(input::Copy(), nullptr, &k));
-    utassert(KeystrokeForAction(input::Copy(), "Input", &k));
+    utassert(!KeystrokesForAction(input::Copy(), nullptr, &keys));
+    utassert(KeystrokesForAction(input::Copy(), "Input", &keys));
+    utassert(keys.n == 1);
+    Keystroke k = keys.strokes[0];
     utassert(base::StrEq(k.key, StrL("c")));
 #if GPUI_OS_MAC || GPUI_OS_IOS
     utassert(k.platform && !k.ctrl);
@@ -178,7 +180,7 @@ static void AShortcutComesFromTheBinding() {
     // An action nothing binds has no shortcut to show, which is a row with
     // nothing on its right rather than a blank box.
     utassert(
-        !KeystrokeForAction(ActionOf(StrL("t::NoSuchThing")), "Input", &k));
+        !KeystrokesForAction(ActionOf(StrL("t::NoSuchThing")), "Input", &keys));
 }
 
 // kbd.rs test_from_keybinding_keystroke.
@@ -188,10 +190,12 @@ static void AShortcutKeepsItsBoundSymbolAndModifiers() {
     KeyBinding bindings[] = {{"alt-shift-=", shifted, "KbdEqual"},
                              {"alt-+", plus, "KbdPlus"}};
     KeymapBind(bindings, 2);
-    Keystroke stroke;
-    utassert(KeystrokeForAction(shifted, "KbdEqual", &stroke));
+    BoundKeystrokes keys;
+    utassert(KeystrokesForAction(shifted, "KbdEqual", &keys));
+    Keystroke stroke = keys.strokes[0];
     utassert(stroke.alt && stroke.shift && StrEq(stroke.key, StrL("=")));
-    utassert(KeystrokeForAction(plus, "KbdPlus", &stroke));
+    utassert(KeystrokesForAction(plus, "KbdPlus", &keys));
+    stroke = keys.strokes[0];
     utassert(stroke.alt && !stroke.shift && StrEq(stroke.key, StrL("+")));
     KeyChord lhs, rhs;
     utassert(KeyChordParse(StrL("alt-shift-="), &lhs));
@@ -221,14 +225,36 @@ static void AnUnfocusedTriggerResolvesItsContextBinding() {
             ->Child(Div(a));
     FocusCollect(win, root);
 
-    Keystroke k;
+    BoundKeystrokes keys;
     utassert(WindowFocusedId(win) == 0);
-    utassert(KeystrokeForActionAtFocus(&cx, copy, trigger, &k));
+    utassert(KeystrokesForActionAtFocus(&cx, copy, trigger, &keys));
+    Keystroke k = keys.strokes[0];
     utassert(base::StrEq(k.key, StrL("c")) && k.ctrl);
 
     delete win;
     ArenaDelete(a);
     KeymapClear();
+}
+
+// kbd.rs binding_shows_every_keystroke_of_a_chord.
+static void ABindingShowsEveryKeystroke() {
+    Arena* a = ArenaNew();
+    uint32_t action = ActionOf(StrL("kbd_test::Chord"));
+    auto shows = [&](const char* spec, bool apple, Str want) {
+        KeymapClear();
+        KeyBinding binding = {spec, action, nullptr};
+        KeymapBind(&binding, 1);
+        BoundKeystrokes keys;
+        return KeystrokesForAction(action, nullptr, &keys) &&
+               StrEq(KbdFormatStrFor(a, keys, apple), want);
+    };
+    utassert(shows("ctrl-a", true, StrL("⌃A")));
+    utassert(shows("ctrl-a", false, StrL("Ctrl+A")));
+    utassert(shows("ctrl-k v", true, StrL("⌃K V")));
+    utassert(shows("ctrl-k v", false, StrL("Ctrl+K V")));
+    utassert(shows("ctrl-k ctrl-shift-s", false, StrL("Ctrl+K Ctrl+Shift+S")));
+    KeymapClear();
+    ArenaDelete(a);
 }
 
 // kbd.rs label_shows_its_text_as_given.
@@ -261,5 +287,6 @@ void TestKbd() {
     ANamedKeyKeepsItsName();
     AnythingElseIsCapitalised();
     ABufferTooSmallStillEndsTheString();
+    ABindingShowsEveryKeystroke();
     LabelShowsItsTextAsGiven();
 }

@@ -981,6 +981,48 @@ static void CommandHighlightsOnlyItsAppliedFilterQuery() {
     utassert(len(state.HighlightedQuery()) == 0);
 }
 
+struct CommandChordView {
+    Entity<CommandState> command;
+    CommandItem item;
+
+    static El* Render(CommandChordView* self, Ctx* cx) {
+        return Div(cx->a)
+            ->W(320)
+            ->Child(Command::New(cx, StrL("commands"), self->command)
+                        ->Items(&self->item, 1)
+                        ->IntoEl());
+    }
+};
+
+// state.rs changing_a_later_keystroke_of_a_chord_remeasures_the_row.
+static void ALaterKeystrokeOfAChordRemeasuresTheRow() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CommandChordView>(app);
+    CommandChordView* v = view.Get(app);
+    v->command = EntityNewState<CommandState>(app);
+    v->item.label = StrL("Item");
+    v->item.action = ActionOf(StrL("test::OpenChordItem"));
+    Window* win = TestWindowOpen(app, view, 400, 300, 1);
+    const char* specs[] = {"ctrl-k v", "ctrl-k s"};
+    for (int i = 0; i < 2; i++) {
+        KeyBinding binding = {specs[i], v->item.action, nullptr};
+        KeymapBind(&binding, 1);
+        Ctx cx = {app, win, nullptr, view.id};
+        Notify(&cx);
+        TestDraw(win);
+        TestDraw(win);
+        const CommandState* s = v->command.Get(app);
+        utassert(len(s->measuredRows) == 1);
+        if (len(s->measuredRows) != 1) break;
+        const BoundKeystrokes& keys = s->measuredRows[0].keys;
+        utassert(keys.n == 2);
+        utassert(StrEq(keys.strokes[0].key, StrL("k")));
+        utassert(StrEq(keys.strokes[1].key, i == 0 ? StrL("v") : StrL("s")));
+    }
+    TestAppFree(app);
+}
+
 void TestCommand() {
     CommandHighlightsOnlyItsAppliedFilterQuery();
     TestSuite("command");
@@ -990,6 +1032,7 @@ void TestCommand() {
     CustomRowsOpenAtTheirSettledHeight();
     CustomRowsStayPutAfterAKeyboardScroll();
     ScrolledCustomRowsStayPutWhenMeasuredAgain();
+    ALaterKeystrokeOfAChordRemeasuresTheRow();
     LoadingEmptyListIsNotPadded();
     ACommandIsStyled();
     CommandSizeStylesItsSearchField();

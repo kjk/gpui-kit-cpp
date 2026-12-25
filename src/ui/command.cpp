@@ -393,31 +393,19 @@ static El* BuildCommandRow(Ctx* cx, CommandState* s, int rowIx,
                            Entity<CommandState> entity, float itemRadius,
                            bool interactive);
 
-static bool SameStroke(const CommandRowMeasure& measured, bool has,
-                       const Keystroke& stroke) {
-    if (!measured.set || measured.hasStroke != has) {
-        return false;
-    }
-    if (!has) {
-        return true;
-    }
-    return measured.stroke.ctrl == stroke.ctrl &&
-           measured.stroke.alt == stroke.alt &&
-           measured.stroke.shift == stroke.shift &&
-           measured.stroke.platform == stroke.platform &&
-           StrEq(measured.stroke.key, stroke.key);
-}
-
-static bool RowBinding(const CommandState* s, int rowIx, Keystroke* out) {
+// The keystrokes the row's hint shows, none for a heading or an item with no
+// binding.
+static BoundKeystrokes RowBinding(const CommandState* s, int rowIx) {
+    BoundKeystrokes keys;
     if (!s || rowIx < 0 || rowIx >= len(s->rows) ||
         s->rows[rowIx].kind != CommandRowKind::Item) {
-        return false;
+        return keys;
     }
     const CommandItem* item = ItemOfMatch(s, s->rows[rowIx].match);
-    if (!item || !item->action) {
-        return false;
+    if (item && item->action) {
+        KeystrokesForAction(item->action, item->actionContext, &keys);
     }
-    return KeystrokeForAction(item->action, item->actionContext, out);
+    return keys;
 }
 
 // The rows a viewport of `view` shows, plus two past the end, the way
@@ -498,15 +486,14 @@ static float MeasureRowHeight(CommandState* s, Ctx* cx, int rowIx) {
     return got > 0 ? got : RowHeight(row);
 }
 
-static void RememberRow(CommandState* s, int rowIx, bool has,
-                        const Keystroke& stroke) {
+static void RememberRow(CommandState* s, int rowIx,
+                        const BoundKeystrokes& keys) {
     if (rowIx < 0 || rowIx >= len(s->measuredRows)) {
         return;
     }
     CommandRowMeasure& slot = s->measuredRows[rowIx];
     slot.set = true;
-    slot.hasStroke = has;
-    slot.stroke = stroke;
+    slot.keys = keys;
 }
 
 // window.pixel_snap: Rust's virtual list places rows by their heights in whole
@@ -524,11 +511,10 @@ static bool UpdateMeasuredRow(CommandState* s, Ctx* cx, int rowIx, bool mark) {
         s->rows[rowIx].kind == CommandRowKind::Separator) {
         return false;
     }
-    Keystroke stroke = {};
-    bool has = RowBinding(s, rowIx, &stroke);
+    BoundKeystrokes keys = RowBinding(s, rowIx);
     float h = SnapRowHeight(cx, MeasureRowHeight(s, cx, rowIx));
     if (mark) {
-        RememberRow(s, rowIx, has, stroke);
+        RememberRow(s, rowIx, keys);
     }
     if (rowIx < len(s->rowSizes) && s->rowSizes[rowIx] != h) {
         s->rowSizes[rowIx] = h;
@@ -721,10 +707,8 @@ static void MeasureVisibleRow(CommandState* s, Ctx* cx, int rowIx) {
         s->rows[rowIx].kind == CommandRowKind::Separator) {
         return;
     }
-    Keystroke stroke = {};
-    bool has = RowBinding(s, rowIx, &stroke);
     bool fresh = rowIx < len(s->measuredRows) && s->measuredRows[rowIx].set &&
-                 SameStroke(s->measuredRows[rowIx], has, stroke);
+                 s->measuredRows[rowIx].keys == RowBinding(s, rowIx);
     if (fresh) {
         return;
     }

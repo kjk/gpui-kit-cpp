@@ -787,8 +787,6 @@ static void TheChordAnActionIsReachedBy() {
         {"ctrl-q", quit, nullptr},
         // Scoped, and later — both reasons this one wins inside Editor.
         {"ctrl-shift-s", save, "Editor"},
-        // A sequence answers with its first chord, the way keystrokes().first
-        // does.
         {"ctrl-k ctrl-w", quit, "Editor"},
     };
     KeymapBind(b, 4);
@@ -805,6 +803,10 @@ static void TheChordAnActionIsReachedBy() {
 
     utassert(KeymapBindingForAction(quit, &editor, 1, &c));
     utassert(c.vk == 'K' && c.ctrl);
+    // A sequence answers with every chord there is room for.
+    KeyChord all[kMaxStrokes] = {};
+    utassert(KeymapBindingForAction(quit, &editor, 1, all, kMaxStrokes) == 2);
+    utassert(all[0].vk == 'K' && all[1].vk == 'W' && all[1].ctrl);
 
     utassert(!KeymapBindingForAction(none, &editor, 1, &c));
     utassert(!KeymapBindingForAction(0, &editor, 1, &c));

@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c7851cca83677ff2368b16b8087899cc1c19a407`
-(2026-12-23, text: Decode data URL images an image source hands back
-(#4794)).
-An image source that answers the document's URL unchanged keeps the
-default handling of that image. A `FromResource` of a `data:` URL is
-what the view builds without a resolver, so it decoded here already; the
-contract is now written down and tested.
+Processed through `ce07c4a01164d1eeb78cfddb7ccc337b98b6216e`
+(2026-12-23, kbd: Show every keystroke of a chord (#4819)).
+A binding written as a sequence showed only its first chord, which alone
+only starts the sequence. Menu rows, command rows and button tooltips
+now show all of them, separated by a space: "Ctrl+K V".
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

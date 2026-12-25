@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c7851cca83677ff2368b16b8087899cc1c19a407",
+  sha: "ce07c4a01164d1eeb78cfddb7ccc337b98b6216e",
   date: "2026-12-23",
-  subject: "text: Decode data URL images an image source hands back (#4794)",
+  subject: "kbd: Show every keystroke of a chord (#4819)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

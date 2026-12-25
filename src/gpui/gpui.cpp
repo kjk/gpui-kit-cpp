@@ -11138,18 +11138,18 @@ bool WindowIsActionAvailableIn(Window* win, uint32_t action,
     return ix >= 0 && action && ActionAvailableOnPath(win, ix, action);
 }
 
-bool WindowBindingForActionAtFocus(Window* win, uint32_t action,
-                                   FocusHandle focus, KeyChord* out) {
+int WindowBindingForActionAtFocus(Window* win, uint32_t action,
+                                  FocusHandle focus, KeyChord* out, int cap) {
     if (!win || !focus.IsValid() || !action || !out) {
-        return false;
+        return 0;
     }
     int ix = DispatchAnchorForFocus(win, focus);
     if (ix < 0) {
-        return false;
+        return 0;
     }
     uint32_t contexts[kMaxContextDepth];
     int nContexts = DispatchContextsOver(win, ix, contexts);
-    return KeymapBindingForAction(action, contexts, nContexts, out);
+    return KeymapBindingForAction(action, contexts, nContexts, out, cap);
 }
 
 // The reserved action a raw key listener is recorded under. No chord resolves

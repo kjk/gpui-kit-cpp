@@ -9962,9 +9962,10 @@ bool WindowRestoreFocus(Window* win, int id);
 // contexts over an arbitrary focus handle in the previously collected
 // frame. The handle need not be focused or a tab stop. Popup triggers use
 // this to paint context-scoped shortcut hints on the first frame their menu
-// opens.
-bool WindowBindingForActionAtFocus(Window* win, uint32_t action,
-                                   FocusHandle focus, KeyChord* out);
+// opens. The answer is KeymapBindingForAction's.
+int WindowBindingForActionAtFocus(Window* win, uint32_t action,
+                                  FocusHandle focus, KeyChord* out,
+                                  int cap = 1);
 // The action a keystroke resolves to for whatever has focus, and the
 // handlers it is then offered to. Answers true when one of them kept it —
 // Rust's `dispatch_action` plus the `cx.propagate()` that decides how far
