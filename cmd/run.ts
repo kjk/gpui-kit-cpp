@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c66d6fef1eb0b400dc73760a4ddf8f456c6398d0",
+  sha: "edd99637c4e37bd003a70666558674af99f01bcb",
   date: "2026-12-23",
-  subject: "shell: Record bounds with a canvas in the two-axis scroll test (#5067)",
+  subject: "input: Scroll a masked input to its caret (#5065)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

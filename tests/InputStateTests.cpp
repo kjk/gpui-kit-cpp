@@ -20702,6 +20702,93 @@ static void EditorReplaceRangesIsAtomicAndIgnoresDisabled() {
     InputViewFree(&view);
 }
 
+// The caret is in the field, and what is anchored to its offset with it.
+static void CheckMaskedCaret(const InputView& v) {
+    TestDraw(v.win);
+    const InputState* s = v.input;
+    int offset = InputCursor(s);
+    Point caret = {};
+    Bounds bounds = {}, ime = {};
+    utassert(s->contentW > s->inputBounds.w);
+    utassert(InputLastCaretPoint(s, v.win, offset, &caret));
+    utassert(caret.x >= s->inputBounds.x - 0.01f);
+    utassert(caret.x + base::PlatCaretWidth() <=
+             s->inputBounds.Right() + 0.01f);
+    // Where the bullets were drawn, one for each character before the caret.
+    utassertnear(caret.x - s->lastBounds.x,
+                 MeasureText(&v.win->paint,
+                             InputMaskedText(GetTempArena(),
+                                             Str(InputValue(s).s, offset)),
+                             s->lastFont, 0, false, s->lastFontWord)
+                     .w);
+    utassert(InputRangeToBounds(s, v.win, {offset, offset}, &bounds));
+    utassertnear(bounds.x, caret.x);
+    utassert(InputImeCandidateBounds(s, v.win, {offset, offset}, &ime));
+    utassertnear(ime.x, caret.x);
+    utassert(InputImeCandidateBounds(s, v.win, {0, offset}, &ime));
+    utassert(fabsf(ime.x + ime.w - std::max(caret.x, s->lastBounds.x + 1.f)) <
+             0.1f);
+    utassert(InputIndexForPosition(s, &v.win->paint, caret.x + 0.5f,
+                                   caret.y + 1.f) == offset);
+}
+
+// state.rs test_masked_input_scrolls_to_the_caret: a masked input lays out
+// one bullet per character of the text, so the caret has to be looked up
+// there, not at its offset in the text.
+static void MaskedInputScrollsToTheCaret() {
+    for (int which = 0; which < 2; which++) {
+        InputView view = InputViewBuildWith(InputKind::Input, nullptr, 100, 60);
+        // Owned: the draws below reuse the temp arena.
+        Str text =
+            StrDup(which == 0 ? RepeatedText(GetTempArena(), "0123456789", 5)
+                              : RepeatedText(GetTempArena(), "aé🦀", 15));
+        view.input->masked = true;
+        InputSetValue(view.input, text);
+        TestDraw(view.win);
+        ViewAct(view, InputAction::MoveHome);
+        CheckMaskedCaret(view);
+        ViewAct(view, InputAction::MoveEnd);
+        CheckMaskedCaret(view);
+        for (const char* typed : {"x", "é", "🦀"}) {
+            ViewTypeText(view, typed);
+            CheckMaskedCaret(view);
+        }
+        TestWriteToClipboard(text);
+        ViewAct(view, InputAction::Paste);
+        CheckMaskedCaret(view);
+        int chars = Utf8CharCount(InputValue(view.input));
+        for (int i = 0; i < chars; i++) {
+            ViewAct(view, InputAction::MoveLeft);
+            CheckMaskedCaret(view);
+        }
+        utassert(InputCursor(view.input) == 0);
+        utassert(view.input->scrollX == 0);
+        StrFree(text);
+        InputViewFree(&view);
+    }
+}
+
+// touch.rs masked_touch_selection_puts_a_handle_at_each_end.
+static void MaskedTouchSelectionPutsAHandleAtEachEnd() {
+    for (const char* text : {"password", "éé🦀🦀🦀🦀"}) {
+        InputView view = OpenTouchInput(text);
+        view.input->masked = true;
+        TestDraw(view.win);
+        Point start = TouchCaretAt(view, 0);
+        TouchLongPress(view, TouchPhase::Started, start, start);
+        TouchLongPress(view, TouchPhase::Ended, start, start);
+        utassert(ViewRangeIs(view, 0, len(Str(text))));
+        TouchSelectionSnapshot snapshot;
+        utassert(TouchSnapshot(view, &snapshot));
+        utassert(snapshot.IsEdgeVisible(SelectionEdge::Start));
+        utassert(snapshot.IsEdgeVisible(SelectionEdge::End));
+        const Bounds& run = view.input->lastBounds;
+        utassertnear(snapshot.start.x, run.x);
+        utassert(fabsf(snapshot.end.x - run.Right()) < 0.1f);
+        InputViewFree(&view);
+    }
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -20950,4 +21037,6 @@ void TestInputState() {
     EditorReplaceRangesOrdersAdjacentInserts();
     EditorReplaceRangesEdgeCases();
     EditorReplaceRangesIsAtomicAndIgnoresDisabled();
+    MaskedInputScrollsToTheCaret();
+    MaskedTouchSelectionPutsAHandleAtEachEnd();
 }

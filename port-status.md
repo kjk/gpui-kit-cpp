@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c66d6fef1eb0b400dc73760a4ddf8f456c6398d0`
-(2026-12-23, shell: Record bounds with a canvas in the two-axis scroll
-test (#5067)).
-The checkin changes a test only: it records the bounds of the painted
-content with a canvas in place of debug_bounds. The C++ tests of the
-same behavior already read what was painted and the scroll state, and
-have no debug_bounds.
+Processed through `edd99637c4e37bd003a70666558674af99f01bcb`
+(2026-12-23, input: Scroll a masked input to its caret (#5065)).
+Rust looked the caret up at its offset in the text although a masked
+input lays out one bullet per character, so scrolling to it, the bounds
+of a range, the IME bounds and the touch handles were off.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

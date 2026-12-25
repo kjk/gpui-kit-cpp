@@ -3399,6 +3399,17 @@ static int MaskedOffset(Str text, int off) {
     return n > 0 ? Utf8CharCount(Str(text.s, n)) * 3 : 0;
 }
 
+// The way back, from the bullets to the text.
+static int UnmaskedOffset(Str text, int off) {
+    int hit = 0;
+    for (int i = 0; i < off / 3 && hit < len(text); i++) {
+        uint32_t cp = 0;
+        int n = Utf8At(text, hit, &cp);
+        hit += n > 0 ? n : 1;
+    }
+    return hit;
+}
+
 struct TokenClick {
     InputState* state = nullptr;
     App* app = nullptr;
@@ -3785,6 +3796,7 @@ static InputRenderBasics InputRenderBegin(Ctx* cx, InputState* state,
     b.style = InputBeginRender(cx, state, projected);
     if (!LayoutInScratchPass()) {
         state->spellingMask = b.style.mask;
+        state->maskDrawn = state->masked || b.style.mask;
         UndoSetEnabled(&state->undo, InputIsEditable(state));
     }
     b.font = b.style.fontSize > 0 ? b.style.fontSize : 12.f;
@@ -15879,6 +15891,11 @@ int InputIndexForPosition(const InputState* s, PaintCtx* ctx, float x, float y,
         if (x <= b.x) {
             return 0;
         }
+        if (s->maskDrawn) {
+            return UnmaskedOffset(
+                t, TextIndexAt(ctx, InputMaskedText(GetTempArena(), t), font, 0,
+                               false, x - b.x, 0, s->lastFontWord));
+        }
         bool tab = false;
         for (int i = 0; i < len(t); i++) {
             if (t.s[i] == '\t') {
@@ -17575,7 +17592,7 @@ bool InputLastCaretPoint(const InputState* s, Window* win, int offset,
         }
         Str run = text;
         int at = offset;
-        if (s->masked) {
+        if (s->maskDrawn) {
             run = InputMaskedText(GetTempArena(), text);
             at = MaskedOffset(text, offset);
         }
@@ -17716,21 +17733,15 @@ int InputCharacterIndexForPoint(const InputState* s, Window* win, Point at) {
         if (at.y < bounds.y || at.y >= bounds.y + s->lastLineH) {
             return -1;
         }
-        Str line = s->masked ? InputMaskedText(GetTempArena(), text) : text;
+        Str line = s->maskDrawn ? InputMaskedText(GetTempArena(), text) : text;
         WrapRowSpan row;
         row.hi = len(line);
         int hit = InputCharacterInVisualRow(ctx, s, line, row, at.x - bounds.x);
         if (hit < 0) {
             return -1;
         }
-        if (s->masked) {
-            int chars = hit / 3;
-            hit = 0;
-            for (int i = 0; i < chars && hit < len(text); i++) {
-                uint32_t cp = 0;
-                int n = Utf8At(text, hit, &cp);
-                hit += n > 0 ? n : 1;
-            }
+        if (s->maskDrawn) {
+            hit = UnmaskedOffset(text, hit);
         }
         return Utf8OffsetToUtf16(text, InputCursorBoundary(s, hit, Bias::Left));
     }

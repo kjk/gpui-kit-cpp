@@ -6348,6 +6348,9 @@ struct InputState {
     bool masked = false;
     // The projected Base/Themed Input style can also mask the rendered text.
     bool spellingMask = false;
+    // last_layout.masked: the field was last drawn with bullets, by its own
+    // flag or its element's, which is what its geometry is measured in.
+    bool maskDrawn = false;
     // Atomic inline tokens. Owned; created on first use. Coordinates are
     // UTF-8 byte ranges of `text`.
     struct InlineTokenStore* tokens = nullptr;
