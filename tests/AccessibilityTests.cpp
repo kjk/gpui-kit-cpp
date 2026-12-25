@@ -2578,6 +2578,51 @@ static void RatingStarsAreNamedKeyboardButtons() {
     component::LocaleSet(language);
 }
 
+// rating.rs value_and_max_apply_in_either_order.
+static void RatingValueAndMaxApplyInEitherOrder() {
+    struct Ratings {
+        static El* Render(Ratings*, Ctx* cx) {
+            using component::Rating;
+            return Div(cx->a)
+                ->Child(Rating::New(cx, StrL("value-first"))
+                            ->Value(7)
+                            ->Max(10)
+                            ->IntoEl())
+                ->Child(Rating::New(cx, StrL("max-first"))
+                            ->Max(10)
+                            ->Value(7)
+                            ->IntoEl())
+                ->Child(Rating::New(cx, StrL("above-max"))
+                            ->Value(7)
+                            ->Max(3)
+                            ->IntoEl());
+        }
+    };
+    Str language = component::LocaleNow();
+    App* app = TestAppNew();
+    component::Init(app);
+    component::LocaleSet(StrL("en"));
+    Window* win = TestWindowOpen(app, EntityNew<Ratings>(app), 800, 200);
+    auto filled = [&](int max) {
+        int count = 0;
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.info.role != AccessibilityRole::Button ||
+                node.info.toggled != AccessibilityToggled::True) {
+                continue;
+            }
+            for (int ix = 1; ix <= max; ix++) {
+                if (StrEq(node.info.label, fmt("Rate %d out of %d", ix, max)))
+                    count++;
+            }
+        }
+        return count;
+    };
+    utassert(filled(10) == 14); // 7 stars of 10 in each order
+    utassert(filled(3) == 3);   // a value above max shows as max
+    TestAppFree(app);
+    component::LocaleSet(language);
+}
+
 // rating.rs every_star_reports_whether_it_is_part_of_the_rating.
 static void EveryStarReportsWhetherItIsPartOfTheRating() {
     Str language = component::LocaleNow();
@@ -2652,6 +2697,7 @@ void TestAccessibility() {
     AlertCloseIsANamedKeyboardButton();
     RatingStarsAreNamedKeyboardButtons();
     EveryStarReportsWhetherItIsPartOfTheRating();
+    RatingValueAndMaxApplyInEitherOrder();
     BaseControlsProjectTheirControlledState();
     TablesKeepCountsAndOneBasedIndices();
     SliderActionsUseTheSlidersOwnStep();

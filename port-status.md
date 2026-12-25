@@ -16,15 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9db3567b576e0cc0b1f991f4818f3cab3edefb4c`
-(2026-12-21, input: Pass over disabled code actions and show their
-reason (#4934)).
-A server may answer a code action with `disabled: { reason }`. The menu
-drew it like any other and Enter performed it. CodeActionItem carries
-the flag and the reason: the menu opens on the first action that can be
-performed, the arrows, the pointer and Enter pass over disabled ones,
-and their rows are muted, without a hover, with the reason in italics
-and disabled to assistive technology.
+Processed through `b035a45883fa06bfcc42dbcbda5d42257cc13618`
+(2026-12-21, rating: Keep a value set before max (#4936)).
+Rating::value and Rating::max each clamped to the max of the moment, so
+value(7).max(10) showed 5 stars of 10. The builders now only store the
+two numbers and the render clamps once, in either order.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

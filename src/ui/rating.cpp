@@ -54,16 +54,10 @@ Rating* Rating::New(Ctx* cx, Str id) {
 }
 Rating* Rating::Value(int v) {
     value = v;
-    if (value > max) {
-        value = max;
-    }
     return this;
 }
 Rating* Rating::Max(int v) {
     max = v;
-    if (value > max) {
-        value = max;
-    }
     return this;
 }
 Rating* Rating::Disabled(bool v) {
@@ -88,13 +82,16 @@ El* Rating::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     Entity<RatingState> st = KeyedEntity<RatingState>(cx, KeyedName(cx, id));
     RatingState* s = st.Get(cx);
-    int shown = value;
+    // Clamp here rather than in the builders, so Value(7)->Max(10) keeps 7
+    // instead of clamping to the default max of 5 first.
+    int defaultValue = value < max ? value : max;
+    int shown = defaultValue;
     if (s) {
         // The caller's value wins whenever it moves, which is how two
         // ratings over one field stay in step.
-        if (s->defaultValue != value) {
-            s->defaultValue = value;
-            s->value = value;
+        if (s->defaultValue != defaultValue) {
+            s->defaultValue = defaultValue;
+            s->value = defaultValue;
         }
         s->onClick = onClick;
         shown = s->value;

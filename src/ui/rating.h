@@ -40,6 +40,8 @@ struct Rating {
     Listener onClick;
 
     static Rating* New(Ctx* cx, Str id);
+    // Set initial value (0..=max). A value above max shows as max, whichever
+    // of the two is set first.
     Rating* Value(int v);
     Rating* Max(int v);
     Rating* Disabled(bool v);
