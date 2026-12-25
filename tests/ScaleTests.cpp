@@ -774,6 +774,26 @@ static void XLabelsAboveTheLineKeepTheirGapAtAnySize() {
     ArenaDelete(arena);
 }
 
+// axis.rs y_labels_are_centered_on_their_ticks_at_any_size.
+static void YLabelsAreCenteredOnTheirTicksAtAnySize() {
+    Arena* arena = ArenaNew();
+    component::plot::AxisText labels[3];
+    const float sizes[] = {component::kPlotTextSize, 16, 7};
+    for (int i = 0; i < 3; i++) {
+        labels[i] = component::plot::AxisText::New(StrL("a"), 40, Rgba{});
+        labels[i].FontSize(sizes[i]);
+    }
+    component::plot::PlotAxis axis = component::plot::PlotAxis::New(arena);
+    axis.YLabel(labels, 3);
+    ArenaVec<component::plot::Text> texts = axis.YTexts(arena, 30);
+    const float want[] = {35, 32, 36.5f};
+    utassert(len(texts) == 3);
+    for (int i = 0; i < len(texts) && i < 3; i++) {
+        utassertnear(texts[i].origin.y, want[i]);
+    }
+    ArenaDelete(arena);
+}
+
 // axis.rs axis_gutter_fits_default_labels.
 static void PlotAxisGutterFitsDefaultLabels() {
     utassertnear(gpui::plot::AxisGutter(component::kPlotTextSize), 18.f);
@@ -1219,6 +1239,7 @@ void TestScale() {
     PlotStackSeries();
     PlotAxisBuilderOrderDoesNotMoveLabels();
     XLabelsAboveTheLineKeepTheirGapAtAnySize();
+    YLabelsAreCenteredOnTheirTicksAtAnySize();
     PlotAxisGutterFitsDefaultLabels();
     PlotBarAndAxisContracts();
     PlotGridDashSegments();

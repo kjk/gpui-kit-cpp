@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "94427b8be3fbb51dd7fba77b093e837b5690058a",
+  sha: "440f44b2a498520f66514bf18d5eb3e660884828",
   date: "2026-12-25",
-  subject: "resizable: Show a panel hidden at first at its declared size (#5134)",
+  subject: "plot: Center y-axis labels on their ticks at any font size (#5133)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

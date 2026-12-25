@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `94427b8be3fbb51dd7fba77b093e837b5690058a`
-(2026-12-25, resizable: Show a panel hidden at first at its declared
-size (#5134)).
-A panel hidden since it joined its group shows at the size it declares,
-as one shown from the start does. It is held like a fixed panel until
-its first measure, so its siblings make room for it, also while another
-panel is still hidden. That measure is then what the siblings prefer.
+Processed through `440f44b2a498520f66514bf18d5eb3e660884828`
+(2026-12-25, plot: Center y-axis labels on their ticks at any font size
+(#5133)).
+A y label's top is half its own font size above the tick, not half the
+default size.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

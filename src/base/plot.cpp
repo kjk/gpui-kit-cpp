@@ -597,7 +597,7 @@ ArenaVec<Text> PlotAxis::YTexts(Arena* arena, float at) const {
     for (const AxisText& label : yLabels) {
         out.Append(
             arena,
-            AxisTextAt(label, {labelX, label.tick - kPlotTextSize * 0.5f}));
+            AxisTextAt(label, {labelX, label.tick - label.fontSize * 0.5f}));
     }
     return out;
 }
