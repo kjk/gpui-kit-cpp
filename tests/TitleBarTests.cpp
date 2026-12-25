@@ -271,6 +271,33 @@ static void TitleBarFullscreenInsetAndExplicitPadding() {
     TestAppFree(app);
 }
 
+// title_bar.rs wide_content_stays_inside_the_window.
+struct WideBarView {
+    Bounds end = {};
+
+    static El* Render(WideBarView* self, Ctx* cx) {
+        Arena* a = cx->a;
+        El* tabs = Div(a)->Flex1()->MinW(0)->Child(
+            Div(a)->W(5000)->Child(TextEl(a, StrL("Tabs"))));
+        El* end = Div(a)->W(10)->H(10)->Shrink0()->BoundsOut(&self->end);
+        return component::TitleBar::New(cx)
+            ->Child(HFlex(a)->W(kFill)->MinW(0)->Child(tabs)->Child(end))
+            ->IntoEl();
+    }
+};
+
+static void WideContentStaysInsideTheWindow() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<WideBarView>(app);
+    Window* win = TestWindowOpen(app, view, 520, 200);
+    win->opts.clientTitleBar = true;
+    TestDraw(win);
+    Bounds end = view.Get(app)->end;
+    utassert(end.w > 0 && end.Right() <= 520);
+    TestAppFree(app);
+}
+
 // title_bar.rs fullscreen_adds_the_inset_after_the_start_controls_in_rtl.
 static void FullscreenAddsTheInsetAfterTheStartControlsInRtl() {
     if (!WindowGetButtonLayout().physicalSides) return;
@@ -358,5 +385,6 @@ void TestTitleBar() {
     WindowControlsFollowTheBarTextColor();
     WindowControlsAreNamedButtons();
     TitleBarFullscreenInsetAndExplicitPadding();
+    WideContentStaysInsideTheWindow();
     FullscreenAddsTheInsetAfterTheStartControlsInRtl();
 }

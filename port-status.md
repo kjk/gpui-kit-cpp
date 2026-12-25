@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8e64e61542cf9fa2deb65a6f9c95eddf8fdbc23c`
-(2026-12-22, attachment: Reach and open a clickable card from the
-keyboard (#5030)).
-A clickable attachment's click layer keeps a focus handle keyed by the
-card's id and is a tab stop, so Enter and Space open the card. While the
-focus is visible the card's border takes the ring color, after the
-caller's own style.
+Processed through `ec4b1d31d17b98f8305e52cc637ac35bb49881b1`
+(2026-12-22, title_bar: Keep the window controls inside the window with
+wide content (#5031)).
+Rust's bar was never narrower than its content, so wide content pushed
+the window controls off the window. The content box here has had a zero
+minimum width from the start; the test is ported to keep it that way.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
