@@ -8209,15 +8209,22 @@ void FoldMapSetCandidates(FoldMap* m, const FoldRange* ranges, int n) {
     }
     FoldSort(&m->candidates);
     FoldDedup(&m->candidates);
-    // A fold whose candidate is gone has nothing left to describe it.
-    int wasFolded = len(m->folded);
+    // Each folded range follows its candidate, or opens without one.
+    bool changed = false;
     for (int i = len(m->folded) - 1; i >= 0; i--) {
-        if (FoldFindAt(m->candidates, m->folded[i].startLine) < 0) {
+        int at = FoldFindAt(m->candidates, m->folded[i].startLine);
+        if (at < 0) {
             FoldRemoveAt(&m->folded, i);
-            m->needsRebuild = true;
+            changed = true;
+        } else if (m->folded[i].endLine != m->candidates[at].endLine) {
+            m->folded[i] = m->candidates[at];
+            changed = true;
         }
     }
-    if (len(m->folded) != wasFolded) m->version++;
+    if (changed) {
+        m->needsRebuild = true;
+        m->version++;
+    }
 }
 
 void FoldMapSetFolded(FoldMap* m, int startLine, bool folded) {

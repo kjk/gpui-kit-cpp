@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1068800799e565bd7e2dd18b28f5bbcf1f76928e",
+  sha: "07f922195226da2531a81660b25034a397fc3c26",
   date: "2026-12-23",
-  subject: "number_input: Show the placeholder set on the element (#5079)",
+  subject: "editor: Show the lines of a fold that is no longer offered (#5072)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

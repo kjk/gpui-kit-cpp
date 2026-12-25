@@ -20821,6 +20821,40 @@ static void DeletingNothingIsNotAChange() {
     InputViewFree(&view);
 }
 
+// state.rs folds_follow_their_candidates: new candidates decide what stays
+// folded, so the lines of a fold they drop or shorten show again while the
+// other folds stay closed.
+static void FoldsFollowTheirCandidates() {
+    InputView view = InputViewNew();
+    InputState* s = view.input;
+    InputSetValue(s, StrL("a\nb\nc\nd\ne\nf\ng\nh\ni\nj"));
+    FoldRange folds[] = {{0, 3}, {4, 9}};
+    InputSetFoldCandidates(s, folds, 2);
+    InputSetFolded(s, view.app, view.win, 0, true);
+    InputSetFolded(s, view.app, view.win, 4, true);
+    int lines = InputLinesLen(s);
+    // What the next frame does before it reads the map.
+    FoldMapRebuild(&s->folds, lines);
+    utassert(FoldMapLineHidden(&s->folds, 8));
+
+    folds[1] = {4, 7};
+    InputSetFoldCandidates(s, folds, 2);
+    FoldMapRebuild(&s->folds, lines);
+    utassert(len(s->folds.folded) == 2);
+    utassert(s->folds.folded[0].endLine == 3);
+    utassert(s->folds.folded[1].startLine == 4 && s->folds.folded[1]
+                                                          .endLine == 7);
+    utassert(FoldMapLineHidden(&s->folds, 6));
+    utassert(!FoldMapLineHidden(&s->folds, 8));
+
+    InputSetFoldCandidates(s, folds, 1);
+    FoldMapRebuild(&s->folds, lines);
+    utassert(len(s->folds.folded) == 1);
+    utassert(FoldMapLineHidden(&s->folds, 1));
+    utassert(!FoldMapLineHidden(&s->folds, 6));
+    InputViewFree(&view);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21072,4 +21106,5 @@ void TestInputState() {
     MaskedInputScrollsToTheCaret();
     MaskedTouchSelectionPutsAHandleAtEachEnd();
     DeletingNothingIsNotAChange();
+    FoldsFollowTheirCandidates();
 }

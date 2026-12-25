@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1068800799e565bd7e2dd18b28f5bbcf1f76928e`
-(2026-12-23, number_input: Show the placeholder set on the element
-(#5079)).
-Rust's NumberInput kept its placeholder and never used it, so this port
-had none. NumberInput::Placeholder now hands it to the state when the
-element is built, as the shell's component of that name does.
+Processed through `07f922195226da2531a81660b25034a397fc3c26`
+(2026-12-23, editor: Show the lines of a fold that is no longer offered
+(#5072)).
+A closed fold whose candidate ends at another line kept the end it was
+closed with. It now takes the candidate's. The other half of the fix,
+showing the lines of a fold that is no longer offered at once, held here
+already: dropping one marked the map for a rebuild.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
