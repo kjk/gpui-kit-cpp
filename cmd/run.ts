@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2ec5d1f62d1694a0332de24d79fa46e66c811a48",
+  sha: "8d6c54ffdaa494bd8088815e5296dcf41c085136",
   date: "2026-12-23",
-  subject: "command: Keep custom rows in place when the arrow keys scroll the list (#5050)",
+  subject: "diff: Draw one border between annotation cards and the file header (#5051)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

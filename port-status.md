@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2ec5d1f62d1694a0332de24d79fa46e66c811a48`
-(2026-12-23, command: Keep custom rows in place when the arrow keys
-scroll the list (#5050)).
-A model with custom rows is measured again on every host render, and
-each time the rows out of view went back to the template height. The
-rows below them then moved under an unchanged scroll offset, so the list
-jumped a frame after an arrow key scrolled it.
+Processed through `8d6c54ffdaa494bd8088815e5296dcf41c085136`
+(2026-12-23, diff: Draw one border between annotation cards and the file
+header (#5051)).
+Each annotation card drew its own top and bottom border, so neighbors
+showed two lines. Now only the first draws a top border, each draws its
+bottom one, and the last file card leaves it to the header bar.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -3394,12 +3394,94 @@ static void DiffMeasuresWrappedLinesAndChangingAnnotations() {
     stage.host->annotationHeight = 48.f;
     TestDraw(stage.win);
     utassert(DiffRunBounds(stage.win, DiffSide::Modified, 1, &annotated));
-    utassertnear(annotated.y, wrapped.y + 48.f);
+    // The card adds its padding and its two borders to the content.
+    utassertnear(annotated.y, wrapped.y + 48.f + 26.f);
     stage.host->annotationHeight = 24.f;
     TestDraw(stage.win);
     utassert(DiffRunBounds(stage.win, DiffSide::Modified, 1, &annotated));
-    utassertnear(annotated.y, wrapped.y + 24.f);
+    utassertnear(annotated.y, wrapped.y + 24.f + 26.f);
     TestAppFree(stage.app);
+}
+
+// header_tests.rs `Annotated`: a one-line change whose cards fill the width
+// they are given.
+struct AnnotatedDiff {
+    Entity<DiffState> state;
+    DiffAnnotation annotations[2];
+    int count = 1;
+    Bounds content[2];
+    bool painted[2] = {};
+    // Where the cards sat from left to right: one paint pass may visit a card
+    // more than once, so a repeated card is one at another place.
+    float minX = 1e9f;
+    float maxX = -1e9f;
+
+    static El* Card(Ctx* cx, const DiffAnnotation* ann, void* user) {
+        auto* self = static_cast<AnnotatedDiff*>(user);
+        int at = StrEq(ann->Id(), "second") ? 1 : 0;
+        El* card = Div(cx->a)->W(kFill)->H(10)->BoundsOut(&self->content[at]);
+        card->prePaint = [](PaintCtx*, El* el, void* user) {
+            auto* self = static_cast<AnnotatedDiff*>(user);
+            self->painted[el->Bounds().y == self->content[1].y] = true;
+            self->minX = std::min(self->minX, el->x);
+            self->maxX = std::max(self->maxX, el->x);
+        };
+        card->customUser = self;
+        return card;
+    }
+    static El* Render(AnnotatedDiff* self, Ctx* cx) {
+        self->painted[0] = self->painted[1] = false;
+        self->minX = 1e9f;
+        self->maxX = -1e9f;
+        return Div(cx->a)->W(600)->H(400)->Child(
+            Diff::New(cx, self->state)
+                ->Annotations(self->annotations, self->count)
+                ->RenderAnnotation(&AnnotatedDiff::Card, self)
+                ->IntoEl());
+    }
+};
+
+static Entity<AnnotatedDiff> AnnotateDiff(App* app, DiffMode mode, Str patch) {
+    auto view = EntityNew<AnnotatedDiff>(app);
+    auto* self = view.Get(app);
+    self->state = EntityNew<DiffState>(app);
+    DiffState* state = self->state.Get(app);
+    state->Bind(app, self->state);
+    Vec<DiffFile*> files;
+    DiffParseError error = {};
+    utassert(DiffFile::Parse(patch, &files, &error));
+    state->WithMode(mode);
+    state->SetFiles(files.els, len(files), nullptr);
+    VecReset(files);
+    return view;
+}
+
+// Two cards on one line, and two under the file header, share the border
+// between them.
+static void NeighboringAnnotationCardsShareOneBorder() {
+    for (bool onFile : {false, true}) {
+        App* app = TestAppNew();
+        Init(app);
+        auto view =
+            AnnotateDiff(app, DiffMode::Unified,
+                         StrL("--- a/file.rs\n+++ b/file.rs\n@@ -1 +1 @@\n"
+                              "-let value = 1;\n+let value = 2;\n"));
+        AnnotatedDiff* self = view.Get(app);
+        auto at = DiffLinePosition::New(StrL("file.rs"), DiffSide::Modified, 1);
+        self->count = 2;
+        for (int i = 0; i < 2; i++) {
+            Str id = i ? StrL("second") : StrL("first");
+            self->annotations[i] =
+                onFile ? DiffAnnotation::File(id, StrL("file.rs"))
+                       : DiffAnnotation::Line(id, at);
+        }
+        Window* win = TestWindowOpen(app, view, 600, 400);
+        for (int i = 0; i < 3; i++) TestDraw(win);
+        utassert(self->painted[0] && self->painted[1]);
+        utassertnear(self->content[1].y - self->content[0].Bottom(),
+                     12.f + 1.f + 12.f);
+        TestAppFree(app);
+    }
 }
 
 static void AnnotationButtonPassesTheSelectedRange() {
@@ -3787,6 +3869,7 @@ void TestDiff() {
     DiffKeyboardScrollsBothAxesAndReachesEitherEnd();
     ExplicitDiffJumpsAlignVisibleTargets();
     DiffMeasuresWrappedLinesAndChangingAnnotations();
+    NeighboringAnnotationCardsShareOneBorder();
     AnnotationButtonPassesTheSelectedRange();
     TouchHandlesExtendAndCopyTheDiffSourceRange();
     DiffTouchHandlesFollowRightToLeftCarets();

@@ -4986,6 +4986,42 @@ static El* DiffFileHeaderBar(Ctx* cx, const Diff* diff, const DiffState* state,
     return header;
 }
 
+// annotation_elements: the cards of the annotations `shown` picks, stacked,
+// or null when there are none. Like the items of an accordion, each card
+// draws its bottom border and the first also its top one, so neighbors share
+// one line; the last card leaves its bottom border out when `closedBelow`, as
+// the element around the cards already draws it.
+template <class Shown>
+static El* DiffAnnotationCards(Ctx* cx, const Diff* diff, bool closedBelow,
+                               const Shown& shown) {
+    if (!diff->annotationContent || !diff->annotations) return nullptr;
+    const Theme& theme = ActiveTheme(cx->app);
+    El* cards = nullptr;
+    El* last = nullptr;
+    for (int i = 0; i < diff->annotationCount; i++) {
+        const DiffAnnotation& ann = diff->annotations[i];
+        if (!shown(ann)) continue;
+        El* content = diff->annotationContent(cx, &ann, diff->annotationUser);
+        if (!content) continue;
+        El* card = Div(cx->a)
+                       ->Id(ann.id)
+                       ->W(kFill)
+                       ->PadX(Rems(cx, 0.75f))
+                       ->PadY(Rems(cx, 0.75f))
+                       ->Bg(RgbaOpacity(theme.muted, 0.18f))
+                       ->Child(content);
+        if (last)
+            last->BorderB(1, theme.border);
+        else
+            card->BorderT(1, theme.border);
+        if (!cards) cards = Div(cx->a)->FlexCol()->W(kFill);
+        cards->Child(card);
+        last = card;
+    }
+    if (last && !closedBelow) last->BorderB(1, theme.border);
+    return cards;
+}
+
 static El* RenderRow(void* user, Ctx* cx, int ix) {
     Diff* diff = (Diff*)user;
     DiffState* state = diff->state.Get(cx);
@@ -4997,20 +5033,19 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
         return Div(cx->a)->H(0);
     if (row.kind == DiffRowKind::File) {
         El* header = DiffFileHeaderBar(cx, diff, state, row.file);
-        El* annotated = nullptr;
-        if (diff->annotationContent && diff->annotations) {
-            for (int i = 0; i < diff->annotationCount; i++) {
-                const DiffAnnotation& ann = diff->annotations[i];
-                if (ann.hasPosition || !StrEq(ann.path, file->path)) continue;
-                El* note =
-                    diff->annotationContent(cx, &ann, diff->annotationUser);
-                if (!note) continue;
-                if (!annotated)
-                    annotated = Div(cx->a)->FlexCol()->W(kFill)->Child(header);
-                annotated->Child(note);
-            }
-        }
-        return annotated ? annotated : header;
+        El* cards =
+            DiffAnnotationCards(cx, diff, true, [&](const DiffAnnotation& ann) {
+                return !ann.hasPosition && StrEq(ann.path, file->path);
+            });
+        if (!cards) return header;
+        // The bottom border Rust's header bar draws below its cards closes
+        // the last one.
+        return Div(cx->a)
+            ->FlexCol()
+            ->W(kFill)
+            ->BorderB(1, theme.border)
+            ->Child(header)
+            ->Child(cards);
     }
     if (row.kind == DiffRowKind::Notice) {
         if (diff->notice) {
@@ -5170,7 +5205,6 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
     auto cell = [&](DiffSide side, int line, bool changed, bool present,
                     const DiffDecoration* rowDeco,
                     const DiffGutterMarker* rowMarker, bool useRowMarks) {
-        El* block = nullptr;
         float rowH = DiffRowPx(state);
         El* box = Div(cx->a)->FlexRow()->MinH(rowH)->Grow();
         if (diff->softWrap)
@@ -5345,26 +5379,24 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
         box->Child(DiffAnnotationButton(cx, diff, file, side, line,
                                         annotationLeft,
                                         selected ? &state->selected : nullptr));
-        if (present && diff->annotationContent && diff->annotations) {
-            for (int i = 0; i < diff->annotationCount; i++) {
-                const DiffAnnotation& ann = diff->annotations[i];
-                if (!ann.hasPosition || !StrEq(ann.path, file->path)) continue;
-                if (split ? ann.position.side != side || ann.position
-                                                                 .line != number
-                          : SourceRow(state, ann.position) != ix)
-                    continue;
-                El* note =
-                    diff->annotationContent(cx, &ann, diff->annotationUser);
-                if (note) {
-                    if (!block) {
-                        block = Div(cx->a)->FlexCol()->Grow()->MinW(0)->Child(
-                            box->FlexNone());
-                    }
-                    block->Child(note);
-                }
-            }
+        El* cards = nullptr;
+        if (present) {
+            cards = DiffAnnotationCards(
+                cx, diff, false, [&](const DiffAnnotation& ann) {
+                    if (!ann.hasPosition || !StrEq(ann.path, file->path))
+                        return false;
+                    return split ? ann.position.side == side &&
+                                       ann.position.line == number
+                                 : SourceRow(state, ann.position) == ix;
+                });
         }
-        return block ? block : box;
+        if (!cards) return box;
+        return Div(cx->a)
+            ->FlexCol()
+            ->Grow()
+            ->MinW(0)
+            ->Child(box->FlexNone())
+            ->Child(cards);
     };
     if (split) {
         El* both = Div(cx->a)->FlexRow()->W(kFill);
