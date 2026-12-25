@@ -631,6 +631,52 @@ static void ATagDependencyStaysAtTheTaggedCommit() {
     StrFree(body);
 }
 
+// Not a Rust test. Git's own files below this checkout pass 260 characters,
+// which Windows refuses unless both Git and the removal ask for more. The cache
+// root is padded to a fixed length, as whether the other fixtures get that far
+// depends on the temp directory and the digits of the process id.
+static void ACheckoutBelowALongCacheRootIsMadeAndRemoved() {
+    if (!GitIsInstalled()) return;
+    GitFixture fixture("long");
+    utassert(fixture.ok);
+    utassert(fixture.Write("index.js", StrL("export const version = 1;")) &&
+             fixture.Commit("first"));
+    // Without core.longpaths about 60 is the most that works; with it Git still
+    // refuses to clone from about 90.
+    const int kCacheRootLen = 75;
+    while (len(fixture.cache) < kCacheRootLen) {
+        Str longer = StrDup(fmt("%sc", fixture.cache));
+        StrFree(fixture.cache);
+        fixture.cache = longer;
+    }
+    Str url = fixture.Url();
+    Str body = StrDup(fmt("{\"git\":\"%s\",\"branch\":\"main\"}", url));
+    PluginManifest manifest;
+    ShellError manifestError = {};
+    utassert(ParsesDependency(body, &manifest, &manifestError));
+    ShellErrorClear(&manifestError);
+
+    GitDependencyStore store(fixture.cache);
+    MaterializedDependency package;
+    Str error = {};
+    utassert(store.Materialize(StrL("omarchy-ui"), manifest.dependencies[0],
+                               &package, &error));
+    Str text = ReadWhole(package.entry);
+    utassert(StrEq(text, StrL("export const version = 1;")));
+    StrFree(text);
+
+    // A Git child that has exited can hold a handle for a moment.
+    for (int i = 0; i < 40 && PlatDirExists(fixture.cache.s); i++) {
+        if (i > 0) PlatSleepMs(50);
+        DependencyRemoveTree(fixture.cache);
+    }
+    utassert(!PlatDirExists(fixture.cache.s));
+    package.Free();
+    StrFree(error);
+    StrFree(url);
+    StrFree(body);
+}
+
 static void PackageDependenciesReadPackageMainAndRefuseWhatEscapes() {
     if (!GitIsInstalled()) return;
     {
@@ -896,6 +942,7 @@ void TestShellDependencies() {
     FetchNamesAMethodAndRefusesWhatIsNotOne();
     GitDependenciesResolveRefreshAndStayInsideTheirCheckout();
     ATagDependencyStaysAtTheTaggedCommit();
+    ACheckoutBelowALongCacheRootIsMadeAndRemoved();
     PackageDependenciesReadPackageMainAndRefuseWhatEscapes();
     LoadingAnApplicationFetchesAndResolvesItsGitDependencies();
     ReloadingAnApplicationReusesItsMaterializedDependencies();

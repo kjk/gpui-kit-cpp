@@ -53,7 +53,18 @@ static void RemoveTreeAt(Str path) {
 
 void DependencyRemoveTree(Str path) {
     if (!path || len(path) >= kMaxPath) return;
-    RemoveTreeAt(path);
+    // Git writes below a checkout past MAX_PATH, which only the \\?\ form of
+    // a path reaches. That form is taken literally, so make the path absolute
+    // and its separators backslashes first.
+    WCHAR absolute[kMaxPath];
+    DWORD n = GetFullPathNameW(Wide(path), kMaxPath, absolute, nullptr);
+    Str full = n > 0 && n < kMaxPath ? Utf8Dup(absolute, (int)n) : Str{};
+    if (full && !StrStartsWith(full, StrL("\\\\"))) {
+        RemoveTreeAt(fmt("\\\\?\\%s", full));
+    } else {
+        RemoveTreeAt(path);
+    }
+    StrFree(full);
 }
 
 bool DependencyRenameDirectory(Str from, Str to) {

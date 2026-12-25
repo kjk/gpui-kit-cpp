@@ -168,9 +168,21 @@ static bool RunGit(Str name, Str operation, const Str* args, int count,
     options.environment = environment;
     options.environmentCount = 2;
     options.inheritEnvironment = true;
+    // The Rust passes no config. A checkout is the cache root, a 64 character
+    // key, a 40 character commit and then Git's own tree, which passes
+    // Windows' 260 characters under a home directory of ordinary length. Git
+    // for Windows goes beyond them only when told to, up to a root of about 85;
+    // elsewhere the key is unknown and ignored.
+    const int kMaxGitArgs = 16;
+    Str full[kMaxGitArgs] = {StrL("-c"), StrL("core.longpaths=true")};
+    if (count + 2 > kMaxGitArgs) {
+        ErrorOutSet(error, StrL("too many Git arguments"));
+        return false;
+    }
+    for (int i = 0; i < count; i++) full[i + 2] = args[i];
     Str failure = {};
     ProcessOutput result;
-    bool ok = ProcessRunBounded(StrL("git"), args, count, nullptr, &result,
+    bool ok = ProcessRunBounded(StrL("git"), full, count + 2, nullptr, &result,
                                 &failure, &options);
     if (!ok) {
         ErrorOutSet(error, fmt("could not %s Git dependency `%s`: %s",

@@ -676,6 +676,9 @@ The current update target is
   A click on a collapsed side's tab opens that side and reports it; Rust
   only opens the bottom strip.
 
+- **Shell runs Git with `core.longpaths=true`.** Rust passes no config, so on
+  Windows its dependency checkouts fail once the cache root is longer than
+  about 60 characters (`src/shell/dependencies.cpp`).
 - **Shell stays on the portable QuickJS-NG interpreter.** Upstream Rust moved
   to the platform-specific quickjs-jit runtime in `88a1bdc8`; the C++ shell
   keeps the repository's sole vendored-source exception and identical host API
