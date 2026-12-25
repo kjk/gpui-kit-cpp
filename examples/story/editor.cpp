@@ -143,6 +143,12 @@ static const char* kCompletionWords[] = {
     "flag", "profile", "file_loader", "fallback", "dialog_log", "catalog",
 };
 
+// Snippets, offered next to the words: their label and what they insert.
+static const char* kCompletionSnippets[][2] = {
+    {"clamp", "clamp(${1:value}, ${2:min}, ${3:max})"},
+    {"for", "for ${1:item} in ${2:items} {\n\tprintln!(\"{$1}\");$0\n}"},
+};
+
 static bool StoryStartsWithIgnoreCase(Str label, Str query) {
     if (len(query) > len(label) || !label.s || !query.s) {
         return len(query) == 0;
@@ -194,6 +200,19 @@ static int StoryCompletions(void* data, Str, int, Str query,
         if (out && n < cap) {
             out[n] = {};
             out[n].label = label;
+        }
+        n++;
+    }
+    for (const auto& snippet : kCompletionSnippets) {
+        Str label = Str(snippet[0]);
+        if (!StoryHighlightMatches(mode, query, label)) {
+            continue;
+        }
+        if (out && n < cap) {
+            out[n] = {};
+            out[n].label = label;
+            out[n].insertText = Str(snippet[1]);
+            out[n].insertTextFormat = InsertTextFormat::Snippet;
         }
         n++;
     }
@@ -335,10 +354,10 @@ static void EditorAct(EditorStory* self, Ctx* cx, const ClickEvent*,
         self->completions.completionHighlight
             .fn = StoryHighlightFn(self->completionHighlight);
         if (self->completions.completion.open) {
-            CompletionItem items[6];
+            CompletionItem items[8];
             int n = StoryCompletions(&self->completionHighlight, {}, 0,
                                      self->completions.completion.query,
-                                     nullptr, items, 6);
+                                     nullptr, items, 8);
             InputPresentCompletionItems(
                 &self->completions, self->completions.completion.triggerStart,
                 self->completions.completion.query, items, n);
@@ -497,8 +516,10 @@ El* EditorStory::Render(EditorStory* self, Ctx* cx) {
     component::Editor* ed = component::Editor::New(cx, StrL("editor"), edited);
     float editorH = WindowSize(cx->win).dipH - 262;
     if (self->tab == 2) {
-        // Label::new("Type fl or log to compare highlights.").text_sm()
-        box->Child(TextEl(a, StrL("Type fl or log to compare highlights."))
+        // Label::new("Type fl or log to compare highlights, or for to insert a
+        // snippet.").text_sm()
+        box->Child(TextEl(a, StrL("Type fl or log to compare highlights, or "
+                                  "for to insert a snippet."))
                        ->Font(14)
                        ->Fg(th.mutedFg));
         editorH -= 28.f;

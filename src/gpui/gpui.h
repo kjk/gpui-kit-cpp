@@ -5628,6 +5628,19 @@ int HighlightCharacters(void* data, Str query, const CompletionItem* item,
 int RetainHighlightRanges(Str label, const ByteRange* ranges, int n,
                           ByteRange* out, int cap);
 
+// lsp_types::InsertTextFormat: whether `insertText` is a snippet.
+enum class InsertTextFormat : uint8_t {
+    PlainText,
+    Snippet,
+};
+
+// lsp_types::InsertTextMode: whether further lines of a snippet take the
+// indent of the line it is inserted in.
+enum class InsertTextMode : uint8_t {
+    AdjustIndentation,
+    AsIs,
+};
+
 struct CompletionItem {
     // What is shown, and what the query is matched against.
     Str label = {};
@@ -5653,6 +5666,9 @@ struct CompletionItem {
     // insert text, documentation, deprecated.
     Str filterText = {};
     bool hasFilterText = false;
+    // A snippet goes in without its syntax, and Tab walks through its stops.
+    InsertTextFormat insertTextFormat = InsertTextFormat::PlainText;
+    InsertTextMode insertTextMode = InsertTextMode::AdjustIndentation;
 };
 
 // lsp_types::CompletionTriggerKind. A typed trigger carries the query as its
@@ -6528,6 +6544,8 @@ struct InputState {
     Vec<DocumentColor> documentColors;
     bool documentColorsDirty = true;
     InputInlayHints* inlayHints = nullptr;
+    // The snippets being filled in (base/input_snippet.h).
+    struct InputSnippets* snippets = nullptr;
     // EditorExtras::range_decorations: the geometric range decorations
     // (base/input_editor.h), made on the first
     // InputCreateRangeDecorationsCollection and dropped with the state.

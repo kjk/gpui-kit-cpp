@@ -6,6 +6,7 @@
    needs. */
 
 #include "base/input.h"
+#include "base/input_snippet.h"
 #include "base/element_ext.h"
 #include "base/global_state.h"
 #include "base/input_keys.h"
@@ -7812,6 +7813,7 @@ static void CancelInputContextMenuJobs(InputState* s);
 
 InputState::~InputState() {
     delete inlayHints;
+    delete snippets;
     delete longLines;
     CancelInputContextMenuJobs(this);
     // A Paste still waiting on the clipboard must not land in freed memory;
@@ -8029,6 +8031,7 @@ static void TextSplice(InputState* s, int a, int b, Str ins) {
     s->text.els[out] = 0;
     s->docVersion++;
     AdjustInlays(s->inlayHints, a, b, insLen);
+    InputAdjustSnippets(s, {a, b}, insLen);
     if (a == 0 && b == n) DropProspectiveWrap(s);
     WrapMapNoteEdit(&s->wrap, a, b, insLen);
     s->hasPendingEdit = true;
@@ -8052,6 +8055,7 @@ static void TextSet(InputState* s, Str v) {
     s->wrap.editWhole = true;
     DropProspectiveWrap(s);
     ClearInlays(s, false);
+    if (s->snippets) s->snippets->Clear();
     ScheduleInlays(s->inlayHints);
     HighlightLogWhole(s);
     s->hasPendingEdit = true;
@@ -8724,6 +8728,8 @@ void InputSetEditability(InputState* s, bool disabled, bool readonly) {
     s->disabled = disabled;
     s->readonly = readonly;
     UndoSetEnabled(&s->undo, InputIsEditable(s));
+    // A locked editor keeps no tab stops to go back to.
+    InputFollowSnippets(s);
 }
 
 // ─── cursor and selection ─────────────────────────────────────────────────
@@ -9831,6 +9837,7 @@ void InputMoveToWithAffinity(InputState* s, App* app, Window* win, int offset,
     // scroll_to: the caret takes the view with it.
     InputScrollToCursor(s, InputMoveDir::None);
     InputDismissHover(s);
+    InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
     InputClearInlineCompletion(s);
     Notify(app, win);
@@ -9878,6 +9885,7 @@ static int InputSnapToSelectedUnit(const InputState* s, int offset) {
 void InputSelectToWithAffinity(InputState* s, App* app, Window* win, int offset,
                                bool lineEndAffinity) {
     InputDismissHover(s);
+    InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
     InputClearInlineCompletion(s);
     offset = InputCursorBoundary(s, offset, Bias::Left);
@@ -9922,6 +9930,7 @@ void InputSelectTo(InputState* s, App* app, Window* win, int offset) {
 
 void InputSelectAll(InputState* s, App* app, Window* win) {
     InputDismissHover(s);
+    InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
     UndoBreakCoalescing(&s->undo);
     InputRemoveExtraCursors(s);
@@ -9936,6 +9945,7 @@ void InputSelectAll(InputState* s, App* app, Window* win) {
 
 void InputUnselect(InputState* s, App* app, Window* win) {
     InputDismissHover(s);
+    InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
     UndoBreakCoalescing(&s->undo);
     int offset = InputCursor(s);
@@ -10061,6 +10071,7 @@ int InputTextLengthUtf16(const InputState* s) {
 // selection.rs: what a double and a triple click take.
 void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
     InputDismissHover(s);
+    InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
     int a = 0;
     int b = 0;
@@ -10085,6 +10096,7 @@ void InputSelectWord(InputState* s, App* app, Window* win, int offset) {
 
 void InputSelectLine(InputState* s, App* app, Window* win, int offset) {
     InputDismissHover(s);
+    InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
     UndoBreakCoalescing(&s->undo);
     InputRemoveExtraCursors(s);
@@ -10353,6 +10365,7 @@ void InputAddSelection(InputState* s, App* app, Window* win, int a, int b) {
     PauseBlink(s, app, win);
     InputHideContextMenu(s);
     InputDismissHover(s);
+    InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
     InputClearInlineCompletion(s);
     CursorSelection added;
@@ -11091,8 +11104,40 @@ static Selection ResolveEditRange(const InputState* s, const Selection* range) {
     return r;
 }
 
+// Open an undo step for an edit that reaches one cursor, when a snippet has the
+// tab stop there in other places too. Returns whether it did;
+// FinishRepeatedEdit brings the edit to those places.
+static bool BeginRepeatedEdit(InputState* s) {
+    if (!InputIsInRepeatedStop(s)) return false;
+    int n = 0;
+    CursorSelection* all = AllCursors(GetTempArena(), s, &n);
+    UndoBeginTransaction(&s->undo);
+    UndoRecordSelections(&s->undo, all, n, nullptr, 0);
+    return true;
+}
+
+static void FinishRepeatedEdit(InputState* s, App* app, Window* win) {
+    InputRepeatSnippetStop(s, app, win);
+    UndoCommitTransaction(&s->undo);
+}
+
+static bool ReplaceTextInRange(InputState* s, App* app, Window* win,
+                               const Selection* range, Str newText);
+
 bool InputReplaceTextInRange(InputState* s, App* app, Window* win,
                              const Selection* range, Str newText) {
+    // A batch and a replayed step name every place themselves, and so does an
+    // edit that goes to several cursors.
+    bool alone = !s->holdEditBatch && !UndoIsIgnoring(&s->undo) &&
+                 (range || s->imeMarking || len(s->extraCursors) == 0);
+    bool repeats = alone && BeginRepeatedEdit(s);
+    bool ok = ReplaceTextInRange(s, app, win, range, newText);
+    if (repeats) FinishRepeatedEdit(s, app, win);
+    return ok;
+}
+
+static bool ReplaceTextInRange(InputState* s, App* app, Window* win,
+                               const Selection* range, Str newText) {
     HighlightChange highlightChange(s);
     bool hasIntent = s->undo.hasPendingIntent;
     EditIntent requested = s->undo.pendingIntent;
@@ -11547,7 +11592,7 @@ void InputUnmarkText(InputState* s, App* app, Window* win) {
     // Keep all the candidates in one undo transaction. Only a composition has
     // one to close: committing without it would close a group the host opened.
     if (hadMarked) {
-        UndoCommitTransaction(&s->undo);
+        FinishRepeatedEdit(s, app, win);
     }
     if (s->imeHaveOriginal) {
         if (StrEq(s->imeOriginal, InputValue(s))) {
@@ -11587,7 +11632,14 @@ void InputReplaceAndMarkText(InputState* s, App* app, Window* win,
         // side; its no-op transaction must not reconnect those gestures."
         UndoBreakCoalescing(&s->undo);
         UndoBeginTransaction(&s->undo);
+        // Undo brings back every cursor, not only the one composed at.
+        int n = 0;
+        CursorSelection* all = AllCursors(GetTempArena(), s, &n);
+        UndoRecordSelections(&s->undo, all, n, nullptr, 0);
     }
+    // Collapse any extra cursors so we never leave stale secondary cursors
+    // behind.
+    InputRemoveExtraCursors(s);
     if (win && BlinkVisible(app, s->blink)) {
         PauseBlink(s, app, win);
     }
@@ -11669,7 +11721,7 @@ void InputReplaceAndMarkText(InputState* s, App* app, Window* win,
     UpdatePreferredColumn(s);
     UpdateAutoGrowRows(s);
     if (len(text) == 0) {
-        UndoCommitTransaction(&s->undo);
+        FinishRepeatedEdit(s, app, win);
     }
     Notify(app, win);
 }
@@ -12273,11 +12325,23 @@ static void InsertCompletionEdits(InputState* s, App* app, Window* win,
         spans[i] = edits[i].range;
     }
     bool batch = len(edits) > 1 && !CompletionRangesOverlap(spans, len(edits));
+    // The format applies to the text the item gives, not to its label.
+    bool isSnippet = item.insertTextFormat == InsertTextFormat::Snippet &&
+                     len(item.insertText) > 0;
+    bool asIs = item.insertTextMode == InsertTextMode::AsIs;
     if (dismiss) {
         InputDismissCompletion(s);
     }
+    if ((batch || isSnippet) && !InputIsEditable(s)) {
+        return;
+    }
+    Snippet snippet;
+    if (isSnippet) {
+        InputParseSnippet(a, s, edits[0].newText, range.start, asIs, &snippet);
+        edits[0].newText = snippet.text;
+    }
     s->silentReplace = true;
-    if (!batch) {
+    if (!batch && !isSnippet) {
         InputReplaceTextInRange(s, app, win, &edits[0].range, edits[0].newText);
         s->silentReplace = false;
         return;
@@ -12286,8 +12350,11 @@ static void InsertCompletionEdits(InputState* s, App* app, Window* win,
     // one offset first, which leaves it after the others. Reversing the
     // additional edits keeps the order the protocol asked for. Text inserted
     // at the start of the word goes before it, and the caret stays after it.
+    // So does one in every other place of a repeated tab stop.
+    CursorSelection before = ActiveCursor(s);
+    bool repeats = BeginRepeatedEdit(s);
     InputRemoveExtraCursors(s);
-    int n = len(edits);
+    int n = batch ? len(edits) : 1;
     auto* ranges = (Selection*)Alloc(a, n * (int)sizeof(Selection));
     auto* texts = (Str*)Alloc(a, n * (int)sizeof(Str));
     ranges[0] = edits[0].range;
@@ -12302,6 +12369,10 @@ static void InsertCompletionEdits(InputState* s, App* app, Window* win,
         }
         dst++;
     }
+    if (isSnippet) {
+        s->undo.hasPendingIntent = true;
+        s->undo.pendingIntent = EditIntent::Atomic;
+    }
     InputReplaceTextInRanges(s, app, win, ranges, texts, n);
     int nText = len(InputValue(s));
     if (cursor < 0) {
@@ -12314,7 +12385,9 @@ static void InsertCompletionEdits(InputState* s, App* app, Window* win,
     after.range = {cursor, cursor};
     SetAllCursors(s, &after, 1);
     UpdatePreferredColumn(s);
-    UndoRecordSelections(&s->undo, nullptr, 0, &after, 1);
+    UndoRecordSelections(&s->undo, &before, 1, &after, 1);
+    if (repeats) FinishRepeatedEdit(s, app, win);
+    if (isSnippet) InputActivateSnippet(s, app, win, snippet);
     s->silentReplace = false;
 }
 
@@ -12866,7 +12939,9 @@ void InputScheduleInlineCompletion(InputState* s) {
     // "Clear any existing inline completion on text change" — the suggestion
     // was about the document as it was.
     InputClearInlineCompletion(s);
-    if (!s->inlineCompletionProvider) {
+    // Tab goes to the next stop of a snippet, so a suggestion that would take
+    // it waits until the snippet is over.
+    if (!s->inlineCompletionProvider || InputIsInSnippet(s)) {
         return;
     }
     s->inlineCompletion
@@ -15513,12 +15588,16 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
         }
         case InputAction::IndentInline:
             // Tab takes the item selected in an open completion menu, as Enter
-            // does, then a pending inline completion; otherwise it indents.
+            // does, then a pending inline completion, then goes to the next tab
+            // stop of a snippet; otherwise it indents.
             if (s->completion.open &&
                 InputRouteOverlayAction(s, app, win, InputAction::Enter)) {
                 return true;
             }
             if (InputAcceptInlineCompletion(s, app, win)) {
+                return true;
+            }
+            if (InputMoveToSnippetStop(s, app, win, true)) {
                 return true;
             }
             if (!s->indentWithTab && InputIsMultiLine(s)) {
@@ -15537,6 +15616,9 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
         case InputAction::Indent:
             return ApplyIndent(s, app, win, IndentDirection::Indent, true);
         case InputAction::OutdentInline:
+            if (InputMoveToSnippetStop(s, app, win, false)) {
+                return true;
+            }
             return ApplyIndent(s, app, win, IndentDirection::Outdent, false);
         case InputAction::Outdent:
             return ApplyIndent(s, app, win, IndentDirection::Outdent, true);
@@ -15546,6 +15628,10 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             // yet." An open menu took the key before it got here.
             InputHideContextMenu(s);
             if (InputDismissHover(s)) {
+                Notify(app, win);
+                return true;
+            }
+            if (InputLeaveSnippets(s)) {
                 Notify(app, win);
                 return true;
             }
@@ -16025,6 +16111,7 @@ void InputBlur(InputState* s, App* app, Window* win) {
     // focus); the focus bookkeeping below has to happen here regardless, so
     // only the overlays wait for the menu.
     InputDismissHover(s);
+    InputFollowSnippets(s);
     ScheduleSignatureHelpRefresh(s);
     if (!InputIsContextMenuOpen(s)) {
         InputClearHoverDefinition(s);
