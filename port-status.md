@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3f46c45e0950152a49ef2155a7a9d63e3618fd39`
-(2026-12-22, tooltip: Dismiss a tooltip with Escape (#5001)).
-Any key let a hovered tooltip fade after its grace period, and the next
-pointer move over the trigger brought it back. Escape now hides it at
-once and keeps it away until the pointer leaves the trigger, as a press
-does.
+Processed through `64031392e858bd71cdb6bdda9ffd4fc3129fa1d4`
+(2026-12-22, base: Read the Base theme by reference instead of cloning
+it (#4960)).
+Theme::Global returned a copy of every token and style to each element
+that read a color. It is now a reference to the installed theme, or to a
+constant default before one is installed, and the elements that kept a
+copy for one render keep the reference.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -77,9 +77,11 @@ struct Theme {
     // has no idle timeout. Styled themes project their own value here.
     CursorBlink cursorBlink = {};
 
-    // Theme::global clones the installed value or returns Default; global_mut
-    // installs Default on first access and returns the application-owned one.
-    static Theme Global(const App* app);
+    // Theme::global is the installed value, by reference, or Default when none
+    // is installed. Elements read it on every frame, so it is not copied; a
+    // caller that keeps it past the frame copies it. global_mut installs
+    // Default on first access and returns the application-owned one.
+    static const Theme& Global(const App* app);
     static Theme* GlobalMut(App* app);
 };
 

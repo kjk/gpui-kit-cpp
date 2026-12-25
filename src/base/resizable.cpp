@@ -493,7 +493,7 @@ ResizablePanelGroup* ResizablePanelGroup::New(Ctx* cx, Str id,
     r->cx = cx;
     r->id = id;
     r->groupAxis = axis;
-    BaseTheme theme = base_theme::Theme::Global(cx->app);
+    const BaseTheme& theme = base_theme::Theme::Global(cx->app);
     r->handleColor = ResizableHandleColor(theme, false);
     r->handleDragColor = ResizableHandleColor(theme, true);
     // `self.state.unwrap_or(window.use_keyed_state(self.id, .., ResizableState
@@ -627,7 +627,7 @@ ResizeHandle* ResizeHandle::New(Ctx* cx, Str id, Axis axis) {
     out->cx = cx;
     out->id = id;
     out->axis = axis;
-    BaseTheme theme = base_theme::Theme::Global(cx->app);
+    const BaseTheme& theme = base_theme::Theme::Global(cx->app);
     out->color = ResizableHandleColor(theme, false);
     out->activeColor = ResizableHandleColor(theme, true);
     return out;

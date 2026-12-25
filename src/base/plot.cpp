@@ -1753,7 +1753,7 @@ bool TrackHover(Ctx* cx, const TooltipState* live, const Point* cursor,
         return false;
     }
     bool hovered = live != nullptr;
-    base_theme::Theme theme = base_theme::Theme::Global(cx->app);
+    const BaseTheme& theme = base_theme::Theme::Global(cx->app);
     const PlotMotion& motion = theme.plot.Motion();
     float progress = motion::transition(
         cx, motion::TransitionId(StrL("__plot-hover"), StrL("progress")),

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3f46c45e0950152a49ef2155a7a9d63e3618fd39",
+  sha: "64031392e858bd71cdb6bdda9ffd4fc3129fa1d4",
   date: "2026-12-22",
-  subject: "tooltip: Dismiss a tooltip with Escape (#5001)",
+  subject: "base: Read the Base theme by reference instead of cloning it (#4960)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

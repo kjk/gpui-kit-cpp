@@ -3458,7 +3458,7 @@ static InputEditorStyle InputBeginRender(Ctx* cx, InputState* state,
     if (cx->win && cx->self.IsValid() && !LayoutInScratchPass()) {
         state->imeRenderOwner = cx->self;
     }
-    BaseTheme theme = base_theme::Theme::Global(cx->app);
+    const BaseTheme& theme = base_theme::Theme::Global(cx->app);
     return InputEditorStyleResolve(projected, theme.tokens);
 }
 

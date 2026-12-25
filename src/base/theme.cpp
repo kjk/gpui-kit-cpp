@@ -2,9 +2,11 @@
 
 namespace gpui {
 
-base_theme::Theme base_theme::Theme::Global(const App* app) {
+static const base_theme::Theme kDefaultBaseTheme = {};
+
+const base_theme::Theme& base_theme::Theme::Global(const App* app) {
     const Theme* installed = AppGlobalGet<Theme>(app);
-    return installed ? *installed : Theme{};
+    return installed ? *installed : kDefaultBaseTheme;
 }
 
 base_theme::Theme* base_theme::Theme::GlobalMut(App* app) {

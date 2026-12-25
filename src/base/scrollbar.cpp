@@ -131,7 +131,7 @@ static void ResolveScrollbarStyles(El* box, const ScrollbarStyles& local,
 }
 
 static El* ApplyScrollbarTheme(Ctx* cx, El* box) {
-    BaseTheme theme = base_theme::Theme::Global(cx->app);
+    const BaseTheme& theme = base_theme::Theme::Global(cx->app);
     box->scrollMotion = theme.scrollbar.motion;
     ResolveScrollbarStyles(box, ScrollbarStyles{}, theme.scrollbar.styles,
                            theme.tokens.colors.foreground);
@@ -382,7 +382,7 @@ El* Scrollbar::Apply(Ctx* cx, El* element, Str id, float scrollY, float scrollX,
 El* Scrollbar::ApplyStyles(Ctx* cx, El* element,
                            const ScrollbarStyles& styles) {
     El* box = element ? element : Div(cx->a);
-    BaseTheme theme = base_theme::Theme::Global(cx->app);
+    const BaseTheme& theme = base_theme::Theme::Global(cx->app);
     ResolveScrollbarStyles(box, styles, theme.scrollbar.styles,
                            theme.tokens.colors.foreground);
     box->scrollMotion = theme.scrollbar.motion;
