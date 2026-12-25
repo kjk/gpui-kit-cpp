@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ce300502417618288115d3036ef94794bd9389f4`
-(2026-12-19, input: Add Ctrl+Insert and Shift+Insert copy and paste
-shortcuts (#4889)).
-Rust binds ctrl-insert to Copy and shift-insert to Paste outside macOS.
-Both chords were already bound here among the Windows editor keys this
-tree adds; the comment now says upstream binds them too, and the test
-that drives them through the keymap is ported.
+Processed through `6a2844b0817ac38722b1d6fdeadda2c0c9265554`
+(2026-12-19, marker: Announce explicit status text (#4892)).
+A Marker with an id and the Status role set the role on its row, but the
+node carried no text and was not live. Rust now wraps such a row in a
+polite LiveRegion labelled with the marker's own MarkerContent text,
+joined with spaces; controls given as children keep their own names.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

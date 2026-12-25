@@ -379,9 +379,55 @@ static void AnEmptyParagraphIsAnEmptyLine() {
     PaintAppFree(pa);
 }
 
+// marker.rs status_announces_the_marker_text.
+static void StatusAnnouncesTheMarkerText() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.app = &app;
+    cx.a = a;
+    auto build = [&](bool withId, AccessibilityRole role) {
+        Marker* marker = Marker::New(&cx);
+        if (withId) {
+            marker->Id(StrL("step"));
+        }
+        return marker->Role(RoleOverride::Explicit(role))
+            ->Content(MarkerContent::New(&cx)
+                          ->Text(StrL("Checking"))
+                          ->Text({})
+                          ->Text(StrL("files")))
+            ->Child(TextEl(a, StrL("Cancel")))
+            ->IntoEl();
+    };
+    El* region = build(true, AccessibilityRole::Status);
+    utassert(StrEq(region->id, StrL("step")));
+    utassert(region->accessibility.role == AccessibilityRole::Status);
+    utassert(region->accessibility.live == AccessibilityLive::Polite);
+    utassert(StrEq(region->accessibility.label, StrL("Checking files")));
+    utassert(StrEq(region->accessibility.value, StrL("Checking files")));
+    // The row is drawn as before: its content and the button, no added text.
+    int count = 0;
+    for (El* child = region->first; child; child = child->next) {
+        count++;
+    }
+    utassert(count == 2);
+
+    // Without an id or the Status role nothing is live.
+    utassert(build(false, AccessibilityRole::Status)
+                 ->accessibility.live == AccessibilityLive::Off);
+    El* note = build(true, AccessibilityRole::Note);
+    utassert(note->accessibility.role == AccessibilityRole::Note &&
+             note->accessibility.live == AccessibilityLive::Off);
+
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
 void TestMarker() {
     TestSuite("marker");
     TheBuilderCarriesVariantLoadingAndSlots();
+    StatusAnnouncesTheMarkerText();
     TheVariantsDrawTheirOwnDecoration();
     TheResolvedAlignmentFollowsTheVariantUnlessSet();
     AWrappedLabelAlignsEveryLine();

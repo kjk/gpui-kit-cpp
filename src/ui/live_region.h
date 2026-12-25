@@ -11,8 +11,12 @@ struct LiveRegion : StyledBuilder<LiveRegion> {
     Str id = {};
     Str text = {};
     AccessibilityLive live = AccessibilityLive::Polite;
+    // for_content's element, which already draws the text.
+    El* base = nullptr;
 
     static LiveRegion* New(Ctx* cx, Str id, Str text);
+    // Announce text already drawn by the supplied content.
+    static LiveRegion* ForContent(Ctx* cx, Str id, Str text, El* base);
     LiveRegion* Assertive();
     El* IntoEl();
 };

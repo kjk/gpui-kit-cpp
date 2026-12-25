@@ -9,6 +9,12 @@ LiveRegion* LiveRegion::New(Ctx* cx, Str id, Str text) {
     return self;
 }
 
+LiveRegion* LiveRegion::ForContent(Ctx* cx, Str id, Str text, El* base) {
+    LiveRegion* self = New(cx, id, text);
+    self->base = base;
+    return self;
+}
+
 LiveRegion* LiveRegion::Assertive() {
     live = AccessibilityLive::Assertive;
     return this;
@@ -18,13 +24,16 @@ El* LiveRegion::IntoEl() {
     if (cx->win) {
         cx->win->hasLiveRegions = true;
     }
-    El* region =
-        Div(a)->Id(id)->Role(AccessibilityRole::Status)->AriaLive(live);
+    El* region = base ? base : Div(a);
+    region->Id(id)->Role(AccessibilityRole::Status)->AriaLive(live);
     if (styleSet) {
         region->Refine(style, styleSet);
     }
     if (len(text) > 0) {
-        region->AriaLabel(text)->AriaValue(text)->Child(TextEl(a, text));
+        region->AriaLabel(text)->AriaValue(text);
+        if (!base) {
+            region->Child(TextEl(a, text));
+        }
     }
     return region;
 }

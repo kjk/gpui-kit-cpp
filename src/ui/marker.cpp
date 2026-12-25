@@ -1,5 +1,6 @@
 #include "ui/marker.h"
 #include "base/layout_direction.h"
+#include "ui/live_region.h"
 #include "ui/spinner.h"
 #include "base/motion.h"
 #include <math.h>
@@ -109,6 +110,33 @@ El* MarkerContent::IntoEl() {
 Marker* Marker::Role(RoleOverride value) {
     role = value;
     return this;
+}
+
+Str Marker::StatusText() const {
+    if (!hasId || role.kind != RoleOverrideKind::Role ||
+        role.role != AccessibilityRole::Status) {
+        return {};
+    }
+    // Only the marker's own text belongs in the announcement. Controls
+    // supplied as children keep their own accessible names.
+    StrBuilder text(a);
+    for (int i = 0; i < len(children); i++) {
+        const MarkerContent* content = children[i].content;
+        if (!content) {
+            continue;
+        }
+        for (int j = 0; j < len(content->children); j++) {
+            const MarkerContentChild& child = content->children[j];
+            if (!child.isText || !len(child.text)) {
+                continue;
+            }
+            if (len(text)) {
+                text.Append(StrL(" "));
+            }
+            text.Append(child.text);
+        }
+    }
+    return len(text) ? text.TakeStr() : Str{};
 }
 
 Marker* Marker::WithVariant(MarkerVariant value) {
@@ -272,6 +300,9 @@ El* Marker::IntoEl() {
     // stable identity only an element id provides.
     if (hasId) {
         row->PathId(id);
+        if (Str text = StatusText(); len(text)) {
+            return LiveRegion::ForContent(cx, id, text, row)->IntoEl();
+        }
         if (role.kind == RoleOverrideKind::Role) {
             row->Role(role.role);
         }

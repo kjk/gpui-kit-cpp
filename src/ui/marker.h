@@ -97,9 +97,13 @@ struct Marker : StyledBuilder<Marker>, IdBuilder<Marker> {
 
     // A stable identity, so the marker can appear in the accessibility tree.
     // The role announced for this marker. A marker is presentational by
-    // default; an accessibility node needs a stable identity, so the role
-    // takes effect only together with Id.
+    // default. Set AccessibilityRole::Status on a row that reports streaming
+    // or loading progress to announce updates to MarkerContent::Text. An
+    // accessibility node needs a stable identity, so the role takes effect
+    // only together with Id.
     Marker* Role(RoleOverride value);
+    // The text a Status marker announces; empty when it announces none.
+    Str StatusText() const;
     Marker* WithVariant(MarkerVariant value);
     // Set where the row places its children.
     //
