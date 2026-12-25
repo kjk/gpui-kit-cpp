@@ -3172,6 +3172,80 @@ static void TestTextViewBuilder() {
     (void)win;
 }
 
+struct ImageSourceAsked {
+    int data = 0;
+    int remote = 0;
+};
+
+static gpui::ImageSource KeepsDataUrls(Str uri, void* user) {
+    auto* asked = (ImageSourceAsked*)user;
+    if (StrStartsWith(uri, "data:")) {
+        asked->data++;
+        return gpui::ImageSource::FromResource(uri);
+    }
+    asked->remote++;
+    return gpui::ImageSource::FromCustom(
+        [](PaintApp*, void*, RenderImage**) { return ImageLoadState::Failed; },
+        nullptr);
+}
+
+struct KeepsDataUrlsView {
+    Str source;
+    ImageSourceAsked asked;
+
+    static El* Render(KeepsDataUrlsView* self, Ctx* cx) {
+        return gpui::TextView::New(cx, self->source)
+            ->ImageSource(&KeepsDataUrls, &self->asked)
+            ->IntoEl();
+    }
+};
+
+static El* FindImageEl(El* e) {
+    if (!e) {
+        return nullptr;
+    }
+    if (e->kind == ElKind::Image) {
+        return e;
+    }
+    for (El* child = e->first; child; child = child->next) {
+        if (El* found = FindImageEl(child)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+// text_view.rs
+// image_source_that_returns_a_data_url_unchanged_keeps_it_decoded. One image
+// inside a text line, one alone in its paragraph.
+static void ImageSourceKeepsAnUnchangedDataUrlDecoded() {
+    const char* documents[] = {
+        "Inline ![dot](data:image/png;base64,"
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAED"
+        "AQAIicLsAAAAAElFTkSuQmCC) and ![remote](https://example.com/a.png)",
+        "![dot](data:image/png;base64,"
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAED"
+        "AQAIicLsAAAAAElFTkSuQmCC)\n\n![remote](https://example.com/a.png)",
+    };
+    for (const char* document : documents) {
+        App* app = TestAppNew();
+        auto entity = EntityNew<KeepsDataUrlsView>(app);
+        KeepsDataUrlsView* view = entity.Get(app);
+        view->source = Str(document);
+        Window* win = TestWindowOpen(app, entity, 480, 200);
+        El* root = EntityRender(app, win, win->frameArena, entity.id);
+        const RuntimeStyle& theme = RuntimeStyleNow(app);
+        LayoutEl(&win->paint, root, 0, 0, 480, 200, theme.fontSize,
+                 theme.foreground);
+        // The resolver sees every image, and the data URL is decoded.
+        utassert(view->asked.data > 0 && view->asked.remote > 0);
+        El* image = FindImageEl(root);
+        utassert(image && StrStartsWith(image->imageSource.resource, "data:"));
+        utassert(image && image->imageLoadState != ImageLoadState::Failed);
+        TestAppFree(app);
+    }
+}
+
 static void TestTextViewDefaultsAndOptInHighlighting() {
     App app;
     Window* win = new Window();
@@ -6249,21 +6323,6 @@ static void SelectionPreservesSpacesAndSkipsEmptyRows() {
     }
     Vec<TextGlyphBox> breaks = f.Boxes(text, 200, TextAlign::Left, 4, 6);
     utassert(len(breaks) == 0);
-}
-
-static El* FindImageEl(El* e) {
-    if (!e) {
-        return nullptr;
-    }
-    if (e->kind == ElKind::Image) {
-        return e;
-    }
-    for (El* child = e->first; child; child = child->next) {
-        if (El* found = FindImageEl(child)) {
-            return found;
-        }
-    }
-    return nullptr;
 }
 
 // The nth (from 0) Image element under e in tree order, or null.
@@ -16706,6 +16765,7 @@ void TestTextView() {
     TextColorOfAnInvertedSurfaceDerivesEveryColorFromIt();
     TextViewFollowsTheTextColorOfItsContainer();
     TestTextViewBuilder();
+    ImageSourceKeepsAnUnchangedDataUrlDecoded();
     if (TestMarkdownIsFull())
         TaskMarkerIsTheBracketedCheckWhereverTheItemTextStarts(a);
     if (TestMarkdownIsFull())

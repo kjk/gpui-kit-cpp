@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9c7f914e512c9aea3a4a68b4b2df0e08554ee77c`
-(2026-12-23, dialog: Add active_dialog to get the top dialog's ID
-(#4790)).
-WindowActiveDialog returns the id of the dialog that WindowCloseDialog
-would close, or an invalid one. Comparing it with a stored id closes
-that dialog only while nothing is open above it.
+Processed through `c7851cca83677ff2368b16b8087899cc1c19a407`
+(2026-12-23, text: Decode data URL images an image source hands back
+(#4794)).
+An image source that answers the document's URL unchanged keeps the
+default handling of that image. A `FromResource` of a `data:` URL is
+what the view builds without a resolver, so it decoded here already; the
+contract is now written down and tested.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

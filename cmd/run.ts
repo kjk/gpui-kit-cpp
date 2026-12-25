@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "9c7f914e512c9aea3a4a68b4b2df0e08554ee77c",
+  sha: "c7851cca83677ff2368b16b8087899cc1c19a407",
   date: "2026-12-23",
-  subject: "dialog: Add active_dialog to get the top dialog's ID (#4790)",
+  subject: "text: Decode data URL images an image source hands back (#4794)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

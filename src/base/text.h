@@ -1853,8 +1853,9 @@ struct TextView {
     // `.image_source(..)`: overrides the source of every document image,
     // embedded data URLs included, for drawing and for intrinsic-size
     // measurement alike. The answer is authoritative: a load that is pending
-    // or failed never falls back to the document's URL. Without it an image
-    // takes the ordinary URI, asset and data-URL path.
+    // or failed never falls back to the document's URL. Answer the URL
+    // unchanged, `ImageSource::FromResource(uri)`, to keep the ordinary URI,
+    // asset and data-URL path for that image.
     TextView* ImageSource(ImageSourceFn fn, void* data = nullptr);
     // `.plugin(..)`: a parser and a renderer for blocks this view knows how
     // to draw and markdown does not. They are offered every block in the
