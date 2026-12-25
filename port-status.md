@@ -16,11 +16,16 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `72fa6b815279c551aa5dc5689bda25b4ef37d9a4`
-(2026-12-22, command: Open custom rows at their own height (#5024)).
-Before a command list has been drawn its width is not known, and every
-row took the template height then. A list of custom rows opened at one
-height and changed to another on the next frame.
+Processed through `4384cfbe32d06339bd7a06734100790d8e9d0fd8`
+(2026-12-22, editor: Switch between overloaded signatures in signature
+help (#5026)).
+An answer with several signatures gains a row with its position, 1/2,
+between buttons for the previous and the next one. Up and Down switch
+while the help is open, and Alt+Up and Alt+Down, bound to the new
+SignatureHelpPrevious and SignatureHelpNext actions, do too. Switching
+wraps at both ends and is local: the provider is not asked again. The
+buttons dispatch the same actions on the editor and leave its focus
+alone. An answer with one signature leaves Up and Down to the caret.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -1,9 +1,13 @@
 #include "ui/highlighter.h"
+#include <math.h>
+#include "ui/i18n.h"
 #include "base/input.h"
+#include "base/input_keys.h"
 #include "base/json.h"
 #include "base/list.h"
 #include "gpui/paint.h"
 #include "gpui/platform.h"
+#include "ui/button.h"
 #include "ui/input.h"
 #include "ui/theme.h"
 #include "ui/popover.h"
@@ -46,6 +50,21 @@ struct InputMenuViewState {
             self->popoverScroll - WheelPixels(*event, area->w, area->h).y, 0.f,
             end);
         Notify(cx);
+    }
+
+    // The popover's buttons act on the editor without taking focus from the
+    // call being typed.
+    static void KeepEditorFocus(InputMenuViewState*, Ctx* cx,
+                                const MouseDownEvent*) {
+        WindowPreventDefault(cx);
+    }
+
+    // dispatch_signature_help_action: the buttons share the keyboard actions.
+    static void SwitchSignature(InputMenuViewState* self, Ctx* cx,
+                                const ClickEvent*, int64_t action) {
+        if (!self->input || !cx->win) return;
+        WindowDispatchActionAtFocus(cx->win, self->input->focus,
+                                    (uint32_t)action);
     }
 
     static void CompletionClick(InputMenuViewState* self, Ctx* cx,
@@ -948,6 +967,40 @@ static El* SignatureLabel(Ctx* cx, const SignatureInformation& signature,
     return label;
 }
 
+// "1/2" between a button for the signature before and one for the next.
+static El* SignatureNavigation(Ctx* cx, Entity<InputMenuViewState> view,
+                               const SignatureHelp& help) {
+    Arena* a = cx->a;
+    auto button = [&](Str id, IconName icon, Str label, uint32_t action) {
+        return Button::New(cx, id)
+            ->Ghost()
+            ->WithSize(UiSize::XSmall)
+            ->TabStop(false)
+            ->Icon(icon)
+            ->AccessibilityLabel(label)
+            ->OnClick(ListenTo(view, &InputMenuViewState::SwitchSignature,
+                               (int64_t)action))
+            ->IntoEl();
+    };
+    int index = (int)(ActiveSignature(help) - help.signatures);
+    return Div(a)
+        ->Id(StrL("signature-help-navigation"))
+        ->FlexRow()
+        ->ItemsCenter()
+        ->MarginT(Rems(cx, 0.25f))
+        ->Gap(Rems(cx, 0.25f))
+        ->OnMouseDown(ListenTo(view, &InputMenuViewState::KeepEditorFocus),
+                      DispatchPhase::Capture)
+        ->Child(button(StrL("signature-help-previous"), IconName::ChevronUp,
+                       Tr("SignatureHelp.Previous"),
+                       input::SignatureHelpPrevious()))
+        ->Child(TextEl(a, StrDup(a, fmt("%d/%d", index + 1, help.nSignatures)))
+                    ->Font(Rems(cx, 0.75f))
+                    ->Fg(ThemeNow(cx->app).mutedFg))
+        ->Child(button(StrL("signature-help-next"), IconName::ChevronDown,
+                       Tr("SignatureHelp.Next"), input::SignatureHelpNext()));
+}
+
 El* SignatureHelpPopover::IntoEl() {
     const SignatureHelp* help = InputSignatureHelp(editor);
     const SignatureInformation* signature =
@@ -973,6 +1026,9 @@ El* SignatureHelpPopover::IntoEl() {
             ->PadX(Rems(cx, 0.5f))
             ->PadY(Rems(cx, 0.25f))
             ->Child(SignatureLabel(cx, *signature, parameter));
+        if (help->nSignatures > 1) {
+            box->Child(SignatureNavigation(cx, view, *help));
+        }
         El* docs = nullptr;
         for (int i = 0; i < nDocumentation; i++) {
             if (len(StrTrim(documentation[i])) <= 0) continue;

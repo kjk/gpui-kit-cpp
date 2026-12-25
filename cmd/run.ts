@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "72fa6b815279c551aa5dc5689bda25b4ef37d9a4",
+  sha: "4384cfbe32d06339bd7a06734100790d8e9d0fd8",
   date: "2026-12-22",
-  subject: "command: Open custom rows at their own height (#5024)",
+  subject: "editor: Switch between overloaded signatures in signature help (#5026)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -81,6 +81,8 @@ GPUI_INPUT_ACTION(ToggleCodeActions, "input::ToggleCodeActions")
 GPUI_INPUT_ACTION(ShowCompletions, "input::ShowCompletions")
 GPUI_INPUT_ACTION(ShowHover, "input::ShowHover")
 GPUI_INPUT_ACTION(ShowSignatureHelp, "input::ShowSignatureHelp")
+GPUI_INPUT_ACTION(SignatureHelpPrevious, "input::SignatureHelpPrevious")
+GPUI_INPUT_ACTION(SignatureHelpNext, "input::SignatureHelpNext")
 // Not in Rust: the Windows editor chords InputBindKeysNonMac adds.
 GPUI_INPUT_ACTION(CutOrDelete, "input::CutOrDelete")
 GPUI_INPUT_ACTION(ScrollLineDown, "input::ScrollLineDown")
@@ -174,6 +176,8 @@ void InputInitKeys() {
         {"escape", input::Escape(), ctx},
         {"up", input::MoveUp(), ctx},
         {"down", input::MoveDown(), ctx},
+        {"alt-up", input::SignatureHelpPrevious(), ctx},
+        {"alt-down", input::SignatureHelpNext(), ctx},
         {"left", input::MoveLeft(), ctx},
         {"right", input::MoveRight(), ctx},
         {"pageup", input::MovePageUp(), ctx},
@@ -300,6 +304,12 @@ InputAction InputActionOf(uint32_t id, int64_t arg) {
     }
     if (id == input::ShowSignatureHelp()) {
         return InputAction::ShowSignatureHelp;
+    }
+    if (id == input::SignatureHelpPrevious()) {
+        return InputAction::SignatureHelpPrevious;
+    }
+    if (id == input::SignatureHelpNext()) {
+        return InputAction::SignatureHelpNext;
     }
     if (id == input::ActivateToken()) {
         return InputAction::ActivateToken;

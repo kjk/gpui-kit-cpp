@@ -14978,6 +14978,10 @@ struct SignatureEditor {
     InputState other;
     // Whether `(` and `,` open it; off is the provider's default.
     bool triggers = false;
+    // Add a second signature to every answer, for overload navigation.
+    bool overloads = false;
+    El* previous = nullptr;
+    El* next = nullptr;
     // Move the caret away while a request is being answered.
     bool moveDuringRequest = false;
     Vec<SignatureRequest> requests;
@@ -15012,16 +15016,21 @@ struct SignatureEditor {
                 depth--;
             } else if (ch == '(') {
                 if (!StrEndsWith(Str(text.s, ix), StrL("draw"))) return false;
-                auto* parameters = (ParameterInformation*)Alloc(
-                    a, 2 * (int)sizeof(ParameterInformation));
-                parameters[0] = {StrL("x: i32")};
-                parameters[1] = {StrL("y: i32")};
-                auto* signature = ArenaNew<SignatureInformation>(a);
-                signature->label = StrL("draw(x: i32, y: i32)");
-                signature->parameters = parameters;
-                signature->nParameters = 2;
-                out->signatures = signature;
-                out->nSignatures = 1;
+                static const ParameterInformation parameters[] = {
+                    {StrL("x: i32")}, {StrL("y: i32")}, {StrL("z: i32")}};
+                // An answer lives in the arena it is given.
+                auto* signatures = (SignatureInformation*)Alloc(
+                    a, 2 * (int)sizeof(SignatureInformation));
+                signatures[0] = {};
+                signatures[0].label = StrL("draw(x: i32, y: i32)");
+                signatures[0].parameters = parameters;
+                signatures[0].nParameters = 2;
+                signatures[1] = {};
+                signatures[1].label = StrL("draw(x: i32, y: i32, z: i32)");
+                signatures[1].parameters = parameters;
+                signatures[1].nParameters = 3;
+                out->signatures = signatures;
+                out->nSignatures = self->overloads ? 2 : 1;
                 out->activeParameter = commas;
                 return true;
             } else if (ch == ',' && depth == 0) {
@@ -15053,6 +15062,8 @@ struct SignatureEditor {
                         ->IntoEl());
         self->popover = FindNamedEl(root, "signature-help-popover");
         self->popoverPainted = self->popover != nullptr;
+        self->previous = FindNamedEl(root, "signature-help-previous");
+        self->next = FindNamedEl(root, "signature-help-next");
         return root;
     }
 };
@@ -15110,6 +15121,20 @@ struct SignatureFixture {
     int Shown() const {
         const SignatureHelp* help = InputSignatureHelp(&view->editor);
         return help ? help->activeParameter : -1;
+    }
+    // The active signature of the answer on screen: -1 when the answer names
+    // none, -2 when closed.
+    int ShownSignature() const {
+        const SignatureHelp* help = InputSignatureHelp(&view->editor);
+        return help ? help->activeSignature : -2;
+    }
+    int Cursor() const { return InputCursor(&view->editor); }
+    void Click(El* button) {
+        utassert(button && button->w > 0);
+        if (!button) return;
+        TestSimulateClick(
+            win, {button->x + button->w / 2, button->y + button->h / 2});
+        TestDraw(win);
     }
     // Takes the requests made since the last call: exactly one, this one.
     bool Requested(SignatureRequest want) {
@@ -15396,6 +15421,67 @@ static void ReplaceMovesPastAReplacementThatMatches() {
     }
 }
 
+static void OverloadSignaturesCanBeSwitchedWithoutAskingAgain() {
+    SignatureFixture fixture(true);
+    fixture.view->overloads = true;
+    fixture.Input("(");
+    VecClear(fixture.view->requests);
+    utassert(fixture.ShownSignature() == -1);
+    utassert(fixture.view->popoverPainted);
+    const int cursor = fixture.Cursor();
+
+    // Cycling wraps at both ends, locally, without moving the caret.
+    const struct {
+        const char* key;
+        int shown;
+    } steps[] = {{"up", 1},       {"down", 0},   {"down", 1},
+                 {"up", 0},       {"alt-up", 1}, {"alt-down", 0},
+                 {"alt-down", 1}, {"alt-up", 0}};
+    for (const auto& step : steps) {
+        fixture.Press(step.key);
+        utassert(fixture.ShownSignature() == step.shown);
+        utassert(fixture.Cursor() == cursor);
+        utassert(fixture.NoRequests());
+        utassert(fixture.view->popoverPainted);
+    }
+
+    // The popover chevrons dispatch those actions too, wrap around the
+    // answers, and keep focus in the editor for the call being typed.
+    TestDraw(fixture.win);
+    fixture.Click(fixture.view->next);
+    utassert(fixture.ShownSignature() == 1);
+    utassert(fixture.NoRequests());
+    utassert(fixture.Focused());
+    fixture.Click(fixture.view->previous);
+    utassert(fixture.ShownSignature() == 0);
+    utassert(fixture.Focused());
+    fixture.Click(fixture.view->previous);
+    utassert(fixture.ShownSignature() == 1);
+    utassert(fixture.Focused());
+    utassert(fixture.Cursor() == cursor);
+
+    // Once closed, Up and Down no longer switch signatures and move the
+    // caret.
+    fixture.Press("escape");
+    utassert(fixture.ShownSignature() == -2);
+    fixture.Press("alt-down");
+    utassert(fixture.ShownSignature() == -2);
+    fixture.Press("up");
+    utassert(fixture.Cursor() != cursor);
+    utassert(fixture.ShownSignature() == -2);
+}
+
+static void ASingleSignatureLeavesUpAndDownToCaretMovement() {
+    SignatureFixture fixture(true);
+    fixture.Input("(");
+    utassert(fixture.ShownSignature() == -1);
+    const int cursor = fixture.Cursor();
+    fixture.Press("up");
+    utassert(fixture.Cursor() != cursor);
+    utassert(fixture.ShownSignature() == -2);
+    utassert(!fixture.view->popoverPainted);
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -15654,6 +15740,8 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    OverloadSignaturesCanBeSwitchedWithoutAskingAgain();
+    ASingleSignatureLeavesUpAndDownToCaretMovement();
     ReplaceMovesPastAReplacementThatMatches();
     ATriggerOpensSignatureHelpAndEditsKeepItInStep();
     TypingOpensNothingUntilTheProviderOptsIn();

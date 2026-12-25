@@ -7154,6 +7154,9 @@ enum class InputAction : uint8_t {
     // on_token_click as a keyboard click. Rust binds no key to it; an
     // application that wants one binds it in the `Input` context.
     ActivateToken,
+    // The other signatures of an open signature help answer.
+    SignatureHelpPrevious,
+    SignatureHelpNext,
     // Editor-only caret hover, bound by the host.
     ShowHover,
     // Editor-only signature help at the caret, bound by the host.

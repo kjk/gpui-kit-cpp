@@ -329,6 +329,10 @@ static const char* const kV_Settings_no_results_description[] = {
     "Try a different keyword.", "別のキーワードをお試しください。", "Tente outra palavra-chave.", "Попробуйте другое ключевое слово.", "请尝试其他关键词。", "請嘗試其他關鍵字。", "請嘗試其他關鍵字。", "Prova con un'altra parola chiave.", "Essayez un autre mot-clé.", "Prueba con otra palabra.", "جرب كلمة أخرى.", "Спробуйте інше ключове слово.", "Prøv et andet søgeord.", "다른 검색어를 입력해 보십시오."};
 static const char* const kV_Settings_search_placeholder[] = {
     "Search...", "検索...", "Buscar…", "Поиск…", "搜索...", "搜索...", "搜尋...", "Ricerca...", "Rechercher…", "Buscar…", "بحث...", "Пошук…", "Søg …", "검색…"};
+static const char* const kV_SignatureHelp_Next[] = {
+    "Next signature", nullptr, nullptr, nullptr, "下一个签名", "下一個簽名", "下一個簽名", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const char* const kV_SignatureHelp_Previous[] = {
+    "Previous signature", nullptr, nullptr, nullptr, "上一个签名", "上一個簽名", "上一個簽名", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static const char* const kV_Speech_Start[] = {
     "Dictate", "音声入力", "Ditar", "Диктовать", "语音输入", "語音輸入", "語音輸入", nullptr, "Dicter", "Dictar", "بدء الإملاء", "Диктувати", "Indtal", "받아쓰기"};
 static const char* const kV_Speech_Stop[] = {
@@ -506,6 +510,8 @@ extern const LocaleRow kLocaleRows[] = {
     {"Settings.no_results", kV_Settings_no_results},
     {"Settings.no_results_description", kV_Settings_no_results_description},
     {"Settings.search_placeholder", kV_Settings_search_placeholder},
+    {"SignatureHelp.Next", kV_SignatureHelp_Next},
+    {"SignatureHelp.Previous", kV_SignatureHelp_Previous},
     {"Speech.Start", kV_Speech_Start},
     {"Speech.Stop", kV_Speech_Stop},
     {"Speech.Unavailable", kV_Speech_Unavailable},

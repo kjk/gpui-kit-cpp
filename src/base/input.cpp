@@ -5884,6 +5884,15 @@ static void DispatchEditorShowSignatureHelp(void*, Ctx* cx, const void* event) {
     PerformEditorAction(cx, event, InputAction::ShowSignatureHelp);
 }
 
+static void DispatchEditorSignatureHelpPrevious(void*, Ctx* cx,
+                                                const void* event) {
+    PerformEditorAction(cx, event, InputAction::SignatureHelpPrevious);
+}
+
+static void DispatchEditorSignatureHelpNext(void*, Ctx* cx, const void* event) {
+    PerformEditorAction(cx, event, InputAction::SignatureHelpNext);
+}
+
 // state.rs on_modifiers_changed: a stationary pointer can arm the same
 // definition link as a mouse move. The focused input is resolved at dispatch.
 static void DispatchInputModifiersChanged(void*, Ctx* cx, const void* event) {
@@ -5968,6 +5977,14 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         showSignatureHelp.view = cx->self;
         showSignatureHelp.SetFn(&DispatchEditorShowSignatureHelp);
         col->OnAction(input::ShowSignatureHelp(), showSignatureHelp);
+        Listener previousSignature;
+        previousSignature.view = cx->self;
+        previousSignature.SetFn(&DispatchEditorSignatureHelpPrevious);
+        col->OnAction(input::SignatureHelpPrevious(), previousSignature);
+        Listener nextSignature;
+        nextSignature.view = cx->self;
+        nextSignature.SetFn(&DispatchEditorSignatureHelpNext);
+        col->OnAction(input::SignatureHelpNext(), nextSignature);
     }
     BindSpellingActions(cx, col, state);
     col->BoundsOut(&state->contentBox);
@@ -12163,6 +12180,22 @@ static bool EscapeSignatureHelp(InputState* s, Window* win) {
     return shown;
 }
 
+// cycle_signature_help: select the next or previous signature of the answer
+// on screen, wrapping at both ends, without asking the provider again. False
+// while no help is open or when the answer has fewer than two signatures.
+static bool CycleSignatureHelp(InputState* s, App* app, Window* win,
+                               bool forward) {
+    SignatureHelpSession& session = s->signatureHelp;
+    int count = session.shown ? session.help.nSignatures : 0;
+    if (count < 2) return false;
+    int requested = session.help.activeSignature;
+    int current = requested >= 0 && requested < count ? requested : 0;
+    session.help
+        .activeSignature = (current + (forward ? 1 : count - 1)) % count;
+    Notify(app, win);
+    return true;
+}
+
 static void AskSignatureHelp(InputState* s, App* app, Window* win,
                              SignatureHelpTriggerKind kind, Str character) {
     SignatureHelpSession& session = s->signatureHelp;
@@ -12298,6 +12331,8 @@ bool InputIsContextMenuOpen(const InputState* s) {
 }
 
 static bool EscapeSignatureHelp(InputState* s, Window* win);
+static bool CycleSignatureHelp(InputState* s, App* app, Window* win,
+                               bool forward);
 
 bool InputRouteOverlayAction(InputState* s, App* app, Window* win,
                              InputAction action) {
@@ -12324,7 +12359,17 @@ bool InputRouteOverlayAction(InputState* s, App* app, Window* win,
         InputCodeActionAction(s, app, win, action)) {
         return true;
     }
-    // With no menu to take it, Escape closes signature help.
+    // With no menu to take them, Up, Down and the signature navigation actions
+    // switch overloads while the help offers more than one.
+    if (action == InputAction::MoveUp ||
+        action == InputAction::SignatureHelpPrevious) {
+        return CycleSignatureHelp(s, app, win, false);
+    }
+    if (action == InputAction::MoveDown ||
+        action == InputAction::SignatureHelpNext) {
+        return CycleSignatureHelp(s, app, win, true);
+    }
+    // With no menu or overloads to take it, Escape closes signature help.
     return action == InputAction::Escape && EscapeSignatureHelp(s, win);
 }
 
@@ -15258,6 +15303,10 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             }
             InputShowSignatureHelp(s, app, win);
             return true;
+        case InputAction::SignatureHelpPrevious:
+        case InputAction::SignatureHelpNext:
+            // InputRouteOverlayAction took it if there was one to switch to.
+            return false;
         case InputAction::ActivateToken:
             ActivateSelectedToken(s, app, win);
             return true;
