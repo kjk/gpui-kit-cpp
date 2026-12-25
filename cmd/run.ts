@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bbc66f7e63294fd9aa37294032ebed13617e23f1",
+  sha: "0f67d922ce22e1ac17461d23c2ea893a9483999d",
   date: "2026-12-22",
-  subject: "plot: Keep the pad angle of a slice that spans half the circle or more (#4972)",
+  subject: "description_list: Give a zero-span item one column (#4973)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

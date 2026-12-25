@@ -27,6 +27,15 @@ static void GroupsSpansLikeRust() {
     utassert(counts[3] == 1);
 }
 
+// test_group_item_rows_gives_a_zero_span_one_column.
+static void AZeroSpanTakesOneColumn() {
+    DescriptionItem items[4];
+    for (DescriptionItem& item : items) item = DlItem(StrL("item"), 0);
+    int counts[4] = {};
+    utassert(DescriptionGroupRows(items, 4, 3, counts, 4) == 2);
+    utassert(counts[0] == 3 && counts[1] == 1);
+}
+
 static void SeparatorOccupiesItsOwnFullSpanRow() {
     DescriptionItem items[3] = {
         DlItem(StrL("before")),
@@ -156,6 +165,7 @@ static void RenderKeepsFractionalCellsAndSeparators() {
 void TestDescriptionList() {
     TestSuite("description_list");
     GroupsSpansLikeRust();
+    AZeroSpanTakesOneColumn();
     SeparatorOccupiesItsOwnFullSpanRow();
     BuildersPreserveVariantsAndLimits();
     RenderKeepsFractionalCellsAndSeparators();

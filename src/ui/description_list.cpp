@@ -54,16 +54,18 @@ DescriptionItem& DescriptionItem::Value(DescriptionText valueText) {
 
 DescriptionItem& DescriptionItem::Span(int spanValue) {
     if (!separator) {
-        // Rust's public value is usize. Preserve zero (which is meaningful
-        // to flex-basis) but do not let the signed C++ seam invent a value
-        // the source API cannot express.
+        // Rust's public value is usize: do not let the signed C++ seam
+        // invent one the source API cannot express. Zero is kept here and
+        // takes one column when the items are grouped.
         span = spanValue < 0 ? 0 : spanValue;
     }
     return *this;
 }
 
+// An item spans at most the whole row, and at least one column: a zero span
+// would never fill a row and would render with no width.
 static int DescriptionSpan(const DescriptionItem& item, int columns) {
-    return item.separator ? columns : std::min(item.span, columns);
+    return item.separator ? columns : std::max(1, std::min(item.span, columns));
 }
 
 int DescriptionGroupRows(const DescriptionItem* items, int n, int columns,

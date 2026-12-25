@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bbc66f7e63294fd9aa37294032ebed13617e23f1`
-(2026-12-22, plot: Keep the pad angle of a slice that spans half the
-circle or more (#4972)).
-Arc drew every slice of half the circle or more with the sliver of
-padding meant for a full circle, so it touched its neighbours. Only a
-slice that is the whole circle swaps its pad angle now.
+Processed through `0f67d922ce22e1ac17461d23c2ea893a9483999d`
+(2026-12-22, description_list: Give a zero-span item one column
+(#4973)).
+A zero span never filled a row, so every such item landed on the first
+one with no width. The span is clamped to one column when the items are
+grouped and when a cell is sized.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
