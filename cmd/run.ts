@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "75e556b0a0f9f5eb51cdecc066c84dfd6d1eb4de",
+  sha: "d804b1d62761ee93880bdf6bfe6832c8a349ddf3",
   date: "2026-12-25",
-  subject: "chart: Leave non-finite values out of pie slices and percentages (#5159)",
+  subject: "theme: Restore the built-in default when its override is removed (#5160)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

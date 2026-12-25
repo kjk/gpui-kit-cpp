@@ -16,14 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `75e556b0a0f9f5eb51cdecc066c84dfd6d1eb4de`
-(2026-12-25, chart: Leave non-finite values out of pie slices and
-percentages (#5159)).
-A NaN or infinite value has no slice and does not count towards the
-total the others take their share of. The painter summed the raw values,
-so one such value left the whole ring undrawn, and a negative one shrank
-the total. PieChart::Arcs gives the slices' angles, which the hit test
-now uses, as Rust's arcs() does.
+Processed through `d804b1d62761ee93880bdf6bfe6832c8a349ddf3`
+(2026-12-25, theme: Restore the built-in default when its override is
+removed (#5160)).
+Rust kept a file's is_default theme as the registry's default after the
+file was gone, and the leftover shadowed the file on the next reload.
+ThemeRegistryReload parses the bundled document into an empty table each
+time and keeps no separate map of defaults, so an edited or removed
+override leaves nothing behind.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
