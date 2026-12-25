@@ -371,6 +371,36 @@ static void PieSliceRadiusFallsBackToTheRing() {
     ArenaDelete(a);
 }
 
+// pie_chart.rs a_pie_keeps_finite_slices_and_their_indices.
+static void APieKeepsFiniteSlicesAndTheirIndices() {
+    App app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {};
+    cx.a = arena;
+    cx.app = &app;
+    PieChart* chart = PieChart::New(&cx);
+    for (float value : {1.f, INFINITY, 3.f, NAN, -2.f}) {
+        chart->Slice(value, RgbaHex(0xff0000));
+    }
+    utassertnear(chart->Total(), 4.f);
+    ArenaVec<gpui::plot::ArcData> arcs{};
+    chart->Arcs(&arcs);
+    utassert(len(arcs) == 2);
+    const struct {
+        int index;
+        float endAngle;
+    } want[] = {{0, 1.5707963f}, {2, 6.2831853f}};
+    int at = 0;
+    for (const gpui::plot::ArcData& arc : arcs) {
+        if (at >= 2) break;
+        utassert(arc.index == want[at].index);
+        utassertnear(arc.endAngle, want[at].endAngle);
+        at++;
+    }
+    AppGlobalClear(&app);
+    ArenaDelete(arena);
+}
+
 // chart/mod.rs tests: a_chart_is_interactive_without_being_given_an_id,
 // charts_built_at_different_sites_get_different_ids,
 // charts_built_at_one_site_share_an_id, a_named_id_replaces_the_default; and
@@ -1690,6 +1720,7 @@ void TestChart() {
     CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal();
     CandlestickHoverBandFollowsTheCurrentPlot();
     ValuesThatAreNotFiniteAreLeftOut();
+    APieKeepsFiniteSlicesAndTheirIndices();
     RadarChartHoveredIndex();
     RadarChartBuilder();
     ALabelledChartIsAnImageNamedByItsLabel();

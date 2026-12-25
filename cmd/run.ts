@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d1930a2e3e66e029a04f605bfc008172d4c7a90e",
+  sha: "75e556b0a0f9f5eb51cdecc066c84dfd6d1eb4de",
   date: "2026-12-25",
-  subject: "badge: Choose the text color against the visible badge fill (#5158)",
+  subject: "chart: Leave non-finite values out of pie slices and percentages (#5159)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

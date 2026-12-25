@@ -932,6 +932,39 @@ PieChart* PieChart::PadAngle(float radians) {
     padAngle = radians;
     return this;
 }
+// The value a slice takes its share of the ring by, or 0 for one that has no
+// slice.
+static float PieSliceShare(const PieSlice& slice) {
+    return isfinite(slice.value) && slice.value > 0 ? slice.value : 0.f;
+}
+
+float PieChart::Total() const {
+    float total = 0;
+    for (const PieSlice& slice : slices) {
+        total += PieSliceShare(slice);
+    }
+    return total;
+}
+
+void PieChart::Arcs(ArenaVec<plot::ArcData>* out) const {
+    float total = Total();
+    float angle = 0;
+    int index = -1;
+    for (const PieSlice& slice : slices) {
+        index++;
+        float value = PieSliceShare(slice);
+        if (value <= 0) {
+            continue;
+        }
+        float sweep = 2.f * kPi * (value / total);
+        plot::ArcData arc =
+            plot::ArcData::New(nullptr, index, value, angle, angle + sweep);
+        arc.padAngle = padAngle;
+        out->Append(a, arc);
+        angle += sweep;
+    }
+}
+
 float PieChart::ResolveOuterRadius(float height) const {
     return outerRadius > 0 ? outerRadius : height * 0.4f;
 }
@@ -1119,7 +1152,7 @@ static void PaintPieLabels(PaintCtx* ctx, PieChart* p, float cx, float cy,
     float angle = -kPi * 0.5f;
     for (int i = 0; i < len(p->slices); i++) {
         const PieSlice& s = p->slices[i];
-        float sweep = 2.f * kPi * (s.value / total);
+        float sweep = 2.f * kPi * (PieSliceShare(s) / total);
         float a0 = angle, a1 = angle + sweep;
         angle = a1;
         // A slice thinner than half a degree has no room for a name.
@@ -1183,10 +1216,7 @@ static void PaintPie(PaintCtx* ctx, El* e, void* user) {
     }
     float cx = e->x + e->w * 0.5f;
     float cy = e->y + e->h * 0.5f;
-    float total = 0;
-    for (int i = 0; i < len(p->slices); i++) {
-        total += p->slices[i].value;
-    }
+    float total = p->Total();
     if (total <= 0) {
         return;
     }
@@ -1202,21 +1232,17 @@ static void PaintPie(PaintCtx* ctx, El* e, void* user) {
         Bounds bounds = {e->x, e->y, e->w, e->h};
         Point local = {ctx->mouseX - e->x, ctx->mouseY - e->y};
         // Hit-test in pie angles using the same start/end as Arc::Contains.
-        float pieAngle = 0;
-        for (int i = 0; i < len(p->slices); i++) {
-            float sweep = 2.f * kPi * (p->slices[i].value / total);
-            plot::ArcData ad = plot::ArcData::New(
-                nullptr, i, p->slices[i].value, pieAngle, pieAngle + sweep);
-            ad.padAngle = p->padAngle;
+        ArenaVec<plot::ArcData> arcs{};
+        p->Arcs(&arcs);
+        for (const plot::ArcData& ad : arcs) {
             // Each slice is its own Arc at its own radii, as pie_chart.rs
             // builds one per slice now that Arc takes no radius overrides.
             plot::Arc hit = plot::Arc::New();
             hit.InnerRadius(p->ResolveInnerRadius(ring))
-                ->OuterRadius(ring - p->slices[i].outerInset);
+                ->OuterRadius(ring - p->slices[ad.index].outerInset);
             if (hit.Contains(ad, local, bounds)) {
-                hoverIndex = i;
+                hoverIndex = ad.index;
             }
-            pieAngle += sweep;
         }
         // No tooltip while the ring sweeps in.
         ChartTrackIndexHover(ctx, p->id, appear, local, &hoverIndex, &focus,
@@ -1227,7 +1253,7 @@ static void PaintPie(PaintCtx* ctx, El* e, void* user) {
     float angle = -kPi * 0.5f;
     for (int i = 0; i < len(p->slices); i++) {
         const PieSlice& s = p->slices[i];
-        float full = 2.f * kPi * (s.value / total) * appearProgress;
+        float full = 2.f * kPi * (PieSliceShare(s) / total) * appearProgress;
         float sweep = full - p->padAngle;
         if (sweep <= 0) {
             angle += full;

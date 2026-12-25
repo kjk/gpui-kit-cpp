@@ -16,12 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d1930a2e3e66e029a04f605bfc008172d4c7a90e`
-(2026-12-25, badge: Choose the text color against the visible badge fill
-(#5158)).
-A translucent badge fill picked black or white by the fill alone, which
-could be unreadable over the page. It now picks against the fill blended
-over the theme's background.
+Processed through `75e556b0a0f9f5eb51cdecc066c84dfd6d1eb4de`
+(2026-12-25, chart: Leave non-finite values out of pie slices and
+percentages (#5159)).
+A NaN or infinite value has no slice and does not count towards the
+total the others take their share of. The painter summed the raw values,
+so one such value left the whole ring undrawn, and a negative one shrank
+the total. PieChart::Arcs gives the slices' angles, which the hit test
+now uses, as Rust's arcs() does.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -575,6 +575,12 @@ struct PieChart : ChartBuilder<PieChart> {
     // The hole in a ring of radius `ring`: the pixel radius, or that
     // fraction of `ring`. A per-slice inner radius is not on this chart.
     float ResolveInnerRadius(float ring) const;
+    // The sum of the values that have a slice: a value that is not finite, or
+    // not above zero, has none.
+    float Total() const;
+    // Each slice's angles, from 0 at twelve o'clock, clockwise. A value
+    // without a slice is left out and the others keep their indices.
+    void Arcs(ArenaVec<::gpui::plot::ArcData>* out) const;
     El* IntoEl();
 };
 
