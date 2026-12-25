@@ -16,13 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a7c97a09286dcb204e8b43fbf42ec2e8bb9179fc`
-(2026-12-25, table: Release the table when its window closes (#5166)).
-Rust's table state kept its body's context menu trigger alive, and the
-trigger's builder kept the table: a cycle of strong references, broken
-with a weak one. Entities are generational handles here. The keyboard
-opens the menu through the handle of a ContextMenuState, and nothing it
-holds keeps the table's entity alive.
+Processed through `06576d8708e7181d3ba20e5b368cd1123db7e1cd`
+(2026-12-25, docs: Debounce a remote List search in the delegate
+(#5167)).
+Only the List page of the website changed.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

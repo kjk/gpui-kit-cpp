@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "a7c97a09286dcb204e8b43fbf42ec2e8bb9179fc",
+  sha: "06576d8708e7181d3ba20e5b368cd1123db7e1cd",
   date: "2026-12-25",
-  subject: "table: Release the table when its window closes (#5166)",
+  subject: "docs: Debounce a remote List search in the delegate (#5167)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
