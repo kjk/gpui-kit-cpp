@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7cbc5fc7c4b8601af7edd0011826e01c0264392b",
+  sha: "a7c97a09286dcb204e8b43fbf42ec2e8bb9179fc",
   date: "2026-12-25",
-  subject: "tab: Show the whole focus ring on a selected Folder tab (#5165)",
+  subject: "table: Release the table when its window closes (#5166)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

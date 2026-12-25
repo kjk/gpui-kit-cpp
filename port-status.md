@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7cbc5fc7c4b8601af7edd0011826e01c0264392b`
-(2026-12-25, tab: Show the whole focus ring on a selected Folder tab
-(#5165)).
-A tab paints its children over its focus ring, and the selected Folder
-tab's shape is as large as the tab. The bar paints the shape, and the
-hover fill, behind the tab now. They are still the tab's size where its
-item is larger, and the ring follows the top of the shape.
+Processed through `a7c97a09286dcb204e8b43fbf42ec2e8bb9179fc`
+(2026-12-25, table: Release the table when its window closes (#5166)).
+Rust's table state kept its body's context menu trigger alive, and the
+trigger's builder kept the table: a cycle of strong references, broken
+with a weak one. Entities are generational handles here. The keyboard
+opens the menu through the handle of a ContextMenuState, and nothing it
+holds keeps the table's entity alive.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
