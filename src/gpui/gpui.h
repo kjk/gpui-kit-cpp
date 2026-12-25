@@ -297,6 +297,9 @@ Rgba RgbaBlend(Rgba base, Rgba over);
 // mixing toward white or black.
 Rgba RgbaLighten(Rgba c, float amount);
 Rgba RgbaDarken(Rgba c, float amount);
+// Colorize::invert: each RGB channel subtracted from 1, so red becomes cyan.
+// The alpha is kept.
+Rgba RgbaInvert(Rgba c);
 // Colorize::to_hex: format the stored channels as `#RRGGBB`, or
 // `#RRGGBBAA` when alpha is below 255. Use HslaToRgbaRounded when
 // starting with float channels.

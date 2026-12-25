@@ -189,8 +189,23 @@ static void LightenAndDarkenKeepTheHue() {
     utassertnear(light.s, 1.f);
 }
 
+// color.rs invert_returns_the_rgb_complement.
+static void InvertReturnsTheRgbComplement() {
+    utassert(HexIs(RgbaInvert(Rgb(0xff, 0, 0)), "#00FFFF"));
+    utassert(HexIs(RgbaInvert(Rgb(0x33, 0x66, 0x99)), "#CC9966"));
+    utassert(HexIs(RgbaInvert(Rgb(0, 0, 0)), "#FFFFFF"));
+    utassert(HexIs(RgbaInvert(Rgb(0xff, 0xff, 0xff)), "#000000"));
+
+    // Inverting twice gives the color back, alpha included.
+    Rgba color = RgbaOpacity(Rgb(0x33, 0x66, 0x99), 0.5f);
+    Rgba twice = RgbaInvert(RgbaInvert(color));
+    utassert(twice.r == color.r && twice.g == color.g && twice.b == color.b);
+    utassert(twice.a == color.a);
+}
+
 void TestColor() {
     TestSuite("color");
+    InvertReturnsTheRgbComplement();
     TheConversionIntoHslIsRusts();
     TheConversionOutOfHslIsRusts();
     TheRoundTripKeepsTheColour();

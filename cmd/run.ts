@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8984547d2c2debeb99138508a1a7d9155d0cd22f",
+  sha: "4b5ed5dc3a32d02bd47c47d718fa820f2b6cc7f5",
   date: "2026-12-22",
-  subject: "plot: Keep a band scale's outer padding the same at both ends (#4968)",
+  subject: "theme: Invert a color to its RGB complement (#4977)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

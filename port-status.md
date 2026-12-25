@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8984547d2c2debeb99138508a1a7d9155d0cd22f`
-(2026-12-22, plot: Keep a band scale's outer padding the same at both
-ends (#4968)).
-Rust lays a band scale out the way D3 does: the step is the range over n
-- inner + 2 * outer steps, a band is the step less the inner padding,
-and what the bands and gaps leave is split evenly between the two ends.
+Processed through `4b5ed5dc3a32d02bd47c47d718fa820f2b6cc7f5`
+(2026-12-22, theme: Invert a color to its RGB complement (#4977)).
+Rust's Colorize::invert mirrored the hue and saturation as well, which
+is not a complement. It now turns the hue half way round and keeps the
+saturation, so red becomes cyan.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

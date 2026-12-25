@@ -290,6 +290,13 @@ Rgba RgbaDarken(Rgba c, float amount) {
     return ScaleLightness(c, 1.f - Clamp01(amount));
 }
 
+Rgba RgbaInvert(Rgba c) {
+    // Rust turns the hue half way round and mirrors the lightness of its
+    // Hsla, which is this on the channels themselves.
+    return Rgba{(uint8_t)(255 - c.r), (uint8_t)(255 - c.g),
+                (uint8_t)(255 - c.b), c.a};
+}
+
 static float ToLinear(float c) {
     return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
 }
