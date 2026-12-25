@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `87e483c8efc796edbd977ebd162e9d226852b24f`
-(2026-12-25, input: Place the caret of an empty field by its alignment
-(#5148)).
-Rust puts the caret of an empty single-line field where a row without
-text starts: at the left, in the middle or at the right, whatever the
-placeholder says and whichever way the layout reads. A placeholder that
-reads from the right in a text area has the caret at the edge.
+Processed through `5e887082c7790b20b07f44fa478eaaf30cd8e3c0`
+(2026-12-25, input: Cut a placeholder of punctuation instead of showing
+only an ellipsis (#5149)).
+A placeholder such as `(___) ___-____`, or text in a field too narrow
+for one letter, was shortened to the ellipsis alone. Rust now keeps such
+a line whole and the edge of the field cuts it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -5846,6 +5846,21 @@ static float TextRunWidth(PaintCtx* ctx, const El* e, Str text) {
     return width;
 }
 
+// line_wrapper.rs trim_truncation_end: how much of `text` is left without the
+// whitespace and the ASCII punctuation at its end.
+static int TrimTruncationEnd(Str text) {
+    int end = len(text);
+    while (end > 0) {
+        int at = Utf8Prev(text, end);
+        uint32_t c = 0;
+        if (Utf8At(text, at, &c) <= 0) break;
+        bool punctuation = c < 128 && ispunct((int)c);
+        if (!punctuation && !IsUnicodeWhitespace(c)) break;
+        end = at;
+    }
+    return end;
+}
+
 void ElShortenLines(PaintCtx* ctx, El* e, Str text, float width) {
     if (e->kind != ElKind::Text || !e->arena) return;
     Str ellipsis = StrL("\xe2\x80\xa6");
@@ -5861,16 +5876,22 @@ void ElShortenLines(PaintCtx* ctx, El* e, Str text, float width) {
         // Single characters can add up to more than the shaped line (joined
         // Arabic letters), so only a line that is too wide is cut.
         float lineWidth = TextRunWidth(ctx, e, line);
+        int keep = 0;
         if (len(line) > 0 && floorf(lineWidth) > width) {
             // should_truncate_line, TruncateFrom::End: what is kept ends before
             // the last character that still left room for the ellipsis.
             const float* edge = TextRunEdges(ctx, e, line);
             float suffix = TextRunWidth(ctx, e, ellipsis);
-            int keep = 0;
             for (int i = 0; edge && i < len(line); i++) {
                 if (edge[i] < 0) continue;
                 if (edge[i] + suffix < width) keep = i;
             }
+            keep = TrimTruncationEnd(Str(line.s, keep));
+        }
+        // shape_placeholder_line: where only the ellipsis would be left, as of
+        // a pattern such as `(___) ___-____`, the line stays whole and the edge
+        // cuts it.
+        if (keep > 0) {
             line.len = keep;
             shortened = true;
             out.Append(line);

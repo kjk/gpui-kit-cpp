@@ -21608,6 +21608,15 @@ static void LongPlaceholderEndsInAnEllipsis() {
         {arabic, LayoutDirection::Ltr},
         {arabic, LayoutDirection::Rtl},
     };
+    // Shortening drops punctuation, so a pattern made of it is cut instead.
+    for (const char* pattern :
+         {"(___) ___-____", "-- / -- / ----", "********"}) {
+        InputSetPlaceholder(s, Str(pattern));
+        utassert(DrawnField(t, 50).Is(pattern));
+    }
+    InputSetPlaceholder(s, StrL("ab, ,,,,,,,,,,,,,,,,,,,,,,,,,,,,"));
+    utassert(DrawnField(t, 100).Is("ab…"));
+
     for (const auto& test : cases) {
         LayoutDirectionSetGlobal(t.app, test.direction);
         InputSetPlaceholder(s, Str(test.placeholder));
@@ -21616,8 +21625,8 @@ static void LongPlaceholderEndsInAnEllipsis() {
             DrawnField narrow(t, 100);
             utassert(len(narrow.rows) == 1 && narrow.fit);
             utassert(narrow.IsCut(0, Str(test.placeholder)));
-            // Without any room, and with room again.
-            utassert(DrawnField(t, 0).Is("…"));
+            // Without room for a letter it is cut, and with room it is whole.
+            utassert(DrawnField(t, 0).Is(test.placeholder));
             DrawnField whole(t, 600);
             utassert(whole.Is(test.placeholder) && whole.fit);
         }
@@ -21627,8 +21636,8 @@ static void LongPlaceholderEndsInAnEllipsis() {
     t.root->align = 0;
 
     // The pattern of a mask stays whole.
-    InputSetMaskPattern(s, MaskPatternNew(StrL("(999) 999-9999")));
-    utassert(DrawnField(t, 50).Is("(___) ___-____"));
+    InputSetMaskPattern(s, MaskPatternNew(StrL("+1 (999) 999-9999")));
+    utassert(DrawnField(t, 50).Is("+1 (___) ___-____"));
 
     const char* typed = "Typed text wider than the field";
     InputSetMaskPattern(s, {});
