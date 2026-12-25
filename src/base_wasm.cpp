@@ -115,6 +115,7 @@ const PlatFacts kPlatFacts = {
     // that outgrows this chains another block, so the only cost of the
     // smaller number is the odd extra block.
     .arenaReserveSize = 4ull * 1024ull * 1024ull,
+    .arenaSmallReserveSize = 64ull * 1024ull,
 };
 
 } // namespace base

@@ -9544,7 +9544,7 @@ static void TextViewParseDetach(TextViewParseJob* job) {
 }
 
 static void TextViewParseWork(TextViewParseJob* job) {
-    job->arena = ArenaNew();
+    job->arena = ArenaNewSmall();
     job->doc = TextViewParseSource(job->arena, job->source, job->from,
                                    job->format, &job->extensions);
     ArenaDelete(job->parserArena);
@@ -9769,7 +9769,7 @@ void TextViewState::StartParse(App* app, Window* window,
     bool html = format == TextViewFormat::Html;
     bool plain = format != TextViewFormat::Markdown;
     if (extensions && !plain) {
-        Arena* next = ArenaNew();
+        Arena* next = ArenaNewSmall();
         parserExtensions = CopyParserExtensions(next, *extensions);
         ArenaDelete(parserArena);
         parserArena = next;
@@ -9795,7 +9795,7 @@ void TextViewState::StartParse(App* app, Window* window,
     bool sync = (!append && len(text) <= kMaxSyncFullReplaceBytes) ||
                 !ExecOnMainThread() || now;
     if (sync) {
-        Arena* arena = ArenaNew();
+        Arena* arena = ArenaNewSmall();
         Str source = StrDup(text);
         MdNode* doc =
             TextViewParseSource(arena, source, from, format, &parserExtensions);
@@ -9825,7 +9825,7 @@ void TextViewState::StartParse(App* app, Window* window,
     job->mdx = parserMdx;
     job->fingerprint = fingerprint;
     job->revision = updateRevision;
-    job->parserArena = ArenaNew();
+    job->parserArena = ArenaNewSmall();
     job->extensions = CopyParserExtensions(job->parserArena, parserExtensions);
     parseFlight = job;
     if (!ExecSpawn(MkFunc0(&TextViewParseWork, job),
@@ -9905,7 +9905,7 @@ TextViewParseJob* TextViewParseNowForTest(TextViewState* s, App* app) {
     job->mdx = s->parserMdx;
     job->fingerprint = fingerprint;
     job->revision = s->updateRevision;
-    job->parserArena = ArenaNew();
+    job->parserArena = ArenaNewSmall();
     job->extensions =
         CopyParserExtensions(job->parserArena, s->parserExtensions);
     TextViewParseWork(job);

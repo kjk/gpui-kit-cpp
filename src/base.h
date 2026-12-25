@@ -171,6 +171,8 @@ uint64_t PlatPageSize();
 uint64_t PlatLargePageSize();
 // First-block guess, not a limit. Wasm has no reserve/commit split.
 uint64_t PlatArenaReserveSize();
+// The first block of ArenaNewSmall.
+uint64_t PlatArenaSmallReserveSize();
 void* PlatMemReserve(uint64_t size);
 // True for an empty range, false for a null base; otherwise
 // PlatMemCommitPages, the platform half, commits the range.
@@ -296,6 +298,7 @@ struct PlatFacts {
     // arena reserves far more than it will ever commit and rarely has to
     // chain a second block.
     uint64_t arenaReserveSize = 64ull * 1024ull * 1024ull;
+    uint64_t arenaSmallReserveSize = 64ull * 1024ull * 1024ull;
     // PlatGetExePath's platform half, handed a buffer that is not empty and
     // already starts with 0. Null where there is no executable path.
     bool (*exePath)(char* out, int cap) = nullptr;
@@ -578,6 +581,11 @@ struct Arena {
 };
 
 Arena* ArenaNew();
+// For an arena that lives long and mostly stays small, with many alive at
+// once, as one per document. Where a reservation is memory (wasm) the first
+// block is small and the ones chained to it have the usual size. Elsewhere it
+// is ArenaNew.
+Arena* ArenaNewSmall();
 void ArenaDelete(Arena* arena);
 
 uint64_t ArenaUsed(Arena* arena);

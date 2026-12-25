@@ -223,6 +223,14 @@ Arena* ArenaNew() {
     return ArenaAlloc(ArenaDefaultParams());
 }
 
+Arena* ArenaNewSmall() {
+    ArenaParams params = ArenaDefaultParams();
+    params.reserveSize = PlatArenaSmallReserveSize();
+    Arena* arena = ArenaAlloc(params);
+    if (arena) arena->reserveChunkSize = ArenaDefaultReserveSize();
+    return arena;
+}
+
 static Arena* ArenaAlloc(const ArenaParams& srcParams) {
     ArenaParams params = srcParams;
     if (params.reserveSize == 0) {
@@ -2351,6 +2359,9 @@ float PlatWindowShadowSize() {
 }
 uint64_t PlatArenaReserveSize() {
     return kPlatFacts.arenaReserveSize;
+}
+uint64_t PlatArenaSmallReserveSize() {
+    return kPlatFacts.arenaSmallReserveSize;
 }
 
 bool PlatGetExePath(char* out, int cap) {

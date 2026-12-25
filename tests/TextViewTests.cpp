@@ -3298,7 +3298,10 @@ static void ImageSourceKeepsAnUnchangedDataUrlDecoded() {
         utassert(view->asked.data > 0 && view->asked.remote > 0);
         El* image = FindImageEl(root);
         utassert(image && StrStartsWith(image->imageSource.resource, "data:"));
+#if !GPUI_OS_WASM
+        // node decodes no image, so there it always reads as failed.
         utassert(image && image->imageLoadState != ImageLoadState::Failed);
+#endif
         TestAppFree(app);
     }
 }

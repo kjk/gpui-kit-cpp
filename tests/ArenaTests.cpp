@@ -56,7 +56,27 @@ static void AllocAndMemberAllocShareOnePath() {
     ArenaDelete(a);
 }
 
+// Its blocks after the first are those of any arena, and offsets reach
+// through all of them.
+static void ASmallArenaGrowsInBlocksOfTheUsualSize() {
+    Arena* a = ArenaNewSmall();
+    Arena* usual = ArenaNew();
+    utassert(a->reserved == PlatArenaSmallReserveSize());
+    utassert(a->reserved <= usual->reserved);
+    ArenaStr first = ArenaStrDup(a, StrL("first"));
+    utassert(a->current == a);
+    utassert(a->Push(a->reserved - a->pos, 1, false));
+    ArenaStr second = ArenaStrDup(a, StrL("second"));
+    utassert(a->current != a);
+    utassert(a->current->reserved == usual->reserved);
+    utassert(StrEq(ArenaStrGet(a, first), "first"));
+    utassert(StrEq(ArenaStrGet(a, second), "second"));
+    ArenaDelete(usual);
+    ArenaDelete(a);
+}
+
 void TestArena() {
     AChainedBlockTakesItsSizeFromTheArena();
     AllocAndMemberAllocShareOnePath();
+    ASmallArenaGrowsInBlocksOfTheUsualSize();
 }
