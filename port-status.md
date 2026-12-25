@@ -16,11 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e2f73efcdd67c4c9052f70e8db0a085668e67335`
-(2026-12-22, menu: Activate the highlighted item with Space (#5025)).
-Space did nothing in a menu. Before any letters are typed it now runs
-the highlighted item, as Enter does and as native menus do. After
-letters it is still part of the label, so "new y" finds "New York".
+Processed through `6f1fa199bfc9765e2a6f65b3fa0ef21b0b89308e`
+(2026-12-22, input: Move past a replacement that matches the search
+(#5032)).
+Replacing one match kept the index of the current one, because the
+replaced match is gone from the list. A replacement that matches the
+query is still in it, so foo to foobar made foobarbarbar and foo to Foo
+never left the first match. The search now goes to the first match that
+starts after the replaced text, and back to the first one after the
+last.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

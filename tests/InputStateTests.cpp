@@ -15371,6 +15371,31 @@ static void TheActiveSignatureAndParameterFollowTheProtocol() {
     utassert(component::ActiveParameter(help, *shown) == -1);
 }
 
+// state.rs test_replace_moves_past_a_replacement_that_matches.
+static void ReplaceMovesPastAReplacementThatMatches() {
+    const struct {
+        const char* with;
+        const char* steps[3];
+    } cases[] = {
+        {"Foo", {"Foo foo foo", "Foo Foo foo", "Foo Foo Foo"}},
+        {"foobar",
+         {"foobar foo foo", "foobar foobar foo", "foobar foobar foobar"}},
+    };
+    for (const auto& it : cases) {
+        InputState s;
+        s.kind = InputKind::Editor;
+        InputSetValue(&s, StrL("foo foo foo"));
+        InputSetSearchQuery(&s, nullptr, nullptr, StrL("foo"), true);
+        for (int i = 0; i < 3; i++) {
+            utassert(SearchMatcherIndex(&s.search.matcher) == i);
+            utassert(InputSearchReplaceOne(&s, nullptr, nullptr, Str(it.with)));
+            utassert(ValueIs(s, it.steps[i]));
+        }
+        // Past the last match, the search is back at the first.
+        utassert(SearchMatcherIndex(&s.search.matcher) == 0);
+    }
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -15629,6 +15654,7 @@ static void RunWindowTestsD() {
     ReadonlyMultiCursorCommandsLeaveStateUnchanged();
     MultiCursorEditPreservesTheActiveCursor();
     BlockIndentOutdentWithSelection();
+    ReplaceMovesPastAReplacementThatMatches();
     ATriggerOpensSignatureHelpAndEditsKeepItInStep();
     TypingOpensNothingUntilTheProviderOptsIn();
     ShowSignatureHelpFromACommandFocusesTheEditor();

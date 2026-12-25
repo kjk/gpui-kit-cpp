@@ -5191,6 +5191,9 @@ inline int SearchMatcherCurrentIndex(const SearchMatcher* m) {
 Str SearchMatcherLabel(Arena* a, const SearchMatcher* m);
 // set_current_match_index: clamped into the list, as Rust's `.min(len - 1)`.
 void SearchMatcherSetIndex(SearchMatcher* m, int ix);
+// move_to_match_from: make the first match at or after `offset` the current
+// one, wrapping to the first match when there is none.
+void SearchMatcherMoveToMatchFrom(SearchMatcher* m, int offset);
 void SearchMatcherBeginReplacement(SearchMatcher* m);
 bool SearchMatcherHasNextWithoutWrap(const SearchMatcher* m);
 // peek(): the range `next` would land on, without moving the cursor.

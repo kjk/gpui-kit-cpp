@@ -15501,17 +15501,17 @@ bool InputSearchReplaceOne(InputState* s, App* app, Window* win, Str with) {
     Selection next = r;
     SearchMatcherPeek(m, &next);
     bool down = SearchMatcherHasNextWithoutWrap(m);
-    if (!down) {
-        // The last match: what replaces it leaves the cursor at the top,
-        // which is where the shorter list starts again.
-        SearchMatcherSetIndex(m, 0);
-    }
     SearchMatcherBeginReplacement(m);
     InputScrollToOffset(s, next.end,
                         down ? InputMoveDir::Down : InputMoveDir::None);
     // Rust calls the silent form, which only skips the LSP hook this port
     // does not have.
+    int past = r.start + len(with);
     InputReplaceTextInRange(s, app, win, &r, with);
+    // The replacement can match the query itself, as `Foo` for `foo` does,
+    // and is not to be replaced again.
+    SyncSearchMatcher(s);
+    SearchMatcherMoveToMatchFrom(m, past);
     return true;
 }
 
@@ -16132,6 +16132,16 @@ void SearchMatcherSetIndex(SearchMatcher* m, int ix) {
         ix = most;
     }
     m->current = ix < 0 ? 0 : ix;
+}
+
+void SearchMatcherMoveToMatchFrom(SearchMatcher* m, int offset) {
+    m->current = 0;
+    for (int i = 0; i < len(m->ranges); i++) {
+        if (m->ranges[i].start >= offset) {
+            m->current = i;
+            return;
+        }
+    }
 }
 
 void SearchMatcherBeginReplacement(SearchMatcher* m) {
