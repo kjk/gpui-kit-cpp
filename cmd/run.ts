@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "44c8322bb34df8ddc6a31ca39676dce448a170a1",
+  sha: "5c42428e1b1fe567955d05bbfe469275b3127653",
   date: "2026-12-23",
-  subject: "otp_input: Reach the input with Tab (#5077)",
+  subject: "input: Do not report a change when there is nothing to delete (#5071)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

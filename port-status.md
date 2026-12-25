@@ -16,11 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `44c8322bb34df8ddc6a31ca39676dce448a170a1`
-(2026-12-23, otp_input: Reach the input with Tab (#5077)).
-Rust's OtpInput was no tab stop. It is one here already, as every
-focusable element is unless told otherwise, but a disabled one was too:
-a disabled OtpInput is now skipped, by its state or its element.
+Processed through `5c42428e1b1fe567955d05bbfe469275b3127653`
+(2026-12-23, input: Do not report a change when there is nothing to
+delete (#5071)).
+Delete at the end of the text, and a word or line deletion at either
+end, replaced the empty range with nothing and reported a change. They
+now only end the typing run, so a form stays clean and an editor keeps
+its diagnostics.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

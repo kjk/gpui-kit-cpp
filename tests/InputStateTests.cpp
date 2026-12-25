@@ -20789,6 +20789,38 @@ static void MaskedTouchSelectionPutsAHandleAtEachEnd() {
     }
 }
 
+// state.rs test_deleting_nothing_is_not_a_change: Delete at the end, or
+// deleting a word or line at either end, changes nothing, so nothing is
+// reported and the diagnostics stay.
+static void DeletingNothingIsNotAChange() {
+    InputView view = InputViewNew();
+    InputSetValue(view.input, StrL("hello"));
+    Diagnostic word;
+    word.range = {0, 5};
+    word.message = StrL("unknown word");
+    InputPushDiagnostic(view.input, word);
+    auto events = EntityNewState<KeptPreeditEvents>(view.app);
+    auto* seen = events.Get(view.app);
+    view.input->onChange = ListenTo(events, &KeptPreeditEvents::OnChange);
+
+    InputSetSelectedRange(view.input, view.app, view.win, 5, 5);
+    ViewAct(view, InputAction::Delete);
+    ViewAct(view, InputAction::DeleteToNextWordEnd);
+    ViewAct(view, InputAction::DeleteToEndOfLine);
+    InputSetSelectedRange(view.input, view.app, view.win, 0, 0);
+    ViewAct(view, InputAction::Backspace);
+    ViewAct(view, InputAction::DeleteToPreviousWordStart);
+    ViewAct(view, InputAction::DeleteToBeginningOfLine);
+    utassert(ViewValueIs(view, "hello"));
+    utassert(len(view.input->diagnostics) == 1);
+    utassert(seen->changes == 0);
+
+    ViewAct(view, InputAction::Delete);
+    utassert(seen->changes == 1);
+    utassert(ViewValueIs(view, "ello"));
+    InputViewFree(&view);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -21039,4 +21071,5 @@ void TestInputState() {
     EditorReplaceRangesIsAtomicAndIgnoresDisabled();
     MaskedInputScrollsToTheCaret();
     MaskedTouchSelectionPutsAHandleAtEachEnd();
+    DeletingNothingIsNotAChange();
 }

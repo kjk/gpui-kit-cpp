@@ -14133,6 +14133,17 @@ static void AddCursorVertical(InputState* s, App* app, Window* win, int lines) {
     Notify(app, win);
 }
 
+// Nothing to delete, such as Delete at the end of the text. The empty edit
+// would still report a change and clear the diagnostics.
+static bool NothingToDelete(InputState* s, App* app, Window* win) {
+    if (s->imeMarking) {
+        return false;
+    }
+    UndoBreakCoalescing(&s->undo);
+    PauseBlink(s, app, win);
+    return true;
+}
+
 // delete_selections: what backspace and forward delete do with several
 // cursors. A collapsed cursor takes the character beside it; a selection
 // takes itself. The cursors the user had go into the step first, since the
@@ -14165,6 +14176,13 @@ static void DeleteSelections(InputState* s, App* app, Window* win,
             c.reversed = false;
         }
         targets[i] = c;
+    }
+    bool nothing = true;
+    for (int i = 0; i < n; i++) {
+        nothing = nothing && targets[i].range.IsEmpty();
+    }
+    if (nothing && NothingToDelete(s, app, win)) {
+        return;
     }
     UndoBeginTransactionWith(&s->undo, intent);
     UndoRecordSelections(&s->undo, cursors, n, cursors, n);
@@ -14267,6 +14285,9 @@ static void DeleteRange(InputState* s, App* app, Window* win, int a, int b) {
         int t = a;
         a = b;
         b = t;
+    }
+    if (a == b && NothingToDelete(s, app, win)) {
+        return;
     }
     Selection r = {a, b};
     InputReplaceTextInRange(s, app, win, &r, Str{});
@@ -15153,6 +15174,10 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
                 InputSelectTo(s, app, win,
                               InputPreviousBoundary(s, InputCursor(s)));
                 intent = EditIntent::Backspace;
+                if (s->selectedRange.IsEmpty() &&
+                    NothingToDelete(s, app, win)) {
+                    return true;
+                }
             }
             s->undo.hasPendingIntent = true;
             s->undo.pendingIntent = intent;
@@ -15172,6 +15197,10 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
                 InputSelectTo(s, app, win,
                               InputNextBoundary(s, InputCursor(s)));
                 intent = EditIntent::DeleteForward;
+                if (s->selectedRange.IsEmpty() &&
+                    NothingToDelete(s, app, win)) {
+                    return true;
+                }
             }
             s->undo.hasPendingIntent = true;
             s->undo.pendingIntent = intent;
