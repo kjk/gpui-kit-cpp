@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `acfbb736b0bc62855e59b7623fd8edb659fb67e4`
-(2026-12-25, chart: Skip a candlestick with an incomplete quote
-(#5162)).
-A quote is checked as a whole: one with a NaN or infinite price neither
-extends the price domain, nor draws its candle, nor shows a tooltip. The
-domain took the finite prices of such a quote and the wick or body was
-painted at a NaN position.
+Processed through `cbd301e6e8d2c9a9334b5def7af5cc5a188f5ab5`
+(2026-12-25, theme: Reject repeated leading hashes in hex colors
+(#5163)).
+Every C++ parser of a hex color takes off at most one hash and the digit
+parser refuses another. The Rust test is ported.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

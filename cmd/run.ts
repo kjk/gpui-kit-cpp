@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "acfbb736b0bc62855e59b7623fd8edb659fb67e4",
+  sha: "cbd301e6e8d2c9a9334b5def7af5cc5a188f5ab5",
   date: "2026-12-25",
-  subject: "chart: Skip a candlestick with an incomplete quote (#5162)",
+  subject: "theme: Reject repeated leading hashes in hex colors (#5163)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

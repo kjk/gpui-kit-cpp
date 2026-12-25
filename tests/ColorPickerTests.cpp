@@ -173,6 +173,19 @@ static void RetainedSlidersEmitTypedChanges() {
     delete win;
 }
 
+// theme/color.rs hex_colors_have_at_most_one_prefix.
+static void HexColorsHaveAtMostOnePrefix() {
+    uint32_t color = 0;
+    utassert(!ColorPickerParseHex(StrL("##0099ff"), &color));
+    utassert(!ColorPickerParseHex(StrL("###0099ff80"), &color));
+    uint32_t bare = 1;
+    utassert(ColorPickerParseHex(StrL("#0099ff"), &color));
+    utassert(ColorPickerParseHex(StrL("0099ff"), &bare));
+    utassert(color == bare && color == 0x0099ff);
+    Rgba parsed = {};
+    utassert(!ThemeParseColor(StrL("##0099ff"), &parsed));
+}
+
 // color_picker.rs a_slider_of_an_empty_picker_starts_from_opaque_black: not
 // from a transparent one or from the color that was cleared.
 static void ASliderOfAnEmptyPickerStartsFromOpaqueBlack() {
@@ -523,6 +536,7 @@ void TestColorPicker() {
     HexStringWidth();
     NoValueAndNoPreviewShowsNothing();
     RetainedSlidersEmitTypedChanges();
+    HexColorsHaveAtMostOnePrefix();
     ASliderOfAnEmptyPickerStartsFromOpaqueBlack();
     ConfirmTogglesAndCancelDismisses();
     ColorSelectBuilder();
