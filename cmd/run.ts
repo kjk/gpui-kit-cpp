@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "69b14e8f8481e4e675b179c38dfff33e29b304f5",
+  sha: "c00a67822256efea2b4c8336d3d65a573e18b479",
   date: "2026-12-21",
-  subject: "Bump v1.1.0 (#4939)",
+  subject: "input: Shrink an auto-grow Textarea on the first frame after widening (#4940)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

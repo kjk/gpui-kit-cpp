@@ -16,10 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `69b14e8f8481e4e675b179c38dfff33e29b304f5`
-(2026-12-21, Bump v1.1.0 (#4939)).
-The workspace version moves to 1.1.0. Only the pinned crate versions
-follow; no ported crate moved in Cargo.lock.
+Processed through `c00a67822256efea2b4c8336d3d65a573e18b479`
+(2026-12-21, input: Shrink an auto-grow Textarea on the first frame
+after widening (#4940)).
+Rust took the minimum height of a wrapped auto-grow field from the rows
+of the previous width, so a field that got wider kept its old height for
+a frame. MeasureAutoGrowTextarea wraps at the width layout asks about
+and has no such minimum, so the C++ already shrinks at once. The Rust
+test is ported to keep it so.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

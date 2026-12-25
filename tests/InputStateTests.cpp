@@ -8838,6 +8838,48 @@ static void AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit() {
     TestAppFree(app);
 }
 
+// element.rs auto_grow_textarea_shrinks_in_the_first_wider_frame.
+static void AutoGrowTextareaShrinksInTheFirstWiderFrame() {
+    struct Host {
+        InputState input;
+        float width = 96;
+        static El* Render(Host* self, Ctx* cx) {
+            return Div(cx->a)
+                ->W(self->width)
+                ->FlexCol()
+                ->Child(
+                    component::Textarea::New(cx, StrL("textarea"), &self->input)
+                        ->IntoEl());
+        }
+    };
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<Host>(app);
+    Host* host = view.Get(app);
+    InputState* s = &host->input;
+    s->kind = InputKind::Textarea;
+    TextareaSetAutoGrow(s, 2, 5);
+    InputDefaultValue(s, StrL("One two three four five six seven eight nine "
+                              "ten eleven twelve."));
+    Window* win = TestWindowOpen(app, view, 800, 360);
+    TestDraw(win);
+    TestDraw(win);
+    utassert(InputWrapRowCount(InputDisplayMap(s)) >= 5);
+
+    // Inspect the very first layout at the new width. A second draw would
+    // already have the new row count and hide a stale minimum.
+    host->width = 736;
+    TestDraw(win);
+    utassert(InputWrapRowCount(InputDisplayMap(s)) <= 2);
+    // The field is its two minimum rows tall (and its border), and the next
+    // frame has nothing to change.
+    float first = s->viewH;
+    utassert(first >= s->lastLineH * 2 && first < s->lastLineH * 3);
+    TestDraw(win);
+    utassert(s->viewH == first);
+    TestAppFree(app);
+}
+
 // element.rs: a new field in an existing window starts at its wrapped height.
 static void AutoGrowTextareaStartsAtItsWrappedHeight() {
     struct Host {
@@ -12861,6 +12903,7 @@ static void RunWindowTestsC() {
     CustomContextMenuCanAppendSpellingActions();
     SetAutoGrowKeepsRowsFitted();
     AutoGrowTextareaFollowsWrappedRowsOnResizeAndEdit();
+    AutoGrowTextareaShrinksInTheFirstWiderFrame();
     AutoGrowTextareaStartsAtItsWrappedHeight();
     AutoGrowTextareaFollowsRewrapAtUnchangedWidth();
     AutoGrowTextareaKeepsWrappedRowsInTheFrameAfterAnEdit();
