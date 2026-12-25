@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `74d0446ff881d8665ffe4acb5e70fd717a1d937d`
-(2026-12-23, text: Keep room for trailing spaces in the width an inline
-flow measures (#5055)).
-A word's box carries its trailing space here and hangs it only past a
-line that is full, so the measured width had room for it already. The
-test lays a flow out again at the width it took.
+Processed through `4291ccd01fdf5d91ed88852b3af81f462db4dc17`
+(2026-12-23, input: Wrap the lines above a reveal target before
+scrolling to it (#5057)).
+A reveal asked for while lines above its target still waited to be
+wrapped was measured from their old row counts and landed short once
+they were. Rust wraps the lines down to the target as the scroll is
+asked for.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

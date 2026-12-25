@@ -16313,6 +16313,27 @@ static void AWidthChangeWrapsTheVisibleLinesFirst() {
     LongWrappedEditorClose(&d);
 }
 
+// element.rs revealing_a_far_offset_while_lines_wait_to_wrap_lands_on_it: a
+// reveal asked for while lines above the target still wait to be wrapped
+// lands on the target once wrapping settles, not short of it (#5052).
+static void RevealingAFarOffsetWhileLinesWaitToWrapLandsOnIt() {
+    DecorationEditor d = LongWrappedEditor();
+    TestDraw(d.win);
+    DrawUntilWrapped(d);
+    // Wider: every line wraps to fewer rows, so stale lines above the target
+    // hold too many.
+    TestSimulateResize(d.win, 480, 140);
+    TestDraw(d.win);
+    utassert(InputHasStaleWrapLinesIn(d.editor, {0, 290}));
+    int target = InputLineStartOffset(d.editor, 290);
+    InputSetSelectedRange(d.editor, d.app, d.win, target, target);
+    DrawUntilWrapped(d);
+    TestDraw(d.win);
+    Selection visible = PaintedLines(d);
+    utassert(visible.start <= 290 && 290 < visible.end);
+    LongWrappedEditorClose(&d);
+}
+
 // element.rs the_text_at_the_top_stays_while_the_lines_above_are_wrapped.
 static void TheTextAtTheTopStaysWhileTheLinesAboveAreWrapped() {
     DecorationEditor d = LongWrappedEditor();
@@ -17838,6 +17859,7 @@ static void RunElementWindowTests() {
     EditorDisplayMapVersionFollowsWrappingFoldingAndEdits();
     GutterColumnOrderNormalizesAndMirrorsTheLanes();
     AWidthChangeWrapsTheVisibleLinesFirst();
+    RevealingAFarOffsetWhileLinesWaitToWrapLandsOnIt();
     TheTextAtTheTopStaysWhileTheLinesAboveAreWrapped();
     TheCaretMovesThroughLinesNotWrappedYet();
     EditorSpacersProjectAboveAndBelowTheText();

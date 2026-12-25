@@ -6612,6 +6612,11 @@ struct InputState {
     // text runs and chips rather than one shaped run.
     bool chipLine = false;
     bool revealSingleLineCaret = false;
+    // A reveal asked for while lines above its target still waited to be
+    // wrapped: the target, or -1, which the next frame reveals again once it
+    // has wrapped them. The surrounding-lines edge goes with it.
+    int revealAfterWrap = -1;
+    bool revealAfterWrapEdge = false;
     // input_bounds: the whole field, what a press outside the run maps against.
     Bounds inputBounds = {};
     // revealed_viewport: the fully visible part of the window this field

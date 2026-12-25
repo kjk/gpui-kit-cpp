@@ -2819,6 +2819,36 @@ static void InputRestoreScrollAnchor(InputState* s, const ScrollAnchor& anchor,
     s->caretGeomY += delta;
 }
 
+static double InputOffsetDisplayY(const InputState* s, int offset, float lineH);
+static void InputScrollToCaretWithPaddingF64(InputState* s, float caretX,
+                                             double caretY, InputMoveDir dir,
+                                             InputScrollPadding padding);
+
+// Lines above a reveal's target that still wait to be wrapped hold their old
+// row counts, and the frame that applies the scroll wraps more of them before
+// it, so the row would be off by the difference. Wrap them now: the target's
+// row is then exact (#5052). Rust does it when the scroll is asked for, where
+// this port has no paint context to measure with.
+static void InputRevealWrapped(InputState* s, PaintCtx* ctx, int offset,
+                               float width, float fontSize, uint16_t fontWord,
+                               float lineH) {
+    ScrollAnchor anchor;
+    bool anchored = InputScrollAnchor(s, lineH, &anchor);
+    InputBeginWrapWidth(s, ctx, width, fontSize, fontWord);
+    offset = std::min(offset, len(InputValue(s)));
+    int row = InputOffsetToPoint(s, offset).row;
+    InputWrapStaleLines(s, ctx, {0, row + 1});
+    if (anchored) {
+        InputRestoreScrollAnchor(s, anchor, lineH);
+    }
+    // The reveal is clamped to the document's height.
+    s->contentH = DisplayRowDocY(s, InputLinesLen(s), lineH);
+    InputScrollToCaretWithPaddingF64(
+        s, -1, InputOffsetDisplayY(s, offset, lineH), InputMoveDir::None,
+        s->revealAfterWrapEdge ? InputScrollPadding::SurroundingLines
+                               : InputScrollPadding::Minimal);
+}
+
 // Wrap the text at `width` for this frame. The lines on screen are wrapped at
 // once, the others while what they left of the budget lasts: first a screen
 // below and above, then the rest. Lines not wrapped yet keep their old rows,
@@ -2832,9 +2862,14 @@ static void InputWrapForFrame(InputState* s, Window* win, float width,
                               float viewH) {
     PaintCtx* ctx = win ? &win->paint : nullptr;
     InputWrapMap* m = &s->wrap;
+    int reveal = s->revealAfterWrap;
+    s->revealAfterWrap = -1;
     if (s->mode.kind == LayoutModeKind::AutoGrow) {
         InputUpdateWrapMap(s, ctx, width, fontSize, fontWord);
         return;
+    }
+    if (reveal >= 0) {
+        InputRevealWrapped(s, ctx, reveal, width, fontSize, fontWord, lineH);
     }
     if (m->valid && m->width == width && !InputHasStaleWrapLines(s)) {
         InputBeginWrapWidth(s, ctx, width, fontSize, fontWord);
@@ -9189,6 +9224,20 @@ static void InputScrollToCaretWithPaddingF64(InputState* s, float caretX,
     }
 }
 
+// The rows a reveal of `offset` reads are the last frame's while lines above
+// it wait to be wrapped, so the next frame repeats it (InputRevealWrapped).
+static void InputRevealAfterWrap(InputState* s, int offset,
+                                 InputScrollPadding padding) {
+    s->revealAfterWrap = -1;
+    if (!s->softWrap || !s->wrap.valid ||
+        !InputHasStaleWrapLinesIn(s,
+                                  {0, InputOffsetToPoint(s, offset).row + 1})) {
+        return;
+    }
+    s->revealAfterWrap = offset;
+    s->revealAfterWrapEdge = padding == InputScrollPadding::SurroundingLines;
+}
+
 void InputScrollToCaretWithPadding(InputState* s, float caretX, float caretY,
                                    InputMoveDir dir,
                                    InputScrollPadding padding) {
@@ -9225,6 +9274,10 @@ void InputScrollToCursor(InputState* s, InputMoveDir dir) {
     // affinity, projected through a closed fold.
     double caretY = InputOffsetDisplayY(s, InputCursor(s), lineH);
     InputScrollToCaretF64(s, s->caretX, caretY, dir);
+    InputRevealAfterWrap(s, InputCursor(s),
+                         dir != InputMoveDir::None
+                             ? InputScrollPadding::SurroundingLines
+                             : InputScrollPadding::Minimal);
 }
 
 float InputClampHorizontalScrollOffset(float offset, float contentW,
@@ -9252,6 +9305,7 @@ static bool InputApplyScrollOffset(InputState* s, App* app, Window* win,
     }
     s->scrollX = x;
     s->scrollY = y;
+    s->revealAfterWrap = -1;
     Notify(app, win);
     return true;
 }
@@ -9551,6 +9605,7 @@ void InputScrollToOffsetWithPadding(InputState* s, int offset, InputMoveDir dir,
     float lineH = s->lastLineH > 0 ? s->lastLineH : kInputLineH;
     double y = InputOffsetDisplayY(s, offset, lineH);
     InputScrollToCaretWithPaddingF64(s, -1, y, dir, padding);
+    InputRevealAfterWrap(s, offset, padding);
 }
 
 static void InputScrollToSearchOffset(InputState* s, Window* win, int offset) {
@@ -9565,6 +9620,7 @@ static void InputScrollToSearchOffset(InputState* s, Window* win, int offset) {
     double y = InputOffsetDisplayY(s, offset, lineH);
     InputScrollToCaretWithPaddingF64(s, -1, y, InputMoveDir::None,
                                      InputScrollPadding::SurroundingLines);
+    InputRevealAfterWrap(s, offset, InputScrollPadding::SurroundingLines);
 }
 
 void InputMoveToWithAffinity(InputState* s, App* app, Window* win, int offset,
