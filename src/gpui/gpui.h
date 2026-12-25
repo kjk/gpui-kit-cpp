@@ -5228,6 +5228,10 @@ struct InputWrapLine {
     // Widths at which `starts` is still the wrap. Empty when the line holds
     // an inline chip, whose element width is not a text measurement.
     WidthRange validWidths = {};
+    // The map's generation when the line was wrapped. A lower one than the
+    // map's means the line still waits to be wrapped at the current width,
+    // and keeps its old rows, or rows estimated from its length, until then.
+    uint32_t generation = 0;
 };
 
 struct InputWrapNode;
@@ -5247,7 +5251,7 @@ struct InputWrapTree {
     int RowsAbove(int index) const;
     int LineAtRow(int row) const;
     void Insert(int index, const int* starts, int nRows, float indent,
-                WidthRange valid = {});
+                WidthRange valid = {}, uint32_t generation = 0);
     void Remove(int index, int count);
     // The intersection of every line's valid widths contains `width`.
     bool ContainsWidth(float width) const;
@@ -5268,6 +5272,12 @@ struct InputWrapMap {
     InputWrapTree tree;
     // Cumulative wrapped logical lines, for measuring incremental work.
     uint64_t wrappedLines = 0;
+    // Raised by a width change that moves some line's breaks; see
+    // InputWrapLine::generation. It cannot wrap in practice: that takes four
+    // billion such changes.
+    uint32_t generation = 0;
+    // How many times lines not wrapped yet were given estimated rows.
+    uint32_t estimates = 0;
     bool buildingRows = false;
     bool valid = false;
     // The map was built by InputPrewrap before a layout prepared it.

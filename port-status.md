@@ -16,11 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ce41d5f9dd15b0c79b24284760c21f4be0d2159a`
-(2026-12-20, kit: Forward `hot-reload` to the selected GPUI engine
-(#4887)).
-The Kit forwards a `hot-reload` Cargo feature to the engine it selects.
-Subsecond patches Rust code, and there is no engine selection here.
+Processed through `8d13ca97012ea1fd5631cb3cb3a8d10f041adee1`
+(2026-12-20, input: Wrap visible lines first after a wrap width change
+(#4920)).
+Changing the wrap width of a long document re-wrapped every line in one
+frame. Rust now marks the lines whose breaks may change, wraps the ones
+on screen at once and gives the rest a 4 ms budget per frame, keeping
+the text at the top of the viewport in place while rows above it change.
+Turning wrapping on, or the first layout, estimates the rows from each
+line's length until it is wrapped.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -541,7 +545,8 @@ The current update target is
   to validate Unicode prefix sums. Rows that share a Unicode prefix and a
   space-separated fixed-width integer suffix reuse the prefix's shaped width
   after comparing it with a complete line. The wrap tree skips valid subtrees
-  on resize. Editor rows shape VT, FF, CR, NEL, LS and PS as spaces of the same
+  on resize, and as in Rust the lines on screen wrap first and the rest over
+  the next frames (`InputWrapForFrame`, 4 ms a frame). Editor rows shape VT, FF, CR, NEL, LS and PS as spaces of the same
   byte length (`TextNoLineBreaks`) so the shaper keeps them in one row.
 - **Media and volume keys have names.** Rust's gpui names none of them. This tree
   binds `medianext`, `mediaprev`, `mediastop`, `mediaplaypause`, `volumemute`,

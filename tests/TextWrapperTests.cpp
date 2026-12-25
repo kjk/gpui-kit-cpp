@@ -592,6 +592,214 @@ static void WidthDragReusesMeasuredLines() {
     utassert(WrapMatchesFreshWrap(warm, 40));
 }
 
+// Lines of many lengths, with wide characters, ligatures and indentation, and
+// empty lines.
+static void SetMixedText(InputState* s) {
+    s->kind = InputKind::Editor;
+    s->softWrap = true;
+    const char* lines[] = {
+        "    a much longer line that wraps at narrower widths 中文 and office "
+        "files",
+        "short",
+        "",
+        "an even longer line, one that keeps going well past the narrowest "
+        "widths used here, with a few more words to wrap 😀 and some final "
+        "words at its end",
+        "\tindented with a tab and long enough to wrap at a narrow width",
+    };
+    StrBuilder text;
+    for (int row = 0; row < 200; row++) {
+        if (row > 0) text.AppendChar('\n');
+        text.Append(Str(lines[row % 5]));
+    }
+    Str value = text.TakeStr();
+    InputSetValue(s, value);
+    StrFree(value);
+}
+
+// Wrap the waiting lines one call at a time with no time left, so each call
+// wraps one line, starting again from the top once the end is reached. Returns
+// the number of calls.
+static int WrapALinePerCall(InputState* s) {
+    int calls = 0;
+    int line = 0;
+    int end = s->wrap.tree.LineCount();
+    while (InputHasStaleWrapLines(s) && calls <= 2 * end + 2) {
+        calls++;
+        line = InputWrapStaleLines(s, nullptr, {line, end}, TimeNow());
+        if (line >= end) line = 0;
+    }
+    // Every call must wrap a line.
+    utassert(calls <= 2 * end + 2);
+    return calls;
+}
+
+static bool WrapLineIs(const InputState& a, const InputState& b, int line) {
+    const InputWrapLine& x = *a.wrap.tree.Line(line);
+    const InputWrapLine& y = *b.wrap.tree.Line(line);
+    return x.nRows == y.nRows &&
+           memcmp(x.starts, y.starts, sizeof(int) * (size_t)x.nRows) == 0;
+}
+
+// wrap_width/tests.rs lines_wrapped_a_few_at_a_time_end_as_a_full_wrap.
+static void LinesWrappedAFewAtATimeEndAsAFullWrap() {
+    InputState s;
+    SetMixedText(&s);
+    InputUpdateWrapMap(&s, nullptr, 400, 14, 0);
+    for (float width : {120.f, 300.f, 90.5f}) {
+        InputBeginWrapWidth(&s, nullptr, width, 14, 0);
+        utassert(InputHasStaleWrapLines(&s));
+        utassert(WrapALinePerCall(&s) > 1);
+        utassert(WrapMatchesFreshWrap(s, width));
+    }
+}
+
+// wrap_width/tests.rs the_rows_asked_for_are_wrapped_first.
+static void TheRowsAskedForAreWrappedFirst() {
+    InputState s, before, full;
+    SetMixedText(&s);
+    SetMixedText(&before);
+    SetMixedText(&full);
+    InputUpdateWrapMap(&s, nullptr, 400, 14, 0);
+    InputUpdateWrapMap(&before, nullptr, 400, 14, 0);
+    InputUpdateWrapMap(&full, nullptr, 120, 14, 0);
+    InputBeginWrapWidth(&s, nullptr, 120, 14, 0);
+    // No line is wrapped until asked for.
+    for (int line = 0; line < 200; line++) {
+        utassert(WrapLineIs(s, before, line));
+    }
+    Selection visible = {40, 60};
+    utassert(InputWrapStaleLines(&s, nullptr, visible) == visible.end);
+    // The other lines still wait.
+    utassert(InputHasStaleWrapLines(&s));
+    for (int line = 0; line < 200; line++) {
+        bool wrapped = line >= visible.start && line < visible.end;
+        utassert(WrapLineIs(s, wrapped ? full : before, line));
+    }
+}
+
+// wrap_width/tests.rs a_new_width_or_an_edit_midway_still_ends_as_a_full_wrap.
+static void ANewWidthOrAnEditMidwayStillEndsAsAFullWrap() {
+    InputState s;
+    SetMixedText(&s);
+    InputUpdateWrapMap(&s, nullptr, 400, 14, 0);
+    InputBeginWrapWidth(&s, nullptr, 120, 14, 0);
+    InputWrapStaleLines(&s, nullptr, {0, 30});
+    InputBeginWrapWidth(&s, nullptr, 150, 14, 0);
+    InputWrapStaleLines(&s, nullptr, {100, 130});
+
+    // An edit that joins two lines and adds one, among lines still waiting.
+    Selection range = {InputLineStartOffset(&s, 70) + 3,
+                       InputLineStartOffset(&s, 72)};
+    InputReplaceTextInRange(
+        &s, nullptr, nullptr, &range,
+        StrL("joined 中文 text\nand a new line long enough to wrap"));
+    InputBeginWrapWidth(&s, nullptr, 150, 14, 0);
+    utassert(InputHasStaleWrapLines(&s));
+    WrapALinePerCall(&s);
+    utassert(WrapMatchesFreshWrap(s, 150));
+}
+
+// wrap_width/tests.rs turning_wrapping_on_leaves_every_line_to_wrap.
+static void TurningWrappingOnLeavesEveryLineToWrap() {
+    InputState s, wrapped;
+    SetMixedText(&s);
+    SetMixedText(&wrapped);
+    InputBeginWrapWidth(&s, nullptr, 0, 14, 0);
+    InputBeginWrapWidth(&s, nullptr, 120, 14, 0);
+    utassert(InputHasStaleWrapLines(&s));
+
+    // Until wrapped, a line's rows are estimated from its length, cut at
+    // characters.
+    Str text = InputValue(&s);
+    int lines = s.wrap.tree.LineCount();
+    for (int line = 0; line < lines; line++) {
+        const InputWrapLine& rows = *s.wrap.tree.Line(line);
+        int start = InputLineStartOffset(&s, line);
+        int length = len(InputSliceLine(&s, line));
+        utassert(rows.starts[0] == 0);
+        for (int k = 1; k < rows.nRows; k++) {
+            utassert(rows.starts[k] > rows.starts[k - 1]);
+            utassert(rows.starts[k] < length);
+            utassert(RopeClipOffset(text, start + rows.starts[k], Bias::Left) ==
+                     start + rows.starts[k]);
+        }
+    }
+    int estimated = s.wrap.totalRows;
+    InputUpdateWrapMap(&wrapped, nullptr, 120, 14, 0);
+    int rows = wrapped.wrap.totalRows;
+    utassert(estimated > lines && estimated * 2 >= rows &&
+             estimated <= rows * 2);
+
+    WrapALinePerCall(&s);
+    utassert(WrapMatchesFreshWrap(s, 120));
+}
+
+// wrap_width/tests.rs positions_in_lines_not_wrapped_yet_are_characters.
+static void PositionsInLinesNotWrappedYetAreCharacters() {
+    InputState s;
+    SetMixedText(&s);
+    InputBeginWrapWidth(&s, nullptr, 0, 14, 0);
+    InputBeginWrapWidth(&s, nullptr, 120, 14, 0);
+    // Only the first lines are wrapped, as a first frame does.
+    InputWrapStaleLines(&s, nullptr, {0, 5});
+    utassert(InputHasStaleWrapLines(&s));
+
+    Str text = InputValue(&s);
+    InputDisplayMapRef map = InputDisplayMap(&s);
+    // Every row starts and ends on a character, which maps back to that row.
+    for (int row = 0; row < InputDisplayRowCount(map); row++) {
+        for (int column : {0, INT_MAX / 2}) {
+            int offset = InputDisplayRowColumnToOffset(map, row, column);
+            utassert(RopeClipOffset(text, offset, Bias::Left) == offset);
+            int back = InputOffsetToDisplayRow(map, offset);
+            // A row's end is also the next row's start.
+            utassert(back == row || back == row + 1);
+        }
+    }
+    // Every character offset, as a search match would give, maps to a row of
+    // its line.
+    for (int offset = 0; offset <= len(text); offset++) {
+        if (RopeClipOffset(text, offset, Bias::Left) != offset) continue;
+        int line = InputOffsetToPoint(&s, offset).row;
+        Selection rows;
+        utassert(InputBufferLineDisplayRows(map, line, &rows));
+        int row = InputOffsetToDisplayRow(map, offset);
+        utassert(row >= rows.start && row < rows.end);
+    }
+}
+
+// wrap_width/tests.rs lines_with_inline_elements_stop_waiting_once_wrapped:
+// lines with inline elements never count as keeping their breaks, but once
+// wrapped at the current width they no longer wait.
+static void LinesWithInlineElementsStopWaitingOnceWrapped() {
+    auto setUp = [](InputState* s) {
+        SetMixedText(s);
+        s->kind = InputKind::Textarea;
+        int start = InputLineStartOffset(s, 3) + 3;
+        utassert(InputReplaceRangeWithToken(
+                     s, nullptr, nullptr, start, start + 4,
+                     InlineToken::New(StrL("chip"), StrL("even"))) ==
+                 InlineTokenError::Ok);
+        VecAppend(s->wrap.tokenWidths, 60.f);
+    };
+    InputState s;
+    setUp(&s);
+    InputUpdateWrapMap(&s, nullptr, 400, 14, 0);
+    utassert(!s.wrap.tree.Line(3)->validWidths.Contains(400));
+    for (float width : {120.f, 121.f}) {
+        InputBeginWrapWidth(&s, nullptr, width, 14, 0);
+        WrapALinePerCall(&s);
+        utassert(!InputHasStaleWrapLines(&s));
+        InputState full;
+        setUp(&full);
+        InputUpdateWrapMap(&full, nullptr, width, 14, 0);
+        for (int line = 0; line < 200; line++) {
+            utassert(WrapLineIs(s, full, line));
+        }
+    }
+}
+
 // A headless large document uses the available advances, respects tab stops,
 // and produces the same breaks when resized or wrapped from scratch.
 static void LargeDocumentWrapKeepsRowsInsideTheViewport() {
@@ -863,4 +1071,10 @@ void TestTextWrapper() {
     OversizedWordsKeepMeasurementWorkLocal();
     CachedResizeMatchesColdUnicodeWrapping();
     WidthDragReusesMeasuredLines();
+    LinesWrappedAFewAtATimeEndAsAFullWrap();
+    TheRowsAskedForAreWrappedFirst();
+    ANewWidthOrAnEditMidwayStillEndsAsAFullWrap();
+    TurningWrappingOnLeavesEveryLineToWrap();
+    PositionsInLinesNotWrappedYetAreCharacters();
+    LinesWithInlineElementsStopWaitingOnceWrapped();
 }

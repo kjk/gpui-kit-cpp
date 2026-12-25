@@ -15038,6 +15038,156 @@ static void EditorDisplayMapVersionFollowsWrappingFoldingAndEdits() {
     utassert(InputDisplayRowCount(map) == 2);
 }
 
+// element.rs long_wrapped_editor: prose long enough that a frame with no wrap
+// budget leaves lines to wrap.
+static DecorationEditor LongWrappedEditor() {
+    InputSetWrapBudget(0);
+    StrBuilder text;
+    for (int line = 0; line < 300; line++) {
+        if (line > 0) text.AppendChar('\n');
+        text.Append(fmt("%d ", line));
+        for (int i = 0; i < 1 + line % 5; i++) {
+            text.Append(StrL("some words to wrap "));
+        }
+    }
+    Str value = text.TakeStr();
+    DecorationEditor d = DecorationEditorOpen(value.s, true);
+    StrFree(value);
+    return d;
+}
+
+static void LongWrappedEditorClose(DecorationEditor* d) {
+    TestAppFree(d->app);
+    InputSetWrapBudget(0.004);
+}
+
+// Draw frames until no line waits to be wrapped; returns how many it took.
+static int DrawUntilWrapped(const DecorationEditor& d) {
+    int frames = 0;
+    while (InputHasStaleWrapLines(d.editor) && frames < 2000) {
+        frames++;
+        TestDraw(d.win);
+    }
+    utassert(frames < 2000);
+    return frames;
+}
+
+// The rows of the buffer lines from `first` to `end` are those a full wrap at
+// the editor's current width gives.
+static bool RowsAreFullyWrapped(const DecorationEditor& d, int first, int end) {
+    const InputWrapMap& wrap = d.editor->wrap;
+    InputState full;
+    full.kind = InputKind::Editor;
+    full.softWrap = true;
+    full.mode.tabSize = d.editor->mode.tabSize;
+    full.wrappingIndent = d.editor->wrappingIndent;
+    InputSetValue(&full, InputValue(d.editor));
+    InputUpdateWrapMap(&full, &d.win->paint, wrap.width, wrap.fontSize,
+                       wrap.fontWord);
+    bool same = wrap.tree.LineCount() == full.wrap.tree.LineCount();
+    for (int line = first; same && line < end; line++) {
+        same = wrap.tree.Line(line)->nRows == full.wrap.tree.Line(line)->nRows;
+    }
+    return same;
+}
+
+// The buffer lines the last frame painted.
+static Selection PaintedLines(const DecorationEditor& d) {
+    Selection rows[64];
+    int n = std::min(InputLastPaintedRows(d.editor, d.win, rows, 64), 64);
+    if (n == 0) return {};
+    return {InputOffsetToPoint(d.editor, rows[0].start).row,
+            InputOffsetToPoint(d.editor, rows[n - 1].start).row + 1};
+}
+
+// element.rs
+// a_width_change_wraps_the_visible_lines_first_and_the_rest_over_frames.
+static void AWidthChangeWrapsTheVisibleLinesFirst() {
+    DecorationEditor d = LongWrappedEditor();
+    TestDraw(d.win);
+    // The first layout leaves lines to wrap.
+    utassert(InputHasStaleWrapLines(d.editor));
+    utassert(DrawUntilWrapped(d) > 1);
+    utassert(RowsAreFullyWrapped(d, 0, 300));
+
+    TestSimulateResize(d.win, 330, 140);
+    TestDraw(d.win);
+    // Lines off screen still wait.
+    utassert(InputHasStaleWrapLines(d.editor));
+    Selection visible = PaintedLines(d);
+    utassert(visible.end > visible.start);
+    utassert(RowsAreFullyWrapped(d, visible.start, visible.end));
+
+    DrawUntilWrapped(d);
+    utassert(RowsAreFullyWrapped(d, 0, 300));
+    utassert(InputDisplayRowCount(InputDisplayMap(d.editor)) ==
+             d.editor->wrap.tree.RowCount());
+    LongWrappedEditorClose(&d);
+}
+
+// element.rs the_text_at_the_top_stays_while_the_lines_above_are_wrapped.
+static void TheTextAtTheTopStaysWhileTheLinesAboveAreWrapped() {
+    DecorationEditor d = LongWrappedEditor();
+    TestDraw(d.win);
+    DrawUntilWrapped(d);
+    InputDisplayMapRef map = InputDisplayMap(d.editor);
+    float lineH = d.editor->lastLineH;
+    InputSetScrollOffset(d.editor, d.app, d.win, {0, lineH * 150.5f});
+    TestDraw(d.win);
+    int before = InputDisplayRowColumnToOffset(map, 150, 0);
+    // How far the viewport starts past the top of the row whose text was at
+    // the top.
+    auto top = [&]() {
+        int row = InputOffsetToDisplayRow(map, before);
+        return InputScrollYF64(d.editor) - (double)row * lineH;
+    };
+    double past = top();
+    utassert(fabs(past - lineH * 0.5) < 0.01);
+
+    TestSimulateResize(d.win, 330, 140);
+    int frames = 0;
+    do {
+        TestDraw(d.win);
+        utassert(fabs(top() - past) < 0.01);
+        frames++;
+    } while (InputHasStaleWrapLines(d.editor) && frames < 2000);
+    utassert(frames < 2000);
+    // The lines above take fewer rows at the wider width.
+    utassert(InputOffsetToDisplayRow(map, before) < 150);
+    LongWrappedEditorClose(&d);
+}
+
+// element.rs the_caret_moves_through_lines_not_wrapped_yet: through their
+// estimated rows to the end of the text, and each frame shows the caret on
+// lines wrapped for it.
+static void TheCaretMovesThroughLinesNotWrappedYet() {
+    DecorationEditor d = LongWrappedEditor();
+    TestDraw(d.win);
+    int lastLine = d.editor->wrap.tree.LineCount() - 1;
+    int previous = 0;
+    bool crossedWaitingLines = false;
+    int step = 0;
+    for (; step < 500; step++) {
+        crossedWaitingLines |= InputHasStaleWrapLines(d.editor);
+        InputPerform(
+            d.editor, d.app, d.win,
+            step % 2 == 0 ? InputAction::MovePageDown : InputAction::MoveDown,
+            false);
+        int line = InputOffsetToPoint(d.editor, InputCursor(d.editor)).row;
+        utassert(line >= previous);
+        previous = line;
+
+        TestDraw(d.win);
+        Selection visible = PaintedLines(d);
+        utassert(line >= visible.start && line < visible.end);
+        utassert(RowsAreFullyWrapped(d, visible.start, visible.end));
+        if (line == lastLine) break;
+    }
+    utassert(step < 500);
+    utassert(crossedWaitingLines);
+    LongWrappedEditorClose(&d);
+}
+
 // element.rs custom gutter column order.
 static void GutterColumnOrderNormalizesAndMirrorsTheLanes() {
     DecorationEditor d = DecorationEditorOpen("fn f() {\n    x();\n}\n", false);
@@ -16499,6 +16649,9 @@ static void RunElementWindowTests() {
     EditorRightGutterKeepsTheTextAndHitGeometryOnItsOwnSide();
     EditorDisplayMapVersionFollowsWrappingFoldingAndEdits();
     GutterColumnOrderNormalizesAndMirrorsTheLanes();
+    AWidthChangeWrapsTheVisibleLinesFirst();
+    TheTextAtTheTopStaysWhileTheLinesAboveAreWrapped();
+    TheCaretMovesThroughLinesNotWrappedYet();
     EditorSpacersProjectAboveAndBelowTheText();
     GutterDecorationsStartingInAFoldMarkItsRowAndTheRest();
     GutterDecorationsOnlyLayOutTheVisibleRows();

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "ce41d5f9dd15b0c79b24284760c21f4be0d2159a",
+  sha: "8d13ca97012ea1fd5631cb3cb3a8d10f041adee1",
   date: "2026-12-20",
-  subject: "kit: Forward `hot-reload` to the selected GPUI engine (#4887)",
+  subject: "input: Wrap visible lines first after a wrap width change (#4920)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

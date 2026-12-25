@@ -373,8 +373,30 @@ int InputLastLineDecorationBackgrounds(const InputState* s, const Window* win,
 // last laid out; a test calls it to wrap without drawing.
 void InputUpdateWrapMap(InputState* s, PaintCtx* ctx, float width,
                         float fontSize, uint16_t fontWord);
+// TextWrapper::begin_wrap_width: the same, but a new width leaves the lines
+// whose breaks may change to InputWrapStaleLines. Until then they keep their
+// rows, which stand as estimates; a text never wrapped gets rows estimated
+// from the length of its lines.
+void InputBeginWrapWidth(InputState* s, PaintCtx* ctx, float width,
+                         float fontSize, uint16_t fontWord);
+// has_stale_rows / has_stale_rows_in: whether some line, or some line of
+// `lines`, still waits to be wrapped at the current width.
+bool InputHasStaleWrapLines(const InputState* s);
+bool InputHasStaleWrapLinesIn(const InputState* s, Selection lines);
+// wrap_stale_rows: wrap the lines of `lines` that wait, in order, until
+// TimeNow passes `deadline` (negative for none), one line at least. Returns
+// the line to continue from: `lines.end` once none of them waits.
+int InputWrapStaleLines(InputState* s, PaintCtx* ctx, Selection lines,
+                        double deadline = -1);
+// element.rs WRAP_BUDGET, in seconds, and what it was. Tests set 0 to wrap one
+// line off screen per frame.
+double InputSetWrapBudget(double seconds);
 // InputState::display_map, on every text mode. Queries cover the full
 // buffer and account for wrap rows, folds and editor spacers.
+// After a wrap width change, layout wraps the lines on screen at once and the
+// others over the next frames. Until a line is wrapped its rows are an
+// estimate, so the counts can change on the frames that follow, each time with
+// a new version. An auto-grow field wraps every line at once.
 // Before the first layout the count can be 0; prepared empty text has one
 // row. The count is content, not the row limit or the viewport. Text is
 // prepared during layout or by InputPrewrap.
