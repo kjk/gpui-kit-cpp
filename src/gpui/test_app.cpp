@@ -85,6 +85,10 @@ bool TestPlatformClipboardRead(Arena* a, ClipboardItem* out) {
     return true;
 }
 
+void TestMoveClock(double ms) {
+    gTestPlatform.now += ms / 1000.0;
+}
+
 double TestClockNow() {
     return gTestPlatform.now;
 }

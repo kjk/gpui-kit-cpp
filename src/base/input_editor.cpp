@@ -3367,6 +3367,11 @@ int InputHighlighter::FoldRanges(Str text, Selection changedRange, Arena* a,
     return foldRanges ? foldRanges(data, text, changedRange, a, out) : 0;
 }
 
+int InputHighlighter::SyntaxContexts(Selection range, Arena* a,
+                                     SyntaxContextRange** out) const {
+    return syntaxContexts ? syntaxContexts(data, range, a, out) : -1;
+}
+
 bool InputHighlighterFactory::Create(Str language,
                                      InputHighlighter* out) const {
     return create && create(data, language, out);

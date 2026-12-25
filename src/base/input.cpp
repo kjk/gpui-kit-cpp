@@ -6,6 +6,7 @@
    needs. */
 
 #include "base/input.h"
+#include "base/input_bracket_match.h"
 #include "base/input_commands.h"
 #include "base/input_highlights.h"
 #include "base/input_rename.h"
@@ -5327,8 +5328,19 @@ struct EditorLineIcon {
     Rgba color = {};
 };
 
+// The outlines of the brackets at the carets, over the rows of the column.
+struct BracketOutlines {
+    // The rows that were built.
+    const RangeDecorationPaint* geometry = nullptr;
+    const struct EditorUnderlay* underlay = nullptr;
+    El* completion = nullptr; // the first line of an inline completion
+    Rgba color = {};
+    ArenaVec<Bounds> painted;
+};
+
 struct EditorUnderlay {
     InputState* state = nullptr;
+    BracketOutlines* brackets = nullptr;
     RangeDecorationPaint* decorations = nullptr;
     El* placeholder = nullptr; // the cue of an empty editor
     El* activeLine = nullptr;  // the caret line's band, gutter and all
@@ -5801,6 +5813,69 @@ static void MaskEditorText(El* el, const EditorUnderlay* underlay) {
     }
 }
 
+static void StrokeBracket(PaintCtx* ctx, Bounds box, Rgba color) {
+    float scale = ctx->dpi > 0 ? ctx->dpi / 96.f : 1.f;
+    auto snap = [scale](float v) { return roundf(v * scale) / scale; };
+    float line = std::max(1.f, roundf(scale)) / scale;
+    float left = snap(box.x);
+    float top = snap(box.y);
+    float w = snap(box.Right()) - left;
+    float h = snap(box.Bottom()) - top;
+    // The corners are not painted twice, because the color is translucent.
+    CanvasFillRect(ctx, left, top, w, line, color);
+    CanvasFillRect(ctx, left, top + h - line, w, line, color);
+    CanvasFillRect(ctx, left, top + line, line, h - 2 * line, color);
+    CanvasFillRect(ctx, left + w - line, top + line, line, h - 2 * line, color);
+}
+
+// layout_bracket_matches: the brackets at the carets and their partners, in the
+// visible rows. Rust paints them under the text. Here the row that draws the
+// text draws its selection too, which the outlines have to be over.
+static void PaintBracketOutlines(PaintCtx* ctx, El*, void* user) {
+    auto* p = (BracketOutlines*)user;
+    const Vec<Selection>& matches = p->underlay->state->bracketMatches.ranges;
+    const RangeDecorationPaint* geometry = p->geometry;
+    p->painted.Truncate(0);
+    for (int r = 0; r < geometry->nRows; r++) {
+        const RangeDecorationRow& row = geometry->rows[r];
+        int lo = 0;
+        for (int hi = len(matches); lo < hi;) {
+            int mid = lo + (hi - lo) / 2;
+            if (matches[mid].end <= row.start) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        for (; lo < len(matches) && matches[lo].start < row.start + row.len;
+             lo++) {
+            RangeCorners corners;
+            if (!RangeDecorationRowCorners(ctx, geometry, row, matches[lo],
+                                           &corners)) {
+                continue;
+            }
+            Bounds box = {corners.topLeft.x, corners.topLeft.y,
+                          corners.topRight.x - corners.topLeft.x,
+                          geometry->lineH};
+            if (box.w <= 0) continue;
+            // An inline completion covers the text after the caret, and would
+            // leave a piece of an outline that reaches into it.
+            if (const El* cover = p->completion) {
+                float x = cover->x + cover->paintDx;
+                float y = cover->y + cover->paintDy;
+                float overW =
+                    std::min(box.Right(), x + cover->w) - std::max(box.x, x);
+                float overH =
+                    std::min(box.Bottom(), y + cover->h) - std::max(box.y, y);
+                // Rows that only touch can overlap by a rounding error.
+                if (overW > 0 && overH >= 1.f) continue;
+            }
+            StrokeBracket(ctx, box, PaintFade(ctx, p->color));
+            p->painted.Append(p->underlay->cx.a, box);
+        }
+    }
+}
+
 struct InlineCompletionLine {
     const EditorUnderlay* underlay = nullptr;
     Rgba background = {};
@@ -5847,6 +5922,18 @@ int InputLastLineDecorationBackgrounds(const InputState* s, const Window* win,
         out[i++] = background;
     }
     return len(backgrounds);
+}
+
+int InputLastBracketOutlines(const InputState* s, const Window* win,
+                             Bounds* out, int cap) {
+    const auto* rows = LastPaintedRows(s, win);
+    if (!rows || !rows->underlay || !rows->underlay->brackets) return 0;
+    int i = 0;
+    for (const Bounds& outline : rows->underlay->brackets->painted) {
+        if (!out || i >= cap) break;
+        out[i++] = outline;
+    }
+    return len(rows->underlay->brackets->painted);
 }
 
 bool InputLastActiveLine(const InputState* s, const Window* win, Bounds* out) {
@@ -6363,6 +6450,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         UpdateInlays(state, cx->win);
         RefreshSignatureHelp(state, cx->app, cx->win);
         InputRefreshRename(state, cx->win);
+        InputSyncBracketMatches(state, cx->app, cx->win);
         InputSyncDocumentHighlights(state, cx->win);
     }
     InputRenderBasics basics = InputRenderBegin(cx, state, projected, true);
@@ -7863,6 +7951,19 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         }
     }
 
+    if (underlay && painted && len(state->bracketMatches.ranges) > 0) {
+        auto* outlines = ArenaNew<BracketOutlines>(a);
+        outlines->geometry = &painted->geometry;
+        outlines->underlay = underlay;
+        // Half the text color, so an outline is quieter than the bracket in it.
+        outlines->color = RgbaOpacity(style.foreground, 0.5f);
+        underlay->brackets = outlines;
+        El* layer = Div(a)->Absolute()->Inset0();
+        layer->customPaint = &PaintBracketOutlines;
+        layer->customUser = outlines;
+        MaskEditorText(layer, underlay);
+        col->Child(layer);
+    }
     // element.rs paints the suffix after the current caret and covers the
     // existing text underneath it with the editor background.
     if (len(previewFirstLine) > 0 && previewRow) {
@@ -7880,6 +7981,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                           ->Fg(ghostFg);
             InputFace(run, style);
             MaskEditorText(ghost, underlay);
+            if (underlay && underlay->brackets) {
+                underlay->brackets->completion = ghost;
+            }
             col->Child(ghost->Child(run));
         }
     }
@@ -8282,6 +8386,7 @@ static void TextSplice(InputState* s, int a, int b, Str ins) {
     s->docVersion++;
     AdjustInlays(s->inlayHints, a, b, insLen);
     InputAdjustSnippets(s, {a, b}, insLen);
+    InputAdjustBracketMatches(s, {a, b}, insLen);
     if (a == 0 && b == n) DropProspectiveWrap(s);
     WrapMapNoteEdit(&s->wrap, a, b, insLen);
     s->hasPendingEdit = true;
@@ -8295,6 +8400,7 @@ static void TextSet(InputState* s, Str v) {
         return;
     }
     VecClear(s->folds.pendingInitialFolds);
+    VecClear(s->bracketMatches.ranges);
     InputDismissHover(s);
     ScheduleSignatureHelpRefresh(s);
     if (n > 0) {

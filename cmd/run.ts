@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3b9afc5e60e5e0febc3444c5148cc46d2be8db27",
+  sha: "b8d75aa0e9be253bb6c1b130f37652bf7f363b9d",
   date: "2026-12-25",
-  subject: "editor: Move, copy and delete whole lines (#5101)",
+  subject: "editor: Outline the bracket at the caret and its partner (#5116)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -1290,6 +1290,8 @@ struct SyntaxInputHighlighter {
     uint64_t version = 0;
     bool valid = false;
     bool parsed = false;
+    // The runs are of an older text that the edits don't tell the way from.
+    bool runsAreLost = false;
     // Ordered, non-overlapping, Text runs omitted — a gap is unstyled.
     Vec<HlRun> runs;
     Vec<FoldRange> folds;
@@ -2111,19 +2113,44 @@ static void SynHlCommit(SyntaxInputHighlighter* hl, uint64_t version,
     std::swap(*VecNT(hl->folds), *VecNT(*folds));
     hl->valid = true;
     hl->parsed = true;
+    hl->runsAreLost = false;
     hl->version = version;
 }
 
-static void SynHlUpdate(void* data, const InputEdit* edit, Str text,
-                        bool folding) {
-    auto* hl = (SyntaxInputHighlighter*)data;
+// edit_tree: moves the runs of the last scan along with an edit, for while the
+// next one is under way.
+static void SynHlMoveRuns(SyntaxInputHighlighter* hl, const InputEdit& edit) {
+    int start = edit.startByte;
+    int oldEnd = edit.oldEndByte;
+    if (oldEnd < 0) {
+        hl->runsAreLost = true;
+        return;
+    }
+    int delta = edit.newEndByte - oldEnd;
+    int kept = 0;
+    for (HlRun run : hl->runs) {
+        if (run.lo >= oldEnd) {
+            run.lo += delta;
+        } else if (run.lo > start) {
+            run.lo = edit.newEndByte;
+        }
+        if (run.hi >= oldEnd && run.hi > start) {
+            run.hi += delta;
+        } else {
+            run.hi = std::min(run.hi, start);
+        }
+        if (run.lo < run.hi) hl->runs[kept++] = run;
+    }
+    VecRemoveAtN(hl->runs, kept, len(hl->runs) - kept);
+}
+
+static void SynHlRescan(SyntaxInputHighlighter* hl,
+                        const InputEditWithText* edits, int n, Str text) {
     // A tree-sitter implementation would hand `edit` to its tree and reparse
     // incrementally; the lexer keeps no incremental state and re-lexes the
     // document whole at each change boundary. Recording its version keeps
     // the facade from repeating that scan at render; folds ride along in
     // the same pass whether or not the gutter shows them.
-    (void)edit;
-    (void)folding;
     SynHlCancelFlight(hl);
     uint64_t version = hl->owner->docVersion;
     double budget = hl->parsed ? kEditLexBudget : kFirstLexBudget;
@@ -2133,19 +2160,26 @@ static void SynHlUpdate(void* data, const InputEdit* edit, Str text,
         SynHlCommit(hl, version, &hl->pendingRuns, &hl->pendingFolds);
         return;
     }
+    if (n == 0) hl->runsAreLost = true;
+    for (int i = 0; i < n; i++) SynHlMoveRuns(hl, edits[i].edit);
     hl->valid = false;
     hl->lexDueVersion = version;
     hl->lexDueAt = TimeNow() + (hl->parsed ? kLexDebounce : 0);
+}
+
+static void SynHlUpdate(void* data, const InputEdit* edit, Str text, bool) {
+    InputEditWithText one = {};
+    if (edit) one.edit = *edit;
+    SynHlRescan((SyntaxInputHighlighter*)data, &one, edit ? 1 : 0, text);
 }
 
 // update_batch, overridden as highlighting.rs suggests: the lexer re-scans
 // the document whole, so a batch is one scan of the text after its last
 // edit rather than one per edit.
 static void SynHlUpdateBatch(void* data, const InputEditWithText* edits, int n,
-                             bool folding) {
-    if (n > 0) {
-        SynHlUpdate(data, &edits[n - 1].edit, edits[n - 1].text, folding);
-    }
+                             bool) {
+    if (n <= 0) return;
+    SynHlRescan((SyntaxInputHighlighter*)data, edits, n, edits[n - 1].text);
 }
 
 // The pool half and the landing half of the background lex. The worker
@@ -2171,6 +2205,7 @@ static void SynHlLexDone(SynHlJob* job) {
         hl->flightTask = 0;
         if (hl->owner->docVersion == job->version) {
             SynHlCommit(hl, job->version, &job->runs, &job->folds);
+            InputRefreshBracketMatches(hl->owner);
         }
         SynHlReleaseJob(job);
         NotifyEntity(job->app, job->view, nullptr);
@@ -2258,6 +2293,21 @@ static Str SynHlTokName(SyntaxTok tok) {
     }
 }
 
+// The first run that ends after `offset`.
+static int SynHlFirstRun(const SyntaxInputHighlighter* hl, int offset) {
+    int lo = 0;
+    int hi = len(hl->runs);
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (hl->runs[mid].hi <= offset) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo;
+}
+
 static int SynHlStyles(void* data, Selection range,
                        const HighlightStyleResolver* resolver, Arena* a,
                        TextSpan** out) {
@@ -2268,17 +2318,7 @@ static int SynHlStyles(void* data, Selection range,
     }
     // The first run that ends after the range starts, then every run that
     // begins before it ends.
-    int lo = 0;
-    int hi = len(hl->runs);
-    while (lo < hi) {
-        int mid = lo + (hi - lo) / 2;
-        if (hl->runs[mid].hi <= range.start) {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    int first = lo;
+    int first = SynHlFirstRun(hl, range.start);
     int count = 0;
     while (first + count < len(hl->runs) && hl->runs[first + count]
                                                     .lo < range.end) {
@@ -2353,6 +2393,45 @@ static int SynHlFoldRanges(void* data, Str, Selection, Arena* a,
     return len(hl->folds);
 }
 
+// syntax_contexts: the strings and comments among the runs. While a scan is
+// under way, the answer is from the last one, moved along with the edits.
+//
+// The scanner has no tree, so the code in a string counts as the string, and a
+// regular expression as code.
+static int SynHlSyntaxContexts(void* data, Selection range, Arena* a,
+                               SyntaxContextRange** out) {
+    auto* hl = (SyntaxInputHighlighter*)data;
+    *out = nullptr;
+    if (!hl->parsed || hl->runsAreLost) return -1;
+    int first = SynHlFirstRun(hl, range.start);
+    int end = first;
+    while (end < len(hl->runs) && hl->runs[end].lo < range.end) end++;
+    if (end == first) return 0;
+    auto* contexts = (SyntaxContextRange*)Alloc(
+        a, (int)sizeof(SyntaxContextRange) * (end - first));
+    Str text = InputValue(hl->owner);
+    int n = 0;
+    for (int i = first; i < end; i++) {
+        const HlRun& run = hl->runs[i];
+        SyntaxContext context = SyntaxContext::String;
+        if (run.tok == SyntaxTok::Comment) {
+            context = SyntaxContext::Comment;
+        } else if (run.tok == SyntaxTok::Property) {
+            // The key of a JSON object is a string too.
+            char quote = run.lo < len(text) ? text.s[run.lo] : 0;
+            if (quote != '"' && quote != '\'') continue;
+        } else if (run.tok != SyntaxTok::String) {
+            continue;
+        }
+        contexts[n].range = {std::max(run.lo, range.start),
+                             std::min(run.hi, range.end)};
+        contexts[n].context = context;
+        n++;
+    }
+    *out = contexts;
+    return n;
+}
+
 static void SynHlDrop(void* data) {
     auto* hl = (SyntaxInputHighlighter*)data;
     SynHlCancelFlight(hl);
@@ -2388,6 +2467,7 @@ static SyntaxInputHighlighter* SynHlEnsure(InputState* s, SyntaxLang lang) {
     s->highlighter.updateBatch = &SynHlUpdateBatch;
     s->highlighter.styles = &SynHlStyles;
     s->highlighter.foldRanges = &SynHlFoldRanges;
+    s->highlighter.syntaxContexts = &SynHlSyntaxContexts;
     s->highlighter.drop = &SynHlDrop;
     return hl;
 }

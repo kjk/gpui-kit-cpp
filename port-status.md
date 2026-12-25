@@ -16,14 +16,16 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3b9afc5e60e5e0febc3444c5148cc46d2be8db27`
-(2026-12-25, editor: Move, copy and delete whole lines (#5101)).
-MoveLineUp, MoveLineDown, CopyLineUp, CopyLineDown and DeleteLine work
-on the lines that the selections of an editor cover, each line once and
-lines next to each other together. A folded range goes as one, and stays
-closed for the next command (FoldMapInsertFolds). One undo restores the
-text and the selections. An editor that cannot be edited leaves them to
-the views around it.
+Processed through `b8d75aa0e9be253bb6c1b130f37652bf7f363b9d`
+(2026-12-25, editor: Outline the bracket at the caret and its partner
+(#5116)).
+An editor draws a one-pixel outline around the bracket at each caret and
+the one that pairs with it, once the text and the carets rest for 50 ms.
+Until then the outlines move with the edits. The pairs are the brackets
+of the language's LanguageConfig, and words match as whole words in any
+ASCII letter case. Brackets in strings and comments don't count. The
+search reads up to 100,000 bytes, which several carets divide, and stops
+after 4 ms with no outline. InputSetMatchBrackets turns it off.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -944,7 +946,14 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   Tree-sitter injection queries. The editor's lexical scan runs over the
   document and filters styles to the requested range. Grammar-specific nodes
   still require the Rust parser. The optional `syntect` feature (syntect and
-  two-face) is the same exclusion and is not vendored.
+  two-face) is the same exclusion and is not vendored. Bracket matching asks
+  the scanner what is a string or a comment, so brackets in an interpolation
+  don't count and those in a regular expression do.
+- **Bracket outlines are painted over the text.** The row that draws the text
+  draws its selection too, and the outlines have to be over that
+  (`PaintBracketOutlines` in `src/base/input.cpp`). A host that parses in the
+  background calls `InputRefreshBracketMatches` when it is done; Rust searches
+  again when the highlighter applies its fold candidates.
 - **Diff owns its selection and painted geometry.** `src/ui/diff.cpp`
   uses source-byte endpoints for text and a separate line range for review.
   The focused diff handles copy and its paint runs provide glyph bounds.

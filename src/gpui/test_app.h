@@ -90,6 +90,9 @@ void TestRunUntilParked(App* app);
 // cx.executor().advance_clock(duration): move the simulated clock forward,
 // firing each timer as the clock reaches it, then run until parked.
 void TestAdvanceClock(App* app, double ms);
+// The same from inside work that a test runs, such as a provider that takes
+// long to answer: nothing runs until the next TestAdvanceClock.
+void TestMoveClock(double ms);
 // What TimeNow answers while the test app is installed.
 double TestClockNow();
 

@@ -712,6 +712,8 @@ struct SyntaxContextProvider {
     }
 };
 
+// A structural pair, used for indentation, splitting Enter between delimiters,
+// and outlining the bracket at a caret with its partner.
 struct BracketPair {
     Str open = {};
     Str close = {};

@@ -5911,6 +5911,23 @@ struct DocumentHighlight {
 using DocumentHighlightsFn = void (*)(void* data, Str text, int offset,
                                       Vec<DocumentHighlight>* out);
 
+// The brackets outlined at the carets (base/input_bracket_match.h).
+struct InputBracketMatches {
+    // The text and the carets that the search is for.
+    uint64_t revision = 0;
+    Vec<int> carets;
+    // In document order. Those of the last search, moved with the edits after
+    // it.
+    Vec<Selection> ranges;
+    // The search to come, once the text and the carets rest: at `dueAt`.
+    bool isWaiting = false;
+    double dueAt = 0;
+    // The highlighter parsed the same text again.
+    bool hasNewTree = false;
+    // The language and the highlighter that the brackets are of.
+    uint64_t highlighter = 0;
+};
+
 struct DocumentHighlightRange {
     Selection range = {};
     // Whether the name is written there.
@@ -6331,6 +6348,12 @@ using SharedHighlightStyleResolver = HighlightStyleResolver;
    installed by the themed editor. The scanner owns synchronous and
    background scans and publishes their completed ranges through this
    interface. */
+enum class SyntaxContext : uint8_t; // base/input_editor.h
+struct SyntaxContextRange {
+    Selection range = {};
+    SyntaxContext context = {};
+};
+
 struct InputHighlighter {
     void* data = nullptr;
     Str (*language)(void* data) = nullptr;
@@ -6359,6 +6382,17 @@ struct InputHighlighter {
     // answer for the whole document.
     int (*foldRanges)(void* data, Str text, Selection changedRange, Arena* a,
                       FoldRange** out) = nullptr;
+    // The strings and comments in `range`, a byte range of the text last handed
+    // over, as ordered, non-overlapping ranges clipped to `range`, allocated
+    // from `a`; answers how many. The rest is code, also inside a string, as in
+    // an interpolation, so none means only code. Character literals and regular
+    // expressions count as strings.
+    //
+    // It answers from what is already parsed. -1, and a null function, leave
+    // the answer to the language's SyntaxContextProvider. After a parse in the
+    // background, call InputRefreshBracketMatches to be asked again.
+    int (*syntaxContexts)(void* data, Selection range, Arena* a,
+                          SyntaxContextRange** out) = nullptr;
     // The state is going away; free `data`.
     void (*drop)(void* data) = nullptr;
 
@@ -6369,6 +6403,8 @@ struct InputHighlighter {
                Arena* a, TextSpan** out) const;
     int FoldRanges(Str text, Selection changedRange, Arena* a,
                    FoldRange** out) const;
+    int SyntaxContexts(Selection range, Arena* a,
+                       SyntaxContextRange** out) const;
 };
 
 // element.rs compose_decoration_collections: decorations override the
@@ -6578,6 +6614,8 @@ struct InputState {
     // changes; the active LanguageConfig is resolved at each edit.
     bool autoClose = true;
     bool smartIndent = true;
+    // Whether to outline the bracket at the caret and its partner.
+    bool matchBrackets = true;
     // In multiline input, false makes Tab insert a literal tab at the caret.
     bool indentWithTab = true;
     // Delimiters this editor inserted, retained across edits and undo.
@@ -6712,6 +6750,7 @@ struct InputState {
     DocumentHighlightsFn documentHighlightProvider = nullptr;
     void* documentHighlightData = nullptr;
     InputDocumentHighlights documentHighlights;
+    InputBracketMatches bracketMatches;
     // Lsp::rename_provider and the rename in progress.
     RenameFn renameProvider = nullptr;
     PrepareRenameFn prepareRename = nullptr;

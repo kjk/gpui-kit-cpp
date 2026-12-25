@@ -366,6 +366,10 @@ struct InputPaintedVisualRow {
 };
 int InputLastVisualRows(const InputState* s, Window* win,
                         InputPaintedVisualRow* out, int cap);
+// The bracket outlines the last frame painted, in document order: fills up to
+// `cap` and answers how many there are.
+int InputLastBracketOutlines(const InputState* s, const Window* win,
+                             Bounds* out, int cap);
 // The active-line quad the last frame painted under the caret's line, gutter
 // and the editor's left padding included. False when it painted none.
 bool InputLastActiveLine(const InputState* s, const Window* win, Bounds* out);
