@@ -290,6 +290,56 @@ static void AHandleParksFocusAndPutsItBack() {
     delete win;
 }
 
+// A view that owns the focus handle of a control it can hide.
+struct OwnedFocusView {
+    FocusHandle middle = {};
+    bool showMiddle = true;
+    El* first = nullptr;
+    El* last = nullptr;
+
+    static El* Render(OwnedFocusView* self, Ctx* cx) {
+        self->first = component::Button::New(cx, StrL("first"))
+                          ->Label(StrL("First"))
+                          ->IntoEl();
+        self->last = component::Button::New(cx, StrL("last"))
+                         ->Label(StrL("Last"))
+                         ->IntoEl();
+        return Div(cx->a)
+            ->Child(self->first)
+            ->Child(self->showMiddle ? component::Button::New(cx, StrL("mid"))
+                                           ->Label(StrL("Middle"))
+                                           ->IntoEl()
+                                           ->TrackFocus(self->middle)
+                                     : nullptr)
+            ->Child(self->last);
+    }
+};
+
+// gpui-kit tab_and_shift_tab_leave_a_control_that_is_gone_while_its_handle
+// _lives_on. The focus still names the hidden control, which counts as
+// nothing being focused.
+static void TabLeavesAControlThatIsGoneWhileItsHandleLivesOn() {
+    for (const char* key : {"tab", "shift-tab"}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto view = EntityNew<OwnedFocusView>(app);
+        auto* self = view.Get(app);
+        self->middle = FocusHandleNew(app);
+        Window* win = TestWindowOpen(app, view, 300, 200);
+        FocusHandleFocus(win, self->middle);
+        TestDraw(win);
+        utassert(FocusHandleIsFocused(win, self->middle));
+        self->showMiddle = false;
+        TestDraw(win);
+        TestDraw(win);
+        TestSimulateKeystrokes(win, key);
+        TestDraw(win);
+        El* want = StrEq(Str(key), StrL("tab")) ? self->first : self->last;
+        utassert(win->focusId == want->style.focusId);
+        TestAppFree(app);
+    }
+}
+
 // root.rs focus_trap_wraps_forward_past_more_than_100_background_stops and
 // focus_trap_wraps_backward_past_more_than_100_background_stops. Tab inside
 // the modal wraps its own controls and never visits the page behind it.
@@ -442,6 +492,7 @@ void TestFocusTrap() {
     ATrapFocusesItsOwnContainer();
     TheTabIndexGroupsTheTraversal();
     AHandleParksFocusAndPutsItBack();
+    TabLeavesAControlThatIsGoneWhileItsHandleLivesOn();
     TabWrapsPastMoreThan100BackgroundStops();
     AnEmptyTrapKeepsItsContainerFocused();
     NestedTrapsKeepTheInnermostScope();

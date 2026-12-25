@@ -16,12 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `75fa82633b75e4daf4e931979d81c8b4953c0ebc`
-(2026-12-22, sidebar: Reach rows in groups scrolled out of view with the
-keyboard (#5006)).
-Rust draws a sidebar's groups in a virtual list, and the arrow keys,
-Home and End only knew the rows of the groups on screen. It now scrolls
-an undrawn group in first and continues the move once it is drawn.
+Processed through `ff38c8ae22054c59410d3f7f144c65acfded777c`
+(2026-12-22, chore: Fix test OtpState error text, accordion test order,
+and Tab after the focused control goes away (#5007)).
+Rust's Root blurs a focus handle that the last frame did not render
+before it moves, so Tab goes to the first stop and Shift-Tab to the last
+instead of nowhere. FocusNextStop here looks the focused id up among the
+frame's own stops and starts from the first or the last when it is not
+there.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

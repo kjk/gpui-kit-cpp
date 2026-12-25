@@ -1724,7 +1724,11 @@ static void AccessibilityLabelNamesTheHeaderButton() {
         RoleNode(win->accessibility, AccessibilityRole::Button, 0);
     utassert(first && StrEq(first->info.label, StrL("Security")));
     utassert(first && StrEq(first->info.authorId, StrL("settings.security")));
-    utassert(RoleNode(win->accessibility, AccessibilityRole::Button, 1));
+    const AccessibilityNode* second =
+        RoleNode(win->accessibility, AccessibilityRole::Button, 1);
+    // The other header has no name of its own, so it reads its title.
+    utassert(second && StrEq(second->info.label, StrL("SSH tunnel")) &&
+             !len(second->info.authorId));
     utassert(!RoleNode(win->accessibility, AccessibilityRole::Button, 2));
     TestAppFree(app);
 }

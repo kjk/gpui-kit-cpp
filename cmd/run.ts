@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "75fa82633b75e4daf4e931979d81c8b4953c0ebc",
+  sha: "ff38c8ae22054c59410d3f7f144c65acfded777c",
   date: "2026-12-22",
-  subject: "sidebar: Reach rows in groups scrolled out of view with the keyboard (#5006)",
+  subject: "chore: Fix test OtpState error text, accordion test order, and Tab after the focused control goes away (#5007)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
