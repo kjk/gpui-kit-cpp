@@ -8528,6 +8528,9 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
         p.row = e->style.dir == FlexDir::Row;
         p.font = e->style.fontSize;
         p.text = e->text;
+        if (len(e->id) && e->accessibility.role != AccessibilityRole::None) {
+            p.accessibilityPath = e->pathId;
+        }
         p.depth = ctx->paintDepth;
         ctx->pick = p;
         ctx->pickTier = tier;

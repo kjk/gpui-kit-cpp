@@ -4319,6 +4319,10 @@ struct InspectorPick {
     float font = 0;
     // The text a Text element holds, so a picked label says which one it is.
     Str text = {};
+    // The element's path when it is named and carries an accessibility role,
+    // which is what names its AccessibilityNode. An anonymous child shares
+    // its parent's path, so it records none rather than borrow that node.
+    uint32_t accessibilityPath = 0;
 };
 
 // window.toggle_inspector / Inspector::is_picking. The panel is the caller's

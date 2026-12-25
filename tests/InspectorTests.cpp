@@ -190,6 +190,69 @@ static void DivInspectorOwnsUpdateEditAndReset() {
     EntityDropAll(&app);
 }
 
+// inspector.rs accessibility_matches_the_picked_path_and_tracks_focus.
+static void AccessibilityMatchesThePickedPathAndTracksFocus() {
+    struct Controls {
+        FocusHandle focus = {};
+
+        static El* Render(Controls* self, Ctx* cx) {
+            Arena* a = cx->a;
+            // Same leaf ID, but only the first control has a role. The
+            // backgrounds are what lets the picker see a plain box.
+            El* row = Div(a)->FlexRow();
+            for (int ix = 0; ix < 2; ix++) {
+                El* save =
+                    Div(a)->Id(StrL("save"))->W(80)->H(80)->Bg(Rgb(1, 1, 1));
+                if (ix == 0) {
+                    save->Role(AccessibilityRole::Button)
+                        ->AriaLabel(StrL("Save"))
+                        ->TrackFocus(self->focus)
+                        ->TabStop(true)
+                        ->Child(Div(a)->W(20)->H(20)->Bg(Rgb(2, 2, 2)));
+                }
+                row->Child(
+                    Div(a)->Id(ElementIdInteger(a, (uint64_t)ix))->Child(save));
+            }
+            return row;
+        }
+    };
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<Controls> entity = EntityNew<Controls>(app);
+    entity.Get(app)->focus = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, entity, 1000, 300);
+    WindowToggleInspector(win);
+    auto pick = [&](float x, float y) {
+        WindowInspectorPick(win, true);
+        TestSimulateMouseDown(win, {x, y});
+        TestSimulateMouseUp(win, {x, y});
+        utassert(win->inspector.hasPick && !win->inspector.picking);
+    };
+    InspectorAccessibilityNode node;
+    auto read = [&]() {
+        node = {};
+        return InspectorAccessibilityNode::Read(win, win->inspector.pick,
+                                                &node);
+    };
+    pick(40, 40);
+    utassert(read());
+    utassert(node.role == AccessibilityRole::Button);
+    utassert(StrEq(node.label, StrL("Save")));
+    utassert(node.focusable && !node.focused);
+    TestFocus(win, entity.Get(app)->focus);
+    utassert(read() && node.focused);
+
+    // The anonymous child must not borrow its parent's node.
+    pick(10, 10);
+    utassertnear(win->inspector.pick.bounds.w, 20.f);
+    utassert(!read());
+
+    pick(120, 40);
+    utassertnear(win->inspector.pick.bounds.x, 80.f);
+    utassert(!read());
+    TestAppFree(app);
+}
+
 void TestInspector() {
     TestSuite("inspector");
     WhatComesOutReadsBackIn();
@@ -197,4 +260,5 @@ void TestInspector() {
     ABadValueIsAnError();
     AnOverridePatchesOnlyWhatItNamed();
     DivInspectorOwnsUpdateEditAndReset();
+    AccessibilityMatchesThePickedPathAndTracksFocus();
 }

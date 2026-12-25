@@ -16,12 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a7ff4bd7448851479d13a1a9d6f1b0735239a1b9`
-(2026-12-19, kit: Gate the assets integration tests on the `assets`
-feature (#4886)).
-Rust compiles its assets integration tests only with the `assets`
-feature. There are no Cargo features here and the assets are always
-present, so nothing moves.
+Processed through `6e15e0bd563ed8205d999505d8e6d5345b639a3d`
+(2026-12-19, inspector: Show accessibility details for the picked
+element (#4890)).
+Rust adds a Styles / Accessibility tab bar to the div inspector. The
+Accessibility tab reads role, explicit label, focusable and focused for
+the picked element out of the debug accessibility tree, matched by
+source location and element path.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

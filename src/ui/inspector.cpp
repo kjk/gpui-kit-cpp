@@ -1,9 +1,12 @@
 #include "ui/inspector.h"
 #include "base/json.h"
+#include "gpui/accessibility_roles.h"
 #include "ui/alert.h"
 #include "ui/button.h"
 #include "ui/description_list.h"
+#include "ui/i18n.h"
 #include "ui/input.h"
+#include "ui/tab.h"
 #include "ui/title_bar.h"
 
 namespace gpui {
@@ -209,6 +212,7 @@ bool StyleFromJson(Arena* a, Str text, Style* style, uint32_t* fields,
 DivInspector::~DivInspector() {
     StrFree(applied);
     StrFree(error);
+    StrFree(accessibility.label);
 }
 
 static void EditorLoad(DivInspector* e, Ctx* cx, const Style& style) {
@@ -264,9 +268,128 @@ void DivInspector::OnFocus(DivInspector* self, Ctx* cx, const ClickEvent*) {
     Notify(cx);
 }
 
+bool InspectorAccessibilityNode::Read(const Window* win,
+                                      const InspectorPick& pick,
+                                      InspectorAccessibilityNode* out) {
+    if (!win || !pick.accessibilityPath) {
+        return false;
+    }
+    // The nodes are in preorder, so a named element comes before the
+    // anonymous children that share its path.
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.elementPath != pick.accessibilityPath) {
+            continue;
+        }
+        out->role = node.info.role;
+        out->label = len(StrTrim(node.info.label)) ? node.info.label : Str{};
+        out->focusable = (node.actions & AccessibilityActionFocus) != 0;
+        out->focused = node.focusId && node.focusId == win->focusId;
+        return true;
+    }
+    return false;
+}
+
+void DivInspector::SetAccessibility(const InspectorAccessibilityNode* node) {
+    StrFree(accessibility.label);
+    accessibility = {};
+    hasAccessibility = node != nullptr;
+    if (node) {
+        accessibility = *node;
+        accessibility.label = StrDup(node->label);
+    }
+}
+
+void DivInspector::OnTab(DivInspector* self, Ctx* cx, const ClickEvent*,
+                         int64_t ix) {
+    self->showAccessibility = ix == 1;
+    self->SetAccessibility(nullptr);
+    Notify(cx);
+}
+
+void DivInspector::OnNextFrame(DivInspector* self, Ctx* cx, const void*) {
+    if (!self->showAccessibility || !WindowAccessibilityActive(cx->win)) {
+        return;
+    }
+    const InspectorState* st = WindowInspector(cx);
+    InspectorAccessibilityNode node;
+    bool found = st && st->hasPick &&
+                 InspectorAccessibilityNode::Read(cx->win, st->pick, &node);
+    const InspectorAccessibilityNode& shown = self->accessibility;
+    if (found == self->hasAccessibility &&
+        (!found ||
+         (node.role == shown.role && node.focusable == shown.focusable &&
+          node.focused == shown.focused && StrEq(node.label, shown.label)))) {
+        return;
+    }
+    self->SetAccessibility(found ? &node : nullptr);
+    Notify(cx);
+}
+
+static Str InspectorYesNo(bool value) {
+    return Tr(value ? "Inspector.yes" : "Inspector.no");
+}
+
+El* DivInspector::RenderAccessibility(Ctx* cx) {
+    Arena* a = cx->a;
+    if (!WindowAccessibilityActive(cx->win)) {
+        return TextEl(a, Tr("Inspector.inactive"))->Font(14)->Wrap();
+    }
+    // The inspector renders before the frame's accessibility tree is
+    // collected. Refresh only when the selected node changes, including its
+    // focus.
+    WindowOnNextFrame(cx->win, Listen(cx, &DivInspector::OnNextFrame));
+    if (!hasAccessibility) {
+        return TextEl(a, Tr("Inspector.unmatched"))->Font(14)->Wrap();
+    }
+    return DescriptionList::New(cx)
+        ->Columns(1)
+        ->Bordered(false)
+        ->Item(Tr("Inspector.role"),
+               AccessibilityRoleVariantName(accessibility.role))
+        ->Item(Tr("Inspector.name"), len(accessibility.label)
+                                         ? StrDup(a, accessibility.label)
+                                         : Tr("Inspector.unlabeled"))
+        ->Item(Tr("Inspector.focusable"),
+               InspectorYesNo(accessibility.focusable))
+        ->Item(Tr("Inspector.focused"), InspectorYesNo(accessibility.focused))
+        ->IntoEl();
+}
+
 El* DivInspector::Render(const InspectorPick& p, Ctx* cx) {
     Arena* a = cx->a;
+    if (accessibilityPath != p.accessibilityPath) {
+        accessibilityPath = p.accessibilityPath;
+        SetAccessibility(nullptr);
+    }
+    // v_flex().size_full().gap_y_4()
+    El* panel = Div(a)
+                    ->FlexCol()
+                    ->W(kFill)
+                    ->Flex1()
+                    ->GapY(Rems(cx, 1))
+                    ->Child(TabBar::New(cx, StrL("inspector-tabs"))
+                                ->Underline()
+                                ->Selected(showAccessibility ? 1 : 0)
+                                ->OnClick(Listen(cx, &DivInspector::OnTab))
+                                ->Child(Tr("Inspector.styles"))
+                                ->Child(Tr("Inspector.accessibility"))
+                                ->IntoEl());
+    return panel->Child(showAccessibility ? RenderAccessibility(cx)
+                                          : RenderStyles(p, cx));
+}
+
+El* DivInspector::RenderStyles(const InspectorPick& p, Ctx* cx) {
+    Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
+    // An element with no click id cannot be found again next frame, so there
+    // is nothing an override could be keyed on.
+    if (p.id == 0) {
+        return Div(a)->W(kFill)->Child(
+            TextEl(a, StrL("This element has no id, so its style cannot be "
+                           "edited."))
+                ->Font(14)
+                ->Fg(th.mutedFg));
+    }
     UpdateInspectedElement(p, cx);
     Str current = InputValue(&jsonInput);
     if (!base::StrEq(current, applied)) {
@@ -306,16 +429,6 @@ El* DivInspector::Render(const InspectorPick& p, Ctx* cx) {
 }
 
 static El* StyleEditor(Ctx* cx, const InspectorPick& p) {
-    // An element with no click id cannot be found again next frame, so there
-    // is nothing an override could be keyed on.
-    if (p.id == 0) {
-        const Theme& th = ThemeNow(cx->app);
-        return Div(cx->a)->W(kFill)->Child(
-            TextEl(cx->a, StrL("This element has no id, so its style cannot be "
-                               "edited."))
-                ->Font(14)
-                ->Fg(th.mutedFg));
-    }
     Entity<DivInspector> editor = KeyedEntity<DivInspector>(
         cx, KeyedKey((uint32_t)HashClickId(StrL("inspector")),
                      (uint32_t)HashClickId(StrL("style"))));
