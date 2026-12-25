@@ -1247,6 +1247,45 @@ float TabRevealStep(Ctx* cx, uint32_t key, TabRevealRun* run, float scrollX,
     return -x;
 }
 
+static bool TabStripOverflows(float contentW, float stripW) {
+    // Bounds are on device pixels in Rust; float noise is not overflow.
+    return contentW - stripW > 0.01f;
+}
+
+bool TabOverflowMenu::Resolve(bool hasStrip, float contentW, float stripW,
+                              bool rtl) {
+    bool overflowing = hasStrip && TabStripOverflows(contentW, stripW);
+    // Right to left the button sits at the start edge, so showing or hiding
+    // it moves the strip's left edge. Keep the tabs where they were on
+    // screen, as a left-to-right bar does without help.
+    if (shown != overflowing) {
+        oldWidth = rtl && stripW > 0 ? stripW : 0;
+    }
+    shown = overflowing;
+    return overflowing;
+}
+
+float TabOverflowMenu::Shifted(float scrollX, float contentW, float stripW) {
+    if (shift == 0) {
+        return scrollX;
+    }
+    float maxScroll = std::max(contentW - stripW, 0.f);
+    float x = std::min(std::max(scrollX + shift, 0.f), maxScroll);
+    shift = 0;
+    return x;
+}
+
+void TabOverflowMenu::Measured(Window* win, float contentW, float stripW) {
+    if (oldWidth > 0) {
+        // Rust stores a negative offset, so the sign is the other way round.
+        shift = oldWidth - stripW;
+        oldWidth = 0;
+        WindowRequestAnimationFrame(win);
+    } else if (stripW > 0 && TabStripOverflows(contentW, stripW) != shown) {
+        WindowRequestAnimationFrame(win);
+    }
+}
+
 DockTabGeom* DockTabGeomGet(DockState* s, int node) {
     if (!s || node < 0) {
         return nullptr;

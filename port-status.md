@@ -16,12 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fee61de129301ae2367f6984b9a757ac9f890a6c`
-(2026-12-19, text_view: Make links keyboard reachable (#4888)).
-Rust lays a focusable stand-in over each link of an Inline: a tab stop
-with the link role and the link's text as name, which Enter activates
-through on_link_click. The focus ring sits on the first line the link is
-drawn on, and a press still focuses the text rather than the link.
+Processed through `33e22164815bfea0a0b79fb4b511d6cfeb18fb67`
+(2026-12-19, dock: Show the tab menu button when tabs overflow (#4895)).
+TabBar::MenuWhenOverflowing shows the "more" button only while the tabs
+do not fit, read from the last layout. One more frame is drawn when that
+changes, and a right-to-left strip keeps its tabs where they were on
+screen. The decision is TabOverflowMenu in base/dock.h, since the dock
+draws its own strip here rather than a TabBar and shares it through
+DockGroupTabsOverflow.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

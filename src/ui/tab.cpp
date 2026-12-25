@@ -476,6 +476,10 @@ TabBar* TabBar::Menu(bool v) {
     menu = v;
     return this;
 }
+TabBar* TabBar::MenuWhenOverflowing() {
+    menuWhenOverflowing = true;
+    return this;
+}
 TabBar* TabBar::TrackScroll(int scrollKey, float offset, Listener fn) {
     trackScroll = true;
     scrollId = scrollKey;
@@ -776,6 +780,9 @@ struct TabBarScrollState {
     bool hasStrip = false;
     bool rtl = false;
     RtlStart rtlStart = RtlStart::Pending;
+    TabOverflowMenu overflowMenu = {};
+    // Set by a render that wants overflowMenu measured in its own frame.
+    Window* measureMenu = nullptr;
 
     ~TabBarScrollState() {
         VecReset(clicks);
@@ -797,6 +804,10 @@ struct TabBarScrollState {
         self->contentW = e->contentW;
         self->geomScroll = e->scrollX;
         self->hasStrip = e->w > 0;
+        if (self->measureMenu) {
+            self->overflowMenu
+                .Measured(self->measureMenu, self->contentW, self->viewport.w);
+        }
     }
 
     static TabRevealBox Unscrolled(Bounds screen, float scrollX) {
@@ -1014,7 +1025,6 @@ El* TabBar::IntoEl() {
     float font = UiFontPx(size);
     bool folder = variant == TabVariant::Folder;
     bool rtl = LayoutIsRtl(cx->app);
-    bool hasEnd = suffix || menu;
     FolderTabMetrics folderM =
         folder ? FolderTabMetricsFor(size, th.radius, th.radiusLg, remScale)
                : FolderTabMetrics{};
@@ -1076,6 +1086,13 @@ El* TabBar::IntoEl() {
         scrollState = scrollEntity.Get(cx);
     }
     if (scrollState) {
+        scrollState->measureMenu = nullptr;
+        if (menuWhenOverflowing && !menu) {
+            menu = scrollState->overflowMenu
+                       .Resolve(scrollState->hasStrip, scrollState->contentW,
+                                scrollState->viewport.w, rtl);
+            scrollState->measureMenu = cx->win;
+        }
         if (!trackScroll) {
             activeScrollX = scrollState->offset;
             activeScrollId = HashClickId(id);
@@ -1095,6 +1112,8 @@ El* TabBar::IntoEl() {
                 WindowRequestAnimationFrame(cx->win);
             }
         }
+        startX = scrollState->overflowMenu.Shifted(
+            startX, scrollState->contentW, scrollState->viewport.w);
         // A click from the previous frame is still travelling. Only that
         // click moves the strip after its initial offset is resolved.
         float next =
@@ -1121,6 +1140,7 @@ El* TabBar::IntoEl() {
             scrollState->clicks[c] = {};
         }
     }
+    bool hasEnd = suffix || menu;
     El* strip = Div(a)
                     ->Id(StrL("tabs-inner"))
                     ->FlexRow()

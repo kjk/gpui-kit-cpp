@@ -876,6 +876,68 @@ static void OverflowMenuPrefersTheBarCallback() {
     utassert(tabs == 0 && bars == 1 && ix == 0);
 }
 
+struct OverflowHarness {
+    int tabs = 2;
+    bool suffix = false;
+
+    static El* Render(OverflowHarness* self, Ctx* cx) {
+        TabBar* bar = TabBar::New(cx, StrL("overflow-tabs"))
+                          ->W(240)
+                          ->MenuWhenOverflowing();
+        for (int i = 0; i < self->tabs; i++) {
+            bar->Tab(StrDup(cx->a, fmt("Tab %d", i)));
+        }
+        if (self->suffix) {
+            bar->Suffix(Div(cx->a)->W(10)->Shrink0());
+        }
+        return Div(cx->a)->SizeFull()->Child(bar->IntoEl());
+    }
+};
+
+// overflow_menu_shows_only_when_tabs_do_not_fit.
+static void OverflowMenuShowsOnlyWhenTabsDoNotFit() {
+    App* app = TestAppNew();
+    Init(app);
+    Entity<OverflowHarness> view = EntityNew<OverflowHarness>(app);
+    Window* win = TestWindowOpen(app, view, 400, 240);
+    auto shown = [&](int tabs) {
+        view.Get(app)->tabs = tabs;
+        NotifyEntity(app, view.id, win);
+        for (int i = 0; i < 3; i++) {
+            TestDraw(win);
+        }
+        // Settled: the last frame asks for no other.
+        utassert(!win->animFrame);
+        return FindTabId(LaidOut(win), "more-btn") != nullptr;
+    };
+    utassert(!shown(2));
+    utassert(shown(20));
+    utassert(!shown(2));
+    TestAppFree(app);
+}
+
+// The next frame keeps the tabs in place under the narrower strip. Rust
+// checks this through the dock's right-to-left tests.
+static void ARightToLeftOverflowMenuKeepsTheTabsInPlace() {
+    App* app = TestAppNew();
+    Init(app);
+    LayoutDirectionSetGlobal(app, LayoutDirection::Rtl);
+    Entity<OverflowHarness> view = EntityNew<OverflowHarness>(app);
+    view.Get(app)->tabs = 20;
+    view.Get(app)->suffix = true;
+    Window* win = TestWindowOpen(app, view, 400, 240);
+    for (int i = 0; i < 4; i++) {
+        TestDraw(win);
+    }
+    El* root = LaidOut(win);
+    El* tab = FindTabId(root, "0");
+    El* strip = FindTabId(root, "tabs-inner");
+    utassert(FindTabId(root, "more-btn") != nullptr);
+    // Within the rounding of 20 tab widths.
+    utassert(fabsf(tab->Bounds().Right() - strip->Bounds().Right()) < 0.5f);
+    TestAppFree(app);
+}
+
 // icon_only_tabs_keep_their_width. The inner box asks for 1.25 times its
 // height, and the laid-out tab is at least that wide.
 struct IconOnlyTab {
@@ -1449,6 +1511,8 @@ void TestTab() {
     ABarWithNoWidthAsksForNoFrames();
     OverflowMenuRunsTheTabCallbackWithoutABarCallback();
     OverflowMenuPrefersTheBarCallback();
+    OverflowMenuShowsOnlyWhenTabsDoNotFit();
+    ARightToLeftOverflowMenuKeepsTheTabsInPlace();
     TabEntersOnTheSelectedTabAndLeavesInOnePress();
     TabSkipsAListThatIsNotATabStop();
     ArrowsSkipDisabledTabsAndWrapWithoutActivating();

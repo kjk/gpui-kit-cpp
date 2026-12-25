@@ -1728,6 +1728,54 @@ static void SelectingATabRevealsItInARightToLeftStrip(bool collapsed) {
     TestAppFree(app);
 }
 
+static El* FindDockEl(El* e, const char* id) {
+    if (!e) return nullptr;
+    if (e->id.s && base::StrEq(e->id, Str(id))) return e;
+    for (El* c = e->first; c; c = c->next) {
+        if (El* hit = FindDockEl(c, id)) return hit;
+    }
+    return nullptr;
+}
+
+// TabBar::menu_when_overflowing in the dock: the menu button is there only
+// while the group's tabs do not fit, and its rows select the panel.
+static void TheTabMenuButtonShowsWhenDockTabsOverflow() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    entity.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    int group = DockNewTabs(dock);
+    dock->center = group;
+    for (int i = 0; i < 8; i++) {
+        DockPanelDef panel;
+        panel.title = StrL("A document tab");
+        DockTabsAdd(dock, group, DockAddPanelDef(dock, panel));
+    }
+    dock->nodes[group].activeIx = 5;
+    Window* win = TestWindowOpen(app, entity, 2000, 300);
+    auto button = [&]() {
+        for (int i = 0; i < 3; i++) TestDraw(win);
+        El* root = EntityRender(app, win, win->frameArena, win->root);
+        const RuntimeStyle& th = RuntimeStyleNow(app);
+        LayoutEl(&win->paint, root, 0, 0, win->paint.viewW, win->paint.viewH,
+                 th.fontSize, th.foreground);
+        return FindDockEl(root, "tab-bar-menu");
+    };
+    utassert(!button());
+    TestSimulateResize(win, 300, 300);
+    El* btn = button();
+    utassert(btn);
+    if (btn) {
+        TestSimulateClick(win, {btn->x + btn->w / 2, btn->y + btn->h / 2});
+        TestDispatchAction(win, action::SelectDown());
+        TestDispatchAction(win, action::Confirm());
+    }
+    utassert(dock->nodes[group].activeIx == 0);
+    TestAppFree(app);
+}
+
 // tab_panel.rs:
 // selecting_a_wide_tab_in_a_right_to_left_strip_shows_its_start_edge.
 static void SelectingAWideTabInARightToLeftStripShowsItsStartEdge() {
@@ -3259,6 +3307,7 @@ void TestDock() {
     FloatingSplitSurvivesLayoutRoundTripAndDocksAllItsPanels();
     SelectingATabRevealsItInARightToLeftStrip(false);
     SelectingATabRevealsItInARightToLeftStrip(true);
+    TheTabMenuButtonShowsWhenDockTabsOverflow();
     SelectingAWideTabInARightToLeftStripShowsItsStartEdge();
     AWideActiveTabIsRevealedFromItsStartEdgeOnTheFirstLayout();
     AMoveOfAnUnownedPanelIsIgnored();

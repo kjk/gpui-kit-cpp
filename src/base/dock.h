@@ -300,6 +300,27 @@ float TabRevealOffset(float offset, float maxOffset, TabRevealBox viewport,
 float TabRevealStep(Ctx* cx, uint32_t key, TabRevealRun* run, float scrollX,
                     const Spring& spring);
 
+// TabBar::menu_when_overflowing: whether a strip shows its overflow menu
+// button. Overflow is read from the last layout. When it changes, one more
+// frame is drawn so the button follows; showing it only narrows the strip, so
+// the state settles instead of flipping back and forth.
+struct TabOverflowMenu {
+    // What the last render showed.
+    bool shown = false;
+    // The strip's width before the button appeared or went away, until the
+    // frame that lays the strip out again has measured it. 0 is none.
+    float oldWidth = 0;
+    // How far that moved the strip's left edge, for the next render to apply.
+    float shift = 0;
+
+    // Render: answers whether to show the button.
+    bool Resolve(bool hasStrip, float contentW, float stripW, bool rtl);
+    // Render: the scroll offset with a pending shift applied.
+    float Shifted(float scrollX, float contentW, float stripW);
+    // Paint, once the strip is laid out.
+    void Measured(Window* win, float contentW, float stripW);
+};
+
 // The boxes a dock tab strip painted, so a click can scroll one into view.
 // `slots` is how many tabs the last finished bind recorded, in visible order.
 struct DockTabGeom {
@@ -315,6 +336,7 @@ struct DockTabGeom {
     // frameNow of the bind that is filling `slots`, so a second tab in the
     // same frame appends and the next frame starts again.
     double pass = -1;
+    TabOverflowMenu menu = {};
 };
 
 // DockPack's limit: a listener carries node * 64 + slot.
@@ -944,6 +966,10 @@ El* DockBindTabRest(const DockTabGroup* g, El* rest);
 // and the tab a select asked for is brought into view from where the last
 // frame put it.
 El* DockBindTabStrip(const DockTabGroup* g, El* strip);
+// TabBar::menu_when_overflowing for this group's strip: whether its tabs did
+// not fit in the last layout. The skin asks once a frame, before it binds the
+// strip, and then shows its overflow menu button.
+bool DockGroupTabsOverflow(const DockTabGroup* g);
 // droppable(): whether this group takes a panel at all. What a theme needs in
 // order to decide whether to hang a `DragOver` refinement on its tabs —
 // upstream's `.when(droppable, |this| this.drag_over::<DragPanel>(..))`. The

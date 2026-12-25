@@ -517,6 +517,37 @@ static float DockVariantBarHeight(TabVariant v, const Theme& th,
     return h;
 }
 
+// TabBar::menu for the dock's strip: the same button and rows TabMenuButton
+// in tab.cpp makes. A Rust dock tab passes its title as a child, so the rows
+// there all read "Unnamed" and none is checked. The title is a string here,
+// and the row shows it.
+static El* DockTabMenuButton(Ctx* cx, const DockTabGroup* g, int activeIx) {
+    IdScope scope(cx, StrDup(cx->a, fmt("tab-bar-%d", g->node)));
+    PopupMenu* menu = PopupMenu::New(cx, StrL("menu"))->Scrollable();
+    for (int i = 0; i < DockGroupCount(g); i++) {
+        const DockPanelDef* def = DockGroupPanel(g, i);
+        if (!def || !def->visible) {
+            continue;
+        }
+        Str label = def->tabName.s ? def->tabName
+                    : def->title.s ? def->title
+                                   : def->name;
+        menu->MenuWithCheck(label.s ? label : Tr("Dock.Unnamed"),
+                            i == activeIx && !g->collapsed);
+        menu->OnClick(
+            ListenTo(g->state, &DockState::OnTabClick, DockPack(g->node, i)));
+    }
+    return DropdownMenu::New(cx, StrL("more"))
+        ->Trigger(Button::New(cx, StrL("tab-bar-menu"))
+                      ->Ghost()
+                      ->WithSize(UiSize::XSmall)
+                      ->DropdownCaret()
+                      ->IntoEl())
+        ->Menu(menu)
+        ->AnchorRight()
+        ->IntoEl();
+}
+
 // TabGroupRenderer::render_tab_bar — the tab bar, or the plain title row a
 // lone panel gets.
 static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
@@ -559,6 +590,7 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
     // TabBar::track_scroll: a row of tabs wider than the bar scrolls sideways
     // rather than being squeezed, and the wheel over it moves it.
     bool rtl = LayoutIsRtl(cx->app);
+    bool overflowing = DockGroupTabsOverflow(g);
     El* strip = DockBindTabStrip(g, Div(a)
                                         ->FlexRow()
                                         ->ItemsCenter()
@@ -670,6 +702,9 @@ static El* SkinTabBar(Ctx* cx, void*, const DockTabGroup* g) {
     }
     if (!rtl) strip->Child(rest);
     bar->Child(strip);
+    if (overflowing) {
+        bar->Child(DockTabMenuButton(cx, g, activeIx));
+    }
     // `.when(!self.collapsed, |this| this.suffix(..))`: the active panel's own
     // bar content, then the group's tools, then the right dock's toggle.
     if (!g->collapsed) {

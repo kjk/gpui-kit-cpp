@@ -123,6 +123,7 @@ static void RecordDockTabBox(PaintCtx*, El* e, void* user) {
 
 struct DockStripRec {
     DockState* state = nullptr;
+    Window* win = nullptr;
     int node = -1;
 };
 
@@ -137,6 +138,9 @@ static void RecordDockStrip(PaintCtx*, El* e, void* user) {
     geom.contentW = e->contentW;
     geom.scrollX = e->scrollX;
     geom.hasStrip = e->w > 0;
+    if (rec->win) {
+        geom.menu.Measured(rec->win, geom.contentW, geom.strip.w);
+    }
 }
 
 El* DockBindTab(const DockTabGroup* g, int ix, El* tab) {
@@ -242,6 +246,19 @@ El* DockBindTabRest(const DockTabGroup* g, El* rest) {
     return rest;
 }
 
+bool DockGroupTabsOverflow(const DockTabGroup* g) {
+    DockState* s = GroupState(g);
+    DockTabGeom* geom = s ? DockTabGeomGet(s, g->node) : nullptr;
+    if (!geom) {
+        return false;
+    }
+    DockNode& n = s->nodes[g->node];
+    n.tabScrollX = geom->menu
+                       .Shifted(n.tabScrollX, geom->contentW, geom->strip.w);
+    return geom->menu.Resolve(geom->hasStrip, geom->contentW, geom->strip.w,
+                              LayoutIsRtl(g->cx->app));
+}
+
 El* DockBindTabStrip(const DockTabGroup* g, El* strip) {
     DockState* s = GroupState(g);
     if (!s || !strip) {
@@ -263,6 +280,7 @@ El* DockBindTabStrip(const DockTabGroup* g, El* strip) {
         geom->pass = g->cx->win ? g->cx->win->frameNow : 0;
         DockStripRec* rec = ArenaNew<DockStripRec>(g->cx->a);
         rec->state = s;
+        rec->win = g->cx->win;
         rec->node = g->node;
         strip->customPaint = &RecordDockStrip;
         strip->customUser = rec;

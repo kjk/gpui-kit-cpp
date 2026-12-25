@@ -157,6 +157,7 @@ struct TabBar {
     // every tab by name, checked on the selected one and disabled where the
     // tab is, so a bar too narrow to show them all can still reach them.
     bool menu = false;
+    bool menuWhenOverflowing = false;
     Listener onChange;
     // Present means the tabs can be dragged onto each other. The bar stays
     // stateless: the drop reports the indices and the caller applies them.
@@ -209,6 +210,9 @@ struct TabBar {
     TabBar* Suffix(El* e);
     TabBar* LastEmptySpace(El* e);
     TabBar* Menu(bool v = true);
+    // Show the menu button only while the tabs do not fit in the bar. The
+    // dock does this so tab groups that fit look as before.
+    TabBar* MenuWhenOverflowing();
     // ScrollHandle projection: the owning view supplies the retained offset
     // and listener exactly as it does for every other scroll element here.
     // Clicking a tab scrolls it into view with part of the next one showing.
