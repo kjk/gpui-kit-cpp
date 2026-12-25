@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0cc9abf0a645c01d1037b573edb0c90bf3771536",
+  sha: "ce41d5f9dd15b0c79b24284760c21f4be0d2159a",
   date: "2026-12-20",
-  subject: "table: Open the row menu with Shift+F10 (#4917)",
+  subject: "kit: Forward `hot-reload` to the selected GPUI engine (#4887)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

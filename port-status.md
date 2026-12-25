@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0cc9abf0a645c01d1037b573edb0c90bf3771536`
-(2026-12-20, table: Open the row menu with Shift+F10 (#4917)).
-Shift+F10 in a DataTable with a selected row scrolls that row into view
-and opens its context menu there, 32px in from the body's start edge.
-Without a selected row the action propagates.
+Processed through `ce41d5f9dd15b0c79b24284760c21f4be0d2159a`
+(2026-12-20, kit: Forward `hot-reload` to the selected GPUI engine
+(#4887)).
+The Kit forwards a `hot-reload` Cargo feature to the engine it selects.
+Subsecond patches Rust code, and there is no engine selection here.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
