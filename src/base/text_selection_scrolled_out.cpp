@@ -745,6 +745,11 @@ void TextSelectionRowsCapture(Window* win) {
         // Only a scroll carries a row out of view with its text. A drag may
         // still reach any row.
         if (!scrolled || !(row.selected || s->gesture.selecting)) continue;
+        // The word or line that clicks select in a TextView is its own
+        // (local_selection), and goes with it.
+        if (row.owner.IsValid() && row.holds[0] && row.holds[1] &&
+            s->unitHeld && lo == s->unitStart && hi == s->unitEnd)
+            continue;
         RangeEnd none[2];
         none[0].point = {-kBeyond, -kBeyond};
         none[1].point = {kBeyond, kBeyond};
@@ -1180,9 +1185,12 @@ bool TextSelectionRowsFollow(Window* win, const TextSelectionReflow& reflow) {
 
     lost |= endGone;
     if (lost) {
-        // A selection in one document whose view keeps it outlives its rows:
-        // the source range stands until they are painted again.
-        if (!kept && !changed && reflow.owner.IsValid() &&
+        // A view that leaves out the blocks out of its own view keeps their
+        // source range until they are painted again.
+        bool painted = false;
+        for (const PaintedTextSourceView& view : win->paint.textSourceViews)
+            painted |= view.owner == reflow.owner;
+        if (!kept && !changed && painted && reflow.owner.IsValid() &&
             !reflow.cursorOwner.IsValid())
             return false;
         WindowSelectionClear(win);

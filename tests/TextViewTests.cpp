@@ -9500,7 +9500,7 @@ static void VirtualTextRevealsALineWithoutRebuildingOtherBlocks() {
     TestAppFree(app);
 }
 
-static void SourceSelectionSurvivesAnUnrenderedVirtualRow() {
+static void AJumpPastTheRowOfASelectedDocumentClearsIt() {
     if (!TestMarkdownIsFull()) return;
     App* app = TestAppNew();
     auto root = EntityNew<VirtualTextSelectionView>(app);
@@ -9512,8 +9512,7 @@ static void SourceSelectionSurvivesAnUnrenderedVirtualRow() {
     utassert(hit);
     if (hit) {
         WindowSelection* selection = WindowSelectionOf(win);
-        const int originalStart = hit->docOff + 1;
-        selection->anchor = originalStart;
+        selection->anchor = hit->docOff + 1;
         selection->cursor = hit->docOff + 4;
         selection->scope = hit->scope;
         TextSelectionBegin(&selection->gesture, true);
@@ -9521,41 +9520,21 @@ static void SourceSelectionSurvivesAnUnrenderedVirtualRow() {
         utassert(WindowSelectionCopy(win));
         utassert(StrEq(TestReadFromClipboard(GetTempArena()), StrL("**lph**")));
 
+        // Nothing drawn before is left to tell where the row went.
         view->top = 15;
         TestDraw(win);
         TestDraw(win);
         utassert(!HitContaining(win, "alpha"));
-        utassert(WindowSelectionCopy(win));
-        utassert(StrEq(TestReadFromClipboard(GetTempArena()), StrL("**lph**")));
-        char copied[64];
-        int n = WindowSelectionTextAs(win, copied, dimofi(copied),
-                                      SelectionFormat::Plain);
-        utassert(StrEq(Str(copied, n), StrL("lph")));
-        n = WindowSelectionTextAs(win, copied, dimofi(copied),
-                                  SelectionFormat::SourceAcrossStyles);
-        utassert(StrEq(Str(copied, n), StrL("lph")));
         auto* document = view->document.Get(app);
-        n = document->SelectedText(win, copied, dimofi(copied));
-        utassert(StrEq(Str(copied, n), StrL("**lph**")));
         Span range;
-        utassert(document->SelectedSourceRange(win, &range) &&
-                 range.start == 3 && range.end == 6);
-        utassert(win->paint.selA == -1);
+        utassert(!TextSelection::HasSelection(win, app));
+        utassert(!WindowSelectionCopy(win));
+        utassert(!document->SelectedSourceRange(win, &range));
 
         view->top = 7;
         TestDraw(win);
-        hit = HitContaining(win, "alpha");
-        utassert(hit && selection->anchor == hit->docOff + 1 &&
-                 selection->cursor == hit->docOff + 4 &&
-                 selection->anchor != originalStart);
-        utassert(WindowSelectionCopy(win));
-        utassert(StrEq(TestReadFromClipboard(GetTempArena()), StrL("**lph**")));
-
-        view->top = 15;
-        TestDraw(win);
-        document->SetText(StrL("replacement document"), app);
-        utassert(!WindowSelectionCopy(win));
-        utassert(!document->SelectedSourceRange(win, &range));
+        utassert(HitContaining(win, "alpha"));
+        utassert(!TextSelection::HasSelection(win, app));
     }
     TestAppFree(app);
 }
@@ -13123,7 +13102,7 @@ static void TestTextStateWindow() {
     PartialSourceCopyKeepsLargeEnclosedBlocks();
     PartialCopyUsesTheSelectedTextViewFormat();
     PartialSourceSelectionSurvivesInlineObjectReflow();
-    SourceSelectionSurvivesAnUnrenderedVirtualRow();
+    AJumpPastTheRowOfASelectedDocumentClearsIt();
     ScrollableTextMeasuresAllBlocksAndBuildsOnlyTheViewport();
     ContentInsetKeepsTheScrollBoxFullWidth();
     RevealRangeAtPlacesTheLine();

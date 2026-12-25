@@ -314,7 +314,7 @@ struct PageView {
     int clippedRow = -1;
 
     static void OnScroll(PageView* self, Ctx* cx, const ScrollEvent* ev,
-                         intptr_t list) {
+                         int64_t list) {
         bool sideways = self->lists[list].axis == Axis::Horizontal;
         float offset = sideways ? ev->offsetX : ev->offsetY;
         self->lists[list].offset = offset;
@@ -856,6 +856,22 @@ void TextRemovedFromARowInViewLeavesTheRestSelected() {
         utassert(StrEq(list.Copy(), Lines(0, 8)));
         list.Scroll(-120);
         utassert(StrEq(list.Copy(), Lines(0, 8)));
+    }
+}
+
+// The word of a double click is a TextView's own, and goes with it. Plain text
+// hands it to the window, which follows its row.
+void ADoubleClickedWordGoesWithItsView() {
+    for (RowText kind : kKinds) {
+        ListFixture list(kind);
+        TestSimulateMouseDown(list.win, {10, 50}, MouseButton::Left, {}, 2);
+        TestSimulateMouseUp(list.win, {10, 50}, MouseButton::Left, {}, 2);
+        list.Draw();
+        utassert(StrEq(list.Copy(), StrL("Row")));
+        list.Scroll(120);
+        utassert(StrEq(list.Copy(), StrL("Row")) == (kind == RowText::Plain));
+        list.Scroll(-120);
+        utassert(list.HasSelection() == (kind == RowText::Plain));
     }
 }
 
@@ -1510,6 +1526,7 @@ void TestVirtualListSelection() {
     TheLastRowRemovedEndsTheSelection();
     TextRemovedOutsideAVirtualListLeavesTheRestSelected();
     TextRemovedFromARowInViewLeavesTheRestSelected();
+    ADoubleClickedWordGoesWithItsView();
     ARowOutOfViewCopiesOnlyWhatItHadHighlighted();
     RowsOfAListBesideStayOutOfTheSelection();
     ASelectionOutlivesTheColumnsOfAHorizontalList();

@@ -787,9 +787,9 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   a layout change shifts the window's text offsets.
   A selection confined to one managed view keeps neighboring views virtualized.
   Source mapping includes images when a selected run reaches their boundary.
-  Mapped Markdown text endpoints survive reflow and can reattach after an
-  enclosing virtual list omits their row. A selected TextView retains its last
-  plain text, Markdown and source range while the row is absent.
+  Mapped Markdown text endpoints survive reflow and reattach after a
+  scrollable TextView omits their blocks. It retains its last plain text,
+  Markdown and source range while they are absent.
   Select All copies from the committed document and follows appends until
   the selection moves. A painted block plugin is included whole when the
   drag starts or ends inside its box or covers it. Enclosed top-level
@@ -822,9 +822,9 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   drop it, whole and on either side of each end that is level with it
   (`src/base/text_selection_scrolled_out.cpp`). While a drag goes on, a
   pointer level with a row that left by the side of a horizontal list takes
-  all of that row or none, where Rust would cut it at the pointer.
-  A double-clicked word of a TextView stays selected out of view, and a
-  selection within one managed TextView survives a jump; Rust clears both.
+  all of that row or none, where Rust would cut it at the pointer. An end
+  already out of view is not compared with other lists that scroll on their
+  own, as Rust does to give up rows between the two.
   Rows without a unique element id are not followed: nothing else tells them
   apart from one frame to the next, and Rust asks for an id where it is
   optional here.
