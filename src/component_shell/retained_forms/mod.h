@@ -13,6 +13,10 @@ namespace gpui::component_shell::retained_forms {
 bool PositiveUsize(const ComponentArgument* args, int count,
                    const char* callable, uint64_t* out, Str* error);
 
+// otp_length: PositiveUsize held to the 64 cells an OtpState takes.
+bool OtpLength(const ComponentArgument* args, int count, uint64_t* out,
+               Str* error);
+
 // ensure_leaf: "<component> does not accept children" when there are any.
 bool EnsureLeaf(int childrenLen, const char* component, Str* error);
 

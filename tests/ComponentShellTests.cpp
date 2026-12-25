@@ -2962,19 +2962,21 @@ void RetainedOtpRejectsAnOrdinaryChild() {
                    StrL("OtpInput does not accept children")));
 }
 
-// OtpState(length): Rust's takes any positive length, so the catalog's is
-// not held to the 64 cells gpui-shell's own OtpState.new keeps.
-void RetainedOtpTakesMoreThanSixtyFourCells() {
-    Host host(
-        StrL("import { View } from 'gpui-kit';\n"
-             "import { OtpInput, OtpState } from 'gpui-component';\n"
-             "export default class LongOtp extends View {\n"
-             "  init() { this.otp = OtpState(80); }\n"
-             "  render() { return new OtpInput(this.otp); }\n"
-             "}\n"));
-    El* root = host.Render();
-    utassert(root && len(host.ViewError()) == 0);
-    utassert(!FindTextPrefix(root, StrL("Failed to render")));
+// otp_length_matches_the_base_binding_limit
+void OtpLengthMatchesTheBaseBindingLimit() {
+    uint64_t length = 0;
+    Str error;
+    shell::ComponentArgument most = NumberArgument(64.0);
+    utassert(
+        component_shell::retained_forms::OtpLength(&most, 1, &length, &error) &&
+        length == 64);
+    for (double number : {0.0, 65.0, 600000.0}) {
+        shell::ComponentArgument argument = NumberArgument(number);
+        utassert(!component_shell::retained_forms::OtpLength(&argument, 1,
+                                                             &length, &error));
+        utassert(StrEq(error, StrL("OtpState expects a whole number between 1 "
+                                   "and 64")));
+    }
 }
 
 // retained_state_constructor_rejects_rounded_overflow_from_js
@@ -2987,7 +2989,7 @@ void RetainedStateConstructorRejectsRoundedOverflowFromJs() {
              "  render() { return new OtpInput(this.otp); }\n"
              "}\n"));
     Str refusal = RenderRefusal(host);
-    utassert(StrContains(refusal, StrL("positive integer")));
+    utassert(StrContains(refusal, StrL("between 1 and 64")));
 }
 
 // component_state_exports_do_not_shadow_same_named_gpui_base_exports
@@ -9145,7 +9147,7 @@ void TestComponentShell() {
     OtpLeafContractRejectsOrdinaryChildren();
     AllRetainedFormBindingsMaterializeAcrossFrames();
     RetainedOtpRejectsAnOrdinaryChild();
-    RetainedOtpTakesMoreThanSixtyFourCells();
+    OtpLengthMatchesTheBaseBindingLimit();
     RetainedStateConstructorRejectsRoundedOverflowFromJs();
     ComponentStateExportsDoNotShadowGpuiBaseExports();
 

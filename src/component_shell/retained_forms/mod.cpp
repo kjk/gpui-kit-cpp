@@ -218,22 +218,33 @@ static bool NewCalendarState(shell::StateBuild* build, const ComponentArgument*,
     return true;
 }
 
+// The most cells an OtpState takes, the same limit as gpui-shell's own
+// binding: the input renders a cell for each, so a typed-in length in the
+// hundreds of thousands freezes the window.
+static const uint64_t kMaxOtpLength = 64;
+
+bool OtpLength(const ComponentArgument* args, int count, uint64_t* out,
+               Str* error) {
+    if (PositiveUsize(args, count, "OtpState", out, error) &&
+        *out <= kMaxOtpLength)
+        return true;
+    *error = fmt("OtpState expects a whole number between 1 and %d",
+                 (int)kMaxOtpLength);
+    return false;
+}
+
 static bool NewOtpState(shell::StateBuild* build, const ComponentArgument* args,
                         int count) {
     uint64_t length = 0;
     Str error;
-    if (!PositiveUsize(args, count, "OtpState", &length, &error))
-        return build->Fail(error);
-    // Rust's OtpState::new takes any length (gpui-shell's own OtpState.new
-    // keeps to 64; this one does not). The cells are counted in an int, and
-    // no window lays out more of them than that.
+    if (!OtpLength(args, count, &length, &error)) return build->Fail(error);
     EntityState<OtpState>* state = build->New<EntityState<OtpState>>();
     state->app = build->app;
     state->entity = EntityNewState<OtpState>(build->app);
     OtpState* otp = state->entity.Get(build->app);
     if (!otp) return build->Fail(StrL("OtpState could not be created"));
     otp->self = state->entity;
-    otp->length = length > (uint64_t)INT32_MAX ? INT32_MAX : (int)length;
+    otp->length = (int)length;
     otp->focus = FocusHandleNew(build->app);
     return true;
 }

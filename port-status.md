@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `770e18bcd04e47ea9ecf90df1d270a390298602d`
-(2026-12-22, input: Update the Tab completion test to the accepting
-behaviour (#4983)).
-Tests only. The kit test that expected Tab to indent over a visible
-completion menu now expects it to accept the item and close the menu, so
-the Enter after it inserts a newline. It had no C++ twin, so it is
-added.
+Processed through `001aecde627f1ba704dfe37dfc114b123bd6b49e`
+(2026-12-22, shell: Limit a gpui-component OtpState to 64 cells
+(#4953)).
+The input renders a cell for each character, so a typed-in length in the
+hundreds of thousands froze the window. OtpState(length) now takes 1 to
+64, the limit gpui-shell's own binding already had.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -884,8 +883,8 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   the same; a tick margin past the data labels the same points; and a count
   that is rendered (Rating stars, OTP groups, calendar months, radar grid
   levels, textarea rows) hangs at either size, as Rust's would. A
-  MessageScrollerState or OtpState length past INT_MAX is refused, since
-  this tree's int-indexed Vec cannot hold it; Rust would abort allocating
+  MessageScrollerState length past INT_MAX is refused, since this tree's
+  int-indexed Vec cannot hold it; Rust would abort allocating
   it (`src/component_shell/compound/common.cpp`).
 - **Component-shell gaps against the Rust components.** MenuItem/Menu
   `disabled` and the retained forms' `disabled()` are inert (upstream
