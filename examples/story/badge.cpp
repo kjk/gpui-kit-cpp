@@ -78,7 +78,6 @@ El* BadgeStory::Render(BadgeStory* self, Ctx* cx) {
     StorySectionAdd(dots, component::Badge::New(cx)
                               ->WithSize(size)
                               ->Dot()
-                              ->Count(1)
                               ->Child(Face(cx, size, "5518"))
                               ->IntoEl());
     page->Child(dots);
@@ -94,7 +93,6 @@ El* BadgeStory::Render(BadgeStory* self, Ctx* cx) {
                                ->WithSize(size)
                                ->Dot()
                                ->Color(th.green)
-                               ->Count(1)
                                ->Child(Face(cx, size, "5518"))
                                ->IntoEl());
     page->Child(color);

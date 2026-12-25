@@ -15,8 +15,8 @@ Badge* Badge::New(Ctx* cx) {
     return b;
 }
 
-// Only dot() and icon() pick the variant; count() sets the value the Number
-// variant shows and leaves a dot a dot, as the Dot story asks for.
+// Sets the count on a number badge. A zero count hides it. A dot or icon stays
+// visible regardless of the count or the order of the calls.
 Badge* Badge::Count(uint64_t n) {
     count = n;
     return this;

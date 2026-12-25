@@ -365,6 +365,28 @@ static void EveryCustomBadgeColorKeepsItsContentReadable() {
     AppGlobalClear(&app);
 }
 
+// badge.rs a_count_leaves_a_dot_or_icon_in_place.
+static void ACountLeavesADotOrIconInPlace() {
+    using component::Badge;
+    using component::BadgeKind;
+    App app;
+    Window* win = new Window();
+    win->app = &app;
+    Arena* arena = ArenaNew();
+    Ctx cx = {&app, win, arena, {}};
+    for (uint64_t count : {0, 1}) {
+        utassert(Badge::New(&cx)->Dot()->Count(count)->kind == BadgeKind::Dot);
+        utassert(Badge::New(&cx)->Count(count)->Dot()->kind == BadgeKind::Dot);
+        utassert(Badge::New(&cx)->Icon(IconName::Check)->Count(count)->kind ==
+                 BadgeKind::Icon);
+        utassert(Badge::New(&cx)->Count(count)->Icon(IconName::Check)->kind ==
+                 BadgeKind::Icon);
+    }
+    ArenaDelete(arena);
+    delete win;
+    AppGlobalClear(&app);
+}
+
 // badge.rs any_fill_keeps_its_content_readable.
 static void AnyFillKeepsItsContentReadable() {
     for (int hue = 0; hue < 360; hue += 15) {
@@ -447,5 +469,6 @@ void TestPagination() {
     PagesPastTwoToTheThirtyFirstAreCounted();
     ABadgeCountsInSixtyFourBits();
     EveryCustomBadgeColorKeepsItsContentReadable();
+    ACountLeavesADotOrIconInPlace();
     AnyFillKeepsItsContentReadable();
 }

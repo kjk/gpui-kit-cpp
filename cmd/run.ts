@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "400565422896f5f651869781170e6cb9cc047324",
+  sha: "10dface52177c0450d20a5999f8cb9cb2dd52934",
   date: "2026-12-25",
-  subject: "kbd: Distinguish forward delete from backspace on Apple keyboards (#5156)",
+  subject: "badge: Clarify how count works with dots and icons (#5157)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

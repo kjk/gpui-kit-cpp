@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `400565422896f5f651869781170e6cb9cc047324`
-(2026-12-25, kbd: Distinguish forward delete from backspace on Apple
-keyboards (#5156)).
-Kbd showed the same glyph for delete and backspace on macOS and iOS.
-Forward delete now has its own, U+2326.
+Processed through `10dface52177c0450d20a5999f8cb9cb2dd52934`
+(2026-12-25, badge: Clarify how count works with dots and icons
+(#5157)).
+The behavior was already the same: a count leaves a dot or an icon
+visible, in either order. The comment says so, the Rust test is ported
+and the story's dots no longer set a count.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
