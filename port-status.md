@@ -928,8 +928,8 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   proportional (`kFontTabularNums`, `src/gpui/paint.h`).
 
 - **The highlighter state has no factory.** The themed layer installs the
-  implementation itself. A multi-edit change past 64 edits or 64 MB of
-  reconstructed per-edit text falls back to a whole-document update
+  implementation itself. A multi-edit change past 64 MB of reconstructed
+  per-edit text falls back to a whole-document update
   (`src/base/input.cpp`, `src/ui/highlighter.cpp`).
 - **No language server.** Every seam in `input/editor/lsp` is ported —
   completion, resolve, ghost text, hover, signature help, rename, code
