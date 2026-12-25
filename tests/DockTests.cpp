@@ -1769,7 +1769,8 @@ static void TheTabMenuButtonShowsWhenDockTabsOverflow() {
     utassert(btn);
     if (btn) {
         TestSimulateClick(win, {btn->x + btn->w / 2, btn->y + btn->h / 2});
-        TestDispatchAction(win, action::SelectDown());
+        // The menu opens on the checked row, the active tab's.
+        TestSimulateKeystrokes(win, "home");
         TestDispatchAction(win, action::Confirm());
     }
     utassert(dock->nodes[group].activeIx == 0);

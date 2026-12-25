@@ -137,6 +137,7 @@ static void PopupMenuResetScroll(PopupMenuState* s, Ctx* cx, int depth) {
     s->scrollY = 0;
     s->scrollToIx = -1;
     s->scrollToCheckedFrames = 4;
+    s->highlightsCheckedItem = true;
     VecClear(s->itemBounds);
     s->scrollBounds = {};
     if (!cx || depth >= 16) {
@@ -177,6 +178,9 @@ void PopupMenuDismiss(PopupMenuState* s, Ctx* cx) {
     s->previousFocus = {};
     s->open = false;
     s->selected = -1;
+    // Rust's submenu keeps its highlight while its parent is up. This one lost
+    // it just now, so showing it again starts from the checked item.
+    s->highlightsCheckedItem = true;
     s->filterLen = 0;
     s->filter[0] = 0;
     s->typedPrefixLen = 0;

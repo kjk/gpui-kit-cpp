@@ -114,6 +114,9 @@ struct PopupMenuState {
     // Frames left to scroll the checked item into view on open. Zero once
     // done, so the user's scrolling is not overridden afterwards.
     uint8_t scrollToCheckedFrames = 4;
+    // True until the first draw after the menu opens. On that draw, a menu that
+    // opens on its checked item highlights it.
+    bool highlightsCheckedItem = true;
     // Item to bring into view, or -1. set_selected_index calls
     // scroll_handle.scroll_to_item: the row stays on screen, and a row
     // already on screen does not move the menu.

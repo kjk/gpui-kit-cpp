@@ -16,15 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `174dfe722eadad16ee6d253cca28d87a8d6361b5`
-(2026-12-22, editor: Show signature help while typing a call's arguments
-(#5002)).
-A language server's signature help opens above the caret: the active
-signature with its active parameter highlighted, then the parameter's
-and the signature's documentation. The provider names the text that
-opens it, ShowSignatureHelp asks for it by hand, and while it is open
-every edit and caret move asks again. Escape closes it after an open
-completion menu, and so do leaving the call and losing focus.
+Processed through `d85fac4b5fa0c42aa60953305d78be5f67b2fe52`
+(2026-12-22, menu: Highlight the checked item when a menu opens on it
+(#4986)).
+A menu that picks one value opened scrolled to its checked item but with
+nothing highlighted, so the first arrow key went to the first item. The
+first draw after opening now highlights the checked item, unless the
+menu holds commands, as a context menu and an application menu do.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

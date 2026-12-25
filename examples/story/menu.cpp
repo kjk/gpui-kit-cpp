@@ -29,8 +29,13 @@ enum class CheckSideState : uint8_t {
     Right
 };
 
+static const char* const kFruits[] = {"Apple",      "Apricot",   "Banana",
+                                      "Blackberry", "Blueberry", "Cherry",
+                                      "Grape",      "Mango"};
+
 struct MenuStory {
     CheckSideState checkSide = CheckSideState::None;
+    int pickedFruit = 5;
     Str message = {};
 
     ~MenuStory() { StrFree(message); }
@@ -214,6 +219,22 @@ static component::PopupMenu* PopupStoryMenu(MenuStory* self, Ctx* cx) {
     PopupMenuState* state = menu->state.Get(cx);
     if (state) {
         state->onConfirm = Listen(cx, &OnPopupItem);
+    }
+    return menu;
+}
+
+static void OnPickFruit(MenuStory* self, Ctx* cx, const ClickEvent*,
+                        int64_t ix) {
+    self->pickedFruit = (int)ix;
+    Notify(cx);
+}
+
+static component::PopupMenu* PickerMenu(MenuStory* self, Ctx* cx) {
+    component::PopupMenu* menu =
+        component::PopupMenu::New(cx, StrL("picker-menu"))->MinW(160);
+    for (int ix = 0; ix < dimofi(kFruits); ix++) {
+        menu->MenuWithCheck(Str(kFruits[ix]), ix == self->pickedFruit)
+            ->OnClick(Listen(cx, &OnPickFruit, ix));
     }
     return menu;
 }
@@ -528,6 +549,23 @@ El* MenuStory::Render(MenuStory* self, Ctx* cx) {
     }
     StorySectionAdd(popupSection, popupContent);
     page->Child(popupSection);
+
+    El* pickerSection = StorySection(
+        cx, "Picker",
+        "A menu that picks one value opens on the checked item. Open it and "
+        "use the arrow keys or type a letter.");
+    StorySectionBody(pickerSection)->MaxW(640);
+    El* pickerContent = SectionRow(cx);
+    pickerContent->Child(
+        component::DropdownMenu::New(cx, StrL("popup-menu-picker-dropdown"))
+            ->Trigger(component::Button::New(cx, StrL("popup-menu-picker"))
+                          ->Outline()
+                          ->Label(Str(kFruits[self->pickedFruit]))
+                          ->IntoEl())
+            ->Menu(PickerMenu(self, cx))
+            ->IntoEl());
+    StorySectionAdd(pickerSection, pickerContent);
+    page->Child(pickerSection);
 
     El* contextSection = StorySection(
         cx, "Context Menu",

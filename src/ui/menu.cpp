@@ -491,7 +491,28 @@ static void PopupMenuNoteRebuiltItems(PopupMenuState* s,
         return;
     }
     s->scrollToCheckedFrames = 4;
+    s->highlightsCheckedItem = true;
     VecClear(s->itemBounds);
+}
+
+// Highlight the checked item as the menu opens, so the arrow keys move from
+// the current value.
+static void PopupMenuHighlightChecked(PopupMenuState* s,
+                                      const ArenaVec<MenuItem>& items,
+                                      bool opensOnCheckedItem) {
+    if (!s || !s->highlightsCheckedItem) {
+        return;
+    }
+    s->highlightsCheckedItem = false;
+    if (!opensOnCheckedItem || s->selected >= 0) {
+        return;
+    }
+    for (int i = 0; i < len(items); i++) {
+        if (items[i].checked) {
+            s->selected = i;
+            return;
+        }
+    }
 }
 
 // Scroll a scrollable menu once, as it opens, so its checked item is the
@@ -811,6 +832,8 @@ El* PopupMenu::IntoEl() {
             s->selected = firstShown;
         }
     }
+    PopupMenuNoteRebuiltItems(s, items);
+    if (!filtering) PopupMenuHighlightChecked(s, items, opensOnCheckedItem);
     int selected = s ? s->selected : -1;
     // p_1().gap_y_0p5()
     El* rows = Div(a)
@@ -824,7 +847,6 @@ El* PopupMenu::IntoEl() {
         if (maxH <= 0 && cx->win && cx->win->paint.viewH > 0) {
             heightCap = std::min(heightCap, cx->win->paint.viewH * 0.5f);
         }
-        PopupMenuNoteRebuiltItems(s, items);
         // A menu that does not open on its checked item is left at the top.
         if (!filtering && opensOnCheckedItem) {
             PopupMenuScrollToChecked(s, cx, items);

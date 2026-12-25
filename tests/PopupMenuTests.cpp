@@ -1808,6 +1808,7 @@ static void HomeAndEndSelectTheFirstAndLastItemsThatCanBeChosen() {
 
 struct FruitMenu {
     Entity<PopupMenuState> menu = {};
+    bool opensOnCheckedItem = true;
 
     static El* Render(FruitMenu* self, Ctx* cx) {
         PopupMenu* menu = PopupMenu::New(cx, StrL("fruit"), self->menu)
@@ -1816,10 +1817,34 @@ struct FruitMenu {
                               ->MenuWithCheck(StrL("Blackberry"), false)
                               ->Disabled(true)
                               ->MenuWithCheck(StrL("Cherry"), true)
-                              ->MenuWithCheck(StrL("Blueberry"), false);
+                              ->MenuWithCheck(StrL("Blueberry"), false)
+                              ->SetOpensOnCheckedItem(self->opensOnCheckedItem);
         return Div(cx->a)->SizeFull()->Child(menu->IntoEl());
     }
 };
+
+// popup_menu.rs a_menu_that_opens_on_its_checked_item_highlights_it and
+// a_menu_of_commands_opens_with_nothing_highlighted.
+static void AMenuThatOpensOnItsCheckedItemHighlightsIt() {
+    for (bool commands : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto root = EntityNew<FruitMenu>(app);
+        root.Get(app)->menu = EntityNewState<PopupMenuState>(app);
+        root.Get(app)->opensOnCheckedItem = !commands;
+        PopupMenuState* menu = root.Get(app)->menu.Get(app);
+        menu->open = true;
+        Window* win = TestWindowOpen(app, root, 320, 240);
+        TestDraw(win);
+        TestDraw(win);
+        utassert(menu->selected == (commands ? -1 : 3));
+        if (!commands) {
+            TestSimulateKeystrokes(win, "down");
+            utassert(menu->selected == 4);
+        }
+        TestAppFree(app);
+    }
+}
 
 // popup_menu.rs typing_highlights_the_item_that_starts_with_the_letters.
 static void TypingHighlightsTheItemThatStartsWithTheLetters() {
@@ -3016,6 +3041,7 @@ void TestPopupMenu() {
     ALongMenuBuiltItemByItemScrolls();
     AShortScrollableMenuHasNoScrollRange();
     MenuSeparatorIsOneLineAtAnyRadius();
+    AMenuThatOpensOnItsCheckedItemHighlightsIt();
     TypingHighlightsTheItemThatStartsWithTheLetters();
     HomeAndEndSelectTheFirstAndLastItemsThatCanBeChosen();
     ACheckedMenuItemReportsItsCheck();
