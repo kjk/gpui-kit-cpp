@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "d804b1d62761ee93880bdf6bfe6832c8a349ddf3",
+  sha: "dc67b5cefd00cd0ffebbd333f3f8a31929c9fa57",
   date: "2026-12-25",
-  subject: "theme: Restore the built-in default when its override is removed (#5160)",
+  subject: "searchable_list: Keep flat list lookups in section zero (#5161)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

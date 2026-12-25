@@ -142,6 +142,20 @@ static SearchableListItem SlNamed(const char* s) {
     return item;
 }
 
+// vec.rs flat_delegates_have_no_second_section.
+static void FlatDelegatesHaveNoSecondSection() {
+    SearchableListItem first = SlNamed("first");
+    SearchableListDelegate items = SearchableListDelegate::Items(&first, 1);
+    utassert(items.ItemsCount(0) == 1 && items.ItemsCount(1) == 0);
+    utassert(!items.Item(IndexPathNew(0).Section(1)));
+    utassert(items.Item(IndexPathNew(0)) == &first);
+    SearchableVec* vec = SearchableVec::New(&first, 1);
+    utassert(vec->ItemsCount(0) == 1 && vec->ItemsCount(1) == 0);
+    utassert(!vec->Item(IndexPathNew(0).Section(1)));
+    utassert(StrEq(vec->Item(IndexPathNew(0))->value, StrL("first")));
+    delete vec;
+}
+
 // vec.rs test_searchable_vec_maps_matched_rows_to_items.
 static void SearchableVecMapsMatchedRowsToItems() {
     SearchableListItem langs[3] = {SlNamed("Rust"), SlNamed("Go"),
@@ -510,6 +524,7 @@ void TestSearchableList() {
     SourceDelegateQueriesFlatAndGroupedItems();
     SearchableVecRebuildsItsMatchedView();
     SearchableVecMapsMatchedRowsToItems();
+    FlatDelegatesHaveNoSecondSection();
     SearchableGroupKeepsMatchedRows();
     SearchableGroupTitleMatchShowsItsRows();
     ItemElementReservesItsCheckAndUsesListSizing();
