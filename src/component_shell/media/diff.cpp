@@ -136,8 +136,8 @@ static bool RecordBool(PayloadBuild* build, const ComponentArgument* args,
 static bool RecordSeparator(PayloadBuild* build, const ComponentArgument* args,
                             int count) {
     if (count != 1 || args[0].kind != shell::ComponentArgumentKind::Enum)
-        return build->Fail(
-            StrL("Diff.hunk_separator expects metadata, line_info or simple"));
+        return build->Fail(StrL(
+            "Diff.hunk_separator expects metadata, line_info, simple or none"));
     Op* op = build->New<Op>();
     op->kind = Op::HunkSeparator;
     if (StrEq(args[0].string, "metadata"))
@@ -146,9 +146,11 @@ static bool RecordSeparator(PayloadBuild* build, const ComponentArgument* args,
         op->separator = component::DiffHunkSeparator::LineInfo;
     else if (StrEq(args[0].string, "simple"))
         op->separator = component::DiffHunkSeparator::Simple;
+    else if (StrEq(args[0].string, "none"))
+        op->separator = component::DiffHunkSeparator::None;
     else
-        return build->Fail(
-            StrL("Diff.hunk_separator expects metadata, line_info or simple"));
+        return build->Fail(StrL(
+            "Diff.hunk_separator expects metadata, line_info, simple or none"));
     return true;
 }
 
@@ -203,7 +205,7 @@ static constexpr ArgumentDescriptor kBgArgs[] = {
 static constexpr ArgumentDescriptor kWrapArgs[] = {
     {"soft_wrap", SchemaBoolean()}};
 static constexpr const char* kSeparatorLiterals[] = {"metadata", "line_info",
-                                                     "simple"};
+                                                     "simple", "none"};
 static constexpr ArgumentSchema kSeparator = SchemaEnum(kSeparatorLiterals);
 static constexpr ArgumentDescriptor kSeparatorArgs[] = {
     {"hunk_separator", kSeparator}};

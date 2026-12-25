@@ -4675,7 +4675,7 @@ static const char kComponentModule16[] = R"GPUI_DTS(   * A hover-triggered card.
      */
     aria_label(label: string): InputElement;
     /**
-     * Controls whether the form control accepts interaction.
+     * Controls whether this component accepts interaction.
      */
     disabled(disabled: boolean): InputElement;
     /**
@@ -4744,7 +4744,7 @@ static const char kComponentModule16[] = R"GPUI_DTS(   * A hover-triggered card.
      */
     accessibility_label(label: string): NumberInputElement;
     /**
-     * Controls whether the form control accepts interaction.
+     * Controls whether this component accepts interaction.
      */
     disabled(disabled: boolean): NumberInputElement;
     /**
@@ -4794,7 +4794,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(    transition(unavailable: 
      */
     groups(groups: number): OtpInputElement;
     /**
-     * Controls whether the form control accepts interaction.
+     * Controls whether this component accepts interaction.
      */
     disabled(disabled: boolean): OtpInputElement;
     /**
@@ -4851,7 +4851,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(    transition(unavailable: 
      */
     accessibility_label(label: string): SliderElement;
     /**
-     * Controls whether the form control accepts interaction.
+     * Controls whether this component accepts interaction.
      */
     disabled(disabled: boolean): SliderElement;
     /**
@@ -5002,7 +5002,7 @@ static const char kComponentModule17[] = R"GPUI_DTS(    transition(unavailable: 
      */
     placeholder(placeholder: string): DatePickerElement;
     /**
-     * Controls whether the form control accepts interaction.
+     * Controls whether this component accepts interaction.
      */
     disabled(disabled: boolean): DatePickerElement;
     /**
@@ -5047,12 +5047,12 @@ static const char kComponentModule17[] = R"GPUI_DTS(    transition(unavailable: 
    */
   export type TimeFieldElement = Omit<NativeElement, "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
-     * Controls whether the form control accepts interaction.
+     * Controls whether this component accepts interaction.
      */
     disabled(disabled: boolean): TimeFieldElement;
+    /**
 )GPUI_DTS";
-static const char kComponentModule18[] = R"GPUI_DTS(    /**
-     * Not available on this component: `TimeField` does not declare `selected`, and the runtime refuses it.
+static const char kComponentModule18[] = R"GPUI_DTS(     * Not available on this component: `TimeField` does not declare `selected`, and the runtime refuses it.
      */
     selected(unavailable: never): never;
     /**
@@ -5409,7 +5409,7 @@ static const char kComponentModule19[] = R"GPUI_DTS(    appearance(appearance: b
     /**
      * Marks the start of each hunk.
      */
-    hunk_separator(hunk_separator: "metadata" | "line_info" | "simple"): DiffElement;
+    hunk_separator(hunk_separator: "metadata" | "line_info" | "simple" | "none"): DiffElement;
     /**
      * Marks changed lines beside the code.
      */

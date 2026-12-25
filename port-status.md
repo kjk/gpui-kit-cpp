@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8d6c54ffdaa494bd8088815e5296dcf41c085136`
-(2026-12-23, diff: Draw one border between annotation cards and the file
-header (#5051)).
-Each annotation card drew its own top and bottom border, so neighbors
-showed two lines. Now only the first draws a top border, each draws its
-bottom one, and the last file card leaves it to the header bar.
+Processed through `0da5dda349dcefb67941a431f270a44663c77b0a`
+(2026-12-23, diff: Add `DiffHunkSeparator::None` for hunks without a
+marker row (#5053)).
+DiffHunkSeparator::None draws nothing between hunks, for callers that
+mark them in their own content. The shell's hunk_separator takes "none"
+and the story offers it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

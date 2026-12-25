@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8d6c54ffdaa494bd8088815e5296dcf41c085136",
+  sha: "0da5dda349dcefb67941a431f270a44663c77b0a",
   date: "2026-12-23",
-  subject: "diff: Draw one border between annotation cards and the file header (#5051)",
+  subject: "diff: Add `DiffHunkSeparator::None` for hunks without a marker row (#5053)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

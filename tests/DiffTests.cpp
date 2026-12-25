@@ -3484,6 +3484,52 @@ static void NeighboringAnnotationCardsShareOneBorder() {
     }
 }
 
+// DiffHunkSeparator::None: a hunk row takes no room, so the first code line
+// follows the file header.
+struct HunkSeparatorView {
+    Entity<DiffState> state;
+    DiffHunkSeparator separator = DiffHunkSeparator::Metadata;
+    static El* Render(HunkSeparatorView* self, Ctx* cx) {
+        return Div(cx->a)->W(600)->H(400)->Child(
+            Diff::New(cx, self->state)
+                ->HunkSeparator(self->separator)
+                ->IntoEl());
+    }
+};
+
+static void AHunkSeparatorOfNoneTakesNoRoom() {
+    App* app = TestAppNew();
+    Init(app);
+    auto view = EntityNew<HunkSeparatorView>(app);
+    auto* self = view.Get(app);
+    self->state = EntityNew<DiffState>(app);
+    DiffState* state = self->state.Get(app);
+    state->Bind(app, self->state);
+    Vec<DiffFile*> files;
+    DiffParseError error = {};
+    utassert(DiffFile::Parse(StrL("--- a/file.rs\n+++ b/file.rs\n"
+                                  "@@ -1 +1 @@\n-one\n+two\n"
+                                  "@@ -9 +9 @@\n-three\n+four\n"),
+                             &files, &error));
+    state->SetFiles(files.els, len(files), nullptr);
+    VecReset(files);
+    Window* win = TestWindowOpen(app, view, 600, 400);
+    Bounds first, second;
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    utassert(DiffRunBounds(win, DiffSide::Modified, 0, &first));
+    utassert(DiffRunBounds(win, DiffSide::Modified, 1, &second));
+    float metadata = second.y - first.y;
+    self->separator = DiffHunkSeparator::None;
+    AppInvalidate(win);
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    Bounds bareFirst, bareSecond;
+    utassert(DiffRunBounds(win, DiffSide::Modified, 0, &bareFirst));
+    utassert(DiffRunBounds(win, DiffSide::Modified, 1, &bareSecond));
+    // Between the two lines there is one removed line and no marker.
+    utassertnear(bareSecond.y - bareFirst.y, 2.f * metadata / 3.f);
+    TestAppFree(app);
+}
+
 static void AnnotationButtonPassesTheSelectedRange() {
     PointerStage stage = StagePointer(false);
     PointerHost* host = stage.host;
@@ -3870,6 +3916,7 @@ void TestDiff() {
     ExplicitDiffJumpsAlignVisibleTargets();
     DiffMeasuresWrappedLinesAndChangingAnnotations();
     NeighboringAnnotationCardsShareOneBorder();
+    AHunkSeparatorOfNoneTakesNoRoom();
     AnnotationButtonPassesTheSelectedRange();
     TouchHandlesExtendAndCopyTheDiffSourceRange();
     DiffTouchHandlesFollowRightToLeftCarets();

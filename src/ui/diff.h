@@ -39,7 +39,10 @@ enum class DiffHoverHighlight : uint8_t {
 enum class DiffHunkSeparator : uint8_t {
     Metadata,
     LineInfo,
-    Simple
+    Simple,
+    // No marker: hunks follow each other directly, for callers that mark
+    // them in their own content, such as annotations.
+    None
 };
 enum class DiffChangeIndicator : uint8_t {
     Signs,

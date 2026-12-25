@@ -519,7 +519,7 @@ static constexpr ArgumentDescriptor kLabelArgs[] = {{"label", SchemaString()}};
 static constexpr ArgumentDescriptor kCountArgs[] = {{"count", SchemaNumber()}};
 
 static constexpr const char* kDisabledDoc =
-    "Controls whether the form control accepts interaction.";
+    "Controls whether this component accepts interaction.";
 static constexpr const char* kPlaceholderDoc =
     "Sets the empty-value prompt shown by the control.";
 

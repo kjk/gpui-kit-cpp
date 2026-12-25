@@ -561,8 +561,8 @@ El* DiffStory::Render(DiffStory* self, Ctx* cx) {
                    ->IntoEl());
 
     static const char* kInline[] = {"Words", "Characters", "Whole lines"};
-    static const char* kSeps[] = {"Hunk header", "Hidden line count",
-                                  "Divider"};
+    static const char* kSeps[] = {"Hunk header", "Hidden line count", "Divider",
+                                  "None"};
     static const char* kIndicators[] = {"Signs", "Bars", "None"};
     component::PopupMenu* context =
         component::PopupMenu::New(cx, StrL("diff-context"));
@@ -587,7 +587,7 @@ El* DiffStory::Render(DiffStory* self, Ctx* cx) {
                      CheckedMenu(cx, StrL("diff-inline"), kInline, 3,
                                  self->inlineIx, &DiffStory::OnInline));
     options->Submenu(StrL("Hunk separator"),
-                     CheckedMenu(cx, StrL("diff-separator"), kSeps, 3,
+                     CheckedMenu(cx, StrL("diff-separator"), kSeps, 4,
                                  self->separator, &DiffStory::OnSeparator));
     options->Submenu(StrL("Change indicator"),
                      CheckedMenu(cx, StrL("diff-indicator"), kIndicators, 3,
@@ -622,6 +622,7 @@ El* DiffStory::Render(DiffStory* self, Ctx* cx) {
     component::DiffHunkSeparator sep = component::DiffHunkSeparator::Metadata;
     if (self->separator == 1) sep = component::DiffHunkSeparator::LineInfo;
     if (self->separator == 2) sep = component::DiffHunkSeparator::Simple;
+    if (self->separator == 3) sep = component::DiffHunkSeparator::None;
     component::DiffChangeIndicator mark = component::DiffChangeIndicator::Signs;
     if (self->indicator == 1) mark = component::DiffChangeIndicator::Bars;
     if (self->indicator == 2) mark = component::DiffChangeIndicator::None;

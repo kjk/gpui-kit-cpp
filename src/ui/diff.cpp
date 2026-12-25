@@ -2363,6 +2363,7 @@ static bool DiffScrollSource(const DiffState* state, int top,
 }
 
 static constexpr uint64_t kDiffMeasureHeader = 2;
+static constexpr int kDiffMeasureSeparatorShift = 5;
 
 static float DiffRowPx(const DiffState* state) {
     return state && state->codeRowHeight > 0.f ? state->codeRowHeight : 24.f;
@@ -2401,11 +2402,17 @@ static float DiffGutterWidth(const Diff* diff, const DiffState* state, Ctx* cx,
     return (float)(digits * 8 + 12);
 }
 
+static bool DiffMeasureHidesHunks(uint64_t style) {
+    return ((style >> kDiffMeasureSeparatorShift) & 3) ==
+           (uint64_t)DiffHunkSeparator::None;
+}
+
 static void InitDiffMeasurements(DiffState* state, int start, int end,
-                                 bool headerVisible) {
+                                 bool headerVisible, bool hidesHunks) {
     for (int i = start; i < end; i++) {
-        bool hidden = !headerVisible && state->rows[i]
-                                                .kind == DiffRowKind::File;
+        DiffRowKind kind = state->rows[i].kind;
+        bool hidden = (!headerVisible && kind == DiffRowKind::File) ||
+                      (hidesHunks && kind == DiffRowKind::Hunk);
         state->rowHeights[i] = hidden ? 0.f : DiffRowPx(state);
         state->rowNeedsMeasure[i] = hidden ? 0 : 1;
     }
@@ -2441,7 +2448,8 @@ static void SpliceDiffMeasurements(DiffState* state,
         VecResize(state->rowNeedsMeasure, after);
     }
     bool headerVisible = (state->rowMeasureStyle & kDiffMeasureHeader) != 0;
-    InitDiffMeasurements(state, first, after - suffix, headerVisible);
+    InitDiffMeasurements(state, first, after - suffix, headerVisible,
+                         DiffMeasureHidesHunks(state->rowMeasureStyle));
     // An annotation may move or disappear when rows are rebuilt. Its old
     // row still needs remeasurement if that row survived the splice.
     for (int row : state->measuredAnnotations) {
@@ -5075,6 +5083,8 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
             ->Child(TextEl(cx->a, message));
     }
     if (row.kind == DiffRowKind::Hunk) {
+        if (diff->hunkSeparator == DiffHunkSeparator::None)
+            return Div(cx->a)->H(0);
         if (diff->hunkSeparator == DiffHunkSeparator::Simple)
             return Div(cx->a)->H(4)->W(kFill)->Bg(Tint(theme.muted, 80));
         if (diff->hunkSeparator == DiffHunkSeparator::LineInfo) {
@@ -5904,7 +5914,10 @@ static void RecordDiffScrollRange(PaintCtx* paint, El* box, void* data) {
 
 static bool PrepareDiffRowMeasurements(Ctx* cx, const Diff* diff,
                                        DiffState* state) {
+    // Rows of one height need no measuring. Only the full hunk header is as
+    // tall as a code line.
     if (!diff->softWrap && diff->headerVisible &&
+        diff->hunkSeparator == DiffHunkSeparator::Metadata &&
         (!diff->annotationContent || !diff->annotationCount)) {
         VecClear(state->rowHeights);
         VecClear(state->measuredAnnotations);
@@ -5918,7 +5931,7 @@ static bool PrepareDiffRowMeasurements(Ctx* cx, const Diff* diff,
         (diff->headerVisible ? kDiffMeasureHeader : 0) |
         (diff->lineNumber ? 4 : 0) | (diff->syntaxHighlight ? 8 : 0) |
         (diff->gutterMarkerContent && diff->gutterMarkerCount ? 16 : 0) |
-        ((uint64_t)diff->hunkSeparator << 5) |
+        ((uint64_t)diff->hunkSeparator << kDiffMeasureSeparatorShift) |
         ((uint64_t)diff->changeIndicator << 8) |
         ((uint64_t)(uint32_t)DiffFontWord(state) << 20);
     if (count != len(state->rowHeights) || width != state->rowMeasureWidth ||
@@ -5927,7 +5940,8 @@ static bool PrepareDiffRowMeasurements(Ctx* cx, const Diff* diff,
         if (!VecResize(state->rowHeights, count) ||
             !VecResize(state->rowNeedsMeasure, count))
             return false;
-        InitDiffMeasurements(state, 0, count, diff->headerVisible);
+        InitDiffMeasurements(state, 0, count, diff->headerVisible,
+                             DiffMeasureHidesHunks(style));
         state->rowMeasureWidth = width;
         state->rowMeasureFont = font;
         state->rowMeasureStyle = style;
