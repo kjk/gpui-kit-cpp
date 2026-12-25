@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "1254b8c4face95e44289719c1a824eefe0e4d9c5",
+  sha: "dcc7f270c0e9b6308435920d83425c972582f084",
   date: "2026-12-23",
-  subject: "theme: Keep the themes loaded from a string when the directory reloads (#5044)",
+  subject: "shell: Scroll overflow_scrollbar vertically too (#5049)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

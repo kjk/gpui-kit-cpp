@@ -3221,6 +3221,46 @@ export default class Rows extends View {
     TestAppFree(app);
 }
 
+// scroll.rs scrollable_on_both_axes_scrolls_each_of_them, from a script.
+static void OverflowScrollbarScrollsBothAxes() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(app, &error);
+    ViewType* type = runtime
+                         ? runtime->LoadSource(StrL("both-axes.js"), StrL(R"JS(
+import { View, div } from 'gpui';
+export default class Both extends View {
+    render() {
+        return div().w(100).h(80).child(
+            div().size_full().overflow_scrollbar().child(div().w(300).h(300)));
+    }
+}
+)JS"),
+                                               &error)
+                         : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        Entity<ScriptView> view = ScriptView::New(app, runtime, type);
+        Window* win = TestWindowOpen(app, view, 300, 400);
+        auto offsetIs = [&](float x, float y) {
+            TestDraw(win);
+            return len(win->paint.scrolls) == 1 &&
+                   win->paint.scrolls[0].scrollX == x &&
+                   win->paint.scrolls[0].scrollY == y;
+        };
+        utassert(offsetIs(0, 0));
+        TestSimulateScrollWheel(win, {10, 10}, {0, -50});
+        utassert(offsetIs(0, 50));
+        TestSimulateScrollWheel(win, {10, 10}, {-40, 0});
+        utassert(offsetIs(40, 50));
+    }
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+    TestAppFree(app);
+}
+
 static void AUniformListDescribesOnlyTheVisibleWindowAndFollowsTheScroll() {
     LazyListFixture f{Str(kUniformListSource)};
     utassert(f.Draw() != nullptr && !f.error.IsSet());
@@ -7893,6 +7933,7 @@ void TestShellCore() {
     VirtualListsRenderOneVisibleBatch();
     VirtualListRowsReportASecondaryPress();
     AVirtualListScrollHandleReportsItsPosition();
+    OverflowScrollbarScrollsBothAxes();
     AUniformListDescribesOnlyTheVisibleWindowAndFollowsTheScroll();
     AUniformListReportsWhichRowWasClicked();
     AListMeasuresEachItemAndFollowsTheScroll();

@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1254b8c4face95e44289719c1a824eefe0e4d9c5`
-(2026-12-23, theme: Keep the themes loaded from a string when the
-directory reloads (#5044)).
-A reload of the themes folder rebuilt the registry from the defaults and
-the files and dropped what an application had loaded from a string. Rust
-keeps those apart and puts back each one no file replaces.
+Processed through `dcc7f270c0e9b6308435920d83425c972582f084`
+(2026-12-23, shell: Scroll overflow_scrollbar vertically too (#5049)).
+Rust wraps the scrolled content in a row, which stretched it to the
+area's height and left nothing to scroll. It now start-aligns the row.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
