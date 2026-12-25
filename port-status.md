@@ -16,14 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6ff6668be6021f64114bf11acb5b9715e29a9975`
-(2026-12-22, title_bar: Keep the click when a press on a Windows control
-drifts (#5015)).
-Rust's title bar read a press on a Windows control, plus a pixel of
-drift, as the start of a window move, which dropped the click. Here
-WM_NCHITTEST answers HTMINBUTTON, HTMAXBUTTON or HTCLOSE for the
-controls and WM_NCLBUTTONDOWN acts on the press at once. Only HTCAPTION,
-the bar itself, moves the window. Nothing to port.
+Processed through `bb798f48fd57ec30439b93a26f50590f75c16ccf`
+(2026-12-22, select: Size each option to its own content with
+`variable_item_height` (#5014)).
+Rust's list gives every option the height of the first one, so an option
+with two lines overlapped the next. variable_item_height on Select and
+Combobox measures each option instead: the ones near the view at once,
+the rest over the next frames, keeping the view in place meanwhile. Text
+that does not fit the menu then wraps.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -638,6 +638,10 @@ The current update target is
 - **Scroll bounce builders do not panic.** `WithTracking` and
   `WithMaxStretch` leave a non-positive or NaN value unchanged. Rust
   panics (`src/base/scroll_bounce.h`).
+- **A Select or Combobox menu lays out every option.** Rust's list is virtual
+  and gives all options the first one's height unless `variable_item_height`
+  measures them; here each option always has its own height, and
+  `VariableItemHeight` only makes the title wrap instead of truncating.
 - **Re-adding a panel does not select or move it.** `DockTabsAdd` and
   `PaneTree::InsertPanel` leave a panel that is already placed where it
   is. Rust `DockArea::add_panel` selects it in the same region or moves

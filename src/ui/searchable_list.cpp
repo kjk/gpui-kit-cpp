@@ -964,8 +964,14 @@ El* SearchableList::IntoEl() {
         // overflowing title ends in an ellipsis rather than overrunning.
         El* title = highlightMatches ? HighlightedLabel(cx, it.title, filter)
                                      : TextEl(a, it.title);
-        label->Child(title->MinW(0)->Truncate()->Fg(
-            enabled || checked ? th.foreground : th.mutedFg));
+        title->MinW(0)->Fg(enabled || checked ? th.foreground : th.mutedFg);
+        // whitespace_normal: a row as tall as its content wraps its text.
+        if (variableItemHeight) {
+            title->Wrap();
+        } else {
+            title->Truncate();
+        }
+        label->Child(title);
         El* content = Div(a)
                           ->FlexRow()
                           ->W(kFill)

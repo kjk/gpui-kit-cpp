@@ -7,6 +7,8 @@ enum {
     SelDisabled,
     SelUi1,
     SelMenuH,
+    SelSaveLocation,
+    SelChannel,
     SelLanguage,
     SelEmpty,
     SelAppearance,
@@ -282,6 +284,128 @@ static const char* kUi[] = {"GPUI", "Iced",  "egui",  "Makepad", "Slint",
 static const char* kLanguages[] = {"Rust", "Go", "C++", "JavaScript"};
 static const char* kCodes[] = {"CN", "US", "HK", "JP", "KR"};
 
+// UpdateChannel: an icon beside a name and a description that wraps.
+static const char kStableSvg[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" "
+    "viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" "
+    "stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+    "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18"
+    " 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14."
+    "51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/>"
+    "<path d=\"m9 12 2 2 4-4\"/>"
+    "</svg>";
+static const char kBetaSvg[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" "
+    "viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" "
+    "stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+    "<path d=\"M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0"
+    " 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2\"/>"
+    "<path d=\"M6.453 15h11.094\"/>"
+    "<path d=\"M8.5 2h7\"/>"
+    "</svg>";
+static const char kNightlySvg[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" "
+    "viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" "
+    "stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+    "<path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.80"
+    "3a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\"/>"
+    "</svg>";
+static const char kPinnedSvg[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" "
+    "viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" "
+    "stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+    "<path d=\"M12 17v5\"/>"
+    "<path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 "
+    "1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0"
+    " 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 "
+    "1z\"/>"
+    "</svg>";
+
+struct UpdateChannel {
+    const char* icon;
+    const char* name;
+    const char* description;
+};
+static const UpdateChannel kChannels[] = {
+    {kStableSvg, "Stable", "Tested releases, once a month."},
+    {kBetaSvg, "Beta",
+     "New features two weeks early, with fixes along the way."},
+    {kNightlySvg, "Nightly",
+     "Last night's build. Expect rough edges, and back up your projects "
+     "first."},
+    {kPinnedSvg, "Pinned", "Stay on this version."},
+};
+
+static El* RenderChannel(void*, Ctx* cx, IndexPath path,
+                         const component::SearchableListItem*) {
+    const Theme& th = ThemeNow(cx->app);
+    const UpdateChannel& it = kChannels[path.row];
+    Arena* a = cx->a;
+    float font = Rems(cx, 0.875f);
+    return Div(a)
+        ->FlexRow()
+        ->Flex1()
+        ->MinW(0)
+        ->ItemsStart()
+        ->Gap(8)
+        // As tall as the name's line, so the icon is centered on it.
+        ->Child(Div(a)
+                    ->FlexRow()
+                    ->H(roundf(font * 1.618034f))
+                    ->ItemsCenter()
+                    ->Shrink0()
+                    ->Child(component::Icon::Empty(cx)
+                                ->Data(Str(it.icon))
+                                ->Size(UiSize::Small)
+                                ->IntoEl()))
+        ->Child(Div(a)
+                    ->FlexCol()
+                    ->Flex1()
+                    ->MinW(0)
+                    ->Child(TextEl(a, Str(it.name))->Font(font)->Medium())
+                    ->Child(TextEl(a, Str(it.description))
+                                ->Font(Rems(cx, 0.75f))
+                                ->Fg(th.mutedFg)
+                                ->Wrap()));
+}
+
+// A place to save files: some have only a name, others a detail or a usage
+// bar.
+struct SaveLocation {
+    const char* name;
+    const char* detail;
+    float usedPercent;
+};
+static const SaveLocation kSaveLocations[] = {
+    {"Ask every time", nullptr, -1},
+    {"This computer", "Documents/Exports", -1},
+    {"Home server", "38 GB used of 50 GB", 76},
+    {"USB drive", "Not connected", -1},
+};
+
+static El* RenderSaveLocation(void*, Ctx* cx, IndexPath path,
+                              const component::SearchableListItem*) {
+    const Theme& th = ThemeNow(cx->app);
+    const SaveLocation& it = kSaveLocations[path.row];
+    Arena* a = cx->a;
+    El* col = Div(a)->FlexCol()->Flex1()->MinW(0)->Child(
+        TextEl(a, Str(it.name))->Font(Rems(cx, 0.875f)));
+    if (it.detail) {
+        col->Child(
+            TextEl(a, Str(it.detail))->Font(Rems(cx, 0.75f))->Fg(th.mutedFg));
+    }
+    if (it.usedPercent >= 0) {
+        col->Child(Div(a)->PadY(4)->W(kFill)->Child(
+            component::Progress::New(cx)
+                ->Id(StrL("usage"))
+                ->WithSize(UiSize::XSmall)
+                ->Value(it.usedPercent)
+                ->AccessibilityLabel(StrL("Storage used"))
+                ->IntoEl()));
+    }
+    return col;
+}
+
 // The items each select shows. A SearchableList keeps a pointer to them, so
 // they have to outlive the frame — which is what makes these static rather
 // than built on the frame arena.
@@ -442,20 +566,31 @@ El* SelectStory::Render(SelectStory* self, Ctx* cx) {
         BuildItems(SelFruit, kFruits, (int)(sizeof(kFruits) / sizeof(char*)));
         BuildItems(SelUi1, kUi, (int)(sizeof(kUi) / sizeof(char*)));
         BuildItems(SelMenuH, kUi, (int)(sizeof(kUi) / sizeof(char*)));
+        const char* names[dimof(kSaveLocations)];
+        for (int i = 0; i < dimofi(kSaveLocations); i++) {
+            names[i] = kSaveLocations[i].name;
+        }
+        BuildItems(SelSaveLocation, names, dimofi(kSaveLocations));
+        const char* channels[dimof(kChannels)];
+        for (int i = 0; i < dimofi(kChannels); i++) {
+            channels[i] = kChannels[i].name;
+        }
+        BuildItems(SelChannel, channels, dimofi(kChannels));
         BuildItems(SelLanguage, kLanguages,
                    (int)(sizeof(kLanguages) / sizeof(char*)));
         BuildItems(SelAppearance, kCodes,
                    (int)(sizeof(kCodes) / sizeof(char*)));
-        // The three selects Rust seeds with `Some(IndexPath::default())`
-        // open with a value already picked: the country, and the two that
-        // carry a title prefix.
+        // The selects Rust seeds with `Some(IndexPath::default())` open with
+        // a value already picked: the country, the two that carry a title
+        // prefix, and the two whose items differ in height.
         component::SelectState* country = self->sel[SelCountry].Get(cx);
         if (country) {
             // IndexPath::default().row(8).section(2): the ninth name of the
             // third run, which is Argentina.
             component::SearchableListSelectOnly(country->List(), 10);
         }
-        for (int which : {SelUi1, SelMenuH, SelAppearance}) {
+        for (int which :
+             {SelUi1, SelMenuH, SelSaveLocation, SelChannel, SelAppearance}) {
             component::SelectState* st = self->sel[which].Get(cx);
             if (st) {
                 component::SearchableListSelectOnly(st->List(), 0);
@@ -532,6 +667,35 @@ El* SelectStory::Render(SelectStory* self, Ctx* cx) {
                                ->MenuMaxH(96)
                                ->IntoEl());
     page->Child(menuH);
+
+    El* variable = StorySection(cx, "Variable item height",
+                                "Size each option to its own content.");
+    StorySectionBody(variable)->W(280)->ItemsCenter();
+    auto locations = component::SearchableListDelegate::Items(
+        gItems[SelSaveLocation], gCounts[SelSaveLocation]);
+    locations.renderItemContent = &RenderSaveLocation;
+    StorySectionAdd(
+        variable, Sel(self, cx, SelSaveLocation, "save-location", toggle, clear)
+                      ->AccessibilityLabel(StrL("Save location"))
+                      ->Delegate(locations)
+                      ->VariableItemHeight()
+                      ->IntoEl());
+    page->Child(variable);
+
+    El* wrapped =
+        StorySection(cx, "Variable item height with long text",
+                     "Text too long for the menu wraps, and its option grows.");
+    StorySectionBody(wrapped)->W(280)->ItemsCenter();
+    auto channels = component::SearchableListDelegate::Items(
+        gItems[SelChannel], gCounts[SelChannel]);
+    channels.renderItemContent = &RenderChannel;
+    StorySectionAdd(wrapped,
+                    Sel(self, cx, SelChannel, "update-channel", toggle, clear)
+                        ->AccessibilityLabel(StrL("Update channel"))
+                        ->Delegate(channels)
+                        ->VariableItemHeight()
+                        ->IntoEl());
+    page->Child(wrapped);
 
     El* lang = StorySection(cx, "Search", "Filter options from the popup.");
     StorySectionBody(lang)->W(280)->ItemsCenter();

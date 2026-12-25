@@ -1347,6 +1347,147 @@ static void ADelegateSelectKeepsItsItemsAcrossFrames() {
     TestAppFree(app);
 }
 
+// Options as tall as their lines, or titles that wrap.
+struct TallSelectView {
+    Entity<component::SelectState> select;
+    InputState query;
+    component::SearchableItem items[4];
+    int lines[4] = {};
+    int n = 0;
+    float width = 200;
+    bool variable = true;
+    bool custom = true;
+
+    static El* Content(void* user, Ctx* cx, IndexPath,
+                       const component::SearchableListItem* item) {
+        auto* self = (TallSelectView*)user;
+        int ix = 0;
+        while (ix < self->n &&
+               !base::StrEq(self->items[ix].title, item->title)) {
+            ix++;
+        }
+        El* col = Div(cx->a)->FlexCol();
+        for (int i = 0; ix < self->n && i < self->lines[ix]; i++) {
+            col->Child(Div(cx->a)->H(20)->Child(TextEl(cx->a, item->title)));
+        }
+        return col;
+    }
+
+    static El* Render(TallSelectView* self, Ctx* cx) {
+        auto* select =
+            component::Select::New(cx, StrL("tall-picker"), self->select)
+                ->Items(self->items, self->n)
+                ->Searchable(&self->query, {})
+                ->VariableItemHeight(self->variable)
+                ->W(self->width);
+        if (self->custom) {
+            auto delegate =
+                component::SearchableListDelegate::Items(self->items, self->n);
+            delegate.user = self;
+            delegate.renderItemContent = &Content;
+            select->Delegate(delegate);
+        }
+        return Div(cx->a)->SizeFull()->Child(select->IntoEl());
+    }
+};
+
+static int OptionHeights(Window* win, float* out, int cap) {
+    int n = 0;
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role == AccessibilityRole::ListBoxOption && n < cap) {
+            out[n++] = node.bounds.h;
+        }
+    }
+    return n;
+}
+
+// select.rs variable_item_height_sizes_each_item_to_its_content.
+static void VariableItemHeightSizesEachItemToItsContent() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<TallSelectView>(app);
+    auto* view = host.Get(app);
+    view->select = component::SelectState::New(app);
+    const Str titles[] = {StrL("Item 0"), StrL("Item 1"), StrL("Item 2"),
+                          StrL("Item 3")};
+    const int lines[] = {2, 3, 1, 3};
+    view->n = 4;
+    for (int i = 0; i < 4; i++) {
+        view->items[i].title = view->items[i].value = titles[i];
+        view->lines[i] = lines[i];
+    }
+    Window* win = TestWindowOpen(app, host, 400, 600, 1);
+    float heights[8] = {};
+    TestDraw(win);
+    utassert(OptionHeights(win, heights, 8) == 0);
+    auto* state = view->select.Get(app);
+    Ctx cx = {app, win, win->frameArena, view->select.id};
+    state->SetOpen(true, &cx);
+    TestAdvanceClock(app, 200);
+    TestDraw(win);
+    // Medium rows pad 4px above and below their content.
+    utassert(OptionHeights(win, heights, 8) == 4);
+    for (int i = 0; i < 4; i++) {
+        utassertnear(heights[i], 8.f + 20.f * (float)lines[i]);
+    }
+
+    InputSetValue(&view->query, StrL("Item 2"));
+    TestDraw(win);
+    utassert(OptionHeights(win, heights, 8) == 1);
+    utassertnear(heights[0], 28.f);
+
+    // New items of the same count have their own heights.
+    InputSetValue(&view->query, Str());
+    const int next[] = {1, 1, 3, 2};
+    for (int i = 0; i < 4; i++) view->lines[i] = next[i];
+    TestDraw(win);
+    utassert(OptionHeights(win, heights, 8) == 4);
+    for (int i = 0; i < 4; i++) {
+        utassertnear(heights[i], 8.f + 20.f * (float)next[i]);
+    }
+    TestAppFree(app);
+}
+
+// select.rs variable_item_height_wraps_text_at_the_menu_width.
+static void VariableItemHeightWrapsTextAtTheMenuWidth() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<TallSelectView>(app);
+    auto* view = host.Get(app);
+    view->select = component::SelectState::New(app);
+    view->custom = false;
+    view->n = 2;
+    view->items[0].title = view->items[0].value = StrL("short");
+    view->items[1].title = view->items[1].value =
+        StrL("a long description of this option that needs several lines");
+    Window* win = TestWindowOpen(app, host, 600, 400, 1);
+    TestDraw(win);
+    auto* state = view->select.Get(app);
+    Ctx cx = {app, win, win->frameArena, view->select.id};
+    state->SetOpen(true, &cx);
+    TestAdvanceClock(app, 200);
+    TestDraw(win);
+    float narrow[2] = {}, wide[2] = {}, cut[2] = {};
+    utassert(OptionHeights(win, narrow, 2) == 2);
+    utassert(narrow[1] > narrow[0] * 1.5f);
+
+    view->width = 400;
+    // The menu takes the width the trigger was last laid out at.
+    TestDraw(win);
+    TestDraw(win);
+    utassert(OptionHeights(win, wide, 2) == 2);
+    utassert(wide[1] < narrow[1]);
+
+    // Without it the text is truncated to one line.
+    view->width = 200;
+    view->variable = false;
+    TestDraw(win);
+    TestDraw(win);
+    utassert(OptionHeights(win, cut, 2) == 2);
+    utassertnear(cut[1], cut[0]);
+    TestAppFree(app);
+}
+
 // The list an open select shows takes Home and End, as Rust's own ListState
 // does under the select's key context.
 static void HomeAndEndMoveTheHighlightOfAnOpenSelect() {
@@ -1694,6 +1835,8 @@ void TestSelect() {
     AListWithoutRoomOnEitherSideIsShortenedBesideTheField();
     ADelegateSelectKeepsItsItemsAcrossFrames();
     HomeAndEndMoveTheHighlightOfAnOpenSelect();
+    VariableItemHeightSizesEachItemToItsContent();
+    VariableItemHeightWrapsTextAtTheMenuWidth();
     ThePopupRowsAreNamedAfterTheirTitles();
     TestSuite("select");
     ThePopupClipsItsRows();

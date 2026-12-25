@@ -382,6 +382,9 @@ struct SearchableListContent {
     IconName checkIcon = IconName::Check;
     UiSize size = UiSize::Medium;
     bool highlightMatches = false;
+    // variable_item_height: a title that does not fit wraps, and its row
+    // grows. Off, it is truncated.
+    bool variableItemHeight = false;
     SearchableListDelegate delegate = {};
     bool hasDelegate = false;
 };
@@ -415,6 +418,17 @@ struct SearchableContentBuilder : Base {
     }
     Self* HighlightMatches(bool on = true) {
         this->highlightMatches = on;
+        return This();
+    }
+    // Size each item to its own content, default is false. Text that does not
+    // fit the menu's width then wraps instead of being truncated.
+    //
+    // Rust measures the items one by one for this, since its list is virtual
+    // and otherwise as tall as the first item throughout. The rows here are
+    // laid out by the column they are in, so custom content has its own
+    // height with or without this, and a relative menu width works too.
+    Self* VariableItemHeight(bool on = true) {
+        this->variableItemHeight = on;
         return This();
     }
     Self* Delegate(const SearchableListDelegate& value) {
