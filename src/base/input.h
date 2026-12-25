@@ -262,6 +262,11 @@ struct InputEditorStyle {
     // tab size.
     int indentWidth = 4;
     EditorLineNumberRenderer lineNumbers = {};
+    // What the gutter's fold buttons are called: an icon with no text would
+    // read as a bare "button" for every foldable block. Rust names them in
+    // the fold_icon_renderer its themed layer installs.
+    Str foldLabel = {};
+    Str unfoldLabel = {};
     bool measureAutoGrow = false;
 };
 

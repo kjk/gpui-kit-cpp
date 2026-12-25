@@ -14327,6 +14327,43 @@ static void ShiftDeleteCutsSelection() {
 #endif
 }
 
+// The labels of the fold buttons in the last frame's accessibility tree: the
+// only one of its buttons, or an empty string.
+static Str OnlyButtonLabel(const Window* win) {
+    Vec<TestElementSnapshot> matches;
+    TestTryFindAll(win, {}, &matches, nullptr);
+    Str label = {};
+    int n = 0;
+    for (const TestElementSnapshot& node : matches) {
+        if (node.semantic->info.role == AccessibilityRole::Button) {
+            label = node.semantic->info.label;
+            n++;
+        }
+    }
+    return n == 1 ? label : Str{};
+}
+
+// kit tests/integration/editor_a11y.rs
+// gutter_fold_arrows_are_named_for_screen_readers. Each arrow is named after
+// what pressing it does. The labels are compared with the catalogue's.
+static void GutterFoldArrowsAreNamedForScreenReaders() {
+    InputView view = InlayView(StrL("start\ninside\nend\ntail"));
+    FoldRange fold = {0, 2};
+    InputSetFoldCandidates(view.input, &fold, 1);
+    TestDraw(view.win);
+    utassert(
+        base::StrEq(OnlyButtonLabel(view.win), component::Tr("Input.Fold")));
+    utassert(len(view.input->foldIcons) == 1);
+    if (len(view.input->foldIcons) == 1) {
+        Bounds icon = view.input->foldIcons[0].bounds;
+        TestSimulateClick(view.win, {icon.CenterX(), icon.CenterY()});
+        TestDraw(view.win);
+        utassert(base::StrEq(OnlyButtonLabel(view.win),
+                             component::Tr("Input.Unfold")));
+    }
+    InputViewFree(&view);
+}
+
 // state.rs test_block_indent_outdent_with_selection.
 static void BlockIndentOutdentWithSelection() {
     InputView view = MultiLineD();
@@ -14587,6 +14624,7 @@ static void RunWindowTestsD() {
     BlockIndentOutdentWithSelection();
     InsertShortcutsCopyAndPaste();
     ShiftDeleteCutsSelection();
+    GutterFoldArrowsAreNamedForScreenReaders();
     MultiCursorWordMovement();
     MultiCursorSelectionCommands();
     MultiCursorReplaceSelection();

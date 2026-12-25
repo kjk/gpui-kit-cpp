@@ -4065,6 +4065,8 @@ static El* FoldChevron(Arena* a, InputState* state,
                    ->PathClick(ElementIdNamed(a, StrL("fold"), (uint64_t)row))
                    ->HoverBg(RgbaOpacity(style.mutedForeground, 0.25f))
                    ->Cursor(CursorKind::Pointer)
+                   ->Role(AccessibilityRole::Button)
+                   ->AriaLabel(folded ? style.unfoldLabel : style.foldLabel)
                    ->Child(IconEl(a,
                                   folded ? IconName::ChevronRight
                                          : IconName::ChevronDown,

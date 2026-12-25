@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "463b7eee27d0d8c731c06fdf7400b3aa41affa71",
+  sha: "12199783ae34714257facd492fbf8ae8d9670db3",
   date: "2026-12-19",
-  subject: "number_input: Count only fraction digits when stepping a padded value (#4901)",
+  subject: "input: Name the gutter's fold buttons for screen readers (#4902)",
   crates: {
     "gpui-kit": "1.0.0",
     "gpui-base": "1.0.0",

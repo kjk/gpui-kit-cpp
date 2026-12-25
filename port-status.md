@@ -16,12 +16,15 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `463b7eee27d0d8c731c06fdf7400b3aa41affa71`
-(2026-12-19, number_input: Count only fraction digits when stepping a
-padded value (#4901)).
-The precision a step keeps is read off the text, and the spaces after a
-typed value counted as digits, so " 1.5 " stepped to "2.50". Only the
-ASCII digits right after the decimal point count now.
+Processed through `12199783ae34714257facd492fbf8ae8d9670db3`
+(2026-12-19, input: Name the gutter's fold buttons for screen readers
+(#4902)).
+A fold arrow is an icon with no text, so it read as a bare "button" for
+every foldable block. Rust names the button its themed fold icon
+renderer builds; here Base draws the chevron, so the editor style
+carries the two labels, the themed editor fills them from Input.Fold and
+Input.Unfold, and the chevron projects a button with the one for what
+pressing it does.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

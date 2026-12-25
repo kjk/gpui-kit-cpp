@@ -207,6 +207,8 @@ static const char* const kV_Input_Cut[] = {
     "Cut", "切り取り", "Recortar", "Вырезать", "剪切", "剪切", "剪下", nullptr, "Couper", "Cortar", "قص", "Вирізати", "Klip", "오려두기"};
 static const char* const kV_Input_Decrement[] = {
     "Decrement", "減らす", "Diminuir", "Уменьшить", "减少", "減少", "減少", nullptr, "Diminuer", "Disminuir", "إنقاص", "Зменшити", "Mindre", "줄이기"};
+static const char* const kV_Input_Fold[] = {
+    "Fold", "折りたたむ", "Recolher", "Свернуть", "折叠", "摺疊", "摺疊", nullptr, "Replier", "Contraer", "طي", "Згорнути", "Fold sammen", "접기"};
 static const char* const kV_Input_Go_to_Definition[] = {
     "Go to Definition", "定義へ移動", "Ir para a definição", "Перейти к определению", "跳转到定义", "跳轉到定義", "前往定義", nullptr, "Aller à la définition", "Ir a la definición", "الانتقال إلى التعريف", "Перейти до визначення", "Gå til definition", "정의로 이동"};
 static const char* const kV_Input_Hide_Password[] = {
@@ -229,6 +231,8 @@ static const char* const kV_Input_Show_Code_Actions[] = {
     "Show Code Actions", "コード アクションの表示", "Mostrar ações de código", "Показать действия с кодом", "显示代码操作", "顯示代碼操作", "顯示程式碼動作", nullptr, "Afficher les actions de code", "Mostrar acciones de código", "إظهار إجراءات الكود", "Показати дії з кодом", "Vis kodehandlinger", "코드 작업 보기"};
 static const char* const kV_Input_Show_Password[] = {
     "Show password", "パスワードを表示", "Mostrar senha", "Показать пароль", "显示密码", "顯示密碼", "顯示密碼", nullptr, "Afficher le mot de passe", "Mostrar contraseña", "إظهار كلمة المرور", "Показати пароль", "Vis adgangskode", "암호 보기"};
+static const char* const kV_Input_Unfold[] = {
+    "Unfold", "展開", "Expandir", "Развернуть", "展开", "展開", "展開", nullptr, "Déplier", "Expandir", "توسيع", "Розгорнути", "Fold ud", "펼치기"};
 static const char* const kV_Input_Whole_Word[] = {
     "Whole Word", nullptr, "Palavra inteira", nullptr, "全字匹配", "全字匹配", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "단어 단위로 일치"};
 static const char* const kV_Inspector__no_[] = {
@@ -403,6 +407,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"Input.Copy", kV_Input_Copy},
     {"Input.Cut", kV_Input_Cut},
     {"Input.Decrement", kV_Input_Decrement},
+    {"Input.Fold", kV_Input_Fold},
     {"Input.Go to Definition", kV_Input_Go_to_Definition},
     {"Input.Hide Password", kV_Input_Hide_Password},
     {"Input.Increment", kV_Input_Increment},
@@ -414,6 +419,7 @@ extern const LocaleRow kLocaleRows[] = {
     {"Input.Select All", kV_Input_Select_All},
     {"Input.Show Code Actions", kV_Input_Show_Code_Actions},
     {"Input.Show Password", kV_Input_Show_Password},
+    {"Input.Unfold", kV_Input_Unfold},
     {"Input.Whole Word", kV_Input_Whole_Word},
     {"Inspector.\"no\"", kV_Inspector__no_},
     {"Inspector.\"yes\"", kV_Inspector__yes_},

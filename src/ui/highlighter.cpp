@@ -2157,6 +2157,8 @@ El* Highlighter::IntoEl() {
     style.mutedForeground = th.mutedFg;
     style.lineNumbers = {gutterStyle, MeasureEditorGutterStyle,
                          RenderEditorGutterNumber};
+    style.foldLabel = Tr("Input.Fold");
+    style.unfoldLabel = Tr("Input.Unfold");
     style.caret = th.caret;
     style.selection = RgbaOpacity(th.selection, 0.4f);
     // theme.mono_font_size, which is 13 rather than the 12 this drew at: a
