@@ -1539,6 +1539,36 @@ void LaterValueAndMaxOperationsWinInCallOrder() {
     ArenaDelete(a);
 }
 
+// rating.rs value_and_max_apply_in_either_order
+void ValueAndMaxApplyInEitherOrder() {
+    const struct {
+        const char* calls;
+        int filled;
+        int stars;
+    } cases[] = {{".value(7).max(10)", 7, 10},
+                 {".max(10).value(7)", 7, 10},
+                 {".max(3).value(4)", 3, 3},
+                 {".value(7).max(3)", 3, 3}};
+    Arena* a = ArenaNew();
+    Str filledIcon = IconEl(a, IconName::StarFill, 16)->iconPath;
+    for (const auto& test : cases) {
+        Host host(
+            fmt("import { View, div } from 'gpui-kit';\n"
+                "import { Rating } from 'gpui-component';\n"
+                "export default class Main extends View {\n"
+                "  render() { return div().child(new Rating('q')%s); }\n"
+                "}\n",
+                Str(test.calls)));
+        El* root = host.Render();
+        utassert(root && len(host.ViewError()) == 0);
+        int stars = 0;
+        int filled = 0;
+        CountStars(root, filledIcon, &stars, &filled);
+        utassert(stars == test.stars && filled == test.filled);
+    }
+    ArenaDelete(a);
+}
+
 // rejects_the_rounded_usize_overflow_boundary, and the Display Rust gives
 // the number in the message.
 void RatingRejectsTheRoundedUsizeOverflowBoundary() {
@@ -9055,6 +9085,7 @@ void TestComponentShell() {
     DisplayComponentsRejectAnIncompatiblePayload();
     DisplayLeavesRefuseChildren();
     LaterValueAndMaxOperationsWinInCallOrder();
+    ValueAndMaxApplyInEitherOrder();
     RatingRejectsTheRoundedUsizeOverflowBoundary();
     RatingReportsTheClickedStar();
 

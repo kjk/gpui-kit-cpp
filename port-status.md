@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `583d0e22bb34e6f215dc55a0c04407766da0ef38`
-(2026-12-21, input: Let Tab accept the selected completion (#4942)).
-With the completion menu open, Tab indented the line. IndentInline now
-offers the key to the menu as an Enter first, then takes an inline
-completion, then indents. A code action menu still leaves Tab to the
-indent. The host's own popover, if it drew one, is asked the same way.
+Processed through `669a3e891f075c6b80914360b63d0aa3627ad968`
+(2026-12-21, shell: Keep a Rating value set before max (#4944)).
+rating_settings clamped value to the max seen so far, so the script's
+new Rating("r").value(7).max(10) showed 5 of 10. It keeps the last value
+and the last max and clamps once at the end, as the Rating builder does.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -73,20 +73,20 @@ static bool RecordColor(PayloadBuild* build, const ComponentArgument* args,
     return true;
 }
 
-// rating_settings: the later of value and max wins, and value never passes
-// the max in force when it was set, or any max set after it.
+// rating_settings: the last value and the last max, with the value clamped to
+// the max once, so value(7).max(10) and max(10).value(7) both give 7 of 10.
 static void Settings(const MaterializeRequest* request, double* value,
                      double* max) {
     *value = 0;
     *max = 5;
     EachMethod<RatingOp>(request, [&](const RatingOp& op) {
         if (op.kind == RatingOp::Value) {
-            *value = op.count < *max ? op.count : *max;
+            *value = op.count;
         } else if (op.kind == RatingOp::Max) {
             *max = op.count;
-            if (*value > *max) *value = *max;
         }
     });
+    if (*value > *max) *value = *max;
 }
 
 // component::Rating counts stars in an int.

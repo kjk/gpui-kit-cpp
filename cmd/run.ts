@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "583d0e22bb34e6f215dc55a0c04407766da0ef38",
+  sha: "669a3e891f075c6b80914360b63d0aa3627ad968",
   date: "2026-12-21",
-  subject: "input: Let Tab accept the selected completion (#4942)",
+  subject: "shell: Keep a Rating value set before max (#4944)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
