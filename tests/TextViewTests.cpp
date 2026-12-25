@@ -11265,6 +11265,47 @@ static void StreamingFootnotesMatchAFullParse() {
     TswClose(&v);
 }
 
+// state.rs streaming_link_definitions_matches_a_full_parse and
+// parsed_content_keeps_link_definitions.
+static void StreamingLinkDefinitionsMatchAFullParse() {
+    struct Case {
+        const char* first;
+        const char* chunks[4];
+    };
+    const Case cases[] = {
+        // The definition comes after the reference, split in its URL.
+        {"See [the docs][d].\n\nMore",
+         {" text.\n\n", "[d]: https://exa", "mple.com/guide"}},
+        // The definition comes before the reference.
+        {"[d]: https://example.com/guide\n\nText",
+         {" first.\n\nSee [the", " docs][d]."}},
+        // What looked like a definition turns out to be a paragraph.
+        {"See [the docs][d].\n\n[d]: https://example.com",
+         {" is where", " they are."}},
+        // A later definition does not replace the first.
+        {"see [a][first]",
+         {"\n\n[first]: https://first.example",
+          "\n\n[second]: https://second.example",
+          "\n\n[first]: https://redefined.example\n\n[b][second]"}},
+    };
+    for (const Case& test : cases) {
+        TswView v = TswOpen(test.first, TswContainer::Window);
+        uint64_t full = v.State()->fullUpdateRevision;
+        for (const char* chunk : test.chunks) {
+            if (chunk) TswPushStr(v, chunk);
+        }
+        utassert(v.State()->fullUpdateRevision == full);
+        Arena* a = ArenaNew();
+        MdNode* parsed = MdParse(a, v.State()->Source());
+        const MdNode* streamed = v.State()->ParsedDocument();
+        utassert(streamed && streamed->definesLink == parsed->definesLink);
+        utassert(StrEq(MdToMarkdown(a, streamed), MdToMarkdown(a, parsed)));
+        utassert(TswBlockCount(v) == Children(parsed));
+        ArenaDelete(a);
+        TswClose(&v);
+    }
+}
+
 // state.rs an_append_to_footnotes_keeps_the_scroll_position.
 static void AppendingFootnotesKeepsTheScrollPosition() {
     Arena* a = ArenaNew();
@@ -12827,6 +12868,7 @@ static void TestTextStateWindow() {
     TextOutsideEveryBlockRevealsItsBlock();
     if (TestMarkdownIsFull()) {
         StreamingFootnotesMatchAFullParse();
+        StreamingLinkDefinitionsMatchAFullParse();
         AppendingFootnotesKeepsTheScrollPosition();
         FootnoteClicksRevealTheirTargetAndReturn();
     }

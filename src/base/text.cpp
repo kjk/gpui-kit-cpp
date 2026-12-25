@@ -3828,6 +3828,7 @@ static MdNode* MdParseWithExtensions(Arena* a, Str source,
         return doc;
     }
     MdCollectDefs(&b, root);
+    doc->definesLink = len(b.defs) > 0;
     if (len(b.footnotes) > 1) {
         qsort(b.footnotes.els, (size_t)len(b.footnotes), sizeof(MdFootnote),
               [](const void* a, const void* b) {
@@ -9502,6 +9503,15 @@ static MarkdownExtensions CopyParserExtensions(Arena* a,
     return copy;
 }
 
+// ParsedContent::parses_whole: whether text appended to this document has to
+// be parsed together with all of it rather than from its last block. A
+// footnote's references reach the whole source, and so does a link
+// definition: `[text][id]` is a link only when parsed with the definition of
+// `id`, wherever that is.
+static bool ParsesWhole(const MdNode* doc) {
+    return doc && (doc->footnotes || doc->definesLink);
+}
+
 // parse_content: markdown from `from` on with its spans measured in all of
 // `source`, or the HTML from `from` on (HTML blocks carry no spans, so an
 // append parses only the new text).
@@ -9512,7 +9522,7 @@ static MdNode* TextViewParseSource(Arena* a, Str source, int& from,
         return HtmlParse(a, Str(source.s + from, len(source) - from));
     }
     MdNode* doc = MdParseWithExtensions(a, source, extensions, from);
-    if (from && doc->footnotes) {
+    if (from && ParsesWhole(doc)) {
         from = 0;
         doc = MdParseWithExtensions(a, source, extensions);
     }
@@ -9543,13 +9553,13 @@ static bool TextViewParseAppend(const TextViewState* s, uint64_t fingerprint,
     bool html = s->format == TextViewFormat::Html;
     if (!p || p->fingerprint != fingerprint || p->html != html ||
         p->format != s->format ||
-        (p->doc && p->doc->needsBlockAlignContext && !p->doc->footnotes) ||
+        (p->doc && p->doc->needsBlockAlignContext && !ParsesWhole(p->doc)) ||
         s->fullUpdateRevision > s->committedRevision || s->baselinePending ||
         len(s->text) <= len(p->source) || !StrStartsWith(s->text, p->source)) {
         *from = 0;
         return false;
     }
-    if (p->doc && p->doc->footnotes) {
+    if (ParsesWhole(p->doc)) {
         *from = 0;
         return true;
     }
@@ -9633,7 +9643,7 @@ static void TextViewCommit(TextViewState* s, App* app, Arena* arena,
                            double now) {
     TextViewParse* p = s->parsed;
     bool wholeAppend = append && from == 0 && p && p->doc &&
-                       (p->doc->footnotes || (doc && doc->footnotes));
+                       (ParsesWhole(p->doc) || ParsesWhole(doc));
     bool tailOnly =
         append && !wholeAppend && s->fullUpdateRevision <= s->committedRevision;
     if (append && !wholeAppend && p && p->doc) {

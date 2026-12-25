@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6fe1d257d794fbc0573fd8297e63148af57639ee`
-(2026-12-22, input: Keep the indent when Enter splits brackets on a
-wrapped row (#5034)).
-Rust read the base indent from the start of the wrapped row the caret is
-on, so with the brackets on a continuation row the closing one landed in
-the first column. NewlineWithIndent reads it from the start of the
-logical line and never did that, so only the test is ported.
+Processed through `7c0ddac2e9bc692dc1104416dadb4a1fa240a7c5`
+(2026-12-23, text: Resolve reference links while Markdown streams in
+(#5035)).
+A document that defines a link parses whole on each append, as one with
+footnotes already did, so `[text][id]` becomes a link as soon as its
+definition arrives, before or after it. Blocks that come out unchanged
+keep their measurements.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

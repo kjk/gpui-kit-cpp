@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6fe1d257d794fbc0573fd8297e63148af57639ee",
-  date: "2026-12-22",
-  subject: "input: Keep the indent when Enter splits brackets on a wrapped row (#5034)",
+  sha: "7c0ddac2e9bc692dc1104416dadb4a1fa240a7c5",
+  date: "2026-12-23",
+  subject: "text: Resolve reference links while Markdown streams in (#5035)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

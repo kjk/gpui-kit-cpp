@@ -502,6 +502,9 @@ struct MdNode {
     bool needsBlockAlignContext = false;
     // Present on documents that define a footnote, even if none was used.
     MdFootnotes* footnotes = nullptr;
+    // Set on a document that defines a link: ParsedContent::link_refs is not
+    // empty.
+    bool definesLink = false;
     MarkdownNode custom = {};
 };
 
