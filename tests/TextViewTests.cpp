@@ -1197,6 +1197,23 @@ static void TestHtmlInlineContentOfABlockquoteIsOneParagraph(Arena* a) {
     utassert(quote && quote->kind == MdKind::Quote && Children(quote) == 1);
 }
 
+// html.rs test_text_before_a_list_or_a_quote_stays_before_it.
+static void TestHtmlTextBeforeAListOrAQuoteStaysBeforeIt(Arena* a) {
+    struct {
+        const char* html;
+        const char* markdown;
+    } const cases[] = {
+        {"<div>Buy:<ul><li>Milk</li><li>Tea</li></ul>Then rest.</div>",
+         "Buy:\n\n- Milk\n- Tea\n\nThen rest."},
+        {"Steps<ol><li>Go</li></ol>", "Steps\n\n1. Go"},
+        {"Before<blockquote>Quote</blockquote>", "Before\n\n> Quote"},
+    };
+    for (auto& test : cases) {
+        utassert(StrEq(MdToMarkdown(a, HtmlParse(a, Str(test.html))),
+                       Str(test.markdown)));
+    }
+}
+
 // html.rs test_empty_table_cells_keep_their_column.
 static void TestHtmlEmptyTableCellsKeepTheirColumn(Arena* a) {
     utassert(
@@ -16550,6 +16567,7 @@ void TestTextView() {
     TestHtmlBreakEndsInlineMarkup(a);
     TestHtmlTableFooterRowsAreKept(a);
     TestHtmlEmptyTableCellsKeepTheirColumn(a);
+    TestHtmlTextBeforeAListOrAQuoteStaysBeforeIt(a);
     TestHtmlInlineContentOfABlockquoteIsOneParagraph(a);
     TestHtmlSpacesAtTheEdgesOfInlineElements(a);
     TestHtmlLiteralTrailingLineFeeds(a);

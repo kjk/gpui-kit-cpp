@@ -16,13 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8bff589d2f91ea1389baf39034363d4674f7f3cc`
-(2026-12-23, text: Keep the inline content of an HTML quote in one
-paragraph (#5038)).
-The projection already keeps one paragraph open until a block starts, so
-the quote itself needed no change. The writer that copies an HTML list
-as Markdown dropped the text of the list and of children that are not
-items; it keeps them now, and they are drawn between the items.
+Processed through `1f9b73a64adfa1d55f8e2c4717f24024a08d5a23`
+(2026-12-23, text: Keep the text before an HTML list or quote outside it
+(#5039)).
+A block element closes the open paragraph here before it opens, so only
+the test is new.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
