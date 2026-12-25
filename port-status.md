@@ -16,11 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ce07c4a01164d1eeb78cfddb7ccc337b98b6216e`
-(2026-12-23, kbd: Show every keystroke of a chord (#4819)).
-A binding written as a sequence showed only its first chord, which alone
-only starts the sequence. Menu rows, command rows and button tooltips
-now show all of them, separated by a space: "Ctrl+K V".
+Processed through `4a7b2b458d6cd2d153e67a1b192c1d48a52c882a`
+(2026-12-23, editor: Add EditorState::replace_ranges for atomic
+multi-range edits (#4964)).
+EditorState::replace_ranges replaces disjoint byte ranges with different
+text as one undo step, read against the text before the edits and in any
+order. It is InputReplaceRanges here, over parallel arrays of ranges and
+texts like InputReplaceTextInRanges, which now also orders an insertion
+before an edit that starts at the same offset.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -11201,7 +11201,11 @@ bool InputReplaceTextInRanges(InputState* s, App* app, Window* win,
     auto* desc = (int*)Alloc(a, n * (int)sizeof(int));
     for (int i = 0; i < n; i++) {
         int j = i;
-        while (j > 0 && ranges[desc[j - 1]].start < ranges[i].start) {
+        // An empty range at the start of another edit goes after it, so the
+        // insertion stays in front.
+        while (j > 0 && (ranges[desc[j - 1]].start < ranges[i].start ||
+                         (ranges[desc[j - 1]].start == ranges[i].start &&
+                          ranges[desc[j - 1]].end < ranges[i].end))) {
             desc[j] = desc[j - 1];
             j--;
         }
@@ -11478,6 +11482,51 @@ struct EditsAllowed {
         s->readonly = wasReadonly;
     }
 };
+
+void InputReplaceRanges(InputState* s, App* app, Window* win,
+                        const Selection* ranges, const Str* texts, int n) {
+    if (!s || !ranges || !texts || n <= 0) {
+        return;
+    }
+    Str text = InputValue(s);
+    Arena* a = GetTempArena();
+    auto* sorted = (Selection*)Alloc(a, n * (int)sizeof(Selection));
+    auto* parts = (Str*)Alloc(a, n * (int)sizeof(Str));
+    // Taken back to front and sorted stably, so several insertions at one
+    // offset are applied last to first and end up in the order given.
+    for (int k = 0; k < n; k++) {
+        const Selection& given = ranges[n - 1 - k];
+        Selection r;
+        r.start = RopeClipOffset(text, given.start, Bias::Left);
+        r.end = given.start < given.end
+                    ? RopeClipOffset(text, given.end, Bias::Right)
+                    : r.start;
+        int j = k;
+        while (j > 0 && (sorted[j - 1].start < r.start ||
+                         (sorted[j - 1].start == r.start &&
+                          sorted[j - 1].end < r.end))) {
+            sorted[j] = sorted[j - 1];
+            parts[j] = parts[j - 1];
+            j--;
+        }
+        sorted[j] = r;
+        parts[j] = texts[n - 1 - k];
+    }
+    for (int i = 1; i < n; i++) {
+        if (sorted[i].end > sorted[i - 1].start) {
+            return;
+        }
+    }
+    if (s->imeMarking) {
+        s->imeMarking = false;
+        UndoCommitTransaction(&s->undo);
+    }
+    PauseBlink(s, app, win);
+    EditsAllowed allow(s);
+    s->undo.hasPendingIntent = true;
+    s->undo.pendingIntent = EditIntent::Atomic;
+    InputReplaceTextInRanges(s, app, win, sorted, parts, n);
+}
 
 static void ReplaceText(InputState* s, App* app, Window* win, Str value) {
     EditsAllowed allow(s);

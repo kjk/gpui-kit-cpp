@@ -20537,6 +20537,171 @@ static void AlignedInputPaintsAtTheScrolledTextOrigin() {
     TestAppFree(app);
 }
 
+static void ReplaceRangesD(const InputView& v, Selection first,
+                           const char* firstText) {
+    Str text = Str(firstText);
+    InputReplaceRanges(v.input, v.app, v.win, &first, &text, 1);
+}
+
+static void ReplaceRangesD(const InputView& v, Selection first,
+                           const char* firstText, Selection second,
+                           const char* secondText) {
+    Selection ranges[] = {first, second};
+    Str texts[] = {Str(firstText), Str(secondText)};
+    InputReplaceRanges(v.input, v.app, v.win, ranges, texts, 2);
+}
+
+static int UndoCount(const InputView& v) {
+    return len(v.input->undo.undos);
+}
+
+// state.rs test_editor_replace_ranges_single_undo_step.
+static void EditorReplaceRangesIsASingleUndoStep() {
+    InputView view = InputViewNew();
+    InputDefaultValue(view.input, StrL("ab cd"));
+    auto events = EntityNewState<KeptPreeditEvents>(view.app);
+    auto* seen = events.Get(view.app);
+    view.input->onChange = ListenTo(events, &KeptPreeditEvents::OnChange);
+
+    InputSelection selected[] = {{{0, 2}, false}, {{3, 5}, false}};
+    InputSetSelections(view.input, view.app, view.win, selected, 2);
+    ReplaceRangesD(view, {0, 2}, "xxxx", {3, 5}, "y");
+    utassert(ViewValueIs(view, "xxxx y"));
+    utassert(UndoCount(view) == 1);
+    utassert(seen->changes == 1);
+
+    // Callers can restore or override selections after the batch.
+    InputSelection caret = {{4, 4}, false};
+    InputSetSelections(view.input, view.app, view.win, &caret, 1);
+    Vec<InputSelection> now = InputSelections(view.input);
+    utassert(len(now) == 1 && now[0].range.start == 4 && now[0].range.end == 4);
+
+    // One undo restores the full pre-batch text and selections.
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "ab cd"));
+    now = InputSelections(view.input);
+    utassert(len(now) == 2);
+    if (len(now) == 2) {
+        utassert(now[0].range.start == 0 && now[0].range.end == 2);
+        utassert(now[1].range.start == 3 && now[1].range.end == 5);
+    }
+
+    // One redo re-applies both edits together.
+    ViewAct(view, InputAction::Redo);
+    utassert(ViewValueIs(view, "xxxx y"));
+
+    ReplaceRangesD(view, {0, 4}, "hi");
+    utassert(ViewValueIs(view, "hi y"));
+    ReplaceRangesD(view, {3, 4}, "there");
+    utassert(ViewValueIs(view, "hi there"));
+    InputViewFree(&view);
+}
+
+// state.rs test_editor_replace_ranges_ordering_and_adjacent_inserts.
+static void EditorReplaceRangesOrdersAdjacentInserts() {
+    InputView view = InputViewNew();
+    InputDefaultValue(view.input, StrL("ab cd"));
+    // Unsorted ranges apply in pre-edit coordinates.
+    ReplaceRangesD(view, {3, 5}, "y", {0, 2}, "xxxx");
+    utassert(ViewValueIs(view, "xxxx y"));
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "ab cd"));
+
+    // An empty insertion right before a non-empty edit at the same start.
+    ReplaceRangesD(view, {2, 2}, "!", {2, 5}, "Z");
+    utassert(ViewValueIs(view, "ab!Z"));
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "ab cd"));
+    ViewAct(view, InputAction::Redo);
+    utassert(ViewValueIs(view, "ab!Z"));
+    ViewAct(view, InputAction::Undo);
+
+    // Multiple empty insertions at the same offset keep the input order.
+    ReplaceRangesD(view, {2, 2}, "A", {2, 2}, "B");
+    utassert(ViewValueIs(view, "abAB cd"));
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "ab cd"));
+    ViewAct(view, InputAction::Redo);
+    utassert(ViewValueIs(view, "abAB cd"));
+    InputViewFree(&view);
+}
+
+// state.rs test_editor_replace_ranges_edge_cases.
+static void EditorReplaceRangesEdgeCases() {
+    InputView view = InputViewNew();
+    InputDefaultValue(view.input, StrL("ab cd"));
+    auto events = EntityNewState<KeptPreeditEvents>(view.app);
+    auto* seen = events.Get(view.app);
+    view.input->onChange = ListenTo(events, &KeptPreeditEvents::OnChange);
+    InputSetSelectedRange(view.input, view.app, view.win, 1, 2);
+
+    auto unchanged = [&]() {
+        utassert(ViewValueIs(view, "ab cd"));
+        utassert(ViewRangeIs(view, 1, 2));
+        utassert(UndoCount(view) == 0);
+    };
+    // An empty batch does nothing.
+    InputReplaceRanges(view.input, view.app, view.win, nullptr, nullptr, 0);
+    unchanged();
+    // Overlapping ranges leave the document unchanged.
+    ReplaceRangesD(view, {0, 3}, "X", {2, 5}, "Y");
+    unchanged();
+    ReplaceRangesD(view, {0, 2}, "X", {0, 2}, "Y");
+    unchanged();
+    ReplaceRangesD(view, {0, 5}, "X", {2, 2}, "Y");
+    unchanged();
+    utassert(seen->changes == 0);
+
+    InputSetValue(view.input, StrL("a😀b"));
+    // Two parts of the same emoji expand to 1..5 and overlap.
+    ReplaceRangesD(view, {1, 2}, "X", {3, 4}, "Y");
+    utassert(ViewValueIs(view, "a😀b"));
+    utassert(UndoCount(view) == 0);
+
+    // A range inside a character expands to 1..5; one past the end is 6..6.
+    ReplaceRangesD(view, {2, 3}, "X", {100, 200}, "!");
+    utassert(ViewValueIs(view, "aXb!"));
+    utassert(UndoCount(view) == 1);
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "a😀b"));
+
+    // An insertion inside a character snaps left; an inverted range inserts
+    // at its clipped start.
+    ReplaceRangesD(view, {2, 2}, "[", {5, 1}, "]");
+    utassert(ViewValueIs(view, "a[😀]b"));
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "a😀b"));
+    InputViewFree(&view);
+}
+
+// state.rs test_editor_replace_ranges_atomic_intent_and_disabled_readonly.
+static void EditorReplaceRangesIsAtomicAndIgnoresDisabled() {
+    InputView view = InputViewNew();
+    // One edit is atomic and does not coalesce with typing or itself.
+    ViewTypeText(view, "a");
+    ReplaceRangesD(view, {1, 1}, "b");
+    ReplaceRangesD(view, {2, 2}, "c");
+    utassert(ViewValueIs(view, "abc"));
+    utassert(UndoCount(view) == 3);
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "ab"));
+    ViewAct(view, InputAction::Undo);
+    utassert(ViewValueIs(view, "a"));
+
+    // Disabled and readonly still allow programmatic updates, which record
+    // no undo.
+    InputSetEditability(view.input, true, false);
+    ReplaceRangesD(view, {0, 1}, "disabled", {1, 1}, "!");
+    utassert(ViewValueIs(view, "disabled!"));
+    utassert(UndoCount(view) == 0);
+
+    InputSetEditability(view.input, false, true);
+    ReplaceRangesD(view, {0, 8}, "readonly");
+    utassert(ViewValueIs(view, "readonly!"));
+    utassert(UndoCount(view) == 0);
+    InputViewFree(&view);
+}
+
 void TestInputState() {
     TestSuite("editor windowed long lines");
     AccessibilityProjectsTheExpandedState();
@@ -20781,4 +20946,8 @@ void TestInputState() {
     RunElementWindowTests();
     RunTouchWindowTests();
     AlignedInputPaintsAtTheScrolledTextOrigin();
+    EditorReplaceRangesIsASingleUndoStep();
+    EditorReplaceRangesOrdersAdjacentInserts();
+    EditorReplaceRangesEdgeCases();
+    EditorReplaceRangesIsAtomicAndIgnoresDisabled();
 }

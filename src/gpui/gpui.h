@@ -7082,6 +7082,15 @@ inline void InputBuildColumnarSelection(InputState* s, App* app, Window* win,
 // editable.
 bool InputReplaceTextInRanges(InputState* s, App* app, Window* win,
                               const Selection* ranges, const Str* texts, int n);
+// EditorState::replace_ranges: replace disjoint UTF-8 byte ranges in the
+// current text as one undo step.
+//
+// Each edit's range is read against the text before the edits, in any order,
+// and clipped to character boundaries like InputSetSelectedRange. No edits,
+// or overlapping ranges, leave the document unchanged. Goes through on a
+// disabled or readonly editor, as every programmatic write does.
+void InputReplaceRanges(InputState* s, App* app, Window* win,
+                        const Selection* ranges, const Str* texts, int n);
 
 // The actions state.rs binds, one per `impl` method there. The window turns a
 // key chord into one of these with InputActionForKey and hands it over — which
