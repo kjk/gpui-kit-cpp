@@ -6247,7 +6247,7 @@ bool TreeRowsAre(const char* const* expected, int count) {
     if (gTreeRowCount != count) return false;
     for (int i = 0; i < count; i++) {
         char row[1024];
-        snprintf(row, sizeof(row), "%s|%s|%d", gTreeRows[i].id,
+        snprintf(row, sizeof(row), "%.15s|%.31s|%d", gTreeRows[i].id,
                  gTreeRows[i].label, gTreeRows[i].selected ? 1 : 0);
         if (strcmp(row, expected[i]) != 0) return false;
     }
