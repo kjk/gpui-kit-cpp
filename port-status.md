@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e986a4a7c45a779c79f601367194e0a63b74a883`
-(2026-12-23, time_field: Forget a half-typed number when the focus
-leaves (#5078)).
-A first digit waited for its second one after the focus had left the
-field, so 1, Tab, Shift+Tab, 5 gave 15 minutes. Rust drops it from a
-blur subscription of the state; the element drops it here whenever it is
-built without the focus, as a state can be made before its window.
+Processed through `b17eb40e5b888dfd56b3c14cd303965c6e0b7f84`
+(2026-12-23, setting: Write to the setting a field shows (#5080)).
+Rust's input and number fields subscribed once with the first setting's
+setter, so after a search or page change an edit wrote to the setting
+that used to be at that place. It now keeps the current setter in the
+field's state, and the number field its current minimum and maximum.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
@@ -878,6 +877,10 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   Scrollbar share current-frame axis and visibility settings regardless of
   sibling order, but `viewport_from_layout` uses the Scroll viewport's box
   rather than a separately laid-out overlay (`src/component_shell/scroll/`).
+- **Settings text and number fields have no getter or setter.** The field's
+  own InputState holds the value, seeded once from the item. It is keyed by
+  the item's place, so it keeps its text when another setting takes that
+  place (`src/ui/setting.cpp`).
 - **Registered-component counts are held to INT_MAX, which reads the same.**
   The registry reads a usize as 64 bits and checks it as Rust does, and the
   numbers a script can see are 64-bit: a Badge's count and max,

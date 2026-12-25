@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e986a4a7c45a779c79f601367194e0a63b74a883",
+  sha: "b17eb40e5b888dfd56b3c14cd303965c6e0b7f84",
   date: "2026-12-23",
-  subject: "time_field: Forget a half-typed number when the focus leaves (#5078)",
+  subject: "setting: Write to the setting a field shows (#5080)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
