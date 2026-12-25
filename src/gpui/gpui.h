@@ -3380,6 +3380,9 @@ struct El {
     uint8_t revealAxisX : 1 = false;
     uint8_t revealAxisY : 1 = false;
     uint8_t revealTarget : 1 = false;
+    // InputBase: the control that answers for the text field inside it, whose
+    // own box is smaller than the frame drawn around it.
+    uint8_t revealFrame : 1 = false;
     // PaintedScrollY leaves this box's offset as it is.
     uint8_t scrollExact : 1 = false;
 
@@ -4188,9 +4191,19 @@ struct RevealFocusNote {
     uint8_t axisY[kRevealScrollCap] = {};
 };
 
-// Paint of a revealTarget element. Copies the scroll stack around it.
+// The innermost revealFrame element whose children are painting: its box, its
+// clip and how many reveal scrollers are outside it.
+struct RevealFrame {
+    bool set = false;
+    Bounds bounds = {};
+    Bounds clip = {};
+    int scrollCount = 0;
+};
+
+// Paint of a revealTarget element. Copies the scroll stack around it, only
+// the outermost `scrollCount` of it when that is not negative.
 void WindowNoteRevealTarget(Window* win, int focusId, Bounds bounds,
-                            Bounds clip);
+                            Bounds clip, int scrollCount = -1);
 
 // The scrollbar as it is drawn. THUMB_WIDTH is the thin one a fading
 // `Scrolling` bar rests at; THUMB_ACTIVE_WIDTH is what every other mode draws,
@@ -8808,6 +8821,7 @@ struct Window {
     // reveal scrollers whose children are painting. Cleared as a frame starts.
     Vec<RevealFocusNote> revealNotes;
     Vec<RevealScrollSlot> revealStack;
+    RevealFrame revealFrame;
     // Named Group(name) boxes from the last layout, read while preparing the
     // next one so a group_hover can change size before taffy runs. The
     // staging array is filled at the end of the layout that produced them.

@@ -8617,17 +8617,41 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
     struct RevealPop {
         Window* win = nullptr;
         int mark = -1;
+        Window* frameWin = nullptr;
+        RevealFrame outerFrame;
         ~RevealPop() {
             if (win && mark >= 0) {
                 win->revealStack.len = mark;
             }
+            if (frameWin) {
+                frameWin->revealFrame = outerFrame;
+            }
         }
     } revealPop;
-    if (e->revealTarget && e->style.focusId && ctx->window) {
+    if (ctx->window &&
+        (e->revealFrame || (e->revealTarget && e->style.focusId))) {
+        Window* win = ctx->window;
         Bounds clip = ctx->hasHitMask ? ctx->hitMask
                                       : Bounds{0, 0, ctx->viewW, ctx->viewH};
-        WindowNoteRevealTarget(ctx->window, e->style.focusId, e->Bounds(),
-                               clip);
+        if (e->revealTarget && e->style.focusId) {
+            // a11y_disabled.rs paint: the innermost control on the focus path
+            // supplies the bounds. A text field is no control in Rust, the
+            // InputBase around it is. A field with no frame uses its own box;
+            // Rust reveals nothing for one.
+            const RevealFrame& frame = win->revealFrame;
+            if (e->input && frame.set) {
+                WindowNoteRevealTarget(win, e->style.focusId, frame.bounds,
+                                       frame.clip, frame.scrollCount);
+            } else {
+                WindowNoteRevealTarget(win, e->style.focusId, e->Bounds(),
+                                       clip);
+            }
+        }
+        if (e->revealFrame) {
+            revealPop.frameWin = win;
+            revealPop.outerFrame = win->revealFrame;
+            win->revealFrame = {true, e->Bounds(), clip, len(win->revealStack)};
+        }
     }
     if (e->lifecycle && e->lifecycle->animationDeadline > 0) {
         WindowRequestAnimationFrameAt(ctx->window, e->lifecycle

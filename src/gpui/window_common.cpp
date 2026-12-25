@@ -751,6 +751,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     VecClear(win->paint.scrolls);
     VecClear(win->revealNotes);
     VecClear(win->revealStack);
+    win->revealFrame = {};
     VecClear(win->paint.ownScrollExtent);
     VecClear(win->paint.texts);
     VecClear(win->paint.textSourceHits);
@@ -1870,7 +1871,7 @@ float RevealAxisShift(float partStart, float partEnd, float viewStart,
 }
 
 void WindowNoteRevealTarget(Window* win, int focusId, Bounds bounds,
-                            Bounds clip) {
+                            Bounds clip, int scrollCount) {
     if (!win || focusId == 0) {
         return;
     }
@@ -1878,7 +1879,7 @@ void WindowNoteRevealTarget(Window* win, int focusId, Bounds bounds,
     note.focusId = focusId;
     note.bounds = bounds;
     note.clip = clip;
-    int n = len(win->revealStack);
+    int n = scrollCount < 0 ? len(win->revealStack) : scrollCount;
     int start = n > kRevealScrollCap ? n - kRevealScrollCap : 0;
     for (int i = start; i < n; i++) {
         const RevealScrollSlot& slot = win->revealStack[i];

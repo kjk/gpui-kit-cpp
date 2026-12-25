@@ -97,9 +97,63 @@ static void ModifiedTabDoesNotReveal() {
     TestAppFree(app);
 }
 
+struct RevealFields {
+    float scrollY = 0;
+    InputState fields[6];
+    Bounds frames[6] = {};
+
+    static void OnScroll(RevealFields* self, Ctx* cx, const ScrollEvent* ev) {
+        self->scrollY = ev->offsetY;
+        Notify(cx);
+    }
+
+    static El* Render(RevealFields* self, Ctx* cx) {
+        El* list = Div(cx->a)->FlexCol();
+        for (int i = 0; i < 6; i++) {
+            list->Child(Div(cx->a)->W(240)->Shrink0()->Child(
+                component::Input::New(cx, fmt("field-%d", i), &self->fields[i])
+                    ->IntoEl()
+                    ->BoundsOut(&self->frames[i])));
+        }
+        return Scrollbar::Apply(cx, list, StrL("fields"), self->scrollY, 0,
+                                Listen(cx, &RevealFields::OnScroll),
+                                ScrollAxis::Vertical)
+            ->H(80)
+            ->W(240);
+    }
+};
+
+// a11y_disabled.rs paint: InputBase, the frame, is the control that answers
+// for the text inside it, so a field comes into view with its border.
+static void TabBringsTheWholeFieldFrameIntoView() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<RevealFields> view = EntityNew<RevealFields>(app);
+    Window* win = TestWindowOpen(app, view, 400, 400);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    RevealFields* self = view.Get(app);
+    float fieldH = self->frames[0].h;
+    utassertnear(fieldH, 32);
+
+    TestSimulateKeystrokes(win, "tab tab tab");
+    utassert(win->focusId == self->fields[2].focus.id);
+    TestDraw(win);
+    utassertnear(self->scrollY, 3 * fieldH - 80);
+    utassertnear(self->frames[2].Bottom(), 80);
+
+    TestSimulateKeystrokes(win, "shift-tab shift-tab");
+    utassert(win->focusId == self->fields[0].focus.id);
+    TestDraw(win);
+    utassertnear(self->scrollY, 0);
+    utassertnear(self->frames[0].y, 0);
+    TestAppFree(app);
+}
+
 void TestRevealFocus() {
     TestSuite("reveal-focus");
     AxisShiftRevealsOnlyWhenNeeded();
     TabBringsTheNextRowIntoView();
     ModifiedTabDoesNotReveal();
+    TabBringsTheWholeFieldFrameIntoView();
 }

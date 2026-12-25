@@ -335,9 +335,11 @@ static void ApplyEditorAccessibility(El* el, const InputState* state,
 
 El* InputBase::New(Ctx* cx, Str id, bool interactive, AccessibilityRole role) {
     Arena* a = cx->a;
-    return (interactive ? Div(a)->PathId(id) : Div(a)->Id(id))
-        ->Role(role)
-        ->AriaDisabled(!interactive);
+    El* frame = (interactive ? Div(a)->PathId(id) : Div(a)->Id(id))
+                    ->Role(role)
+                    ->AriaDisabled(!interactive);
+    frame->revealFrame = true;
+    return frame;
 }
 
 El* InputBase::New(Ctx* cx, Str id, const InputPresentation& presentation,
