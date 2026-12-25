@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "cdd12bfc3f744a39e615bf3cc522c8b8fdf63254",
+  sha: "583d0e22bb34e6f215dc55a0c04407766da0ef38",
   date: "2026-12-21",
-  subject: "menu: Add `set_window_menu` for a localized macOS Window menu (#4941)",
+  subject: "input: Let Tab accept the selected completion (#4942)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

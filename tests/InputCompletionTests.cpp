@@ -153,6 +153,59 @@ static void OneDownDoesNotPropagateFromTheCodeActionMenu() {
     OneDownIsConsumedByTheEditorMenu(false);
 }
 
+static App* EditorMenuFixture(Window** win, InputState** editor) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<EditorMenuActions>(app);
+    InputState* s = &entity.Get(app)->editor;
+    s->kind = InputKind::Editor;
+    s->mode.kind = LayoutModeKind::CodeEditor;
+    *win = TestWindowOpen(app, entity, 800, 400);
+    InputFocus(s, app, *win);
+    *editor = s;
+    return app;
+}
+
+static bool OnlyWhitespace(Str text) {
+    return len(text) > 0 && len(StrTrim(text)) == 0;
+}
+
+// completion_menu.rs: tab_accepts_the_selected_completion.
+static void TabAcceptsTheSelectedCompletion() {
+    Window* win = nullptr;
+    InputState* editor = nullptr;
+    App* app = EditorMenuFixture(&win, &editor);
+    CompletionItem items[2];
+    items[0].label = StrL("alpha");
+    items[1].label = StrL("beta");
+    InputPresentCompletionItems(editor, 0, StrL(""), items, dimofi(items));
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "down tab");
+    utassert(StrEq(InputValue(editor), StrL("beta")));
+    utassert(!editor->completion.open);
+
+    // With no menu open, Tab indents as before.
+    InputSetValue(editor, StrL(""));
+    TestSimulateKeystrokes(win, "tab");
+    utassert(OnlyWhitespace(InputValue(editor)));
+    TestAppFree(app);
+}
+
+// completion_menu.rs: tab_indents_with_the_code_action_menu_open. Tab only
+// confirms the completion menu.
+static void TabIndentsWithTheCodeActionMenuOpen() {
+    Window* win = nullptr;
+    InputState* editor = nullptr;
+    App* app = EditorMenuFixture(&win, &editor);
+    CodeActionItem item;
+    item.title = StrL("Fix");
+    InputPresentCodeActions(editor, &item, 1);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "tab");
+    utassert(OnlyWhitespace(InputValue(editor)));
+    TestAppFree(app);
+}
+
 // kit input/completions.rs DisabledActions: offers the titled actions; a
 // title with a reason is disabled, as a server marks an action that cannot be
 // applied now.
@@ -288,6 +341,8 @@ void TestInputCompletion() {
     leaving_the_token_without_editing_releases_the_keyboard();
     OneDownSelectsTheNextCompletion();
     OneDownDoesNotPropagateFromTheCodeActionMenu();
+    TabAcceptsTheSelectedCompletion();
+    TabIndentsWithTheCodeActionMenuOpen();
     DisabledCodeActionsArePassedOverAndNeverPerformed();
     EnterPerformsNothingWhenEveryCodeActionIsDisabled();
     AReopenedCompletionInsertsOverTheNewTrigger();

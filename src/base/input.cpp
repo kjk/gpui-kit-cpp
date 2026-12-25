@@ -14834,7 +14834,12 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             return handled;
         }
         case InputAction::IndentInline:
-            // Tab accepts a suggestion before running the indentation action.
+            // Tab takes the item selected in an open completion menu, as Enter
+            // does, then a pending inline completion; otherwise it indents.
+            if (s->completion.open &&
+                InputRouteOverlayAction(s, app, win, InputAction::Enter)) {
+                return true;
+            }
             if (InputAcceptInlineCompletion(s, app, win)) {
                 return true;
             }

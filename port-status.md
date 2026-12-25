@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `cdd12bfc3f744a39e615bf3cc522c8b8fdf63254`
-(2026-12-21, menu: Add `set_window_menu` for a localized macOS Window
-menu (#4941)).
-GPUI only recognizes a top-level menu literally named "Window", so an
-application that localizes the name had no Window menu for macOS to
-fill.
+Processed through `583d0e22bb34e6f215dc55a0c04407766da0ef38`
+(2026-12-21, input: Let Tab accept the selected completion (#4942)).
+With the completion menu open, Tab indented the line. IndentInline now
+offers the key to the menu as an Enter first, then takes an inline
+completion, then indents. A code action menu still leaves Tab to the
+indent. The host's own popover, if it drew one, is asked the same way.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
