@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4a7b2b458d6cd2d153e67a1b192c1d48a52c882a",
+  sha: "c66d6fef1eb0b400dc73760a4ddf8f456c6398d0",
   date: "2026-12-23",
-  subject: "editor: Add EditorState::replace_ranges for atomic multi-range edits (#4964)",
+  subject: "shell: Record bounds with a canvas in the two-axis scroll test (#5067)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

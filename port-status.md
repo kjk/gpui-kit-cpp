@@ -16,14 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4a7b2b458d6cd2d153e67a1b192c1d48a52c882a`
-(2026-12-23, editor: Add EditorState::replace_ranges for atomic
-multi-range edits (#4964)).
-EditorState::replace_ranges replaces disjoint byte ranges with different
-text as one undo step, read against the text before the edits and in any
-order. It is InputReplaceRanges here, over parallel arrays of ranges and
-texts like InputReplaceTextInRanges, which now also orders an insertion
-before an edit that starts at the same offset.
+Processed through `c66d6fef1eb0b400dc73760a4ddf8f456c6398d0`
+(2026-12-23, shell: Record bounds with a canvas in the two-axis scroll
+test (#5067)).
+The checkin changes a test only: it records the bounds of the painted
+content with a canvas in place of debug_bounds. The C++ tests of the
+same behavior already read what was painted and the scroll state, and
+have no debug_bounds.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
