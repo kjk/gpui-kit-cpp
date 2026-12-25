@@ -1,0 +1,45 @@
+#ifndef GPUI_BASE_INPUT_COMMANDS_H_
+#define GPUI_BASE_INPUT_COMMANDS_H_
+
+/* What the editor commands that change whole lines share. Each command is a
+   module of crates/base/src/input/editor: comment.rs. */
+
+#include "gpui/gpui.h"
+
+namespace gpui {
+
+// The cursors, the active one first.
+CursorSelection* InputAllCursors(Arena* a, const InputState* s, int* n);
+// selected_row_blocks: the rows each selection covers, in order. Selections
+// that share a row make one block, so no line is edited twice.
+Vec<Selection> InputSelectedRowBlocks(const InputState* s);
+// An edit of the whole document in one undo step. End puts the cursors at
+// `after`, joins those at one place when `merge`, and shows the active one.
+void InputBeginCommand(InputState* s);
+void InputEndCommand(InputState* s, App* app, Window* win,
+                     const CursorSelection* before,
+                     const CursorSelection* after, int n, bool merge);
+
+// comment.rs on_action_toggle_comments: comments the selected lines out with
+// the syntax of the language, or back in. False without such a syntax and in a
+// field that cannot be edited, for whoever is outside it.
+bool InputToggleComments(InputState* s, App* app, Window* win);
+// How a language comments a line out: what starts a comment that runs to the
+// end of the line, or the pair to wrap the lines in when `close` is set.
+struct CommentSyntax {
+    const char* open = nullptr;
+    const char* close = nullptr;
+};
+// One replacement, and how far into the new text a caret at its start moves.
+struct CommentEdit {
+    Selection range = {};
+    Str text = {};
+    int caret = 0;
+};
+// toggle_comment: the edits that comment `rows` out, or back in when they all
+// are comments. They are disjoint and in order.
+void InputToggleComment(Arena* a, const InputState* s, Selection rows,
+                        const CommentSyntax& syntax, Vec<CommentEdit>* out);
+
+} // namespace gpui
+#endif // GPUI_BASE_INPUT_COMMANDS_H_

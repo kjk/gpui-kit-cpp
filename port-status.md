@@ -16,15 +16,16 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1d452177751a71222ee2f6fff15f3711ebd8d62b`
-(2026-12-25, menu: Scroll a short menu that is taller than the window
-(#5128)).
-Only a menu with more than 20 items had a height cap and a scroll
-container. A shorter one grew past a small window with its last items
-out of reach. Every menu now scrolls and stops at the window less the
-margin its popup keeps: 8px, or 4px for a submenu. A scrollable menu
-still stops at half the window by default. A menu that overflows only
-because the window is short opens on its checked item too.
+Processed through `3b587162c5d64a16dceaa484e556bd711893fbbb`
+(2026-12-25, editor: Toggle comments with the language's comment syntax
+(#5100)).
+input::ToggleComments comments the lines of each selection out with the
+syntax of the editor's language, or back in when they all are comments.
+A language without line comments wraps them in one block comment. The
+comments line up at the shared indentation, blank lines stay blank, and
+one undo restores the text and the selections. An editor that cannot be
+edited, or whose language has no comments, leaves the action to whoever
+is outside it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

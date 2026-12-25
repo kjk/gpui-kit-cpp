@@ -6,6 +6,7 @@
    needs. */
 
 #include "base/input.h"
+#include "base/input_commands.h"
 #include "base/input_highlights.h"
 #include "base/input_rename.h"
 #include "base/input_snippet.h"
@@ -6260,8 +6261,17 @@ static void DispatchEditorSignatureHelpNext(void*, Ctx* cx, const void* event) {
     PerformEditorAction(cx, event, InputAction::SignatureHelpNext);
 }
 
-static void DispatchEditorRename(void*, Ctx* cx, const void* event) {
-    PerformEditorAction(cx, event, InputAction::Rename);
+template <InputAction action>
+static void DispatchEditorCommand(void*, Ctx* cx, const void* event) {
+    PerformEditorAction(cx, event, action);
+}
+
+template <InputAction action>
+static void BindEditorCommand(Ctx* cx, El* column, uint32_t id) {
+    Listener listener;
+    listener.view = cx->self;
+    listener.SetFn(&DispatchEditorCommand<action>);
+    column->OnAction(id, listener);
 }
 
 // state.rs on_modifiers_changed: a stationary pointer can arm the same
@@ -6388,10 +6398,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         nextSignature.view = cx->self;
         nextSignature.SetFn(&DispatchEditorSignatureHelpNext);
         col->OnAction(input::SignatureHelpNext(), nextSignature);
-        Listener rename;
-        rename.view = cx->self;
-        rename.SetFn(&DispatchEditorRename);
-        col->OnAction(input::Rename(), rename);
+        BindEditorCommand<InputAction::Rename>(cx, col, input::Rename());
+        BindEditorCommand<InputAction::ToggleComments>(cx, col,
+                                                       input::ToggleComments());
     }
     BindSpellingActions(cx, col, state);
     col->BoundsOut(&state->contentBox);
@@ -10450,6 +10459,32 @@ static void SetAllCursors(InputState* s, const CursorSelection* sels, int n) {
     for (int i = 1; i < n; i++) {
         VecAppend(s->extraCursors, sels[i]);
     }
+}
+
+CursorSelection* InputAllCursors(Arena* a, const InputState* s, int* n) {
+    return AllCursors(a, s, n);
+}
+
+Vec<Selection> InputSelectedRowBlocks(const InputState* s) {
+    Arena* a = GetTempArena();
+    int n = 0;
+    CursorSelection* all = AllCursors(a, s, &n);
+    const int* order = CursorOrderByStart(a, all, n);
+    Vec<Selection> blocks;
+    for (int i = 0; i < n; i++) {
+        Selection selection = all[order[i]].range;
+        int start = InputOffsetToPoint(s, selection.start).row;
+        RopePoint end = InputOffsetToPoint(s, selection.end);
+        // A selection that ends at the start of a line does not cover it.
+        int endRow = end.column == 0 && end.row > start ? end.row : end.row + 1;
+        Selection* last = len(blocks) > 0 ? &blocks[len(blocks) - 1] : nullptr;
+        if (last && start < last->end) {
+            last->end = std::max(last->end, endRow);
+        } else {
+            VecAppend(blocks, Selection{start, endRow});
+        }
+    }
+    return blocks;
 }
 
 // Evaluate `f` with `c` standing in as the active cursor. Only the active
@@ -15123,6 +15158,26 @@ static void ComputeInlineIndent(Arena* a, const InputState* s,
 // anywhere, or the block pair, moves whole lines; collapsed carets with the
 // inline pair get the tab where they stand. A field with nothing to indent
 // returns false, which is cx.propagate().
+void InputBeginCommand(InputState* s) {
+    UndoBeginTransaction(&s->undo);
+    s->undo.hasPendingIntent = true;
+    s->undo.pendingIntent = EditIntent::Atomic;
+}
+
+void InputEndCommand(InputState* s, App* app, Window* win,
+                     const CursorSelection* before,
+                     const CursorSelection* after, int n, bool merge) {
+    SetAllCursors(s, after, n);
+    if (merge) InputMergeOverlappingCursors(s);
+    int nAfter = 0;
+    CursorSelection* placed = AllCursors(GetTempArena(), s, &nAfter);
+    UndoRecordSelections(&s->undo, before, n, placed, nAfter);
+    UndoCommitTransaction(&s->undo);
+    InputScrollToCursor(s, InputMoveDir::None);
+    PauseBlink(s, app, win);
+    Notify(app, win);
+}
+
 static bool ApplyIndent(InputState* s, App* app, Window* win,
                         IndentDirection dir, bool block) {
     if (!InputIsEditable(s) || !IndentReady(s)) {
@@ -16005,6 +16060,8 @@ bool InputPerform(InputState* s, App* app, Window* win, InputAction action,
             }
             InputRename(s, app, win);
             return true;
+        case InputAction::ToggleComments:
+            return InputToggleComments(s, app, win);
         case InputAction::SignatureHelpPrevious:
         case InputAction::SignatureHelpNext:
             // InputRouteOverlayAction took it if there was one to switch to.

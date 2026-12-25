@@ -113,6 +113,7 @@ void TestInputCompletion();
 void TestInputSnippet();
 void TestInputRename();
 void TestInputHighlights();
+void TestInputCommands();
 void TestScrollBounce();
 void TestScrollBounceLifecycle();
 void TestTouchSelection();

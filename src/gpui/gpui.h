@@ -7412,7 +7412,9 @@ enum class InputAction : uint8_t {
     // Editor-only signature help at the caret, bound by the host.
     ShowSignatureHelp,
     // Editor-only rename of the symbol at the caret, bound by the host.
-    Rename
+    Rename,
+    // Editor-only: comments the selected lines out or in, bound by the host.
+    ToggleComments
 };
 
 // `platform` is Command on macOS and the Windows key elsewhere;

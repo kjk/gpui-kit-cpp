@@ -74,6 +74,8 @@ uint32_t SignatureHelpPrevious();
 uint32_t SignatureHelpNext();
 // Opens a field to rename the symbol at the caret of an editor.
 uint32_t Rename();
+// Comments the selected lines of an editor out, or back in.
+uint32_t ToggleComments();
 
 } // namespace input
 

@@ -771,6 +771,8 @@ void InputSetLanguageProvider(App* app, const LanguageProvider& provider);
 void InputSetLanguageConfig(App* app, Str language,
                             const LanguageConfig& config);
 LanguageConfig InputLanguageConfig(App* app, Str language);
+// EditorLanguage::canonical_name: such as `rust` for `rs`, allocated in `a`.
+Str InputCanonicalLanguage(App* app, Arena* a, Str language);
 SyntaxContextProvider InputSyntaxContextProvider(App* app, Str language);
 // EditorLanguage::context_at: the context at `offset`, asked of the provider
 // this editor retains. The LanguageProvider is asked for one again only when

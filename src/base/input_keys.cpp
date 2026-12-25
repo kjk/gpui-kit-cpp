@@ -85,6 +85,7 @@ GPUI_INPUT_ACTION(ShowSignatureHelp, "input::ShowSignatureHelp")
 GPUI_INPUT_ACTION(SignatureHelpPrevious, "input::SignatureHelpPrevious")
 GPUI_INPUT_ACTION(SignatureHelpNext, "input::SignatureHelpNext")
 GPUI_INPUT_ACTION(Rename, "input::Rename")
+GPUI_INPUT_ACTION(ToggleComments, "input::ToggleComments")
 // Not in Rust: the Windows editor chords InputBindKeysNonMac adds.
 GPUI_INPUT_ACTION(CutOrDelete, "input::CutOrDelete")
 GPUI_INPUT_ACTION(ScrollLineDown, "input::ScrollLineDown")
@@ -315,6 +316,9 @@ InputAction InputActionOf(uint32_t id, int64_t arg) {
     }
     if (id == input::Rename()) {
         return InputAction::Rename;
+    }
+    if (id == input::ToggleComments()) {
+        return InputAction::ToggleComments;
     }
     if (id == input::ActivateToken()) {
         return InputAction::ActivateToken;

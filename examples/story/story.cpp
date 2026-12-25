@@ -1446,6 +1446,7 @@ static void StoryInitKeys() {
     bound = KeymapGeneration();
     KeyBinding bindings[] = {
         // cmd-o on macOS, ctrl-o elsewhere, which is what `secondary-` is.
+        {"secondary-/", input::ToggleComments(), "Input && mode == editor"},
         {"secondary-o", ActOpen(), nullptr},
         {"ctrl-shift-p", ActOpenCommandPalette(), nullptr},
         {"secondary-k", ActOpenThemePalette(), nullptr},

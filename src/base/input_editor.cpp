@@ -344,6 +344,12 @@ void InputSetLanguageConfig(App* app, Str language,
                                   LanguageConfigCopy(settings->arena, config)});
 }
 
+Str InputCanonicalLanguage(App* app, Arena* a, Str language) {
+    if (!app) return language;
+    return LanguageCanonical(AppGlobalEnsure<LanguageSettings>(app), a,
+                             language);
+}
+
 LanguageConfig InputLanguageConfig(App* app, Str language) {
     if (!app) {
         return LanguageConfig::Default();
