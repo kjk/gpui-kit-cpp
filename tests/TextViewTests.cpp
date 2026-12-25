@@ -13912,6 +13912,40 @@ static void ParagraphAfterSublistUsesTheSameItemMarker() {
     }
     TswClose(&v);
 }
+
+// text_view.rs an ordered list's markers: an item without content keeps its
+// number.
+static void AnEmptyListItemKeepsItsMarker() {
+    struct {
+        const char* source;
+        bool markdown;
+    } const cases[] = {
+        {"1. one\n2.\n3. three", true},
+        {"<ol><li>one</li><li></li><li>three</li></ol>", false},
+    };
+    for (auto& test : cases) {
+        App* app = TestAppNew();
+        auto entity = EntityNew<ScriptTextView>(app);
+        ScriptTextView* view = entity.Get(app);
+        view->markdown = test.markdown;
+        view->source = Str(test.source);
+        Window* win = TestWindowOpen(app, entity, 480, 200);
+        El* root = EntityRender(app, win, win->frameArena, entity.id);
+        const RuntimeStyle& theme = RuntimeStyleNow(app);
+        LayoutEl(&win->paint, root, 0, 0, 480, 200, theme.fontSize,
+                 theme.foreground);
+        float y[3] = {};
+        const char* markers[] = {"1.", "2.", "3."};
+        for (int i = 0; i < 3; i++) {
+            utassert(CountListMarker(root, Str(markers[i])) == 1);
+            El* marker = StreamTextEl(root, Str(markers[i]));
+            y[i] = marker ? marker->y : 0;
+        }
+        // The empty item has a row of its own.
+        utassert(y[0] < y[1] && y[1] < y[2]);
+        TestAppFree(app);
+    }
+}
 #endif
 
 // list_and_blockquote_view_refinements_keep_unspecified_style_properties
@@ -16645,6 +16679,7 @@ void TestTextView() {
     ListAndBlockquoteViewRefinementsKeepUnspecifiedStyleProperties();
 #if GPUI_MARKDOWN_FULL
     ParagraphAfterSublistUsesTheSameItemMarker();
+    AnEmptyListItemKeepsItsMarker();
 #endif
     if (TestMarkdownIsFull())
         BlockquoteTypographyReachesNestedTableMeasurement();

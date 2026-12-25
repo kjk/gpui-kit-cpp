@@ -16,13 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `7c0ddac2e9bc692dc1104416dadb4a1fa240a7c5`
-(2026-12-23, text: Resolve reference links while Markdown streams in
-(#5035)).
-A document that defines a link parses whole on each append, as one with
-footnotes already did, so `[text][id]` becomes a link as soon as its
-definition arrives, before or after it. Blocks that come out unchanged
-keep their measurements.
+Processed through `c4d7b6bcb391435e50d2765279f30696958f8d54`
+(2026-12-23, text: Show the marker of an empty list item (#5036)).
+The marker here hangs beside the item rather than on its first block, so
+an empty item already drew it; only the test is new.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

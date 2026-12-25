@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "7c0ddac2e9bc692dc1104416dadb4a1fa240a7c5",
+  sha: "c4d7b6bcb391435e50d2765279f30696958f8d54",
   date: "2026-12-23",
-  subject: "text: Resolve reference links while Markdown streams in (#5035)",
+  subject: "text: Show the marker of an empty list item (#5036)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
