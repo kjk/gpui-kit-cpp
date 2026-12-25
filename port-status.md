@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `eb9824aad4613093c2e7754d8dcf76d7708e8da4`
-(2026-12-24, input: Use words the typo check accepts in tests (#5122)).
-Upstream changed three literals of its tests, a search pattern, an
-invalid pattern and a letter typed into a snippet. The ported tests use
-the same ones now.
+Processed through `c645ae303f248bbb06711c4c90884a4d16ccaf49`
+(2026-12-24, dialog: Document how the content of a dialog scrolls
+(#5127)).
+Rust documents that what Dialog::content adds does not scroll in a
+window shorter than the dialog. The same holds for Dialog::Surface: the
+panel is capped to the window and clips, so the comment goes there.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -270,6 +270,9 @@ struct Dialog {
     Dialog* Description(Str s);
     Dialog* Open(bool v);
     Dialog* Body(El* e);
+    // Rust's content(). It does not scroll in a window shorter than the
+    // dialog, as it may hold a header and a footer: give the part between
+    // them a scroll area, and the content MinH(0).
     Dialog* Surface(El* e);
     Dialog* W(float px);
     Dialog* MaxW(float px);
