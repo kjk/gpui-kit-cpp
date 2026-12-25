@@ -7,14 +7,16 @@
 
 namespace gpui {
 
-// Identifies a dialog in the window where it was opened, through its exit.
+// Identifies a dialog in the window where it was opened, through its exit. No
+// other window has an equal one.
 struct DialogId {
     bool IsValid() const { return value != UINT32_MAX; }
     bool operator==(const DialogId&) const = default;
 
   private:
+    uint32_t window = 0;
     uint32_t value = UINT32_MAX;
-    friend DialogId WindowOpenDialog(Ctx* cx, EntityId view, bool overlay);
+    friend DialogId DialogIdOf(const struct WindowLayers* layers, uint32_t id);
     friend void WindowCloseDialogById(Ctx* cx, DialogId id);
 };
 

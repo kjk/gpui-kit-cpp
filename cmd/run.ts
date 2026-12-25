@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "37946968d359ff9909c0340c250ff882f97efab3",
+  sha: "9c7f914e512c9aea3a4a68b4b2df0e08554ee77c",
   date: "2026-12-23",
-  subject: "scrollbar: Skip the idle redraw for an always-visible scrollbar (#5062)",
+  subject: "dialog: Add active_dialog to get the top dialog's ID (#4790)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

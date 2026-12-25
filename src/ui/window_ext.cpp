@@ -61,6 +61,13 @@ static void RecordDialogFocus(WindowLayers* layers, WindowLayer* layer,
     layer->previousFocus = pending.IsValid() ? pending : layer->focusOnOpen;
 }
 
+DialogId DialogIdOf(const WindowLayers* layers, uint32_t id) {
+    DialogId out;
+    out.window = layers->windowId;
+    out.value = id;
+    return out;
+}
+
 DialogId WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
     WindowLayers* l = LayersOf(cx);
     if (!l || !EntityGet(cx->app, view)) {
@@ -74,8 +81,7 @@ DialogId WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
         if (l->dialogs[i].view != view) {
             continue;
         }
-        DialogId id;
-        id.value = l->dialogs[i].id;
+        DialogId id = DialogIdOf(l, l->dialogs[i].id);
         if (l->dialogs[i].closing) {
             l->dialogs[i].closing = false;
             l->dialogs[i].deferFocusRestore = false;
@@ -96,9 +102,7 @@ DialogId WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
     RecordDialogFocus(l, &layer, cx->win);
     VecAppend(l->dialogs, layer);
     Notify(cx);
-    DialogId id;
-    id.value = layer.id;
-    return id;
+    return DialogIdOf(l, layer.id);
 }
 
 static int NewestOpenDialog(const WindowLayers* l) {
@@ -124,6 +128,12 @@ static void RestoreDialogFocus(Ctx* cx, FocusHandle previous) {
     if (previous.IsValid()) {
         FocusHandleRestore(cx->win, previous);
     }
+}
+
+DialogId WindowActiveDialog(Ctx* cx) {
+    WindowLayers* l = LayersOf(cx);
+    int ix = NewestOpenDialog(l);
+    return ix >= 0 ? DialogIdOf(l, l->dialogs[ix].id) : DialogId{};
 }
 
 bool WindowHasActiveDialog(Ctx* cx) {
@@ -211,7 +221,7 @@ void WindowCloseDialog(Ctx* cx) {
 void WindowCloseDialogById(Ctx* cx, DialogId id) {
     if (!id.IsValid()) return;
     WindowLayers* l = LayersOf(cx);
-    if (!l) return;
+    if (!l || id.window != l->windowId) return;
     int above = -1;
     for (int ix = len(l->dialogs) - 1; ix >= 0; ix--) {
         const WindowLayer& layer = l->dialogs[ix];

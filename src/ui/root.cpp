@@ -239,8 +239,10 @@ El* WindowStateLayers(Ctx* cx) {
 // WindowState::new: the window's layers, owned by its Root.
 static void* WindowStateBuild(Window* window, App* app) {
     WindowLayers* layers = new WindowLayers();
+    static uint32_t gLastWindowId = 0;
     layers->app = app;
     layers->win = window;
+    layers->windowId = ++gLastWindowId;
     return layers;
 }
 

@@ -364,6 +364,60 @@ static void ClosingABuriedDialogKeepsFocusAboveIt() {
     TestAppFree(stack.app);
 }
 
+// root.rs active_dialog_is_the_top_one_even_if_the_lower_one_has_focus.
+static void ActiveDialogIsTheTopOneEvenIfAnotherHasFocus() {
+    RootDialogStack stack = OpenRootDialogStack(false);
+    utassert(WindowActiveDialog(&stack.cx) == stack.upper);
+    FocusHandleFocus(stack.win, stack.base);
+    utassert(WindowActiveDialog(&stack.cx) == stack.upper);
+    WindowCloseDialog(&stack.cx);
+    utassert(WindowActiveDialog(&stack.cx) == stack.lower);
+    WindowCloseDialog(&stack.cx);
+    utassert(!WindowActiveDialog(&stack.cx).IsValid());
+    TestAppFree(stack.app);
+}
+
+// root.rs dialog_ids_are_not_reused_or_shared_between_windows.
+static void DialogIdsAreNotReusedOrSharedBetweenWindows() {
+    RootDialogStack stack = OpenRootDialogStack(false);
+    App* app = stack.app;
+    auto content = EntityNew<RootDialogFocusHost>(app);
+    content.Get(app)->focus = FocusHandleNew(app);
+    Window* win = WindowAlloc(app, WinOpts{});
+    win->paint.dpi = 96;
+    win->paint.viewW = 800;
+    win->paint.viewH = 600;
+    win->root = gpui::Root::New(app, win, content.id).id;
+    TestDraw(win);
+    Ctx cx = {app, win, nullptr, content.id};
+    // The first dialog of either window.
+    DialogId id = WindowOpenDialog(&cx, EntityNew<RootDialogFocusPane>(app));
+    utassert(id != stack.lower);
+    WindowCloseDialogById(&cx, stack.lower);
+    utassert(WindowActiveDialog(&cx) == id);
+    WindowCloseDialog(&cx);
+
+    DialogId next = WindowOpenDialog(&cx, EntityNew<RootDialogFocusPane>(app));
+    utassert(next != id);
+    WindowCloseDialogById(&cx, id);
+    utassert(WindowActiveDialog(&cx) == next);
+    TestAppFree(app);
+}
+
+// root.rs active_dialog_skips_exiting_dialogs.
+static void ActiveDialogSkipsExitingDialogs() {
+    RootDialogStack stack = OpenRootDialogStack(true);
+    utassert(WindowActiveDialog(&stack.cx) == stack.upper);
+    WindowCloseDialog(&stack.cx);
+    WindowLayers* layers = WindowLayersOf(stack.win);
+    utassert(len(layers->dialogs) == 2 && layers->dialogs[1].closing);
+    utassert(WindowActiveDialog(&stack.cx) == stack.lower);
+    WindowCloseDialog(&stack.cx);
+    utassert(!WindowActiveDialog(&stack.cx).IsValid());
+    utassert(!WindowHasActiveDialog(&stack.cx));
+    TestAppFree(stack.app);
+}
+
 // root.rs a_buried_dialog_plays_its_exit_transition.
 static void ABuriedDialogPlaysItsExitTransition() {
     RootDialogStack stack = OpenRootDialogStack(true);
@@ -415,6 +469,9 @@ void TestRoot() {
     PluginRegistrationIsIdempotentAndStateIsPerWindow();
     TheLastDialogThatWantsAnOverlayShowsIt();
     ClosingABuriedDialogKeepsFocusAboveIt();
+    ActiveDialogIsTheTopOneEvenIfAnotherHasFocus();
+    DialogIdsAreNotReusedOrSharedBetweenWindows();
+    ActiveDialogSkipsExitingDialogs();
     ABuriedDialogPlaysItsExitTransition();
     AnOpenSheetPushesTheNotificationsIn();
     TheSurfaceIsRootAndTheRemSizeIsTheThemes();

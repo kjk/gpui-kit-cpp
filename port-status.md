@@ -16,14 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `37946968d359ff9909c0340c250ff882f97efab3`
-(2026-12-23, scrollbar: Skip the idle redraw for an always-visible
-scrollbar (#5062)).
-Rust stopped scheduling a redraw at the end of the idle hold for a
-scrollbar that is always visible. The port scheduled none at all, so a
-bar that hides stayed up until something else drew the window. The paint
-now asks for a frame when the hold of a visible, untouched bar ends, and
-only in the modes that hide it.
+Processed through `9c7f914e512c9aea3a4a68b4b2df0e08554ee77c`
+(2026-12-23, dialog: Add active_dialog to get the top dialog's ID
+(#4790)).
+WindowActiveDialog returns the id of the dialog that WindowCloseDialog
+would close, or an invalid one. Comparing it with a stored id closes
+that dialog only while nothing is open above it.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

@@ -69,6 +69,9 @@ struct WindowLayers {
     // As many as are mounted, in the order they were opened. A dialog that
     // is playing its exit stays here until that transition finishes.
     Vec<WindowLayer> dialogs;
+    // Which window's layers these are: 1 and up, never used twice. It is part
+    // of every DialogId, as Rust's WindowId is.
+    uint32_t windowId = 0;
     // Next stable dialog id. Independent of the stack position.
     uint32_t nextDialogId = 0;
     FocusHandle pendingDialogFocus = {};
@@ -112,6 +115,11 @@ inline DialogId WindowOpenAlertDialog(Ctx* cx, Entity<T> e,
                                       bool overlay = true) {
     return WindowOpenDialog(cx, e.id, overlay);
 }
+// active_dialog: the top active dialog, the one WindowCloseDialog closes, or an
+// invalid id when there is none. Compare it with a stored id to close that
+// dialog only while nothing is open above it. A dialog that is playing its
+// exit transition is no longer active.
+DialogId WindowActiveDialog(Ctx* cx);
 // True when a dialog is still open. One that is playing its exit is mounted
 // but no longer active: it takes no input and leaves when the transition ends.
 bool WindowHasActiveDialog(Ctx* cx);
