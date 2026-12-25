@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `14fc0c53ed27f5a18a68e991d9d47d5fc8fbb261`
-(2026-12-23, notification: Let a custom icon replace the one of the type
-(#5045)).
-A notification with both a type and an icon drew the type's icon. The
-icon the caller set now wins and is drawn in the foreground color.
+Processed through `28c9c14a173eccba4732ec9df5d47a00543dad87`
+(2026-12-23, menu, list, stepper, carousel: Report the correct position
+to assistive technology (#5043)).
+AccessKit counts positions from zero and its adapters add the one that
+screen readers want, so Rust announced the first of three items as the
+second. It now passes the index.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 
