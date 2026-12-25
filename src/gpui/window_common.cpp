@@ -1518,6 +1518,7 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
     // re-armed at the end. Cleared here so none of the returns on the way —
     // a chord that ran an action, a key the field took — leave an Enter-down
     // waiting to click on its release.
+    bool wasKeyPressPending = win->keyPressPending;
     win->keyPressPending = false;
     bool eaten = false;
 
@@ -1567,6 +1568,11 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
             return true;
         }
     }
+
+    // The click's own key-down listener skips a key that a capture handler
+    // prevented: it arms nothing, and a press already waiting for its release
+    // keeps waiting.
+    bool capturePrevented = win->defaultPrevented;
 
     // The focused field first, which is where its own key context puts it:
     // the bindings that resolved above are the ones state.rs installs, and
@@ -1741,8 +1747,12 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
     bool activates = (key == KeyReturn && !win->eatReturn) ||
                      (key == KeySpace && !(win->input && win->input->focused));
     bool modified = shift || ctrl || alt || platform || function;
-    win->keyPressPending = activates && !modified && !eaten && win->focusId;
-    win->keyPressGen = win->focusGen;
+    if (capturePrevented) {
+        win->keyPressPending = wasKeyPressPending;
+    } else {
+        win->keyPressPending = activates && !modified && !eaten && win->focusId;
+        win->keyPressGen = win->focusGen;
+    }
     win->eatReturn = false;
     AppInvalidate(win);
     return eaten || windowHandled || win->keyPressPending;
@@ -2047,14 +2057,19 @@ void WindowKeyUp(Window* win, int key, bool shift, bool ctrl, bool alt,
     ev.x = focused->bounds.CenterX();
     ev.y = focused->bounds.CenterY();
     ev.el = focused->bounds;
-    // Both halves of what a click on it would have run, and only those: a
-    // keyboard click reaches the element's own listeners, never the window's
-    // unhandled-click path — nothing was clicked outside anything.
-    if (focused->listener.IsValid()) {
-        ListenerCall(win->app, win, focused->listener, &ev);
+    // What a click on it would have run, and only that: a keyboard click
+    // reaches the element's own listeners and the action it names, never the
+    // window's unhandled-click path — nothing was clicked outside anything.
+    HitRect hit = *focused;
+    if (hit.listener.IsValid()) {
+        ListenerCall(win->app, win, hit.listener, &ev);
     }
-    if (focused->onClick.IsValid()) {
-        focused->onClick.Call();
+    if (hit.onClick.IsValid()) {
+        hit.onClick.Call();
+    }
+    if (hit.clickAction) {
+        WindowDispatchActionAtFocus(win, FocusHandle{hit.clickActionFocusId},
+                                    hit.clickAction, hit.clickActionArg);
     }
     AppInvalidate(win);
 }

@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6986c86eb70165c9c857ad374d98339d3b03457b`
-(2026-12-24, tab_bar: Show where a dragged tab will land (#5081)).
-The line that marks where a dragged tab drops takes the drag border
-color in place of the drop target fill, which was barely visible at two
-pixels. Rust's line also never painted and sat inside the tab's prefix
-and suffix. Here it was already drawn over the tab's own edge, which the
-test now pins for tabs with a prefix and a suffix.
+Processed through `ff192e8eb6c92092644950031bbad6aa894951cb`
+(2026-12-24, dialog: Focus the primary OK button of a confirm alert
+(#5104)).
+A confirm alert put the focus on Cancel, the first tab stop, so Enter on
+opening always canceled. It now moves on to OK while OK is the primary
+variant. Any other variant leaves the focus on Cancel. A control in the
+body still comes first, and a custom footer is left alone.
 The current update target is
 `141aa755a0fafcec191b854873de36ae6e4b425f`.
 

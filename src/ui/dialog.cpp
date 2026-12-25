@@ -208,7 +208,33 @@ void DialogButtonProps::Merge(const DialogButtonProps& other) {
 bool DialogButtonProps::IsCancelShown() const {
     return hasShowCancel && showCancel;
 }
-El* DialogButtonProps::RenderOk(Ctx* cx, Str id, bool outline) const {
+bool DialogButtonProps::IsOkDefault() const {
+    return okVariant == ButtonVariant::Primary;
+}
+
+struct DialogButtonKeys {
+    // The key press that opened the dialog may still be held when it appears.
+    // Its repeats must not arm the button, or releasing the key would
+    // activate it.
+    static void OnCapture(DialogButtonKeys*, Ctx* cx, const KeyEvent* ev) {
+        if (ev->held && (ev->vk == KeyReturn || ev->vk == KeySpace)) {
+            WindowPreventDefault(cx);
+        }
+    }
+};
+
+static El* DialogButtonEl(Ctx* cx, Button* button, Str id, FocusHandle focus) {
+    if (focus.IsValid()) {
+        button->TrackFocus(focus);
+    }
+    auto keys = ElementStateEntity<DialogButtonKeys>(
+        cx, id, StrL("gpui::component::DialogButtonKeys"));
+    return button->IntoEl()
+        ->CaptureKeyDown(ListenTo(keys, &DialogButtonKeys::OnCapture));
+}
+
+El* DialogButtonProps::RenderOk(Ctx* cx, Str id, bool outline,
+                                FocusHandle focus) const {
     Button* button = Button::New(cx, id)
                          ->Label(okText.s ? okText : Tr("Dialog.ok"))
                          ->OnClickAction(action::Confirm());
@@ -216,15 +242,15 @@ El* DialogButtonProps::RenderOk(Ctx* cx, Str id, bool outline) const {
     if (outline) {
         button->Outline();
     }
-    return button->IntoEl();
+    return DialogButtonEl(cx, button, id, focus);
 }
-El* DialogButtonProps::RenderCancel(Ctx* cx, Str id) const {
+El* DialogButtonProps::RenderCancel(Ctx* cx, Str id, FocusHandle focus) const {
     Button* button =
         Button::New(cx, id)
             ->Label(cancelText.s ? cancelText : Tr("Dialog.cancel"))
             ->OnClickAction(action::Cancel());
     ApplyDialogButtonVariant(button, cancelVariant);
-    return button->IntoEl();
+    return DialogButtonEl(cx, button, id, focus);
 }
 
 DialogContent* DialogContent::New(Ctx* cx) {
@@ -614,10 +640,21 @@ El* Dialog::Actions() {
     // do not, and two dialogs at once shared one hover state — pointing at
     // the top one's close x lit up the one behind it too.
     El* cancel = nullptr;
-    if (buttonProps.IsCancelShown()) {
-        cancel = buttonProps.RenderCancel(cx, LayerId(StrL("dialog-cancel")));
+    // The buttons keep their handles whatever the variant, so changing it
+    // while the alert is open does not drop focus.
+    FocusHandle cancelFocus = {};
+    FocusHandle okFocus = {};
+    if (alertHost && gDialogMount && gDialogMount->bound) {
+        cancelFocus = gDialogMount->cancelFocus;
+        okFocus = gDialogMount->okFocus;
+        gDialogMount->okIsDefault = buttonProps.IsOkDefault();
     }
-    El* ok = buttonProps.RenderOk(cx, LayerId(StrL("dialog-ok")), okOutline);
+    if (buttonProps.IsCancelShown()) {
+        cancel = buttonProps.RenderCancel(cx, LayerId(StrL("dialog-cancel")),
+                                          cancelFocus);
+    }
+    El* ok = buttonProps
+                 .RenderOk(cx, LayerId(StrL("dialog-ok")), okOutline, okFocus);
 
     // Stacked, the primary action leads; in a row it sits at the end.
     if (footerVertical) {
@@ -641,6 +678,15 @@ struct MountedDialogConfirm {
     static void Run(MountedDialogConfirm* self, Ctx* cx,
                     const ClickEvent* event) {
         WindowLayers* layers = WindowLayersOf(cx->win);
+        // Until the initial focus settles, Enter reaches the host instead of
+        // the button it will focus, and the user has not seen the dialog yet.
+        if (layers) {
+            for (const WindowLayer& layer : layers->dialogs) {
+                if (layer.id == self->layerId && layer.initialFocusPending) {
+                    return;
+                }
+            }
+        }
         // The listener still decides whether to close. If it closes this
         // dialog, keep focus available to the app through the exit.
         int64_t previous = -1;

@@ -1240,6 +1240,190 @@ static void ClosingRestoresFocusAfterInitialFocus() {
     utassert(FocusHandleIsFocused(fixture.win, fixture.background));
 }
 
+struct ConfirmAlert {
+    component::ButtonVariant variant = component::ButtonVariant::Primary;
+    bool details = false;
+    int ok = 0;
+    int cancel = 0;
+    int clicked = 0;
+
+    static void OnOk(ConfirmAlert* self, Ctx*, const ClickEvent*) {
+        self->ok++;
+    }
+    static void OnCancel(ConfirmAlert* self, Ctx*, const ClickEvent*) {
+        self->cancel++;
+    }
+    static void OnDetails(ConfirmAlert* self, Ctx*, const ClickEvent*) {
+        self->clicked++;
+    }
+    static El* Render(ConfirmAlert* self, Ctx* cx) {
+        auto* alert = component::AlertDialog::New(cx)
+                          ->Open(true)
+                          ->Entrance(component::DialogEntrance::None)
+                          ->Title(StrL("Continue?"))
+                          ->Confirm()
+                          ->OkVariant(self->variant)
+                          ->OnOk(Listen(cx, &OnOk))
+                          ->OnCancel(Listen(cx, &OnCancel));
+        if (self->details) {
+            alert->Body(component::Button::New(cx, StrL("details"))
+                            ->Label(StrL("Details"))
+                            ->OnClick(Listen(cx, &OnDetails))
+                            ->IntoEl());
+        }
+        return alert->IntoEl(WindowSize(cx->win));
+    }
+};
+
+struct ConfirmAlertFixture {
+    App* app;
+    Window* win;
+    Entity<ConfirmAlert> entity;
+    ConfirmAlert* alert;
+    Ctx cx;
+
+    ConfirmAlertFixture() {
+        app = TestAppNew();
+        component::Init(app);
+        win = OpenExitWindow(app, EntityNew<ExitPage>(app));
+        entity = EntityNew<ConfirmAlert>(app);
+        alert = entity.Get(app);
+        cx = {app, win};
+    }
+    ~ConfirmAlertFixture() { TestAppFree(app); }
+
+    void Settle() {
+        TestDraw(win);
+        TestRunUntilParked(app);
+        TestDraw(win);
+    }
+    void Open() {
+        WindowOpenAlertDialog(&cx, entity);
+        Settle();
+        // The button focused on opening draws no ring.
+        utassert(TestPaintFocusRings(win) == 0);
+    }
+    void EnterDown(bool held) {
+        KeyDownFlags flags;
+        flags.held = held;
+        WindowKeyDown(win, KeyReturn, false, false, false, false, false, flags);
+        TestFlushEffects(app);
+    }
+    void EnterUp() {
+        WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+        TestFlushEffects(app);
+    }
+    void Enter() {
+        EnterDown(false);
+        EnterUp();
+        TestDraw(win);
+    }
+    bool Counts(int ok, int cancel) const {
+        return alert->ok == ok && alert->cancel == cancel;
+    }
+};
+
+// dialog.rs enter_confirms_an_alert_with_a_primary_ok_button.
+static void EnterConfirmsAnAlertWithAPrimaryOkButton() {
+    ConfirmAlertFixture fixture;
+    fixture.Open();
+    fixture.Enter();
+    utassert(fixture.Counts(1, 0));
+}
+
+// dialog.rs enter_on_the_cancel_button_reached_with_tab_cancels.
+static void EnterOnTheCancelButtonReachedWithTabCancels() {
+    ConfirmAlertFixture fixture;
+    fixture.Open();
+    TestSimulateKeystrokes(fixture.win, "shift-tab");
+    TestDraw(fixture.win);
+    fixture.Enter();
+    utassert(fixture.Counts(0, 1));
+}
+
+// dialog.rs enter_cancels_an_alert_with_a_danger_ok_button.
+static void EnterCancelsAnAlertWithADangerOkButton() {
+    ConfirmAlertFixture fixture;
+    fixture.alert->variant = component::ButtonVariant::Danger;
+    fixture.Open();
+    fixture.Enter();
+    utassert(fixture.Counts(0, 1));
+}
+
+// dialog.rs opening_a_confirm_alert_focuses_a_control_in_its_body_first.
+static void OpeningAConfirmAlertFocusesAControlInItsBodyFirst() {
+    ConfirmAlertFixture fixture;
+    fixture.alert->details = true;
+    fixture.Open();
+    fixture.Enter();
+    utassert(fixture.alert->clicked == 1 && fixture.Counts(0, 0));
+}
+
+// dialog.rs releasing_the_enter_that_opened_an_alert_does_not_confirm.
+static void ReleasingTheEnterThatOpenedAnAlertDoesNotConfirm() {
+    ConfirmAlertFixture fixture;
+    fixture.Open();
+    fixture.EnterUp();
+    utassert(fixture.Counts(0, 0));
+}
+
+// dialog.rs holding_the_enter_that_opened_an_alert_does_not_confirm.
+static void HoldingTheEnterThatOpenedAnAlertDoesNotConfirm() {
+    ConfirmAlertFixture fixture;
+    fixture.Open();
+    fixture.EnterDown(true);
+    fixture.EnterDown(true);
+    fixture.EnterUp();
+    utassert(fixture.Counts(0, 0));
+    // A fresh press confirms once, even when it is held too.
+    fixture.EnterDown(false);
+    fixture.EnterDown(true);
+    fixture.EnterUp();
+    utassert(fixture.Counts(1, 0));
+}
+
+// dialog.rs enter_before_the_first_frame_does_not_confirm.
+static void EnterBeforeTheFirstFrameDoesNotConfirm() {
+    for (bool danger : {true, false}) {
+        ConfirmAlertFixture fixture;
+        if (danger) fixture.alert->variant = component::ButtonVariant::Danger;
+        WindowOpenAlertDialog(&fixture.cx, fixture.entity);
+        WindowKeyDown(fixture.win, KeyReturn, false, false, false);
+        utassert(fixture.Counts(0, 0));
+        // Drawn, with the initial focus still to settle: the host has the
+        // keys, and does not confirm either.
+        WindowLayers* layers = WindowLayersOf(fixture.win);
+        TestDraw(fixture.win);
+        layers->dialogs[0].initialFocusPending = true;
+        FocusHandle host = WindowModalFocusContainer(layers);
+        WindowDispatchActionAtFocus(fixture.win, host, action::Confirm(), 0);
+        utassert(fixture.Counts(0, 0));
+        layers->dialogs[0].initialFocusPending = false;
+        utassert(WindowHasActiveDialog(&fixture.cx));
+        fixture.Settle();
+        fixture.Enter();
+        utassert(danger ? fixture.Counts(0, 1) : fixture.Counts(1, 0));
+    }
+}
+
+// dialog.rs changing_the_ok_variant_keeps_the_focused_button.
+static void ChangingTheOkVariantKeepsTheFocusedButton() {
+    using component::ButtonVariant;
+    for (bool fromDanger : {true, false}) {
+        ConfirmAlertFixture fixture;
+        ButtonVariant from =
+            fromDanger ? ButtonVariant::Danger : ButtonVariant::Primary;
+        fixture.alert->variant = from;
+        fixture.Open();
+        fixture.alert->variant =
+            fromDanger ? ButtonVariant::Primary : ButtonVariant::Danger;
+        AppInvalidate(fixture.win);
+        fixture.Settle();
+        fixture.Enter();
+        utassert(fromDanger ? fixture.Counts(0, 1) : fixture.Counts(1, 0));
+    }
+}
+
 static bool HitCenter(Window* win, int id, Point* out) {
     for (int i = 0; i < len(win->paint.hits); i++) {
         if (win->paint.hits[i].id != id) {
@@ -2311,6 +2495,14 @@ void TestDialog() {
     OpeningKeepsFocusTheApplicationChose();
     OpeningWithoutControlsKeepsTheDialogFocused();
     ClosingRestoresFocusAfterInitialFocus();
+    EnterConfirmsAnAlertWithAPrimaryOkButton();
+    EnterOnTheCancelButtonReachedWithTabCancels();
+    EnterCancelsAnAlertWithADangerOkButton();
+    OpeningAConfirmAlertFocusesAControlInItsBodyFirst();
+    ReleasingTheEnterThatOpenedAnAlertDoesNotConfirm();
+    HoldingTheEnterThatOpenedAnAlertDoesNotConfirm();
+    EnterBeforeTheFirstFrameDoesNotConfirm();
+    ChangingTheOkVariantKeepsTheFocusedButton();
     ButtonPropsMergeWithWhatTheDialogAlreadyCarries();
     CloseTriggerSuppliesAnAccessibleButtonThatActivatesOnce();
     OversizedDialogsAreClampedToTheViewport();

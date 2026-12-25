@@ -47,7 +47,15 @@ struct WindowLayer {
     // Retained until the exit transition finishes.
     bool closing = false;
     bool deferFocusRestore = false;
+    // Set until the first frame that shows the dialog has been drawn and focus
+    // has moved from the dialog container to its first tab stop. The dialog
+    // cannot be confirmed before that.
     bool initialFocusPending = true;
+    bool initialFocusScheduled = false;
+    // The default footer's buttons, and whether OK is the one to focus.
+    FocusHandle cancelFocus = {};
+    FocusHandle okFocus = {};
+    bool okIsDefault = false;
     // Focus at the open call, before the app can pick its own initial control.
     FocusHandle focusOnOpen = {};
     // What had the focus before this dialog opened. Close puts it back.

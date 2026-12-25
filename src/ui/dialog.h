@@ -61,6 +61,13 @@ struct DialogMount {
     float visibility = 1;
     float surfaceY = 0;
     int trapFocus = 0;
+    // Focus handles of the default footer's buttons (DefaultButtonFocus), kept
+    // by the layer so they outlive the rebuilt elements.
+    FocusHandle cancelFocus = {};
+    FocusHandle okFocus = {};
+    // Set by an alert whose default footer should open with OK focused
+    // instead of Cancel.
+    bool okIsDefault = false;
 };
 
 // The layer sets this for the view it is about to render, then clears it.
@@ -106,8 +113,12 @@ struct DialogButtonProps {
     void Merge(const DialogButtonProps& other);
     // Whether the default footer renders a Cancel button. Default is false.
     bool IsCancelShown() const;
-    El* RenderOk(Ctx* cx, Str id, bool outline = false) const;
-    El* RenderCancel(Ctx* cx, Str id) const;
+    // Whether OK is the default action, the one Enter runs on opening. Only
+    // the primary variant claims that role; a destructive one never does.
+    bool IsOkDefault() const;
+    El* RenderOk(Ctx* cx, Str id, bool outline = false,
+                 FocusHandle focus = {}) const;
+    El* RenderCancel(Ctx* cx, Str id, FocusHandle focus = {}) const;
 };
 
 // Declarative dialog parts retain their own element, matching the seven Rust
@@ -345,6 +356,9 @@ struct AlertDialog {
     AlertDialog* CancelVariant(ButtonVariant value);
     AlertDialog* OkVariant(ButtonVariant value, bool outline = false);
     AlertDialog* ShowCancel(bool value);
+    // OK and Cancel buttons. Opened with WindowOpenAlertDialog, the dialog
+    // focuses OK while OkVariant is Primary, so Enter confirms. With any other
+    // variant it focuses Cancel; use Danger for a destructive action.
     AlertDialog* Confirm();
     AlertDialog* CloseButton(bool value = true);
     AlertDialog* Footer(El* value);
