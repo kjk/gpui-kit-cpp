@@ -10,7 +10,6 @@
 #include "sys/clock.h"
 #include "sys/executor.h"
 
-#include <commctrl.h>
 #include <directmanipulation.h>
 #include <dwmapi.h>
 #include <imm.h>
@@ -1918,11 +1917,47 @@ IDataObject* DragOutDataObjectNew(const DragOutData& data) {
     return obj;
 }
 
-// The drop source. With a preview it draws the image list under the
-// pointer itself (IDragSourceHelper shows nothing for a data object that
-// does not store its private formats), else OLE's cursors show.
+// ImageList_DragMove posts a separate window message for every position.
+// OLE can deliver many moves before those messages run, leaving the preview
+// replaying old positions. Upload the bitmap once and move the window directly.
+static HWND ShowDragOutPreview(HBITMAP bitmap, SIZE size, POINT hot) {
+    POINT pt{};
+    if (!GetCursorPos(&pt)) {
+        return nullptr;
+    }
+    pt.x -= hot.x;
+    pt.y -= hot.y;
+    DWORD style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE |
+                  WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+    HWND preview = CreateWindowExW(style, L"STATIC", L"", WS_POPUP, pt.x, pt.y,
+                                   size.cx, size.cy, nullptr, nullptr,
+                                   GetModuleHandleW(nullptr), nullptr);
+    if (!preview) {
+        return nullptr;
+    }
+    HDC dc = CreateCompatibleDC(nullptr);
+    HGDIOBJ prev = dc ? SelectObject(dc, bitmap) : nullptr;
+    POINT origin{};
+    BLENDFUNCTION blend{AC_SRC_OVER, 0, 128, 0};
+    bool ok = prev && UpdateLayeredWindow(preview, nullptr, &pt, &size, dc,
+                                          &origin, 0, &blend, ULW_ALPHA);
+    if (prev) {
+        SelectObject(dc, prev);
+    }
+    if (dc) {
+        DeleteDC(dc);
+    }
+    if (!ok) {
+        DestroyWindow(preview);
+        return nullptr;
+    }
+    ShowWindow(preview, SW_SHOWNOACTIVATE);
+    return preview;
+}
+
 struct DragOutSource : ComObject<IDropSource> {
-    bool imageDrag = false;
+    HWND preview = nullptr;
+    POINT hot{};
 
     HRESULT STDMETHODCALLTYPE QueryContinueDrag(BOOL escape,
                                                 DWORD keys) override {
@@ -1935,20 +1970,21 @@ struct DragOutSource : ComObject<IDropSource> {
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GiveFeedback(DWORD) override {
-        if (!imageDrag) {
+        if (!preview) {
             return DRAGDROP_S_USEDEFAULTCURSORS;
         }
-        POINT pt = {};
-        GetCursorPos(&pt);
-        ImageList_DragMove(pt.x, pt.y);
+        POINT pt{};
+        if (GetCursorPos(&pt)) {
+            SetWindowPos(preview, nullptr, pt.x - hot.x, pt.y - hot.y, 0, 0,
+                         SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER);
+        }
         return S_OK;
     }
 };
 
-// The preview as a one-image list, or null: the PNG decoded with WIC,
-// scaled, on white with its border.
-static HIMAGELIST DragOutPreviewList(const DragOutData& data, float scale,
-                                     POINT* hot) {
+// Decode the PNG with WIC, scale it and add the white background and border.
+static HWND DragOutPreviewWindow(const DragOutData& data, float scale,
+                                 POINT* hot) {
     if (!data.imageBytes || data.imageBytesLen <= 0 ||
         data.previewMaxEdge <= 0) {
         return nullptr;
@@ -1959,7 +1995,7 @@ static HIMAGELIST DragOutPreviewList(const DragOutData& data, float scale,
     IWICBitmapFrameDecode* frame = nullptr;
     IWICFormatConverter* conv = nullptr;
     IWICBitmapScaler* scaler = nullptr;
-    HIMAGELIST list = nullptr;
+    HWND preview = nullptr;
     UINT w = 0, h = 0;
     DragOutPreview p;
     HRESULT hr =
@@ -2019,13 +2055,8 @@ static HIMAGELIST DragOutPreviewList(const DragOutData& data, float scale,
     }
     if (SUCCEEDED(hr)) {
         DragOutPreviewFrame((uint8_t*)bits, p.w, p.h, (int)stride);
-        list = ImageList_Create(p.w, p.h, ILC_COLOR32, 1, 1);
-        if (list && ImageList_Add(list, bmp, nullptr) < 0) {
-            ImageList_Destroy(list);
-            list = nullptr;
-        }
-        hot->x = p.hotX;
-        hot->y = p.hotY;
+        *hot = {p.hotX, p.hotY};
+        preview = ShowDragOutPreview(bmp, SIZE{p.w, p.h}, *hot);
     }
     if (bmp) {
         DeleteObject(bmp);
@@ -2036,7 +2067,7 @@ static HIMAGELIST DragOutPreviewList(const DragOutData& data, float scale,
             o->Release();
         }
     }
-    return list;
+    return preview;
 }
 
 // The last drag's data. DoDragDrop marshals it for targets in other
@@ -2180,26 +2211,13 @@ static void DragOutRun(DragOutRequest* req) {
         DragOutFinish(req, DragOutResult::Canceled);
         return;
     }
-    POINT hot = {};
-    HIMAGELIST list = DragOutPreviewList(req->data, HostDpi(hwnd) / 96.f, &hot);
     auto* src = new DragOutSource();
-    if (list && ImageList_BeginDrag(list, 0, hot.x, hot.y)) {
-        POINT pt = {};
-        GetCursorPos(&pt);
-        // The desktop, so the preview is not clipped to this window.
-        src->imageDrag = ImageList_DragEnter(GetDesktopWindow(), pt.x, pt.y);
-        if (!src->imageDrag) {
-            ImageList_EndDrag();
-        }
-    }
+    src->preview =
+        DragOutPreviewWindow(req->data, HostDpi(hwnd) / 96.f, &src->hot);
     DWORD effect = DROPEFFECT_NONE;
     HRESULT hr = DoDragDrop(data, src, DragOutEffects(req->data), &effect);
-    if (src->imageDrag) {
-        ImageList_DragLeave(GetDesktopWindow());
-        ImageList_EndDrag();
-    }
-    if (list) {
-        ImageList_Destroy(list);
+    if (src->preview) {
+        DestroyWindow(src->preview);
     }
     src->Release();
     DragOutDisconnectLast();

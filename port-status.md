@@ -255,8 +255,9 @@ The current update target is
   the drag ate. Windows runs `DoDragDrop` from the main-thread queue with
   its own `IDataObject` (`CF_UNICODETEXT`, `CF_HDROP`,
   `CFSTR_FILEDESCRIPTORW` + `CFSTR_FILECONTENTS`, Preferred DropEffect) and
-  draws the preview with `ImageList_BeginDrag`; the last data object stays
-  connected until the next drag or exit, for targets that read it late.
+  moves a click-through layered window under the pointer for the preview.
+  The last data object stays connected until the next drag or exit, for targets
+  that read it late.
   macOS begins an `NSDraggingSession` (`NSPasteboardTypeString`, file URLs,
   an `NSFilePromiseProvider` for the image; no raw PNG pasteboard type).
   `allowMove` / `allowLink` offer those effects too. Files alone go out on
