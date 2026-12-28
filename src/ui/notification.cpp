@@ -75,6 +75,16 @@ Notification& Notification::Autohide(bool value) {
     autohide = value;
     return *this;
 }
+Notification& Notification::Timeout(int ms) {
+    autohide = true;
+    timeoutMs = ms;
+    return *this;
+}
+Notification& Notification::Timeout() {
+    autohide = false;
+    timeoutMs = kNotificationTimeoutMs;
+    return *this;
+}
 Notification& Notification::Closable(bool value) {
     closable = value;
     return *this;
@@ -574,7 +584,7 @@ int NotificationPush(NotificationListState* s, Ctx* cx, Notification item,
         return item.id;
     }
     if (timeoutMs < 0) {
-        timeoutMs = item.autohide ? 5000 : 0;
+        timeoutMs = item.autohide ? item.timeoutMs : 0;
     }
     if (!ToastPush(&s->stack, item.id, timeoutMs)) {
         NotificationFreeOwned(&s->items[len(s->items) - 1]);

@@ -166,8 +166,9 @@ void WindowCloseSheet(Ctx* cx);
 // notifications(): the window's list, created along with its tick timer the
 // first time it is asked for.
 Entity<component::NotificationListState> WindowNotifications(Ctx* cx);
-// push_notification. `timeoutMs` of 0 is `autohide(false)`; Rust's default is
-// five seconds. Answers the notification's id.
+// push_notification. `timeoutMs` of 0 is `autohide(false)`; a negative value
+// takes the notification's Timeout / Autohide, whose default is five seconds.
+// Answers the notification's id.
 int WindowPushNotification(Ctx* cx, component::Notification item,
                            int timeoutMs = -1);
 int WindowPushNotification(Ctx* cx, Str message);

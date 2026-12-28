@@ -210,6 +210,96 @@ static void PushOwnsItsTextAndHonorsBuilderAutohide() {
     utassert(!s.stack.entries[0].hasTimeout);
 }
 
+// notification.rs
+// the_last_timeout_autohide_or_action_call_decides_when_to_close.
+static void TheLastTimeoutAutohideOrActionCallDecidesWhenToClose() {
+    const int delay = 2000;
+    auto timed = [&]() {
+        Notification n = Notification::New();
+        n.Timeout(delay);
+        return n;
+    };
+    EntityId action = {7, 2};
+
+    Notification notesOn[] = {
+        timed(),
+        Notification::New().Action(action).Timeout(delay),
+        Notification::New().Autohide(false).Timeout(delay),
+        timed().Action(action).Autohide(true),
+        timed().Autohide(false).Autohide(true),
+    };
+    for (int i = 0; i < 5; i++) {
+        utassert(notesOn[i].autohide);
+        utassert(notesOn[i].timeoutMs == delay);
+    }
+
+    Notification notesOff[] = {
+        Notification::New().Timeout(),
+        timed().Action(action),
+        timed().Autohide(false),
+    };
+    for (int i = 0; i < 3; i++) {
+        utassert(!notesOff[i].autohide);
+    }
+
+    Notification notesDefault[] = {
+        Notification::New(),
+        Notification::New().Timeout().Autohide(true),
+        timed().Timeout().Autohide(true),
+    };
+    for (int i = 0; i < 3; i++) {
+        utassert(notesDefault[i].autohide);
+        utassert(notesDefault[i].timeoutMs == kNotificationTimeoutMs);
+    }
+}
+
+struct BarKind {};
+struct FooKind {};
+
+// notification.rs a_short_toast_can_expire_next_to_a_persistent_one.
+static void AShortToastCanExpireNextToAPersistentOne() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win = WindowAlloc(app, WinOpts{});
+    win->paint.dpi = 96;
+    win->paint.viewW = 720;
+    win->paint.viewH = 480;
+    win->root = gpui::Root::New(app, win, {}).id;
+    TestDraw(win);
+
+    Ctx cx = {app, win, win->frameArena, win->root};
+    int keep = WindowPushNotification(
+        &cx, Notification::Info(StrL("Keep")).Id<BarKind>().Timeout());
+    int longer = WindowPushNotification(
+        &cx, Notification::Warning(StrL("Sync paused")).Timeout(8000));
+    int saved = WindowPushNotification(&cx, Notification::Info(StrL("Saved"))
+                                                .Id<FooKind>()
+                                                .Autohide(false)
+                                                .Timeout(1000));
+    TestAdvanceClock(app, kToastTransitionMs);
+    TestDraw(win);
+    utassert(WindowNotificationCount(&cx) == 3);
+
+    TestAdvanceClock(app, 1000);
+    TestDraw(win);
+    TestAdvanceClock(app, kToastExitMs + 50);
+    TestDraw(win);
+    utassert(WindowNotificationCount(&cx) == 2);
+    component::NotificationListState* list = WindowNotifications(&cx).Get(app);
+    utassert(list && NotificationIndexOf(list, keep) >= 0 &&
+             NotificationIndexOf(list, longer) >= 0 &&
+             NotificationIndexOf(list, saved) < 0);
+
+    TestAdvanceClock(app, 7000);
+    TestDraw(win);
+    TestAdvanceClock(app, kToastExitMs + 50);
+    TestDraw(win);
+    utassert(WindowNotificationCount(&cx) == 1);
+    list = WindowNotifications(&cx).Get(app);
+    utassert(list && NotificationIndexOf(list, keep) == 0);
+    TestAppFree(app);
+}
+
 namespace {
 struct CloseRecorder {
     int closed = 0;
@@ -765,6 +855,8 @@ void TestNotification() {
     RegistriesAreIsolatedByApp();
     SettingsAndBuilderMatchThePublicSourceShape();
     PushOwnsItsTextAndHonorsBuilderAutohide();
+    TheLastTimeoutAutohideOrActionCallDecidesWhenToClose();
+    AShortToastCanExpireNextToAPersistentOne();
     CloseAndBodyClickFollowTheSourceLifecycle();
     OnCloseMayReenterTheNotificationApi();
     PerNotificationPlacementsBuildIndependentStableStacks();

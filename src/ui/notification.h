@@ -19,6 +19,8 @@ bool NotificationDeliveryIncludesSystem(NotificationDelivery d);
 const float kNotificationWidth = 382;
 // NotificationSettings::max_items.
 const int kNotificationMaxItems = 10;
+// DEFAULT_NOTIFICATION_TIMEOUT.
+const int kNotificationTimeoutMs = 5000;
 // How often the list is advanced. Rust spawns a task that ticks at this rate.
 const int kNotificationTickMs = 50;
 
@@ -60,6 +62,9 @@ struct Notification {
     bool hasDelivery = false;
     NotificationDelivery delivery = NotificationDelivery::InApp;
     bool autohide = true;
+    // How long the in-app toast stays open when autohide is on. Timeout()
+    // with no duration resets this to kNotificationTimeoutMs.
+    int timeoutMs = kNotificationTimeoutMs;
     // Close button and middle-click. Autohide, OnClick and a programmatic
     // dismiss still remove it when this is false.
     bool closable = true;
@@ -83,6 +88,11 @@ struct Notification {
     Notification& System();
     Notification& InAppAndSystem();
     Notification& Autohide(bool value = true);
+    // timeout(Some(duration)): enable auto-hide after timeoutMs milliseconds.
+    Notification& Timeout(int timeoutMs);
+    // timeout(None): stay open until dismissed, and reset the stored duration
+    // to five seconds for a later Autohide(true).
+    Notification& Timeout();
     Notification& Closable(bool value = true);
     Notification& Action(EntityId value);
     Notification& Content(EntityId value);
@@ -185,7 +195,8 @@ struct NotificationListState {
 };
 
 // push(): add a notification and answer its id. `timeoutMs` of 0 is Rust's
-// `autohide(false)` — it stays until it is dismissed. `maxItems` filters the
+// `autohide(false)` — it stays until it is dismissed. A negative timeoutMs
+// takes the notification's own autohide and timeout. `maxItems` filters the
 // rendered set without evicting mounted toasts, and a push with an id already
 // in the list replaces that one rather than stacking a second copy, which is
 // what Rust's NotificationId does.

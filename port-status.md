@@ -16,17 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `53e3a0338824f96844d688a38946af66e4421883`
-(2026-12-25, chart: Draw price lines over a candlestick chart (#5170)).
-CandlestickChart::Line(name, color, values) draws a line through the
-candle centers, over the candles and under their reveal mask. Every
-finite price extends the shared scale, also over an incomplete quote,
-and a run of at least two finite prices is one 2px stroke. The tooltip
-lists the lines that have a price after open, high, low and close, with
-rows numbered from 4 in the order added, so a missing line leaves the
-later indices alone.
+Processed through `bc0389d9ab3b56c769c40b168fbc2835be5a36ec`
+(2026-12-26, notification: Set the timeout for an individual in-app toast (#5168)).
+Notification::Timeout sets how long an in-app toast stays open. A duration
+enables auto-hide; Timeout() keeps the toast until it is dismissed and
+resets the stored duration to five seconds. The last call to Timeout,
+Autohide or Action decides whether the clock runs.
 The current update target is
-`53e3a0338824f96844d688a38946af66e4421883`.
+`a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
 ## Known gaps vs Rust
 
