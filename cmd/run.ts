@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "68d077e121a2e097326d87310a024ec26ddd75d7",
+  sha: "4c95866c094d6dff91c57aacabed625c43164c5e",
   date: "2026-12-26",
-  subject: "tab: Render again before reading the painted indicator in a test (#5201)",
+  subject: "chart: Add y axis and y domain to CandlestickChart (#5186)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

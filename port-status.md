@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `68d077e121a2e097326d87310a024ec26ddd75d7`
-(2026-12-26, tab: Render again before reading the painted indicator in a test (#5201)).
-The disabled-tab indicator test already draws a second frame, and
-the headless window renders the view on every draw, so the sliding
-indicator is in place before the test reads it.
+Processed through `4c95866c094d6dff91c57aacabed625c43164c5e`
+(2026-12-26, chart: Add y axis and y domain to CandlestickChart (#5186)).
+A candlestick chart can show y-axis tick labels and pin its price
+scale. Outside labels reserve a gutter, a pinned domain clips the
+candles to the plot, and an equal or non-finite domain draws nothing.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

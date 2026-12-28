@@ -211,6 +211,14 @@ struct ChartValueExtent {
 ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
                                  ChartValueExtent* extent = nullptr);
 
+// candlestick_chart.rs y_scale_and_extent: the price scale, from `height`
+// less the bottom y_padding up to the top one. A pinned y_domain maps its
+// ends onto that range; otherwise the scale fits the complete quotes and
+// every price line. Equal or non-finite ends leave a flat scale with no
+// extent, and the extent is written only when the scale has one.
+ScaleLinear ChartCandlestickValueScale(const ChartSeries& chart, float height,
+                                       ChartValueExtent* extent = nullptr);
+
 // VALUE_AXIS_GAP: the least space kept beside the plot for value-axis tick
 // labels drawn outside it; wider labels widen it (value_axis_gap).
 const float kChartValueAxisGap = 32;

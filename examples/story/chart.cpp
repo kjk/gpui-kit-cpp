@@ -128,6 +128,11 @@ static Str PriceValue(Arena* a, const void*, int, double value, void*) {
     return StrDup(a, fmt("$%.2f", value));
 }
 
+// y_tick_format(|v| format!("${v:.0}")): a whole-dollar y-axis label.
+static Str DollarTick(Arena* a, double value, void*) {
+    return StrDup(a, fmt("$%.0f", value));
+}
+
 // tooltip_value(|_, _, value| format!("{value:.0} / 100")).
 static Str OutOfHundred(Arena* a, const void*, int, double value, void*) {
     return StrDup(a, fmt("%.0f / 100", value));
@@ -1253,6 +1258,8 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                                                  kStockPriceCount)
                     ->Line(StrL("SMA 5"), th.chart2, sma5)
                     ->Line(StrL("SMA 20"), th.chart4, sma20)
+                    ->YAxis(true)
+                    ->YTickFormat(&DollarTick)
                     ->TooltipValue(&PriceValue)
                     ->Labels(kStockDate)
                     ->TickMargin(5)

@@ -479,6 +479,39 @@ CandlestickChart* CandlestickChart::Line(Str name, Rgba color,
     lines.Append(a, line);
     return this;
 }
+CandlestickChart* CandlestickChart::XAxis(bool v) {
+    xAxis = v;
+    return this;
+}
+CandlestickChart* CandlestickChart::Grid(bool v) {
+    grid = v;
+    return this;
+}
+CandlestickChart* CandlestickChart::YDomain(float min, float max) {
+    hasYDomain = true;
+    yDomainMin = min;
+    yDomainMax = max;
+    return this;
+}
+CandlestickChart* CandlestickChart::YAxis(bool v) {
+    axes.yAxis = v;
+    return this;
+}
+CandlestickChart* CandlestickChart::YAxisLabelPlacement(
+    AxisLabelPlacement placement) {
+    axes.axisLabelPlacement = placement;
+    return this;
+}
+CandlestickChart* CandlestickChart::YTickCount(int count) {
+    axes.yTickCount = count > 2 ? count : 2;
+    return this;
+}
+CandlestickChart* CandlestickChart::YTickFormat(ChartTickFormatFn format,
+                                                void* user) {
+    axes.tickFormat = format;
+    axes.tickFormatUser = user;
+    return this;
+}
 El* CandlestickChart::IntoEl() {
     Rgba none = {0, 0, 0, 0};
     // The closes are the series; the other three ride along beside them.
@@ -498,6 +531,12 @@ El* CandlestickChart::IntoEl() {
     chart->bodyWidthRatio = bodyWidthRatio;
     chart->more = lines.Flatten(a);
     chart->nMore = len(lines);
+    chart->xAxis = xAxis;
+    chart->grid = grid;
+    chart->pinnedDomain = hasYDomain;
+    chart->domainMin = yDomainMin;
+    chart->domainMax = yDomainMax;
+    axes.ApplyTo(a, chart);
     // Every chart takes the pointer now that its id defaults (upstream
     // a2d15b56); only a hand-built ChartEl stays a still picture.
     ChartApplyIdentity(chart, *this, interactive);

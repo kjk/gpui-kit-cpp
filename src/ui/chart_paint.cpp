@@ -89,6 +89,18 @@ bool ChartNextLineSegment(const float* values, int n, int* at, int* first,
 // The value domain a chart's y axis is scaled to: what the caller named, or
 // the extent of the data — which is what a ScaleLinear over it comes to.
 void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
+    if (c.pinnedDomain && c.kind == ChartKind::Candlestick) {
+        float lo = c.domainMin;
+        float hi = c.domainMax;
+        if (lo > hi) {
+            float swap = lo;
+            lo = hi;
+            hi = swap;
+        }
+        *outMin = lo;
+        *outMax = hi;
+        return;
+    }
     if (c.domainMin != 0 || c.domainMax != 0) {
         *outMin = c.domainMin;
         *outMax = c.domainMax;
@@ -132,12 +144,11 @@ void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
         *outMax = hi > 0 ? hi : 1;
         return;
     }
-    // A candle keeps the extent of its own values with air on both sides.
+    // A candle keeps the exact extent of its quotes and price lines.
     // A line and an area take ChartPointValueScale instead.
     if (c.kind == ChartKind::Candlestick) {
-        float pad = (hi - lo) * 0.1f;
-        *outMin = lo - pad;
-        *outMax = hi + pad;
+        *outMin = lo;
+        *outMax = hi;
         return;
     }
     *outMin = lo > 0 ? 0 : lo;
@@ -497,6 +508,20 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
     // outside the plot go in the part of it the plot gives up.
     float boxX = x;
     bool pointChart = c.kind == ChartKind::Area || c.kind == ChartKind::Line;
+    bool candleChart = c.kind == ChartKind::Candlestick;
+    // A pinned candle domain with no extent draws nothing: the x scale is
+    // not laid out, so the axis, the grid and the candles stay away.
+    ChartValueExtent candleExtent = {};
+    ScaleLinear candleY = {};
+    bool candleExtentOk = false;
+    if (candleChart) {
+        candleY = ChartCandlestickValueScale(c, plotH, &candleExtent);
+        float probe = 0;
+        candleExtentOk = candleY.Tick(0.f, &probe);
+        if (c.pinnedDomain && !candleExtentOk) {
+            return;
+        }
+    }
     // value_axis_gap: the gutter value-axis labels drawn outside the plot
     // need — the widest label and the gap before the plot, and never less
     // than VALUE_AXIS_GAP. Rust measures it in prepaint so hit-testing and
@@ -515,20 +540,27 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
     if (pointChart) {
         ChartPointValueScale(c, plotH, &pointExtent);
     }
+    const ChartValueExtent& labelExtent =
+        candleChart ? candleExtent : pointExtent;
     float yTicks[64];
     int nYTicks = ChartTickPositions(c.yTickCount, plotH, yTicks, 64);
     Str yLabels[64];
-    bool yLabelsOn = pointChart && c.yAxis;
+    bool yLabelsOn = (pointChart || (candleChart && candleExtentOk)) && c.yAxis;
     for (int i = 0; yLabelsOn && i < nYTicks; i++) {
-        yLabels[i] = ChartTickLabel(scratch, c, pointExtent.ValueAt(yTicks[i]));
+        yLabels[i] = ChartTickLabel(scratch, c, labelExtent.ValueAt(yTicks[i]));
     }
-    // plot_left: a point chart's plot starts past the gutter its y labels
-    // take outside it.
+    // plot_left: a point chart's or a candle chart's plot starts past the
+    // gutter its y labels take outside it.
     float yLabelGap = 0;
     if (yLabelsOn && c.axisLabelPlacement == AxisLabelPlacement::Outside) {
         yLabelGap = measuredGap(yLabels, nYTicks);
         x += yLabelGap;
         w -= yLabelGap;
+        // plot_bounds: a container narrower than the gutter keeps a plot of
+        // no width, so the grid does not run into the labels.
+        if (w < 0) {
+            w = 0;
+        }
         if (w < 8) {
             return;
         }
@@ -775,7 +807,8 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                 CanvasLine(ctx, gx, y, gx, y + plotH, 1.f, th.chartGrid,
                            gridDash);
             }
-        } else if (c.grid && pointChart) {
+        } else if (c.grid && (pointChart || candleChart) && w > 0 &&
+                   plotH > 0) {
             // PointAxes::paint_grid: a line at every y tick but the
             // baseline, which the x axis draws, and grid_columns evenly
             // spaced vertical lines from the left edge.
@@ -836,6 +869,11 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             pointY.Tick(v, &at);
             return y + at;
         }
+        if (candleChart) {
+            float at = 0;
+            candleY.Tick(v, &at);
+            return y + at;
+        }
         float t = hi > lo ? (v - lo) / (hi - lo) : 0.f;
         t = ClampF(t, 0, 1);
         return y + 10.f + (1.f - t) * (plotH - 10.f);
@@ -857,9 +895,18 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         // candlestick_chart.rs paints one layer under its reveal mask. This
         // canvas already has one stacking context for the whole loop. Wick
         // and body quads enter it in order without a draw-order lookup.
+        // A pinned y domain clips candles and price lines to the plot, so a
+        // value outside the range stops at its edge.
+        bool clipCandles = candleChart && c.pinnedDomain;
+        if (clipCandles) {
+            CanvasPushClip(ctx, x, y, w, plotH);
+        }
         bool revealCandles =
-            c.kind == ChartKind::Candlestick && pushReveal(0.f);
+            candleChart && candleExtentOk && pushReveal(x - e->x);
         for (int i = 0; i < n; i++) {
+            if (candleChart && !candleExtentOk) {
+                break;
+            }
             float bx = 0;
             if (!band.Tick(i, &bx)) {
                 continue;
@@ -904,7 +951,7 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             FillRound(ctx, mid - bodyW * 0.5f, top, bodyW, bh, 1.f, color);
         }
         // The price lines, over the candles and through their centers.
-        for (int k = 0; c.kind == ChartKind::Candlestick && k < c.nMore; k++) {
+        for (int k = 0; candleChart && candleExtentOk && k < c.nMore; k++) {
             const float* vs = c.more[k].ys;
             int at = 0;
             int first = 0;
@@ -930,6 +977,27 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         }
         if (revealCandles) {
             CanvasPopClip(ctx);
+        }
+        if (clipCandles) {
+            CanvasPopClip(ctx);
+        }
+        // PointAxes::paint_y_labels: a label at every y tick, reading the
+        // value the scale puts there.
+        for (int i = 0; candleChart && yLabelsOn && i < nYTicks; i++) {
+            Str label = yLabels[i];
+            float tw = MeasureText(ctx, label, 10, 0, false, 0, 0).w;
+            float tick = yTicks[i];
+            if (c.axisLabelPlacement == AxisLabelPlacement::Inside) {
+                float top = tick < 12.f ? tick + 2.f : tick - 12.f;
+                DrawTextAt(ctx, label, x + 2.f, y + top, tw, 12, 10,
+                           th.mutedForeground, false);
+            } else {
+                float most = plotH - 10.f > 0 ? plotH - 10.f : 0.f;
+                float top = tick - 5.f;
+                top = top < 0 ? 0 : (top > most ? most : top);
+                DrawTextAt(ctx, label, boxX + yLabelGap - 4.f - tw, y + top, tw,
+                           12, 10, th.mutedForeground, false);
+            }
         }
     } else {
         // Area and line are the same run of points; only the area fills what
@@ -1087,8 +1155,8 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         // grows no tooltip. An area keeps the tooltip, without a dot for the
         // series that has no position.
         bool hasDot = ys && isfinite(ys[index]);
-        if (overPlot && c.kind == ChartKind::Candlestick &&
-            !ChartHasQuote(c, index)) {
+        if (overPlot && candleChart &&
+            (!candleExtentOk || !ChartHasQuote(c, index))) {
             overPlot = false;
         }
         if (overPlot && ys && !hasDot && c.kind != ChartKind::Area) {

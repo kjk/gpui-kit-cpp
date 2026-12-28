@@ -481,6 +481,70 @@ ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
     return ScaleLinear::New(domain, 2, range, 2);
 }
 
+ScaleLinear ChartCandlestickValueScale(const ChartSeries& chart, float height,
+                                       ChartValueExtent* extent) {
+    const float range[2] = {height - chart.yPaddingBottom, chart.yPaddingTop};
+    float lo = 0;
+    float hi = 0;
+    bool any = false;
+    auto take = [&](float v) {
+        if (!isfinite(v)) {
+            return;
+        }
+        if (!any || v < lo) {
+            lo = v;
+        }
+        if (!any || v > hi) {
+            hi = v;
+        }
+        any = true;
+    };
+    if (chart.pinnedDomain) {
+        take(chart.domainMin);
+        take(chart.domainMax);
+    } else {
+        for (int i = 0; i < chart.n; i++) {
+            const float* prices[4] = {chart.ys, chart.opens, chart.highs,
+                                      chart.lows};
+            bool quoted = true;
+            for (const float* price : prices) {
+                if (price && !isfinite(price[i])) {
+                    quoted = false;
+                }
+            }
+            if (quoted) {
+                for (const float* price : prices) {
+                    if (price) {
+                        take(price[i]);
+                    }
+                }
+            }
+        }
+        for (int k = 0; k < chart.nMore; k++) {
+            const float* ys = chart.more[k].ys;
+            for (int i = 0; ys && i < chart.n; i++) {
+                take(ys[i]);
+            }
+        }
+    }
+    bool ok = any && hi > lo;
+    if (extent) {
+        *extent = {};
+        if (ok) {
+            extent->lo = lo;
+            extent->hi = hi;
+            extent->bottom = range[0];
+            extent->top = range[1];
+        }
+    }
+    if (!ok) {
+        lo = 0;
+        hi = 0;
+    }
+    const float domain[2] = {lo, hi};
+    return ScaleLinear::New(domain, 2, range, 2);
+}
+
 Str ChartFormatTick(Arena* a, double value) {
     double rounded = (double)llround(value);
     double d = value - rounded;

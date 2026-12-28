@@ -1356,8 +1356,8 @@ static void CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal() {
 }
 
 // candlestick_chart.rs an_incomplete_quote_cannot_stretch_the_price_scale and
-// an_incomplete_quote_has_no_tooltip. Our scale keeps a tenth of the extent
-// clear on both sides.
+// an_incomplete_quote_has_no_tooltip. The scale maps 98 to the baseline and
+// 108 to the 10 DIP headroom on a 110-high plot.
 static void AnIncompleteQuoteIsSkipped() {
     TestSuite("candlestick gaps");
     App* app = TestAppNew();
@@ -1372,11 +1372,11 @@ static void AnIncompleteQuoteIsSkipped() {
     const float closes[] = {100, 101, INFINITY, 107};
     El* chart = CandlestickChart::New(&cx, opens, highs, lows, closes, 4)
                     ->IntoEl();
-    float lo = 0;
-    float hi = 0;
-    ChartValueDomain(*ChartOf(chart), &lo, &hi);
-    utassertnear(lo, 97.f);
-    utassertnear(hi, 109.f);
+    ScaleLinear scale = ChartCandlestickValueScale(*ChartOf(chart), 110.f);
+    float at = -1;
+    utassert(scale.Tick(98.f, &at) && at == 110.f);
+    utassert(scale.Tick(103.f, &at) && at == 60.f);
+    utassert(scale.Tick(108.f, &at) && at == 10.f);
     ArenaDelete(arena);
 
     auto view = EntityNew<CandlestickLayerView>(app);
@@ -1424,12 +1424,11 @@ static void ThePriceScaleIncludesEveryLineAndIgnoresMissingSamples() {
                     ->Line(StrL("Upper"), Rgb(255, 0, 0), upper)
                     ->Line(StrL("Lower"), Rgb(0, 0, 255), lower)
                     ->IntoEl();
-    float lo = 0;
-    float hi = 0;
-    ChartValueDomain(*ChartOf(chart), &lo, &hi);
-    // 70 to 130, with the candle chart's tenth of air on both sides.
-    utassertnear(lo, 64.f);
-    utassertnear(hi, 136.f);
+    ScaleLinear scale = ChartCandlestickValueScale(*ChartOf(chart), 130.f);
+    float tickAt = -1;
+    utassert(scale.Tick(130.f, &tickAt) && tickAt == 10.f);
+    utassert(scale.Tick(100.f, &tickAt) && tickAt == 70.f);
+    utassert(scale.Tick(70.f, &tickAt) && tickAt == 130.f);
 
     // An isolated price has no segment.
     int at = 0;
@@ -1661,6 +1660,299 @@ static void ValuesThatAreNotFiniteAreLeftOut() {
     TestAdvanceClock(app, 500);
     self->Record(win);
     utassert(self->vertices == 3);
+    TestAppFree(app);
+}
+
+// candlestick_chart.rs y_domain_pins_the_price_scale_and_extent.
+static void YDomainPinsThePriceScaleAndExtent() {
+    TestSuite("candlestick y domain");
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    const float opens[] = {10};
+    const float highs[] = {12};
+    const float lows[] = {8};
+    const float closes[] = {11};
+    El* pinned = CandlestickChart::New(&cx, opens, highs, lows, closes, 1)
+                     ->YDomain(80, 120)
+                     ->IntoEl();
+    ChartValueExtent extent = {};
+    ScaleLinear scale =
+        ChartCandlestickValueScale(*ChartOf(pinned), 110.f, &extent);
+    float at = -1;
+    utassert(scale.Tick(80.f, &at) && at == 110.f);
+    utassert(scale.Tick(100.f, &at) && at == 60.f);
+    utassert(scale.Tick(120.f, &at) && at == 10.f);
+    utassert(extent.ValueAt(110.f) == 80.0);
+    utassert(extent.ValueAt(10.f) == 120.0);
+    utassert(fabs(extent.ValueAt(0.f) - 124.0) < 1e-4);
+
+    El* reversed = CandlestickChart::New(&cx, opens, highs, lows, closes, 1)
+                       ->YDomain(120, 80)
+                       ->IntoEl();
+    scale = ChartCandlestickValueScale(*ChartOf(reversed), 110.f, &extent);
+    utassert(scale.Tick(80.f, &at) && at == 110.f);
+    utassert(scale.Tick(120.f, &at) && at == 10.f);
+    utassert(extent.ValueAt(110.f) == 80.0);
+
+    El* flat = CandlestickChart::New(&cx, opens, highs, lows, closes, 1)
+                   ->YDomain(100, 100)
+                   ->IntoEl();
+    scale = ChartCandlestickValueScale(*ChartOf(flat), 110.f, &extent);
+    utassert(!scale.Tick(100.f, &at));
+    utassert(extent.hi == extent.lo);
+
+    El* halfNan = CandlestickChart::New(&cx, opens, highs, lows, closes, 1)
+                      ->YDomain(100, NAN)
+                      ->IntoEl();
+    scale = ChartCandlestickValueScale(*ChartOf(halfNan), 110.f, &extent);
+    utassert(!scale.Tick(100.f, &at));
+
+    const float nanHigh[] = {NAN};
+    const float infLow[] = {INFINITY};
+    El* empty = CandlestickChart::New(&cx, opens, nanHigh, infLow, closes, 1)
+                    ->IntoEl();
+    scale = ChartCandlestickValueScale(*ChartOf(empty), 110.f, &extent);
+    utassert(!scale.Tick(100.f, &at));
+    ArenaDelete(a);
+}
+
+struct CandleAxisView {
+    static constexpr Rgba kBull{0x24, 0x7b, 0x51, 255};
+    bool outside = true;
+    bool inside = false;
+    bool pinned = false;
+    bool degenerate = false;
+    bool narrow = false;
+    bool offscreen = false;
+    int labels = 0;
+    float gutter = 0;
+    float plotBottom = 0;
+    El* root = nullptr;
+
+    static Str CountTick(Arena* a, double value, void* user) {
+        auto* self = (CandleAxisView*)user;
+        self->labels++;
+        return StrDup(a, fmt("%.0f", value));
+    }
+    static Str DollarTick(Arena* a, double value, void* user) {
+        auto* self = (CandleAxisView*)user;
+        self->labels++;
+        return StrDup(a, fmt("$%.2f", value));
+    }
+
+    static El* Render(CandleAxisView* self, Ctx* cx) {
+        self->labels = 0;
+        static const float opens[] = {50000, 60000};
+        static const float highs[] = {85000, 90000};
+        static const float lows[] = {45000, 55000};
+        static const float closes[] = {80000, 85000};
+        static const float line[] = {100000, 70000};
+        static const float smallOpen[] = {10, 20};
+        static const float smallHigh[] = {30, 35};
+        static const float smallLow[] = {5, 15};
+        static const float smallClose[] = {20, 25};
+        static const float pinOpen[] = {10, 18};
+        static const float pinHigh[] = {14, 24};
+        static const float pinLow[] = {8, 16};
+        static const float pinClose[] = {12, 20};
+        CandlestickChart* chart = nullptr;
+        if (self->inside) {
+            chart = CandlestickChart::New(cx, smallOpen, smallHigh, smallLow,
+                                          smallClose, 2)
+                        ->YAxis(true)
+                        ->YAxisLabelPlacement(AxisLabelPlacement::Inside)
+                        ->YTickCount(0)
+                        ->YTickFormat(&CountTick, self);
+        } else if (self->offscreen) {
+            chart =
+                CandlestickChart::New(cx, pinOpen, pinHigh, pinLow, pinClose, 2)
+                    ->Colors(kBull, Rgb(255, 0, 0))
+                    ->YDomain(100, 200)
+                    ->Grid(false)
+                    ->XAxis(false)
+                    ->Interactive(false);
+        } else if (self->degenerate) {
+            chart =
+                CandlestickChart::New(cx, pinOpen, pinHigh, pinLow, pinClose, 2)
+                    ->Colors(kBull, Rgb(255, 0, 0))
+                    ->YDomain(100, 100)
+                    ->YAxis(true)
+                    ->YTickFormat(&CountTick, self);
+        } else if (self->narrow) {
+            chart =
+                CandlestickChart::New(cx, pinOpen, pinHigh, pinLow, pinClose, 2)
+                    ->YAxis(true);
+        } else if (self->pinned) {
+            chart =
+                CandlestickChart::New(cx, pinOpen, pinHigh, pinLow, pinClose, 2)
+                    ->Colors(kBull, Rgb(255, 0, 0))
+                    ->YDomain(12, 22)
+                    ->YAxis(true)
+                    ->YTickFormat(&CountTick, self);
+        } else {
+            chart = CandlestickChart::New(cx, opens, highs, lows, closes, 2)
+                        ->Colors(kBull, Rgb(255, 0, 0))
+                        ->Line(StrL("MA"), Rgb(0x25, 0x63, 0xeb), line)
+                        ->YAxis(true)
+                        ->YTickCount(4)
+                        ->YTickFormat(&DollarTick, self);
+        }
+        self->root = chart->Appear(false)->IntoEl()->W(kFill)->H(kFill);
+        return self->root;
+    }
+};
+
+struct CandleAxisPaint {
+    Rgba bull;
+    Rgba grid;
+    int candles = 0;
+    int grids = 0;
+    float minLeft = 1e9f;
+    float maxBottom = -1e9f;
+    float maxVisibleBottom = -1e9f;
+
+    static void Visit(CandleAxisPaint* self, const scene::PaintedShape& shape) {
+        if (ChartColorEq(shape.color, self->bull)) {
+            self->candles++;
+            if (shape.bounds.x < self->minLeft) {
+                self->minLeft = shape.bounds.x;
+            }
+            float bottom = shape.bounds.Bottom();
+            if (bottom > self->maxBottom) {
+                self->maxBottom = bottom;
+            }
+            float visible = shape.visible.Bottom();
+            if (shape.visible.h > 0 && visible > self->maxVisibleBottom) {
+                self->maxVisibleBottom = visible;
+            }
+        } else if (ChartColorEq(shape.color, self->grid)) {
+            self->grids++;
+        }
+    }
+};
+
+static CandleAxisPaint RecordAxis(Window* win, Rgba bull) {
+    scene::FrameBegin(&win->paint);
+    TestDraw(win);
+    scene::FrameEnd(&win->paint, nullptr);
+    CandleAxisPaint paint = {};
+    paint.bull = bull;
+    paint.grid = RuntimeStyleNow(win->app).chartGrid;
+    scene::VisitPaintedShapes(&win->paint,
+                              MkFunc1(&CandleAxisPaint::Visit, &paint));
+    return paint;
+}
+
+// candlestick_chart.rs
+// outside_y_axis_auto_fits_quotes_and_lines_and_reserves_gutter.
+static void OutsideYAxisAutoFitsQuotesAndLinesAndReservesGutter() {
+    TestSuite("candlestick outside y axis");
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CandleAxisView>(app);
+    Window* win = TestWindowOpen(app, view, 300, 300, 1);
+    TestDraw(win);
+    CandleAxisView* state = view.Get(app);
+    utassert(state->labels == 4);
+    CandleAxisPaint paint = RecordAxis(win, CandleAxisView::kBull);
+    utassert(paint.candles > 0);
+    utassert(paint.minLeft >= kChartValueAxisGap);
+    TestSimulateMouseMove(win, {8, 40});
+    TestDraw(win);
+    // Hovering the gutter leaves the candles unhighlighted; a hover inside
+    // the plot still paints them.
+    CandleAxisPaint gutter = RecordAxis(win, CandleAxisView::kBull);
+    utassert(gutter.candles == paint.candles);
+    TestAppFree(app);
+}
+
+// candlestick_chart.rs inside_y_axis_leaves_no_gutter_and_clamps_tick_count.
+static void InsideYAxisLeavesNoGutterAndClampsTickCount() {
+    TestSuite("candlestick inside y axis");
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CandleAxisView>(app);
+    view.Get(app)->outside = false;
+    view.Get(app)->inside = true;
+    Window* win = TestWindowOpen(app, view, 300, 300, 1);
+    TestDraw(win);
+    CandleAxisView* state = view.Get(app);
+    utassert(state->labels == 2);
+    CandleAxisPaint paint = RecordAxis(win, ThemeNow(app).chartBullish);
+    utassert(paint.candles > 0);
+    utassert(paint.minLeft < kChartValueAxisGap);
+    TestAppFree(app);
+}
+
+// candlestick_chart.rs
+// pinned_y_domain_clips_candles_to_plot_area_without_bleeding_past_x_axis.
+static void PinnedYDomainClipsCandlesToPlotAreaWithoutBleedingPastXAxis() {
+    TestSuite("candlestick pinned clip");
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CandleAxisView>(app);
+    view.Get(app)->pinned = true;
+    Window* win = TestWindowOpen(app, view, 300, 300, 1);
+    TestDraw(win);
+    CandleAxisView* state = view.Get(app);
+    utassert(state->labels > 0);
+    CandleAxisPaint paint = RecordAxis(win, CandleAxisView::kBull);
+    utassert(paint.candles > 0);
+    // The plot sits above the 18 DIP x-axis gap, and the clip keeps every
+    // visible candle edge at or above that baseline.
+    utassert(paint.maxVisibleBottom <= 300.f - 18.f + 0.5f);
+
+    auto off = EntityNew<CandleAxisView>(app);
+    off.Get(app)->offscreen = true;
+    Window* offWin = TestWindowOpen(app, off, 300, 300, 1);
+    TestDraw(offWin);
+    CandleAxisPaint hidden = RecordAxis(offWin, CandleAxisView::kBull);
+    utassert(hidden.candles == 0);
+    // Candles completely outside the domain are clipped away.
+    bool anyVisible = false;
+    struct Visible {
+        Rgba bull;
+        bool* any;
+        static void Visit(Visible* self, const scene::PaintedShape& shape) {
+            if (ChartColorEq(shape.color, self->bull) && shape.visible.h > 0 &&
+                shape.visible.w > 0) {
+                *self->any = true;
+            }
+        }
+    } visible{CandleAxisView::kBull, &anyVisible};
+    scene::FrameBegin(&offWin->paint);
+    TestDraw(offWin);
+    scene::FrameEnd(&offWin->paint, nullptr);
+    scene::VisitPaintedShapes(&offWin->paint,
+                              MkFunc1(&Visible::Visit, &visible));
+    utassert(!anyVisible);
+    TestAppFree(app);
+}
+
+// candlestick_chart.rs
+// degenerate_y_domain_and_narrow_bounds_skip_labels_tooltip_and_grid.
+static void DegenerateYDomainAndNarrowBoundsSkipLabelsTooltipAndGrid() {
+    TestSuite("candlestick degenerate domain");
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<CandleAxisView>(app);
+    view.Get(app)->degenerate = true;
+    Window* win = TestWindowOpen(app, view, 300, 300, 1);
+    TestDraw(win);
+    utassert(view.Get(app)->labels == 0);
+    CandleAxisPaint paint = RecordAxis(win, CandleAxisView::kBull);
+    utassert(paint.candles == 0);
+
+    auto narrow = EntityNew<CandleAxisView>(app);
+    narrow.Get(app)->narrow = true;
+    Window* narrowWin = TestWindowOpen(app, narrow, 20, 200, 1);
+    TestDraw(narrowWin);
+    CandleAxisPaint thin = RecordAxis(narrowWin, ThemeNow(app).chartBullish);
+    utassert(thin.grids == 0);
     TestAppFree(app);
 }
 
@@ -1956,6 +2248,11 @@ void TestChart() {
     CandlestickLayerStaysAboveGridAndBelowTooltipUnderReveal();
     CandlestickHoverBandFollowsTheCurrentPlot();
     AnIncompleteQuoteIsSkipped();
+    YDomainPinsThePriceScaleAndExtent();
+    OutsideYAxisAutoFitsQuotesAndLinesAndReservesGutter();
+    InsideYAxisLeavesNoGutterAndClampsTickCount();
+    PinnedYDomainClipsCandlesToPlotAreaWithoutBleedingPastXAxis();
+    DegenerateYDomainAndNarrowBoundsSkipLabelsTooltipAndGrid();
     ThePriceScaleIncludesEveryLineAndIgnoresMissingSamples();
     AMissingLineKeepsTheNextTooltipIndex();
     ALineStartsAtTheFirstPriceAndBreaksAtGaps();

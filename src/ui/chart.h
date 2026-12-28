@@ -266,7 +266,7 @@ struct ChartSeries : ChartAxisOptions {
 
 // The value domain a chart's y axis is scaled to: what the caller named, or
 // the extent of the data with zero in it for a bar or a radar, and the
-// extent with a little air for a candle.
+// exact extent of the complete quotes and price lines for a candle.
 void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax);
 // candlestick_chart.rs PriceLine::segments: the next run of at least two
 // finite prices from `*at` on, as its first and last index. Moves `*at` past
@@ -592,9 +592,9 @@ struct PieChart : ChartBuilder<PieChart> {
     El* IntoEl();
 };
 
-// chart/mod.rs PointAxes: the grid, value-axis labels and reference lines a
-// point chart (LineChart, AreaChart) draws, which both builders forward to.
-// ChartSeries carries them to the paint.
+// chart/mod.rs PointAxes: the grid, value-axis labels and reference lines
+// LineChart, AreaChart and CandlestickChart draw, which those builders
+// forward to. ChartSeries carries them to the paint.
 struct PointAxes : ChartAxisOptions {
     ArenaVec<double> referenceLines;
 
@@ -903,6 +903,12 @@ struct CandlestickChart : ChartBandBuilder<CandlestickChart> {
     float maxBandWidth = kChartMaxBandWidth;
     // The price lines, in the order they were added.
     ArenaVec<ChartSeriesExtra> lines;
+    bool xAxis = true;
+    bool grid = true;
+    bool hasYDomain = false;
+    float yDomainMin = 0;
+    float yDomainMax = 0;
+    PointAxes axes;
 
     static CandlestickChart* New(Ctx* cx, const float* opens,
                                  const float* highs, const float* lows,
@@ -927,6 +933,27 @@ struct CandlestickChart : ChartBandBuilder<CandlestickChart> {
     // rows 0 to 3 and lines start at 4 in the order added. A missing line has
     // no row and leaves later indices unchanged.
     CandlestickChart* Line(Str name, Rgba color, const float* values);
+    // x_axis(false): no x axis line or labels, and no room kept for them.
+    CandlestickChart* XAxis(bool v);
+    // grid(false): no grid lines.
+    CandlestickChart* Grid(bool v);
+    // y_domain(min, max): pin the y axis to min..max instead of fitting the
+    // quotes and price lines. The range keeps the 10 DIPs above max, and
+    // candles and price lines are clipped to the plot, so a value outside
+    // the range stops at its edge. Nothing is drawn when min equals max.
+    CandlestickChart* YDomain(float min, float max);
+    // y_axis: show the y axis's tick labels, one at each of the y ticks.
+    // Default false.
+    CandlestickChart* YAxis(bool v = true);
+    // y_axis_label_placement: in a gutter left of the plot (Outside, the
+    // default), or inside it beside their grid lines.
+    CandlestickChart* YAxisLabelPlacement(AxisLabelPlacement placement);
+    // y_tick_count: how many ticks the y axis carries, evenly spaced from the
+    // baseline to the top edge with both ends included. At least 2; default 5.
+    CandlestickChart* YTickCount(int count);
+    // y_tick_format: the text of each y-axis tick label from its value.
+    CandlestickChart* YTickFormat(ChartTickFormatFn format,
+                                  void* user = nullptr);
     El* IntoEl();
 };
 
