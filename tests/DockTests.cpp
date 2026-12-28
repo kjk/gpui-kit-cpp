@@ -440,8 +440,7 @@ static void AHiddenPanelIsNotThere() {
 }
 
 // TabPanel::is_locked / is_last_panel: the last visible panel of a dock is
-// neither draggable nor closable, and a group with no split above it is a
-// root that cannot be taken apart at all.
+// neither draggable nor closable. A lone group still takes a drop.
 static void TheLastPanelStays() {
     DockState s;
     int a = 0, b = 0;
@@ -453,7 +452,8 @@ static void TheLastPanelStays() {
     // the last panel — Rust walks the parent chain before it counts.
     utassert(!DockIsLastPanel(&s, b));
 
-    // A lone group with nothing above it is both last and locked.
+    // A lone group with one panel is the last panel: it stays put, and
+    // another panel may still be dropped onto it.
     DockState solo;
     DockPanelDef def;
     def.title = StrL("only");
@@ -462,9 +462,9 @@ static void TheLastPanelStays() {
     DockTabsAdd(&solo, only, 0);
     solo.center = only;
     utassert(DockIsLastPanel(&solo, only));
-    utassert(DockNodeLocked(&solo, only));
+    utassert(!DockNodeLocked(&solo, only));
     utassert(!DockNodeDraggable(&solo, only));
-    utassert(!DockNodeDroppable(&solo, only));
+    utassert(DockNodeDroppable(&solo, only));
 }
 
 // A sibling group drawing nothing does not count as something beside this
@@ -829,7 +829,7 @@ static void TheUiPanelHandleCrossesTheBaseSeam() {
     El* content = renderer->tabContentFrame(&cx, renderer->data, &group);
     utassert(content && content->style.pad.top == 0);
     El* preview = renderer->dragPreview(&cx, renderer->data, handle.Get());
-    utassert(preview && preview->style.width == kDockDragPreviewW);
+    utassert(preview && preview->style.maxW == Rems(&cx, 16.f));
     utassert(probe.titles == 2);
 
     dock->panels[0].innerPadding = true;
@@ -1737,6 +1737,16 @@ static El* FindDockEl(El* e, const char* id) {
     return nullptr;
 }
 
+static El* FindLastDockEl(El* e, const char* id) {
+    El* hit = nullptr;
+    if (!e) return nullptr;
+    if (e->id.s && base::StrEq(e->id, Str(id))) hit = e;
+    for (El* c = e->first; c; c = c->next) {
+        if (El* later = FindLastDockEl(c, id)) hit = later;
+    }
+    return hit;
+}
+
 // TabBar::menu_when_overflowing in the dock: the menu button is there only
 // while the group's tabs do not fit, and its rows select the panel.
 static void TheTabMenuButtonShowsWhenDockTabsOverflow() {
@@ -1774,6 +1784,150 @@ static void TheTabMenuButtonShowsWhenDockTabsOverflow() {
         TestDispatchAction(win, action::Confirm());
     }
     utassert(dock->nodes[group].activeIx == 0);
+    TestAppFree(app);
+}
+
+static El* DockLaidOut(App* app, Window* win) {
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    El* root = EntityRender(app, win, win->frameArena, win->root);
+    const RuntimeStyle& th = RuntimeStyleNow(app);
+    LayoutEl(&win->paint, root, 0, 0, win->paint.viewW, win->paint.viewH,
+             th.fontSize, th.foreground);
+    return root;
+}
+
+static El* OverflowTitleEl(Ctx* cx, void*) {
+    return Div(cx->a)
+        ->Id(StrL("title-element"))
+        ->Child(TextEl(cx->a, StrL("A title")));
+}
+
+// tab_panel.rs: the_overflow_menu_shows_the_tab_titles.
+static void TheOverflowMenuShowsTheTabTitles() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    entity.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    int group = DockNewTabs(dock);
+    dock->center = group;
+    DockPanelDef named;
+    named.tabName = StrL("A tab name");
+    named.title = StrL("A tab name");
+    DockTabsAdd(dock, group, DockAddPanelDef(dock, named));
+    for (int i = 0; i < 5; i++) {
+        DockPanelDef titled;
+        titled.titleEl = OverflowTitleEl;
+        titled.name = StrL("TitledProbe");
+        DockTabsAdd(dock, group, DockAddPanelDef(dock, titled));
+    }
+    Window* win = TestWindowOpen(app, entity, 240, 400);
+    El* root = DockLaidOut(app, win);
+    El* button = FindDockEl(root, "tab-bar-menu");
+    utassert(button);
+    if (button) {
+        TestSimulateClick(
+            win, {button->x + button->w / 2, button->y + button->h / 2});
+        TestDraw(win);
+        const AccessibilityNode* row = nullptr;
+        for (const AccessibilityNode& node : win->accessibility) {
+            if (node.info.role == AccessibilityRole::MenuItem &&
+                StrEq(node.info.label, StrL("A tab name"))) {
+                row = &node;
+                break;
+            }
+        }
+        utassert(row);
+        root = DockLaidOut(app, win);
+        El* title = FindLastDockEl(root, "title-element");
+        button = FindDockEl(root, "tab-bar-menu");
+        utassert(title && button && title->y > button->y + button->h);
+    }
+    TestAppFree(app);
+}
+
+static float DockPreviewWidth(Str title) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<CollapsedDockView>(app);
+    auto state = EntityNewState<DockState>(app);
+    entity.Get(app)->state = state;
+    DockState* dock = state.Get(app);
+    int group = DockNewTabs(dock);
+    dock->center = group;
+    DockPanelDef wide;
+    wide.title = title;
+    DockTabsAdd(dock, group, DockAddPanelDef(dock, wide));
+    DockPanelDef other;
+    other.title = StrL("Other");
+    DockTabsAdd(dock, group, DockAddPanelDef(dock, other));
+    Window* win = TestWindowOpen(app, entity, 1200, 600);
+    TestRunUntilParked(app);
+    TestDraw(win);
+    Point from = {20, 15};
+    Point to = {200, 200};
+    TestSimulateMouseDown(win, from);
+    TestSimulateMouseMove(win, to, true);
+    TestDraw(win);
+    El* root = DockLaidOut(app, win);
+    El* preview = FindDockEl(root, "dock-drag-preview");
+    float w = preview ? preview->w : 0;
+    TestSimulateMouseUp(win, from);
+    TestAppFree(app);
+    return w;
+}
+
+// tab_panel.rs: the_drag_preview_fits_its_title.
+static void TheDragPreviewFitsItsTitle() {
+    float shortW = DockPreviewWidth(StrL("Todo"));
+    float longW = DockPreviewWidth(StrL("Quarterly budget overview"));
+    float endlessW = DockPreviewWidth(
+        StrL("A title that is far longer than any drag preview should ever be "
+             "allowed to grow"));
+    utassert(shortW > 0 && shortW < longW);
+    utassert(longW < endlessW);
+    utassertnear(endlessW, 256.f);
+}
+
+struct DragPreviewHost {
+    DockPanelDef panel;
+    Size drawn = {};
+
+    static void Record(PaintCtx*, El* e, void* user) {
+        DragPreviewHost* self = (DragPreviewHost*)user;
+        if (self && e) {
+            self->drawn = {e->w, e->h};
+        }
+    }
+
+    static El* Render(DragPreviewHost* self, Ctx* cx) {
+        El* preview = component::DragPanelPreview::New(cx, &self->panel)
+                          ->IntoEl();
+        preview->prePaint = Record;
+        preview->customUser = self;
+        return Div(cx->a)->FlexRow()->ItemsStart()->Child(preview);
+    }
+};
+
+// tab_panel.rs: the_drag_preview_reports_its_drawn_size.
+static void TheDragPreviewReportsItsDrawnSize() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<DragPreviewHost>(app);
+    host.Get(app)->panel.title = StrL("Quarterly budget overview");
+    Window* win = TestWindowOpen(app, host, 1200, 600);
+    TestDraw(win);
+    El* root = EntityRender(app, win, win->frameArena, win->root);
+    const RuntimeStyle& th = RuntimeStyleNow(app);
+    LayoutEl(&win->paint, root, 0, 0, win->paint.viewW, win->paint.viewH,
+             th.fontSize, th.foreground);
+    El* preview = FindDockEl(root, "dock-drag-preview");
+    utassert(preview);
+    if (preview) {
+        utassertnear(host.Get(app)->drawn.w, preview->w);
+        utassertnear(host.Get(app)->drawn.h, preview->h);
+    }
     TestAppFree(app);
 }
 
@@ -3309,6 +3463,9 @@ void TestDock() {
     SelectingATabRevealsItInARightToLeftStrip(false);
     SelectingATabRevealsItInARightToLeftStrip(true);
     TheTabMenuButtonShowsWhenDockTabsOverflow();
+    TheOverflowMenuShowsTheTabTitles();
+    TheDragPreviewFitsItsTitle();
+    TheDragPreviewReportsItsDrawnSize();
     SelectingAWideTabInARightToLeftStripShowsItsStartEdge();
     AWideActiveTabIsRevealedFromItsStartEdgeOnTheFirstLayout();
     AMoveOfAnUnownedPanelIsIgnored();

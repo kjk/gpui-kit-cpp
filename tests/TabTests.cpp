@@ -1901,6 +1901,64 @@ static Bounds TabDragBounds(Window* win, int ix) {
     return box;
 }
 
+static El* FindTabEl(El* e, const char* id) {
+    if (!e) return nullptr;
+    if (e->id.s && base::StrEq(e->id, Str(id))) return e;
+    for (El* c = e->first; c; c = c->next) {
+        if (El* hit = FindTabEl(c, id)) return hit;
+    }
+    return nullptr;
+}
+
+struct OneDragTab {
+    Str label = {};
+
+    static El* Render(OneDragTab* self, Ctx* cx) {
+        return TabBar::New(cx, StrL("one-tab"))
+            ->W(360)
+            ->OnReorder(Listen(cx, &OneDragTab::OnReorder))
+            ->Child(component::Tab::New(cx)->Label(self->label))
+            ->IntoEl();
+    }
+
+    static void OnReorder(OneDragTab*, Ctx*, const TabReorderEvent*) {}
+};
+
+static float TabPreviewWidth(Str label) {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<OneDragTab>(app);
+    host.Get(app)->label = label;
+    Window* win = TestWindowOpen(app, host, 480, 120);
+    TestDraw(win);
+    Bounds tab = TabDragBounds(win, 0);
+    Point from = {tab.x + tab.w * 0.5f, tab.y + tab.h * 0.5f};
+    TestSimulateMouseDown(win, from);
+    TestSimulateMouseMove(win, {from.x + 20, from.y + 40}, true);
+    TestDraw(win);
+    El* root = EntityRender(app, win, win->frameArena, win->root);
+    const RuntimeStyle& th = RuntimeStyleNow(app);
+    LayoutEl(&win->paint, root, 0, 0, win->paint.viewW, win->paint.viewH,
+             th.fontSize, th.foreground);
+    El* preview = FindTabEl(root, "tab-bar-drag-preview");
+    float w = preview ? preview->w : 0;
+    TestSimulateMouseUp(win, from);
+    TestAppFree(app);
+    return w;
+}
+
+// tab_bar.rs: the_drag_preview_fits_its_label.
+static void TheDragPreviewFitsItsLabel() {
+    float shortW = TabPreviewWidth(StrL("Todo"));
+    float longW = TabPreviewWidth(StrL("Quarterly budget overview"));
+    float endlessW = TabPreviewWidth(
+        StrL("A label that is far longer than any drag preview should ever be "
+             "allowed to grow"));
+    utassert(shortW > 0 && shortW < longW);
+    utassert(longW < endlessW);
+    utassertnear(endlessW, 256.f);
+}
+
 static void DragTab(Window* win, Point from, Point at) {
     TestSimulateMouseDown(win, from);
     TestSimulateMouseMove(win, {from.x + 10, from.y}, true);
@@ -2090,6 +2148,7 @@ void TestTab() {
     TabsReportPositionsAndListSize();
     OnReorderRecordsTheDropIndex();
     ADropLandsOnTheHalfThePointerReleasedOver();
+    TheDragPreviewFitsItsLabel();
     ADragMarksTheSideADropLandsOn();
     ATabDroppedOnAnotherBarReordersNothing();
     AnRtlBarMirrorsTheDropHalves();

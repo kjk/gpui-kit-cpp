@@ -982,12 +982,13 @@ El* PopupMenu::IntoEl() {
         } else if (danger) {
             fg = th.danger;
         }
-        El* left =
-            Div(a)->FlexRowDir(cx->app)->Flex1()->Gap(gap)->ItemsCenter();
+        El* left = Div(a)
+                       ->FlexRowDir(cx->app)
+                       ->Flex1()
+                       ->MinW(0)
+                       ->Gap(gap)
+                       ->ItemsCenter();
         bool truncateLabel = it.kind == MenuItemKind::Item || it.submenu;
-        if (truncateLabel) {
-            left->MinW(0);
-        }
         if (leftGutter) {
             if (PopupMenuHasIcon(it)) {
                 Rgba iconFg = !danger && it.hasIconColor ? it.iconColor : fg;

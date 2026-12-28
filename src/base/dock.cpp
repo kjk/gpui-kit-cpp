@@ -1451,9 +1451,9 @@ bool DockNodeLocked(const DockState* s, int node) {
     if (s->zoomPanel >= 0 && DockNodeOfPanel(s, s->zoomPanel) == node) {
         return true;
     }
-    // `self.stack_panel.is_none()`: a group with no split above it is the
-    // root of its tree and cannot be taken apart.
-    return s->nodes[node].parent < 0 && DockFloatOfNode(s, node) < 0;
+    // The dock-wide lock is the whole of it. A root group is not sealed
+    // just because no split sits above it.
+    return false;
 }
 
 bool DockIsLastPanel(const DockState* s, int node) {
@@ -1824,8 +1824,12 @@ void DockTrackDropZone(DockState* self, Ctx* cx, float x, float y,
     // the placeholder already is, which is what the transition does anyway.
     if (self->dropNode != found && found >= 0 && cx->win) {
         Point off = WindowDragOffset(cx);
-        self->dropFrom = {cx->win->mouseX - off.x, cx->win->mouseY - off.y,
-                          kDockDragPreviewW, kDockDragPreviewH};
+        float w =
+            self->previewSize.w > 0 ? self->previewSize.w : kDockDragPreviewW;
+        float h =
+            self->previewSize.h > 0 ? self->previewSize.h : kDockDragPreviewH;
+        self->dropFrom = {cx->win->mouseX - off.x, cx->win->mouseY - off.y, w,
+                          h};
         self->dropFromPending = true;
     }
     self->dropNode = found;

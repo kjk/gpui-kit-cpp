@@ -37,6 +37,9 @@ inline bool TabBarDropsAfter(float x, Bounds bounds, bool rtl) {
     return (x - center > 0.f) != rtl;
 }
 
+// The widest the preview of a dragged tab gets; a longer title is truncated.
+const float kDragPreviewMaxWidthRem = 16.f;
+
 // TabVariant. Six looks over the same behaviour: a plain tab, an outlined
 // one, a pill, a segmented control, an underline, and a browser-style folder
 // tab whose selected item joins the content below.
@@ -107,6 +110,10 @@ struct Tab {
     // evenly, which is what the colour picker's Palette/HSLA pair does.
     bool flex1 = false;
     float maxWidth = 0;
+    // Tab::menu_title: the overflow row for a tab whose title is a child
+    // element. The callback builds that title again when the menu draws.
+    El* (*menuTitle)(Ctx* cx, void* user) = nullptr;
+    void* menuTitleUser = nullptr;
     Listener onClick;
     Style style = {};
     uint32_t styleSet = 0;
@@ -123,6 +130,7 @@ struct Tab {
     Tab* Prefix(El* value);
     Tab* Suffix(El* value);
     Tab* Child(El* value);
+    Tab* MenuTitle(El* (*fn)(Ctx* cx, void* user), void* user = nullptr);
     Tab* Disabled(bool value = true);
     Tab* Selected(bool value = true);
     Tab* OnClick(Listener value);

@@ -792,6 +792,13 @@ El* RenderNode(const AreaCtx& ac, int node) {
     return RenderTabs(ac, node);
 }
 
+static void DragPreviewRecordSize(PaintCtx*, El* e, void* user) {
+    DockState* s = (DockState*)user;
+    if (s && e) {
+        s->previewSize = {e->w, e->h};
+    }
+}
+
 // TabPanel::render_drag_panel: what follows the pointer while a tab is being
 // dragged. Rust hands GPUI a view to render as the drag's own; here the skin
 // draws it and base puts it over everything, at the point the press was
@@ -811,6 +818,10 @@ El* RenderDragPreview(const AreaCtx& ac) {
     if (!preview) {
         return nullptr;
     }
+    // Measured around the preview, as Rust's on_prepaint does, so the drop
+    // placeholder starts from the size the preview is drawn at.
+    preview->prePaint = DragPreviewRecordSize;
+    preview->customUser = ac.s;
     Point off = WindowDragOffset(cx);
     return preview->Fixed()
         ->Left(cx->win->mouseX - off.x)

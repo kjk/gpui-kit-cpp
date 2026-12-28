@@ -4,6 +4,7 @@
 #include "ui/resizable.h"
 #include "ui/menu.h"
 #include "ui/styled.h"
+#include "ui/tab.h"
 
 namespace gpui {
 
@@ -185,20 +186,23 @@ El* DragPanelPreview::IntoEl() {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
     return Div(a)
-        ->Id(StrL("drag-panel"))
+        ->Id(StrL("dock-drag-preview"))
         // The runtime has no grab cursor yet; Arrow is the portable fallback.
         ->Cursor(CursorKind::Arrow)
-        // w_24 py_1 px_3; the drag's own preview size stays px(96.).
-        ->W(Rems(cx, 6.f))
+        // The preview is as wide as its title, up to 16 rem. GPUI draws it
+        // outside Root, which sets the font of everything else in the window.
+        ->MaxW(Rems(cx, kDragPreviewMaxWidthRem))
+        ->Truncate()
         ->PadY(Rems(cx, 0.25f))
         ->PadX(Rems(cx, 0.75f))
-        ->ClipX()
+        ->FontFamily(th.fontFamily)
+        ->Font(14)
         ->Radius(th.radius)
         ->Border(1, th.border)
         ->Bg(th.tokens.tabActiveBg)
         ->Fg(th.tabFg)
         ->Opacity(0.75f)
-        ->Child(PanelTitle(cx, panel, th.tabFg)->LineHeight(1.f));
+        ->Child(PanelTitle(cx, panel, th.tabFg)->Font(14)->LineHeight(1.f));
 }
 
 // The three toggle buttons Rust hangs off the tab panel it picked for each
@@ -518,9 +522,8 @@ static float DockVariantBarHeight(TabVariant v, const Theme& th,
 }
 
 // TabBar::menu for the dock's strip: the same button and rows TabMenuButton
-// in tab.cpp makes. A Rust dock tab passes its title as a child, so the rows
-// there all read "Unnamed" and none is checked. The title is a string here,
-// and the row shows it.
+// in tab.cpp makes. A plain tab_name is the row's label. A title that is an
+// element is drawn again in the row, cut as a label is.
 static El* DockTabMenuButton(Ctx* cx, const DockTabGroup* g, int activeIx) {
     IdScope scope(cx, StrDup(cx->a, fmt("tab-bar-%d", g->node)));
     PopupMenu* menu = PopupMenu::New(cx, StrL("menu"))->Scrollable();
@@ -529,11 +532,18 @@ static El* DockTabMenuButton(Ctx* cx, const DockTabGroup* g, int activeIx) {
         if (!def || !def->visible) {
             continue;
         }
-        Str label = def->tabName.s ? def->tabName
-                    : def->title.s ? def->title
-                                   : def->name;
-        menu->MenuWithCheck(label.s ? label : Tr("Dock.Unnamed"),
-                            i == activeIx && !g->collapsed);
+        bool checked = i == activeIx && !g->collapsed;
+        if (def->tabName.s) {
+            menu->MenuWithCheck(def->tabName, checked);
+        } else if (def->titleEl) {
+            const Theme& th = ThemeNow(cx->app);
+            menu->Element(Div(cx->a)->Flex1()->MinW(0)->Truncate()->Child(
+                PanelTitle(cx, def, th.tabFg)));
+            menu->Checked(checked);
+        } else {
+            Str label = def->title.s ? def->title : def->name;
+            menu->MenuWithCheck(label.s ? label : Tr("Dock.Unnamed"), checked);
+        }
         menu->OnClick(
             ListenTo(g->state, &DockState::OnTabClick, DockPack(g->node, i)));
     }
@@ -839,8 +849,8 @@ static El* SkinDropIndicator(Ctx* cx, void*, Bounds) {
     return Div(cx->a)->Bg(ThemeNow(cx->app).tokens.dropTarget);
 }
 
-// TabPanel::render_drag_panel: w_24, py_1, px_3, a border, the active tab's
-// surface, and 0.75 of the opacity. Base puts it under the pointer.
+// TabPanel::render_drag_panel: the title, padded, on the active tab's
+// surface, at 0.75 of the opacity. Base puts it under the pointer.
 static El* SkinDragPreview(Ctx* cx, void*, const DockPanelDef* def) {
     return DragPanelPreview::New(cx, def)->IntoEl();
 }

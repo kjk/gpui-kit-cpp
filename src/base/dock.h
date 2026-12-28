@@ -25,9 +25,9 @@ const float kDockHandleW = 4;
 // stays clickable. A closed side dock keeps nothing: there is no tab bar left
 // to click at zero width, and reopening it is the application's to offer.
 const float kClosedBottomStrip = 29.f;
-// DragPanel's own box — `w_24` and a line of text between two paddings —
-// which is both what follows the pointer and where the drop placeholder flies
-// in from.
+// The drop placeholder's starting box before the preview has been measured.
+// The preview itself is as wide as its title, up to 16 rem, and reports the
+// size it is drawn at.
 const float kDockDragPreviewW = 96.f;
 const float kDockDragPreviewH = 30.f;
 // A floated panel's size: what one gets when dragged out, and the smallest a
@@ -540,6 +540,9 @@ struct DockState {
     // transition with it.
     Bounds dropFrom = {};
     bool dropFromPending = false;
+    // The size the drag preview was last drawn at. Base takes the drop
+    // placeholder's starting rectangle from it.
+    Size previewSize = {};
     // Which group's ⋯ menu is open, so the row it reports lands on the right
     // panel. Rust's menu is built by the TabPanel itself and closes over it;
     // a menu here reports only which row was taken.
@@ -786,8 +789,7 @@ int DockVisibleCount(const DockState* s, int node);
 // no room in the split holding it.
 bool DockNodeVisible(const DockState* s, int node);
 int DockActiveIx(const DockState* s, int node);
-// TabPanel::is_locked: the area is locked, this group is the zoomed one, or
-// it is a root with no split above it.
+// TabPanel::is_locked: the area is locked, or this group is the zoomed one.
 bool DockNodeLocked(const DockState* s, int node);
 // TabPanel::is_last_panel: this group shows one panel at most and no split
 // above it shows more than one child. The last panel is not draggable.

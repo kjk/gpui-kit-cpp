@@ -270,6 +270,11 @@ Tab* Tab::Child(El* value) {
     }
     return this;
 }
+Tab* Tab::MenuTitle(El* (*fn)(Ctx* cx, void* user), void* user) {
+    menuTitle = fn;
+    menuTitleUser = user;
+    return this;
+}
 Tab* Tab::Disabled(bool value) {
     disabled = value;
     return this;
@@ -969,6 +974,12 @@ static El* TabMenuButton(TabBar* tabs, const Theme&, float,
         } else if (it.icon != IconName::None) {
             menu->Element(IconEl(cx->a, it.icon, Rems(cx, 1.f)));
             menu->Checked(i == tabs->selected);
+        } else if (it.menuTitle) {
+            // Cut a long title as a label row does.
+            El* title = it.menuTitle(cx, it.menuTitleUser);
+            menu->Element(Div(cx->a)->Flex1()->MinW(0)->Truncate()->Child(
+                title ? title : TextEl(cx->a, Tr("Dock.Unnamed"))));
+            menu->Checked(i == tabs->selected);
         } else {
             menu->MenuWithCheck(Tr("Dock.Unnamed"), i == tabs->selected);
         }
@@ -1036,29 +1047,32 @@ struct TabReorderHost {
     }
 };
 
-static El* TabReorderGhost(Ctx* cx, Str label) {
+static El* TabReorderGhost(Ctx* cx, Str label, UiSize size) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
-    El* text = Div(a)->MinW(0)->Truncate();
+    // GPUI draws the preview outside Root, which sets the font of everything
+    // else in the window.
+    El* ghost = Div(a)
+                    ->Id(StrL("tab-bar-drag-preview"))
+                    ->Cursor(CursorKind::OpenHand)
+                    ->PadX(Rems(cx, 0.75f))
+                    ->PadY(Rems(cx, 0.25f))
+                    ->FontFamily(th.fontFamily)
+                    ->Font(UiFontPx(size))
+                    ->Border(1, th.border)
+                    ->Radius(th.radius)
+                    ->Bg(th.tokens.tabActiveBg)
+                    ->Fg(th.tabFg)
+                    ->Opacity(0.75f);
     if (label.s) {
-        text->Child(TextEl(a, label));
+        ghost->MaxW(Rems(cx, kDragPreviewMaxWidthRem))
+            ->Truncate()
+            ->Child(TextEl(a, label)->Font(UiFontPx(size))->Fg(th.tabFg));
+    } else {
+        // Nothing to fit, as for a tab with only an icon.
+        ghost->W(Rems(cx, 6.f));
     }
-    return Div(a)
-        ->FlexRow()
-        ->ItemsCenter()
-        ->Gap(Rems(cx, 0.5f))
-        ->Cursor(CursorKind::OpenHand)
-        ->PadX(Rems(cx, 0.75f))
-        ->PadY(Rems(cx, 0.25f))
-        ->ClipX()
-        ->ClipY()
-        ->W(96)
-        ->Border(1, th.border)
-        ->Radius(th.radius)
-        ->Bg(th.tokens.tabActiveBg)
-        ->Fg(th.tabFg)
-        ->Opacity(0.75f)
-        ->Child(text);
+    return ghost;
 }
 
 static El* AttachTabContextMenu(TabBar* bar, El* tab, int index) {
@@ -1671,7 +1685,7 @@ El* TabBar::IntoEl() {
     if (reorderHost && drag && drag->data == reorderHost && drag->ix >= 0 &&
         drag->ix < len(items)) {
         Point off = WindowDragOffset(cx);
-        bar->Child(TabReorderGhost(cx, items[drag->ix].label)
+        bar->Child(TabReorderGhost(cx, items[drag->ix].label, size)
                        ->Fixed()
                        ->Left(cx->win->mouseX - off.x)
                        ->Top(cx->win->mouseY - off.y)

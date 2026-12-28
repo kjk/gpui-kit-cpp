@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3f6890d576e66bb58e0d15294c7213e71d253a61`
-(2026-12-26, menu: Keep an open app menu when the menus reload (#5177)).
-An open AppMenuBar menu keeps the items it opened with when the
-menus change, and takes the new ones when it closes. The caller
-supplies the menus each frame here, which is reload, so the bar
-holds that frame's menus while one is open.
+Processed through `cbd9a55cb6284b203e3839ae7aa75d7b44597ac8`
+(2026-12-26, dock: Show tab titles in the overflow menu and the drag preview (#5182)).
+A dock overflow row shows a tab name, or draws the title element
+when the panel has no name. The drag preview is as wide as its
+title, up to 16 rem, and reports the size it is drawn at so the
+drop placeholder starts from that box.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

@@ -2337,11 +2337,28 @@ struct BoundedLabelMenu {
                 ->Icon(IconName::Delete)
                 ->Kbd(StrL("ctrl-shift-k"))
                 ->Link(kLongMenuLinkLabel, StrL("https://example.com"))
+                ->Element(
+                    Div(cx->a)
+                        ->Id(StrL("long-element"))
+                        ->MinW(0)
+                        ->Truncate()
+                        ->Child(TextEl(
+                            cx->a, StrL("A very long title drawn by an "
+                                        "element that should truncate too"))))
                 ->IntoEl();
         return Div(cx->a)->SizeFull()->FlexCol()->ItemsStart()->Child(
             self->popup);
     }
 };
+
+static El* FindMenuEl(El* e, const char* id) {
+    if (!e) return nullptr;
+    if (e->id.s && StrEq(e->id, Str(id))) return e;
+    for (El* c = e->first; c; c = c->next) {
+        if (El* hit = FindMenuEl(c, id)) return hit;
+    }
+    return nullptr;
+}
 
 // popup_menu.rs long_menu_item_labels_stay_within_max_width.
 static void LongMenuItemLabelsStayWithinMaxWidth() {
@@ -2350,7 +2367,9 @@ static void LongMenuItemLabelsStayWithinMaxWidth() {
     TestWindowOpen(app, view, 400, 240);
     El* popup = view.Get(app)->popup;
     utassert(popup->w > 0 && popup->w <= 162);
-    utassert(popup->h > 0 && popup->h < 80);
+    utassert(popup->h > 0 && popup->h < 106);
+    El* element = FindMenuEl(popup, "long-element");
+    utassert(element && element->x + element->w < popup->x + popup->w);
 
     El* rows = popup->first;
     El* item = rows->first;
