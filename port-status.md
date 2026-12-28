@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c99af26ef0eefa6dc5053c5546ff354243c13808`
-(2026-12-27, rating: Add arrow keys and a single tab stop (#5208)).
-A rating is one tab stop. The arrow keys, Home and End change the value,
-and focus follows it.
+Processed through `8dea0d77b1b6859be31fa94a8a044b791ab28220`
+(2026-12-27, shell: Declare the maxOutputLength option of inflateSync and gunzipSync (#5233)).
+`inflateSync` and `gunzipSync` take `maxOutputLength` and throw a
+`RangeError` once the output would pass it.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

@@ -231,12 +231,18 @@ static bool DynamicTables(BitReader* reader, Huffman* literals,
            BuildHuffman(distances, lengths + literalCount, distanceCount);
 }
 
-static bool AppendOutput(Vec<uint8_t>* output, uint8_t value) {
-    return len(output) < kCompressionLimit && VecAppend(*output, value);
+static bool AppendOutput(Vec<uint8_t>* output, uint8_t value, int maxOut,
+                         bool* hitLimit) {
+    if (len(output) >= maxOut) {
+        if (hitLimit) *hitLimit = true;
+        return false;
+    }
+    return VecAppend(*output, value);
 }
 
 static bool InflateCodes(BitReader* reader, const Huffman& literals,
-                         const Huffman& distances, Vec<uint8_t>* output) {
+                         const Huffman& distances, Vec<uint8_t>* output,
+                         int maxOut, bool* hitLimit) {
     static const uint16_t lengthBase[29] = {
         3,  4,  5,  6,  7,  8,  9,  10, 11,  13,  15,  17,  19,  23, 27,
         31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258};
@@ -254,7 +260,8 @@ static bool InflateCodes(BitReader* reader, const Huffman& literals,
         int symbol = DecodeSymbol(reader, literals);
         if (symbol < 0) return false;
         if (symbol < 256) {
-            if (!AppendOutput(output, (uint8_t)symbol)) return false;
+            if (!AppendOutput(output, (uint8_t)symbol, maxOut, hitLimit))
+                return false;
             continue;
         }
         if (symbol == 256) return true;
@@ -267,9 +274,11 @@ static bool InflateCodes(BitReader* reader, const Huffman& literals,
         if (distanceSymbol < 0 || distanceSymbol >= 30) return false;
         if (!reader->Read(distanceExtra[distanceSymbol], &extra)) return false;
         int distance = distanceBase[distanceSymbol] + (int)extra;
-        if (distance <= 0 || distance > len(output) ||
-            length > kCompressionLimit - len(output))
+        if (distance <= 0 || distance > len(output)) return false;
+        if (length > maxOut - len(output)) {
+            if (hitLimit) *hitLimit = true;
             return false;
+        }
         for (int i = 0; i < length; i++) {
             uint8_t byte = (*output)[len(output) - distance];
             if (!VecAppend(*output, byte)) return false;
@@ -278,7 +287,7 @@ static bool InflateCodes(BitReader* reader, const Huffman& literals,
 }
 
 static bool InflateRaw(const uint8_t* bytes, int length, Vec<uint8_t>* output,
-                       int* consumed) {
+                       int* consumed, int maxOut, bool* hitLimit) {
     BitReader reader = {bytes, length};
     bool final = false;
     while (!final) {
@@ -294,9 +303,12 @@ static bool InflateRaw(const uint8_t* bytes, int length, Vec<uint8_t>* output,
                            (reader.bytes[reader.offset + 3] << 8);
             reader.offset += 4;
             if (((count ^ inverted) & 0xffff) != 0xffff ||
-                count > reader.length - reader.offset ||
-                count > kCompressionLimit - len(output))
+                count > reader.length - reader.offset)
                 return false;
+            if (count > maxOut - len(output)) {
+                if (hitLimit) *hitLimit = true;
+                return false;
+            }
             for (int i = 0; i < count; i++) {
                 if (!VecAppend(*output, reader.bytes[reader.offset + i]))
                     return false;
@@ -306,7 +318,8 @@ static bool InflateRaw(const uint8_t* bytes, int length, Vec<uint8_t>* output,
             Huffman literals, distances;
             bool ok = type == 1 ? FixedTables(&literals, &distances)
                                 : DynamicTables(&reader, &literals, &distances);
-            if (!ok || !InflateCodes(&reader, literals, distances, output))
+            if (!ok || !InflateCodes(&reader, literals, distances, output,
+                                     maxOut, hitLimit))
                 return false;
         } else {
             return false;
@@ -321,7 +334,7 @@ static uint32_t ReadLittle32(const uint8_t* value) {
            ((uint32_t)value[3] << 24);
 }
 
-bool ZlibInflate(Str input, bool gzip, Str* output, Str* error) {
+bool ZlibInflate(Str input, bool gzip, Str* output, Str* error, int maxOutput) {
     if (output) {
         StrFree(*output);
         *output = {};
@@ -381,11 +394,17 @@ bool ZlibInflate(Str input, bool gzip, Str* output, Str* error) {
     Vec<uint8_t> decoded;
     int consumed = 0;
     int compressedLength = len(input) - start - trailer;
-    bool ok =
-        InflateRaw(bytes + start, compressedLength, &decoded, &consumed) &&
-        consumed == compressedLength;
+    int maxOut = kCompressionLimit;
+    if (maxOutput >= 0 && maxOutput < maxOut) maxOut = maxOutput;
+    bool hitLimit = false;
+    bool ok = InflateRaw(bytes + start, compressedLength, &decoded, &consumed,
+                         maxOut, &hitLimit) &&
+              consumed == compressedLength;
     if (!ok) {
-        CompressionError(error, StrL("invalid or oversized DEFLATE stream"));
+        CompressionError(
+            error, hitLimit ? StrL("output exceeds maxOutputLength")
+                            : StrL("invalid or oversized DEFLATE stream"));
+        VecReset(decoded);
         return false;
     }
     Str decodedText((const char*)decoded.els, len(decoded));
@@ -429,9 +448,9 @@ bool ZlibInflateRaw(Str input, Str* output, Str* error) {
     }
     Vec<uint8_t> decoded;
     int consumed = 0;
-    bool ok =
-        InflateRaw((const uint8_t*)input.s, len(input), &decoded, &consumed) &&
-        consumed == len(input);
+    bool ok = InflateRaw((const uint8_t*)input.s, len(input), &decoded,
+                         &consumed, kCompressionLimit, nullptr) &&
+              consumed == len(input);
     if (!ok) {
         CompressionError(error, StrL("invalid or oversized DEFLATE stream"));
         VecReset(decoded);

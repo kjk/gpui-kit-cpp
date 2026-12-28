@@ -4782,6 +4782,37 @@ static void ShellCryptoAndCompressionMatchStandardRuntime() {
     ShellErrorClear(&error);
 }
 
+// standard_runtime.rs decompression_stops_at_max_output_length.
+static void DecompressionStopsAtMaxOutputLength() {
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(nullptr, &error);
+    Str source = StrL(
+        "import { View, div } from 'gpui';\n"
+        "import { deflateSync, inflateSync, gzipSync, gunzipSync } from "
+        "'zlib';\n"
+        "const text = 'a'.repeat(1000);\n"
+        "for (const [pack, unpack] of [[deflateSync, inflateSync], [gzipSync, "
+        "gunzipSync]]) {\n"
+        "  const packed = pack(text);\n"
+        "  if (unpack(packed, { maxOutputLength: 1000 }).toString() !== text) "
+        "throw Error('under the limit');\n"
+        "  let thrownError;\n"
+        "  try { unpack(packed, { maxOutputLength: 999 }); } catch (thrown) { "
+        "thrownError = thrown; }\n"
+        "  if (!(thrownError instanceof RangeError)) throw Error('past the "
+        "limit: ' + thrownError);\n"
+        "}\n"
+        "export default class Probe extends View { render() { return "
+        "div(); } }\n");
+    ViewType* type = runtime ? runtime->LoadSource(StrL("max-output-length.js"),
+                                                   source, &error)
+                             : nullptr;
+    utassert(type != nullptr && !error.IsSet());
+    ViewTypeRelease(type);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+}
+
 static int gShellFetchCalls = 0;
 static int gShellFetchMode = 0;
 static Str gShellFetchMethod;
@@ -8061,6 +8092,7 @@ void TestShellCore() {
     ShellFilesystemUsesGrantedHandleRelativePaths();
     ShellAssetsStayInsideTheApplicationRoot();
     ShellCryptoAndCompressionMatchStandardRuntime();
+    DecompressionStopsAtMaxOutputLength();
     ShellFetchFollowsOnlyLocationRedirectStatuses();
     ShellFetchRedirectsRewriteMethodAndBody();
     ShellFetchOriginComparesSchemeHostAndEffectivePort();

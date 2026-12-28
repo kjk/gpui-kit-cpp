@@ -9695,13 +9695,37 @@ static JSValue NativeZlib(JSContext* ctx, JSValueConst, int argc,
     Str error;
     bool inflate = (magic & 1) != 0;
     bool gzip = magic >= 2;
-    bool ok = inflate ? shell::ZlibInflate(input, gzip, &output, &error)
-                      : shell::ZlibDeflate(input, gzip, &output, &error);
+    int maxOutput = -1;
+    if (inflate && argc >= 2 && !JS_IsUndefined(argv[1]) &&
+        !JS_IsNull(argv[1])) {
+        JSValue limit = JS_GetPropertyStr(ctx, argv[1], "maxOutputLength");
+        if (JS_IsException(limit)) {
+            return JS_EXCEPTION;
+        }
+        if (!JS_IsUndefined(limit) && !JS_IsNull(limit)) {
+            double number = 0;
+            if (!JS_IsNumber(limit) || JS_ToFloat64(ctx, &number, limit) < 0 ||
+                number < 0 || number > 2147483647.0 ||
+                number != (double)(int)number) {
+                JS_FreeValue(ctx, limit);
+                return JS_ThrowRangeError(ctx, "maxOutputLength is invalid");
+            }
+            maxOutput = (int)number;
+        }
+        JS_FreeValue(ctx, limit);
+    }
+    bool ok = inflate
+                  ? shell::ZlibInflate(input, gzip, &output, &error, maxOutput)
+                  : shell::ZlibDeflate(input, gzip, &output, &error);
     if (!ok) {
         const char* message =
             error.s ? error.s : "compression operation failed";
         int messageLen = error.s ? len(error) : (int)strlen(message);
-        JSValue result = JS_ThrowTypeError(ctx, "%.*s", messageLen, message);
+        bool ranged =
+            error.s && StrEq(error, StrL("output exceeds maxOutputLength"));
+        JSValue result =
+            ranged ? JS_ThrowRangeError(ctx, "%.*s", messageLen, message)
+                   : JS_ThrowTypeError(ctx, "%.*s", messageLen, message);
         StrFree(error);
         StrFree(output);
         return result;
@@ -10380,10 +10404,12 @@ globalThis.__gpui = (() => {
 
   const compression = (native, name) => (value) =>
     Buffer.from(native(standardBytes(value, "zlib." + name)));
+  const inflate = (native, name) => (value, options) =>
+    Buffer.from(native(standardBytes(value, "zlib." + name), options));
   const deflateSync = compression(__zlib_deflate, "deflateSync");
-  const inflateSync = compression(__zlib_inflate, "inflateSync");
+  const inflateSync = inflate(__zlib_inflate, "inflateSync");
   const gzipSync = compression(__zlib_gzip, "gzipSync");
-  const gunzipSync = compression(__zlib_gunzip, "gunzipSync");
+  const gunzipSync = inflate(__zlib_gunzip, "gunzipSync");
   globalThis.__shell_zlib = Object.freeze({
     deflateSync, inflateSync, gzipSync, gunzipSync,
   });
@@ -12814,11 +12840,11 @@ static bool InstallRuntime(ShellRuntimeImpl* impl, ShellError* error) {
     SetGlobalMagicFunction(impl->context, global, "__zlib_deflate", NativeZlib,
                            1, 0);
     SetGlobalMagicFunction(impl->context, global, "__zlib_inflate", NativeZlib,
-                           1, 1);
+                           2, 1);
     SetGlobalMagicFunction(impl->context, global, "__zlib_gzip", NativeZlib, 1,
                            2);
     SetGlobalMagicFunction(impl->context, global, "__zlib_gunzip", NativeZlib,
-                           1, 3);
+                           2, 3);
     SetGlobalFunction(impl->context, global, "__fetch_send", NativeFetch, 4);
     SetGlobalMagicFunction(impl->context, global, "__fs_read", NativeFs, 2,
                            (int)shell::FsOperation::Read);
