@@ -21,6 +21,33 @@ inline float ConcentricRadius(float outer, float inset) {
     return r > 0.f ? r : 0.f;
 }
 
+// `shadows` at `strength` of their own ink, for a surface that fades in or
+// out. A surface that is still translucent does not hide its own shadow, so
+// the ink fades faster than the surface.
+inline void FadedShadow(BoxShadow* shadows, int count, float strength) {
+    if (!shadows || count <= 0) {
+        return;
+    }
+    if (strength < 0.f) {
+        strength = 0.f;
+    }
+    if (strength > 1.f) {
+        strength = 1.f;
+    }
+    for (int i = 0; i < count; i++) {
+        float a = (float)shadows[i].color.a * strength;
+        shadows[i].color.a = (uint8_t)(a + 0.5f);
+    }
+}
+
+// shadcn/ui's `shadow-lg`, the elevation it lifts a toast to. The radii are
+// Tailwind's halved: CSS blur is twice the gaussian deviation GPUI paints.
+inline void ToastShadow(BoxShadow out[2]) {
+    Rgba ink = RgbaHsla(0, 0, 0, 0.1f);
+    out[0] = {0, 10, 7.5f, -3, ink, false};
+    out[1] = {0, 4, 3.f, -4, ink, false};
+}
+
 // shadcn/ui's shadow-sm for a control raised inside its container. GPUI's
 // blur radius is the gaussian deviation, half the CSS blur radius.
 inline El* RaisedShadow(El* element) {

@@ -3,6 +3,7 @@
 #include "base/motion.h"
 #include "sys/notify.h"
 #include "ui/alert.h"
+#include "ui/styled.h"
 #include "ui/title_bar.h"
 
 namespace gpui {
@@ -109,6 +110,12 @@ Notification& Notification::OnClose(Listener value) {
 Notification& Notification::Refine(const Style& value, uint32_t fields) {
     style = value;
     styleSet = fields;
+    return *this;
+}
+Notification& Notification::Shadow(const BoxShadow* values, int count) {
+    style.shadows = values;
+    style.shadowCount = count > 0 ? count : 0;
+    styleSet |= StyleFieldShadow;
     return *this;
 }
 
@@ -1031,6 +1038,35 @@ El* NotificationList::IntoEl() {
                 transitionY = (bottom ? 1.f : -1.f) * 96.f * delta;
             }
 
+            // The animation sets the shadow after the caller's style, so it
+            // fades the caller's own shadow when there is one.
+            const BoxShadow* shadowSrc = nullptr;
+            int shadowN = 0;
+            BoxShadow toastShadow[2];
+            if (item.styleSet & StyleFieldShadow) {
+                shadowSrc = item.style.shadows;
+                shadowN = item.style.shadowCount;
+            } else {
+                ToastShadow(toastShadow);
+                shadowSrc = toastShadow;
+                shadowN = 2;
+            }
+            BoxShadow* shadow = nullptr;
+            if (shadowN > 0 && shadowSrc) {
+                shadow = (BoxShadow*)Alloc(a, shadowN * (int)sizeof(BoxShadow));
+                if (shadow) {
+                    memcpy(shadow, shadowSrc,
+                           (size_t)shadowN * sizeof(BoxShadow));
+                    float shadowFade = transitionOpacity * transitionOpacity *
+                                       transitionOpacity;
+                    FadedShadow(shadow, shadowN, shadowFade);
+                } else {
+                    shadowN = 0;
+                }
+            } else {
+                shadowN = 0;
+            }
+
             Listener close = ListenTo(
                 state, &NotificationListState::OnCloseClick, (int64_t)item.id);
             Listener click = ListenTo(
@@ -1049,6 +1085,7 @@ El* NotificationList::IntoEl() {
                            ->Bg(th.tokens.popover)
                            ->Radius(th.radiusLg)
                            ->Refine(item.style, item.styleSet)
+                           ->Shadows(shadow, shadowN)
                            ->OnClick(click)
                            ->BoundsOut(&item.measured);
 

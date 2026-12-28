@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "cbd9a55cb6284b203e3839ae7aa75d7b44597ac8",
+  sha: "f168e6f703dfcd68e0f3742b00d154d2188b08d8",
   date: "2026-12-26",
-  subject: "dock: Show tab titles in the overflow menu and the drag preview (#5182)",
+  subject: "notification: Respect a caller-provided shadow (#5183)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

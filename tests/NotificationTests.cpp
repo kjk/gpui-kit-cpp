@@ -838,6 +838,73 @@ static void AnIconReplacesTheOneOfTheType() {
     utassert(Notification::New().ShownIcon(th, &color) == IconName::None);
 }
 
+static El* FindNoteEl(El* e, const char* id) {
+    if (!e) {
+        return nullptr;
+    }
+    if (e->id.s && StrEq(e->id, Str(id))) {
+        return e;
+    }
+    for (El* c = e->first; c; c = c->next) {
+        if (El* hit = FindNoteEl(c, id)) {
+            return hit;
+        }
+    }
+    return nullptr;
+}
+
+// notification.rs a_toast_shadow_respects_the_callers_style.
+static void AToastShadowRespectsTheCallersStyle() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win = WindowAlloc(app, WinOpts{});
+    win->paint.dpi = 96;
+    win->paint.viewW = 720;
+    win->paint.viewH = 480;
+    win->root = gpui::Root::New(app, win, {}).id;
+    TestDraw(win);
+
+    BoxShadow custom[1] = {{0, 4, 7.f, -4, RgbaHsla(0, 0, 0, 0.1f), false}};
+    for (int kind = 0; kind < 3; kind++) {
+        Ctx cx = {app, win, win->frameArena, win->root};
+        NotificationClear(WindowNotifications(&cx).Get(app), &cx);
+        Notification note = Notification::New().Message(StrL("Saved"));
+        note.Autohide(false);
+        if (kind == 1) {
+            note.Shadow(nullptr, 0);
+        } else if (kind == 2) {
+            note.Shadow(custom, 1);
+        }
+        WindowPushNotification(&cx, note);
+        TestAdvanceClock(app, kToastTransitionMs);
+        TestDraw(win);
+        El* root = EntityRender(app, win, win->frameArena, win->root);
+        const RuntimeStyle& th = RuntimeStyleNow(app);
+        LayoutEl(&win->paint, root, 0, 0, win->paint.viewW, win->paint.viewH,
+                 th.fontSize, th.foreground);
+        El* card = FindNoteEl(root, "notification");
+        utassert(card);
+        if (!card) {
+            continue;
+        }
+        if (kind == 0) {
+            utassert(card->style.shadowCount == 2);
+            if (card->style.shadowCount == 2) {
+                utassertnear(card->style.shadows[0].blur, 7.5f);
+                utassertnear(card->style.shadows[1].blur, 3.f);
+            }
+        } else if (kind == 1) {
+            utassert(card->style.shadowCount == 0);
+        } else {
+            utassert(card->style.shadowCount == 1);
+            if (card->style.shadowCount == 1) {
+                utassertnear(card->style.shadows[0].blur, 7.f);
+            }
+        }
+    }
+    TestAppFree(app);
+}
+
 void TestNotification() {
     ANotificationStaysAboveTheModalBackdrop();
     NotificationCloseButtonReportsFocus();
@@ -869,5 +936,6 @@ void TestNotification() {
     MaxItemsLimitsVisibilityWithoutEvictingMountedToasts();
     TypedIdentityReplacesAndRemovesLikeRust();
     SystemRegistryBroadRemovalIncludesEveryKey();
+    AToastShadowRespectsTheCallersStyle();
     AppGlobalClear(&gNotificationApp);
 }

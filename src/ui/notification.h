@@ -99,6 +99,9 @@ struct Notification {
     Notification& OnClick(Listener value);
     Notification& OnClose(Listener value);
     Notification& Refine(const Style& value, uint32_t fields);
+    // Styled::shadow: a caller list replaces the toast shadow. Count 0
+    // removes it. The array is borrowed, as Style::shadows is.
+    Notification& Shadow(const BoxShadow* values, int count);
     // shown_icon: the icon set on the notification, or else the one of its
     // type. `color` is the type's color, or the foreground.
     IconName ShownIcon(const Theme& theme, Rgba* color) const;

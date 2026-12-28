@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `cbd9a55cb6284b203e3839ae7aa75d7b44597ac8`
-(2026-12-26, dock: Show tab titles in the overflow menu and the drag preview (#5182)).
-A dock overflow row shows a tab name, or draws the title element
-when the panel has no name. The drag preview is as wide as its
-title, up to 16 rem, and reports the size it is drawn at so the
-drop placeholder starts from that box.
+Processed through `f168e6f703dfcd68e0f3742b00d154d2188b08d8`
+(2026-12-26, notification: Respect a caller-provided shadow (#5183)).
+A toast uses the shadow the caller set, including an empty list
+that removes it. The enter and exit fade that shadow's ink with
+the cube of the opacity.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
