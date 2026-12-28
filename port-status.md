@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8f42b98ebe43f4477dd593c121284f19313b1bc3`
-(2026-12-26, component: Fade disabled controls once, as a whole (#5185)).
-A disabled control keeps its enabled colours and fades once, as a
-whole. A mark on a fill takes a faded colour that stays opaque, and
-a filled mark drops its outline so the fade does not draw it twice.
+Processed through `68d077e121a2e097326d87310a024ec26ddd75d7`
+(2026-12-26, tab: Render again before reading the painted indicator in a test (#5201)).
+The disabled-tab indicator test already draws a second frame, and
+the headless window renders the view on every draw, so the sliding
+indicator is in place before the test reads it.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
