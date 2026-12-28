@@ -1807,8 +1807,10 @@ static void ModeSwitchAtTheTopKeepsTheFileHeaderInView() {
     TestAppFree(app);
 }
 
-// state.rs set_mode restores the source anchor unless the list was exactly
-// at the top. The anchor and the selected range use source line numbers.
+// state.rs rebuild_at_anchor leaves the viewport alone while the top row
+// stays the same, including a file header scrolled partway off. A mode
+// switch that changes that row still restores the source line. The anchor
+// and the selected range use source line numbers.
 static void ModeSwitchPreservesTheSourceAnchorAndSelection() {
     App* app = nullptr;
     Window* win = nullptr;
@@ -1819,9 +1821,8 @@ static void ModeSwitchPreservesTheSourceAnchorAndSelection() {
     state->SetMode(DiffMode::Split, &cx);
     TestDraw(win);
     int top = state->ScrollItem();
-    utassert(top > 0 && state->rows[top].kind == DiffRowKind::Code &&
-             state->rows[top].original == 0);
-    utassertnear(state->listScroll.offset, top * 24.f);
+    utassert(top == 0 && state->rows[top].kind == DiffRowKind::File);
+    utassertnear(state->listScroll.offset, 12.f);
 
     Str path = StrL("long.txt");
     auto range = DiffLineRange::New(path, DiffSide::Modified, 43, 46);
@@ -3863,6 +3864,35 @@ static void ExpandingContextKeepsTheTopSourceLine() {
     }
 }
 
+// diff/tests.rs expanding_context_below_the_top_keeps_the_scroll_position.
+static void ExpandingContextBelowTheTopKeepsTheScrollPosition() {
+    DiffFix fix;
+    StrBuilder patch;
+    patch
+        .Append(StrL("--- a/review.txt\n+++ b/review.txt\n"
+                     "@@ -1,30 +1,30 @@\n"));
+    for (int line = 1; line <= 30; line++) {
+        if (line == 15) {
+            patch.Append(StrL("-line 15\n+changed 15\n"));
+        } else {
+            patch.Append(fmt(" line %d\n", line));
+        }
+    }
+    utassert(fix.LoadStr(Str(patch.els, len(patch))));
+    DiffState* state = fix.state;
+    state->SetContextLines(true, 1, &fix.cx);
+    utassert(state->listScroll.offset == 0.f);
+    state->ExpandUnchanged(&fix.cx);
+    utassert(state->listScroll.offset == 0.f);
+    utassert(!state->listScroll.pending || state->listScroll.pendingIx == 0);
+
+    state->listScroll.offset = 2.f * 24.f + 3.f;
+    state->listScroll.pending = false;
+    state->SetContextLines(true, 20, &fix.cx);
+    utassert(state->listScroll.offset == 2.f * 24.f + 3.f);
+    utassert(!state->listScroll.pending);
+}
+
 static void ReplacingTheVisibleDiffFileKeepsTheReleasedFileAlive() {
     PointerStage stage = StagePointer(false);
     DiffState* state = stage.host->state.Get(stage.app);
@@ -3913,6 +3943,7 @@ void TestDiff() {
     ExcerptsKeepEachPartsLineNumbers();
     TestInlineAndRows();
     ExpandingContextKeepsTheTopSourceLine();
+    ExpandingContextBelowTheTopKeepsTheScrollPosition();
     ReplacingTheVisibleDiffFileKeepsTheReleasedFileAlive();
     AllFilesCollapseAndExpandTogether();
     AnApplicationHighlighterStylesEachHunkSide();

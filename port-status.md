@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `34d1dfc87ba19b6755e26f8773486a10af37fd98`
-(2026-12-26, input: Support Ctrl-N, Ctrl-P and Ctrl-D on macOS (#5200)).
-On macOS, Ctrl-N and Ctrl-P move down and up a line, and Ctrl-D deletes
-the next character. The other platforms leave those chords unbound.
+Processed through `694c9733ec2b6d28ca06ad2b436ef51ffa0cef98`
+(2026-12-26, diff: Keep the file header in view when context expands at the top (#5203)).
+Expanding unchanged context leaves the scroll where it is while the
+top row stays the same, including a file header. A rebuild that
+changes that row still restores the source line.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

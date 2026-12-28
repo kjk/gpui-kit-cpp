@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "34d1dfc87ba19b6755e26f8773486a10af37fd98",
+  sha: "694c9733ec2b6d28ca06ad2b436ef51ffa0cef98",
   date: "2026-12-26",
-  subject: "input: Support Ctrl-N, Ctrl-P and Ctrl-D on macOS (#5200)",
+  subject: "diff: Keep the file header in view when context expands at the top (#5203)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

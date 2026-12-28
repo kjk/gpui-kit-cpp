@@ -2469,8 +2469,10 @@ static void Rebuild(DiffState* state, bool reset,
     int anchorFile = -1;
     bool hasKept = false;
     int before = len(state->rows);
+    int top = 0;
+    DiffRow topRow = {};
+    bool haveTopRow = false;
     if (!reset && before) {
-        int top = 0;
         float offsetInRow = 0.f;
         if (scroll.pending && scroll.pendingStrategy == ScrollStrategy::Start &&
             scroll.pendingInItem >= 0.f) {
@@ -2493,6 +2495,10 @@ static void Rebuild(DiffState* state, bool reset,
                 VirtualListLogicalFromPixel(sizes, before, DiffRowPx(state),
                                             offset, &top, &offsetInRow);
             }
+        }
+        if (top >= 0 && top < before) {
+            topRow = state->rows[top];
+            haveTopRow = true;
         }
         // Keep the header at the very top. A header already clipped by
         // scrolling anchors to the first source line of that file.
@@ -2593,15 +2599,25 @@ static void Rebuild(DiffState* state, bool reset,
              state->rows[r - 1].file != state->rows[r].file))
             VecAppend(state->changeRows, r);
     }
+    // While the top row is the same the list keeps its place by itself, also
+    // at a file's header, which has no line of its own to restore.
+    bool sameTop =
+        haveTopRow && top < len(state->rows) && state->rows[top] == topRow;
     int next = hasKept ? SourceRow(state, kept) : -1;
     if (next < 0 && anchorFile >= 0 && anchorFile < len(state->headerRows)) {
         next = state->headerRows[anchorFile];
     }
     scroll.itemsCount = len(state->rows);
-    state->scrollItem = next >= 0 ? next : 0;
+    if (sameTop) {
+        state->scrollItem = top;
+    } else {
+        state->scrollItem = next >= 0 ? next : 0;
+    }
     if (!reset && before && scroll.itemsCount) {
-        VirtualListScrollToItemDeferred(&scroll, state->scrollItem,
-                                        ScrollStrategy::Start);
+        if (!sameTop) {
+            VirtualListScrollToItemDeferred(&scroll, state->scrollItem,
+                                            ScrollStrategy::Start);
+        }
     } else {
         scroll.offset = 0.f;
         scroll.pending = false;
