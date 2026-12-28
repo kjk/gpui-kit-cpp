@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `07b8858a6b8683a310980369034c0a911d7514dc`
-(2026-12-27, select: Highlight an option by typing the start of its title (#5210)).
-An open Select that is not searchable highlights the next enabled
-option whose title starts with the letters typed since the last
-pause. A searchable Select still sends those letters to its query.
-The current update target is
+Processed through `509b2d7ecbaa117ca202440d97cb91bfb505add7`
+(2026-12-27, chart: Introduce `RadialBarChart` (#5204)).
+RadialBarChart draws one bar per datum around a shared centre. The
+first datum is the innermost ring, and a bar's length is its share
+of a maximum. The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
 ## Known gaps vs Rust

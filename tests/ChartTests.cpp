@@ -2073,6 +2073,281 @@ static void RadarChartHoveredIndex() {
     utassert(RadarHoveredIndex(0, r, gap, {100, 100}, bounds) == -1);
 }
 
+// radial_bar_chart.rs. A 200x200 plot, centred on (100, 100).
+static RadialBarChart* RadialChartOf(Ctx* cx, const float* values, int n) {
+    return RadialBarChart::New(cx, values, n);
+}
+
+static void RadialBarChartBuilder() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    float values[2] = {40, 80};
+    Rgba red = RgbaHex(0xff0000);
+    RadialBarChart* chart = RadialChartOf(&cx, values, 2)
+                                ->MaxValue(100)
+                                ->Color(red)
+                                ->InnerRadius(30)
+                                ->OuterRadius(90)
+                                ->StartAngle(-kPi * 0.5f)
+                                ->EndAngle(kPi * 0.5f)
+                                ->Track(false)
+                                ->TooltipName(StrL("Chrome"))
+                                ->TooltipValue(StrL("40%"))
+                                ->AccessibilityLabel(StrL("Browser share"))
+                                ->Interactive(false)
+                                ->Id(StrL("radial"));
+    utassert(len(chart->bars) == 2);
+    utassertnear(chart->bars[0].value, 40);
+    utassertnear(chart->bars[1].value, 80);
+    utassert(chart->hasMaxValue && chart->maxValue == 100);
+    float inner = 0, outer = 0;
+    chart->Radii(200, &inner, &outer);
+    utassertnear(inner, 30);
+    utassertnear(outer, 90);
+    utassertnear(chart->Sweep(), kPi);
+    utassert(!chart->track);
+    utassert(ChartColorEq(chart->color, red));
+    utassert(StrEq(chart->bars[1].tooltipName, StrL("Chrome")));
+    utassert(StrEq(chart->bars[1].tooltipValue, StrL("40%")));
+    utassert(StrEq(chart->accessibilityLabel, StrL("Browser share")));
+    utassert(!chart->interactive);
+    utassert(chart->id == IdFoldName(cx.path, StrL("radial")));
+    ArenaDelete(a);
+}
+
+// The bars and the gaps between them fill the radii exactly, first datum
+// innermost, and a single bar has no gap to leave.
+static void BarsFillTheRadiiFromTheInsideOut() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    float values[3] = {1, 2, 3};
+    RadialBarChart* chart =
+        RadialChartOf(&cx, values, 3)->InnerRadius(20)->OuterRadius(90);
+    float inner = 0, outer = 0;
+    chart->Radii(200, &inner, &outer);
+    gpui::plot::ScaleBand scale = chart->BandScale(inner, outer);
+    utassertnear(scale.BandWidth(), 20);
+    float ticks[3] = {};
+    for (int i = 0; i < 3; i++) {
+        utassert(scale.Tick(i, &ticks[i]));
+    }
+    utassertnear(ticks[0], 20);
+    utassertnear(ticks[1], 45);
+    utassertnear(ticks[2], 70);
+
+    float one[1] = {1};
+    RadialBarChart* single =
+        RadialChartOf(&cx, one, 1)->InnerRadius(70)->OuterRadius(90);
+    single->Radii(200, &inner, &outer);
+    scale = single->BandScale(inner, outer);
+    float tick = 0;
+    utassert(scale.Tick(0, &tick));
+    utassertnear(tick, 70);
+    utassertnear(scale.BandWidth(), 20);
+    ArenaDelete(a);
+}
+
+static void RadiiDefaultToTheHeightAndNeverCross() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    float one[1] = {1};
+    float inner = 0, outer = 0;
+    RadialChartOf(&cx, one, 1)->Radii(200, &inner, &outer);
+    utassertnear(outer, 80);
+    utassertnear(inner, 80 * 0.3f);
+    RadialChartOf(&cx, one, 1)->OuterRadius(50)->Radii(200, &inner, &outer);
+    utassertnear(outer, 50);
+    utassertnear(inner, 50 * 0.3f);
+    RadialChartOf(&cx, one, 1)->InnerRadius(95)->Radii(200, &inner, &outer);
+    utassertnear(inner, 80);
+    utassertnear(outer, 80);
+    RadialChartOf(&cx, one, 1)->InnerRadius(-5)->Radii(200, &inner, &outer);
+    utassertnear(inner, 0);
+    utassertnear(outer, 80);
+    RadialChartOf(&cx, one, 1)
+        ->InnerRadius(NAN)
+        ->OuterRadius(NAN)
+        ->Radii(200, &inner, &outer);
+    utassertnear(inner, 0);
+    utassertnear(outer, 0);
+    ArenaDelete(a);
+}
+
+static void ASweepIsAtMostOneTurnClockwise() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    utassertnear(RadialBarChart::New(&cx)->Sweep(), 2.f * kPi);
+    utassertnear(RadialBarChart::New(&cx)
+                     ->StartAngle(-kPi * 0.5f)
+                     ->EndAngle(kPi * 0.5f)
+                     ->Sweep(),
+                 kPi);
+    utassertnear(
+        RadialBarChart::New(&cx)->StartAngle(0)->EndAngle(4.f * kPi)->Sweep(),
+        2.f * kPi);
+    utassertnear(
+        RadialBarChart::New(&cx)->StartAngle(kPi)->EndAngle(0)->Sweep(), 0);
+    utassertnear(
+        RadialBarChart::New(&cx)->StartAngle(NAN)->EndAngle(kPi)->Sweep(), 0);
+    ArenaDelete(a);
+}
+
+// A value past the maximum stops at the end angle, and one with no length
+// to draw (zero, negative, not finite) fills nothing.
+static void ABarFillsItsShareOfTheMaximum() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    float mixed[6] = {50, 200, 0, -50, NAN, INFINITY};
+    RadialBarChart* chart = RadialChartOf(&cx, mixed, 6)->MaxValue(100);
+    float maximum = chart->ResolveMaxValue();
+    float want[6] = {0.5f, 1, 0, 0, 0, 0};
+    for (int i = 0; i < 6; i++) {
+        utassertnear(chart->Share(i, maximum), want[i]);
+    }
+    // The largest finite value is the default maximum.
+    float finite[4] = {10, INFINITY, 40, NAN};
+    chart = RadialChartOf(&cx, finite, 4);
+    maximum = chart->ResolveMaxValue();
+    utassertnear(chart->Share(0, maximum), 0.25f);
+    utassertnear(chart->Share(1, maximum), 0);
+    utassertnear(chart->Share(2, maximum), 1);
+    utassertnear(chart->Share(3, maximum), 0);
+    // A maximum nothing can be a share of leaves every bar empty rather
+    // than dividing by it.
+    float empty[2] = {0, -1};
+    chart = RadialChartOf(&cx, empty, 2);
+    maximum = chart->ResolveMaxValue();
+    utassertnear(chart->Share(0, maximum), 0);
+    utassertnear(chart->Share(1, maximum), 0);
+    float bad[] = {0, -10, NAN, INFINITY};
+    float one[1] = {1};
+    for (float maximumBad : bad) {
+        chart = RadialChartOf(&cx, one, 1)->MaxValue(maximumBad);
+        utassertnear(chart->Share(0, chart->ResolveMaxValue()), 0);
+    }
+    chart = RadialBarChart::New(&cx);
+    utassert(len(chart->bars) == 0);
+    ArenaDelete(a);
+}
+
+static void TheCursorFindsABarAlongItsWholeTrack() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    Size bounds = {200, 200};
+    // Bars at 20..46.7 and 53.3..80 from the centre, the gap split at 50.
+    float fullValues[2] = {1, 100};
+    RadialBarChart* full =
+        RadialChartOf(&cx, fullValues, 2)->InnerRadius(20)->OuterRadius(80);
+    utassert(full->HoveredIndex({100, 70}, bounds) == 0);
+    utassert(full->HoveredIndex({100, 30}, bounds) == 1);
+    // The first bar fills 1% of its track; the rest of the track is still it.
+    utassert(full->HoveredIndex({70, 100}, bounds) == 0);
+    // Either side of the middle of the gap.
+    utassert(full->HoveredIndex({100, 51}, bounds) == 0);
+    utassert(full->HoveredIndex({100, 49}, bounds) == 1);
+    // The hole and past the rim.
+    utassert(full->HoveredIndex({100, 95}, bounds) == -1);
+    utassert(full->HoveredIndex({100, 10}, bounds) == -1);
+
+    // A half gauge over the top has nothing below its centre.
+    RadialBarChart* gauge = RadialChartOf(&cx, fullValues, 2)
+                                ->InnerRadius(20)
+                                ->OuterRadius(80)
+                                ->StartAngle(-kPi * 0.5f)
+                                ->EndAngle(kPi * 0.5f);
+    utassert(gauge->HoveredIndex({100, 30}, bounds) == 1);
+    utassert(gauge->HoveredIndex({100, 170}, bounds) == -1);
+
+    // A value that is not finite has nothing to report, and its neighbour
+    // keeps its own index. Nor has a chart with no data.
+    float gapValues[2] = {NAN, 100};
+    RadialBarChart* gap =
+        RadialChartOf(&cx, gapValues, 2)->InnerRadius(20)->OuterRadius(80);
+    utassert(gap->HoveredIndex({100, 70}, bounds) == -1);
+    utassert(gap->HoveredIndex({100, 30}, bounds) == 1);
+    utassert(RadialBarChart::New(&cx)->HoveredIndex({100, 50}, bounds) == -1);
+    ArenaDelete(a);
+}
+
+static void BarsFadeByTheirDistanceFromTheHoveredOne() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    float values[3] = {1, 2, 3};
+    RadialBarChart* chart = RadialChartOf(&cx, values, 3);
+    utassertnear(chart->Emphasis(0), 1);
+    chart->hasHover = true;
+    chart->hoverIndex = 1;
+    chart->hoverFocus = 1;
+    utassertnear(chart->Emphasis(1), 1);
+    utassertnear(chart->Emphasis(0), 1.f - 0.45f);
+    utassertnear(chart->Emphasis(2), 1.f - 0.45f);
+    ArenaDelete(a);
+}
+
+// Values and shapes with nothing to draw are skipped, not tessellated.
+struct DegenerateRadialView {
+    static El* Render(DegenerateRadialView* self, Ctx* cx) {
+        (void)self;
+        static const float values[] = {1, 0, -2, NAN, INFINITY, 3};
+        El* root = Div(cx->a)->W(100)->H(100);
+        root->Child(
+            RadialBarChart::New(cx, values, 6)->Id(StrL("values"))->IntoEl());
+        root->Child(RadialBarChart::New(cx, values, 6)
+                        ->Id(StrL("no-sweep"))
+                        ->EndAngle(-1)
+                        ->IntoEl());
+        root->Child(RadialBarChart::New(cx, values, 6)
+                        ->Id(StrL("no-width"))
+                        ->InnerRadius(400)
+                        ->IntoEl());
+        root->Child(RadialBarChart::New(cx)->Id(StrL("empty"))->IntoEl());
+        // Data with no value accessor paints nothing, as Rust's paint returns
+        // when `value` is unset.
+        RadialBarChart* bare =
+            RadialBarChart::New(cx)->Bar(1)->Id(StrL("no-value"));
+        bare->valued = false;
+        root->Child(bare->IntoEl());
+        return root;
+    }
+};
+
+static void DegenerateRadialBarsPaintWithoutPanicking() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<DegenerateRadialView>(app);
+    Window* win = TestWindowOpen(app, view, 100, 100);
+    TestDraw(win);
+    TestAppFree(app);
+}
+
 // radar_chart.rs: test_radar_chart_builder, plus series_stroke's defaults —
 // each series takes the next theme chart colour, and its fill the stroke at
 // 0.3 until it is given one.
@@ -2312,5 +2587,13 @@ void TestChart() {
     APieKeepsFiniteSlicesAndTheirIndices();
     RadarChartHoveredIndex();
     RadarChartBuilder();
+    RadialBarChartBuilder();
+    BarsFillTheRadiiFromTheInsideOut();
+    RadiiDefaultToTheHeightAndNeverCross();
+    ASweepIsAtMostOneTurnClockwise();
+    ABarFillsItsShareOfTheMaximum();
+    TheCursorFindsABarAlongItsWholeTrack();
+    BarsFadeByTheirDistanceFromTheHoveredOne();
+    DegenerateRadialBarsPaintWithoutPanicking();
     ALabelledChartIsAnImageNamedByItsLabel();
 }

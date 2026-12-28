@@ -893,6 +893,198 @@ RadarChart* RadarChart::Tooltip(Str name) {
     }
     return this;
 }
+// ─── RadialBarChart ──────────────────────────────────────────────────────
+
+// DEFAULT_INNER_RATIO, BAR_GAP, TRACK_OPACITY, HOVER_DIM.
+static const float kRadialInnerRatio = 0.3f;
+static const float kRadialBarGap = 0.2f;
+static const float kRadialTrackOpacity = 0.2f;
+static const float kRadialHoverDim = 0.45f;
+
+// A radius that is not above zero, NaN included, is no radius. Rust's
+// f32::max ignores a NaN and keeps the other argument, which is 0 here.
+static float RadialRadius(float v) {
+    return v > 0.f ? v : 0.f;
+}
+
+RadialBarChart* RadialBarChart::New(Ctx* cx, const char* file, int line) {
+    Arena* a = cx->a;
+    RadialBarChart* c = ArenaNew<RadialBarChart>(a);
+    c->a = a;
+    c->cx = cx;
+    c->id = ChartCallerId(cx, file, line);
+    return c;
+}
+RadialBarChart* RadialBarChart::New(Ctx* cx, const float* values, int n,
+                                    const char* file, int line) {
+    RadialBarChart* c = New(cx, file, line);
+    for (int i = 0; i < n; i++) {
+        c->Bar(values ? values[i] : 0);
+    }
+    return c;
+}
+RadialBarChart* RadialBarChart::Bar(float value) {
+    RadialBar bar;
+    bar.value = value;
+    bars.Append(a, bar);
+    valued = true;
+    return this;
+}
+RadialBarChart* RadialBarChart::Bar(float value, Rgba c) {
+    Bar(value);
+    bars[len(bars) - 1].color = c;
+    bars[len(bars) - 1].hasColor = true;
+    return this;
+}
+RadialBarChart* RadialBarChart::Color(Rgba c) {
+    color = c;
+    hasColor = true;
+    return this;
+}
+RadialBarChart* RadialBarChart::MaxValue(float v) {
+    maxValue = v;
+    hasMaxValue = true;
+    return this;
+}
+RadialBarChart* RadialBarChart::InnerRadius(float r) {
+    innerRadius = r;
+    hasInnerRadius = true;
+    return this;
+}
+RadialBarChart* RadialBarChart::OuterRadius(float r) {
+    outerRadius = r;
+    hasOuterRadius = true;
+    return this;
+}
+RadialBarChart* RadialBarChart::StartAngle(float radians) {
+    startAngle = radians;
+    return this;
+}
+RadialBarChart* RadialBarChart::EndAngle(float radians) {
+    endAngle = radians;
+    return this;
+}
+RadialBarChart* RadialBarChart::Track(bool v) {
+    track = v;
+    return this;
+}
+RadialBarChart* RadialBarChart::TooltipName(Str name) {
+    if (len(bars) > 0) {
+        bars[len(bars) - 1].tooltipName = name;
+    }
+    return this;
+}
+RadialBarChart* RadialBarChart::TooltipValue(Str value) {
+    if (len(bars) > 0) {
+        bars[len(bars) - 1].tooltipValue = value;
+    }
+    return this;
+}
+
+void RadialBarChart::Radii(float height, float* inner, float* outer) const {
+    float out = RadialRadius(hasOuterRadius ? outerRadius : height * 0.4f);
+    float in = hasInnerRadius ? innerRadius : out * kRadialInnerRatio;
+    in = RadialRadius(in);
+    if (in > out) {
+        in = out;
+    }
+    if (inner) {
+        *inner = in;
+    }
+    if (outer) {
+        *outer = out;
+    }
+}
+
+plot::ScaleBand RadialBarChart::BandScale(float inner, float outer) const {
+    float range[2] = {inner, outer};
+    plot::ScaleBand band = plot::ScaleBand::New(len(bars), range, 2);
+    // A gap has no second bar to clear when there is only one, which then
+    // takes the radii it was given.
+    band.paddingInner = len(bars) > 1 ? kRadialBarGap : 0.f;
+    return band;
+}
+
+float RadialBarChart::Sweep() const {
+    float sweep = endAngle - startAngle;
+    if (!(sweep > 0.f)) {
+        return 0.f;
+    }
+    float turn = 2.f * kPi;
+    return sweep < turn ? sweep : turn;
+}
+
+bool RadialBarChart::FiniteValue(int ix, float* out) const {
+    if (!valued || ix < 0 || ix >= len(bars)) {
+        return false;
+    }
+    float value = bars[ix].value;
+    if (!isfinite(value)) {
+        return false;
+    }
+    if (out) {
+        *out = value;
+    }
+    return true;
+}
+
+float RadialBarChart::ResolveMaxValue() const {
+    if (hasMaxValue) {
+        return maxValue;
+    }
+    float hi = 0;
+    for (int i = 0; i < len(bars); i++) {
+        float value = 0;
+        if (FiniteValue(i, &value) && value > hi) {
+            hi = value;
+        }
+    }
+    return hi;
+}
+
+float RadialBarChart::Share(int ix, float maximum) const {
+    float value = 0;
+    if (!FiniteValue(ix, &value) || !isfinite(maximum) || !(maximum > 0.f)) {
+        return 0.f;
+    }
+    float share = value / maximum;
+    if (share < 0.f) {
+        return 0.f;
+    }
+    return share > 1.f ? 1.f : share;
+}
+
+int RadialBarChart::HoveredIndex(Point position, Size size) const {
+    float inner = 0;
+    float outer = 0;
+    Radii(size.h, &inner, &outer);
+    Bounds bounds = {0, 0, size.w, size.h};
+    plot::Arc ring = plot::Arc::New();
+    ring.InnerRadius(inner)->OuterRadius(outer);
+    float sweep = Sweep();
+    plot::ArcData trackArc =
+        plot::ArcData::New(nullptr, 0, 0, startAngle, startAngle + sweep);
+    if (!ring.Contains(trackArc, position, bounds)) {
+        return -1;
+    }
+    float dx = position.x - size.w * 0.5f;
+    float dy = position.y - size.h * 0.5f;
+    int index = BandScale(inner, outer).NearestIndex(sqrtf(dx * dx + dy * dy));
+    float value = 0;
+    return FiniteValue(index, &value) ? index : -1;
+}
+
+float RadialBarChart::Emphasis(int ix) const {
+    if (!hasHover) {
+        return 1.f;
+    }
+    float distance = fabsf((float)ix - hoverIndex);
+    if (distance > 1.f) {
+        distance = 1.f;
+    }
+    return 1.f - kRadialHoverDim * hoverFocus * distance;
+}
+
 El* RadarChart::IntoEl() {
     El* e =
         ApplyPlotAccessibility(ChartEl(a, values, n, stroke, fill, fill, 1));
@@ -1359,6 +1551,103 @@ El* PieChart::IntoEl() {
         e->W(kFill)->H(kFill);
     }
     e->customPaint = PaintPie;
+    e->customUser = this;
+    return e;
+}
+
+static Rgba RadialBarColor(const RadialBarChart* c, int ix, const Theme& th) {
+    if (c->bars[ix].hasColor) {
+        return c->bars[ix].color;
+    }
+    if (c->hasColor) {
+        return c->color;
+    }
+    return th.chart2;
+}
+
+static void PaintRadialBar(PaintCtx* ctx, El* e, void* user) {
+    auto* c = (RadialBarChart*)user;
+    if (!c || !c->valued || !ctx->rt) {
+        return;
+    }
+    float inner = 0;
+    float outer = 0;
+    c->Radii(e->h, &inner, &outer);
+    plot::ScaleBand scale = c->BandScale(inner, outer);
+    float width = scale.BandWidth();
+    float sweep = c->Sweep();
+    float maximum = c->ResolveMaxValue();
+    plot::PlotAppear appear = ChartTrackAppear(ctx, c);
+    float appearProgress = appear.Progress();
+    const Theme& th = ThemeNow(ctx->app);
+
+    int hoverIndex = -1;
+    float focus = 0.f;
+    Point lingerCursor = {};
+    c->hasHover = false;
+    if (ctx->window && ctx->app && c->interactive) {
+        Point local = {ctx->mouseX - e->x, ctx->mouseY - e->y};
+        hoverIndex = c->HoveredIndex(local, {e->w, e->h});
+        ChartTrackIndexHover(ctx, c->id, appear, local, &hoverIndex, &focus,
+                             &lingerCursor);
+        if (hoverIndex >= 0) {
+            // Glide over the index rather than a radius, which needs the
+            // bounds; the focus hands over from bar to bar all the same.
+            Ctx idCx = ChartIdCtx(ctx, c->id);
+            plot::PlotHover hover = {};
+            hover.state.index = hoverIndex;
+            hover.progress = focus;
+            c->hoverIndex = hover.Glide(
+                &idCx,
+                motion::TransitionId(StrL("radial-bar-chart"), StrL("bar")),
+                (float)hoverIndex);
+            c->hoverFocus = focus;
+            c->hasHover = true;
+        }
+    }
+
+    Bounds bounds = e->Bounds();
+    for (int ix = 0; ix < len(c->bars); ix++) {
+        float tick = 0;
+        if (!scale.Tick(ix, &tick)) {
+            continue;
+        }
+        plot::Arc shape = plot::Arc::New();
+        shape.InnerRadius(tick)->OuterRadius(tick + width);
+        Rgba color = RadialBarColor(c, ix, th);
+        plot::ArcData trackArc = plot::ArcData::New(
+            nullptr, ix, 0, c->startAngle, c->startAngle + sweep);
+        float barSweep = sweep * c->Share(ix, maximum) * appearProgress;
+        plot::ArcData barArc = plot::ArcData::New(nullptr, ix, 0, c->startAngle,
+                                                  c->startAngle + barSweep);
+        if (c->track) {
+            shape.Paint(ctx, trackArc,
+                        Background(RgbaOpacity(color, kRadialTrackOpacity)),
+                        bounds);
+        }
+        shape.Paint(ctx, barArc,
+                    Background(RgbaOpacity(color, c->Emphasis(ix))), bounds);
+    }
+
+    if (hoverIndex >= 0 && focus > 0.f && ctx->app &&
+        hoverIndex < len(c->bars)) {
+        float value = 0;
+        if (c->FiniteValue(hoverIndex, &value)) {
+            const RadialBar& bar = c->bars[hoverIndex];
+            Str valueText = bar.tooltipValue.s
+                                ? bar.tooltipValue
+                                : ChartFormatValue(GetTempArena(), value);
+            PaintChartTooltip(ctx, e, th, lingerCursor, focus, Str{},
+                              RadialBarColor(c, hoverIndex, th),
+                              bar.tooltipName, valueText);
+        }
+    }
+}
+
+El* RadialBarChart::IntoEl() {
+    El* e = ApplyPlotAccessibility(Div(a));
+    e->W(kFill)->H(kFill);
+    e->customPaint = PaintRadialBar;
     e->customUser = this;
     return e;
 }

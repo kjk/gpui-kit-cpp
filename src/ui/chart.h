@@ -1053,6 +1053,87 @@ struct RadarChart : ChartTooltipBuilder<RadarChart> {
     El* IntoEl();
 };
 
+// One radial bar: its value, and the colour and tooltip text the story sets
+// on the datum. An unset colour takes the chart's, then chart_2.
+struct RadialBar {
+    float value = 0;
+    Rgba color = {};
+    bool hasColor = false;
+    Str tooltipName = {};
+    Str tooltipValue = {};
+};
+
+// radial_bar_chart.rs: one bar per datum, bent around a shared centre. The
+// first datum is the innermost ring, and a bar's length is its value's share
+// of MaxValue.
+struct RadialBarChart : ChartBuilder<RadialBarChart> {
+    ArenaVec<RadialBar> bars;
+    // value(..): false until a bar is added, so a chart with no values paints
+    // nothing, as Rust's paint returns when the accessor is unset.
+    bool valued = false;
+    bool hasMaxValue = false;
+    float maxValue = 0;
+    bool hasColor = false;
+    Rgba color = {};
+    bool hasInnerRadius = false;
+    float innerRadius = 0;
+    bool hasOuterRadius = false;
+    float outerRadius = 0;
+    float startAngle = 0;
+    float endAngle = 2.f * 3.14159265358979f;
+    bool track = true;
+    // The hover this frame paints, set while the chart is drawn. Tests set
+    // it to read Emphasis without a window.
+    bool hasHover = false;
+    float hoverIndex = 0;
+    float hoverFocus = 0;
+
+    static RadialBarChart* New(Ctx* cx, const char* file = __builtin_FILE(),
+                               int line = __builtin_LINE());
+    static RadialBarChart* New(Ctx* cx, const float* values, int n,
+                               const char* file = __builtin_FILE(),
+                               int line = __builtin_LINE());
+    // One more bar. The colour, when given, is that bar's own.
+    RadialBarChart* Bar(float value);
+    RadialBarChart* Bar(float value, Rgba color);
+    // color(..): every bar that was not given its own colour.
+    RadialBarChart* Color(Rgba c);
+    // max_value(..): the value a full bar stands for. Unset, the largest
+    // finite value in the data.
+    RadialBarChart* MaxValue(float v);
+    RadialBarChart* InnerRadius(float r);
+    RadialBarChart* OuterRadius(float r);
+    RadialBarChart* StartAngle(float radians);
+    RadialBarChart* EndAngle(float radians);
+    // track(false): no faint ring behind each bar.
+    RadialBarChart* Track(bool v);
+    // tooltip_name / tooltip_value for the bar just added.
+    RadialBarChart* TooltipName(Str name);
+    RadialBarChart* TooltipValue(Str value);
+    // radii: the inner and outer radius the bars are laid out between, for a
+    // chart `height` tall. A radius that is not above zero, NaN included,
+    // becomes zero, and the inner one never passes the outer.
+    void Radii(float height, float* inner, float* outer) const;
+    // band_scale: the band each bar takes between those radii.
+    ::gpui::plot::ScaleBand BandScale(float inner, float outer) const;
+    // sweep: the angle a full bar spans, at most one turn, and none when the
+    // angles run backwards or are not numbers.
+    float Sweep() const;
+    // The value of bar `ix`, or false when it has no finite one.
+    bool FiniteValue(int ix, float* out) const;
+    // The value a full bar stands for.
+    float ResolveMaxValue() const;
+    // share: the fraction of the sweep bar `ix` fills, 0..1.
+    float Share(int ix, float maxValue) const;
+    // hovered_index: the bar under `position`, relative to a chart of `size`,
+    // or -1 when the cursor is off the bars or on one without a finite value.
+    int HoveredIndex(Point position, Size size) const;
+    // emphasis: bar `ix`'s opacity this frame. The hovered bar keeps its
+    // colour and the others fade by their distance from the glided index.
+    float Emphasis(int ix) const;
+    El* IntoEl();
+};
+
 // SankeyChart: nodes in columns with ribbons between them, each as thick as
 // the flow it carries (crates/ui/src/chart/sankey_chart.rs). The layout is
 // `Sankey` in base; what is here is the paint and the labels.
