@@ -172,6 +172,36 @@ static void RevealingAnItemKeepsTheSelectedEntry() {
     utassert(StrEq(TreeEntryItem(&s, s.selected)->id, "src"));
 }
 
+struct RevealDraws {
+    int draws = 0;
+
+    static El* Render(RevealDraws*, Ctx* cx) { return Div(cx->a); }
+
+    static void OnNotify(RevealDraws* self, Ctx*, const EntityId*) {
+        self->draws++;
+    }
+};
+
+// tree.rs revealing_an_item_draws_the_tree_again.
+static void RevealingAnItemDrawsTheTreeAgain() {
+    App* app = TestAppNew();
+    Entity<TreeState> state = EntityNewState<TreeState>(app);
+    TreeState* s = state.Get(app);
+    int docs = TreeAddItem(s, StrL("docs"), StrL("docs"), -1);
+    TreeAddItem(s, StrL("docs/a"), StrL("a"), docs);
+    TreeRebuild(s);
+
+    Entity<RevealDraws> observer = EntityNew<RevealDraws>(app);
+    ObserveTo(app, state, observer, &RevealDraws::OnNotify);
+
+    Ctx cx = {app, nullptr, nullptr, state.id};
+    for (int expected = 1; expected <= 2; expected++) {
+        TreeRevealItem(s, &cx, StrL("docs/a"), ScrollStrategy::Top);
+        utassert(observer.Get(app)->draws == expected);
+    }
+    TestAppFree(app);
+}
+
 static void EntriesExposeItemDepthAndInteractionState() {
     TreeState s;
     Seed(&s);
@@ -868,6 +898,7 @@ void TestTree() {
     RevealingUnderALaterRootKeepsOtherSubtrees();
     CollapsingPastTheSelectionPullsItBack();
     RevealingAnItemKeepsTheSelectedEntry();
+    RevealingAnItemDrawsTheTreeAgain();
     EntriesExposeItemDepthAndInteractionState();
     ReplacingItemsResetsBothInteractionIndices();
     TheStateOwnsTheStringsItIsGiven();

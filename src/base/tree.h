@@ -198,7 +198,8 @@ void TreeToggleExpand(TreeState* s, Ctx* cx, int entryIx);
 // answer where that row is.
 int TreeRevealItem(TreeState* s, Str id);
 // reveal_item: the source-semantic form also emits Expanded for each ancestor
-// it opens (root first), rebuilds, scrolls and notifies.
+// it opens (root first), rebuilds, scrolls and notifies when the item is
+// there, including when every folder on the path is already open.
 int TreeRevealItem(TreeState* s, Ctx* cx, Str id, ScrollStrategy strategy);
 // scroll_to_item, against the last height the list was laid out at.
 void TreeScrollToItem(TreeState* s, int entryIx, ScrollStrategy strategy);

@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4c95866c094d6dff91c57aacabed625c43164c5e`
-(2026-12-26, chart: Add y axis and y domain to CandlestickChart (#5186)).
-A candlestick chart can show y-axis tick labels and pin its price
-scale. Outside labels reserve a gutter, a pinned domain clips the
-candles to the plot, and an equal or non-finite domain draws nothing.
+Processed through `945961aea10d9f2c80e49ae6811a9863216301cc`
+(2026-12-26, tree: Redraw after revealing an item (#5187)).
+Revealing a tree item notifies the tree when the item is there,
+including when every folder on the path is already open. A missing
+item still does nothing.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
