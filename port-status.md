@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9f7c2c6cf3bd5877110089d48ca23b0804ba285c`
-(2026-12-26, menu: Report the highlighted item to screen readers (#5174)).
-The highlighted menu item is the accessibility active descendant, so a
-screen reader can follow arrow-key movement. The menu looks and works
-the same.
+Processed through `c29ebce7a84b9949534b9db9d0801c7807687970`
+(2026-12-26, menu: Open an app menu afresh after moving to another (#5176)).
+A menu in AppMenuBar does not keep its highlight when you move to
+another menu and back. Dismissing and opening a popup already clear
+the selected row here, and the new test pins that.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
