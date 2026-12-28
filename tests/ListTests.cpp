@@ -1183,6 +1183,613 @@ static void MultipleListSelectsOnClickAndConfirmsOnDoubleClick() {
     TestAppFree(app);
 }
 
+// list.rs variable_item_height_tests.
+struct VariableRows {
+    static const int kMaxSections = 4;
+    static const int kMaxRows = 300;
+    float heights[kMaxSections][kMaxRows] = {};
+    int counts[kMaxSections] = {};
+    int sections = 0;
+    bool variable = false;
+    bool wraps = false;
+    int rendered = 0;
+    float top[kMaxSections][kMaxRows] = {};
+    float bottom[kMaxSections][kMaxRows] = {};
+    bool drawn[kMaxSections][kMaxRows] = {};
+
+    void ClearDrawn() {
+        for (int s = 0; s < kMaxSections; s++) {
+            for (int r = 0; r < kMaxRows; r++) {
+                drawn[s][r] = false;
+            }
+        }
+    }
+};
+
+struct VariableDraw {
+    VariableRows* rows = nullptr;
+    int section = 0;
+    int row = 0;
+};
+
+static void RecordVariableItem(PaintCtx*, El* e, void* user) {
+    auto* draw = (VariableDraw*)user;
+    // Measuring an item lays it out on its own, which is not a draw.
+    if (!draw || !draw->rows || !e || LayoutInScratchPass()) {
+        return;
+    }
+    draw->rows->top[draw->section][draw->row] = e->y;
+    draw->rows->bottom[draw->section][draw->row] = e->y + e->h;
+    draw->rows->drawn[draw->section][draw->row] = true;
+}
+
+static int VariableSections(Ctx*, void* data) {
+    return ((VariableRows*)data)->sections;
+}
+
+static int VariableItems(Ctx*, void* data, int section) {
+    auto* rows = (VariableRows*)data;
+    if (section < 0 || section >= rows->sections) {
+        return 0;
+    }
+    return rows->counts[section];
+}
+
+static bool VariableHeightOn(Ctx*, void* data) {
+    return ((VariableRows*)data)->variable;
+}
+
+static component::ListItem* VariableItem(Ctx* cx, void* data, int section,
+                                         int row, int) {
+    auto* rows = (VariableRows*)data;
+    rows->rendered++;
+    float height = rows->heights[section][row];
+    El* body = Div(cx->a);
+    if (rows->wraps) {
+        body->Flex()->FlexWrap()->W(kFill);
+        for (int i = 0; i < 6; i++) {
+            body->Child(Div(cx->a)->W(100)->H(height));
+        }
+    } else {
+        body->H(height);
+    }
+    VariableDraw* draw = ArenaNew<VariableDraw>(cx->a);
+    draw->rows = rows;
+    draw->section = section;
+    draw->row = row;
+    body->prePaint = &RecordVariableItem;
+    body->customUser = draw;
+    StateStyle style;
+    style.Pad(0, 0);
+    return component::ListItem::New(cx, body)->Style(style);
+}
+
+static El* VariableHeader(Ctx* cx, void*, int) {
+    return Div(cx->a)->H(24);
+}
+
+static El* VariableFooter(Ctx* cx, void*, int) {
+    return Div(cx->a)->H(16);
+}
+
+struct VariableHarness {
+    Entity<ListState> list = {};
+    VariableRows* rows = nullptr;
+    float width = 400;
+    float height = 600;
+    float paddingY = 0;
+
+    static El* Render(VariableHarness* self, Ctx* cx) {
+        component::ListDelegate delegate;
+        delegate.data = self->rows;
+        delegate.sectionsCount = &VariableSections;
+        delegate.itemsCount = &VariableItems;
+        delegate.renderItem = &VariableItem;
+        delegate.renderSectionHeader = &VariableHeader;
+        delegate.renderSectionFooter = &VariableFooter;
+        delegate.variableItemHeight = &VariableHeightOn;
+        return Div(cx->a)
+            ->W(self->width)
+            ->H(self->height)
+            ->Child(component::List::New(cx, StrL("variable-list"), self->list)
+                        ->WithDelegate(delegate)
+                        ->Padding(self->paddingY > 0 ? self->paddingY : 10)
+                        ->IntoEl());
+    }
+};
+
+static void MixedHeights(VariableRows* rows, int count) {
+    rows->sections = 1;
+    rows->counts[0] = count;
+    for (int i = 0; i < count; i++) {
+        rows->heights[0][i] = 20.f * (float)(i % 3 + 1);
+    }
+}
+
+static void SettleVariable(Window* win, int frames) {
+    for (int i = 0; i < frames; i++) {
+        TestSimulateNextFrame(win);
+        TestDraw(win);
+    }
+}
+
+static void NotifyHarness(App* app, Window* win, EntityId id) {
+    Ctx cx = {app, win, win->frameArena, id};
+    Notify(&cx);
+    TestFlushEffects(app);
+}
+
+static bool VariableStacked(VariableRows* rows) {
+    float prevBottom = -1;
+    bool any = false;
+    for (int s = 0; s < rows->sections; s++) {
+        for (int r = 0; r < rows->counts[s]; r++) {
+            if (!rows->drawn[s][r]) {
+                continue;
+            }
+            if (any && rows->top[s][r] + 1 < prevBottom) {
+                return false;
+            }
+            if (any && rows->top[s][r] - prevBottom > 1 &&
+                rows->top[s][r] - prevBottom < 40) {
+                // A header or footer may sit between sections.
+            }
+            prevBottom = rows->bottom[s][r];
+            any = true;
+        }
+    }
+    return any;
+}
+
+static void EachItemTakesItsOwnHeightAcrossSections() {
+    App* app = TestAppNew();
+    component::Init(app);
+    VariableRows rows;
+    rows.variable = true;
+    rows.sections = 3;
+    rows.counts[0] = 3;
+    rows.counts[1] = 0;
+    rows.counts[2] = 2;
+    rows.heights[0][0] = 36;
+    rows.heights[0][1] = 80;
+    rows.heights[0][2] = 48;
+    rows.heights[2][0] = 120;
+    rows.heights[2][1] = 36;
+    auto view = EntityNew<VariableHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    self->rows = &rows;
+    self->height = 600;
+    Window* win = TestWindowOpen(app, view, 400, 600, 1);
+    SettleVariable(win, 2);
+    utassert(rows.drawn[0][0] && rows.drawn[0][1] && rows.drawn[0][2]);
+    utassert(rows.drawn[2][0] && rows.drawn[2][1]);
+    utassert(rows.bottom[0][0] - rows.top[0][0] == 36);
+    utassert(rows.bottom[0][1] - rows.top[0][1] == 80);
+    utassert(rows.bottom[0][2] - rows.top[0][2] == 48);
+    utassert(rows.bottom[2][0] - rows.top[2][0] == 120);
+    utassert(rows.bottom[2][1] - rows.top[2][1] == 36);
+    utassert(rows.top[0][1] - rows.bottom[0][0] < 1);
+    utassert(rows.top[0][2] - rows.bottom[0][1] < 1);
+    TestAppFree(app);
+}
+
+static void OneItemIsMeasuredByDefault() {
+    App* app = TestAppNew();
+    component::Init(app);
+    VariableRows rows;
+    MixedHeights(&rows, 500);
+    rows.variable = false;
+    auto view = EntityNew<VariableHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    self->rows = &rows;
+    TestWindowOpen(app, view, 300, 300, 1);
+    utassert(rows.rendered >= 1);
+    ListState* list = self->list.Get(app);
+    Vec<float> heights;
+    ListItemHeightsForTest(list, &heights);
+    utassert(len(heights) == 500);
+    for (int i = 1; i < len(heights); i++) {
+        utassert(heights[i] == heights[0]);
+    }
+    VecReset(heights);
+    TestAppFree(app);
+}
+
+static void TheFirstFrameHasTheHeightOfEachItem() {
+    App* app = TestAppNew();
+    component::Init(app);
+    VariableRows rows;
+    rows.variable = true;
+    rows.sections = 1;
+    rows.counts[0] = 5;
+    float hs[] = {30, 90, 30, 90, 30};
+    for (int i = 0; i < 5; i++) {
+        rows.heights[0][i] = hs[i];
+    }
+    auto view = EntityNew<VariableHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    self->rows = &rows;
+    self->height = 400;
+    TestWindowOpen(app, view, 300, 400, 1);
+    int n = 0;
+    for (int i = 0; i < 5; i++) {
+        if (rows.drawn[0][i]) {
+            n++;
+            utassert(rows.bottom[0][i] - rows.top[0][i] == hs[i]);
+        }
+    }
+    utassert(n == 5);
+    utassert(VariableStacked(&rows));
+    TestAppFree(app);
+}
+
+static void ItemsWrapAtTheWidthOfTheList() {
+    App* app = TestAppNew();
+    component::Init(app);
+    VariableRows rows;
+    rows.variable = true;
+    rows.wraps = true;
+    rows.sections = 1;
+    rows.counts[0] = 4;
+    for (int i = 0; i < 4; i++) {
+        rows.heights[0][i] = 20;
+    }
+    auto view = EntityNew<VariableHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    self->rows = &rows;
+    self->height = 400;
+    Window* win = TestWindowOpen(app, view, 400, 400, 1);
+    struct Case {
+        float width;
+        float height;
+    } cases[] = {{320, 40}, {310, 60}, {210, 120}, {400, 40}};
+    for (const Case& test : cases) {
+        self->width = test.width;
+        NotifyHarness(app, win, view.id);
+        SettleVariable(win, 2);
+        ListState* list = self->list.Get(app);
+        Vec<float> heights;
+        ListItemHeightsForTest(list, &heights);
+        utassert(len(heights) == 4);
+        for (int i = 0; i < 4; i++) {
+            utassert(heights[i] == test.height);
+        }
+        VecReset(heights);
+    }
+    TestAppFree(app);
+}
+
+static void ScrollingAndTheKeyboardFindItemsOfAnyHeight() {
+    App* app = TestAppNew();
+    component::Init(app);
+    VariableRows rows;
+    MixedHeights(&rows, 300);
+    rows.variable = true;
+    auto view = EntityNew<VariableHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    self->rows = &rows;
+    self->height = 200;
+    Window* win = TestWindowOpen(app, view, 400, 200, 1);
+    SettleVariable(win, 16);
+    ListState* list = self->list.Get(app);
+    Vec<float> heights;
+    ListItemHeightsForTest(list, &heights);
+    utassert(len(heights) == 300);
+    for (int i = 0; i < 300; i++) {
+        utassert(heights[i] == 20.f * (float)(i % 3 + 1));
+    }
+    VecReset(heights);
+
+    int targets[] = {1, 150, 299, 40};
+    for (int t = 0; t < 4; t++) {
+        rows.rendered = 0;
+        rows.ClearDrawn();
+        Ctx cx = {app, win, win->frameArena, self->list.id};
+        ListScrollToItem(list, targets[t], ScrollStrategy::Top);
+        NotifyHarness(app, win, view.id);
+        TestDraw(win);
+        utassert(rows.drawn[0][targets[t]]);
+        utassert(rows.top[0][targets[t]] >= -1);
+        utassert(rows.bottom[0][targets[t]] <= 201);
+        utassert(VariableStacked(&rows));
+        utassert(rows.rendered < 60);
+    }
+
+    rows.ClearDrawn();
+    Ctx cx = {app, win, win->frameArena, self->list.id};
+    ListPerform(list, &cx, ListAction::SelectLast, false);
+    TestDraw(win);
+    utassert(rows.drawn[0][299]);
+    utassert(rows.top[0][299] >= -1);
+    utassert(rows.bottom[0][299] <= 201);
+    for (int row = 298; row >= 285; row--) {
+        rows.ClearDrawn();
+        cx.a = win->frameArena;
+        ListPerform(list, &cx, ListAction::SelectPrev, false);
+        TestDraw(win);
+        utassert(rows.drawn[0][row]);
+        utassert(rows.top[0][row] >= -1);
+        utassert(rows.bottom[0][row] <= 201);
+        utassert(VariableStacked(&rows));
+    }
+    TestAppFree(app);
+}
+
+static void AListOpensScrolledToAnItem() {
+    App* app = TestAppNew();
+    component::Init(app);
+    VariableRows rows;
+    MixedHeights(&rows, 300);
+    rows.variable = true;
+    rows.wraps = true;
+    auto view = EntityNew<VariableHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    self->rows = &rows;
+    self->height = 200;
+    ListState* list = self->list.Get(app);
+    ListScrollToItem(list, 200, ScrollStrategy::Top);
+    Window* win = TestWindowOpen(app, view, 400, 200, 1);
+    for (int i = 0; i < 16; i++) {
+        rows.ClearDrawn();
+        SettleVariable(win, 1);
+        utassert(rows.drawn[0][200]);
+        utassert(rows.top[0][200] >= -1);
+        utassert(rows.bottom[0][200] <= 201);
+        utassert(VariableStacked(&rows));
+    }
+    TestAppFree(app);
+}
+
+static void AnItemThatChangesIsMeasuredWhenDrawn() {
+    App* app = TestAppNew();
+    component::Init(app);
+    VariableRows rows;
+    rows.variable = true;
+    rows.sections = 1;
+    rows.counts[0] = 100;
+    for (int i = 0; i < 100; i++) {
+        rows.heights[0][i] = 40;
+    }
+    auto view = EntityNew<VariableHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    self->rows = &rows;
+    self->height = 200;
+    Window* win = TestWindowOpen(app, view, 400, 200, 1);
+    SettleVariable(win, 8);
+
+    rows.heights[0][1] = 90;
+    rows.heights[0][70] = 90;
+    rows.ClearDrawn();
+    NotifyHarness(app, win, view.id);
+    TestDraw(win);
+    utassert(rows.drawn[0][1]);
+    utassert(rows.bottom[0][1] - rows.top[0][1] == 90);
+    utassert(rows.top[0][1] >= -1);
+    utassert(rows.bottom[0][1] <= 201);
+
+    rows.ClearDrawn();
+    ListState* list = self->list.Get(app);
+    ListScrollToItem(list, 70, ScrollStrategy::Top);
+    TestDraw(win);
+    utassert(rows.drawn[0][70]);
+    utassert(rows.bottom[0][70] - rows.top[0][70] == 90);
+    utassert(rows.top[0][70] >= -1);
+    utassert(rows.bottom[0][70] <= 201);
+    TestAppFree(app);
+}
+
+static void OpenScrolledVariable(App* app, VariableRows* rows,
+                                 Entity<VariableHarness>* viewOut,
+                                 Window** winOut) {
+    component::Init(app);
+    rows->variable = true;
+    MixedHeights(rows, 300);
+    auto view = EntityNew<VariableHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    self->rows = rows;
+    self->height = 400;
+    ListState* list = self->list.Get(app);
+    ListScrollToItem(list, 150, ScrollStrategy::Top);
+    Window* win = TestWindowOpen(app, view, 400, 400, 1);
+    SettleVariable(win, 16);
+    *viewOut = view;
+    *winOut = win;
+}
+
+static void SetListScrollY(ListState* list, float y) {
+    if (y < 0) {
+        y = 0;
+    }
+    list->scrollY = y;
+}
+
+static bool VariableScrollsUpTo(VariableRows* rows, ListState* list,
+                                Window* win, int row) {
+    rows->ClearDrawn();
+    TestDraw(win);
+    float prevTop[300];
+    bool prevDrawn[300];
+    for (int i = 0; i < 300; i++) {
+        prevDrawn[i] = rows->drawn[0][i];
+        prevTop[i] = rows->top[0][i];
+    }
+    for (int frame = 0; frame < 200; frame++) {
+        SetListScrollY(list, list->scrollY - 17);
+        rows->ClearDrawn();
+        TestDraw(win);
+        if (!VariableStacked(rows)) {
+            return false;
+        }
+        bool found = false;
+        float moved = 0;
+        for (int i = 0; i < 300; i++) {
+            if (rows->drawn[0][i] && prevDrawn[i]) {
+                moved = rows->top[0][i] - prevTop[i];
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+        if (moved - 17 >= 1 || 17 - moved >= 1) {
+            return false;
+        }
+        for (int i = 0; i < 300; i++) {
+            prevDrawn[i] = rows->drawn[0][i];
+            prevTop[i] = rows->top[0][i];
+        }
+    }
+    int first = -1;
+    for (int i = 0; i < 300; i++) {
+        if (rows->drawn[0][i]) {
+            first = i;
+            break;
+        }
+    }
+    return first >= 0 && first < row;
+}
+
+static void ScrollingUpIsEvenAfterAllItemsChange() {
+    App* app = TestAppNew();
+    VariableRows rows;
+    Entity<VariableHarness> view = {};
+    Window* win = nullptr;
+    OpenScrolledVariable(app, &rows, &view, &win);
+    for (int i = 0; i < 150; i++) {
+        float tmp = rows.heights[0][i];
+        rows.heights[0][i] = rows.heights[0][299 - i];
+        rows.heights[0][299 - i] = tmp;
+    }
+    rows.ClearDrawn();
+    NotifyHarness(app, win, view.id);
+    TestDraw(win);
+    utassert(VariableStacked(&rows));
+    auto* self = view.Get(app);
+    ListState* list = self->list.Get(app);
+    utassert(VariableScrollsUpTo(&rows, list, win, 100));
+    TestAppFree(app);
+}
+
+static void ScrollingUpIsEvenAfterAnItemOutOfViewChanges() {
+    App* app = TestAppNew();
+    VariableRows rows;
+    Entity<VariableHarness> view = {};
+    Window* win = nullptr;
+    OpenScrolledVariable(app, &rows, &view, &win);
+    auto* self = view.Get(app);
+    ListState* list = self->list.Get(app);
+    struct Case {
+        float heights[3];
+        int n;
+        float paddingY;
+    } cases[] = {
+        {{97, 0, 0}, 1, 0},  {{5, 0, 0}, 1, 0},  {{5, 97, 5}, 3, 0},
+        {{97, 0, 0}, 1, 30}, {{5, 0, 0}, 1, 30},
+    };
+    for (const Case& test : cases) {
+        self->paddingY = test.paddingY;
+        NotifyHarness(app, win, view.id);
+        ListScrollToItem(list, 200, ScrollStrategy::Top);
+        TestDraw(win);
+        ListScrollToItem(list, 150, ScrollStrategy::Top);
+        TestDraw(win);
+        for (int i = 0; i < test.n; i++) {
+            rows.heights[0][120 + i] = test.heights[i];
+        }
+        rows.ClearDrawn();
+        NotifyHarness(app, win, view.id);
+        TestDraw(win);
+        utassert(VariableScrollsUpTo(&rows, list, win, 120));
+        SettleVariable(win, 16);
+        for (int i = 0; i < 300; i++) {
+            rows.heights[0][i] = 20.f * (float)(i % 3 + 1);
+        }
+    }
+    TestAppFree(app);
+}
+
+static void ItemsOutOfViewAreMeasuredAgainAfterAChange() {
+    App* app = TestAppNew();
+    VariableRows rows;
+    Entity<VariableHarness> view = {};
+    Window* win = nullptr;
+    OpenScrolledVariable(app, &rows, &view, &win);
+    for (int i = 0; i < 300; i++) {
+        rows.heights[0][i] += 30;
+    }
+    NotifyHarness(app, win, view.id);
+    TestDraw(win);
+    SettleVariable(win, 16);
+    auto* self = view.Get(app);
+    ListState* list = self->list.Get(app);
+    Vec<float> heights;
+    ListItemHeightsForTest(list, &heights);
+    utassert(len(heights) == 300);
+    for (int i = 0; i < 300; i++) {
+        utassert(heights[i] == rows.heights[0][i]);
+    }
+    VecReset(heights);
+    TestAppFree(app);
+}
+
+static void AnItemInViewGrowsDownwards() {
+    App* app = TestAppNew();
+    VariableRows rows;
+    Entity<VariableHarness> view = {};
+    Window* win = nullptr;
+    OpenScrolledVariable(app, &rows, &view, &win);
+    auto* self = view.Get(app);
+    ListState* list = self->list.Get(app);
+    SetListScrollY(list, list->scrollY - 17);
+    rows.ClearDrawn();
+    TestDraw(win);
+    int seen[8];
+    float tops[8];
+    float bottoms[8];
+    int n = 0;
+    for (int i = 0; i < 300 && n < 8; i++) {
+        // Overdraw paints a row above the view; the test is about items in
+        // view, whose top stays when they grow.
+        if (rows.drawn[0][i] && rows.top[0][i] >= -1) {
+            seen[n] = i;
+            tops[n] = rows.top[0][i];
+            bottoms[n] = rows.bottom[0][i];
+            n++;
+        }
+    }
+    utassert(n >= 3);
+    int picks[] = {0, 2};
+    for (int p = 0; p < 2; p++) {
+        int nth = picks[p];
+        int row = seen[nth];
+        rows.heights[0][row] += 50;
+        rows.ClearDrawn();
+        NotifyHarness(app, win, view.id);
+        TestDraw(win);
+        utassert(rows.drawn[0][row]);
+        utassert(rows.top[0][row] == tops[nth]);
+        utassert(rows.bottom[0][row] == bottoms[nth] + 50);
+        utassert(VariableStacked(&rows));
+        rows.heights[0][row] -= 50;
+        rows.ClearDrawn();
+        NotifyHarness(app, win, view.id);
+        TestDraw(win);
+        utassert(rows.drawn[0][row]);
+        utassert(rows.top[0][row] == tops[nth]);
+        utassert(rows.bottom[0][row] == bottoms[nth]);
+    }
+    TestAppFree(app);
+}
+
 void TestList() {
     TheInputOffersAListAndStillAcceptsFreeText();
     TheInputIsAnEditableComboBoxThatReportsTheOpenPopup();
@@ -1210,4 +1817,15 @@ void TestList() {
     ListItemReportsDisabledAccessibilityState();
     ListItemAccentSelectionUsesAccentForeground();
     MultipleListSelectsOnClickAndConfirmsOnDoubleClick();
+    EachItemTakesItsOwnHeightAcrossSections();
+    OneItemIsMeasuredByDefault();
+    TheFirstFrameHasTheHeightOfEachItem();
+    ItemsWrapAtTheWidthOfTheList();
+    ScrollingAndTheKeyboardFindItemsOfAnyHeight();
+    AListOpensScrolledToAnItem();
+    AnItemThatChangesIsMeasuredWhenDrawn();
+    ScrollingUpIsEvenAfterAllItemsChange();
+    ScrollingUpIsEvenAfterAnItemOutOfViewChanges();
+    ItemsOutOfViewAreMeasuredAgainAfterAChange();
+    AnItemInViewGrowsDownwards();
 }

@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `85325be5a79c0803790a885260a4aea22fdc4e5d`
-(2026-12-27, text: Keep HTML images in the line of their text (#5207)).
-HTML images stay in the line of the text around them, including a
-list item that holds only an image. The minifier keeps the space
-after an image.
+Processed through `b4f436f8e44e978f6e1312bad270212ec0d05154`
+(2026-12-27, list: Size each item to its own content with `variable_item_height` (#5205)).
+A list delegate can size each item to its own content at the list
+width. Items in view are measured on every render, and a scroll
+requested before the first draw is applied again once those heights
+are known.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

@@ -157,6 +157,31 @@ struct ListState {
     float rowH = 32;
     float headerH = 0;
     float footerH = 0;
+    // ListDelegate::variable_item_height: each item keeps its own height.
+    // itemHeights is one entry per item, in display order. itemMeasured
+    // says which of those have been laid out. drawnItemsW/H is the size
+    // the rows were last drawn at; until that is known the window's size
+    // stands in. firstDrawnItem is the first item in view as last drawn.
+    bool variableItemHeight = false;
+    Vec<float> itemHeights;
+    Vec<uint8_t> itemMeasured;
+    int itemMeasureNext = 0;
+    float itemMeasureWidth = -1;
+    float itemMeasureRem = 0;
+    Vec<int> itemMeasureSections;
+    float drawnItemsW = 0;
+    float drawnItemsH = 0;
+    bool hasDrawnItemsSize = false;
+    IndexPath firstDrawnItem = {};
+    bool hasFirstDrawnItem = false;
+    // scroll_to_item waits for the next render. A variable-height list
+    // keeps the target until the rows have been drawn at their width.
+    IndexPath deferredScroll = {};
+    // The flat entry, kept when scroll_to_item runs before the sections are
+    // known. -1 when the path itself is the target.
+    int deferredScrollEntry = -1;
+    ScrollStrategy deferredScrollStrategy = ScrollStrategy::Top;
+    bool hasDeferredScroll = false;
     // item_to_measure_index: which row stands for the rest. Rust defaults to
     // the first and lets a delegate name another, for a list whose first row
     // is not typical of it.
@@ -218,6 +243,9 @@ struct ListState {
         StrFree(lastQuery);
         VecReset(sectionCounts);
         VecReset(rowHeights);
+        VecReset(itemHeights);
+        VecReset(itemMeasured);
+        VecReset(itemMeasureSections);
     }
 
     // Rust's ListState is an Entity, which is what lets the item closures
@@ -255,6 +283,27 @@ int ListRowOfEntry(const ListState* s, int entry);
 // the section has one, which is what SectionRows already counts.
 void ListPrepareRowHeights(ListState* s, float itemH, float headerH,
                            float footerH);
+// The same, with one height per item. Headers and footers keep the
+// measured chrome height. `itemH` is the fallback for an item whose
+// height is not known yet.
+void ListPrepareVariableRowHeights(ListState* s, const float* itemH, int n,
+                                   float headerH, float footerH);
+// ItemHeights: the cache of heights measured one item at a time.
+void ListItemHeightsReset(ListState* s, int count, float estimate);
+void ListItemHeightsResize(ListState* s, int count);
+void ListItemHeightsInvalidate(ListState* s);
+bool ListItemHeightsComplete(const ListState* s);
+bool ListItemHeightsMeasure(ListState* s, int row, float height);
+int ListItemHeightsMeasureAround(ListState* s, int row, float extent,
+                                 float (*measure)(void* user, int row),
+                                 void* user);
+int ListItemHeightsRemeasure(ListState* s, int row, float before, float after,
+                             float (*measure)(void* user, int row), void* user);
+void ListItemHeightsMeasureNext(ListState* s, int count,
+                                float (*measure)(void* user, int row),
+                                void* user);
+// The height reserved for each item, in display order.
+void ListItemHeightsForTest(const ListState* s, Vec<float>* out);
 // The heights the virtual list scrolls against, or null before anything has
 // been measured — in which case every row is `rowH`.
 const float* ListRowHeights(const ListState* s);
@@ -264,7 +313,10 @@ const float* ListRowHeights(const ListState* s);
 IndexPath ListIndexPathOf(const ListState* s, int entry);
 int ListEntryOf(const ListState* s, IndexPath path);
 // scroll_to_item, against the height the list was last laid out at.
+// A variable-height list keeps the target until the next render, so the
+// items around it are measured before the offset moves.
 void ListScrollToItem(ListState* s, int entry, ScrollStrategy strategy);
+void ListApplyScrollToItem(ListState* s, int entry, ScrollStrategy strategy);
 // load_more: true when the last row built is within the threshold of the end
 // and there is more to come. Rust asks this while it renders the visible
 // range, and so does the list here.

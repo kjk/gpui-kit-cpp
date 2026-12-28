@@ -67,7 +67,8 @@ enum {
     ListActSearchable,
     ListActLoading,
     ListActLazyLoad,
-    ListActDraggable
+    ListActDraggable,
+    ListActVariableHeight
 };
 
 struct ListStory {
@@ -81,6 +82,7 @@ struct ListStory {
     bool loading = false;
     bool lazyLoad = false;
     bool draggable = false;
+    bool variableHeight = false;
     InputState search;
     bool seeded = false;
 
@@ -120,6 +122,9 @@ static void ListMenuAct(ListStory* self, Ctx* cx, const ClickEvent*,
             break;
         case ListActDraggable:
             self->draggable = !self->draggable;
+            break;
+        case ListActVariableHeight:
+            self->variableHeight = !self->variableHeight;
             break;
         default:
             break;
@@ -175,6 +180,21 @@ static component::ListItem* RenderQuote(Ctx* cx, void* data, int section,
     right->Child(Div(a)->FlexRow()->W(65)->JustifyEnd()->Child(
         StoryTxt(cx, Str(r.change), 12, r.up ? th.green : th.red)->PadX(4)));
     line->Child(right);
+    El* body = line;
+    // variable_item_height: every third row from the second carries a note
+    // that wraps, so only that item grows when the list is narrow.
+    if (self->variableHeight && row % 3 == 1) {
+        body = Div(a)->FlexCol()->W(kFill)->Gap(2);
+        body->Child(line);
+        body->Child(StoryTxt(cx,
+                             StoryFmt(cx,
+                                      "The previous close was %s. This note "
+                                      "wraps onto more lines when the list is "
+                                      "narrow, and only its own item grows.",
+                                      r.price),
+                             14, th.mutedFg)
+                        ->Wrap());
+    }
     // list_story.rs refines the row with `.px_2().py_1().border_1()
     // .rounded(radius)` -- px_2 over ListItem's own px_3, and a border that is
     // transparent until the selection colours it. It is two of the pixels the
@@ -183,7 +203,7 @@ static component::ListItem* RenderQuote(Ctx* cx, void* data, int section,
     StateStyle rowStyle;
     rowStyle.Pad(Rems(cx, 0.5f), Rems(cx, 0.25f));
     rowStyle.Border(1, Rgba8(0, 0, 0, 0));
-    return component::ListItem::New(cx, line)
+    return component::ListItem::New(cx, body)
         ->Style(rowStyle)
         ->Confirmed(self->confirmedRow == entry);
 }
@@ -222,19 +242,20 @@ El* ListStory::Render(ListStory* self, Ctx* cx) {
         cx, StrL("list-go-to"), StrL("Go To"), self->openMenu == ListMenuGoTo,
         ListenerArg(openMenu, ListMenuGoTo), goTo, 4, act));
     group->Child(StoryToolbarDivider(cx));
-    // The five rows list_story's Options menu has. Active Highlight is not
+    // The six rows list_story's Options menu has. Active Highlight is not
     // one of them — that setting lives in the gallery's Appearance menu.
-    StoryToolbarOpt options[5] = {
+    StoryToolbarOpt options[6] = {
         {"Selectable", self->selectable, ListActSelectable},
         {"Searchable", self->searchable, ListActSearchable},
         {"Loading", self->loading, ListActLoading},
         {"Lazy Load", self->lazyLoad, ListActLazyLoad},
         {"Draggable", self->draggable, ListActDraggable},
+        {"Variable Height", self->variableHeight, ListActVariableHeight},
     };
     group->Child(StoryToolbarDropdown(cx, StrL("list-options"), StrL("Options"),
                                       self->openMenu == ListMenuOptions,
                                       ListenerArg(openMenu, ListMenuOptions),
-                                      options, 5, act));
+                                      options, 6, act));
     toolbarRow->Child(group);
     page->Child(toolbarRow);
 
@@ -249,7 +270,8 @@ El* ListStory::Render(ListStory* self, Ctx* cx) {
         component::List::New(cx, StrL("list-story"), self->list)
             ->Padding(8)
             ->Headers(&SectionHeader, &SectionFooter)
-            ->Items(self, &RenderQuote);
+            ->Items(self, &RenderQuote)
+            ->VariableItemHeight(self->variableHeight);
     int counts[8];
     for (int i = 0; i < kSectionCount; i++) {
         counts[i] = kSections[i].count;

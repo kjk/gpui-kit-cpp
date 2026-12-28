@@ -237,6 +237,11 @@ List* List::Padding(float value) {
     return this;
 }
 
+List* List::VariableItemHeight(bool value) {
+    variableItemHeight = value;
+    return this;
+}
+
 List* List::Loading(El* e) {
     loading = e;
     return this;
@@ -332,6 +337,20 @@ static bool ListViewportAt(void* data, Ctx* cx, El*, float height) {
     VirtualRange range =
         sizes ? VirtualListVisibleRange(sizes, total, s->scrollY, height)
               : VirtualListVisibleRows(total, s->rowH, s->scrollY, height);
+    // The first item in view, which the next measure keeps in place when
+    // the list scrolls up. The virtual list's row callback also runs while
+    // a sample is measured, so the visible range is the one that counts.
+    if (s->variableItemHeight) {
+        s->hasFirstDrawnItem = false;
+        for (int r = range.first; r < range.end; r++) {
+            ListRow row = ListRowAt(s, r);
+            if (row.kind == ListRowKind::Entry) {
+                s->firstDrawnItem = row.Path();
+                s->hasFirstDrawnItem = true;
+                break;
+            }
+        }
+    }
     if (!s->loading && s->count > 0 && ListShouldLoadMore(s, range.end) &&
         s->onLoadMore.IsValid()) {
         ListRequestLoadMore(s, cx);
@@ -365,6 +384,10 @@ void ListSyncDelegate(Ctx* cx, ListState* s, const ListDelegate& delegate,
             s->sectionHeaders = delegate.renderSectionHeader != nullptr;
             s->sectionFooters = delegate.renderSectionFooter != nullptr;
         }
+        s->variableItemHeight = delegate.variableItemHeight
+                                    ? delegate
+                                          .variableItemHeight(cx, delegate.data)
+                                    : false;
         s->loading =
             delegate.isLoading ? delegate.isLoading(cx, delegate.data) : false;
         s->hasMore =
@@ -386,6 +409,12 @@ float List::ContentHeight(float maxH) const {
     const ListState* s = state.Get(cx);
     if (!s || s->loading) return maxH;
     float height = (float)s->count * s->rowH;
+    if (s->variableItemHeight && len(s->itemHeights) == s->count) {
+        height = 0;
+        for (int i = 0; i < s->count; i++) {
+            height += s->itemHeights[i];
+        }
+    }
     if (s->sectionHeaders || s->sectionFooters) {
         for (int i = 0; i < len(s->sectionCounts); i++) {
             if (s->sectionCounts[i] > 0) {
@@ -396,6 +425,233 @@ float List::ContentHeight(float maxH) const {
     return std::min(maxH, height + padding * 2);
 }
 
+struct ListMeasureUser {
+    Ctx* cx = nullptr;
+    ListState* s = nullptr;
+    ListDelegate delegate = {};
+    float width = 0;
+};
+
+static float MeasureVariableListItem(void* user, int entry) {
+    auto* u = (ListMeasureUser*)user;
+    if (!u || !u->s || !u->delegate.renderItem || entry < 0) {
+        return 0;
+    }
+    IndexPath path = ListIndexPathOf(u->s, entry);
+    ListItem* item = u->delegate.renderItem(u->cx, u->delegate.data,
+                                            path.section, path.row, entry);
+    if (!item) {
+        return 0;
+    }
+    return MeasureElAtWidth(u->cx->win ? &u->cx->win->paint : nullptr,
+                            item->IntoEl(StrL("list-measure"), {}, {}),
+                            u->width)
+        .h;
+}
+
+// The first item in view, from `first` on, and where it starts.
+static void ListTopItem(const ListState* s, float headerH, float footerH,
+                        float offset, int first, int* row, float* top) {
+    int at = 0;
+    float y = 0;
+    int n = len(s->itemHeights);
+    for (int section = 0; section < len(s->sectionCounts); section++) {
+        int count = s->sectionCounts[section];
+        if (count <= 0) {
+            continue;
+        }
+        y += headerH;
+        for (int i = 0; i < count; i++) {
+            float h = at < n ? s->itemHeights[at] : s->rowH;
+            if ((at >= first && y + h > offset) || at + 1 == n) {
+                *row = at;
+                *top = y;
+                return;
+            }
+            y += h;
+            at++;
+        }
+        y += footerH;
+    }
+    *row = at;
+    *top = y;
+}
+
+static bool ListMeasureKeyMatches(const ListState* s, float width, float rem) {
+    if (s->itemMeasureWidth != width || s->itemMeasureRem != rem) {
+        return false;
+    }
+    if (len(s->itemMeasureSections) != len(s->sectionCounts)) {
+        return false;
+    }
+    for (int i = 0; i < len(s->sectionCounts); i++) {
+        if (s->itemMeasureSections[i] != s->sectionCounts[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void ListRememberMeasureKey(ListState* s, float width, float rem) {
+    s->itemMeasureWidth = width;
+    s->itemMeasureRem = rem;
+    VecClear(s->itemMeasureSections);
+    for (int i = 0; i < len(s->sectionCounts); i++) {
+        VecAppend(s->itemMeasureSections, s->sectionCounts[i]);
+    }
+}
+
+// measure_item_heights: items near the view now, and the rest over the next
+// frames. Those in view are measured again each time, because nothing tells
+// the list when a delegate's items show something else.
+static void ListMeasureVariableItemHeights(Ctx* cx, ListState* s,
+                                           const ListDelegate& delegate,
+                                           float headerH, float footerH,
+                                           float viewH, float padding) {
+    const int kItemsPerFrame = 24;
+    WinSize winSize = cx->win ? WindowSize(cx->win) : WinSize{};
+    float width = s->hasDrawnItemsSize ? s->drawnItemsW : winSize.dipW;
+    float height = s->hasDrawnItemsSize ? s->drawnItemsH : winSize.dipH;
+    if (width <= 0) {
+        width = 1;
+    }
+    float rem = cx->win ? cx->win->remSize : 16;
+    int items = s->count;
+    bool keySame = ListMeasureKeyMatches(s, width, rem);
+    bool fresh = false;
+    if (!keySame) {
+        if (len(s->itemHeights) > 0) {
+            ListItemHeightsResize(s, items);
+            ListItemHeightsInvalidate(s);
+        } else {
+            fresh = true;
+            ListItemHeightsReset(s, items, 0);
+        }
+        ListRememberMeasureKey(s, width, rem);
+    } else if (len(s->itemHeights) != items) {
+        ListItemHeightsResize(s, items);
+        ListItemHeightsInvalidate(s);
+    }
+    if (ListItemHeightsComplete(s) && items == 0) {
+        return;
+    }
+
+    ListMeasureUser user;
+    user.cx = cx;
+    user.s = s;
+    user.delegate = delegate;
+    user.width = width;
+
+    int target = -1;
+    if (s->hasDeferredScroll) {
+        target = s->deferredScrollEntry >= 0
+                     ? s->deferredScrollEntry
+                     : ListEntryOf(s, s->deferredScroll);
+    }
+    if (fresh) {
+        // ItemHeights::new keeps the seed as the estimate and leaves every
+        // item unmeasured, so the items around the view measure it again.
+        int seed = target >= 0 ? target : 0;
+        float estimate = items > 0 ? MeasureVariableListItem(&user, seed) : 0;
+        ListItemHeightsReset(s, items, estimate);
+    }
+
+    Vec<float> before;
+    VecAppendVec(before, s->itemHeights);
+    int first = 0;
+    if (s->hasFirstDrawnItem && s->scrollY > 0) {
+        first = ListEntryOf(s, s->firstDrawnItem);
+        if (first < 0) {
+            first = 0;
+        }
+    }
+    int anchor = 0;
+    float anchorTop = 0;
+    ListTopItem(s, headerH, footerH, s->scrollY, first, &anchor, &anchorTop);
+    if (anchorTop - s->scrollY >= height) {
+        ListTopItem(s, headerH, footerH, s->scrollY, 0, &anchor, &anchorTop);
+    }
+    float hidden = s->scrollY - anchorTop;
+    if (hidden < 0) {
+        hidden = 0;
+    }
+    if (anchor >= 0 && anchor < len(before) && hidden > before[anchor]) {
+        hidden = before[anchor];
+    }
+
+    float extent = viewH > 0 ? viewH : height;
+    int count = 0;
+    if (target >= 0) {
+        count = ListItemHeightsRemeasure(s, target, height, height,
+                                         &MeasureVariableListItem, &user);
+    } else {
+        float top = anchorTop - s->scrollY;
+        count = ListItemHeightsRemeasure(s, anchor, top + padding, height - top,
+                                         &MeasureVariableListItem, &user);
+    }
+    if (target >= 0) {
+        count += ListItemHeightsMeasureAround(s, target, extent,
+                                              &MeasureVariableListItem, &user);
+    } else {
+        count += ListItemHeightsMeasureAround(s, anchor, extent + hidden,
+                                              &MeasureVariableListItem, &user);
+    }
+    if (fresh) {
+        count += ListItemHeightsMeasureAround(s, 0, extent,
+                                              &MeasureVariableListItem, &user);
+    }
+    int remain = kItemsPerFrame - count;
+    if (remain < 0) {
+        remain = 0;
+    }
+    ListItemHeightsMeasureNext(s, remain, &MeasureVariableListItem, &user);
+
+    if (!fresh && s->scrollY > 0 && anchorTop > 0) {
+        float moved = 0;
+        int n = anchor < len(s->itemHeights) ? anchor : len(s->itemHeights);
+        for (int i = 0; i < n && i < len(before); i++) {
+            moved += s->itemHeights[i] - before[i];
+        }
+        if (moved != 0) {
+            s->scrollY += moved;
+            if (s->scrollY < 0) {
+                s->scrollY = 0;
+            }
+        }
+    }
+    VecReset(before);
+    if (!ListItemHeightsComplete(s) && cx->win) {
+        WindowRequestAnimationFrame(cx->win);
+    }
+}
+
+struct ListDrawnSize {
+    ListState* s = nullptr;
+    float padding = 0;
+};
+
+static void ListRecordDrawnSize(PaintCtx* ctx, El* e, void* user) {
+    auto* slot = (ListDrawnSize*)user;
+    if (!slot || !slot->s || !e) {
+        return;
+    }
+    float width = e->w - slot->padding * 2;
+    // Rust records the list's bounds height, search row included.
+    float height = e->h;
+    if (width <= 0) {
+        return;
+    }
+    if (!slot->s->hasDrawnItemsSize || slot->s->drawnItemsW != width ||
+        slot->s->drawnItemsH != height) {
+        slot->s->drawnItemsW = width;
+        slot->s->drawnItemsH = height;
+        slot->s->hasDrawnItemsSize = true;
+        if (ctx && ctx->window) {
+            WindowRequestAnimationFrame(ctx->window);
+        }
+    }
+}
+
 El* List::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     ListState* s = state.Get(cx);
@@ -403,6 +659,9 @@ El* List::IntoEl() {
         s->self = state;
         s->queryInput = search;
         ListSyncDelegate(cx, s, delegate, delegateSet);
+        if (!delegateSet) {
+            s->variableItemHeight = variableItemHeight;
+        }
     }
 
     // Two elements, because Rust has two views. `List::render` is
@@ -537,7 +796,8 @@ El* List::IntoEl() {
     ListRow measured = measureEntry >= 0
                            ? ListRowAt(s, ListRowOfEntry(s, measureEntry))
                            : ListRow{};
-    if (delegate.renderItem && measureEntry >= 0) {
+    bool variable = s->variableItemHeight;
+    if (!variable && delegate.renderItem && measureEntry >= 0) {
         ListItem* probe = delegate.renderItem(
             cx, delegate.data, measured.section, measured.row, measured.entry);
         if (probe) {
@@ -572,7 +832,32 @@ El* List::IntoEl() {
             footerH = got;
         }
     }
-    ListPrepareRowHeights(s, itemH, headerH, footerH);
+    if (variable) {
+        ListMeasureVariableItemHeights(cx, s, delegate, headerH, footerH, viewH,
+                                       padding);
+        if (len(s->itemHeights) > 0) {
+            itemH = s->itemHeights[0];
+        }
+        ListPrepareVariableRowHeights(s, s->itemHeights.els,
+                                      len(s->itemHeights), headerH, footerH);
+    } else {
+        ListPrepareRowHeights(s, itemH, headerH, footerH);
+    }
+    // Scroll to the item asked for, and again once the list was drawn when
+    // the items were not measured at its width yet.
+    if (s->hasDeferredScroll) {
+        int entry = s->deferredScrollEntry >= 0
+                        ? s->deferredScrollEntry
+                        : ListEntryOf(s, s->deferredScroll);
+        ScrollStrategy strategy = s->deferredScrollStrategy;
+        if (s->hasDrawnItemsSize || !variable) {
+            s->hasDeferredScroll = false;
+            s->deferredScrollEntry = -1;
+        }
+        if (entry >= 0) {
+            ListApplyScrollToItem(s, entry, strategy);
+        }
+    }
 
     int total = ListRowCount(s);
     const float* sizes = ListRowHeights(s);
@@ -691,6 +976,13 @@ El* List::IntoEl() {
     // Role::List goes on the element that takes the focus: a focused node
     // without a role is not painted into the accessibility tree, so focus
     // would vanish from assistive technology.
+    if (s->variableItemHeight) {
+        ListDrawnSize* drawn = ArenaNew<ListDrawnSize>(a);
+        drawn->s = s;
+        drawn->padding = padding;
+        inner->prePaint = &ListRecordDrawnSize;
+        inner->customUser = drawn;
+    }
     inner->PathClick(StrL("list-state"))->Role(AccessibilityRole::List);
     if (!keepInputFocus) {
         inner->TrackFocus(s->focus)->FocusRing(false)->FocusOnPress();

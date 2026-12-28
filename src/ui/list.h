@@ -81,6 +81,8 @@ struct ListDelegate {
     // nothing disabled.
     bool (*itemKey)(void* data, IndexPath ix, SelectionKey* out) = nullptr;
     bool (*itemDisabled)(void* data, IndexPath ix) = nullptr;
+    // variable_item_height: null is the trait default, one height for all.
+    bool (*variableItemHeight)(Ctx* cx, void* data) = nullptr;
 
     Listener performSearch = {};
     Listener cancelSearch = {};
@@ -132,6 +134,7 @@ struct List {
     // Styled padding is extracted from the outer List and passed to the
     // virtual rows upstream, so it does not inset the search field.
     float padding = 0;
+    bool variableItemHeight = false;
     // A fixed height for the rows' viewport. 0, the default, fills the box
     // the list is given, as Rust's `size_full()` list does: the rows are
     // bound at prepaint from the viewport's bounds, and what is worked out
@@ -156,6 +159,8 @@ struct List {
     int scrollBounce = -1;
     List* ScrollBounce(bool value);
     List* Padding(float value);
+    // The Items path's stand-in for ListDelegate::variable_item_height.
+    List* VariableItemHeight(bool value);
     List* Loading(El* e);
     List* Initial(El* e);
     List* Empty(El* e);

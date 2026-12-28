@@ -328,6 +328,207 @@ void ListPrepareRowHeights(ListState* s, float itemH, float headerH,
     }
 }
 
+void ListPrepareVariableRowHeights(ListState* s, const float* itemH, int n,
+                                   float headerH, float footerH) {
+    if (!s) {
+        return;
+    }
+    int total = ListRowCount(s);
+    s->headerH = headerH;
+    s->footerH = footerH;
+    if (n > 0 && itemH) {
+        s->rowH = itemH[0];
+    }
+    s->rowHeights.len = 0;
+    for (int r = 0; r < total; r++) {
+        ListRow row = ListRowAt(s, r);
+        float h = headerH;
+        if (row.kind == ListRowKind::SectionFooter) {
+            h = footerH;
+        } else if (row.kind == ListRowKind::Entry) {
+            h = (itemH && row.entry >= 0 && row.entry < n) ? itemH[row.entry]
+                                                           : s->rowH;
+        }
+        VecAppend(s->rowHeights, h);
+    }
+}
+
+void ListItemHeightsReset(ListState* s, int count, float estimate) {
+    if (!s) {
+        return;
+    }
+    if (count < 0) {
+        count = 0;
+    }
+    VecClear(s->itemHeights);
+    VecClear(s->itemMeasured);
+    for (int i = 0; i < count; i++) {
+        VecAppend(s->itemHeights, estimate);
+        VecAppend(s->itemMeasured, (uint8_t)0);
+    }
+    s->itemMeasureNext = 0;
+}
+
+void ListItemHeightsResize(ListState* s, int count) {
+    if (!s || count == len(s->itemHeights)) {
+        return;
+    }
+    if (count < 0) {
+        count = 0;
+    }
+    float estimate =
+        len(s->itemHeights) > 0 ? s->itemHeights[len(s->itemHeights) - 1] : 0;
+    if (count < len(s->itemHeights)) {
+        s->itemHeights.len = count;
+        s->itemMeasured.len = count;
+        if (s->itemMeasureNext > count) {
+            s->itemMeasureNext = count;
+        }
+        return;
+    }
+    while (len(s->itemHeights) < count) {
+        VecAppend(s->itemHeights, estimate);
+        VecAppend(s->itemMeasured, (uint8_t)0);
+    }
+}
+
+void ListItemHeightsInvalidate(ListState* s) {
+    if (!s) {
+        return;
+    }
+    for (int i = 0; i < len(s->itemMeasured); i++) {
+        s->itemMeasured[i] = 0;
+    }
+    s->itemMeasureNext = 0;
+}
+
+bool ListItemHeightsComplete(const ListState* s) {
+    return s && s->itemMeasureNext == len(s->itemHeights);
+}
+
+bool ListItemHeightsMeasure(ListState* s, int row, float height) {
+    if (!s || row < 0 || row >= len(s->itemHeights) || s->itemMeasured[row]) {
+        return false;
+    }
+    s->itemMeasured[row] = 1;
+    s->itemHeights[row] = height;
+    return true;
+}
+
+int ListItemHeightsMeasureAround(ListState* s, int row, float extent,
+                                 float (*measure)(void* user, int row),
+                                 void* user) {
+    if (!s || !measure) {
+        return 0;
+    }
+    int count = 0;
+    int n = len(s->itemHeights);
+    float covered = 0;
+    for (int at = row; at < n; at++) {
+        if (ListItemHeightsMeasure(s, at, measure(user, at))) {
+            count++;
+        }
+        covered += s->itemHeights[at];
+        // The list prepares one row past the view.
+        if (covered - s->itemHeights[at] > extent) {
+            break;
+        }
+    }
+    covered = 0;
+    int start = row < n ? row : n;
+    for (int at = start - 1; at >= 0; at--) {
+        if (covered > extent) {
+            break;
+        }
+        if (ListItemHeightsMeasure(s, at, measure(user, at))) {
+            count++;
+        }
+        covered += s->itemHeights[at];
+    }
+    return count;
+}
+
+int ListItemHeightsRemeasure(ListState* s, int row, float before, float after,
+                             float (*measure)(void* user, int row),
+                             void* user) {
+    if (!s || !measure) {
+        return 0;
+    }
+    int n = len(s->itemHeights);
+    int count = 0;
+    bool changed = false;
+    auto measureAgain = [&](int ix) -> float {
+        float height = s->itemHeights[ix];
+        bool measured = s->itemMeasured[ix] != 0;
+        s->itemMeasured[ix] = 0;
+        ListItemHeightsMeasure(s, ix, measure(user, ix));
+        if (!measured) {
+            count++;
+        }
+        changed = changed || (measured && s->itemHeights[ix] != height);
+        return s->itemHeights[ix];
+    };
+
+    int start = row;
+    float covered = 0;
+    while (start > 0 && covered < before) {
+        start--;
+        covered += measureAgain(start);
+    }
+    int end = row;
+    covered = 0;
+    while (end < n && covered <= after) {
+        covered += measureAgain(end);
+        end++;
+    }
+    if (changed) {
+        ListItemHeightsInvalidate(s);
+        for (int i = start; i < end && i < n; i++) {
+            if (i >= 0) {
+                s->itemMeasured[i] = 1;
+            }
+        }
+    }
+    return count;
+}
+
+void ListItemHeightsMeasureNext(ListState* s, int count,
+                                float (*measure)(void* user, int row),
+                                void* user) {
+    if (!s || !measure) {
+        return;
+    }
+    int n = len(s->itemHeights);
+    while (s->itemMeasureNext < n) {
+        if (!s->itemMeasured[s->itemMeasureNext]) {
+            if (count == 0) {
+                return;
+            }
+            count--;
+            ListItemHeightsMeasure(s, s->itemMeasureNext,
+                                   measure(user, s->itemMeasureNext));
+        }
+        s->itemMeasureNext++;
+    }
+}
+
+void ListItemHeightsForTest(const ListState* s, Vec<float>* out) {
+    if (!out) {
+        return;
+    }
+    VecClear(*out);
+    if (!s) {
+        return;
+    }
+    if (s->variableItemHeight && len(s->itemHeights) > 0) {
+        VecAppendVec(*out, s->itemHeights);
+        return;
+    }
+    for (int i = 0; i < s->count; i++) {
+        VecAppend(*out, s->rowH);
+    }
+}
+
 const float* ListRowHeights(const ListState* s) {
     if (!s || len(s->rowHeights) == 0) {
         return nullptr;
@@ -387,8 +588,8 @@ int ListRowOfEntry(const ListState* s, int entry) {
     return -1;
 }
 
-void ListScrollToItem(ListState* s, int entry, ScrollStrategy strategy) {
-    if (s->viewportH <= 0) {
+void ListApplyScrollToItem(ListState* s, int entry, ScrollStrategy strategy) {
+    if (!s) {
         return;
     }
     int row = ListRowOfEntry(s, entry);
@@ -404,6 +605,40 @@ void ListScrollToItem(ListState* s, int entry, ScrollStrategy strategy) {
                                                  s->viewportH, strategy)
                        : VirtualListScrollToRow(total, s->rowH, row, s->scrollY,
                                                 s->viewportH, strategy);
+}
+
+void ListScrollToItem(ListState* s, int entry, ScrollStrategy strategy) {
+    if (!s) {
+        return;
+    }
+    IndexPath path = ListIndexPathOf(s, entry);
+    if (entry == 0 || (path.section == 0 && path.row == 0)) {
+        // The first item is the top. An earlier deferred target must not
+        // scroll away from it on the next frame.
+        s->hasDeferredScroll = false;
+        s->deferredScrollEntry = -1;
+        s->scrollY = 0;
+        return;
+    }
+    if (path.row < 0 && entry >= 0) {
+        // Sections are filled on the first render, so a scroll requested
+        // before that keeps the entry and resolves it then.
+        s->deferredScroll = {};
+        s->deferredScrollEntry = entry;
+        s->deferredScrollStrategy = strategy;
+        s->hasDeferredScroll = true;
+        return;
+    }
+    if (s->viewportH <= 0 || s->variableItemHeight) {
+        s->deferredScroll = path;
+        s->deferredScrollEntry = entry;
+        s->deferredScrollStrategy = strategy;
+        s->hasDeferredScroll = entry >= 0;
+        return;
+    }
+    s->hasDeferredScroll = false;
+    s->deferredScrollEntry = -1;
+    ListApplyScrollToItem(s, entry, strategy);
 }
 
 bool ListShouldLoadMore(const ListState* s, int lastVisibleRow) {
