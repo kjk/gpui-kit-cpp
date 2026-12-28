@@ -1726,14 +1726,33 @@ static void TestHtmlImageWithoutSrcKeepsSurroundingText(Arena* a) {
         const char* want;
     };
     Case cases[] = {
-        {"one<img>two", "onetwo"},
-        {"one<img alt=\"x\">two", "onetwo"},
-        {"<img>two", "two"},
-        {"one<img>", "one"},
+        {"one<img>two", "onetwo"},    {"one<img alt=\"x\">two", "onetwo"},
+        {"<img>two", "two"},          {"one<img>", "one"},
+        {"one <img> two", "one two"},
     };
     for (const Case& test : cases) {
         MdNode* doc = HtmlParse(a, Str(test.source));
         utassert(TextIs(a, Child(doc, 0), test.want));
+    }
+}
+
+// html.rs test_images_stay_in_their_line.
+static void TestHtmlImagesStayInTheirLine(Arena* a) {
+    struct {
+        const char* html;
+        const char* markdown;
+    } const cases[] = {
+        {"<p><a href=\"x\"><img src=\"a.png\"></a> <img src=\"b.png\"> "
+         "text</p>",
+         "![](a.png) ![](b.png) text"},
+        {"<blockquote>One <img src=\"a.png\"> two</blockquote>",
+         "> One ![](a.png) two"},
+        {"<ul><li><a href=\"x\"><img src=\"a.png\"></a></li></ul>",
+         "- ![](a.png)"},
+    };
+    for (auto& test : cases) {
+        utassert(StrEq(MdToMarkdown(a, HtmlParse(a, Str(test.html))),
+                       Str(test.markdown)));
     }
 }
 
@@ -2664,6 +2683,16 @@ static void HtmlMinifierEscapesMarkupInUnquotedAttributes(Arena* a) {
                    StrL("<a href=x&#38;amp;y>x</a>")));
     utassert(StrEq(minifier.Minify(a, StrL("<a title=\"a&lt;b&gt;c\">x</a>")),
                    StrL("<a title=a&lt;b&gt;c>x</a>")));
+}
+
+// html5minify: an image with a source is content, so the space after it stays.
+static void HtmlMinifierKeepsTheSpaceAfterAnImage(Arena* a) {
+    Minifier minifier;
+    minifier.OmitDoctype();
+    Str minified = minifier.Minify(
+        a, StrL("One <a href=\"x\"><img src=\"a.png\"></a> two"));
+    utassert(StrFind(minified, StrL(" two")) >= 0);
+    utassert(StrFind(minified, StrL("</a>two")) < 0);
 }
 
 static int gParseTimePluginCalls = 0;
@@ -16991,6 +17020,7 @@ void TestTextView() {
     TestMarkdownWhitespaceKeepsLeadingCodeSpaces(a);
     TestHtmlImage(a);
     TestHtmlImageWithoutSrcKeepsSurroundingText(a);
+    TestHtmlImagesStayInTheirLine(a);
     TestImageSrc();
     TestSourceMarks();
     // ~~ and raw <u> are both outside the mini markdown contract.
@@ -17015,6 +17045,7 @@ void TestTextView() {
     TestHtmlMinifier(a);
     HtmlMinifierKeepsParagraphEndsBeforeContent(a);
     HtmlMinifierEscapesMarkupInUnquotedAttributes(a);
+    HtmlMinifierKeepsTheSpaceAfterAnImage(a);
     TestTextViewKeys();
     TestEqualBlockCountReplacementRemeasures();
     TestTextViewStyleIsReadableWithoutATheme();

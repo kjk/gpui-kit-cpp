@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5d8378517f24b3f36c8e9d814369202a2812c6bb`
-(2026-12-27, script: Verify and upload the crates in separate steps (#5218)).
-The crate publisher can verify packages and upload them in separate
-steps. That script is not part of this port.
+Processed through `85325be5a79c0803790a885260a4aea22fdc4e5d`
+(2026-12-27, text: Keep HTML images in the line of their text (#5207)).
+HTML images stay in the line of the text around them, including a
+list item that holds only an image. The minifier keeps the space
+after an image.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
