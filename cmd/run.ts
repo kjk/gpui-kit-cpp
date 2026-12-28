@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "694c9733ec2b6d28ca06ad2b436ef51ffa0cef98",
-  date: "2026-12-26",
-  subject: "diff: Keep the file header in view when context expands at the top (#5203)",
+  sha: "5d8378517f24b3f36c8e9d814369202a2812c6bb",
+  date: "2026-12-27",
+  subject: "script: Verify and upload the crates in separate steps (#5218)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

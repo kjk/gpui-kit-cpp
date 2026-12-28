@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `694c9733ec2b6d28ca06ad2b436ef51ffa0cef98`
-(2026-12-26, diff: Keep the file header in view when context expands at the top (#5203)).
-Expanding unchanged context leaves the scroll where it is while the
-top row stays the same, including a file header. A rebuild that
-changes that row still restores the source line.
+Processed through `5d8378517f24b3f36c8e9d814369202a2812c6bb`
+(2026-12-27, script: Verify and upload the crates in separate steps (#5218)).
+The crate publisher can verify packages and upload them in separate
+steps. That script is not part of this port.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
