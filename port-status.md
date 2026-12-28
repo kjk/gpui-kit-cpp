@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `937eae0c6dd1a28b84aa662561b11889772eb449`
-(2026-12-26, shell: Log the message and stack of an Error (#5191)).
-Console prints an Error with the same message and stack as an
-uncaught exception. Ordinary objects still print as JSON.
+Processed through `e8f1b0fefc3e0e1843c821c4c7a4f8167521d290`
+(2026-12-26, input: Follow the tab index when moving between fields (#5192)).
+A nonzero Input, Textarea or Editor tab index is a tab group on the
+frame, so Tab follows that index and a focusable suffix stays with
+its field. An unindexed field keeps drawing order.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

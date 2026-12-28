@@ -1995,6 +1995,9 @@ struct Style {
     int focusId = 0;
     // FocusHandle::tab_index groups traversal by index, then paint order.
     int tabIndex = 0;
+    // div().tab_group(): this element's tab_index is a group, and a stop
+    // inside it is ordered by the group first and by its own index after.
+    bool tabGroup = false;
     // div().key_context(".."): the context a keystroke is resolved against
     // while focus is anywhere in this subtree. Hashed, since that is all an
     // id is; KeyContextOf keeps the parse behind the hash.
@@ -3838,6 +3841,9 @@ struct El {
     // No Rust twin.
     El* OnTouch(Listener fn);
     El* TabIndex(int v);
+    // div().tab_group(). Pair it with TabIndex: children keep their own
+    // indexes, and the group is where those stops sit among the rest.
+    El* TabGroup();
     El* TabStop(bool v);
     // Opt into the component focus appearance. FocusId / TrackFocus alone do
     // not paint anything, matching GPUI's separation between focus routing
@@ -4733,10 +4739,16 @@ struct LineSpan {
 bool LineSafeClipBottom(const LineSpan* spans, int count, float boxBottom,
                         float contentBottom, float* outBottom);
 
+// TabStopMap path: each enclosing tab group, then this handle's tab_index.
+// GPUI keeps six; eight covers the nests this tree builds.
+inline constexpr int kFocusTabPathMax = 8;
+
 struct FocusRect {
     int id = 0;
     int trapId = 0;
     int tabIndex = 0;
+    int tabPath[kFocusTabPathMax] = {};
+    int tabPathLen = 0;
     bool tabStop = true;
     bool focusOnPress = false;
     // The text field whose handle this is: the element tracks its state's

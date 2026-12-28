@@ -228,6 +228,10 @@ struct Input : InputFieldHooks<Input> {
     float width = kFill;
     El* prefix = nullptr;
     El* suffix = nullptr;
+    // Input::tab_index. Zero leaves the field in drawing order. A nonzero
+    // index is a tab group on the frame, so a focusable suffix stays with
+    // the field.
+    int tabIndex = 0;
     UiSize size = UiSize::Medium;
     InputAlign align = InputAlign::Start;
     bool disabled = false;
@@ -284,6 +288,7 @@ struct Input : InputFieldHooks<Input> {
     // either side of the editor, inside the field's own padding.
     Input* Prefix(El* el);
     Input* Suffix(El* el);
+    Input* TabIndex(int value);
     // Rust's Input fills its parent (`size_full`); a caller that puts one in a
     // row next to other content sizes it with `.w(px(..))` instead.
     Input* W(float v);
@@ -546,6 +551,8 @@ struct Textarea : InputFieldHooks<Textarea> {
     bool disabled = false;
     bool readonly = false;
     bool focusRing = true;
+    // Textarea::tab_index, forwarded onto the frame the way Input does.
+    int tabIndex = 0;
     Listener onFocus;
     // Styled::style: the caller's refinement, applied to the root last.
     ElRefiner refiner = {};
@@ -566,6 +573,7 @@ struct Textarea : InputFieldHooks<Textarea> {
     Textarea* Appearance(bool v);
     Textarea* Bordered(bool v);
     Textarea* FocusRing(bool v);
+    Textarea* TabIndex(int value);
     Textarea* OnFocus(Listener fn);
     El* IntoEl();
 };

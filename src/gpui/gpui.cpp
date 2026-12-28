@@ -2845,6 +2845,10 @@ El* El::TabIndex(int v) {
     style.tabIndex = v;
     return this;
 }
+El* El::TabGroup() {
+    style.tabGroup = true;
+    return this;
+}
 El* El::TabStop(bool v) {
     style.tabStop = v;
     return this;
@@ -11140,12 +11144,28 @@ int CopyTextHitsInEntity(PaintCtx* ctx, int a, int b, int scope, EntityId owner,
 // and nothing else has the tree to work it out again.
 static void CollectFocus(El* e, Window* win, int trap, Listener increment,
                          Listener decrement, Func0 incrementDirect,
-                         Func0 decrementDirect, int depth) {
+                         Func0 decrementDirect, int depth, const int* tabPath,
+                         int tabPathLen) {
     if (!e || e->style.revealCollapsed) {
         return;
     }
     if (e->style.trapId) {
         trap = e->style.trapId;
+    }
+    // A tab group pushes its index before the container's own handle, the
+    // way GPUI inserts that handle inside with_tab_group. Children then
+    // append their own indexes, so a suffix at the default index stays
+    // with the field that named the group.
+    int path[kFocusTabPathMax];
+    int pathLen = tabPathLen;
+    if (pathLen > kFocusTabPathMax) {
+        pathLen = kFocusTabPathMax;
+    }
+    for (int i = 0; i < pathLen; i++) {
+        path[i] = tabPath[i];
+    }
+    if (e->style.tabGroup && pathLen < kFocusTabPathMax) {
+        path[pathLen++] = e->style.tabIndex;
     }
     // text_selection_scope covers the subtree it wraps, so a selectable run
     // anywhere under a trap is in that trap's TextSelectionScopeId — the
@@ -11189,6 +11209,13 @@ static void CollectFocus(El* e, Window* win, int trap, Listener increment,
         fr.id = e->style.focusId;
         fr.trapId = trap;
         fr.tabIndex = e->style.tabIndex;
+        fr.tabPathLen = pathLen;
+        for (int i = 0; i < pathLen; i++) {
+            fr.tabPath[i] = path[i];
+        }
+        if (fr.tabPathLen < kFocusTabPathMax) {
+            fr.tabPath[fr.tabPathLen++] = e->style.tabIndex;
+        }
         fr.tabStop = e->style.tabStop;
         fr.focusOnPress = e->style.focusOnPress;
         if (e->input && e->input->focus.id == e->style.focusId) {
@@ -11211,7 +11238,7 @@ static void CollectFocus(El* e, Window* win, int trap, Listener increment,
     }
     for (El* c = e->first; c; c = c->next) {
         CollectFocus(c, win, trap, increment, decrement, incrementDirect,
-                     decrementDirect, depth + 1);
+                     decrementDirect, depth + 1, path, pathLen);
     }
     // The subtree is closed: everything from here down was written between
     // `first` and now, so anything focused in it sits inside this span.
@@ -12253,6 +12280,18 @@ static bool FocusIdCollected(const Window* win, int id) {
     return false;
 }
 
+// True when `a` sorts after `b` in tab-path order. Equal paths keep paint
+// order, which the insertion sort preserves by not moving them.
+static bool FocusTabPathAfter(const FocusRect& a, const FocusRect& b) {
+    int n = a.tabPathLen < b.tabPathLen ? a.tabPathLen : b.tabPathLen;
+    for (int i = 0; i < n; i++) {
+        if (a.tabPath[i] != b.tabPath[i]) {
+            return a.tabPath[i] > b.tabPath[i];
+        }
+    }
+    return a.tabPathLen > b.tabPathLen;
+}
+
 void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {
     if (lost) *lost = {};
     int focused = win->focusId;
@@ -12289,15 +12328,15 @@ void FocusCollect(Window* win, El* root, FocusLostEvent* lost) {
     }
     VecClear(win->focusEls);
     VecClear(win->dispatch);
-    CollectFocus(root, win, 0, {}, {}, {}, {}, 0);
-    // The traversal order is the tab index first and the paint order within
-    // it, so the sort has to be a stable one: an insertion sort over a list
-    // this size, where almost every element is already index zero and nothing
-    // moves at all.
+    CollectFocus(root, win, 0, {}, {}, {}, {}, 0, nullptr, 0);
+    // TabStopMap orders by the tab path, then by paint order. A stop with
+    // no group is a path of one index, which is the old index-then-paint
+    // order. The sort stays stable: an insertion sort over a list this
+    // size, where almost every element is already index zero.
     for (int i = 1; i < len(win->focusEls); i++) {
         FocusRect fr = win->focusEls[i];
         int j = i - 1;
-        while (j >= 0 && win->focusEls[j].tabIndex > fr.tabIndex) {
+        while (j >= 0 && FocusTabPathAfter(win->focusEls[j], fr)) {
             win->focusEls[j + 1] = win->focusEls[j];
             j--;
         }

@@ -850,7 +850,12 @@ El* Editor::IntoEl() {
     El* element = highlighter->IntoEl();
 
     const Theme& theme = ThemeNow(cx->app);
-    element->TabIndex(tabIndex);
+    // input.rs: a nonzero index is a tab group on the frame, so the field
+    // and anything focusable inside it move together. Zero keeps drawing
+    // order. The index is not put on the text handle alone.
+    if (tabIndex != 0) {
+        element->TabGroup()->TabIndex(tabIndex);
+    }
     // The base fades its own text, so the frame fades part by part.
     if (appearance) {
         element->Bg(disabled ? BackgroundOpacity(Background(theme.inputBg),
@@ -891,6 +896,10 @@ Input* Input::Prefix(El* el) {
 }
 Input* Input::Suffix(El* el) {
     suffix = el;
+    return this;
+}
+Input* Input::TabIndex(int value) {
+    tabIndex = value;
     return this;
 }
 Input* Input::W(float v) {
@@ -1558,6 +1567,9 @@ El* Input::IntoEl() {
             field->OnMouseDown(ListenTo(press, &InputPaddingPress::OnDown));
         }
     }
+    if (tabIndex != 0) {
+        field->TabGroup()->TabIndex(tabIndex);
+    }
     // input.rs gates the whole focus appearance on `appearance`: a field with
     // none of its own is one somebody else has framed — a NumberInput's
     // editor, sitting inside a frame that shows the focus for it — and a ring
@@ -1724,6 +1736,10 @@ Textarea* Textarea::FocusRing(bool v) {
     focusRing = v;
     return this;
 }
+Textarea* Textarea::TabIndex(int value) {
+    tabIndex = value;
+    return this;
+}
 Textarea* Textarea::OnFocus(Listener fn) {
     onFocus = fn;
     return this;
@@ -1831,6 +1847,9 @@ El* Textarea::IntoEl() {
     if (stretch != 0) text->PaintOffset(0, stretch);
     box->Child(text);
     if (interactive) InputTrackFrameFocus(cx, box, state);
+    if (tabIndex != 0) {
+        box->TabGroup()->TabIndex(tabIndex);
+    }
     if (appearance) {
         box->Radius(th.radius)
             ->Bg(disabled ? BackgroundOpacity(Background(th.inputBg),

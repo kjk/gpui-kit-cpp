@@ -2840,7 +2840,12 @@ El* Highlighter::IntoEl() {
                        ->H(h)
                        ->ClipY()
                        ->ScrollY(InputLayoutScrollY(state))
-                       ->ScrollFromPath();
+                       ->ScrollFromPath()
+                       // The rows own the tab stop. PathId makes this frame
+                       // focusable, and Tab would otherwise land here before
+                       // the editor, the way an Input frame stays out of the
+                       // order with TabStop(false).
+                       ->TabStop(false);
         if (state && !state->softWrap) {
             scroller->ScrollX(state->scrollX);
         }

@@ -22056,6 +22056,62 @@ static void TabSkipsADisabledInput() {
     }
 }
 
+// input.rs tab_visits_the_fields_by_their_tab_index. Indexed fields are
+// drawn last to first, with an unindexed input at the end. Tab visits the
+// unindexed input, then the field at 1, its suffix, the textarea at 2 and
+// the editor at 3.
+struct TabIndexForm {
+    InputState unindexed;
+    InputState input;
+    InputState textarea;
+    InputState editor;
+    FocusHandle suffix;
+
+    static El* Render(TabIndexForm* self, Ctx* cx) {
+        self->textarea.kind = InputKind::Textarea;
+        self->editor.kind = InputKind::Editor;
+        El* suffix = Div(cx->a)
+                         ->Id(StrL("suffix"))
+                         ->TrackFocus(self->suffix)
+                         ->TabStop(true);
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(component::Editor::New(cx, StrL("editor"), &self->editor)
+                        ->TabIndex(3)
+                        ->H(80)
+                        ->IntoEl())
+            ->Child(
+                component::Textarea::New(cx, StrL("textarea"), &self->textarea)
+                    ->TabIndex(2)
+                    ->IntoEl())
+            ->Child(component::Input::New(cx, StrL("input"), &self->input)
+                        ->TabIndex(1)
+                        ->Suffix(suffix)
+                        ->IntoEl())
+            ->Child(
+                component::Input::New(cx, StrL("unindexed"), &self->unindexed)
+                    ->IntoEl());
+    }
+};
+
+static void TabVisitsTheFieldsByTheirTabIndex() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<TabIndexForm>(app);
+    TabIndexForm* form = entity.Get(app);
+    form->suffix = FocusHandleNew(app);
+    Window* win = TestWindowOpen(app, entity, 400, 360, 1);
+    TestDraw(win);
+    FocusHandle handles[5] = {form->unindexed.focus, form->input.focus,
+                              form->suffix, form->textarea.focus,
+                              form->editor.focus};
+    for (int i = 0; i < 5; i++) {
+        FocusNext(win, 0, false);
+        utassert(FocusHandleIsFocused(win, handles[i]));
+    }
+    TestAppFree(app);
+}
+
 // state.rs test_replace_all_edits_only_the_matches.
 static void ReplaceAllEditsOnlyTheMatches() {
     InputView view = InputViewBuildEditor();
@@ -22455,6 +22511,7 @@ void TestInputState() {
     AutoGrowTextareaScrollsInALimitedHeight();
     AutoGrowAcceptsAMaximumBelowTheMinimum();
     TabSkipsADisabledInput();
+    TabVisitsTheFieldsByTheirTabIndex();
     ReplaceAllEditsOnlyTheMatches();
     DenseReplaceAllKeepsTheFoldBetweenMatchesThroughUndo();
     ReplaceAllOfALargeTextIsOneEdit();
