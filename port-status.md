@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ffad74ce522eebc5a01795e56336c245365ca5e5`
-(2026-12-26, chart: Draw an all-zero series on the baseline (#5198)).
-An automatic axis for a series that is zero everywhere runs from zero
-to one, so the zeros sit on the baseline. A pinned flat domain and a
-series with no finite values stay empty.
+Processed through `34d1dfc87ba19b6755e26f8773486a10af37fd98`
+(2026-12-26, input: Support Ctrl-N, Ctrl-P and Ctrl-D on macOS (#5200)).
+On macOS, Ctrl-N and Ctrl-P move down and up a line, and Ctrl-D deletes
+the next character. The other platforms leave those chords unbound.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

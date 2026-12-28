@@ -7802,6 +7802,10 @@ static void MacControlEditingKeysDispatch() {
     utassert(InputCursor(input) == 2);
     TestSimulateKeystrokes(win, "ctrl-b");
     utassert(InputCursor(input) == 1);
+    TestSimulateKeystrokes(win, "ctrl-n");
+    utassert(ValueIs(*input, "abc\nde") && InputCursor(input) == 5);
+    TestSimulateKeystrokes(win, "ctrl-p");
+    utassert(ValueIs(*input, "abc\nde") && InputCursor(input) == 1);
     TestSimulateKeystrokes(win, "ctrl-h");
     utassert(ValueIs(*input, "bc\nde") && InputCursor(input) == 0);
     TestSimulateKeystrokes(win, "ctrl-f ctrl-k");
@@ -7811,6 +7815,8 @@ static void MacControlEditingKeysDispatch() {
     InputSetSelectedRange(input, app, win, 0, 2);
     TestSimulateKeystrokes(win, "ctrl-k");
     utassert(ValueIs(*input, "e") && InputCursor(input) == 0);
+    TestSimulateKeystrokes(win, "ctrl-d");
+    utassert(ValueIs(*input, "") && InputCursor(input) == 0);
     TestAppFree(app);
 }
 #endif
