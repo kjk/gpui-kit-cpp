@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "2d94e45ef6470d135018c4ce6f9b0d0b209e21b4",
+  sha: "53675bfe4492c1855b7aad34075074d03e45427c",
   date: "2026-12-26",
-  subject: "table: Keep keyboard selection within the remaining rows (#5189)",
+  subject: "table: Copy selected cells as tab-separated text (#5190)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -41,6 +41,9 @@ void TableInitKeys() {
         {"shift-pageup", action::ExtendSelectionPageUp(), ctx},
         {"shift-pagedown", action::ExtendSelectionPageDown(), ctx},
         {"secondary-a", input::SelectAll(), ctx},
+        // Rust binds Copy on Root; this tree's Root does not, so the table
+        // binds the chord that copies the selected cells.
+        {"secondary-c", input::Copy(), ctx},
     };
     KeymapBind(bindings, (int)(sizeof(bindings) / sizeof(bindings[0])));
 }
@@ -735,7 +738,7 @@ static void TableRevealCell(TableState* s, int row, int col) {
 }
 
 // extend_cells: moves the lead of a range of cells, keeping its anchor.
-static void TableExtendCells(TableState* s, Ctx* cx, int row, int col) {
+void TableExtendCells(TableState* s, Ctx* cx, int row, int col) {
     int anchorRow = row;
     int anchorCol = col;
     TableCellAnchor(s, &anchorRow, &anchorCol);
@@ -768,6 +771,98 @@ void TableSetSelectedCol(TableState* s, Ctx* cx, int col) {
 
 void TableSetSelectedCell(TableState* s, Ctx* cx, int row, int col) {
     TableSelectCell(s, cx, row, col, false);
+}
+
+static bool TableColumnSelectable(const TableState* s, int col);
+
+static bool TableCellNeedsQuote(Str cell) {
+    if (len(cell) > 0 && cell.s[0] == '"') {
+        return true;
+    }
+    for (int i = 0; i < len(cell); i++) {
+        char c = cell.s[i];
+        if (c == '\t' || c == '\n' || c == '\r') {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void TableAppendCellText(StrBuilder* out, Str cell) {
+    if (!TableCellNeedsQuote(cell)) {
+        out->Append(cell);
+        return;
+    }
+    out->AppendChar('"');
+    for (int i = 0; i < len(cell); i++) {
+        if (cell.s[i] == '"') {
+            out->AppendChar('"');
+        }
+        out->AppendChar(cell.s[i]);
+    }
+    out->AppendChar('"');
+}
+
+bool TableSelectedCellsText(TableState* s, Ctx* cx, StrBuilder* out) {
+    if (!s || !out) {
+        return false;
+    }
+    int leadRow = -1, leadCol = -1, anchorRow = -1, anchorCol = -1;
+    if (!TableSelectedCell(s, &leadRow, &leadCol) ||
+        !TableCellAnchor(s, &anchorRow, &anchorCol)) {
+        return false;
+    }
+    int rowStart = std::min(leadRow, anchorRow);
+    int rowEnd = std::min(std::max(leadRow, anchorRow) + 1, s->rowCount);
+    int colStart = std::min(leadCol, anchorCol);
+    int colEnd = std::max(leadCol, anchorCol) + 1;
+    if (rowStart >= rowEnd) {
+        return false;
+    }
+    bool empty = true;
+    bool firstRow = true;
+    for (int row = rowStart; row < rowEnd; row++) {
+        if (!firstRow) {
+            out->AppendChar('\n');
+        }
+        firstRow = false;
+        bool firstCol = true;
+        for (int col = colStart; col < colEnd; col++) {
+            if (!TableColumnSelectable(s, col)) {
+                continue;
+            }
+            if (!firstCol) {
+                out->AppendChar('\t');
+            }
+            firstCol = false;
+            Str cell = {};
+            if (s->cellText) {
+                cell = s->cellText(cx, s->delegateData, row, col);
+            }
+            if (len(cell) > 0) {
+                empty = false;
+            }
+            TableAppendCellText(out, cell);
+        }
+    }
+    return !empty;
+}
+
+bool TableCopy(TableState* s, Ctx* cx) {
+    // data_table.rs registers Copy only while `multiple` is on.
+    if (!s || !cx || !cx->win || !s->multiple || !s->cellSelectable ||
+        !FocusHandleIsFocused(cx->win, s->focus) ||
+        TextSelection::HasSelection(cx->win, cx->app)) {
+        return false;
+    }
+    StrBuilder text;
+    if (!TableSelectedCellsText(s, cx, &text)) {
+        return false;
+    }
+    Str copied = text.TakeStr();
+    ClipboardSetText(cx->win, copied);
+    StrFree(copied);
+    return true;
 }
 
 int TableSelectedRow(const TableState* s) {
@@ -2324,6 +2419,12 @@ void TableOnAction(TableState* self, Ctx* cx, const ActionEvent* ev) {
     if (!self) {
         return;
     }
+    if (ev->action == input::Copy()) {
+        if (!TableCopy(self, cx)) {
+            const_cast<ActionEvent*>(ev)->propagate = true;
+        }
+        return;
+    }
     TableAction act = TableActionOf(ev->action);
     bool cells = self->multiple && TableSelectedCell(self, nullptr, nullptr);
     bool toSide =
@@ -2360,7 +2461,8 @@ void TableBindKeys(Ctx* cx, El* root, Entity<TableState> state) {
         ->OnAction(action::ExtendSelectionToLast(), onAction)
         ->OnAction(action::ExtendSelectionPageUp(), onAction)
         ->OnAction(action::ExtendSelectionPageDown(), onAction)
-        ->OnAction(input::SelectAll(), onAction);
+        ->OnAction(input::SelectAll(), onAction)
+        ->OnAction(input::Copy(), onAction);
 }
 
 } // namespace gpui

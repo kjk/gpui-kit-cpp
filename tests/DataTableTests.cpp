@@ -2115,6 +2115,67 @@ static void TableKeepsFocusWhenACellSelectsItsRowOnMouseDown() {
     TestAppFree(app);
 }
 
+struct CopyRecords {
+    Entity<TableState> table;
+
+    static int Cols(Ctx*, void*) { return 2; }
+    static int Rows(Ctx*, void*) { return 200; }
+    static component::TableColumn Column(Ctx* cx, void*, int col) {
+        Str key = StrDup(cx->a, fmt("column-%d", col));
+        return component::TableColumn::New(
+                   key, col == 0 ? StrL("Name") : StrL("Status"))
+            .Width(180);
+    }
+    static El* Cell(Ctx* cx, void*, int row, int col) {
+        return TextEl(cx->a, fmt("%d:%d", row, col));
+    }
+    static Str CellText(Ctx* cx, void*, int row, int col) {
+        return StrDup(cx->a, fmt("%d:%d", row, col));
+    }
+
+    static El* Render(CopyRecords* self, Ctx* cx) {
+        component::TableDelegate delegate = {};
+        delegate.data = self;
+        delegate.columnsCount = &Cols;
+        delegate.rowsCount = &Rows;
+        delegate.column = &Column;
+        delegate.renderTd = &Cell;
+        delegate.cellText = &CellText;
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(component::DataTable::New(cx, StrL("records"), self->table)
+                        ->Delegate(delegate)
+                        ->IntoEl());
+    }
+};
+
+// collections.rs table_copies_the_selected_cells.
+static void TableCopiesTheSelectedCells() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<CopyRecords> view = EntityNew<CopyRecords>(app);
+    CopyRecords* self = view.Get(app);
+    self->table = EntityNewState<TableState>(app);
+    TableState* table = self->table.Get(app);
+    table->Multiple(true);
+    table->cellSelectable = true;
+    Window* win = TestWindowOpen(app, view, 640, 320, 1);
+    TestDraw(win);
+    table = self->table.Get(app);
+    float x = table->bodyBounds.x + TableColOrigin(table, 0) +
+              table->colWidth[0] * 0.5f;
+    float y = table->bodyBounds.y + table->headBandH + 1.5f * table->rowH;
+    TestSimulateClick(win, Point{x, y});
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "shift-right");
+    TestSimulateKeystrokes(win, "shift-down");
+    TestSimulateKeystrokes(win, "secondary-c");
+    Arena* a = ArenaNew();
+    utassert(StrEq(TestReadFromClipboard(a), "1:0\t1:1\n2:0\t2:1"));
+    ArenaDelete(a);
+    TestAppFree(app);
+}
+
 // collections.rs table_modifier_clicks_select_rows_unless_turned_off.
 // A modified click is the secondary modifier or Shift. The default still
 // selects; turned off, the row that was selected stays selected. A plain
@@ -3684,6 +3745,7 @@ struct CellsView {
     bool fixedCols = false;
     bool draggable = false;
     bool text = false;
+    Entity<InputState> input = {};
 
     static void OnChange(CellsView* self, Ctx*, const void*) {
         self->changes++;
@@ -3724,7 +3786,24 @@ struct CellsView {
                 content->Child(SelectableText::New(cx, id, StrL("cell"))
                                    ->IntoEl());
             }
+            if (self->input.IsValid() && row == 1 && col == 2) {
+                content->Child(component::Input::New(cx, StrL("cell-input"),
+                                                     self->input.Get(cx))
+                                   ->IntoEl());
+            }
             return content;
+        };
+        delegate.cellText = [](Ctx* cx, void*, int row, int col) {
+            if (row == 0 && col == 3) {
+                return Str{};
+            }
+            if (row == 4 && col == 2) {
+                return StrL("say \"hi\"");
+            }
+            if (row == 4 && col == 3) {
+                return StrL("\"a\"\tb\nc");
+            }
+            return StrDup(cx->a, fmt("%d.%d", row, col));
         };
         if (TableState* table = self->table.Get(cx)) {
             table->onSelectionChange = Listen(cx, &CellsView::OnChange);
@@ -3862,7 +3941,86 @@ struct CellsFixture {
         TestDraw(win);
         return View()->changes;
     }
+    Str Copy() {
+        TestWriteToClipboard(StrL("before"));
+        TestDispatchAction(win, input::Copy());
+        Arena* a = ArenaNew();
+        Str text = StrDup(TestReadFromClipboard(a));
+        ArenaDelete(a);
+        return text;
+    }
 };
+
+static bool ClipboardIs(Str got, const char* want) {
+    bool same = StrEq(got, want);
+    StrFree(got);
+    return same;
+}
+
+// state.rs copies_the_range_as_tab_separated_text.
+static void CopiesTheRangeAsTabSeparatedText() {
+    CellsFixture f(true);
+    utassert(ClipboardIs(f.Copy(), "2.2"));
+    // The column that opts out is not in the text either.
+    f.Keys("shift-down shift-left");
+    utassert(ClipboardIs(f.Copy(), "2.0\t2.2\n3.0\t3.2"));
+    TableSetSelectedCell(f.Table(), &f.cx, 4, 2);
+    TableExtendCells(f.Table(), &f.cx, 4, 3);
+    utassert(ClipboardIs(f.Copy(), "say \"hi\"\t\"\"\"a\"\"\tb\nc\""));
+
+    // An empty cell in the range keeps its place, and alone it is not copied.
+    TableSetSelectedCell(f.Table(), &f.cx, 0, 2);
+    TableExtendCells(f.Table(), &f.cx, 0, 4);
+    utassert(ClipboardIs(f.Copy(), "0.2\t\t0.4"));
+    TableSetSelectedCell(f.Table(), &f.cx, 0, 3);
+    utassert(ClipboardIs(f.Copy(), "before"));
+
+    // Rows are left to the application.
+    TableSetSelectedRow(f.Table(), &f.cx, 1);
+    utassert(ClipboardIs(f.Copy(), "before"));
+}
+
+// state.rs copies_only_the_rows_that_are_left.
+static void CopiesOnlyTheRowsThatAreLeft() {
+    CellsFixture f(true);
+    TableExtendCells(f.Table(), &f.cx, 5, 2);
+    f.Table()->rowCount = 4;
+    Ctx cx = f.cx;
+    cx.a = f.win->frameArena;
+    StrBuilder text;
+    utassert(TableSelectedCellsText(f.Table(), &cx, &text));
+    Str copied = text.TakeStr();
+    utassert(StrEq(copied, "2.2\n3.2"));
+    StrFree(copied);
+    f.Table()->rowCount = 1;
+    StrBuilder none;
+    utassert(!TableSelectedCellsText(f.Table(), &cx, &none));
+}
+
+// state.rs disabling_cell_selection_leaves_copy_to_the_application.
+static void DisablingCellSelectionLeavesCopyToTheApplication() {
+    CellsFixture f(true);
+    f.Table()->cellSelectable = false;
+    TableSetSelectedCell(f.Table(), &f.cx, 2, 2);
+    utassert(ClipboardIs(f.Copy(), "before"));
+}
+
+// state.rs copy_in_a_cell_input_leaves_the_table_selection_alone.
+static void CopyInACellInputLeavesTheTableSelectionAlone() {
+    CellsFixture f(true);
+    f.View()->input = EntityNewState<InputState>(f.app);
+    TestDraw(f.win);
+    InputFocus(f.View()->input.Get(f.app), f.app, f.win);
+    TestSimulateInput(f.win, StrL("abc"));
+    utassert(StrEq(InputValue(f.View()->input.Get(f.app)), "abc"));
+    utassert(ClipboardIs(f.Copy(), "before"));
+}
+
+// state.rs a_single_selection_leaves_copying_to_the_application.
+static void ASingleSelectionLeavesCopyingToTheApplication() {
+    CellsFixture f(false);
+    utassert(ClipboardIs(f.Copy(), "before"));
+}
 
 static void ShiftKeysSelectFromTheAnchor() {
     CellsFixture f(true);
@@ -4733,6 +4891,11 @@ static void SingleSelectionFollowsItsRowByKeyWithoutEvents() {
 
 void TestDataTable() {
     FirstFrameBuildsOnlyVisibleHeaderColumns();
+    CopiesTheRangeAsTabSeparatedText();
+    CopiesOnlyTheRowsThatAreLeft();
+    DisablingCellSelectionLeavesCopyToTheApplication();
+    CopyInACellInputLeavesTheTableSelectionAlone();
+    ASingleSelectionLeavesCopyingToTheApplication();
     ShiftKeysSelectFromTheAnchor();
     SelectAllSelectsEveryCellWhileOneIsSelected();
     OneCellAtATimeWithoutMultiple();
@@ -4811,6 +4974,7 @@ void TestDataTable() {
     KeyedRowsKeepTheirSelectionThroughAReorder();
     SingleSelectionFollowsItsRowByKeyWithoutEvents();
     KeyboardLeavesRowsAloneWhenTheyAreNotSelectable();
+    TableCopiesTheSelectedCells();
     TableSelectionGettersFollowTheActiveMode();
     TableRetainsNavigationPositionsWhenSelectionModeChanges();
     TableHomeAndEndSelectTheFirstAndLastRow();

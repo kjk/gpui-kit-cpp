@@ -1343,6 +1343,7 @@ El* DataTable::BuildEl() {
         s->cellPadding = UiTableCellPadding(size);
         if (hasDelegate) {
             s->delegateData = data;
+            s->cellText = delegate.cellText;
             s->delegateSort = delegate.performSort;
             s->delegateMultiSort = delegate.performMultiSort;
             s->delegateMoveColumn = delegate.moveColumn;
@@ -1355,6 +1356,7 @@ El* DataTable::BuildEl() {
                                        : 20;
         } else {
             s->delegateData = data;
+            s->cellText = cellText;
             s->delegateSort = nullptr;
             s->delegateMultiSort = nullptr;
             s->delegateMoveColumn = nullptr;

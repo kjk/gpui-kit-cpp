@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `2d94e45ef6470d135018c4ce6f9b0d0b209e21b4`
-(2026-12-26, table: Keep keyboard selection within the remaining rows (#5189)).
-A keyboard move that reveals the selection stops at the last
-remaining row. With no rows it makes no new selection. Programmatic
-setters still take the index the caller gives.
+Processed through `53675bfe4492c1855b7aad34075074d03e45427c`
+(2026-12-26, table: Copy selected cells as tab-separated text (#5190)).
+Copy writes the selected cells as tab-separated text when the table
+has focus and the cells have text. A text selection, a row
+selection, or an empty range leaves Copy to the application.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

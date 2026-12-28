@@ -370,6 +370,8 @@ struct TableState {
     // UI TableDelegate hooks stored in base-shaped signatures so retained
     // interaction state can call them after the frame builder is gone.
     void* delegateData = nullptr;
+    // cell_text: the text a copy and an export read. Null answers nothing.
+    Str (*cellText)(Ctx* cx, void* data, int row, int col) = nullptr;
     void (*delegateSort)(Ctx* cx, void* data, int col,
                          ColumnSort sort) = nullptr;
     void (*delegateMultiSort)(Ctx* cx, void* data, const TableSortKey* columns,
@@ -658,6 +660,13 @@ bool TableIsCellSelected(const TableState* s, int row, int col);
 void TableSetSelectedRow(TableState* s, Ctx* cx, int row);
 void TableSetSelectedCol(TableState* s, Ctx* cx, int col);
 void TableSetSelectedCell(TableState* s, Ctx* cx, int row, int col);
+// extend_cells: moves the lead of a range of cells, keeping its anchor.
+void TableExtendCells(TableState* s, Ctx* cx, int row, int col);
+// selected_cells_text: the selected cells as a spreadsheet exchanges them.
+// False when every cell is empty or none is selected.
+bool TableSelectedCellsText(TableState* s, Ctx* cx, StrBuilder* out);
+// action_copy. False leaves Copy to whatever encloses the table.
+bool TableCopy(TableState* s, Ctx* cx);
 void TableClearSelection(TableState* s, Ctx* cx);
 // select_on_modifier_click. The default keeps today's click. False leaves
 // the selected row alone when the secondary modifier or Shift is held.

@@ -237,9 +237,9 @@ struct DataTable {
                                int end) = nullptr;
     void (*visibleColsChanged)(Ctx* cx, void* data, int first,
                                int end) = nullptr;
-    // cell_text: what a cell holds as text, which is what an export reads.
-    // The default answers nothing, so a table that has not set it dumps
-    // empty cells the way Rust's does.
+    // cell_text: what a cell holds as text, which is what an export and a
+    // copy of the selected cells read. The default answers nothing, so a
+    // table that has not set it dumps empty cells the way Rust's does.
     Str (*cellText)(Ctx* cx, void* data, int row, int col) = nullptr;
     // cell_label. Separate from cell_text: an export and a screen reader
     // do not have to read the same string. Null leaves the cell unnamed.
