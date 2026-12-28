@@ -286,6 +286,11 @@ struct ContextMenuExt {
 
 // app_menu_bar.rs: the row of menus across the top of a window. One is open at
 // a time; the arrows walk them and Escape closes.
+struct AppMenuBarItem {
+    Str title = {};
+    PopupMenu* menu = nullptr;
+};
+
 struct AppMenuBarState {
     int selected = -1;
     int count = 0;
@@ -294,6 +299,13 @@ struct AppMenuBarState {
     float scrollX = 0;
     FocusHandle focus = {};
     FocusHandle previousFocus = {};
+    // Rust's reload_pending. The caller supplies the menus each frame, which
+    // is `reload` here. An open menu keeps the menus it opened with.
+    bool reloadPending = false;
+    Arena* held = nullptr;
+    ArenaVec<AppMenuBarItem> heldItems;
+
+    ~AppMenuBarState();
 
     static void OnScroll(AppMenuBarState* self, Ctx* cx, const ScrollEvent* ev);
     static void OnMenuClick(AppMenuBarState* self, Ctx* cx,
@@ -303,11 +315,6 @@ struct AppMenuBarState {
     static void OnMenuHover(AppMenuBarState* self, Ctx* cx,
                             const HoverEvent* ev, int64_t ix);
     static void OnAction(AppMenuBarState* self, Ctx* cx, const ActionEvent* ev);
-};
-
-struct AppMenuBarItem {
-    Str title = {};
-    PopupMenu* menu = nullptr;
 };
 
 // on_move_left / on_move_right: both wrap, and neither does anything while no

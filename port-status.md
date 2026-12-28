@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c29ebce7a84b9949534b9db9d0801c7807687970`
-(2026-12-26, menu: Open an app menu afresh after moving to another (#5176)).
-A menu in AppMenuBar does not keep its highlight when you move to
-another menu and back. Dismissing and opening a popup already clear
-the selected row here, and the new test pins that.
+Processed through `3f6890d576e66bb58e0d15294c7213e71d253a61`
+(2026-12-26, menu: Keep an open app menu when the menus reload (#5177)).
+An open AppMenuBar menu keeps the items it opened with when the
+menus change, and takes the new ones when it closes. The caller
+supplies the menus each frame here, which is reload, so the bar
+holds that frame's menus while one is open.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

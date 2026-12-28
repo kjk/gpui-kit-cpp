@@ -2903,6 +2903,58 @@ struct FileEditMenuBar {
     }
 };
 
+// kit menu.rs an_open_menu_bar_menu_survives_a_reload.
+struct ReloadMenuBar {
+    Str item = StrL("Save");
+    Entity<AppMenuBarState> bar = {};
+
+    static El* Render(ReloadMenuBar* self, Ctx* cx) {
+        uint32_t save = ActionOf(StrL("menu_test::Save"));
+        PopupMenu* menu = PopupMenu::New(cx, StrL("file"))
+                              ->MenuWithAction(self->item, save);
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(AppMenuBar::New(cx, StrL("menu-bar"), self->bar)
+                        ->Menu(StrL("File"), menu)
+                        ->IntoEl());
+    }
+};
+
+static void AnOpenMenuBarMenuSurvivesAReload() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<ReloadMenuBar>(app);
+    root.Get(app)->bar = EntityNewState<AppMenuBarState>(app);
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    const AccessibilityNode* file = MenuItemNode(win, StrL("File"));
+    utassert(file);
+    if (file) {
+        TestSimulateClick(win, Middle(file->bounds));
+        TestDraw(win);
+        utassert(MenuItemNode(win, StrL("Save")));
+        root.Get(app)->item = StrL("Save all");
+        TestDraw(win);
+        utassert(MenuItemNode(win, StrL("Save")));
+        utassert(!MenuItemNode(win, StrL("Save all")));
+        file = MenuItemNode(win, StrL("File"));
+        utassert(file);
+        if (file) {
+            TestSimulateClick(win, Middle(file->bounds));
+            TestDraw(win);
+            utassert(!MenuItemNode(win, StrL("Save")));
+            utassert(!MenuItemNode(win, StrL("Save all")));
+            file = MenuItemNode(win, StrL("File"));
+            utassert(file);
+            if (file) {
+                TestSimulateClick(win, Middle(file->bounds));
+                TestDraw(win);
+                utassert(MenuItemNode(win, StrL("Save all")));
+            }
+        }
+    }
+    TestAppFree(app);
+}
+
 static void AMenuBarMenuOpensAfreshAfterMovingAway() {
     App* app = TestAppNew();
     component::Init(app);
@@ -3447,6 +3499,7 @@ void TestPopupMenu() {
     AppMenuBarBindsAndHandlesItsSourceActions();
     AMenuBarTitleIsAMenuItemThatSaysWhetherItIsOpen();
     AMenuBarMenuOpensAfreshAfterMovingAway();
+    AnOpenMenuBarMenuSurvivesAReload();
     RootPopupPropagatesUnusedHorizontalActionsToTheMenuBar();
     OpenWithoutDismissReleasesTheMenu();
     CustomMenuItemPreservesMouseEvent();

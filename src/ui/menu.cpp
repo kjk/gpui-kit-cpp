@@ -1598,7 +1598,184 @@ void AppMenuBarSelect(AppMenuBarState* s, Ctx* cx, int ix) {
         s->previousFocus = {};
     }
     s->selected = ix;
+    // The menus that arrived while this one was open apply once it closes.
+    if (ix < 0) {
+        s->reloadPending = false;
+    }
     Notify(cx);
+}
+
+AppMenuBarState::~AppMenuBarState() {
+    if (held) {
+        ArenaDelete(held);
+        held = nullptr;
+    }
+    heldItems = {};
+}
+
+static Str HoldStr(Arena* a, Str s) {
+    return s.s ? StrDup(a, s) : Str{};
+}
+
+static const char* HoldCStr(Arena* a, const char* s) {
+    return s ? StrDup(a, Str(s)).s : nullptr;
+}
+
+static bool SameCStr(const char* a, const char* b) {
+    if (a == b) {
+        return true;
+    }
+    if (!a || !b) {
+        return false;
+    }
+    return StrEq(Str(a), Str(b));
+}
+
+static PopupMenu* CopyPopupMenu(Arena* a, Ctx* cx, const PopupMenu* src);
+
+static MenuItem CopyMenuItem(Arena* a, Ctx* cx, const MenuItem& src) {
+    MenuItem it = src;
+    it.label = HoldStr(a, src.label);
+    it.iconPath = HoldStr(a, src.iconPath);
+    it.iconSvg = HoldStr(a, src.iconSvg);
+    it.kbd = HoldStr(a, src.kbd);
+    it.href = HoldStr(a, src.href);
+    it.accessibilityLabel = HoldStr(a, src.accessibilityLabel);
+    it.submenu = src.submenu ? CopyPopupMenu(a, cx, src.submenu) : nullptr;
+    return it;
+}
+
+static PopupMenu* CopyPopupMenu(Arena* a, Ctx* cx, const PopupMenu* src) {
+    if (!src) {
+        return nullptr;
+    }
+    PopupMenu* m = ArenaNew<PopupMenu>(a);
+    *m = *src;
+    m->a = a;
+    m->cx = cx;
+    m->id = HoldStr(a, src->id);
+    m->accessibilityLabel = HoldStr(a, src->accessibilityLabel);
+    m->accessibilityId = HoldStr(a, src->accessibilityId);
+    m->actionContext = HoldCStr(a, src->actionContext);
+    m->filter = HoldStr(a, src->filter);
+    m->items = {};
+    for (int i = 0; i < len(src->items); i++) {
+        m->items.Append(a, CopyMenuItem(a, cx, src->items[i]));
+    }
+    return m;
+}
+
+static bool MenuItemSame(const MenuItem& a, const MenuItem& b);
+
+static bool PopupMenuSame(const PopupMenu* a, const PopupMenu* b) {
+    if (a == b) {
+        return true;
+    }
+    if (!a || !b) {
+        return false;
+    }
+    if (!StrEq(a->id, b->id) || len(a->items) != len(b->items) ||
+        a->scrollable != b->scrollable ||
+        a->opensOnCheckedItem != b->opensOnCheckedItem ||
+        a->filterable != b->filterable || a->typeSelects != b->typeSelects ||
+        a->minW != b->minW || a->maxH != b->maxH || a->maxW != b->maxW ||
+        a->size != b->size || a->checkSide != b->checkSide ||
+        a->externalLinkIcon != b->externalLinkIcon ||
+        !SameCStr(a->actionContext, b->actionContext) ||
+        !StrEq(a->accessibilityLabel, b->accessibilityLabel) ||
+        !StrEq(a->filter, b->filter)) {
+        return false;
+    }
+    for (int i = 0; i < len(a->items); i++) {
+        if (!MenuItemSame(a->items[i], b->items[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool MenuItemSame(const MenuItem& a, const MenuItem& b) {
+    return a.kind == b.kind && StrEq(a.label, b.label) && a.icon == b.icon &&
+           StrEq(a.iconPath, b.iconPath) && StrEq(a.iconSvg, b.iconSvg) &&
+           a.iconSize == b.iconSize && a.hasIconSize == b.hasIconSize &&
+           a.iconColor.r == b.iconColor.r && a.iconColor.g == b.iconColor.g &&
+           a.iconColor.b == b.iconColor.b && a.iconColor.a == b.iconColor.a &&
+           a.hasIconColor == b.hasIconColor && StrEq(a.kbd, b.kbd) &&
+           a.action == b.action && a.actionArg == b.actionArg &&
+           a.checked == b.checked && a.checkable == b.checkable &&
+           a.disabled == b.disabled && a.danger == b.danger &&
+           a.isLink == b.isLink && StrEq(a.href, b.href) &&
+           StrEq(a.accessibilityLabel, b.accessibilityLabel) &&
+           PopupMenuSame(a.submenu, b.submenu);
+}
+
+static bool AppMenuBarItemsSame(const ArenaVec<AppMenuBarItem>& a,
+                                const ArenaVec<AppMenuBarItem>& b) {
+    if (len(a) != len(b)) {
+        return false;
+    }
+    for (int i = 0; i < len(a); i++) {
+        if (!StrEq(a[i].title, b[i].title) ||
+            !PopupMenuSame(a[i].menu, b[i].menu)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void AppMenuBarHold(AppMenuBarState* s, Ctx* cx,
+                           const ArenaVec<AppMenuBarItem>& items) {
+    if (s->held) {
+        ArenaDelete(s->held);
+    }
+    s->held = ArenaNew();
+    s->heldItems = {};
+    for (int i = 0; i < len(items); i++) {
+        AppMenuBarItem item;
+        item.title = HoldStr(s->held, items[i].title);
+        item.menu = CopyPopupMenu(s->held, cx, items[i].menu);
+        s->heldItems.Append(s->held, item);
+    }
+}
+
+// Rebuild the held menus on this frame's arena so IntoEl can draw them.
+static void AppMenuBarReplayHeld(AppMenuBarState* s, Ctx* cx,
+                                 ArenaVec<AppMenuBarItem>* out) {
+    *out = {};
+    if (!s->held) {
+        return;
+    }
+    for (int i = 0; i < len(s->heldItems); i++) {
+        AppMenuBarItem item;
+        item.title = HoldStr(cx->a, s->heldItems[i].title);
+        item.menu = CopyPopupMenu(cx->a, cx, s->heldItems[i].menu);
+        out->Append(cx->a, item);
+    }
+}
+
+// Rust's AppMenuBar::reload reads GlobalState and waits while a menu is
+// open. Here the caller hands the menus in each frame. Keep the ones the
+// open menu started with, and take the new ones when it closes. True when
+// the caller should draw the held menus instead of the ones just supplied.
+static bool AppMenuBarApplyReload(AppMenuBarState* s, Ctx* cx,
+                                  const ArenaVec<AppMenuBarItem>& items) {
+    if (s->selected < 0) {
+        AppMenuBarHold(s, cx, items);
+        s->reloadPending = false;
+        return false;
+    }
+    if (!s->held) {
+        AppMenuBarHold(s, cx, items);
+        return false;
+    }
+    if (!AppMenuBarItemsSame(s->heldItems, items)) {
+        s->reloadPending = true;
+    }
+    if (s->reloadPending) {
+        return true;
+    }
+    AppMenuBarHold(s, cx, items);
+    return false;
 }
 
 void AppMenuBarState::OnScroll(AppMenuBarState* self, Ctx* cx,
@@ -1690,9 +1867,15 @@ El* AppMenuBar::IntoEl() {
     if (s && !s->focus.IsValid()) {
         s->focus = FocusHandleNew(cx);
     }
+    ArenaVec<AppMenuBarItem> heldShown;
+    const ArenaVec<AppMenuBarItem>* shown = &items;
     if (s) {
-        s->count = len(items);
-        SyncAppMenuBarPopup(s, cx, items);
+        if (AppMenuBarApplyReload(s, cx, items)) {
+            AppMenuBarReplayHeld(s, cx, &heldShown);
+            shown = &heldShown;
+        }
+        s->count = len(*shown);
+        SyncAppMenuBarPopup(s, cx, *shown);
     }
     // The bar carries the name, so a title is `0`, `1`, `2` inside it.
     IdScope scope(cx, id);
@@ -1727,14 +1910,14 @@ El* AppMenuBar::IntoEl() {
     }
     Listener click = ListenTo(state, &AppMenuBarState::OnMenuClick, 0);
     Listener hover = ListenTo(state, &AppMenuBarState::OnMenuHover, 0);
-    for (int i = 0; i < len(items); i++) {
+    for (int i = 0; i < len(*shown); i++) {
         // is_open: this title's popup is the one the menu bar currently has
         // open, not an application-level selection.
         bool isOpen = s && s->selected == i;
         El* wrap = Div(a)->FlexCol();
         El* item = Div(a)
                        ->Role(AccessibilityRole::MenuItem)
-                       ->AriaLabel(items[i].title)
+                       ->AriaLabel((*shown)[i].title)
                        ->AriaExpanded(isOpen)
                        ->AriaSelected(isOpen)
                        ->FlexRowDir(cx->app)
@@ -1747,20 +1930,20 @@ El* AppMenuBar::IntoEl() {
         if (isOpen) {
             item->Bg(th.tokens.secondary);
         }
-        item->Child(TextEl(a, items[i].title)->Font(14)->Fg(th.foreground));
+        item->Child(TextEl(a, (*shown)[i].title)->Font(14)->Fg(th.foreground));
         BindClick(item, StrDup(a, fmt("%d", i)), ListenerArg(click, i));
         item->OnHover(ListenerArg(hover, i));
         wrap->Child(item);
-        if (isOpen && items[i].menu) {
+        if (isOpen && (*shown)[i].menu) {
             // The menu of the open title hangs under it, over everything the
             // frame drew after it.
-            PopupMenu* menu = items[i].menu;
+            PopupMenu* menu = (*shown)[i].menu;
             // Like a context menu, a menu bar menu holds commands, and its
             // checks are toggles: keep the first command in view.
             menu->SetOpensOnCheckedItem(false);
             El* popup = menu->IntoEl();
             if (!menu->accessibilityLabel.s) {
-                popup->AriaLabel(items[i].title);
+                popup->AriaLabel((*shown)[i].title);
             }
             popup->AnchorBelow(2)->Left(0)->Deferred();
             popup->style.anchorMargin = kMenuWindowMargin;

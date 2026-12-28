@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c29ebce7a84b9949534b9db9d0801c7807687970",
+  sha: "3f6890d576e66bb58e0d15294c7213e71d253a61",
   date: "2026-12-26",
-  subject: "menu: Open an app menu afresh after moving to another (#5176)",
+  subject: "menu: Keep an open app menu when the menus reload (#5177)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
