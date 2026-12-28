@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5dcda2f1f83fc86c9bb41ca90a0a58bf26e54d87",
+  sha: "1d07ee8cf0b76774017d5430402b700d75c49343",
   date: "2026-12-27",
-  subject: "input: Expand capture groups in regex replacements (#5215)",
+  subject: "diff: Keep the pinned header as tall as its row after a collapsed file (#5220)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

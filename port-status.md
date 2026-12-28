@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5dcda2f1f83fc86c9bb41ca90a0a58bf26e54d87`
-(2026-12-27, input: Expand capture groups in regex replacements (#5215)).
-With regex search on, Replace and Replace All expand `$1`, `${name}`,
-`$0` and `$$`. A literal search still inserts the replacement as typed.
+Processed through `1d07ee8cf0b76774017d5430402b700d75c49343`
+(2026-12-27, diff: Keep the pinned header as tall as its row after a collapsed file (#5220)).
+The pinned header uses the same placement as the row. A C++ file header
+draws no top border, so the pinned copy already matches the row.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
