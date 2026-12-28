@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e8f1b0fefc3e0e1843c821c4c7a4f8167521d290",
+  sha: "c0570b94a68b2aad157891228c43821d59d97dad",
   date: "2026-12-26",
-  subject: "input: Follow the tab index when moving between fields (#5192)",
+  subject: "input: Redo with Ctrl+Shift+Z on Windows and Linux (#5193)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

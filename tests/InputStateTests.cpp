@@ -7922,6 +7922,29 @@ static void UndoAndRedoReachTheParentOnlyWithoutAStepToReplay() {
     TestAppFree(app);
 }
 
+// state.rs redo_answers_both_platform_shortcuts. Ctrl+Y and Ctrl+Shift+Z
+// both redo off macOS; macOS keeps Command-Shift-Z.
+static void RedoAnswersBothPlatformShortcuts() {
+    InputView view = InputViewBuild();
+    InputFocus(view.input, view.app, view.win);
+    TestDraw(view.win);
+    TestSimulateInput(view.win, StrL("a"));
+#if GPUI_OS_MAC
+    const char* undo = "cmd-z";
+    const char* redos[] = {"cmd-shift-z"};
+#else
+    const char* undo = "ctrl-z";
+    const char* redos[] = {"ctrl-y", "ctrl-shift-z"};
+#endif
+    for (const char* redo : redos) {
+        TestSimulateKeystrokes(view.win, undo);
+        utassert(StrEq(InputValue(view.input), StrL("")));
+        TestSimulateKeystrokes(view.win, redo);
+        utassert(StrEq(InputValue(view.input), StrL("a")));
+    }
+    TestAppFree(view.app);
+}
+
 struct ReplaceActionsHost {
     InputState editor;
     int propagated = 0;
@@ -15886,6 +15909,7 @@ static void RunWindowTests() {
     MacControlEditingKeysDispatch();
 #endif
     UndoAndRedoReachTheParentOnlyWithoutAStepToReplay();
+    RedoAnswersBothPlatformShortcuts();
     ReplaceActionsUseTheReplaceField();
     RunWindowTestsA();
     RunWindowTestsB();

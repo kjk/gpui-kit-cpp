@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e8f1b0fefc3e0e1843c821c4c7a4f8167521d290`
-(2026-12-26, input: Follow the tab index when moving between fields (#5192)).
-A nonzero Input, Textarea or Editor tab index is a tab group on the
-frame, so Tab follows that index and a focusable suffix stays with
-its field. An unindexed field keeps drawing order.
+Processed through `c0570b94a68b2aad157891228c43821d59d97dad`
+(2026-12-26, input: Redo with Ctrl+Shift+Z on Windows and Linux (#5193)).
+Ctrl+Shift+Z redoes in an input on Windows and Linux, beside Ctrl+Y.
+macOS keeps Command-Shift-Z. The binding was already here; the
+regression test now covers both shortcuts.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
