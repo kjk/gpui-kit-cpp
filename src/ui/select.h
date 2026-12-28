@@ -56,6 +56,11 @@ struct SelectState {
     Str titlePrefix = {};
     bool focusRingEnabled = true;
     Entity<SelectState> self = {};
+    // Letters typed in the open menu since the last pause.
+    char typedPrefix[64] = {};
+    int typedPrefixLen = 0;
+    // Clears `typedPrefix` after a pause.
+    int typeSelectTimer = 0;
 
     static Entity<SelectState> New(App* app);
     SearchableListState* List() { return &state; }
@@ -84,6 +89,10 @@ struct SelectState {
     static void OnMouseDownOut(SelectState* self, Ctx* cx,
                                const MouseDownEvent* event);
     static void OnBlur(SelectState* self, Ctx* cx, const FocusHandle* lost);
+    static void OnTypeSelect(SelectState* self, Ctx* cx, const KeyEvent* ev);
+    static void OnTypeSelectTimeout(SelectState* self, Ctx* cx,
+                                    const TickEvent* ev);
+    void ClearTypedPrefix(Window* win);
 };
 
 // Typed rebind of the first-member list state. This is the C++ counterpart

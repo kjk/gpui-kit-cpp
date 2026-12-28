@@ -1900,6 +1900,281 @@ static void ASelectOnlyTriggerKeepsTheRootComboBox() {
     TestAppFree(app);
 }
 
+// select.rs: open a select from the keyboard, so its list has the focus.
+struct TypeSelectView {
+    Entity<component::SelectState> select;
+    component::SearchableItem items[41];
+    char titles[41][16];
+    int n = 0;
+    bool searchable = false;
+    bool grouped = false;
+    component::SearchableGroup* groups[2] = {};
+
+    static El* Render(TypeSelectView* self, Ctx* cx) {
+        auto* select =
+            component::Select::New(cx, StrL("type-select"), self->select)
+                ->W(200);
+        if (self->grouped) {
+            select->Delegate(
+                component::SearchableListDelegate::Groups(self->groups, 2));
+        } else {
+            select->Items(self->items, self->n);
+        }
+        return Div(cx->a)->SizeFull()->Child(select->IntoEl());
+    }
+};
+
+static void OpenSelectFromKeyboard(Window* win, component::SelectState* state) {
+    state->Focus(win);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "enter");
+    TestDraw(win);
+    utassert(state->state.open);
+}
+
+static Str HighlightedTitle(component::SelectState* state) {
+    if (state->state.list.selected < 0 ||
+        state->state.list.selected >= len(state->state.matches) ||
+        !state->state.items) {
+        return {};
+    }
+    int ix = state->state.matches[state->state.list.selected];
+    if (ix < 0 || ix >= state->state.nItems) {
+        return {};
+    }
+    return state->state.items[ix].title;
+}
+
+static bool OptionVisible(Window* win, Str label) {
+    Bounds viewport = {};
+    for (const ScrollRect& scroll : win->paint.scrolls) {
+        if (scroll.contentH > scroll.bounds.h) {
+            viewport = scroll.bounds;
+            break;
+        }
+    }
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.info.role != AccessibilityRole::ListBoxOption ||
+            !StrEq(node.info.label, label)) {
+            continue;
+        }
+        if (viewport.h <= 0) {
+            return node.bounds.w > 0 && node.bounds.h > 0;
+        }
+        Bounds hit = BoundsIntersect(node.bounds, viewport);
+        return hit.w > 0 && hit.h > 0;
+    }
+    return false;
+}
+
+// select.rs typing_a_letter_highlights_the_next_option_that_starts_with_it.
+static void TypingALetterHighlightsTheNextOptionThatStartsWithIt() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<TypeSelectView>(app);
+    auto* view = host.Get(app);
+    view->select = component::SelectState::New(app);
+    view->grouped = true;
+    auto choice = [](Str title, bool unavailable) {
+        component::SearchableListItem item;
+        item.title = title;
+        item.value = title;
+        item.disabled = unavailable;
+        return item;
+    };
+    view->groups[0] = component::SearchableGroup::New(StrL("Basket"))
+                          ->Item(choice(StrL("Apple"), false))
+                          ->Item(choice(StrL("Banana"), false));
+    view->groups[1] = component::SearchableGroup::New(StrL("Berries"))
+                          ->Item(choice(StrL("Blackberry"), true))
+                          ->Item(choice(StrL("blueberry"), false))
+                          ->Item(choice(StrL("Cherry"), false));
+    Window* win = TestWindowOpen(app, host, 400, 300, 1);
+    auto* state = view->select.Get(app);
+    Ctx cx = {app, win, win->frameArena, view->select.id};
+    // The grouped rows are flattened on the open list's first frame, so the
+    // committed Banana is chosen after that.
+    OpenSelectFromKeyboard(win, state);
+    IndexPath banana = IndexPathNew(1);
+    state->SetSelectedIndex(&banana, &cx);
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("Banana")));
+
+    // Passes over the group's header and the disabled Blackberry, then
+    // continues from the first option after the last one.
+    TestSimulateKeystrokes(win, "b");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("blueberry")));
+    TestSimulateKeystrokes(win, "b");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("Banana")));
+
+    // The same after a pause, and whatever the case of the letter.
+    TestAdvanceClock(app, 1000);
+    TestSimulateKeystrokes(win, "shift-b");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("blueberry")));
+
+    // Nothing starts with it.
+    TestAdvanceClock(app, 1000);
+    TestSimulateKeystrokes(win, "x");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("blueberry")));
+
+    // Typing only moves the highlight; Enter chooses.
+    TestAdvanceClock(app, 1000);
+    TestSimulateKeystrokes(win, "c");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("Cherry")));
+    utassert(StrEq(state->SelectedValue(), StrL("Banana")));
+    TestSimulateKeystrokes(win, "enter");
+    utassert(StrEq(state->SelectedValue(), StrL("Cherry")));
+    utassert(!state->state.open);
+    delete view->groups[0];
+    delete view->groups[1];
+    TestAppFree(app);
+}
+
+// select.rs letters_typed_without_a_pause_form_a_prefix.
+static void LettersTypedWithoutAPauseFormAPrefix() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<TypeSelectView>(app);
+    auto* view = host.Get(app);
+    view->select = component::SelectState::New(app);
+    const Str titles[] = {StrL("Lemon"), StrL("Banana"), StrL("Blackberry"),
+                          StrL("Blueberry"), StrL("Cherry")};
+    view->n = dimofi(titles);
+    for (int i = 0; i < view->n; i++) {
+        view->items[i].title = titles[i];
+        view->items[i].value = titles[i];
+    }
+    Window* win = TestWindowOpen(app, host, 400, 300, 1);
+    auto* state = view->select.Get(app);
+    OpenSelectFromKeyboard(win, state);
+
+    TestSimulateKeystrokes(win, "b l u");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("Blueberry")));
+
+    // The highlight stays while its option starts with the longer prefix,
+    // even with another such option before it.
+    TestAdvanceClock(app, 1000);
+    TestSimulateKeystrokes(win, "up b l");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("Blueberry")));
+
+    // After a pause, the letters start a new prefix.
+    TestAdvanceClock(app, 1000);
+    TestSimulateKeystrokes(win, "c");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("Cherry")));
+
+    // Closing the menu ends the prefix.
+    TestSimulateKeystrokes(win, "escape enter l");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("Lemon")));
+    TestAppFree(app);
+}
+
+// select.rs typing_leaves_shortcuts_and_whitespace_alone.
+static void TypingLeavesShortcutsAndWhitespaceAlone() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<TypeSelectView>(app);
+    auto* view = host.Get(app);
+    view->select = component::SelectState::New(app);
+    const Str titles[] = {StrL("Banana"), StrL("Blackberry")};
+    view->n = dimofi(titles);
+    for (int i = 0; i < view->n; i++) {
+        view->items[i].title = titles[i];
+        view->items[i].value = titles[i];
+    }
+    Window* win = TestWindowOpen(app, host, 400, 300, 1);
+    auto* state = view->select.Get(app);
+    OpenSelectFromKeyboard(win, state);
+    TestSimulateKeystrokes(win, "b");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("Banana")));
+
+    // A modifier makes a shortcut of a key, even of one that types a
+    // letter, as Option does on macOS.
+    WindowKeyDown(win, 'B', false, true, false, false, false);
+    WindowChar(win, 'b', true, false);
+    utassert(StrEq(HighlightedTitle(state), StrL("Banana")));
+    WindowKeyDown(win, 'B', false, false, true, false, false);
+    WindowChar(win, 'b', false, true);
+    utassert(StrEq(HighlightedTitle(state), StrL("Banana")));
+    WindowKeyDown(win, 'B', false, false, false, true, false);
+    utassert(StrEq(HighlightedTitle(state), StrL("Banana")));
+    WindowKeyDown(win, 'B', false, false, false, false, true);
+    utassert(StrEq(HighlightedTitle(state), StrL("Banana")));
+    WindowChar(win, 0x3000, false, false);
+    utassert(StrEq(HighlightedTitle(state), StrL("Banana")));
+
+    // None of them became part of the prefix.
+    TestSimulateKeystrokes(win, "l");
+    TestDraw(win);
+    utassert(StrEq(HighlightedTitle(state), StrL("Blackberry")));
+
+    // Space still chooses the highlighted option.
+    TestSimulateKeystrokes(win, "space");
+    utassert(StrEq(state->SelectedValue(), StrL("Blackberry")));
+    utassert(!state->state.open);
+    TestAppFree(app);
+}
+
+// select.rs typing_scrolls_the_highlighted_option_into_view.
+static void TypingScrollsTheHighlightedOptionIntoView() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<TypeSelectView>(app);
+    auto* view = host.Get(app);
+    view->select = component::SelectState::New(app);
+    view->n = 41;
+    for (int i = 0; i < 40; i++) {
+        snprintf(view->titles[i], sizeof(view->titles[i]), "Item %d", i);
+        view->items[i].title = view->items[i].value = Str(view->titles[i]);
+    }
+    view->items[40].title = view->items[40].value = StrL("Zebra");
+    Window* win = TestWindowOpen(app, host, 400, 420, 1);
+    auto* state = view->select.Get(app);
+    OpenSelectFromKeyboard(win, state);
+    TestDraw(win);
+    utassert(!OptionVisible(win, StrL("Zebra")));
+    TestSimulateKeystrokes(win, "z");
+    TestDraw(win);
+    TestDraw(win);
+    TestDraw(win);
+    utassert(OptionVisible(win, StrL("Zebra")));
+    TestAppFree(app);
+}
+
+// select.rs typing_in_a_searchable_select_searches.
+static void TypingInASearchableSelectSearches() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto host = EntityNew<TypeSelectView>(app);
+    auto* view = host.Get(app);
+    view->select = component::SelectState::New(app);
+    view->searchable = true;
+    view->select.Get(app)->Searchable(true);
+    const Str titles[] = {StrL("Apple"), StrL("Cranberry"), StrL("Banana")};
+    view->n = dimofi(titles);
+    for (int i = 0; i < view->n; i++) {
+        view->items[i].title = titles[i];
+        view->items[i].value = titles[i];
+    }
+    Window* win = TestWindowOpen(app, host, 400, 300, 1);
+    auto* state = view->select.Get(app);
+    OpenSelectFromKeyboard(win, state);
+    TestSimulateKeystrokes(win, "b");
+    TestDraw(win);
+    utassert(StrEq(InputValue(&state->queryInput), StrL("b")));
+    utassert(StrEq(HighlightedTitle(state), StrL("Cranberry")));
+    TestAppFree(app);
+}
+
 void TestSelect() {
     OpeningTheMenuRevealsTheSelectedItem();
     SelectMenuKeepsItsOpeningSideAndHoldsHeightAbove();
@@ -1946,4 +2221,9 @@ void TestSelect() {
     SingleSelectConfirmsDelegateReplacement();
     FilteredRowReplacementSelectsTheVisibleValue();
     ComboboxAddsTheValueAtTheFilteredRow();
+    TypingALetterHighlightsTheNextOptionThatStartsWithIt();
+    LettersTypedWithoutAPauseFormAPrefix();
+    TypingLeavesShortcutsAndWhitespaceAlone();
+    TypingScrollsTheHighlightedOptionIntoView();
+    TypingInASearchableSelectSearches();
 }

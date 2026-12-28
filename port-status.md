@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b4f436f8e44e978f6e1312bad270212ec0d05154`
-(2026-12-27, list: Size each item to its own content with `variable_item_height` (#5205)).
-A list delegate can size each item to its own content at the list
-width. Items in view are measured on every render, and a scroll
-requested before the first draw is applied again once those heights
-are known.
+Processed through `07b8858a6b8683a310980369034c0a911d7514dc`
+(2026-12-27, select: Highlight an option by typing the start of its title (#5210)).
+An open Select that is not searchable highlights the next enabled
+option whose title starts with the letters typed since the last
+pause. A searchable Select still sends those letters to its query.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

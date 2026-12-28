@@ -233,6 +233,9 @@ struct SearchableListState {
     Vec<int> selected;
     bool open = false;
     bool revealSelectedOnOpen = false;
+    // Type-select moved the highlight: the next paint brings that row into
+    // view. Rust's `_set_selected_index` scrolls as it sets the index.
+    bool revealHighlight = false;
     // The menu prefers its opening side. Above the trigger, the first items
     // height also holds so filtering does not move the search box.
     int8_t menuPlacement = -1;
@@ -254,6 +257,9 @@ struct SearchableListState {
     // Which items the query left — the matches the rows are built from,
     // worked out once per frame.
     Vec<int> matches;
+    // The query the last search ran, so a changed query can highlight the
+    // first match the way ListState::search does.
+    Str lastQuery = {};
     // The items being shown, written by whatever renders the list each frame
     // so a click can work out what it changed. They have to outlive the frame:
     // a static array, not one built on the frame arena.
@@ -282,6 +288,9 @@ struct SearchableListState {
     FocusHandle triggerFocus = {};
     FocusHandle contentFocus = {};
     FocusHandle previousFocus = {};
+    // The query a searchable list focuses when it opens. Rust's
+    // ListState::focus_handle is the query input while the list is searchable.
+    InputState* searchQuery = nullptr;
     // SearchableListState::new's three cx.on_blur subscriptions — the list,
     // its query field and the trigger — and the window they are on. Rust
     // makes them with the state; this state is made without a window, so the
@@ -326,6 +335,7 @@ struct SearchableListState {
     ~SearchableListState() {
         VecReset(selected);
         VecReset(matches);
+        StrFree(lastQuery);
     }
 };
 

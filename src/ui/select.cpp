@@ -1,5 +1,7 @@
 #include "ui/i18n.h"
 #include "base/layout_direction.h"
+#include "base/popup_menu.h"
+#include "base/text_boundary.h"
 #include "ui/select.h"
 #include "ui/button.h"
 #include "ui/styled.h"
@@ -218,7 +220,16 @@ void SelectState::ClearQueryAndRestore(Ctx* cx) {
 // Rust's set_open emits DismissEvent on an open-to-closed transition. Every
 // close but a confirming row click goes through SelectToggleOpen, which calls
 // this; the confirm path emits from OnListChange.
+void SelectState::ClearTypedPrefix(Window* win) {
+    if (typeSelectTimer && win) {
+        WindowCancelTimer(win, typeSelectTimer);
+    }
+    typeSelectTimer = 0;
+    typedPrefixLen = 0;
+}
+
 void SelectState::OnListClose(SelectState* self, Ctx* cx, const TickEvent*) {
+    self->ClearTypedPrefix(cx->win);
     self->ClearQueryAndRestore(cx);
     DismissEvent dismiss;
     EntityEmit(cx->app, cx->win, self->self, &dismiss);
@@ -242,6 +253,7 @@ void SelectState::OnListChange(SelectState* self, Ctx* cx,
         ev.index = SearchableListPath(&self->state, ix);
         ev.value = self->state.items[ix].value;
     }
+    self->ClearTypedPrefix(cx->win);
     self->ClearQueryAndRestore(cx);
     self->Focus(cx->win);
     EntityEmit(cx->app, cx->win, self->self, &ev);
@@ -274,6 +286,132 @@ void SelectState::OnMouseDownOut(SelectState* self, Ctx* cx,
         self->SetOpen(false, cx);
         self->Focus(cx->win);
     }
+}
+
+// title.trim_start().to_lowercase().starts_with(prefix), with `prefix`
+// lowercase already.
+static bool TitleStartsWith(Str title, Str prefix) {
+    int at = 0;
+    while (at < len(title) && (title.s[at] == ' ' || title.s[at] == '\t')) {
+        at++;
+    }
+    int p = 0;
+    while (p < len(prefix)) {
+        uint32_t want = 0;
+        uint32_t have = 0;
+        int wantN = Utf8At(prefix, p, &want);
+        int haveN = at < len(title) ? Utf8At(title, at, &have) : 0;
+        if (wantN <= 0 || haveN <= 0 || CharLowerSimple(have) != want) {
+            return false;
+        }
+        p += wantN;
+        at += haveN;
+    }
+    return true;
+}
+
+static bool PathBefore(IndexPath a, IndexPath b) {
+    if (a.section != b.section) {
+        return a.section < b.section;
+    }
+    return a.row < b.row;
+}
+
+void SelectState::OnTypeSelectTimeout(SelectState* self, Ctx*,
+                                      const TickEvent*) {
+    if (!self) {
+        return;
+    }
+    self->typeSelectTimer = 0;
+    self->typedPrefixLen = 0;
+}
+
+void SelectState::OnTypeSelect(SelectState* self, Ctx* cx, const KeyEvent* ev) {
+    // Rust reads the character off the key down. Here it is an event of its
+    // own, which a chord does not send.
+    if (!self || !ev || !self->state.open || self->searchable) {
+        return;
+    }
+    if (ev->ctrl || ev->alt || ev->platform || ev->function) {
+        return;
+    }
+    if (ev->ch == 0) {
+        return;
+    }
+    char raw[8];
+    int rawN = Utf8Encode(raw, ev->ch);
+    if (rawN <= 0) {
+        return;
+    }
+    // Space chooses the highlighted option instead of joining the prefix.
+    Str typed(raw, rawN);
+    if (len(StrTrim(typed)) == 0 || ev->ch < 32 || ev->ch == 127) {
+        return;
+    }
+
+    char buf[8];
+    int n = Utf8Encode(buf, CharLowerSimple(ev->ch));
+    if (n > 0 && self->typedPrefixLen + n <= (int)sizeof(self->typedPrefix)) {
+        memcpy(self->typedPrefix + self->typedPrefixLen, buf, (size_t)n);
+        self->typedPrefixLen += n;
+    }
+    if (self->typeSelectTimer) {
+        WindowCancelTimer(cx->win, self->typeSelectTimer);
+    }
+    self->typeSelectTimer = WindowSetTimeout(
+        cx->win, kTypeSelectTimeoutMs,
+        ListenTo(self->self, &SelectState::OnTypeSelectTimeout));
+
+    Str prefix(self->typedPrefix, self->typedPrefixLen);
+    uint32_t first = 0;
+    int firstN = Utf8At(prefix, 0, &first);
+    bool repeatsOneLetter = firstN > 0;
+    for (int at = firstN; repeatsOneLetter && at < len(prefix);) {
+        uint32_t c = 0;
+        int step = Utf8At(prefix, at, &c);
+        repeatsOneLetter = step > 0 && c == first;
+        at += step;
+    }
+    if (repeatsOneLetter) {
+        prefix = Str(self->typedPrefix, firstN);
+    }
+
+    IndexPath highlighted = {};
+    bool hasHighlight = self->SelectedIndex(&highlighted);
+    int found = -1;
+    int wrap = -1;
+    for (int m = 0; m < len(self->state.matches); m++) {
+        int ix = self->state.matches[m];
+        if (!self->state.items || ix < 0 || ix >= self->state.nItems) {
+            continue;
+        }
+        if (!SearchableListIsEnabled(&self->state, self->state.items,
+                                     self->state.nItems, ix)) {
+            continue;
+        }
+        if (!TitleStartsWith(self->state.items[ix].title, prefix)) {
+            continue;
+        }
+        if (wrap < 0) {
+            wrap = m;
+        }
+        IndexPath path = SearchableListPath(&self->state, ix);
+        bool before = hasHighlight && PathBefore(path, highlighted);
+        bool same = hasHighlight && path.EqRow(highlighted);
+        if (!before && !(repeatsOneLetter && same) && found < 0) {
+            found = m;
+        }
+    }
+    if (found < 0) {
+        found = wrap;
+    }
+    if (found < 0) {
+        return;
+    }
+    self->state.list.selected = found;
+    self->state.revealHighlight = true;
+    const_cast<KeyEvent*>(ev)->propagate = false;
+    Notify(cx);
 }
 
 Select* Select::New(Ctx* cx, Str id, Entity<SearchableListState> state) {
@@ -381,7 +519,13 @@ void SelectToggleOpen(SearchableListState* s, Ctx* cx) {
     // has moved somewhere else on purpose is left alone.
     if (s->open) {
         s->previousFocus = WindowFocused(cx->win);
-        FocusHandleFocus(cx->win, s->contentFocus);
+        // A searchable list focuses its query, which is the handle Rust's
+        // ListState::focus_handle returns while the list is searchable.
+        if (s->searchQuery) {
+            InputFocus(s->searchQuery, cx->app, cx->win);
+        } else {
+            FocusHandleFocus(cx->win, s->contentFocus);
+        }
     } else {
         if (s->previousFocus.IsValid() &&
             FocusHandleContainsFocused(cx->win, s->contentFocus)) {
@@ -460,6 +604,9 @@ El* Select::IntoEl() {
         owner->state.items = items;
         owner->state.nItems = nItems;
         owner->WatchBlur(cx->win);
+    }
+    if (s) {
+        s->searchQuery = query;
     }
     // input_size / input_text_size, by size: the height is input_h's rems,
     // the padding pixels.
@@ -605,6 +752,10 @@ El* Select::IntoEl() {
         // the trigger's edge.
         menu = PopoverSurface(cx, list->IntoEl());
         menu = DropdownOpen(cx, menu, MotionName(cx, StrL("open")));
+        // A search input takes the letters instead.
+        if (selectState.IsValid() && !query) {
+            menu->OnKeyDown(ListenTo(selectState, &SelectState::OnTypeSelect));
+        }
         if (onMouseDownOut.IsValid()) {
             menu->OnMouseDownOut(onMouseDownOut);
         } else if (selectState.IsValid()) {
@@ -617,6 +768,25 @@ El* Select::IntoEl() {
         if (hasDelegate) {
             s->delegate = delegate;
             s->hasDelegate = true;
+            // The open list flattens a delegate for itself. A closed one
+            // still names the selection, so the same rows have to be here.
+            VecClear(s->delegateItems);
+            int sectionCount = delegate.SectionsCount(cx->app);
+            for (int section = 0; section < sectionCount; section++) {
+                int count = delegate.ItemsCount(section);
+                for (int row = 0; row < count; row++) {
+                    const SearchableListItem* source =
+                        delegate.Item(IndexPathNew(row).Section(section));
+                    if (!source) {
+                        continue;
+                    }
+                    SearchableListItem copy = *source;
+                    copy.section = section;
+                    VecAppend(s->delegateItems, copy);
+                }
+            }
+            items = len(s->delegateItems) > 0 ? s->delegateItems.els : nullptr;
+            nItems = len(s->delegateItems);
         }
         SearchableListSearch(s, items, nItems,
                              query ? InputValue(query) : Str{});

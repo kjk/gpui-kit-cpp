@@ -584,6 +584,22 @@ void SearchableListSearch(SearchableListState* s, const SearchableItem* items,
     ListSetCount(&s->list, len(s->matches));
     s->list.itemDisabled = &SearchableListRowDisabled;
     s->list.itemDisabledData = s;
+    // A changed query highlights the first enabled match, so Enter confirms
+    // it. The same query leaves the highlight where the arrows put it.
+    if (!StrEq(s->lastQuery, query)) {
+        StrFree(s->lastQuery);
+        s->lastQuery = StrDup(query);
+        if (len(query) > 0) {
+            s->list.selected = -1;
+            for (int m = 0; m < len(s->matches); m++) {
+                if (SearchableListIsEnabled(s, s->items, s->nItems,
+                                            s->matches[m])) {
+                    s->list.selected = m;
+                    break;
+                }
+            }
+        }
+    }
 }
 
 void SearchableListSelectOnly(SearchableListState* s, int index) {
@@ -1067,7 +1083,10 @@ El* SearchableList::IntoEl() {
                           ListenerArg(click, m));
         }
         rows->Child(row);
-        if (revealSelected && len(s->selected) > 0 && ix == s->selected[0]) {
+        if (s->revealHighlight && m == s->list.selected) {
+            reveal = row;
+        } else if (revealSelected && len(s->selected) > 0 &&
+                   ix == s->selected[0]) {
             reveal = row;
         }
     }
@@ -1093,6 +1112,7 @@ El* SearchableList::IntoEl() {
         *probe = {s, m, reveal};
         pane->customUser = probe;
         pane->prePaint = &SearchableListPane::PrePaint;
+        s->revealHighlight = false;
     }
     if (m) {
         gpui::ScrollBounce* bounce =
