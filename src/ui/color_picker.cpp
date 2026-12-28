@@ -310,7 +310,7 @@ static El* ColorFieldTrigger(Ctx* cx, const ColorPickerState* s, UiSize size,
                              Str placeholder, bool outlineVisible) {
     Arena* a = cx->a;
     const Theme& th = ThemeNow(cx->app);
-    // input_style(false, cx)
+    // input_style(cx)
     El* field = Div(a)
                     ->FlexRow()
                     ->ItemsCenter()

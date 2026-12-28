@@ -122,7 +122,8 @@ El* Switch::IntoEl() {
     Background trackBg = checked ? on : Background(th.tokens.secondary);
     SwitchTrackStyles trackStyles;
     trackStyles.Checked(StateStyle().Bg(on));
-    trackStyles.Disabled(StateStyle().Bg(BackgroundOpacity(trackBg, 0.5f)));
+    trackStyles.Disabled(StateStyle()
+                             .Bg(BackgroundOpacity(trackBg, kDisabledOpacity)));
     SwitchThumbStyles thumbStyles;
     // use_keyed_state(id) + track_focus: the UI layer and the base switch
     // must share one handle, or the ring would not know when the track is
@@ -172,7 +173,8 @@ El* Switch::IntoEl() {
                                    springMove.WithTravel(!disabled)));
     // Absolutely placed, since what moves is an offset rather than which end
     // of the track the thumb is packed against.
-    // The thumb keeps its own colour in every state; only the track fades.
+    // A disabled thumb is translucent, so an opaque disc keeps the track
+    // from showing through it. The two fade on their own.
     El* thumbEl = SwitchThumb::New(cx, checked, disabled, &thumbStyles)
                       ->Absolute()
                       ->InsetS(inset + x, cx->app)
@@ -181,14 +183,16 @@ El* Switch::IntoEl() {
                       ->H(thumb)
                       ->Radius(radius)
                       ->Bg(th.tokens.switchThumb);
+    if (disabled) {
+        thumbEl->Bg(OpaqueBackground(th))
+            ->Child(Div(a)->Absolute()->Inset0()->Radius(radius)->Bg(
+                BackgroundOpacity(th.tokens.switchThumb, kDisabledOpacity)));
+    }
     track->Child(thumbEl);
-    // The disabled root mutes the label, which is what Rust's
-    // `styles(|styles| styles.disabled(..))` on the switch itself puts there.
-    // Its other half, `cursor_not_allowed()`, has no seam: StateStyle carries
-    // fills, borders and radii, not a cursor, so a disabled switch keeps the
-    // arrow rather than showing the barred pointer.
+    // `cursor_not_allowed()` has no seam: StateStyle carries fills, borders
+    // and radii, not a cursor, so a disabled switch keeps the arrow rather
+    // than showing the barred pointer.
     SwitchStyles rootStyles;
-    rootStyles.Disabled(StateStyle().Fg(th.mutedFg));
     // gpui_base::Switch owns identity, focus and activation, and hands the
     // handler the value the activation produces.
     Str name = accessibilityLabel.s ? accessibilityLabel : label;
@@ -220,14 +224,18 @@ El* Switch::IntoEl() {
             UiInputFontPx(size == UiSize::Size ? UiSize(UiSize::Medium) : size);
         // min_w_0: the label shrinks to what the row has left and wraps
         // there, rather than pushing past the container.
-        root->Child(TextEl(a, label)
-                        ->Font(labelFont)
-                        // line_height(bg_height): one line is the track
-                        // tall. Both follow the rem.
-                        ->LineHeight(trackHRems * 16.f / labelFont)
-                        ->MinW(0)
-                        ->Wrap()
-                        ->Fg(disabled ? th.mutedFg : th.foreground));
+        El* labelEl = TextEl(a, label)
+                          ->Font(labelFont)
+                          // line_height(bg_height): one line is the track
+                          // tall. Both follow the rem.
+                          ->LineHeight(trackHRems * 16.f / labelFont)
+                          ->MinW(0)
+                          ->Wrap()
+                          ->Fg(th.foreground);
+        if (disabled) {
+            labelEl->Opacity(kDisabledOpacity);
+        }
+        root->Child(labelEl);
     }
     return root;
 }

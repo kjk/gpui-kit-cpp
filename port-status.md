@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f168e6f703dfcd68e0f3742b00d154d2188b08d8`
-(2026-12-26, notification: Respect a caller-provided shadow (#5183)).
-A toast uses the shadow the caller set, including an empty list
-that removes it. The enter and exit fade that shadow's ink with
-the cube of the opacity.
+Processed through `8f42b98ebe43f4477dd593c121284f19313b1bc3`
+(2026-12-26, component: Fade disabled controls once, as a whole (#5185)).
+A disabled control keeps its enabled colours and fades once, as a
+whole. A mark on a fill takes a faded colour that stays opaque, and
+a filled mark drops its outline so the fade does not draw it twice.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

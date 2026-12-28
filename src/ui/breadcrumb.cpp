@@ -1,5 +1,6 @@
 #include "ui/breadcrumb.h"
 #include "base/layout_direction.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -24,9 +25,8 @@ BreadcrumbItem* BreadcrumbItem::OnClick(Listener fn) {
 
 El* BreadcrumbItem::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
-    // The last level is where you are, so it gets the foreground; a disabled
-    // one stays muted whatever its position.
-    bool lit = isLast && !disabled;
+    // The last level is where you are, so it gets the foreground.
+    bool lit = isLast;
     bool clickable = !disabled && onClick.IsValid();
     El* el = Div(a)
                  ->Role(clickable ? AccessibilityRole::Link
@@ -35,6 +35,9 @@ El* BreadcrumbItem::IntoEl() {
                  ->AriaDisabled(disabled)
                  ->Child(TextEl(a, label)->Font(14)->Fg(lit ? th.foreground
                                                             : th.mutedFg));
+    if (disabled) {
+        el->Opacity(kDisabledOpacity);
+    }
     if (clickable) {
         // breadcrumb.rs asks for the hand in the same `when_some(on_click)`
         // that binds the click: a level with nowhere to go is not a link.

@@ -1,5 +1,6 @@
 #include "ui/slider.h"
 #include "base/layout_direction.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -113,9 +114,23 @@ El* Slider::IntoEl() {
     // bar_color, the theme's slider_bar unless the style's background named
     // one: the indicator at 20%, the fill whole, the thumb's ring at 50%.
     Rgba barColor = hasBar ? bar : th.sliderBar;
-    Background railBg = RgbaOpacity(barColor, 0.2f);
+    const float kTrackOpacity = 0.2f;
+    const float kThumbBorderOpacity = 0.5f;
+    Background railBg = RgbaOpacity(barColor, kTrackOpacity);
     Background fillBg = barColor;
-    Rgba thumbBorder = RgbaOpacity(barColor, 0.5f);
+    Rgba thumbBorder = RgbaOpacity(barColor, kThumbBorderOpacity);
+    Background thumbBg = th.tokens.sliderThumb;
+    if (disabled) {
+        float trackOpacity = kTrackOpacity * kDisabledOpacity;
+        // The fill lies on the track, so it only adds what the track lacks.
+        float fillOpacity =
+            (kDisabledOpacity - trackOpacity) / (1.f - trackOpacity);
+        railBg = RgbaOpacity(barColor, trackOpacity);
+        fillBg = RgbaOpacity(barColor, fillOpacity);
+        thumbBg = BackgroundOpacity(thumbBg, kDisabledOpacity);
+        thumbBorder =
+            RgbaOpacity(barColor, kThumbBorderOpacity * kDisabledOpacity);
+    }
     SliderState* bind = disabled ? nullptr : state;
     El* root = gpui::Slider::New(cx, state, axis, 0, accessibilityLabel)
                    ->Id(id.s ? id : StrL("slider"))
@@ -202,15 +217,20 @@ El* Slider::IntoEl() {
         for (int i = 0; i < (range ? 2 : 1); i++) {
             float at = (range && i == 0) ? low : hi;
             int thumbId = ThumbClickId(vid, i);
-            El* thumb = SliderThumb::New(cx)
-                            ->Absolute()
-                            ->Left((kH - kThumb) * 0.5f)
-                            ->Top(w * (1.f - at) - kThumb * 0.5f)
-                            ->W(kThumb)
-                            ->H(kThumb)
-                            ->Radius(th.radiusFull)
-                            ->Bg(th.tokens.sliderThumb)
-                            ->Border(1, thumbBorder);
+            El* thumb =
+                SliderThumb::New(cx)
+                    ->Absolute()
+                    ->Left((kH - kThumb) * 0.5f)
+                    ->Top(w * (1.f - at) - kThumb * 0.5f)
+                    ->W(kThumb)
+                    ->H(kThumb)
+                    ->Radius(th.radiusFull)
+                    ->Bg(disabled ? Background(OpaqueBackground(th)) : thumbBg)
+                    ->Border(1, thumbBorder);
+            if (disabled) {
+                thumb->Child(
+                    Div(a)->SizeFull()->Radius(th.radiusFull)->Bg(thumbBg));
+            }
             if (!disabled) thumb->Click(thumbId)->BindSlider(bind, axis);
             vtrack->Child(ThumbRing(thumb, thumbId, range && i == 0));
         }
@@ -257,14 +277,19 @@ El* Slider::IntoEl() {
     for (int i = 0; i < (range ? 2 : 1); i++) {
         float at = (range && i == 0) ? low : hi;
         if (rtl) at = 1.f - at;
-        El* thumb = SliderThumb::New(cx)
-                        ->Absolute()
-                        ->Top((kH - kThumb) * 0.5f)
-                        ->W(kThumb)
-                        ->H(kThumb)
-                        ->Radius(th.radiusFull)
-                        ->Bg(th.tokens.sliderThumb)
-                        ->Border(1, thumbBorder);
+        El* thumb =
+            SliderThumb::New(cx)
+                ->Absolute()
+                ->Top((kH - kThumb) * 0.5f)
+                ->W(kThumb)
+                ->H(kThumb)
+                ->Radius(th.radiusFull)
+                ->Bg(disabled ? Background(OpaqueBackground(th)) : thumbBg)
+                ->Border(1, thumbBorder);
+        if (disabled) {
+            thumb
+                ->Child(Div(a)->SizeFull()->Radius(th.radiusFull)->Bg(thumbBg));
+        }
         if (fill) {
             thumb->Left(-kThumb * 0.5f)->LeftRel(at);
         } else {

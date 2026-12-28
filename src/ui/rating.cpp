@@ -1,6 +1,7 @@
 #include "ui/rating.h"
 #include "base/layout_direction.h"
 #include "ui/i18n.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -100,11 +101,14 @@ El* Rating::IntoEl() {
     Rgba activeC = hasColor ? color : th.yellow;
 
     El* row = Div(a)->Id(id)->FlexRowDir(cx->app)->ItemsCenter();
+    if (disabled) {
+        row->Opacity(kDisabledOpacity);
+    }
     for (int i = 1; i <= max; i++) {
         bool filled = i <= shown;
         // A hovered star and everything before it previews the value the
         // pointer is offering, without committing to it.
-        bool lit = filled || hovered >= i;
+        bool lit = filled || (hovered >= i && !disabled);
         TrArg args[] = {{"value", fmt("%d", i)}, {"max", fmt("%d", max)}};
         El* star =
             gpui::Button::New(cx, ElementIdInteger(a, (uint64_t)i), disabled,

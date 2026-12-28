@@ -443,8 +443,8 @@ static void StepButtonsDisableAtBounds() {
 
     CheckNumberStepButton(win, inc, true);
     CheckNumberStepButton(win, dec, false);
-    utassert(
-        RgbaEq(probe->incrementForeground, RgbaOpacity(theme.mutedFg, 0.5f)));
+    utassert(RgbaEq(probe->incrementForeground,
+                    RgbaOpacity(theme.secondaryFg, 0.5f)));
     ClickNumberStepButton(win, inc);
     utassert(StrEqI(InputValue(&probe->input), "10"));
 
@@ -490,12 +490,13 @@ static void StepButtonsDisableAtBounds() {
     ClickNumberStepButton(win, inc);
     utassert(probe->increments == 1);
 
-    // A wholly disabled field already fades the entire frame.
+    // A disabled field fades its step buttons with the rest of the control.
     probe->disabled = true;
     TestDraw(win);
     CheckNumberStepButton(win, inc, true);
     CheckNumberStepButton(win, dec, true);
-    utassert(RgbaEq(probe->incrementForeground, theme.secondaryFg));
+    utassert(RgbaEq(probe->incrementForeground,
+                    RgbaOpacity(theme.secondaryFg, 0.5f)));
     TestAppFree(app);
 }
 

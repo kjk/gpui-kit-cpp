@@ -3,6 +3,7 @@
 #include <float.h>
 #include "base/layout_direction.h"
 #include "base/motion.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -245,6 +246,9 @@ El* AccordionItem::IntoEl() {
     if (open) {
         trig->Fg(th.foreground);
     }
+    if (disabled) {
+        trig->Opacity(kDisabledOpacity);
+    }
     AccordionRefine(trig, titleStyle);
     // flex_1 min_w_0: the title column gives before the chevron does.
     El* left = Div(a)
@@ -260,15 +264,12 @@ El* AccordionItem::IntoEl() {
         left->Child(title);
     }
     trig->Child(left);
-    // A disabled item has no chevron at all — Rust skips the whole
-    // `when(!disabled)` block, the change handler with it.
-    if (!disabled) {
-        trig->Child(
-            IconEl(a, IconName::ChevronDown, UiIconPx(cx, UiSize::XSmall))
-                ->Shrink0()
-                ->Fg(th.mutedFg)
-                ->Rotate(open ? 0.5f : 0.f));
-    }
+    // The chevron stays when the item is disabled; only the click handler
+    // is dropped with the rest of `when(!disabled)`.
+    trig->Child(IconEl(a, IconName::ChevronDown, UiIconPx(cx, UiSize::XSmall))
+                    ->Shrink0()
+                    ->Fg(th.mutedFg)
+                    ->Rotate(open ? 0.5f : 0.f));
     // After the title, so the ring paints over it, and only for keyboard
     // focus: a programmatic focus handle draws nothing.
     if (keyboardFocused) {

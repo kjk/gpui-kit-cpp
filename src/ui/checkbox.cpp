@@ -60,7 +60,7 @@ El* ChoiceLabelColumn(Ctx* cx, Str label, Str hint, UiSize size, bool disabled,
     if (label.s) {
         // input_text_size: the Input/Select ladder. A custom Size sets no
         // size and inherits.
-        El* text = TextEl(a, label)->Fg(disabled ? th.mutedFg : th.foreground);
+        El* text = TextEl(a, label)->Fg(th.foreground);
         if (wrapLabel) {
             text->Wrap();
         }
@@ -75,6 +75,9 @@ El* ChoiceLabelColumn(Ctx* cx, Str label, Str hint, UiSize size, bool disabled,
                        ->LineHeight(1.2f)
                        ->Fg(th.mutedFg)
                        ->Wrap());
+    }
+    if (disabled) {
+        col->Opacity(kDisabledOpacity);
     }
     return col;
 }
@@ -98,7 +101,7 @@ El* ChoiceMark(Ctx* cx, Str id, IconName mark, bool disabled, float size) {
     }
     if (opacity <= 0.01f) return nullptr;
     Rgba color =
-        disabled ? RgbaOpacity(theme.primaryFg, 0.5f) : theme.primaryFg;
+        disabled ? DisabledOnFill(theme.primaryFg, theme) : theme.primaryFg;
     return IconEl(cx->a, drawn, size)->Fg(color)->Opacity(opacity);
 }
 
@@ -116,9 +119,14 @@ El* Checkbox::IntoEl() {
                           : checked     ? CheckboxState::Checked
                                         : CheckboxState::Unchecked;
     bool filled = state != CheckboxState::Unchecked;
-    Rgba mark = filled ? th.primary : th.mutedFg;
+    Rgba border = filled ? th.primary : th.mutedFg;
+    Background fill = filled ? th.tokens.primary : Background(th.inputBg);
     if (disabled) {
-        mark = RgbaOpacity(mark, 0.5f);
+        // A filled mark drops its outline: a translucent border over the
+        // same faded fill would come out darker than the fill.
+        border =
+            filled ? th.transparent : RgbaOpacity(th.mutedFg, kDisabledOpacity);
+        fill = BackgroundOpacity(fill, kDisabledOpacity);
     }
     float radius = th.radius < 4.f ? th.radius : 4.f;
     El* ind = CheckboxIndicator::New(cx, state, disabled)
@@ -127,9 +135,9 @@ El* Checkbox::IntoEl() {
                   ->Shrink0()
                   ->ItemsCenter()
                   ->JustifyCenter()
-                  ->Border(1, mark)
+                  ->Border(1, border)
                   ->Radius(radius);
-    ind->Bg(filled ? mark : th.inputBg);
+    ind->Bg(fill);
     IconName glyph = indeterminate ? IconName::Minus
                      : checked     ? IconName::Check
                                    : IconName::None;

@@ -174,6 +174,8 @@ struct Button {
     bool hasFocus = false;
     bool hasCustom = false;
     Rgba custom = {};
+    Background callerBg = {};
+    bool hasCallerBg = false;
     Str tooltip = {};
     uint32_t tooltipAction = 0;
     const char* tooltipActionContext = nullptr;
@@ -271,6 +273,10 @@ struct Button {
     Button* Children(El** values, int count);
     Button* Loading(bool v);
     Button* Disabled(bool v);
+    // Styled::bg. The caller's fill stays when the button is disabled, so
+    // the text has to show the state.
+    Button* Bg(Background c);
+    Button* Bg(Rgba c);
     Button* WithSize(UiSize s);
     // Sizable's Size::Size(px): a square button of exactly this many pixels,
     // which is what the Custom size section asks for.
@@ -368,7 +374,12 @@ struct Toggle {
     Toggle* Outline();
     Toggle* Disabled(bool value);
     Toggle* WithSize(UiSize value);
+    // Styled::border_color. Applied last, so a caller outranks the disabled
+    // look.
+    Toggle* BorderColor(Rgba value);
     El* IntoEl();
+    Rgba callerBorder = {};
+    bool hasCallerBorder = false;
 };
 
 struct ToggleGroupEvent {

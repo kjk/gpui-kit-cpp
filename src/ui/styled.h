@@ -48,6 +48,40 @@ inline void ToastShadow(BoxShadow out[2]) {
     out[1] = {0, 4, 3.f, -4, ink, false};
 }
 
+// Opacity of a disabled control, which looks as if the whole enabled control
+// had been composited once at it.
+//
+// Element opacity multiplies the alpha of each primitive instead, so it
+// gives that look only to parts that do not overlap. A mark or text on a fill
+// takes its color from DisabledOnFill, and a border in the color of its
+// fill is not drawn.
+constexpr float kDisabledOpacity = 0.5f;
+
+// The theme background without its transparency, which a theme for a
+// translucent window may give it.
+inline Rgba OpaqueBackground(const Theme& th) {
+    if (th.background.a != 0) {
+        Rgba background = th.background;
+        background.a = 255;
+        return background;
+    }
+    return th.mode == ThemeMode::Dark ? Rgb(0, 0, 0) : Rgb(255, 255, 255);
+}
+
+// The disabled look of a mark or text drawn on a fill: opaque, so that the
+// faded fill does not show through. It assumes the control sits on the theme
+// background.
+inline Rgba DisabledOnFill(Rgba color, const Theme& th) {
+    return RgbaBlend(OpaqueBackground(th),
+                     RgbaOpacity(color, kDisabledOpacity));
+}
+
+// Draws `child` at kDisabledOpacity without a layout node of its own, so the
+// child is laid out as it is while enabled.
+inline El* Faded(El* child) {
+    return child ? child->Opacity(kDisabledOpacity) : nullptr;
+}
+
 // shadcn/ui's shadow-sm for a control raised inside its container. GPUI's
 // blur radius is the gaussian deviation, half the CSS blur radius.
 inline El* RaisedShadow(El* element) {

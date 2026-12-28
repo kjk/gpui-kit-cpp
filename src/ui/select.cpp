@@ -2,6 +2,7 @@
 #include "base/layout_direction.h"
 #include "ui/select.h"
 #include "ui/button.h"
+#include "ui/styled.h"
 #include <math.h>
 
 namespace gpui {
@@ -503,16 +504,15 @@ El* Select::IntoEl() {
     }
     if (appearance) {
         box->Radius(th.radius)
-            ->Bg(disabled ? th.muted : th.inputBg)
+            ->Bg(th.inputBg)
             ->Border(1, open ? th.ring : th.inputBorder);
-        // select.rs: a disabled trigger is the whole control at half
-        // strength, over and above the muted surface it already takes.
-        if (disabled) {
-            box->Opacity(0.5f);
-        }
+    }
+    // select.rs: a disabled trigger is the whole control at half strength.
+    if (disabled) {
+        box->Opacity(kDisabledOpacity);
     }
     triggerRefiner.Apply(box);
-    Rgba fg = disabled ? th.mutedFg : th.foreground;
+    Rgba fg = th.foreground;
     if (this->trigger) {
         // render_trigger: the caller's element is the whole of the trigger's
         // content, caret included, so nothing else goes in beside it.
@@ -520,12 +520,22 @@ El* Select::IntoEl() {
     } else {
         box->Child(
             TextEl(a, title)->Font(font)->Fg(hasValue ? fg : th.mutedFg));
-        if (cleanable && hasValue && !disabled) {
+        if (cleanable && hasValue) {
             // `SelectState::clean` calls cx.stop_propagation() first: the ×
             // sits inside the trigger, which is listening for the same click,
             // and a clear that also opened the list would be no clear at all.
-            box->Child(
-                ClearButton(cx)->OnClick(onClear)->IntoEl()->StopClick());
+            Button* clear = ClearButton(cx);
+            if (disabled) {
+                // The field already fades it.
+                clear->Disabled(true);
+            } else {
+                clear->OnClick(onClear);
+            }
+            El* clearEl = clear->IntoEl()->StopClick();
+            if (disabled) {
+                clearEl->Fg(th.foreground);
+            }
+            box->Child(clearEl);
         } else if (icon != IconName::None) {
             // A custom icon replaces the caret, at xsmall.
             box->Child(IconEl(a, icon, UiIconPx(cx, UiSize::XSmall))

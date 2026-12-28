@@ -71,10 +71,13 @@ StepperItem* StepperItem::Disabled(bool v) {
 // StepperSeparator: absolutely placed, so the line runs from one indicator to
 // the next whatever the content under them is as wide as.
 static El* StepperSep(Ctx* cx, const Theme& th, UiSize size, Axis layout,
-                      bool textCenter, bool checked) {
+                      bool textCenter, bool checked, bool disabled) {
     float icon = StepperIconPx(size);
     float wide = StepperSepPx(size);
     El* sep = Div(cx->a)->Absolute()->Bg(checked ? th.primary : th.border);
+    if (disabled) {
+        sep->Opacity(kDisabledOpacity);
+    }
     if (layout == Axis::Horizontal) {
         sep->H(wide)->Top(icon * 0.5f);
         if (!textCenter) {
@@ -106,6 +109,12 @@ static El* StepperTrigger(Arena* a, const Theme& th, StepperItem* it) {
     float font = StepperTextPx(it->size);
     bool checked = it->step <= it->checkedStep;
 
+    Background bg = checked ? th.tokens.primary : th.tokens.secondary;
+    Rgba fg = checked ? th.primaryFg : th.secondaryFg;
+    if (it->disabled) {
+        bg = BackgroundOpacity(bg, kDisabledOpacity);
+        fg = DisabledOnFill(fg, th);
+    }
     El* ind = Div(a)
                   ->W(icon)
                   ->H(icon)
@@ -113,11 +122,10 @@ static El* StepperTrigger(Arena* a, const Theme& th, StepperItem* it) {
                   ->Radius(icon * 0.5f)
                   ->ItemsCenter()
                   ->JustifyCenter()
-                  ->Bg(checked ? th.primary : th.secondary);
+                  ->Bg(bg);
     if (!it->disabled && !checked) {
         ind->HoverBg(th.secondaryHover);
     }
-    Rgba fg = checked ? th.primaryFg : th.secondaryFg;
     // An XSmall indicator is a dot: too small for a number or an icon.
     if (it->size != UiSize::XSmall) {
         if (it->icon != IconName::None) {
@@ -144,6 +152,9 @@ static El* StepperTrigger(Arena* a, const Theme& th, StepperItem* it) {
         trig->ItemsCenter();
     }
     trig->Font(font);
+    if (it->disabled) {
+        trig->Fg(RgbaOpacity(th.foreground, kDisabledOpacity));
+    }
     trig->Child(ind);
     for (El* child : it->children) {
         trig->Child(child);
@@ -193,8 +204,8 @@ El* StepperItem::IntoEl() {
     root->Child(trig);
     if (!isLast) {
         // is_passed: the connector behind a step that is already done.
-        root->Child(
-            StepperSep(cx, th, size, layout, textCenter, step < checkedStep));
+        root->Child(StepperSep(cx, th, size, layout, textCenter,
+                               step < checkedStep, disabled));
     }
     return root;
 }

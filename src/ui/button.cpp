@@ -344,6 +344,14 @@ Button* Button::Disabled(bool v) {
     disabled = v;
     return this;
 }
+Button* Button::Bg(Background c) {
+    callerBg = c;
+    hasCallerBg = true;
+    return this;
+}
+Button* Button::Bg(Rgba c) {
+    return Bg(Background(c));
+}
 Button* Button::WithSize(UiSize s) {
     size = s;
     return this;
@@ -606,45 +614,29 @@ El* Button::IntoEl() {
                 break;
         }
     }
+    Rgba enabledFg = fg;
     if (disabled) {
-        // ButtonVariant::disabled. The foreground is muted at half — which is
-        // the whole of what the port had — and the background and border go
-        // with it: the variant's own fill at 0.15 (Secondary's at 1.5, which
-        // is Rust's number and saturates), Default on the input surface at
-        // half, and Ghost, Link and Text disabled to nothing at all.
-        // Outlined, both are the normal outline pair at half.
-        fg = RgbaOpacity(th.mutedFg, 0.5f);
-        if (outline) {
-            bg = BackgroundOpacity(bg, 0.5f);
-            bd = RgbaOpacity(bd, 0.5f);
-        } else if (hasCustom) {
-            bg = RgbaOpacity(custom, 0.15f);
-            bd = RgbaOpacity(custom, 0.15f);
-        } else if (hasAccent) {
-            bg = BackgroundOpacity(accent, 0.15f);
-            bd = RgbaOpacity(accent.color, 0.15f);
+        // ButtonVariant::disabled: the enabled look at DISABLED_OPACITY.
+        // Text on a fill is composited onto the theme background so the
+        // faded fill does not show through. Only Default and outlined
+        // variants keep a faded border; the others have none.
+        bool transparentFill = !bg.gradient && bg.color.a == 0;
+        fg = transparentFill ? RgbaOpacity(fg, kDisabledOpacity)
+                             : DisabledOnFill(fg, th);
+        bg = BackgroundOpacity(bg, kDisabledOpacity);
+        if (outline || variant == ButtonVariant::Default) {
+            bd = RgbaOpacity(bd, kDisabledOpacity);
         } else {
-            switch (variant) {
-                case ButtonVariant::Ghost:
-                case ButtonVariant::Link:
-                case ButtonVariant::Text:
-                    bg = Rgba8(0, 0, 0, 0);
-                    bd = Rgba8(0, 0, 0, 0);
-                    break;
-                case ButtonVariant::Primary:
-                    bg = BackgroundOpacity(th.tokens.primary, 0.15f);
-                    bd = RgbaOpacity(th.primary, 0.15f);
-                    break;
-                case ButtonVariant::Secondary:
-                    bg = BackgroundOpacity(th.tokens.secondary, 1.f);
-                    bd = th.secondary;
-                    break;
-                default:
-                    bg = BackgroundOpacity(th.inputBg, 0.5f);
-                    bd = RgbaOpacity(th.inputBorder, 0.5f);
-                    break;
-            }
+            bd = clear;
         }
+        if (hasCallerBg) {
+            // The caller's fill stays as it is, so the text has to show
+            // the state.
+            bg = callerBg;
+            fg = RgbaOpacity(enabledFg, kDisabledOpacity);
+        }
+    } else if (hasCallerBg) {
+        bg = callerBg;
     }
     // state_style.rs resolve_style: whatever the caller asked for goes on last
     // and only for the fields it named — the value state, then disabled.
@@ -985,6 +977,7 @@ El* Button::IntoEl() {
                                                          : 1.f);
         e->Child(IconEl(a, IconName::ChevronDown, caretPx)
                      ->Fg(RgbaOpacity(fg, 0.75f)));
+        // caret_color: disabled uses the disabled foreground, still at 0.75.
     }
     return e;
 }
@@ -1067,6 +1060,11 @@ Toggle* Toggle::WithSize(UiSize value) {
     size = value;
     return this;
 }
+Toggle* Toggle::BorderColor(Rgba value) {
+    callerBorder = value;
+    hasCallerBorder = true;
+    return this;
+}
 
 El* Toggle::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
@@ -1090,6 +1088,17 @@ El* Toggle::IntoEl() {
         if (edgeB) instance.BorderB(1, th.border);
         instance.Bg(th.tokens.background);
     }
+    StateStyle disabledLook;
+    Rgba disabledFg = checked ? DisabledOnFill(th.accentFg, th)
+                              : RgbaOpacity(th.foreground, kDisabledOpacity);
+    disabledLook.Fg(disabledFg);
+    if (checked) {
+        disabledLook.Bg(BackgroundOpacity(th.tokens.accent, kDisabledOpacity));
+    }
+    if (variant == ToggleVariant::Outline) {
+        disabledLook.Border(1, RgbaOpacity(th.border, kDisabledOpacity));
+    }
+    styles.Disabled(disabledLook);
     El* root = gpui::Toggle::New(cx, id, checked, disabled, onClick, &styles,
                                  &instance)
                    ->FlexRowDir(cx->app)
@@ -1146,6 +1155,15 @@ El* Toggle::IntoEl() {
     if (icon != IconName::None) root->Child(IconEl(a, icon, Rems(cx, 1)));
     for (El* text : labelChildren) text->Font(font);
     for (El* child : children) root->Child(child);
+    if (hasCallerBorder) {
+        // Paint reapplies a semantic refinement after the chained style, so
+        // the caller's border has to be that refinement to outrank disabled.
+        Style caller = {};
+        caller.border = 1;
+        caller.borderColor = callerBorder;
+        root->Refine(caller, StyleFieldBorder | StyleFieldBorderColor);
+        root->Border(1, callerBorder);
+    }
     return root;
 }
 

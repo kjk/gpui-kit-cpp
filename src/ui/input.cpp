@@ -11,6 +11,7 @@
 #include "base/input.h"
 #include "base/input_keys.h"
 #include "base/motion.h"
+#include "ui/styled.h"
 #include <math.h>
 
 namespace gpui {
@@ -850,9 +851,19 @@ El* Editor::IntoEl() {
 
     const Theme& theme = ThemeNow(cx->app);
     element->TabIndex(tabIndex);
-    if (appearance) element->Bg(theme.inputBg);
-    if (bordered) element->Border(1, theme.inputBorder)->Radius(theme.radius);
-    if (disabled) element->Opacity(0.5f);
+    // The base fades its own text, so the frame fades part by part.
+    if (appearance) {
+        element->Bg(disabled ? BackgroundOpacity(Background(theme.inputBg),
+                                                 kDisabledOpacity)
+                             : Background(theme.inputBg));
+    }
+    if (bordered) {
+        element
+            ->Border(1, disabled
+                            ? RgbaOpacity(theme.inputBorder, kDisabledOpacity)
+                            : theme.inputBorder)
+            ->Radius(theme.radius);
+    }
     if (styleFields) element->Refine(style, styleFields);
 
     InputTouchSelectionLayer(cx, element, id, state);
@@ -1487,9 +1498,6 @@ El* Input::IntoEl() {
     bool alignRight = align == InputAlign::Right ||
                       (align == InputAlign::Start && LayoutIsRtl(cx->app));
     editor.align = align == InputAlign::Center ? 1 : alignRight ? 2 : 0;
-    if (disabled) {
-        editor.foreground = th.mutedFg;
-    }
     // Without a content type, a masked input is a password field to screen
     // readers. An explicit content type, or a role override, still wins, and
     // a revealed field keeps the plain text role.
@@ -1557,20 +1565,20 @@ El* Input::IntoEl() {
     field->FocusRing(appearance && focusRing);
     if (appearance) {
         field->Radius(th.radius)
-            ->Bg(disabled ? th.muted : th.inputBg)
+            ->Bg(disabled ? BackgroundOpacity(Background(th.inputBg),
+                                              kDisabledOpacity)
+                          : Background(th.inputBg))
             // The other half of focus_ring_style: the border takes the ring
             // colour, and the ring itself is painted outside it.
-            ->Border(1, focused ? th.ring : th.inputBorder);
-        // input.rs: the disabled field is faded as a whole, prefix, suffix
-        // and text together.
-        if (disabled) {
-            field->Opacity(0.5f);
-        }
+            ->Border(1, focused ? th.ring
+                        : disabled
+                            ? RgbaOpacity(th.inputBorder, kDisabledOpacity)
+                            : th.inputBorder);
     }
     // input.rs: the prefix is one more child of the padded row, so the
     // field's own input_px is the space to its left.
     if (prefix) {
-        field->Child(prefix);
+        field->Child(disabled ? Faded(prefix) : prefix);
     }
     bool hasValue = state && len(InputValue(state)) > 0;
     bool trailing = suffix || (cleanable && hasValue) || maskToggle;
@@ -1596,6 +1604,9 @@ El* Input::IntoEl() {
                 ->OnClick(onToggleMask)
                 ->IntoEl()
                 ->StopClick());
+        if (disabled) {
+            field->last->Opacity(kDisabledOpacity);
+        }
     }
     if (cleanable && hasValue && !disabled) {
         Listener clear = onClear;
@@ -1608,7 +1619,7 @@ El* Input::IntoEl() {
         field->Child(ClearButton(cx)->OnClick(clear)->IntoEl()->StopClick());
     }
     if (suffix) {
-        field->Child(suffix);
+        field->Child(disabled ? Faded(suffix) : suffix);
     }
     if (!disabled) {
         if (onFocus.IsValid()) {
@@ -1821,9 +1832,15 @@ El* Textarea::IntoEl() {
     box->Child(text);
     if (interactive) InputTrackFrameFocus(cx, box, state);
     if (appearance) {
-        box->Radius(th.radius)->Bg(th.inputBg);
+        box->Radius(th.radius)
+            ->Bg(disabled ? BackgroundOpacity(Background(th.inputBg),
+                                              kDisabledOpacity)
+                          : Background(th.inputBg));
         if (bordered) {
-            box->Border(1, focused ? th.ring : th.inputBorder)
+            box->Border(1, focused ? th.ring
+                           : disabled
+                               ? RgbaOpacity(th.inputBorder, kDisabledOpacity)
+                               : th.inputBorder)
                 ->FocusRing(focusRing);
         }
     }
@@ -1966,7 +1983,8 @@ El* NumberInput::IntoEl() {
         btn = Rems(cx, 1.5f);
         font = 12;
     }
-    Rgba border = disabled ? RgbaOpacity(th.inputBorder, 0.5f) : th.inputBorder;
+    Rgba border = disabled ? RgbaOpacity(th.inputBorder, kDisabledOpacity)
+                           : th.inputBorder;
     // number_input.rs tints the frame on focus, the same as an Input's own
     // border: the editor inside wears no appearance of its own, so the frame
     // is the only thing that can say the editor has the keyboard.
@@ -2001,18 +2019,15 @@ El* NumberInput::IntoEl() {
     // spinbutton semantics and fixed three-part structure.
     El* frame = Div(a)->FlexRow()->W(width)->H(h);
     if (appearance) {
+        Background fill = hasBg ? bg : Background(th.inputBg);
+        if (disabled && !hasBg) {
+            fill = BackgroundOpacity(fill, kDisabledOpacity);
+        }
         frame->Radius(th.radius)
-            ->Bg(hasBg ? bg
-                       : Background(disabled ? th.tokens.muted.color
-                                             : th.inputBg))
+            ->Bg(fill)
             ->Border(1, focused && focusRing ? th.ring : border);
     } else if (hasBg) {
         frame->Radius(th.radius)->Bg(bg);
-    }
-    // The disabled frame is faded as a whole, the way an Input's is: the
-    // value, the two step buttons and the suffix all dim together.
-    if (disabled) {
-        frame->Opacity(0.5f);
     }
     El* dec = nullptr;
     El* inc = nullptr;
@@ -2081,11 +2096,9 @@ El* NumberInput::IntoEl() {
                                    Div(a)->H(kFill)->Child(editor->IntoEl()),
                                    inc, false, nullptr, showStepper);
     if (showStepper) {
-        Rgba boundFg = RgbaOpacity(th.mutedFg, 0.5f);
-        minus->Fg(!disabled && gpui::Button::IsDisabled(dec) ? boundFg
-                                                             : th.secondaryFg);
-        plus->Fg(!disabled && gpui::Button::IsDisabled(inc) ? boundFg
-                                                            : th.secondaryFg);
+        Rgba boundFg = RgbaOpacity(th.secondaryFg, kDisabledOpacity);
+        minus->Fg(gpui::Button::IsDisabled(dec) ? boundFg : th.secondaryFg);
+        plus->Fg(gpui::Button::IsDisabled(inc) ? boundFg : th.secondaryFg);
     }
     // Base NumberInput::accessibility_label, on the spin button. The
     // element Compose returns is that button.
@@ -2209,7 +2222,7 @@ El* OtpInput::IntoEl() {
     int nGroups = std::min(std::max(1, groups), std::max(1, nSlots));
     int groupSize = nSlots / nGroups;
     int extra = nSlots % nGroups;
-    Rgba fg = disabled ? th.mutedFg : th.secondaryFg;
+    Rgba fg = th.secondaryFg;
     // gap_5 between the groups, gap_1 inside one.
     Str rowId = id.s ? id : StrL("otp");
     El* row = (state.IsValid() ? gpui::OtpInput::New(cx, rowId, state)
@@ -2237,8 +2250,11 @@ El* OtpInput::IntoEl() {
                           ->ItemsCenter()
                           ->JustifyCenter()
                           ->Radius(th.radius)
-                          ->Bg(disabled ? th.muted : th.inputBg)
+                          ->Bg(th.inputBg)
                           ->Border(1, th.inputBorder);
+            if (disabled) {
+                box->Opacity(kDisabledOpacity);
+            }
             // The caret sits in the first empty cell of a focused field, which
             // is where the next digit lands.
             OtpState* st = state.Get(cx);
@@ -2728,9 +2744,7 @@ InputGroupAppearance InputGroupAppearance::New(const Theme& th, bool focused,
     bool dark = th.mode == ThemeMode::Dark;
     // `theme.input` is the input's border colour, which is what the
     // surface is tinted with.
-    if (disabled) {
-        out.background = RgbaOpacity(th.inputBorder, dark ? 0.8f : 0.5f);
-    } else if (dark) {
+    if (dark) {
         out.background = RgbaOpacity(th.inputBorder, 0.3f);
     } else {
         out.background = th.transparent;
@@ -2747,6 +2761,14 @@ InputGroupAppearance InputGroupAppearance::New(const Theme& th, bool focused,
         out.hasRing = true;
     } else {
         out.border = th.inputBorder;
+    }
+    // The control and the addons fade themselves.
+    if (disabled) {
+        out.background = RgbaOpacity(out.background, kDisabledOpacity);
+        out.border = RgbaOpacity(out.border, kDisabledOpacity);
+        if (out.hasRing) {
+            out.ring = RgbaOpacity(out.ring, kDisabledOpacity);
+        }
     }
     return out;
 }
@@ -2906,11 +2928,8 @@ El* InputGroupButton::RenderInGroup(bool disabled) {
         button->FocusRing(false);
     }
     El* el = button->IntoEl();
-    if (ghost) {
+    if (ghost && !disabled) {
         el->Fg(th.foreground);
-        if (disabled) {
-            el->Opacity(0.5f);
-        }
     }
     // text_sm, font_medium, border_1, shadow_none, then the compact box: a
     // 24 or 32 square for an icon alone, otherwise that height with px_2 or
@@ -3053,8 +3072,10 @@ El* InputGroupAddon::RenderInGroup(bool disabled) {
     }
     refiner.Apply(row);
     for (const InputGroupAddonChild& c : children) {
-        row->Child(c.button ? c.button->RenderInGroup(disabled)
-                            : InputGroupAddonChildEl(a, c.el));
+        El* child = c.button ? c.button->RenderInGroup(disabled)
+                             : InputGroupAddonChildEl(a, c.el);
+        // An InputGroupButton is told that it is disabled and fades itself.
+        row->Child(disabled && !c.button ? Faded(child) : child);
     }
     return row;
 }
@@ -3229,9 +3250,6 @@ El* InputGroup::IntoEl() {
         frame->H(Rems(cx, h));
     }
     refiner.Apply(frame);
-    if (groupDisabled) {
-        frame->Opacity(0.5f);
-    }
     if (appearance.hasRing && th.focusRing && focusRing) {
         frame->Child(Div(a)
                          ->Absolute()

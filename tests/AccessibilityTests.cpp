@@ -1027,7 +1027,8 @@ static void ADisabledBreadcrumbItemMarksItsNodeDisabled() {
              disabled->info.disabled);
     utassert(!RoleNode(nodes, AccessibilityRole::ListItem, 2));
     utassert(RgbaEq(self->colors[0], ThemeNow(app).foreground));
-    utassert(RgbaEq(self->colors[1], ThemeNow(app).mutedFg));
+    // The last crumb stays the foreground; a disabled one fades as a whole.
+    utassert(RgbaEq(self->colors[1], ThemeNow(app).foreground));
 
     self->clickable = true;
     TestDraw(win);
@@ -1910,16 +1911,20 @@ static void UncheckedControlsUseTheMutedForegroundBorder() {
                             ->Checked(checked)
                             ->Disabled(disabled)
                             ->IntoEl();
-            Rgba mark = checked ? theme.primary : theme.mutedFg;
-            if (disabled) mark = RgbaOpacity(mark, 0.5f);
-            utassert(RgbaEq(checkbox->first->style.borderColor, mark));
-            utassert(RgbaEq(radio->first->style.borderColor, mark));
-            utassert(RgbaEq(checkbox->first->style.bg.color,
-                            checked ? mark : theme.inputBg));
-            Rgba radioFill =
-                checked ? theme.primary : RgbaOpacity(theme.inputBorder, 0.5f);
-            if (disabled) radioFill = RgbaOpacity(radioFill, 0.5f);
-            utassert(RgbaEq(radio->first->style.bg.color, radioFill));
+            Rgba border = checked ? theme.primary : theme.mutedFg;
+            Background fill =
+                checked ? theme.tokens.primary : Background(theme.inputBg);
+            if (disabled) {
+                // A filled mark drops its outline so the faded fill is not
+                // outlined by a darker translucent stroke.
+                border = checked ? theme.transparent
+                                 : RgbaOpacity(theme.mutedFg, 0.5f);
+                fill = BackgroundOpacity(fill, 0.5f);
+            }
+            utassert(RgbaEq(checkbox->first->style.borderColor, border));
+            utassert(RgbaEq(radio->first->style.borderColor, border));
+            utassert(RgbaEq(checkbox->first->style.bg.color, fill.color));
+            utassert(RgbaEq(radio->first->style.bg.color, fill.color));
         }
     }
     FreeAccessibilityFrame(&f);

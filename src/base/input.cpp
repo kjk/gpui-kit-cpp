@@ -3622,7 +3622,16 @@ static InputEditorStyle InputBeginRender(Ctx* cx, InputState* state,
         state->imeRenderOwner = cx->self;
     }
     const BaseTheme& theme = base_theme::Theme::Global(cx->app);
-    return InputEditorStyleResolve(projected, theme.tokens);
+    InputEditorStyle style = InputEditorStyleResolve(projected, theme.tokens);
+    // element.rs dim: a disabled field fades its own text, placeholder,
+    // caret and selection. The UI frame fades the fill and the border.
+    if (state && state->disabled) {
+        style.foreground = RgbaOpacity(style.foreground, 0.5f);
+        style.mutedForeground = RgbaOpacity(style.mutedForeground, 0.5f);
+        style.caret = RgbaOpacity(style.caret, 0.5f);
+        style.selection = RgbaOpacity(style.selection, 0.5f);
+    }
+    return style;
 }
 
 static El* TokenChip(Ctx* cx, InputState* state, const InlineTokenSpan& span,
@@ -4094,8 +4103,9 @@ static void AppendInlayPieces(El* row, Ctx* cx, InputState* state,
         if (!provider->color ||
             !provider->color(provider->data, hint.hint, cx->app, &color)) {
             color = style.mutedForeground;
+        } else if (state->disabled) {
+            color = RgbaOpacity(color, 0.5f);
         }
-        if (state->disabled) color = RgbaOpacity(color, 0.5f);
         El* el = TextEl(cx->a, StrDup(cx->a, hint.label))
                      ->Font(font)
                      ->LineHeight(lineMult)
@@ -4654,10 +4664,33 @@ int InputComposeSpans(TextSpan* spans, int n, const TextSpan* decs, int nDecs,
     return count;
 }
 
-static void ApplyInputRowSpans(El* el, const TextSpan* spans, int count) {
+static void ApplyInputRowSpans(El* el, const TextSpan* spans, int count,
+                               bool dim = false) {
+    const TextSpan* use = spans;
+    if (dim && count > 0) {
+        auto* faded =
+            (TextSpan*)Alloc(el->arena, count * (int)sizeof(TextSpan));
+        if (faded) {
+            for (int i = 0; i < count; i++) {
+                faded[i] = spans[i];
+                // element.rs dim: a disabled field fades each highlight run.
+                if (faded[i].color.a) {
+                    faded[i].color = RgbaOpacity(faded[i].color, 0.5f);
+                }
+                if (faded[i].bg.a) {
+                    faded[i].bg = RgbaOpacity(faded[i].bg, 0.5f);
+                }
+                if (faded[i].underlineColor.a) {
+                    faded[i].underlineColor =
+                        RgbaOpacity(faded[i].underlineColor, 0.5f);
+                }
+            }
+            use = faded;
+        }
+    }
     bool needsHighlights = false;
     for (int i = 0; i < count; i++) {
-        const TextSpan& span = spans[i];
+        const TextSpan& span = use[i];
         needsHighlights |= span.fontWeight != FontWeight{} ||
                            span.fontStyle != HighlightFontStyle::Inherit ||
                            span.fadeOut > 0 || span.strikeThickness > 0 ||
@@ -4665,17 +4698,17 @@ static void ApplyInputRowSpans(El* el, const TextSpan* spans, int count) {
                                                span.underlineThickness != 1.f));
     }
     if (!needsHighlights) {
-        el->Spans(spans, count);
+        el->Spans(use, count);
         return;
     }
     auto* highlights =
         (TextHighlight*)Alloc(el->arena, count * (int)sizeof(TextHighlight));
     if (!highlights) {
-        el->Spans(spans, count);
+        el->Spans(use, count);
         return;
     }
     for (int i = 0; i < count; i++) {
-        const TextSpan& span = spans[i];
+        const TextSpan& span = use[i];
         HighlightStyle style;
         style.weight = span.fontWeight;
         style.fontStyle = span.fontStyle;
@@ -4702,7 +4735,7 @@ static void ApplyInputDocumentSpans(El* el, const TextSpan* spans, int count,
                                     int start, int end, const TabShown& shown,
                                     int* first,
                                     const TextSpan* overlay = nullptr,
-                                    int nOverlay = 0) {
+                                    int nOverlay = 0, bool dim = false) {
     while (*first < count && spans[*first].hi <= start) ++*first;
     int last = *first;
     while (last < count && spans[last].lo < end) ++last;
@@ -4731,7 +4764,7 @@ static void ApplyInputDocumentSpans(El* el, const TextSpan* spans, int count,
             n = InputComposeSpans(clipped, n, overlay, nOverlay, cap, tmp);
         }
     }
-    if (n > 0) ApplyInputRowSpans(el, clipped, n);
+    if (n > 0) ApplyInputRowSpans(el, clipped, n, dim);
 }
 
 static TextFontRanges InputCellWindowFonts(Arena* a, Str text,
@@ -5034,11 +5067,13 @@ static const RangeDecorationRow* ApplySingleLineDecorations(
         for (const InputTokenPiece& piece : *pieces) {
             if (!piece.chip) {
                 ApplyInputDocumentSpans(piece.el, spans, count, piece.start,
-                                        piece.end, {}, &first);
+                                        piece.end, {}, &first, nullptr, 0,
+                                        s && s->disabled);
             }
         }
     } else {
-        ApplyInputDocumentSpans(text, spans, count, 0, length, shown, &first);
+        ApplyInputDocumentSpans(text, spans, count, 0, length, shown, &first,
+                                nullptr, 0, s && s->disabled);
         if (!text->lifecycle || !text->lifecycle->fontRanges.count)
             return nullptr;
     }
@@ -7584,7 +7619,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                             ApplyInputDocumentSpans(
                                 piece.el, docSpans, rowSpanCount, piece.start,
                                 piece.end, piece.Shown(), &spanAt, diagnostics,
-                                nDiagnosticRuns);
+                                nDiagnosticRuns, state->disabled);
                         }
                     }
                 } else {
@@ -7596,9 +7631,10 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
                             Str(text.s + runStart, runLen), shown,
                             style.diagnostics, &nDiagnosticRuns);
                     }
-                    ApplyInputDocumentSpans(
-                        el, docSpans, rowSpanCount, runStart, runStart + runLen,
-                        shown, &spanAt, diagnostics, nDiagnosticRuns);
+                    ApplyInputDocumentSpans(el, docSpans, rowSpanCount,
+                                            runStart, runStart + runLen, shown,
+                                            &spanAt, diagnostics,
+                                            nDiagnosticRuns, state->disabled);
                 }
             }
             if (paintedRow && paintedRow->HasShapedPieces())

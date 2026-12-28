@@ -512,8 +512,8 @@ const Rgba kTabNone = {0, 0, 0, 0};
 // underneath keeps its own background.
 struct TabStyle {
     Rgba fg = {};
-    Rgba bg = kTabNone;
-    Rgba innerBg = kTabNone;
+    Background bg = kTabNone;
+    Background innerBg = kTabNone;
     Rgba borderColor = kTabNone;
     float borderT = 0;
     float borderL = 0;
@@ -521,6 +521,10 @@ struct TabStyle {
     float borderB = 0;
     bool shadow = false;
 };
+
+static bool TabHasFill(Background b) {
+    return b.gradient || b.color.a != 0;
+}
 
 static TabStyle TabNormal(TabVariant v, const Theme& th) {
     TabStyle s;
@@ -567,11 +571,11 @@ static TabStyle TabSelected(TabVariant v, const Theme& th) {
             break;
         case TabVariant::Pill:
             s.fg = th.primaryFg;
-            s.bg = th.primary;
+            s.bg = th.tokens.primary;
             break;
         case TabVariant::Segmented:
             s.fg = th.tabActiveFg;
-            s.innerBg = th.background;
+            s.innerBg = th.tokens.background;
             s.shadow = true;
             break;
         case TabVariant::Underline:
@@ -601,11 +605,11 @@ static TabStyle TabHovered(TabVariant v, bool selected, const Theme& th) {
             break;
         case TabVariant::Pill:
             s.fg = th.secondaryFg;
-            s.bg = th.secondary;
+            s.bg = th.tokens.secondary;
             break;
         case TabVariant::Segmented:
             s.fg = th.tabActiveFg;
-            s.innerBg = selected ? th.background : kTabNone;
+            s.innerBg = selected ? th.tokens.background : Background(kTabNone);
             break;
         case TabVariant::Underline:
             s.fg = th.tabActiveFg;
@@ -618,31 +622,16 @@ static TabStyle TabHovered(TabVariant v, bool selected, const Theme& th) {
 }
 
 static TabStyle TabDisabled(TabVariant v, bool selected, const Theme& th) {
-    TabStyle s = TabNormal(v, th);
-    s.fg = th.mutedFg;
-    switch (v) {
-        case TabVariant::Tab:
-            s.borderColor = selected ? th.border : kTabNone;
-            break;
-        case TabVariant::Outline:
-            s.borderColor = selected ? th.primary : th.border;
-            break;
-        case TabVariant::Pill:
-            if (selected) {
-                s.fg = RgbaOpacity(th.primaryFg, 0.5f);
-                s.bg = RgbaOpacity(th.primary, 0.5f);
-            }
-            break;
-        case TabVariant::Segmented:
-            s.bg = th.tabBar;
-            s.innerBg = selected ? th.background : kTabNone;
-            break;
-        case TabVariant::Underline:
-            s.borderColor = selected ? th.border : kTabNone;
-            break;
-        case TabVariant::Folder:
-            break;
-    }
+    TabStyle s = selected ? TabSelected(v, th) : TabNormal(v, th);
+    // The enabled look at DISABLED_OPACITY. A selected pill's text sits on
+    // the fill, so it is composited onto the theme background.
+    s.fg = selected && v == TabVariant::Pill
+               ? DisabledOnFill(s.fg, th)
+               : RgbaOpacity(s.fg, kDisabledOpacity);
+    s.bg = BackgroundOpacity(s.bg, kDisabledOpacity);
+    s.innerBg = BackgroundOpacity(s.innerBg, kDisabledOpacity);
+    s.borderColor = RgbaOpacity(s.borderColor, kDisabledOpacity);
+    s.shadow = false;
     return s;
 }
 
@@ -1378,8 +1367,17 @@ El* TabBar::IntoEl() {
         TabStyle st = item.disabled            ? TabDisabled(variant, on, th)
                       : (on && !showIndicator) ? TabSelected(variant, th)
                                                : TabNormal(variant, th);
-        if (on && showIndicator && !item.disabled) {
-            st.fg = TabSelected(variant, th).fg;
+        if (on && showIndicator) {
+            st.fg = item.disabled ? TabDisabled(variant, true, th).fg
+                                  : TabSelected(variant, th).fg;
+            // The indicator alone represents the selected state, dimmed if
+            // the tab is disabled. Suppress the tab's own fill or underline
+            // so the two do not overlap during the switch animation.
+            if (variant == TabVariant::Pill) {
+                st.bg = kTabNone;
+            } else if (variant == TabVariant::Underline) {
+                st.borderColor = kTabNone;
+            }
         }
         Str tabId = StrDup(a, fmt("%d", i));
         Listener click =
@@ -1423,7 +1421,7 @@ El* TabBar::IntoEl() {
             callerCorners = tab;
             if (on) selectedCorners = tab;
         }
-        if (st.bg.a) {
+        if (TabHasFill(st.bg)) {
             tab->Bg(st.bg);
         }
         // A caller with no prefix can opt out of the first folder tab's left
@@ -1447,7 +1445,7 @@ El* TabBar::IntoEl() {
         }
         if (!item.disabled) {
             TabStyle hov = TabHovered(variant, on, th);
-            if (hov.bg.a) {
+            if (TabHasFill(hov.bg)) {
                 tab->HoverBg(hov.bg);
             }
             tab->HoverFg(hov.fg);
@@ -1470,7 +1468,7 @@ El* TabBar::IntoEl() {
             // caller's radius rounds that box too.
             CopyCorners(inner, callerCorners);
         }
-        if (st.innerBg.a) {
+        if (TabHasFill(st.innerBg)) {
             inner->Bg(st.innerBg);
         }
         if (st.shadow) {
@@ -1531,6 +1529,9 @@ El* TabBar::IntoEl() {
             paint->topPadding = folderM.topPadding;
             paint->selected = on;
             paint->bg = on ? th.tabActiveBg : th.secondary;
+            if (item.disabled) {
+                paint->bg = RgbaOpacity(paint->bg, kDisabledOpacity);
+            }
             folderFill = Div(a)
                              ->Absolute()
                              ->Top(0)
@@ -1653,6 +1654,11 @@ El* TabBar::IntoEl() {
         // painted: the raised inner box for a segmented strip, the filled
         // pill, or the two-pixel rule under an underline tab.
         El* ind = indicator->indicator;
+        bool selectedDisabled =
+            indicator->selected >= 0 && items[indicator->selected].disabled;
+        if (selectedDisabled && variant != TabVariant::Segmented) {
+            ind->Opacity(kDisabledOpacity);
+        }
         switch (variant) {
             case TabVariant::Underline:
                 ind->Bottom(0)->H(2)->Bg(th.tokens.primary);
@@ -1662,12 +1668,30 @@ El* TabBar::IntoEl() {
                 CopyCorners(ind, selectedCorners);
                 break;
             case TabVariant::Segmented:
-                ind->Top((h - innerH) * 0.5f)
-                    ->H(innerH)
-                    ->Radius(innerRadius)
-                    ->Bg(th.tokens.background);
+                ind->Top((h - innerH) * 0.5f)->H(innerH)->Radius(innerRadius);
+                if (selectedDisabled) {
+                    // Composited over the bar, as a translucent fill would
+                    // let the shadow show through.
+                    Background fill = BackgroundOpacity(th.tokens.background,
+                                                        kDisabledOpacity);
+                    ind->Bg(RgbaBlend(th.tabBarSegmented, fill.color));
+                    RaisedShadow(ind);
+                    if (ind->style.shadows && ind->style.shadowCount > 0) {
+                        int n = ind->style.shadowCount;
+                        auto* faded =
+                            (BoxShadow*)Alloc(a, n * (int)sizeof(BoxShadow));
+                        if (faded) {
+                            memcpy(faded, ind->style.shadows,
+                                   (size_t)n * sizeof(BoxShadow));
+                            FadedShadow(faded, n, kDisabledOpacity);
+                            ind->Shadows(faded, n);
+                        }
+                    }
+                } else {
+                    ind->Bg(th.tokens.background);
+                    RaisedShadow(ind);
+                }
                 CopyCorners(ind, selectedCorners);
-                RaisedShadow(ind);
                 break;
             default:
                 break;

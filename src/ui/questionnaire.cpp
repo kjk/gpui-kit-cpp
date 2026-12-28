@@ -622,8 +622,6 @@ El* QuestionnaireChoice::IntoEl() {
     const SemanticThemeTokens& tokens = Tokens(app);
     const ColorTokens& colors = tokens.colors;
     const RadiusTokens& radius = tokens.radius;
-    const Theme& th = ThemeNow(app);
-    Rgba indicatorBackground = th.inputBg;
     UiSize resolved = QuestionnaireResolveSize(app, this);
     QuestionnaireMetrics m = Metrics(resolved, app);
     float indicatorOffset = CenterOnAnswerLine(m.indicatorSize, resolved, app);
@@ -636,7 +634,30 @@ El* QuestionnaireChoice::IntoEl() {
     El* indicatorEl = nullptr;
     if (indicatorRenderer) {
         indicatorEl = indicatorRenderer(cx, &choice);
+        if (disabled) {
+            indicatorEl = Faded(indicatorEl);
+        }
     } else {
+        Rgba markColor =
+            disabled ? DisabledOnFill(colors.primaryForeground, ThemeNow(app))
+                     : colors.primaryForeground;
+        Rgba indicatorBorder = {};
+        Background indicatorFill = {};
+        if (selected && !disabled) {
+            indicatorBorder = colors.primary;
+            indicatorFill = colors.primary;
+        } else if (selected) {
+            indicatorBorder = ThemeNow(app).transparent;
+            indicatorFill =
+                BackgroundOpacity(Background(colors.primary), kDisabledOpacity);
+        } else if (!disabled) {
+            indicatorBorder = colors.input;
+            indicatorFill = ThemeNow(app).inputBg;
+        } else {
+            indicatorBorder = RgbaOpacity(colors.input, kDisabledOpacity);
+            indicatorFill = BackgroundOpacity(Background(ThemeNow(app).inputBg),
+                                              kDisabledOpacity);
+        }
         indicatorEl = Div(a)
                           ->FlexRow()
                           ->ItemsCenter()
@@ -644,28 +665,31 @@ El* QuestionnaireChoice::IntoEl() {
                           ->Shrink0()
                           ->W(m.indicatorSize)
                           ->H(m.indicatorSize)
-                          ->Border(1, selected ? colors.primary : colors.input)
-                          ->Bg(selected ? colors.primary : indicatorBackground)
+                          ->Border(1, indicatorBorder)
+                          ->Bg(indicatorFill)
                           ->Radius(multiple ? radius.sm : radius.full);
         if (indicatorStyleSet) {
             indicatorEl->Refine(indicatorStyle, indicatorStyleSet);
         }
         if (selected && multiple) {
             indicatorEl->Child(IconEl(a, IconName::Check, m.indicatorCheckSize)
-                                   ->Fg(colors.primaryForeground));
+                                   ->Fg(markColor));
         }
         if (selected && !multiple) {
             indicatorEl->Child(Div(a)
                                    ->W(m.indicatorMarkSize)
                                    ->H(m.indicatorMarkSize)
                                    ->Radius(radius.full)
-                                   ->Bg(colors.primaryForeground));
+                                   ->Bg(markColor));
         }
     }
     El* indicator =
         Div(a)->Shrink0()->MarginT(indicatorOffset)->Child(indicatorEl);
 
     El* content = Div(a)->FlexCol()->Flex1()->Gap(m.contentGap);
+    if (disabled) {
+        content->Opacity(kDisabledOpacity);
+    }
     if (contentStyleSet) {
         content->Refine(contentStyle, contentStyleSet);
     }
@@ -721,6 +745,9 @@ El* QuestionnaireChoice::IntoEl() {
     }
     El* shortcut =
         Div(a)->Shrink0()->MarginT(shortcutOffset)->Child(shortcutEl);
+    if (disabled) {
+        shortcut->Opacity(kDisabledOpacity);
+    }
 
     Str id = ElementId(cx, state, StrDup(a, fmt("choice-%s-%s", item, value)));
     QuestionnaireChoiceControl control;
@@ -730,6 +757,17 @@ El* QuestionnaireChoice::IntoEl() {
     }
     // style_choice_card: the same card whichever control is underneath.
     El* e = control.el;
+    Rgba borderColor = invalid    ? colors.destructive
+                       : selected ? RgbaOpacity(colors.primary, 0.4f)
+                                  : colors.input;
+    Background cardBg = selected ? Background(colors.muted)
+                        : ThemeNow(app).mode == ThemeMode::Dark
+                            ? Background(RgbaOpacity(colors.input, 0.2f))
+                            : Background(RgbaOpacity(colors.background, 0));
+    if (disabled) {
+        borderColor = RgbaOpacity(borderColor, kDisabledOpacity);
+        cardBg = BackgroundOpacity(cardBg, kDisabledOpacity);
+    }
     e->FlexRow()
         ->ItemsStart()
         ->Gap(m.choiceGap)
@@ -737,20 +775,13 @@ El* QuestionnaireChoice::IntoEl() {
         ->MinH(m.choiceMinHeight)
         ->PadX(m.choicePaddingX)
         ->PadY(m.choicePaddingY)
-        ->Border(1, invalid    ? colors.destructive
-                    : selected ? RgbaOpacity(colors.primary, 0.4f)
-                               : colors.input)
-        ->Bg(selected                     ? colors.muted
-             : th.mode == ThemeMode::Dark ? RgbaOpacity(colors.input, 0.2f)
-                                          : RgbaOpacity(colors.background, 0))
+        ->Border(1, borderColor)
+        ->Bg(cardBg)
         ->Radius(m.choiceRadius);
     if (!disabled) {
         e->HoverBg(BackgroundOpacity(Background(colors.muted), 0.5f));
     }
     if (s->ChoiceFocusHandle(item, value)) KeyboardFocusRing(e);
-    if (disabled) {
-        e->Opacity(0.5f);
-    }
     RefineWith(e, this);
     return e->Child(indicator)->Child(content)->Child(shortcut);
 }

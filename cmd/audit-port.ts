@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "f168e6f703dfcd68e0f3742b00d154d2188b08d8";
+const pinnedGpuiComponent = "8f42b98ebe43f4477dd593c121284f19313b1bc3";
 
 const baseModules = `
 accordion actions a11y_cache a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -329,7 +329,12 @@ const testTargets: Record<string, string[]> = {
   "ui/badge": ["tests/PaginationTests.cpp"],
   "ui/bubble": ["tests/BubbleTests.cpp"],
   "ui/breadcrumb": ["tests/AccessibilityTests.cpp"],
-  "ui/button": ["tests/ButtonGroupTests.cpp", "tests/ClickTests.cpp", "tests/AccessibilityTests.cpp"],
+  "ui/button": [
+    "tests/ButtonTests.cpp",
+    "tests/ButtonGroupTests.cpp",
+    "tests/ClickTests.cpp",
+    "tests/AccessibilityTests.cpp",
+  ],
   "ui/carousel": ["tests/CarouselTests.cpp", "tests/TabTests.cpp", "tests/AccessibilityTests.cpp"],
   "ui/chart": [
     "tests/ChartTests.cpp",
@@ -398,6 +403,7 @@ const testTargets: Record<string, string[]> = {
   "ui/speech": ["tests/SpeechTests.cpp"],
   "ui/sidebar": ["tests/SidebarTests.cpp", "tests/BuilderCapacityTests.cpp"],
   "ui/sizing": ["tests/SizingTests.cpp", "tests/StyleEqTests.cpp"],
+  "ui/styled": ["tests/StyledTests.cpp"],
   "ui/slider": ["tests/SliderTests.cpp", "tests/AccessibilityTests.cpp"],
   "ui/spinner": ["tests/MotionTests.cpp"],
   "ui/stepper": ["tests/AccessibilityTests.cpp"],
@@ -751,7 +757,7 @@ const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256
   ui: {
     declaration: { count: 492, sha256: "9f4c4f21e206377eb7288e6302f45f295aa56052b8387a41a4123f100d2e120b" },
     "pub-use": { count: 179, sha256: "3f02361dd540b2d773802b512331cccbe8f4d4f15bfd1012c86a8cc5fac44df0" },
-    test: { count: 1479, sha256: "46fb9eb74253430ce035180815338655852e3deaa5b243c6770fdac439010036" },
+    test: { count: 1488, sha256: "3b6ce7da7201624d8f9ed8de7291b1f9162858fc265833b3a9301f7b1609ac32" },
   },
 };
 

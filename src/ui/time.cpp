@@ -1,6 +1,7 @@
 #include "ui/i18n.h"
 #include "ui/time.h"
 #include "ui/button.h"
+#include "ui/styled.h"
 #include "base/layout_direction.h"
 
 namespace gpui {
@@ -517,10 +518,10 @@ El* TimeField::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     TimeFieldState* st = state.Get(cx);
     bool focused = st && FocusHandleIsFocused(cx->win, st->focus);
-    // input_style(disabled).
-    Rgba bg = disabled ? RgbaMixOklab(th.inputBorder, th.transparent, 0.8f)
-                       : th.inputBg;
-    Rgba fg = disabled ? th.mutedFg : th.foreground;
+    // input_style(cx): the enabled fill and text; a disabled field fades
+    // the whole control.
+    Rgba bg = th.inputBg;
+    Rgba fg = th.foreground;
     TimeFieldLook* look = ArenaNew<TimeFieldLook>(a);
     look->segmentRadius = th.radius / 2.f;
     look->selection = th.selection;
@@ -551,7 +552,7 @@ El* TimeField::IntoEl() {
     UiInputTextSize(root, size);
     UiInputH(cx, root, size);
     if (disabled) {
-        root->Opacity(0.5f);
+        root->Opacity(kDisabledOpacity);
     }
     root->FocusRing(focused && !disabled);
     StyleApplyFields(&root->style, style, styleSet);
@@ -1385,9 +1386,9 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
         trigger->Radius(th.radius)
             ->Bg(th.inputBg)
             ->Border(1, focused ? th.ring : th.inputBorder);
-        if (self->disabled) {
-            trigger->Opacity(0.5f);
-        }
+    }
+    if (self->disabled) {
+        trigger->Opacity(kDisabledOpacity);
     }
     if (focused && self->appearance && !self->disabled) {
         trigger->FocusRing(self->focusRing);
@@ -1406,15 +1407,13 @@ static El* RetainedDatePickerIntoEl(DatePicker* self) {
         text->FontFeatures(FontFeatures::TabularFigures);
     }
     El* triggerRow = SpreadRow(cx)->Child(text);
-    if (!self->disabled) {
-        if (self->cleanable && hasDate) {
-            triggerRow
-                ->Child(ClearButton(cx)->OnClick(clear)->IntoEl()->StopClick());
-        } else {
-            triggerRow->Child(
-                IconEl(a, IconName::Calendar, UiIconPx(cx, UiSize::XSmall))
-                    ->Fg(th.mutedFg));
-        }
+    if (self->cleanable && hasDate && !self->disabled) {
+        triggerRow
+            ->Child(ClearButton(cx)->OnClick(clear)->IntoEl()->StopClick());
+    } else {
+        triggerRow
+            ->Child(IconEl(a, IconName::Calendar, UiIconPx(cx, UiSize::XSmall))
+                        ->Fg(th.mutedFg));
     }
     trigger->Child(triggerRow);
     if (!self->disabled) {
@@ -1560,14 +1559,14 @@ El* DatePicker::IntoEl() {
             ->Border(1, open ? th.ring : th.inputBorder);
     }
     if (disabled) {
-        trigger->Opacity(0.5f);
+        trigger->Opacity(kDisabledOpacity);
     }
     trigger->Child(TextEl(a, title)->Font(font)->Fg(complete ? th.foreground
                                                              : th.mutedFg));
     if (cleanable && hasDate && !disabled) {
         trigger
             ->Child(ClearButton(cx)->OnClick(onClear)->IntoEl()->StopClick());
-    } else if (open) {
+    } else {
         trigger
             ->Child(IconEl(a, IconName::Calendar, UiIconPx(cx, UiSize::XSmall))
                         ->Fg(th.mutedFg));

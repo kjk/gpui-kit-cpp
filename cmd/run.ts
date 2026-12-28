@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f168e6f703dfcd68e0f3742b00d154d2188b08d8",
+  sha: "8f42b98ebe43f4477dd593c121284f19313b1bc3",
   date: "2026-12-26",
-  subject: "notification: Respect a caller-provided shadow (#5183)",
+  subject: "component: Fade disabled controls once, as a whole (#5185)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

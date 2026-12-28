@@ -1,6 +1,7 @@
 #include "ui/radio.h"
 #include "base/layout_direction.h"
 #include "ui/checkbox.h"
+#include "ui/styled.h"
 
 namespace gpui {
 
@@ -27,11 +28,23 @@ El* Radio::IntoEl() {
                                                  : 1.f;
     float labelRem = size == UiSize::Size ? 1.f : UiInputFontPx(size) / 16.f;
     float box = Rems(cx, indicatorRem);
-    Rgba border = checked ? th.primary : th.mutedFg;
-    Rgba fill = checked ? th.primary : RgbaOpacity(th.inputBorder, 0.5f);
-    if (disabled) {
-        border = RgbaOpacity(border, 0.5f);
-        fill = RgbaOpacity(fill, 0.5f);
+    Background primary = th.tokens.primary;
+    Rgba uncheckedBorder = th.mutedFg;
+    Background uncheckedBg = th.inputBg;
+    Rgba border = {};
+    Background fill = {};
+    if (checked && !disabled) {
+        border = th.primary;
+        fill = primary;
+    } else if (checked) {
+        border = th.transparent;
+        fill = BackgroundOpacity(primary, kDisabledOpacity);
+    } else if (!disabled) {
+        border = uncheckedBorder;
+        fill = uncheckedBg;
+    } else {
+        border = RgbaOpacity(uncheckedBorder, kDisabledOpacity);
+        fill = BackgroundOpacity(uncheckedBg, kDisabledOpacity);
     }
     El* dot = Div(a)
                   ->W(box)

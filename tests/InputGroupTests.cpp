@@ -20,13 +20,21 @@ static void ValidationTakesPrecedenceOverFocusAndRemainsVisibleWhenDisabled() {
 
         InputGroupAppearance disabled =
             InputGroupAppearance::New(th, true, true, false);
-        utassert(disabled.border.r == th.inputBorder.r && !disabled.hasRing);
+        utassert(RgbaEq(disabled.border, RgbaOpacity(th.inputBorder, 0.5f)) &&
+                 !disabled.hasRing);
 
         for (int f = 0; f < 2; f++) {
             for (int d = 0; d < 2; d++) {
                 InputGroupAppearance invalid =
                     InputGroupAppearance::New(th, f != 0, d != 0, true);
-                utassert(invalid.border.r == th.danger.r && invalid.hasRing);
+                float opacity = d ? 0.5f : 1.f;
+                utassert(
+                    RgbaEq(invalid.border, RgbaOpacity(th.danger, opacity)) &&
+                    invalid.hasRing);
+                utassert(RgbaEq(
+                    invalid.ring,
+                    RgbaOpacity(RgbaOpacity(th.danger, mode ? 0.4f : 0.2f),
+                                opacity)));
             }
         }
         AppGlobalClear(&app);

@@ -13,6 +13,7 @@
 #include "ui/select.h"
 #include "ui/sidebar.h"
 #include "ui/switch.h"
+#include "ui/styled.h"
 
 #include <assert.h>
 #include <math.h>
@@ -1312,9 +1313,6 @@ static El* RenderItem(Ctx* cx, Settings* s, const SettingItem& it, Str id,
                         ->Radius(th.radius)
                         ->Bg(RgbaOpacity(th.selection, s->revealOpacity)));
     }
-    if (it.disabled) {
-        line->Opacity(0.5f);
-    }
     RenderOptions options = RenderOptions::New()
                                 .WithPageIx(pageIx)
                                 .WithGroupIx(groupIx)
@@ -1326,6 +1324,9 @@ static El* RenderItem(Ctx* cx, Settings* s, const SettingItem& it, Str id,
     // SettingItem::Element: `div().w_full()` around whatever the caller
     // rendered, which takes the row whole.
     if (it.isElement) {
+        if (it.disabled) {
+            line->Opacity(kDisabledOpacity);
+        }
         FieldEl f =
             RenderField(cx, s, it, StrL("field"), pageResettable, options);
         if (f.dirty && f.resettable && f.onReset.IsValid()) {
@@ -1349,6 +1350,9 @@ static El* RenderItem(Ctx* cx, Settings* s, const SettingItem& it, Str id,
     } else {
         text->W(kFill);
     }
+    if (it.disabled) {
+        text->Opacity(kDisabledOpacity);
+    }
     text->Child(TextEl(a, it.title)->Font(14)->Fg(th.foreground)->Wrap());
     // `div().size_full().text_sm().text_color(muted_foreground)` around the
     // description, which may be an element (a markdown TextView).
@@ -1367,6 +1371,11 @@ static El* RenderItem(Ctx* cx, Settings* s, const SettingItem& it, Str id,
     // label is as wide as the item. Rust puts no reset button beside a
     // changed field; the page header's Reset All is the only one.
     El* right = Div(a);
+    // A field of the kit draws its own disabled look, which fading the row
+    // would fade again. An element field cannot see the setting's state.
+    if (it.disabled && it.field == SettingFieldKind::Element) {
+        right->Opacity(kDisabledOpacity);
+    }
     FieldEl f = RenderField(cx, s, it, StrL("field"), pageResettable, options);
     if (f.dirty && f.resettable && f.onReset.IsValid()) {
         *anyDirty = true;
