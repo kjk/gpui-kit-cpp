@@ -78,6 +78,22 @@ static void AMenuIsNamedAndNumbersItsItemsWithoutSeparatorsOrLabels() {
     }
     utassert(menu >= 0 && count == expectedCount);
     utassert(group.w > 0);
+
+    auto activeItem = [win]() -> Str {
+        for (const auto& node : win->accessibility) {
+            if (node.info.activeDescendant) {
+                return node.info.label;
+            }
+        }
+        return {};
+    };
+    TestSimulateKeystrokes(win, "home");
+    TestDraw(win);
+    utassert(StrEq(activeItem(), StrL("Name")));
+    TestSimulateKeystrokes(win, "down");
+    TestDraw(win);
+    utassert(StrEq(activeItem(), StrL("Date")));
+
     TestSimulateClick(win, {group.x + group.w / 2, group.y + group.h / 2});
     TestDraw(win);
 

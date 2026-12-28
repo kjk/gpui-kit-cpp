@@ -959,6 +959,7 @@ El* PopupMenu::IntoEl() {
                 ->AriaPositionInSet(++position)
                 ->AriaSizeOfSet(setSize)
                 ->AriaSelected(lit)
+                ->AriaActiveDescendant(lit)
                 ->AriaDisabled(it.disabled)
                 ->AriaToggled((it.checked || it.checkable)
                                   ? (it.checked ? AccessibilityToggled::True

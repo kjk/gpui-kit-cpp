@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f7ea49aa76a3c3001caf5984355bf73b2bca0008`
-(2026-12-26, menu: Report app menu titles as menu items (#5175)).
-An AppMenuBar title is a menu item and reports whether its menu is
-open. The titles here already had that role; they now also say
-expanded or collapsed.
+Processed through `9f7c2c6cf3bd5877110089d48ca23b0804ba285c`
+(2026-12-26, menu: Report the highlighted item to screen readers (#5174)).
+The highlighted menu item is the accessibility active descendant, so a
+screen reader can follow arrow-key movement. The menu looks and works
+the same.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
