@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bc0389d9ab3b56c769c40b168fbc2835be5a36ec",
-  date: "2026-12-26",
-  subject: "notification: Set the timeout for an individual in-app toast (#5168)",
+  sha: "4cd9c24ab540188270a953bd955769e2df8597a5",
+  date: "2026-12-25",
+  subject: "input: Draw line breaks in a single-line placeholder as spaces (#5173)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

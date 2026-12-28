@@ -4235,6 +4235,44 @@ struct SingleLineCaret {
     const RangeDecorationRow* shaped = nullptr;
 };
 
+// A single line cannot be shaped with line breaks. Each `\r\n`, `\n` or `\r`
+// becomes one space, as pasted text does. The stored placeholder is unchanged.
+static Str SingleLinePlaceholderShown(Arena* a, Str placeholder) {
+    if (!a || len(placeholder) <= 0) {
+        return placeholder;
+    }
+    bool hasBreak = false;
+    for (int i = 0; i < len(placeholder); i++) {
+        char c = placeholder.s[i];
+        if (c == '\r' || c == '\n') {
+            hasBreak = true;
+            break;
+        }
+    }
+    if (!hasBreak) {
+        return placeholder;
+    }
+    char* out = (char*)Alloc(a, len(placeholder) + 1);
+    if (!out) {
+        return placeholder;
+    }
+    int n = 0;
+    for (int i = 0; i < len(placeholder); i++) {
+        char c = placeholder.s[i];
+        if (c == '\r' && i + 1 < len(placeholder) &&
+            placeholder.s[i + 1] == '\n') {
+            out[n++] = ' ';
+            i++;
+        } else if (c == '\r' || c == '\n') {
+            out[n++] = ' ';
+        } else {
+            out[n++] = c;
+        }
+    }
+    out[n] = 0;
+    return Str(out, n);
+}
+
 static void InputSingleLinePrepaint(PaintCtx* ctx, El* row, void* data) {
     InputState* s = row->input;
     El* text = row->first;
@@ -4252,7 +4290,10 @@ static void InputSingleLinePrepaint(PaintCtx* ctx, El* row, void* data) {
         Str mask = MaskPlaceholder(GetTempArena(), s->maskPattern);
         if (len(mask) == 0 || !StrEq(mask, s->placeholder)) {
             float before = text->w;
-            ElShortenLines(ctx, text, s->placeholder, row->w);
+            ElShortenLines(
+                ctx, text,
+                SingleLinePlaceholderShown(GetTempArena(), s->placeholder),
+                row->w);
             if (text->w != before) {
                 float room = std::max(0.f, row->w - text->w);
                 text->x = row->x + room * share;
@@ -4355,7 +4396,7 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
         if (caret) {
             row->Caret(0, style.caret);
         }
-        Str cue = state->placeholder;
+        Str cue = SingleLinePlaceholderShown(a, state->placeholder);
         return row->Child(TextEl(a, cue)->Font(font)->LineHeight(lineMult)->Fg(
             style.mutedForeground));
     }

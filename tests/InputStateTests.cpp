@@ -21595,6 +21595,25 @@ static const El* FindTextStarting(const El* root, Str start) {
     return nullptr;
 }
 
+// state.rs test_single_line_placeholder_with_line_breaks. A single line
+// draws each line break of its placeholder as one space.
+static void TestSingleLinePlaceholderWithLineBreaks() {
+    InputView v = InputViewBuild([](InputState* s, App*) {
+        InputSetPlaceholder(s, StrL("Name\nor\r\nnumber"));
+    });
+    TestDraw(v.win);
+    InputTestRoot* root = v.root.Get(v.app);
+    utassert(root && root->field);
+    const El* drawn = nullptr;
+    if (root && root->field) {
+        drawn = FindTextStarting(root->field, StrL("Name"));
+    }
+    utassert(drawn && StrEq(drawn->text, StrL("Name or number")));
+    utassert(v.input &&
+             StrEq(v.input->placeholder, StrL("Name\nor\r\nnumber")));
+    InputViewFree(&v);
+}
+
 // state.rs test_long_placeholder_ends_in_an_ellipsis.
 static void LongPlaceholderEndsInAnEllipsis() {
     EmptyCaretTest t(InputKind::Input);
@@ -22430,6 +22449,7 @@ void TestInputState() {
     SearchRegexPanelKeepsAPatternOfSeveralLines();
     SearchPanelFindsASelectionOfSeveralLines();
     LongPlaceholderEndsInAnEllipsis();
+    TestSingleLinePlaceholderWithLineBreaks();
     InlayHintsTakeTheColorOfTheirProvider();
     AProviderColorsOnlyTheHintsOfItsOwnLastAnswer();
     AutoGrowTextareaScrollsInALimitedHeight();

@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `bc0389d9ab3b56c769c40b168fbc2835be5a36ec`
-(2026-12-26, notification: Set the timeout for an individual in-app toast (#5168)).
-Notification::Timeout sets how long an in-app toast stays open. A duration
-enables auto-hide; Timeout() keeps the toast until it is dismissed and
-resets the stored duration to five seconds. The last call to Timeout,
-Autohide or Action decides whether the clock runs.
+Processed through `4cd9c24ab540188270a953bd955769e2df8597a5`
+(2026-12-25, input: Draw line breaks in a single-line placeholder as spaces (#5173)).
+An empty single-line field draws each `\r\n`, `\n` or `\r` in its
+placeholder as one space. The stored placeholder is unchanged, and a
+multi-line field still keeps its line breaks.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
