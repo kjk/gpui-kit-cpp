@@ -596,6 +596,57 @@ static void YDomainReplacesTheFitFromZero() {
     ArenaDelete(a);
 }
 
+// chart/mod.rs a_series_of_zeros_lies_on_the_baseline. A series that is zero
+// everywhere is a line along the bottom of the plot, not an empty chart.
+static void ASeriesOfZerosLiesOnTheBaseline() {
+    float zeros[2] = {0, 0};
+    ChartSeries fitted = {};
+    fitted.ys = zeros;
+    fitted.n = 2;
+    fitted.yPaddingTop = 10;
+    fitted.yPaddingBottom = 5;
+    ChartValueExtent extent = {};
+    ScaleLinear y = ChartPointValueScale(fitted, 100.f, &extent);
+    float at = -1;
+    utassert(y.Tick(0, &at) && at == 95.f);
+    utassert(extent.PositionOf(0.0, &at) && at == 95.f);
+
+    float mixed[2] = {NAN, 0};
+    ChartSeries withNan = {};
+    withNan.ys = mixed;
+    withNan.n = 2;
+    withNan.yPaddingTop = 0;
+    y = ChartPointValueScale(withNan, 100.f);
+    utassert(y.Tick(0, &at) && at == 100.f);
+
+    float onlyNan[1] = {NAN};
+    ChartSeries flat = {};
+    flat.ys = onlyNan;
+    flat.n = 1;
+    flat.yPaddingTop = 0;
+    y = ChartPointValueScale(flat, 100.f);
+    utassert(!y.Tick(0, &at));
+
+    float down[2] = {0, -2};
+    ChartSeries negative = {};
+    negative.ys = down;
+    negative.n = 2;
+    negative.yPaddingTop = 0;
+    y = ChartPointValueScale(negative, 100.f);
+    utassert(y.Tick(0, &at) && at == 0.f);
+
+    // A pinned domain is drawn as it was asked for.
+    ChartSeries pinned = {};
+    pinned.ys = zeros;
+    pinned.n = 1;
+    pinned.pinnedDomain = true;
+    pinned.domainMin = 0;
+    pinned.domainMax = 0;
+    pinned.yPaddingTop = 0;
+    y = ChartPointValueScale(pinned, 100.f);
+    utassert(!y.Tick(0, &at));
+}
+
 // chart/mod.rs: only_the_last_point_right_aligns_its_label. The last item of
 // data laid out for more points sits mid-axis and stays centered.
 static void OnlyTheLastPointRightAlignsItsLabel() {
@@ -2223,6 +2274,7 @@ void TestChart() {
     AnAppearKeyReplaysTheAppear();
     PointCountFillsTheLeadingPart();
     YDomainReplacesTheFitFromZero();
+    ASeriesOfZerosLiesOnTheBaseline();
     OnlyTheLastPointRightAlignsItsLabel();
     ValueTickPositionsCountTicks();
     MinLengthExtendsAwayFromZero();

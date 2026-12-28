@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "f76a7b4fedb29042289d296b808e4a20a758854c",
+  sha: "ffad74ce522eebc5a01795e56336c245365ca5e5",
   date: "2026-12-26",
-  subject: "text: Escape a pipe when copying a Markdown table (#5197)",
+  subject: "chart: Draw an all-zero series on the baseline (#5198)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

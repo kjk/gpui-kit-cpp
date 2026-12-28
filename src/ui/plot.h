@@ -206,8 +206,9 @@ struct ChartValueExtent {
 // chart/mod.rs point_value_scale: the y scale of a point chart, from
 // `height` less the bottom y_padding up to the top one. A pinned domain
 // (y_domain) maps its ends onto that range; otherwise the scale fits every
-// series from zero. Rust takes the values as an iterator; here they are the
-// ChartSeries the chart built. The extent is written when asked for.
+// series from zero. Values that are all zero get an axis up to one, so they
+// sit on the baseline. Rust takes the values as an iterator; here they are
+// the ChartSeries the chart built. The extent is written when asked for.
 ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
                                  ChartValueExtent* extent = nullptr);
 

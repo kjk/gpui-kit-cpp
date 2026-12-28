@@ -440,7 +440,9 @@ ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
     bool any = false;
     // A NaN or an infinity has no place on the axis. One of them must not
     // become the scale's end and flatten every point; nothing finite is a
-    // flat zero axis.
+    // flat zero axis. Values that are all zero get an axis up to one, so
+    // they have a place on it: the baseline.
+    bool finiteSample = false;
     auto take = [&](float v) {
         if (!isfinite(v)) {
             return;
@@ -463,6 +465,9 @@ ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
         for (int k = -1; k < chart.nMore; k++) {
             const float* ys = k < 0 ? chart.ys : chart.more[k].ys;
             for (int i = 0; ys && i < chart.n; i++) {
+                if (isfinite(ys[i])) {
+                    finiteSample = true;
+                }
                 take(ys[i]);
             }
         }
@@ -470,6 +475,11 @@ ScaleLinear ChartPointValueScale(const ChartSeries& chart, float height,
     if (!any) {
         lo = 0;
         hi = 0;
+    }
+    // An automatic domain ends in an extra zero. With at least one real
+    // sample and only zeros, the upper bound is one.
+    if (!chart.pinnedDomain && finiteSample && lo == 0 && hi == 0) {
+        hi = 1;
     }
     if (extent) {
         extent->lo = lo;

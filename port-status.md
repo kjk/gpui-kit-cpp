@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f76a7b4fedb29042289d296b808e4a20a758854c`
-(2026-12-26, text: Escape a pipe when copying a Markdown table (#5197)).
-Copying a selected table as Markdown escapes a pipe that belongs to a
-cell, so the cell stays one column. A copy confined to that cell keeps
-the pipe as its own text.
+Processed through `ffad74ce522eebc5a01795e56336c245365ca5e5`
+(2026-12-26, chart: Draw an all-zero series on the baseline (#5198)).
+An automatic axis for a series that is zero everywhere runs from zero
+to one, so the zeros sit on the baseline. A pinned flat domain and a
+series with no finite values stay empty.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
