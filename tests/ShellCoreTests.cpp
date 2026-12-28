@@ -7031,6 +7031,31 @@ static void PlainInlineDelegateSkipsItsCallbackSnapshot() {
     AppGlobalClear(&app);
 }
 
+// host.rs logging_an_error_says_what_went_wrong_and_where.
+static void LoggingAnErrorSaysWhatWentWrongAndWhere() {
+    App app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    utassert(runtime != nullptr);
+    if (runtime) {
+        Arena* arena = ArenaNew();
+        Str line = runtime->ConsolePrintable(
+            arena,
+            StrL("function load() { return new TypeError('no such file') } "
+                 "load()"),
+            StrL("main.js"), &error);
+        utassert(StrStartsWith(line, StrL("TypeError: no such file\n")));
+        utassert(StrContains(line, StrL("at load (main.js:1")));
+        Str object = runtime->ConsolePrintable(arena, StrL("({ ok: true })"),
+                                               StrL("main.js"), &error);
+        utassert(StrEq(object, StrL("{\"ok\":true}")));
+        ArenaDelete(arena);
+        runtime->Release();
+    }
+    ShellErrorClear(&error);
+    AppGlobalClear(&app);
+}
+
 static void ShellLongTypeErrorStaysWhole() {
     JSRuntime* rt = JS_NewRuntime();
     JSContext* ctx = rt ? JS_NewContext(rt) : nullptr;
@@ -8052,6 +8077,7 @@ void TestShellCore() {
     APluginCanImportEveryManagerHostModule();
     ShellDefaultEnvironmentStaysPlain();
     ShellTextCodingAndProcessSurface();
+    LoggingAnErrorSaysWhatWentWrongAndWhere();
     ShellLongTypeErrorStaysWhole();
     ShellSetsNoHeapCeiling();
     ShellExplainsRunningOutOfMemory();

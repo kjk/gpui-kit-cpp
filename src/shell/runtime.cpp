@@ -1560,42 +1560,49 @@ static void DrainJobsLogged(ShellRuntime* runtime) {
     }
 }
 
+// An Error's message and stack, the way an uncaught exception is described.
+static Str DescribeJsError(Arena* arena, JSContext* ctx, JSValueConst error) {
+    StrBuilder out(arena);
+    Str raw = JsProp(arena, ctx, error, "message");
+    if (!raw) raw = JsText(arena, ctx, error);
+    Str explained = ExplainInterruption(arena, raw, &gInterruption);
+    if (!explained) explained = ExplainOutOfMemory(arena, ctx, raw, false);
+    if (explained) {
+        out.Append(explained);
+    } else {
+        Str name = JsProp(arena, ctx, error, "name");
+        if (name && !raw) {
+            out.Append(name);
+        } else if (name && !StrEq(name, StrL("Error"))) {
+            out.Append(name);
+            out.Append(StrL(": "));
+            if (raw) out.Append(raw);
+        } else if (!raw) {
+            out.Append(StrL("Error"));
+        } else {
+            out.Append(raw);
+        }
+    }
+    Str stack = JsProp(arena, ctx, error, "stack");
+    if (stack && !StackBlank(stack)) {
+        Str frames = stack;
+        if (raw && StrStartsWith(stack, raw)) {
+            frames = Str(stack.s + len(raw), len(stack) - len(raw));
+        }
+        Str tidy = TidyStack(arena, frames);
+        if (tidy && !StackBlank(tidy)) {
+            out.AppendChar('\n');
+            out.Append(tidy);
+        }
+    }
+    return out.TakeStr();
+}
+
 static Str ExceptionText(Arena* arena, JSContext* ctx) {
     JSValue exception = JS_GetException(ctx);
     StrBuilder out(arena);
     if (JS_IsError(exception)) {
-        Str raw = JsProp(arena, ctx, exception, "message");
-        if (!raw) raw = JsText(arena, ctx, exception);
-        Str explained = ExplainInterruption(arena, raw, &gInterruption);
-        if (!explained) explained = ExplainOutOfMemory(arena, ctx, raw, false);
-        if (explained) {
-            out.Append(explained);
-        } else {
-            Str name = JsProp(arena, ctx, exception, "name");
-            if (name && !raw) {
-                out.Append(name);
-            } else if (name && !StrEq(name, StrL("Error"))) {
-                out.Append(name);
-                out.Append(StrL(": "));
-                if (raw) out.Append(raw);
-            } else if (!raw) {
-                out.Append(StrL("Error"));
-            } else {
-                out.Append(raw);
-            }
-        }
-        Str stack = JsProp(arena, ctx, exception, "stack");
-        if (stack && !StackBlank(stack)) {
-            Str frames = stack;
-            if (raw && StrStartsWith(stack, raw)) {
-                frames = Str(stack.s + len(raw), len(stack) - len(raw));
-            }
-            Str tidy = TidyStack(arena, frames);
-            if (tidy && !StackBlank(tidy)) {
-                out.AppendChar('\n');
-                out.Append(tidy);
-            }
-        }
+        out.Append(DescribeJsError(arena, ctx, exception));
     } else if (JS_IsString(exception)) {
         Str text = JsText(arena, ctx, exception);
         out.Append(text ? text : StrL("JavaScript exception"));
@@ -8007,28 +8014,51 @@ static JSValue NativeClipboard(JSContext* ctx, JSValueConst, int argc,
     return result;
 }
 
+// host.rs Printable: how console renders one argument.
+static Str FormatConsolePrintable(Arena* arena, JSContext* ctx,
+                                  JSValueConst value) {
+    if (JS_IsString(value)) {
+        Str text = JsText(arena, ctx, value);
+        return text ? text : StrDup(arena, StrL(""));
+    }
+    if (JS_IsUndefined(value)) {
+        return StrDup(arena, StrL("undefined"));
+    }
+    if (JS_IsFunction(ctx, value)) {
+        return StrDup(arena, StrL("[function]"));
+    }
+    // An Error keeps its message and stack in properties JSON leaves out.
+    if (JS_IsError(value)) {
+        return DescribeJsError(arena, ctx, value);
+    }
+    JSValue json = JS_JSONStringify(ctx, value, JS_UNDEFINED, JS_UNDEFINED);
+    Str text;
+    if (!JS_IsException(json) && !JS_IsUndefined(json) && !JS_IsNull(json)) {
+        text = JsText(arena, ctx, json);
+    }
+    if (JS_IsException(json)) {
+        JSValue exception = JS_GetException(ctx);
+        JS_FreeValue(ctx, exception);
+    }
+    JS_FreeValue(ctx, json);
+    return text ? text : StrDup(arena, StrL("[unprintable]"));
+}
+
 static JSValue NativeConsole(JSContext* ctx, JSValueConst, int argc,
                              JSValueConst* argv, int magic) {
-    StrBuilder out;
+    Arena* arena = ArenaNew();
+    StrBuilder out(arena);
     static const char* levels[] = {"log", "debug", "info", "warn", "error"};
     out.Append(
         fmt("[script %s]", Str(levels[magic >= 0 && magic < 5 ? magic : 0])));
     for (int i = 0; i < argc; i++) {
-        size_t n = 0;
-        const char* value = JS_ToCStringLen(ctx, &n, argv[i]);
         out.AppendChar(' ');
-        if (value) {
-            out.Append(Str(value, (int)n));
-            JS_FreeCString(ctx, value);
-        } else {
-            out.Append(StrL("<value>"));
-            JSValue exception = JS_GetException(ctx);
-            JS_FreeValue(ctx, exception);
-        }
+        out.Append(FormatConsolePrintable(arena, ctx, argv[i]));
     }
     Str message = out.TakeStr();
     log(message);
     StrFree(message);
+    ArenaDelete(arena);
     return JS_UNDEFINED;
 }
 
@@ -13493,6 +13523,27 @@ bool ShellRuntime::Eval(Str source, Str name, ShellError* error) {
     bool complete = Await(impl, value, error);
     JS_FreeValue(impl->context, value);
     return complete;
+}
+
+Str ShellRuntime::ConsolePrintable(Arena* arena, Str source, Str name,
+                                   ShellError* error) {
+    ShellErrorClear(error);
+    if (!impl || !arena) {
+        return {};
+    }
+    BeginExecution(impl);
+    Str file = name ? name : StrL("<eval>");
+    Str owned = StrDup(file);
+    JSValue value = JS_Eval(impl->context, source.s, (size_t)len(source),
+                            owned.s, JS_EVAL_TYPE_GLOBAL);
+    StrFree(owned);
+    if (JS_IsException(value)) {
+        CaptureException(impl, error);
+        return {};
+    }
+    Str text = FormatConsolePrintable(arena, impl->context, value);
+    JS_FreeValue(impl->context, value);
+    return text;
 }
 
 bool ShellRuntime::DrainJobs(int limit, ShellError* error) {

@@ -118,6 +118,9 @@ class ShellRuntime {
 
     bool Eval(Str source, Str name = StrL("<eval>"),
               ShellError* error = nullptr);
+    // host.rs Printable: how console renders the value of an expression.
+    Str ConsolePrintable(Arena* arena, Str source, Str name = StrL("<eval>"),
+                         ShellError* error = nullptr);
     bool DrainJobs(int limit = 1024, ShellError* error = nullptr);
     RuntimeMetrics ReadMetrics() const;
     void RecordMaterialize(uint64_t nanos);

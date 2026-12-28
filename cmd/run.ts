@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "53675bfe4492c1855b7aad34075074d03e45427c",
+  sha: "937eae0c6dd1a28b84aa662561b11889772eb449",
   date: "2026-12-26",
-  subject: "table: Copy selected cells as tab-separated text (#5190)",
+  subject: "shell: Log the message and stack of an Error (#5191)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `53675bfe4492c1855b7aad34075074d03e45427c`
-(2026-12-26, table: Copy selected cells as tab-separated text (#5190)).
-Copy writes the selected cells as tab-separated text when the table
-has focus and the cells have text. A text selection, a row
-selection, or an empty range leaves Copy to the application.
+Processed through `937eae0c6dd1a28b84aa662561b11889772eb449`
+(2026-12-26, shell: Log the message and stack of an Error (#5191)).
+Console prints an Error with the same message and stack as an
+uncaught exception. Ordinary objects still print as JSON.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
