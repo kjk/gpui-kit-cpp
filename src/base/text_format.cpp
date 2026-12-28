@@ -930,6 +930,12 @@ static void AppendPreText(Arena* a, StrBuilder* code,
         code->AppendChar('\n');
         return;
     }
+    // html.rs parse_paragraph drops title, style and script wherever they
+    // stand, including inside a preformatted block.
+    if (StrEqI(name, "title") || StrEqI(name, "style") ||
+        StrEqI(name, "script")) {
+        return;
+    }
     // A nested block keeps its own line. A literal newline already ended
     // the line, so the block does not add a second one.
     bool block = ParagraphBlock(name);

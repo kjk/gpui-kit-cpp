@@ -1261,6 +1261,36 @@ static void TestHtmlEmptyTableCellsKeepTheirColumn(Arena* a) {
               StrL("A||C|;|||;x|;")));
 }
 
+// html.rs test_title_styles_and_scripts_are_not_drawn. The page title and
+// the source of styles and scripts are not page text, wherever they stand.
+static void TitleStylesAndScriptsAreNotDrawn(Arena* a) {
+    utassert(
+        StrEq(MdToMarkdown(a, HtmlParse(a, StrL("<html><head><title>Tab "
+                                                "title</title></head><body>"
+                                                "<p>Hi</p></body></html>"))),
+              StrL("Hi")));
+    utassert(
+        StrEq(MdToMarkdown(a, HtmlParse(a, StrL("<div><style>p { color: red }"
+                                                "</style><p>Hi</p></div>"))),
+              StrL("Hi")));
+    utassert(StrEq(MdToMarkdown(a, HtmlParse(a, StrL("<h1><style>h1 { margin: "
+                                                     "0 }</style>Hi</h1>"))),
+                   StrL("# Hi")));
+    utassert(
+        StrEq(MdToMarkdown(a, HtmlParse(a, StrL("<p>Hi<span><script>track()"
+                                                "</script></span></p>"))),
+              StrL("Hi")));
+    MdNode* table = Child(
+        HtmlParse(a, StrL("<table><tr><td><style>td { margin: 0 }</style>Hi"
+                          "</td></tr></table>")),
+        0);
+    utassert(table && table->kind == MdKind::Table);
+    // Rust writes the default delimiter as `:--`. This tree writes `---`.
+    utassert(StrEq(MdTableToMarkdown(a, table), StrL("| Hi |\n| --- |\n")));
+    MdNode* cell = Child(Child(table, 0), 0);
+    utassert(TextIs(a, cell, "Hi"));
+}
+
 // html.rs inline_tags_are_marked_as_in_markdown. The same tag is drawn
 // alike in an HTML document and as inline HTML in a Markdown one.
 static void InlineTagsAreMarkedAsInMarkdown(Arena* a) {
@@ -16877,6 +16907,7 @@ void TestTextView() {
     TestHtmlBreakEndsInlineMarkup(a);
     TestHtmlTableFooterRowsAreKept(a);
     if (TestMarkdownIsFull()) InlineTagsAreMarkedAsInMarkdown(a);
+    TitleStylesAndScriptsAreNotDrawn(a);
     BlocksInsideATableCellKeepTheirOwnLines(a);
     TestHtmlEmptyTableCellsKeepTheirColumn(a);
     TestHtmlOrderedListCountsFromItsStartAttribute(a);

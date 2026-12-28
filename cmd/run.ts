@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c2f95f13192ef35f397a223a34f8a97fafd22bb7",
+  sha: "8370b5ae2aa087376f75f4eceabea56b2862cd8e",
   date: "2026-12-26",
-  subject: "text: Use the same inline marks in HTML and Markdown (#5195)",
+  subject: "text: Keep page titles, styles and scripts out of HTML text (#5196)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
