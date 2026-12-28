@@ -647,7 +647,25 @@ static int TableCellPlace(const TableState* s, int col) {
     return display < 0 ? col : display;
 }
 
+// existing_row: the row a key selects when it moves on to `row`. The row it
+// moves on from may be gone, which leaves `row` past the last row. False when
+// the table has no rows.
+static bool TableExistingRow(const TableState* s, int* row) {
+    if (!s || !row || s->rowCount < 1) {
+        return false;
+    }
+    if (*row > s->rowCount - 1) {
+        *row = s->rowCount - 1;
+    }
+    return *row >= 0;
+}
+
 static void TableSelectRow(TableState* s, Ctx* cx, int row, bool reveal) {
+    // A click or a key only reaches the rows the table has. A programmatic
+    // setter keeps the index the caller gives.
+    if (reveal && !TableExistingRow(s, &row)) {
+        return;
+    }
     if (s->multiple) {
         TableChangeRow(s, cx, row, reveal, TableRowGesture::Only);
         return;
@@ -727,6 +745,9 @@ static void TableExtendCells(TableState* s, Ctx* cx, int row, int col) {
 
 static void TableSelectCell(TableState* s, Ctx* cx, int row, int col,
                             bool reveal) {
+    if (reveal && !TableExistingRow(s, &row)) {
+        return;
+    }
     if (!s->cellSelectable || row < 0 || row >= s->rowCount || col < 0 ||
         col >= s->colCount) {
         return;
@@ -1331,12 +1352,18 @@ void TablePerform(TableState* s, Ctx* cx, TableAction act) {
             break;
         case TableAction::SelectPageUp:
             if (cellMode) {
-                TableSelectCell(
-                    s, cx, ClampI(s->selectedCellRow - s->pageRows, 0, last),
-                    s->selectedCellCol, true);
+                int target = s->selectedCellRow - s->pageRows;
+                if (target < 0) {
+                    target = 0;
+                }
+                TableSelectCell(s, cx, target, s->selectedCellCol, true);
             } else {
                 int cur = s->selectedRow < 0 ? 0 : s->selectedRow;
-                TableSelectRow(s, cx, ClampI(cur - s->pageRows, 0, last), true);
+                int target = cur - s->pageRows;
+                if (target < 0) {
+                    target = 0;
+                }
+                TableSelectRow(s, cx, target, true);
             }
             break;
         case TableAction::SelectPageDown:

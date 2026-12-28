@@ -877,6 +877,53 @@ static void RefreshDrawsTheTableAgain() {
     TestAppFree(app);
 }
 
+// state.rs keys_move_off_a_row_that_is_gone.
+static void KeysMoveOffARowThatIsGone() {
+    const TableAction keys[] = {
+        TableAction::SelectPrev,       TableAction::SelectNext,
+        TableAction::SelectPageUp,     TableAction::SelectPageDown,
+        TableAction::SelectPrevColumn, TableAction::SelectNextColumn,
+        TableAction::SelectFirst,      TableAction::SelectLast,
+    };
+    TableState s;
+    s.colCount = 2;
+    s.cellSelectable = true;
+    s.loopSelection = false;
+    // skip_drawing leaves the body without a height, so a page is one row.
+    s.pageRows = 1;
+    Ctx cx = {};
+
+    for (TableAction key : keys) {
+        s.rowCount = 10;
+        TableSetSelectedCell(&s, &cx, 8, 1);
+        s.rowCount = 3;
+        TableRefresh(&s, &cx);
+        TablePerform(&s, &cx, key);
+        int row = -1;
+        utassert(TableSelectedCell(&s, &row, nullptr));
+        utassert(row == 2);
+    }
+
+    for (int i = 0; i < 4; i++) {
+        s.rowCount = 10;
+        TableSetSelectedRow(&s, &cx, 8);
+        s.rowCount = 3;
+        TableRefresh(&s, &cx);
+        TablePerform(&s, &cx, keys[i]);
+        utassert(TableSelectedRow(&s) == 2);
+    }
+
+    TableSetSelectedCell(&s, &cx, 1, 0);
+    s.rowCount = 0;
+    TableRefresh(&s, &cx);
+    for (TableAction key : keys) {
+        TablePerform(&s, &cx, key);
+        int row = -1, col = -1;
+        utassert(TableSelectedCell(&s, &row, &col));
+        utassert(row == 1 && col == 0);
+    }
+}
+
 // on_cell_click's opening rule. A table with a row header column has
 // somewhere else to pick a row, so a second click on a selected cell is only
 // ever a cell click; a table without one escalates instead.
@@ -4758,6 +4805,7 @@ void TestDataTable() {
     ReorderAndRtlKeepTableCellsAligned();
     ARefreshGivesTheColumnsBackToTheCaller();
     RefreshDrawsTheTableAgain();
+    KeysMoveOffARowThatIsGone();
     ASecondClickOnACellTakesTheRowWhenThereIsNoRowHeader();
     MultipleSelectionFollowsDesktopGestures();
     KeyedRowsKeepTheirSelectionThroughAReorder();

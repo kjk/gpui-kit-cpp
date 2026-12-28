@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1a5f734ac0cff1866b272955ff2f8ac5f947a89f`
-(2026-12-26, table: Redraw when the delegate is refreshed (#5188)).
-Refreshing a table notifies it, so rows added to the delegate show
-without waiting for another redraw.
+Processed through `2d94e45ef6470d135018c4ce6f9b0d0b209e21b4`
+(2026-12-26, table: Keep keyboard selection within the remaining rows (#5189)).
+A keyboard move that reveals the selection stops at the last
+remaining row. With no rows it makes no new selection. Programmatic
+setters still take the index the caller gives.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
