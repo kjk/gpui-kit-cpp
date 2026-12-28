@@ -1784,7 +1784,7 @@ static void TestHtmlImage(Arena* a) {
         HtmlParse(a, StrL("<img src=\"y.png\" style=\"width: 50%\">"));
     MdRun* r = ImageRunOf(Child(pct, 0));
     utassert(r != nullptr);
-    utassert(r->imgW == 0);
+    utassert(r->imgW == 0 && r->imgWFrac == 0.5f);
 
     // html.rs style_attrs: whole property names, the last declaration wins.
     MdNode* styled = HtmlParse(
@@ -6956,6 +6956,51 @@ static void InlineImageWiderThanTheWrapIsNarrowedToIt() {
         utassert(fabsf(image->h - 30.f) < 0.01f);
     }
     utassert(view && view->w <= 100.f);
+    InlineImageClose(&host);
+}
+
+// inline_flow.rs inline_image_width_in_percent_is_of_the_wrap_width.
+// Wrap 400, intrinsic 200x50: 25% is 100x25, 100% is 400x100. Unloaded, the
+// height is the line. Rust's fixture sets that line to 20; this tree's
+// default line is the font times kLineHeight.
+static void InlineImageWidthInPercentIsOfTheWrapWidth() {
+    InlineImageHost host;
+    if (!InlineImageOpen(&host)) {
+        InlineImageClose(&host);
+        utassert(false);
+        return;
+    }
+    host.photo = TestMakeSizedImage(host.app.paint, 200, 50);
+    utassert(host.photo != nullptr);
+    const struct {
+        Str html;
+        bool loaded;
+        float w;
+        float h;
+    } cases[] = {
+        {StrL("<p><img src=\"photo.png\" width=\"25%\"></p>"), true, 100, 25},
+        {StrL("<p><img src=\"photo.png\" width=\"100%\"></p>"), true, 400, 100},
+        {StrL("<p><img src=\"photo.png\" width=\"25%\"></p>"), false, 100,
+         16.f * kLineHeight},
+    };
+    auto loading = ImageLoadState::Loading;
+    for (const auto& test : cases) {
+        Entity<TextViewState> state = TextViewState::Html(&host.app, test.html);
+        TextView* view = TextView::New(&host.cx, state)->Font(16);
+        if (test.loaded) {
+            view->ImageSource(TestSizedImageSource, host.photo);
+        } else {
+            view->ImageSource(InlineTestImageSource, &loading);
+        }
+        El* el = view->IntoEl();
+        LayoutEl(&host.win->paint, el, 0, 0, 400, 400, 16, Rgba{});
+        El* image = FindImageEl(el);
+        utassert(image != nullptr);
+        if (image) {
+            utassert(fabsf(image->w - test.w) < 0.01f);
+            utassert(fabsf(image->h - test.h) < 0.01f);
+        }
+    }
     InlineImageClose(&host);
 }
 
@@ -16955,6 +17000,7 @@ void TestTextView() {
     ShrinkToFitTextFlowKeepsItsMeasurements();
 #if !GPUI_MARKDOWN_MINI
     InlineImageWiderThanTheWrapIsNarrowedToIt();
+    InlineImageWidthInPercentIsOfTheWrapWidth();
 #endif
 #if GPUI_MARKDOWN_FULL
     TestMarkdownReferenceImages(a);

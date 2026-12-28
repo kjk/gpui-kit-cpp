@@ -366,8 +366,11 @@ struct MdRun {
     // first definition's title, and an inline image takes its own.
     Str imgTitle = {};
     // ImageNode::width / height, when the document gave them. 0 is "its own".
+    // A percent is a fraction: width of the wrap, height of the line.
     float imgW = 0;
     float imgH = 0;
+    float imgWFrac = 0;
+    float imgHFrac = 0;
     MarkdownNode custom = {};
     bool hasCustom = false;
     MdRun* next = nullptr;

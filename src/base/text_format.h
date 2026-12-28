@@ -61,6 +61,8 @@ struct HtmlInlineTag {
     Str src = {};
     float width = 0;
     float height = 0;
+    float widthFrac = 0;
+    float heightFrac = 0;
     bool isImage = false;
     VerticalAlign imgAlign = VerticalAlign::Baseline;
 };

@@ -2329,7 +2329,8 @@ static void AddText(MdBuild* b, Str s,
 // carrying the marks in force — an image inside a link is a link.
 static void AddImage(MdBuild* b, Str src, Str alt, float w, float h,
                      const md::Node* node = nullptr, Str title = {},
-                     VerticalAlign align = VerticalAlign::Baseline) {
+                     VerticalAlign align = VerticalAlign::Baseline,
+                     float wFrac = 0, float hFrac = 0) {
     if (len(src) <= 0) {
         return;
     }
@@ -2341,6 +2342,8 @@ static void AddImage(MdBuild* b, Str src, Str alt, float w, float h,
     r->text = alt;
     r->imgW = w;
     r->imgH = h;
+    r->imgWFrac = wFrac;
+    r->imgHFrac = hFrac;
     r->imgAlign = align;
 }
 
@@ -2548,7 +2551,8 @@ static void MdInlineHtml(MdBuild* b, Str tag) {
         return;
     }
     if (t.isImage) {
-        AddImage(b, t.src, t.alt, t.width, t.height, nullptr, {}, t.imgAlign);
+        AddImage(b, t.src, t.alt, t.width, t.height, nullptr, {}, t.imgAlign,
+                 t.widthFrac, t.heightFrac);
         return;
     }
     if (t.close) {
@@ -4709,7 +4713,8 @@ static void PrepareBrokenImage(PaintCtx* ctx, El* fallback, Rgba, void* user) {
     float height = image->style.height;
     fallback->first->W(icon)->H(icon);
     fallback->Gap(gap);
-    if (image->imageUnsized || (width == kAuto && height == kAuto)) {
+    bool sized = image->style.widthFrac > 0 || image->style.heightFrac > 0;
+    if (image->imageUnsized || (!sized && width == kAuto && height == kAuto)) {
         width = icon;
         if (len(image->text)) {
             width += gap + MeasureText(ctx, image->text, font, 0, false,
@@ -4759,7 +4764,7 @@ static El* InlineImageElement(TextView* view, const MdRun* r, float font,
     // neither dimension is drawn at its own size. Until that size exists it
     // holds a square three quarters of the line, so the line does not
     // collapse. Wider than the wrap, it narrows in ratio.
-    if (inFlow && w <= 0 && h <= 0) {
+    if (inFlow && w <= 0 && h <= 0 && r->imgWFrac <= 0 && r->imgHFrac <= 0) {
         e->imageUnsized = true;
         // The row stretches an auto cross size to the line. The picture's
         // height is its own, the way the flow sets h() on the fragment.
@@ -4769,7 +4774,9 @@ static El* InlineImageElement(TextView* view, const MdRun* r, float font,
     // dimension gets the other rather than a run of text's line height. A
     // bitmap cannot answer that without being decoded, so this is the SVG
     // case only — the shipped asset, or one fetched, once it has arrived.
-    if ((w > 0) != (h > 0)) {
+    bool hasW = w > 0 || r->imgWFrac > 0;
+    bool hasH = h > 0 || r->imgHFrac > 0;
+    if (hasW != hasH && r->imgWFrac <= 0 && r->imgHFrac <= 0) {
         Size vb = {};
         int opsLen = 0;
         const uint8_t* ops =
@@ -4784,9 +4791,16 @@ static El* InlineImageElement(TextView* view, const MdRun* r, float font,
     }
     if (w > 0) {
         e->W(w);
+    } else if (r->imgWFrac > 0) {
+        // Width in percent is of the text wrap, settled at measure. The
+        // image sits in a shrink-wrapped group, so taffy must not take this
+        // fraction of that group.
+        e->style.widthFrac = r->imgWFrac;
     }
     if (h > 0) {
         e->H(h);
+    } else if (r->imgHFrac > 0) {
+        e->style.heightFrac = r->imgHFrac;
     }
     // `img(..).object_fit(Contain).max_w(relative(1.))`: the limit is present
     // even when HTML supplied a width. The README's showcase image says
@@ -7169,6 +7183,12 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
                 // Every wrapped line has the body-font strut, even if an
                 // image is the only item that fits on that line.
                 item = Div(a)->FlexRow()->MaxWFrac(1.f);
+                // A width in percent is of the text wrap. The row is that
+                // wrap; the group takes the share, and the picture fills it.
+                if (r->imgWFrac > 0) {
+                    item->WFrac(r->imgWFrac);
+                    image->W(kFill);
+                }
                 item->lifecycle = ArenaNew<ElLifecycle>(a);
                 item->lifecycle->inlineImageGroup = true;
                 switch (r->imgAlign) {
@@ -9599,6 +9619,7 @@ static bool SameMdRuns(const MdRun* a, const MdRun* b) {
             !RgbaEq(a->highlight, b->highlight) ||
             !StrEq(a->imgSrc, b->imgSrc) || !StrEq(a->imgTitle, b->imgTitle) ||
             a->imgW != b->imgW || a->imgH != b->imgH ||
+            a->imgWFrac != b->imgWFrac || a->imgHFrac != b->imgHFrac ||
             a->imgAlign != b->imgAlign || a->hasImgSpan != b->hasImgSpan ||
             a->imgSpan.start != b->imgSpan.start ||
             a->imgSpan.end != b->imgSpan.end || a->hasCustom != b->hasCustom ||

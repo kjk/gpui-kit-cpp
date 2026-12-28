@@ -437,7 +437,10 @@ TextScript HtmlScriptTag(Str name) {
     return TextScript::None;
 }
 
-static float LengthValue(Str value) {
+// html.rs value_to_length: a trailing % is a fraction, anything else pixels.
+static void LengthValue(Str value, float* px, float* frac) {
+    if (px) *px = 0;
+    if (frac) *frac = 0;
     value = StrTrimAscii(value);
     float result = 0;
     bool any = false;
@@ -455,19 +458,25 @@ static float LengthValue(Str value) {
             any = true;
         }
     }
-    if (!any || (at < len(value) && value.s[at] == '%')) return 0;
-    return result;
+    if (!any) return;
+    if (at < len(value) && value.s[at] == '%') {
+        if (frac) *frac = result / 100.f;
+        return;
+    }
+    if (px) *px = result;
 }
 
 static Str StyleDecl(Str css, const char* name);
 
 static float ElementLength(Arena* a, const html5ever::Node* node,
-                           const char* name) {
+                           const char* name, float* frac = nullptr) {
     Str value = html5ever::AttrValue(a, node, Str((char*)name));
     if (!value.s) {
         value = StyleDecl(html5ever::AttrValue(a, node, StrL("style")), name);
     }
-    return LengthValue(value);
+    float px = 0;
+    LengthValue(value, &px, frac);
+    return px;
 }
 
 bool VerticalAlignFromHtml(Str value, VerticalAlign* out) {
@@ -531,8 +540,8 @@ HtmlInlineTag HtmlParseInlineTag(Arena* a, Str tag) {
     if (result.isImage) {
         result.alt = html5ever::AttrValue(a, element, StrL("alt"));
         result.src = html5ever::AttrValue(a, element, StrL("src"));
-        result.width = ElementLength(a, element, "width");
-        result.height = ElementLength(a, element, "height");
+        result.width = ElementLength(a, element, "width", &result.widthFrac);
+        result.height = ElementLength(a, element, "height", &result.heightFrac);
         VerticalAlignFromHtml(html5ever::AttrValue(a, element, StrL("align")),
                               &result.imgAlign);
     } else if (result.mark == MdLink) {
@@ -807,8 +816,8 @@ static void AddImage(Project* p, const html5ever::Node* node) {
     MdRun* run = NewRun(p);
     run->imgSrc = src;
     run->text = html5ever::AttrValue(p->a, node, StrL("alt"));
-    run->imgW = ElementLength(p->a, node, "width");
-    run->imgH = ElementLength(p->a, node, "height");
+    run->imgW = ElementLength(p->a, node, "width", &run->imgWFrac);
+    run->imgH = ElementLength(p->a, node, "height", &run->imgHFrac);
     VerticalAlignFromHtml(html5ever::AttrValue(p->a, node, StrL("align")),
                           &run->imgAlign);
 }

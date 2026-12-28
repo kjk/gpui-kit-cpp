@@ -4312,18 +4312,38 @@ Size InlineImageExtent(Size intrinsic, float lineH, float wrapW) {
 static Size LayoutImageSize(PaintCtx* ctx, El* e, float wSpec, float hSpec,
                             float availW, float font) {
     Size px = ImageNaturalSize(ctx, e);
+    float lineH = font > 0 ? font * kLineHeight : 0;
+    // inline_flow.rs layout_measured_flow: a width in percent is of the wrap.
+    // Without a wrap the fraction is unset, and the picture keeps its own
+    // size. A height in percent stays of the line, as image_size does.
+    if (wSpec <= 0 && e->style.widthFrac > 0 && availW > 0) {
+        wSpec = availW * e->style.widthFrac;
+    }
+    if (hSpec <= 0 && e->style.heightFrac > 0 && lineH > 0) {
+        hSpec = lineH * e->style.heightFrac;
+    }
     if (wSpec <= 0 && hSpec <= 0 && e->imageUnsized) {
-        float lineH = font > 0 ? font * kLineHeight : 0;
         return InlineImageExtent(px, lineH, availW);
     }
     if (px.w <= 0 || px.h <= 0) {
         if (e->imageLoadState == ImageLoadState::Loading) {
-            return {wSpec > 0 ? wSpec : 0, hSpec > 0 ? hSpec : 0};
+            float w = wSpec > 0 ? wSpec : 0;
+            float h = hSpec > 0 ? hSpec : 0;
+            // image_size: one named side and no intrinsic size uses the line
+            // for the other, so a loading picture with a width is as tall as
+            // its line rather than empty.
+            if (w > 0 && h <= 0) h = lineH;
+            if (h > 0 && w <= 0) w = h;
+            return {w, h};
         }
         Size text =
             MeasureText(ctx, e->text, font, availW > 0 ? availW : 0,
                         e->style.wrap, ElTextWeight(e), e->style.lineHeight);
-        return {wSpec > 0 ? wSpec : text.w, hSpec > 0 ? hSpec : text.h};
+        float w = wSpec > 0 ? wSpec : text.w;
+        float h = hSpec > 0 ? hSpec : text.h;
+        if (wSpec > 0 && hSpec <= 0) h = lineH > 0 ? lineH : h;
+        if (hSpec > 0 && wSpec <= 0) w = hSpec;
+        return {w, h};
     }
     float aspect = px.h / px.w;
     float w = wSpec > 0 ? wSpec : (hSpec > 0 ? hSpec / aspect : px.w);
@@ -4333,6 +4353,10 @@ static Size LayoutImageSize(PaintCtx* ctx, El* e, float wSpec, float hSpec,
     float h = hSpec > 0 ? hSpec : w * aspect;
     if (wSpec > 0 && hSpec > 0) {
         h = hSpec;
+    }
+    if (availW > 0 && w > availW) {
+        h *= availW / w;
+        w = availW;
     }
     return {w, h};
 }
@@ -4505,7 +4529,11 @@ static taffy::Style ToTaffyStyle(const El* e) {
     t.gridColumn = {line(s.gridColStartLine, 1), line(s.gridColEndLine, -1)};
     t.gridRow = {line(s.gridRowStartLine, 1), line(s.gridRowEndLine, -1)};
 
-    t.size = {ToDim(s.width, s.widthFrac), ToDim(s.height, s.heightFrac)};
+    // An image's percent width is of the text wrap, not of the shrink-wrapped
+    // group around it. Measure resolves that fraction once the wrap is known.
+    float widthFrac = e->kind == ElKind::Image ? 0 : s.widthFrac;
+    float heightFrac = e->kind == ElKind::Image ? 0 : s.heightFrac;
+    t.size = {ToDim(s.width, widthFrac), ToDim(s.height, heightFrac)};
     if (s.relLengths & kRelTextLineH) {
         float lineHeight = s.lineHeight > 0 ? s.lineHeight : kLineHeight;
         t.size.height = taffy::Dimension::Length(e->laidFont * lineHeight);
@@ -4892,7 +4920,8 @@ static taffy::Optf LayoutFirstBaseline(void* nodeContext, taffy::SizeF size,
 // of their own to measure.
 static bool ElIsMeasured(const El* e) {
     if (e->lifecycle && e->lifecycle->layoutMeasureSize) return true;
-    if (e->kind == ElKind::Image && e->imageReplacement) {
+    if (e->kind == ElKind::Image && e->imageReplacement &&
+        e->style.widthFrac <= 0 && e->style.heightFrac <= 0) {
         return false;
     }
     switch (e->kind) {
@@ -4928,6 +4957,12 @@ static void ResolveImageStyle(PaintCtx* ctx, El* e) {
     // to the wrap. Writing them here would freeze the unwrapped size, and
     // max-width would then clip the width without the height.
     if (e->imageUnsized && s.width == kAuto && s.height == kAuto) {
+        if (s.aspect <= 0 && px.w > 0 && px.h > 0) s.aspect = px.w / px.h;
+        return;
+    }
+    // A percent is settled at measure, once the wrap and the line are known.
+    // Freezing the intrinsic pixels here would ignore the fraction.
+    if (s.widthFrac > 0 || s.heightFrac > 0) {
         if (s.aspect <= 0 && px.w > 0 && px.h > 0) s.aspect = px.w / px.h;
         return;
     }

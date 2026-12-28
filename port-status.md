@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1d07ee8cf0b76774017d5430402b700d75c49343`
-(2026-12-27, diff: Keep the pinned header as tall as its row after a collapsed file (#5220)).
-The pinned header uses the same placement as the row. A C++ file header
-draws no top border, so the pinned copy already matches the row.
+Processed through `b7ed987bc4a58672466fc9d8877e06f34dbdc224`
+(2026-12-27, text: Take an image's width in percent of the text's width (#5221)).
+An image width in percent is of the text wrap. A loaded picture keeps its
+ratio; one still loading is as tall as its line.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
