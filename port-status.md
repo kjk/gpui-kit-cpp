@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c0570b94a68b2aad157891228c43821d59d97dad`
-(2026-12-26, input: Redo with Ctrl+Shift+Z on Windows and Linux (#5193)).
-Ctrl+Shift+Z redoes in an input on Windows and Linux, beside Ctrl+Y.
-macOS keeps Command-Shift-Z. The binding was already here; the
-regression test now covers both shortcuts.
+Processed through `eb81197bd3724a9119747c4588c68b97f73b9769`
+(2026-12-26, text: Keep block boundaries inside HTML table cells (#5194)).
+A block inside a table cell, a heading or a `<pre>` keeps a line of its
+own. A literal newline already ends the line, and a block inside an
+inline wrapper carries that break to the text before it.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

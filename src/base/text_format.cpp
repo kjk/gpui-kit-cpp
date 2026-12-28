@@ -555,6 +555,18 @@ static const MdKind kBlockKinds[] = {
     MdKind::Group,     MdKind::Group,
 };
 
+// html.rs BLOCK_ELEMENTS, plus the tags parse_paragraph keeps on lines of
+// their own where only inline content fits.
+static const char kParagraphBlocks[] =
+    "li\0pre\0center\0tr\0html\0body\0head\0address\0article\0aside\0"
+    "blockquote\0details\0summary\0dialog\0div\0dl\0dt\0dd\0fieldset\0"
+    "figcaption\0figure\0footer\0form\0h1\0h2\0h3\0h4\0h5\0h6\0header\0"
+    "hr\0main\0nav\0ol\0p\0section\0table\0ul\0style\0script\0";
+
+static bool ParagraphBlock(Str name) {
+    return SeqStrIndexIS(kParagraphBlocks, name) >= 0;
+}
+
 static bool BlockKind(Arena* a, const html5ever::Node* node, MdKind* kind,
                       uint8_t* level) {
     *level = 0;
@@ -602,6 +614,13 @@ struct Project {
     // is dropped at the end of the line and before another space.
     bool endsWithSpace = false;
 };
+
+// A cell and a heading keep their text on the node itself. A nested block
+// there cannot open a child the renderer would walk.
+static bool InlineOnlyText(Project* p) {
+    return p->cur &&
+           (p->cur->kind == MdKind::Cell || p->cur->kind == MdKind::Heading);
+}
 
 static MdNode* NewMd(Project* p, MdKind kind) {
     MdNode* node = ArenaNew<MdNode>(p->a);
@@ -725,6 +744,21 @@ static void AddRun(Project* p, Str text) {
     if (len(text) <= 0) return;
     NewRun(p)->text = text;
     p->endsWithBreak = false;
+}
+
+// html.rs HtmlParagraph::end_line. An empty block adds no line of its own;
+// a line that already ended, from a <br> or a literal newline, stays one
+// line.
+static void EndLine(Project* p) {
+    if (TargetEmpty(p) || p->endsWithBreak) return;
+    MdNode* node = OpenText(p);
+    MdRun* last = node ? node->runLast : nullptr;
+    if (last && len(last->text) > 0 &&
+        last->text.s[len(last->text) - 1] == '\n') {
+        return;
+    }
+    AddRun(p, StrL("\n"));
+    p->endsWithBreak = true;
 }
 
 static void AddText(Project* p, Str text) {
@@ -867,6 +901,12 @@ static Str PreLanguage(Arena* a, const html5ever::Node* pre) {
     return CodeClassLanguage(a, pre);
 }
 
+static void EndPreLine(StrBuilder* code) {
+    if (len(*code) > 0 && code->LastChar() != '\n') {
+        code->AppendChar('\n');
+    }
+}
+
 static void AppendPreText(Arena* a, StrBuilder* code,
                           const html5ever::Node* node, bool dropLeadingLf) {
     if (node->kind == html5ever::NodeKind::Text) {
@@ -878,14 +918,20 @@ static void AppendPreText(Arena* a, StrBuilder* code,
         return;
     }
     if (node->kind != html5ever::NodeKind::Element) return;
-    if (StrEqI(html5ever::NodeName(a, node), "br")) {
+    Str name = html5ever::NodeName(a, node);
+    if (StrEqI(name, "br")) {
         code->AppendChar('\n');
         return;
     }
+    // A nested block keeps its own line. A literal newline already ended
+    // the line, so the block does not add a second one.
+    bool block = ParagraphBlock(name);
+    if (block) EndPreLine(code);
     for (const html5ever::Node* child = html5ever::NodeFirst(a, node); child;
          child = html5ever::NodeNext(a, child)) {
         AppendPreText(a, code, child, false);
     }
+    if (block) EndPreLine(code);
 }
 
 static void ProjectPre(Project* p, const html5ever::Node* node) {
@@ -923,6 +969,22 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
         return;
     }
     if (StrEqI(name, "pre")) {
+        if (InlineOnlyText(p)) {
+            // parse_paragraph keeps a <pre> in a cell or a heading as text.
+            StrBuilder code(p->a);
+            bool first = true;
+            for (const html5ever::Node* child =
+                     html5ever::NodeFirst(p->a, source);
+                 child; child = html5ever::NodeNext(p->a, child)) {
+                AppendPreText(p->a, &code, child, first);
+                first = false;
+            }
+            StripTrailingSpace(p);
+            EndLine(p);
+            if (len(code)) AddRun(p, code.TakeStr());
+            EndLine(p);
+            return;
+        }
         ProjectPre(p, source);
         return;
     }
@@ -945,6 +1007,13 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
         return;
     }
     if (StrEqI(name, "hr")) {
+        if (InlineOnlyText(p)) {
+            StripTrailingSpace(p);
+            EndLine(p);
+            ProjectChildren(p, source);
+            EndLine(p);
+            return;
+        }
         FlushLine(p);
         p->para = nullptr;
         NewMd(p, MdKind::Rule);
@@ -973,6 +1042,22 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
     }
     MdKind kind = MdKind::Group;
     uint8_t level = 0;
+    if (InlineOnlyText(p) && (StrEqI(name, "td") || StrEqI(name, "th"))) {
+        // parse_paragraph treats a cell tag as inline, so a nested table's
+        // text stays in the outer cell. The row around it keeps the line.
+        ProjectChildren(p, source);
+        return;
+    }
+    if (InlineOnlyText(p) && ParagraphBlock(name)) {
+        // A block where only inline content fits, as in a table cell, keeps
+        // its text on lines of its own.
+        StripTrailingSpace(p);
+        EndLine(p);
+        ProjectChildren(p, source);
+        StripTrailingSpace(p);
+        EndLine(p);
+        return;
+    }
     if (BlockKind(p->a, source, &kind, &level)) {
         FlushLine(p);
         p->para = nullptr;

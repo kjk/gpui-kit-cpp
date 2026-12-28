@@ -619,6 +619,31 @@ static int OpenIndex(Builder* b, Str name) {
     return -1;
 }
 
+// Table scope stops at a table, so a nested table's row does not close the
+// row of the table around it.
+static bool TableScopeBoundary(Str name) {
+    return StrEq(name, StrL("table")) || StrEq(name, StrL("html")) ||
+           StrEq(name, StrL("template"));
+}
+
+static int OpenIndexInTableScope(Builder* b, Str name) {
+    for (int i = len(b->open) - 1; i >= 0; i--) {
+        Str open = NodeName(b->a, b->open[i]);
+        if (StrEq(open, name)) return i;
+        if (TableScopeBoundary(open)) return -1;
+    }
+    return -1;
+}
+
+static int OpenCellInTableScope(Builder* b) {
+    for (int i = len(b->open) - 1; i >= 0; i--) {
+        Str open = NodeName(b->a, b->open[i]);
+        if (StrEq(open, StrL("td")) || StrEq(open, StrL("th"))) return i;
+        if (TableScopeBoundary(open)) return -1;
+    }
+    return -1;
+}
+
 static bool HasOpen(Builder* b, Str name) {
     return OpenIndex(b, name) >= 0;
 }
@@ -784,13 +809,11 @@ static void CloseImplied(Builder* b, Str name) {
         if (at > OpenIndex(b, StrL("dl"))) b->open.Truncate(at);
     }
     if (StrEq(name, StrL("tr"))) {
-        int at = OpenIndex(b, StrL("tr"));
+        int at = OpenIndexInTableScope(b, StrL("tr"));
         if (at >= 0) b->open.Truncate(at);
     }
     if (StrEq(name, StrL("td")) || StrEq(name, StrL("th"))) {
-        int td = OpenIndex(b, StrL("td"));
-        int th = OpenIndex(b, StrL("th"));
-        int at = td > th ? td : th;
+        int at = OpenCellInTableScope(b);
         if (at >= 0) b->open.Truncate(at);
     }
     if (len(name) == 2 && name.s[0] == 'h' && name.s[1] >= '1' &&
@@ -956,6 +979,11 @@ static void EndTag(Builder* b, const Token* token) {
         return;
     }
     int at = OpenIndex(b, name);
+    if (StrEq(name, StrL("tr"))) {
+        at = OpenIndexInTableScope(b, name);
+    } else if (StrEq(name, StrL("td")) || StrEq(name, StrL("th"))) {
+        at = OpenCellInTableScope(b);
+    }
     if (at >= 0) b->open.Truncate(at);
     if (b->pauseOnScript && b->options.scriptingEnabled &&
         StrEq(name, StrL("script"))) {

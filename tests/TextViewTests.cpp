@@ -1261,6 +1261,57 @@ static void TestHtmlEmptyTableCellsKeepTheirColumn(Arena* a) {
               StrL("A||C|;|||;x|;")));
 }
 
+// html.rs blocks_inside_a_table_cell_keep_their_own_lines. Paragraphs,
+// lists and line <div>s in a table cell, a heading or a <pre> each keep a
+// line of their own, as a browser draws them.
+static void BlocksInsideATableCellKeepTheirOwnLines(Arena* a) {
+    struct Case {
+        const char* html;
+        const char* text;
+    };
+    const Case cases[] = {
+        {"<p>One</p><p>Two</p>", "One\nTwo"},
+        {"<p>One</p>\n  <p>Two</p>\n", "One\nTwo"},
+        {"Before<p>One</p>after", "Before\nOne\nafter"},
+        {"<ul><li>A</li><li><b>B</b></li></ul>", "A\nB"},
+        {"<div><div>A</div><div>B</div></div>C", "A\nB\nC"},
+        {"<div>A<br></div><div>B</div>", "A\nB"},
+        {"<p>One</p><p></p>", "One"},
+        {"<pre>a</pre><pre>b</pre>", "a\nb"},
+        {"<center>a</center><center>b</center>", "a\nb"},
+        {"<table><tr><td>a</td></tr><tr><td>b</td></tr></table>", "a\nb"},
+        {"One<span><div>Two</div></span>Three", "One\nTwo\nThree"},
+        {"<b>One<div>Two</div>Three</b>", "One\nTwo\nThree"},
+        {"One <b>two</b> three", "One two three"},
+    };
+    for (const Case& test : cases) {
+        TempStr html =
+            fmt("<table><tr><td>%s</td></tr></table>", Str(test.html));
+        MdNode* table = Child(HtmlParse(a, html), 0);
+        MdNode* cell = table ? Child(Child(table, 0), 0) : nullptr;
+        utassert(cell != nullptr);
+        utassert(TextIs(a, cell, test.text));
+    }
+
+    MdNode* pre = Child(
+        HtmlParse(a, StrL("<pre><div>let a = 1;</div><div>let b = 2;</div></"
+                          "pre>")),
+        0);
+    utassert(pre && pre->kind == MdKind::Code);
+    utassert(
+        StrEq(MdToMarkdown(a, pre), StrL("```\nlet a = 1;\nlet b = 2;\n```")));
+    const Case preCases[] = {
+        {"<pre><div>a</div>\n<div>b</div></pre>", "a\n\nb"},
+        {"<pre>a\n<div>b</div>c</pre>", "a\nb\nc"},
+    };
+    for (const Case& test : preCases) {
+        MdNode* block = Child(HtmlParse(a, Str(test.html)), 0);
+        utassert(block && block->kind == MdKind::Code);
+        TempStr want = fmt("```\n%s\n```", Str(test.text));
+        utassert(StrEq(MdToMarkdown(a, block), want));
+    }
+}
+
 // html.rs test_table_footer_rows_are_kept.
 static void TestHtmlTableFooterRowsAreKept(Arena* a) {
     utassert(
@@ -16802,6 +16853,7 @@ void TestTextView() {
     TestHtmlBreak(a);
     TestHtmlBreakEndsInlineMarkup(a);
     TestHtmlTableFooterRowsAreKept(a);
+    BlocksInsideATableCellKeepTheirOwnLines(a);
     TestHtmlEmptyTableCellsKeepTheirColumn(a);
     TestHtmlOrderedListCountsFromItsStartAttribute(a);
     TestHtmlHrIsAHorizontalRule(a);
