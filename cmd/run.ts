@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "8dea0d77b1b6859be31fa94a8a044b791ab28220",
+  sha: "0c14723ea2c610f1152687f9f70d78326082679e",
   date: "2026-12-27",
-  subject: "shell: Declare the maxOutputLength option of inflateSync and gunzipSync (#5233)",
+  subject: "theme: Describe what the `shadow` switch covers (#5206)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

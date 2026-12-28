@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8dea0d77b1b6859be31fa94a8a044b791ab28220`
-(2026-12-27, shell: Declare the maxOutputLength option of inflateSync and gunzipSync (#5233)).
-`inflateSync` and `gunzipSync` take `maxOutputLength` and throw a
-`RangeError` once the output would pass it.
+Processed through `0c14723ea2c610f1152687f9f70d78326082679e`
+(2026-12-27, theme: Describe what the `shadow` switch covers (#5206)).
+The theme `shadow` switch is documented as covering custom buttons that
+ask for a shadow. Menus, notifications and other popups keep their own.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
