@@ -16595,6 +16595,173 @@ bool InputSearchPrev(InputState* s, App* app, Window* win, Selection* out) {
     return true;
 }
 
+// delimit_group_numbers: `$1` becomes `${1}`, and a number ends at the last
+// digit that still names one of `groups`. `$$` stays as it is.
+static void DelimitGroupNumbers(StrBuilder* out, Str replacement, int groups) {
+    int at = 0;
+    while (at < len(replacement)) {
+        int dollar = -1;
+        for (int i = at; i < len(replacement); i++) {
+            if (replacement.s[i] == '$') {
+                dollar = i;
+                break;
+            }
+        }
+        if (dollar < 0) {
+            out->Append(Str(replacement.s + at, len(replacement) - at));
+            return;
+        }
+        out->Append(Str(replacement.s + at, dollar - at));
+        out->AppendChar('$');
+        at = dollar + 1;
+        if (at < len(replacement) && replacement.s[at] == '$') {
+            out->AppendChar('$');
+            at++;
+            continue;
+        }
+        int digits = 0;
+        while (at + digits < len(replacement) &&
+               replacement.s[at + digits] >= '0' &&
+               replacement.s[at + digits] <= '9') {
+            digits++;
+        }
+        int take = digits;
+        for (int n = digits; n >= 1; n--) {
+            int value = 0;
+            bool ok = true;
+            for (int i = 0; i < n; i++) {
+                int digit = replacement.s[at + i] - '0';
+                if (value > (2147483647 - digit) / 10) {
+                    ok = false;
+                    break;
+                }
+                value = value * 10 + digit;
+            }
+            if (ok && value < groups) {
+                take = n;
+                break;
+            }
+        }
+        if (take > 0) {
+            out->AppendChar('{');
+            out->Append(Str(replacement.s + at, take));
+            out->AppendChar('}');
+        }
+        at += take;
+    }
+}
+
+static bool CapLetter(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+           (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+static bool ParseCapNumber(Str s, int* out) {
+    if (len(s) == 0) return false;
+    int value = 0;
+    for (int i = 0; i < len(s); i++) {
+        if (s.s[i] < '0' || s.s[i] > '9') return false;
+        int digit = s.s[i] - '0';
+        if (value > (2147483647 - digit) / 10) return false;
+        value = value * 10 + digit;
+    }
+    *out = value;
+    return true;
+}
+
+static void AppendCapture(StrBuilder* out, Str text, const int* slots,
+                          int groups, int index) {
+    if (index < 0 || index >= groups) return;
+    int start = slots[2 * index];
+    int end = slots[2 * index + 1];
+    if (start < 0 || end < start || end > len(text)) return;
+    out->Append(Str(text.s + start, end - start));
+}
+
+// Captures::expand, after the group numbers have been braced.
+static void ExpandCaptures(StrBuilder* out, Regex* re, Str text,
+                           const int* slots, Str replacement) {
+    int groups = RegexCapturesLen(re);
+    int at = 0;
+    while (at < len(replacement)) {
+        int dollar = -1;
+        for (int i = at; i < len(replacement); i++) {
+            if (replacement.s[i] == '$') {
+                dollar = i;
+                break;
+            }
+        }
+        if (dollar < 0) {
+            out->Append(Str(replacement.s + at, len(replacement) - at));
+            return;
+        }
+        out->Append(Str(replacement.s + at, dollar - at));
+        at = dollar;
+        if (at + 1 < len(replacement) && replacement.s[at + 1] == '$') {
+            out->AppendChar('$');
+            at += 2;
+            continue;
+        }
+        int refStart = at + 1;
+        int refEnd = refStart;
+        bool braced = false;
+        if (refStart < len(replacement) && replacement.s[refStart] == '{') {
+            braced = true;
+            refStart++;
+            refEnd = refStart;
+            while (refEnd < len(replacement) && replacement.s[refEnd] != '}') {
+                refEnd++;
+            }
+            if (refEnd >= len(replacement)) {
+                out->AppendChar('$');
+                at++;
+                continue;
+            }
+        } else {
+            while (refEnd < len(replacement) &&
+                   CapLetter(replacement.s[refEnd])) {
+                refEnd++;
+            }
+            if (refEnd == refStart) {
+                out->AppendChar('$');
+                at++;
+                continue;
+            }
+        }
+        Str name = Str(replacement.s + refStart, refEnd - refStart);
+        int index = -1;
+        if (!ParseCapNumber(name, &index)) {
+            index = RegexGroupIndex(re, name);
+        }
+        AppendCapture(out, text, slots, groups, index);
+        at = braced ? refEnd + 1 : refEnd;
+    }
+}
+
+// replacements: the text that replaces one match. A literal search, or a
+// replacement with no `$`, inserts the replacement as typed.
+static Str SearchReplacement(SearchMatcher* m, Selection range, Str with) {
+    bool expand = m->regex && m->pattern && StrContains(with, StrL("$"));
+    if (!expand) return StrDup(with);
+    int groups = RegexCapturesLen(m->pattern);
+    StrBuilder delimited;
+    DelimitGroupNumbers(&delimited, with, groups);
+    Str templ = delimited.TakeStr();
+    int nSlots = 2 * groups;
+    auto* slots = (int*)calloc((size_t)nSlots, sizeof(int));
+    Str text = Str(m->text.els, len(m->text));
+    StrBuilder expanded;
+    if (slots &&
+        RegexCapturesAt(m->pattern, text, range.start, slots, nSlots)) {
+        ExpandCaptures(&expanded, m->pattern, text, slots, templ);
+    } else {
+        expanded.Append(templ);
+    }
+    free(slots);
+    StrFree(templ);
+    return expanded.TakeStr();
+}
+
 bool InputSearchReplaceOne(InputState* s, App* app, Window* win, Str with) {
     if (!InputIsReplaceable(s)) {
         return false;
@@ -16605,6 +16772,7 @@ bool InputSearchReplaceOne(InputState* s, App* app, Window* win, Str with) {
     if (!SearchMatcherCurrent(m, &r)) {
         return false;
     }
+    Str insert = SearchReplacement(m, r, with);
     // Where the view goes afterwards is the match *after* this one, so a run
     // of replacements walks down the document rather than standing still.
     Selection next = r;
@@ -16615,8 +16783,9 @@ bool InputSearchReplaceOne(InputState* s, App* app, Window* win, Str with) {
                         down ? InputMoveDir::Down : InputMoveDir::None);
     // Rust calls the silent form, which only skips the LSP hook this port
     // does not have.
-    int past = r.start + len(with);
-    InputReplaceTextInRange(s, app, win, &r, with);
+    int past = r.start + len(insert);
+    InputReplaceTextInRange(s, app, win, &r, insert);
+    StrFree(insert);
     // The replacement can match the query itself, as `Foo` for `foo` does,
     // and is not to be replaced again.
     SyncSearchMatcher(s);
@@ -16624,18 +16793,18 @@ bool InputSearchReplaceOne(InputState* s, App* app, Window* win, Str with) {
     return true;
 }
 
-// replace_ranges_in_place: replaces each of the ascending `ranges` with
-// `newText` as one undo step.
+// replace_ranges_in_place: replaces each of the ascending `ranges` with its
+// text as one undo step. The texts are inserted as they are.
 //
 // The text between them is not part of the edit, so the folds there stay
 // closed. The cursor stays where it is in the text, after the replacement if it
 // was inside of one.
 static void ReplaceRangesInPlace(InputState* s, App* app, Window* win,
-                                 const Vec<Selection>& ranges, Str newText) {
+                                 const Vec<Selection>& ranges,
+                                 const Str* inserts) {
     HighlightChange highlightChange(s);
     Arena* a = GetTempArena();
     int n = len(ranges);
-    Str insert = NormalizeInput(a, s, newText);
     InputRemoveExtraCursors(s);
     CursorSelection before;
     before.range = s->selectedRange;
@@ -16643,8 +16812,8 @@ static void ReplaceRangesInPlace(InputState* s, App* app, Window* win,
     int cursor = InputCursor(s);
     for (int i = n - 1; i >= 0; i--) {
         if (ranges[i].start < cursor) {
-            cursor =
-                std::max(cursor, ranges[i].end) - ranges[i].Len() + len(insert);
+            cursor = std::max(cursor, ranges[i].end) - ranges[i].Len() +
+                     len(inserts[i]);
         }
     }
 
@@ -16660,10 +16829,10 @@ static void ReplaceRangesInPlace(InputState* s, App* app, Window* win,
         Str text = InputValue(s);
         StrBuilder joined;
         int at = span.start;
-        for (const Selection& range : ranges) {
-            joined.Append(Str(text.s + at, range.start - at));
-            joined.Append(insert);
-            at = range.end;
+        for (int i = 0; i < n; i++) {
+            joined.Append(Str(text.s + at, ranges[i].start - at));
+            joined.Append(inserts[i]);
+            at = ranges[i].end;
         }
         spanText = joined.TakeStr();
         edits = &span;
@@ -16671,7 +16840,7 @@ static void ReplaceRangesInPlace(InputState* s, App* app, Window* win,
     }
     auto* texts = (Str*)Alloc(a, nEdits * (int)sizeof(Str));
     for (int i = 0; i < nEdits; i++) {
-        texts[i] = spanText.s ? spanText : insert;
+        texts[i] = spanText.s ? spanText : inserts[i];
     }
 
     // The matches are looked up once, for the text after all the edits, and a
@@ -16714,11 +16883,21 @@ int InputSearchReplaceAll(InputState* s, App* app, Window* win, Str with) {
     if (count == 0) {
         return 0;
     }
+    // Only the replacement is normalized, once: the text of a group is
+    // already in the input.
+    Str templ = NormalizeInput(GetTempArena(), s, with);
+    auto* inserts = (Str*)calloc((size_t)count, sizeof(Str));
+    if (!inserts) return 0;
+    for (int i = 0; i < count; i++) {
+        inserts[i] = SearchReplacement(m, m->ranges[i], templ);
+    }
     if (InputIsMultiLine(s)) {
         Vec<Selection> ranges;
         VecAppendN(ranges, m->ranges.els, count);
         SearchMatcherBeginReplacement(m);
-        ReplaceRangesInPlace(s, app, win, ranges, with);
+        ReplaceRangesInPlace(s, app, win, ranges, inserts);
+        for (int i = 0; i < count; i++) StrFree(inserts[i]);
+        free(inserts);
         InputScrollToOffset(s, 0, InputMoveDir::Down);
         return count;
     }
@@ -16729,11 +16908,13 @@ int InputSearchReplaceAll(InputState* s, App* app, Window* win, Str with) {
     for (int i = 0; i < count; i++) {
         Selection r = m->ranges[i];
         sb.Append(Str(text.s + at, r.start - at));
-        sb.Append(with);
+        sb.Append(inserts[i]);
         at = r.end;
     }
     sb.Append(Str(text.s + at, len(text) - at));
     Str whole = sb.TakeStr();
+    for (int i = 0; i < count; i++) StrFree(inserts[i]);
+    free(inserts);
     SearchMatcherBeginReplacement(m);
     Selection all = {0, len(text)};
     InputReplaceTextInRange(s, app, win, &all, whole);

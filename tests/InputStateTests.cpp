@@ -21350,32 +21350,146 @@ static bool SearchRangesAre(const InputState* s, const Selection* want, int n) {
     return true;
 }
 
-// state.rs test_regex_search_replaces_each_match_once_with_literal_text.
-static void RegexSearchReplacesEachMatchOnceWithLiteralText() {
+// state.rs test_regex_search_replaces_each_match_once.
+static void RegexSearchReplacesEachMatchOnce() {
     InputView view = InputViewBuildEditor();
     InputState* s = view.input;
     InputSetValue(s, StrL("a1 b2 a3"));
     InputSetSearchQuery(s, view.app, view.win, StrL("([a-z])\\d"), true);
     InputSetSearchRegex(s, view.app, view.win, true);
-    // The replacement holds a match of its own, which is not replaced again.
-    const char* steps[] = {"$1 c0 b2 a3", "$1 c0 $1 c0 a3",
-                           "$1 c0 $1 c0 $1 c0"};
+    // The replacement is a match of its own, which is not replaced again. It
+    // is shorter than its template, and the next match is still found right
+    // after it.
+    const char* steps[] = {"a0 b2 a3", "a0 b0 a3", "a0 b0 a0"};
     for (int i = 0; i < 3; i++) {
         utassert(SearchMatcherCurrentIndex(&s->search.matcher) == i);
-        utassert(InputSearchReplaceOne(s, view.app, view.win, StrL("$1 c0")));
+        utassert(InputSearchReplaceOne(s, view.app, view.win, StrL("${1}0")));
         utassert(ViewValueIs(view, steps[i]));
     }
 
     InputSetValue(s, StrL("one\r\n\r\ntwo\r\n"));
     InputSetSearchQuery(s, view.app, view.win, StrL("^.*$"), true);
-    utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("$0")) == 2);
-    utassert(ViewValueIs(view, "$0\r\n\r\n$0\r\n"));
+    utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("<$0>")) == 2);
+    utassert(ViewValueIs(view, "<one>\r\n\r\n<two>\r\n"));
 
     // A pattern that matches no characters has nothing to replace.
     InputSetSearchQuery(s, view.app, view.win, StrL("^"), true);
     utassert(!InputSearchReplaceOne(s, view.app, view.win, StrL("> ")));
     utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("> ")) == 0);
-    utassert(ViewValueIs(view, "$0\r\n\r\n$0\r\n"));
+    utassert(ViewValueIs(view, "<one>\r\n\r\n<two>\r\n"));
+    InputViewFree(&view);
+}
+
+// Replace the matches one by one and then all at once, which have to agree.
+static void CheckReplacement(const InputView& view, const char* text,
+                             const char* query, const char* replacement,
+                             const char* expected) {
+    InputState* s = view.input;
+    InputSetValue(s, Str(text));
+    InputSetSearchQuery(s, view.app, view.win, Str(query), false);
+    int count = SearchMatcherLen(&s->search.matcher);
+    utassert(count > 0);
+    for (int i = 0; i < count; i++) {
+        utassert(
+            InputSearchReplaceOne(s, view.app, view.win, Str(replacement)));
+    }
+    utassert(ViewValueIs(view, expected));
+
+    InputSetValue(s, Str(text));
+    utassert(InputSearchReplaceAll(s, view.app, view.win, Str(replacement)) ==
+             count);
+    utassert(ViewValueIs(view, expected));
+}
+
+// state.rs test_regex_replacement_expands_capture_groups.
+static void RegexReplacementExpandsCaptureGroups() {
+    InputView view = InputViewBuildEditor();
+    InputState* s = view.input;
+    InputSetSearchRegex(s, view.app, view.win, true);
+    struct Case {
+        const char* text;
+        const char* query;
+        const char* replacement;
+        const char* expected;
+    };
+    const Case cases[] = {
+        {"a=1 b=2", "(\\w)=(\\d)", "$2=$1", "1=a 2=b"},
+        {"a=1 b=2", "(?<key>\\w)=(?<n>\\d)", "$n=${key}s", "1=as 2=bs"},
+        {"a=1 b=2", "\\w=\\d", "[$0]", "[a=1] [b=2]"},
+        // A group that is not in the pattern or not in the match is empty.
+        {"a b", "(a)|(b)", "<$1$2$3$no>", "<a> <b>"},
+        {"a b", "(a)|(b)", "<$1|$2>", "<a|> <|b>"},
+        // A number ends at the last digit that still names a group.
+        {"a=1 b=2", "(\\w)=(\\d)", "$1_$2", "a_1 b_2"},
+        {"a=1 b=2", "(\\w)=(\\d)", "$12$20", "a210 b220"},
+        {"a b", "(a|b)", "$1st ${1}st", "ast ast bst bst"},
+        {"a b", "(a|b)", "$$1_ $$$1_", "$1_ $a_ $1_ $b_"},
+        {"a b", "(a|b)", "$$1 $ $$$1", "$1 $ $a $1 $ $b"},
+        // The groups depend on the text around the match.
+        {"xcatx cat", "\\B(cat)\\B|(cat)", "<$1|$2>", "x<cat|>x <|cat>"},
+        {"aa\naa", "^(a)|(a)", "<$1|$2>", "<a|><|a>\n<a|><|a>"},
+        {"aa\naa", "(a)$|(a)", "<$1|$2>", "<|a><a|>\n<|a><a|>"},
+        {"one\r\ntwo\r\n", "^(\\w)(\\w+)$", "$2$1", "neo\r\nwot\r\n"},
+        {"one\r\ntwo", "(\\w+)(\\s+)(\\w+)", "$3$2$1", "two\r\none"},
+        {"clé=été 键=値🦀", "(\\w+)=(\\w+)", "$2=$1", "été=clé 値=键🦀"},
+    };
+    for (const Case& one : cases) {
+        CheckReplacement(view, one.text, one.query, one.replacement,
+                         one.expected);
+    }
+
+    // The bounds of a whole word do not shift the group numbers.
+    InputSetSearchWholeWord(s, view.app, view.win, true);
+    CheckReplacement(view, "cat cats", "(cat)(s)?", "$2-$1", "-cat s-cat");
+    InputViewFree(&view);
+}
+
+// state.rs test_regex_replacement_expands_capture_groups_in_one_line.
+static void RegexReplacementExpandsCaptureGroupsInOneLine() {
+    InputView view = InputViewBuild();
+    InputSetSearchRegex(view.input, view.app, view.win, true);
+    CheckReplacement(view, "é=1 bb=22", "(\\w+)=(\\d+)", "$2=$1$1",
+                     "1=éé 22=bbbb");
+    InputViewFree(&view);
+}
+
+// state.rs test_literal_search_inserts_the_replacement_as_typed.
+static void LiteralSearchInsertsTheReplacementAsTyped() {
+    InputView view = InputViewBuildEditor();
+    InputState* s = view.input;
+    CheckReplacement(view, "(a) (a)", "(a)", "$0 $1 ${1} $$",
+                     "$0 $1 ${1} $$ $0 $1 ${1} $$");
+
+    // Turning the option off ends the expansion.
+    InputSetSearchRegex(s, view.app, view.win, true);
+    CheckReplacement(view, "a a", "(a)", "$1$1", "aa aa");
+    InputSetSearchRegex(s, view.app, view.win, false);
+    CheckReplacement(view, "(a) (a)", "(a)", "$0 $1 ${1} $$",
+                     "$0 $1 ${1} $$ $0 $1 ${1} $$");
+    InputViewFree(&view);
+}
+
+// state.rs test_regex_replace_all_is_one_undo_step_and_keeps_the_cursor.
+static void RegexReplaceAllIsOneUndoStepAndKeepsTheCursor() {
+    InputView view = InputViewBuildEditor();
+    InputState* s = view.input;
+    // One replacement is longer than its match and one is shorter.
+    InputSetValue(s, StrL("a=1\nb=22222\nlast"));
+    int last = StrFind(InputValue(s), StrL("last"));
+    InputSetSelectedRange(s, view.app, view.win, last, last);
+
+    InputSetSearchRegex(s, view.app, view.win, true);
+    InputSetSearchQuery(s, view.app, view.win, StrL("(\\w)=(\\d)\\d*"), true);
+    utassert(InputSearchReplaceAll(s, view.app, view.win, StrL("$1$1$1$1$2")) ==
+             2);
+    utassert(ViewValueIs(view, "aaaa1\nbbbb2\nlast"));
+    last = StrFind(InputValue(s), StrL("last"));
+    utassert(RangeIs(*s, last, last));
+
+    UndoB(view);
+    utassert(ViewValueIs(view, "a=1\nb=22222\nlast"));
+    RedoB(view);
+    utassert(ViewValueIs(view, "aaaa1\nbbbb2\nlast"));
     InputViewFree(&view);
 }
 
@@ -21533,6 +21647,58 @@ static void SearchRegexPanelKeepsAPatternOfSeveralLines() {
     TestDraw(win);
     utassert(StrEq(s->search.query, StrL("(?x)foo # comment\n[")));
     utassert(SearchMatcherIsInvalid(&s->search.matcher));
+    TestAppFree(app);
+}
+
+static bool ClickNamedButton(Window* win, const char* label) {
+    Vec<TestElementSnapshot> matches;
+    TestTryFindAll(win, {}, &matches, nullptr);
+    for (const TestElementSnapshot& node : matches) {
+        if (node.semantic &&
+            node.semantic->info.role == AccessibilityRole::Button &&
+            StrEq(node.semantic->info.label, Str(label))) {
+            Bounds b =
+                node.target ? node.target->bounds : node.semantic->bounds;
+            TestSimulateClick(win, {b.x + b.w / 2, b.y + b.h / 2});
+            return true;
+        }
+    }
+    return false;
+}
+
+// kit editor.rs search_regex_replacement_expands_groups_and_undoes_in_one_step.
+static void SearchRegexReplacementExpandsGroupsAndUndoesInOneStep() {
+    App* app = TestAppNew();
+    InputState* s = nullptr;
+    Window* win = StyledEditorOpen(app, "a=1 b=2 c=3", &s);
+    TestSimulateKeystrokes(win,
+                           PlatSecondaryIsCommand() ? "cmd-up" : "ctrl-home");
+    TestSimulateKeystrokes(win,
+                           PlatSecondaryIsCommand() ? "cmd-shift-f" : "ctrl-h");
+    TestRunUntilParked(app);
+    TestDraw(win);
+    TestSimulateKeystrokes(win,
+                           PlatSecondaryIsCommand() ? "cmd-alt-r" : "alt-r");
+    TestSimulateInput(win, StrL("(\\w)=(\\d)"));
+    TestRunUntilParked(app);
+    utassert(SearchMatcherLen(&s->search.matcher) == 3);
+    TestSimulateKeystrokes(win, "tab");
+    TestSimulateInput(win, StrL("$2:$1"));
+    TestDraw(win);
+    utassert(ClickNamedButton(win, "Replace"));
+    utassert(StrEq(InputValue(s), StrL("1:a b=2 c=3")));
+    TestDraw(win);
+    utassert(ClickNamedButton(win, "Replace All"));
+    utassert(StrEq(InputValue(s), StrL("1:a 2:b 3:c")));
+    // The close button is an icon. Closing puts the caret back in the editor,
+    // which is what the undo below needs.
+    InputCloseSearch(s, app, win);
+    InputFocus(s, app, win);
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "secondary-z");
+    utassert(StrEq(InputValue(s), StrL("1:a b=2 c=3")));
+    TestSimulateKeystrokes(win, "secondary-z");
+    utassert(StrEq(InputValue(s), StrL("a=1 b=2 c=3")));
     TestAppFree(app);
 }
 
@@ -22528,11 +22694,16 @@ void TestInputState() {
     EmptyCaretIgnoresThePlaceholder();
     AnEditDropsTheAnswerOfARemovedProvider();
     TheLinesOfAnInlineCompletionCoverTheViewWhenScrolled();
-    RegexSearchReplacesEachMatchOnceWithLiteralText();
+    RegexSearchReplacesEachMatchOnce();
+    RegexReplacementExpandsCaptureGroups();
+    RegexReplacementExpandsCaptureGroupsInOneLine();
+    LiteralSearchInsertsTheReplacementAsTyped();
+    RegexReplaceAllIsOneUndoStepAndKeepsTheCursor();
     OpenSearchFindsTheSelectedTextWithRegexOn();
     SearchChangesLookAtTextEditedWhileClosed();
     SearchRegexKeyKeepsTheFieldFocusedWhileAPatternIsTyped();
     SearchRegexPanelKeepsAPatternOfSeveralLines();
+    SearchRegexReplacementExpandsGroupsAndUndoesInOneStep();
     SearchPanelFindsASelectionOfSeveralLines();
     LongPlaceholderEndsInAnEllipsis();
     TestSingleLinePlaceholderWithLineBreaks();

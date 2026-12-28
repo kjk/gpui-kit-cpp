@@ -6,7 +6,7 @@
  * The syntax is the one of the crate: no look-around and no
  * back-references, so a search takes time in proportion to the text times
  * the pattern whatever the pattern is. It finds where a match starts and
- * ends, not what its groups captured. The program is run by a Pike VM, in
+ * ends, and what its groups captured. The program is run by a Pike VM, in
  * the crate's leftmost-first order.
  *
  * What the crate has and this does not: the general categories and scripts
@@ -35,6 +35,14 @@ void RegexFree(Regex* re);
 // find_at: the leftmost match that starts at start or after it. What is
 // before start still counts for '^' and \b.
 bool RegexFindAt(Regex* re, Str text, int start, Selection* out);
+// captures_len: the whole match and every capturing group.
+int RegexCapturesLen(const Regex* re);
+// The index of a named group, or -1.
+int RegexGroupIndex(const Regex* re, Str name);
+// captures_at: the leftmost match at or after start, with its groups.
+// slots has 2 * RegexCapturesLen entries, start and end of each group, and
+// -1 where the group did not take part.
+bool RegexCapturesAt(Regex* re, Str text, int start, int* slots, int nSlots);
 // regex::escape: text as a pattern that matches it literally.
 void RegexEscape(StrBuilder* out, Str text);
 

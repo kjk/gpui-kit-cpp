@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "509b2d7ecbaa117ca202440d97cb91bfb505add7",
+  sha: "5dcda2f1f83fc86c9bb41ca90a0a58bf26e54d87",
   date: "2026-12-27",
-  subject: "chart: Introduce `RadialBarChart` (#5204)",
+  subject: "input: Expand capture groups in regex replacements (#5215)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

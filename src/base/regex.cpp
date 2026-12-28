@@ -494,6 +494,8 @@ struct RegexNode {
     // has one.
     RegexNode* child = nullptr;
     RegexNode* next = nullptr;
+    // A capturing group, numbered from 1. 0 is not one.
+    int capture = 0;
 };
 
 struct RegexFlags {
@@ -511,6 +513,7 @@ static constexpr int kRegexNestLimit = 250;
 
 struct RegexGroupName {
     Str name;
+    int index = 0;
     RegexGroupName* next = nullptr;
 };
 
@@ -522,6 +525,7 @@ struct RegexParser {
     bool failed = false;
     RegexFlags flags;
     RegexGroupName* names = nullptr;
+    int nGroups = 0;
 };
 
 static RegexNode* RegexParseAlternate(RegexParser* ps);
@@ -1066,6 +1070,7 @@ static RegexNode* RegexParseGroup(RegexParser* ps) {
     RegexNext(ps);
     RegexSkipSpace(ps);
     RegexFlags outer = ps->flags;
+    bool capturing = true;
     if (RegexEat(ps, '?')) {
         bool named = RegexEat(ps, 'P');
         if (RegexEat(ps, '<')) {
@@ -1073,6 +1078,7 @@ static RegexNode* RegexParseGroup(RegexParser* ps) {
             if (!RegexParseGroupName(ps)) return RegexFail(ps);
         } else {
             if (named) return RegexFail(ps);
+            capturing = false;
             RegexFlags flags = ps->flags;
             RegexFlags seen;
             seen.u = false;
@@ -1106,6 +1112,13 @@ static RegexNode* RegexParseGroup(RegexParser* ps) {
             ps->flags = flags;
         }
     }
+    // The number is the order of the opening parenthesis, before what is
+    // inside it is read.
+    int capture = 0;
+    if (capturing) {
+        capture = ++ps->nGroups;
+        if (ps->names && ps->names->index == 0) ps->names->index = capture;
+    }
     RegexNode* inner = RegexParseAlternate(ps);
     if (!inner || !RegexEat(ps, ')')) return RegexFail(ps);
     ps->flags = outer;
@@ -1114,6 +1127,7 @@ static RegexNode* RegexParseGroup(RegexParser* ps) {
     // when that is nothing but flags.
     RegexNode* group = RegexNewNode(ps, RegexNodeKind::Concat);
     group->child = inner;
+    group->capture = capture;
     return group;
 }
 
@@ -1226,6 +1240,8 @@ enum class RegexOp : uint8_t {
     Split,
     Jump,
     Look,
+    // Record the position in slot x.
+    Save,
     Match,
 };
 
@@ -1264,6 +1280,15 @@ struct Regex {
     RegexThreads now;
     RegexThreads then;
     int* stack = nullptr;
+    int nGroups = 0;
+    RegexGroupName* names = nullptr;
+    // Capture scratch, allocated on the first RegexCapturesAt.
+    int nSlots = 0;
+    int* capNow = nullptr;
+    int* capThen = nullptr;
+    int* capStackPc = nullptr;
+    int* capStackSlots = nullptr;
+    int* capCur = nullptr;
     // The bytes a match can start with. Unused while it can be empty.
     uint32_t first[8] = {};
     bool hasFirst = false;
@@ -1423,8 +1448,14 @@ static void RegexCompileNode(RegexCompiler* cc, const RegexNode* node) {
             return;
         }
         case RegexNodeKind::Concat:
+            if (node->capture > 0) {
+                RegexEmit(cc, RegexOp::Save, 2 * node->capture, 0);
+            }
             for (const RegexNode* it = node->child; it; it = it->next) {
                 RegexCompileNode(cc, it);
+            }
+            if (node->capture > 0) {
+                RegexEmit(cc, RegexOp::Save, 2 * node->capture + 1, 0);
             }
             return;
         case RegexNodeKind::Alternate: {
@@ -1480,6 +1511,7 @@ static void RegexFindFirst(Regex* re) {
                 re->stack[n++] = inst.y;
                 break;
             case RegexOp::Look:
+            case RegexOp::Save:
                 re->stack[n++] = pc + 1;
                 break;
             case RegexOp::Char:
@@ -1530,9 +1562,13 @@ Regex* RegexNew(Str pattern, const RegexOptions& options) {
         RegexFree(re);
         return nullptr;
     }
+    re->nGroups = ps.nGroups;
+    re->names = ps.names;
     RegexCompiler cc;
     cc.re = re;
+    RegexEmit(&cc, RegexOp::Save, 0, 0);
     RegexCompileNode(&cc, root);
+    RegexEmit(&cc, RegexOp::Save, 1, 0);
     RegexEmit(&cc, RegexOp::Match, 0, 0);
     if (RegexTooLarge(&cc)) {
         RegexFree(re);
@@ -1563,6 +1599,11 @@ void RegexFree(Regex* re) {
     free(re->now.seen);
     free(re->then.seen);
     free(re->stack);
+    free(re->capNow);
+    free(re->capThen);
+    free(re->capStackPc);
+    free(re->capStackSlots);
+    free(re->capCur);
     ArenaDelete(re->a);
     delete re;
 }
@@ -1643,6 +1684,9 @@ static void RegexFollow(Regex* re, RegexThreads* list, Str text, int at, int pc,
             case RegexOp::Look:
                 if (RegexLookHolds(inst, text, at)) re->stack[n++] = pc + 1;
                 break;
+            case RegexOp::Save:
+                re->stack[n++] = pc + 1;
+                break;
             default:
                 list->els[list->n++] = RegexThread{pc, start};
                 break;
@@ -1715,6 +1759,174 @@ bool RegexFindAt(Regex* re, Str text, int start, Selection* out) {
         RegexThreads* spent = now;
         now = then;
         then = spent;
+    }
+}
+
+int RegexCapturesLen(const Regex* re) {
+    return re ? re->nGroups + 1 : 0;
+}
+
+int RegexGroupIndex(const Regex* re, Str name) {
+    if (!re) return -1;
+    for (RegexGroupName* it = re->names; it; it = it->next) {
+        if (StrEq(it->name, name)) return it->index;
+    }
+    return -1;
+}
+
+static bool RegexEnsureCaptures(Regex* re) {
+    if (re->capNow) return true;
+    int n = len(re->insts);
+    int nSlots = 2 * (re->nGroups + 1);
+    if (n <= 0 || nSlots <= 0) return false;
+    re->nSlots = nSlots;
+    re->capNow = (int*)calloc((size_t)n * (size_t)nSlots, sizeof(int));
+    re->capThen = (int*)calloc((size_t)n * (size_t)nSlots, sizeof(int));
+    re->capStackPc = (int*)calloc((size_t)(2 * n + 1), sizeof(int));
+    re->capStackSlots =
+        (int*)calloc((size_t)(2 * n + 1) * (size_t)nSlots, sizeof(int));
+    re->capCur = (int*)calloc((size_t)nSlots, sizeof(int));
+    if (!re->capNow || !re->capThen || !re->capStackPc || !re->capStackSlots ||
+        !re->capCur) {
+        free(re->capNow);
+        free(re->capThen);
+        free(re->capStackPc);
+        free(re->capStackSlots);
+        free(re->capCur);
+        re->capNow = nullptr;
+        re->capThen = nullptr;
+        re->capStackPc = nullptr;
+        re->capStackSlots = nullptr;
+        re->capCur = nullptr;
+        return false;
+    }
+    return true;
+}
+
+static void RegexCopySlots(int* dst, const int* src, int nSlots) {
+    memcpy(dst, src, (size_t)nSlots * sizeof(int));
+}
+
+// Follow what takes no character, keeping the slots of this path.
+static void RegexCapFollow(Regex* re, RegexThreads* list, int* slots, Str text,
+                           int at, int pc, int start, const int* from) {
+    int nSlots = re->nSlots;
+    int n = 0;
+    re->capStackPc[n] = pc;
+    RegexCopySlots(re->capStackSlots, from, nSlots);
+    n++;
+    while (n > 0) {
+        n--;
+        pc = re->capStackPc[n];
+        RegexCopySlots(re->capCur, re->capStackSlots + n * nSlots, nSlots);
+        if (list->seen[pc] == list->stamp) continue;
+        list->seen[pc] = list->stamp;
+        const RegexInst& inst = re->insts[pc];
+        switch (inst.op) {
+            case RegexOp::Save:
+                re->capCur[inst.x] = at;
+                re->capStackPc[n] = pc + 1;
+                RegexCopySlots(re->capStackSlots + n * nSlots, re->capCur,
+                               nSlots);
+                n++;
+                break;
+            case RegexOp::Jump:
+                re->capStackPc[n] = inst.x;
+                RegexCopySlots(re->capStackSlots + n * nSlots, re->capCur,
+                               nSlots);
+                n++;
+                break;
+            case RegexOp::Split:
+                re->capStackPc[n] = inst.y;
+                RegexCopySlots(re->capStackSlots + n * nSlots, re->capCur,
+                               nSlots);
+                n++;
+                re->capStackPc[n] = inst.x;
+                RegexCopySlots(re->capStackSlots + n * nSlots, re->capCur,
+                               nSlots);
+                n++;
+                break;
+            case RegexOp::Look:
+                if (RegexLookHolds(inst, text, at)) {
+                    re->capStackPc[n] = pc + 1;
+                    RegexCopySlots(re->capStackSlots + n * nSlots, re->capCur,
+                                   nSlots);
+                    n++;
+                }
+                break;
+            default:
+                list->els[list->n] = RegexThread{pc, start};
+                RegexCopySlots(slots + list->n * nSlots, re->capCur, nSlots);
+                list->n++;
+                break;
+        }
+    }
+}
+
+bool RegexCapturesAt(Regex* re, Str text, int start, int* slots, int nSlots) {
+    if (!re || !slots || start < 0 || start > len(text)) return false;
+    if (nSlots < 2 * (re->nGroups + 1)) return false;
+    if (!RegexEnsureCaptures(re)) return false;
+    RegexThreads* now = &re->now;
+    RegexThreads* then = &re->then;
+    int* nowSlots = re->capNow;
+    int* thenSlots = re->capThen;
+    RegexClearThreads(now);
+    bool found = false;
+    for (int at = start;;) {
+        if (now->n == 0) {
+            if (found) return true;
+            if (re->hasFirst) {
+                while (at < len(text)) {
+                    uint8_t b = (uint8_t)text.s[at];
+                    if ((re->first[b >> 5] >> (b & 31)) & 1) break;
+                    at++;
+                }
+                if (at >= len(text)) return false;
+            }
+        }
+        if (!found) {
+            for (int i = 0; i < re->nSlots; i++) re->capCur[i] = -1;
+            RegexCapFollow(re, now, nowSlots, text, at, 0, at, re->capCur);
+        }
+        uint32_t c = 0;
+        int step = 0;
+        if (at < len(text)) {
+            uint8_t b = (uint8_t)text.s[at];
+            if (b < 0x80) {
+                c = b;
+                step = 1;
+            } else {
+                step = Utf8At(text, at, &c);
+                if (step <= 0) {
+                    c = 0xFFFD;
+                    step = 1;
+                }
+            }
+        }
+        RegexClearThreads(then);
+        for (int i = 0; i < now->n; i++) {
+            RegexThread thread = now->els[i];
+            const RegexInst& inst = re->insts[thread.pc];
+            if (inst.op == RegexOp::Match) {
+                RegexCopySlots(slots, nowSlots + i * re->nSlots, re->nSlots);
+                found = true;
+                break;
+            }
+            if (step > 0 && RegexTakes(re, inst, c)) {
+                RegexCapFollow(re, then, thenSlots, text, at + step,
+                               thread.pc + 1, thread.start,
+                               nowSlots + i * re->nSlots);
+            }
+        }
+        if (step == 0) return found;
+        at += step;
+        RegexThreads* spent = now;
+        now = then;
+        then = spent;
+        int* spentSlots = nowSlots;
+        nowSlots = thenSlots;
+        thenSlots = spentSlots;
     }
 }
 

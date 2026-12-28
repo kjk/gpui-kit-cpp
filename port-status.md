@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `509b2d7ecbaa117ca202440d97cb91bfb505add7`
-(2026-12-27, chart: Introduce `RadialBarChart` (#5204)).
-RadialBarChart draws one bar per datum around a shared centre. The
-first datum is the innermost ring, and a bar's length is its share
-of a maximum. The current update target is
+Processed through `5dcda2f1f83fc86c9bb41ca90a0a58bf26e54d87`
+(2026-12-27, input: Expand capture groups in regex replacements (#5215)).
+With regex search on, Replace and Replace All expand `$1`, `${name}`,
+`$0` and `$$`. A literal search still inserts the replacement as typed.
+The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
 ## Known gaps vs Rust
