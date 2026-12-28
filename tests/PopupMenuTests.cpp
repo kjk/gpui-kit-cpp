@@ -2864,6 +2864,40 @@ struct CheckedMenuBar {
     }
 };
 
+// kit menu.rs a_menu_bar_title_is_a_menu_item_that_says_whether_it_is_open.
+struct FileMenuBar {
+    Entity<AppMenuBarState> bar = {};
+    Entity<PopupMenuState> menu = {};
+
+    static El* Render(FileMenuBar* self, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("file"));
+        self->menu = menu->state;
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(AppMenuBar::New(cx, StrL("menu-bar"), self->bar)
+                        ->Menu(StrL("File"), menu)
+                        ->IntoEl());
+    }
+};
+
+static void AMenuBarTitleIsAMenuItemThatSaysWhetherItIsOpen() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<FileMenuBar>(app);
+    root.Get(app)->bar = EntityNewState<AppMenuBarState>(app);
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    const AccessibilityNode* title = MenuItemNode(win, StrL("File"));
+    utassert(title && title->info.role == AccessibilityRole::MenuItem);
+    utassert(title && title->info.hasExpanded && !title->info.expanded);
+    if (title) {
+        TestSimulateClick(win, Middle(title->bounds));
+        TestDraw(win);
+        title = MenuItemNode(win, StrL("File"));
+        utassert(title && title->info.hasExpanded && title->info.expanded);
+    }
+    TestAppFree(app);
+}
+
 // kit menu.rs a_long_menu_bar_menu_opens_on_its_first_item, as native menu
 // bar menus do.
 static void ALongMenuBarMenuOpensOnItsFirstItem() {
@@ -3363,6 +3397,7 @@ void TestPopupMenu() {
     ConfirmOnTheTriggerRunsItsListenerOnce();
     ConfirmInASubmenuUsesTheRootPreviousFocus();
     AppMenuBarBindsAndHandlesItsSourceActions();
+    AMenuBarTitleIsAMenuItemThatSaysWhetherItIsOpen();
     RootPopupPropagatesUnusedHorizontalActionsToTheMenuBar();
     OpenWithoutDismissReleasesTheMenu();
     CustomMenuItemPreservesMouseEvent();

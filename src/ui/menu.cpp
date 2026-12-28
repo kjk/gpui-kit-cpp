@@ -1734,6 +1734,7 @@ El* AppMenuBar::IntoEl() {
         El* item = Div(a)
                        ->Role(AccessibilityRole::MenuItem)
                        ->AriaLabel(items[i].title)
+                       ->AriaExpanded(isOpen)
                        ->AriaSelected(isOpen)
                        ->FlexRowDir(cx->app)
                        // A small Button: h_6.

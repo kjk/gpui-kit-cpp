@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4cd9c24ab540188270a953bd955769e2df8597a5`
-(2026-12-25, input: Draw line breaks in a single-line placeholder as spaces (#5173)).
-An empty single-line field draws each `\r\n`, `\n` or `\r` in its
-placeholder as one space. The stored placeholder is unchanged, and a
-multi-line field still keeps its line breaks.
+Processed through `f7ea49aa76a3c3001caf5984355bf73b2bca0008`
+(2026-12-26, menu: Report app menu titles as menu items (#5175)).
+An AppMenuBar title is a menu item and reports whether its menu is
+open. The titles here already had that role; they now also say
+expanded or collapsed.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
