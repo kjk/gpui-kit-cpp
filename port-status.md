@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `eb81197bd3724a9119747c4588c68b97f73b9769`
-(2026-12-26, text: Keep block boundaries inside HTML table cells (#5194)).
-A block inside a table cell, a heading or a `<pre>` keeps a line of its
-own. A literal newline already ends the line, and a block inside an
-inline wrapper carries that break to the text before it.
+Processed through `c2f95f13192ef35f397a223a34f8a97fafd22bb7`
+(2026-12-26, text: Use the same inline marks in HTML and Markdown (#5195)).
+HTML `kbd`, `samp`, `tt`, `ins`, `var` and `strike` already used the
+Markdown marks. An anchor without an address is no longer a link.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

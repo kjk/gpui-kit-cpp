@@ -1261,6 +1261,29 @@ static void TestHtmlEmptyTableCellsKeepTheirColumn(Arena* a) {
               StrL("A||C|;|||;x|;")));
 }
 
+// html.rs inline_tags_are_marked_as_in_markdown. The same tag is drawn
+// alike in an HTML document and as inline HTML in a Markdown one.
+static void InlineTagsAreMarkedAsInMarkdown(Arena* a) {
+    const char* tags[] = {
+        "<kbd>x</kbd>",
+        "<samp>x</samp>",
+        "<tt>x</tt>",
+        "<ins>x</ins>",
+        "<var>x</var>",
+        "<strike>x</strike>",
+        "<a href=\"https://example.com\">x</a>",
+        "<a id=\"top\">x</a>",
+    };
+    for (const char* tag : tags) {
+        TempStr source = fmt("Press %s", Str(tag));
+        MdNode* html = Child(HtmlParse(a, source), 0);
+        MdNode* markdown = Child(MdParse(a, source), 0);
+        utassert(html && markdown);
+        utassert(MarksOf(html, "x") == MarksOf(markdown, "x"));
+        utassert(StrEq(HrefOf(html, "x"), HrefOf(markdown, "x")));
+    }
+}
+
 // html.rs blocks_inside_a_table_cell_keep_their_own_lines. Paragraphs,
 // lists and line <div>s in a table cell, a heading or a <pre> each keep a
 // line of their own, as a browser draws them.
@@ -16853,6 +16876,7 @@ void TestTextView() {
     TestHtmlBreak(a);
     TestHtmlBreakEndsInlineMarkup(a);
     TestHtmlTableFooterRowsAreKept(a);
+    if (TestMarkdownIsFull()) InlineTagsAreMarkedAsInMarkdown(a);
     BlocksInsideATableCellKeepTheirOwnLines(a);
     TestHtmlEmptyTableCellsKeepTheirColumn(a);
     TestHtmlOrderedListCountsFromItsStartAttribute(a);

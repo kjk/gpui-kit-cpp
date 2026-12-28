@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "eb81197bd3724a9119747c4588c68b97f73b9769",
+  sha: "c2f95f13192ef35f397a223a34f8a97fafd22bb7",
   date: "2026-12-26",
-  subject: "text: Keep block boundaries inside HTML table cells (#5194)",
+  subject: "text: Use the same inline marks in HTML and Markdown (#5195)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

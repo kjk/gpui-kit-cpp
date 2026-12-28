@@ -515,6 +515,8 @@ HtmlInlineTag HtmlParseInlineTag(Arena* a, Str tag) {
     if (StrEqI(name, "a")) {
         result.known = true;
         result.mark = MdLink;
+        // A close tag still clears a link. An open tag without an address
+        // is decided after the attributes are read.
     } else if (StrEqI(name, "img")) {
         result.known = !result.close;
         result.isImage = result.known;
@@ -536,6 +538,11 @@ HtmlInlineTag HtmlParseInlineTag(Arena* a, Str tag) {
     } else if (result.mark == MdLink) {
         result.href = html5ever::AttrValue(a, element, StrL("href"));
         result.linkTitle = html5ever::AttrValue(a, element, StrL("title"));
+        // Without an address, as an anchor to jump to, it is no link.
+        if (len(result.href) == 0) {
+            result.mark = 0;
+            result.linkTitle = {};
+        }
     }
     return result;
 }
@@ -1109,9 +1116,13 @@ static void ProjectElement(Project* p, const html5ever::Node* source) {
     bool oldHasHighlight = p->hasHighlight;
     uint8_t mark = InlineMark(name);
     if (StrEqI(name, "a")) {
-        p->marks = (uint8_t)(p->marks | MdLink);
-        p->href = html5ever::AttrValue(p->a, source, StrL("href"));
-        p->linkTitle = html5ever::AttrValue(p->a, source, StrL("title"));
+        // Without an address, as an anchor to jump to, it is no link.
+        Str href = html5ever::AttrValue(p->a, source, StrL("href"));
+        if (len(href) > 0) {
+            p->marks = (uint8_t)(p->marks | MdLink);
+            p->href = href;
+            p->linkTitle = html5ever::AttrValue(p->a, source, StrL("title"));
+        }
     } else {
         p->marks = (uint8_t)(p->marks | mark);
         if (mark & MdHighlight) {
