@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `b7ed987bc4a58672466fc9d8877e06f34dbdc224`
-(2026-12-27, text: Take an image's width in percent of the text's width (#5221)).
-An image width in percent is of the text wrap. A loaded picture keeps its
-ratio; one still loading is as tall as its line.
+Processed through `c99af26ef0eefa6dc5053c5546ff354243c13808`
+(2026-12-27, rating: Add arrow keys and a single tab stop (#5208)).
+A rating is one tab stop. The arrow keys, Home and End change the value,
+and focus follows it.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

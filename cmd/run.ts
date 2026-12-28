@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "b7ed987bc4a58672466fc9d8877e06f34dbdc224",
+  sha: "c99af26ef0eefa6dc5053c5546ff354243c13808",
   date: "2026-12-27",
-  subject: "text: Take an image's width in percent of the text's width (#5221)",
+  subject: "rating: Add arrow keys and a single tab stop (#5208)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

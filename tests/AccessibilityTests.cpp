@@ -2744,10 +2744,11 @@ static void RatingStarsAreNamedKeyboardButtons() {
         utassertnear(focusedBounds.h, firstBounds.h);
         TestSimulateKeystrokes(win, "enter");
         WindowKeyUp(win, KeyReturn, false, false, false, false, false);
-        TestSimulateKeystrokes(win, "tab space");
+        TestDraw(win);
+        TestSimulateKeystrokes(win, "space");
         WindowKeyUp(win, KeySpace, false, false, false, false, false);
         utassert(view->calls == (disabled ? 0 : 2));
-        if (!disabled) utassert(view->values[0] == 1 && view->values[1] == 2);
+        if (!disabled) utassert(view->values[0] == 1 && view->values[1] == 0);
         TestAppFree(app);
     }
     component::LocaleSet(language);
@@ -2796,6 +2797,359 @@ static void RatingValueAndMaxApplyInEitherOrder() {
     utassert(filled(3) == 3);   // a value above max shows as max
     TestAppFree(app);
     component::LocaleSet(language);
+}
+
+struct RatingFormView {
+    int value = 0;
+    bool disabled = false;
+    bool claimsKeys = false;
+    int picks[16] = {};
+    int pickCount = 0;
+    int unhandled = 0;
+    int lastUnhandledVk = 0;
+    FocusHandle before = {};
+    FocusHandle after = {};
+    Window* win = nullptr;
+
+    static void Pick(RatingFormView* self, Ctx*, const ClickEvent*,
+                     int64_t value) {
+        if (self->pickCount < 16) self->picks[self->pickCount++] = (int)value;
+        self->value = (int)value;
+    }
+
+    static void Claim(RatingFormView* self, Ctx* cx, const KeyEvent*) {
+        if (self->claimsKeys) WindowPreventDefault(cx);
+    }
+
+    static void Unhandled(RatingFormView* self, Ctx*, const KeyEvent* ev) {
+        if (!ev) return;
+        self->unhandled++;
+        self->lastUnhandledVk = ev->vk;
+    }
+
+    static El* Render(RatingFormView* self, Ctx* cx) {
+        return Div(cx->a)
+            ->CaptureKeyDown(Listen(cx, &Claim))
+            ->OnKeyDown(Listen(cx, &Unhandled))
+            ->Child(component::Rating::New(cx, StrL("rating"))
+                        ->Value(self->value)
+                        ->Disabled(self->disabled)
+                        ->OnClick(Listen(cx, &Pick))
+                        ->IntoEl())
+            ->Child(Div(cx->a)
+                        ->W(10)
+                        ->H(10)
+                        ->TrackFocus(self->before)
+                        ->TabIndex(-1)
+                        ->TabStop(true))
+            ->Child(Div(cx->a)
+                        ->W(10)
+                        ->H(10)
+                        ->TrackFocus(self->after)
+                        ->TabIndex(1)
+                        ->TabStop(true));
+    }
+};
+
+struct RatingForm {
+    App* app = nullptr;
+    Window* win = nullptr;
+    RatingFormView* view = nullptr;
+
+    void Open(int value) {
+        app = TestAppNew();
+        component::Init(app);
+        auto entity = EntityNew<RatingFormView>(app);
+        view = entity.Get(app);
+        view->value = value;
+        view->before = FocusHandleNew(app);
+        view->after = FocusHandleNew(app);
+        win = TestWindowOpen(app, entity, 400, 200);
+        view->win = win;
+        TestFocus(win, view->before);
+        TestDraw(win);
+    }
+
+    void Draw() { TestDraw(win); }
+
+    void Tab() {
+        // Rust's fixture calls window.focus_next, so Tab is not a key the
+        // parent hears.
+        FocusNext(win, 0, false);
+        Draw();
+    }
+
+    void ShiftTab() {
+        FocusNext(win, 0, true);
+        Draw();
+    }
+
+    void Press(const char* key) {
+        TestSimulateKeystrokes(win, key);
+        Draw();
+    }
+
+    void Click(int star) {
+        const AccessibilityNode* node = nullptr;
+        for (const AccessibilityNode& item : win->accessibility) {
+            if (item.info.role == AccessibilityRole::Button &&
+                StrEq(item.info.label, fmt("Rate %d out of 5", star))) {
+                node = &item;
+                break;
+            }
+        }
+        utassert(node != nullptr);
+        if (!node) return;
+        TestSimulateClick(win, {node->bounds.x + node->bounds.w / 2,
+                                node->bounds.y + node->bounds.h / 2});
+        Draw();
+    }
+
+    int FocusedStar() const {
+        for (int ix = 1; ix <= 5; ix++) {
+            for (const AccessibilityNode& node : win->accessibility) {
+                if (node.info.role == AccessibilityRole::Button &&
+                    node.focusId && node.focusId == win->focusId &&
+                    StrEq(node.info.label, fmt("Rate %d out of 5", ix))) {
+                    return ix;
+                }
+            }
+        }
+        return 0;
+    }
+
+    void Close() { TestAppFree(app); }
+};
+
+// rating.rs the_rating_is_one_tab_stop_on_the_star_of_its_value.
+static void TheRatingIsOneTabStopOnTheStarOfItsValue() {
+    Str language = component::LocaleNow();
+    component::LocaleSet(StrL("en"));
+    RatingForm f;
+    f.Open(3);
+    f.Tab();
+    utassert(f.FocusedStar() == 3);
+    f.Tab();
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
+    f.ShiftTab();
+    utassert(f.FocusedStar() == 3);
+    f.ShiftTab();
+    utassert(FocusHandleIsFocused(f.win, f.view->before));
+
+    f.view->value = 5;
+    f.Draw();
+    f.Tab();
+    utassert(f.FocusedStar() == 5);
+    f.ShiftTab();
+    f.view->value = 0;
+    f.Draw();
+    f.Tab();
+    utassert(f.FocusedStar() == 1);
+    utassert(f.view->pickCount == 0);
+    f.Close();
+    component::LocaleSet(language);
+}
+
+// rating.rs arrows_change_the_value_by_one_and_stop_at_both_ends.
+static void ArrowsChangeTheValueByOneAndStopAtBothEnds() {
+    Str language = component::LocaleNow();
+    component::LocaleSet(StrL("en"));
+    RatingForm f;
+    f.Open(3);
+    f.Tab();
+    const struct {
+        const char* key;
+        int value;
+        int star;
+    } up[] = {{"right", 4, 4}, {"up", 5, 5}, {"right", 5, 5}, {"up", 5, 5}};
+    for (const auto& step : up) {
+        f.Press(step.key);
+        utassert(f.view->value == step.value && f.FocusedStar() == step.star);
+    }
+    utassert(f.view->pickCount == 2 && f.view->picks[0] == 4 &&
+             f.view->picks[1] == 5);
+    f.view->pickCount = 0;
+    const struct {
+        const char* key;
+        int value;
+        int star;
+    } down[] = {{"left", 4, 4}, {"down", 3, 3}, {"left", 2, 2}, {"down", 1, 1},
+                {"left", 0, 1}, {"left", 0, 1}, {"down", 0, 1}};
+    for (const auto& step : down) {
+        f.Press(step.key);
+        utassert(f.view->value == step.value && f.FocusedStar() == step.star);
+    }
+    utassert(f.view->pickCount == 5 && f.view->picks[0] == 4 &&
+             f.view->picks[4] == 0);
+    f.Press("right");
+    utassert(f.view->value == 1 && f.FocusedStar() == 1);
+    f.Tab();
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
+    f.Close();
+    component::LocaleSet(language);
+}
+
+// rating.rs home_and_end_go_to_the_lowest_and_highest_value.
+static void HomeAndEndGoToTheLowestAndHighestValue() {
+    RatingForm f;
+    f.Open(3);
+    f.Tab();
+    f.Press("end");
+    utassert(f.view->value == 5 && f.FocusedStar() == 5);
+    f.Press("end");
+    f.Press("home");
+    utassert(f.view->value == 0 && f.FocusedStar() == 1);
+    f.Press("home");
+    utassert(f.view->pickCount == 2 && f.view->picks[0] == 5 &&
+             f.view->picks[1] == 0);
+    f.Close();
+}
+
+// rating.rs left_and_right_swap_in_a_right_to_left_layout.
+static void LeftAndRightSwapInARightToLeftLayout() {
+    RatingForm f;
+    f.Open(3);
+    LayoutDirectionSetGlobal(f.app, LayoutDirection::Rtl);
+    f.Draw();
+    f.Tab();
+    f.Press("left");
+    utassert(f.view->value == 4 && f.FocusedStar() == 4);
+    f.Press("right");
+    utassert(f.view->value == 3 && f.FocusedStar() == 3);
+    f.Press("up");
+    utassert(f.view->value == 4 && f.FocusedStar() == 4);
+    f.Press("down");
+    utassert(f.view->value == 3 && f.FocusedStar() == 3);
+    f.Close();
+}
+
+// rating.rs keys_with_modifiers_are_left_to_the_application.
+static void KeysWithModifiersAreLeftToTheApplication() {
+    RatingForm f;
+    f.Open(3);
+    f.Tab();
+    f.Press("right");
+    f.Press("home");
+    utassert(f.view->pickCount == 2 && f.view->picks[0] == 4 &&
+             f.view->picks[1] == 0);
+    utassert(f.view->unhandled == 0);
+    f.Press("ctrl-right");
+    f.Press("alt-up");
+    f.Press("shift-end");
+    f.Press("cmd-right");
+    utassert(f.view->value == 0 && f.FocusedStar() == 1);
+    utassert(f.view->pickCount == 2);
+    utassert(f.view->unhandled == 4);
+    f.Close();
+}
+
+// rating.rs arrows_continue_from_a_click_and_from_enter.
+static void ArrowsContinueFromAClickAndFromEnter() {
+    Str language = component::LocaleNow();
+    component::LocaleSet(StrL("en"));
+    RatingForm f;
+    f.Open(1);
+    f.Click(4);
+    utassert(f.view->value == 4 && f.FocusedStar() == 4);
+    f.Press("right");
+    utassert(f.view->value == 5 && f.FocusedStar() == 5);
+    f.Click(3);
+    utassert(f.view->value == 2 && f.FocusedStar() == 3);
+    f.Press("right");
+    utassert(f.view->value == 3 && f.FocusedStar() == 3);
+    f.Press("enter");
+    WindowKeyUp(f.win, KeyReturn, false, false, false, false, false);
+    f.Draw();
+    utassert(f.view->value == 2 && f.FocusedStar() == 3);
+    f.Press("left");
+    utassert(f.view->value == 1 && f.FocusedStar() == 1);
+    f.Press("space");
+    WindowKeyUp(f.win, KeySpace, false, false, false, false, false);
+    f.Draw();
+    utassert(f.view->value == 0 && f.FocusedStar() == 1);
+    f.Click(5);
+    f.Click(5);
+    utassert(f.view->value == 4 && f.FocusedStar() == 5);
+    f.ShiftTab();
+    utassert(FocusHandleIsFocused(f.win, f.view->before));
+    f.Close();
+    component::LocaleSet(language);
+}
+
+// rating.rs a_key_a_parent_already_handled_does_not_change_the_value.
+static void AKeyAParentAlreadyHandledDoesNotChangeTheValue() {
+    RatingForm f;
+    f.Open(3);
+    f.Tab();
+    f.view->claimsKeys = true;
+    f.Draw();
+    f.Press("left");
+    utassert(f.view->value == 3 && f.FocusedStar() == 3);
+    utassert(f.view->pickCount == 0);
+    f.Close();
+}
+
+// rating.rs a_disabled_rating_is_no_tab_stop_until_it_is_enabled.
+static void ADisabledRatingIsNoTabStopUntilItIsEnabled() {
+    RatingForm f;
+    f.Open(3);
+    f.view->disabled = true;
+    f.Draw();
+    f.Tab();
+    utassert(FocusHandleIsFocused(f.win, f.view->after));
+    f.view->disabled = false;
+    f.Draw();
+    f.ShiftTab();
+    utassert(f.FocusedStar() == 3);
+    f.Close();
+}
+
+// rating.rs focus_returns_to_its_star_when_the_rating_is_enabled_again.
+static void FocusReturnsToItsStarWhenTheRatingIsEnabledAgain() {
+    Str language = component::LocaleNow();
+    component::LocaleSet(StrL("en"));
+    RatingForm f;
+    f.Open(3);
+    f.Click(3);
+    utassert(f.view->value == 2 && f.FocusedStar() == 3);
+    f.view->disabled = true;
+    f.Draw();
+    f.view->disabled = false;
+    f.Draw();
+    utassert(f.view->value == 2 && f.FocusedStar() == 3);
+    f.Press("enter");
+    WindowKeyUp(f.win, KeyReturn, false, false, false, false, false);
+    f.Draw();
+    utassert(f.view->value == 3 && f.FocusedStar() == 3);
+    f.Close();
+    component::LocaleSet(language);
+}
+
+struct RatingShrinkView {
+    int max = 5;
+    static El* Render(RatingShrinkView* self, Ctx* cx) {
+        return component::Rating::New(cx, StrL("rating"))
+            ->Max(self->max)
+            ->IntoEl();
+    }
+};
+
+// rating.rs a_rating_stays_reachable_when_max_drops_below_its_value.
+static void ARatingStaysReachableWhenMaxDropsBelowItsValue() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<RatingShrinkView>(app);
+    Window* win = TestWindowOpen(app, entity, 400, 200);
+    TestSimulateKeystrokes(win, "tab");
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "end");
+    TestDraw(win);
+    entity.Get(app)->max = 3;
+    win->focusId = 0;
+    TestDraw(win);
+    TestSimulateKeystrokes(win, "tab");
+    utassert(WindowFocused(win).IsValid());
+    TestAppFree(app);
 }
 
 // rating.rs every_star_reports_whether_it_is_part_of_the_rating.
@@ -2873,6 +3227,16 @@ void TestAccessibility() {
     RatingStarsAreNamedKeyboardButtons();
     EveryStarReportsWhetherItIsPartOfTheRating();
     RatingValueAndMaxApplyInEitherOrder();
+    TheRatingIsOneTabStopOnTheStarOfItsValue();
+    ArrowsChangeTheValueByOneAndStopAtBothEnds();
+    HomeAndEndGoToTheLowestAndHighestValue();
+    LeftAndRightSwapInARightToLeftLayout();
+    KeysWithModifiersAreLeftToTheApplication();
+    ArrowsContinueFromAClickAndFromEnter();
+    AKeyAParentAlreadyHandledDoesNotChangeTheValue();
+    ADisabledRatingIsNoTabStopUntilItIsEnabled();
+    FocusReturnsToItsStarWhenTheRatingIsEnabledAgain();
+    ARatingStaysReachableWhenMaxDropsBelowItsValue();
     BaseControlsProjectTheirControlledState();
     TablesKeepCountsAndOneBasedIndices();
     SliderActionsUseTheSlidersOwnStep();

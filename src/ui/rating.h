@@ -19,12 +19,19 @@ struct RatingState {
     int value = 0;
     // 0 when nothing is hovered; otherwise the star the pointer is on.
     int hoveredValue = 0;
+    // The star (1..=max) that has focus, 0 while the rating has none.
+    int focusedStar = 0;
+    int max = 5;
+    FocusHandle focus = {};
     Listener onClick = {};
 
     static void OnStarHover(RatingState* self, Ctx* cx, const HoverEvent* ev,
                             int64_t ix);
     static void OnStarClick(RatingState* self, Ctx* cx, const ClickEvent* ev,
                             int64_t ix);
+    static void OnStarMouseDown(RatingState* self, Ctx* cx,
+                                const MouseDownEvent* ev, int64_t ix);
+    static void OnKeyDown(RatingState* self, Ctx* cx, const KeyEvent* ev);
 };
 
 struct Rating {

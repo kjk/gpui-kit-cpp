@@ -21,16 +21,89 @@ void RatingState::OnStarHover(RatingState* self, Ctx* cx, const HoverEvent* ev,
     Notify(cx);
 }
 
-void RatingState::OnStarClick(RatingState* self, Ctx* cx, const ClickEvent*,
-                              int64_t ix) {
-    // Clicking the star the rating already reaches gives up that star, which
-    // is the only way to get back to none.
-    int v = self->value >= (int)ix ? (int)ix - 1 : (int)ix;
-    self->value = v;
+static void RatingSetValue(RatingState* self, Ctx* cx, int value) {
+    self->value = value;
     Notify(cx);
     if (self->onClick.IsValid()) {
         ClickEvent ev = {};
-        ListenerCall(cx->app, cx->win, ListenerFill(self->onClick, v), &ev);
+        ListenerCall(cx->app, cx->win, ListenerFill(self->onClick, value), &ev);
+    }
+}
+
+void RatingState::OnStarClick(RatingState* self, Ctx* cx, const ClickEvent*,
+                              int64_t ix) {
+    // Clicking the star the rating already reaches gives up that star, which
+    // is the only way to get back to none. Focus stays on the star clicked.
+    self->focusedStar = (int)ix;
+    int v = self->value >= (int)ix ? (int)ix - 1 : (int)ix;
+    RatingSetValue(self, cx, v);
+}
+
+void RatingState::OnStarMouseDown(RatingState* self, Ctx* cx,
+                                  const MouseDownEvent* ev, int64_t ix) {
+    if (!ev || ev->button != MouseButton::Left) {
+        return;
+    }
+    if (cx->win && cx->win->defaultPrevented) {
+        return;
+    }
+    WindowPreventDefault(cx);
+    self->focusedStar = (int)ix;
+    if (cx->win && self->focus.IsValid()) {
+        FocusHandleFocus(cx->win, self->focus);
+    }
+    Notify(cx);
+}
+
+// rating.rs value_for_key: the value a key sets, or -1 for a key the rating
+// does not use. Left and Right swap in a right-to-left layout.
+static int RatingValueForKey(const KeyEvent* ev, int value, int max, bool rtl) {
+    if (!ev || ev->shift || ev->ctrl || ev->alt || ev->platform ||
+        ev->function) {
+        return -1;
+    }
+    int raised = value + 1 < max ? value + 1 : max;
+    int lowered = value > 0 ? value - 1 : 0;
+    if (ev->vk == KeyRight) {
+        return rtl ? lowered : raised;
+    }
+    if (ev->vk == KeyLeft) {
+        return rtl ? raised : lowered;
+    }
+    if (ev->vk == KeyUp) {
+        return raised;
+    }
+    if (ev->vk == KeyDown) {
+        return lowered;
+    }
+    if (ev->vk == KeyHome) {
+        return 0;
+    }
+    if (ev->vk == KeyEnd) {
+        return max;
+    }
+    return -1;
+}
+
+void RatingState::OnKeyDown(RatingState* self, Ctx* cx, const KeyEvent* ev) {
+    // A parent that already handled the key owns it, as in RadioGroup.
+    if (!ev || (cx->win && cx->win->defaultPrevented)) {
+        return;
+    }
+    int max = self->max > 0 ? self->max : 1;
+    int value = self->value < max ? self->value : max;
+    int next = RatingValueForKey(ev, value, max, LayoutIsRtl(cx->app));
+    if (next < 0) {
+        return;
+    }
+    const_cast<KeyEvent*>(ev)->propagate = false;
+    WindowPreventDefault(cx);
+    // Zero has no star of its own, so its focus is on the first one.
+    self->focusedStar = next > 1 ? next : 1;
+    if (next != value) {
+        RatingSetValue(self, cx, next);
+    } else {
+        Notify(cx);
     }
 }
 
@@ -95,10 +168,32 @@ El* Rating::IntoEl() {
             s->value = defaultValue;
         }
         s->onClick = onClick;
+        s->max = max;
+        if (!s->focus.IsValid()) {
+            s->focus = FocusHandleNew(cx);
+        }
         shown = s->value;
     }
     int hovered = s ? s->hoveredValue : 0;
     Rgba activeC = hasColor ? color : th.yellow;
+    bool focused =
+        !disabled && s && cx->win && FocusHandleIsFocused(cx->win, s->focus);
+    // The single tab stop: the focused star, otherwise the star of the
+    // value, or the first star when the value is zero.
+    int tabStop = focused && s->focusedStar > 0 ? s->focusedStar : shown;
+    if (tabStop > max) tabStop = max;
+    if (tabStop < 1) tabStop = 1;
+    int remember = focused ? tabStop : 0;
+    if (s && !disabled && s->focusedStar != remember) {
+        s->focusedStar = remember;
+    }
+    // C++ drops focus when the focused handle is not collected. Keep the
+    // remembered star tracking it while the rating is disabled, so enabling
+    // it again returns focus to that star. Rust leaves the handle untracked
+    // and GPUI keeps the focus.
+    int trackStar = s && s->focusedStar > 0 ? s->focusedStar : tabStop;
+    if (trackStar > max) trackStar = max;
+    if (trackStar < 1) trackStar = 1;
 
     El* row = Div(a)->Id(id)->FlexRowDir(cx->app)->ItemsCenter();
     if (disabled) {
@@ -117,18 +212,27 @@ El* Rating::IntoEl() {
                     StrDup(a, TrFmtTemp("Rating.Star", args, dimofi(args))))
                 ->Pad(Rems(cx, 0.125f))
                 ->Shrink0()
+                ->TabStop(!disabled && i == tabStop)
                 ->AriaToggled(filled ? AccessibilityToggled::True
                                      : AccessibilityToggled::False)
                 ->AriaSelected(filled)
                 ->Child(IconEl(a, filled ? IconName::StarFill : IconName::Star,
                                UiIconPx(cx, size))
                             ->Fg(lit ? activeC : th.foreground));
+        if (s && i == trackStar) {
+            star->TrackFocus(s->focus);
+        }
         if (!disabled) {
+            star->OnMouseDown(ListenTo(st, &RatingState::OnStarMouseDown, i));
             star->OnHover(ListenTo(st, &RatingState::OnStarHover, i));
             star->Radius(th.radius);
             star->prePaint = &RatingStarFocusShadow;
         }
         row->Child(star);
+    }
+    // Keys only get here while a star has focus.
+    if (focused && s) {
+        row->OnKeyDown(ListenTo(st, &RatingState::OnKeyDown));
     }
     return row;
 }
