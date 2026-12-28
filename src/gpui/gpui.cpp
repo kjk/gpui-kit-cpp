@@ -10356,6 +10356,32 @@ static const SelQuoteChild* SelQuoteBreak(const SelBlock* from,
     return nullptr;
 }
 
+// table_selected_source writes `\|` for a pipe that belongs to the cell.
+// The painted text still holds the bare pipe; the escape is only for the
+// Markdown row a multi-cell copy reconstructs.
+static Str EscapeTableCellPipes(Str s) {
+    int pipes = 0;
+    for (int i = 0; i < len(s); i++) {
+        pipes += s.s[i] == '|' ? 1 : 0;
+    }
+    if (pipes == 0 || !s.s) {
+        return s;
+    }
+    char* buf = (char*)Alloc(GetTempArena(), len(s) + pipes + 1);
+    if (!buf) {
+        return s;
+    }
+    int at = 0;
+    for (int i = 0; i < len(s); i++) {
+        if (s.s[i] == '|') {
+            buf[at++] = '\\';
+        }
+        buf[at++] = s.s[i];
+    }
+    buf[at] = 0;
+    return Str(buf, at);
+}
+
 // The same, with every newline inside `s` followed by `linePre` — the `> ` a
 // blockquote puts on each of its lines, applied to a run that carries its own
 // line breaks (an unhighlighted code block is one such run).
@@ -10924,7 +10950,11 @@ static int CopyTextHitsFiltered(PaintCtx* ctx, int a, int b, int scope,
                 grp = s;
             }
         }
-        CopyPutLines(&o, piece, (src && blk) ? blk->linePre : Str{});
+        Str written = piece;
+        if (src && !cell && blk && blk->tableCell) {
+            written = EscapeTableCellPipes(piece);
+        }
+        CopyPutLines(&o, written, (src && blk) ? blk->linePre : Str{});
         any = true;
     };
     Vec<MarkLayerPiece> markPieces;

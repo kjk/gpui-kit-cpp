@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `8370b5ae2aa087376f75f4eceabea56b2862cd8e`
-(2026-12-26, text: Keep page titles, styles and scripts out of HTML text (#5196)).
-A page title, a style and a script stay out of the text, including
-inside a heading, a cell or an inline element. A preformatted block
-drops them too.
+Processed through `f76a7b4fedb29042289d296b808e4a20a758854c`
+(2026-12-26, text: Escape a pipe when copying a Markdown table (#5197)).
+Copying a selected table as Markdown escapes a pipe that belongs to a
+cell, so the cell stays one column. A copy confined to that cell keeps
+the pipe as its own text.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

@@ -2307,6 +2307,10 @@ struct SelBlock {
     // starts on a later block still round-trips as the same surface.
     Str surfacePre;
     const SelQuoteChild* quote = nullptr;
+    // A Markdown table cell. A source copy that writes the row escapes a
+    // pipe in the cell so the pipe stays inside it. A copy confined to the
+    // cell leaves the pipe as the cell's own text.
+    bool tableCell = false;
 };
 
 // One stretch of text with one set of marks.

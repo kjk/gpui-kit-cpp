@@ -4472,6 +4472,7 @@ const SelBlock* TextView::SrcOpen(Str marker, Str post, bool join) {
     b->join = join;
     b->surfacePre = srcSurfacePre;
     b->quote = srcQuote;
+    b->tableCell = false;
     srcBlock = b;
     srcLineStart = true;
     srcRunLast = nullptr;
@@ -4507,7 +4508,10 @@ void TextView::SrcCell(MdNode* row, MdNode* c, int nCols,
         }
         post = line;
     }
-    SrcOpen(StrL("| "), post, !first);
+    const SelBlock* opened = SrcOpen(StrL("| "), post, !first);
+    if (opened) {
+        const_cast<SelBlock*>(opened)->tableCell = true;
+    }
 }
 
 El* TextView::SrcMark(El* t, uint8_t marks, Str href, TextScript script,

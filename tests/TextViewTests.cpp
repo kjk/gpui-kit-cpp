@@ -2162,6 +2162,30 @@ static void TestSourceTable() {
                          StrL("Name Qty\nNut 3")));
 }
 
+// node.rs a_copied_table_keeps_a_pipe_inside_its_cell. The row a source copy
+// writes escapes the pipe, so `A | B` stays one cell.
+static void ACopiedTableKeepsAPipeInsideItsCell() {
+    SelBlock h0 = {StrL("| "), StrL(" "), {}, false, {}};
+    SelBlock h1 = {StrL("| "), StrL(" |\n| :-- | :-- |"), {}, true, {}};
+    SelBlock b0 = {StrL("| "), StrL(" "), {}, false, {}};
+    SelBlock b1 = {StrL("| "), StrL(" |"), {}, true, {}};
+    h0.tableCell = h1.tableCell = b0.tableCell = b1.tableCell = true;
+    SelSource s0 = {{}, {}, &h0};
+    SelSource s1 = {{}, {}, &h1};
+    SelSource s2 = {{}, {}, &b0};
+    SelSource s3 = {{}, {}, &b1};
+    SrcDoc d;
+    d.Run("Type", &s0, false);
+    d.Run("Means", &s1, false);
+    d.Run("A | B", &s2, false);
+    d.Run("either", &s3, false);
+    utassert(base::StrEq(
+        SrcCopyTemp(&d, SelectionFormat::Source),
+        StrL("| Type | Means |\n| :-- | :-- |\n| A \\| B | either |")));
+    utassert(base::StrEq(SrcCopyTemp(&d, SelectionFormat::Plain),
+                         StrL("Type Means\nA | B either")));
+}
+
 // A list item's marker is the markdown one, not the bullet glyph it draws
 // with, and the lines under it are indented by the marker's width.
 static void TestSourceList() {
@@ -11192,6 +11216,45 @@ static void TableDragFromACellStaysInThatCell() {
     TswClose(&v);
 }
 
+// A drag that starts outside the table can take every cell. The source copy
+// of that selection is the Markdown table, with a pipe inside a cell escaped.
+// A drag that starts in the cell still copies only that cell's plain text.
+static void ACopiedTableKeepsAPipeInsideItsCellInAWindow() {
+    const char* markdown =
+        "Intro\n\n| Type | Means |\n| --- | --- |\n| A \\| B | either |\n\n"
+        "After";
+    TswView v = TswOpen(markdown, TswContainer::Window);
+    TestDraw(v.win);
+    const TextHit* intro = HitContaining(v.win, "Intro");
+    const TextHit* after = HitContaining(v.win, "After");
+    const TextHit* piped = HitContaining(v.win, "A | B");
+    utassert(intro && after && piped && piped->inCell);
+    if (intro && after && piped) {
+        Point from = {intro->bounds.x + 1.f, intro->bounds.CenterY()};
+        Point to = {after->bounds.x + after->bounds.w - 1.f, after->bounds
+                                                                 .CenterY()};
+        TestSimulateMouseDown(v.win, from);
+        TestSimulateMouseMove(v.win, to, true);
+        v.State()->SetSelectionFormat(SelectionFormat::Source, v.app, v.win);
+        TestDraw(v.win);
+        char buf[512];
+        int n = v.State()->SelectedText(v.win, buf, (int)sizeof(buf));
+        Str source(buf, n > 0 ? n : 0);
+        utassert(StrContains(source, StrL("| A \\| B | either |")));
+        utassert(!StrContains(source, StrL("| A | B | either |")));
+
+        Point cellStart = {piped->bounds.x + 1.f, piped->bounds.CenterY()};
+        Point cellEnd = {piped->bounds.x + piped->bounds.w - 1.f,
+                         piped->bounds.CenterY()};
+        TestSimulateMouseDown(v.win, cellStart);
+        TestSimulateMouseMove(v.win, cellEnd, true);
+        TestDraw(v.win);
+        n = v.State()->SelectedText(v.win, buf, (int)sizeof(buf));
+        utassert(StrEq(Trimmed(buf, n), StrL("A | B")));
+    }
+    TswClose(&v);
+}
+
 // text_view.rs table_drag_selects_aligned_cell_text_where_it_is_painted.
 // Rust reads painted underlines. The hit recorded for each run is the box
 // the glyphs occupy once the cell aligns that box, which is the same place
@@ -13257,6 +13320,7 @@ static void TestTextStateWindow() {
     ABackgroundParseConvertsOnceItLands();
     InlineObjectsConvertWholeAndStayUnpainted();
     TableDragFromACellStaysInThatCell();
+    ACopiedTableKeepsAPipeInsideItsCellInAWindow();
     TableDragSelectsAlignedCellTextWhereItIsPainted();
     ADraggedSelectionHighlightsThroughItsSourceRange();
     HtmlViewsConvertNoSource();
@@ -16940,6 +17004,7 @@ void TestTextView() {
     TestSourceBlockquote();
     TestSourceCodeBlock();
     TestSourceTable();
+    ACopiedTableKeepsAPipeInsideItsCell();
     TestSourceList();
     TestSourceTaskList();
     TestSourceImage();
