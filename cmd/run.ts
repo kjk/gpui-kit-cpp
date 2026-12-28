@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "945961aea10d9f2c80e49ae6811a9863216301cc",
+  sha: "1a5f734ac0cff1866b272955ff2f8ac5f947a89f",
   date: "2026-12-26",
-  subject: "tree: Redraw after revealing an item (#5187)",
+  subject: "table: Redraw when the delegate is refreshed (#5188)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

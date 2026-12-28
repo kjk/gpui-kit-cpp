@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `945961aea10d9f2c80e49ae6811a9863216301cc`
-(2026-12-26, tree: Redraw after revealing an item (#5187)).
-Revealing a tree item notifies the tree when the item is there,
-including when every folder on the path is already open. A missing
-item still does nothing.
+Processed through `1a5f734ac0cff1866b272955ff2f8ac5f947a89f`
+(2026-12-26, table: Redraw when the delegate is refreshed (#5188)).
+Refreshing a table notifies it, so rows added to the delegate show
+without waiting for another redraw.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

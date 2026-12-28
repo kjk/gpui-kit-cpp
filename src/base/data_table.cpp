@@ -2124,6 +2124,17 @@ void TableRefreshCols(TableState* s) {
     s->dropGap = -1;
 }
 
+void TableRefresh(TableState* s, Ctx* cx) {
+    if (!s) {
+        return;
+    }
+    TableRefreshCols(s);
+    TableRowsChanged(s, cx);
+    if (cx) {
+        Notify(cx);
+    }
+}
+
 void TableState::OnResizeDrag(TableState* self, Ctx* cx,
                               const DragMoveEvent* ev) {
     // `match e.drag(cx) { ResizeColumn(..) }`: a drag carrying anything else

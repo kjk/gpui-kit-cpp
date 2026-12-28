@@ -527,6 +527,9 @@ void TableScrollToCol(TableState* s, int col, ScrollStrategy strategy);
 // summed from the current widths in the current order every time the table
 // is built, so there is nothing to invalidate.
 void TableRefreshCols(TableState* s);
+// TableState::refresh: drop the column groups, follow the rows that remain,
+// and notify so the table draws again.
+void TableRefresh(TableState* s, Ctx* cx);
 
 // The width a column is being drawn at, which is the caller's until the table
 // has one of its own.

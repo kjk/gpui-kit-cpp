@@ -828,6 +828,55 @@ static void ARefreshGivesTheColumnsBackToTheCaller() {
     utassert(TableColAt(&s, 3) == 3);
 }
 
+// state.rs refresh_draws_the_table_again.
+struct GrowingTable {
+    Entity<TableState> table = {};
+    int rows = 3;
+    int drawnRows = 0;
+
+    static El* Render(GrowingTable* self, Ctx* cx) {
+        component::TableDelegate delegate = {};
+        delegate.data = self;
+        delegate.columnsCount = [](Ctx*, void*) { return 2; };
+        delegate.rowsCount = [](Ctx*, void* data) {
+            return ((GrowingTable*)data)->rows;
+        };
+        delegate.column = [](Ctx*, void*, int col) {
+            return component::TableColumn::New(fmt("col-%d", col),
+                                               StrL("Column"));
+        };
+        delegate.renderTd = [](Ctx* cx, void* data, int row, int) {
+            auto* self = (GrowingTable*)data;
+            if (row + 1 > self->drawnRows) {
+                self->drawnRows = row + 1;
+            }
+            return Div(cx->a);
+        };
+        return Div(cx->a)->W(240)->H(400)->Child(
+            component::DataTable::New(cx, StrL("growing"), self->table)
+                ->Delegate(delegate)
+                ->IntoEl());
+    }
+};
+
+static void RefreshDrawsTheTableAgain() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<GrowingTable> view = EntityNew<GrowingTable>(app);
+    GrowingTable* self = view.Get(app);
+    self->table = EntityNewState<TableState>(app);
+    Window* win = TestWindowOpen(app, view, 240, 400, 1);
+    TestRunUntilParked(app);
+    utassert(self->drawnRows == 3);
+
+    self->rows = 5;
+    Ctx cx = {app, win, nullptr, self->table.id};
+    TableRefresh(self->table.Get(app), &cx);
+    TestRunUntilParked(app);
+    utassert(self->drawnRows == 5);
+    TestAppFree(app);
+}
+
 // on_cell_click's opening rule. A table with a row header column has
 // somewhere else to pick a row, so a second click on a selected cell is only
 // ever a cell click; a table without one escalates instead.
@@ -4708,6 +4757,7 @@ void TestDataTable() {
     ShrinkingTheScrolledTableClampsBothPanes();
     ReorderAndRtlKeepTableCellsAligned();
     ARefreshGivesTheColumnsBackToTheCaller();
+    RefreshDrawsTheTableAgain();
     ASecondClickOnACellTakesTheRowWhenThereIsNoRowHeader();
     MultipleSelectionFollowsDesktopGestures();
     KeyedRowsKeepTheirSelectionThroughAReorder();
