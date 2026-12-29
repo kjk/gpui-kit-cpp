@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "5e81042603bad09bf282555b9b577bc42157d850",
+  sha: "6d9b660bb54c59bb56196198d370e9d2300c0533",
   date: "2026-12-28",
-  subject: "text: Honor align on HTML table cells (#5252)",
+  subject: "docs: Explain that a Linux window's shadow is inside its size (#5260)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5e81042603bad09bf282555b9b577bc42157d850`
-(2026-12-28, text: Honor align on HTML table cells (#5252)).
-An HTML table cell is placed by its own `align`, including `middle`.
-A cell with no align follows the column. An inline-flow cell keeps the
-cell width and places each line.
+Processed through `6d9b660bb54c59bb56196198d370e9d2300c0533`
+(2026-12-28, docs: Explain that a Linux window's shadow is inside its
+size (#5260)).
+The checkin only rewrites a comment on `window_paddings` and the
+website window docs. This tree already treats that padding as the
+shadow inset.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 
