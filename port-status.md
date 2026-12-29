@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4b40d1e99b7c80202e2f5a64248832c8f257f015`
-(2026-12-28, carousel: Keep sliding when navigating around a loop wrap (#5263)).
-An interrupted loop wrap keeps the carousel spring and records the
-coordinate shift; a settled wrap starts a fresh spring at rest.
+Processed through `eda6f64695bed46a138fbbe2a0a5acf95b498af0`
+(2026-12-28, shell: Fix the `shell-version` tests at 1.2.0 (#5264)).
+The shell-version tests replace the whole manifest entry, and an empty
+prerelease such as `0.1.0-` is rejected as an invalid version.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

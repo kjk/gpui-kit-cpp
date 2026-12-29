@@ -93,11 +93,18 @@ static bool ParseSemver(Str value, int* major, int* minor, int* patch) {
     }
     if (at < len(value)) {
         if (value.s[at] != '-' && value.s[at] != '+') return false;
+        at++;
+        // semver identifiers are non-empty, so "0.1.0-" is not a version.
+        if (at >= len(value) || value.s[at] == '.') return false;
         for (; at < len(value); at++) {
             char ch = value.s[at];
+            if (ch == '.') {
+                if (at + 1 >= len(value) || value.s[at + 1] == '.')
+                    return false;
+                continue;
+            }
             if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-                  (ch >= '0' && ch <= '9') || ch == '-' || ch == '.' ||
-                  ch == '+'))
+                  (ch >= '0' && ch <= '9') || ch == '-' || ch == '+'))
                 return false;
         }
     }

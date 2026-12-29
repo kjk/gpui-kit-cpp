@@ -5856,6 +5856,67 @@ static void ShellPluginManifestsDiscoverAuthorizeAndUnload() {
     ShellErrorClear(&error);
 }
 
+static TempStr PluginManifestWithShellVersion(Str shellVersion) {
+    return fmt(
+        "{\"id\":\"com.example.inbox\",\"name\":\"Inbox\","
+        "\"version\":\"1.2.0\",\"shell-version\":\"%s\","
+        "\"entry\":\"main.js\"}",
+        shellVersion);
+}
+
+static bool ParseRuntimeSemver(int* major, int* minor) {
+    Str value = Str(kShellVersion);
+    int parts[2] = {};
+    int at = 0;
+    for (int part = 0; part < 2; part++) {
+        if (at >= len(value) || value.s[at] < '0' || value.s[at] > '9')
+            return false;
+        int number = 0;
+        while (at < len(value) && value.s[at] >= '0' && value.s[at] <= '9') {
+            number = number * 10 + value.s[at++] - '0';
+        }
+        parts[part] = number;
+        if (at >= len(value) || value.s[at] != '.') return false;
+        at++;
+    }
+    *major = parts[0];
+    *minor = parts[1];
+    return true;
+}
+
+// plugin.rs incompatible_shell_versions_are_rejected_before_discovery.
+// Replace the whole shell-version entry: the sample plugin's own version is
+// also 1.2.0, so replacing the first matching string would leave the
+// requirement unchanged.
+static void IncompatibleShellVersionsAreRejectedBeforeDiscovery() {
+    int major = 0, minor = 0;
+    utassert(ParseRuntimeSemver(&major, &minor));
+    TempStr required[2] = {fmt("%d.%d.0", major, minor + 1),
+                           fmt("%d.0.0", major + 1)};
+    for (int i = 0; i < 2; i++) {
+        TempStr source = PluginManifestWithShellVersion(required[i]);
+        PluginManifest manifest;
+        ShellError error = {};
+        utassert(!PluginManifestParse(source, &manifest, &error));
+        utassert(StrContains(error.message, StrL("not compatible")));
+        ShellErrorClear(&error);
+    }
+}
+
+// plugin.rs malformed_shell_versions_are_errors_not_panics.
+static void MalformedShellVersionsAreErrorsNotPanics() {
+    const char* required[] = {"0.1.0-", "00.1.0", "0.1.184467440737095516160",
+                              "latest"};
+    for (const char* version : required) {
+        TempStr source = PluginManifestWithShellVersion(Str(version));
+        PluginManifest manifest;
+        ShellError error = {};
+        utassert(!PluginManifestParse(source, &manifest, &error));
+        utassert(StrContains(error.message, StrL("invalid `shell-version`")));
+        ShellErrorClear(&error);
+    }
+}
+
 static void HostPing(HostCall* call) {
     call->result.SetString(StrL("pong"));
 }
@@ -8159,6 +8220,8 @@ void TestShellCore() {
     ShellDockPanelsPersistAndChromeRunsInLayoutScope();
     AnExecuteStringOtherThanTheWildcardIsRefused();
     ShellPluginManifestsDiscoverAuthorizeAndUnload();
+    IncompatibleShellVersionsAreRejectedBeforeDiscovery();
+    MalformedShellVersionsAreErrorsNotPanics();
     APluginCanImportEveryManagerHostModule();
     ShellDefaultEnvironmentStaysPlain();
     ShellTextCodingAndProcessSurface();

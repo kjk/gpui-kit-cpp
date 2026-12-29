@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4b40d1e99b7c80202e2f5a64248832c8f257f015",
+  sha: "eda6f64695bed46a138fbbe2a0a5acf95b498af0",
   date: "2026-12-28",
-  subject: "carousel: Keep sliding when navigating around a loop wrap (#5263)",
+  subject: "shell: Fix the `shell-version` tests at 1.2.0 (#5264)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",
