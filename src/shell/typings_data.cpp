@@ -21623,6 +21623,8 @@ static const char kShellTypes63[] = R"GPUI_DTS(   * as highlighted, and give it 
     selected_range(): InputRange;
     /** Replaces the selection with `text`, as typing would (one undo step). */
     replace(text: string): void;
+    /** Moves the keyboard into the field. */
+    focus(): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
     set_value(next: string | InputContent): void;
@@ -21694,6 +21696,8 @@ static const char kShellTypes64[] = R"GPUI_DTS(   *
     selected_range(): InputRange;
     /** Replaces the selection with `text`, as typing would (one undo step). */
     replace(text: string): void;
+    /** Moves the keyboard into the field. */
+    focus(): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
     set_value(next: string | InputContent): void;

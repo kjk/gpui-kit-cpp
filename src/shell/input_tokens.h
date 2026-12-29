@@ -74,10 +74,10 @@ ComponentDataValue InlineTokenHoverData(Arena* a,
 
 // input_token_state_methods / textarea_token_state_methods: value, set_value,
 // content, tokens, replace_with_token, replace_range_with_token,
-// set_selected_range, selected_range, replace. The state value is a
+// set_selected_range, selected_range, replace, focus. The state value is a
 // TextStateEntity.
-extern const StateMethodDescriptor kInputTokenStateMethods[9];
-extern const StateMethodDescriptor kTextareaTokenStateMethods[9];
+extern const StateMethodDescriptor kInputTokenStateMethods[10];
+extern const StateMethodDescriptor kTextareaTokenStateMethods[10];
 extern const StateMethodDescriptor kEditorStateMethods[6];
 
 // InlineTokenCallbacks: script callbacks for one input's tokens, adapted to

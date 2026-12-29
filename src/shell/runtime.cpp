@@ -5983,6 +5983,17 @@ static JSValue NativeInputReplace(JSContext* ctx, JSValueConst, int argc,
     return JS_UNDEFINED;
 }
 
+static JSValue NativeInputFocus(JSContext* ctx, JSValueConst, int argc,
+                                JSValueConst* argv) {
+    shell::RetainedEntry* entry =
+        MutableTextState(ctx, "focus()", argc, 1, argv);
+    if (!entry) return JS_EXCEPTION;
+    shell::ScopeHostContext host = shell::ScopeCurrentHost();
+    InputFocus(entry->input, host.GetApp(), host.GetWindow());
+    AppInvalidate(host.GetWindow());
+    return JS_UNDEFINED;
+}
+
 static JSValue NativeInputNumberOption(JSContext* ctx, JSValueConst, int argc,
                                        JSValueConst* argv, int magic) {
     if (RefuseRetainedMutation(ctx, "numeric input setter"))
@@ -10651,6 +10662,7 @@ globalThis.__gpui = (() => {
     set_selected_range: (range) => __input_set_selected_range(handle, range),
     selected_range: () => __input_selected_range(handle),
     replace: (text) => __input_replace(handle, String(text ?? "")),
+    focus: () => __input_focus(handle),
     set_step: (value) => __input_set_step(handle, value == null ? null : Number(value)),
     set_min: (value) => __input_set_min(handle, value == null ? null : Number(value)),
     set_max: (value) => __input_set_max(handle, value == null ? null : Number(value)),
@@ -10670,6 +10682,7 @@ globalThis.__gpui = (() => {
     set_selected_range: (range) => __textarea_set_selected_range(handle, range),
     selected_range: () => __textarea_selected_range(handle),
     replace: (text) => __textarea_replace(handle, String(text ?? "")),
+    focus: () => __textarea_focus(handle),
     set_rows: (rows) => __textarea_set_rows(handle, Number(rows)),
     set_auto_grow: (min, max) => __textarea_set_auto_grow(handle, Number(min), Number(max)),
     set_soft_wrap: (value) => __textarea_set_soft_wrap(handle, Boolean(value)),
@@ -12933,6 +12946,10 @@ static bool InstallRuntime(ShellRuntimeImpl* impl, ShellError* error) {
                       NativeInputReplace, 2);
     SetGlobalFunction(impl->context, global, "__textarea_replace",
                       NativeInputReplace, 2);
+    SetGlobalFunction(impl->context, global, "__input_focus", NativeInputFocus,
+                      1);
+    SetGlobalFunction(impl->context, global, "__textarea_focus",
+                      NativeInputFocus, 1);
     SetGlobalMagicFunction(impl->context, global, "__input_set_step",
                            NativeInputNumberOption, 2, 0);
     SetGlobalMagicFunction(impl->context, global, "__input_set_min",

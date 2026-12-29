@@ -3752,6 +3752,53 @@ export default class App extends View {
     }
 }
 
+// input_host.rs a_script_moves_the_keyboard_between_text_fields.
+// focus() puts the caret in the field, so typing lands there. The first
+// field takes the keyboard from init, before it has ever been drawn; the
+// others take it from a click. The base textarea's focus is the handler, so
+// the arguments a handler gets must not matter to it. focus() during render
+// throws.
+static void AScriptMovesTheKeyboardBetweenTextFields() {
+    WindowedScript script(StrL(R"JS(
+import { View, div } from "gpui-kit";
+import { Input as BaseInput, InputState as BaseInputState, Textarea as BaseTextarea, TextareaState as BaseTextareaState } from "gpui-base";
+import { Input, InputState, Textarea, TextareaState } from "gpui-component";
+export default class App extends View {
+  init() {
+    this.fields = [BaseInputState.new(), BaseTextareaState.new(), InputState(), TextareaState()];
+    this.next = 1;
+    this.refused = 0;
+    this.fields[0].focus();
+  }
+  render() {
+    for (const field of this.fields) {
+      try { field.focus(); } catch (error) { this.refused += error instanceof TypeError ? 1 : 0; }
+    }
+    const [input, area, styled, styled_area] = this.fields;
+    globalThis.typed = `typed ${this.fields.map(field => field.value()).join("|")} refused ${this.refused > 0 && this.refused % 4 === 0}`;
+    return div().w(300).h(400)
+      .child(div().id("next").w(300).h(40)
+        .on_click((_event, cx) => { this.fields[++this.next].focus(); cx.notify(); })
+        .child(globalThis.typed))
+      .child(div().id("area").w(300).h(40).on_click(area.focus).child("area"))
+      .child(BaseInput.new(input).h(40))
+      .child(BaseTextarea.new(area).h(80))
+      .child(new Input(styled))
+      .child(new Textarea(styled_area).h(80));
+  }
+}
+)JS"));
+    if (script.win) TestSimulateInput(script.win, StrL("a"));
+    script.Click(10, 60);
+    if (script.win) TestSimulateInput(script.win, StrL("b"));
+    script.Click(10, 20);
+    if (script.win) TestSimulateInput(script.win, StrL("c"));
+    script.Click(10, 20);
+    if (script.win) TestSimulateInput(script.win, StrL("d"));
+    script.Refresh();
+    utassert(script.Holds("typed", "typed a|b|c|d refused true"));
+}
+
 // disabled_host.rs a_disabled_picker_does_not_open.
 static void ADisabledPickerDoesNotOpen() {
     const char* pickers[] = {
@@ -9515,6 +9562,7 @@ void TestComponentShell() {
     TreeNativeInteractionAndDataSyncSurvivePublicJsRefresh();
     ADisabledTreeItemIsNotSelectedByAClick();
     ADisabledInputTakesNoText();
+    AScriptMovesTheKeyboardBetweenTextFields();
     ADisabledPickerDoesNotOpen();
     SelectKeyboardMovesOffTheSelectedRow();
     ADisabledQuestionnaireChoiceCannotBeChosen();

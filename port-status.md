@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0546b2a3f8c067ea5262d2d40f6a9d9e4db8d754`
-(2026-12-27, input: Wrap the lines on screen first after a font change (#5230)).
-A font change leaves the old wrap rows as estimates and wraps the lines
-on screen first, then the rest over later frames. Auto-grow still wraps
-the new font in the same frame.
+Processed through `19f6d193c7da9c21b9a4bccc5326e2e753901840`
+(2026-12-27, shell: Add `focus()` to `InputState` and `TextareaState` (#5234)).
+A script can move the keyboard into an Input or Textarea. The call is
+refused during render, the same as the other retained mutations.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

@@ -363,6 +363,15 @@ static bool Replace(StateCall* call, void* state,
     return true;
 }
 
+static bool Focus(StateCall* call, void* state, const ComponentDataValue*,
+                  int count) {
+    if (!Arity(call, count, 0, "focus")) return false;
+    InputFocus(Input(state), call->app, call->window);
+    Changed(call);
+    call->out = ComponentDataValue::Null();
+    return true;
+}
+
 template <StateMethod operation>
 static bool EditorText(StateCall* call, void* state,
                        const ComponentDataValue* args, int count) {
@@ -423,14 +432,16 @@ static bool SetTabSize(StateCall* call, void* state,
              &input_tokens::SetSelectedRange},                                \
             {"selected_range", "(): InputRange", true,                        \
              &input_tokens::SelectedRange},                                   \
+            {"replace", "(text: string): void", false,                        \
+             &input_tokens::Replace},                                         \
         {                                                                     \
-            "replace", "(text: string): void", false, &input_tokens::Replace  \
+            "focus", "(): void", false, &input_tokens::Focus                  \
         }                                                                     \
     }
 
-const StateMethodDescriptor kInputTokenStateMethods[9] =
+const StateMethodDescriptor kInputTokenStateMethods[10] =
     GPUI_INPUT_TOKEN_STATE_METHODS;
-const StateMethodDescriptor kTextareaTokenStateMethods[9] =
+const StateMethodDescriptor kTextareaTokenStateMethods[10] =
     GPUI_INPUT_TOKEN_STATE_METHODS;
 
 const StateMethodDescriptor kEditorStateMethods[6] = {

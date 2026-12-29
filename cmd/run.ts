@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0546b2a3f8c067ea5262d2d40f6a9d9e4db8d754",
+  sha: "19f6d193c7da9c21b9a4bccc5326e2e753901840",
   date: "2026-12-27",
-  subject: "input: Wrap the lines on screen first after a font change (#5230)",
+  subject: "shell: Add `focus()` to `InputState` and `TextareaState` (#5234)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

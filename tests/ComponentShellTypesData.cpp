@@ -81,6 +81,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     set_selected_range(range: InputRange): void;
     selected_range(): InputRange;
     replace(text: string): void;
+    focus(): void;
     /** `change`, `submit` (Enter), `focus` or `blur`, as on `gpui-base`'s `InputState`. */
     on(event: "change" | "submit" | "focus" | "blur", handler: (event: InputEvent, cx: Context) => void): boolean;
     /** Releases the state and its subscriptions now rather than with the application. Returns `false` when it was already released; a method called afterwards throws. Not allowed during render. */
@@ -162,6 +163,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     set_selected_range(range: InputRange): void;
     selected_range(): InputRange;
     replace(text: string): void;
+    focus(): void;
     /** `change`, `submit` (Enter), `focus` or `blur`, as on `gpui-base`'s `InputState`. */
     on(event: "change" | "submit" | "focus" | "blur", handler: (event: InputEvent, cx: Context) => void): boolean;
     /** Releases the state and its subscriptions now rather than with the application. Returns `false` when it was already released; a method called afterwards throws. Not allowed during render. */
