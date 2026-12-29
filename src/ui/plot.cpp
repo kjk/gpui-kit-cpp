@@ -640,9 +640,10 @@ int ChartBarValueTickLabels(Arena* a, const ChartSeries& chart, Str* out,
 }
 
 void ChartBarRowValueGaps(float valueLabelHalf, float* bandGap,
-                          float* valueEndGap) {
-    float band = kBarRowBandGap;
-    float end = kBarRowValueGap;
+                          float* valueEndGap, float bandMeasured,
+                          float valueMeasured) {
+    float band = bandMeasured > 0 ? bandMeasured : kBarRowBandGap;
+    float end = valueMeasured > 0 ? valueMeasured : kBarRowValueGap;
     if (valueLabelHalf > band) {
         band = valueLabelHalf;
     }
@@ -658,10 +659,12 @@ void ChartBarRowValueGaps(float valueLabelHalf, float* bandGap,
 }
 
 int ChartBarRowValueTicks(BarAlign align, float width, float valueLabelHalf,
-                          int count, float* out, int cap) {
+                          int count, float* out, int cap, float bandMeasured,
+                          float valueMeasured) {
     float band = 0;
     float end = 0;
-    ChartBarRowValueGaps(valueLabelHalf, &band, &end);
+    ChartBarRowValueGaps(valueLabelHalf, &band, &end, bandMeasured,
+                         valueMeasured);
     float baseline = band;
     float farEdge = width - end;
     if (align == BarAlign::Right) {

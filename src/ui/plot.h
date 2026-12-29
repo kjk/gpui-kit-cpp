@@ -259,12 +259,14 @@ float ChartBarValueAxisGap(const ChartSeries& chart, float measured);
 // `valueLabelHalf` is half the widest value-axis tick label; a label centred
 // on a tick hangs that far past the scale, so each gutter keeps at least it.
 void ChartBarRowValueGaps(float valueLabelHalf, float* bandGap,
-                          float* valueEndGap);
+                          float* valueEndGap, float bandMeasured = 0,
+                          float valueMeasured = 0);
 
 // Tick positions along that scale, plot-local x, from the far end through
 // the baseline. `count` is at least 2.
 int ChartBarRowValueTicks(BarAlign align, float width, float valueLabelHalf,
-                          int count, float* out, int cap);
+                          int count, float* out, int cap,
+                          float bandMeasured = 0, float valueMeasured = 0);
 
 // build_point_x_labels' alignment: a label on the first point is
 // left-aligned, one on the axis's last point right-aligned, and the rest —

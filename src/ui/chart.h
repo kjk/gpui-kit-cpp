@@ -50,6 +50,21 @@ struct ChartSeriesExtra {
     Rgba fillBot = {};
     // The series' own name in the tooltip, the way `name(..)` sets it.
     Str name = {};
+    // BarChart series after the first: the fill, labels and gradient that
+    // `fill`, `label` and `fill_gradient` set on that series. A null fill
+    // array and a clear stroke mean the theme's series colour.
+    const Rgba* barFills = nullptr;
+    bool barLabels = false;
+    const Rgba* barLabelColors = nullptr;
+    // label(..): the text written for each bar, when the caller formatted
+    // it. Null writes the value's own Display.
+    const char* const* barLabelTexts = nullptr;
+    bool barGradient = false;
+    bool barGradientPerBar = false;
+    bool barGradientDiagonal = false;
+    Rgba barFillFrom = {};
+    Rgba barFillTo = {};
+    bool hasFill = false;
 };
 
 using ::gpui::plot::AxisLabelPlacement;
@@ -120,7 +135,7 @@ struct ChartSeries;
 // bar_chart.rs bar_color: the colour a bar chart's tooltip row shows for bar
 // `index` — its own fill, a fill_gradient by its first stop, and the
 // chart's default fill for a ramp across the plot, which has no one colour.
-Rgba ChartBarTooltipColor(const ChartSeries& c, int index);
+Rgba ChartBarTooltipColor(const ChartSeries& c, int index, int series = 0);
 
 // The value-axis options a chart's paint reads: what the point charts'
 // PointAxes builds and BarChart's value-axis setters fill.
@@ -221,6 +236,15 @@ struct ChartSeries : ChartAxisOptions {
     // BarChart::label_color: one colour per bar's label; foreground when
     // null. The array is the caller's and has to outlive the frame.
     const Rgba* barLabelColors = nullptr;
+    // BarChart::label: formatted text per bar of the first series. Null
+    // writes the value's Display.
+    const char* const* barLabelTexts = nullptr;
+    // BarChart::stacked: several series share a band, one on the next,
+    // instead of standing side by side.
+    bool barStacked = false;
+    // Whether the first series was given a fill of its own. Without one it
+    // takes series_color(0), which is chart_2.
+    bool barHasFill = false;
     // BarChart::min_length: every bar at least this many DIPs long, grown
     // away from the zero line the way its value would.
     float barMinLength = 0;
@@ -281,6 +305,46 @@ struct ChartSeries : ChartAxisOptions {
 // the extent of the data with zero in it for a bar or a radar, and the
 // exact extent of the complete quotes and price lines for a candle.
 void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax);
+// bar_chart.rs data_extent: the lowest and highest value a bar reaches,
+// before the axis is widened to round ticks. A stack adds the values of a
+// band on each side of zero; a group takes the furthest bar.
+void ChartBarDataExtent(const ChartSeries& c, float* outMin, float* outMax);
+// How many bar widths a band holds, gaps included. A stack is one.
+float ChartBarBarsPerBand(const ChartSeries& c);
+// Whether value labels stand past the ends of the bars. In a stack they
+// sit inside them.
+bool ChartBarHasOuterLabels(const ChartSeries& c);
+// Whether a group has bars on both sides of zero.
+bool ChartBarHasBarsOnBothSides(const ChartSeries& c);
+// The room kept under vertical bars for their band labels.
+float ChartBarLabelAxisGap(const ChartSeries& c);
+// stack_label_fits: a label in a stack needs a gap at both ends along the
+// value axis, and must be no wider than the bar across it.
+bool ChartStackLabelFits(bool horizontal, float length, float thickness,
+                         float textWidth);
+// One bar as paint lays it out, in the chart's own pixels.
+struct ChartBarFrame {
+    int series = 0;
+    float x = 0;
+    float y = 0;
+    float w = 0;
+    float h = 0;
+    float from = 0;
+    float to = 0;
+    float base = 0;
+    float end = 0;
+    float cross = 0;
+    float width = 0;
+    Corners radii = {};
+};
+// Lay out the bars of datum `index` the way paint does. `x,y,w,plotH` is
+// the plot after the value-axis gutter; `rowBand` and `rowValue` are the
+// horizontal gutters. Returns how many bars were written.
+int ChartLayoutBars(const ChartSeries& c, int index, float x, float y, float w,
+                    float plotH, float rowBand, float rowValue,
+                    ChartBarFrame* out, int cap);
+// chart/mod.rs series_color: chart_2, chart_4, chart_1, chart_5, chart_3.
+Rgba ChartSeriesColor(const Theme& th, int ix);
 // scatter_chart.rs: the x and y domains the scales use, pinned or fitted
 // from zero to a round number.
 void ChartScatterDomain(const ChartSeries& c, float* xLo, float* xHi,
@@ -816,6 +880,12 @@ struct BarChart : SeriesChartBuilder<BarChart> {
     // A series drawn over the grid another one already put down.
     bool overlay = false;
     bool labelValues = false;
+    const char* const* labelTexts = nullptr;
+    // The series after the first. `value` adds one; fill, label and name
+    // after it belong to that series.
+    ArenaVec<ChartSeriesExtra> more;
+    bool stacked = false;
+    bool hasFill = false;
     // value_axis / value_tick_count: the labels down the value axis, and how
     // many ticks they are placed on.
     bool valueAxis = false;
@@ -846,6 +916,13 @@ struct BarChart : SeriesChartBuilder<BarChart> {
     static BarChart* New(Ctx* cx, const double* ys, int n,
                          const char* file = __builtin_FILE(),
                          int line = __builtin_LINE());
+    // value(..): another series. Fill, LabelValues, LabelColors, Name and
+    // the gradients after it belong to that series.
+    BarChart* Value(const float* ys);
+    BarChart* Stacked(bool v = true);
+    // name(..): what the tooltip calls the series added last.
+    BarChart* Name(Str name);
+    BarChart* Tooltip(Str name);
     BarChart* Fill(Rgba c);
     // Show or hide the value-axis tick labels. Enabling this reserves 32 DIPs
     // along the band axis (left of vertical bars, below horizontal ones) for
@@ -899,6 +976,8 @@ struct BarChart : SeriesChartBuilder<BarChart> {
     BarChart* Overlay(bool v = true);
     // BarChart::label(|d| d.desktop.to_string()).
     BarChart* LabelValues(bool v = true);
+    // The text of each bar's label, already formatted. Implies LabelValues.
+    BarChart* LabelTexts(const char* const* texts);
     // label_color(|d| ..): one colour per bar's label, instead of the
     // theme's foreground for all of them. The array is the caller's and has
     // to outlive the frame.

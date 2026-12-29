@@ -276,12 +276,44 @@ BarChart* BarChart::New(Ctx* cx, const double* ys, int n, const char* file,
 BarChart* BarChart::New(Ctx* cx, const float* ys, int n, const char* file,
                         int line) {
     BarChart* c = SeriesChartNew<BarChart>(cx, ys, n, file, line);
-    // bar_chart.rs: `default_fill` is chart_2.
-    c->fill = ThemeNow(cx->app).chart2;
+    // bar_chart.rs: `default_fill` is chart_2, series_color(0).
+    c->fill = ChartSeriesColor(ThemeNow(cx->app), 0);
     return c;
 }
+BarChart* BarChart::Value(const float* v) {
+    ChartSeriesExtra series = {};
+    series.ys = v;
+    series.stroke = ChartSeriesColor(ThemeNow(cx->app), len(more) + 1);
+    more.Append(a, series);
+    return this;
+}
+BarChart* BarChart::Stacked(bool v) {
+    stacked = v;
+    return this;
+}
+BarChart* BarChart::Name(Str name) {
+    return Tooltip(name);
+}
+BarChart* BarChart::Tooltip(Str name) {
+    // `name(..)` names the series added last.
+    if (len(more) > 0) {
+        more[len(more) - 1].name = name;
+    } else {
+        tooltipName = name;
+    }
+    return this;
+}
 BarChart* BarChart::Fill(Rgba c) {
-    fill = c;
+    if (len(more) > 0) {
+        ChartSeriesExtra& last = more[len(more) - 1];
+        last.stroke = c;
+        last.hasFill = true;
+        last.barGradient = false;
+    } else {
+        fill = c;
+        hasFill = true;
+        gradient = false;
+    }
     return this;
 }
 BarChart* BarChart::PaddingInner(float v) {
@@ -301,7 +333,11 @@ BarChart* BarChart::MinLength(float length) {
     return this;
 }
 BarChart* BarChart::LabelColors(const Rgba* colors) {
-    labelColors = colors;
+    if (len(more) > 0) {
+        more[len(more) - 1].barLabelColors = colors;
+    } else {
+        labelColors = colors;
+    }
     return this;
 }
 BarChart* BarChart::Radius(float v) {
@@ -326,25 +362,72 @@ BarChart* BarChart::Overlay(bool v) {
     return this;
 }
 BarChart* BarChart::LabelValues(bool v) {
-    labelValues = v;
+    if (len(more) > 0) {
+        more[len(more) - 1].barLabels = v;
+    } else {
+        labelValues = v;
+    }
+    return this;
+}
+BarChart* BarChart::LabelTexts(const char* const* texts) {
+    if (len(more) > 0) {
+        ChartSeriesExtra& last = more[len(more) - 1];
+        last.barLabelTexts = texts;
+        last.barLabels = texts != nullptr;
+    } else {
+        labelTexts = texts;
+        labelValues = texts != nullptr;
+    }
     return this;
 }
 BarChart* BarChart::Fills(const Rgba* colors) {
-    fills = colors;
+    if (len(more) > 0) {
+        ChartSeriesExtra& last = more[len(more) - 1];
+        last.barFills = colors;
+        last.hasFill = colors != nullptr;
+        last.barGradient = false;
+    } else {
+        fills = colors;
+        hasFill = colors != nullptr;
+        gradient = false;
+    }
     return this;
 }
 BarChart* BarChart::FillGradient(Rgba from, Rgba to, bool perBar) {
-    gradient = true;
-    gradientFrom = from;
-    gradientTo = to;
-    gradientPerBar = perBar;
+    if (len(more) > 0) {
+        ChartSeriesExtra& last = more[len(more) - 1];
+        last.barGradient = true;
+        last.barFillFrom = from;
+        last.barFillTo = to;
+        last.barGradientPerBar = perBar;
+        last.barGradientDiagonal = false;
+        last.hasFill = false;
+    } else {
+        gradient = true;
+        gradientFrom = from;
+        gradientTo = to;
+        gradientPerBar = perBar;
+        gradientDiagonal = false;
+        hasFill = false;
+    }
     return this;
 }
 BarChart* BarChart::FillGradientDiagonal(Rgba from, Rgba to) {
-    gradient = true;
-    gradientFrom = from;
-    gradientTo = to;
-    gradientDiagonal = true;
+    if (len(more) > 0) {
+        ChartSeriesExtra& last = more[len(more) - 1];
+        last.barGradient = true;
+        last.barFillFrom = from;
+        last.barFillTo = to;
+        last.barGradientPerBar = false;
+        last.barGradientDiagonal = true;
+        last.hasFill = false;
+    } else {
+        gradient = true;
+        gradientFrom = from;
+        gradientTo = to;
+        gradientDiagonal = true;
+        hasFill = false;
+    }
     return this;
 }
 El* BarChart::IntoEl() {
@@ -361,6 +444,11 @@ El* BarChart::IntoEl() {
     chart->bases = bases;
     chart->overlay = overlay;
     chart->barLabels = labelValues;
+    chart->barLabelTexts = labelTexts;
+    chart->barStacked = stacked;
+    chart->barHasFill = hasFill;
+    chart->more = more.Flatten(a);
+    chart->nMore = len(more);
     chart->valueAxis = valueAxis;
     chart->valueTickCount = valueTickCount;
     chart->axisLabelPlacement = valueAxisLabelPlacement;
@@ -435,11 +523,16 @@ BarChart* BarChart::ValueTickCount(int count) {
     return this;
 }
 
-// scatter_chart.rs series_fill: chart_2, chart_4, chart_1, chart_5, chart_3.
-static Rgba ScatterPalette(const Theme& th, int ix) {
+// chart/mod.rs series_color: chart_2, chart_4, chart_1, chart_5, chart_3.
+Rgba ChartSeriesColor(const Theme& th, int ix) {
     const Rgba palette[] = {th.chart2, th.chart4, th.chart1, th.chart5,
                             th.chart3};
-    return palette[ix % 5];
+    int n = 5;
+    int at = ix % n;
+    if (at < 0) {
+        at += n;
+    }
+    return palette[at];
 }
 
 ScatterChart* ScatterChart::New(Ctx* cx, const float* xs, const float* ys,
@@ -451,7 +544,7 @@ ScatterChart* ScatterChart::New(Ctx* cx, const float* xs, const float* ys,
     c->xs = xs;
     c->ys = ys;
     c->n = n;
-    c->fill = ScatterPalette(ThemeNow(cx->app), 0);
+    c->fill = ChartSeriesColor(ThemeNow(cx->app), 0);
     c->hasFill = true;
     return c;
 }
@@ -459,7 +552,7 @@ ScatterChart* ScatterChart::New(Ctx* cx, const float* xs, const float* ys,
 ScatterChart* ScatterChart::Y(const float* v) {
     ChartSeriesExtra series = {};
     series.ys = v;
-    series.stroke = ScatterPalette(ThemeNow(cx->app), len(more) + 1);
+    series.stroke = ChartSeriesColor(ThemeNow(cx->app), len(more) + 1);
     more.Append(a, series);
     return this;
 }

@@ -978,7 +978,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                     .s);
         }
 
-        case 19: {
+        case 21: {
             // Bar Chart - Negative values: the monthly figures recentred on
             // their mean, so the bars have a mix of signs to draw around the
             // zero line, and the value axis switched on beside them.
@@ -1033,7 +1033,98 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 13: {
+        case 13:
+        case 14: {
+            // Change in Visits / Change in Visitors: daily device changes,
+            // side by side or stacked. device_changes takes the later day
+            // of each pair, so six changes are April 2–7 and eight are
+            // April 2–9.
+            int count = index == 13 ? 6 : 8;
+            float* desktop = (float*)Alloc(a, sizeof(float) * count);
+            float* mobile = (float*)Alloc(a, sizeof(float) * count);
+            float* tablet = (float*)Alloc(a, sizeof(float) * count);
+            float* watch = (float*)Alloc(a, sizeof(float) * count);
+            const char** dates = (const char**)Alloc(a, sizeof(char*) * count);
+            const char** desktopText =
+                (const char**)Alloc(a, sizeof(char*) * count);
+            const char** mobileText =
+                (const char**)Alloc(a, sizeof(char*) * count);
+            const char** tabletText =
+                (const char**)Alloc(a, sizeof(char*) * count);
+            const char** watchText =
+                (const char**)Alloc(a, sizeof(char*) * count);
+            for (int i = 0; i < count; i++) {
+                desktop[i] = kDailyDesktop[i + 1] - kDailyDesktop[i];
+                mobile[i] = kDailyMobile[i + 1] - kDailyMobile[i];
+                tablet[i] = kDailyTablet[i + 1] - kDailyTablet[i];
+                watch[i] = kDailyWatch[i + 1] - kDailyWatch[i];
+                dates[i] = kDailyDate[i + 1];
+                desktopText[i] = StoryFmt(cx, "%+.0f", (double)desktop[i]).s;
+                mobileText[i] = StoryFmt(cx, "%+.0f", (double)mobile[i]).s;
+                tabletText[i] = StoryFmt(cx, "%+.0f", (double)tablet[i]).s;
+                watchText[i] = StoryFmt(cx, "%+.0f", (double)watch[i]).s;
+            }
+            Rgba light = th.chart1;
+            Rgba accent = th.chart2;
+            Rgba mid = th.chart3;
+            Rgba deep = th.chart4;
+            if (index == 13) {
+                const ChartLegend legend[] = {{accent, "Desktop"},
+                                              {deep, "Mobile"}};
+                return ChartCard(
+                    cx, "Change in Visits", "April 2–7",
+                    component::BarChart::New(cx, desktop, count)
+                        ->Labels(dates)
+                        ->LabelTexts(desktopText)
+                        ->Fill(accent)
+                        ->Name(StrL("Desktop"))
+                        ->Value(mobile)
+                        ->LabelTexts(mobileText)
+                        ->Fill(deep)
+                        ->Name(StrL("Mobile"))
+                        ->Alignment(component::BarAlign::Left)
+                        ->Radius(4)
+                        ->Id(StrL("bar-chart-multiple"))
+                        ->IntoEl()
+                        ->W(kFill)
+                        ->H(kFill),
+                    false, "Daily change by device",
+                    "Each pair compares visits with the day before", legend, 2);
+            }
+            const ChartLegend legend[] = {{deep, "Desktop"},
+                                          {mid, "Mobile"},
+                                          {accent, "Tablet"},
+                                          {light, "Watch"}};
+            return ChartCard(cx, "Change in Visitors", "April 2–9",
+                             component::BarChart::New(cx, desktop, count)
+                                 ->Labels(dates)
+                                 ->LabelTexts(desktopText)
+                                 ->Fill(deep)
+                                 ->Name(StrL("Desktop"))
+                                 ->Value(mobile)
+                                 ->LabelTexts(mobileText)
+                                 ->Fill(mid)
+                                 ->Name(StrL("Mobile"))
+                                 ->Value(tablet)
+                                 ->LabelTexts(tabletText)
+                                 ->Fill(accent)
+                                 ->Name(StrL("Tablet"))
+                                 ->Value(watch)
+                                 ->LabelTexts(watchText)
+                                 ->Fill(light)
+                                 ->Name(StrL("Watch"))
+                                 ->Stacked()
+                                 ->Radius(4)
+                                 ->Id(StrL("bar-chart-stacked"))
+                                 ->IntoEl()
+                                 ->W(kFill)
+                                 ->H(kFill),
+                             false, "Daily change across four devices",
+                             "Labels appear where the segment has room", legend,
+                             4);
+        }
+
+        case 15: {
             // Visitors by Device: a custom Plot (stacked_bar_chart.rs) over
             // the first eight days.
             float total = 0;
@@ -1052,7 +1143,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "Stacked by device, a custom Plot", legend, 4);
         }
 
-        case 14: {
+        case 16: {
             // Bar Chart - Rounded corners: corner_radii(px(8.)).
             return ChartCard(cx, "Bar Chart - Rounded corners",
                              component::BarChart::New(cx, kMonthlyDesktop,
@@ -1068,10 +1159,10 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 15:
-        case 16:
         case 17:
-        case 18: {
+        case 18:
+        case 19:
+        case 20: {
             // The four alignments, all with the value written at the growing
             // end.
             struct AlignCard {
@@ -1084,7 +1175,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 {"Bar Chart - Left aligned", component::BarAlign::Left},
                 {"Bar Chart - Right aligned", component::BarAlign::Right},
             };
-            const AlignCard& ac = kAligns[index - 15];
+            const AlignCard& ac = kAligns[index - 17];
             {
                 return ChartCard(cx, ac.title,
                                  component::BarChart::New(cx, kMonthlyDesktop,
@@ -1101,11 +1192,11 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             }
         }
 
-        case 20:
-        case 21:
         case 22:
         case 23:
-        case 24: {
+        case 24:
+        case 25:
+        case 26: {
             // fill_gradient: four alignments of the chart-wide ramp, then the
             // per-bar one. The sixth is fill(|_, bar, chart, _|) instead — one
             // ramp across the whole plot's diagonal, each bar showing its own
@@ -1126,12 +1217,12 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 {"Bar Chart - Gradient (Per-bar)", component::BarAlign::Bottom,
                  true},
             };
-            const GradCard& gc = kGrads[index - 20];
+            const GradCard& gc = kGrads[index - 22];
             {
                 component::BarChart* bar = component::BarChart::New(
                     cx, kMonthlyDesktop, kMonthlyDeviceCount);
                 // Rust's Downloads card labels four of its bands.
-                if (index == 20) {
+                if (index == 22) {
                     bar->BandTickCount(4);
                 }
                 return ChartCard(
@@ -1149,7 +1240,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             }
         }
 
-        case 25: {
+        case 27: {
             return ChartCard(cx, "Bar Chart - Gradient (Diagonal, across bars)",
                              component::BarChart::New(cx, kMonthlyDesktop,
                                                       kMonthlyDeviceCount)
@@ -1163,7 +1254,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 26: {
+        case 28: {
             return ChartCard(cx, "Line Chart - Tooltip",
                              component::LineChart::New(cx, kMonthlyDesktop,
                                                        kMonthlyDeviceCount)
@@ -1181,7 +1272,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 27: {
+        case 29: {
             return ChartCard(cx, "Line Chart - Linear",
                              component::LineChart::New(cx, kMonthlyDesktop,
                                                        kMonthlyDeviceCount)
@@ -1195,7 +1286,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 28: {
+        case 30: {
             return ChartCard(cx, "Line Chart - Step After",
                              component::LineChart::New(cx, kMonthlyDesktop,
                                                        kMonthlyDeviceCount)
@@ -1209,7 +1300,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 29: {
+        case 31: {
             return ChartCard(cx, "Line Chart - Dots",
                              component::LineChart::New(cx, kMonthlyDesktop,
                                                        kMonthlyDeviceCount)
@@ -1223,7 +1314,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 32: {
+        case 34: {
             float revenue = SumF(kMetricRevenue, kMetricCount);
             float lastYear = SumF(kMetricLastYear, kMetricCount);
             const ChartLegend legend[] = {{th.chart2, "2025"},
@@ -1258,8 +1349,8 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              "Gradient fills fade to the baseline", legend, 2);
         }
 
-        case 30:
-        case 31: {
+        case 32:
+        case 33: {
             // The four single-series area charts, which differ only in how the
             // run of points is joined and what is under it.
             struct AreaCard {
@@ -1297,7 +1388,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             }
         }
 
-        case 33: {
+        case 35: {
             // Intraday Price: the first four fifths of a trading day's minute
             // prices, on an axis laid out for the whole session and a y axis
             // pinned a quarter of the range below the low.
@@ -1331,7 +1422,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "A pinned y axis, and room for the minutes still to come");
         }
 
-        case 34: {
+        case 36: {
             // Orders against sessions, one dot a month, on axes that start
             // away from zero.
             int busiest = 0;
@@ -1369,7 +1460,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "Neither axis starts at zero");
         }
 
-        case 35: {
+        case 37: {
             // A session is in one series and has no point in the other.
             float* change =
                 (float*)Alloc(a, (int)sizeof(float) * kStockPriceCount);
@@ -1418,7 +1509,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "High to low against open to close", legend, 2);
         }
 
-        case 36: {
+        case 38: {
             // The candlesticks, off stock-prices.json. Forty sessions do not
             // fit forty labels, so every card thins them.
             return ChartCard(cx, "Candlestick Chart",
@@ -1436,7 +1527,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 37: {
+        case 39: {
             // Averages of the last 5 and 20 closes, with no price before the
             // session that completes the first one.
             float* sma5 =
@@ -1467,9 +1558,9 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "The averages start on sessions 5 and 20", legend, 2);
         }
 
-        case 38:
-        case 39:
-        case 40: {
+        case 40:
+        case 41:
+        case 42: {
             // body_width_ratio: half a band, then the whole of it.
             struct CandleCard {
                 const char* title;
@@ -1500,8 +1591,8 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             }
         }
 
-        case 41:
-        case 42: {
+        case 43:
+        case 44: {
             // The two TSLA income statements, each a sankey of its own. A sqrt
             // value scale keeps the revenue flow from dwarfing the small profit
             // and expense ones, and the nodes carry the fixture's own colours.
@@ -1579,9 +1670,9 @@ El* ChartStory::Render(ChartStory* self, Ctx* cx) {
         int count;
     };
     // Ten fixed fixture sections; separators are rows in the same list.
-    const int sectionCounts[] = {1, 4, 4, 2, 15,
+    const int sectionCounts[] = {1, 4, 4, 2, 17,
                                  4, 4, 2, 5, kTslaStatementCount};
-    constexpr int kMaxRows = 41 + kTslaStatementCount + 8;
+    constexpr int kMaxRows = 43 + kTslaStatementCount + 8;
     Row rows[kMaxRows];
     float sizes[kMaxRows];
     int count = 0;

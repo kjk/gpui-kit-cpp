@@ -2434,6 +2434,272 @@ static void TheTooltipSwatchFollowsTheBarColor() {
     utassert(ChartColorEq(ChartBarTooltipColor(stops, 0), gain));
 }
 
+// Two series: 1 and 3, 2 and -1, 4 and a missing value.
+static void TwoBarSeries(ChartSeries* chart, const float* a, const float* b,
+                         ChartSeriesExtra* extra) {
+    *chart = {};
+    chart->kind = ChartKind::Bar;
+    chart->ys = a;
+    chart->n = 3;
+    chart->stroke = Rgb(1, 2, 3);
+    chart->bandPadding = 0.4f;
+    chart->bandPaddingOuter = 0.2f;
+    chart->maxBandWidth = 30;
+    chart->xAxis = true;
+    chart->valueTickCount = 5;
+    *extra = {};
+    extra->ys = b;
+    extra->stroke = Rgb(4, 5, 6);
+    chart->more = extra;
+    chart->nMore = 1;
+}
+
+// bar_chart.rs: the_bars_of_a_group_share_its_band.
+static void TheBarsOfAGroupShareItsBand() {
+    const float a[3] = {1, 2, 4};
+    const float b[3] = {3, -1, NAN};
+    ChartSeriesExtra extra;
+    ChartSeries chart;
+    TwoBarSeries(&chart, a, b, &extra);
+    chart.maxBandWidth = 10;
+    ChartBarFrame bars[4];
+    int n = ChartLayoutBars(chart, 0, 0, 0, 100, 82, 0, 0, bars, 4);
+    utassert(n == 2);
+    // The cap is for each bar, so a group of two may be wider than one bar.
+    float group = bars[1].x + bars[1].w - bars[0].x;
+    utassert(group > 10.f);
+    utassert(bars[1].x > bars[0].x + bars[0].w);
+    utassertnear(bars[0].w, bars[1].w);
+    utassertnear(bars[0].y + bars[0].h, bars[1].y + bars[1].h);
+    n = ChartLayoutBars(chart, 2, 0, 0, 100, 82, 0, 0, bars, 4);
+    utassert(n == 1);
+}
+
+// bar_chart.rs: stacked_bars_start_where_the_last_one_ends.
+static void StackedBarsStartWhereTheLastOneEnds() {
+    const float a[3] = {1, 2, 4};
+    const float b[3] = {3, -1, NAN};
+    ChartSeriesExtra extra;
+    ChartSeries chart;
+    TwoBarSeries(&chart, a, b, &extra);
+    chart.barStacked = true;
+    chart.barRadius = 4;
+    float lo = 0;
+    float hi = 0;
+    ChartBarDataExtent(chart, &lo, &hi);
+    utassert(lo == -1.f && hi == 4.f);
+    ChartBarFrame bars[4];
+    int n = ChartLayoutBars(chart, 0, 0, 0, 100, 82, 0, 0, bars, 4);
+    utassert(n == 2);
+    utassertnear(bars[0].x, bars[1].x);
+    utassertnear(bars[1].y + bars[1].h, bars[0].y);
+    utassert(fabsf(bars[1].h - 3.f * bars[0].h) < 0.05f);
+    utassert(bars[0].radii.tl == 0 && bars[0].radii.bl == 4);
+    utassert(bars[1].radii.tl == 4 && bars[1].radii.bl == 0);
+    n = ChartLayoutBars(chart, 1, 0, 0, 100, 82, 0, 0, bars, 4);
+    utassert(n == 2);
+    utassertnear(bars[1].y, bars[0].y + bars[0].h);
+    utassert(bars[0].radii.tl == 4 && bars[0].radii.bl == 0);
+    utassert(bars[1].radii.tl == 0 && bars[1].radii.bl == 4);
+    n = ChartLayoutBars(chart, 2, 0, 0, 100, 82, 0, 0, bars, 4);
+    utassert(n == 1);
+    utassert(bars[0].radii.tl == 4 && bars[0].radii.br == 4);
+}
+
+// bar_chart.rs: a_group_with_negative_values_keeps_its_band_labels_apart.
+static void AGroupWithNegativeValuesKeepsItsBandLabelsApart() {
+    const float a[3] = {1, 2, 4};
+    const float b[3] = {3, -1, NAN};
+    ChartSeriesExtra extra;
+    ChartSeries chart;
+    TwoBarSeries(&chart, a, b, &extra);
+    utassert(ChartBarLabelAxisGap(chart) == 18.f);
+    utassert(ChartBarHasBarsOnBothSides(chart));
+    chart.barLabels = true;
+    extra.barLabels = true;
+    utassert(ChartBarLabelAxisGap(chart) == 30.f);
+    chart.barStacked = true;
+    utassert(ChartBarLabelAxisGap(chart) == 18.f);
+    chart.barStacked = false;
+    chart.xAxis = false;
+    utassert(ChartBarLabelAxisGap(chart) == 0.f);
+
+    const float single[2] = {1, -2};
+    ChartSeries one = {};
+    one.kind = ChartKind::Bar;
+    one.ys = single;
+    one.n = 2;
+    one.barLabels = true;
+    one.xAxis = true;
+    utassert(!ChartBarHasBarsOnBothSides(one));
+    utassert(ChartBarLabelAxisGap(one) == 18.f);
+}
+
+// bar_chart.rs: a_stack_lies_along_a_horizontal_value_axis.
+static void AStackLiesAlongAHorizontalValueAxis() {
+    const float a[3] = {1, 2, 4};
+    const float b[3] = {3, -1, NAN};
+    ChartSeriesExtra extra;
+    ChartSeries chart;
+    TwoBarSeries(&chart, a, b, &extra);
+    chart.barStacked = true;
+    chart.barRadius = 4;
+    chart.barAlign = BarAlign::Left;
+    ChartBarFrame bars[4];
+    int n = ChartLayoutBars(chart, 0, 0, 0, 200, 100, 52, 36, bars, 4);
+    utassert(n == 2);
+    utassertnear(bars[0].y, bars[1].y);
+    utassertnear(bars[0].x + bars[0].w, bars[1].x);
+    utassert(bars[1].radii.tl == 0 && bars[1].radii.bl == 0);
+    utassert(bars[1].radii.tr == 4 && bars[1].radii.br == 4);
+}
+
+// bar_chart.rs: stack_labels_must_fit_in_both_dimensions.
+static void StackLabelsMustFitInBothDimensions() {
+    utassert(!ChartStackLabelFits(false, 60.f, 7.5f, 30.f));
+    utassert(!ChartStackLabelFits(true, 60.f, 7.5f, 30.f));
+    utassert(!ChartStackLabelFits(false, 8.f, 40.f, 30.f));
+    utassert(!ChartStackLabelFits(true, 25.f, 40.f, 30.f));
+    utassert(ChartStackLabelFits(false, 60.f, 30.f, 30.f));
+    utassert(ChartStackLabelFits(true, 60.f, 10.f, 30.f));
+}
+
+// bar_chart.rs: settings_belong_to_the_series_before_them.
+static void SettingsBelongToTheSeriesBeforeThem() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    const float first[3] = {1, 2, 4};
+    const float second[3] = {3, -1, NAN};
+    BarChart* chart = BarChart::New(&cx, first, 3)
+                          ->Value(second)
+                          ->Value(first)
+                          ->Fill(Rgb(255, 0, 0))
+                          ->Name(StrL("c"));
+    utassert(len(chart->more) == 2);
+    utassert(!chart->tooltipName.s);
+    utassert(!chart->more[0].name.s);
+    utassert(StrEq(chart->more[1].name, StrL("c")));
+    El* el = chart->IntoEl();
+    const ChartSeries* series = ChartOf(el);
+    const Theme& th = ThemeNow(&app);
+    utassert(ChartColorEq(ChartBarTooltipColor(*series, 0, 0), th.chart2));
+    utassert(ChartColorEq(ChartBarTooltipColor(*series, 0, 1), th.chart4));
+    utassert(ChartColorEq(ChartBarTooltipColor(*series, 0, 2), Rgb(255, 0, 0)));
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
+// bar_chart.rs: a_lone_series_keeps_a_datum_without_a_finite_value.
+static void ALoneSeriesKeepsADatumWithoutAFiniteValue() {
+    const float ys[2] = {NAN, 2};
+    ChartSeries chart = {};
+    chart.kind = ChartKind::Bar;
+    chart.ys = ys;
+    chart.n = 2;
+    chart.bandPadding = 0.4f;
+    chart.bandPaddingOuter = 0.2f;
+    chart.maxBandWidth = 30;
+    chart.xAxis = true;
+    chart.valueTickCount = 5;
+    float lo = 0;
+    float hi = 0;
+    ChartBarDataExtent(chart, &lo, &hi);
+    utassert(lo == 0.f && hi == 2.f);
+    ChartBarFrame bars[2];
+    int n = ChartLayoutBars(chart, 0, 0, 0, 100, 82, 0, 0, bars, 2);
+    utassert(n == 1 && bars[0].h == 0.f);
+    n = ChartLayoutBars(chart, 1, 0, 0, 100, 82, 0, 0, bars, 2);
+    utassert(n == 1 && bars[0].h > 0.f);
+}
+
+// bar_chart.rs: negative_horizontal_labels_stay_inside_the_chart.
+static void NegativeHorizontalLabelsStayInsideTheChart() {
+    const float ys[2] = {-100, 50};
+    ChartSeries chart = {};
+    chart.kind = ChartKind::Bar;
+    chart.ys = ys;
+    chart.n = 2;
+    chart.barAlign = BarAlign::Left;
+    chart.barLabels = true;
+    chart.bandPadding = 0.4f;
+    chart.bandPaddingOuter = 0.2f;
+    chart.maxBandWidth = 30;
+    chart.xAxis = true;
+    chart.valueTickCount = 5;
+    ChartBarFrame bars[2];
+    // "-100" at the chart's 10px text is under 30px, and the value-end
+    // gutter keeps at least that plus the text gap.
+    int n = ChartLayoutBars(chart, 0, 0, 0, 200, 120, 52, 36, bars, 2);
+    utassert(n == 1);
+    utassert(bars[0].x >= 30.f + 2.f);
+}
+
+// bar_chart.rs: a_label_in_a_stack_is_readable_on_a_translucent_fill.
+// A 10% fill is as light or dark as the background behind it, so the
+// label takes the colour that background itself would.
+static void ALabelInAStackIsReadableOnATranslucentFill() {
+    App app = {};
+    component::Init(&app);
+    const ThemeMode modes[2] = {ThemeMode::Light, ThemeMode::Dark};
+    for (int i = 0; i < 2; i++) {
+        ThemeSet(&app, modes[i]);
+        const Theme& th = ThemeNow(&app);
+        Rgba fill = RgbaOpacity(th.chart1, 0.1f);
+        Rgba label = ReadableColorOn(RgbaBlend(th.background, fill));
+        utassert(ChartColorEq(label, ReadableColorOn(th.background)));
+    }
+    AppGlobalClear(&app);
+}
+
+static int gEmptyBandTips = 0;
+static El* CountEmptyBandTip(Ctx* cx, const void*, void*) {
+    gEmptyBandTips++;
+    return Div(cx->a)->W(20)->H(20);
+}
+
+struct EmptyBandView {
+    bool custom = false;
+    static El* Render(EmptyBandView* self, Ctx* cx) {
+        static const float missing[] = {NAN};
+        BarChart* chart = BarChart::New(cx, missing, 1)
+                              ->Value(missing)
+                              ->Appear(false)
+                              ->Id(StrL("empty-band"));
+        if (self->custom) {
+            chart->TooltipContent(&CountEmptyBandTip);
+        }
+        return Div(cx->a)->SizeFull()->Child(chart->IntoEl()->W(100)->H(100));
+    }
+};
+
+// bar_chart.rs: an_empty_band_can_still_show_custom_content.
+static void AnEmptyBandCanStillShowCustomContent() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Entity<EmptyBandView> view = EntityNew<EmptyBandView>(app);
+    Window* win = TestWindowOpen(app, view, 100, 100);
+    TestDraw(win);
+    TestSimulateMouseMove(win, {50, 40});
+    TestAdvanceClock(app, 500);
+    gEmptyBandTips = 0;
+    TestDraw(win);
+    utassert(gEmptyBandTips == 0);
+    EmptyBandView* self = view.Get(app);
+    utassert(self);
+    self->custom = true;
+    TestDraw(win);
+    TestSimulateMouseMove(win, {50, 40});
+    TestAdvanceClock(app, 500);
+    gEmptyBandTips = 0;
+    TestDraw(win);
+    utassert(gEmptyBandTips > 0);
+    TestAppFree(app);
+}
+
 // pie_chart.rs labels_keep_their_gap_when_the_cluster_starts_above_the_top.
 static void PieLabelsKeepTheirGapWhenTheClusterStartsAboveTheTop() {
     const float top = -45;
@@ -2941,6 +3207,16 @@ void TestChart() {
     AHoveredSeriesChartBuildsItsTooltipFromTheDatum();
     TooltipFillWritesEachRowWithTheValueColor();
     TheTooltipSwatchFollowsTheBarColor();
+    TheBarsOfAGroupShareItsBand();
+    StackedBarsStartWhereTheLastOneEnds();
+    AGroupWithNegativeValuesKeepsItsBandLabelsApart();
+    AStackLiesAlongAHorizontalValueAxis();
+    StackLabelsMustFitInBothDimensions();
+    SettingsBelongToTheSeriesBeforeThem();
+    ALoneSeriesKeepsADatumWithoutAFiniteValue();
+    NegativeHorizontalLabelsStayInsideTheChart();
+    ALabelInAStackIsReadableOnATranslucentFill();
+    AnEmptyBandCanStillShowCustomContent();
     TooltipFillRendersTheCallerContentWithoutBuildingRows();
     ACanvasPaintsBeforeItsCustomPaintAndItsChildren();
     AHoveredSeriesChartPaintsItsTooltip();

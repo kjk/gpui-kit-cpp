@@ -9,6 +9,8 @@
 
 #include "ui/chart.h"
 #include "ui/plot.h"
+#include "ui/badge.h"
+#include "ui/theme.h"
 #include "base/motion.h"
 #include "gpui/paint.h"
 
@@ -109,8 +111,15 @@ void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
     }
     float lo = 0;
     float hi = 0;
+    if (c.kind == ChartKind::Bar) {
+        ChartBarDataExtent(c, &lo, &hi);
+        NiceBarValueExtent(&lo, &hi, c.valueTickCount);
+        *outMin = lo;
+        *outMax = hi;
+        return;
+    }
     // Bars always include zero, even when every sample is negative.
-    bool seen = c.kind == ChartKind::Bar;
+    bool seen = false;
     for (int i = 0; i < c.n; i++) {
         // quote_bounds: a quote is checked as a whole before it extends the
         // domain. The lines over it have prices of their own.
@@ -133,12 +142,6 @@ void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax) {
             }
             seen = true;
         }
-    }
-    if (c.kind == ChartKind::Bar) {
-        NiceBarValueExtent(&lo, &hi, c.valueTickCount);
-        *outMin = lo;
-        *outMax = hi;
-        return;
     }
     if (!seen || hi <= lo) {
         *outMin = 0;
@@ -223,172 +226,528 @@ static void ChartRun(Path* p, const ChartSeries& c, FX Xat, FY Yat,
 // marks, its tooltip and its labels out on it.
 static ScaleBand ChartBandScale(const ChartSeries& c, int n, float w) {
     const float range[2] = {0.f, w};
-    ScaleBand band = ScaleBand::New(n, range, 2)
-                         .BandCount(c.bandCount)
-                         .MaxBandWidth(c.maxBandWidth);
+    float cap = c.maxBandWidth;
+    if (c.kind == ChartKind::Bar) {
+        // max_band_width limits each bar, so a group may be wider than one.
+        cap *= ChartBarBarsPerBand(c);
+    }
+    ScaleBand band =
+        ScaleBand::New(n, range, 2).BandCount(c.bandCount).MaxBandWidth(cap);
     band.paddingInner = c.bandPadding;
     band.paddingOuter = c.bandPaddingOuter;
     return band;
 }
 
-// One bar: which edge it grows from, what it is filled with, and the value
-// written at its growing end.
-static void DrawBar(PaintCtx* ctx, const ChartSeries& c, int i, float bx,
-                    float bw, float x, float y, float w, float plotH, float lo,
-                    float hi, const RuntimeStyle& th, float appear,
-                    float rowBand, float rowValue) {
-    float t = hi > lo ? (c.ys[i] - lo) / (hi - lo) : 0.f;
-    t = t < 0 ? 0 : (t > 1 ? 1 : t);
-    // Where zero sits along the value axis. Bars grow from here rather than
-    // from the geometric baseline, so a negative value extends to the
-    // opposite side; with no negative data zero is the domain minimum and the
-    // two are the same place.
-    float zero = hi > lo ? (0.f - lo) / (hi - lo) : 0.f;
-    zero = zero < 0 ? 0 : (zero > 1 ? 1 : zero);
-    // Where the bar starts: zero, unless a stack put it on top of the series
-    // below.
-    float t0 = zero;
-    if (c.bases) {
-        t0 = hi > lo ? (c.bases[i] - lo) / (hi - lo) : 0.f;
-        t0 = t0 < 0 ? 0 : (t0 > 1 ? 1 : t0);
+static const float kBarGroupGap = 0.1f;
+static const float kBarTextGap = 2.f;
+static const float kBarTextHeight = 12.f;
+static const float kBarAxisGap = 18.f;
+
+static int ChartBarSeriesCount(const ChartSeries& c) {
+    return 1 + (c.nMore > 0 ? c.nMore : 0);
+}
+
+static const float* ChartBarSeriesYs(const ChartSeries& c, int series) {
+    if (series <= 0) {
+        return c.ys;
     }
+    return series - 1 < c.nMore ? c.more[series - 1].ys : nullptr;
+}
+
+static bool ChartBarSeriesHasLabels(const ChartSeries& c, int series) {
+    if (series <= 0) {
+        return c.barLabels;
+    }
+    return series - 1 < c.nMore && c.more[series - 1].barLabels;
+}
+
+static Rgba ChartBarSeriesFill(const ChartSeries& c, int series, int index) {
+    if (series <= 0) {
+        if (c.barGradient) {
+            return c.barGradientDiagonal ? c.stroke : c.barFillFrom;
+        }
+        return c.barFills ? c.barFills[index] : c.stroke;
+    }
+    if (series - 1 >= c.nMore) {
+        return c.stroke;
+    }
+    const ChartSeriesExtra& extra = c.more[series - 1];
+    if (extra.barGradient) {
+        return extra.barGradientDiagonal ? extra.stroke : extra.barFillFrom;
+    }
+    if (extra.barFills) {
+        return extra.barFills[index];
+    }
+    return extra.stroke;
+}
+
+void ChartBarDataExtent(const ChartSeries& c, float* outMin, float* outMax) {
+    float lo = 0;
+    float hi = 0;
+    int seriesN = ChartBarSeriesCount(c);
+    for (int i = 0; i < c.n; i++) {
+        float below = 0;
+        float above = 0;
+        for (int s = 0; s < seriesN; s++) {
+            const float* ys = ChartBarSeriesYs(c, s);
+            if (!ys || !isfinite(ys[i])) {
+                continue;
+            }
+            float v = ys[i];
+            float valueBelow = v < 0 ? v : 0;
+            float valueAbove = v > 0 ? v : 0;
+            if (c.barStacked) {
+                below += valueBelow;
+                above += valueAbove;
+            } else {
+                if (valueBelow < below) {
+                    below = valueBelow;
+                }
+                if (valueAbove > above) {
+                    above = valueAbove;
+                }
+            }
+        }
+        if (below < lo) {
+            lo = below;
+        }
+        if (above > hi) {
+            hi = above;
+        }
+    }
+    if (outMin) {
+        *outMin = lo;
+    }
+    if (outMax) {
+        *outMax = hi;
+    }
+}
+
+float ChartBarBarsPerBand(const ChartSeries& c) {
+    if (c.barStacked) {
+        return 1.f;
+    }
+    int n = ChartBarSeriesCount(c);
+    int gaps = n - 1;
+    return (float)n + (float)gaps * kBarGroupGap;
+}
+
+bool ChartBarHasOuterLabels(const ChartSeries& c) {
+    if (c.barStacked) {
+        return false;
+    }
+    int seriesN = ChartBarSeriesCount(c);
+    for (int s = 0; s < seriesN; s++) {
+        if (ChartBarSeriesHasLabels(c, s)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ChartBarHasBarsOnBothSides(const ChartSeries& c) {
+    if (ChartBarSeriesCount(c) == 1) {
+        return false;
+    }
+    float lo = 0;
+    float hi = 0;
+    ChartBarDataExtent(c, &lo, &hi);
+    return lo < 0 && hi > 0;
+}
+
+float ChartBarLabelAxisGap(const ChartSeries& c) {
+    if (!c.xAxis) {
+        return 0;
+    }
+    if (ChartBarHasBarsOnBothSides(c) && ChartBarHasOuterLabels(c)) {
+        return kBarAxisGap + kBarTextHeight;
+    }
+    return kBarAxisGap;
+}
+
+bool ChartStackLabelFits(bool horizontal, float length, float thickness,
+                         float textWidth) {
+    float along = horizontal ? textWidth : 10.f;
+    float across = horizontal ? 10.f : textWidth;
+    return along + kBarTextGap * 2.f <= length && across <= thickness;
+}
+
+static float ChartBarValueT(float value, float lo, float hi) {
+    float t = hi > lo ? (value - lo) / (hi - lo) : 0.f;
+    return t < 0 ? 0 : (t > 1 ? 1 : t);
+}
+
+static void ChartBarFrameFromEnds(const ChartSeries& c, ChartBarFrame* bar,
+                                  float x, float y, float w, float plotH,
+                                  float rowBand, float rowValue, float farGap) {
     bool horizontal =
         c.barAlign == BarAlign::Left || c.barAlign == BarAlign::Right;
-    // Vertical bars keep a line of text (TEXT_HEIGHT) clear past the tallest
-    // bar when they carry value labels, so the label above it stays inside
-    // the chart.
-    float farGap = c.barLabels ? 12.f : 10.f;
-    // min_length: a bar shorter than that grows away from where it starts,
-    // the way its value would. Measured along the value axis from the far
-    // edge's side, where growing is always toward a larger fraction.
-    float valueSpan = horizontal ? w - rowBand - rowValue : plotH - farGap;
-    if (c.barMinLength > 0 && valueSpan > 0) {
-        float base = c.bases ? c.bases[i] : 0.f;
-        t = BarExtendToMinLength(t * valueSpan, t0 * valueSpan, c.ys[i] < base,
-                                 BarAlign::Top, c.barMinLength) /
-            valueSpan;
-    }
-    // Every bar grows out of the zero line together as the chart appears,
-    // the way Chart.js draws bars in. A stacked segment's base rides the
-    // same scale, so the stack grows as one.
-    if (appear < 1.f) {
-        t = zero + (t - zero) * appear;
-        t0 = zero + (t0 - zero) * appear;
-    }
-    // A bar that runs the other way is drawn from the smaller end, so the two
-    // swap rather than the length going negative.
-    bool below = t < t0;
-    if (below) {
-        float swap = t;
-        t = t0;
-        t0 = swap;
-    }
-    // The band runs across the plot for a column chart and down it for a row
-    // one, so the two sides of the box swap with the alignment.
-    float rx = 0, ry = 0, rw = 0, rh = 0;
+    float lo = bar->base < bar->end ? bar->base : bar->end;
+    float len = fabsf(bar->end - bar->base);
     if (horizontal) {
-        float bandY = y + (bx - x) * (plotH / (w > 0 ? w : 1));
-        float bandH = bw * (plotH / (w > 0 ? w : 1));
-        // The value axis runs between the two gutters, from the side the
-        // bars are anchored to.
+        float scale = plotH / (w > 0 ? w : 1);
+        bar->x = lo;
+        bar->w = len;
+        bar->y = y + (bar->cross - x) * scale;
+        bar->h = bar->width * scale;
+        if (bar->h < 1) {
+            bar->h = 1;
+        }
+    } else {
+        bar->x = bar->cross;
+        bar->w = bar->width;
+        bar->y = lo;
+        bar->h = len;
+    }
+    (void)rowBand;
+    (void)rowValue;
+    (void)farGap;
+}
+
+static float ChartBarPixel(const ChartSeries& c, float value, float lo,
+                           float hi, float x, float y, float w, float plotH,
+                           float rowBand, float rowValue, float farGap) {
+    float t = ChartBarValueT(value, lo, hi);
+    bool horizontal =
+        c.barAlign == BarAlign::Left || c.barAlign == BarAlign::Right;
+    if (horizontal) {
         float ax = x + (c.barAlign == BarAlign::Left ? rowBand : rowValue);
         float aw = w - rowBand - rowValue;
         if (aw < 1) {
             aw = 1;
         }
-        float len = aw * (t - t0);
-        rx = c.barAlign == BarAlign::Left ? ax + aw * t0
-                                          : ax + aw - aw * t0 - len;
-        ry = bandY;
-        rw = len;
-        rh = bandH < 1 ? 1 : bandH;
-    } else {
-        float span = plotH - farGap;
-        float len = span * (t - t0);
-        rx = bx;
-        rw = bw;
-        rh = len;
-        ry = c.barAlign == BarAlign::Top ? y + farGap + span * t0
-                                         : y + plotH - span * t0 - len;
+        return c.barAlign == BarAlign::Left ? ax + aw * t : ax + aw - aw * t;
     }
-    Rgba fill = c.barFills ? c.barFills[i] : c.stroke;
-    if (c.barGradient) {
-        // fill_gradient: across the chart's own range by default, so a tall
-        // bar reaches further up the ramp than a short one; per-bar runs the
-        // whole ramp inside every bar.
-        Rgba from = c.barFillFrom;
-        Rgba to = c.barFillTo;
-        if (!c.barGradientPerBar && !c.barGradientDiagonal) {
-            // The stop the bar actually reaches, as a mix of the two ends.
-            Rgba hit = RgbaMix(from, to, t);
-            to = hit;
+    float span = plotH - farGap;
+    return c.barAlign == BarAlign::Top ? y + farGap + span * t
+                                       : y + plotH - span * t;
+}
+
+int ChartLayoutBars(const ChartSeries& c, int index, float x, float y, float w,
+                    float plotH, float rowBand, float rowValue,
+                    ChartBarFrame* out, int cap) {
+    if (!out || cap <= 0 || index < 0 || index >= c.n || !c.ys) {
+        return 0;
+    }
+    float lo = 0;
+    float hi = 0;
+    ChartValueDomain(c, &lo, &hi);
+    float farGap = ChartBarHasOuterLabels(c) ? kBarTextHeight : 10.f;
+    ScaleBand band = ChartBandScale(c, c.n, w);
+    float bandTick = 0;
+    if (!band.Tick(index, &bandTick)) {
+        return 0;
+    }
+    float bandWidth = band.BandWidth();
+    float barsPer = ChartBarBarsPerBand(c);
+    float barWidth = barsPer > 0 ? bandWidth / barsPer : bandWidth;
+    float zero = 0;
+    int seriesN = ChartBarSeriesCount(c);
+    bool lone = seriesN == 1;
+    float above = 0;
+    float below = 0;
+    int n = 0;
+    for (int s = 0; s < seriesN && n < cap; s++) {
+        const float* ys = ChartBarSeriesYs(c, s);
+        if (!ys) {
+            continue;
         }
-        // The ramp runs along the bar, which is top-to-bottom for a column
-        // and left-to-right for a row.
+        float value = ys[index];
+        if (!isfinite(value)) {
+            if (!lone) {
+                continue;
+            }
+            value = 0;
+        }
+        float from = 0;
+        float to = value;
+        if (c.barStacked) {
+            float* total = value < 0 ? &below : &above;
+            from = *total;
+            *total = from + value;
+            to = *total;
+        } else if (s == 0 && c.bases) {
+            from = c.bases[index];
+            to = value;
+        }
+        float basePx = ChartBarPixel(c, from, lo, hi, x, y, w, plotH, rowBand,
+                                     rowValue, farGap);
+        float endPx = ChartBarPixel(c, to, lo, hi, x, y, w, plotH, rowBand,
+                                    rowValue, farGap);
+        if (!c.barStacked && c.barMinLength > 0) {
+            float zeroPx = ChartBarPixel(c, zero, lo, hi, x, y, w, plotH,
+                                         rowBand, rowValue, farGap);
+            endPx = BarExtendToMinLength(endPx, zeroPx, to < from, c.barAlign,
+                                         c.barMinLength);
+        }
+        float cross = x + bandTick;
+        if (!c.barStacked) {
+            cross += (float)s * barWidth * (1.f + kBarGroupGap);
+        }
+        ChartBarFrame bar = {};
+        bar.series = s;
+        bar.from = from;
+        bar.to = to;
+        bar.base = basePx;
+        bar.end = endPx;
+        bar.cross = cross;
+        bar.width = barWidth;
+        bar.radii = {c.barRadius, c.barRadius, c.barRadius, c.barRadius};
+        ChartBarFrameFromEnds(c, &bar, x, y, w, plotH, rowBand, rowValue,
+                              farGap);
+        out[n++] = bar;
+    }
+    if (c.barStacked && n > 0) {
+        float stackLo = out[0].base < out[0].end ? out[0].base : out[0].end;
+        float stackHi = out[0].base > out[0].end ? out[0].base : out[0].end;
+        for (int i = 1; i < n; i++) {
+            float a = out[i].base < out[i].end ? out[i].base : out[i].end;
+            float b = out[i].base > out[i].end ? out[i].base : out[i].end;
+            if (a < stackLo) {
+                stackLo = a;
+            }
+            if (b > stackHi) {
+                stackHi = b;
+            }
+        }
+        bool horizontal =
+            c.barAlign == BarAlign::Left || c.barAlign == BarAlign::Right;
+        for (int i = 0; i < n; i++) {
+            float a = out[i].base < out[i].end ? out[i].base : out[i].end;
+            float b = out[i].base > out[i].end ? out[i].base : out[i].end;
+            if (a > stackLo) {
+                if (horizontal) {
+                    out[i].radii.tl = 0;
+                    out[i].radii.bl = 0;
+                } else {
+                    out[i].radii.tl = 0;
+                    out[i].radii.tr = 0;
+                }
+            }
+            if (b < stackHi) {
+                if (horizontal) {
+                    out[i].radii.tr = 0;
+                    out[i].radii.br = 0;
+                } else {
+                    out[i].radii.bl = 0;
+                    out[i].radii.br = 0;
+                }
+            }
+        }
+    }
+    return n;
+}
+
+static void FillBarCorners(PaintCtx* ctx, const ChartBarFrame& bar, Rgba fill) {
+    if (bar.w <= 0 || bar.h <= 0) {
+        return;
+    }
+    if (bar.radii.IsUniform()) {
+        FillRound(ctx, bar.x, bar.y, bar.w, bar.h, bar.radii.tl, fill);
+        return;
+    }
+    Path* p = PathNew(ctx, true);
+    if (!p) {
+        return;
+    }
+    float tl = ClampRadius(bar.radii.tl, bar.w, bar.h);
+    float tr = ClampRadius(bar.radii.tr, bar.w, bar.h);
+    float br = ClampRadius(bar.radii.br, bar.w, bar.h);
+    float bl = ClampRadius(bar.radii.bl, bar.w, bar.h);
+    PathMoveTo(p, bar.x + tl, bar.y);
+    PathLineTo(p, bar.x + bar.w - tr, bar.y);
+    if (tr > 0) {
+        PathArcTo(p, bar.x + bar.w - tr, bar.y + tr, tr, -1.5707963f, 0, true);
+    }
+    PathLineTo(p, bar.x + bar.w, bar.y + bar.h - br);
+    if (br > 0) {
+        PathArcTo(p, bar.x + bar.w - br, bar.y + bar.h - br, br, 0, 1.5707963f,
+                  true);
+    }
+    PathLineTo(p, bar.x + bl, bar.y + bar.h);
+    if (bl > 0) {
+        PathArcTo(p, bar.x + bl, bar.y + bar.h - bl, bl, 1.5707963f, 3.1415926f,
+                  true);
+    }
+    PathLineTo(p, bar.x, bar.y + tl);
+    if (tl > 0) {
+        PathArcTo(p, bar.x + tl, bar.y + tl, tl, 3.1415926f, 4.7123889f, true);
+    }
+    PathClose(p);
+    PathFill(ctx, p, fill);
+    PathFree(p);
+}
+
+static void DrawBarFrame(PaintCtx* ctx, const ChartSeries& c, int index,
+                         ChartBarFrame bar, float x, float y, float w,
+                         float plotH, float lo, float hi, float appear,
+                         float rowBand, float rowValue) {
+    // Appear grows every end out of the zero line together.
+    if (appear < 1.f) {
+        float farGap = ChartBarHasOuterLabels(c) ? kBarTextHeight : 10.f;
+        float zeroPx = ChartBarPixel(c, 0, lo, hi, x, y, w, plotH, rowBand,
+                                     rowValue, farGap);
+        bar.base = zeroPx + (bar.base - zeroPx) * appear;
+        bar.end = zeroPx + (bar.end - zeroPx) * appear;
+        ChartBarFrameFromEnds(c, &bar, x, y, w, plotH, rowBand, rowValue,
+                              farGap);
+    }
+    bool horizontal =
+        c.barAlign == BarAlign::Left || c.barAlign == BarAlign::Right;
+    float t = ChartBarValueT(bar.to, lo, hi);
+    Rgba fill = ChartBarSeriesFill(c, bar.series, index);
+    bool gradient =
+        bar.series <= 0 ? c.barGradient : c.more[bar.series - 1].barGradient;
+    if (gradient) {
+        Rgba from = bar.series <= 0 ? c.barFillFrom
+                                    : c.more[bar.series - 1].barFillFrom;
+        Rgba to =
+            bar.series <= 0 ? c.barFillTo : c.more[bar.series - 1].barFillTo;
+        bool perBar = bar.series <= 0
+                          ? c.barGradientPerBar
+                          : c.more[bar.series - 1].barGradientPerBar;
+        bool diagonal = bar.series <= 0
+                            ? c.barGradientDiagonal
+                            : c.more[bar.series - 1].barGradientDiagonal;
+        if (!perBar && !diagonal) {
+            to = RgbaMix(from, to, t);
+        }
         Path* box = PathNew(ctx, true);
         if (box) {
-            PathMoveTo(box, rx, ry);
-            PathLineTo(box, rx + rw, ry);
-            PathLineTo(box, rx + rw, ry + rh);
-            PathLineTo(box, rx, ry + rh);
+            PathMoveTo(box, bar.x, bar.y);
+            PathLineTo(box, bar.x + bar.w, bar.y);
+            PathLineTo(box, bar.x + bar.w, bar.y + bar.h);
+            PathLineTo(box, bar.x, bar.y + bar.h);
             PathClose(box);
-            if (c.barGradientDiagonal) {
-                // Where the bar's two corners fall along the plot's
-                // bottom-left to top-right diagonal, as a fraction of it.
+            if (diagonal) {
                 float pw = w > 1e-6f ? w : 1e-6f;
                 float ph = plotH > 1e-6f ? plotH : 1e-6f;
                 float denom = pw * pw + ph * ph;
                 auto project = [&](float px, float py) {
                     return ((px - x) * pw + (ph - (py - y)) * ph) / denom;
                 };
-                // RgbaMix(a, b, t) is a*t + b*(1-t), so sampling a ramp that
-                // runs `from` to `to` at p means mixing the far stop in at p.
                 auto sample = [&](float pos) { return RgbaMix(to, from, pos); };
-                PathFillGradient(ctx, box, rx, ry + rh, rx + rw, ry,
-                                 sample(project(rx, ry + rh)),
-                                 sample(project(rx + rw, ry)));
+                PathFillGradient(ctx, box, bar.x, bar.y + bar.h, bar.x + bar.w,
+                                 bar.y, sample(project(bar.x, bar.y + bar.h)),
+                                 sample(project(bar.x + bar.w, bar.y)));
             } else if (horizontal) {
-                PathFillGradient(ctx, box, rx, ry, rx + rw, ry,
+                PathFillGradient(ctx, box, bar.x, bar.y, bar.x + bar.w, bar.y,
                                  c.barAlign == BarAlign::Left ? from : to,
                                  c.barAlign == BarAlign::Left ? to : from);
             } else {
-                PathFillGradientV(ctx, box, ry, ry + rh,
+                PathFillGradientV(ctx, box, bar.y, bar.y + bar.h,
                                   c.barAlign == BarAlign::Top ? to : from,
                                   c.barAlign == BarAlign::Top ? from : to);
             }
             PathFree(box);
         }
     } else {
-        FillRound(ctx, rx, ry, rw, rh, c.barRadius, fill);
+        FillBarCorners(ctx, bar, fill);
     }
-    if (!c.barLabels) {
+}
+
+static Str ChartBarLabelText(const ChartSeries& c, int series, int index) {
+    const char* const* texts =
+        series <= 0 ? c.barLabelTexts
+                    : (series - 1 < c.nMore ? c.more[series - 1].barLabelTexts
+                                            : nullptr);
+    if (texts && texts[index]) {
+        return Str(texts[index]);
+    }
+    const float* ys = ChartBarSeriesYs(c, series);
+    if (series <= 0 && c.exact) {
+        return ChartFormatValue(GetTempArena(), c.exact[index], true);
+    }
+    float value = ys ? ys[index] : 0;
+    if (!isfinite(value)) {
+        value = 0;
+    }
+    return ChartFormatValue(GetTempArena(), value);
+}
+
+static void DrawBarLabel(PaintCtx* ctx, const ChartSeries& c, int index,
+                         const ChartBarFrame& bar, const RuntimeStyle& th,
+                         float appear, float plotX, float plotY, float plotW,
+                         float plotH) {
+    if (!ChartBarSeriesHasLabels(c, bar.series)) {
         return;
     }
-    // label(..): the value at the end the bar grew to, just inside it, in
-    // the foreground unless label_color gave each bar its own. Its text is
-    // the value's Display -- f64's for a caller's doubles.
-    Str text = c.exact ? ChartFormatValue(GetTempArena(), c.exact[i], true)
-                       : ChartFormatValue(GetTempArena(), c.ys[i]);
-    Rgba ink = c.barLabelColors ? c.barLabelColors[i] : th.foreground;
-    // A value label rides the end of its bar and fades in with it.
-    ink = RgbaOpacity(ink, appear);
-    // bar.rs label_origin: TEXT_GAP (2) past the value end, or TEXT_HEIGHT
-    // (12) before it when the label goes above; centred on a vertical bar,
-    // Left beside a left-anchored row and Right beside a right-anchored one.
+    Str text = ChartBarLabelText(c, bar.series, index);
+    const Rgba* colors =
+        bar.series <= 0
+            ? c.barLabelColors
+            : (bar.series - 1 < c.nMore ? c.more[bar.series - 1].barLabelColors
+                                        : nullptr);
     Size ls = MeasureText(ctx, text, 10, 0, false, 0, 0);
-    float base = c.bases ? c.bases[i] : 0.f;
-    bool flipped = c.ys[i] < base;
+    bool horizontal =
+        c.barAlign == BarAlign::Left || c.barAlign == BarAlign::Right;
+    if (c.barStacked) {
+        if (!ChartStackLabelFits(horizontal, horizontal ? bar.w : bar.h,
+                                 horizontal ? bar.h : bar.w, ls.w)) {
+            return;
+        }
+        Rgba fill = ChartBarSeriesFill(c, bar.series, index);
+        Rgba ink = colors ? colors[index]
+                          : ReadableColorOn(
+                                RgbaBlend(ThemeNow(ctx->app).background, fill));
+        ink = RgbaOpacity(ink, appear);
+        DrawTextAt(ctx, text, bar.x + bar.w * 0.5f - ls.w * 0.5f,
+                   bar.y + bar.h * 0.5f - 5.f, ls.w, 12, 10, ink, false, false,
+                   -1.f, 0, 1.f);
+        return;
+    }
+    Rgba ink = colors ? colors[index] : th.foreground;
+    ink = RgbaOpacity(ink, appear);
+    bool flipped = bar.to < bar.from;
     if (horizontal) {
-        float ty = ry + rh * 0.5f - 5.f;
+        float ty = bar.y + bar.h * 0.5f - 5.f;
         bool right = (c.barAlign == BarAlign::Left) != flipped;
-        float tx = right ? rx + rw + 2.f : rx - 2.f - ls.w;
+        float tx =
+            right ? bar.x + bar.w + kBarTextGap : bar.x - kBarTextGap - ls.w;
         DrawTextAt(ctx, text, tx, ty, ls.w, 12, 10, ink, false, false, -1.f, 0,
                    1.f);
     } else {
         bool past = (c.barAlign == BarAlign::Top) != flipped;
-        float ty = past ? ry + rh + 2.f : ry - 12.f;
-        DrawTextAt(ctx, text, rx + rw * 0.5f - ls.w * 0.5f, ty, ls.w, 12, 10,
-                   ink, false, false, -1.f, 0, 1.f);
+        float ty = past ? bar.y + bar.h + kBarTextGap : bar.y - kBarTextHeight;
+        DrawTextAt(ctx, text, bar.x + bar.w * 0.5f - ls.w * 0.5f, ty, ls.w, 12,
+                   10, ink, false, false, -1.f, 0, 1.f);
+    }
+    (void)plotX;
+    (void)plotY;
+    (void)plotW;
+    (void)plotH;
+}
+
+static void DrawBars(PaintCtx* ctx, const ChartSeries& c, float x, float y,
+                     float w, float plotH, float lo, float hi,
+                     const RuntimeStyle& th, float appear, float rowBand,
+                     float rowValue) {
+    ChartBarFrame bars[16];
+    for (int i = 0; i < c.n; i++) {
+        int n =
+            ChartLayoutBars(c, i, x, y, w, plotH, rowBand, rowValue, bars, 16);
+        for (int k = 0; k < n; k++) {
+            DrawBarFrame(ctx, c, i, bars[k], x, y, w, plotH, lo, hi, appear,
+                         rowBand, rowValue);
+        }
+    }
+    for (int i = 0; i < c.n; i++) {
+        int n =
+            ChartLayoutBars(c, i, x, y, w, plotH, rowBand, rowValue, bars, 16);
+        for (int k = 0; k < n; k++) {
+            ChartBarFrame bar = bars[k];
+            if (appear < 1.f) {
+                float farGap =
+                    ChartBarHasOuterLabels(c) ? kBarTextHeight : 10.f;
+                float zeroPx = ChartBarPixel(c, 0, lo, hi, x, y, w, plotH,
+                                             rowBand, rowValue, farGap);
+                bar.base = zeroPx + (bar.base - zeroPx) * appear;
+                bar.end = zeroPx + (bar.end - zeroPx) * appear;
+                ChartBarFrameFromEnds(c, &bar, x, y, w, plotH, rowBand,
+                                      rowValue, farGap);
+            }
+            DrawBarLabel(ctx, c, i, bar, th, appear, x, y, w, plotH);
+        }
     }
 }
 
@@ -399,11 +758,8 @@ static void DrawBar(PaintCtx* ctx, const ChartSeries& c, int i, float bx,
 // rows and the title are TooltipContent::apply's: the caller's text where
 // tooltip_title / tooltip_value / tooltip_value_color set it, the chart's
 // own otherwise.
-Rgba ChartBarTooltipColor(const ChartSeries& c, int index) {
-    if (c.barGradient) {
-        return c.barGradientDiagonal ? c.stroke : c.barFillFrom;
-    }
-    return c.barFills ? c.barFills[index] : c.stroke;
+Rgba ChartBarTooltipColor(const ChartSeries& c, int index, int series) {
+    return ChartBarSeriesFill(c, series, index);
 }
 
 // The rows TooltipContent::apply writes for a series chart's point `index`:
@@ -442,8 +798,28 @@ static int ChartSeriesTooltipRows(const ChartSeries& c, int index,
             }
         }
     } else if (c.kind == ChartKind::Bar) {
-        addRow(ChartBarTooltipColor(c, index), c.name, c.ys[index]);
-        exactFirst();
+        int seriesN = ChartBarSeriesCount(c);
+        bool lone = seriesN == 1;
+        for (int s = 0; s < seriesN; s++) {
+            const float* ys = ChartBarSeriesYs(c, s);
+            if (!ys) {
+                continue;
+            }
+            float value = ys[index];
+            if (!isfinite(value)) {
+                if (!lone) {
+                    continue;
+                }
+                value = 0;
+            }
+            Str name = s <= 0 ? c.name : c.more[s - 1].name;
+            addRow(ChartBarTooltipColor(c, index, s), name, value);
+            if (s == 0) {
+                exactFirst();
+            } else {
+                rows[nRows - 1].row = s;
+            }
+        }
     } else {
         addRow(c.stroke, c.name, c.ys[index]);
         exactFirst();
@@ -921,7 +1297,8 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         return;
     }
     // AXIS_GAP, kept under the plot only while the x (band) axis is drawn.
-    const float axisGap = c.xAxis ? 18.f : 0.f;
+    const float axisGap = c.kind == ChartKind::Bar ? ChartBarLabelAxisGap(c)
+                                                   : (c.xAxis ? 18.f : 0.f);
     float plotH = h - axisGap;
     if (plotH < 8 || w < 8) {
         return;
@@ -1055,7 +1432,48 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
     }
     float rowBand = 0;
     float rowValue = 0;
-    ChartBarRowValueGaps(valueLabelHalf, &rowBand, &rowValue);
+    float bandMeasured = 0;
+    float valueMeasured = 0;
+    if (barRow) {
+        // measure_horizontal_gaps: the band names, and the value labels that
+        // stand past a bar. A negative bar puts its label on the band side.
+        if (c.xAxis && c.labels) {
+            for (int i = 0; i < c.n; i++) {
+                float tw =
+                    MeasureText(ctx, Str(c.labels[i]), 10, 0, false, 0, 0).w;
+                if (tw > bandMeasured) {
+                    bandMeasured = tw;
+                }
+            }
+            bandMeasured += kBarTextGap * 2.f;
+        }
+        float labelW = 0;
+        if (ChartBarHasOuterLabels(c)) {
+            for (int s = 0; s < ChartBarSeriesCount(c); s++) {
+                if (!ChartBarSeriesHasLabels(c, s)) {
+                    continue;
+                }
+                for (int i = 0; i < c.n; i++) {
+                    Str text = ChartBarLabelText(c, s, i);
+                    float tw = MeasureText(ctx, text, 10, 0, false, 0, 0).w;
+                    if (tw > labelW) {
+                        labelW = tw;
+                    }
+                }
+            }
+            valueMeasured = labelW + kBarTextGap * 2.f;
+            float extentLo = 0;
+            float extentHi = 0;
+            ChartBarDataExtent(c, &extentLo, &extentHi);
+            if (extentLo < 0) {
+                bandMeasured += labelW + kBarTextGap;
+            }
+        } else {
+            valueMeasured = kBarTextGap * 4.f;
+        }
+    }
+    ChartBarRowValueGaps(valueLabelHalf, &rowBand, &rowValue, bandMeasured,
+                         valueMeasured);
     int n = c.n;
     const float* ys = c.ys;
 
@@ -1206,16 +1624,16 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
     // same scale the bars grow along.
     float barFar =
         c.kind == ChartKind::Bar && !barRow && c.barAlign == BarAlign::Bottom
-            ? (c.barLabels ? 12.f : 10.f)
+            ? (ChartBarHasOuterLabels(c) ? 12.f : 10.f)
             : 0.f;
     auto valueTickY = [&](float f) { return barFar + (plotH - barFar) * f; };
     auto drawValueLabels = [&]() {
         float fractions[64];
-        int ticks = barRow
-                        ? ChartBarRowValueTicks(c.barAlign, w, valueLabelHalf,
-                                                intervals + 1, fractions, 64)
-                        : ChartValueTickPositions(0.f, 1.f, intervals + 1,
-                                                  fractions, 64);
+        int ticks = barRow ? ChartBarRowValueTicks(
+                                 c.barAlign, w, valueLabelHalf, intervals + 1,
+                                 fractions, 64, bandMeasured, valueMeasured)
+                           : ChartValueTickPositions(0.f, 1.f, intervals + 1,
+                                                     fractions, 64);
         for (int i = 0; i < ticks && i < nValueLabels; i++) {
             float f = fractions[i];
             Str label = valueLabels[i];
@@ -1255,7 +1673,8 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             // Every value tick but the baseline, which is the last position.
             float gridTicks[64];
             int nGrid = ChartBarRowValueTicks(c.barAlign, w, valueLabelHalf,
-                                              intervals + 1, gridTicks, 64);
+                                              intervals + 1, gridTicks, 64,
+                                              bandMeasured, valueMeasured);
             for (int i = 0; i + 1 < nGrid; i++) {
                 float gx = x + gridTicks[i];
                 CanvasLine(ctx, gx, y, gx, y + plotH, 1.f, th.chartGrid,
@@ -1357,7 +1776,11 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         }
         bool revealCandles =
             candleChart && candleExtentOk && pushReveal(x - e->x);
-        for (int i = 0; i < n; i++) {
+        if (c.kind == ChartKind::Bar) {
+            DrawBars(ctx, c, x, y, w, plotH, lo, hi, th, appearProgress,
+                     rowBand, rowValue);
+        }
+        for (int i = 0; c.kind != ChartKind::Bar && i < n; i++) {
             if (candleChart && !candleExtentOk) {
                 break;
             }
@@ -1366,11 +1789,6 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                 continue;
             }
             bx += x;
-            if (c.kind == ChartKind::Bar) {
-                DrawBar(ctx, c, i, bx, bw, x, y, w, plotH, lo, hi, th,
-                        appearProgress, rowBand, rowValue);
-                continue;
-            }
             // A candle: the wick from low to high, and the body between open
             // and close, colored by which way it closed. One without all of
             // its prices is left out.
@@ -1613,7 +2031,23 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             (!candleExtentOk || !ChartHasQuote(c, index))) {
             overPlot = false;
         }
-        if (overPlot && ys && !hasDot && c.kind != ChartKind::Area) {
+        if (c.kind == ChartKind::Bar) {
+            // A lone series keeps a datum with no finite value, drawn at
+            // zero. A band whose series are all missing has no default
+            // tooltip, but custom content can still say so.
+            int seriesN = ChartBarSeriesCount(c);
+            bool any = false;
+            for (int s = 0; s < seriesN; s++) {
+                const float* vs = ChartBarSeriesYs(c, s);
+                if (vs && isfinite(vs[index])) {
+                    any = true;
+                }
+            }
+            if (overPlot && !any && seriesN > 1 && !c.tooltipContent.content) {
+                overPlot = false;
+            }
+            hasDot = any || seriesN == 1;
+        } else if (overPlot && ys && !hasDot && c.kind != ChartKind::Area) {
             overPlot = false;
         }
         Point dotsBuf[5] = {};
@@ -1740,13 +2174,19 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                     rows[k] = {};
                 }
                 int nRows = ChartSeriesTooltipRows(c, index, rows, cap);
-                Str own = c.labels ? Str(c.labels[index])
-                                   : StrDup(buildCx.a, Str(fmt("%d", index)));
-                ChartTooltipApply(c.tooltipContent, overlay,
-                                  c.tooltipContent.Datum(index, c.ys), own,
-                                  true, rows, nRows);
-                plot::PlotOverlayAttach(ctx, e, {x, y, w, plotH},
-                                        overlay->IntoEl());
+                if (c.kind == ChartKind::Bar && nRows == 0 &&
+                    !c.tooltipContent.content) {
+                    // No finite series, and no content of the caller's.
+                } else {
+                    Str own = c.labels
+                                  ? Str(c.labels[index])
+                                  : StrDup(buildCx.a, Str(fmt("%d", index)));
+                    ChartTooltipApply(c.tooltipContent, overlay,
+                                      c.tooltipContent.Datum(index, c.ys), own,
+                                      true, rows, nRows);
+                    plot::PlotOverlayAttach(ctx, e, {x, y, w, plotH},
+                                            overlay->IntoEl());
+                }
             }
         }
     }
@@ -1799,6 +2239,40 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                     // bars, so they are centred in the gutter rather than
                     // starting at its left edge.
                     centered = c.barAlign == BarAlign::Left;
+                } else if (c.kind == ChartKind::Bar) {
+                    // A bar grows away from zero, so its name goes on the
+                    // side the bar leaves empty. Bars on both sides of zero
+                    // leave no side free, and every name lines up at the
+                    // low end of the axis.
+                    Str name = c.labels ? Str(c.labels[i]) : Str(fmt("%ds", i));
+                    lw = MeasureText(ctx, name, 10, 0, false, 0, 0).w;
+                    lx = x + bx + bandWidth * 0.5f - lw * 0.5f;
+                    float value = 0;
+                    int seriesN = ChartBarSeriesCount(c);
+                    for (int s = 0; s < seriesN; s++) {
+                        const float* vs = ChartBarSeriesYs(c, s);
+                        if (vs && isfinite(vs[i]) &&
+                            fabsf(vs[i]) >= fabsf(value)) {
+                            value = vs[i];
+                        }
+                    }
+                    float domainLo = 0;
+                    float domainHi = 0;
+                    ChartValueDomain(c, &domainLo, &domainHi);
+                    float zeroPx = ChartBarPixel(
+                        c, 0, domainLo, domainHi, x, y, w, plotH, rowBand,
+                        rowValue,
+                        ChartBarHasOuterLabels(c) ? kBarTextHeight : 10.f);
+                    bool both = ChartBarHasBarsOnBothSides(c);
+                    float axisY = both ? (c.barAlign == BarAlign::Bottom
+                                              ? y + h - kBarAxisGap
+                                              : y + kBarAxisGap)
+                                       : zeroPx;
+                    bool below =
+                        both ? c.barAlign == BarAlign::Bottom
+                             : ((value < 0) == (c.barAlign == BarAlign::Top));
+                    ly = below ? axisY + kBarTextGap
+                               : axisY - kBarTextGap - 10.f;
                 } else {
                     // TextAlign::Center on the band's middle.
                     Str name = c.labels ? Str(c.labels[i]) : Str(fmt("%ds", i));

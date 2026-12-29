@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c81e803cb9c1215fc00a7522c7898608f03965cb`
-(2026-12-29, clipboard: Add outline to match an outlined button beside it (#5284)).
-Clipboard can draw its copy button with an outline, and the story
-shows that button beside an outlined Open link button. Ghost stays
-the default.
+Processed through `bbddb32efd2bafc3c13819c61bfd0ff7e855c77b`
+(2026-12-29, chart: Draw grouped and stacked series in BarChart (#5098)).
+BarChart draws several series side by side, or stacked when asked.
+Each Value adds a series, and the fill, label and name after it
+belong to that series. The story adds Change in Visits and Change
+in Visitors beside the custom stacked Plot.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 
