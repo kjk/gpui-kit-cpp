@@ -65,6 +65,10 @@ Clipboard* Clipboard::AccessibilityId(Str s) {
     accessibilityId = s;
     return this;
 }
+Clipboard* Clipboard::Outline() {
+    outline = true;
+    return this;
+}
 Clipboard* Clipboard::OnCopied(Listener fn) {
     onCopied = fn;
     return this;
@@ -91,8 +95,12 @@ El* Clipboard::IntoEl() {
 
     Button* btn = Button::New(cx, id)
                       ->Icon(copied ? IconName::Check : IconName::Copy)
-                      ->Ghost()
                       ->WithSize(size);
+    if (outline) {
+        btn->Outline();
+    } else {
+        btn->Ghost();
+    }
     if (label.s) {
         btn->Label(label);
     }

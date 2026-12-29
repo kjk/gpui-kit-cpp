@@ -44,6 +44,24 @@ El* ClipboardStory::Render(ClipboardStory* self, Ctx* cx) {
     StorySectionAdd(def, defRow);
     page->Child(def);
 
+    El* outline =
+        StorySection(cx, "Outline", "Matches an outlined button beside it.");
+    StorySectionBody(outline)->W(480);
+    El* outlineRow = Div(a)->FlexRow()->Gap(8)->ItemsCenter();
+    outlineRow->Child(component::Clipboard::New(cx, StrL("clipboard-outline"))
+                          ->Label(StrL("Copy link"))
+                          ->Outline()
+                          ->WithSize(UiSize::Small)
+                          ->Value(StrL("https://github.com"))
+                          ->IntoEl());
+    outlineRow->Child(component::Button::New(cx, StrL("open-link"))
+                          ->Label(StrL("Open link"))
+                          ->Outline()
+                          ->WithSize(UiSize::Small)
+                          ->IntoEl());
+    StorySectionAdd(outline, outlineRow);
+    page->Child(outline);
+
     El* input =
         StorySection(cx, "With Input", "Copies the field's current value.");
     StorySectionBody(input)->W(480);

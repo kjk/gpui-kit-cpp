@@ -357,6 +357,8 @@ static void ClipboardUsesItsVisibleLabelAsTheAccessibleName() {
                           ->Label(label);
     utassert(StrEq(clipboard->label, label));
     utassert(!clipboard->accessibilityLabel.s);
+    utassert(!clipboard->outline);
+    utassert(clipboard->Outline()->outline);
     AccessibilityCollect(clipboard->IntoEl(), &f.win->accessibility);
     auto* button = RoleNode(f.win->accessibility, AccessibilityRole::Button);
     utassert(button && StrEq(button->info.label, label));

@@ -44,6 +44,7 @@ struct Clipboard {
     int tooltipShowDelayMs = -1;
     Str accessibilityLabel = {};
     Str accessibilityId = {};
+    bool outline = false;
     Listener onCopied;
     UiSize size = UiSize::XSmall;
 
@@ -57,6 +58,9 @@ struct Clipboard {
     Clipboard* AccessibilityLabel(Str name);
     // The author id platform accessibility clients read.
     Clipboard* AccessibilityId(Str s);
+    // Draw the button with an outline, as Button::Outline does. Defaults to
+    // a ghost button.
+    Clipboard* Outline();
     Clipboard* OnCopied(Listener fn);
     Clipboard* WithSize(UiSize sizeValue);
     El* IntoEl();

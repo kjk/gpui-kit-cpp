@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "0e11398908127d4063964aa374ae8a934224fbb6",
+  sha: "c81e803cb9c1215fc00a7522c7898608f03965cb",
   date: "2026-12-29",
-  subject: "scrollbar: Reveal for a wheel scroll taken in the capture phase (#5287)",
+  subject: "clipboard: Add outline to match an outlined button beside it (#5284)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

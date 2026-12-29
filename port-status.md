@@ -16,13 +16,13 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0e11398908127d4063964aa374ae8a934224fbb6`
-(2026-12-29, scrollbar: Reveal for a wheel scroll taken in the capture phase (#5287)).
-A wheel that ScrollBounce or ScrollableMask takes still shows the
-scrollbar of the area that moved, and a wheel that moves nothing
-leaves a later application scroll hidden.
+Processed through `c81e803cb9c1215fc00a7522c7898608f03965cb`
+(2026-12-29, clipboard: Add outline to match an outlined button beside it (#5284)).
+Clipboard can draw its copy button with an outline, and the story
+shows that button beside an outlined Open link button. Ghost stays
+the default.
 The current update target is
-`9e46568b80ced9cec4508a3af8619cc34a0547f0`.
+`66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 
 ## Known gaps vs Rust
 
