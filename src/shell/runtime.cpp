@@ -13,6 +13,7 @@
 #include "shell/filesystem.h"
 #include "shell/host_modules.h"
 #include "shell/input_tokens.h"
+#include "shell/launch.h"
 #include "shell/materialize.h"
 #include "shell/process.h"
 #include "shell/retained.h"
@@ -2313,6 +2314,10 @@ static bool JsString(JSContext* ctx, JSValueConst value, Arena* arena,
     return true;
 }
 
+// The policy of the current host call, or the default one when there is none;
+// `release` says whether the caller must PolicyRelease it.
+static Policy* CurrentPolicy(bool* release);
+
 static JSValue NativeComponent(JSContext* ctx, JSValueConst, int argc,
                                JSValueConst* argv) {
     ShellRuntimeImpl* impl = (ShellRuntimeImpl*)JS_GetContextOpaque(ctx);
@@ -2346,14 +2351,18 @@ static JSValue NativeComponent(JSContext* ctx, JSValueConst, int argc,
             return JS_EXCEPTION;
         }
     }
+    // image_spec: an image keeps the authority of the script that described
+    // it, because a URL loads after the script scope ends.
+    bool release = false;
+    if (component.kind == shell::ComponentKind::Image ||
+        component.kind == shell::ComponentKind::AvatarImage) {
+        component.policy = CurrentPolicy(&release);
+    }
     shell::SpecId id = impl->scratch->Push(component);
+    if (release) PolicyRelease(component.policy);
     ArenaDelete(arena);
     return JS_NewUint32(ctx, id);
 }
-
-// The policy of the current host call, or the default one when there is none;
-// `release` says whether the caller must PolicyRelease it.
-static Policy* CurrentPolicy(bool* release);
 
 static JSValue NativeTextView(JSContext* ctx, JSValueConst, int argc,
                               JSValueConst* argv) {
@@ -7534,6 +7543,26 @@ static JSValue NativeOpenPath(JSContext* ctx, JSValueConst, int argc,
         return result;
     }
     StrFree(fsError);
+    // grant.system_path(): the joined path, which launch::runs_when_opened
+    // then checks both as named and as resolved. A link is free to name a
+    // program anything, and the opener chooses by the name it is given.
+    Str target = JoinGrantedPath(arena, granted);
+    bool runRelease = false;
+    Policy* runPolicy = CurrentPolicy(&runRelease);
+    bool mayRun = PolicyCapabilities(runPolicy).MayRun(path);
+    if (runRelease) PolicyRelease(runPolicy);
+    if (shell::LaunchRunsWhenOpened(target) && !mayRun) {
+        CapabilityError execute = {};
+        execute.kind = CapabilityErrorKind::ExecuteDenied;
+        execute.subject = path;
+        Str detail = CapabilityErrorMessage(arena, execute);
+        JSValue result = JS_ThrowTypeError(
+            ctx, "cx.open_path(path) would run a program: %.*s", len(detail),
+            detail.s);
+        granted.Free();
+        ArenaDelete(arena);
+        return result;
+    }
     shell::ScopeHostContext host =
         HostForCall(ctx, explicitGeneration, generation,
                     "cx.open_path(path) needs a live host call; call it from "
@@ -7543,7 +7572,7 @@ static JSValue NativeOpenPath(JSContext* ctx, JSValueConst, int argc,
         ArenaDelete(arena);
         return JS_EXCEPTION;
     }
-    OpenPath(JoinGrantedPath(arena, granted));
+    OpenPath(target);
     granted.Free();
     ArenaDelete(arena);
     return JS_UNDEFINED;

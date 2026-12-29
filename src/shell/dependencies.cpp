@@ -661,6 +661,15 @@ bool GitDependencyStore::LinkForEditor(
         StrFree(modules);
         return true;
     }
+    // A node_modules that is itself a symlink may lead outside the
+    // application, so nothing is created or removed through it.
+    Str modulesTarget = {};
+    if (DependencyReadDirectoryLink(modules, &modulesTarget)) {
+        StrFree(modulesTarget);
+        StrFree(modules);
+        return true;
+    }
+    StrFree(modulesTarget);
     bool ok = DependencyMakeDirectories(modules, error);
     Vec<Str> declared;
     for (int i = 0; ok && i < len(dependencies.items); i++) {
@@ -673,6 +682,25 @@ bool GitDependencyStore::LinkForEditor(
             if (IsSeparator(link.s[c])) lastSeparator = c;
         if (lastSeparator > 0) {
             Str parent(link.s, lastSeparator);
+            bool linkedParent = false;
+            Str walk = StrDup(parent);
+            while (walk.s && len(walk) > len(modules)) {
+                Str ancestorTarget = {};
+                if (DependencyReadDirectoryLink(walk, &ancestorTarget)) {
+                    StrFree(ancestorTarget);
+                    linkedParent = true;
+                    break;
+                }
+                StrFree(ancestorTarget);
+                int cut = -1;
+                for (int c = 0; c < len(walk); c++)
+                    if (IsSeparator(walk.s[c])) cut = c;
+                if (cut < 0) break;
+                walk.s[cut] = 0;
+                walk.len = cut;
+            }
+            StrFree(walk);
+            if (linkedParent) continue;
             ok = DependencyMakeDirectories(parent, error);
         }
         if (!ok) break;

@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `9e46568b80ced9cec4508a3af8619cc34a0547f0`
-(2026-12-29, dialog: Fix the default action of footers in content
-and stray key presses (#5303)). A DialogFooter in the content
-focuses its primary button, a wrapper press cancels when focus
-leaves, a disabled button keeps Enter and Space, and a popup
-trigger is not the default action.
+Processed through `66a90c06cde7e21e109f92ed2ffacf0f82731592`
+(2026-12-29, shell: Check grants for images, web pages and opened
+programs (#5288)). An image or avatar URL loads only where the
+script may GET it. A web view takes only granted http(s) pages, and
+open_path runs a program only with an execute grant. Linking leaves
+a symlinked node_modules alone.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 

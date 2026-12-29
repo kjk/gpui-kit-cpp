@@ -456,6 +456,68 @@ static void EditorLinksPointAtTheCheckoutsTheRuntimeWillExecute() {
     second.Free();
 }
 
+// linking_does_not_follow_a_linked_directory_out_of_the_application.
+// A node_modules, or a scope directory in it, that is itself a symlink may
+// lead outside the application, so linking writes nothing through it.
+static void LinkingDoesNotFollowALinkedDirectoryOutOfTheApplication() {
+    const char* linked[] = {"", "@omarchy", "deep/@omarchy"};
+    const char* fixtures[] = {"linkmod", "linkscope", "linkdeep"};
+    for (int i = 0; i < 3; i++) {
+        const char* name = linked[i];
+        LinkFixture fixture(fixtures[i]);
+        GitDependencyStore store(fixture.cache);
+        MaterializedDependency dependency = fixture.Checkout("ui", "aaaa");
+        MaterializedDependency stale = fixture.Checkout("stale", "bbbb");
+        Str outside = DepJoin(fixture.root, StrL("outside"));
+        DependencyMakeDirectories(outside, nullptr);
+        Str staleLink = DepJoin(outside, StrL("stale"));
+        if (!DependencySymlinkDirectory(stale.root, staleLink)) {
+            // Without a directory symlink the fixture cannot be built.
+            StrFree(staleLink);
+            StrFree(outside);
+            dependency.Free();
+            stale.Free();
+            continue;
+        }
+        Str link = fixture.modules;
+        if (name[0]) {
+            Str nested = DepJoin(fixture.modules, Str(name));
+            int cut = -1;
+            for (int c = 0; c < len(nested); c++)
+                if (nested.s[c] == '/' || nested.s[c] == '\\') cut = c;
+            if (cut > 0) {
+                Str parent(nested.s, cut);
+                DependencyMakeDirectories(parent, nullptr);
+            }
+            StrFree(link);
+            link = nested;
+        }
+        utassert(DependencySymlinkDirectory(outside, link));
+        MaterializedDependencies dependencies;
+        MaterializedDependency named = dependency;
+        if (name[0]) {
+            named.name = StrDup(fmt("%s/ui", Str(name)));
+        }
+        VecAppend(dependencies.items, named);
+        int linkedCount = -1;
+        Str error = {};
+        utassert(store.LinkForEditor(fixture.app, dependencies, &linkedCount,
+                                     &error));
+        utassert(!error && linkedCount == 0);
+        DirEntry entries[8];
+        int count = PlatListDir(outside.s, entries, 8);
+        utassert(count == 1 && StrEq(Str(entries[0].name), StrL("stale")));
+        if (name[0]) StrFree(named.name);
+        dependencies.items.len = 0;
+        StrFree(error);
+        StrFree(link);
+        StrFree(staleLink);
+        StrFree(outside);
+        dependency.Free();
+        stale.Free();
+    }
+}
+
 // --- git-backed materialization ----------------------------------------
 
 struct GitFixture {
@@ -939,6 +1001,7 @@ void TestShellDependencies() {
     DependencyCacheLivesInTheShellCache();
     ManifestsDescribeGitDependenciesBeforeAnythingRuns();
     EditorLinksPointAtTheCheckoutsTheRuntimeWillExecute();
+    LinkingDoesNotFollowALinkedDirectoryOutOfTheApplication();
     FetchNamesAMethodAndRefusesWhatIsNotOne();
     GitDependenciesResolveRefreshAndStayInsideTheirCheckout();
     ATagDependencyStaysAtTheTaggedCommit();

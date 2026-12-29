@@ -3473,6 +3473,29 @@ void APageWithoutANetworkGrantDoesNotLoad() {
     utassert(error.s && StrContains(error, StrL("http or https")));
 }
 
+// webview.rs a_script_cannot_use_an_about_page. The engine may pass through
+// about:blank, but a script that could load it and run code there would
+// reach any address without a grant.
+void AScriptCannotUseAnAboutPage() {
+    using component_shell::media::webview::WebPageAccepted;
+    using component_shell::media::webview::WebUrlAccepted;
+    Capabilities capabilities;
+    capabilities.AddNetworkHost(StrL("gpui-kit.com"));
+    const char* pages[] = {"about:blank", "about:srcdoc", "ABOUT:blank"};
+    for (const char* url : pages) {
+        Str error;
+        utassert(
+            !WebUrlAccepted(capabilities, Str(url), "WebViewState", &error));
+        utassert(
+            !WebPageAccepted(capabilities, Str(url), "WebViewState", &error));
+    }
+    Str error;
+    utassert(WebUrlAccepted(capabilities, StrL("https://gpui-kit.com"),
+                            "WebViewState", &error));
+    utassert(WebPageAccepted(capabilities, StrL("https://gpui-kit.com/docs"),
+                             "WebViewState", &error));
+}
+
 // media_public_host.rs catalog_exposes_only_renderable_media_surfaces
 void CatalogExposesOnlyRenderableMediaSurfaces() {
     FamilyCatalog catalog(&component_shell::RegisterMedia);
@@ -9530,6 +9553,7 @@ void TestComponentShell() {
     DiffIsAnExactLeaf();
     OnlyGrantedWebDocumentsLoad();
     APageWithoutANetworkGrantDoesNotLoad();
+    AScriptCannotUseAnAboutPage();
     CatalogExposesOnlyRenderableMediaSurfaces();
     LocalImageAndRetainedEditorCrossThePublicHost();
     EditorStateReadsSetsAndReplacesItsSelectionInUtf16();

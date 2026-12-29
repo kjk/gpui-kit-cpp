@@ -43,11 +43,16 @@ class Capabilities;
 namespace gpui::component_shell::media::webview {
 
 // webview.rs `may_load`: `about:` (the engine's blank page) or a GET the
-// creating script's grant would allow fetch to make.
+// creating script's grant would allow fetch to make. Engine navigations
+// only; a script's own address goes through WebUrlAccepted.
 bool MayLoadDocument(const Capabilities& capabilities, Str url);
-// require_url. On refusal `error` is the message, not owned.
+// require_url. On refusal `error` is the message, not owned. `about:` is
+// refused: a script running in one could request any address from it.
 bool WebUrlAccepted(const Capabilities& capabilities, Str url,
                     const char* context, Str* error);
+// require_page: script runs only in a document the grant would GET.
+bool WebPageAccepted(const Capabilities& capabilities, Str url,
+                     const char* context, Str* error);
 
 } // namespace gpui::component_shell::media::webview
 #endif // GPUI_COMPONENT_SHELL_MEDIA_MOD_H_

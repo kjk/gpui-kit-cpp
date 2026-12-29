@@ -230,10 +230,11 @@ struct Component {
     // TextView keeps its stable element id in `text` and its document here.
     Str value;
     TextViewFormat textViewFormat = TextViewFormat::Markdown;
-    // spec.rs TextViewSpec::policy: a document keeps the authority of the
-    // script that described it, because its images load in later native
-    // phases, after the script's scope has ended. The arena that records
-    // the component holds a reference for as long as it holds the node.
+    // spec.rs TextViewSpec::policy and ImageSpec::policy: a document or an
+    // image keeps the authority of the script that described it, because its
+    // URL loads in later native phases, after the script's scope has ended.
+    // The arena that records the component holds a reference for as long as
+    // it holds the node.
     Policy* policy = nullptr;
     uint64_t handle = 0;
     uint32_t index = 0;

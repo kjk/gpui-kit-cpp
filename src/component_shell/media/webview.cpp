@@ -62,19 +62,31 @@ bool MayLoadDocument(const Capabilities& capabilities, Str url) {
 
 bool WebUrlAccepted(const Capabilities& capabilities, Str url,
                     const char* context, Str* error) {
-    if (!(StrStartsWith(url, "about:") || IsWebUrl(url))) {
+    if (!IsWebUrl(url)) {
         if (error) {
             *error = fmt("%s expects an http or https URL, got `%s`",
                          Str(context), url);
         }
         return false;
     }
-    if (!MayLoadDocument(capabilities, url)) {
+    if (!capabilities.MayGet(url)) {
         if (error) {
             *error =
                 fmt("%s cannot load `%s`; grant GET for it in "
                     "capabilities.network.hosts or capabilities.network.http",
                     Str(context), url);
+        }
+        return false;
+    }
+    return true;
+}
+
+bool WebPageAccepted(const Capabilities& capabilities, Str url,
+                     const char* context, Str* error) {
+    if (!capabilities.MayGet(url)) {
+        if (error) {
+            *error = fmt("%s cannot run in `%s`; it is not granted",
+                         Str(context), url);
         }
         return false;
     }
@@ -493,7 +505,11 @@ static bool EvaluateScript(shell::StateCall* call, void* state,
     ShellWebView* self = (ShellWebView*)state;
     wry::WebView* raw = WebViewRaw(PageOf(state));
     Str page = raw ? wry::WebViewUrlTemp(raw) : Str{};
-    if (!raw || !self || !MayLoadDocument(self->capabilities, page)) {
+    Str refusal;
+    if (!raw || !self ||
+        !WebPageAccepted(self->capabilities, page,
+                         "WebViewState.evaluate_script", &refusal)) {
+        if (refusal.s) return call->Fail(refusal);
         return call->Fail(
             fmt("WebViewState.evaluate_script cannot run in `%s`; it is not "
                 "granted",

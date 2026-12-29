@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "9e46568b80ced9cec4508a3af8619cc34a0547f0",
+  sha: "66a90c06cde7e21e109f92ed2ffacf0f82731592",
   date: "2026-12-29",
-  subject: "dialog: Fix the default action of footers in content and stray key presses (#5303)",
+  subject: "shell: Check grants for images, web pages and opened programs (#5288)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

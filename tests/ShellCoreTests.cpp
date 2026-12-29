@@ -2139,6 +2139,104 @@ static void TextViewDocumentImagesKeepPoliciesSeparate() {
     FetchSetHttpSendForTests(nullptr);
 }
 
+// Mounts one script view under `capabilities` and draws it the way the
+// document-image tests do.
+static void ImageMount(TvMounted* m, Str source,
+                       const Capabilities& capabilities) {
+    m->window.app = &m->app;
+    component::Init(&m->app);
+    ShellError error = {};
+    m->runtime = ShellRuntime::New(&m->app, &error);
+    ViewType* type =
+        m->runtime ? m->runtime->LoadSource(StrL("images.js"), source, &error)
+                   : nullptr;
+    utassert(type != nullptr);
+    if (type) {
+        Policy* policy = PolicyNew(capabilities);
+        VecAppend(m->views, ScriptView::New(&m->app, m->runtime, type, policy));
+        PolicyRelease(policy);
+    }
+    ViewTypeRelease(type);
+    ShellErrorClear(&error);
+}
+
+// text_view/tests.rs image_elements_require_policy.
+static void ImageElementsRequirePolicy() {
+    ExecInit();
+    FetchSetHttpSendForTests(TvTransport);
+    gTvReply = TvReply::RedirectToFinal;
+    const char* elements[] = {
+        "image(\"https://images.example/image.png\")",
+        "Avatar.new().image(AvatarImage.new(\"https://images.example/"
+        "image.png\"))",
+    };
+    for (const char* element : elements) {
+        const char* grants[][2] = {{nullptr, nullptr},
+                                   {"/image.png", nullptr},
+                                   {"/image.png", "/final.png"}};
+        const int expected[] = {0, 1, 2};
+        for (int g = 0; g < 3; g++) {
+            Capabilities capabilities =
+                grants[g][0] ? TvGetGrant(grants[g][0], grants[g][1])
+                             : Capabilities();
+            TvRequestsClear();
+            TvMounted* m = new TvMounted();
+            Str source =
+                StrDup(fmt("import { View, image, div } from 'gpui-kit';\n"
+                           "import { Avatar, AvatarImage } from 'gpui-base';\n"
+                           "export default class Picture extends View {\n"
+                           "  render() { return div().child(%s); }\n"
+                           "}\n",
+                           Str(element)));
+            ImageMount(m, source, capabilities);
+            Vec<El*> images;
+            TvDraw(m, &images);
+            utassert(len(gTvRequests) == expected[g]);
+            if (expected[g] >= 1) {
+                utassert(StrEq(gTvRequests[0],
+                               StrL("https://images.example/image.png")));
+            }
+            if (expected[g] == 2) {
+                utassert(StrEq(gTvRequests[1],
+                               StrL("https://images.example/final.png")));
+            }
+            TvDraw(m, &images);
+            utassert(len(gTvRequests) == expected[g]);
+            TvUnmount(m);
+            delete m;
+            StrFree(source);
+        }
+    }
+    TvRequestsClear();
+    FetchSetHttpSendForTests(nullptr);
+}
+
+// text_view/tests.rs application_images_keep_loading_from_assets.
+static void ApplicationImagesKeepLoadingFromAssets() {
+    const char* paths[] = {"avatars/ada.png", "/icons/logo.svg", "a b.png"};
+    for (const char* path : paths) {
+        utassert(!StrStartsWithI(Str(path), "http://") &&
+                 !StrStartsWithI(Str(path), "https://"));
+        TvMounted* m = new TvMounted();
+        Str source =
+            StrDup(fmt("import { View, image, div } from 'gpui-kit';\n"
+                       "export default class Picture extends View {\n"
+                       "  render() { return div().child(image('%s')); }\n"
+                       "}\n",
+                       Str(path)));
+        ImageMount(m, source, Capabilities());
+        Vec<El*> images;
+        TvDraw(m, &images);
+        utassert(len(images) == 1);
+        if (len(images) == 1) {
+            utassert(images[0]->imageSource.kind == ImageSourceKind::Resource);
+        }
+        TvUnmount(m);
+        delete m;
+        StrFree(source);
+    }
+}
+
 // path.rs the_last_dash_array_call_wins.
 static void TheLastDashArrayCallWins() {
     Arena* a = ArenaNew();
@@ -7431,6 +7529,141 @@ static void ShellOpenPathIsConfinedToTheReadGrant() {
     ArenaDelete(arena);
 }
 
+// launch.rs programs_are_told_from_documents.
+static void ProgramsAreToldFromDocuments() {
+#if GPUI_OS_WASM
+    // The browser filesystem cannot create the files this classification
+    // reads, and an unresolved path is treated as a program.
+    return;
+#else
+    char cwd[kMaxPath];
+    PlatGetCwd(cwd, kMaxPath);
+    Str root = StrDup(fmt("%s/shell_launch_test", Str(cwd)));
+    FsResult made;
+    Str fsError;
+    utassert(FsRun(FsOperation::MakeDirectory, Str(cwd),
+                   StrL("shell_launch_test"), {}, true, &made, &fsError));
+    Str folder = StrDup(fmt("%s/folder", root));
+    utassert(FsRun(FsOperation::MakeDirectory, root, StrL("folder"), {}, true,
+                   &made, &fsError));
+#if GPUI_OS_WINDOWS
+    const char* programs[] = {"a.bat", "a.CMD", "a.exe", "a.lnk",
+                              "a.js",  "a.msi", "a.jar"};
+#elif GPUI_OS_MAC
+    const char* programs[] = {"a.command", "a.TOOL", "a.app", "a.terminal",
+                              "a.jar"};
+#else
+    const char* programs[] = {"a.desktop", "a.AppImage", "a.jar"};
+#endif
+    int programCount = (int)(sizeof(programs) / sizeof(programs[0]));
+    for (int i = 0; i < programCount; i++) {
+        utassert(FsRun(FsOperation::Write, root, Str(programs[i]), StrL(""),
+                       false, &made, &fsError));
+        Str path = StrDup(fmt("%s/%s", root, Str(programs[i])));
+        utassert(LaunchRunsWhenOpened(path));
+        StrFree(path);
+    }
+    const char* documents[] = {"a.txt", "a.pdf", "a.png", "README"};
+    for (const char* name : documents) {
+        utassert(FsRun(FsOperation::Write, root, Str(name), StrL(""), false,
+                       &made, &fsError));
+        Str path = StrDup(fmt("%s/%s", root, Str(name)));
+        utassert(!LaunchRunsWhenOpened(path));
+        StrFree(path);
+    }
+    utassert(!LaunchRunsWhenOpened(folder));
+#if !GPUI_OS_WINDOWS && !GPUI_OS_WASM
+    Str link = StrDup(fmt("%s/harmless.txt", root));
+    Str target = StrDup(fmt("%s/%s", root, Str(programs[0])));
+    unlink(link.s);
+    utassert(symlink(target.s, link.s) == 0);
+    utassert(LaunchRunsWhenOpened(link));
+    StrFree(link);
+    StrFree(target);
+#endif
+#if GPUI_OS_MAC
+    Str readme = StrDup(fmt("%s/README", root));
+    Str notes = StrDup(fmt("%s/a.txt", root));
+    utassert(PlatMakeExecutable(readme.s));
+    utassert(PlatMakeExecutable(notes.s));
+    utassert(LaunchRunsWhenOpened(readme));
+    utassert(!LaunchRunsWhenOpened(notes));
+    utassert(FsRun(FsOperation::MakeDirectory, root, StrL("Bundle"), {}, true,
+                   &made, &fsError));
+    Str bundleRoot = StrDup(fmt("%s/Bundle", root));
+    utassert(FsRun(FsOperation::MakeDirectory, bundleRoot, StrL("Contents"), {},
+                   true, &made, &fsError));
+    Str contents = StrDup(fmt("%s/Bundle/Contents", root));
+    utassert(FsRun(FsOperation::MakeDirectory, contents, StrL("MacOS"), {},
+                   true, &made, &fsError));
+    utassert(LaunchRunsWhenOpened(bundleRoot));
+    StrFree(contents);
+    StrFree(readme);
+    StrFree(notes);
+    StrFree(bundleRoot);
+#endif
+    made.Free();
+    StrFree(fsError);
+    StrFree(folder);
+    StrFree(root);
+#endif
+}
+
+// host.rs open_path_runs_a_program_only_with_an_execute_grant.
+static void ShellOpenPathRunsAProgramOnlyWithAnExecuteGrant() {
+    Arena* arena = ArenaNew();
+    char cwd[kMaxPath];
+    PlatGetCwd(cwd, kMaxPath);
+    Str root = StrDup(arena, fmt("%s/shell_open_program_test", Str(cwd)));
+    root = ShellForwardPath(arena, root);
+#if !GPUI_OS_WASM
+#if GPUI_OS_WINDOWS
+    const char* name = "run.bat";
+#elif GPUI_OS_MAC
+    const char* name = "run.command";
+#else
+    const char* name = "run.desktop";
+#endif
+    FsResult made;
+    Str fsError;
+    utassert(FsRun(FsOperation::MakeDirectory, Str(cwd),
+                   StrL("shell_open_program_test"), {}, true, &made, &fsError));
+    utassert(FsRun(FsOperation::Write, root, Str(name), StrL(""), false, &made,
+                   &fsError));
+    made.Free();
+    StrFree(fsError);
+    Str program = StrDup(arena, fmt("%s/%s", root, Str(name)));
+#endif
+    Capabilities read;
+    read.AddReadRoot(root);
+    PolicyUpdateDefaultCapabilities(read);
+    App app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    utassert(runtime != nullptr);
+    if (runtime) {
+#if !GPUI_OS_WASM
+        Str open = StrDup(
+            arena, fmt("globalThis.__open_path(undefined, '%s')", program));
+        utassert(!runtime->Eval(open, StrL("open-program.js"), &error));
+        utassert(StrContains(error.message, StrL("capabilities.fs.execute")));
+        Str commands[1] = {program};
+        Capabilities execute = read;
+        execute.SetExecute(ExecuteGrant::Allowed(commands, 1));
+        PolicyUpdateDefaultCapabilities(execute);
+        ShellErrorClear(&error);
+        utassert(!runtime->Eval(open, StrL("open-program-granted.js"), &error));
+        utassert(StrContains(error.message, StrL("needs a live host call")));
+#endif
+        runtime->Release();
+    }
+    ShellErrorClear(&error);
+    AppGlobalClear(&app);
+    Capabilities denied;
+    PolicyUpdateDefaultCapabilities(denied);
+    ArenaDelete(arena);
+}
+
 static void ShellProcessCarriesSplitUtf8AndLines() {
     Utf8Carry utf8;
     Utf8CarryInit(&utf8);
@@ -8230,6 +8463,8 @@ void TestShellCore() {
     TextViewDocumentImagesKeepPoliciesSeparate();
     TextViewDocumentImagesGoWithTheView();
     TextViewDocumentImageDeadlineCoversEveryRedirect();
+    ImageElementsRequirePolicy();
+    ApplicationImagesKeepLoadingFromAssets();
     TheLastDashArrayCallWins();
     ShellMaterializesStateTemplatesInputsAndPaths();
     ShellWithoutCatalogRefusesGpuiComponent();
@@ -8303,6 +8538,8 @@ void TestShellCore() {
     AHeapLimitCanBeLiftedFromAHostFunction();
     ShellExplainsRunningOutOfMemory();
     ShellOpenPathIsConfinedToTheReadGrant();
+    ProgramsAreToldFromDocuments();
+    ShellOpenPathRunsAProgramOnlyWithAnExecuteGrant();
     ShellProcessCarriesSplitUtf8AndLines();
     ARowRegistersItsOwnHandlerWithoutAccumulating();
     ShellProcessSpawnStreamsAndRunTakesOptions();

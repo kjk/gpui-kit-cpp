@@ -2418,6 +2418,20 @@ static DocumentImages* DocumentImagesFor(Ctx* cx, Policy* policy) {
     return images;
 }
 
+// image_source: a path that is not an http(s) URL stays an application asset.
+// GPUI's own loader would fetch such a URL with no grant, so it never sees
+// one. The load uses the same document-image limits: 8 MiB, 30 seconds, and
+// a GET the describing script's grant allows, checked again at every hop.
+static El* ShellImageEl(Ctx* cx, const shell::Component& component) {
+    if (!StrStartsWithI(component.text, "http://") &&
+        !StrStartsWithI(component.text, "https://")) {
+        return ImageEl(cx->a, component.text);
+    }
+    return ImageEl(
+        cx->a, DocumentImageSource(component.text,
+                                   DocumentImagesFor(cx, component.policy)));
+}
+
 // A NumberInput's retained InputState, bound for this frame: disabled as the
 // node says and its changes routed to the view. Null when the handle names
 // no live input state.
@@ -2676,7 +2690,7 @@ static El* Construct(Ctx* cx, ShellRuntime* runtime,
             return icon;
         }
         case shell::ComponentKind::Image:
-            return ImageEl(cx->a, component.text);
+            return ShellImageEl(cx, component);
         case shell::ComponentKind::Slider:
         case shell::ComponentKind::SliderTrack:
         case shell::ComponentKind::SliderIndicator:
@@ -3270,7 +3284,27 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
         // Base renders the element in its `image` slot, or the one in its
         // `fallback` slot when there is no image, and draws nothing itself:
         // no circle, no size, no background. All of that is the script's.
-        El* image = Slot(cx, runtime, specs, node, "image", error);
+        // avatar.rs resolves the image slot rather than materializing it:
+        // AvatarImage is a path, and an ordinary child of that kind draws
+        // nothing. The picture takes the same granted source `image(...)`
+        // does.
+        El* image = nullptr;
+        shell::SpecId imageId = SlotId(node, "image");
+        if (imageId) {
+            const shell::SpecNode* imageNode = specs->Node(imageId);
+            if (imageNode && imageNode->component.kind ==
+                                 shell::ComponentKind::AvatarImage) {
+                image = ShellImageEl(cx, imageNode->component);
+                ShellApplyNodeStyle(cx, specs, imageId, image, error);
+            } else {
+                logf(
+                    "shell: an Avatar's `image` slot must be an "
+                    "AvatarImage.new(path); a %s there is not rendered at "
+                    "all\n",
+                    imageNode ? Str(shell::ComponentName(imageNode->component))
+                              : StrL("(nothing)"));
+            }
+        }
         El* fallback = Slot(cx, runtime, specs, node, "fallback", error);
         if (!image && !fallback) {
             logf(
