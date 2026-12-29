@@ -700,6 +700,38 @@ static void ANewWidthOrAnEditMidwayStillEndsAsAFullWrap() {
     utassert(WrapMatchesFreshWrap(s, 150));
 }
 
+// wrap_width/tests.rs a_new_font_midway_still_ends_as_a_full_wrap.
+static void ANewFontMidwayStillEndsAsAFullWrap() {
+    InputState s, before;
+    SetMixedText(&s);
+    SetMixedText(&before);
+    InputUpdateWrapMap(&s, nullptr, 300, 14, 0);
+    InputUpdateWrapMap(&before, nullptr, 300, 14, 0);
+
+    // The width still fits the breaks measured in the old font, but they
+    // don't count.
+    InputBeginWrapWidth(&s, nullptr, 300, 18, 0);
+    for (int line = 0; line < 200; line++) {
+        utassert(WrapLineIs(s, before, line));
+    }
+    InputWrapStaleLines(&s, nullptr, {0, 30});
+    InputBeginWrapWidth(&s, nullptr, 310, 18, 0);
+    InputWrapStaleLines(&s, nullptr, {20, 60});
+    InputBeginWrapWidth(&s, nullptr, 310, 22, 0);
+    InputWrapStaleLines(&s, nullptr, {100, 130});
+    InputBeginWrapWidth(&s, nullptr, 305, 22, 0);
+
+    Selection range = {InputLineStartOffset(&s, 70) + 3,
+                       InputLineStartOffset(&s, 70) + 3};
+    InputReplaceTextInRange(
+        &s, nullptr, nullptr, &range,
+        StrL("inserted 中文 text\nand a new line long enough to wrap"));
+    InputBeginWrapWidth(&s, nullptr, 305, 22, 0);
+    utassert(InputHasStaleWrapLines(&s));
+    WrapALinePerCall(&s);
+    utassert(WrapMatchesFreshWrap(s, 305));
+}
+
 // wrap_width/tests.rs turning_wrapping_on_leaves_every_line_to_wrap.
 static void TurningWrappingOnLeavesEveryLineToWrap() {
     InputState s, wrapped;
@@ -1287,6 +1319,7 @@ void TestTextWrapper() {
     LinesWrappedAFewAtATimeEndAsAFullWrap();
     TheRowsAskedForAreWrappedFirst();
     ANewWidthOrAnEditMidwayStillEndsAsAFullWrap();
+    ANewFontMidwayStillEndsAsAFullWrap();
     TurningWrappingOnLeavesEveryLineToWrap();
     PositionsInLinesNotWrappedYetAreCharacters();
     LinesWithInlineElementsStopWaitingOnceWrapped();

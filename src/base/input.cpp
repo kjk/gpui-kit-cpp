@@ -485,6 +485,11 @@ static double EditorYWithoutCompletion(const InputState* s, double y,
 static double InputClampVerticalScrollOffsetF64(double scroll,
                                                 double scrollHeight,
                                                 float viewportH);
+static double InputRevealRowF64(double scrollY, double rowTop, float lineH,
+                                float viewH, float edge);
+static float InputLayoutCursorEdge(const InputState* s, float lineH,
+                                   float viewH);
+static bool InputRangeIsWholeText(const InputState* s);
 static bool InputApplyScrollOffset(InputState* s, App* app, Window* win,
                                    float wantX, double wantY);
 
@@ -2643,7 +2648,7 @@ int InputWrapStaleLines(InputState* s, PaintCtx* ctx, Selection lines,
                         double deadline) {
     InputWrapMap* m = &s->wrap;
     int end = std::min(lines.end, m->tree.LineCount());
-    if (m->width <= 0 || lines.start >= end || !InputHasStaleWrapLines(s)) {
+    if (m->width <= 0 || !InputHasStaleWrapLinesIn(s, {lines.start, end})) {
         return lines.end;
     }
     WrapMeasure wm;
@@ -2659,7 +2664,10 @@ int InputWrapStaleLines(InputState* s, PaintCtx* ctx, Selection lines,
             return line;
         }
         started = true;
-        if (m->tree.Line(line)->validWidths.Contains(m->width)) {
+        const InputWrapLine* item = m->tree.Line(line);
+        bool keepsBreaks = item->generation >= m->fontGeneration &&
+                           item->validWidths.Contains(m->width);
+        if (keepsBreaks) {
             MarkWrapLine(m->tree.root, line, m->generation);
         } else {
             WrapMapReplaceLines(s, &wm, line, 1, 1);
@@ -2790,11 +2798,16 @@ void InputUpdateWrapMap(InputState* s, PaintCtx* ctx, float width,
         return;
     }
     InputWrapMap* m = &s->wrap;
-    bool same = m->valid && m->width == std::max(width, 0.f);
+    bool sameWidth = m->valid && m->width == std::max(width, 0.f);
+    int tabSize = s->mode.tabSize > 0 ? s->mode.tabSize : 2;
+    bool sameFont = m->valid && m->fontSize == fontSize &&
+                    m->fontWord == fontWord && m->tabSize == tabSize &&
+                    m->wrappingIndent == s->wrappingIndent;
     InputBeginWrapWidth(s, ctx, width, fontSize, fontWord);
-    // The same width leaves the lines still waiting to wrap to the frames
-    // that wrap them.
-    if (!same) {
+    // The same width and font leave the lines still waiting to wrap to the
+    // frames that wrap them. A new font wraps every line now, as set_font
+    // does: an auto-grow field needs those rows in this frame.
+    if (!sameWidth || !sameFont) {
         InputWrapStaleLines(s, ctx, {0, m->tree.LineCount()});
     }
 }
@@ -2810,14 +2823,15 @@ void InputBeginWrapWidth(InputState* s, PaintCtx* ctx, float width,
         width = 0;
     }
     MeasureInlayWidths(s, ctx, fontSize, fontWord);
-    // set_font and set_wrapping_indent re-wrap every line. set_wrap_width
-    // reuses lines whose measured breaks still hold. An edit or a chip
-    // re-measured re-wraps the lines it touched.
+    // set_wrapping_indent re-wraps every line. set_font and set_wrap_width
+    // leave lines whose breaks may change to InputWrapStaleLines. An edit or
+    // a chip re-measured re-wraps the lines it touched.
     int tabSize = s->mode.tabSize > 0 ? s->mode.tabSize : 2;
-    bool fontSame = m->valid && m->fontSize == fontSize &&
-                    m->fontWord == fontWord && m->tabSize == tabSize &&
-                    m->wrappingIndent == s->wrappingIndent;
-    if (fontSame && m->width == width) {
+    bool fontSame =
+        m->valid && m->fontSize == fontSize && m->fontWord == fontWord;
+    bool indentSame = m->valid && m->tabSize == tabSize &&
+                      m->wrappingIndent == s->wrappingIndent;
+    if (fontSame && indentSame && m->width == width) {
         WrapMapCatchUp(s, ctx);
         return;
     }
@@ -2826,7 +2840,7 @@ void InputBeginWrapWidth(InputState* s, PaintCtx* ctx, float width,
     // to be measured again.
     // A whole replacement and the new gutter width arrive together when
     // laying out the editor. Build that document once at the new width.
-    if (fontSame && m->width > 0 && width > 0 && !m->editWhole) {
+    if (fontSame && indentSame && m->width > 0 && width > 0 && !m->editWhole) {
         WrapMapCatchUp(s, ctx);
         m->width = width;
         if (!m->tree.ContainsWidth(width)) {
@@ -2834,18 +2848,42 @@ void InputBeginWrapWidth(InputState* s, PaintCtx* ctx, float width,
         }
         return;
     }
+    // begin_font: a wrapped text that has been laid out keeps its rows as
+    // estimates. Text that is not wrapped, or has had no layout yet, is
+    // updated at once below.
+    if (!fontSame && indentSame && m->valid && m->width > 0 && width > 0 &&
+        m->tree.LineCount() > 0 && !m->editWhole) {
+        WrapMapCatchUp(s, ctx);
+        WidthCacheDrop(m);
+        m->fontSize = fontSize;
+        m->fontWord = fontWord;
+        m->spaceWidth = 0;
+        SyncFontSpans(s, ctx);
+        m->generation++;
+        m->fontGeneration = m->generation;
+        if (m->width != width) {
+            m->width = width;
+            if (!m->tree.ContainsWidth(width)) {
+                m->generation++;
+            }
+        }
+        return;
+    }
     // begin_wrap_width with the text prepared but never wrapped: its rows are
     // estimated from the length of each line until the line is wrapped.
-    bool unwrapped = width > 0 && (m->valid ? fontSame && m->width <= 0
-                                            : m->tree.LineCount() == 0);
+    bool unwrapped =
+        width > 0 && (m->valid ? fontSame && indentSame && m->width <= 0
+                               : m->tree.LineCount() == 0);
     WidthCacheDrop(m);
     m->width = unwrapped ? 0 : width;
     m->fontSize = fontSize;
     m->fontWord = fontWord;
     m->tabSize = tabSize;
     m->wrappingIndent = s->wrappingIndent;
+    m->spaceWidth = 0;
     SyncFontSpans(s, ctx);
     WrapMapRebuild(s, ctx);
+    m->fontGeneration = m->generation;
     if (!unwrapped) {
         return;
     }
@@ -2873,8 +2911,9 @@ void InputBeginWrapWidth(InputState* s, PaintCtx* ctx, float width,
     m->generation++;
 }
 
-// How long a frame may spend wrapping after a wrap width change. The lines on
-// screen are wrapped even past it, and the lines off screen one at least.
+// How long a frame may spend wrapping after a wrap width or font change. The
+// lines on screen are wrapped even past it, and the lines off screen one at
+// least.
 static double gWrapBudget = 0.004;
 
 double InputSetWrapBudget(double seconds) {
@@ -2975,52 +3014,62 @@ static void InputWrapForFrame(InputState* s, Window* win, float width,
     if (reveal >= 0) {
         InputRevealWrapped(s, ctx, reveal, width, fontSize, fontWord, lineH);
     }
-    if (m->valid && m->width == width && !InputHasStaleWrapLines(s)) {
-        InputBeginWrapWidth(s, ctx, width, fontSize, fontWord);
+    InputBeginWrapWidth(s, ctx, width, fontSize, fontWord);
+    if (!InputHasStaleWrapLines(s)) {
         return;
     }
     // The budget counts the lines on screen too, so that a frame's wrapping
     // stays near it.
     double deadline = TimeNow() + gWrapBudget;
+    // The scroll offset was set for the last frame's line height, which a new
+    // font size changes: find the anchor with that height, then scale how far
+    // it is into its row. A font size of 0 leaves no height to scale from.
+    float lastLineH =
+        s->caretGeomValid && s->caretGeomLineH > 0 ? s->caretGeomLineH : lineH;
+    if (lastLineH <= 0) {
+        lastLineH = lineH;
+    }
     ScrollAnchor anchor;
-    bool anchored = InputScrollAnchor(s, lineH, &anchor);
-    InputBeginWrapWidth(s, ctx, width, fontSize, fontWord);
-    if (InputHasStaleWrapLines(s)) {
-        InputDisplayMapRef map = InputDisplayMap(s);
-        int lineCount = m->tree.LineCount();
-        int first = anchored ? anchor.line : 0;
-        // The anchor's line may start above the viewport.
-        int rowsAbove =
-            anchored ? std::max(0, InputOffsetToDisplayRow(map, anchor.offset) -
-                                       InputBufferLineDisplayRow(map, first))
-                     : 0;
-        int screenRows = (int)(viewH / lineH) + 1;
-        int rows = 0;
-        int end = first;
-        while (end < lineCount && rows < rowsAbove + screenRows) {
-            InputWrapStaleLines(s, ctx, {end, end + 1});
-            Selection shown;
-            if (InputBufferLineDisplayRows(map, end, &shown)) {
-                rows += shown.end - shown.start;
-            }
-            end++;
+    bool anchored = InputScrollAnchor(s, lastLineH, &anchor);
+    if (anchored && lastLineH > 0 && lineH > 0) {
+        anchor.pastRowTop *= (double)(lineH / lastLineH);
+    }
+    InputDisplayMapRef map = InputDisplayMap(s);
+    int lineCount = m->tree.LineCount();
+    int first = anchored ? anchor.line : 0;
+    // The anchor's line may start above the viewport.
+    int rowsAbove =
+        anchored ? std::max(0, InputOffsetToDisplayRow(map, anchor.offset) -
+                                   InputBufferLineDisplayRow(map, first))
+                 : 0;
+    // Rows without a height would fit in any number.
+    int screenRows = lineH > 0 ? (int)(viewH / lineH) + 1 : 1;
+    int rows = 0;
+    int end = first;
+    while (end < lineCount && rows < rowsAbove + screenRows) {
+        InputWrapStaleLines(s, ctx, {end, end + 1});
+        Selection shown;
+        if (InputBufferLineDisplayRows(map, end, &shown)) {
+            rows += shown.end - shown.start;
         }
-        int margin = std::max(1, end - first);
-        const Selection ranges[] = {{end, std::min(end + margin, lineCount)},
-                                    {std::max(0, first - margin), first},
-                                    {end, lineCount},
-                                    {0, first}};
-        for (const Selection& lines : ranges) {
-            // A range cut short by the deadline ends the frame's wrapping; a
-            // range done gives way to the next. Every frame wraps a line at
-            // least.
-            if (InputWrapStaleLines(s, ctx, lines, deadline) < lines.end) {
-                break;
-            }
+        // Lines hidden by a fold aren't on screen: they wait like the others.
+        end = InputNextVisibleLine(map, end);
+    }
+    int margin = std::max(1, end - first);
+    const Selection ranges[] = {{end, std::min(end + margin, lineCount)},
+                                {std::max(0, first - margin), first},
+                                {first, lineCount},
+                                {0, first}};
+    for (const Selection& lines : ranges) {
+        // A range cut short by the deadline ends the frame's wrapping; a
+        // range done gives way to the next. Every frame wraps a line at
+        // least.
+        if (InputWrapStaleLines(s, ctx, lines, deadline) < lines.end) {
+            break;
         }
-        if (InputHasStaleWrapLines(s) && win) {
-            WindowRequestAnimationFrame(win);
-        }
+    }
+    if (InputHasStaleWrapLines(s) && win) {
+        WindowRequestAnimationFrame(win);
     }
     if (anchored) {
         InputRestoreScrollAnchor(s, anchor, lineH);
@@ -3311,6 +3360,22 @@ bool InputBufferLineDisplayRows(InputDisplayMapRef map, int line,
     span.end += offset;
     if (rows) *rows = span;
     return true;
+}
+
+int InputNextVisibleLine(InputDisplayMapRef map, int line) {
+    const InputState* s = map.state;
+    int count = InputPreparedBufferLines(s);
+    int next = line + 1;
+    if (!s || next >= count) {
+        return count;
+    }
+    if (!LayoutModeIsFolding(s->mode)) {
+        return next;
+    }
+    while (next < count && FoldMapLineHidden(&s->folds, next)) {
+        next++;
+    }
+    return next;
 }
 
 int InputBufferLineDisplayRow(InputDisplayMapRef map, int line) {
@@ -6799,9 +6864,9 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
         if (state->softWrap) {
             // Rows break where paint will run out of room: measured with the
             // word paint uses, which includes a Mono() set on an ancestor.
-            float wrapFont = state->mode.kind == LayoutModeKind::AutoGrow
-                                 ? InputAutoGrowFontSize(cx, font)
-                                 : font;
+            // Paint draws at the rem-scaled font, so wrap measures in that
+            // size too. A rem change is then a font change.
+            float wrapFont = InputAutoGrowFontSize(cx, font);
             InputWrapForFrame(state, cx->win, textW, wrapFont, bodyWord, lineH,
                               InputViewportHeight(cx, state));
             state->wrap.measuredWidth = colW;
@@ -6904,33 +6969,85 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     float dpi = cx->win ? cx->win->paint.dpi : 0.f;
     emptyBottom = std::max(0.f, emptyBottom - ghostHeight);
     state->contentH += ghostHeight + emptyBottom;
-    double scrollHeight = InputFitContentHeightF64(state->contentH, vh, dpi);
-    double requested =
-        state->hasDeferredScroll ? state->deferredScrollY : state->scrollY;
-    state->scrollY =
-        InputClampVerticalScrollOffsetF64(requested, scrollHeight, vh);
+    // resolve_vertical_scroll: clamp, and keep a caret that was on screen
+    // there when the line height or the viewport changed. Later wrap passes
+    // call this again, so the owned reveal is tracked here rather than by
+    // updating caret geometry before the frame ends.
+    bool caretWasVisible = false;
+    if (state->caretGeomValid) {
+        double top = state->caretGeomY - state->scrollY;
+        float left = state->caretGeomX - state->scrollX;
+        caretWasVisible =
+            top >= 0 && top + state->caretGeomH <= state->caretGeomViewH &&
+            left >= 0 && left + state->caretGeomW <= state->caretGeomViewW;
+    }
+    bool lineHeightChanged =
+        state->caretGeomValid && lineH != state->caretGeomLineH;
+    bool revealOwned = false;
+    double ownedScrollY = state->scrollY;
+    auto resolveVerticalScroll = [&]() {
+        double scrollHeight =
+            InputFitContentHeightF64(state->contentH, vh, dpi);
+        double requested =
+            state->hasDeferredScroll ? state->deferredScrollY : state->scrollY;
+        state->scrollY =
+            InputClampVerticalScrollOffsetF64(requested, scrollHeight, vh);
+        if (state->hasDeferredScroll || !state->focused ||
+            state->autoScroll.IsActive() || vh <= 0 ||
+            InputRangeIsWholeText(state) || !state->caretGeomValid) {
+            return;
+        }
+        bool resized =
+            lineHeightChanged ||
+            (state->viewW > 0 && state->viewW != state->caretGeomViewW) ||
+            vh != state->caretGeomViewH;
+        if (!resized) {
+            return;
+        }
+        bool same = state->scrollY == ownedScrollY &&
+                    state->scrollX == state->caretGeomScrollX;
+        if (revealOwned ? !same : !caretWasVisible) {
+            return;
+        }
+        double y = InputOffsetDisplayY(state, cursor, lineH);
+        float edge = InputLayoutCursorEdge(state, lineH, vh);
+        float wasX = state->scrollX;
+        state->scrollY = InputRevealRowF64(state->scrollY, y, lineH, vh, edge);
+        state->scrollY = InputClampVerticalScrollOffsetF64(
+            state->scrollY, InputFitContentHeightF64(state->contentH, vh, dpi),
+            vh);
+        state->scrollX = wasX;
+        revealOwned = true;
+        ownedScrollY = state->scrollY;
+    };
+    resolveVerticalScroll();
     // A scroll can land on lines still waiting to be wrapped: wrap them before
-    // they are drawn. Their new rows can bring more lines into view, so look
-    // again, a few times at most: each pass wraps every waiting line on
-    // screen.
-    if (wrap && InputHasStaleWrapLines(state)) {
-        bool rewrapped = false;
+    // they are drawn. Their new rows can bring more lines into view, or push
+    // the caret out of it, so look again, a few times at most: each pass wraps
+    // every waiting line on screen.
+    if (wrap && InputHasStaleWrapLines(state) && lineH > 0) {
         for (int pass = 0; pass < 4; pass++) {
             Selection lines = EditorLinesOnScreen(state, rows, vh, lineH);
-            if (!InputHasStaleWrapLinesIn(state, lines)) {
+            bool any = false;
+            for (int line = lines.start; line < lines.end; line++) {
+                if (FoldMapLineHidden(&state->folds, line) ||
+                    !InputHasStaleWrapLinesIn(state, {line, line + 1})) {
+                    continue;
+                }
+                InputWrapStaleLines(state, cx->win ? &cx->win->paint : nullptr,
+                                    {line, line + 1});
+                any = true;
+            }
+            if (!any) {
                 break;
             }
-            InputWrapStaleLines(state, cx->win ? &cx->win->paint : nullptr,
-                                lines);
-            rewrapped = true;
-        }
-        if (rewrapped) {
             if (layoutSpacers) {
                 PrepareEditorSpacers(cx, state, rows);
             }
             state->contentH =
                 (double)InputDisplayBlockStart(state, rows) * lineH +
                 ghostHeight + emptyBottom;
+            resolveVerticalScroll();
         }
     }
     int firstRow = 0;

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4ba8d9feadd38fb451e3a38ee82c074293462db3",
+  sha: "0546b2a3f8c067ea5262d2d40f6a9d9e4db8d754",
   date: "2026-12-27",
-  subject: "highlighter: Parse only what an edit changed with syntect (#5225)",
+  subject: "input: Wrap the lines on screen first after a font change (#5230)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

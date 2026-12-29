@@ -9334,6 +9334,54 @@ static void AutoGrowTextareaFollowsRewrapAtUnchangedWidth() {
     TestAppFree(app);
 }
 
+// element.rs auto_grow_textarea_wraps_a_new_font_in_the_same_frame: an
+// auto-growing field has the height for a new font in the frame that draws
+// it: no line is left for a later one.
+static void AutoGrowTextareaWrapsANewFontInTheSameFrame() {
+    struct Host {
+        InputState input;
+        UiSize size = UiSize::Custom(12.f / 0.875f);
+
+        static El* Render(Host* self, Ctx* cx) {
+            return Div(cx->a)->W(240)->FlexCol()->Child(
+                component::Textarea::New(cx, StrL("textarea"), &self->input)
+                    ->WithSize(self->size)
+                    ->IntoEl());
+        }
+    };
+    InputSetWrapBudget(0);
+    StrBuilder text;
+    for (int i = 0; i < 20; i++) {
+        text.Append(StrL("some words to wrap in a narrow field\n"));
+    }
+    Str value = text.TakeStr();
+    App* app = TestAppNew();
+    component::Init(app);
+    auto entity = EntityNew<Host>(app);
+    Host* host = entity.Get(app);
+    InputState* input = &host->input;
+    input->kind = InputKind::Textarea;
+    TextareaSetAutoGrow(input, 1, 500);
+    InputDefaultValue(input, value);
+    StrFree(value);
+    Window* win = TestWindowOpen(app, entity, 560, 360);
+    int previous = 0;
+    const float sizes[] = {12.f, 24.f, 16.f};
+    for (float fontSize : sizes) {
+        host->size = UiSize::Custom(fontSize / 0.875f);
+        Ctx cx = {app, win, win->frameArena, entity.id};
+        Notify(&cx);
+        TestRunUntilParked(app);
+        TestDraw(win);
+        utassert(!InputHasStaleWrapLines(input));
+        int rows = InputWrapRowCount(InputDisplayMap(input));
+        utassert(rows != previous);
+        previous = rows;
+    }
+    InputSetWrapBudget(0.004);
+    TestAppFree(app);
+}
+
 // state.rs replace_text_in_range updates the TextWrapper, so the frame after a
 // keystroke already has the wrapped rows; it never drops to the logical line
 // count and grows back.
@@ -13278,6 +13326,7 @@ static void RunWindowTestsC() {
     AutoGrowTextareaShrinksInTheFirstWiderFrame();
     AutoGrowTextareaStartsAtItsWrappedHeight();
     AutoGrowTextareaFollowsRewrapAtUnchangedWidth();
+    AutoGrowTextareaWrapsANewFontInTheSameFrame();
     AutoGrowTextareaKeepsWrappedRowsInTheFrameAfterAnEdit();
     TextareaDevicePixelHeights();
     AutoGrowTextareaScrollsOnlyPastItsCapAtFractionalScale();
@@ -16438,6 +16487,143 @@ static void TheCaretMovesThroughLinesNotWrappedYet() {
     LongWrappedEditorClose(&d);
 }
 
+// element.rs
+// a_font_size_change_wraps_the_visible_lines_first_and_the_rest_over_frames.
+static void AFontSizeChangeWrapsTheVisibleLinesFirst() {
+    DecorationEditor d = LongWrappedEditor();
+    TestDraw(d.win);
+    DrawUntilWrapped(d);
+
+    // The second size comes while lines still wait for the first, as when
+    // zooming on.
+    const float sizes[] = {24.f, 20.f};
+    for (float size : sizes) {
+        float before = d.editor->wrap.fontSize;
+        WindowSetRemSize(d.win, size);
+        TestDraw(d.win);
+        utassert(d.editor->wrap.fontSize != before);
+        utassert(InputHasStaleWrapLines(d.editor));
+        Selection visible = PaintedLines(d);
+        utassert(visible.end > visible.start);
+        utassert(RowsAreFullyWrapped(d, visible.start, visible.end));
+    }
+
+    utassert(DrawUntilWrapped(d) > 1);
+    utassert(RowsAreFullyWrapped(d, 0, 300));
+    LongWrappedEditorClose(&d);
+}
+
+// element.rs the_text_at_the_top_stays_when_the_font_size_changes.
+static void TheTextAtTheTopStaysWhenTheFontSizeChanges() {
+    DecorationEditor d = LongWrappedEditor();
+    TestDraw(d.win);
+    DrawUntilWrapped(d);
+    float oldHeight = d.editor->lastLineH;
+    InputSetScrollOffset(d.editor, d.app, d.win, {0, oldHeight * 150.75f});
+    TestDraw(d.win);
+
+    const float sizes[] = {24.f, 11.f};
+    for (float rem : sizes) {
+        float height = d.editor->lastLineH;
+        InputDisplayMapRef map = InputDisplayMap(d.editor);
+        double top = InputScrollYF64(d.editor);
+        int row = (int)std::min(floor(top / height),
+                                (double)(InputDisplayRowCount(map) - 1));
+        BufferPoint point = InputDisplayToBufferPoint(map, {row, 0});
+        int offset = InputLineStartOffset(d.editor, point.line) + point.col;
+        double partOfRow = (top - (double)row * height) / height;
+
+        WindowSetRemSize(d.win, rem);
+        int frames = 0;
+        do {
+            TestDraw(d.win);
+            float newHeight = d.editor->lastLineH;
+            utassert(newHeight != height);
+            int now = InputOffsetToDisplayRow(map, offset);
+            double rowsPast =
+                InputScrollYF64(d.editor) / newHeight - (double)now;
+            utassert(fabs(rowsPast - partOfRow) < 0.01);
+            frames++;
+        } while (InputHasStaleWrapLines(d.editor) && frames < 2000);
+        utassert(frames > 1 && frames < 2000);
+    }
+    LongWrappedEditorClose(&d);
+}
+
+// element.rs a_font_size_change_leaves_folded_lines_to_later_frames.
+static void AFontSizeChangeLeavesFoldedLinesToLaterFrames() {
+    DecorationEditor d = LongWrappedEditor();
+    TestDraw(d.win);
+    DrawUntilWrapped(d);
+    FoldRange folds[] = {{0, 200}, {280, 299}};
+    InputSetFoldCandidates(d.editor, folds, 2);
+    utassert(InputSetFolded(d.editor, d.app, d.win, 0, true));
+    utassert(InputSetFolded(d.editor, d.app, d.win, 280, true));
+    TestDraw(d.win);
+    InputDisplayMapRef map = InputDisplayMap(d.editor);
+    int count = d.editor->wrap.tree.LineCount();
+    for (int line = 0; line < count; line++) {
+        int next = count;
+        for (int at = line + 1; at < count; at++) {
+            if (InputBufferLineDisplayRows(map, at, nullptr)) {
+                next = at;
+                break;
+            }
+        }
+        utassert(InputNextVisibleLine(map, line) == next);
+    }
+
+    WindowSetRemSize(d.win, 24.f);
+    TestDraw(d.win);
+    Selection visible = PaintedLines(d);
+    bool sawAfterFold = false;
+    for (int line = visible.start; line < visible.end; line++) {
+        if (!InputBufferLineDisplayRows(map, line, nullptr)) {
+            continue;
+        }
+        if (line > 199) sawAfterFold = true;
+        utassert(!InputHasStaleWrapLinesIn(d.editor, {line, line + 1}));
+    }
+    utassert(sawAfterFold);
+    int waiting = 0;
+    for (int line = 1; line < 199; line++) {
+        if (InputHasStaleWrapLinesIn(d.editor, {line, line + 1})) waiting++;
+    }
+    utassert(waiting > 190);
+    DrawUntilWrapped(d);
+    LongWrappedEditorClose(&d);
+}
+
+// element.rs a_caret_on_screen_stays_there_when_the_font_grows.
+static void ACaretOnScreenStaysThereWhenTheFontGrows() {
+    DecorationEditor d = LongWrappedEditor();
+    TestFocus(d.win, d.editor->focus);
+    TestSimulateResize(d.win, 240, 600);
+    TestDraw(d.win);
+    DrawUntilWrapped(d);
+    float lineH = d.editor->lastLineH;
+    int row = (int)(d.editor->inputBounds.h / lineH) - 1;
+    int caret =
+        InputDisplayRowColumnToOffset(InputDisplayMap(d.editor), row, 0);
+    InputSetSelectedRange(d.editor, d.app, d.win, caret, caret);
+    TestDraw(d.win);
+
+    WindowSetRemSize(d.win, 32.f);
+    int frames = 0;
+    do {
+        TestDraw(d.win);
+        lineH = d.editor->lastLineH;
+        int caretRow = InputOffsetToDisplayRow(InputDisplayMap(d.editor),
+                                               InputCursor(d.editor));
+        double top = (double)caretRow * lineH - InputScrollYF64(d.editor);
+        double viewport = d.editor->inputBounds.h;
+        utassert(top >= -0.01 && top + lineH <= viewport + 0.01);
+        frames++;
+    } while (InputHasStaleWrapLines(d.editor) && frames < 2000);
+    utassert(frames < 2000);
+    LongWrappedEditorClose(&d);
+}
+
 // element.rs custom gutter column order.
 static void GutterColumnOrderNormalizesAndMirrorsTheLanes() {
     DecorationEditor d = DecorationEditorOpen("fn f() {\n    x();\n}\n", false);
@@ -17913,6 +18099,10 @@ static void RunElementWindowTests() {
     RevealingAFarOffsetWhileLinesWaitToWrapLandsOnIt();
     TheTextAtTheTopStaysWhileTheLinesAboveAreWrapped();
     TheCaretMovesThroughLinesNotWrappedYet();
+    AFontSizeChangeWrapsTheVisibleLinesFirst();
+    TheTextAtTheTopStaysWhenTheFontSizeChanges();
+    AFontSizeChangeLeavesFoldedLinesToLaterFrames();
+    ACaretOnScreenStaysThereWhenTheFontGrows();
     EditorSpacersProjectAboveAndBelowTheText();
     GutterDecorationsStartingInAFoldMarkItsRowAndTheRest();
     GutterDecorationsOnlyLayOutTheVisibleRows();

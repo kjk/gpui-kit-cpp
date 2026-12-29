@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4ba8d9feadd38fb451e3a38ee82c074293462db3`
-(2026-12-27, highlighter: Parse only what an edit changed with syntect (#5225)).
-The syntect highlighter reparses the edited blocks and leaves the rest
-until a later pass. That backend is not vendored here.
+Processed through `0546b2a3f8c067ea5262d2d40f6a9d9e4db8d754`
+(2026-12-27, input: Wrap the lines on screen first after a font change (#5230)).
+A font change leaves the old wrap rows as estimates and wraps the lines
+on screen first, then the rest over later frames. Auto-grow still wraps
+the new font in the same frame.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 
@@ -549,9 +550,16 @@ The current update target is
   to validate Unicode prefix sums. Rows that share a Unicode prefix and a
   space-separated fixed-width integer suffix reuse the prefix's shaped width
   after comparing it with a complete line. The wrap tree skips valid subtrees
-  on resize, and as in Rust the lines on screen wrap first and the rest over
-  the next frames (`InputWrapForFrame`, 4 ms a frame). Editor rows shape VT, FF, CR, NEL, LS and PS as spaces of the same
+  on resize or a font change, and as in Rust the lines on screen wrap first
+  and the rest over the next frames (`InputWrapForFrame`, 4 ms a frame).
+  Editor rows shape VT, FF, CR, NEL, LS and PS as spaces of the same
   byte length (`TextNoLineBreaks`) so the shaper keeps them in one row.
+- **A rem size of 0 is rejected.** `WindowSetRemSize` ignores a size that is
+  not positive, and `WindowRemSize` treats a non-positive rem as 16
+  (`src/gpui/window_common.cpp`). Rust's `set_rem_size(px(0.))` is what the
+  font-size-zero scroll test drives, so that test is not ported. The
+  Linux-only native-shaper tests `a_new_font_wraps_font_spans_as_drawn` and
+  the ignored `font_size_timing_on_long_prose` are not ported either.
 - **Media and volume keys have names.** Rust's gpui names none of them. This tree
   binds `medianext`, `mediaprev`, `mediastop`, `mediaplaypause`, `volumemute`,
   `volumedown` and `volumeup`, with the Win32 codes. X11 maps the XF86 audio

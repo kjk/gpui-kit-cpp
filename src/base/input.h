@@ -395,14 +395,15 @@ int InputLastLineDecorationBackgrounds(const InputState* s, const Window* win,
 // last laid out; a test calls it to wrap without drawing.
 void InputUpdateWrapMap(InputState* s, PaintCtx* ctx, float width,
                         float fontSize, uint16_t fontWord);
-// TextWrapper::begin_wrap_width: the same, but a new width leaves the lines
-// whose breaks may change to InputWrapStaleLines. Until then they keep their
-// rows, which stand as estimates; a text never wrapped gets rows estimated
-// from the length of its lines.
+// TextWrapper::begin_wrap_width and begin_font: the same, but a new width or
+// font leaves the lines whose breaks may change to InputWrapStaleLines. Until
+// then they keep their rows, which stand as estimates; a text never wrapped
+// gets rows estimated from the length of its lines. A font change on text
+// that is not wrapped, or has had no layout yet, wraps at once.
 void InputBeginWrapWidth(InputState* s, PaintCtx* ctx, float width,
                          float fontSize, uint16_t fontWord);
 // has_stale_rows / has_stale_rows_in: whether some line, or some line of
-// `lines`, still waits to be wrapped at the current width.
+// `lines`, still waits to be wrapped at the current width and font.
 bool InputHasStaleWrapLines(const InputState* s);
 bool InputHasStaleWrapLinesIn(const InputState* s, Selection lines);
 // wrap_stale_rows: wrap the lines of `lines` that wait, in order, until
@@ -415,8 +416,8 @@ int InputWrapStaleLines(InputState* s, PaintCtx* ctx, Selection lines,
 double InputSetWrapBudget(double seconds);
 // InputState::display_map, on every text mode. Queries cover the full
 // buffer and account for wrap rows, folds and editor spacers.
-// After a wrap width change, layout wraps the lines on screen at once and the
-// others over the next frames. Until a line is wrapped its rows are an
+// After a wrap width or font change, layout wraps the lines on screen at once
+// and the others over the next frames. Until a line is wrapped its rows are an
 // estimate, so the counts can change on the frames that follow, each time with
 // a new version. An auto-grow field wraps every line at once.
 // Before the first layout the count can be 0; prepared empty text has one
@@ -448,6 +449,9 @@ int InputDisplayRowCount(InputDisplayMapRef map);
 bool InputBufferLineDisplayRows(InputDisplayMapRef map, int line,
                                 Selection* rows);
 int InputBufferLineDisplayRow(InputDisplayMapRef map, int line);
+// The first buffer line after `line` that no fold hides, the line count when
+// there is none. Goes straight past a fold, however long.
+int InputNextVisibleLine(InputDisplayMapRef map, int line);
 int InputDisplayRowBufferLine(InputDisplayMapRef map, int row);
 bool InputIsSpacerRow(InputDisplayMapRef map, int row);
 DisplayPoint InputBufferToDisplayPoint(InputDisplayMapRef map,

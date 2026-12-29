@@ -5437,10 +5437,13 @@ struct InputWrapMap {
     InputWrapTree tree;
     // Cumulative wrapped logical lines, for measuring incremental work.
     uint64_t wrappedLines = 0;
-    // Raised by a width change that moves some line's breaks; see
-    // InputWrapLine::generation. It cannot wrap in practice: that takes four
-    // billion such changes.
+    // Raised by a font change, and by a width change that moves some line's
+    // breaks; see InputWrapLine::generation. It cannot wrap in practice: that
+    // takes four billion such changes.
     uint32_t generation = 0;
+    // The generation the current font came with. A line with a lower one was
+    // measured in an older font, so its validWidths don't count.
+    uint32_t fontGeneration = 0;
     // How many times lines not wrapped yet were given estimated rows.
     uint32_t estimates = 0;
     bool buildingRows = false;
