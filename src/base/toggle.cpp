@@ -32,6 +32,7 @@ El* Toggle::New(Ctx* cx, Str id, bool pressed, bool disabled, Listener onChange,
         };
         ElRefine(e, StateStyleResolve(base, states, 2));
     }
+    e->isToggle = true;
     ControlFocus(e, focus, id, tabIndex, tabStop, disabled, cx->win);
     if (disabled) {
         return e->StopMouseDown();

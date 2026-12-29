@@ -3367,6 +3367,11 @@ struct El {
     uint8_t managesRadioFocus : 1 = false;
     uint8_t isRadioControl : 1 = false;
     uint8_t idHasNumber : 1 = false;
+    // A toggle group owns one tab stop and the arrow keys, unless a toolbar
+    // around it already walks those stops.
+    uint8_t managesToggleFocus : 1 = false;
+    uint8_t isToggle : 1 = false;
+    uint8_t isToolbar : 1 = false;
     // A composite control can draw the ring on its active descendant while
     // the focus handle stays on the containing element.
     uint8_t focusRingVisible : 1 = false;
@@ -8891,6 +8896,7 @@ struct Window {
     bool pointerFromTouch = false;
     bool hasRovingTabs = false;
     bool hasRovingRadios = false;
+    bool hasRovingToggles = false;
     // Window::rem_size: what one rem is, in DIPs -- GPUI's default 16 until
     // something (Component's WindowState, every frame) sets it. It is the
     // font size the window's text starts at, and what an explicit font size,

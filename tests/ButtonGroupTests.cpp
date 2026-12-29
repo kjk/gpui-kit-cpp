@@ -1106,7 +1106,7 @@ static void KeyboardFocusInAGroupDrawsAFocusLine() {
     utassert(FocusNext(win, 0, false) != 0);
     utassert(TestPaintFocusRings(win) == 0);
 
-    TestSimulateKeystrokes(win, "tab");
+    TestSimulateKeystrokes(win, "right");
     Bounds ring;
     utassert(TestPaintFocusRings(win, &ring) == 1);
     utassert(ring.x > 50.f);

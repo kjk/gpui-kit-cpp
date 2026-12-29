@@ -6,12 +6,19 @@
 
 namespace gpui {
 
-// A container for a set of toggles. Rust carries an `axis`, but only to state
-// the group's orientation to assistive technology — it never lays the children
-// out — so there is nothing here for it to set. The caller picks the
-// direction, the way it does in Rust.
+// A container for a set of toggles. The group is one tab stop. Left and
+// Right, or Up and Down when the axis is vertical, move focus between the
+// enabled toggles and wrap. Home and End go to the first and last. Moving
+// focus does not press a toggle. The axis also states the orientation to
+// assistive technology; the caller still lays the children out.
+//
+// Inside a toolbar the toolbar owns the arrow keys, so the group leaves
+// each toggle its own tab stop.
 struct ToggleGroup {
     static El* New(Ctx* cx, Str id, Axis axis = Axis::Horizontal);
 };
+
+// Resolve grouped toggle tab stops after element IDs are assigned.
+void ToggleGroupsPrepareFocus(Window* win, El* root);
 } // namespace gpui
 #endif // GPUI_BASE_TOGGLE_GROUP_H_

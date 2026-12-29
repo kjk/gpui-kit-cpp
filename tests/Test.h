@@ -230,6 +230,7 @@ void TestTag();
 void TestAccessibility();
 void TestButton();
 void TestButtonGroup();
+void TestToggleGroup();
 void TestStyled();
 void TestIcon();
 void TestKeyedState();

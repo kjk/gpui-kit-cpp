@@ -113,6 +113,7 @@ El* Toolbar::IntoEl() {
     AccessibilityOrientation orient =
         axis == Axis::Vertical ? AccessibilityOrientation::Vertical
                                : AccessibilityOrientation::Horizontal;
+    root->isToolbar = true;
     return root->Role(AccessibilityRole::Toolbar)
         ->AriaOrientation(orient)
         ->OnKeyDown(ListenTo(state, &ToolbarState::OnKeyDown))

@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0c14723ea2c610f1152687f9f70d78326082679e`
-(2026-12-27, theme: Describe what the `shadow` switch covers (#5206)).
-The theme `shadow` switch is documented as covering custom buttons that
-ask for a shadow. Menus, notifications and other popups keep their own.
+Processed through `6dc40321a6f6160129877e4441dbfb9a728d37e5`
+(2026-12-27, base: Add arrow-key roving focus to ToggleGroup (#5209)).
+A toggle group is one tab stop. The arrow keys, Home and End move focus
+between its toggles, and a toolbar around the group keeps the arrow keys.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

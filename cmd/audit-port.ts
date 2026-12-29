@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "0c14723ea2c610f1152687f9f70d78326082679e";
+const pinnedGpuiComponent = "6dc40321a6f6160129877e4441dbfb9a728d37e5";
 
 const baseModules = `
 accordion actions a11y_cache a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -26,7 +26,7 @@ date_picker dialog dock element_ext event focus_trap geometry global_state grid_
 history hover_card index_path input layout_direction link list_settings macos_accessibility
 measure motion nav_stack number_input observe otp_input overscroll pagination plot popover popup positioner
 progress questionnaire radio radio_group resizable reveal_tab_focus scrollbar scrollable_mask select selection selectable_text
-reduce_motion root scroll_bounce sheet slider state_style styled switch table tabs test_support
+reduce_motion root roving_focus scroll_bounce sheet slider state_style styled switch table tabs test_support
 text text_boundary text_selection theme theme_tokens time_field toast toolbar touch_selection
 toggle toggle_group tooltip tree undo_history value_mapping virtual_list
 `
@@ -107,6 +107,8 @@ const baseOverrides: Record<string, string[]> = {
   a11y_disabled: ["src/gpui/gpui.h", "src/gpui/gpui.cpp", "src/base/time_field.cpp"],
   a11y_cache: ["src/gpui/gpui.cpp"],
   reveal_tab_focus: ["src/gpui/gpui.h", "src/gpui/gpui.cpp", "src/gpui/window_common.cpp"],
+  // Private helper: each group walks its own items with the same step rules.
+  roving_focus: ["src/base/radio_group.cpp", "src/base/tabs.cpp", "src/base/toggle_group.cpp", "src/base/toolbar.cpp"],
   dock: [
     "src/base/dock.h",
     "src/base/dock.cpp",
@@ -318,6 +320,7 @@ const testTargets: Record<string, string[]> = {
   "base/theme": ["tests/ThemeSettingsTests.cpp"],
   "base/toast": ["tests/ToastTests.cpp"],
   "base/toggle": ["tests/ClickTests.cpp", "tests/AccessibilityTests.cpp"],
+  "base/toggle_group": ["tests/ToggleGroupTests.cpp"],
   "base/tooltip": ["tests/PopupTests.cpp"],
   "base/time_field": ["tests/TimeFieldTests.cpp"],
   "base/tree": ["tests/TreeTests.cpp"],
@@ -752,7 +755,7 @@ const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256
   base: {
     declaration: { count: 657, sha256: "0409e80f5079f383a6e42f2cfe769d9855b44fa0ef6b4d7387ea53439d3a7ef2" },
     "pub-use": { count: 194, sha256: "52ecc135075a65fa362e104e9af2aa6b015b0929f9da0fa0e92052fb44c9e689" },
-    test: { count: 2511, sha256: "02a23ec0ac0b55cff7c7eef2b5ae592508d2734807a2c23edcc284f4cdab09fb" },
+    test: { count: 2526, sha256: "25de6c3ba486068d612016b92abf59babe4408aa523733dcb528dc8f3f56a827" },
   },
   ui: {
     declaration: { count: 493, sha256: "3b523fe0c6b441613dd0c26ac1efcf8dbe124133b43447550425cd1b0522df69" },

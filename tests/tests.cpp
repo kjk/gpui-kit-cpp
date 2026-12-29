@@ -215,6 +215,7 @@ int GpuiMain(int argc, char** argv) {
     TestAccessibility();
     TestButton();
     TestButtonGroup();
+    TestToggleGroup();
     TestStyled();
     TestIcon();
     TestKeyedState();

@@ -26,6 +26,7 @@
 #include "base/text_selection.h"
 #include "base/tabs.h"
 #include "base/radio_group.h"
+#include "base/toggle_group.h"
 #include "base/tooltip.h"
 #include "base/text.h"
 
@@ -878,6 +879,7 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     VecClear(win->debugViewRoots);
     win->hasRovingTabs = false;
     win->hasRovingRadios = false;
+    win->hasRovingToggles = false;
     win->hasLiveRegions = false;
     El* root = EntityRender(win->app, win, win->frameArena, win->root);
     // Rust draws the prompt in place of a drag or a tooltip.
@@ -912,6 +914,9 @@ static void DrawFrame(Window* win, void* native, int pxW, int pxH, float dipW,
     }
     if (win->hasRovingRadios) {
         RadiosPrepareFocus(win, root);
+    }
+    if (win->hasRovingToggles) {
+        ToggleGroupsPrepareFocus(win, root);
     }
 
     win->paint.app = win->app;
