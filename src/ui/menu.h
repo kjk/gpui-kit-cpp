@@ -299,8 +299,17 @@ struct AppMenuBarState {
     float scrollX = 0;
     FocusHandle focus = {};
     FocusHandle previousFocus = {};
+    // The bar has the keyboard (Alt tapped or F10), and `cursor` is the
+    // title the keys act on. -1 is none.
+    bool keyboard = false;
+    int cursor = -1;
+    // The held Alt was for something else, so its release is not a tap.
+    bool altUsed = false;
+    Subscription blurSub = {};
+    Vec<FocusHandle> titleFocus;
     // Rust's reload_pending. The caller supplies the menus each frame, which
-    // is `reload` here. An open menu keeps the menus it opened with.
+    // is `reload` here. An open menu or the keyboard on the bar keeps the
+    // menus it started with.
     bool reloadPending = false;
     Arena* held = nullptr;
     ArenaVec<AppMenuBarItem> heldItems;
@@ -315,6 +324,7 @@ struct AppMenuBarState {
     static void OnMenuHover(AppMenuBarState* self, Ctx* cx,
                             const HoverEvent* ev, int64_t ix);
     static void OnAction(AppMenuBarState* self, Ctx* cx, const ActionEvent* ev);
+    static void OnBlur(AppMenuBarState* self, Ctx* cx, const FocusHandle* lost);
 };
 
 // on_move_left / on_move_right: both wrap, and neither does anything while no

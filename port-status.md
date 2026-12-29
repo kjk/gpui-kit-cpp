@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ce8dc9013a292ad2a841442667e0b5b2864e9658`
-(2026-12-28, docs: Fix source links to files that have moved (#5244)).
-The website source-link fixes are documentation only; nothing in
-the port changes.
+Processed through `e0864b58532c93c66a0d6dae08d00f8a688538bc`
+(2026-12-28, menu: Let the keyboard reach the app menu bar (#5239)).
+A lone Alt or F10 gives the app menu bar the keyboard on Windows
+and Linux; arrows move, Enter opens, Escape restores the previous
+focus. macOS and the web leave those keys alone, as the tests still
+take them.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

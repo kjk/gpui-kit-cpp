@@ -424,6 +424,12 @@ static void AppMenuBarBindsAndHandlesItsSourceActions() {
     utassert(KeymapMatch(chord, &context, 1).action == action::SelectRight());
     utassert(KeyChordParse(StrL("escape"), &chord));
     utassert(KeymapMatch(chord, &context, 1).action == action::Cancel());
+    utassert(KeyChordParse(StrL("down"), &chord));
+    utassert(KeymapMatch(chord, &context, 1).action == action::SelectDown());
+    utassert(KeyChordParse(StrL("up"), &chord));
+    utassert(KeymapMatch(chord, &context, 1).action == action::SelectUp());
+    utassert(KeyChordParse(StrL("enter"), &chord));
+    utassert(KeymapMatch(chord, &context, 1).action == action::Confirm());
 
     App app;
     Window* win = new Window();
@@ -3119,6 +3125,223 @@ static void AMenuBarItemIsTheSameAfterMovingFromAnotherMenu() {
     TestAppFree(app);
 }
 
+// app_menu_bar.rs keyboard tests.
+struct KeyboardMenuBar {
+    Entity<AppMenuBarState> bar = {};
+    FocusHandle focus = {};
+    bool wantFocus = true;
+
+    static El* Render(KeyboardMenuBar* self, Ctx* cx) {
+        if (!self->focus.IsValid()) {
+            self->focus = FocusHandleNew(cx);
+        }
+        if (self->wantFocus) {
+            FocusHandleFocus(cx->win, self->focus);
+            self->wantFocus = false;
+        }
+        uint32_t item = ActionOf(StrL("app_menu_bar_test::TestItem"));
+        PopupMenu* file = PopupMenu::New(cx, StrL("file"))
+                              ->MenuWithAction(StrL("Item"), item);
+        PopupMenu* edit = PopupMenu::New(cx, StrL("edit"))
+                              ->MenuWithAction(StrL("Item"), item);
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(Div(cx->a)
+                        ->Id(StrL("content"))
+                        ->TrackFocus(self->focus)
+                        ->W(40)
+                        ->H(40))
+            ->Child(AppMenuBar::New(cx, StrL("menu-bar"), self->bar)
+                        ->Menu(StrL("File"), file)
+                        ->Menu(StrL("Edit"), edit)
+                        ->IntoEl());
+    }
+};
+
+static void PressMenuKey(Window* win, int key) {
+    WindowKeyDown(win, key, false, false, false, false, false);
+    WindowKeyUp(win, key, false, false, false, false, false);
+    TestDraw(win);
+}
+
+static void ALoneAltOrF10GivesTheBarTheKeyboard() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<KeyboardMenuBar>(app);
+    root.Get(app)->bar = EntityNewState<AppMenuBarState>(app);
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    AppMenuBarState* bar = root.Get(app)->bar.Get(app);
+    TestSetWindowActive(win, true);
+    TestDraw(win);
+
+    Modifiers alt = {};
+    alt.alt = true;
+    TestSimulateModifiersChange(win, alt);
+    TestSimulateModifiersChange(win, {});
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && bar->keyboard && bar->cursor == 0);
+
+    TestSimulateKeystrokes(win, "f10");
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !bar->keyboard && bar->cursor < 0);
+
+    TestSimulateKeystrokes(win, "f10");
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && bar->keyboard && bar->cursor == 0);
+
+    TestSimulateKeystrokes(win, "escape");
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !bar->keyboard && bar->cursor < 0);
+
+    TestSimulateModifiersChange(win, alt);
+    TestSimulateKeystrokes(win, "alt-x");
+    TestSimulateModifiersChange(win, {});
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !bar->keyboard && bar->cursor < 0);
+
+    FocusHandle appFocus = root.Get(app)->focus;
+    Ctx cx = {};
+    cx.app = app;
+    cx.win = win;
+    cx.self = root.id;
+    AppMenuBarSelect(bar, &cx, 0);
+    TestDraw(win);
+    TestSetWindowActive(win, false);
+    TestDraw(win);
+    TestSetWindowActive(win, true);
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !bar->keyboard && bar->cursor < 0);
+    utassert(WindowFocused(win).id == appFocus.id);
+    TestAppFree(app);
+}
+
+static void AnAltUsedForSomethingElseLeavesTheBarAlone() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<KeyboardMenuBar>(app);
+    root.Get(app)->bar = EntityNewState<AppMenuBarState>(app);
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    TestSetWindowActive(win, true);
+    TestDraw(win);
+    Modifiers alt = {};
+    alt.alt = true;
+    Point at = {300, 300};
+
+    TestSimulateModifiersChange(win, alt);
+    TestSimulateClick(win, at, alt);
+    TestSimulateModifiersChange(win, {});
+    TestDraw(win);
+    AppMenuBarState* bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !bar->keyboard);
+
+    TestSimulateModifiersChange(win, alt);
+    TestSimulateScrollWheel(win, at, {0, -1}, alt);
+    TestSimulateModifiersChange(win, {});
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !bar->keyboard);
+
+    TestSimulateModifiersChange(win, alt);
+    TestSimulatePinch(win, at, 0.1f, TouchPhase::Moved, alt);
+    TestSimulateModifiersChange(win, {});
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !bar->keyboard);
+
+    TestSimulateModifiersChange(win, alt);
+    TestSimulateResize(win, 700, 500);
+    TestSimulateModifiersChange(win, {});
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !bar->keyboard);
+
+    TestSimulateModifiersChange(win, alt);
+    TestSetWindowActive(win, false);
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    if (bar) {
+        bar->altUsed = true;
+    }
+    TestSimulateMouseMove(win, at);
+    TestSimulateModifiersChange(win, {});
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !bar->keyboard);
+
+    TestSetWindowActive(win, true);
+    TestDraw(win);
+    TestSimulateMouseMove(win, at);
+    TestSimulateModifiersChange(win, alt);
+    TestSimulateModifiersChange(win, {});
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && bar->keyboard);
+    TestAppFree(app);
+}
+
+static bool gMenuBarF10Ran = false;
+
+static void OnMenuBarF10(Window*, ActionEvent*) {
+    gMenuBarF10Ran = true;
+}
+
+static void AnAppThatUsesF10KeepsIt() {
+    App* app = TestAppNew();
+    component::Init(app);
+    gMenuBarF10Ran = false;
+    KeyBinding binding = {"f10", ActionOf(StrL("app_menu_bar_test::TestItem")),
+                          nullptr};
+    KeymapBind(&binding, 1);
+    AppOnAction(ActionOf(StrL("app_menu_bar_test::TestItem")), &OnMenuBarF10);
+    auto root = EntityNew<KeyboardMenuBar>(app);
+    root.Get(app)->bar = EntityNewState<AppMenuBarState>(app);
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    TestSimulateKeystrokes(win, "f10");
+    TestDraw(win);
+    AppMenuBarState* bar = root.Get(app)->bar.Get(app);
+    utassert(gMenuBarF10Ran);
+    utassert(bar && !bar->keyboard);
+    TestAppFree(app);
+    KeymapClear();
+}
+
+static void ATitleReachedWithTabKeepsItsKeys() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<KeyboardMenuBar>(app);
+    root.Get(app)->bar = EntityNewState<AppMenuBarState>(app);
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    AppMenuBarState* bar = root.Get(app)->bar.Get(app);
+
+    FocusNext(win, 0, false);
+    TestDraw(win);
+    FocusHandle title = WindowFocused(win);
+    PressMenuKey(win, KeyEscape);
+    utassert(title.IsValid());
+    utassert(WindowFocused(win).id == title.id);
+    PressMenuKey(win, KeyReturn);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && bar->selected == 0);
+    PressMenuKey(win, KeyEscape);
+
+    PressMenuKey(win, KeyF1 + 9);
+    FocusNext(win, 0, false);
+    FocusNext(win, 0, false);
+    TestDraw(win);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && !FocusHandleIsFocused(win, bar->focus));
+    PressMenuKey(win, KeyReturn);
+    bar = root.Get(app)->bar.Get(app);
+    utassert(bar && bar->selected == 1);
+    TestAppFree(app);
+}
+
 static void AMenuBarTitleIsAMenuItemThatSaysWhetherItIsOpen() {
     App* app = TestAppNew();
     component::Init(app);
@@ -3639,6 +3862,10 @@ void TestPopupMenu() {
     AMenuBarTitleIsAMenuItemThatSaysWhetherItIsOpen();
     AMenuBarDisablesWhatNothingHandles();
     AMenuBarItemIsTheSameAfterMovingFromAnotherMenu();
+    ALoneAltOrF10GivesTheBarTheKeyboard();
+    AnAltUsedForSomethingElseLeavesTheBarAlone();
+    AnAppThatUsesF10KeepsIt();
+    ATitleReachedWithTabKeepsItsKeys();
     AMenuBarMenuOpensAfreshAfterMovingAway();
     AnOpenMenuBarMenuSurvivesAReload();
     RootPopupPropagatesUnusedHorizontalActionsToTheMenuBar();

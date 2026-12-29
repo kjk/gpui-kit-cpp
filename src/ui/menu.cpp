@@ -12,6 +12,7 @@
 #include "ui/kbd.h"
 #include "ui/styled.h"
 #include "ui/window_border.h"
+#include "ui/window_ext.h"
 
 namespace gpui {
 
@@ -39,9 +40,13 @@ void init() {
         {"escape", action::Cancel(), context},
         {"left", action::SelectLeft(), context},
         {"right", action::SelectRight(), context},
+        {"down", action::SelectDown(), context},
+        {"up", action::SelectUp(), context},
+        {"enter", action::Confirm(), context},
     };
     KeymapBind(bindings, (int)(sizeof(bindings) / sizeof(bindings[0])));
 }
+
 } // namespace app_menu_bar
 
 Entity<PopupMenuState> PopupMenuStateFor(Ctx* cx, Str id) {
@@ -1582,24 +1587,45 @@ int AppMenuBarPrevIndex(int selected, int count) {
     return selected == 0 ? count - 1 : selected - 1;
 }
 
+static bool AppMenuBarIsActive(const AppMenuBarState* s) {
+    return s && (s->keyboard || s->selected >= 0);
+}
+
+static void AppMenuBarRememberFocus(AppMenuBarState* s, Ctx* cx) {
+    if (!s || s->previousFocus.IsValid() || !cx || !cx->win) {
+        return;
+    }
+    FocusHandle focused = WindowFocused(cx->win);
+    if (focused.IsValid() && focused.id != s->focus.id) {
+        s->previousFocus = focused;
+    }
+}
+
 void AppMenuBarSelect(AppMenuBarState* s, Ctx* cx, int ix) {
     if (!s) {
         return;
     }
-    int previous = s->selected;
-    if (previous < 0 && ix >= 0) {
-        s->previousFocus = WindowFocused(cx->win);
-        if (s->focus.IsValid()) {
+    if (ix >= 0) {
+        AppMenuBarRememberFocus(s, cx);
+        s->cursor = ix;
+        if (s->focus.IsValid() && cx && cx->win) {
             FocusHandleFocus(cx->win, s->focus);
         }
-    } else if (previous >= 0 && ix < 0) {
-        if (s->previousFocus.IsValid()) {
+    } else {
+        if (s->previousFocus.IsValid() && cx && cx->win) {
             FocusHandleRestore(cx->win, s->previousFocus);
+        } else if (AppMenuBarIsActive(s) && cx && cx->win &&
+                   FocusHandleContainsFocused(cx->win, s->focus)) {
+            // Nothing to give the focus back to; kept, the bar's bindings
+            // would swallow keys.
+            WindowSetFocusId(cx->win, 0);
         }
         s->previousFocus = {};
+        s->keyboard = false;
+        s->cursor = -1;
     }
     s->selected = ix;
-    // The menus that arrived while this one was open apply once it closes.
+    // The menus that arrived while the bar was in use apply once it lets go.
     if (ix < 0) {
         s->reloadPending = false;
     }
@@ -1612,6 +1638,7 @@ AppMenuBarState::~AppMenuBarState() {
         held = nullptr;
     }
     heldItems = {};
+    VecReset(titleFocus);
 }
 
 static Str HoldStr(Arena* a, Str s) {
@@ -1760,7 +1787,7 @@ static void AppMenuBarReplayHeld(AppMenuBarState* s, Ctx* cx,
 // the caller should draw the held menus instead of the ones just supplied.
 static bool AppMenuBarApplyReload(AppMenuBarState* s, Ctx* cx,
                                   const ArenaVec<AppMenuBarItem>& items) {
-    if (s->selected < 0) {
+    if (!AppMenuBarIsActive(s)) {
         AppMenuBarHold(s, cx, items);
         s->reloadPending = false;
         return false;
@@ -1799,22 +1826,197 @@ void AppMenuBarState::OnMenuHover(AppMenuBarState* self, Ctx* cx,
     AppMenuBarSelect(self, cx, (int)ix);
 }
 
+static int AppMenuBarCursor(AppMenuBarState* s, Ctx* cx) {
+    if (!s || s->cursor < 0 || !cx || !cx->win ||
+        !FocusHandleIsFocused(cx->win, s->focus)) {
+        return -1;
+    }
+    return s->cursor;
+}
+
+static void AppMenuBarMoveTo(AppMenuBarState* s, Ctx* cx, int ix) {
+    if (s->selected >= 0) {
+        AppMenuBarSelect(s, cx, ix);
+    } else {
+        s->cursor = ix;
+        Notify(cx);
+    }
+}
+
 void AppMenuBarState::OnAction(AppMenuBarState* self, Ctx* cx,
                                const ActionEvent* ev) {
-    if (!self || self->selected < 0) {
+    if (!self) {
         const_cast<ActionEvent*>(ev)->propagate = true;
         return;
     }
+    int at = self->selected >= 0 ? self->selected : AppMenuBarCursor(self, cx);
     if (ev->action == action::Cancel()) {
+        if (!AppMenuBarIsActive(self)) {
+            const_cast<ActionEvent*>(ev)->propagate = true;
+            return;
+        }
         AppMenuBarSelect(self, cx, -1);
     } else if (ev->action == action::SelectLeft()) {
-        AppMenuBarSelect(self, cx,
-                         AppMenuBarPrevIndex(self->selected, self->count));
+        if (at < 0) {
+            const_cast<ActionEvent*>(ev)->propagate = true;
+            return;
+        }
+        AppMenuBarMoveTo(self, cx, AppMenuBarPrevIndex(at, self->count));
     } else if (ev->action == action::SelectRight()) {
-        AppMenuBarSelect(self, cx,
-                         AppMenuBarNextIndex(self->selected, self->count));
+        if (at < 0) {
+            const_cast<ActionEvent*>(ev)->propagate = true;
+            return;
+        }
+        AppMenuBarMoveTo(self, cx, AppMenuBarNextIndex(at, self->count));
+    } else if (ev->action == action::SelectDown() ||
+               ev->action == action::SelectUp() ||
+               ev->action == action::Confirm()) {
+        int cursor = AppMenuBarCursor(self, cx);
+        if (cursor < 0) {
+            // The key belongs to a title reached with Tab, which opens its
+            // own menu.
+            const_cast<ActionEvent*>(ev)->propagate = true;
+            return;
+        }
+        AppMenuBarSelect(self, cx, cursor);
     } else {
         const_cast<ActionEvent*>(ev)->propagate = true;
+    }
+}
+
+void AppMenuBarState::OnBlur(AppMenuBarState* self, Ctx* cx,
+                             const FocusHandle*) {
+    if (!self || !cx || !cx->win) {
+        return;
+    }
+    // The popup and the titles sit inside the bar. Focus moving onto one of
+    // them is not the bar letting go.
+    if (FocusHandleContainsFocused(cx->win, self->focus)) {
+        return;
+    }
+    if (!cx->win->active) {
+        // Nothing else took the focus: without this the window comes back
+        // with none.
+        AppMenuBarSelect(self, cx, -1);
+        return;
+    }
+    self->selected = -1;
+    self->previousFocus = {};
+    self->keyboard = false;
+    self->cursor = -1;
+    self->openedMenu = {};
+    if (self->reloadPending) {
+        self->reloadPending = false;
+    }
+    Notify(cx);
+}
+
+static bool AppMenuBarTakesKeys() {
+    double now = 0;
+    if (TestPlatformNow(&now)) {
+        return true;
+    }
+    return PlatAppMenuBarTakesKeys();
+}
+
+static bool FocusInPopupMenu(Window* win) {
+    if (!win || !win->focusId) {
+        return false;
+    }
+    int ix = -1;
+    for (int i = 0; i < len(win->focusEls); i++) {
+        if (win->focusEls[i].id == win->focusId) {
+            ix = win->focusEls[i].dispatchIx;
+            break;
+        }
+    }
+    if (ix < 0) {
+        return false;
+    }
+    uint32_t popup = KeyContextOf(PopupMenuContext());
+    for (int i = ix - 1; i >= 0; i--) {
+        if (win->dispatch[i].subtreeEnd > ix && win->dispatch[i]
+                                                        .context == popup) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool AppMenuBarToggleKeyboard(AppMenuBarState* s, Window* win,
+                                     EntityId bar) {
+    if (!s || !win || !win->app || s->count <= 0) {
+        return false;
+    }
+    Ctx cx = {};
+    cx.app = win->app;
+    cx.win = win;
+    cx.self = bar;
+    if (AppMenuBarIsActive(s)) {
+        AppMenuBarSelect(s, &cx, -1);
+        return true;
+    }
+    AppMenuBarRememberFocus(s, &cx);
+    s->keyboard = true;
+    s->cursor = 0;
+    if (s->focus.IsValid()) {
+        FocusHandleFocus(win, s->focus);
+    }
+    Notify(&cx);
+    return true;
+}
+
+// has_modal: WindowState::try_read, so a window whose root is not a Base
+// Root has no dialog or sheet. WindowHasActiveDialog panics on that window.
+static bool AppMenuBarHasModal(Window* win) {
+    WindowLayers* layers = WindowLayersOf(win);
+    if (!layers) {
+        return false;
+    }
+    if (layers->hasSheet) {
+        return true;
+    }
+    for (int i = 0; i < len(layers->dialogs); i++) {
+        if (!layers->dialogs[i].closing) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void AppMenuBarOnKeystroke(Window* win, KeystrokeEvent* ev) {
+    if (!win || !ev || !win->app || !AppMenuBarTakesKeys()) {
+        return;
+    }
+    Entity<AppMenuBarState> bar = {};
+    bar.id = win->appMenuBar;
+    AppMenuBarState* s = bar.Get(win->app);
+    if (!s || !s->focus.IsValid()) {
+        return;
+    }
+    // A bar kept alive but no longer drawn must not take the keyboard.
+    if (!WindowIsActionAvailableIn(win, action::Cancel(), s->focus)) {
+        return;
+    }
+    bool altUsed = s->altUsed || win->altUsed;
+    s->altUsed = false;
+    win->altUsed = false;
+    if (ev->action || AppMenuBarHasModal(win)) {
+        return;
+    }
+    if (FocusInPopupMenu(win) && !AppMenuBarIsActive(s)) {
+        return;
+    }
+    const Modifiers& m = ev->modifiers;
+    bool bare = !(m.control || m.alt || m.shift || m.platform);
+    if (!bare) {
+        return;
+    }
+    if ((ev->key == KeyAlt && !altUsed) || ev->key == KeyF1 + 9) {
+        bool acted = AppMenuBarToggleKeyboard(s, win, bar.id);
+        if (acted && ev->key == KeyF1 + 9) {
+            ev->propagate = false;
+        }
     }
 }
 
@@ -1895,8 +2097,21 @@ El* AppMenuBar::IntoEl() {
     const Theme& th = ThemeNow(cx->app);
     AppMenuBarState* s = state.Get(cx);
     app_menu_bar::init();
+    if (cx->app) {
+        AppObserveKeystrokes(cx->app, &AppMenuBarOnKeystroke);
+    }
     if (s && !s->focus.IsValid()) {
         s->focus = FocusHandleNew(cx);
+    }
+    if (s && cx->win) {
+        cx->win->appMenuBar = state.id;
+        if (!s->blurSub.IsValid() && s->focus.IsValid()) {
+            s->blurSub = WindowOnBlur(
+                cx->win, s->focus, ListenTo(state, &AppMenuBarState::OnBlur));
+        }
+        if (!cx->win->active && AppMenuBarIsActive(s)) {
+            AppMenuBarSelect(s, cx, -1);
+        }
     }
     ArenaVec<AppMenuBarItem> heldShown;
     const ArenaVec<AppMenuBarItem>* shown = &items;
@@ -1933,11 +2148,17 @@ El* AppMenuBar::IntoEl() {
     }
     if (s) {
         Listener actionListener = ListenTo(state, &AppMenuBarState::OnAction);
+        // FocusHandle::new is not a tab stop: Tab reaches the titles, and
+        // Alt or F10 focuses the bar itself.
         bar->KeyContext(AppMenuBarContext())
             ->TrackFocus(s->focus)
+            ->TabStop(false)
             ->OnAction(action::Cancel(), actionListener)
             ->OnAction(action::SelectLeft(), actionListener)
-            ->OnAction(action::SelectRight(), actionListener);
+            ->OnAction(action::SelectRight(), actionListener)
+            ->OnAction(action::SelectDown(), actionListener)
+            ->OnAction(action::SelectUp(), actionListener)
+            ->OnAction(action::Confirm(), actionListener);
     }
     Listener click = ListenTo(state, &AppMenuBarState::OnMenuClick, 0);
     Listener hover = ListenTo(state, &AppMenuBarState::OnMenuHover, 0);
@@ -1945,6 +2166,14 @@ El* AppMenuBar::IntoEl() {
         // is_open: this title's popup is the one the menu bar currently has
         // open, not an application-level selection.
         bool isOpen = s && s->selected == i;
+        bool onCursor = s && s->keyboard && s->cursor == i &&
+                        FocusHandleIsFocused(cx->win, s->focus);
+        if (s) {
+            while (len(s->titleFocus) <= i) {
+                FocusHandle h = FocusHandleNew(cx);
+                VecAppend(s->titleFocus, h);
+            }
+        }
         El* wrap = Div(a)->FlexCol();
         El* item = Div(a)
                        ->Role(AccessibilityRole::MenuItem)
@@ -1958,7 +2187,13 @@ El* AppMenuBar::IntoEl() {
                        ->ItemsCenter()
                        ->Radius(th.radius)
                        ->HoverBg(th.tokens.secondary);
-        if (isOpen) {
+        if (s) {
+            item->TrackFocus(s->titleFocus[i])->TabIndex(0);
+        }
+        if (onCursor && !isOpen) {
+            item->AriaActiveDescendant();
+        }
+        if (isOpen || onCursor) {
             item->Bg(th.tokens.secondary);
         }
         item->Child(TextEl(a, (*shown)[i].title)->Font(14)->Fg(th.foreground));

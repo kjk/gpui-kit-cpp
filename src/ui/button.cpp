@@ -426,6 +426,10 @@ Button* Button::AriaSelected(bool value) {
     hasAccessibilitySelected = true;
     return this;
 }
+Button* Button::ActiveDescendant(bool active) {
+    accessibilityActiveDescendant = active;
+    return this;
+}
 Button* Button::HoverGroup(bool v) {
     hoverGroup = v;
     return this;
@@ -777,6 +781,9 @@ El* Button::IntoEl() {
     }
     if (hasAccessibilitySelected) {
         e->AriaSelected(accessibilitySelected);
+    }
+    if (accessibilityActiveDescendant) {
+        e->AriaActiveDescendant();
     }
     if (accessibilityLabel.s) {
         e->AriaLabel(accessibilityLabel);

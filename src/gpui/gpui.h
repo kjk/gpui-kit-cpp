@@ -1076,6 +1076,18 @@ struct ModifiersChangedEvent {
     Modifiers modifiers = {};
 };
 
+// cx.observe_keystrokes: a keystroke after the keymap and the focus path
+// have had it. `action` is the binding that ran, or 0. A lone Alt release
+// arrives as KeyAlt with no modifiers. Clearing `propagate` is
+// cx.stop_propagation.
+struct KeystrokeEvent {
+    int key = 0;
+    Modifiers modifiers = {};
+    uint32_t action = 0;
+    bool inPopupMenu = false;
+    bool propagate = true;
+};
+
 // TextView::max_lines reports whether its natural content ran past the capped
 // box after layout. Kept in gpui because the line clamp itself is an element
 // seam: ui/text supplies the state listener, while the runtime owns the final
@@ -8699,6 +8711,8 @@ struct App {
     // AppOnWindowClosed.
     void (*onWindowClosed)(void* data, Window* win) = nullptr;
     void* onWindowClosedData = nullptr;
+    // cx.observe_keystrokes. One observer: the app menu bar.
+    void (*onKeystroke)(Window* win, KeystrokeEvent* ev) = nullptr;
     // Entity store; see Entity.h. Slots are recycled, so a handle carries a
     // generation and goes stale instead of dangling.
     Vec<EntitySlot> entities;
@@ -8893,6 +8907,15 @@ struct Window {
     // a pointer move or press. A modifier on its own is not a key press, as
     // GPUI reads it as ModifiersChanged.
     bool lastInputKeyboard = false;
+    // The held Alt was used for the mouse, a resize, or leaving the window.
+    // GPUI 0.3.0 still reports that release as the keystroke "alt"; the
+    // menu bar reads this and leaves the keyboard alone.
+    bool altUsed = false;
+    // A non-modifier key went down while Alt was held, so the release is
+    // not the keystroke "alt".
+    bool altChord = false;
+    // The app menu bar drawn in this window, for Alt and F10.
+    EntityId appMenuBar = {};
     // The pointer's last move was a finger's (on Windows, a tap, or a move
     // while the cursor still rests where the finger left it). Hover tooltips
     // don't show then: TooltipRequestShow ignores them, until the mouse moves.
@@ -9686,6 +9709,10 @@ bool LaidOutHeightObserve(LaidOutHeight* slot, float boxHeight);
 // Window-level subscriptions. GPUI spells these window.on_key_down and
 // cx.spawn + Timer::after; here each one is a Listener bound to a view.
 void WindowOnKey(Window* win, Listener l);
+// cx.observe_keystrokes(handler): called after a keystroke, and after a
+// lone Alt release. Observed, not intercepted, unless the handler stops it.
+void AppObserveKeystrokes(App* app,
+                          void (*fn)(Window* win, KeystrokeEvent* ev));
 // Fires for a click no element handled — the outside click that dismisses an
 // overlay. Elements carry their own listener; this is not a dispatch table.
 void WindowOnUnhandledClick(Window* win, Listener l);

@@ -2354,6 +2354,9 @@ bool PlatScrollGestureLocks() {
 bool PlatAsyncIo() {
     return kPlatFacts.asyncIo;
 }
+bool PlatAppMenuBarTakesKeys() {
+    return kPlatFacts.appMenuBarTakesKeys;
+}
 float PlatWindowShadowSize() {
     return kPlatFacts.windowShadowSize;
 }

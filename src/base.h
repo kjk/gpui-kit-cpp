@@ -292,6 +292,9 @@ struct PlatFacts {
     bool scrollGestureLocks = true;
     // Requests answer asynchronously instead of on a worker (the browser).
     bool asyncIo = false;
+    // A lone Alt or F10 gives the app menu bar the keyboard. macOS Option
+    // and F10 mean nothing to a menu; on the web they belong to the browser.
+    bool appMenuBarTakesKeys = true;
     // The shadow a client-decorated window draws around itself.
     float windowShadowSize = 0.f;
     // 64 MB. Untouched address space costs nothing on a hosted OS, so an
@@ -331,6 +334,7 @@ const char* PlatShellPlatformName();
 bool PlatBlockSelectUsesControl();
 bool PlatScrollGestureLocks();
 bool PlatAsyncIo();
+bool PlatAppMenuBarTakesKeys();
 float PlatWindowShadowSize();
 
 void* AllocZero(int count, int size);

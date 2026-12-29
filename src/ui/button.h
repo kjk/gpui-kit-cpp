@@ -195,6 +195,7 @@ struct Button {
     // which is the visual selected style. Unset exposes no selected state.
     bool accessibilitySelected = false;
     bool hasAccessibilitySelected = false;
+    bool accessibilityActiveDescendant = false;
     El* extra = nullptr;
     ArenaVec<El*> children;
     // Size::Size(px), when the caller gave one instead of a Size.
@@ -310,6 +311,9 @@ struct Button {
     // Whether this button is the selected item of a set, such as the
     // current page of a pagination control. Separate from Selected.
     Button* AriaSelected(bool value);
+    // Mark the button as its focused container's highlighted child, so a
+    // screen reader reads it.
+    Button* ActiveDescendant(bool active = true);
     Button* OnClick(Listener l);
     Button* OnHover(Listener l);
     Button* OnClickAction(uint32_t action, int64_t arg = 0);

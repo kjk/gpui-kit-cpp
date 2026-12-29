@@ -109,6 +109,7 @@ const PlatFacts kPlatFacts = {
     .scrollGestureLocks = false,
     // fetch() answers on the main thread; there is no worker to block.
     .asyncIo = true,
+    .appMenuBarTakesKeys = false,
     // 4 MB, where the hosted targets say 64. A reservation is spent memory
     // here, and a page that opened six arenas at 64 MB apiece would ask the
     // browser for nearly half a gigabyte before drawing a pixel. An arena

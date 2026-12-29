@@ -1837,7 +1837,13 @@ void WindowModifiersChanged(Window* win, Modifiers m) {
                    m.shift != was.shift || m.platform != was.platform ||
                    m.function != was.function;
     bool secondaryChanged = m.Secondary() != was.Secondary();
+    bool altReleased = was.alt && !m.alt;
+    bool altPressed = !was.alt && m.alt;
     win->modifiers = m;
+    if (altPressed) {
+        win->altUsed = false;
+        win->altChord = false;
+    }
     if (secondaryChanged && win->debugLabelShown) {
         AppInvalidate(win);
     }
@@ -1847,6 +1853,17 @@ void WindowModifiersChanged(Window* win, Modifiers m) {
         ModifiersChangedEvent ev;
         ev.modifiers = m;
         WindowDispatchModifiersChanged(win, &ev);
+    }
+    // GPUI sends an Alt released with no other key pressed as the keystroke
+    // "alt". Observed after ModifiersChanged, as a keystroke observer is.
+    // GPUI 0.3.0 still reports an Alt used for the mouse as that keystroke;
+    // the observer reads altUsed and leaves the bar alone. A chord such as
+    // Alt+X is not that keystroke.
+    if (altReleased && !win->altChord && win->app && win->app->onKeystroke) {
+        KeystrokeEvent ev;
+        ev.key = KeyAlt;
+        ev.modifiers = m;
+        win->app->onKeystroke(win, &ev);
     }
 }
 
@@ -1976,6 +1993,10 @@ bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
     // Let capture handlers prevent the default for this keystroke.
     win->defaultPrevented = false;
     WindowTrackModifiers(win, key, true, shift, ctrl, alt, platform, function);
+    if (win->modifiers.alt && !IsModifierKeyCode(key)) {
+        win->altUsed = true;
+        win->altChord = true;
+    }
     // Window::dispatch_event: a KeyDown puts the window in keyboard modality
     // before anything handles it. `Hitbox::is_hovered` answers false from
     // then on, so the hovered element hears on_hover(false) once the key has
@@ -2004,6 +2025,18 @@ bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
     // WindowState observes every keystroke, whatever handled it.
     if (key == KeyEscape && !shift && !ctrl && !alt && !platform && !function) {
         TooltipDismissFromKeyboard(win);
+    }
+    // observe_keystrokes: after the keymap and the focus path, including a
+    // key an app binding already took.
+    if (win->app && win->app->onKeystroke && !IsModifierKeyCode(key)) {
+        KeystrokeEvent ev;
+        ev.key = key;
+        ev.modifiers = win->modifiers;
+        ev.action = handled ? 1 : 0;
+        win->app->onKeystroke(win, &ev);
+        if (!ev.propagate) {
+            handled = true;
+        }
     }
     if (!wasKeyboard && win->lastInputKeyboard) {
         if (win->hoverId) {
@@ -3260,6 +3293,9 @@ static void DispatchMouseObservers(Window* win, const Event& input,
 static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
     float x = in.x;
     float y = in.y;
+    if (win->active && in.modifiers.alt && win->mouseDown) {
+        win->altUsed = true;
+    }
     win->mouseX = x;
     win->mouseY = y;
     win->pointerInWindow = true;
@@ -3282,7 +3318,9 @@ static void DispatchMouseMove(Window* win, const MouseMoveEvent& in) {
         AppInvalidate(win);
     }
     win->mouseModifiers = in.modifiers;
-    win->modifiers = in.modifiers;
+    // A move reports the modifiers that are held. If Alt went up without a
+    // modifiers-changed event, this is that release.
+    WindowModifiersChanged(win, in.modifiers);
     DispatchMouseObservers(win, in, &PaintCtx::MouseObserver::move);
     if (HoverDefAt(win, x, y)) {
         WindowApplyCursor(win, CursorKind::Pointer, nullptr);
@@ -3674,7 +3712,10 @@ static void DispatchMouseDownChain(Window* win, float x, float y,
 }
 
 static void DispatchMouseDown(Window* win, const MouseDownEvent& in) {
-    win->modifiers = in.modifiers;
+    WindowModifiersChanged(win, in.modifiers);
+    if (win->active && in.modifiers.alt) {
+        win->altUsed = true;
+    }
 #ifndef NDEBUG
     // paint_debug_info's capture-phase listener: a press on a debug label,
     // the secondary modifier held, prints where its element was made and
@@ -4228,6 +4269,9 @@ static Point ScrollMaskDelta(Window* win, const ScrollRect& s,
 }
 
 static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
+    if (win->active && in.modifiers.alt) {
+        win->altUsed = true;
+    }
     ScrollWheelScope wheel(win, in);
     // The offset has not moved yet, so mark the scroll for the next paint of
     // every bar over the pointer.
@@ -4492,6 +4536,9 @@ static Point GestureHitPoint(Window* win, float x, float y) {
 // innermost first, until a handler clears `propagate`. A touch-screen pinch
 // uses the point its touch began at.
 static void DispatchPinch(Window* win, const PinchEvent& in) {
+    if (win->active && in.modifiers.alt) {
+        win->altUsed = true;
+    }
     Vec<int> chain;
     Point at = GestureHitPoint(win, in.x, in.y);
     HitChain(win, at.x, at.y, &chain);

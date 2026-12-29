@@ -375,10 +375,22 @@ void TestSimulateResize(Window* win, float w, float h) {
     if (!win) {
         return;
     }
+    if (win->modifiers.alt) {
+        win->altUsed = true;
+    }
     win->paint.viewW = w;
     win->paint.viewH = h;
     TestDraw(win);
     TestFlushEffects(win->app);
+}
+
+void TestSetWindowActive(Window* win, bool active) {
+    if (!win) {
+        return;
+    }
+    WindowSetActive(win, active);
+    TestFlushEffects(win->app);
+    TestRunUntilParked(win->app);
 }
 
 // The soonest instant something on `win` wants the clock to reach, or -1.

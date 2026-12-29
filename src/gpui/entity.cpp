@@ -334,6 +334,13 @@ void WindowOnKey(Window* win, Listener l) {
     }
 }
 
+void AppObserveKeystrokes(App* app,
+                          void (*fn)(Window* win, KeystrokeEvent* ev)) {
+    if (app) {
+        app->onKeystroke = fn;
+    }
+}
+
 void WindowOnScrollWheel(Window* win, Listener l) {
     if (win) {
         win->onScrollWheel = l;
@@ -464,6 +471,9 @@ void WindowSetActive(Window* win, bool active) {
         return;
     }
     win->active = active;
+    if (win->modifiers.alt) {
+        win->altUsed = true;
+    }
     if (!active) {
         WindowCancelPointerGesture(win);
         // Window::deactivate. Everything the keyboard was part-way through is

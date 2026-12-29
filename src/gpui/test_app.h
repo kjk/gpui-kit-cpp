@@ -81,6 +81,8 @@ int TestSimulateNextFrame(Window* win);
 void TestFlushEffects(App* app);
 // cx.simulate_resize(size): the new size, and the frame it brings.
 void TestSimulateResize(Window* win, float w, float h);
+// cx.update(|window, _| window.activate_window()) / cx.deactivate_window().
+void TestSetWindowActive(Window* win, bool active);
 
 // cx.run_until_parked(): run the posted main-thread work, wait for the
 // background work and run what it posts back, fire every timer that is due
