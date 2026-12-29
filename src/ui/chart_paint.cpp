@@ -765,8 +765,8 @@ Rgba ChartBarTooltipColor(const ChartSeries& c, int index, int series) {
 // The rows TooltipContent::apply writes for a series chart's point `index`:
 // open, high, low and close for a candle, the bar for a bar chart, and one
 // per series otherwise, in the order the chart added them.
-static int ChartSeriesTooltipRows(const ChartSeries& c, int index,
-                                  ChartTooltipSeriesRow* rows, int cap) {
+int ChartSeriesTooltipRows(const ChartSeries& c, int index,
+                           ChartTooltipSeriesRow* rows, int cap) {
     int nRows = 0;
     auto addRow = [&](Rgba swatch, Str name, double value) {
         if (nRows < cap) {
@@ -818,6 +818,29 @@ static int ChartSeriesTooltipRows(const ChartSeries& c, int index,
                 exactFirst();
             } else {
                 rows[nRows - 1].row = s;
+            }
+        }
+    } else if (c.kind == ChartKind::Line) {
+        // One row per line that has a finite position at this datum. A
+        // missing value, or one that overflows a pinned axis, is left out
+        // and the next line keeps its series index.
+        ScaleLinear y = ChartPointValueScale(c, 50.f);
+        auto shown = [&](float value) {
+            if (!isfinite(value)) {
+                return false;
+            }
+            float at = 0;
+            return y.Tick(value, &at) && isfinite(at);
+        };
+        if (c.ys && shown(c.ys[index])) {
+            addRow(c.stroke, c.name, c.ys[index]);
+            exactFirst();
+            rows[nRows - 1].row = 0;
+        }
+        for (int k = 0; k < c.nMore; k++) {
+            if (c.more[k].ys && shown(c.more[k].ys[index])) {
+                addRow(c.more[k].stroke, c.more[k].name, c.more[k].ys[index]);
+                rows[nRows - 1].row = k + 1;
             }
         }
     } else {
@@ -2047,19 +2070,50 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
                 overPlot = false;
             }
             hasDot = any || seriesN == 1;
+        } else if (c.kind == ChartKind::Line) {
+            // Each line with a finite position at the hovered x gets a dot.
+            // A line with none is left out, and the tooltip stays if any
+            // line remains.
+            bool any = false;
+            if (ys && isfinite(ys[index]) && isfinite(Yat(ys[index]))) {
+                any = true;
+            }
+            for (int k = 0; k < c.nMore; k++) {
+                if (c.more[k].ys && isfinite(c.more[k].ys[index]) &&
+                    isfinite(Yat(c.more[k].ys[index]))) {
+                    any = true;
+                }
+            }
+            if (overPlot && !any) {
+                overPlot = false;
+            }
+            hasDot = any;
         } else if (overPlot && ys && !hasDot && c.kind != ChartKind::Area) {
             overPlot = false;
         }
         Point dotsBuf[5] = {};
         int nDots = 0;
         if (overPlot && ys) {
-            if (hasDot) {
-                dotsBuf[nDots++] = {lineX - x, Yat(ys[index]) - y};
-            }
-            for (int k = 0; k < c.nMore && nDots < 5; k++) {
-                if (c.more[k].ys && isfinite(c.more[k].ys[index])) {
-                    dotsBuf[nDots++] = {lineX - x,
-                                        Yat(c.more[k].ys[index]) - y};
+            if (c.kind == ChartKind::Line) {
+                if (isfinite(ys[index]) && isfinite(Yat(ys[index]))) {
+                    dotsBuf[nDots++] = {lineX - x, Yat(ys[index]) - y};
+                }
+                for (int k = 0; k < c.nMore && nDots < 5; k++) {
+                    if (c.more[k].ys && isfinite(c.more[k].ys[index]) &&
+                        isfinite(Yat(c.more[k].ys[index]))) {
+                        dotsBuf[nDots++] = {lineX - x,
+                                            Yat(c.more[k].ys[index]) - y};
+                    }
+                }
+            } else {
+                if (hasDot) {
+                    dotsBuf[nDots++] = {lineX - x, Yat(ys[index]) - y};
+                }
+                for (int k = 0; k < c.nMore && nDots < 5; k++) {
+                    if (c.more[k].ys && isfinite(c.more[k].ys[index])) {
+                        dotsBuf[nDots++] = {lineX - x,
+                                            Yat(c.more[k].ys[index]) - y};
+                    }
                 }
             }
         }
@@ -2101,13 +2155,22 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
             Point dotAt[5] = {};
             Rgba dotInk[5] = {};
             int nDotAt = 0;
-            dotInk[nDotAt] = c.stroke;
-            dotAt[nDotAt++] = {targetX, Yat(ys[index])};
+            if (c.kind != ChartKind::Line ||
+                (isfinite(ys[index]) && isfinite(Yat(ys[index])))) {
+                dotInk[nDotAt] = c.stroke;
+                dotAt[nDotAt++] = {targetX, Yat(ys[index])};
+            }
             for (int k = 0; k < c.nMore && nDotAt < 5; k++) {
-                if (c.more[k].ys) {
-                    dotInk[nDotAt] = c.more[k].stroke;
-                    dotAt[nDotAt++] = {targetX, Yat(c.more[k].ys[index])};
+                if (!c.more[k].ys) {
+                    continue;
                 }
+                if (c.kind == ChartKind::Line &&
+                    (!isfinite(c.more[k].ys[index]) ||
+                     !isfinite(Yat(c.more[k].ys[index])))) {
+                    continue;
+                }
+                dotInk[nDotAt] = c.more[k].stroke;
+                dotAt[nDotAt++] = {targetX, Yat(c.more[k].ys[index])};
             }
             if (nDotAt > held.dotCount) {
                 nDotAt = held.dotCount;

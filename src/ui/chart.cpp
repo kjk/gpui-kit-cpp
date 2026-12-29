@@ -233,8 +233,31 @@ LineChart* LineChart::New(Ctx* cx, const float* ys, int n, const char* file,
     c->stroke = ThemeNow(cx->app).chart2;
     return c;
 }
+LineChart* LineChart::Y(const float* v) {
+    ChartSeriesExtra series = {};
+    series.ys = v;
+    series.stroke = ChartSeriesColor(ThemeNow(cx->app), len(more) + 1);
+    more.Append(a, series);
+    return this;
+}
 LineChart* LineChart::Stroke(Rgba c) {
-    stroke = c;
+    // stroke(..) colours the line added last.
+    if (len(more) > 0) {
+        more[len(more) - 1].stroke = c;
+    } else {
+        stroke = c;
+    }
+    return this;
+}
+LineChart* LineChart::Name(Str name) {
+    return Tooltip(name);
+}
+LineChart* LineChart::Tooltip(Str name) {
+    if (len(more) > 0) {
+        more[len(more) - 1].name = name;
+    } else {
+        tooltipName = name;
+    }
     return this;
 }
 void PointAxes::ApplyTo(Arena* arena, ChartSeries* chart) const {
@@ -266,6 +289,8 @@ El* LineChart::IntoEl() {
     // Every chart takes the pointer now that its id defaults (upstream
     // a2d15b56); only a hand-built ChartEl stays a still picture.
     ChartApplyIdentity(chart, *this, interactive);
+    chart->more = more.Flatten(a);
+    chart->nMore = len(more);
     return e;
 }
 

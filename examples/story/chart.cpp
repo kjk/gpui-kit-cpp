@@ -1255,6 +1255,48 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
         }
 
         case 28: {
+            // Visitors by Device: three lines over the first thirty days,
+            // sharing the axes and the tooltip.
+            const int days = 30;
+            const ChartLegend legend[] = {{th.chart4, "Desktop"},
+                                          {th.chart2, "Mobile"},
+                                          {th.chart1, "Tablet"}};
+            double latest = 0;
+            double previous = 0;
+            for (int i = days - 7; i < days; i++) {
+                latest += (double)kDailyDesktop[i] + kDailyMobile[i] +
+                          kDailyTablet[i];
+            }
+            for (int i = days - 14; i < days - 7; i++) {
+                previous += (double)kDailyDesktop[i] + kDailyMobile[i] +
+                            kDailyTablet[i];
+            }
+            float change = previous == 0
+                               ? 0
+                               : (float)((latest - previous) / previous * 100.);
+            return ChartCard(
+                cx, "Visitors by Device", "April 2025",
+                component::LineChart::New(cx, kDailyDesktop, days)
+                    ->Labels(kDailyDate)
+                    ->Stroke(th.chart4)
+                    ->Name(StrL("Desktop"))
+                    ->Y(kDailyMobile)
+                    ->Stroke(th.chart2)
+                    ->Name(StrL("Mobile"))
+                    ->Y(kDailyTablet)
+                    ->Stroke(th.chart1)
+                    ->Name(StrL("Tablet"))
+                    ->TickMargin(4)
+                    ->Id(StrL("line-chart-multiple"))
+                    ->IntoEl()
+                    ->W(kFill)
+                    ->H(kFill),
+                false, TrendLine(cx, change, "this week"),
+                "One line per series, sharing the axes and the tooltip", legend,
+                3);
+        }
+
+        case 29: {
             return ChartCard(cx, "Line Chart - Tooltip",
                              component::LineChart::New(cx, kMonthlyDesktop,
                                                        kMonthlyDeviceCount)
@@ -1272,7 +1314,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 29: {
+        case 30: {
             return ChartCard(cx, "Line Chart - Linear",
                              component::LineChart::New(cx, kMonthlyDesktop,
                                                        kMonthlyDeviceCount)
@@ -1286,7 +1328,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 30: {
+        case 31: {
             return ChartCard(cx, "Line Chart - Step After",
                              component::LineChart::New(cx, kMonthlyDesktop,
                                                        kMonthlyDeviceCount)
@@ -1300,7 +1342,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 31: {
+        case 32: {
             return ChartCard(cx, "Line Chart - Dots",
                              component::LineChart::New(cx, kMonthlyDesktop,
                                                        kMonthlyDeviceCount)
@@ -1314,7 +1356,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 34: {
+        case 35: {
             float revenue = SumF(kMetricRevenue, kMetricCount);
             float lastYear = SumF(kMetricLastYear, kMetricCount);
             const ChartLegend legend[] = {{th.chart2, "2025"},
@@ -1349,8 +1391,8 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              "Gradient fills fade to the baseline", legend, 2);
         }
 
-        case 32:
-        case 33: {
+        case 33:
+        case 34: {
             // The four single-series area charts, which differ only in how the
             // run of points is joined and what is under it.
             struct AreaCard {
@@ -1364,7 +1406,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 {"Area Chart", 0, false},
                 {"Area Chart - Linear", 1, false},
             };
-            const AreaCard& ac = kAreas[index - 30];
+            const AreaCard& ac = kAreas[index - 31];
             {
                 component::AreaChart* ch =
                     component::AreaChart::New(cx, kMonthlyDesktop,
@@ -1388,7 +1430,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             }
         }
 
-        case 35: {
+        case 36: {
             // Intraday Price: the first four fifths of a trading day's minute
             // prices, on an axis laid out for the whole session and a y axis
             // pinned a quarter of the range below the low.
@@ -1422,7 +1464,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "A pinned y axis, and room for the minutes still to come");
         }
 
-        case 36: {
+        case 37: {
             // Orders against sessions, one dot a month, on axes that start
             // away from zero.
             int busiest = 0;
@@ -1460,7 +1502,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "Neither axis starts at zero");
         }
 
-        case 37: {
+        case 38: {
             // A session is in one series and has no point in the other.
             float* change =
                 (float*)Alloc(a, (int)sizeof(float) * kStockPriceCount);
@@ -1509,7 +1551,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "High to low against open to close", legend, 2);
         }
 
-        case 38: {
+        case 39: {
             // The candlesticks, off stock-prices.json. Forty sessions do not
             // fit forty labels, so every card thins them.
             return ChartCard(cx, "Candlestick Chart",
@@ -1527,7 +1569,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 39: {
+        case 40: {
             // Averages of the last 5 and 20 closes, with no price before the
             // session that completes the first one.
             float* sma5 =
@@ -1558,9 +1600,9 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "The averages start on sessions 5 and 20", legend, 2);
         }
 
-        case 40:
         case 41:
-        case 42: {
+        case 42:
+        case 43: {
             // body_width_ratio: half a band, then the whole of it.
             struct CandleCard {
                 const char* title;
@@ -1572,7 +1614,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 {"Candlestick Chart - Wide", 1.0f, 5},
                 {"Candlestick Chart - Tick Margin", 0.8f, 10},
             };
-            const CandleCard& cc = kCandles[index - 38];
+            const CandleCard& cc = kCandles[index - 39];
             {
                 return ChartCard(cx, cc.title,
                                  component::CandlestickChart::New(
@@ -1591,8 +1633,8 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             }
         }
 
-        case 43:
-        case 44: {
+        case 44:
+        case 45: {
             // The two TSLA income statements, each a sankey of its own. A sqrt
             // value scale keeps the revenue flow from dwarfing the small profit
             // and expense ones, and the nodes carry the fixture's own colours.
@@ -1600,7 +1642,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                                                                kTsla1Nodes};
             const TslaLink* kTslaLinks[kTslaStatementCount] = {kTsla0Links,
                                                                kTsla1Links};
-            int st = index - 41;
+            int st = index - 42;
             {
                 component::SankeyChart* sk =
                     component::SankeyChart::New(cx)
@@ -1671,8 +1713,8 @@ El* ChartStory::Render(ChartStory* self, Ctx* cx) {
     };
     // Ten fixed fixture sections; separators are rows in the same list.
     const int sectionCounts[] = {1, 4, 4, 2, 17,
-                                 4, 4, 2, 5, kTslaStatementCount};
-    constexpr int kMaxRows = 43 + kTslaStatementCount + 8;
+                                 5, 4, 2, 5, kTslaStatementCount};
+    constexpr int kMaxRows = 44 + kTslaStatementCount + 8;
     Row rows[kMaxRows];
     float sizes[kMaxRows];
     int count = 0;

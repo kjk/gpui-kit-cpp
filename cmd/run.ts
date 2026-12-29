@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "bbddb32efd2bafc3c13819c61bfd0ff7e855c77b",
+  sha: "72382c20ec777e906b5a26d9df3840f886fcebd2",
   date: "2026-12-29",
-  subject: "chart: Draw grouped and stacked series in BarChart (#5098)",
+  subject: "chart: Draw several series in LineChart (#5097)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

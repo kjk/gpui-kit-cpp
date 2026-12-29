@@ -2638,6 +2638,124 @@ static void NegativeHorizontalLabelsStayInsideTheChart() {
     utassert(bars[0].x >= 30.f + 2.f);
 }
 
+// line_chart.rs: every_series_fits_the_scales.
+static void EverySeriesFitsTheScales() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    const float first[2] = {1, -5};
+    const float second[2] = {40, 2};
+    El* line = LineChart::New(&cx, first, 2)
+                   ->Y(second)
+                   ->XAxis(false)
+                   ->YPadding(0, 0)
+                   ->IntoEl();
+    ScaleLinear y = ChartPointValueScale(*ChartOf(line), 50.f);
+    float at = -1;
+    utassert(y.Tick(40, &at) && at == 0.f);
+    utassert(y.Tick(-5, &at) && at == 50.f);
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
+// line_chart.rs: settings_belong_to_the_series_before_them.
+static void LineSettingsBelongToTheSeriesBeforeThem() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    const float one[1] = {1};
+    Rgba red = Rgb(255, 0, 0);
+    Rgba blue = Rgb(0, 0, 255);
+    LineChart* chart = LineChart::New(&cx, one, 1)
+                           ->Stroke(red)
+                           ->Name(StrL("a"))
+                           ->Y(one)
+                           ->Y(one)
+                           ->Name(StrL("c"))
+                           ->Stroke(red)
+                           ->Stroke(blue);
+    utassert(StrEq(chart->tooltipName, StrL("a")));
+    utassert(!chart->more[0].name.s);
+    utassert(StrEq(chart->more[1].name, StrL("c")));
+    const Theme& th = ThemeNow(&app);
+    utassert(ChartColorEq(chart->stroke, red));
+    utassert(ChartColorEq(chart->more[0].stroke, th.chart4));
+    utassert(ChartColorEq(chart->more[1].stroke, blue));
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
+// line_chart.rs: a_series_without_a_value_has_no_point.
+static void ASeriesWithoutAValueHasNoPoint() {
+    const float first[1] = {1};
+    const float second[1] = {NAN};
+    const float third[1] = {3};
+    ChartSeriesExtra extra[2] = {};
+    extra[0].ys = second;
+    extra[1].ys = third;
+    ChartSeries chart = {};
+    chart.kind = ChartKind::Line;
+    chart.ys = first;
+    chart.n = 1;
+    chart.more = extra;
+    chart.nMore = 2;
+    ChartTooltipSeriesRow rows[4] = {};
+    int n = ChartSeriesTooltipRows(chart, 0, rows, 4);
+    utassert(n == 2);
+    utassert(rows[0].row == 0 && rows[0].value == 1);
+    utassert(rows[1].row == 2 && rows[1].value == 3);
+}
+
+static double gOverflowRows[4] = {};
+static int gOverflowRowCount = 0;
+static Str RecordOverflowRow(Arena* a, const void*, int, double value, void*) {
+    if (gOverflowRowCount < 4) {
+        gOverflowRows[gOverflowRowCount++] = value;
+    }
+    return ChartFormatValue(a, value);
+}
+
+struct OverflowLineView {
+    static El* Render(OverflowLineView*, Ctx* cx) {
+        static const float xs[] = {0, 1};
+        static const float huge[] = {3.402823466e+38f, 3.402823466e+38f};
+        static const float half[] = {0.5f, 0.5f};
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(LineChart::New(cx, huge, 2)
+                        ->Y(half)
+                        ->YDomain(0, 1)
+                        ->Appear(false)
+                        ->TooltipValue(&RecordOverflowRow)
+                        ->Id(StrL("overflow-line"))
+                        ->IntoEl()
+                        ->W(100)
+                        ->H(50));
+    }
+};
+
+// line_chart.rs: tooltip_rows_match_the_dots_when_a_position_overflows.
+static void TooltipRowsMatchTheDotsWhenAPositionOverflows() {
+    App* app = TestAppNew();
+    component::Init(app);
+    Window* win =
+        TestWindowOpen(app, EntityNew<OverflowLineView>(app), 100, 50);
+    TestDraw(win);
+    TestSimulateMouseMove(win, {50, 10});
+    TestAdvanceClock(app, 500);
+    gOverflowRowCount = 0;
+    TestDraw(win);
+    utassert(gOverflowRowCount == 1);
+    utassert(gOverflowRows[0] == 0.5);
+    TestAppFree(app);
+}
+
 // bar_chart.rs: a_label_in_a_stack_is_readable_on_a_translucent_fill.
 // A 10% fill is as light or dark as the background behind it, so the
 // label takes the colour that background itself would.
@@ -3217,6 +3335,10 @@ void TestChart() {
     NegativeHorizontalLabelsStayInsideTheChart();
     ALabelInAStackIsReadableOnATranslucentFill();
     AnEmptyBandCanStillShowCustomContent();
+    EverySeriesFitsTheScales();
+    LineSettingsBelongToTheSeriesBeforeThem();
+    ASeriesWithoutAValueHasNoPoint();
+    TooltipRowsMatchTheDotsWhenAPositionOverflows();
     TooltipFillRendersTheCallerContentWithoutBuildingRows();
     ACanvasPaintsBeforeItsCustomPaintAndItsChildren();
     AHoveredSeriesChartPaintsItsTooltip();

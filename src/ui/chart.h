@@ -388,6 +388,9 @@ struct ChartTooltipSeriesRow {
     // this one makes it other than its place in the list.
     int row = -1;
 };
+// The rows a series chart's tooltip writes for datum `index`.
+int ChartSeriesTooltipRows(const ChartSeries& c, int index,
+                           ChartTooltipSeriesRow* rows, int cap);
 
 // chart/mod.rs TooltipContent::apply: write `tooltip` for datum `d` — the
 // chart's title, when it has one (`hasTitle`) or the caller gave one, and
@@ -841,9 +844,12 @@ struct AreaChart : PointChartBuilder<AreaChart> {
 };
 
 // LineChart: the same run of points as an area chart, with nothing filled
-// under it.
+// under it. Each Y adds a line on the same axes; Stroke and Name after it
+// belong to that line.
 struct LineChart : PointChartBuilder<LineChart> {
     bool dot = false;
+    // The lines after the first, in the order Y() named them.
+    ArenaVec<ChartSeriesExtra> more;
 
     static LineChart* New(Ctx* cx, const float* ys, int n,
                           const char* file = __builtin_FILE(),
@@ -853,7 +859,13 @@ struct LineChart : PointChartBuilder<LineChart> {
     static LineChart* New(Ctx* cx, const double* ys, int n,
                           const char* file = __builtin_FILE(),
                           int line = __builtin_LINE());
+    // y(..): another line over the same axes. The Stroke and Name after it
+    // belong to that line.
+    LineChart* Y(const float* ys);
     LineChart* Stroke(Rgba c);
+    // name(..): the tooltip name of the line added last.
+    LineChart* Name(Str name);
+    LineChart* Tooltip(Str name);
     LineChart* Dot(bool v = true);
     El* IntoEl();
 };
