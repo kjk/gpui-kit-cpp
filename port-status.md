@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4f3c56b6d6d3fe3c5540815805339af69a19190b`
-(2026-12-28, text: Keep the text cursor over inline code's padding and its whole line (#5261)).
-The I-beam covers an inline-flow fragment's share of the line, including
-inline code's padding and the taller line around it.
+Processed through `4b40d1e99b7c80202e2f5a64248832c8f257f015`
+(2026-12-28, carousel: Keep sliding when navigating around a loop wrap (#5263)).
+An interrupted loop wrap keeps the carousel spring and records the
+coordinate shift; a settled wrap starts a fresh spring at rest.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

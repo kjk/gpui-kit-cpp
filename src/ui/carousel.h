@@ -60,6 +60,9 @@ struct CarouselState {
     bool loopLayoutRemovalPending = false;
     Point loopMotionTarget = {};
     bool hasLoopMotionTarget = false;
+    // How far the scroll coordinate has moved away from the running spring.
+    // An interrupted wrap shifts the coordinate and leaves the spring alone.
+    float loopMotionShift = 0;
     bool wheelBurstActive = false;
     int wheelBurstEpoch = 0;
     FocusHandle focus = {};
@@ -97,6 +100,7 @@ struct CarouselState {
     bool IsPointerDragLocked() const;
     bool ShouldSuppressPointerClick() const { return suppressPointerClick; }
     int MotionRevision() const { return motionRevision; }
+    float LoopMotionShift() const { return loopMotionShift; }
     Size FrameSize() const;
     void SetGeometry(Bounds viewport, Bounds frame, const Bounds* itemBounds,
                      int n, bool hasRunway);
@@ -120,7 +124,7 @@ struct CarouselState {
     bool HandleWheelStep(Axis axis, float delta, Ctx* cx);
     Point Offset() const { return offset; }
     void SetOffset(Point value) { offset = value; }
-    void IngestPendingGeometry(Ctx* cx);
+    void IngestPendingGeometry(Ctx* cx, const PaintCtx* paint = nullptr);
 
     static void OnAction(CarouselState* self, Ctx* cx,
                          const ActionEvent* event);

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "4f3c56b6d6d3fe3c5540815805339af69a19190b",
+  sha: "4b40d1e99b7c80202e2f5a64248832c8f257f015",
   date: "2026-12-28",
-  subject: "text: Keep the text cursor over inline code's padding and its whole line (#5261)",
+  subject: "carousel: Keep sliding when navigating around a loop wrap (#5263)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

@@ -5,6 +5,8 @@
 #include "gpui/keymap.h"
 #include "ui/i18n.h"
 
+#include "gpui/paint.h"
+
 #include <math.h>
 
 namespace gpui {
@@ -364,6 +366,16 @@ void CarouselState::SetGeometry(Bounds vp, const Bounds* itemBounds, int n) {
     SetGeometry(vp, vp, itemBounds, n, loopLayout.active);
 }
 
+static bool IsOnLoopRunway(const CarouselState* s, float offset) {
+    if (!s->loopLayout.active) return false;
+    Point first, last;
+    if (!HasSnap(s, 0, &first)) return false;
+    int lastIx = s->itemCount - 1;
+    if (lastIx < 0 || !HasSnap(s, lastIx, &last)) return false;
+    return offset <= PrimaryOffset(s, first) + s->loopLayout.cycleExtent &&
+           offset >= PrimaryOffset(s, last) - s->loopLayout.cycleExtent;
+}
+
 static bool RebasePendingLoopMotion(CarouselState* s) {
     if (!s->hasLoopMotionTarget) return false;
     Point real;
@@ -373,9 +385,13 @@ static bool RebasePendingLoopMotion(CarouselState* s) {
     }
     float delta =
         PrimaryOffset(s, real) - PrimaryOffset(s, s->loopMotionTarget);
-    ShiftScrollCoordinate(s, delta);
+    // Quick navigation can leave the track more than a cycle behind. It then
+    // stays where it is, which looks the same and drops that lap.
+    if (IsOnLoopRunway(s, PrimaryOffset(s, s->offset) + delta)) {
+        ShiftScrollCoordinate(s, delta);
+        s->loopMotionShift += delta;
+    }
     s->hasLoopMotionTarget = false;
-    s->motionRevision++;
     return true;
 }
 
@@ -390,6 +406,7 @@ bool CarouselState::SettleLoopMotion(Point rendered, Point* out, Ctx* cx) {
     Point real;
     if (!HasSnap(this, selectedIndex, &real)) return false;
     offset = real;
+    loopMotionShift = 0;
     motionRevision++;
     if (cx) Notify(cx);
     if (out) *out = real;
@@ -844,9 +861,15 @@ static bool SameBounds(Bounds a, Bounds b) {
            fabsf(a.w - b.w) <= kTolerance && fabsf(a.h - b.h) <= kTolerance;
 }
 
-void CarouselState::IngestPendingGeometry(Ctx* cx) {
+void CarouselState::IngestPendingGeometry(Ctx* cx, const PaintCtx* paint) {
     // boundsOut is window space after the track's scroll; snap geometry is
     // kept in the unscrolled content space ScrollHandle uses.
+    //
+    // Layout places children with the painted scroll, which is the offset
+    // rounded to a device pixel. Subtracting the exact offset leaves a
+    // fraction of a pixel while the spring is between snaps, and that is
+    // more than the 0.01 layout tolerance: the geometry revision changes
+    // and the snap spring starts over at its target.
     //
     // CarouselGeometry::read: everything is relative to the content frame's
     // origin. Window-space bounds move whenever an ancestor scrolls or shifts
@@ -855,9 +878,15 @@ void CarouselState::IngestPendingGeometry(Ctx* cx) {
     // new geometry revision, which would restart a running snap.
     float ox = pendingFrame.x;
     float oy = pendingFrame.y;
+    float scrollX = offset.x;
+    float scrollY = offset.y;
+    if (paint) {
+        scrollX = -ScrollPainted(paint, -offset.x);
+        scrollY = -ScrollPainted(paint, -offset.y);
+    }
     for (int i = 0; i < len(pendingItems); i++) {
-        pendingItems[i].x -= offset.x + ox;
-        pendingItems[i].y -= offset.y + oy;
+        pendingItems[i].x -= scrollX + ox;
+        pendingItems[i].y -= scrollY + oy;
     }
     pendingViewport.x -= ox;
     pendingViewport.y -= oy;
@@ -1035,7 +1064,7 @@ static void CarouselIngestPaint(PaintCtx* ctx, El*, void* user) {
     cx.app = ctx->app;
     cx.win = ctx->window;
     cx.a = ctx->window ? ctx->window->frameArena : nullptr;
-    state->IngestPendingGeometry(&cx);
+    state->IngestPendingGeometry(&cx, ctx);
 }
 
 Carousel* Carousel::New(Ctx* cx, Str valueId,
@@ -1144,11 +1173,15 @@ El* CarouselContent::IntoEl() {
     float runway = snapshot ? snapshot->LoopRunway() : -1.f;
     bool hasRunway = runway > 0;
     int selected = snapshot ? snapshot->selectedIndex : -1;
-    float current = snapshot ? AxisValue(snapshot->offset, axis) : 0;
+    float motionShift = snapshot ? snapshot->loopMotionShift : 0;
+    // The spring's own coordinate, which a loop rebase does not move.
+    float current =
+        snapshot ? AxisValue(snapshot->offset, axis) - motionShift : 0;
     float target = current;
     if (snapshot && !transitioning) {
         if (selected >= 0 && snapshot->HasMotionTargetFor(selected)) {
-            target = AxisValue(snapshot->MotionTargetFor(selected), axis);
+            target = AxisValue(snapshot->MotionTargetFor(selected), axis) -
+                     motionShift;
         }
     }
     if (interacting) target = current;
@@ -1161,7 +1194,7 @@ El* CarouselContent::IntoEl() {
                      snapshot ? snapshot->geometryRevision : 0));
     float animated = SpringValue(cx, motionKey, target, snap);
     Point drawn = snapshot ? snapshot->offset : Point{};
-    SetAxisValue(&drawn, axis, animated);
+    SetAxisValue(&drawn, axis, animated + motionShift);
     SetAxisValue(&drawn,
                  axis == Axis::Horizontal ? Axis::Vertical : Axis::Horizontal,
                  0);
@@ -1169,6 +1202,13 @@ El* CarouselContent::IntoEl() {
         Point rebased = {};
         if (snapshot->SettleLoopMotion(drawn, &rebased, cx)) {
             drawn = rebased;
+            // Start the fresh spring at rest here. The next frame may be the
+            // one that already has a new target.
+            uint32_t settledKey =
+                MotionId(StrL("carousel-content"),
+                         fmt("offset-%d-%d", snapshot->motionRevision,
+                             snapshot->geometryRevision));
+            SpringValue(cx, settledKey, AxisValue(drawn, axis), snap);
         }
     }
     if (snapshot) snapshot->offset = drawn;

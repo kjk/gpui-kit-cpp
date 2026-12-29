@@ -510,6 +510,141 @@ static void AncestorScrollIsNoLayoutChange() {
     utassert(s->geometryRevision == revision + 1);
 }
 
+struct LoopCarouselHarness {
+    Entity<CarouselState> state = {};
+
+    static El* Render(LoopCarouselHarness* self, Ctx* cx) {
+        CarouselContent* content = CarouselContent::New(cx, self->state);
+        for (int i = 0; i < 3; i++) {
+            content->Child(
+                CarouselItem::New(cx, StrL("carousel-item"), i, self->state)
+                    ->Child(TextEl(cx->a, fmt("%d", i)))
+                    ->IntoEl());
+        }
+        return Div(cx->a)
+            ->TabGroup()
+            ->Child(Carousel::New(cx, StrL("carousel"), self->state)
+                        ->Child(content->IntoEl()->H(100))
+                        ->IntoEl()
+                        ->W(100)
+                        ->H(100));
+    }
+};
+
+struct LoopCarouselRun {
+    App* app = nullptr;
+    Window* win = nullptr;
+    Entity<LoopCarouselHarness> view = {};
+    Entity<CarouselState> state = {};
+    Arena* a = nullptr;
+    Ctx cx = {};
+};
+
+static float LoopFrame(LoopCarouselRun* run, double elapsed) {
+    TestAdvanceClock(run->app, elapsed);
+    TestDraw(run->win);
+    return run->state.Get(run->app)->Offset().x;
+}
+
+static LoopCarouselRun RestingLoop(int selected) {
+    LoopCarouselRun run;
+    run.app = TestAppNew();
+    component::Init(run.app);
+    run.a = ArenaNew();
+    run.state = CarouselStateNew(run.app, 3);
+    CarouselState* s = run.state.Get(run.app);
+    s->WithLooping(true);
+    s->WithSelectedIndex(selected);
+    run.view = EntityNew<LoopCarouselHarness>(run.app);
+    run.view.Get(run.app)->state = run.state;
+    run.win = TestWindowOpen(run.app, run.view, 100, 100, 1);
+    run.cx = {run.app, run.win, run.a, run.state.id};
+    for (int i = 0; i < 4; i++) LoopFrame(&run, 1000);
+    return run;
+}
+
+static void CloseLoop(LoopCarouselRun* run) {
+    ArenaDelete(run->a);
+    TestAppFree(run->app);
+}
+
+static float AbsF(float v) {
+    return v < 0 ? -v : v;
+}
+
+static float RemEuclid(float x, float m) {
+    if (m <= 0) return x;
+    float r = x;
+    while (r >= m) r -= m;
+    while (r < 0) r += m;
+    return r;
+}
+
+// carousel.rs navigating_during_a_loop_wrap_continues_the_slide.
+static void NavigatingDuringALoopWrapContinuesTheSlide() {
+    for (int forward = 1; forward >= 0; forward--) {
+        LoopCarouselRun run = RestingLoop(forward ? 2 : 0);
+        CarouselState* s = run.state.Get(run.app);
+        float cycle = s->LoopRunway();
+        utassert(cycle > 0);
+        float direction = forward ? -1.f : 1.f;
+        utassert(forward ? s->SelectNext(&run.cx) : s->SelectPrevious(&run.cx));
+        LoopFrame(&run, 0);
+        float earlier = LoopFrame(&run, 84);
+        float interrupted = LoopFrame(&run, 16);
+        float speed = (interrupted - earlier) * direction;
+        utassert(speed > 0);
+        utassert(forward ? s->SelectNext(&run.cx) : s->SelectPrevious(&run.cx));
+        float resumed = LoopFrame(&run, 0);
+        utassert(AbsF(resumed - (interrupted - cycle * direction)) < 0.01f);
+        float next = LoopFrame(&run, 16);
+        utassert((next - resumed) * direction > speed * 0.9f);
+        float target = s->SnapTargetFor(1).x;
+        utassert(AbsF(LoopFrame(&run, 5000) - target) < 0.01f);
+        CloseLoop(&run);
+    }
+}
+
+// carousel.rs navigating_after_a_loop_wrap_slides.
+static void NavigatingAfterALoopWrapSlides() {
+    LoopCarouselRun run = RestingLoop(2);
+    CarouselState* s = run.state.Get(run.app);
+    utassert(s->SelectNext(&run.cx));
+    LoopFrame(&run, 0);
+    float settled = LoopFrame(&run, 5000);
+    utassert(AbsF(settled - s->SnapTargetFor(0).x) < 0.01f);
+    utassert(s->SelectNext(&run.cx));
+    utassert(AbsF(LoopFrame(&run, 0) - settled) < 0.01f);
+    float next = s->SnapTargetFor(1).x;
+    float midway = LoopFrame(&run, 50);
+    utassert(next < midway && midway < settled);
+    utassert(AbsF(LoopFrame(&run, 5000) - next) < 0.01f);
+    CloseLoop(&run);
+}
+
+// carousel.rs rapid_loop_navigation_never_jumps.
+static void RapidLoopNavigationNeverJumps() {
+    LoopCarouselRun run = RestingLoop(0);
+    CarouselState* s = run.state.Get(run.app);
+    float cycle = s->LoopRunway();
+    utassert(cycle > 0);
+    utassert(s->SelectNext(&run.cx));
+    float item = cycle / 3.f;
+    float previous = LoopFrame(&run, 0);
+    float travelled = 0;
+    for (int i = 0; i < 29; i++) {
+        utassert(s->SelectNext(&run.cx));
+        float offset = LoopFrame(&run, 16);
+        float step = RemEuclid(previous - offset, cycle);
+        utassert(step > 0 && step < item);
+        travelled += step;
+        previous = offset;
+    }
+    utassert(travelled > cycle * 2.f);
+    utassert(AbsF(LoopFrame(&run, 5000) - s->SnapTargetFor(0).x) < 0.01f);
+    CloseLoop(&run);
+}
+
 void TestCarousel() {
     TestSuite("carousel");
     ConstructorsAndProgrammaticSettersClampWithoutEvents();
@@ -537,4 +672,7 @@ void TestCarousel() {
     LayingOutTheRunwayNormalizesAnActiveDragSnapshot();
     CarouselControlsAcceptSemanticSizes();
     CarouselFocusRingIsConfigurable();
+    NavigatingDuringALoopWrapContinuesTheSlide();
+    NavigatingAfterALoopWrapSlides();
+    RapidLoopNavigationNeverJumps();
 }
