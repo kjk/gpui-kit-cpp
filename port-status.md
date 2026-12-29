@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `95a36beae69358f7a6dd1d8faf10b40129105ab5`
-(2026-12-29, component: Add ShortcutInput to record a keyboard
-shortcut (#5023)). ShortcutInput records the next key with its
-modifiers while focused, and the application's bindings do not
-run. A held key repeats nothing, Backspace clears, and Escape
-leaves the field.
+Processed through `624128a2f051ba43c87a2c82c9b4c61e78c44244`
+(2026-12-29, docs: Add outline to the Chinese Clipboard page
+(#5298)). The Chinese Clipboard page gained the outline section
+already on the English page. Website docs are not ported.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 

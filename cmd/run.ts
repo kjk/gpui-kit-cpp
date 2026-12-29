@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "95a36beae69358f7a6dd1d8faf10b40129105ab5",
+  sha: "624128a2f051ba43c87a2c82c9b4c61e78c44244",
   date: "2026-12-29",
-  subject: "component: Add ShortcutInput to record a keyboard shortcut (#5023)",
+  subject: "docs: Add outline to the Chinese Clipboard page (#5298)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",
