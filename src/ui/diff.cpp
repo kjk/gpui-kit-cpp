@@ -5330,7 +5330,14 @@ static El* RenderRow(void* user, Ctx* cx, int ix) {
                     const DiffDecoration* rowDeco,
                     const DiffGutterMarker* rowMarker, bool useRowMarks) {
         float rowH = DiffRowPx(state);
-        El* box = Div(cx->a)->FlexRow()->MinH(rowH)->Grow();
+        float font = DiffFontPx(state, cx->app);
+        // Rust sets text_size and line_height on the line row, so the gutter
+        // number and the change sign use the same line box as the code. A
+        // soft-wrapped row is only min-height, and a default line box is
+        // taller than the row on a 16px face (16 * 1.618).
+        El* box =
+            Div(cx->a)->FlexRow()->MinH(rowH)->Grow()->Font(font)->LineHeight(
+                rowH / font);
         if (diff->softWrap)
             box->ItemsStart();
         else
