@@ -3031,6 +3031,58 @@ static void NestedScriptViewsRetainUpdateRollbackAndRelease() {
     AppGlobalClear(&app);
 }
 
+// nested_view_lifecycle_tests
+// a_script_catches_the_retained_entity_limit_of_a_view. C++ creates a nested
+// view at cx.new rather than queueing it, so the limit is already a RangeError
+// the script can catch, and a release makes room.
+static void AScriptCatchesTheRetainedEntityLimitOfAView() {
+    App app;
+    Window window;
+    window.app = &app;
+    component::Init(&app);
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    Str source = StrL(R"JS(
+import { div, View } from "gpui-kit";
+class Child extends View { render() { return div(); } }
+export default class Parent extends View {
+  init(_props, cx) {
+    this.first = cx.new(Child, {});
+    this.handles = [];
+    for (let i = 0; i < 9998; i++) this.handles.push(cx.focus_handle());
+    this.last = cx.new(Child, {});
+    let error;
+    try { cx.new(Child, {}); } catch (thrown) { error = thrown; }
+    if (!(error instanceof RangeError) || !error.message.includes("retained entity limit"))
+      throw Error(`not refused: ${error}`);
+    this.first.release();
+    this.next = cx.new(Child, {});
+  }
+  render() { return div(); }
+}
+)JS");
+    ViewType* type =
+        runtime ? runtime->LoadSource(StrL("entity-limit.js"), source, &error)
+                : nullptr;
+    Entity<ScriptView> parent =
+        type ? ScriptView::New(&app, runtime, type) : Entity<ScriptView>{};
+    ViewTypeRelease(type);
+    Arena* frame = ArenaNew();
+    window.frameArena = frame;
+    El* root = parent.IsValid() ? EntityRender(&app, &window, frame, parent.id)
+                                : nullptr;
+    if (error.IsSet()) {
+        fprintf(stderr, "entity limit: %.*s\n", len(error.message),
+                error.message.s ? error.message.s : "");
+    }
+    utassert(root != nullptr && !error.IsSet());
+    utassert(runtime && runtime->LiveEntities() == 9998);
+    utassert(runtime && runtime->LiveNestedViews() == 2);
+    ArenaDelete(frame);
+    if (runtime) runtime->Release();
+    ShellErrorClear(&error);
+}
+
 static void VirtualListsRenderOneVisibleBatch() {
     App app;
     Window window;
@@ -8059,6 +8111,7 @@ void TestShellCore() {
     RetainedScriptStateSurvivesFramesAndDispatchesEvents();
     InputAndTextareaStatesReadBackTheirSelection();
     NestedScriptViewsRetainUpdateRollbackAndRelease();
+    AScriptCatchesTheRetainedEntityLimitOfAView();
     VirtualListsRenderOneVisibleBatch();
     VirtualListRowsReportASecondaryPress();
     AVirtualListScrollHandleReportsItsPosition();

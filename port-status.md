@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e247a67d184835cbc3eedb7ddff491a31c9b82ae`
-(2026-12-27, menu: Disable an app menu item nothing handles (#5238)).
-An app menu bar disables an action row that nothing handles from the
-focus the bar took, or globally. With nothing focused the row stays as
-the caller built it.
+Processed through `205a0ad6448374b10870cc8ab582d9ca85912375`
+(2026-12-27, shell: Refuse a view past the retained entity limit without a panic (#5232)).
+A nested view past the retained entity limit is a RangeError the script
+can catch. C++ creates the view at `cx.new`, so there is no queued
+creation that could panic later.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 
