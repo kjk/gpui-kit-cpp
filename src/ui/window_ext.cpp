@@ -101,6 +101,8 @@ DialogId WindowOpenDialog(Ctx* cx, EntityId view, bool overlay) {
     layer.id = l->nextDialogId++;
     layer.cancelFocus = FocusHandleNew(cx);
     layer.okFocus = FocusHandleNew(cx);
+    layer.footerStart = FocusHandleNew(cx);
+    layer.defaultAction = FocusHandleNew(cx);
     RecordDialogFocus(l, &layer, cx->win);
     VecAppend(l->dialogs, layer);
     Notify(cx);

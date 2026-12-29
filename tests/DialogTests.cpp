@@ -1424,6 +1424,295 @@ static void ChangingTheOkVariantKeepsTheFocusedButton() {
     }
 }
 
+// dialog.rs footer_with_checkbox and the custom-footer cases that use it.
+struct CustomFooterAlert {
+    enum Kind : uint8_t {
+        CheckboxPrimary,
+        PlainPrimary,
+        Wrapped,
+        Unavailable,
+        BodyThenFooter,
+    };
+    Kind kind = CheckboxPrimary;
+    // Unavailable: 0 danger, 1 disabled, 2 not a tab stop.
+    int unavailable = 0;
+    bool withHandler = false;
+    int ok = 0;
+    int cancel = 0;
+    int toggled = 0;
+    int other = 0;
+    int primary = 0;
+    int clicked = 0;
+
+    static void OnOk(CustomFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->ok++;
+    }
+    static void OnCancel(CustomFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->cancel++;
+    }
+    static void OnToggle(CustomFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->toggled++;
+    }
+    static void OnOther(CustomFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->other++;
+    }
+    static void OnPrimary(CustomFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->primary++;
+    }
+    static void OnWrapped(CustomFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->clicked++;
+    }
+    static void OnDetails(CustomFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->clicked++;
+    }
+
+    El* CheckboxFooter(Ctx* cx, component::Button* action) {
+        return component::DialogFooter::New(cx)
+            ->Child(component::Checkbox::New(cx, StrL("dont-ask-again"))
+                        ->Label(StrL("Don't ask again"))
+                        ->OnClick(Listen(cx, &OnToggle))
+                        ->IntoEl())
+            ->Child(component::DialogFooter::New(cx)
+                        ->Child(component::DialogClose::New(cx)
+                                    ->Trigger(component::Button::New(
+                                                  cx, StrL("cancel"))
+                                                  ->Label(StrL("Cancel")))
+                                    ->IntoEl())
+                        ->Child(component::DialogAction::New(cx)
+                                    ->Child(action->IntoEl())
+                                    ->IntoEl())
+                        ->IntoEl())
+            ->IntoEl();
+    }
+
+    static El* Render(CustomFooterAlert* self, Ctx* cx) {
+        auto* alert = component::AlertDialog::New(cx)
+                          ->Open(true)
+                          ->Entrance(component::DialogEntrance::None)
+                          ->Title(StrL("Continue?"))
+                          ->Confirm()
+                          ->OnOk(Listen(cx, &OnOk))
+                          ->OnCancel(Listen(cx, &OnCancel));
+        if (self->kind == BodyThenFooter) {
+            alert->Body(component::Button::New(cx, StrL("details"))
+                            ->Label(StrL("Details"))
+                            ->OnClick(Listen(cx, &OnDetails))
+                            ->IntoEl());
+        }
+        if (self->kind == PlainPrimary) {
+            alert->Footer(
+                Div(cx->a)
+                    ->Child(component::Button::New(cx, StrL("other"))
+                                ->Label(StrL("Other"))
+                                ->OnClick(Listen(cx, &OnOther))
+                                ->IntoEl())
+                    ->Child(component::Button::New(cx, StrL("continue"))
+                                ->Primary()
+                                ->Label(StrL("Continue"))
+                                ->OnClick(Listen(cx, &OnPrimary))
+                                ->IntoEl()));
+        } else if (self->kind == Wrapped) {
+            auto* cancel = component::Button::New(cx, StrL("cancel"))
+                               ->Label(StrL("cancel"));
+            auto* submit = component::Button::New(cx, StrL("submit"))
+                               ->Primary()
+                               ->Label(StrL("submit"));
+            if (self->withHandler) {
+                cancel->OnClick(Listen(cx, &OnWrapped));
+                submit->OnClick(Listen(cx, &OnWrapped));
+            }
+            alert->Footer(component::DialogFooter::New(cx)
+                              ->Child(component::DialogClose::New(cx)
+                                          ->Child(cancel->IntoEl())
+                                          ->IntoEl())
+                              ->Child(component::DialogAction::New(cx)
+                                          ->Child(submit->IntoEl())
+                                          ->IntoEl())
+                              ->IntoEl());
+        } else {
+            auto* action = component::Button::New(cx, StrL("submit"))
+                               ->Label(StrL("OK"));
+            if (self->kind == Unavailable && self->unavailable == 0) {
+                action->Danger();
+            } else {
+                action->Primary();
+            }
+            if (self->kind == Unavailable && self->unavailable == 1) {
+                action->Disabled(true);
+            }
+            if (self->kind == Unavailable && self->unavailable == 2) {
+                action->TabStop(false);
+            }
+            alert->Footer(self->CheckboxFooter(cx, action));
+        }
+        return alert->IntoEl(WindowSize(cx->win));
+    }
+};
+
+struct CustomFooterFixture {
+    App* app;
+    Window* win;
+    Entity<CustomFooterAlert> entity;
+    CustomFooterAlert* alert;
+    Ctx cx;
+
+    CustomFooterFixture() {
+        app = TestAppNew();
+        component::Init(app);
+        win = OpenExitWindow(app, EntityNew<ExitPage>(app));
+        entity = EntityNew<CustomFooterAlert>(app);
+        alert = entity.Get(app);
+        cx = {app, win};
+    }
+    ~CustomFooterFixture() { TestAppFree(app); }
+
+    void Open() {
+        WindowOpenAlertDialog(&cx, entity);
+        TestDraw(win);
+        TestRunUntilParked(app);
+        TestDraw(win);
+        utassert(TestPaintFocusRings(win) == 0);
+    }
+    void Press(const char* keys) {
+        const char* p = keys;
+        while (*p) {
+            while (*p == ' ') {
+                p++;
+            }
+            const char* start = p;
+            while (*p && *p != ' ') {
+                p++;
+            }
+            if (p == start) {
+                break;
+            }
+            char stroke[32];
+            int n = (int)(p - start);
+            if (n >= (int)sizeof(stroke)) {
+                n = (int)sizeof(stroke) - 1;
+            }
+            memcpy(stroke, start, (size_t)n);
+            stroke[n] = 0;
+            TestSimulateKeystrokes(win, stroke);
+            // TestSimulateKeystrokes presses the key. Activation is the
+            // release, the same as a click.
+            if (strcmp(stroke, "enter") == 0) {
+                WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+            } else if (strcmp(stroke, "space") == 0) {
+                WindowKeyUp(win, KeySpace, false, false, false, false, false);
+            }
+            TestFlushEffects(app);
+            TestDraw(win);
+        }
+    }
+};
+
+// dialog.rs enter_confirms_an_alert_with_a_checkbox_in_its_footer.
+static void EnterConfirmsAnAlertWithACheckboxInItsFooter() {
+    struct Case {
+        const char* keys;
+        int toggled;
+        int ok;
+        int cancel;
+    };
+    Case cases[] = {
+        {"enter", 0, 1, 0},
+        {"shift-tab enter", 0, 0, 1},
+        {"shift-tab shift-tab enter", 1, 0, 0},
+    };
+    for (const Case& c : cases) {
+        CustomFooterFixture fixture;
+        fixture.alert->kind = CustomFooterAlert::CheckboxPrimary;
+        fixture.Open();
+        fixture.Press(c.keys);
+        utassert(fixture.alert->toggled == c.toggled &&
+                 fixture.alert->ok == c.ok &&
+                 fixture.alert->cancel == c.cancel);
+    }
+}
+
+// dialog.rs enter_runs_the_plain_primary_button_of_a_footer.
+static void EnterRunsThePlainPrimaryButtonOfAFooter() {
+    CustomFooterFixture fixture;
+    fixture.alert->kind = CustomFooterAlert::PlainPrimary;
+    fixture.Open();
+    fixture.Press("enter");
+    utassert(fixture.alert->other == 0 && fixture.alert->primary == 1);
+}
+
+// dialog.rs keys_on_a_wrapped_footer_button_run_its_wrapper.
+static void KeysOnAWrappedFooterButtonRunItsWrapper() {
+    struct Case {
+        const char* keys;
+        int ok;
+        int cancel;
+    };
+    Case cases[] = {
+        {"enter", 1, 0},
+        {"space", 1, 0},
+        {"shift-tab enter", 0, 1},
+        {"shift-tab space", 0, 1},
+    };
+    for (bool withHandler : {false, true}) {
+        for (const Case& c : cases) {
+            CustomFooterFixture fixture;
+            fixture.alert->kind = CustomFooterAlert::Wrapped;
+            fixture.alert->withHandler = withHandler;
+            fixture.Open();
+            fixture.Press(c.keys);
+            utassert(fixture.alert->clicked == (withHandler ? 1 : 0) &&
+                     fixture.alert->ok == c.ok &&
+                     fixture.alert->cancel == c.cancel);
+        }
+    }
+}
+
+// dialog.rs
+// a_footer_without_an_available_primary_action_focuses_its_first_control.
+static void AFooterWithoutAnAvailablePrimaryActionFocusesItsFirstControl() {
+    for (int unavailable = 0; unavailable < 3; unavailable++) {
+        CustomFooterFixture fixture;
+        fixture.alert->kind = CustomFooterAlert::Unavailable;
+        fixture.alert->unavailable = unavailable;
+        fixture.Open();
+        fixture.Press("enter");
+        utassert(fixture.alert->toggled == 1 && fixture.alert->ok == 0 &&
+                 fixture.alert->cancel == 0);
+    }
+}
+
+// dialog.rs a_control_in_the_body_takes_focus_before_a_custom_footer.
+static void AControlInTheBodyTakesFocusBeforeACustomFooter() {
+    CustomFooterFixture fixture;
+    fixture.alert->kind = CustomFooterAlert::BodyThenFooter;
+    fixture.Open();
+    fixture.Press("enter");
+    utassert(fixture.alert->clicked == 1 && fixture.alert->ok == 0 &&
+             fixture.alert->cancel == 0);
+}
+
+// dialog.rs
+// holding_the_enter_that_opened_an_alert_does_not_run_its_footer_action.
+static void HoldingTheEnterThatOpenedAnAlertDoesNotRunItsFooterAction() {
+    CustomFooterFixture fixture;
+    fixture.alert->kind = CustomFooterAlert::CheckboxPrimary;
+    fixture.Open();
+    KeyDownFlags flags;
+    flags.held = true;
+    WindowKeyDown(fixture.win, KeyReturn, false, false, false, false, false,
+                  flags);
+    TestFlushEffects(fixture.app);
+    WindowKeyDown(fixture.win, KeyReturn, false, false, false, false, false,
+                  flags);
+    TestFlushEffects(fixture.app);
+    WindowKeyUp(fixture.win, KeyReturn, false, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    TestDraw(fixture.win);
+    utassert(fixture.alert->ok == 0);
+    fixture.Press("enter");
+    utassert(fixture.alert->ok == 1);
+}
+
 static bool HitCenter(Window* win, int id, Point* out) {
     for (int i = 0; i < len(win->paint.hits); i++) {
         if (win->paint.hits[i].id != id) {
@@ -2644,6 +2933,12 @@ void TestDialog() {
     HoldingTheEnterThatOpenedAnAlertDoesNotConfirm();
     EnterBeforeTheFirstFrameDoesNotConfirm();
     ChangingTheOkVariantKeepsTheFocusedButton();
+    EnterConfirmsAnAlertWithACheckboxInItsFooter();
+    EnterRunsThePlainPrimaryButtonOfAFooter();
+    KeysOnAWrappedFooterButtonRunItsWrapper();
+    AFooterWithoutAnAvailablePrimaryActionFocusesItsFirstControl();
+    AControlInTheBodyTakesFocusBeforeACustomFooter();
+    HoldingTheEnterThatOpenedAnAlertDoesNotRunItsFooterAction();
     ButtonPropsMergeWithWhatTheDialogAlreadyCarries();
     CloseTriggerSuppliesAnAccessibleButtonThatActivatesOnce();
     OversizedDialogsAreClampedToTheViewport();

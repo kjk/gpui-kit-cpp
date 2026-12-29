@@ -31,11 +31,168 @@ static float DialogEnterEase(float t) {
 }
 
 static DialogMount* gDialogMount = nullptr;
+// Primary buttons noted while a mounted dialog renders. Rust offers the
+// button while the footer lays out; here Button::IntoEl runs first, so the
+// footer keeps the last recorded button that is inside it. A button in the
+// body is not the default action.
+static Vec<El*> gPrimaryButtons;
 
 void DialogBindMount(DialogMount* mount) {
     if (gDialogMount) PopDialogLayer();
     gDialogMount = mount;
     if (mount) PushDialogLayer(mount->stackDepth);
+    if (!mount) {
+        VecClear(gPrimaryButtons);
+    }
+}
+
+void DialogNotePrimaryButton(El* button) {
+    if (!button || !gDialogMount || !gDialogMount->bound) {
+        return;
+    }
+    VecAppend(gPrimaryButtons, button);
+}
+
+static bool ElContains(const El* root, const El* node) {
+    if (!root || !node) {
+        return false;
+    }
+    if (root == node) {
+        return true;
+    }
+    for (const El* child = root->first; child; child = child->next) {
+        if (ElContains(child, node)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static El* LastPrimaryIn(El* root) {
+    El* found = nullptr;
+    for (int i = 0; i < len(gPrimaryButtons); i++) {
+        El* button = gPrimaryButtons[i];
+        if (ElContains(root, button)) {
+            found = button;
+        }
+    }
+    return found;
+}
+
+struct DialogFooterKeys {
+    uint32_t layerId = 0;
+
+    // The key press that opened the dialog may still be held when it appears.
+    // Its repeats must not arm the focused default action, or releasing the
+    // key would activate it.
+    static void OnCapture(DialogFooterKeys* self, Ctx* cx, const KeyEvent* ev) {
+        if (!self || !ev || !cx || !cx->win) {
+            return;
+        }
+        if (!ev->held || (ev->vk != KeyReturn && ev->vk != KeySpace)) {
+            return;
+        }
+        WindowLayers* layers = WindowLayersOf(cx->win);
+        if (!layers) {
+            return;
+        }
+        for (const WindowLayer& layer : layers->dialogs) {
+            if (layer.id == self->layerId && layer.offeredAction.IsValid() &&
+                FocusHandleIsFocused(cx->win, layer.offeredAction)) {
+                WindowPreventDefault(cx);
+                return;
+            }
+        }
+    }
+};
+
+// Places the footer and, when this dialog is mounted, records its default
+// action: the last primary button in the footer that can be activated.
+static El* DialogFooterScope(Ctx* cx, El* row) {
+    if (!cx || !row || !gDialogMount || !gDialogMount->bound) {
+        VecClear(gPrimaryButtons);
+        return row;
+    }
+    El* button = LastPrimaryIn(row);
+    VecClear(gPrimaryButtons);
+    FocusHandle offered = {};
+    if (button) {
+        if (button->style.focusId && !button->style.focusFromPath) {
+            offered.id = button->style.focusId;
+        } else if (gDialogMount->defaultAction.IsValid()) {
+            button->TrackFocus(gDialogMount->defaultAction);
+            offered = gDialogMount->defaultAction;
+        }
+    }
+    gDialogMount->offeredAction = offered;
+
+    Arena* a = cx->a;
+    El* start = Div(a)
+                    ->Absolute()
+                    ->W(0)
+                    ->H(0)
+                    ->TrackFocus(gDialogMount->footerStart)
+                    ->TabStop(false);
+    auto keys = ElementStateEntity<DialogFooterKeys>(
+        cx, StrDup(a, fmt("dialog-footer-%d", (int)gDialogMount->id)),
+        StrL("gpui::component::DialogFooterKeys"));
+    if (DialogFooterKeys* state = keys.Get(cx)) {
+        state->layerId = gDialogMount->id;
+    }
+    return Div(a)->W(kFill)->Child(start)->Child(row)->CaptureKeyDown(
+        ListenTo(keys, &DialogFooterKeys::OnCapture));
+}
+
+struct DialogWrapperKeys {
+    bool pressed = false;
+    bool confirm = false;
+
+    static void OnDown(DialogWrapperKeys* self, Ctx* cx, const KeyEvent* ev) {
+        if (!self || !ev || !cx) {
+            return;
+        }
+        // Both halves of a keystroke arrive at OnKeyDown. The character
+        // half has no virtual key; Space types a space, and treating that
+        // as a non-activation would clear the press before the release.
+        if (!ev->vk) {
+            return;
+        }
+        bool activation = (ev->vk == KeyReturn || ev->vk == KeySpace) &&
+                          !ev->shift && !ev->ctrl && !ev->alt &&
+                          !ev->platform && !ev->function;
+        // A repeat continues a press made here, or belongs to one made
+        // before the dialog opened.
+        self->pressed = activation && (self->pressed || !ev->held);
+        if (activation) {
+            WindowPreventDefault(cx);
+        }
+    }
+
+    static void OnUp(DialogWrapperKeys* self, Ctx* cx, const KeyEvent*) {
+        if (!self || !self->pressed || !cx || !cx->win) {
+            return;
+        }
+        self->pressed = false;
+        WindowDispatchAction(
+            cx->win, self->confirm ? action::Confirm() : action::Cancel(), 0);
+    }
+};
+
+static El* DialogKeyboardClick(Ctx* cx, El* wrapper, Str key, bool confirm) {
+    auto keys = ElementStateEntity<DialogWrapperKeys>(
+        cx, key, StrL("gpui::component::DialogWrapperKeys"));
+    if (DialogWrapperKeys* state = keys.Get(cx)) {
+        state->confirm = confirm;
+    }
+    return wrapper->OnKeyDown(ListenTo(keys, &DialogWrapperKeys::OnDown))
+        ->OnKeyUp(ListenTo(keys, &DialogWrapperKeys::OnUp));
+}
+
+static Str DialogLayerName(Ctx* cx, const char* base) {
+    if (gDialogMount && gDialogMount->bound) {
+        return StrDup(cx->a, fmt("%s-%d", Str(base), (int)gDialogMount->id));
+    }
+    return Str(base);
 }
 
 float DialogFadeSlideOffset(float top, float topLimit, float travel,
@@ -348,6 +505,7 @@ DialogClose* DialogClose::Trigger(Button* button) {
     // button is what the caller made, and the activation goes on it before
     // it renders, so a loading one still withholds the click.
     button->AccessibilityLabel(StrL("Close"))->OnClickAction(action::Cancel());
+    hasTrigger = true;
     El* trigger = button->IntoEl();
     El* was = slot;
     slot = gpui::DialogClose::WithTrigger(cx, trigger);
@@ -363,11 +521,18 @@ DialogClose* DialogClose::Trigger(Button* button) {
     return this;
 }
 El* DialogClose::IntoEl() {
+    // A click on the child bubbles here. GPUI sends a keyboard click only to
+    // the focused element, so Enter and Space run the wrapper from the keys.
+    if (!hasTrigger) {
+        DialogKeyboardClick(cx, root, DialogLayerName(cx, "dialog-close"),
+                            false);
+    }
     return root;
 }
 
 DialogAction* DialogAction::New(Ctx* cx) {
     DialogAction* part = ArenaNew<DialogAction>(cx->a);
+    part->cx = cx;
     part->root = Div(cx->a)
                      ->W(kFill)
                      ->H(kFill)
@@ -380,6 +545,10 @@ DialogAction* DialogAction::Child(El* child) {
     return this;
 }
 El* DialogAction::IntoEl() {
+    // Enter on a plain button inside this wrapper would otherwise be left to
+    // the dialog, which confirms whichever button is focused. The keys run
+    // the wrapper on release, as a click does.
+    DialogKeyboardClick(cx, root, DialogLayerName(cx, "dialog-action"), true);
     return root;
 }
 
@@ -631,7 +800,7 @@ El* Dialog::Actions() {
     }
     if (footer) {
         row->Child(footer);
-        return row;
+        return DialogFooterScope(cx, row);
     }
 
     // Every id here carries the layer: GPUI scopes an ElementId by its
@@ -662,13 +831,13 @@ El* Dialog::Actions() {
         if (cancel) {
             row->Child(cancel->W(kFill));
         }
-        return row;
+        return DialogFooterScope(cx, row);
     }
     if (cancel) {
         row->Child(footerStretch ? cancel->Flex1() : cancel);
     }
     row->Child(footerStretch ? ok->Flex1() : ok);
-    return row;
+    return DialogFooterScope(cx, row);
 }
 
 struct MountedDialogConfirm {

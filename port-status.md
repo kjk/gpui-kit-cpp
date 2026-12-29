@@ -16,12 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `1660ec1276147e38c0dc309bdf79c6385f0ee1ac`
-(2026-12-29, highlighter: Keep syntax colors on the first frame
-after Replace All (#5295)). A batch past 32 edits now takes the
-ordinary parse path. The scanner already rescans a file within the
-synchronous size cap on that edit, and a larger file still waits
-for the background scan without the typing debounce.
+Processed through `22f7e12aca576f43003c23d794b5e6ff6b6c5c1d`
+(2026-12-29, dialog: Focus the primary button of a custom footer
+(#5299)). A custom footer now opens on its primary button, so Enter
+confirms instead of running the first control. Enter and Space on a
+button inside DialogClose or DialogAction run that wrapper, as a
+click does. The default OK and Cancel buttons keep their layer
+handles, so changing the OK variant still leaves focus on the same
+button.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 

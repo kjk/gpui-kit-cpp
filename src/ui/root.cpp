@@ -56,8 +56,9 @@ Edges RootNotificationInsets(bool hasSheet, SheetPlacement placement,
     return e;
 }
 
-// The default footer puts Cancel before OK. When OK is the default action and
-// Cancel is where focus lands, it moves on to OK, so Enter confirms.
+// When the first tab stop is in the footer, focus moves on to the default
+// action, so Enter confirms instead of running whatever comes first there.
+// A control before the footer keeps focus.
 static void FocusFirstDialogControl(Root*, Ctx* cx, const ClickEvent*,
                                     int64_t layerId) {
     WindowLayers* layers = WindowLayersOf(cx->win);
@@ -69,12 +70,22 @@ static void FocusFirstDialogControl(Root*, Ctx* cx, const ClickEvent*,
             WindowFocusedId(cx->win) != layer.trapFocus)
             return;
         // Moving focus runs handlers that can change the dialog list.
-        FocusHandle ok = layer.okFocus;
-        FocusHandle cancel =
-            layer.okIsDefault ? layer.cancelFocus : FocusHandle{};
-        FocusNext(cx->win, layer.trapFocus, false);
-        if (cancel.IsValid() && FocusHandleIsFocused(cx->win, cancel))
-            FocusHandleFocus(cx->win, ok);
+        FocusHandle offered = layer.offeredAction;
+        FocusHandle footerStart = layer.footerStart;
+        int trap = layer.trapFocus;
+        FocusNext(cx->win, trap, false);
+        if (!offered.IsValid() || !footerStart.IsValid() ||
+            WindowFocusedId(cx->win) == trap) {
+            return;
+        }
+        FocusHandle first = WindowFocused(cx->win);
+        FocusHandleFocus(cx->win, footerStart);
+        FocusNext(cx->win, trap, false);
+        if (FocusHandleIsFocused(cx->win, first)) {
+            FocusHandleFocus(cx->win, offered);
+        } else {
+            FocusHandleFocus(cx->win, first);
+        }
         return;
     }
 }
@@ -193,6 +204,8 @@ El* WindowStateLayers(Ctx* cx) {
         mount.showOverlay = i == overlaySlot;
         mount.cancelFocus = wl->dialogs[i].cancelFocus;
         mount.okFocus = wl->dialogs[i].okFocus;
+        mount.footerStart = wl->dialogs[i].footerStart;
+        mount.defaultAction = wl->dialogs[i].defaultAction;
         DialogBindMount(&mount);
         El* dialog = EntityRender(cx->app, cx->win, a, wl->dialogs[i].view);
         DialogBindMount(nullptr);
@@ -201,6 +214,7 @@ El* WindowStateLayers(Ctx* cx) {
         wl->dialogs[i].surfaceY = mount.surfaceY;
         wl->dialogs[i].trapFocus = mount.trapFocus;
         wl->dialogs[i].okIsDefault = mount.okIsDefault;
+        wl->dialogs[i].offeredAction = mount.offeredAction;
         // A closing dialog whose render did not sample the exit clock (its
         // view is gone, or no longer builds an open Dialog) would otherwise
         // stay mounted forever and keep counting in WindowDialogCount.

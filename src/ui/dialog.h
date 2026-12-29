@@ -68,10 +68,20 @@ struct DialogMount {
     // Set by an alert whose default footer should open with OK focused
     // instead of Cancel.
     bool okIsDefault = false;
+    // Sits right before the footer in the tab order, and the handle a primary
+    // footer button tracks when the caller gave it none.
+    FocusHandle footerStart = {};
+    FocusHandle defaultAction = {};
+    // The primary button offered while this footer was built. Cleared when
+    // the footer has none that can be activated.
+    FocusHandle offeredAction = {};
 };
 
 // The layer sets this for the view it is about to render, then clears it.
 void DialogBindMount(DialogMount* mount);
+// A primary button that can be activated records itself while its dialog is
+// rendering. The footer keeps the last one that is inside it.
+void DialogNotePrimaryButton(El* button);
 
 // EntranceSurface::prepaint. `top` is the resolved resting top. Travel
 // shrinks to the space above `topLimit`, and the result is a y offset
@@ -171,6 +181,8 @@ struct DialogClose {
     Ctx* cx = nullptr;
     El* root = nullptr;
     El* slot = nullptr;
+    // The button of a trigger already closes the dialog itself.
+    bool hasTrigger = false;
     DialogFooterButton semantic = {true, false};
     static DialogClose* New(Ctx* cx);
     DialogClose* Child(El* child);
@@ -182,6 +194,7 @@ struct DialogClose {
 };
 
 struct DialogAction {
+    Ctx* cx = nullptr;
     El* root = nullptr;
     DialogFooterButton semantic = {false, true};
     static DialogAction* New(Ctx* cx);

@@ -56,6 +56,11 @@ struct WindowLayer {
     FocusHandle cancelFocus = {};
     FocusHandle okFocus = {};
     bool okIsDefault = false;
+    // The footer start marker, the handle given to a primary footer button
+    // that has none of its own, and the button offered this frame.
+    FocusHandle footerStart = {};
+    FocusHandle defaultAction = {};
+    FocusHandle offeredAction = {};
     // Focus at the open call, before the app can pick its own initial control.
     FocusHandle focusOnOpen = {};
     // What had the focus before this dialog opened. Close puts it back.

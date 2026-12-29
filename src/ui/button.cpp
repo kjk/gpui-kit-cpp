@@ -1,5 +1,6 @@
 #include "ui/button.h"
 #include "base/layout_direction.h"
+#include "ui/dialog.h"
 #include "ui/i18n.h"
 #include "ui/icon.h"
 #include "ui/kbd.h"
@@ -985,6 +986,11 @@ El* Button::IntoEl() {
         e->Child(IconEl(a, IconName::ChevronDown, caretPx)
                      ->Fg(RgbaOpacity(fg, 0.75f)));
         // caret_color: disabled uses the disabled foreground, still at 0.75.
+    }
+    // A primary button that can be activated offers itself to the dialog
+    // whose footer is being built. The last of several wins.
+    if (variant == ButtonVariant::Primary && interactive && tabStop) {
+        DialogNotePrimaryButton(e);
     }
     return e;
 }
