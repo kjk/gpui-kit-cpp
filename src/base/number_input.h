@@ -75,10 +75,15 @@ void InputSetNumberStep(InputState* state, bool hasFixed, double fixed,
                         Ctx* cx);
 bool NumberInputStepAtBound(const InputState* state, StepAction action);
 
-// The key table: crates/base/src/number_input.rs binds up to Increment and
-// down to Decrement in the "NumberInput" context. Answers false for anything
-// else, which is a key the field itself should keep.
-bool NumberStepForKey(int key, StepAction* out);
+// Steps Page Up and Page Down take, as on a slider.
+const int kNumberPageSteps = 10;
+
+// The key table: crates/base/src/number_input.rs binds up to Increment,
+// down to Decrement, pageup to ten increments and pagedown to ten
+// decrements in the "NumberInput" context. Answers false for anything
+// else, which is a key the field itself should keep. `steps` is 1 or
+// kNumberPageSteps.
+bool NumberStepForKey(int key, StepAction* out, int* steps = nullptr);
 
 // Rust's `min: Option<f64>` and `max: Option<f64>` of a numeric field.
 struct NumberRange {
@@ -98,13 +103,15 @@ struct NumberStepTarget : NumberRange {
     bool disabled = false;
 };
 
-// InputState::apply_number_step. The default themed control focuses the
-// editor, applies `step` silently when one is supplied, and sends onStep only
-// when stepping is caller-controlled or the candidate fails validation.
-// A disabled control consumes nothing and never focuses. `hasMin`/`hasMax`
-// are Rust's Option<f64>.
+// InputState::apply_number_steps. The default themed control focuses the
+// editor, applies `steps` of `step` as one edit when a step is supplied,
+// and sends onStep once per step only when stepping is caller-controlled
+// or the first candidate fails validation. The steps stop at the last
+// value the range and the validation accept. A disabled control consumes
+// nothing and never focuses. `hasMin`/`hasMax` are Rust's Option<f64>.
 bool NumberInputApplyStep(const NumberStepTarget& target, App* app, Window* win,
-                          StepAction action, Listener onStep = {});
+                          StepAction action, Listener onStep = {},
+                          int steps = 1);
 
 // A frame-local closure over the same operation. This is what the built-in
 // buttons, accessibility actions and inherited arrow-key behavior share.

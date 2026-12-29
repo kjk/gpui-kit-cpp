@@ -3153,9 +3153,11 @@ static El* MaterializeNode(Ctx* cx, ShellRuntime* runtime,
         element = NumberInput::Compose(cx, nativeId, state, behavior.disabled,
                                        decrementButton, editor, incrementButton,
                                        behavior.controlsRight, ordinary);
-        element->OnAccessibilityDecrement(decrement)
-            ->OnAccessibilityIncrement(increment)
-            ->OnKeyDown(Listen(cx, &ScriptView::OnNumberKey, (int64_t)key));
+        if (!behavior.disabled) {
+            element->OnAccessibilityDecrement(decrement)
+                ->OnAccessibilityIncrement(increment)
+                ->OnKeyDown(Listen(cx, &ScriptView::OnNumberKey, (int64_t)key));
+        }
         double numeric = 0;
         if (NumberParseValue(InputValue(state), &numeric))
             element->AriaNumericValue((float)numeric);

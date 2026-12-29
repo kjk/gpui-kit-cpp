@@ -2533,10 +2533,15 @@ static void ASidewaysCaretPullsTheRunAcross() {
 
 static void TheNumberKeysStepTheField() {
     StepAction action = StepAction::Decrement;
-    utassert(NumberStepForKey(KeyUp, &action));
-    utassert(action == StepAction::Increment);
-    utassert(NumberStepForKey(KeyDown, &action));
-    utassert(action == StepAction::Decrement);
+    int steps = 0;
+    utassert(NumberStepForKey(KeyUp, &action, &steps));
+    utassert(action == StepAction::Increment && steps == 1);
+    utassert(NumberStepForKey(KeyDown, &action, &steps));
+    utassert(action == StepAction::Decrement && steps == 1);
+    utassert(NumberStepForKey(KeyPageUp, &action, &steps));
+    utassert(action == StepAction::Increment && steps == kNumberPageSteps);
+    utassert(NumberStepForKey(KeyPageDown, &action, &steps));
+    utassert(action == StepAction::Decrement && steps == kNumberPageSteps);
     // Anything else is the field's own.
     utassert(!NumberStepForKey(KeyLeft, &action));
     utassert(!NumberStepForKey(KeyReturn, &action));

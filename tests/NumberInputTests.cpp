@@ -671,6 +671,201 @@ static void ThePlaceholderReachesTheInput() {
     TestAppFree(app);
 }
 
+static double FineThenCoarse(double value, StepAction, App*, int64_t) {
+    return value < 10 ? 1 : 10;
+}
+
+static bool AtMostEight(Str value, int64_t) {
+    double n = 0;
+    return NumberParseValue(value, &n) && n <= 8;
+}
+
+// crates/base/src/number_input.rs::tests keyboard harness: a focused number
+// input around the editor, whose own Page Up and Page Down must not keep
+// the keys from the frame.
+struct NumberKeyboardProbe {
+    InputState input;
+    bool disabled = false;
+    bool ranged = false;
+    bool fractional = false;
+    bool varying = false;
+    bool boundedValid = false;
+    bool callerSteps = false;
+    int changes = 0;
+    int stepCalls = 0;
+    StepAction lastStep = StepAction::Increment;
+    StepAction seen[16] = {};
+    int seenCount = 0;
+
+    static void OnChange(NumberKeyboardProbe* self, Ctx*,
+                         const InputEvent* ev) {
+        if (ev->kind == InputEventKind::Change) {
+            self->changes++;
+        }
+    }
+
+    static void OnStep(NumberKeyboardProbe* self, Ctx*,
+                       const NumberInputEvent* ev) {
+        self->stepCalls++;
+        self->lastStep = ev->action;
+        if (self->seenCount < 16) {
+            self->seen[self->seenCount++] = ev->action;
+        }
+    }
+
+    static El* Render(NumberKeyboardProbe* self, Ctx* cx) {
+        auto* input = component::NumberInput::New(cx, &self->input);
+        if (self->ranged) {
+            input->Step(2)->Min(0)->Max(100);
+        }
+        if (self->fractional) {
+            input->Step(0.07);
+        }
+        if (self->varying) {
+            input->StepBy(&FineThenCoarse);
+        }
+        if (self->callerSteps) {
+            input->NoStep()->OnStep(Listen(cx, &OnStep));
+        }
+        return input->Disabled(self->disabled)->IntoEl();
+    }
+};
+
+static Window* OpenNumberKeyboard(App* app, Entity<NumberKeyboardProbe> view) {
+    Window* win = TestWindowOpen(app, view);
+    NumberKeyboardProbe* probe = view.Get(app);
+    probe->input.onChange = ListenTo(view, &NumberKeyboardProbe::OnChange);
+    if (probe->boundedValid) {
+        probe->input.validate = &AtMostEight;
+    }
+    InputFocus(&probe->input, app, win);
+    TestDraw(win);
+    return win;
+}
+
+static Str NumberKeyboardValue(NumberKeyboardProbe* probe) {
+    return InputUnmaskValue(GetTempArena(), &probe->input);
+}
+
+static void PressNumberKeys(Window* win, const char* keys) {
+    TestSimulateKeystrokes(win, keys);
+    TestDraw(win);
+}
+
+// crates/base/src/number_input.rs::tests::page_keys_take_ten_steps_within_the_range
+static void PageKeysTakeTenStepsWithinTheRange() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<NumberKeyboardProbe>(app);
+    NumberKeyboardProbe* probe = view.Get(app);
+    probe->ranged = true;
+    InputSetValue(&probe->input, StrL("50"));
+    Window* win = OpenNumberKeyboard(app, view);
+
+    PressNumberKeys(win, "pageup");
+    utassert(StrEqI(NumberKeyboardValue(probe), "70"));
+    PressNumberKeys(win, "pagedown");
+    utassert(StrEqI(NumberKeyboardValue(probe), "50"));
+    PressNumberKeys(win, "up");
+    utassert(StrEqI(NumberKeyboardValue(probe), "52"));
+    PressNumberKeys(win, "pageup pageup pageup");
+    utassert(StrEqI(NumberKeyboardValue(probe), "100"));
+    PressNumberKeys(win, "pageup");
+    utassert(StrEqI(NumberKeyboardValue(probe), "100"));
+    PressNumberKeys(win, "pagedown down");
+    utassert(StrEqI(NumberKeyboardValue(probe), "78"));
+    PressNumberKeys(win, "pagedown pagedown");
+    utassert(StrEqI(NumberKeyboardValue(probe), "38"));
+    PressNumberKeys(win, "pagedown pagedown");
+    utassert(StrEqI(NumberKeyboardValue(probe), "0"));
+    PressNumberKeys(win, "pagedown");
+    utassert(StrEqI(NumberKeyboardValue(probe), "0"));
+
+    probe->disabled = true;
+    TestDraw(win);
+    PressNumberKeys(win, "pageup");
+    utassert(StrEqI(NumberKeyboardValue(probe), "0"));
+    TestAppFree(app);
+}
+
+// crates/base/src/number_input.rs::tests::a_page_key_keeps_the_precision_and_is_one_change
+static void APageKeyKeepsThePrecisionAndIsOneChange() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<NumberKeyboardProbe>(app);
+    NumberKeyboardProbe* probe = view.Get(app);
+    probe->fractional = true;
+    InputSetValue(&probe->input, StrL("0"));
+    Window* win = OpenNumberKeyboard(app, view);
+    probe->changes = 0;
+
+    PressNumberKeys(win, "pageup");
+    utassert(StrEqI(NumberKeyboardValue(probe), "0.70"));
+    utassert(probe->changes == 1);
+    TestAppFree(app);
+}
+
+// crates/base/src/number_input.rs::tests::a_page_key_follows_a_step_that_varies_with_the_value
+static void APageKeyFollowsAStepThatVariesWithTheValue() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<NumberKeyboardProbe>(app);
+    NumberKeyboardProbe* probe = view.Get(app);
+    probe->varying = true;
+    InputSetValue(&probe->input, StrL("5"));
+    Window* win = OpenNumberKeyboard(app, view);
+
+    // Five steps of 1 up to 10, then five of 10.
+    PressNumberKeys(win, "pageup");
+    utassert(StrEqI(NumberKeyboardValue(probe), "60"));
+    TestAppFree(app);
+}
+
+// crates/base/src/number_input.rs::tests::a_page_key_stops_at_the_last_valid_value
+static void APageKeyStopsAtTheLastValidValue() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<NumberKeyboardProbe>(app);
+    NumberKeyboardProbe* probe = view.Get(app);
+    probe->boundedValid = true;
+    InputSetValue(&probe->input, StrL("5"));
+    Window* win = OpenNumberKeyboard(app, view);
+
+    PressNumberKeys(win, "pageup");
+    utassert(StrEqI(NumberKeyboardValue(probe), "8"));
+    TestAppFree(app);
+}
+
+// crates/base/src/number_input.rs::tests::a_page_key_hands_ten_steps_to_a_caller_that_steps
+static void APageKeyHandsTenStepsToACallerThatSteps() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<NumberKeyboardProbe>(app);
+    NumberKeyboardProbe* probe = view.Get(app);
+    probe->callerSteps = true;
+    InputSetValue(&probe->input, StrL("5"));
+    Window* win = OpenNumberKeyboard(app, view);
+
+    // Without a step the input only reports the steps. C++ delivers those
+    // through OnStep, which is also the caller's handler.
+    PressNumberKeys(win, "pageup");
+    utassert(StrEqI(NumberKeyboardValue(probe), "5"));
+    utassert(probe->stepCalls == 10);
+    for (int i = 0; i < 10; i++) {
+        utassert(probe->seen[i] == StepAction::Increment);
+    }
+
+    probe->stepCalls = 0;
+    probe->seenCount = 0;
+    PressNumberKeys(win, "pagedown");
+    utassert(StrEqI(NumberKeyboardValue(probe), "5"));
+    utassert(probe->stepCalls == 10);
+    for (int i = 0; i < 10; i++) {
+        utassert(probe->seen[i] == StepAction::Decrement);
+    }
+    TestAppFree(app);
+}
+
 void TestNumberInput() {
     TestSuite("number_input");
     TwoSpinbuttonsHaveTwoIncrements();
@@ -688,4 +883,9 @@ void TestNumberInput() {
     StepButtonsDisableAtBounds();
     EmptyValueWithMinCannotBeDecremented();
     ThePlaceholderReachesTheInput();
+    PageKeysTakeTenStepsWithinTheRange();
+    APageKeyKeepsThePrecisionAndIsOneChange();
+    APageKeyFollowsAStepThatVariesWithTheValue();
+    APageKeyStopsAtTheLastValidValue();
+    APageKeyHandsTenStepsToACallerThatSteps();
 }

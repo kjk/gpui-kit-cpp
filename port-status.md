@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `72616eb7f8dffb2bd54e57ac201d7b17e82dd472`
-(2026-12-28, diff: Reveal a line asked for before the first frame below
-the header (#5243)).
-A line asked for before the first frame waits until the list has a
-width, then lands below the pinned header, at the same place a later
-reveal puts it.
+Processed through `e36d226e7b221db9caef3c1e1ab1f65e5c09867e`
+(2026-12-28, number_input: Step ten times with Page Up and Page Down
+(#5246)).
+Page Up and Page Down take ten steps as one edit, stop at the last
+value the range and the validation accept, and a disabled field lets
+those keys go on to the page.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

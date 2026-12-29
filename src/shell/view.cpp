@@ -449,14 +449,23 @@ void ScriptView::OnNumberKey(ScriptView* self, Ctx* cx, const KeyEvent* event,
                              int64_t binding) {
     ShellNumberBinding* value = (ShellNumberBinding*)binding;
     if (!self || !event || !value) return;
+    if (event->shift || event->ctrl || event->alt || event->platform ||
+        event->function) {
+        return;
+    }
     StepAction action;
-    if (!NumberStepForKey(event->vk, &action)) return;
+    int steps = 1;
+    if (!NumberStepForKey(event->vk, &action, &steps)) return;
     Listener onStep = value->onStep ? Listen(cx, &ScriptView::OnNumberStep,
                                              (int64_t)value->onStep)
                                     : Listener{};
-    if (NumberInputApplyStep(value->target, cx->app, cx->win, action, onStep)) {
+    if (NumberInputApplyStep(value->target, cx->app, cx->win, action, onStep,
+                             steps)) {
         const_cast<KeyEvent*>(event)->propagate = false;
         Notify(cx);
+    } else if (!value->target.disabled) {
+        // A page or arrow at the bound is still the field's key.
+        const_cast<KeyEvent*>(event)->propagate = false;
     }
 }
 

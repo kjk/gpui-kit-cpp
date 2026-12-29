@@ -51,13 +51,19 @@ void NumberInputStory::OnKey(NumberInputStory* self, Ctx* cx,
     if (!ev->down) {
         return;
     }
+    if (ev->shift || ev->ctrl || ev->alt || ev->platform || ev->function) {
+        return;
+    }
     StepAction action = StepAction::Increment;
-    if (!NumberStepForKey(ev->vk, &action)) {
+    int steps = 1;
+    if (!NumberStepForKey(ev->vk, &action, &steps)) {
         return;
     }
     for (int i = 0; i < NumCount; i++) {
         if (self->fields[i].focused) {
-            StepSlot(self, cx, i, action);
+            for (int n = 0; n < steps; n++) {
+                StepSlot(self, cx, i, action);
+            }
             return;
         }
     }

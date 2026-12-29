@@ -1879,6 +1879,49 @@ El* Textarea::IntoEl() {
     return box;
 }
 
+struct NumberInputKeyBinding {
+    NumberStepTarget target;
+    Listener onStep;
+    Listener onInc;
+    Listener onDec;
+};
+
+static void CallNumberClick(Ctx* cx, Listener fn, int steps) {
+    ClickEvent ev = {};
+    ev.keyboard = true;
+    for (int i = 0; i < steps; i++) {
+        ListenerCall(cx->app, cx->win, fn, &ev);
+    }
+}
+
+// Page Up and Page Down take ten steps. Up and Down are the spinbutton's
+// accessibility increment, handled before this listener.
+static void OnNumberInputKey(void*, Ctx* cx, const KeyEvent* ev, int64_t arg) {
+    if (!ev->down || ev->shift || ev->ctrl || ev->alt || ev->platform ||
+        ev->function) {
+        return;
+    }
+    StepAction action = StepAction::Increment;
+    int steps = 1;
+    if (!NumberStepForKey(ev->vk, &action, &steps) ||
+        steps != kNumberPageSteps) {
+        return;
+    }
+    NumberInputKeyBinding* keys = (NumberInputKeyBinding*)(intptr_t)arg;
+    if (!keys) {
+        return;
+    }
+    Listener click =
+        action == StepAction::Increment ? keys->onInc : keys->onDec;
+    if (click.IsValid()) {
+        CallNumberClick(cx, click, steps);
+    } else {
+        NumberInputApplyStep(keys->target, cx->app, cx->win, action,
+                             keys->onStep, steps);
+    }
+    const_cast<KeyEvent*>(ev)->propagate = false;
+}
+
 NumberInput* NumberInput::New(Ctx* cx, InputState* state) {
     Arena* a = cx->a;
     NumberInput* n = ArenaNew<NumberInput>(a);
@@ -2034,6 +2077,11 @@ El* NumberInput::IntoEl() {
         NumberInputStepCallback(cx, target, StepAction::Decrement, onStep);
     Func0 incDirect =
         NumberInputStepCallback(cx, target, StepAction::Increment, onStep);
+    NumberInputKeyBinding* keys = ArenaNew<NumberInputKeyBinding>(cx->a);
+    keys->target = target;
+    keys->onStep = onStep;
+    keys->onInc = onInc;
+    keys->onDec = onDec;
     // The visual frame is the UI layer; BaseNumberInput below owns the
     // spinbutton semantics and fixed three-part structure.
     El* frame = Div(a)->FlexRow()->W(width)->H(h);
@@ -2127,15 +2175,20 @@ El* NumberInput::IntoEl() {
     if (accessibilityId.s) {
         content->AccessibilityId(accessibilityId);
     }
-    if (onInc.IsValid()) {
-        content->OnAccessibilityIncrement(onInc);
-    } else {
-        content->OnAccessibilityIncrement(incDirect);
-    }
-    if (onDec.IsValid()) {
-        content->OnAccessibilityDecrement(onDec);
-    } else {
-        content->OnAccessibilityDecrement(decDirect);
+    // Without the listeners the keys of a disabled input go on to the page.
+    if (!disabled) {
+        if (onInc.IsValid()) {
+            content->OnAccessibilityIncrement(onInc);
+        } else {
+            content->OnAccessibilityIncrement(incDirect);
+        }
+        if (onDec.IsValid()) {
+            content->OnAccessibilityDecrement(onDec);
+        } else {
+            content->OnAccessibilityDecrement(decDirect);
+        }
+        content
+            ->OnKeyDown(Listen(cx, &OnNumberInputKey, (int64_t)(intptr_t)keys));
     }
     if (state) {
         Str inputValue = InputValue(state);

@@ -149,16 +149,25 @@ bool NumberInputStepAtBound(const InputState* state, StepAction action) {
                      : current <= state->numberMin;
 }
 
-bool NumberStepForKey(int key, StepAction* out) {
+bool NumberStepForKey(int key, StepAction* out, int* steps) {
+    int n = 1;
     if (key == KeyUp) {
         *out = StepAction::Increment;
-        return true;
-    }
-    if (key == KeyDown) {
+    } else if (key == KeyDown) {
         *out = StepAction::Decrement;
-        return true;
+    } else if (key == KeyPageUp) {
+        *out = StepAction::Increment;
+        n = kNumberPageSteps;
+    } else if (key == KeyPageDown) {
+        *out = StepAction::Decrement;
+        n = kNumberPageSteps;
+    } else {
+        return false;
     }
-    return false;
+    if (steps) {
+        *steps = n;
+    }
+    return true;
 }
 
 void NumberInputEnsureMask(InputState* state) {
@@ -181,43 +190,63 @@ static bool NumberInputCandidateValid(const InputState* state, Str value) {
 }
 
 bool NumberInputApplyStep(const NumberStepTarget& target, App* app, Window* win,
-                          StepAction action, Listener onStep) {
+                          StepAction action, Listener onStep, int steps) {
     InputState* state = target.state;
     if (!state || target.disabled || state->disabled) {
         return false;
     }
+    if (steps < 1) {
+        steps = 1;
+    }
     InputFocus(state, app, win);
     NumberInputEnsureMask(state);
     if (target.hasStep) {
-        Arena* temp = GetTempArena();
-        Str value = InputUnmaskValue(temp, state);
-        double current = 0;
-        NumberParseValue(value, &current);
-        double amount = target.step.Value(current, action, app);
+        // The next candidate is a TempStr, so the running value has to live
+        // outside the temp arena that formats it.
+        StrBuilder value;
+        value.Append(InputUnmaskValue(GetTempArena(), state));
         bool hasMin = state->numberMinSet ? state->numberHasMin : target.hasMin;
         bool hasMax = state->numberMaxSet ? state->numberHasMax : target.hasMax;
         double min = state->numberMinSet ? state->numberMin : target.min;
         double max = state->numberMaxSet ? state->numberMax : target.max;
-        TempStr next = NumberStepValueTemp(value, action, amount, hasMin, min,
-                                           hasMax, max);
-        if (!next) {
-            return false;
+        bool moved = false;
+        bool rejected = false;
+        for (int i = 0; i < steps; i++) {
+            Str currentText = Str(value.els, len(value));
+            double current = 0;
+            NumberParseValue(currentText, &current);
+            double amount = target.step.Value(current, action, app);
+            TempStr next = NumberStepValueTemp(currentText, action, amount,
+                                               hasMin, min, hasMax, max);
+            if (!next) {
+                break;
+            }
+            if (!NumberInputCandidateValid(state, next)) {
+                rejected = true;
+                break;
+            }
+            value.Reset(next);
+            moved = true;
         }
-        Str candidate = next;
-        if (NumberInputCandidateValid(state, candidate)) {
-            // replace_text_in_range_silent: a step is not typing and does not
-            // emit the ordinary InputEvent::Change.
-            InputSetValue(state, candidate);
+        if (moved) {
+            // replace_text_in_range_silent: a step is not typing, so it
+            // skips completion, but the replacement is still one change.
+            InputReplaceAll(state, app, win, Str(value.els, len(value)));
             if (win) {
                 AppInvalidate(win);
             }
             return true;
         }
+        if (!rejected) {
+            return false;
+        }
     }
     if (onStep.IsValid()) {
         NumberInputEvent ev;
         ev.action = action;
-        ListenerCall(app, win, onStep, &ev);
+        for (int i = 0; i < steps; i++) {
+            ListenerCall(app, win, onStep, &ev);
+        }
         return true;
     }
     return false;

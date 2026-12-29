@@ -757,7 +757,8 @@ struct NumberInput : NumberRange {
     // The placeholder text of the number input. Without one the field shows
     // the placeholder of its state.
     NumberInput* Placeholder(Str text);
-    // Show the step buttons. Up and Down keep stepping when they are hidden.
+    // Show the step buttons. Up, Down, Page Up and Page Down keep stepping
+    // when they are hidden.
     NumberInput* Stepper(bool v);
     NumberInput* Suffix(El* el);
     NumberInput* Bg(Background c);
