@@ -1537,6 +1537,24 @@ static bool WindowKeyDownDispatch(Window* win, int key, bool shift, bool ctrl,
     win->keyPressPending = false;
     bool eaten = false;
 
+    // cx.intercept_keystrokes: ahead of the keymap and the key listeners, so
+    // a recorder can take the shortcut the binding would otherwise run.
+    {
+        KeystrokeEvent intercept = {};
+        intercept.key = key;
+        intercept.modifiers.shift = shift;
+        intercept.modifiers.control = ctrl;
+        intercept.modifiers.alt = alt;
+        intercept.modifiers.platform = platform;
+        intercept.modifiers.function = function;
+        if (!WindowRunKeystrokeInterceptors(win, &intercept)) {
+            win->eatChar = true;
+            win->eatReturn = false;
+            AppInvalidate(win);
+            return true;
+        }
+    }
+
     // The chord, resolved once. The matcher holds a half-finished sequence on
     // itself, so asking it twice for one keystroke would append the chord
     // twice; the answer is taken here and handed to whoever wants it.
@@ -1828,6 +1846,23 @@ static void WindowTrackModifiers(Window* win, int key, bool down, bool shift,
     WindowModifiersChanged(win, m);
 }
 
+// A letter or named key carries the modifiers that are down, but it is not
+// itself a ModifiersChanged. GPUI updates that snapshot only from the
+// modifier keys, and its test dispatch_keystroke leaves the listeners alone.
+// Synthesizing a change here would make ShortcutInput treat the next key as
+// a repeat of the one before it.
+static void WindowSyncModifiers(Window* win, bool shift, bool ctrl, bool alt,
+                                bool platform, bool function) {
+    Modifiers m;
+    m.shift = shift;
+    m.control = ctrl;
+    m.alt = alt;
+    m.platform = platform;
+    m.function = function;
+    win->modifiers = m;
+    win->pendingModifier = m;
+}
+
 void WindowModifiersChanged(Window* win, Modifiers m) {
     if (!win) {
         return;
@@ -1854,12 +1889,48 @@ void WindowModifiersChanged(Window* win, Modifiers m) {
         ev.modifiers = m;
         WindowDispatchModifiersChanged(win, &ev);
     }
+    // A modifier released with nothing else pressed since it went down is
+    // the keystroke named after it: "shift", "control", "alt", "platform".
+    // Interceptors see it before a binding such as "shift" can run.
+    int wasMods = win->pendingModifier.Count();
+    int nowMods = m.Count();
+    int loneVk = 0;
+    if (nowMods == 0 && wasMods == 1 && !win->pendingModifierSawOther) {
+        if (win->pendingModifier.shift) {
+            loneVk = KeyShift;
+        } else if (win->pendingModifier.control) {
+            loneVk = KeyControl;
+        } else if (win->pendingModifier.alt) {
+            loneVk = KeyAlt;
+        } else if (win->pendingModifier.platform) {
+            loneVk = 0x5B;
+        }
+    }
+    if (wasMods == 0 && nowMods == 1) {
+        win->pendingModifierSawOther = false;
+    } else if (nowMods > 1) {
+        win->pendingModifierSawOther = true;
+    }
+    win->pendingModifier = m;
+    bool loneStopped = false;
+    if (loneVk) {
+        KeystrokeEvent intercept = {};
+        intercept.key = loneVk;
+        if (!WindowRunKeystrokeInterceptors(win, &intercept)) {
+            loneStopped = true;
+        } else {
+            WindowDispatchKeyAction(win, loneVk, false, false, false, false,
+                                    false);
+        }
+    }
     // GPUI sends an Alt released with no other key pressed as the keystroke
     // "alt". Observed after ModifiersChanged, as a keystroke observer is.
     // GPUI 0.3.0 still reports an Alt used for the mouse as that keystroke;
     // the observer reads altUsed and leaves the bar alone. A chord such as
-    // Alt+X is not that keystroke.
-    if (altReleased && !win->altChord && win->app && win->app->onKeystroke) {
+    // Alt+X is not that keystroke. An interceptor that took the keystroke
+    // keeps the observer from seeing it too.
+    if (altReleased && !win->altChord && !loneStopped && win->app &&
+        win->app->onKeystroke) {
         KeystrokeEvent ev;
         ev.key = KeyAlt;
         ev.modifiers = m;
@@ -1992,7 +2063,15 @@ bool WindowKeyDown(Window* win, int key, bool shift, bool ctrl, bool alt,
     }
     // Let capture handlers prevent the default for this keystroke.
     win->defaultPrevented = false;
-    WindowTrackModifiers(win, key, true, shift, ctrl, alt, platform, function);
+    // A modifier key down is ModifiersChanged, not a keystroke. The keystroke
+    // named after it arrives when that modifier is released alone.
+    if (IsModifierKeyCode(key)) {
+        WindowTrackModifiers(win, key, true, shift, ctrl, alt, platform,
+                             function);
+        return false;
+    }
+    WindowSyncModifiers(win, shift, ctrl, alt, platform, function);
+    win->pendingModifierSawOther = true;
     if (win->modifiers.alt && !IsModifierKeyCode(key)) {
         win->altUsed = true;
         win->altChord = true;
@@ -2063,7 +2142,12 @@ void WindowKeyUp(Window* win, int key, bool shift, bool ctrl, bool alt,
     // Each event starts with its default allowed; the press may have claimed
     // its own.
     win->defaultPrevented = false;
-    WindowTrackModifiers(win, key, false, shift, ctrl, alt, platform, function);
+    if (IsModifierKeyCode(key)) {
+        WindowTrackModifiers(win, key, false, shift, ctrl, alt, platform,
+                             function);
+    } else {
+        WindowSyncModifiers(win, shift, ctrl, alt, platform, function);
+    }
     // div().on_key_up: the focused element's own listener and the ones above
     // it, before the release is read as a keyboard activation. It never eats
     // the activation — GPUI's `on_key_up` observes the release rather than
@@ -6578,6 +6662,7 @@ static void AppRelease(App* app, bool platform) {
     AppMenuClear(app);
     AppRunShutdownFns();
     AppGlobalClear(app);
+    VecReset(app->keystrokeInterceptors);
     PaintAppFree(app->paint);
     app->paint = nullptr;
     if (platform) {

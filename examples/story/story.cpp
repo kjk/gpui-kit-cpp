@@ -192,6 +192,8 @@ static const StoryInfo kMeta[StoryCount] = {
     {"shimmer", "Shimmer",
      "Reusable, theme-aware text loading effects with composable timing "
      "and appearance."},
+    {"shortcut-input", "ShortcutInput",
+     "Record a keyboard shortcut by pressing it."},
     {"sidebar", "Sidebar",
      "A composable, themeable and customizable sidebar component."},
     {"skeleton", "Skeleton",

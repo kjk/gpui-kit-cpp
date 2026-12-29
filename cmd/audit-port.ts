@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "22b55897e8b672bd9fd04c8749a49303d61c4e6e";
+const pinnedGpuiComponent = "95a36beae69358f7a6dd1d8faf10b40129105ab5";
 
 const baseModules = `
 accordion actions a11y_cache a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -41,7 +41,7 @@ carousel clipboard collapsible color_picker combobox command description_list di
 empty form grid_layout group_box highlighter history hover_card input kbd label link list live_region marker
 menu message message_scroller native_menu notification pagination plot popover
 progress questionnaire radio rating resizable scroll searchable_list select separator setting
-sheet shimmer sidebar skeleton slider speech spinner status_bar stepper switch tab
+sheet shimmer shortcut_input sidebar skeleton slider speech spinner status_bar stepper switch tab
 table tag text theme toolbar touch_selection tooltip tree
 `
   .trim()
@@ -402,6 +402,7 @@ const testTargets: Record<string, string[]> = {
   "ui/select": ["tests/SelectTests.cpp", "tests/PickerFocusTests.cpp"],
   "ui/setting": ["tests/SettingTests.cpp"],
   "ui/shimmer": ["tests/ShimmerTests.cpp"],
+  "ui/shortcut_input": ["tests/ShortcutInputTests.cpp"],
   "ui/skeleton": ["tests/SkeletonTests.cpp"],
   "ui/speech": ["tests/SpeechTests.cpp"],
   "ui/sidebar": ["tests/SidebarTests.cpp", "tests/BuilderCapacityTests.cpp"],
@@ -758,9 +759,9 @@ const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256
     test: { count: 2598, sha256: "845db60f8ebbde37dbc6e3af419e6936df90764f8d19800dffeef1cf0fe1524c" },
   },
   ui: {
-    declaration: { count: 494, sha256: "ce7a3c4bef4d60cbc6bd0a57a1edd0bf94571b8fc310bc01f656352258f8b0e2" },
+    declaration: { count: 498, sha256: "63afa6d9ca929a3da01322fbcf53a96e0795c7e48099c0fdfa749e6842901557" },
     "pub-use": { count: 181, sha256: "d9c079f591cec245521c534c459e89615fed3edc9cbc99fcf9210d5d211c66e5" },
-    test: { count: 1611, sha256: "a5d5b1eb3051ac6075acd4ac5cc44cc98e53ce6dbb3c676c4b9d60370876aec6" },
+    test: { count: 1620, sha256: "d08ecc5aa2e92a9ce86dedf2331303b2062f885531e3fac16c49d47a34aeea07" },
   },
 };
 

@@ -341,6 +341,26 @@ void AppObserveKeystrokes(App* app,
     }
 }
 
+void AppInterceptKeystrokes(App* app, Listener l) {
+    if (!app || !l.IsValid()) {
+        return;
+    }
+    VecAppend(app->keystrokeInterceptors, l);
+}
+
+void AppRemoveKeystrokeInterceptor(App* app, Listener l) {
+    if (!app) {
+        return;
+    }
+    for (int i = 0; i < len(app->keystrokeInterceptors); i++) {
+        const Listener& have = app->keystrokeInterceptors[i];
+        if (have.Fn() == l.Fn() && have.view == l.view && have.arg == l.arg) {
+            VecRemoveAt(app->keystrokeInterceptors, i);
+            return;
+        }
+    }
+}
+
 void WindowOnScrollWheel(Window* win, Listener l) {
     if (win) {
         win->onScrollWheel = l;

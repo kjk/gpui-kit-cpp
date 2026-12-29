@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "22b55897e8b672bd9fd04c8749a49303d61c4e6e",
+  sha: "95a36beae69358f7a6dd1d8faf10b40129105ab5",
   date: "2026-12-29",
-  subject: "menu: Highlight the checked item only when a dropdown opens (#5293)",
+  subject: "component: Add ShortcutInput to record a keyboard shortcut (#5023)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

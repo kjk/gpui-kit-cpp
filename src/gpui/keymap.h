@@ -201,6 +201,9 @@ bool KeymapAnyBindingForActionArg(uint32_t action, int64_t arg, KeyChord* out);
 // is the inverse of what KeyChordParse reads. Empty for a key with no name,
 // which is a key no binding could have named either.
 Str KeyName(int vk);
+// The name a keystroke records: the shifted alias ("!") when Shift is down
+// and the key has one, otherwise KeyName. A recorded "!" carries no Shift.
+Str KeyNameForStroke(int vk, bool shift);
 
 // keystroke.rs is_printable_key, over the key codes: everything but the
 // function keys, the editing and navigation keys and escape. A modifier on

@@ -66,6 +66,7 @@
 #include "ui/sheet.h"
 #include "ui/sidebar.h"
 #include "ui/shimmer.h"
+#include "ui/shortcut_input.h"
 #include "ui/skeleton.h"
 #include "ui/slider.h"
 #include "ui/speech.h"

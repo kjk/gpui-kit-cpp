@@ -97,6 +97,12 @@ static const NamedKey kNamedKeys[] = {
     {"equal", KeyKpEqual},
     {"begin", KeyKpBegin},
     // Win32's OEM punctuation row, followed by its shifted aliases.
+    // A modifier released with nothing else pressed is the keystroke GPUI
+    // names after it. The key codes are the ones a platform reports.
+    {"shift", KeyShift},
+    {"control", KeyControl},
+    {"alt", KeyAlt},
+    {"platform", 0x5B},
     {"-", KeyMinus},
     {"=", KeyEqual},
     {"[", KeyLeftBracket},
@@ -700,6 +706,9 @@ bool KeyIsPrintable(int vk) {
 }
 
 Str KeyName(int vk) {
+    if (vk == 0x5C) {
+        return StrL("platform");
+    }
     for (size_t i = 0; i < sizeof(kNamedKeys) / sizeof(kNamedKeys[0]); i++) {
         if (kNamedKeys[i].vk == vk && !kNamedKeys[i].shift) {
             return Str(kNamedKeys[i].name);
@@ -739,6 +748,18 @@ Str KeyName(int vk) {
         return Str(names[vk], 1);
     }
     return {};
+}
+
+Str KeyNameForStroke(int vk, bool shift) {
+    if (shift) {
+        for (size_t i = 0; i < sizeof(kNamedKeys) / sizeof(kNamedKeys[0]);
+             i++) {
+            if (kNamedKeys[i].vk == vk && kNamedKeys[i].shift) {
+                return Str(kNamedKeys[i].name);
+            }
+        }
+    }
+    return KeyName(vk);
 }
 
 bool KeymapPending() {

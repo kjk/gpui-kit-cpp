@@ -61,6 +61,9 @@ Str KbdFormatStrFor(Arena* a, const BoundKeystrokes& keys, bool apple);
 // `->key_char` suffix is read and dropped; `fn` is kept on `function`.
 bool KeystrokeParse(Arena* a, Str source, Keystroke* out);
 TempStr KeystrokeParseErrorTemp(Str source);
+// gpui `Keystroke::unparse`: `fn-` `ctrl-` `alt-` `win-`/`super-`/`cmd-`
+// `shift-` then the key. Writes into `out` and answers the length.
+int KeystrokeUnparse(Keystroke stroke, char* out, int cap);
 
 // Kbd::binding_for_action / binding_for_action_in. What is bound to
 // `action`, as keystrokes this platform can spell — so a menu row and a

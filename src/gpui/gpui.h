@@ -8730,6 +8730,9 @@ struct App {
     void* onWindowClosedData = nullptr;
     // cx.observe_keystrokes. One observer: the app menu bar.
     void (*onKeystroke)(Window* win, KeystrokeEvent* ev) = nullptr;
+    // cx.intercept_keystrokes: listeners run before the keymap. One that
+    // clears `propagate` keeps the keystroke from bindings and observers.
+    Vec<Listener> keystrokeInterceptors;
     // Entity store; see Entity.h. Slots are recycled, so a handle carries a
     // generation and goes stale instead of dangling.
     Vec<EntitySlot> entities;
@@ -8851,6 +8854,11 @@ struct Window {
     // window.modifiers(): what is held now, from the last key or pointer
     // event, a modifier key on its own included.
     Modifiers modifiers = {};
+    // The modifiers of the last ModifiersChanged, and whether anything else
+    // happened while exactly one of them was down. A release back to none
+    // with nothing else seen is the lone-modifier keystroke.
+    Modifiers pendingModifier = {};
+    bool pendingModifierSawOther = false;
     // Window::image_cache_stack. `image_cache(entity)` / El::WithImageCache
     // on a container pushes for the layout and paint of its descendants.
     Vec<EntityId> imageCacheStack;
@@ -9730,6 +9738,14 @@ void WindowOnKey(Window* win, Listener l);
 // lone Alt release. Observed, not intercepted, unless the handler stops it.
 void AppObserveKeystrokes(App* app,
                           void (*fn)(Window* win, KeystrokeEvent* ev));
+// cx.intercept_keystrokes(handler): runs before key bindings. The handler
+// may clear `propagate` to keep the keystroke from the keymap.
+void AppInterceptKeystrokes(App* app, Listener l);
+void AppRemoveKeystrokeInterceptor(App* app, Listener l);
+// Runs every interceptor. False when one of them stopped the keystroke.
+bool WindowRunKeystrokeInterceptors(Window* win, KeystrokeEvent* ev);
+// The innermost key context of the focused element, or 0.
+uint32_t WindowInnermostKeyContext(Window* win);
 // Fires for a click no element handled — the outside click that dismisses an
 // overlay. Elements carry their own listener; this is not a dispatch table.
 void WindowOnUnhandledClick(Window* win, Listener l);

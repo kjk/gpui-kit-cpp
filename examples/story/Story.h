@@ -70,6 +70,7 @@ enum {
     StoryShell,
     StorySheet,
     StoryShimmer,
+    StoryShortcutInput,
     StorySidebar,
     StorySkeleton,
     StorySlider,

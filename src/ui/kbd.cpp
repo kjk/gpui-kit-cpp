@@ -241,6 +241,33 @@ bool KeystrokeParse(Arena* a, Str source, Keystroke* out) {
     return true;
 }
 
+int KeystrokeUnparse(Keystroke stroke, char* out, int cap) {
+    int n = 0;
+    if (cap <= 0) {
+        return 0;
+    }
+    if (stroke.function) KbdAppend(out, cap, &n, "fn-");
+    if (stroke.ctrl) KbdAppend(out, cap, &n, "ctrl-");
+    if (stroke.alt) KbdAppend(out, cap, &n, "alt-");
+    if (stroke.platform) {
+        if (base::PlatKbdApple()) {
+            KbdAppend(out, cap, &n, "cmd-");
+        } else if (base::PlatIsWindows()) {
+            KbdAppend(out, cap, &n, "win-");
+        } else {
+            KbdAppend(out, cap, &n, "super-");
+        }
+    }
+    if (stroke.shift) KbdAppend(out, cap, &n, "shift-");
+    if (stroke.key.s) {
+        for (int i = 0; i < len(stroke.key) && n + 1 < cap; i++) {
+            out[n++] = stroke.key.s[i];
+        }
+    }
+    out[n] = 0;
+    return n;
+}
+
 TempStr KeystrokeParseErrorTemp(Str source) {
     return fmt(
         "Invalid keystroke \"%s\". Expected a sequence of modifiers "

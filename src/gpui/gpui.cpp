@@ -11590,6 +11590,40 @@ bool WindowDispatchKeyCaptureEvent(Window* win, KeyEvent* ev) {
     return DispatchKeyChain(win, ev, CaptureKeyDownAction(), true);
 }
 
+bool WindowRunKeystrokeInterceptors(Window* win, KeystrokeEvent* ev) {
+    if (!win || !win->app || !ev) {
+        return true;
+    }
+    // Copy first: a handler may add or drop an interceptor.
+    Vec<Listener> heard;
+    for (int i = 0; i < len(win->app->keystrokeInterceptors); i++) {
+        VecAppend(heard, win->app->keystrokeInterceptors[i]);
+    }
+    bool stopped = false;
+    for (int i = 0; i < len(heard); i++) {
+        KeystrokeEvent copy = *ev;
+        copy.propagate = true;
+        ListenerCall(win->app, win, heard[i], &copy);
+        if (!copy.propagate) {
+            stopped = true;
+        }
+    }
+    VecReset(heard);
+    if (stopped) {
+        ev->propagate = false;
+    }
+    return !stopped;
+}
+
+uint32_t WindowInnermostKeyContext(Window* win) {
+    if (!win) {
+        return 0;
+    }
+    uint32_t contexts[kMaxContextDepth];
+    int n = DispatchContextsOver(win, DispatchAnchor(win), contexts);
+    return n > 0 ? contexts[0] : 0;
+}
+
 int WindowResolveKeyActions(Window* win, int vk, bool shift, bool ctrl,
                             bool alt, bool platform, bool function,
                             uint32_t* actions, int64_t* args, int max,
