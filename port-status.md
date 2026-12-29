@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0cb7923647c326fe4692cecc2f6e62ce96c57c5a`
-(2026-12-28, input: Skip accessibility text runs for a presentational field (#5137)).
-A field without an accessibility role copies no text and captures no runs,
-unless a combo-box trigger later claims the node and fills the value.
+Processed through `914797c50607b97cfa3314ac6daf7e5cc9f6d6a3`
+(2026-12-28, highlighter: Finish every line with syntect, and long ones quickly (#5235)).
+The change is in the optional syntect highlighter, which this tree does not
+vendor. The scanner highlighter is unchanged.
 The current update target is
-`eae3928698d937028e0381ecbd82964880ad108a`.
+`e2fdf2a3097efba69e2535bec359e083b5b255a8`.
 
 ## Known gaps vs Rust
 
