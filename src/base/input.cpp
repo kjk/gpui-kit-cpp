@@ -302,6 +302,44 @@ bool InputAccessibilitySetValue(InputState* state, App* app, Window* win,
     return true;
 }
 
+static int AccessibilityGraphemeOffset(Str text, int offset) {
+    int previous = TextPreviousGraphemeBoundary(text, offset);
+    if (TextNextGraphemeBoundary(text, previous) == offset) {
+        return offset;
+    }
+    return previous;
+}
+
+bool InputAccessibilitySetTextSelection(InputState* state, App* app,
+                                        Window* win, int givenStart,
+                                        int givenEnd, uint64_t givenRevision,
+                                        int anchor, int focus) {
+    if (!state || !app || !win) {
+        return false;
+    }
+    // The positions mean nothing in a text that changed after its runs were
+    // given, and a composition has a caret of its own.
+    if (state->docVersion != givenRevision || state->masked ||
+        InputIsComposing(state)) {
+        return false;
+    }
+    Str text = InputValue(state);
+    if (givenStart < 0 || givenEnd < givenStart || givenEnd > len(text) ||
+        anchor < givenStart || anchor > givenEnd || focus < givenStart ||
+        focus > givenEnd) {
+        return false;
+    }
+    // An excerpt can start or end inside a character.
+    anchor = AccessibilityGraphemeOffset(text, anchor);
+    focus = AccessibilityGraphemeOffset(text, focus);
+    int start = std::min(anchor, focus);
+    int end = std::max(anchor, focus);
+    InputSetSelectedRangeWithDirection(state, app, win, start, end,
+                                       focus < anchor);
+    InputScrollToCursor(state, InputMoveDir::None);
+    return true;
+}
+
 // The editor element is the one focus handle. Role, name, placeholder and
 // value live here, not on the frame around it.
 static void ApplyEditorAccessibility(El* el, const InputState* state,

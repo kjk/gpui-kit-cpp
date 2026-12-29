@@ -16,11 +16,14 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `fda85cf56ae18e7a08fdd4538cacea7eedc08852`
-(2026-12-28, tree: Select the first and last entry with Home and End
-(#5247)).
-Home and End select the first and last enabled visible entry and
-scroll it into view.
+Processed through `d16a99cc77134d7fb7cd3b258b84aa18d2e8225b`
+(2026-12-28, input: Let assistive technology set the caret and selection
+(#5248)).
+An assistive client can set an exposed field's caret and selection
+from the text it was given. A stale document, a masked field, a
+composition, or a position outside that text leaves the selection
+alone. A bounded excerpt starts on a step so nearby caret moves keep
+the same excerpt.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

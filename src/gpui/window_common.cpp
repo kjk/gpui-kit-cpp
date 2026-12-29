@@ -2334,10 +2334,18 @@ bool WindowAccessibilitySetTextSelection(Window* win,
                                          Selection range, bool reversed) {
     Str text = WindowAccessibilityTextValue(node);
     if (!win || !node.input || !text.s) return false;
+    if (range.start < 0 || range.end < 0 || range.start > len(text) ||
+        range.end > len(text)) {
+        return false;
+    }
     int start = node.textExcerpt.s ? node.textExcerptStart : 0;
-    InputSetSelectedRangeWithDirection(
-        node.input, win->app, win, start + ClampI(range.start, 0, len(text)),
-        start + ClampI(range.end, 0, len(text)), reversed);
+    int anchor = reversed ? range.end : range.start;
+    int focus = reversed ? range.start : range.end;
+    if (!InputAccessibilitySetTextSelection(
+            node.input, win->app, win, start, start + len(text),
+            node.textGivenRevision, start + anchor, start + focus)) {
+        return false;
+    }
     AppInvalidate(win);
     return true;
 }

@@ -12092,18 +12092,25 @@ static void AccessibilityInfoOwnStrings(Arena* a, AccessibilityInfo* info) {
 }
 
 static void AccessibilityCaptureInputText(Arena* a, AccessibilityNode* node) {
-    if (!node->info.value.s || !node->input ||
-        InputExposesFullAccessibilityText(node->input)) {
+    if (!node->input) {
+        return;
+    }
+    node->textGivenRevision = node->input->docVersion;
+    if (!node->info.value.s || InputExposesFullAccessibilityText(node->input)) {
         return;
     }
     constexpr int kExcerptBytes = 4 * 1024;
     Str text = InputValue(node->input);
-    int focus = ClampI(InputCursor(node->input), 0, len(text));
-    while (!Utf8IsCharBoundary(text, focus)) focus--;
-    int start = std::max(0, focus - kExcerptBytes / 2);
-    int end = focus + std::min(len(text) - focus, kExcerptBytes / 2);
-    while (!Utf8IsCharBoundary(text, start)) start++;
-    while (!Utf8IsCharBoundary(text, end)) end--;
+    int focus = RopeClipOffset(text, InputCursor(node->input), Bias::Left);
+    int before = kExcerptBytes / 2;
+    // Start on a step, so that the excerpt keeps its place while the caret
+    // moves inside it.
+    int step = std::max(1, before / 2);
+    int raw = std::max(0, focus - before);
+    int start = raw % step == 0 ? raw : raw + (step - raw % step);
+    start = RopeClipOffset(text, start, Bias::Right);
+    int end =
+        RopeClipOffset(text, focus + (kExcerptBytes - before), Bias::Left);
     node->info.value = {};
     node->textExcerpt = StrDup(a, Str(text.s + start, end - start));
     node->textExcerptStart = start;

@@ -193,6 +193,12 @@ void InputSetAccessibility(InputState* state, const InputAccessibility& value);
 void InputAccessibilityFocus(InputState* state, Window* win);
 bool InputAccessibilitySetValue(InputState* state, App* app, Window* win,
                                 const Str* value);
+// Select what an assistive client asks for, in offsets of the text it was
+// given. `givenStart`/`givenEnd` are that text's bytes in the document.
+bool InputAccessibilitySetTextSelection(InputState* state, App* app,
+                                        Window* win, int givenStart,
+                                        int givenEnd, uint64_t givenRevision,
+                                        int anchor, int focus);
 constexpr int kFullAccessibilityTextLimit = 1024 * 1024;
 bool InputExposesFullAccessibilityText(const InputState* state);
 

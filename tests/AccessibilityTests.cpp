@@ -872,6 +872,373 @@ static void ALongDocumentExposesOnlyTheCaretExcerpt() {
     FreeAccessibilityFrame(&f);
 }
 
+static void FillRepeated(StrBuilder* text, Str piece, int least) {
+    while (len(*text) <= least) {
+        text->Append(piece);
+    }
+}
+
+// a11y_text.rs an_excerpt_starts_on_a_step.
+static void AnExcerptStartsOnAStep() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    InputState input;
+    input.kind = InputKind::Textarea;
+    StrBuilder document(f.cx.a);
+    FillRepeated(&document, StrL("\xe7\x95\x8c"), kFullAccessibilityTextLimit);
+    InputSetValue(&input, document.TakeStr());
+    const int focuses[] = {0, 3, 2046, 2049, 3072, 3075, 12000};
+    const int starts[] = {0, 0, 0, 1026, 1026, 2049, 10242};
+    for (int i = 0; i < 7; i++) {
+        InputSetSelectedRange(&input, &f.app, f.win, focuses[i], focuses[i]);
+        El* field = component::Textarea::New(&f.cx, StrL("step"), &input)
+                        ->Rows(3)
+                        ->IntoEl();
+        AccessibilityCollect(field, &f.win->accessibility);
+        const AccessibilityNode* node = RoleNode(
+            f.win->accessibility, AccessibilityRole::MultilineTextInput);
+        utassert(node && node->textExcerpt.s);
+        if (node) {
+            utassert(node->textExcerptStart == starts[i]);
+            utassert(WindowAccessibilityTextCaret(*node) ==
+                     focuses[i] - starts[i]);
+        }
+    }
+    FreeAccessibilityFrame(&f);
+}
+
+struct AccessibleTextarea {
+    InputState input;
+
+    static El* Render(AccessibleTextarea* self, Ctx* cx) {
+        self->input.kind = InputKind::Textarea;
+        return component::Textarea::New(cx, StrL("multiline"), &self->input)
+            ->Rows(3)
+            ->H(80)
+            ->IntoEl();
+    }
+};
+
+// a11y_text.rs an_assistive_client_sets_the_caret_and_the_selection.
+static void AnAssistiveClientSetsTheCaretAndTheSelection() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<AccessibleTextarea>(app);
+    auto* state = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 240, 80);
+    StrBuilder text(GetTempArena());
+    text.Append(StrL("one\na"));
+    text
+        .Append(StrL("\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d"
+                     "\xf0\x9f\x91\xa7"));
+    text.Append(StrL("b"));
+    for (int i = 0; i < 200; i++) {
+        text.Append(StrL("\n"));
+    }
+    text.Append(StrL("end"));
+    InputSetValue(&state->input, text.TakeStr());
+    TestDraw(win);
+    int family = 18;
+    int end = len(InputValue(&state->input));
+    auto check = [&](int anchor, int focus, int start, int stop, bool reversed,
+                     bool scrolled) {
+        InputAddSelection(&state->input, app, win, 2, 2);
+        const AccessibilityNode* node =
+            RoleNode(win->accessibility, AccessibilityRole::MultilineTextInput);
+        utassert(node != nullptr);
+        if (node) {
+            int lo = std::min(anchor, focus);
+            int hi = std::max(anchor, focus);
+            utassert(WindowAccessibilitySetTextSelection(win, *node, {lo, hi},
+                                                         reversed));
+            utassert(state->input.selectedRange.start == start &&
+                     state->input.selectedRange.end == stop);
+            utassert(InputIsSelectionReversed(&state->input) == reversed);
+            utassert(len(InputSelections(&state->input)) == 1);
+        }
+        TestDraw(win);
+        utassert(!FocusHandleIsFocused(win, state->input.focus));
+        utassert((InputScrollYF64(&state->input) > 0) == scrolled);
+    };
+    check(5 + family, 5 + family, 5 + family, 5 + family, false, false);
+    check(1, 5 + family, 1, 5 + family, false, false);
+    check(5 + family, 1, 1, 5 + family, true, false);
+    check(0, end, 0, end, false, true);
+    check(end, 0, 0, end, true, false);
+    TestAppFree(app);
+}
+
+// a11y_text.rs each_character_of_a_single_line_is_where_it_is_laid_out.
+static void EachCharacterOfASingleLineIsWhereItIsLaidOut() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<AccessibleSingleLine>(app);
+    auto* state = view.Get(app);
+    Window* win = TestWindowOpen(app, view, 400, 80);
+    InputSetValue(&state->input,
+                  StrL("one \xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2"
+                       "\x80\x8d\xf0\x9f\x91\xa7 \xd9\x85\xd9\x8e\xd8\xb1\xd8"
+                       "\xad\xd8\xa8\xd8\xa7"));
+    TestDraw(win);
+    const AccessibilityNode* node =
+        RoleNode(win->accessibility, AccessibilityRole::TextInput);
+    utassert(node != nullptr);
+    if (node) {
+        Str text = WindowAccessibilityTextValue(*node);
+        int at = 0;
+        while (at < len(text)) {
+            int next = at + 1;
+            while (next < len(text) && ((uint8_t)text.s[next] & 0xC0) == 0x80) {
+                next++;
+            }
+            Bounds bounds = {};
+            utassert(WindowAccessibilityTextRangeBounds(win, *node, {at, next},
+                                                        &bounds));
+            utassert(bounds.h > 0 && bounds.w >= 0);
+            at = next;
+        }
+    }
+    TestAppFree(app);
+}
+
+// a11y_text.rs a_selection_request_is_checked_against_the_live_state.
+static void ASelectionRequestIsCheckedAgainstTheLiveState() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    InputState input;
+    InputSetValue(&input, StrL("one two"));
+    auto collect = [&]() {
+        El* field = component::Input::New(&f.cx, StrL("live"), &input)
+                        ->Role(AccessibilityRole::TextInput)
+                        ->IntoEl();
+        AccessibilityCollect(field, &f.win->accessibility);
+        return RoleNode(f.win->accessibility, AccessibilityRole::TextInput);
+    };
+    const AccessibilityNode* node = collect();
+    utassert(node != nullptr);
+    if (!node) {
+        FreeAccessibilityFrame(&f);
+        return;
+    }
+    AccessibilityNode given = *node;
+    input.readonly = true;
+    utassert(WindowAccessibilitySetTextSelection(f.win, given, {0, 3}));
+    utassert(input.selectedRange.start == 0 && input.selectedRange.end == 3);
+    input.disabled = true;
+    utassert(WindowAccessibilitySetTextSelection(f.win, given, {4, 7}));
+    utassert(input.selectedRange.start == 4 && input.selectedRange.end == 7);
+    utassert(!WindowAccessibilitySetTextSelection(f.win, given, {0, 8}));
+    utassert(input.selectedRange.start == 4 && input.selectedRange.end == 7);
+
+    input.masked = true;
+    Selection before = input.selectedRange;
+    utassert(!WindowAccessibilitySetTextSelection(f.win, given, {1, 6}));
+    utassert(input.selectedRange.start == before.start &&
+             input.selectedRange.end == before.end);
+    input.masked = false;
+
+    InputSetValue(&input, StrL("two one"));
+    before = input.selectedRange;
+    utassert(!WindowAccessibilitySetTextSelection(f.win, given, {1, 6}));
+    utassert(input.selectedRange.start == before.start &&
+             input.selectedRange.end == before.end);
+    FreeAccessibilityFrame(&f);
+}
+
+// a11y_text.rs a_composition_keeps_its_caret.
+static void ACompositionKeepsItsCaret() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    InputState input;
+    InputSetValue(&input, StrL("one "));
+    InputSetSelectedRange(&input, &f.app, f.win, 4, 4);
+    El* field = component::Input::New(&f.cx, StrL("compose"), &input)
+                    ->Role(AccessibilityRole::TextInput)
+                    ->IntoEl();
+    AccessibilityCollect(field, &f.win->accessibility);
+    const AccessibilityNode* node =
+        RoleNode(f.win->accessibility, AccessibilityRole::TextInput);
+    utassert(node != nullptr);
+    if (node) {
+        InputReplaceAndMarkText(&input, &f.app, f.win, nullptr, StrL("ni"),
+                                nullptr);
+        field = component::Input::New(&f.cx, StrL("compose"), &input)
+                    ->Role(AccessibilityRole::TextInput)
+                    ->IntoEl();
+        AccessibilityCollect(field, &f.win->accessibility);
+        node = RoleNode(f.win->accessibility, AccessibilityRole::TextInput);
+        utassert(node &&
+                 !WindowAccessibilitySetTextSelection(f.win, *node, {0, 3}));
+        utassert(input.selectedRange.start == 6 && input.selectedRange
+                                                           .end == 6);
+        InputReplaceTextInRange(&input, &f.app, f.win, nullptr,
+                                StrL("\xe4\xbd\xa0"));
+        utassert(StrEq(InputValue(&input), "one \xe4\xbd\xa0"));
+        field = component::Input::New(&f.cx, StrL("compose"), &input)
+                    ->Role(AccessibilityRole::TextInput)
+                    ->IntoEl();
+        AccessibilityCollect(field, &f.win->accessibility);
+        node = RoleNode(f.win->accessibility, AccessibilityRole::TextInput);
+        utassert(node &&
+                 WindowAccessibilitySetTextSelection(f.win, *node, {0, 3}));
+        utassert(input.selectedRange.start == 0 && input.selectedRange
+                                                           .end == 3);
+    }
+    FreeAccessibilityFrame(&f);
+}
+
+// a11y_text.rs a_selection_in_an_excerpt_counts_from_its_start.
+static void ASelectionInAnExcerptCountsFromItsStart() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    InputState input;
+    input.kind = InputKind::Textarea;
+    Str line = StrL(
+        "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d"
+        "\xf0\x9f\x91\xa7\n");
+    int lineLen = len(line);
+    int middle = kFullAccessibilityTextLimit / lineLen * lineLen;
+    StrBuilder document(f.cx.a);
+    int copies = kFullAccessibilityTextLimit / lineLen * 2;
+    for (int i = 0; i < copies; i++) {
+        document.Append(line);
+    }
+    InputSetValue(&input, document.TakeStr());
+    InputSetSelectedRange(&input, &f.app, f.win, middle, middle);
+    El* field = component::Textarea::New(&f.cx, StrL("excerpt"), &input)
+                    ->Rows(3)
+                    ->IntoEl();
+    AccessibilityCollect(field, &f.win->accessibility);
+    const AccessibilityNode* node =
+        RoleNode(f.win->accessibility, AccessibilityRole::MultilineTextInput);
+    utassert(node && node->textExcerpt.s);
+    if (node) {
+        int excerptStart = node->textExcerptStart;
+        utassert(WindowAccessibilitySetTextSelection(
+            f.win, *node,
+            {middle + lineLen - 1 - excerptStart,
+             middle + lineLen * 2 - 1 - excerptStart}));
+        utassert(input.selectedRange.start == middle + lineLen - 1 &&
+                 input.selectedRange.end == middle + lineLen * 2 - 1);
+
+        InputSetSelectedRange(&input, &f.app, f.win, middle, middle);
+        field = component::Textarea::New(&f.cx, StrL("excerpt"), &input)
+                    ->Rows(3)
+                    ->IntoEl();
+        AccessibilityCollect(field, &f.win->accessibility);
+        node = RoleNode(f.win->accessibility,
+                        AccessibilityRole::MultilineTextInput);
+        utassert(node && node->textExcerptStart % lineLen != 0);
+        if (node) {
+            int start = node->textExcerptStart;
+            utassert(WindowAccessibilitySetTextSelection(f.win, *node, {0, 0}));
+            int before = start / lineLen * lineLen;
+            utassert(input.selectedRange.start == before &&
+                     input.selectedRange.end == before);
+        }
+    }
+    FreeAccessibilityFrame(&f);
+}
+
+// a11y_text.rs a_position_counts_in_the_excerpt_it_was_given_for.
+static void APositionCountsInTheExcerptItWasGivenFor() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    InputState input;
+    input.kind = InputKind::Textarea;
+    StrBuilder document(f.cx.a);
+    for (int i = 0; i < 2047; i++) {
+        document.Append(StrL("a"));
+    }
+    document.Append(StrL("e\xcc\x81"));
+    FillRepeated(&document, StrL("b"), kFullAccessibilityTextLimit);
+    InputSetValue(&input, document.TakeStr());
+    InputSetSelectedRange(&input, &f.app, f.win, 0, 0);
+    El* field = component::Textarea::New(&f.cx, StrL("given"), &input)
+                    ->Rows(3)
+                    ->IntoEl();
+    AccessibilityCollect(field, &f.win->accessibility);
+    const AccessibilityNode* node =
+        RoleNode(f.win->accessibility, AccessibilityRole::MultilineTextInput);
+    utassert(node && node->textExcerpt.s && node->textExcerptStart == 0 &&
+             len(node->textExcerpt) == 2048);
+    if (node) {
+        AccessibilityNode given = *node;
+        const int carets[] = {0, 2, 100000, 2};
+        const int offsets[] = {2048, 2048, 2048, 2049};
+        const int expected[] = {2047, 2047, 2047, 2};
+        for (int i = 0; i < 4; i++) {
+            InputSetSelectedRange(&input, &f.app, f.win, carets[i], carets[i]);
+            bool ok = WindowAccessibilitySetTextSelection(
+                f.win, given, {offsets[i], offsets[i]});
+            if (offsets[i] > len(given.textExcerpt)) {
+                utassert(!ok);
+            } else {
+                utassert(ok);
+            }
+            utassert(input.selectedRange.start == expected[i] &&
+                     input.selectedRange.end == expected[i]);
+        }
+    }
+    FreeAccessibilityFrame(&f);
+}
+
+// a11y_text.rs each_view_of_an_input_selects_by_the_runs_it_gave.
+static void EachViewOfAnInputSelectsByTheRunsItGave() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    InputState input;
+    InputSetValue(&input, StrL("one two"));
+    El* root = Div(f.arena)
+                   ->Child(component::Input::New(&f.cx, StrL("first"), &input)
+                               ->Role(AccessibilityRole::TextInput)
+                               ->IntoEl())
+                   ->Child(component::Input::New(&f.cx, StrL("second"), &input)
+                               ->Role(AccessibilityRole::TextInput)
+                               ->IntoEl());
+    AccessibilityCollect(root, &f.win->accessibility);
+    utassert(RoleNode(f.win->accessibility, AccessibilityRole::TextInput, 0) &&
+             RoleNode(f.win->accessibility, AccessibilityRole::TextInput, 1));
+    for (int i = 0; i < 2; i++) {
+        const AccessibilityNode* node =
+            RoleNode(f.win->accessibility, AccessibilityRole::TextInput, i);
+        InputSetSelectedRange(&input, &f.app, f.win, 0, 0);
+        utassert(node &&
+                 WindowAccessibilitySetTextSelection(f.win, *node, {2, 2}));
+        utassert(input.selectedRange.start == 2 && input.selectedRange
+                                                           .end == 2);
+    }
+    FreeAccessibilityFrame(&f);
+}
+
+// a11y_text.rs only_a_field_with_runs_offers_text_selection.
+static void OnlyAFieldWithRunsOffersTextSelection() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    InputState input;
+    InputSetValue(&input, StrL("secret"));
+    for (int pass = 0; pass < 2; pass++) {
+        input.masked = pass == 1;
+        El* field = component::Input::New(&f.cx, StrL("secret"), &input)
+                        ->Role(AccessibilityRole::TextInput)
+                        ->Masked(input.masked)
+                        ->IntoEl();
+        AccessibilityCollect(field, &f.win->accessibility);
+        const AccessibilityNode* node =
+            RoleNode(f.win->accessibility, AccessibilityRole::TextInput);
+        if (!node) {
+            node = RoleNode(f.win->accessibility,
+                            AccessibilityRole::PasswordInput);
+        }
+        utassert(node != nullptr);
+        if (node) {
+            utassert(WindowAccessibilitySetTextSelection(
+                         f.win, *node, {1, 1}) == !input.masked);
+        }
+    }
+    FreeAccessibilityFrame(&f);
+}
+
 // crates/base/src/a11y_disabled.rs
 // a_disabled_control_marks_its_node_disabled. The wrapper there only sets
 // the flag GPUI's element had no setter for. El::AriaDisabled is that
@@ -3267,6 +3634,15 @@ void TestAccessibility() {
     MultilineAccessibilityKeepsLineBreaksAndSelection();
     ALargeDocumentIsNavigableFromStartToEnd();
     ALongDocumentExposesOnlyTheCaretExcerpt();
+    AnExcerptStartsOnAStep();
+    AnAssistiveClientSetsTheCaretAndTheSelection();
+    EachCharacterOfASingleLineIsWhereItIsLaidOut();
+    ASelectionRequestIsCheckedAgainstTheLiveState();
+    ACompositionKeepsItsCaret();
+    ASelectionInAnExcerptCountsFromItsStart();
+    APositionCountsInTheExcerptItWasGivenFor();
+    EachViewOfAnInputSelectsByTheRunsItGave();
+    OnlyAFieldWithRunsOffersTextSelection();
     ADocumentSourceIsReadOnDemand();
     DocumentRevisionsTrackTextAndSelectionWithoutReadingTheSource();
     ADocumentSourceEnumeratesItsPartsOnDemand();

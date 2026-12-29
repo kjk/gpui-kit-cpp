@@ -4113,6 +4113,8 @@ struct AccessibilityNode {
     bool inspectorChrome = false;
     Str textExcerpt = {};
     int textExcerptStart = 0;
+    // Document revision of the text this node gave an assistive client.
+    uint64_t textGivenRevision = 0;
 };
 
 struct AccessibilityLiveSnapshot {
