@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `a5cce8d405cc52b1e8e7327bb932a71c27daa719`
-(2026-12-28, story: Give repeated labels in Shell distinct IDs (#5273)).
-Shell story labels built by the same helper now keep distinct ids, so
-every quote, readout and boundary label reaches the accessibility tree.
+Processed through `c86046f7668b0ecdb74a9e9d90cec675b09235e9`
+(2026-12-29, input: Compile checked_texts only for the Linux test that uses it (#5277)).
+The wrap checker now compiles only for the Linux test that calls it.
+This tree already runs the equivalent edits on every platform.
 The current update target is
-`e2fdf2a3097efba69e2535bec359e083b5b255a8`.
+`9e46568b80ced9cec4508a3af8619cc34a0547f0`.
 
 ## Known gaps vs Rust
 
