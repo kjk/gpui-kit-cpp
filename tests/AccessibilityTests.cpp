@@ -166,6 +166,49 @@ static void LabelsExposeTheirTextToAssistiveTechnology() {
     FreeAccessibilityFrame(&f);
 }
 
+// crates/story/src/stories/input_story.rs:
+// content_type_labels_are_accessible.
+static void ContentTypeLabelsAreAccessible() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    using component::Label;
+    const char* labels[] = {
+        "Name",
+        "Username",
+        "Password",
+        "New password",
+        "One-time code",
+        "Email",
+        "Telephone",
+        "URL",
+        "Credit card number",
+        "Credit card expiration",
+        "Credit card security code",
+        "Postal code",
+    };
+    El* page = Div(f.arena)->Id(StrL("content-types"));
+    for (int i = 0; i < 12; i++) {
+        page->Child(Label::New(&f.cx, Str(labels[i]))
+                        ->Id(fmt("content-type-label-%d", i))
+                        ->IntoEl());
+    }
+    IdsCollect(page);
+    AccessibilityCollect(page, &f.win->accessibility);
+    const auto& nodes = f.win->accessibility;
+    for (int i = 0; i < 12; i++) {
+        bool found = false;
+        for (int n = 0; n < len(nodes); n++) {
+            if (nodes[n].info.role == AccessibilityRole::Label &&
+                StrEq(nodes[n].info.value, Str(labels[i]))) {
+                found = true;
+                break;
+            }
+        }
+        utassert(found);
+    }
+    FreeAccessibilityFrame(&f);
+}
+
 static void StyledButtonsCanReplaceTheirVisibleAccessibleName() {
     AccessibilityFrame f = NewAccessibilityFrame();
     component::Init(&f.app);
@@ -3578,6 +3621,7 @@ void TestAccessibility() {
     TheTreeSkipsVisualBoxesButKeepsSemanticParents();
     StyledButtonsCanReplaceTheirVisibleAccessibleName();
     LabelsExposeTheirTextToAssistiveTechnology();
+    ContentTypeLabelsAreAccessible();
     AnExplicitAccessibilityLabelReplacesTheVisibleOne();
     ClipboardReportsDefaultAndExplicitAccessibilityNames();
     ClipboardUsesItsVisibleLabelAsTheAccessibleName();

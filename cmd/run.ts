@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "703067c14ac7fb9c624620ef6f67918671cbb349",
+  sha: "d02ba242e1af0edf3107d7ad37493a0473aa5790",
   date: "2026-12-28",
-  subject: "docs: Clarify the Editor gutter gap background (#5269)",
+  subject: "story: Give each content type label in Input a distinct ID (#5272)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

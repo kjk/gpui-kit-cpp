@@ -291,9 +291,13 @@ El* InputStory::Render(InputStory* self, Ctx* cx) {
          i++) {
         const ContentTypeRow& row = kContentTypes[i];
         El* line = Div(a)->FlexRow()->W(kFill)->Gap(12)->ItemsCenter();
-        line->Child(StoryTxt(cx, StoryDup(cx, row.label), 14, th.foreground)
-                        ->W(192)
-                        ->Shrink0());
+        // Labels built at one call site need distinct ids when they are
+        // siblings, or only the first reaches the accessibility tree.
+        El* label = component::Label::New(cx, StoryDup(cx, row.label))
+                        ->Id(fmt("content-type-label-%d", row.slot))
+                        ->Font(14)
+                        ->IntoEl();
+        line->Child(label->W(192)->Shrink0());
         component::Input* in = Field(self, cx, row.slot, focus, clear)
                                    ->ContentType(row.contentType);
         if (row.maskToggle) {

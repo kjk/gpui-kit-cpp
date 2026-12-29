@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `703067c14ac7fb9c624620ef6f67918671cbb349`
-(2026-12-28, docs: Clarify the Editor gutter gap background (#5269)).
-The Editor guide now says the gutter gap uses `editor.gutter.background`.
-This tree has no copy of that guide.
+Processed through `d02ba242e1af0edf3107d7ad37493a0473aa5790`
+(2026-12-28, story: Give each content type label in Input a distinct ID (#5272)).
+Each Input content-type label now has its own id, so every one of them
+reaches the accessibility tree.
 The current update target is
 `e2fdf2a3097efba69e2535bec359e083b5b255a8`.
 
