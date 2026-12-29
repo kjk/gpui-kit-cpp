@@ -3801,6 +3801,476 @@ static void MdExpandHtml(Arena* a, MdNode* n) {
     HtmlParseInto(a, n, Str(buf, at));
 }
 
+// markdown.rs MAX_NESTING_DEPTH. Every mdast node and every pair of inline
+// HTML tags counts, text included. Conversion, layout and a recursive drop
+// each walk one level at a time, so a block past this is shown as its source.
+static const int kMaxNestingDepth = 32;
+
+static void MdSortPositions(md::NodePositions* positions) {
+    if (positions && len(positions->spans) > 1) {
+        qsort(positions->spans.els, (size_t)len(positions->spans),
+              sizeof(md::NodeSpan), [](const void* l, const void* r) -> int {
+                  uintptr_t a = (uintptr_t)((const md::NodeSpan*)l)->node;
+                  uintptr_t b = (uintptr_t)((const md::NodeSpan*)r)->node;
+                  return a < b ? -1 : (a > b ? 1 : 0);
+              });
+    }
+}
+
+static void MdRecordPosition(md::NodePositions* positions, const md::Node* n,
+                             int32_t start, int32_t end) {
+    if (!positions || !n) {
+        return;
+    }
+    for (int i = 0; i < len(positions->spans); i++) {
+        if (positions->spans[i].node == n) {
+            positions->spans[i].start = start;
+            positions->spans[i].end = end;
+            return;
+        }
+    }
+    md::NodeSpan span;
+    span.node = n;
+    span.start = start;
+    span.end = end;
+    VecAppend(positions->spans, span);
+}
+
+static int MdKids(Arena* a, const md::Node* n, const md::Node* const** out) {
+    int count = n ? md::NodeChildCount(a, n) : 0;
+    if (count <= 0) {
+        *out = nullptr;
+        return 0;
+    }
+    const md::Node** kids =
+        (const md::Node**)Alloc(a, count * (int)sizeof(md::Node*));
+    int i = 0;
+    if (kids) {
+        for (const md::Node* child : md::NodeKids(a, n)) {
+            kids[i++] = child;
+        }
+    }
+    *out = kids;
+    return kids ? count : 0;
+}
+
+// The tags conversion pairs, which is what nests_too_deep groups: a known
+// mark, a script tag, or `<q>`. `<a>` without an href is left unpaired.
+static bool MdInlineHtmlPairs(Arena* a, const md::Node* n, char* name,
+                              int cap) {
+    bool closing = false;
+    Str attrs = {};
+    if (!n || n->kind != md::NodeKind::Html ||
+        !MdInlineHtmlTag(md::NodeGetStr(a, n, md::NodeStrKind::Value), &closing,
+                         name, cap, &attrs) ||
+        closing) {
+        return false;
+    }
+    if (strcmp(name, "q") == 0) {
+        return true;
+    }
+    if (HtmlScriptTag(Str(name)) != TextScript::None) {
+        return true;
+    }
+    uint8_t mark = MdInlineHtmlMark(name);
+    if (!mark) {
+        return false;
+    }
+    if (mark & MdLink) {
+        Str href;
+        if (!MdInlineHtmlAttr(attrs, "href", &href) || len(href) == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static int MdMatchingCloseIn(Arena* a, const md::Node* const* nodes, int count,
+                             int open, const char* name) {
+    int depth = 0;
+    for (int i = open + 1; i < count; i++) {
+        bool closing = false;
+        char tag[16];
+        if (nodes[i]->kind != md::NodeKind::Html ||
+            !MdInlineHtmlTag(
+                md::NodeGetStr(a, nodes[i], md::NodeStrKind::Value), &closing,
+                tag, (int)sizeof tag, nullptr) ||
+            strcmp(tag, name) != 0) {
+            continue;
+        }
+        if (!closing) {
+            depth++;
+        } else if (depth == 0) {
+            return i;
+        } else {
+            depth--;
+        }
+    }
+    return -1;
+}
+
+// markdown.rs scan_shallow_block. 1 when the block holds inline math, 0 when
+// it does not, -1 when it may nest deeper than kMaxNestingDepth. Recurses at
+// most that many times. Closing HTML tags are counted; only a pair with no
+// tag between them is taken back.
+static int MdScanShallow(Arena* a, const md::Node* const* nodes, int count,
+                         int depth) {
+    if (depth > kMaxNestingDepth) {
+        return -1;
+    }
+    int hasMath = 0;
+    Str nextClose = {};
+    for (int i = count - 1; i >= 0; i--) {
+        const md::Node* node = nodes[i];
+        if (node->kind == md::NodeKind::Text) {
+            continue;
+        }
+        if (node->kind == md::NodeKind::InlineMath) {
+            hasMath = 1;
+            continue;
+        }
+        if (node->kind == md::NodeKind::Html) {
+            Str tag = StrTrim(md::NodeGetStr(a, node, md::NodeStrKind::Value));
+            if (len(tag) >= 2 && tag.s[0] == '<' && tag.s[1] == '/') {
+                if (tag.s[len(tag) - 1] == '>') {
+                    nextClose = Str(tag.s + 2, len(tag) - 3);
+                } else {
+                    nextClose = {};
+                }
+                depth++;
+                if (depth > kMaxNestingDepth) {
+                    return -1;
+                }
+            } else if (nextClose.s) {
+                Str name = nextClose;
+                nextClose = {};
+                if (len(tag) >= 2 && tag.s[0] == '<' &&
+                    tag.s[len(tag) - 1] == '>' && tag.s[len(tag) - 2] != '/' &&
+                    len(tag) >= 1 + len(name) + 1 &&
+                    memcmp(tag.s + 1, name.s, (size_t)len(name)) == 0) {
+                    char after = tag.s[1 + len(name)];
+                    if (after == '>' || after == ' ') {
+                        depth--;
+                    }
+                }
+            }
+            continue;
+        }
+        const md::Node* const* kids = nullptr;
+        int nKids = MdKids(a, node, &kids);
+        if (nKids == 1 && kids[0]->kind == md::NodeKind::Text &&
+            depth < kMaxNestingDepth) {
+            continue;
+        }
+        if (nKids > 0) {
+            int nested = MdScanShallow(a, kids, nKids, depth + 1);
+            if (nested < 0) {
+                return -1;
+            }
+            hasMath |= nested;
+        }
+    }
+    return hasMath;
+}
+
+static int MdScanShallowBlock(Arena* a, const md::Node* block) {
+    const md::Node* const* kids = nullptr;
+    int count = MdKids(a, block, &kids);
+    if (count <= 0) {
+        return 0;
+    }
+    return MdScanShallow(a, kids, count, 2);
+}
+
+struct MdNestFrame {
+    const md::Node* const* nodes = nullptr;
+    int count = 0;
+    int depth = 0;
+};
+
+// markdown.rs nests_too_deep. Groups inline HTML the way conversion does,
+// which recurses into each pair although the tags are siblings.
+static bool MdNestsTooDeep(Arena* a, const md::Node* block) {
+    Vec<MdNestFrame> pending;
+    const md::Node** one = (const md::Node**)Alloc(a, (int)sizeof(md::Node*));
+    if (!one) {
+        return true;
+    }
+    one[0] = block;
+    MdNestFrame start;
+    start.nodes = one;
+    start.count = 1;
+    start.depth = 1;
+    VecAppend(pending, start);
+    while (len(pending) > 0) {
+        MdNestFrame frame = pending[len(pending) - 1];
+        pending.len--;
+        if (frame.depth > kMaxNestingDepth) {
+            VecReset(pending);
+            return true;
+        }
+        int ix = 0;
+        while (ix < frame.count) {
+            const md::Node* node = frame.nodes[ix];
+            int open = ix;
+            ix++;
+            char name[16];
+            const md::Node* const* children = nullptr;
+            int childCount = 0;
+            if (MdInlineHtmlPairs(a, node, name, (int)sizeof name)) {
+                int close =
+                    MdMatchingCloseIn(a, frame.nodes, frame.count, open, name);
+                if (close >= 0) {
+                    ix = close + 1;
+                    childCount = close - open - 1;
+                    if (childCount > 0) {
+                        children = frame.nodes + open + 1;
+                    }
+                }
+            }
+            if (!children) {
+                childCount = MdKids(a, node, &children);
+            }
+            if (childCount > 0 && children) {
+                MdNestFrame next;
+                next.nodes = children;
+                next.count = childCount;
+                next.depth = frame.depth + 1;
+                VecAppend(pending, next);
+            }
+        }
+    }
+    VecReset(pending);
+    return false;
+}
+
+// A paragraph of `source` as plain text, keeping its line breaks.
+static void MdPlainTextInto(Arena* a, md::Node* paragraph, Str source,
+                            md::NodePositions* positions, int32_t origin) {
+    paragraph->kind = md::NodeKind::Paragraph;
+    paragraph->lastKid = {};
+    paragraph->flags = 0;
+    int offset = 0;
+    int start = 0;
+    for (int i = 0; i <= len(source); i++) {
+        if (i < len(source) && source.s[i] != '\n') {
+            continue;
+        }
+        if (offset > 0) {
+            md::Node* br = md::NodeNew(a, md::NodeKind::Break);
+            md::NodeAddChild(a, paragraph, br);
+            MdRecordPosition(positions, br, origin + offset - 1,
+                             origin + offset);
+        }
+        int lineLen = i - start;
+        if (lineLen > 0) {
+            md::Node* text = md::NodeNew(a, md::NodeKind::Text);
+            md::NodeSetStr(a, text, md::NodeStrKind::Value,
+                           Str(source.s + start, lineLen));
+            md::NodeAddChild(a, paragraph, text);
+            MdRecordPosition(positions, text, origin + start, origin + i);
+        }
+        offset = i + 1;
+        start = i + 1;
+    }
+    MdRecordPosition(positions, paragraph, origin, origin + len(source));
+}
+
+// Iterative, because the tree being replaced may nest without bound.
+// markdown-mini keeps no positions, so a too-deep block there is shown as
+// the text its nodes hold rather than as the Markdown source.
+static Str MdNodeTextIter(Arena* a, const md::Node* root) {
+    Vec<const md::Node*> pending;
+    VecAppend(pending, root);
+    StrBuilder text(a);
+    while (len(pending) > 0) {
+        const md::Node* node = pending[len(pending) - 1];
+        pending.len--;
+        const md::Node* const* kids = nullptr;
+        int count = MdKids(a, node, &kids);
+        if (count > 0) {
+            for (int i = count - 1; i >= 0; i--) {
+                VecAppend(pending, kids[i]);
+            }
+            continue;
+        }
+        Str value = md::NodeGetStr(a, node, md::NodeStrKind::Value);
+        if (len(value) > 0) {
+            text.Append(value);
+        }
+    }
+    VecReset(pending);
+    return text.TakeStr();
+}
+
+// markdown.rs flatten_too_deep_block. Returns whether the block may hold
+// inline math. A flattened block cannot.
+static bool MdFlattenTooDeepBlock(Arena* a, md::Node* block, Str source,
+                                  md::NodePositions* positions) {
+    int scan = MdScanShallowBlock(a, block);
+    if (scan >= 0) {
+        return scan == 1;
+    }
+    if (!MdNestsTooDeep(a, block)) {
+        return true;
+    }
+    Str literal = {};
+    int32_t start = 0;
+    int32_t end = 0;
+    if (positions && md::NodePosition(positions, block, &start, &end) &&
+        start >= 0 && end >= start && end <= len(source)) {
+        literal = Str(source.s + start, end - start);
+    } else {
+        // No source span: keep the node's text so the view still shows
+        // something, without walking the deep tree recursively.
+        literal = MdNodeTextIter(a, block);
+        start = 0;
+    }
+    MdPlainTextInto(a, block, literal, positions, start);
+    return false;
+}
+
+static void MdAdoptPositions(Arena* a, md::NodePositions* dest,
+                             const md::NodePositions* src, const md::Node* n,
+                             int32_t shift) {
+    int32_t start = 0;
+    int32_t end = 0;
+    if (md::NodePosition(src, n, &start, &end)) {
+        MdRecordPosition(dest, n, start + shift, end + shift);
+    }
+    for (const md::Node* child : md::NodeKids(a, n)) {
+        MdAdoptPositions(a, dest, src, child, shift);
+    }
+}
+
+// markdown.rs reparse_as_prose. The returned nodes are the paragraph's
+// children, already shifted into `source`. Null when the span stays math.
+static md::Node* MdReparseMathChildren(MdBuild* b, const md::Node* n,
+                                       md::NodePositions* positions) {
+    int32_t start = 0;
+    int32_t end = 0;
+    if (!positions || !md::NodePosition(positions, n, &start, &end) ||
+        start < 0 || end < start || end > len(b->parsed)) {
+        return nullptr;
+    }
+    Str literal = Str(b->parsed.s + start, end - start);
+    if (!MdMayHoldInlineMarkup(literal)) {
+        return nullptr;
+    }
+    md::ParseOptions options = md::ParseOptions::Gfm();
+    options.constructs.mathText = false;
+    options.constructs.mathFlow = false;
+    if (b->extensions && b->extensions->disableRawHtml) {
+        options.constructs.htmlFlow = options.constructs.htmlText = false;
+    }
+    md::NodePositions local;
+    md::Node* root = md::ToMdast(b->a, literal, options, &local);
+    if (!root) {
+        return nullptr;
+    }
+    md::Node* paragraph = nullptr;
+    int blocks = 0;
+    for (md::Node* child : md::NodeKids(b->a, root)) {
+        paragraph = child;
+        blocks++;
+    }
+    bool allText = true;
+    if (blocks == 1 && paragraph &&
+        paragraph->kind == md::NodeKind::Paragraph) {
+        for (const md::Node* child : md::NodeKids(b->a, paragraph)) {
+            allText = allText && child->kind == md::NodeKind::Text;
+        }
+    }
+    if (blocks != 1 || !paragraph ||
+        paragraph->kind != md::NodeKind::Paragraph || allText) {
+        return nullptr;
+    }
+    // Every level but one takes a byte, so shorter math can't nest too deep.
+    if (len(literal) >= kMaxNestingDepth) {
+        for (md::Node* block : md::NodeKids(b->a, root)) {
+            MdFlattenTooDeepBlock(b->a, block, literal, &local);
+        }
+        paragraph = nullptr;
+        blocks = 0;
+        for (md::Node* child : md::NodeKids(b->a, root)) {
+            paragraph = child;
+            blocks++;
+        }
+        if (blocks != 1 || !paragraph ||
+            paragraph->kind != md::NodeKind::Paragraph) {
+            return nullptr;
+        }
+    }
+    MdAdoptPositions(b->a, positions, &local, paragraph, start);
+    return paragraph;
+}
+
+static void MdSetKids(Arena* a, md::Node* parent, md::Node** kids, int count) {
+    parent->lastKid = {};
+    for (int i = 0; i < count; i++) {
+        md::NodeAddChild(a, parent, kids[i]);
+    }
+}
+
+// markdown.rs flatten_unclaimed_math. After the first flatten the tree is at
+// most kMaxNestingDepth deep, and a reparsed span is flattened on its own
+// before it is spliced, so this walk can recurse.
+static bool MdFlattenUnclaimedMath(MdBuild* b, md::Node* n,
+                                   md::NodePositions* positions) {
+    const md::Node* const* kids = nullptr;
+    int count = MdKids(b->a, n, &kids);
+    if (count <= 0) {
+        return false;
+    }
+    Vec<md::Node*> next;
+    bool spliced = false;
+    for (int i = 0; i < count; i++) {
+        md::Node* child = (md::Node*)kids[i];
+        MarkdownNode claimed;
+        if (child->kind == md::NodeKind::InlineMath &&
+            !MdClaimedInline(b, child, &claimed)) {
+            if (md::Node* paragraph =
+                    MdReparseMathChildren(b, child, positions)) {
+                for (md::Node* piece : md::NodeKids(b->a, paragraph)) {
+                    VecAppend(next, piece);
+                }
+                spliced = true;
+                continue;
+            }
+        }
+        if (md::NodeHasChildren(child->kind)) {
+            spliced |= MdFlattenUnclaimedMath(b, child, positions);
+        }
+        VecAppend(next, child);
+    }
+    MdSetKids(b->a, n, next.els, len(next));
+    VecReset(next);
+    return spliced;
+}
+
+// Check every top-level block before conversion recurses, then splice
+// unclaimed math and check again the blocks that grew.
+static void MdBoundNesting(MdBuild* b, md::Node* root,
+                           md::NodePositions* positions) {
+    const md::Node* const* kids = nullptr;
+    int count = MdKids(b->a, root, &kids);
+    Vec<int> withMath;
+    for (int i = 0; i < count; i++) {
+        if (MdFlattenTooDeepBlock(b->a, (md::Node*)kids[i], b->parsed,
+                                  positions)) {
+            VecAppend(withMath, i);
+        }
+    }
+    for (int i = 0; i < len(withMath); i++) {
+        md::Node* block = (md::Node*)kids[withMath[i]];
+        if (MdFlattenUnclaimedMath(b, block, positions)) {
+            MdFlattenTooDeepBlock(b->a, block, b->parsed, positions);
+        }
+    }
+    VecReset(withMath);
+    MdSortPositions(positions);
+}
+
 // `source` from byte `from` on, with every span measured in all of
 // `source`: what an append parses again (parse_content's `node_cx.offset`).
 static MdNode* MdParseWithExtensions(Arena* a, Str source,
@@ -3853,6 +4323,10 @@ static MdNode* MdParseWithExtensions(Arena* a, Str source,
         AddText(&b, parsed, &segments);
         return doc;
     }
+    // Bound nesting before definitions are collected or the tree is folded:
+    // both of those walks recurse, and a definition inside a block shown as
+    // text no longer resolves.
+    MdBoundNesting(&b, root, &positions);
     MdCollectDefs(&b, root);
     doc->definesLink = len(b.defs) > 0;
     if (len(b.footnotes) > 1) {

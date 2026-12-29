@@ -16898,6 +16898,239 @@ static void LtrParagraphIsUnchanged() {
     TswClose(&v);
 }
 
+// nesting_tests.rs: a block nested past MAX_NESTING_DEPTH shows as plain
+// text, and Markdown nested up to it is drawn.
+static const int kMaxNestingDepth = 32;
+static const int kFarTooDeep = 2000;
+
+static Str NestQuotes(Arena* a, int levels) {
+    StrBuilder s(a);
+    for (int i = 0; i < levels; i++) s.Append(StrL("> "));
+    s.Append(StrL("leaf"));
+    return s.TakeStr();
+}
+
+static Str NestLists(Arena* a, int levels) {
+    StrBuilder s(a);
+    for (int i = 0; i < levels; i++) s.Append(StrL("- "));
+    s.Append(StrL("leaf"));
+    return s.TakeStr();
+}
+
+static Str NestEmphasis(Arena* a, int levels) {
+    StrBuilder s(a);
+    for (int i = 0; i < levels; i++) s.Append(StrL("*a "));
+    s.Append(StrL("leaf"));
+    for (int i = 0; i < levels; i++) s.Append(StrL(" a*"));
+    return s.TakeStr();
+}
+
+static Str NestTags(Arena* a, int levels, const char* open, const char* close) {
+    StrBuilder s(a);
+    s.Append(StrL("a "));
+    for (int i = 0; i < levels; i++) s.Append(Str(open));
+    s.Append(StrL("leaf"));
+    for (int i = 0; i < levels; i++) s.Append(Str(close));
+    return s.TakeStr();
+}
+
+static bool NestMarksEmpty(const MdNode* n) {
+    for (const MdRun* r = n ? n->runFirst : nullptr; r; r = r->next) {
+        if (r->marks != 0 || r->script != TextScript::None) return false;
+    }
+    for (const MdNode* c = n ? n->first : nullptr; c; c = c->next) {
+        if (!NestMarksEmpty(c)) return false;
+    }
+    return true;
+}
+
+static bool NestBlockIsPlain(Arena* a, const MdNode* paragraph, Str source) {
+    return paragraph && paragraph->kind == MdKind::Paragraph &&
+           TextIs(a, (MdNode*)paragraph, source.s) && NestMarksEmpty(paragraph);
+}
+
+static bool NestIsPlain(Arena* a, const MdNode* blocks, Str source) {
+    return Children((MdNode*)blocks) == 1 &&
+           NestBlockIsPlain(a, Child((MdNode*)blocks, 0), source);
+}
+
+static bool NestSameBlocks(Arena* a, const MdNode* left, const MdNode* right) {
+    if (Children((MdNode*)left) != Children((MdNode*)right)) return false;
+    int n = Children((MdNode*)left);
+    for (int i = 0; i < n; i++) {
+        MdNode* aBlock = Child((MdNode*)left, i);
+        MdNode* bBlock = Child((MdNode*)right, i);
+        if (!aBlock || !bBlock || aBlock->kind != bBlock->kind) return false;
+        if (!StrEq(NodeText(a, aBlock), NodeText(a, bBlock))) return false;
+    }
+    return true;
+}
+
+static void MarkdownNestedPastTheBoundIsPlainText(Arena* a) {
+    const int fitting = kMaxNestingDepth - 2;
+    struct Shape {
+        const char* name;
+        Str (*source)(Arena*, int);
+        int fitting;
+    };
+    auto quotes = [](Arena* a, int n) { return NestQuotes(a, n); };
+    auto lists = [](Arena* a, int n) { return NestLists(a, n); };
+    auto emphasis = [](Arena* a, int n) { return NestEmphasis(a, n); };
+    auto html = [](Arena* a, int n) { return NestTags(a, n, "<b>", "</b>"); };
+    auto htmlBreaks = [](Arena* a, int n) {
+        return NestTags(a, n, "<b>", "<br></b>");
+    };
+    auto quotesHtml = [](Arena* a, int n) {
+        return NestTags(a, n, "<q>", "</q>");
+    };
+    const Shape shapes[] = {
+        {"quotes", quotes, fitting},
+        {"lists", lists, fitting / 2},
+        {"emphasis", emphasis, fitting},
+        {"inline HTML", html, fitting},
+        {"inline HTML around line breaks", htmlBreaks, fitting},
+        {"quotation marks", quotesHtml, fitting},
+    };
+    for (const Shape& shape : shapes) {
+        auto parsePlain = [&](int levels) {
+            Str source = shape.source(a, levels);
+            MdNode* doc = MdParse(a, source);
+            return NestIsPlain(a, doc, source);
+        };
+        utassert(parsePlain(kFarTooDeep));
+        utassert(parsePlain(shape.fitting + 1));
+        utassert(!parsePlain(shape.fitting));
+        (void)shape.name;
+    }
+}
+
+static void MathNestsInWhatIsAroundIt(Arena* a) {
+    auto parse = [&](int levels, Str* math, Str* source) {
+        Str emph = NestEmphasis(a, levels);
+        StrBuilder m(a);
+        m.AppendChar('$');
+        m.Append(emph);
+        m.AppendChar('$');
+        *math = m.TakeStr();
+        StrBuilder s(a);
+        s.Append(StrL("> "));
+        s.Append(*math);
+        *source = s.TakeStr();
+        return MdParse(a, *source);
+    };
+
+    Str math = {};
+    Str source = {};
+    MdNode* doc = parse(kFarTooDeep, &math, &source);
+    MdNode* quote = Child(doc, 0);
+    utassert(quote && quote->kind == MdKind::Quote);
+    utassert(NestIsPlain(a, quote, math));
+
+    doc = parse(kMaxNestingDepth - 2, &math, &source);
+    utassert(NestIsPlain(a, doc, source));
+}
+
+static void EveryWayIntoTheViewIsBounded(Arena* a) {
+    App* app = TestAppNew();
+    auto assertPlain = [&](TextViewState* state, Str source) {
+        utassert(state && StrEq(state->Source(), source));
+        utassert(NestIsPlain(a, state->ParsedDocument(), source));
+    };
+
+    Str padding = {};
+    {
+        StrBuilder p(a);
+        for (int i = 0; i < 4 * 1024; i++) p.AppendChar('a');
+        padding = p.TakeStr();
+    }
+    Str deep = NestQuotes(a, kFarTooDeep);
+    Str sources[2];
+    sources[0] = deep;
+    StrBuilder padded(a);
+    padded.Append(deep);
+    padded.Append(padding);
+    sources[1] = padded.TakeStr();
+    for (Str source : sources) {
+        Entity<TextViewState> entity = TextViewState::Markdown(app, source);
+        TestRunUntilParked(app);
+        assertPlain(entity.Get(app), source);
+    }
+
+    Entity<TextViewState> entity =
+        TextViewState::Markdown(app, StrL("**Before**\n\n> "));
+    TextViewState* state = entity.Get(app);
+    auto push = [&](Str text) {
+        state->PushStr(text, app);
+        TestRunUntilParked(app);
+    };
+    push(StrL("> "));
+    const MdNode* blocks = state->ParsedDocument();
+    utassert(Children((MdNode*)blocks) == 2);
+    utassert(Child((MdNode*)blocks, 0)->kind == MdKind::Paragraph);
+    utassert(Child((MdNode*)blocks, 1)->kind == MdKind::Quote);
+    push(deep);
+    push(StrL("\n> next line"));
+    push(StrL("\n\n**After**"));
+
+    StrBuilder quote(a);
+    quote.Append(NestQuotes(a, kFarTooDeep + 2));
+    quote.Append(StrL("\n> next line"));
+    Str quoteText = quote.TakeStr();
+    blocks = state->ParsedDocument();
+    utassert(Children((MdNode*)blocks) == 3);
+    MdNode* before = Child((MdNode*)blocks, 0);
+    MdNode* middle = Child((MdNode*)blocks, 1);
+    MdNode* after = Child((MdNode*)blocks, 2);
+    utassert(before && !NestBlockIsPlain(a, before, StrL("**Before**")));
+    utassert(middle && NestBlockIsPlain(a, middle, quoteText));
+    utassert(after && !NestBlockIsPlain(a, after, StrL("**After**")));
+
+    StrBuilder full(a);
+    full.Append(StrL("**Before**\n\n"));
+    full.Append(quoteText);
+    full.Append(StrL("\n\n**After**"));
+    Str source = full.TakeStr();
+    utassert(NestSameBlocks(a, blocks, MdParse(a, source)));
+
+    Str landed = state->Source();
+    for (MdRun* r = middle->runFirst; r; r = r->next) {
+        utassert(r->segmentCount > 0);
+        for (int i = 0; i < r->segmentCount; i++) {
+            const SourceSegment& seg = r->segments[i];
+            utassert(seg.sourceStart >= 0 && seg.sourceEnd <= len(landed));
+            utassert(seg.renderedEnd - seg.renderedStart ==
+                     seg.sourceEnd - seg.sourceStart);
+            utassert(memcmp(landed.s + seg.sourceStart,
+                            r->text.s + seg.renderedStart,
+                            (size_t)(seg.sourceEnd - seg.sourceStart)) == 0);
+        }
+    }
+    TestAppFree(app);
+}
+
+static void MarkdownAtTheBoundIsDrawn(Arena* a) {
+    const int fitting = kMaxNestingDepth - 2;
+    Str sources[] = {
+        NestQuotes(a, fitting),
+        NestLists(a, fitting / 2),
+        {},
+        NestEmphasis(a, fitting),
+    };
+    StrBuilder mixed(a);
+    for (int i = 0; i < fitting / 3; i++) mixed.Append(StrL("> - "));
+    mixed.Append(StrL("leaf"));
+    sources[2] = mixed.TakeStr();
+    for (Str source : sources) {
+        MdNode* doc = MdParse(a, source);
+        utassert(!NestIsPlain(a, doc, source));
+        TswView v = TswOpen(source.s, TswContainer::Window);
+        TestDraw(v.win);
+        const TextHit* hit = HitContaining(v.win, "leaf");
+        utassert(hit && hit->bounds.h > 0);
+        TswClose(&v);
+    }
+}
+
 void TestTextView() {
     TestSuite("TextView bidi paragraphs");
     MajorityBidiCountsWords();
@@ -16972,6 +17205,13 @@ void TestTextView() {
     ParseMarkdownMatchesTextViewParse(a);
     TableAndParagraphBuildersReadBack(a);
     TestMarkdownBlocks(a);
+    if (TestMarkdownIsFull()) {
+        TestSuite("Markdown nesting bound");
+        MarkdownNestedPastTheBoundIsPlainText(a);
+        MathNestsInWhatIsAroundIt(a);
+        EveryWayIntoTheViewIsBounded(a);
+        MarkdownAtTheBoundIsDrawn(a);
+    }
 #if GPUI_MARKDOWN_FULL
     TestMarkdownTableAlign(a);
     TestMarkdownTableColumnCount(a);

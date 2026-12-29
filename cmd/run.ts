@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "946e73fd03e64d9180e9ea4d1a2b8958b7d497a1",
+  sha: "3066623839103e39e0ad3a7af6b80c8150377533",
   date: "2026-12-28",
-  subject: "input: Speed up wrapping long lines containing non-ASCII text (#5219)",
+  subject: "text: Show Markdown nested too deep as plain text (#5237)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

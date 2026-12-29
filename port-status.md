@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `946e73fd03e64d9180e9ea4d1a2b8958b7d497a1`
-(2026-12-28, input: Speed up wrapping long lines containing non-ASCII
-text (#5219)).
-A long wrapped line with non-ASCII text is compared with the shaper
-in pieces, so an edit shapes only the pieces it changes. A tab that
-rounding could move by a whole stop is shaped for that row.
+Processed through `3066623839103e39e0ad3a7af6b80c8150377533`
+(2026-12-28, text: Show Markdown nested too deep as plain text (#5237)).
+A top-level Markdown block nested more than 32 levels is shown as its
+source. Unclaimed math is spliced first, then the block around it is
+checked again. Blocks around a flattened one keep their format.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 
