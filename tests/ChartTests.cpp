@@ -2791,7 +2791,6 @@ static Str RecordOverflowRow(Arena* a, const void*, int, double value, void*) {
 
 struct OverflowLineView {
     static El* Render(OverflowLineView*, Ctx* cx) {
-        static const float xs[] = {0, 1};
         static const float huge[] = {3.402823466e+38f, 3.402823466e+38f};
         static const float half[] = {0.5f, 0.5f};
         return Div(cx->a)

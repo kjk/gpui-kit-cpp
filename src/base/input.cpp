@@ -1695,9 +1695,9 @@ static constexpr float kWrapLineTolerance = 0.01f;
 static constexpr float kWrapLineToleranceRatio = 1e-5f;
 
 struct WrapTextCheckSlot {
-    uint64_t key = 0;
-    float difference = 0;
-    uint8_t state = 0; // 0 empty, 1 passed, 2 failed
+    uint64_t key;
+    float difference;
+    uint8_t state; // 0 empty, 1 passed, 2 failed
 };
 
 struct WrapTextChecks {

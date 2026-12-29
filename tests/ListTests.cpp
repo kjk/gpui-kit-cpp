@@ -1246,7 +1246,7 @@ static void MultipleListSelectsOnClickAndConfirmsOnDoubleClick() {
 // list.rs variable_item_height_tests.
 struct VariableRows {
     static const int kMaxSections = 4;
-    static const int kMaxRows = 300;
+    static const int kMaxRows = 500;
     float heights[kMaxSections][kMaxRows] = {};
     int counts[kMaxSections] = {};
     int sections = 0;
@@ -1359,6 +1359,7 @@ struct VariableHarness {
 };
 
 static void MixedHeights(VariableRows* rows, int count) {
+    utassert(count <= VariableRows::kMaxRows);
     rows->sections = 1;
     rows->counts[0] = count;
     for (int i = 0; i < count; i++) {
@@ -1631,7 +1632,6 @@ static void ScrollingAndTheKeyboardFindItemsOfAnyHeight() {
     for (int t = 0; t < 4; t++) {
         rows.rendered = 0;
         rows.ClearDrawn();
-        Ctx cx = {app, win, win->frameArena, self->list.id};
         ListScrollToItem(list, targets[t], ScrollStrategy::Top);
         NotifyHarness(app, win, view.id);
         TestDraw(win);
