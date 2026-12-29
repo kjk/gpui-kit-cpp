@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e2fdf2a3097efba69e2535bec359e083b5b255a8`
-(2026-12-29, chart: Reuse the LineChart y scale and position
-samples by index (#5300)). LineChart already places each sample by
-its index and rebuilds the y scale from the current data on every
-paint, so duplicate labels stay separate and a height change uses
-the new plot height.
+Processed through `9e46568b80ced9cec4508a3af8619cc34a0547f0`
+(2026-12-29, dialog: Fix the default action of footers in content
+and stray key presses (#5303)). A DialogFooter in the content
+focuses its primary button, a wrapper press cancels when focus
+leaves, a disabled button keeps Enter and Space, and a popup
+trigger is not the default action.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 

@@ -36,6 +36,10 @@ static DialogMount* gDialogMount = nullptr;
 // footer keeps the last recorded button that is inside it. A button in the
 // body is not the default action.
 static Vec<El*> gPrimaryButtons;
+// DialogFooter rows built while a dialog renders. A footer passed to
+// footer() is scoped by the action row. One placed in the content is
+// scoped when the dialog attaches that content.
+static Vec<El*> gDialogFooters;
 
 void DialogBindMount(DialogMount* mount) {
     if (gDialogMount) PopDialogLayer();
@@ -43,6 +47,7 @@ void DialogBindMount(DialogMount* mount) {
     if (mount) PushDialogLayer(mount->stackDepth);
     if (!mount) {
         VecClear(gPrimaryButtons);
+        VecClear(gDialogFooters);
     }
 }
 
@@ -74,6 +79,22 @@ static El* LastPrimaryIn(El* root) {
         El* button = gPrimaryButtons[i];
         if (ElContains(root, button)) {
             found = button;
+        }
+    }
+    return found;
+}
+
+// The last disabled button in this footer. A primary that disables itself
+// while it holds the layer default-action handle has to keep that handle,
+// or the handle leaves the tree and Enter falls through to the dialog.
+static El* LastDisabledButtonIn(El* e) {
+    if (!e) {
+        return nullptr;
+    }
+    El* found = e->buttonDisabled ? e : nullptr;
+    for (El* child = e->first; child; child = child->next) {
+        if (El* inner = LastDisabledButtonIn(child)) {
+            found = inner;
         }
     }
     return found;
@@ -117,11 +138,22 @@ static El* DialogFooterScope(Ctx* cx, El* row) {
     VecClear(gPrimaryButtons);
     FocusHandle offered = {};
     if (button) {
-        if (button->style.focusId && !button->style.focusFromPath) {
+        // Keep a handle the button already tracks, including a default
+        // OK/Cancel handle. A path id is still unresolved here, so a
+        // custom footer button takes the layer handle instead.
+        if (button->style.focusId) {
             offered.id = button->style.focusId;
         } else if (gDialogMount->defaultAction.IsValid()) {
             button->TrackFocus(gDialogMount->defaultAction);
             offered = gDialogMount->defaultAction;
+        }
+    } else if (cx->win && gDialogMount->defaultAction.IsValid() &&
+               FocusHandleIsFocused(cx->win, gDialogMount->defaultAction)) {
+        // The offered button disabled itself and is no longer a default
+        // action. Put the handle it still holds back on that control so
+        // it stays in the focus list and can swallow Enter and Space.
+        if (El* disabled = LastDisabledButtonIn(row)) {
+            disabled->TrackFocus(gDialogMount->defaultAction);
         }
     }
     gDialogMount->offeredAction = offered;
@@ -143,9 +175,81 @@ static El* DialogFooterScope(Ctx* cx, El* row) {
         ListenTo(keys, &DialogFooterKeys::OnCapture));
 }
 
+static bool IsRecordedFooter(const El* e) {
+    for (int i = 0; i < len(gDialogFooters); i++) {
+        if (gDialogFooters[i] == e) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A nested DialogFooter is part of the outer one. Only the outer row is
+// the footer of the content.
+static bool IsOutermostRecordedFooter(const El* e) {
+    if (!IsRecordedFooter(e)) {
+        return false;
+    }
+    for (int i = 0; i < len(gDialogFooters); i++) {
+        El* other = gDialogFooters[i];
+        if (other != e && ElContains(other, e)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void ScopeContentFooters(Ctx* cx, El* node) {
+    if (!node) {
+        return;
+    }
+    El* prev = nullptr;
+    for (El* child = node->first; child;) {
+        El* next = child->next;
+        if (IsOutermostRecordedFooter(child)) {
+            El* scoped = DialogFooterScope(cx, child);
+            scoped->next = next;
+            if (prev) {
+                prev->next = scoped;
+            } else {
+                node->first = scoped;
+            }
+            if (node->last == child) {
+                node->last = scoped;
+            }
+            prev = scoped;
+        } else {
+            ScopeContentFooters(cx, child);
+            prev = child;
+        }
+        child = next;
+    }
+}
+
 struct DialogWrapperKeys {
     bool pressed = false;
     bool confirm = false;
+    int pressedVk = 0;
+    Window* win = nullptr;
+    Subscription blur = {};
+    Entity<DialogWrapperKeys> self = {};
+
+    static void DropBlur(DialogWrapperKeys* self) {
+        if (self->win && self->blur.IsValid()) {
+            WindowUnsubscribeBlur(self->win, self->blur);
+        }
+        self->blur = {};
+        self->win = nullptr;
+    }
+
+    // Cancel the press if focus leaves the control, even if it later returns.
+    static void OnBlur(DialogWrapperKeys* self, Ctx*, const FocusHandle*) {
+        if (!self) {
+            return;
+        }
+        self->pressed = false;
+        self->pressedVk = 0;
+    }
 
     static void OnDown(DialogWrapperKeys* self, Ctx* cx, const KeyEvent* ev) {
         if (!self || !ev || !cx) {
@@ -159,20 +263,49 @@ struct DialogWrapperKeys {
         }
         bool activation = (ev->vk == KeyReturn || ev->vk == KeySpace) &&
                           !ev->shift && !ev->ctrl && !ev->alt &&
-                          !ev->platform && !ev->function;
-        // A repeat continues a press made here, or belongs to one made
-        // before the dialog opened.
-        self->pressed = activation && (self->pressed || !ev->held);
+                          !ev->platform && !ev->function &&
+                          !ev->preferCharacterInput;
         if (activation) {
             WindowPreventDefault(cx);
         }
-    }
-
-    static void OnUp(DialogWrapperKeys* self, Ctx* cx, const KeyEvent*) {
-        if (!self || !self->pressed || !cx || !cx->win) {
+        // A repeat continues a press made here, or belongs to one made
+        // before the dialog opened.
+        if (ev->held) {
             return;
         }
+        DropBlur(self);
         self->pressed = false;
+        self->pressedVk = 0;
+        // The press belongs to the focused control. Losing that focus
+        // cancels it, even if the same control is focused again later.
+        if (activation && cx->win) {
+            FocusHandle focus = WindowFocused(cx->win);
+            if (focus.IsValid()) {
+                self->pressed = true;
+                self->pressedVk = ev->vk;
+                if (self->self.IsValid()) {
+                    self->win = cx->win;
+                    self->blur = WindowOnBlur(
+                        cx->win, focus,
+                        ListenTo(self->self, &DialogWrapperKeys::OnBlur));
+                }
+            }
+        }
+    }
+
+    static void OnUp(DialogWrapperKeys* self, Ctx* cx, const KeyEvent* ev) {
+        if (!self || !cx || !cx->win) {
+            return;
+        }
+        bool run = self->pressed && ev && ev->vk == self->pressedVk &&
+                   !ev->shift && !ev->ctrl && !ev->alt && !ev->platform &&
+                   !ev->function;
+        self->pressed = false;
+        self->pressedVk = 0;
+        DropBlur(self);
+        if (!run) {
+            return;
+        }
         WindowDispatchAction(
             cx->win, self->confirm ? action::Confirm() : action::Cancel(), 0);
     }
@@ -183,6 +316,7 @@ static El* DialogKeyboardClick(Ctx* cx, El* wrapper, Str key, bool confirm) {
         cx, key, StrL("gpui::component::DialogWrapperKeys"));
     if (DialogWrapperKeys* state = keys.Get(cx)) {
         state->confirm = confirm;
+        state->self = keys;
     }
     return wrapper->OnKeyDown(ListenTo(keys, &DialogWrapperKeys::OnDown))
         ->OnKeyUp(ListenTo(keys, &DialogWrapperKeys::OnUp));
@@ -482,6 +616,11 @@ DialogFooter* DialogFooter::Child(El* child) {
     return this;
 }
 El* DialogFooter::IntoEl() {
+    // Remember the row. The action row scopes a footer passed to footer();
+    // content scopes one placed there, once the dialog attaches it.
+    if (gDialogMount && gDialogMount->bound) {
+        VecAppend(gDialogFooters, root);
+    }
     return root;
 }
 
@@ -931,6 +1070,15 @@ El* Dialog::IntoEl(WinSize size) {
         panel->Fg(foreground);
     }
     if (surface) {
+        // A DialogFooter in the content follows the same default-action
+        // rule as one passed to footer().
+        if (gDialogMount && gDialogMount->bound) {
+            if (IsOutermostRecordedFooter(surface)) {
+                surface = DialogFooterScope(cx, surface);
+            } else {
+                ScopeContentFooters(cx, surface);
+            }
+        }
         panel->Child(surface);
     } else {
         panel->Child(Header());

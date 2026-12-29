@@ -152,8 +152,11 @@ struct Button {
     bool selected = false;
     // Held by the popover, menu or dropdown this button triggers, for as long
     // as it is open. Kept apart from selected because the two states mean
-    // different things, even though they paint the same today.
+    // different things, even though they paint the same today. popupTrigger
+    // is set once Open() has named this button as such a trigger, including
+    // while the popup is closed.
     bool open = false;
+    bool popupTrigger = false;
     bool dropdown = false;
     // hover_group: while any member of the group is hovered, an idle member
     // shows its hover surface at half strength, so a composite such as a

@@ -282,6 +282,7 @@ Button* Button::Selected(bool v) {
 }
 Button* Button::Open(bool v) {
     open = v;
+    popupTrigger = true;
     return this;
 }
 bool Button::ShowsSelectedStyle() const {
@@ -451,6 +452,19 @@ Button* Button::OnClickAction(uint32_t action, int64_t arg) {
     clickAction = action;
     clickActionArg = arg;
     return this;
+}
+
+// A disabled button keeps Enter and Space from the elements around it, as a
+// click already stays on the button.
+static void SwallowDisabledActivation(void*, Ctx* cx, const KeyEvent* ev) {
+    if (!ev || !cx) {
+        return;
+    }
+    if ((ev->vk == KeyReturn || ev->vk == KeySpace) && !ev->shift &&
+        !ev->ctrl && !ev->alt && !ev->platform && !ev->function) {
+        // Key handlers stop the bubble with propagate, not the mouse flag.
+        const_cast<KeyEvent*>(ev)->propagate = false;
+    }
 }
 
 El* Button::IntoEl() {
@@ -905,6 +919,12 @@ El* Button::IntoEl() {
         e->Active(activeStyle);
     }
     if (interactive && onHover.IsValid()) e->OnHover(onHover);
+    // Base keeps the pointer from what is around a disabled button. A button
+    // disabled while it holds focus keeps its activation keys the same way.
+    if (disabled) {
+        e->OnKeyDown(Listen(cx, &SwallowDisabledActivation))
+            ->OnKeyUp(Listen(cx, &SwallowDisabledActivation));
+    }
     // button.rs: `cursor_default`, and the hand only for the two variants that
     // look like a link rather than a button. A ghost button is still a button,
     // so it keeps the arrow.
@@ -988,8 +1008,10 @@ El* Button::IntoEl() {
         // caret_color: disabled uses the disabled foreground, still at 0.75.
     }
     // A primary button that can be activated offers itself to the dialog
-    // whose footer is being built. The last of several wins.
-    if (variant == ButtonVariant::Primary && interactive && tabStop) {
+    // whose footer is being built. The last of several wins. A popup trigger
+    // commits nothing, so it is no default action.
+    if (variant == ButtonVariant::Primary && interactive && tabStop &&
+        !popupTrigger) {
         DialogNotePrimaryButton(e);
     }
     return e;
@@ -1442,6 +1464,7 @@ El* DropdownButton::IntoEl() {
                             ->Selected(isSelected)
                             ->Disabled(disabled)
                             ->AriaExpanded(menuOpen)
+                            ->Open(menuOpen)
                             ->WithSize(sz);
         if (v == ButtonVariant::Custom)
             caret->Custom(customValue);

@@ -1713,6 +1713,304 @@ static void HoldingTheEnterThatOpenedAnAlertDoesNotRunItsFooterAction() {
     utassert(fixture.alert->ok == 1);
 }
 
+static void PressDialogKey(Window* win, App* app, const char* keys) {
+    const char* p = keys;
+    while (*p) {
+        while (*p == ' ') {
+            p++;
+        }
+        const char* start = p;
+        while (*p && *p != ' ') {
+            p++;
+        }
+        if (p == start) {
+            break;
+        }
+        char stroke[32];
+        int n = (int)(p - start);
+        if (n >= (int)sizeof(stroke)) {
+            n = (int)sizeof(stroke) - 1;
+        }
+        memcpy(stroke, start, (size_t)n);
+        stroke[n] = 0;
+        TestSimulateKeystrokes(win, stroke);
+        if (strcmp(stroke, "enter") == 0) {
+            WindowKeyUp(win, KeyReturn, false, false, false, false, false);
+        } else if (strcmp(stroke, "space") == 0) {
+            WindowKeyUp(win, KeySpace, false, false, false, false, false);
+        } else if (strcmp(stroke, "tab") == 0) {
+            WindowKeyUp(win, KeyTab, false, false, false, false, false);
+        } else if (strcmp(stroke, "shift-tab") == 0) {
+            WindowKeyUp(win, KeyTab, true, false, false, false, false);
+        }
+        TestFlushEffects(app);
+        TestDraw(win);
+    }
+}
+
+// dialog.rs open_with_footer_in_content.
+struct ContentFooterDialog {
+    bool danger = false;
+    bool disabled = false;
+    int ok = 0;
+    int cancel = 0;
+
+    static void OnOk(ContentFooterDialog* self, Ctx*, const ClickEvent*) {
+        self->ok++;
+    }
+    static void OnCancel(ContentFooterDialog* self, Ctx*, const ClickEvent*) {
+        self->cancel++;
+    }
+    static El* Render(ContentFooterDialog* self, Ctx* cx) {
+        auto* action = component::Button::New(cx, StrL("submit"))
+                           ->Label(self->danger ? StrL("Delete") : StrL("OK"));
+        if (self->danger) {
+            action->Danger();
+        } else {
+            action->Primary();
+        }
+        if (self->disabled) {
+            action->Disabled(true);
+        }
+        El* footer =
+            component::DialogFooter::New(cx)
+                ->Child(component::DialogClose::New(cx)
+                            ->Child(component::Button::New(cx, StrL("cancel"))
+                                        ->Label(StrL("Cancel"))
+                                        ->IntoEl())
+                            ->IntoEl())
+                ->Child(component::DialogAction::New(cx)
+                            ->Child(action->IntoEl())
+                            ->IntoEl())
+                ->IntoEl();
+        return component::Dialog::New(cx)
+            ->Open(true)
+            ->Entrance(component::DialogEntrance::None)
+            ->Surface(
+                component::DialogContent::New(cx)->Child(footer)->IntoEl())
+            ->OnOk(Listen(cx, &OnOk))
+            ->OnCancel(Listen(cx, &OnCancel))
+            ->IntoEl(WindowSize(cx->win));
+    }
+};
+
+struct ContentFooterFixture {
+    App* app;
+    Window* win;
+    Entity<ContentFooterDialog> entity;
+    ContentFooterDialog* dialog;
+    Ctx cx;
+
+    ContentFooterFixture() {
+        app = TestAppNew();
+        component::Init(app);
+        win = OpenExitWindow(app, EntityNew<ExitPage>(app));
+        entity = EntityNew<ContentFooterDialog>(app);
+        dialog = entity.Get(app);
+        cx = {app, win};
+        cx.self = entity.id;
+    }
+    ~ContentFooterFixture() { TestAppFree(app); }
+
+    void Open() {
+        WindowOpenDialog(&cx, entity);
+        TestDraw(win);
+        TestRunUntilParked(app);
+        TestDraw(win);
+    }
+    void Press(const char* keys) { PressDialogKey(win, app, keys); }
+    bool Counts(int ok, int cancel) const {
+        return dialog->ok == ok && dialog->cancel == cancel;
+    }
+};
+
+// dialog.rs a_footer_in_the_content_focuses_its_primary_button.
+static void AFooterInTheContentFocusesItsPrimaryButton() {
+    struct Case {
+        bool danger;
+        const char* keys;
+        int ok;
+        int cancel;
+    };
+    Case cases[] = {
+        {false, "enter", 1, 0},
+        {false, "shift-tab enter", 0, 1},
+        {true, "enter", 0, 1},
+        {true, "tab enter", 1, 0},
+    };
+    for (const Case& c : cases) {
+        ContentFooterFixture fixture;
+        fixture.dialog->danger = c.danger;
+        fixture.Open();
+        fixture.Press(c.keys);
+        utassert(fixture.Counts(c.ok, c.cancel));
+    }
+}
+
+// dialog.rs moving_focus_during_a_press_cancels_it.
+static void MovingFocusDuringAPressCancelsIt() {
+    ContentFooterFixture fixture;
+    fixture.Open();
+    WindowKeyDown(fixture.win, KeyReturn, false, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    TestDraw(fixture.win);
+    WindowKeyDown(fixture.win, KeyTab, true, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    TestDraw(fixture.win);
+    WindowKeyUp(fixture.win, KeyReturn, false, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    TestDraw(fixture.win);
+    WindowKeyDown(fixture.win, KeyTab, false, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    WindowKeyUp(fixture.win, KeyTab, false, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    TestDraw(fixture.win);
+    utassert(fixture.Counts(0, 0));
+
+    WindowKeyDown(fixture.win, KeyReturn, false, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    TestDraw(fixture.win);
+    WindowKeyDown(fixture.win, KeyTab, true, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    TestDraw(fixture.win);
+    WindowKeyDown(fixture.win, KeyTab, false, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    TestDraw(fixture.win);
+    WindowKeyUp(fixture.win, KeyReturn, false, false, false, false, false);
+    TestFlushEffects(fixture.app);
+    TestDraw(fixture.win);
+    utassert(fixture.Counts(0, 0));
+
+    fixture.Press("enter");
+    utassert(fixture.Counts(1, 0));
+}
+
+// dialog.rs a_disabled_footer_button_that_keeps_focus_does_not_confirm.
+static void ADisabledFooterButtonThatKeepsFocusDoesNotConfirm() {
+    ContentFooterFixture fixture;
+    fixture.Open();
+    fixture.Press("enter");
+    utassert(fixture.Counts(1, 0));
+
+    fixture.dialog->disabled = true;
+    Notify(&fixture.cx);
+    TestDraw(fixture.win);
+    fixture.Press("enter");
+    utassert(fixture.Counts(1, 0));
+    fixture.Press("space");
+    utassert(fixture.Counts(1, 0));
+}
+
+struct SplitFooterAlert {
+    int saved = 0;
+    int ok = 0;
+    int cancel = 0;
+    int popup = 0;
+
+    static void OnSave(SplitFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->saved++;
+    }
+    static void OnOk(SplitFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->ok++;
+    }
+    static void OnCancel(SplitFooterAlert* self, Ctx*, const ClickEvent*) {
+        self->cancel++;
+    }
+    static El* Render(SplitFooterAlert* self, Ctx* cx) {
+        El* action = nullptr;
+        if (self->popup == 0) {
+            action =
+                component::DropdownButton::New(cx, StrL("save"))
+                    ->Primary()
+                    ->Button_(component::Button::New(cx, StrL("save-now"))
+                                  ->Label(StrL("Save"))
+                                  ->OnClick(Listen(cx, &OnSave)))
+                    ->Menu(component::PopupMenu::New(cx, StrL("save-menu")))
+                    ->IntoEl();
+        } else {
+            auto* more = component::Button::New(cx, StrL("more"))
+                             ->Primary()
+                             ->Label(StrL("More"));
+            if (self->popup == 1) {
+                // dropdown_menu names the button as the trigger before it
+                // renders. Trigger takes the built element, so Open() is
+                // what records that here.
+                more->Open(false);
+                action = component::DropdownMenu::New(cx, StrL("more-menu"))
+                             ->Trigger(more->IntoEl())
+                             ->Menu(component::PopupMenu::New(
+                                 cx, StrL("more-popup")))
+                             ->IntoEl();
+            } else {
+                action = component::Popover::New(cx, StrL("more-popover"))
+                             ->Trigger(more)
+                             ->IntoEl();
+            }
+        }
+        return component::AlertDialog::New(cx)
+            ->Open(true)
+            ->Entrance(component::DialogEntrance::None)
+            ->Title(StrL("Continue?"))
+            ->Confirm()
+            ->Footer(component::DialogFooter::New(cx)
+                         ->Child(component::DialogClose::New(cx)
+                                     ->Trigger(component::Button::New(
+                                                   cx, StrL("cancel"))
+                                                   ->Label(StrL("Cancel")))
+                                     ->IntoEl())
+                         ->Child(action)
+                         ->IntoEl())
+            ->OnOk(Listen(cx, &OnOk))
+            ->OnCancel(Listen(cx, &OnCancel))
+            ->IntoEl(WindowSize(cx->win));
+    }
+};
+
+struct SplitFooterFixture {
+    App* app;
+    Window* win;
+    Entity<SplitFooterAlert> entity;
+    SplitFooterAlert* alert;
+    Ctx cx;
+
+    SplitFooterFixture() {
+        app = TestAppNew();
+        component::Init(app);
+        win = OpenExitWindow(app, EntityNew<ExitPage>(app));
+        entity = EntityNew<SplitFooterAlert>(app);
+        alert = entity.Get(app);
+        cx = {app, win};
+    }
+    ~SplitFooterFixture() { TestAppFree(app); }
+
+    void Open() {
+        WindowOpenAlertDialog(&cx, entity);
+        TestDraw(win);
+        TestRunUntilParked(app);
+        TestDraw(win);
+        utassert(TestPaintFocusRings(win) == 0);
+    }
+};
+
+// dialog.rs enter_runs_the_action_of_a_primary_split_button.
+static void EnterRunsTheActionOfAPrimarySplitButton() {
+    SplitFooterFixture fixture;
+    fixture.Open();
+    PressDialogKey(fixture.win, fixture.app, "enter");
+    utassert(fixture.alert->saved == 1);
+}
+
+// dialog.rs a_primary_popup_trigger_is_not_the_default_action.
+static void APrimaryPopupTriggerIsNotTheDefaultAction() {
+    for (int popup = 1; popup <= 2; popup++) {
+        SplitFooterFixture fixture;
+        fixture.alert->popup = popup;
+        fixture.Open();
+        PressDialogKey(fixture.win, fixture.app, "enter");
+        utassert(fixture.alert->ok == 0 && fixture.alert->cancel == 1);
+    }
+}
+
 static bool HitCenter(Window* win, int id, Point* out) {
     for (int i = 0; i < len(win->paint.hits); i++) {
         if (win->paint.hits[i].id != id) {
@@ -2939,6 +3237,11 @@ void TestDialog() {
     AFooterWithoutAnAvailablePrimaryActionFocusesItsFirstControl();
     AControlInTheBodyTakesFocusBeforeACustomFooter();
     HoldingTheEnterThatOpenedAnAlertDoesNotRunItsFooterAction();
+    AFooterInTheContentFocusesItsPrimaryButton();
+    MovingFocusDuringAPressCancelsIt();
+    ADisabledFooterButtonThatKeepsFocusDoesNotConfirm();
+    EnterRunsTheActionOfAPrimarySplitButton();
+    APrimaryPopupTriggerIsNotTheDefaultAction();
     ButtonPropsMergeWithWhatTheDialogAlreadyCarries();
     CloseTriggerSuppliesAnAccessibleButtonThatActivatesOnce();
     OversizedDialogsAreClampedToTheViewport();

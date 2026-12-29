@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e2fdf2a3097efba69e2535bec359e083b5b255a8",
+  sha: "9e46568b80ced9cec4508a3af8619cc34a0547f0",
   date: "2026-12-29",
-  subject: "chart: Reuse the LineChart y scale and position samples by index (#5300)",
+  subject: "dialog: Fix the default action of footers in content and stray key presses (#5303)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",
