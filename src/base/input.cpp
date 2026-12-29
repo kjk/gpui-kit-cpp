@@ -292,10 +292,189 @@ bool InputExposesFullAccessibilityText(const InputState* state) {
                      len(state->text) <= kFullAccessibilityTextLimit);
 }
 
+// Hidden buffer bytes and the visible offset where that span starts.
+struct InputA11yHidden {
+    int start = 0;
+    int end = 0;
+    int visible = 0;
+};
+
+// The first and last lines of a fold stay visible.
+static void InputA11yHiddenBytes(const InputState* state, const FoldRange& fold,
+                                 int* start, int* end) {
+    int first = fold.startLine + 1;
+    *start = InputLineStartOffset(state, first);
+    *end = InputLineStartOffset(state, fold.endLine);
+}
+
+static void InputA11yCollectHidden(const InputState* state,
+                                   Vec<InputA11yHidden>* hidden) {
+    if (!state || !hidden) {
+        return;
+    }
+    int skipped = 0;
+    for (const FoldRange& fold : state->folds.folded) {
+        int start = 0;
+        int end = 0;
+        InputA11yHiddenBytes(state, fold, &start, &end);
+        if (start >= end) {
+            continue;
+        }
+        // Merge touching spans so a hidden caret goes back to a visible header.
+        if (len(*hidden) > 0 && start <= (*hidden)[len(*hidden) - 1].end) {
+            InputA11yHidden& last = (*hidden)[len(*hidden) - 1];
+            if (end > last.end) {
+                skipped += end - last.end;
+                last.end = end;
+            }
+        } else {
+            InputA11yHidden span;
+            span.start = start;
+            span.end = end;
+            span.visible = start - skipped;
+            VecAppend(*hidden, span);
+            skipped += end - start;
+        }
+    }
+}
+
+static int InputA11yPartitionStart(const Vec<InputA11yHidden>& hidden,
+                                   int offset) {
+    int lo = 0;
+    int hi = len(hidden);
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (hidden[mid].start <= offset) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo;
+}
+
+static int InputA11yPartitionVisible(const Vec<InputA11yHidden>& hidden,
+                                     int offset) {
+    int lo = 0;
+    int hi = len(hidden);
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (hidden[mid].visible <= offset) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo;
+}
+
+bool InputAccessibilityHidesBytes(const InputState* state) {
+    if (!state) {
+        return false;
+    }
+    for (const FoldRange& fold : state->folds.folded) {
+        int start = 0;
+        int end = 0;
+        InputA11yHiddenBytes(state, fold, &start, &end);
+        if (start < end) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int InputAccessibilityVisibleOffset(const InputState* state, int offset) {
+    Vec<InputA11yHidden> hidden;
+    InputA11yCollectHidden(state, &hidden);
+    int ix = InputA11yPartitionStart(hidden, offset);
+    if (ix == 0) {
+        return offset;
+    }
+    const InputA11yHidden& last = hidden[ix - 1];
+    if (offset < last.end) {
+        Str text = InputValue(state);
+        int header = TextPreviousGraphemeBoundary(text, last.start);
+        return last.visible - (last.start - header);
+    }
+    return last.visible + (offset - last.end);
+}
+
+int InputAccessibilityBufferOffset(const InputState* state, int offset) {
+    Vec<InputA11yHidden> hidden;
+    InputA11yCollectHidden(state, &hidden);
+    int ix = InputA11yPartitionVisible(hidden, offset);
+    if (ix == 0) {
+        return offset;
+    }
+    const InputA11yHidden& last = hidden[ix - 1];
+    return last.end + (offset - last.visible);
+}
+
+Str InputAccessibilityVisibleSlice(Arena* a, const InputState* state, int start,
+                                   int end) {
+    if (!state || end < start) {
+        return {};
+    }
+    Str text = InputValue(state);
+    Vec<InputA11yHidden> hidden;
+    InputA11yCollectHidden(state, &hidden);
+    if (len(hidden) == 0) {
+        if (start < 0) {
+            start = 0;
+        }
+        if (end > len(text)) {
+            end = len(text);
+        }
+        if (end <= start || !text.s) {
+            return {};
+        }
+        return Str(text.s + start, end - start);
+    }
+    int at = InputAccessibilityBufferOffset(state, start);
+    StrBuilder out(a);
+    int ix = InputA11yPartitionVisible(hidden, start);
+    for (int i = ix; i < len(hidden); i++) {
+        const InputA11yHidden& span = hidden[i];
+        if (span.visible >= end) {
+            break;
+        }
+        if (span.start > at && text.s) {
+            out.Append(Str(text.s + at, span.start - at));
+        }
+        at = span.end;
+    }
+    int stop = at + (end - start - len(out));
+    if (stop > at && text.s) {
+        if (stop > len(text)) {
+            stop = len(text);
+        }
+        out.Append(Str(text.s + at, stop - at));
+    }
+    return out.TakeStr();
+}
+
+uint64_t InputAccessibilityFoldKey(const InputState* state) {
+    uint64_t key = 0;
+    if (!state) {
+        return key;
+    }
+    for (const FoldRange& fold : state->folds.folded) {
+        key = Fnv1a64(key, &fold.startLine, sizeof(fold.startLine));
+        key = Fnv1a64(key, &fold.endLine, sizeof(fold.endLine));
+    }
+    return key;
+}
+
+bool InputAllowsAccessibilitySetValue(const InputState* state) {
+    return state && InputIsEditable(state) &&
+           InputExposesFullAccessibilityText(state) &&
+           !InputAccessibilityHidesBytes(state);
+}
+
 bool InputAccessibilitySetValue(InputState* state, App* app, Window* win,
                                 const Str* value) {
-    if (!state || !value || !InputIsEditable(state) ||
-        !InputExposesFullAccessibilityText(state)) {
+    // A fold may have closed or the field changed since the action was queued.
+    if (!state || !value || !InputAllowsAccessibilitySetValue(state)) {
         return false;
     }
     InputReplaceAll(state, app, win, *value);
@@ -313,22 +492,27 @@ static int AccessibilityGraphemeOffset(Str text, int offset) {
 bool InputAccessibilitySetTextSelection(InputState* state, App* app,
                                         Window* win, int givenStart,
                                         int givenEnd, uint64_t givenRevision,
-                                        int anchor, int focus) {
+                                        uint64_t givenFoldKey, int anchor,
+                                        int focus) {
     if (!state || !app || !win) {
         return false;
     }
     // The positions mean nothing in a text that changed after its runs were
     // given, and a composition has a caret of its own.
     if (state->docVersion != givenRevision || state->masked ||
-        InputIsComposing(state)) {
+        InputIsComposing(state) ||
+        InputAccessibilityFoldKey(state) != givenFoldKey) {
         return false;
     }
     Str text = InputValue(state);
-    if (givenStart < 0 || givenEnd < givenStart || givenEnd > len(text) ||
+    int visibleLen = InputAccessibilityVisibleOffset(state, len(text));
+    if (givenStart < 0 || givenEnd < givenStart || givenEnd > visibleLen ||
         anchor < givenStart || anchor > givenEnd || focus < givenStart ||
         focus > givenEnd) {
         return false;
     }
+    anchor = InputAccessibilityBufferOffset(state, anchor);
+    focus = InputAccessibilityBufferOffset(state, focus);
     // An excerpt can start or end inside a character.
     anchor = AccessibilityGraphemeOffset(text, anchor);
     focus = AccessibilityGraphemeOffset(text, focus);
@@ -343,7 +527,7 @@ bool InputAccessibilitySetTextSelection(InputState* state, App* app,
 // The editor element is the one focus handle. Role, name, placeholder and
 // value live here, not on the frame around it.
 static void ApplyEditorAccessibility(El* el, const InputState* state,
-                                     bool masked, Str value) {
+                                     bool masked, Str value, Arena* a) {
     if (!el || !state || !state->accessibilitySet) {
         return;
     }
@@ -367,6 +551,11 @@ static void ApplyEditorAccessibility(El* el, const InputState* state,
     // the node later and fills the value then.
     if (state->accessibilityHasRole && state->accessibilityValueExposed &&
         !masked) {
+        if (InputAccessibilityHidesBytes(state)) {
+            int visible =
+                InputAccessibilityVisibleOffset(state, len(InputValue(state)));
+            value = InputAccessibilityVisibleSlice(a, state, 0, visible);
+        }
         el->AriaValue(value.s ? value : StrL(""));
     }
     if (state->disabled) {
@@ -5230,7 +5419,7 @@ El* Input::New(Ctx* cx, InputState* state, const InputEditorStyle& projected) {
     } else if (style.align == 2) {
         row->W(kFill)->JustifyEnd();
     }
-    ApplyEditorAccessibility(row, state, masked, text);
+    ApplyEditorAccessibility(row, state, masked, text, a);
 
     if (len(text) == 0) {
         // The cue takes the muted color and the caret is drawn over the row
@@ -7415,7 +7604,7 @@ El* Textarea::New(Ctx* cx, InputState* state, const InputEditorStyle& projected,
     }
     BindSpellingActions(cx, col, state);
     col->BoundsOut(&state->contentBox);
-    ApplyEditorAccessibility(col, state, style.mask || state->masked, text);
+    ApplyEditorAccessibility(col, state, style.mask || state->masked, text, a);
     // The debounce in front of an inline suggestion is driven by frames.
     if (!InputIsEditable(state)) {
         InputHideContextMenu(state);

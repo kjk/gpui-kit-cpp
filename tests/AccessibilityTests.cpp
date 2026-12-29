@@ -1345,6 +1345,237 @@ static void EachViewOfAnInputSelectsByTheRunsItGave() {
     FreeAccessibilityFrame(&f);
 }
 
+static void PrepareFoldEditor(InputState* state, Str text) {
+    state->kind = InputKind::Editor;
+    state->mode.kind = LayoutModeKind::CodeEditor;
+    state->mode.folding = true;
+    AccessibilityRole role = AccessibilityRole::MultilineTextInput;
+    InputSetAccessibility(state, InputAccessibility::New(&role));
+    InputSetValue(state, text);
+}
+
+static const AccessibilityNode* CollectFoldEditor(AccessibilityFrame* f,
+                                                  InputState* state) {
+    El* field = Editor::New(&f->cx, state);
+    AccessibilityCollect(field, &f->win->accessibility);
+    return RoleNode(f->win->accessibility,
+                    AccessibilityRole::MultilineTextInput);
+}
+
+static bool TextHas(Str text, const char* piece) {
+    return text.s && StrFind(text, piece) >= 0;
+}
+
+// a11y_text.rs initial_folds_keep_their_shared_line.
+static void InitialFoldsKeepTheirSharedLine() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    InputState state;
+    Str text = StrL("a\nhidden\nb\nhidden\nc\nd\nhidden\ne");
+    PrepareFoldEditor(&state, text);
+    const FoldRange folds[] = {{0, 2}, {2, 4}, {5, 7}};
+    InputSetFoldCandidates(&state, folds, 3);
+    const int lines[] = {0, 2, 5};
+    InputSetInitialFoldedLines(&state, &f.app, f.win, lines, 3);
+    const AccessibilityNode* node = CollectFoldEditor(&f, &state);
+    utassert(node &&
+             StrEq(WindowAccessibilityTextValue(*node), "a\nb\nc\nd\ne"));
+    int caret = StrFind(text, StrL("b\n")) + 2;
+    InputSetSelectedRange(&state, &f.app, f.win, caret, caret);
+    node = CollectFoldEditor(&f, &state);
+    utassert(node && WindowAccessibilityTextCaret(*node) ==
+                         InputAccessibilityVisibleOffset(&state, caret));
+    if (node) {
+        utassert(
+            WindowAccessibilitySetTextSelection(f.win, *node, {1, 9}, true));
+        utassert(state.selectedRange.start == 1 && state.selectedRange
+                                                           .end == len(text));
+        utassert(InputIsSelectionReversed(&state));
+        node = CollectFoldEditor(&f, &state);
+        Selection selection = {};
+        utassert(node && WindowAccessibilityTextSelection(*node, &selection));
+        utassert(selection.start == 1 && selection.end == 9);
+    }
+    FreeAccessibilityFrame(&f);
+}
+
+// a11y_text.rs folded_text_follows_the_editor_role.
+// This tree has no a11y_folds cache; a role is what puts the folded value
+// on the collected node.
+static void FoldedTextFollowsTheEditorRole() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    InputState state;
+    PrepareFoldEditor(&state, StrL("first\nhidden\nlast"));
+    const FoldRange fold = {0, 2};
+    InputSetFoldCandidates(&state, &fold, 1);
+    InputFoldAll(&state, &f.app, f.win);
+    AccessibilityRole role = AccessibilityRole::MultilineTextInput;
+    const AccessibilityRole* roles[] = {&role, nullptr, &role};
+    for (int i = 0; i < 3; i++) {
+        InputSetAccessibility(&state, InputAccessibility::New(roles[i]));
+        El* field = Editor::New(&f.cx, &state);
+        AccessibilityCollect(field, &f.win->accessibility);
+        const AccessibilityNode* node = RoleNode(
+            f.win->accessibility, AccessibilityRole::MultilineTextInput);
+        if (roles[i]) {
+            utassert(node &&
+                     StrEq(WindowAccessibilityTextValue(*node), "first\nlast"));
+            utassert(node &&
+                     WindowAccessibilitySetTextSelection(f.win, *node, {0, 0}));
+            utassert(node && !(node->actions & AccessibilityActionSetValue));
+        } else {
+            utassert(!node || !WindowAccessibilityHasText(*node));
+        }
+    }
+    FreeAccessibilityFrame(&f);
+}
+
+// a11y_text.rs overlapping_folds_have_one_visible_header.
+static void OverlappingFoldsHaveOneVisibleHeader() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    InputState state;
+    PrepareFoldEditor(&state, StrL(""));
+    const FoldRange folds[] = {{0, 3}, {2, 5}};
+    struct Case {
+        const char* text;
+        int caret;
+    };
+    const Case cases[] = {{"\na\n\r\nb\nc\nd\n", 5},
+                          {"a\r\nb\nc\nd\ne\nf\n", 7},
+                          {"\xe7\x95\x8c\nb\nc\nd\ne\nf", 8}};
+    for (const Case& one : cases) {
+        InputSetValue(&state, Str(one.text));
+        InputSetFoldCandidates(&state, folds, 2);
+        InputFoldAll(&state, &f.app, f.win);
+        InputSetSelectedRange(&state, &f.app, f.win, one.caret, one.caret);
+        const AccessibilityNode* node = CollectFoldEditor(&f, &state);
+        utassert(node &&
+                 WindowAccessibilityTextCaret(*node) ==
+                     InputAccessibilityVisibleOffset(&state, one.caret));
+        if (node) {
+            int next = InputAccessibilityVisibleOffset(
+                &state, InputLineStartOffset(&state, 5));
+            utassert(WindowAccessibilitySetTextSelection(f.win, *node,
+                                                         {next, next}));
+            utassert(InputCursor(&state) == InputLineStartOffset(&state, 5));
+        }
+    }
+    FreeAccessibilityFrame(&f);
+}
+
+// a11y_text.rs a_selection_crosses_a_fold_in_both_directions.
+static void ASelectionCrossesAFoldInBothDirections() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    InputState state;
+    Str text = StrL(
+        "a\r\nhidden\nnested\nmore\nend\n\xe7\x95\x8c"
+        "b\n");
+    PrepareFoldEditor(&state, text);
+    InputSetSelectedRange(&state, &f.app, f.win, 0, 0);
+    const AccessibilityNode* before = CollectFoldEditor(&f, &state);
+    utassert(before != nullptr);
+    AccessibilityNode given = before ? *before : AccessibilityNode{};
+    const FoldRange folds[] = {{0, 5}, {2, 4}};
+    InputSetFoldCandidates(&state, folds, 2);
+    InputFoldAll(&state, &f.app, f.win);
+    utassert(!WindowAccessibilitySetTextSelection(f.win, given, {1, 1}));
+    utassert(state.selectedRange.start == 0 && state.selectedRange.end == 0);
+    const AccessibilityNode* node = CollectFoldEditor(&f, &state);
+    utassert(node && !TextHas(WindowAccessibilityTextValue(*node), "hidden"));
+    InputSetSelectedRange(&state, &f.app, f.win, 4, 4);
+    node = CollectFoldEditor(&f, &state);
+    utassert(node && StrEq(WindowAccessibilityTextValue(*node),
+                           "a\r\n\xe7\x95\x8c"
+                           "b\n"));
+    utassert(node && WindowAccessibilityTextCaret(*node) ==
+                         InputAccessibilityVisibleOffset(&state, 4));
+    int after = StrFind(text, StrL("b"));
+    int jie = StrFind(text, StrL("\xe7\x95\x8c"));
+    for (int reversed = 0; reversed < 2; reversed++) {
+        node = CollectFoldEditor(&f, &state);
+        utassert(node && WindowAccessibilitySetTextSelection(
+                             f.win, *node, {1, 6}, reversed != 0));
+        utassert(state.selectedRange.start == 1 && state.selectedRange
+                                                           .end == after);
+        utassert(InputIsSelectionReversed(&state) == (reversed != 0));
+        node = CollectFoldEditor(&f, &state);
+        utassert(node && StrEq(WindowAccessibilityTextValue(*node),
+                               "a\r\n\xe7\x95\x8c"
+                               "b\n"));
+        Selection selection = {};
+        utassert(node && WindowAccessibilityTextSelection(*node, &selection));
+        utassert(selection.start == 1 && selection.end == 6);
+    }
+    node = CollectFoldEditor(&f, &state);
+    utassert(node && WindowAccessibilitySetTextSelection(f.win, *node, {3, 3}));
+    utassert(InputCursor(&state) == jie);
+    utassert(state.selectedRange.start == state.selectedRange.end);
+    node = CollectFoldEditor(&f, &state);
+    utassert(node && WindowAccessibilitySetTextSelection(
+                         f.win, *node,
+                         {len(WindowAccessibilityTextValue(*node)),
+                          len(WindowAccessibilityTextValue(*node))}));
+    utassert(InputCursor(&state) == len(text));
+    utassert(FoldMapIsFolded(&state.folds, 0));
+    InputUnfoldAll(&state, &f.app, f.win);
+    node = CollectFoldEditor(&f, &state);
+    utassert(node && WindowAccessibilitySetTextSelection(f.win, *node, {4, 4}));
+    utassert(InputCursor(&state) == 4);
+    FreeAccessibilityFrame(&f);
+}
+
+// a11y_text.rs an_excerpt_skips_folded_lines.
+static void AnExcerptSkipsFoldedLines() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    InputState state;
+    StrBuilder document(f.cx.a);
+    document.Append(StrL("a\n"));
+    for (int i = 0; i < 1000; i++) {
+        document.Append(StrL("hidden\n"));
+    }
+    document.Append(StrL("b\n"));
+    for (int i = 0; i < kFullAccessibilityTextLimit; i++) {
+        document.AppendChar('x');
+    }
+    document.Append(StrL("\nhidden\nc"));
+    Str text = document.TakeStr();
+    PrepareFoldEditor(&state, text);
+    const FoldRange folds[] = {{0, 1001}, {1002, 1004}};
+    InputSetFoldCandidates(&state, folds, 2);
+    InputFoldAll(&state, &f.app, f.win);
+    InputSetSelectedRange(&state, &f.app, f.win, 0, 0);
+    const AccessibilityNode* node = CollectFoldEditor(&f, &state);
+    utassert(node && node->textExcerpt.s &&
+             !TextHas(WindowAccessibilityTextValue(*node), "hidden"));
+    int after = StrFind(text, StrL("b")) + 1;
+    if (node) {
+        utassert(WindowAccessibilitySetTextSelection(f.win, *node, {1, 3}));
+        utassert(state.selectedRange.start == 1 && state.selectedRange
+                                                           .end == after);
+        node = CollectFoldEditor(&f, &state);
+        utassert(node &&
+                 !TextHas(WindowAccessibilityTextValue(*node), "hidden"));
+        Selection selection = {};
+        utassert(node && WindowAccessibilityTextSelection(*node, &selection));
+        utassert(selection.start == 1 && selection.end == 3);
+    }
+    InputSetSelectedRange(&state, &f.app, f.win, 20000, 20000);
+    node = CollectFoldEditor(&f, &state);
+    utassert(node && node->textExcerpt.s && node->textExcerptStart > 0);
+    if (node) {
+        Str excerpt = WindowAccessibilityTextValue(*node);
+        bool onlyX = len(excerpt) > 0;
+        for (int i = 0; i < len(excerpt); i++) {
+            onlyX = onlyX && excerpt.s[i] == 'x';
+        }
+        utassert(onlyX);
+        int start = node->textExcerptStart + 1000 * 7;
+        utassert(WindowAccessibilitySetTextSelection(f.win, *node, {1, 255}));
+        utassert(state.selectedRange.start == start + 1 &&
+                 state.selectedRange.end == start + 255);
+    }
+    FreeAccessibilityFrame(&f);
+}
+
 // a11y_text.rs only_a_field_with_runs_offers_text_selection.
 static void OnlyAFieldWithRunsOffersTextSelection() {
     AccessibilityFrame f = NewAccessibilityFrame();
@@ -3777,6 +4008,11 @@ void TestAccessibility() {
     ACompositionKeepsItsCaret();
     ASelectionInAnExcerptCountsFromItsStart();
     APositionCountsInTheExcerptItWasGivenFor();
+    InitialFoldsKeepTheirSharedLine();
+    FoldedTextFollowsTheEditorRole();
+    OverlappingFoldsHaveOneVisibleHeader();
+    ASelectionCrossesAFoldInBothDirections();
+    AnExcerptSkipsFoldedLines();
     EachViewOfAnInputSelectsByTheRunsItGave();
     OnlyAFieldWithRunsOffersTextSelection();
     ADocumentSourceIsReadOnDemand();

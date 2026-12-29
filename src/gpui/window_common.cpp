@@ -2249,6 +2249,11 @@ Str WindowAccessibilityTextValue(const AccessibilityNode& node) {
     if (!node.info.value.s || !InputExposesFullAccessibilityText(node.input)) {
         return {};
     }
+    // Folded lines are left out of the value the frame collected. The live
+    // document still holds them, so a folded field reads that snapshot.
+    if (InputAccessibilityHidesBytes(node.input)) {
+        return node.info.value;
+    }
     Str text = InputValue(node.input);
     return text.s ? text : StrL("");
 }
@@ -2314,7 +2319,10 @@ bool WindowAccessibilityTextSelection(const AccessibilityNode& node,
     }
     if (!WindowAccessibilityTextValue(node).s) return false;
     if (node.input) {
-        *out = node.input->selectedRange;
+        out->start = InputAccessibilityVisibleOffset(
+            node.input, node.input->selectedRange.start);
+        out->end = InputAccessibilityVisibleOffset(
+            node.input, node.input->selectedRange.end);
         if (node.textExcerpt.s) {
             out->start =
                 std::max(0, std::min(out->start - node.textExcerptStart,
@@ -2343,7 +2351,8 @@ bool WindowAccessibilitySetTextSelection(Window* win,
     int focus = reversed ? range.start : range.end;
     if (!InputAccessibilitySetTextSelection(
             node.input, win->app, win, start, start + len(text),
-            node.textGivenRevision, start + anchor, start + focus)) {
+            node.textGivenRevision, node.textGivenFoldKey, start + anchor,
+            start + focus)) {
         return false;
     }
     AppInvalidate(win);
@@ -2352,7 +2361,8 @@ bool WindowAccessibilitySetTextSelection(Window* win,
 
 int WindowAccessibilityTextCaret(const AccessibilityNode& node) {
     if (node.input) {
-        int focus = InputCursor(node.input);
+        int focus = InputAccessibilityVisibleOffset(node.input,
+                                                    InputCursor(node.input));
         if (node.textExcerpt.s) {
             focus = std::max(0, std::min(focus - node.textExcerptStart,
                                          len(node.textExcerpt)));

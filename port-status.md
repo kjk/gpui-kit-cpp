@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6b4fffd12431b86aad55d9aa53447bb26d164d45`
-(2026-12-29, locales: Add German (de) (#5280)).
-The component catalogue now has German for every string, so a `de`
-locale reads the same labels as the other languages.
+Processed through `3cddf9060d104346280c0ad0ea8fd4b82ea542b3`
+(2026-12-29, input: Skip folded lines in accessible text (#5270)).
+An editor's accessible value and selection leave out lines a fold
+hides, and SetValue is refused while any of those bytes stay hidden.
 The current update target is
 `9e46568b80ced9cec4508a3af8619cc34a0547f0`.
 

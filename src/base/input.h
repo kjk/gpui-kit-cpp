@@ -194,13 +194,26 @@ void InputAccessibilityFocus(InputState* state, Window* win);
 bool InputAccessibilitySetValue(InputState* state, App* app, Window* win,
                                 const Str* value);
 // Select what an assistive client asks for, in offsets of the text it was
-// given. `givenStart`/`givenEnd` are that text's bytes in the document.
+// given. `givenStart`/`givenEnd` are that text's bytes, with folded lines
+// left out. A fold that changed since the text was given refuses the request.
 bool InputAccessibilitySetTextSelection(InputState* state, App* app,
                                         Window* win, int givenStart,
                                         int givenEnd, uint64_t givenRevision,
-                                        int anchor, int focus);
+                                        uint64_t givenFoldKey, int anchor,
+                                        int focus);
 constexpr int kFullAccessibilityTextLimit = 1024 * 1024;
 bool InputExposesFullAccessibilityText(const InputState* state);
+// The accessible value and runs leave out lines a fold hides. The first and
+// last lines of a fold stay. Offsets in that text are visible offsets.
+bool InputAccessibilityHidesBytes(const InputState* state);
+int InputAccessibilityVisibleOffset(const InputState* state, int offset);
+int InputAccessibilityBufferOffset(const InputState* state, int offset);
+Str InputAccessibilityVisibleSlice(Arena* a, const InputState* state, int start,
+                                   int end);
+uint64_t InputAccessibilityFoldKey(const InputState* state);
+// SetValue replaces the whole document, so a field that is hiding folded
+// bytes does not offer it.
+bool InputAllowsAccessibilitySetValue(const InputState* state);
 
 // editor/mod.rs EditorLineNumberRenderer. Hooks live with the element for
 // this frame. The number lane is measured once before the editor wraps.

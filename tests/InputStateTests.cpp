@@ -19299,6 +19299,51 @@ static void AccessibilitySetValuePreservesExactEditorText() {
     InputViewFree(&view);
 }
 
+// state.rs accessibility_set_value_cannot_replace_folded_text.
+static void AccessibilitySetValueCannotReplaceFoldedText() {
+    InputView view = InputViewBuildEditor([](InputState* state, App*) {
+        InputSetValue(state, StrL("start\nhidden\nend"));
+    });
+    AccessibilityRole role = AccessibilityRole::MultilineTextInput;
+    InputSetAccessibility(view.input, InputAccessibility::New(&role));
+    TestDraw(view.win);
+    const FoldRange fold = {0, 2};
+    InputSetFoldCandidates(view.input, &fold, 1);
+    TestDraw(view.win);
+    auto field = [&]() -> const AccessibilityNode* {
+        for (int i = 0; i < len(view.win->accessibility); i++) {
+            if (view.win->accessibility[i]
+                    .info.role == AccessibilityRole::MultilineTextInput) {
+                return &view.win->accessibility[i];
+            }
+        }
+        return nullptr;
+    };
+    const AccessibilityNode* node = field();
+    utassert(node && (node->actions & AccessibilityActionSetValue));
+    Str updated = StrL("updated\nend");
+    InputFoldAll(view.input, view.app, view.win);
+    // An action queued against the previous tree can arrive before the next
+    // draw.
+    utassert(
+        !InputAccessibilitySetValue(view.input, view.app, view.win, &updated));
+    utassert(ViewValueIs(view, "start\nhidden\nend"));
+    TestDraw(view.win);
+    node = field();
+    utassert(node && !(node->actions & AccessibilityActionSetValue));
+    utassert(
+        !InputAccessibilitySetValue(view.input, view.app, view.win, &updated));
+    utassert(ViewValueIs(view, "start\nhidden\nend"));
+    InputUnfoldAll(view.input, view.app, view.win);
+    TestDraw(view.win);
+    node = field();
+    utassert(node && (node->actions & AccessibilityActionSetValue));
+    utassert(
+        InputAccessibilitySetValue(view.input, view.app, view.win, &updated));
+    utassert(ViewValueIs(view, "updated\nend"));
+    InputViewFree(&view);
+}
+
 // state.rs on_mouse_down: a touch press on an editable field asks for the
 // virtual keyboard, including a tap that does not move focus. A mouse
 // click, a press a second after the finger went down, the right button,
@@ -22705,6 +22750,7 @@ void TestInputState() {
     EditingALockedInputClearsUndoAndRedo();
     CompositionResumesAfterReadonlyMode();
     AccessibilitySetValuePreservesExactEditorText();
+    AccessibilitySetValueCannotReplaceFoldedText();
     PasswordContentTypesKeepAccessibilityValuesPrivate();
     WhitespaceMarksFollowTheShapedGlyphs();
     IndentGuidesStandAtTheMeasuredIndentWidth();

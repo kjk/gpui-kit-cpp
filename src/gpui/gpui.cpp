@@ -12116,23 +12116,33 @@ static void AccessibilityCaptureInputText(Arena* a, AccessibilityNode* node) {
         return;
     }
     node->textGivenRevision = node->input->docVersion;
+    node->textGivenFoldKey = InputAccessibilityFoldKey(node->input);
     if (!node->info.value.s || InputExposesFullAccessibilityText(node->input)) {
         return;
     }
     constexpr int kExcerptBytes = 4 * 1024;
     Str text = InputValue(node->input);
-    int focus = RopeClipOffset(text, InputCursor(node->input), Bias::Left);
+    // Excerpt offsets count in the visible text, so a fold before the caret
+    // does not pull hidden lines into the excerpt.
+    auto clip = [&](int offset, Bias bias) {
+        int buffer = InputAccessibilityBufferOffset(node->input, offset);
+        int clipped = RopeClipOffset(text, buffer, bias);
+        return clipped - (buffer - offset);
+    };
+    int focus = clip(
+        InputAccessibilityVisibleOffset(node->input, InputCursor(node->input)),
+        Bias::Left);
     int before = kExcerptBytes / 2;
     // Start on a step, so that the excerpt keeps its place while the caret
     // moves inside it.
     int step = std::max(1, before / 2);
     int raw = std::max(0, focus - before);
     int start = raw % step == 0 ? raw : raw + (step - raw % step);
-    start = RopeClipOffset(text, start, Bias::Right);
-    int end =
-        RopeClipOffset(text, focus + (kExcerptBytes - before), Bias::Left);
+    start = clip(start, Bias::Right);
+    int end = clip(focus + (kExcerptBytes - before), Bias::Left);
     node->info.value = {};
-    node->textExcerpt = StrDup(a, Str(text.s + start, end - start));
+    node->textExcerpt =
+        StrDup(a, InputAccessibilityVisibleSlice(a, node->input, start, end));
     node->textExcerptStart = start;
 }
 
@@ -12189,7 +12199,10 @@ static void AccessibilityYieldToEditor(El* root) {
     // editor has a node after all, and the node has its text.
     if (editor->input && !to.value.s &&
         editor->input->accessibilityValueExposed && !editor->input->masked) {
-        Str text = InputValue(editor->input);
+        int visible = InputAccessibilityVisibleOffset(
+            editor->input, len(InputValue(editor->input)));
+        Str text = InputAccessibilityVisibleSlice(editor->arena, editor->input,
+                                                  0, visible);
         to.value = text.s ? text : StrL("");
     }
     editor->accessibilityDefault = root->accessibilityDefault;
@@ -12330,7 +12343,7 @@ static void AccessibilityCollectNode(El* e, Vec<AccessibilityNode>* out,
         }
         if (!node.info.disabled && node.input && !node.input->disabled &&
             !node.input->readonly &&
-            InputExposesFullAccessibilityText(node.input)) {
+            InputAllowsAccessibilitySetValue(node.input)) {
             node.actions |= AccessibilityActionSetValue;
         }
         VecAppend(*out, node);

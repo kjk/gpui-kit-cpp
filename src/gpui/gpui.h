@@ -4118,6 +4118,8 @@ struct AccessibilityNode {
     int textExcerptStart = 0;
     // Document revision of the text this node gave an assistive client.
     uint64_t textGivenRevision = 0;
+    // Folded ranges the given text left out. A later fold refuses selection.
+    uint64_t textGivenFoldKey = 0;
 };
 
 struct AccessibilityLiveSnapshot {
