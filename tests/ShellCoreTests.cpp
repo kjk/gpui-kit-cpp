@@ -7312,6 +7312,11 @@ static void ShellExplainsRunningOutOfMemory() {
         return;
     }
     JS_SetMemoryLimit(rt, (size_t)16 << 20);
+    const char* bareSrc = "globalThis.bare = new Error()";
+    JSValue bareMade =
+        JS_Eval(ctx, bareSrc, strlen(bareSrc), "<oom>", JS_EVAL_TYPE_GLOBAL);
+    utassert(!JS_IsException(bareMade));
+    JS_FreeValue(ctx, bareMade);
     const char* fill =
         "globalThis.kept = []; while (true) kept.push({ path: 'x'.repeat(64) + "
         "kept.length })";
@@ -7333,6 +7338,9 @@ static void ShellExplainsRunningOutOfMemory() {
     utassert(StrStartsWith(explained, StrL("The script ran out of memory")));
     utassert(StrContains(explained, StrL("16 MiB")));
     JS_FreeValue(ctx, exc);
+    // The error whose message could not be allocated.
+    Str bare = ExplainOutOfMemory(arena, ctx, {}, false);
+    utassert(StrStartsWith(bare, StrL("The script ran out of memory")));
     // Deleting the property is what the Rust test does. Compiling another
     // script here can fail while the heap is still at the limit, which
     // would leave the array in place.
@@ -7350,6 +7358,8 @@ static void ShellExplainsRunningOutOfMemory() {
     JS_RunGC(rt);
     Str after = ExplainOutOfMemory(arena, ctx, {}, true);
     utassert(!after.s || len(after) == 0);
+    Str bareAfter = ExplainOutOfMemory(arena, ctx, {}, false);
+    utassert(!bareAfter.s || len(bareAfter) == 0);
     StrFree(message);
     ArenaDelete(arena);
     JS_FreeContext(ctx);

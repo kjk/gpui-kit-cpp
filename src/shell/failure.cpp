@@ -155,7 +155,10 @@ Str ExplainOutOfMemory(Arena* arena, void* js, Str message, bool thrownNull) {
     bool nearlyFull = limited && (double)usage.malloc_size >=
                                      0.9 * (double)usage.malloc_limit;
     bool oom = StrEq(message, StrL("out of memory"));
-    if (!oom && !(thrownNull && nearlyFull)) return {};
+    // An empty message is the error QuickJS could not finish allocating,
+    // the same case as a thrown null.
+    bool missing = thrownNull || !message;
+    if (!oom && !(missing && nearlyFull)) return {};
     if (oom && !limited) {
         return Dup(arena, fmt("The script ran out of memory: the system could "
                               "not allocate more.\n%s",

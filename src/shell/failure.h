@@ -52,8 +52,9 @@ Str ExplainInterruption(Arena* arena, Str message, ScriptInterruption* slot);
 Str TidyStack(Arena* arena, Str stack);
 
 // `js` is a JSContext*. This header does not include QuickJS. Empty when
-// `message` is not "out of memory" and a thrown null is not sitting on a
-// heap that has reached 90% of a ceiling the host set.
+// `message` is not "out of memory" and neither a thrown null nor an error
+// without a message is sitting on a heap that has reached 90% of a ceiling
+// the host set.
 Str ExplainOutOfMemory(Arena* arena, void* js, Str message, bool thrownNull);
 
 FailureText FailureTextParse(Arena* arena, Str message);

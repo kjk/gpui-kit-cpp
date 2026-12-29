@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `c86046f7668b0ecdb74a9e9d90cec675b09235e9`
-(2026-12-29, input: Compile checked_texts only for the Linux test that uses it (#5277)).
-The wrap checker now compiles only for the Linux test that calls it.
-This tree already runs the equivalent edits on every platform.
+Processed through `0529d615a64af8f45cc2b7132e2b45662742af3a`
+(2026-12-29, shell: Say the heap ran out when QuickJS leaves the error empty (#5282)).
+An error with no message, thrown while the heap is nearly at its
+limit, is now reported as the heap running out.
 The current update target is
 `9e46568b80ced9cec4508a3af8619cc34a0547f0`.
 

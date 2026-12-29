@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "c86046f7668b0ecdb74a9e9d90cec675b09235e9",
+  sha: "0529d615a64af8f45cc2b7132e2b45662742af3a",
   date: "2026-12-29",
-  subject: "input: Compile checked_texts only for the Linux test that uses it (#5277)",
+  subject: "shell: Say the heap ran out when QuickJS leaves the error empty (#5282)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",
