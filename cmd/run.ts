@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "fc913e6c638f0381f2ec3ad300cf67419d8abd5d",
+  sha: "ce6fb7755a3536444d081508a67e26d1907759f2",
   date: "2026-12-29",
-  subject: "component: Use pastey for theme color macros (#5285)",
+  subject: "list: Select by page with Page Up and Page Down (#5274)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

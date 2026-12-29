@@ -64,7 +64,9 @@ enum class ListAction : uint8_t {
     ExtendDown,
     SelectAll,
     SelectFirst,
-    SelectLast
+    SelectLast,
+    SelectPageUp,
+    SelectPageDown
 };
 
 // Rust's Confirm carries a field — `Confirm { secondary }`, bound twice, once
@@ -75,8 +77,8 @@ struct ListKeyAction {
     bool secondary = false;
 };
 
-// list.rs::init: escape, enter, secondary-enter, up, down, home and end in the
-// "List" key context.
+// list.rs::init: escape, enter, secondary-enter, up, down, home, end, page up
+// and page down in the "List" key context.
 void ListInitKeys();
 Str ListContext();
 

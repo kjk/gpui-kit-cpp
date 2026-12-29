@@ -23,6 +23,8 @@ static ListKeyAction ForChord(const char* spec) {
 static void TheKeyTable() {
     utassert(ForChord("up").action == ListAction::SelectPrev);
     utassert(ForChord("down").action == ListAction::SelectNext);
+    utassert(ForChord("pageup").action == ListAction::SelectPageUp);
+    utassert(ForChord("pagedown").action == ListAction::SelectPageDown);
     utassert(ForChord("enter").action == ListAction::Confirm);
     utassert(ForChord("escape").action == ListAction::Cancel);
     utassert(ForChord("space").action == ListAction::None);
@@ -1153,6 +1155,64 @@ static void HomeAndEndSelectTheFirstAndLastEnabledItems() {
     TestAppFree(app);
 }
 
+static bool ListIdDisabled(void* data, IndexPath ix) {
+    const int* ids = (const int*)data;
+    int id = ix.row + (ix.section == 0 ? 1 : 3);
+    for (int i = 0; ids[i]; i++) {
+        if (ids[i] == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// list.rs page_keys_select_an_enabled_item_a_page_away.
+static void PageKeysSelectAnEnabledItemAPageAway() {
+    App* app = TestAppNew();
+    auto held = EntityNewState<ListState>(app);
+    ListState* s = held.Get(app);
+    const int counts[] = {2, 0, 78};
+    ListSetSections(s, counts, 3, false, false);
+    int disabled[] = {1,  18, 80, 35, 36, 37, 38, 39, 40, 41, 42,
+                      43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 0};
+    s->itemDisabled = &ListIdDisabled;
+    s->itemDisabledData = disabled;
+    s->rowH = 24;
+    s->viewportH = 400;
+    ListPrepareRowHeights(s, 24, 0, 0);
+    Ctx cx = {app};
+    const int down[] = {2, 17, 33, 34, 53, 69, 79, 79};
+    for (int id : down) {
+        ListPerform(s, &cx, ForChord("pagedown").action, false);
+        utassert(s->selected + 1 == id);
+    }
+    const int up[] = {63, 53, 34, 19, 3, 2, 2};
+    for (int id : up) {
+        ListPerform(s, &cx, ForChord("pageup").action, false);
+        utassert(s->selected + 1 == id);
+    }
+    TestAppFree(app);
+}
+
+// list.rs a_page_key_selects_only_one_item.
+static void APageKeySelectsOnlyOneItem() {
+    App* app = TestAppNew();
+    auto held = EntityNewState<ListState>(app);
+    ListState* s = held.Get(app);
+    ListSetCount(s, 40);
+    ListSetMultiple(s, true);
+    s->rowH = 24;
+    s->viewportH = 400;
+    ListPrepareRowHeights(s, 24, 0, 0);
+    Ctx cx = {app};
+    ListClickRow(s, &cx, 1, false);
+    ListClickRow(s, &cx, 3, true);
+    ListPerform(s, &cx, ListAction::SelectPageDown, false);
+    const int only[] = {19};
+    utassert(ListEntriesAre(s, only, 1));
+    TestAppFree(app);
+}
+
 static void MultipleListSelectsOnClickAndConfirmsOnDoubleClick() {
     App* app = TestAppNew();
     auto note = EntityNewState<ListConfirmNote>(app);
@@ -1371,6 +1431,88 @@ static void EachItemTakesItsOwnHeightAcrossSections() {
     utassert(rows.bottom[2][1] - rows.top[2][1] == 36);
     utassert(rows.top[0][1] - rows.bottom[0][0] < 1);
     utassert(rows.top[0][2] - rows.bottom[0][1] < 1);
+    TestAppFree(app);
+}
+
+// list.rs page_keys_move_by_the_items_that_fit.
+static void PageKeysMoveByTheItemsThatFit() {
+    App* app = TestAppNew();
+    component::Init(app);
+    VariableRows rows;
+    rows.variable = true;
+    rows.sections = 3;
+    rows.counts[0] = 9;
+    rows.counts[1] = 0;
+    rows.counts[2] = 9;
+    for (int s = 0; s < 3; s++) {
+        for (int i = 0; i < rows.counts[s]; i++) {
+            rows.heights[s][i] = 20.f * (float)(i % 3 + 1);
+        }
+    }
+    auto view = EntityNew<VariableHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    self->rows = &rows;
+    self->height = 220;
+    self->paddingY = 10;
+    Window* win = TestWindowOpen(app, view, 400, 220, 1);
+    SettleVariable(win, 2);
+    ListState* list = self->list.Get(app);
+    TestFocus(win, list->focus);
+    const int downSection[] = {0, 0, 0, 2, 2, 2, 2};
+    const int downRow[] = {0, 4, 8, 3, 7, 8, 8};
+    for (int i = 0; i < 7; i++) {
+        TestSimulateKeystrokes(win, "pagedown");
+        IndexPath ix = ListIndexPathOf(list, list->selected);
+        utassert(ix.section == downSection[i] && ix.row == downRow[i]);
+    }
+    const int upSection[] = {2, 2, 0, 0, 0, 0};
+    const int upRow[] = {3, 0, 6, 2, 0, 0};
+    for (int i = 0; i < 6; i++) {
+        TestSimulateKeystrokes(win, "pageup");
+        IndexPath ix = ListIndexPathOf(list, list->selected);
+        utassert(ix.section == upSection[i] && ix.row == upRow[i]);
+    }
+    TestAppFree(app);
+}
+
+struct PageSearchHarness {
+    Entity<ListState> list = {};
+    InputState query;
+
+    static El* Render(PageSearchHarness* self, Ctx* cx) {
+        component::ListDelegate delegate;
+        delegate.itemsCount = [](Ctx*, void*, int) { return 40; };
+        delegate.renderItem = [](Ctx* cx, void*, int, int, int) {
+            // SelectDelegate::render_item: ListItem::new(..).h(px(24.)).
+            StateStyle style;
+            style.Pad(0, 0);
+            return component::ListItem::New(cx, Div(cx->a)->H(24))
+                ->Style(style);
+        };
+        return Div(cx->a)->W(300)->H(400)->Child(
+            component::List::New(cx, StrL("page-search"), self->list)
+                ->WithDelegate(delegate)
+                ->Searchable(&self->query, {})
+                ->IntoEl());
+    }
+};
+
+// list.rs page_keys_work_from_the_search_box.
+static void PageKeysWorkFromTheSearchBox() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<PageSearchHarness>(app);
+    auto* self = view.Get(app);
+    self->list = EntityNewState<ListState>(app);
+    Window* win = TestWindowOpen(app, view, 300, 400, 1);
+    TestDraw(win);
+    TestFocus(win, self->query.focus);
+    TestSimulateKeystrokes(win, "home down pagedown");
+    ListState* list = self->list.Get(app);
+    utassert(list->selected == 15);
+    TestSimulateKeystrokes(win, "pageup");
+    utassert(list->selected == 0);
     TestAppFree(app);
 }
 
@@ -1795,6 +1937,8 @@ void TestList() {
     TheInputIsAnEditableComboBoxThatReportsTheOpenPopup();
     TheKeyTable();
     HomeAndEndSelectTheFirstAndLastEnabledItems();
+    PageKeysSelectAnEnabledItemAPageAway();
+    APageKeySelectsOnlyOneItem();
     NextAndPrevWrap();
     AnEmptyListHasNowhereToGo();
     NextFromNothingSkipsEmptyLeadingSections();
@@ -1818,6 +1962,8 @@ void TestList() {
     ListItemAccentSelectionUsesAccentForeground();
     MultipleListSelectsOnClickAndConfirmsOnDoubleClick();
     EachItemTakesItsOwnHeightAcrossSections();
+    PageKeysMoveByTheItemsThatFit();
+    PageKeysWorkFromTheSearchBox();
     OneItemIsMeasuredByDefault();
     TheFirstFrameHasTheHeightOfEachItem();
     ItemsWrapAtTheWidthOfTheList();

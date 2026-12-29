@@ -1147,7 +1147,9 @@ El* SearchableList::IntoEl() {
             ->OnAction(action::SelectUp(), onAction)
             ->OnAction(action::SelectDown(), onAction)
             ->OnAction(action::SelectFirst(), onAction)
-            ->OnAction(action::SelectLast(), onAction);
+            ->OnAction(action::SelectLast(), onAction)
+            ->OnAction(action::SelectPageUp(), onAction)
+            ->OnAction(action::SelectPageDown(), onAction);
     } else if (s && s->contentFocus.IsValid()) {
         // `content_focus_handle` is the *list's* handle upstream —
         // `state.list.focus_handle(cx)` — tracked on the list's own element,
@@ -1168,7 +1170,9 @@ El* SearchableList::IntoEl() {
         // other keys itself, so only the two it has no action for are taken.
         box->KeyContext(ListContext())
             ->OnAction(action::SelectFirst(), onAction)
-            ->OnAction(action::SelectLast(), onAction);
+            ->OnAction(action::SelectLast(), onAction)
+            ->OnAction(action::SelectPageUp(), onAction)
+            ->OnAction(action::SelectPageDown(), onAction);
     }
     return box;
 }

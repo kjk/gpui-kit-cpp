@@ -27,6 +27,8 @@ void ListInitKeys() {
         {"down", action::SelectDown(), ctx},
         {"home", action::SelectFirst(), ctx},
         {"end", action::SelectLast(), ctx},
+        {"pageup", action::SelectPageUp(), ctx},
+        {"pagedown", action::SelectPageDown(), ctx},
         {"shift-up", action::ExtendSelectionUp(), ctx},
         {"shift-down", action::ExtendSelectionDown(), ctx},
         {"secondary-a", input::SelectAll(), ctx},
@@ -44,6 +46,10 @@ ListKeyAction ListActionOf(uint32_t id, int64_t arg) {
         out.action = ListAction::SelectFirst;
     } else if (id == action::SelectLast()) {
         out.action = ListAction::SelectLast;
+    } else if (id == action::SelectPageUp()) {
+        out.action = ListAction::SelectPageUp;
+    } else if (id == action::SelectPageDown()) {
+        out.action = ListAction::SelectPageDown;
     } else if (id == action::Confirm()) {
         out.action = ListAction::Confirm;
         out.secondary = arg == action::kConfirmSecondary;
@@ -799,6 +805,58 @@ int ListFirstEnabled(const ListState* s) {
     return s ? ListEndEnabled(s, false) : -1;
 }
 
+static float ListPageRowHeight(const ListState* s, int row) {
+    if (row >= 0 && row < len(s->rowHeights)) {
+        return s->rowHeights[row];
+    }
+    ListRow at = ListRowAt(s, row);
+    if (at.kind == ListRowKind::SectionHeader) {
+        return s->headerH > 0 ? s->headerH : s->rowH;
+    }
+    if (at.kind == ListRowKind::SectionFooter) {
+        return s->footerH > 0 ? s->footerH : s->rowH;
+    }
+    if (s->variableItemHeight && at.entry >= 0 &&
+        at.entry < len(s->itemHeights)) {
+        return s->itemHeights[at.entry];
+    }
+    return s->rowH;
+}
+
+// page_enabled_item: the enabled item a page away. A page is the rows that
+// fit in the viewport, headers and footers included. It stops at the ends
+// instead of wrapping, and a disabled landing takes the nearest enabled item
+// before it, going past only when there is none.
+static int ListPageEnabled(const ListState* s, bool forward) {
+    if (!s || s->count <= 0) {
+        return -1;
+    }
+    if (s->selected < 0) {
+        return ListEndEnabled(s, false);
+    }
+    int selected = ListRowOfEntry(s, s->selected);
+    if (selected < 0) {
+        return ListEndEnabled(s, false);
+    }
+    int total = ListRowCount(s);
+    float pageH = s->viewportH;
+    int rows = forward ? total - selected - 1 : selected;
+    float height = 0;
+    int item = -1;
+    for (int distance = 1; distance <= rows; distance++) {
+        int row = forward ? selected + distance : selected - distance;
+        height += ListPageRowHeight(s, row);
+        if (pageH > 0 && height > pageH && item >= 0) {
+            break;
+        }
+        ListRow at = ListRowAt(s, row);
+        if (at.kind == ListRowKind::Entry && !ListEntryDisabled(s, at.entry)) {
+            item = at.entry;
+        }
+    }
+    return item;
+}
+
 static void StartSearch(ListState* s, Ctx* cx, Str query, bool dedupe,
                         bool highlightFirst = true) {
     query = TrimQuery(query);
@@ -976,6 +1034,15 @@ void ListPerform(ListState* s, Ctx* cx, ListAction act, bool secondary) {
             }
             break;
         }
+        case ListAction::SelectPageUp:
+        case ListAction::SelectPageDown: {
+            int ix = ListPageEnabled(s, act == ListAction::SelectPageDown);
+            if (ix >= 0) {
+                ListSelect(s, cx, ix);
+                ListScrollToItem(s, s->selected, ScrollStrategy::Top);
+            }
+            break;
+        }
         case ListAction::ExtendUp:
         case ListAction::ExtendDown:
             if (s->multiple && s->count > 0) {
@@ -1141,6 +1208,8 @@ void ListBindKeys(Ctx* cx, El* root, Entity<ListState> state) {
         ->OnAction(action::SelectDown(), onAction)
         ->OnAction(action::SelectFirst(), onAction)
         ->OnAction(action::SelectLast(), onAction)
+        ->OnAction(action::SelectPageUp(), onAction)
+        ->OnAction(action::SelectPageDown(), onAction)
         ->OnAction(action::ExtendSelectionUp(), onAction)
         ->OnAction(action::ExtendSelectionDown(), onAction)
         ->OnAction(input::SelectAll(), onAction);
