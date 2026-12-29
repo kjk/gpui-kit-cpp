@@ -58,9 +58,10 @@ including its [crates.md](.claude/skills/update-port/crates.md).
    builds never fetch it. Exclude `quickjs-libc.c`: Shell owns the sandboxed
    loader, scheduler and capability-gated system APIs. The generator strips
    comments; the local `JS_MakeError` fix for messages over 256 bytes lives in
-   `src/quickjs/js_make_error.patch`. After regeneration run
-   `git apply src/quickjs/js_make_error.patch`; update the patch if upstream
-   moved the function.
+   `src/quickjs/js_make_error.patch`, and the Emscripten `malloc_usable_size`
+   fix lives in `src/quickjs/js_malloc_usable_size.patch`. After regeneration
+   run `git apply` on both patches; update a patch if upstream moved the
+   function.
 4. **POD-friendly C++, explicit ownership.** `Vec<T>` is memcpy/POD only.
    Heap strings use `StrDup`/`StrFree` or an arena. UI trees live in a per-frame
    `Arena` and are discarded, not destructed as object graphs.

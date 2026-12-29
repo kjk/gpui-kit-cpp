@@ -5,10 +5,12 @@
 //
 //   bun cmd/update-quickjs.ts
 //   git apply src/quickjs/js_make_error.patch
+//   git apply src/quickjs/js_malloc_usable_size.patch
 //
 // The generator overwrites src/quickjs and strips every comment, which drops
-// the local JS_MakeError change. Apply the patch afterwards. If it does not
-// apply, the upstream function moved: update the patch and apply that.
+// the local JS_MakeError change and the Emscripten malloc_usable_size change.
+// Apply both patches afterwards. If one does not apply, the upstream function
+// moved: update that patch and apply it.
 //
 // The source checkout is disposable and gitignored; cmd/run.ts is the source
 // of truth for the revision. Upstream's amalgam.js emits one C file with the

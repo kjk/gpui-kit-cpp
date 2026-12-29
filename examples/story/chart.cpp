@@ -1393,8 +1393,8 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
 
         case 33:
         case 34: {
-            // The four single-series area charts, which differ only in how the
-            // run of points is joined and what is under it.
+            // The two single-series area charts, which differ only in how the
+            // run of points is joined.
             struct AreaCard {
                 const char* title;
                 int stroke; // 0 natural, 1 linear, 2 step-after
@@ -1406,7 +1406,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 {"Area Chart", 0, false},
                 {"Area Chart - Linear", 1, false},
             };
-            const AreaCard& ac = kAreas[index - 31];
+            const AreaCard& ac = kAreas[index - 33];
             {
                 component::AreaChart* ch =
                     component::AreaChart::New(cx, kMonthlyDesktop,
@@ -1614,7 +1614,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 {"Candlestick Chart - Wide", 1.0f, 5},
                 {"Candlestick Chart - Tick Margin", 0.8f, 10},
             };
-            const CandleCard& cc = kCandles[index - 39];
+            const CandleCard& cc = kCandles[index - 41];
             {
                 return ChartCard(cx, cc.title,
                                  component::CandlestickChart::New(
@@ -1642,7 +1642,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                                                                kTsla1Nodes};
             const TslaLink* kTslaLinks[kTslaStatementCount] = {kTsla0Links,
                                                                kTsla1Links};
-            int st = index - 42;
+            int st = index - 44;
             {
                 component::SankeyChart* sk =
                     component::SankeyChart::New(cx)

@@ -391,12 +391,24 @@ static bool MakeJunction(Str target, Str link) {
 
 static bool MakeSymlink(Str target, Str link, bool directory) {
 #if GPUI_OS_WINDOWS
+    // CreateSymbolicLinkW stores a relative target as written. The kernel
+    // follows that target only when separators are backslashes, so a '/'
+    // in "lib/util.js" creates a link that cannot be opened.
+    char native[kMaxPath];
+    int n = len(target);
+    if (!target || n <= 0 || n >= kMaxPath) return false;
+    memcpy(native, target.s, (size_t)n);
+    native[n] = 0;
+    for (int i = 0; i < n; i++) {
+        if (native[i] == '/') native[i] = '\\';
+    }
+    Str winTarget = Str(native);
     DWORD flags = directory ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0;
     flags |= SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
-    if (CreateSymbolicLinkW(ToCWstrTemp(link), ToCWstrTemp(target), flags))
+    if (CreateSymbolicLinkW(ToCWstrTemp(link), ToCWstrTemp(winTarget), flags))
         return true;
     flags = directory ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0;
-    if (CreateSymbolicLinkW(ToCWstrTemp(link), ToCWstrTemp(target), flags))
+    if (CreateSymbolicLinkW(ToCWstrTemp(link), ToCWstrTemp(winTarget), flags))
         return true;
     return directory && MakeJunction(target, link);
 #else
