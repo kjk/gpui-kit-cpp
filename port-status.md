@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `0529d615a64af8f45cc2b7132e2b45662742af3a`
-(2026-12-29, shell: Say the heap ran out when QuickJS leaves the error empty (#5282)).
-An error with no message, thrown while the heap is nearly at its
-limit, is now reported as the heap running out.
+Processed through `eae3928698d937028e0381ecbd82964880ad108a`
+(2026-12-29, website: Describe the web as a supported platform (#5271)).
+The WebAssembly guide now describes the browser as a place applications
+run. This tree has no copy of that guide.
 The current update target is
 `9e46568b80ced9cec4508a3af8619cc34a0547f0`.
 
