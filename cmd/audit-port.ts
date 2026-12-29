@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "98ca5f7f96e6a4017db4b6386a3e3e6be1086da2";
+const pinnedGpuiComponent = "703067c14ac7fb9c624620ef6f67918671cbb349";
 
 const baseModules = `
 accordion actions a11y_cache a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button

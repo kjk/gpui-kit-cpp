@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `98ca5f7f96e6a4017db4b6386a3e3e6be1086da2`
-(2026-12-28, docs: Show how to open a fixed-size window at an exact content size (#5268)).
-The Window guide now opens a fixed-size window 42px larger and measures as
-a correction. This tree has no copy of that guide.
+Processed through `703067c14ac7fb9c624620ef6f67918671cbb349`
+(2026-12-28, docs: Clarify the Editor gutter gap background (#5269)).
+The Editor guide now says the gutter gap uses `editor.gutter.background`.
+This tree has no copy of that guide.
 The current update target is
 `e2fdf2a3097efba69e2535bec359e083b5b255a8`.
 
