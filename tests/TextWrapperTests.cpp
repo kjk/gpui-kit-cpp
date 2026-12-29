@@ -2307,8 +2307,8 @@ static void EditsInALongLineBreakItLikeTheShapedPath() {
                              "売",
                              "\t",
                              "e\xcc\x81",
-                             "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2"
-                             "\x80\x8d\xf0\x9f\x91\xa7",
+                             ("\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2"
+                              "\x80\x8d\xf0\x9f\x91\xa7"),
                              "—",
                              ""};
     for (int ix = 0; ix < 7; ix++) {
