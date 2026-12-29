@@ -776,8 +776,7 @@ struct BundleTree {
 };
 
 static bool AddDirectory(BundleTree* tree, Str directory, Str prefix,
-                         Str exclude, bool isRoot, Vec<Str>* visited,
-                         Str* error);
+                         Str exclude, Vec<Str>* parents, Str* error);
 
 static bool Canonical(Str path, Str* out, Str* error) {
     if (out) *out = {};
@@ -804,18 +803,33 @@ static bool LeftOut(Str name, bool isRoot) {
     return false;
 }
 
-static bool AddDirectory(BundleTree* tree, Str directory, Str prefix,
-                         Str exclude, bool isRoot, Vec<Str>* visited,
-                         Str* error) {
-    Str canonical;
-    if (!Canonical(directory, &canonical, error)) return false;
-    for (int i = 0; i < len(visited); i++) {
-        if (StrEq(visited->els[i], canonical)) {
-            StrFree(canonical);
-            return true;
-        }
+static bool PathInside(Str root, Str path) {
+    if (StrEq(root, path)) return true;
+    int n = len(root);
+    return n > 0 && len(path) > n && path.s[n] == '/' &&
+           memcmp(path.s, root.s, (size_t)n) == 0;
+}
+
+static bool ParentsContain(Vec<Str>* parents, Str path) {
+    for (int i = 0; i < len(parents); i++) {
+        if (StrEq(parents->els[i], path)) return true;
     }
-    VecAppend(*visited, canonical);
+    return false;
+}
+
+static void ParentsPop(Vec<Str>* parents) {
+    int last = len(parents) - 1;
+    if (last < 0) return;
+    StrFree(parents->els[last]);
+    parents->len = last;
+}
+
+// The bundle holds what a symbolic link points at, under the link's name. One
+// that leaves the application is refused, as import refuses it at run time:
+// its target may be a file nobody meant to publish.
+static bool AddDirectory(BundleTree* tree, Str directory, Str prefix,
+                         Str exclude, Vec<Str>* parents, Str* error) {
+    bool isRoot = len(parents) == 1;
     Vec<DirEntry> listed;
     if (!VecResize(listed, 4096)) {
         VecReset(listed);
@@ -835,42 +849,65 @@ static bool AddDirectory(BundleTree* tree, Str directory, Str prefix,
             StrFree(path);
             continue;
         }
-        Str canon;
-        bool excluded = false;
-        if (Canonical(path, &canon, nullptr) && exclude &&
-            StrEq(canon, exclude))
-            excluded = true;
-        StrFree(canon);
-        if (excluded) {
+        Str target;
+        if (!Canonical(path, &target, error)) {
+            StrFree(path);
+            VecReset(listed);
+            return false;
+        }
+        // A symbolic link back up the tree would otherwise copy forever.
+        if ((exclude && StrEq(target, exclude)) ||
+            ParentsContain(parents, target)) {
+            StrFree(target);
             StrFree(path);
             continue;
         }
-        bool dir = listed.els[i].isDir;
-        bool file = listed.els[i].isFile;
-        if (listed.els[i].isSymlink) {
-            dir = PlatDirExists(path.s);
-            file = PlatFileExists(path.s);
+        if (!PathInside(parents->els[0], target)) {
+            BundleFail(
+                error,
+                fmt("%s links to %s, outside the application; copy what it "
+                    "needs into the application",
+                    path, target));
+            StrFree(target);
+            StrFree(path);
+            VecReset(listed);
+            return false;
         }
+        bool dir = PlatDirExists(target.s);
+        bool file = PlatFileExists(target.s);
         Str inner = StrDup(fmt("%s/%s", prefix, name));
         if (dir) {
-            if (!tree->Directory(inner) ||
-                !AddDirectory(tree, path, inner, exclude, false, visited,
-                              error)) {
+            if (!tree->Directory(inner) || !VecAppend(*parents, target)) {
+                StrFree(target);
+                StrFree(inner);
+                StrFree(path);
+                VecReset(listed);
+                return BundleFail(error, StrL("the bundle is empty"));
+            }
+            target = {};
+            if (!AddDirectory(tree, path, inner, exclude, parents, error)) {
+                ParentsPop(parents);
                 StrFree(inner);
                 StrFree(path);
                 VecReset(listed);
                 return false;
             }
+            ParentsPop(parents);
         } else if (file) {
             Str bytes;
-            if (!ReadWholeFile(path, kBundleReadLimit, &bytes, error) ||
-                !tree->Add(inner, bytes, PlatFileIsExecutable(path.s), false)) {
+            if (!ReadWholeFile(target, kBundleReadLimit, &bytes, error) ||
+                !tree->Add(inner, bytes, PlatFileIsExecutable(target.s),
+                           false)) {
                 StrFree(bytes);
+                StrFree(target);
                 StrFree(inner);
                 StrFree(path);
                 VecReset(listed);
                 return false;
             }
+            StrFree(target);
+        } else {
+            StrFree(target);
         }
         StrFree(inner);
         StrFree(path);
@@ -883,9 +920,16 @@ static bool AddApplication(BundleTree* tree, Str root, Str prefix, Str exclude,
                            Str* error) {
     if (!tree->Directory(prefix))
         return BundleFail(error, StrL("the bundle is empty"));
-    Vec<Str> visited;
-    bool ok = AddDirectory(tree, root, prefix, exclude, true, &visited, error);
-    StrVecFree(&visited);
+    Vec<Str> parents;
+    Str rootPath;
+    if (!Canonical(root, &rootPath, error) || !VecAppend(parents, rootPath)) {
+        StrFree(rootPath);
+        StrVecFree(&parents);
+        return error && *error ? false
+                               : BundleFail(error, fmt("cannot read %s", root));
+    }
+    bool ok = AddDirectory(tree, root, prefix, exclude, &parents, error);
+    StrVecFree(&parents);
     return ok;
 }
 
@@ -905,6 +949,26 @@ bool BundleApplicationPaths(Str root, Str prefix, Str exclude, Str* paths,
     tree.Free();
     if (paths) *paths = out.TakeStr();
     return true;
+}
+
+bool BundleApplicationFileBytes(Str root, Str prefix, Str exclude, Str inner,
+                                Str* bytes, Str* error) {
+    if (bytes) *bytes = {};
+    BundleTree tree;
+    if (!AddApplication(&tree, root, prefix, exclude, error)) {
+        tree.Free();
+        return false;
+    }
+    for (int i = 0; i < len(tree.items); i++) {
+        if (!tree.items.els[i].directory &&
+            StrEq(tree.items.els[i].path, inner)) {
+            if (bytes) *bytes = StrDup(tree.items.els[i].bytes);
+            tree.Free();
+            return true;
+        }
+    }
+    tree.Free();
+    return BundleFail(error, fmt("the bundle has no %s", inner));
 }
 
 static void PutOctal(char* field, int width, uint64_t value) {

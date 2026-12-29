@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `914797c50607b97cfa3314ac6daf7e5cc9f6d6a3`
-(2026-12-28, highlighter: Finish every line with syntect, and long ones quickly (#5235)).
-The change is in the optional syntect highlighter, which this tree does not
-vendor. The scanner highlighter is unchanged.
+Processed through `96d70c589b8e85854975b539ed0c158cb08fff9b`
+(2026-12-28, shell: Refuse to bundle links that leave the application (#5265)).
+`gpui-shell bundle` now copies what a link inside the application points at
+and refuses a link that leaves it.
 The current update target is
 `e2fdf2a3097efba69e2535bec359e083b5b255a8`.
 

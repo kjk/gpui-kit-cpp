@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "914797c50607b97cfa3314ac6daf7e5cc9f6d6a3",
+  sha: "96d70c589b8e85854975b539ed0c158cb08fff9b",
   date: "2026-12-28",
-  subject: "highlighter: Finish every line with syntect, and long ones quickly (#5235)",
+  subject: "shell: Refuse to bundle links that leave the application (#5265)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

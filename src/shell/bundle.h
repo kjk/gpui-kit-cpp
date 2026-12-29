@@ -67,6 +67,8 @@ bool BundleShellScript(Str templ, const BundleScriptValues& values, Str* out,
 bool BundleWriteIcns(const uint8_t* rgba, int width, Str* out, Str* error);
 bool BundleApplicationPaths(Str root, Str prefix, Str exclude, Str* paths,
                             Str* error);
+bool BundleApplicationFileBytes(Str root, Str prefix, Str exclude, Str inner,
+                                Str* bytes, Str* error);
 bool BundleWriteSampleArchives(Str directory, Str* error);
 bool BundleTarMode(Str tarGz, Str path, uint32_t* mode, Str* error);
 bool BundleZipEntryCount(Str zipPath, int* count, Str* error);

@@ -4,6 +4,11 @@
 
 #include <stdio.h>
 #include <string.h>
+#if GPUI_OS_WINDOWS
+#include <winioctl.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace gpui::shell {
 extern const char kBundleLinuxLauncherSh[];
@@ -324,6 +329,190 @@ void TheApplicationLeavesOutDevelopmentFilesAndTheOutput() {
     shell::DependencyRemoveTree(root);
 }
 
+#if GPUI_OS_WINDOWS
+// Junctions do not need the symlink privilege. Their target is absolute.
+static bool MakeJunction(Str target, Str link) {
+    WCHAR absolute[kMaxPath];
+    const WCHAR* raw = ToCWstrTemp(target);
+    if (!raw) return false;
+    if (!(raw[0] && raw[1] == L':') && raw[0] != L'\\' && raw[0] != L'/') {
+        int slash = -1;
+        for (int i = 0; i < len(link); i++)
+            if (link.s[i] == '/' || link.s[i] == '\\') slash = i;
+        TempStr parent = slash > 0 ? StrDupTemp(Str(link.s, slash)) : StrL(".");
+        TempStr path = fmt("%s/%s", parent, target);
+        raw = ToCWstrTemp(path);
+    }
+    DWORD n = GetFullPathNameW(raw, kMaxPath, absolute, nullptr);
+    if (n == 0 || n >= kMaxPath) return false;
+    if (!CreateDirectoryW(ToCWstrTemp(link), nullptr) &&
+        GetLastError() != ERROR_ALREADY_EXISTS)
+        return false;
+    HANDLE handle = CreateFileW(
+        ToCWstrTemp(link), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        RemoveDirectoryW(ToCWstrTemp(link));
+        return false;
+    }
+    int absLen = (int)n;
+    int subLen = absLen + 4;
+    int printLen = absLen;
+    int pathBytes = (subLen + 1 + printLen + 1) * (int)sizeof(WCHAR);
+    uint8_t buffer[16 * 1024];
+    memset(buffer, 0, sizeof(buffer));
+    ULONG* tag = (ULONG*)buffer;
+    USHORT* dataLen = (USHORT*)(buffer + 4);
+    USHORT* subOff = (USHORT*)(buffer + 8);
+    USHORT* subBytes = (USHORT*)(buffer + 10);
+    USHORT* printOff = (USHORT*)(buffer + 12);
+    USHORT* printBytes = (USHORT*)(buffer + 14);
+    WCHAR* path = (WCHAR*)(buffer + 16);
+    *tag = IO_REPARSE_TAG_MOUNT_POINT;
+    *subOff = 0;
+    *subBytes = (USHORT)(subLen * sizeof(WCHAR));
+    *printOff = (USHORT)((subLen + 1) * sizeof(WCHAR));
+    *printBytes = (USHORT)(printLen * sizeof(WCHAR));
+    *dataLen = (USHORT)(8 + pathBytes);
+    path[0] = L'\\';
+    path[1] = L'?';
+    path[2] = L'?';
+    path[3] = L'\\';
+    memcpy(path + 4, absolute, (size_t)absLen * sizeof(WCHAR));
+    memcpy(path + subLen + 1, absolute, (size_t)printLen * sizeof(WCHAR));
+    DWORD returned = 0;
+    BOOL ok = DeviceIoControl(handle, FSCTL_SET_REPARSE_POINT, buffer,
+                              16 + pathBytes, nullptr, 0, &returned, nullptr);
+    CloseHandle(handle);
+    if (!ok) RemoveDirectoryW(ToCWstrTemp(link));
+    return ok != 0;
+}
+#endif
+
+static bool MakeSymlink(Str target, Str link, bool directory) {
+#if GPUI_OS_WINDOWS
+    DWORD flags = directory ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0;
+    flags |= SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
+    if (CreateSymbolicLinkW(ToCWstrTemp(link), ToCWstrTemp(target), flags))
+        return true;
+    flags = directory ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0;
+    if (CreateSymbolicLinkW(ToCWstrTemp(link), ToCWstrTemp(target), flags))
+        return true;
+    return directory && MakeJunction(target, link);
+#else
+    (void)directory;
+    return target && link && symlink(target.s, link.s) == 0;
+#endif
+}
+
+static bool RemoveSymlink(Str link, bool directory) {
+    if (directory) return shell::DependencyRemoveDirectoryLink(link);
+    return PlatFileRemove(link);
+}
+
+void LinksInsideTheApplicationAreFollowedAndLinksOutOfItRefused() {
+    Str directory = StrL("shell_bundle_links");
+    Str root = StrL("shell_bundle_links/app");
+    shell::DependencyRemoveTree(directory);
+    Str error = {};
+    const char* dirs[] = {"shell_bundle_links/app/lib",
+                          "shell_bundle_links/app/dist",
+                          "shell_bundle_links/shared"};
+    for (const char* dir : dirs)
+        utassert(shell::DependencyMakeDirectories(Str(dir), &error));
+    const char* files[] = {"shell_bundle_links/app/lib/util.js",
+                           "shell_bundle_links/app/dist/old.tar.gz",
+                           "shell_bundle_links/shared/key.pem"};
+    for (const char* file : files)
+        utassert(shell::WriteWholeFile(Str(file), Str(file), &error));
+    char canonical[kMaxPath];
+    utassert(
+        PlatCanonicalPath("shell_bundle_links/app/dist", canonical, kMaxPath));
+    Str exclude = Str(canonical);
+
+    utassert(
+        MakeSymlink(StrL("lib"), StrL("shell_bundle_links/app/alias"), true));
+    // File links need a privilege Windows does not give every process. The
+    // directory links still cover following, loops and the refusal.
+    bool fileLink = MakeSymlink(StrL("lib/util.js"),
+                                StrL("shell_bundle_links/app/main.js"), false);
+#if !GPUI_OS_WINDOWS
+    utassert(fileLink);
+#endif
+    utassert(
+        MakeSymlink(StrL("lib"), StrL("shell_bundle_links/app/vendor"), true));
+    utassert(
+        MakeSymlink(StrL("dist"), StrL("shell_bundle_links/app/output"), true));
+    utassert(
+        MakeSymlink(StrL(".."), StrL("shell_bundle_links/app/lib/loop"), true));
+    utassert(MakeSymlink(StrL("."), StrL("shell_bundle_links/app/self"), true));
+
+    Str paths;
+    utassert(shell::BundleApplicationPaths(root, StrL("app"), exclude, &paths,
+                                           &error));
+    if (fileLink) {
+        utassert(StrEq(paths, StrL("app\n"
+                                   "app/alias\n"
+                                   "app/alias/util.js\n"
+                                   "app/lib\n"
+                                   "app/lib/util.js\n"
+                                   "app/main.js\n"
+                                   "app/vendor\n"
+                                   "app/vendor/util.js")));
+    } else {
+        utassert(StrEq(paths, StrL("app\n"
+                                   "app/alias\n"
+                                   "app/alias/util.js\n"
+                                   "app/lib\n"
+                                   "app/lib/util.js\n"
+                                   "app/vendor\n"
+                                   "app/vendor/util.js")));
+    }
+    const char* bundled[] = {"app/alias/util.js", "app/lib/util.js",
+                             "app/vendor/util.js"};
+    for (const char* path : bundled) {
+        Str bytes;
+        utassert(shell::BundleApplicationFileBytes(root, StrL("app"), exclude,
+                                                   Str(path), &bytes, &error));
+        utassert(StrEq(bytes, StrL("shell_bundle_links/app/lib/util.js")));
+        StrFree(bytes);
+    }
+    if (fileLink) {
+        Str bytes;
+        utassert(shell::BundleApplicationFileBytes(
+            root, StrL("app"), exclude, StrL("app/main.js"), &bytes, &error));
+        utassert(StrEq(bytes, StrL("shell_bundle_links/app/lib/util.js")));
+        StrFree(bytes);
+    }
+    StrFree(paths);
+
+    struct Outside {
+        const char* target;
+        const char* link;
+        const char* name;
+        bool directory;
+    };
+    const Outside leaks[] = {
+        {"../shared/key.pem", "shell_bundle_links/app/leak.pem", "leak.pem",
+         false},
+        {"../shared", "shell_bundle_links/app/leak", "leak", true},
+        {"../../shared", "shell_bundle_links/app/lib/leak", "leak", true},
+    };
+    for (const Outside& leak : leaks) {
+        if (!leak.directory && !fileLink) continue;
+        utassert(MakeSymlink(Str(leak.target), Str(leak.link), leak.directory));
+        Str failed;
+        utassert(!shell::BundleApplicationPaths(root, StrL("app"), exclude,
+                                                &failed, &error));
+        utassert(StrContains(error, Str(leak.name)) &&
+                 StrContains(error, StrL("outside the application")));
+        StrFree(failed);
+        utassert(RemoveSymlink(Str(leak.link), leak.directory));
+    }
+    StrFree(error);
+    shell::DependencyRemoveTree(directory);
+}
+
 void ArchivesRoundTripWithTheirModes() {
     Str directory = StrL("shell_bundle_archive");
     shell::DependencyRemoveTree(directory);
@@ -436,6 +625,7 @@ void TestShellBundle() {
 #if !GPUI_OS_WASM
     BundlesTheManifestEntry();
     TheApplicationLeavesOutDevelopmentFilesAndTheOutput();
+    LinksInsideTheApplicationAreFollowedAndLinksOutOfItRefused();
     ArchivesRoundTripWithTheirModes();
 #endif
     TheWindowsExecutableComesFromTheCacheOrTheReleaseZip();
