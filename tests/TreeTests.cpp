@@ -937,6 +937,56 @@ static void MultipleTreeKeepsSelectionAcrossExpand() {
     TestAppFree(app);
 }
 
+// tree.rs a_closed_window_releases_the_tree. Rust keeps the row closure on
+// the state, and that closure can hold the view; closing the window then
+// left both alive. Here the row callback is a frame argument, and entities
+// are generational handles the app owns, so the window can close without a
+// cycle. The handles stay until the app drops them.
+struct RowsUseView {
+    Entity<TreeState> state = {};
+    Entity<RowsUseView> self = {};
+
+    static El* Row(void* user, Ctx* cx, int, const TreeEntry& entry,
+                   TreeEntryState) {
+        RowsUseView* view = (RowsUseView*)user;
+        utassert(view && view->self.Get(cx) == view);
+        return Div(cx->a)
+            ->Child(TextEl(cx->a, entry.item ? entry.item->label : Str{}));
+    }
+
+    static El* Render(RowsUseView* self, Ctx* cx) {
+        return TreeList::New(cx, StrL("tree"), self->state, 100,
+                             &RowsUseView::Row, self);
+    }
+};
+
+static void AClosedWindowReleasesTheTree() {
+    App* app = TestAppNew();
+    Entity<TreeState> tree = EntityNewState<TreeState>(app);
+    TreeState* s = tree.Get(app);
+    TreeAddItem(s, StrL("a"), StrL("a"), -1);
+    TreeRebuild(s);
+    Entity<RowsUseView> view = EntityNew<RowsUseView>(app);
+    view.Get(app)->state = tree;
+    view.Get(app)->self = view;
+    Window* win = TestWindowOpen(app, view, 320, 240);
+    TestDraw(win);
+    utassert(view.Get(app) != nullptr);
+    utassert(tree.Get(app) != nullptr);
+
+    WindowClosed(win);
+    TestRunUntilParked(app);
+    utassert(win->frameArena == nullptr);
+    // The app still owns the handles; dropping them is what releases them.
+    utassert(view.Get(app) != nullptr);
+    utassert(tree.Get(app) != nullptr);
+    EntityDrop(app, view.id);
+    EntityDrop(app, tree.id);
+    utassert(view.Get(app) == nullptr);
+    utassert(tree.Get(app) == nullptr);
+    TestAppFree(app);
+}
+
 void TestTree() {
     AnEmptyDeclaredFolderExpandsAndEmitsEvents();
     ADisabledEntryIgnoresKeyboardExpansion();
@@ -965,6 +1015,7 @@ void TestTree() {
     ShiftF10OpensTheSelectedRowsMenu();
     EntriesSelectAndToggleOnClickNotMouseDown();
     MultipleTreeKeepsSelectionAcrossExpand();
+    AClosedWindowReleasesTheTree();
     DraggingAnEntryDoesNotSelectOrToggleIt();
     RightClickNeitherSelectsNorToggles();
     ClickingAnEntryClearsTheRightClickedHighlight();

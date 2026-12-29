@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `450f3757d9ab00a8e0dbe4d73f27625e3026d8fd`
-(2026-12-28, input: Search plain text without a stream (#5257)).
-A plain input search now walks the haystack with `find_iter` instead
-of a stream. This tree already searches the string directly.
+Processed through `418ca9386eed10fc33e1d2bf778fb987180366b5`
+(2026-12-28, tree: Release a tree and the view its rows use (#5258)).
+A tree no longer keeps the row closure that could hold its view.
+This tree already passes the row callback for the frame, and entities
+are handles the app owns.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 
