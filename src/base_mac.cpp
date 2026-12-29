@@ -117,11 +117,11 @@ const PlatFacts kPlatFacts = {
     .showsWindowControls = false,
     .scrollBounce = true,
     .overscrollPhaselessStops = true,
-    .appMenuBarTakesKeys = false,
     .monoFontName = "Menlo",
     .monoFontAlternates = {"Monaco", "Courier New"},
     .shellDataDir = "/Library/Application Support",
     .shellPlatformName = "macos",
+    .appMenuBarTakesKeys = false,
     .exePath = ExePath,
     .disclaimSpeechResponsibility = DisclaimSpeechResponsibility,
 };
