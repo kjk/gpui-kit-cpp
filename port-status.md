@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `72382c20ec777e906b5a26d9df3840f886fcebd2`
-(2026-12-29, chart: Draw several series in LineChart (#5097)).
-LineChart draws several lines on the same axes. Each Y adds a
-line, and the stroke and name after it belong to that line. The
-story adds Visitors by Device for the first thirty days of April.
+Processed through `488c6c5059d419f02eb7d315e5cae64d7654da6e`
+(2026-12-29, input: Keep Replace from skipping the next match in a
+single line (#5275)). Replace resumes at the caret the field left,
+so a single-line input that dropped a newline or a tab does not
+skip the following match. A refused edit continues from the end of
+the current match.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 

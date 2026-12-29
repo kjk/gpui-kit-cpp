@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "72382c20ec777e906b5a26d9df3840f886fcebd2",
+  sha: "488c6c5059d419f02eb7d315e5cae64d7654da6e",
   date: "2026-12-29",
-  subject: "chart: Draw several series in LineChart (#5097)",
+  subject: "input: Keep Replace from skipping the next match in a single line (#5275)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

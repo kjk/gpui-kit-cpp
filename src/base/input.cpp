@@ -17857,13 +17857,17 @@ bool InputSearchReplaceOne(InputState* s, App* app, Window* win, Str with) {
                         down ? InputMoveDir::Down : InputMoveDir::None);
     // Rust calls the silent form, which only skips the LSP hook this port
     // does not have.
-    int past = r.start + len(insert);
+    Str before = StrDup(InputValue(s));
     InputReplaceTextInRange(s, app, win, &r, insert);
     StrFree(insert);
-    // The replacement can match the query itself, as `Foo` for `foo` does,
-    // and is not to be replaced again.
+    // Single-line inputs strip newlines and tabs. Follow the caret unless
+    // the field refused the edit and left the text as it was. The
+    // replacement can match the query itself, as `Foo` for `foo` does, and
+    // is not to be replaced again.
+    int resume = StrEq(InputValue(s), before) ? r.end : InputCursor(s);
+    StrFree(before);
     SyncSearchMatcher(s);
-    SearchMatcherMoveToMatchFrom(m, past);
+    SearchMatcherMoveToMatchFrom(m, resume);
     return true;
 }
 

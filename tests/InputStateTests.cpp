@@ -15530,6 +15530,50 @@ static void TheActiveSignatureAndParameterFollowTheProtocol() {
     utassert(component::ActiveParameter(help, *shown) == -1);
 }
 
+// state.rs replace_in_one_line_moves_past_only_the_text_inserted.
+static void ReplaceInOneLineMovesPastOnlyTheTextInserted() {
+    const struct {
+        bool regex;
+        const char* query;
+        const char* replacement;
+        const char* after;
+    } cases[] = {
+        {false, "a", "A\r\n", "A A A"},
+        {true, "(a)", "$1\t\n", "a a a"},
+    };
+    for (const auto& it : cases) {
+        InputState s;
+        InputSetValue(&s, StrL("a a a"));
+        InputSetSearchRegex(&s, nullptr, nullptr, it.regex);
+        InputSetSearchQuery(&s, nullptr, nullptr, Str(it.query), true);
+        const int next[] = {1, 2, 0};
+        for (int i = 0; i < 3; i++) {
+            utassert(InputSearchReplaceOne(&s, nullptr, nullptr,
+                                           Str(it.replacement)));
+            utassert(SearchMatcherIndex(&s.search.matcher) == next[i]);
+        }
+        utassert(ValueIs(s, it.after));
+    }
+}
+
+static bool RejectTextWithX(Str text, int64_t) {
+    return !base::StrContains(text, StrL("x"));
+}
+
+// state.rs replace_moves_on_when_the_field_refuses_an_edit.
+static void ReplaceMovesOnWhenTheFieldRefusesAnEdit() {
+    InputState s;
+    s.validate = &RejectTextWithX;
+    InputSetValue(&s, StrL("a a a"));
+    InputSetSearchQuery(&s, nullptr, nullptr, StrL("a"), false);
+    const int next[] = {1, 2, 0};
+    for (int i = 0; i < 3; i++) {
+        utassert(InputSearchReplaceOne(&s, nullptr, nullptr, StrL("x")));
+        utassert(ValueIs(s, "a a a"));
+        utassert(SearchMatcherIndex(&s.search.matcher) == next[i]);
+    }
+}
+
 // state.rs test_replace_moves_past_a_replacement_that_matches.
 static void ReplaceMovesPastAReplacementThatMatches() {
     const struct {
@@ -15895,6 +15939,8 @@ static void RunWindowTestsD() {
     OverloadSignaturesCanBeSwitchedWithoutAskingAgain();
     ASingleSignatureLeavesUpAndDownToCaretMovement();
     EnterSplitsBracketsOnAWrappedRow();
+    ReplaceInOneLineMovesPastOnlyTheTextInserted();
+    ReplaceMovesOnWhenTheFieldRefusesAnEdit();
     ReplaceMovesPastAReplacementThatMatches();
     ATriggerOpensSignatureHelpAndEditsKeepItInStep();
     TypingOpensNothingUntilTheProviderOptsIn();
