@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `eae3928698d937028e0381ecbd82964880ad108a`
-(2026-12-29, website: Describe the web as a supported platform (#5271)).
-The WebAssembly guide now describes the browser as a place applications
-run. This tree has no copy of that guide.
+Processed through `fc913e6c638f0381f2ec3ad300cf67419d8abd5d`
+(2026-12-29, component: Use pastey for theme color macros (#5285)).
+The theme color macros now expand through pastey. The generated color
+names stay the same, and this tree already stores those colors as tables.
 The current update target is
 `9e46568b80ced9cec4508a3af8619cc34a0547f0`.
 
