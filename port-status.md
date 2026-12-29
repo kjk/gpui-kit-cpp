@@ -16,11 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `205a0ad6448374b10870cc8ab582d9ca85912375`
-(2026-12-27, shell: Refuse a view past the retained entity limit without a panic (#5232)).
-A nested view past the retained entity limit is a RangeError the script
-can catch. C++ creates the view at `cx.new`, so there is no queued
-creation that could panic later.
+Processed through `f7dce873252bae9074ea25b603eee92195c049e1`
+(2026-12-28, chore: Fix the typos check on an escaped French word (#5240)).
+The typos ignore for an escaped French word is CI config; nothing in
+the port changes.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

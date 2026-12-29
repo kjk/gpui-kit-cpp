@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "205a0ad6448374b10870cc8ab582d9ca85912375",
-  date: "2026-12-27",
-  subject: "shell: Refuse a view past the retained entity limit without a panic (#5232)",
+  sha: "f7dce873252bae9074ea25b603eee92195c049e1",
+  date: "2026-12-28",
+  subject: "chore: Fix the typos check on an escaped French word (#5240)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
