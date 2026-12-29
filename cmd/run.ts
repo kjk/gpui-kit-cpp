@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "3cddf9060d104346280c0ad0ea8fd4b82ea542b3",
+  sha: "0e11398908127d4063964aa374ae8a934224fbb6",
   date: "2026-12-29",
-  subject: "input: Skip folded lines in accessible text (#5270)",
+  subject: "scrollbar: Reveal for a wheel scroll taken in the capture phase (#5287)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

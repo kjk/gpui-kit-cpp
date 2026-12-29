@@ -17,7 +17,7 @@ type Entry = {
 };
 
 const root = resolve(import.meta.dir, "..");
-const pinnedGpuiComponent = "3cddf9060d104346280c0ad0ea8fd4b82ea542b3";
+const pinnedGpuiComponent = "0e11398908127d4063964aa374ae8a934224fbb6";
 
 const baseModules = `
 accordion actions a11y_cache a11y_disabled alert_dialog animation async_util auto_scroll avatar beyond_window button
@@ -755,12 +755,12 @@ const surfacePins: Record<CrateName, Record<SurfaceKind, { count: number; sha256
   base: {
     declaration: { count: 657, sha256: "0409e80f5079f383a6e42f2cfe769d9855b44fa0ef6b4d7387ea53439d3a7ef2" },
     "pub-use": { count: 194, sha256: "52ecc135075a65fa362e104e9af2aa6b015b0929f9da0fa0e92052fb44c9e689" },
-    test: { count: 2589, sha256: "f79e0539f03b92bccbc19dea2044b2d5acf0149b9f2e85a438517a3c31f4b02d" },
+    test: { count: 2596, sha256: "e644c993b8065a37a015c3391cd391c82d2666d7a7ab541abe3b5ce54e88710a" },
   },
   ui: {
     declaration: { count: 494, sha256: "ce7a3c4bef4d60cbc6bd0a57a1edd0bf94571b8fc310bc01f656352258f8b0e2" },
     "pub-use": { count: 181, sha256: "d9c079f591cec245521c534c459e89615fed3edc9cbc99fcf9210d5d211c66e5" },
-    test: { count: 1592, sha256: "a2ed4f7e1c4be0dccba227f3f1518f470ab5473b38bfca1040b5e4919192c5dd" },
+    test: { count: 1593, sha256: "60927a73fde479dbe49c6dedb20d70a8465af9d64a1fb8c609607b170864fd3e" },
   },
 };
 

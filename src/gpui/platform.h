@@ -363,6 +363,8 @@ void WindowTouchPoll(Window* win, double now);
 // Apply a wheel-shaped delta to the scrolled box under (x, y). True when
 // the offset moved. ScrollBounce uses this for the reverse-drag remainder.
 bool WindowScrollApply(Window* win, float x, float y, float dx, float dy);
+// The user is scrolling this area: its next change of offset shows the bar.
+void WindowScrollNoteUser(Window* win, int id);
 
 // Count this press against the run before it and answer 1, 2, 3… Called once
 // per press, before the platform decides what the press means — the title bar

@@ -876,8 +876,22 @@ void ScrollBounceState::OnOwnedWheel(ScrollBounceState* self, Ctx* cx,
                               false))) {
         return;
     }
+    float before = self->handle.Offset().y;
     ScrollBounceOwnedWheel(&self->overscroll, &self->wheelLock, self->handle,
                            self->enabled, ev, cx, self->onScroll);
+    // The bounce stops the wheel, so the bar never sees the event. Note the
+    // area that moved, and keep this frame's scroll rect in step so a later
+    // wheel in the same frame can chain once this area is at its end.
+    float after = self->handle.Offset().y;
+    if (after != before && cx->win && self->scrollId != 0) {
+        WindowScrollNoteUser(cx->win, self->scrollId);
+        for (int i = 0; i < len(cx->win->paint.scrolls); i++) {
+            ScrollRect& s = cx->win->paint.scrolls[i];
+            if (s.id == self->scrollId) {
+                s.scrollY = -after;
+            }
+        }
+    }
 }
 
 void ScrollBounceState::OnWheel(ScrollBounceState* self, Ctx* cx,

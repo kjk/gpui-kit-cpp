@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3cddf9060d104346280c0ad0ea8fd4b82ea542b3`
-(2026-12-29, input: Skip folded lines in accessible text (#5270)).
-An editor's accessible value and selection leave out lines a fold
-hides, and SetValue is refused while any of those bytes stay hidden.
+Processed through `0e11398908127d4063964aa374ae8a934224fbb6`
+(2026-12-29, scrollbar: Reveal for a wheel scroll taken in the capture phase (#5287)).
+A wheel that ScrollBounce or ScrollableMask takes still shows the
+scrollbar of the area that moved, and a wheel that moves nothing
+leaves a later application scroll hidden.
 The current update target is
 `9e46568b80ced9cec4508a3af8619cc34a0547f0`.
 

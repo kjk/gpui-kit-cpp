@@ -4292,14 +4292,6 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         win->altUsed = true;
     }
     ScrollWheelScope wheel(win, in);
-    // The offset has not moved yet, so mark the scroll for the next paint of
-    // every bar over the pointer.
-    for (int i = 0; i < len(win->paint.scrolls); i++) {
-        const ScrollRect& s = win->paint.scrolls[i];
-        if (s.bounds.Contains({in.x, in.y})) {
-            WindowScrollNoteUser(win, s.id);
-        }
-    }
     if (in.deltaX != 0 || in.deltaY != 0) TextSelectionRowsNoteScroll(win);
     // div().on_scroll_wheel: the element chain under the pointer, innermost
     // first, before anything scrolls. GPUI offers the gesture to the
@@ -4335,6 +4327,16 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
             }
         }
         VecReset(chain);
+    }
+    // An occluder ends the hit chain, the way gpui's occlude() does. A wheel
+    // on it does not reach a scroller painted underneath.
+    {
+        int leaf = HitLeafAt(win->paint, in.x, in.y, true);
+        if (leaf >= 0 && win->paint.hits[leaf].stopMouseDown &&
+            win->paint.hits[leaf].parent < 0) {
+            AppInvalidate(win);
+            return;
+        }
     }
     // The field under the pointer scrolls before generic scroll boxes.
     // A single-line field passes a mostly vertical wheel through.
@@ -4421,6 +4423,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                     next = axisMax;
                 }
                 if (next != current) {
+                    WindowScrollNoteUser(win, s.id);
                     ScrollbarEmit(win, &s, next, s.scrollY);
                     wheel.TookPacket();
                     return;
@@ -4477,6 +4480,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                 float offX = ClampScroll(s.scrollX - horizontal.x, s.contentW,
                                          s.bounds.w);
                 if (offX != s.scrollX) {
+                    WindowScrollNoteUser(win, s.id);
                     ScrollbarEmit(win, &s, offX, s.scrollY);
                 } else {
                     AppInvalidate(win);
@@ -4494,6 +4498,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
                     // the edge or when this viewport has no overflow.
                     continue;
                 }
+                WindowScrollNoteUser(win, s.id);
                 ScrollbarEmit(win, &s, s.scrollX, offY);
                 wheel.TookPacket();
                 return;
@@ -4532,6 +4537,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
             AppInvalidate(win);
             return;
         }
+        WindowScrollNoteUser(win, s.id);
         ScrollbarEmit(win, &s, offX, offY);
         wheel.TookPacket();
         return;
@@ -5427,6 +5433,7 @@ bool WindowScrollApply(Window* win, float x, float y, float dx, float dy) {
         if (offX == s.scrollX && offY == s.scrollY) {
             return false;
         }
+        WindowScrollNoteUser(win, s.id);
         ScrollbarEmit(win, &s, offX, offY);
         return true;
     }

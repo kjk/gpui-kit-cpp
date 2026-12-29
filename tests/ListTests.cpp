@@ -1932,6 +1932,8 @@ static void AnItemInViewGrowsDownwards() {
     TestAppFree(app);
 }
 
+static void AWheelScrollRevealsTheScrollbar();
+
 void TestList() {
     TheInputOffersAListAndStillAcceptsFreeText();
     TheInputIsAnEditableComboBoxThatReportsTheOpenPopup();
@@ -1974,4 +1976,65 @@ void TestList() {
     ScrollingUpIsEvenAfterAnItemOutOfViewChanges();
     ItemsOutOfViewAreMeasuredAgainAfterAChange();
     AnItemInViewGrowsDownwards();
+    AWheelScrollRevealsTheScrollbar();
+}
+
+struct WheelRevealDelegate {
+    static int Sections(Ctx*, void*) { return 1; }
+    static int Items(Ctx*, void*, int) { return 40; }
+    static component::ListItem* Item(Ctx* cx, void*, int, int row, int) {
+        return component::ListItem::New(cx, Div(cx->a)
+                                                ->H(row == 0 ? 36.f : 48.f));
+    }
+};
+
+struct BounceList {
+    Entity<ListState> list = {};
+
+    static El* Render(BounceList* self, Ctx* cx) {
+        component::ListDelegate delegate;
+        delegate.sectionsCount = &WheelRevealDelegate::Sections;
+        delegate.itemsCount = &WheelRevealDelegate::Items;
+        delegate.renderItem = &WheelRevealDelegate::Item;
+        return Div(cx->a)->W(240)->H(200)->Child(
+            component::List::New(cx, StrL("wheel-list"), self->list)
+                ->WithDelegate(delegate)
+                ->ScrollBounce(true)
+                ->IntoEl());
+    }
+};
+
+static float ListScrollY(App* app, Entity<BounceList> view) {
+    ListState* list = view.Get(app)->list.Get(app);
+    return list ? list->scrollY : 0;
+}
+
+static bool ListTrackTakesAPress(App* app, Window* win,
+                                 Entity<BounceList> view) {
+    float before = ListScrollY(app, view);
+    TestSimulateClick(win, Point{235, 190});
+    return ListScrollY(app, view) != before;
+}
+
+// list.rs a_wheel_scroll_reveals_the_scrollbar.
+static void AWheelScrollRevealsTheScrollbar() {
+    App* app = TestAppNew();
+    component::Init(app);
+    ScrollbarModeSet(app, ScrollbarMode::Scrolling);
+    auto view = EntityNew<BounceList>(app);
+    view.Get(app)->list = EntityNewState<ListState>(app);
+    Window* win = TestWindowOpen(app, view, 240, 200, 1);
+    TestDraw(win);
+    utassert(!ListTrackTakesAPress(app, win, view));
+
+    PlatformInput wheel =
+        InputScrollWheel(100, 100, 0, -40, true, {}, TouchPhase::Moved);
+    WindowDispatchInput(win, &wheel);
+    TestFlushEffects(app);
+    TestRunUntilParked(app);
+    utassert(ListScrollY(app, view) > 0);
+    TestAdvanceClock(app, 500);
+    TestDraw(win);
+    utassert(ListTrackTakesAPress(app, win, view));
+    TestAppFree(app);
 }

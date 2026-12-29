@@ -1587,6 +1587,14 @@ static void BothAnonymousScrollBoxesReportTheirClamp() {
     TestAppFree(app);
 }
 
+static void AWheelScrollTheContentCapturesRevealsTheScrollbar();
+static void AWheelScrollTakenBeforeTheScrollbarRevealsOnlyWhatMoved();
+static void AViewportUnderAnotherElementKeepsItsScrollbarHidden();
+static void AScrollTheApplicationMakesAfterATakenWheelStaysHidden();
+static void WheelScrollsTwoAreasTakeInOneFrameRevealBothScrollbars();
+static void AWheelScrollInOneWindowKeepsTheScrollbarOfAnotherHidden();
+static void ASidewaysScrollAMaskTakesRevealsTheScrollbar();
+
 void TestScrollbar() {
     OnlyThePrimaryButtonDragsOrJumps();
     TestSuite("scrollbar");
@@ -1630,6 +1638,368 @@ void TestScrollbar() {
     HoveringAnElementOverAHoverScrollbarDoesNotRevealIt();
     PlacedTracksAndThumbsFollowTheirEdges();
     HorizontalOnlyOverflowUsesTheFullTrack();
+    AWheelScrollTheContentCapturesRevealsTheScrollbar();
+    AWheelScrollTakenBeforeTheScrollbarRevealsOnlyWhatMoved();
+    AViewportUnderAnotherElementKeepsItsScrollbarHidden();
+    AScrollTheApplicationMakesAfterATakenWheelStaysHidden();
+    WheelScrollsTwoAreasTakeInOneFrameRevealBothScrollbars();
+    AWheelScrollInOneWindowKeepsTheScrollbarOfAnotherHidden();
+    ASidewaysScrollAMaskTakesRevealsTheScrollbar();
+}
+
+// scrollbar.rs: a line wheel is already pixels by the time a test window
+// sees it. Negative y scrolls down, and the offset here grows that way.
+static void WheelPixelsAt(Window* win, Point at, Point delta, bool draw,
+                          bool precise = true) {
+    PlatformInput in = InputScrollWheel(at.x, at.y, delta.x, delta.y, precise,
+                                        {}, TouchPhase::Moved);
+    if (draw) {
+        WindowDispatchInput(win, &in);
+        TestFlushEffects(win->app);
+        TestRunUntilParked(win->app);
+    } else {
+        TestDispatchInputRaw(win, in);
+    }
+}
+
+static const ScrollRect* ScrollRectById(Window* win, int id) {
+    if (!win) {
+        return nullptr;
+    }
+    for (int i = 0; i < len(win->paint.scrolls); i++) {
+        if (win->paint.scrolls[i].id == id) {
+            return &win->paint.scrolls[i];
+        }
+    }
+    return nullptr;
+}
+
+static bool BarShown(App* app, Window* win, int id) {
+    TestAdvanceClock(app, 500);
+    TestDraw(win);
+    const ScrollRect* s = ScrollRectById(win, id);
+    return s && s->barVisible;
+}
+
+static void NotifyScrollView(App* app, Window* win, EntityId id) {
+    Ctx cx = {app, win, win->frameArena, id};
+    Notify(&cx);
+    TestFlushEffects(app);
+}
+
+// Content that takes the wheel before the bar sees it. The bar belongs to
+// the scrolled box here, so `strip` only moves the pointer off the track.
+struct CapturedContent {
+    float scrollY = 0;
+    float viewport = 100;
+    float content = 500;
+    bool masked = false;
+    bool strip = false;
+    PositiveScroll slot = {};
+
+    static void OnScroll(CapturedContent* self, Ctx* cx,
+                         const ScrollEvent* ev) {
+        self->scrollY = ev->offsetY;
+        Notify(cx);
+    }
+
+    static El* Render(CapturedContent* self, Ctx* cx) {
+        Arena* a = cx->a;
+        self->slot = {&self->scrollY, &self->viewport, &self->content, false};
+        float w = self->strip ? 84.f : 100.f;
+        El* content = Div(a)
+                          ->W(w)
+                          ->H(100)
+                          ->ScrollId(9301)
+                          ->ScrollMode(ScrollbarMode::Scrolling)
+                          ->ScrollY(self->scrollY)
+                          ->OnScroll(Listen(cx, &CapturedContent::OnScroll))
+                          ->Child(Div(a)->W(w)->H(500)->Shrink0());
+        El* root = Div(a)->W(100)->H(100);
+        if (self->masked) {
+            ScrollableMask::Apply(content, Axis::Vertical);
+            root->Child(content);
+        } else {
+            root->Child(ScrollBounce::New(cx, StrL("captured-bounce"),
+                                          PositiveScrollHandle(&self->slot),
+                                          content)
+                            ->Enabled(true)
+                            ->IntoEl());
+        }
+        return root;
+    }
+};
+
+struct CapturedContentFixture {
+    App* app = nullptr;
+    Window* win = nullptr;
+    Entity<CapturedContent> view = {};
+
+    CapturedContentFixture(bool masked, bool strip) {
+        app = TestAppNew();
+        component::Init(app);
+        MotionSetReduced(false, app);
+        view = EntityNew<CapturedContent>(app);
+        view.Get(app)->masked = masked;
+        view.Get(app)->strip = strip;
+        win = TestWindowOpen(app, view, 200, 200, 1);
+        TestDraw(win);
+        TestDraw(win);
+    }
+    ~CapturedContentFixture() { TestAppFree(app); }
+};
+
+static bool CapturedTrackTakesAPress(CapturedContentFixture* f) {
+    TestAdvanceClock(f->app, 500);
+    TestDraw(f->win);
+    float before = f->view.Get(f->app)->scrollY;
+    bool strip = f->view.Get(f->app)->strip;
+    TestSimulateClick(f->win, Point{strip ? 80.f : 95.f, 90});
+    return f->view.Get(f->app)->scrollY != before;
+}
+
+// scrollbar.rs a_wheel_scroll_the_content_captures_reveals_the_scrollbar.
+static void AWheelScrollTheContentCapturesRevealsTheScrollbar() {
+    for (bool masked : {false, true}) {
+        for (bool strip : {false, true}) {
+            CapturedContentFixture f(masked, strip);
+            auto* view = f.view.Get(f.app);
+            view->scrollY = 20;
+            NotifyScrollView(f.app, f.win, f.view.id);
+            TestDraw(f.win);
+            utassert(!CapturedTrackTakesAPress(&f));
+
+            WheelPixelsAt(f.win, Point{40, 50}, Point{0, -40}, true);
+            utassert(view->scrollY > 20);
+            utassert(CapturedTrackTakesAPress(&f));
+        }
+    }
+}
+
+enum class InnerBarPlace : uint8_t {
+    AfterBounce,
+    BeforeBounce,
+    InBounce
+};
+
+// A page and a viewport inside it. The bar belongs to each scrolled box, so
+// the three Rust placements are the same tree here.
+struct NestedViewports {
+    float pageY = 0;
+    float innerY = 0;
+    float pageViewport = 200;
+    float pageContent = 700;
+    float innerViewport = 100;
+    float innerContent = 400;
+    InnerBarPlace bar = InnerBarPlace::AfterBounce;
+    bool covered = false;
+    PositiveScroll pageSlot = {};
+    PositiveScroll innerSlot = {};
+
+    static void OnPage(NestedViewports* self, Ctx* cx, const ScrollEvent* ev) {
+        self->pageY = ev->offsetY;
+        Notify(cx);
+    }
+    static void OnInner(NestedViewports* self, Ctx* cx, const ScrollEvent* ev) {
+        self->innerY = ev->offsetY;
+        Notify(cx);
+    }
+
+    static El* Render(NestedViewports* self, Ctx* cx) {
+        Arena* a = cx->a;
+        self->pageSlot = {&self->pageY, &self->pageViewport, &self->pageContent,
+                          false};
+        self->innerSlot = {&self->innerY, &self->innerViewport,
+                           &self->innerContent, false};
+        El* viewport = Div(a)
+                           ->W(100)
+                           ->H(100)
+                           ->ScrollId(9303)
+                           ->ScrollMode(ScrollbarMode::Scrolling)
+                           ->ScrollY(self->innerY)
+                           ->OnScroll(Listen(cx, &NestedViewports::OnInner))
+                           ->Child(Div(a)->W(100)->H(400)->Shrink0());
+        El* bounced =
+            ScrollBounce::New(cx, StrL("inner-bounce"),
+                              PositiveScrollHandle(&self->innerSlot), viewport)
+                ->Enabled(true)
+                ->IntoEl();
+        El* page = Div(a)
+                       ->W(200)
+                       ->H(200)
+                       ->ScrollId(9302)
+                       ->ScrollMode(ScrollbarMode::Scrolling)
+                       ->ScrollY(self->pageY)
+                       ->OnScroll(Listen(cx, &NestedViewports::OnPage))
+                       ->Child(bounced)
+                       ->Child(Div(a)->W(200)->H(600)->Shrink0());
+        El* root = Div(a)->W(200)->H(200)->Child(
+            ScrollBounce::New(cx, StrL("page-bounce"),
+                              PositiveScrollHandle(&self->pageSlot), page)
+                ->Enabled(true)
+                ->IntoEl());
+        if (self->covered) {
+            root->Child(Div(a)
+                            ->Absolute()
+                            ->Left(0)
+                            ->Top(0)
+                            ->W(200)
+                            ->H(200)
+                            ->StopMouseDown());
+        }
+        return root;
+    }
+};
+
+struct NestedFixture {
+    App* app = nullptr;
+    Window* win = nullptr;
+    Entity<NestedViewports> view = {};
+
+    explicit NestedFixture(InnerBarPlace bar) {
+        app = TestAppNew();
+        component::Init(app);
+        MotionSetReduced(false, app);
+        view = EntityNew<NestedViewports>(app);
+        view.Get(app)->bar = bar;
+        win = TestWindowOpen(app, view, 240, 240, 1);
+        TestDraw(win);
+    }
+    ~NestedFixture() { TestAppFree(app); }
+};
+
+// scrollbar.rs
+// a_wheel_scroll_taken_before_the_scrollbar_reveals_only_what_moved.
+static void AWheelScrollTakenBeforeTheScrollbarRevealsOnlyWhatMoved() {
+    for (InnerBarPlace bar :
+         {InnerBarPlace::AfterBounce, InnerBarPlace::BeforeBounce,
+          InnerBarPlace::InBounce}) {
+        NestedFixture f(bar);
+        auto* view = f.view.Get(f.app);
+        view->pageY = 5;
+        NotifyScrollView(f.app, f.win, f.view.id);
+        utassert(!BarShown(f.app, f.win, 9302));
+
+        view->pageY = 8;
+        WheelPixelsAt(f.win, Point{50, 50}, Point{0, -40}, true);
+        utassert(view->innerY > 0);
+        utassert(BarShown(f.app, f.win, 9303));
+        utassert(!BarShown(f.app, f.win, 9302));
+
+        WheelPixelsAt(f.win, Point{50, 50}, Point{0, -400}, true, false);
+        utassert(!BarShown(f.app, f.win, 9302));
+        WheelPixelsAt(f.win, Point{50, 50}, Point{0, -40}, true, false);
+        utassert(view->pageY > 8);
+        utassert(BarShown(f.app, f.win, 9302));
+    }
+}
+
+// scrollbar.rs a_viewport_under_another_element_keeps_its_scrollbar_hidden.
+static void AViewportUnderAnotherElementKeepsItsScrollbarHidden() {
+    NestedFixture f(InnerBarPlace::AfterBounce);
+    f.view.Get(f.app)->covered = true;
+    NotifyScrollView(f.app, f.win, f.view.id);
+    TestDraw(f.win);
+    WheelPixelsAt(f.win, Point{50, 50}, Point{0, -40}, true);
+    utassert(!BarShown(f.app, f.win, 9303));
+    utassert(!BarShown(f.app, f.win, 9302));
+}
+
+// scrollbar.rs a_scroll_the_application_makes_after_a_taken_wheel_stays_hidden.
+static void AScrollTheApplicationMakesAfterATakenWheelStaysHidden() {
+    NestedFixture f(InnerBarPlace::AfterBounce);
+    auto* view = f.view.Get(f.app);
+    const ScrollRect* page = ScrollRectById(f.win, 9302);
+    const ScrollRect* inner = ScrollRectById(f.win, 9303);
+    utassert(page && inner);
+    if (!page || !inner) {
+        return;
+    }
+    view->pageY = page->contentH - page->bounds.h;
+    view->innerY = inner->contentH - inner->bounds.h;
+    NotifyScrollView(f.app, f.win, f.view.id);
+    TestDraw(f.win);
+
+    WheelPixelsAt(f.win, Point{50, 50}, Point{0, -50}, false);
+    view->pageY = 40;
+    view->innerY = 40;
+    NotifyScrollView(f.app, f.win, f.view.id);
+    TestDraw(f.win);
+    utassert(!BarShown(f.app, f.win, 9303));
+    utassert(!BarShown(f.app, f.win, 9302));
+}
+
+// scrollbar.rs
+// wheel_scrolls_two_areas_take_in_one_frame_reveal_both_scrollbars.
+static void WheelScrollsTwoAreasTakeInOneFrameRevealBothScrollbars() {
+    NestedFixture f(InnerBarPlace::AfterBounce);
+    auto* view = f.view.Get(f.app);
+    WheelPixelsAt(f.win, Point{50, 50}, Point{0, -400}, false, false);
+    WheelPixelsAt(f.win, Point{50, 50}, Point{0, -40}, false, false);
+    TestDraw(f.win);
+    const ScrollRect* inner = ScrollRectById(f.win, 9303);
+    utassert(inner && view->innerY == inner->contentH - inner->bounds.h);
+    utassert(view->pageY > 0);
+    utassert(BarShown(f.app, f.win, 9303));
+    utassert(BarShown(f.app, f.win, 9302));
+}
+
+// scrollbar.rs
+// a_wheel_scroll_in_one_window_keeps_the_scrollbar_of_another_hidden.
+static void AWheelScrollInOneWindowKeepsTheScrollbarOfAnotherHidden() {
+    App* app = TestAppNew();
+    component::Init(app);
+    MotionSetReduced(false, app);
+    auto firstView = EntityNew<NestedViewports>(app);
+    auto secondView = EntityNew<NestedViewports>(app);
+    Window* first = TestWindowOpen(app, firstView, 240, 240, 1);
+    Window* second = TestWindowOpen(app, secondView, 240, 240, 1);
+    TestDraw(first);
+    TestDraw(second);
+
+    WheelPixelsAt(second, Point{50, 50}, Point{0, -40}, true);
+    firstView.Get(app)->innerY = 40;
+    NotifyScrollView(app, first, firstView.id);
+    TestDraw(first);
+    utassert(BarShown(app, second, 9303));
+    utassert(!BarShown(app, first, 9303));
+    TestAppFree(app);
+}
+
+struct SidewaysStrip {
+    float scrollX = 0;
+
+    static void OnScroll(SidewaysStrip* self, Ctx* cx, const ScrollEvent* ev) {
+        self->scrollX = ev->offsetX;
+        Notify(cx);
+    }
+    static El* Render(SidewaysStrip* self, Ctx* cx) {
+        Arena* a = cx->a;
+        El* strip = Div(a)
+                        ->W(100)
+                        ->H(100)
+                        ->ScrollId(9304)
+                        ->ScrollMode(ScrollbarMode::Scrolling)
+                        ->ScrollX(self->scrollX)
+                        ->OnScroll(Listen(cx, &SidewaysStrip::OnScroll))
+                        ->Child(Div(a)->W(400)->H(20)->Shrink0());
+        ScrollableMask::Apply(strip, Axis::Horizontal);
+        return Div(a)->W(100)->H(100)->Child(strip);
+    }
+};
+
+// scrollbar.rs a_sideways_scroll_a_mask_takes_reveals_the_scrollbar.
+static void ASidewaysScrollAMaskTakesRevealsTheScrollbar() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<SidewaysStrip>(app);
+    Window* win = TestWindowOpen(app, view, 200, 200, 1);
+    TestDraw(win);
+    utassert(!BarShown(app, win, 9304));
+    WheelPixelsAt(win, Point{50, 50}, Point{-30, 0}, true);
+    utassert(view.Get(app)->scrollX > 0);
+    utassert(BarShown(app, win, 9304));
+    TestAppFree(app);
 }
 
 // The window the fade state lives in; a bare one, nothing renders into it.
