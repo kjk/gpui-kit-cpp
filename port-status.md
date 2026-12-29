@@ -16,11 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `3066623839103e39e0ad3a7af6b80c8150377533`
-(2026-12-28, text: Show Markdown nested too deep as plain text (#5237)).
-A top-level Markdown block nested more than 32 levels is shown as its
-source. Unclaimed math is spliced first, then the block around it is
-checked again. Blocks around a flattened one keep their format.
+Processed through `87e43b4cfe7c07c2f590114a407ccc42f0e23d6e`
+(2026-12-28, toolbar: Focus the first and last item with Home and End
+(#5245)).
+Home and End move a toolbar to its first and last enabled item. A
+hosted input keeps those keys for the caret, and a modifier leaves
+them alone.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

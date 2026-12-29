@@ -43,10 +43,62 @@ bool ToolbarMoveFocus(Window* win, FocusHandle container, bool forward) {
     return moved;
 }
 
+// focus_edge: the first or last tab stop inside `container`. The walk starts
+// with nothing focused, so it begins at the end of the window the direction
+// is walked from. Focus returns to where it was when no stop inside the
+// toolbar is found.
+static bool ToolbarFocusEdge(Window* win, FocusHandle container, bool first) {
+    int start = WindowFocusedId(win);
+    if (!start || !container.IsValid()) {
+        return false;
+    }
+    Vec<int> visited;
+    int at = 0;
+    bool moved = false;
+    for (;;) {
+        int next = FocusNextFrom(win, at, 0, !first);
+        if (!next) {
+            break;
+        }
+        bool seen = false;
+        for (int i = 0; i < len(visited); i++) {
+            if (visited[i] == next) {
+                seen = true;
+                break;
+            }
+        }
+        if (seen) {
+            break;
+        }
+        if (WindowFocusContains(win, container.id, next)) {
+            WindowSetFocusId(win, next);
+            moved = true;
+            break;
+        }
+        VecAppend(visited, next);
+        at = next;
+    }
+    VecReset(visited);
+    if (!moved) {
+        WindowSetFocusId(win, start);
+    }
+    return moved;
+}
+
 void ToolbarState::OnKeyDown(ToolbarState* self, Ctx* cx, const KeyEvent* ev) {
     // Rust matches the key alone, whatever modifiers are held.
     if (self->disabled || !ev) {
         return;
+    }
+    // A hosted control keeps the combinations with a modifier, such as
+    // Shift-Home. An unmodified Home or End moves to the first or last item.
+    if (!ev->shift && !ev->ctrl && !ev->alt && !ev->platform && !ev->function) {
+        if (ev->vk == KeyHome || ev->vk == KeyEnd) {
+            ToolbarFocusEdge(cx->win, self->focus, ev->vk == KeyHome);
+            const_cast<KeyEvent*>(ev)->propagate = false;
+            Notify(cx);
+            return;
+        }
     }
     // Horizontal is Left/Right. Vertical is Up/Down, and Left/Right stay
     // with the focused control.

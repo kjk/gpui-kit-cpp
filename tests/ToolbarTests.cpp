@@ -257,16 +257,116 @@ static void AToolbarWithOneItemKeepsFocusOnIt() {
     utassert(r.Focused(v->items[0]));
     TestSimulateKeystrokes(r.win, "left");
     utassert(r.Focused(v->items[0]));
+    TestSimulateKeystrokes(r.win, "home end");
+    utassert(r.Focused(v->items[0]));
     TestAppFree(r.app);
 }
 
-// toolbar.rs: disabled_toolbar_ignores_arrow_keys.
+// toolbar.rs: disabled_toolbar_ignores_navigation_keys.
 static void ADisabledToolbarIgnoresArrowKeys() {
     Rove r = RoveOpen(2, true);
     RoveView* v = r.View();
-    TestSimulateKeystrokes(r.win, "right");
+    TestSimulateKeystrokes(r.win, "right end");
     utassert(r.Focused(v->items[0]));
     TestAppFree(r.app);
+}
+
+namespace {
+
+// home_and_end_focus_the_first_and_last_enabled_item. The items at both
+// ends are not tab stops.
+struct EdgeView {
+    FocusHandle before = {};
+    FocusHandle items[5] = {};
+    FocusHandle after = {};
+    Axis axis = Axis::Horizontal;
+
+    static El* Item(Arena* a, FocusHandle h, bool tab) {
+        return Div(a)->W(20)->H(20)->TrackFocus(h)->TabStop(tab);
+    }
+
+    static El* Render(EdgeView* self, Ctx* cx) {
+        Arena* a = cx->a;
+        Toolbar* bar = Toolbar::New(cx, StrL("toolbar"))->Axis(self->axis);
+        for (int i = 0; i < 5; i++) {
+            bar->Child(Item(a, self->items[i], i != 0 && i != 4));
+        }
+        return Div(a)
+            ->FlexRow()
+            ->Child(Item(a, self->before, true))
+            ->Child(bar->IntoEl())
+            ->Child(Item(a, self->after, true));
+    }
+};
+
+struct InputToolbarView {
+    FocusHandle first = {};
+    FocusHandle last = {};
+    InputState input;
+
+    static El* Render(InputToolbarView* self, Ctx* cx) {
+        Toolbar* bar = Toolbar::New(cx, StrL("input-toolbar"));
+        bar->Child(
+            Div(cx->a)->W(20)->H(20)->TrackFocus(self->first)->TabStop(true));
+        bar->Child(Input::New(cx, &self->input));
+        bar->Child(
+            Div(cx->a)->W(20)->H(20)->TrackFocus(self->last)->TabStop(true));
+        return bar->IntoEl();
+    }
+};
+
+} // namespace
+
+// toolbar.rs: home_and_end_focus_the_first_and_last_enabled_item.
+static void HomeAndEndFocusTheFirstAndLastEnabledItem() {
+    App* app = TestAppNew();
+    Entity<EdgeView> view = EntityNew<EdgeView>(app);
+    EdgeView* page = view.Get(app);
+    page->before = FocusHandleNew(app);
+    page->after = FocusHandleNew(app);
+    for (FocusHandle& h : page->items) {
+        h = FocusHandleNew(app);
+    }
+    Window* win = TestWindowOpen(app, view);
+    for (Axis axis : {Axis::Horizontal, Axis::Vertical}) {
+        page->axis = axis;
+        NotifyEntity(app, view.id, win);
+        TestFocus(win, page->items[2]);
+        TestDraw(win);
+        TestSimulateKeystrokes(win, "end");
+        utassert(FocusHandleIsFocused(win, page->items[3]));
+        TestSimulateKeystrokes(win, "end");
+        utassert(FocusHandleIsFocused(win, page->items[3]));
+        TestSimulateKeystrokes(win, "home");
+        utassert(FocusHandleIsFocused(win, page->items[1]));
+        TestSimulateKeystrokes(win, "home");
+        utassert(FocusHandleIsFocused(win, page->items[1]));
+        TestSimulateKeystrokes(win, "shift-end");
+        utassert(FocusHandleIsFocused(win, page->items[1]));
+    }
+    TestAppFree(app);
+}
+
+// toolbar.rs: a_hosted_input_keeps_home_and_end.
+static void AHostedInputKeepsHomeAndEnd() {
+    App* app = TestAppNew();
+    Entity<InputToolbarView> view = EntityNew<InputToolbarView>(app);
+    InputToolbarView* page = view.Get(app);
+    page->first = FocusHandleNew(app);
+    page->last = FocusHandleNew(app);
+    InputSetValue(&page->input, StrL("abc"));
+    Window* win = TestWindowOpen(app, view);
+    TestDraw(win);
+    InputFocus(&page->input, app, win);
+    TestDraw(win);
+    const char* keys[] = {"end", "home", "end"};
+    int carets[] = {3, 0, 3};
+    for (int i = 0; i < 3; i++) {
+        TestSimulateKeystrokes(win, keys[i]);
+        utassert(FocusHandleIsFocused(win, page->input.focus));
+        utassert(InputCursor(&page->input) == carets[i]);
+    }
+    TestAppFree(app);
 }
 
 // FocusHandle::contains: the toolbar's handle contains its items and not the
@@ -444,6 +544,8 @@ void TestToolbar() {
     AVerticalToolbarRovesWithUpAndDown();
     ArrowKeysWrapAmongManyPageStops();
     AToolbarWithOneItemKeepsFocusOnIt();
+    HomeAndEndFocusTheFirstAndLastEnabledItem();
+    AHostedInputKeepsHomeAndEnd();
     TheToolbarHandleContainsItsItems();
     ADisabledToolbarIgnoresArrowKeys();
     ClickingBlankToolbarSpaceKeepsFocusOutside();

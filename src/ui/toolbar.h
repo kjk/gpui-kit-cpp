@@ -4,7 +4,7 @@
 
    A transparent horizontal container for commands in a window, pane or
    section; the surrounding header or surface owns its background and border.
-   Behavior (the toolbar role, roving Left/Right focus) is Base's
+   Behavior (the toolbar role, roving Left/Right focus, Home and End) is Base's
    (`base/toolbar.h`); this adds density. `Child` takes a sizable control
    and gives it the toolbar's final size when the toolbar is built, whatever
    order the builder calls came in; `Content` takes separators, labels,

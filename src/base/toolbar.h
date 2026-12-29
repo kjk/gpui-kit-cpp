@@ -6,12 +6,12 @@
    among them. It exposes `Toolbar` semantics and moves focus between its
    focusable descendants, wrapping at either end. Horizontal (the default)
    uses Left and Right and reports a horizontal orientation. Vertical uses
-   Up and Down and reports a vertical orientation. When disabled the arrow
-   keys do nothing; hosted
+   Up and Down and reports a vertical orientation. Home and End move to the
+   first and last item. When disabled these keys do nothing; hosted
    controls are disabled by their owner. The container tracks a focus handle
    that is not a tab stop, so Tab enters and leaves through its items, and an
-   input inside it keeps its own arrow keys (place inputs at the trailing
-   end).
+   input inside it keeps its own arrow, Home and End keys (place inputs at
+   the trailing end).
 */
 
 #include "gpui/gpui.h"
