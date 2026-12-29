@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e855d17cbb5721be6f830500d16c062f66636ed7",
+  sha: "4ba8d9feadd38fb451e3a38ee82c074293462db3",
   date: "2026-12-27",
-  subject: "diff: Reveal a line below an annotation that was not drawn yet (#5217)",
+  subject: "highlighter: Parse only what an edit changed with syntect (#5225)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

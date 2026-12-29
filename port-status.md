@@ -16,13 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e855d17cbb5721be6f830500d16c062f66636ed7`
-(2026-12-27, diff: Reveal a line below an annotation that was not drawn yet (#5217)).
-`scroll_to_line` leaves the line at the top and the next frame lowers it
-by the pinned header, after the rows above have been measured. An exact
-scroll clears that request.
+Processed through `4ba8d9feadd38fb451e3a38ee82c074293462db3`
+(2026-12-27, highlighter: Parse only what an edit changed with syntect (#5225)).
+The syntect highlighter reparses the edited blocks and leaves the rest
+until a later pass. That backend is not vendored here.
 The current update target is
-`a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
+`eae3928698d937028e0381ecbd82964880ad108a`.
 
 ## Known gaps vs Rust
 
