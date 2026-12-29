@@ -22,6 +22,8 @@ void TreeInitKeys() {
         {"down", action::SelectDown(), ctx},
         {"left", action::SelectLeft(), ctx},
         {"right", action::SelectRight(), ctx},
+        {"home", action::SelectFirst(), ctx},
+        {"end", action::SelectLast(), ctx},
         {"enter", action::Confirm(), ctx},
         {"shift-up", action::ExtendSelectionUp(), ctx},
         {"shift-down", action::ExtendSelectionDown(), ctx},
@@ -58,6 +60,12 @@ TreeAction TreeActionOf(uint32_t id) {
     }
     if (id == input::SelectAll()) {
         return TreeAction::SelectAll;
+    }
+    if (id == action::SelectFirst()) {
+        return TreeAction::SelectFirst;
+    }
+    if (id == action::SelectLast()) {
+        return TreeAction::SelectLast;
     }
     return TreeAction::None;
 }
@@ -593,6 +601,34 @@ void TreePerform(TreeState* s, Ctx* cx, TreeAction act) {
             TreeNoteSelection(s, cx, changed);
             break;
         }
+        case TreeAction::SelectFirst:
+        case TreeAction::SelectLast: {
+            bool last = act == TreeAction::SelectLast;
+            int count = len(s->entries);
+            int chosen = -1;
+            if (last) {
+                for (int ix = count - 1; ix >= 0; ix--) {
+                    const TreeItem* it = TreeEntryItem(s, ix);
+                    if (it && !it->disabled) {
+                        chosen = ix;
+                        break;
+                    }
+                }
+            } else {
+                for (int ix = 0; ix < count; ix++) {
+                    const TreeItem* it = TreeEntryItem(s, ix);
+                    if (it && !it->disabled) {
+                        chosen = ix;
+                        break;
+                    }
+                }
+            }
+            if (chosen < 0) {
+                return;
+            }
+            TreeSelectEntry(s, cx, chosen, last);
+            break;
+        }
         case TreeAction::SelectAll: {
             bool adds = false;
             SelectionRows rows = TreeRowsOf(s);
@@ -873,6 +909,8 @@ void TreeBindKeys(Ctx* cx, El* root, Entity<TreeState> state) {
         ->OnAction(action::SelectDown(), onAction)
         ->OnAction(action::SelectLeft(), onAction)
         ->OnAction(action::SelectRight(), onAction)
+        ->OnAction(action::SelectFirst(), onAction)
+        ->OnAction(action::SelectLast(), onAction)
         ->OnAction(action::Confirm(), onAction)
         ->OnAction(action::ExtendSelectionUp(), onAction)
         ->OnAction(action::ExtendSelectionDown(), onAction)

@@ -16,12 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e36d226e7b221db9caef3c1e1ab1f65e5c09867e`
-(2026-12-28, number_input: Step ten times with Page Up and Page Down
-(#5246)).
-Page Up and Page Down take ten steps as one edit, stop at the last
-value the range and the validation accept, and a disabled field lets
-those keys go on to the page.
+Processed through `fda85cf56ae18e7a08fdd4538cacea7eedc08852`
+(2026-12-28, tree: Select the first and last entry with Home and End
+(#5247)).
+Home and End select the first and last enabled visible entry and
+scroll it into view.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

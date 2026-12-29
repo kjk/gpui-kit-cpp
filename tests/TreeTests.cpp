@@ -19,6 +19,8 @@ static void TheKeyTable() {
     utassert(ForChord("down") == TreeAction::SelectNext);
     utassert(ForChord("left") == TreeAction::Collapse);
     utassert(ForChord("right") == TreeAction::Expand);
+    utassert(ForChord("home") == TreeAction::SelectFirst);
+    utassert(ForChord("end") == TreeAction::SelectLast);
     // Confirm has a handler in the tree (on_action_confirm, which toggles the
     // selected folder); enter is what carries it, as it does for the list.
     utassert(ForChord("enter") == TreeAction::Confirm);
@@ -548,6 +550,60 @@ static void ClickingOutsideTheTreeClearsTheRightClickedHighlight() {
     TestAppFree(app);
 }
 
+static bool TreeEntryVisible(const TreeState* s, int ix) {
+    VirtualRange range = VirtualListVisibleRows(len(s->entries), s->rowH,
+                                                s->scrollY, s->viewportH);
+    return ix >= range.first && ix < range.end;
+}
+
+static bool TreeOnlySelected(const TreeState* s, int ix) {
+    Vec<int> got;
+    TreeSelectedIndices(s, &got);
+    return len(got) == 1 && got[0] == ix;
+}
+
+// tree.rs home_and_end_select_the_first_and_last_enabled_entry.
+static void HomeAndEndSelectTheFirstAndLastEnabledEntry() {
+    for (int multiple = 0; multiple < 2; multiple++) {
+        App* app = TestAppNew();
+        Entity<TreeState> state = EntityNewState<TreeState>(app);
+        TreeState* s = state.Get(app);
+        s->rowH = 20;
+        TreeSetMultiple(s, multiple != 0);
+        for (int i = 0; i < 10; i++) {
+            TempStr id = fmt("leaf-%d", i);
+            TempStr label = fmt("leaf %d", i);
+            TreeAddItem(s, id, label, -1);
+        }
+        s->items[0].disabled = true;
+        s->items[8].declaredFolder = true;
+        TreeAddItem(s, StrL("src/lib.rs"), StrL("lib.rs"), 8);
+        s->items[9].disabled = true;
+        TreeRebuild(s);
+        Entity<CompactTree> compact = EntityNew<CompactTree>(app);
+        compact.Get(app)->state = state;
+        Window* win = TestWindowOpen(app, compact, 800, 600);
+        Ctx cx = {app, win, win->frameArena, state.id};
+        const int both[] = {2, 3};
+        TreeSetSelectedIndices(s, &cx, both, 2);
+        FocusHandle focus = s->FocusHandleOf(app);
+        WindowSetFocusId(win, focus.id);
+        TestDraw(win);
+        utassert(!TreeEntryVisible(s, 8));
+
+        TestSimulateKeystrokes(win, "end");
+        TestDraw(win);
+        utassert(TreeOnlySelected(s, 8));
+        utassert(TreeEntryVisible(s, 8));
+
+        TestSimulateKeystrokes(win, "home");
+        TestDraw(win);
+        utassert(TreeOnlySelected(s, 1));
+        utassert(TreeEntryVisible(s, 1));
+        TestAppFree(app);
+    }
+}
+
 static void ClickingADisabledEntryDoesNothing() {
     App* app = TestAppNew();
     Window* win = nullptr;
@@ -914,4 +970,5 @@ void TestTree() {
     ClickingAnEntryClearsTheRightClickedHighlight();
     ClickingOutsideTheTreeClearsTheRightClickedHighlight();
     ClickingADisabledEntryDoesNothing();
+    HomeAndEndSelectTheFirstAndLastEnabledEntry();
 }

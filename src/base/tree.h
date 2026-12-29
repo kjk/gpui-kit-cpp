@@ -9,9 +9,10 @@
 
 namespace gpui {
 
-// What a keystroke asks a tree to do. Rust binds up, down, left and right in
-// the tree's key context; left and right are the folder pair, and each only
-// acts in one direction. Enter is Confirm, which toggles a folder.
+// What a keystroke asks a tree to do. Rust binds up, down, left, right,
+// Home and End in the tree's key context; left and right are the folder
+// pair, and each only acts in one direction. Enter is Confirm, which
+// toggles a folder. Home and End select the first and last enabled entry.
 enum class TreeAction : uint8_t {
     None,
     SelectPrev,
@@ -21,11 +22,13 @@ enum class TreeAction : uint8_t {
     Confirm,
     ExtendUp,
     ExtendDown,
-    SelectAll
+    SelectAll,
+    SelectFirst,
+    SelectLast
 };
 
-// tree.rs::init: up, down, left and right in the "Tree" key context, plus
-// the enter its on_action_confirm answers to.
+// tree.rs::init: up, down, left, right, Home and End in the "Tree" key
+// context, plus the enter its on_action_confirm answers to.
 void TreeInitKeys();
 Str TreeContext();
 TreeAction TreeActionOf(uint32_t id);
