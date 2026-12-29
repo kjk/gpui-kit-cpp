@@ -16,14 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d16a99cc77134d7fb7cd3b258b84aa18d2e8225b`
-(2026-12-28, input: Let assistive technology set the caret and selection
-(#5248)).
-An assistive client can set an exposed field's caret and selection
-from the text it was given. A stale document, a masked field, a
-composition, or a position outside that text leaves the selection
-alone. A bounded excerpt starts on a step so nearby caret moves keep
-the same excerpt.
+Processed through `d70e30409f64d1a3559081858cf4ef117b3939d4`
+(2026-12-28, menu: Highlight a custom item by typing the start of its
+name (#5251)).
+Typing the start of a custom menu item's accessibility label highlights
+that item. An unnamed or disabled custom item is skipped.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

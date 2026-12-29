@@ -817,7 +817,11 @@ El* PopupMenu::IntoEl() {
     for (int ri = 0; ri < nItems; ri++) {
         const MenuItem& it = items[ri];
         PopupMenuRow row;
-        if ((it.kind == MenuItemKind::Item || it.submenu) && !it.element) {
+        // Typing the start of a name highlights the row. A custom item is
+        // found by the accessibility label it was given.
+        if (it.element) {
+            row.label = it.accessibilityLabel;
+        } else if (it.kind == MenuItemKind::Item || it.submenu) {
             row.label = it.label;
         }
         row.clickable = MenuItemClickable(it) && shown[ri];

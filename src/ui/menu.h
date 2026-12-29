@@ -151,6 +151,7 @@ struct PopupMenu {
     PopupMenu* Element(El* el);
     // Sets the name announced for the last item when it was added with
     // Element(). The name is independent of the custom element's display.
+    // Typing the start of the name highlights the item.
     PopupMenu* ItemAccessibilityLabel(Str label);
     PopupMenu* Submenu(Str label, PopupMenu* menu);
     // Name announced by assistive technology. A submenu defaults to its row's

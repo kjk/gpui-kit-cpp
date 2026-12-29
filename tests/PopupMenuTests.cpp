@@ -1950,6 +1950,43 @@ static void TypingHighlightsTheItemThatStartsWithTheLetters() {
     TestAppFree(app);
 }
 
+struct CustomBananaMenu {
+    Entity<PopupMenuState> menu = {};
+
+    static El* Render(CustomBananaMenu* self, Ctx* cx) {
+        auto custom = [&]() {
+            return Div(cx->a)->Child(TextEl(cx->a, StrL("Banana")));
+        };
+        PopupMenu* menu = PopupMenu::New(cx, StrL("custom-banana"), self->menu)
+                              ->Label(StrL("Berries"))
+                              ->Element(custom())
+                              ->Element(custom())
+                              ->ItemAccessibilityLabel(StrL("Banana"))
+                              ->Disabled(true)
+                              ->Element(custom())
+                              ->ItemAccessibilityLabel(StrL("Banana"));
+        return Div(cx->a)->SizeFull()->Child(menu->IntoEl());
+    }
+};
+
+// popup_menu.rs typing_highlights_a_custom_item_by_its_accessibility_label.
+static void TypingHighlightsACustomItemByItsAccessibilityLabel() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<CustomBananaMenu>(app);
+    root.Get(app)->menu = EntityNewState<PopupMenuState>(app);
+    PopupMenuState* menu = root.Get(app)->menu.Get(app);
+    menu->open = true;
+    Window* win = TestWindowOpen(app, root, 320, 240);
+    TestDraw(win);
+    TestDraw(win);
+
+    // Only the last item is both enabled and named.
+    TestSimulateKeystrokes(win, "b");
+    utassert(menu->selected == 3);
+    TestAppFree(app);
+}
+
 struct CityMenu {
     Entity<PopupMenuState> menu = {};
     int activated[2] = {};
@@ -3812,6 +3849,7 @@ void TestPopupMenu() {
     MenuSeparatorIsOneLineAtAnyRadius();
     AMenuThatOpensOnItsCheckedItemHighlightsIt();
     TypingHighlightsTheItemThatStartsWithTheLetters();
+    TypingHighlightsACustomItemByItsAccessibilityLabel();
     SpaceActivatesTheHighlightedItemUnlessLettersComeBeforeIt();
     HomeAndEndSelectTheFirstAndLastItemsThatCanBeChosen();
     ACheckedMenuItemReportsItsCheck();

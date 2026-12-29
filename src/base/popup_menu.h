@@ -62,8 +62,9 @@ constexpr int kTypeSelectTimeoutMs = 1000;
 // caller here, so the element copies the part the actions need onto the state
 // as it builds.
 struct PopupMenuRow {
-    // What typing the start of a label finds the row by. Only an item with a
-    // label of its own or a submenu has one.
+    // What typing the start of a label finds the row by. An item with a
+    // label of its own, a submenu, or a custom item with an accessibility
+    // label has one.
     Str label = {};
     bool clickable = false;
     bool submenu = false;
