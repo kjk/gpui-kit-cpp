@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `902c58e9b094d631a946db2b1583cca072974512`
-(2026-12-29, text: Reparse only the tail when it cannot refer to
-earlier links (#5296)). An append after a link definition reparses
-only the last paragraph when that paragraph and the new text have
-no opening bracket or HTML. A streamed append still matches a full
-parse at every character boundary.
+Processed through `1660ec1276147e38c0dc309bdf79c6385f0ee1ac`
+(2026-12-29, highlighter: Keep syntax colors on the first frame
+after Replace All (#5295)). A batch past 32 edits now takes the
+ordinary parse path. The scanner already rescans a file within the
+synchronous size cap on that edit, and a larger file still waits
+for the background scan without the typing debounce.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 

@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "902c58e9b094d631a946db2b1583cca072974512",
+  sha: "1660ec1276147e38c0dc309bdf79c6385f0ee1ac",
   date: "2026-12-29",
-  subject: "text: Reparse only the tail when it cannot refer to earlier links (#5296)",
+  subject: "highlighter: Keep syntax colors on the first frame after Replace All (#5295)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

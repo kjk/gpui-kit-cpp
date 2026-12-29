@@ -461,41 +461,126 @@ static void RapidLargeEditsPublishTheSettledSnapshot() {
     TestAppFree(app);
 }
 
-// input_adapter.rs large_batch_reparses_once_and_recovers_the_folds: Replace
-// All does not wait for the end of the typing.
-static void ALargeBatchIsReadStraightAway() {
+static bool SameHighlightStyles(InputState* left, InputState* right, int n) {
+    Arena* a = ArenaNew();
+    TextSpan* actual = nullptr;
+    TextSpan* expected = nullptr;
+    int count = left->highlighter.Styles({0, n}, nullptr, a, &actual);
+    int want = right->highlighter.Styles({0, n}, nullptr, a, &expected);
+    bool same = count > 0 && count == want;
+    for (int i = 0; same && i < count; i++) {
+        same = actual[i].lo == expected[i].lo &&
+               actual[i].hi == expected[i].hi &&
+               RgbaEq(actual[i].color, expected[i].color);
+    }
+    ArenaDelete(a);
+    return same;
+}
+
+static bool SameFoldCandidates(const InputState* left,
+                               const InputState* right) {
+    if (len(left->folds.candidates) != len(right->folds.candidates)) {
+        return false;
+    }
+    for (int i = 0; i < len(left->folds.candidates); i++) {
+        if (left->folds.candidates[i].startLine != right->folds.candidates[i]
+                                                       .startLine ||
+            left->folds.candidates[i].endLine != right->folds.candidates[i]
+                                                     .endLine) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// input_adapter.rs check_batch. The scanner answers a small file on the
+// edit itself; a file past the synchronous size cap waits for the
+// background scan, which a large batch starts without the typing debounce.
+static void CheckBatch(int count, int padding) {
     App* app = TestAppNew();
     component::Init(app);
+    ThemeSet(app, ThemeMode::Dark);
+    Str needle = StrL("\"\xe5\x91\xbd\xe4\xb8\xad\"");
+    StrBuilder source;
+    source.Append(StrL("[\n"));
+    for (int i = 0; i < count; i++) {
+        source.Append(StrL("  "));
+        source.Append(needle);
+        source.Append(StrL(",\n"));
+    }
+    source.Append(StrL("0\n]"));
+    for (int i = 0; i < padding; i++) source.Append(StrL(" "));
+
     auto entity = EntityNew<FoldLineView>(app);
     InputState* s = &entity.Get(app)->input;
     s->kind = InputKind::Editor;
     entity.Get(app)->language = StrL("json");
-    StrBuilder source;
-    source.Append(StrL("[\n"));
-    for (int i = 0; i < 40; i++) source.Append(StrL("  \"foo\",\n"));
-    while (len(source) < 260 * 1024) source.Append(StrL("  1234567,\n"));
-    source.Append(StrL("0\n]"));
     InputSetValue(s, Str(source.els, len(source)));
     Window* win = TestWindowOpen(app, entity, 420, 300);
     TestRunUntilParked(app);
     TestDraw(win);
-    utassert(len(s->folds.candidates) == 1);
 
     double now = TestClockNow();
-    InputSetSearchQuery(s, app, win, StrL("\"foo\""), true);
-    Str insert = StrL("[1,\n2]");
-    utassert(InputSearchReplaceAll(s, app, win, insert) == 40);
-    utassert(InputLastEditCount(s) == 40);
-    TestDraw(win);
+    int foldsBefore = len(s->folds.candidates);
+    InputSetSearchQuery(s, app, win, needle, true);
+    utassert(InputSearchReplaceAll(s, app, win, StrL("[1,\n2]")) == count);
+    utassert(InputLastEditCount(s) == count);
+
+    // Snapshot before any later park can repair a deferred scan.
+    Arena* snap = ArenaNew();
+    TextSpan* immediate = nullptr;
+    int immediateCount = 0;
+    if (padding == 0) {
+        immediateCount = s->highlighter.Styles({0, len(InputValue(s))}, nullptr,
+                                               snap, &immediate);
+        utassert(immediateCount > 0);
+    } else {
+        TestDraw(win);
+        utassert(len(s->folds.candidates) == foldsBefore);
+    }
+
+    auto freshEntity = EntityNew<FoldLineView>(app);
+    FoldLineView* fresh = freshEntity.Get(app);
+    fresh->input.kind = InputKind::Editor;
+    fresh->language = StrL("json");
+    InputSetValue(&fresh->input, InputValue(s));
+    Window* freshWin = TestWindowOpen(app, freshEntity, 420, 300);
+    TestRunUntilParked(app);
+    TestDraw(freshWin);
+    utassert(len(fresh->input.folds.candidates) > 0);
+
+    if (padding == 0) {
+        Arena* a = ArenaNew();
+        TextSpan* expected = nullptr;
+        int want = fresh->input.highlighter
+                       .Styles({0, len(InputValue(s))}, nullptr, a, &expected);
+        utassert(immediateCount == want);
+        for (int i = 0; i < immediateCount && i < want; i++) {
+            utassert(immediate[i].lo == expected[i].lo &&
+                     immediate[i].hi == expected[i].hi &&
+                     RgbaEq(immediate[i].color, expected[i].color));
+        }
+        ArenaDelete(a);
+    }
+    ArenaDelete(snap);
+
     TestRunUntilParked(app);
     TestDraw(win);
     utassert(TestClockNow() == now);
-    utassert(len(s->folds.candidates) == 41);
-    TextSpan* spans = nullptr;
-    // The `1` of the first replacement.
-    utassert(s->highlighter
-                 .Styles({5, 6}, nullptr, win->frameArena, &spans) == 1);
+    utassert(SameHighlightStyles(s, &fresh->input, len(InputValue(s))));
+    utassert(SameFoldCandidates(s, &fresh->input));
     TestAppFree(app);
+}
+
+// input_adapter.rs a_small_file_keeps_its_highlights_across_the_batch_cutoff.
+static void ASmallFileKeepsItsHighlightsAcrossTheBatchCutoff() {
+    for (int count : {32, 33, 40}) CheckBatch(count, 0);
+}
+
+// input_adapter.rs
+// a_large_batch_over_the_size_cap_recovers_its_folds_without_a_debounce.
+static void ALargeBatchOverTheSizeCapRecoversItsFoldsWithoutADebounce() {
+    CheckBatch(40, 256 * 1024);
 }
 
 // highlighter/input_adapter.rs first_parse. The scanner can finish the
@@ -949,7 +1034,8 @@ void TestSyntax() {
     TestSyntaxColors();
     TheLexDebounceIsOneTimer();
     RapidLargeEditsPublishTheSettledSnapshot();
-    ALargeBatchIsReadStraightAway();
+    ASmallFileKeepsItsHighlightsAcrossTheBatchCutoff();
+    ALargeBatchOverTheSizeCapRecoversItsFoldsWithoutADebounce();
     EditorFirstParseUsesTheFirstFrameBudget();
     CppHighlightsCShapedConstructs();
     RetainedViewportRunsResolveAgainstEachCurrentPalette();
