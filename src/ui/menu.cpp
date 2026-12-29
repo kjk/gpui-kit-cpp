@@ -1819,16 +1819,17 @@ void AppMenuBarState::OnAction(AppMenuBarState* self, Ctx* cx,
 }
 
 // popup_menu.rs with_menu_items: without a context the action runs from this
-// menu, which isn't drawn yet to ask. With one, the row is handled when the
-// action is available in that focus or on the current path.
+// menu, which isn't drawn yet to ask. With one, Rust focuses that context
+// and asks whether the action is available from there. C++ asks in that
+// focus without moving it: the open menu already holds the keyboard, and
+// asking from the current path would treat a title-bar handler as available
+// after moving from another menu.
 static bool AppMenuActionHandled(Ctx* cx, uint32_t action,
                                  FocusHandle context) {
     if (!context.IsValid()) {
         return true;
     }
-    return cx && cx->win &&
-           (WindowIsActionAvailableIn(cx->win, action, context) ||
-            WindowIsActionAvailable(cx->win, action));
+    return cx && cx->win && WindowIsActionAvailableIn(cx->win, action, context);
 }
 
 static void AppMenuDisableUnhandled(PopupMenu* menu, Ctx* cx,
@@ -1972,8 +1973,8 @@ El* AppMenuBar::IntoEl() {
             // checks are toggles: keep the first command in view.
             menu->SetOpensOnCheckedItem(false);
             // with_menu_items: an action nothing handles from the focus the
-            // bar took, or globally, is disabled. No previous focus leaves
-            // the row as the caller built it.
+            // bar took is disabled. No previous focus leaves the row as the
+            // caller built it.
             AppMenuDisableUnhandled(menu, cx,
                                     s ? s->previousFocus : FocusHandle{});
             El* popup = menu->IntoEl();

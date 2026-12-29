@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `f7dce873252bae9074ea25b603eee92195c049e1`
-(2026-12-28, chore: Fix the typos check on an escaped French word (#5240)).
-The typos ignore for an escaped French word is CI config; nothing in
-the port changes.
+Processed through `5a91ae72c7754d983f2d444837093d1b61d0a281`
+(2026-12-28, menu: Give an app menu item the same state however its menu opens (#5242)).
+An app menu item is disabled from the focus the bar took, whether
+that menu opens directly or after moving from another. C++ asks in
+that focus without moving it, because the open menu already holds
+the keyboard.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

@@ -3062,6 +3062,63 @@ static void AMenuBarDisablesWhatNothingHandles() {
     }
 }
 
+// kit menu.rs a_menu_bar_item_is_the_same_after_moving_from_another_menu.
+// Save is handled on the title bar, a sibling of the focused field, so the
+// row is disabled whether the menu opens directly or after Right.
+struct TitleBarMenuBar {
+    Entity<AppMenuBarState> bar = {};
+    FocusHandle focus = {};
+    bool wantFocus = true;
+
+    static El* Render(TitleBarMenuBar* self, Ctx* cx) {
+        if (!self->focus.IsValid()) {
+            self->focus = FocusHandleNew(cx);
+        }
+        if (self->wantFocus) {
+            FocusHandleFocus(cx->win, self->focus);
+            self->wantFocus = false;
+        }
+        uint32_t save = ActionOf(StrL("menu_test::Save"));
+        PopupMenu* file = PopupMenu::New(cx, StrL("file"))
+                              ->MenuWithAction(StrL("Title bar only"), save);
+        PopupMenu* edit = PopupMenu::New(cx, StrL("edit"))
+                              ->MenuWithAction(StrL("Title bar only"), save);
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(Div(cx->a)
+                        ->OnAction(save, Listen(cx, &TitleBarMenuBar::OnSave))
+                        ->Child(AppMenuBar::New(cx, StrL("menu-bar"), self->bar)
+                                    ->Menu(StrL("File"), file)
+                                    ->Menu(StrL("Edit"), edit)
+                                    ->IntoEl()))
+            ->Child(Div(cx->a)->TrackFocus(self->focus));
+    }
+
+    static void OnSave(TitleBarMenuBar*, Ctx*, const ActionEvent*) {}
+};
+
+static void AMenuBarItemIsTheSameAfterMovingFromAnotherMenu() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<TitleBarMenuBar>(app);
+    root.Get(app)->bar = EntityNewState<AppMenuBarState>(app);
+    Window* win = TestWindowOpen(app, root, 640, 480);
+    const AccessibilityNode* file = MenuItemNode(win, StrL("File"));
+    utassert(file);
+    if (file) {
+        TestSimulateClick(win, Middle(file->bounds));
+        TestDraw(win);
+        const AccessibilityNode* item =
+            MenuItemNode(win, StrL("Title bar only"));
+        utassert(item && item->info.disabled);
+        TestSimulateKeystrokes(win, "right");
+        TestDraw(win);
+        item = MenuItemNode(win, StrL("Title bar only"));
+        utassert(item && item->info.disabled);
+    }
+    TestAppFree(app);
+}
+
 static void AMenuBarTitleIsAMenuItemThatSaysWhetherItIsOpen() {
     App* app = TestAppNew();
     component::Init(app);
@@ -3581,6 +3638,7 @@ void TestPopupMenu() {
     AppMenuBarBindsAndHandlesItsSourceActions();
     AMenuBarTitleIsAMenuItemThatSaysWhetherItIsOpen();
     AMenuBarDisablesWhatNothingHandles();
+    AMenuBarItemIsTheSameAfterMovingFromAnotherMenu();
     AMenuBarMenuOpensAfreshAfterMovingAway();
     AnOpenMenuBarMenuSurvivesAReload();
     RootPopupPropagatesUnusedHorizontalActionsToTheMenuBar();
